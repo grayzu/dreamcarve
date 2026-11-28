@@ -517,6 +517,16 @@ before that; its changes are those under Unreleased.
 
 ### Changed
 
+- **Weld, Subtract and Intersect keep arcs.** A curved edge of the
+  result was a run of short straight segments within the flatten
+  tolerance: two welded circles came back as some 150 nodes, which made
+  editing the result node by node painful. Where the result follows an
+  arc of a shape it was made from, it now has that arc, on the same
+  centre and radius, from one crossing or node to the next, so the same
+  weld is four nodes and four arcs. Straight edges are as before. Where
+  an arc cannot be rebuilt safely, or the first shape is stretched
+  unevenly, the segments stay straight as they were. A shape welded
+  by an earlier build keeps its straight segments.
 - **Folders and groups are one thing, a group.** The Shapes list had
   folders, which filed shapes, and groups, which also selected together
   on the Viewport. There is now only the group: **Arrange ▸ Group**,

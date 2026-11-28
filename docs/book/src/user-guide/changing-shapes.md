@@ -54,8 +54,15 @@ Notes:
 
 - The order you select in matters to **Subtract**: the first shape is
   the one that is kept.
-- Curved edges come out as short straight pieces, within the project's
-  flatten tolerance. The program still has arcs where they fit.
+- Curved edges stay curved. Where the result follows an arc of a shape
+  it was made from, it has that arc, on the same centre and radius, so
+  two welded circles are four nodes and four arcs, easy to edit in
+  **Edit nodes**. A node is added only where the shapes cross; the
+  circles' own nodes that are left are kept.
+- If the first shape you selected was stretched more one way than the
+  other, its curves cannot stay arcs: they come out as short straight
+  pieces within the project's flatten tolerance. The program still has
+  arcs where they fit.
 - Welded shapes that do not touch become one shape with several
   outlines.
 - When there would be nothing left, nothing changes and the status bar

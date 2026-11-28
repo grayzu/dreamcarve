@@ -17,7 +17,7 @@
 //! keeps curves, else each profile exactly. A shape that keeps its sizes
 //! is no path until it is converted (capability 84).
 
-use dc_geometry::{BooleanOp, Contour, CornerError, Path, Polyline, Region};
+use dc_geometry::{BooleanOp, Contour, CornerError, GeometryError, Path, Polyline, Region};
 use dc_project::{FeatureDefinition, FeatureInstance, InstanceId, Project, Shape, Units};
 
 use crate::command::{Command, Edit, NewShape, copy_name, find_instance};
@@ -415,8 +415,10 @@ fn placed_regions(
 /// the order they were selected: the originals are replaced by the one
 /// result, a plain path named for the first (`<name> weld`), placed as
 /// the first is, with holes where the result has holes, and what cut the
-/// first cuts it. Curved edges come out as straight segments within the
-/// project's flatten tolerance, as the engine's boolean makes them.
+/// first cuts it. Curved edges keep their arcs, on their source's centre
+/// and radius ([`dc_geometry::boolean_keeping_arcs`]); where the first
+/// shape is placed stretched unevenly, which no arc survives, they are
+/// straight segments within the project's flatten tolerance.
 ///
 /// # Errors
 ///
@@ -449,7 +451,7 @@ pub fn boolean(
             Boolean::Subtract => BooleanOp::Difference,
             Boolean::Intersect => BooleanOp::Intersection,
         };
-        result = dc_geometry::boolean(&result, &other, engine, tolerance_mm);
+        result = dc_geometry::boolean_keeping_arcs(&result, &other, engine, tolerance_mm);
     }
     if result.is_empty() {
         return Err(refused(match op {
@@ -462,11 +464,20 @@ pub fn boolean(
         .transform
         .inverse()
         .ok_or(CommandError::SingularTransform)?;
+    // An arc does not survive an uneven stretch: under one, the outline
+    // goes back as straight segments within the tolerance, as every
+    // result did before booleans kept arcs.
+    let back = |outline: &Polyline| match to_definition.apply_polyline(outline) {
+        Err(GeometryError::ArcUnderNonUniformTransform) => {
+            to_definition.apply_polyline(&outline.with_arcs_flattened(tolerance_mm))
+        }
+        placed => placed,
+    };
     let mut profiles = Vec::new();
     for region in &result {
-        profiles.push(to_definition.apply_polyline(region.outer().polyline())?);
+        profiles.push(back(region.outer().polyline())?);
         for hole in region.holes() {
-            profiles.push(to_definition.apply_polyline(hole.polyline())?);
+            profiles.push(back(hole.polyline())?);
         }
     }
     let (suffix, what) = match op {

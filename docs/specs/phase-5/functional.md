@@ -561,10 +561,16 @@ capability 52); what a tool holds before it commits is not project data.
     keeps what all share. The originals are replaced by the result,
     which is a new path named for the first (`<name> weld`), with
     holes where the result has holes, and operations that targeted the
-    first shape target the result. Curved edges come out as short
-    straight segments within the flatten tolerance (the engine's
-    boolean does; arc fitting at export restores arcs in the program).
-    A result of nothing (no overlap to intersect, a first shape wholly
+    first shape target the result. Curved edges stay curved: where the
+    result follows an arc of a shape it was made from, it has that arc,
+    on the same centre and radius, from one crossing (or node) to the
+    next, so a circle welded to another is a handful of nodes, not a
+    hundred short straight segments (after the testers of
+    0.6.0-alpha.1, 2026-11-28; it was straight segments within the
+    flatten tolerance before). Where an arc cannot be rebuilt safely
+    (the result would touch itself, or the first shape is stretched
+    unevenly, which no arc survives) the segments stay straight, within
+    the tolerance, as before. A result of nothing (no overlap to intersect, a first shape wholly
     taken away) changes nothing and is said. Shapes are read in the
     order they were selected. A weld of shapes that do not touch is one
     shape of several outlines. The result is placed as the first shape
