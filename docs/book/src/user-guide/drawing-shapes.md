@@ -87,8 +87,9 @@ Every step of every tool can be **typed** instead of clicked:
   rectangle, **Diameter** for a circle, **Length** and **Angle** for the
   next piece of a line.
 - **Tab** puts the keyboard in the bar's first field, and moves from
-  field to field. **Enter** takes the step with the fields as they
-  read.
+  field to field. **Enter** moves on to the next field you have not
+  typed in, so X, Enter, Y, Enter places a point; in the last such
+  field it takes the step with the fields as they read.
 - A value you type is **pinned**: the preview keeps it while the rest
   follows the pointer. Type a width, and the height still follows the
   mouse. **Escape** in a field unpins it.

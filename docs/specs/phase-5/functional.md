@@ -230,8 +230,12 @@ capability 52); what a tool holds before it commits is not project data.
     `Tab` moves the focus into the first field and on through them;
     typing a value **pins** it, and the preview then follows the
     pointer only in what is not pinned (type a width and the height
-    still follows the mouse). `Enter` commits the step with the fields
-    as they read; `Escape` in a field unpins it. Fields take what every
+    still follows the mouse). `Enter` in a field moves to the next field
+    not pinned, and in the last such field commits the step with the
+    fields as they read (amended 2026-11-28: it always committed, and
+    two testers of 0.6.0-alpha.1 typed X, Enter, Y, Enter, as VCarve
+    takes them, and got the point with the pointer's Y); `Escape` in a
+    field unpins it. Fields take what every
     length field takes (phase 4, capability 53): `1/4 in`, `6.35`,
     `2 1/2 in`, and a formula (`18 / 2 + 0.3`; capability 53,
     "Formulas"). An angle is degrees anticlockwise from +X, as the Y-up
