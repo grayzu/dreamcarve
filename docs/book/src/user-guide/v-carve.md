@@ -69,7 +69,7 @@ The editor's rows, and the field of the project file each one sets:
 | | **Through-cut allowance** | `through_cut_allowance_mm` |
 | **Strategy** | **Strategy**: Medial, Offset | `strategy` ([Offset strategy](#offset-strategy)) |
 | | With Offset: **Ring step-over** and **Direction** | `strategy.offset.step_over_mm`, `direction` |
-| | **Floor stepover**, a percentage | `step_over_fraction`. Empty is `null`, the tool's ([The V-bit floor](#the-v-bit-floor)) |
+| | **Floor stepover**, a percentage | `step_over_fraction`. Empty is `null`, the tool's ([The V-bit floor](#the-v-bit-floor)). A new V-Carve whose V-bit has no stepover starts at 10 % |
 | **Order** | **Machining order**: Full depth first, Pass first | `machining_order` |
 | **Heights** | **Safe Z** | `safe_z_mm` |
 

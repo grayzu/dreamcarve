@@ -686,3 +686,38 @@ fn an_operation_an_error_stops_is_not_said_to_cut_nothing() {
         Some("This operation cuts nothing with this tool.")
     );
 }
+
+/// From the testers of 0.6.0-alpha.1: a new V-Carve whose V-bit has no
+/// stepover starts with a Floor stepover of 10 %, in the field, where it
+/// used to be unset and an error until typed; one whose V-bit has a
+/// stepover leaves the field empty, so it takes the tool's as before.
+#[test]
+fn a_new_v_carve_starts_with_a_floor_stepover_when_its_bit_has_none() {
+    let bytes = std::fs::read(common::fixture("sign.dcv")).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    let strings = Strings::default();
+    let targets = [InstanceId::new("i2")];
+    let floor = |project: &Project| match operations::new_operation(
+        project,
+        &strings,
+        Kind::VCarve,
+        &targets,
+    ) {
+        Some(Operation::VCarve(carve)) => carve.step_over_fraction,
+        other => panic!("a V-Carve: {other:?}"),
+    };
+    let bit = |project: &mut Project| {
+        project
+            .tools
+            .iter_mut()
+            .find(|t| t.id == ToolId::new("t4"))
+            .expect("the sign's V-bit")
+            .step_over_fraction
+            .take()
+    };
+    assert_eq!(bit(&mut project.clone()), Some(0.4));
+    assert_eq!(floor(&project), None, "the V-bit's 40 % stands");
+    bit(&mut project);
+    assert_eq!(floor(&project), Some(operations::V_CARVE_FLOOR_STEP_OVER));
+    assert!((operations::V_CARVE_FLOOR_STEP_OVER - 0.1).abs() < 1e-12);
+}

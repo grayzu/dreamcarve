@@ -349,6 +349,25 @@ pub fn new_operation(
     with_tool(project, strings, kind, targets, tool)
 }
 
+/// The Floor stepover a new V-Carve starts with: none, so it takes its
+/// tool's, when the tool has one; else [`V_CARVE_FLOOR_STEP_OVER`], where
+/// it used to be unset and an error until typed (the testers of
+/// 0.6.0-alpha.1: a beginner guessed 40 % and got 1.2 mm ridges). It is
+/// in the field, to see and change, not a hidden default.
+fn v_carve_floor_step_over(project: &Project, tool: &ToolId) -> Option<f64> {
+    let tools = project.tools.iter().find(|t| t.id == *tool);
+    tools
+        .and_then(|t| t.step_over_fraction)
+        .is_none()
+        .then_some(V_CARVE_FLOOR_STEP_OVER)
+}
+
+/// The Floor stepover a new V-Carve gets when its tool has none, as a
+/// fraction of the cut width at the flat depth: the book's 10 %, which
+/// leaves ridges a tenth of the flat depth (the book's V-Carve chapter,
+/// "The V-bit floor").
+pub const V_CARVE_FLOOR_STEP_OVER: f64 = 0.1;
+
 /// [`new_operation`] with `tool` as its tool, whatever the project's
 /// tools are. A Photo V-Carve finds its own ([`new_photo_v_carve`]).
 fn with_tool(
@@ -361,6 +380,7 @@ fn with_tool(
     let id = next_id(project);
     let name = next_name(project, strings, kind);
     let targets = targets.to_vec();
+    let floor_step_over = v_carve_floor_step_over(project, &tool);
     // `init`'s Profile carries the settings every kind shares.
     let mut init = dc_job::project_from::default_profile(targets.clone(), tool.clone());
     let (safe_z_mm, through_cut_allowance_mm) = (init.safe_z_mm, init.through_cut_allowance_mm);
@@ -444,7 +464,7 @@ fn with_tool(
             flat_depth_mm: None,
             start_depth_mm: 0.0,
             start_plane_cleared_externally: false,
-            step_over_fraction: None,
+            step_over_fraction: floor_step_over,
             machining_order,
             through_cut_allowance_mm,
             safe_z_mm,

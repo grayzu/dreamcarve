@@ -8806,14 +8806,17 @@ fn the_coaster_example_opens_ready() {
     common::settle(&mut h);
     let app = h.state().app();
     assert!(
-        app.warnings()
-            .iter()
-            .all(|f| f.tier != dc_job::Tier::Error),
+        app.warnings().iter().all(|f| f.tier != dc_job::Tier::Error),
         "{:?}",
         app.warnings()
     );
     assert_eq!(app.project().stock.thickness_mm, Some(11.8));
-    let tools: Vec<&str> = app.project().tools.iter().map(|t| t.name.as_str()).collect();
+    let tools: Vec<&str> = app
+        .project()
+        .tools
+        .iter()
+        .map(|t| t.name.as_str())
+        .collect();
     assert_eq!(tools, ["1/4 end mill"]);
     assert_eq!(app.project().operations.len(), 1);
     assert_eq!(current_step(&h), "Export");
