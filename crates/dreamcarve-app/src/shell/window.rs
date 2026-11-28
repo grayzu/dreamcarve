@@ -57,8 +57,10 @@ use crate::{panels, sim, viewport};
 /// The quick starts' example projects (functional spec, capability 79).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Example {
-    /// The phase 1 coaster: `fixtures/coaster.svg` as `dreamcarve init`
-    /// makes it, its feeds and depths unset as the quick start begins.
+    /// The phase 1 coaster as the quick start "From SVG to G-code in the
+    /// app" finishes it, `tests/fixtures/coaster.dcv`: ready to look
+    /// round, like the other two (the testers of 0.6.0-alpha.1 opened it
+    /// to six errors).
     Coaster,
     /// The phase 2 plaque, `tests/fixtures/plaque.dcv`.
     Plaque,
@@ -88,13 +90,12 @@ impl Example {
         }
     }
 
-    /// The saved project behind it; `None` for the coaster, which is made
-    /// from its drawing ([`coaster`]).
-    const fn dcv(self) -> Option<&'static [u8]> {
+    /// The saved project behind it.
+    const fn dcv(self) -> &'static [u8] {
         match self {
-            Self::Coaster => None,
-            Self::Plaque => Some(PLAQUE_DCV),
-            Self::Sign => Some(SIGN_DCV),
+            Self::Coaster => COASTER_DCV,
+            Self::Plaque => PLAQUE_DCV,
+            Self::Sign => SIGN_DCV,
         }
     }
 
@@ -102,18 +103,17 @@ impl Example {
     /// 79). An example that cannot be read has an empty one; opening it
     /// says why.
     fn thumbnail(self) -> Thumbnail {
-        let project = match self.dcv() {
-            Some(bytes) => dc_project::load(bytes).map(|loaded| loaded.project).ok(),
-            None => coaster().ok(),
-        };
+        let project = dc_project::load(self.dcv())
+            .map(|loaded| loaded.project)
+            .ok();
         project.map_or_else(Thumbnail::default, |project| {
             dc_app::onboarding::thumbnail(&project)
         })
     }
 }
 
-/// The coaster's drawing.
-const COASTER_SVG: &[u8] = include_bytes!("../../../../fixtures/coaster.svg");
+/// The coaster the phase 4 quick start builds.
+const COASTER_DCV: &[u8] = include_bytes!("../../../../tests/fixtures/coaster.dcv");
 /// The plaque the phase 2 quick start builds.
 const PLAQUE_DCV: &[u8] = include_bytes!("../../../../tests/fixtures/plaque.dcv");
 /// The sign the phase 3 quick start builds.
@@ -1213,14 +1213,11 @@ impl Shell {
     /// Opens `example` as an untitled copy: no file behind it, so Save
     /// asks where.
     fn open_example(&mut self, example: Example) {
-        let result = match example.dcv() {
-            Some(bytes) => self
-                .app
-                .open(bytes, None)
-                .map(drop)
-                .map_err(|e| e.to_string()),
-            None => coaster().map(|project| self.app.reset(project)),
-        };
+        let result = self
+            .app
+            .open(example.dcv(), None)
+            .map(drop)
+            .map_err(|e| e.to_string());
         self.import_warnings = 0;
         self.viewport.fit_on_next_frame();
         if let Err(reason) = result {
@@ -2375,18 +2372,6 @@ fn user_set(file: &GuiPrefs) -> impl PartialEq + '_ {
         &file.text,
         &file.machine,
     )
-}
-
-/// The coaster as `dreamcarve init coaster.svg` writes it: the stock round
-/// the drawing, the placeholder tool and the Profile, every feed and depth
-/// unset (the quick start fills them in; nothing is invented here).
-fn coaster() -> Result<dc_project::Project, String> {
-    let drawing = files::read_drawing(dc_app::import::DrawingFormat::Svg, COASTER_SVG)?;
-    let post = dc_project::latest_definition("grblhal")
-        .map_err(|e| e.to_string())?
-        .default_ref();
-    dc_job::project_from::drawing("coaster", drawing, post, dc_project::Units::Mm, true)
-        .map_err(|e| e.to_string())
 }
 
 /// The shortcuts read anywhere outside a sheet, even in a field: the

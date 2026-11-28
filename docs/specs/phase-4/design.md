@@ -1381,8 +1381,9 @@ D3. **The steps, the header, the rail, the step panel, the Inspector
       a shape selected on Design; none on another step; the close
       button deselects; the panels' widths are `gui.toml`'s.
     - `kittest::a_project_without_a_thickness_opens_on_stock` (was
-      `project_settings_opens_on_a_project_error`): the Coaster opens on
-      Stock, marked with an error, its Thickness *Required*; Project ▸
+      `project_settings_opens_on_a_project_error`): the coaster made
+      with *New from drawing…* (the Coaster example until 2026-11-28)
+      opens on Stock, marked with an error, its Thickness *Required*; Project ▸
       Project Settings… opens the Stock step.
     - `kittest::units_is_the_first_row_of_the_stock_step` (was
       `units_is_the_first_row_of_project_settings`).

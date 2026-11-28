@@ -810,6 +810,34 @@ fn quick_start_parts_from_the_app() {
     }
 }
 
+/// Capability 79, from the testers of 0.6.0-alpha.1: the start screen's
+/// Coaster example is the coaster the quick start "From SVG to G-code in
+/// the app" finishes, as Plaque and Sign are their quick starts', so it
+/// opens ready to look round, not with six errors to fill in.
+/// `tests/fixtures/coaster.dcv` is that project as the app saves it,
+/// built by the chapter's own steps; with `DC_BLESS=1` the test writes it
+/// instead of comparing.
+#[test]
+fn the_coaster_example_is_the_quick_starts_coaster() {
+    let text = app_steps::chapter();
+    let lib = app_steps::library(&text);
+    let coaster = generated_part(&text, "coaster", &lib);
+    let built = dc_project::save(coaster.app.project()).expect("the coaster saves");
+    let path = repo_root().join("tests/fixtures/coaster.dcv");
+    if std::env::var_os("DC_BLESS").is_some() {
+        std::fs::write(&path, &built).expect("the fixture is written");
+    }
+    let committed = std::fs::read_to_string(&path).expect("tests/fixtures/coaster.dcv");
+    assert!(
+        committed == built,
+        "tests/fixtures/coaster.dcv is not the quick start's coaster; run with DC_BLESS=1"
+    );
+    assert!(
+        !dc_job::validation(coaster.app.project()).has_errors(),
+        "the example opens with nothing to fill in"
+    );
+}
+
 /// The hook plate (phase 5 functional spec, "Test part"), drawn in the
 /// app with no import by the steps of the quick start "Your first
 /// design", read from the chapter's own tables (`design_steps`), and

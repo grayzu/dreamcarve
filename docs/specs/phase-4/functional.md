@@ -1420,8 +1420,11 @@ folder are app preferences, kept outside the project.
       DXF; it is *New Project from Drawing*, so the stock is sized round
       the drawing), the secondary **New from picture…**, and a quiet
       *Open…*.
-    - **Examples**: the three quick-start projects (coaster, plaque,
-      sign), three cards in a row, each with a **thumbnail** of its
+    - **Examples**: the three quick-start projects as their quick starts
+      finish them (coaster, plaque, sign; the coaster is
+      `tests/fixtures/coaster.dcv`, amended 2026-11-28: it was the
+      coaster as `init` makes it, which opened with six errors to fill
+      in and confused the testers of 0.6.0-alpha.1), three cards in a row, each with a **thumbnail** of its
       shapes drawn from the example itself (not a stored image), its name
       and one line of what it teaches (*Profile with tabs*, *Pockets and
       holes*, *V-carved lettering*). Opening one opens an untitled copy,

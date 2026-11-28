@@ -7892,8 +7892,8 @@ fn inspector_shows_properties_only_with_a_selection() {
 }
 
 /// Capability 60 (`redesign.md`, "The steps"): a project whose stock has
-/// no thickness under a drawing (the Coaster as `init` makes it) opens on
-/// the Stock step, which the rail marks with an error; its Thickness
+/// no thickness under a drawing (the coaster made with *New from
+/// drawing…*) opens on the Stock step, which the rail marks with an error; its Thickness
 /// field says *Required*. Project ▸ Project Settings… opens that step.
 #[test]
 fn a_project_without_a_thickness_opens_on_stock() {
@@ -7914,9 +7914,15 @@ fn a_project_without_a_thickness_opens_on_stock() {
         State::Empty,
         "which is no error while there is nothing to cut"
     );
-    h.get_by_role_and_label(Role::Button, "Coaster").click();
+    dialogs.answer(&common::repo_root().join("fixtures/coaster.svg"));
+    h.get_by_role_and_label(Role::Button, "New from drawing…")
+        .click();
     h.run();
-    assert_eq!(current_step(&h), "Stock", "the Coaster opens on Stock");
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Create project")
+        .click();
+    h.run();
+    assert_eq!(current_step(&h), "Stock", "the coaster opens on Stock");
     assert_eq!(
         h.state().step_states().of(Step::Stock),
         State::Attention(Severity::Error)
@@ -8782,6 +8788,35 @@ fn start_screen_offers_a_drawing_the_examples_and_recent_files() {
     h.run();
     assert_eq!(h.state().app().source(), Some(plaque.as_path()));
     assert!(h.query_by_label("Start with a drawing").is_none());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capability 79, from the testers of 0.6.0-alpha.1: the Coaster example
+/// is the quick start's finished coaster, as Plaque and Sign are theirs,
+/// so it opens with nothing to fill in: no error in the Warnings drawer,
+/// a thickness, the quick start's end mill and its Profile, on the
+/// Export step as a project ready to cut opens.
+#[test]
+fn the_coaster_example_opens_ready() {
+    let dir = scratch("coaster-example-ready");
+    let dialogs = QueuedDialogs::default();
+    let mut h = empty_window(&dir, &dialogs);
+    button_named(&h, "Coaster").click();
+    h.run();
+    common::settle(&mut h);
+    let app = h.state().app();
+    assert!(
+        app.warnings()
+            .iter()
+            .all(|f| f.tier != dc_job::Tier::Error),
+        "{:?}",
+        app.warnings()
+    );
+    assert_eq!(app.project().stock.thickness_mm, Some(11.8));
+    let tools: Vec<&str> = app.project().tools.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(tools, ["1/4 end mill"]);
+    assert_eq!(app.project().operations.len(), 1);
+    assert_eq!(current_step(&h), "Export");
     std::fs::remove_dir_all(&dir).ok();
 }
 
