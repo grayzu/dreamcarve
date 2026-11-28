@@ -8239,8 +8239,14 @@ fn a_blank_project_shows_no_problem() {
     h.get_by_label("Close the Warnings drawer").click();
     h.run();
 
-    // The coaster, as its drawing makes it: now it is a problem.
-    h.get_by_role_and_label(Role::Button, "Coaster").click();
+    // The coaster, as New from drawing makes it: now it is a problem.
+    dialogs.answer(&common::repo_root().join("fixtures/coaster.svg"));
+    h.get_by_role_and_label(Role::Button, "New from drawing…")
+        .click();
+    h.run();
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Create project")
+        .click();
     h.run();
     assert!(
         h.query_all_by_label_contains("error").next().is_some(),
