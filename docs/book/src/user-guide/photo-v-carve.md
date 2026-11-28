@@ -58,7 +58,7 @@ tool**, which is an error until you pick one.
 
 ### The editor
 
-![The same Photo V-Carve with Max depth 1.5: the Depth and Strategy groups open in the Inspector, blue grooves at 22.5° across the picture on the Viewport with a circle at the start of each, and the status bar reading "Photo V-Carve · 63 grooves 1.732 mm wide, to 1.500 mm"](figures/app/photo-editor.png)
+![The same Photo V-Carve with Max depth 1.5: the Depth and Strategy groups open in the Inspector, blue grooves at 22.5° across the picture on the Viewport with a circle at the start of each, and the status bar reading "Photo V-Carve 1 · 63 grooves 1.732 mm wide, to 1.500 mm"](figures/app/photo-editor.png)
 
 A Photo V-Carve has no **Targets**: it carves one picture, whole. The
 rows are the settings of the table under [Settings](#settings), under the
@@ -95,8 +95,8 @@ grooves over it:
 - The **circle** at one end of each line, as wide as the bit, is where
   that groove starts. The grooves are cut alternately each way, so the
   circles alternate from one edge of the picture to the other.
-- The status bar's message is the carve in one line: `Photo V-Carve · 63
-  grooves 1.732 mm wide, to 1.500 mm`. That is the count of grooves, a
+- The status bar's message is the carve in one line: `Photo V-Carve 1 ·
+  63 grooves 1.732 mm wide, to 1.500 mm`. That is the count of grooves, a
   groove's width at the max depth, and the max depth. A click on it
   opens the full note in the Warnings drawer, the one
   [`check` prints](#what-check-prints).

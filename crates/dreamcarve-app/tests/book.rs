@@ -1808,7 +1808,7 @@ fn pictures_screenshots() {
         problems(&h)
     );
     assert!(
-        h.query_all_by_label("Photo V-Carve · 63 grooves 1.732 mm wide, to 1.500 mm")
+        h.query_all_by_label("Photo V-Carve 1 · 63 grooves 1.732 mm wide, to 1.500 mm")
             .next()
             .is_some(),
         "the status bar's message is the carve's summary"

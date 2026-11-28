@@ -124,7 +124,7 @@ how a picture is read.
 A picture is drawn on the Viewport where it will be carved, under the
 shapes, and has a row under **Pictures** on the Design step:
 
-![The Design step of a project made from a picture: the landscape under Pictures in the list, the picture on the stock with handles at its corners, and its Properties in the Inspector: Name, X 10, Y 10, W 120, H 80, Pixels 480 × 320 px, Locked, and "Carved by: Photo V-Carve"](figures/app/import-picture-selected.png)
+![The Design step of a project made from a picture: the landscape under Pictures in the list, the picture on the stock with handles at its corners, and its Properties in the Inspector: Name, X 10, Y 10, W 120, H 80, Pixels 480 × 320 px, Opacity 100 %, Set scale…, Locked, and "No Photo V-Carve carves the selection"](figures/app/import-picture-selected.png)
 
 - **Select** it from its row, or with a click inside it on the Viewport
   where no shape, tab or toolpath is in the way. Pictures are selected on
