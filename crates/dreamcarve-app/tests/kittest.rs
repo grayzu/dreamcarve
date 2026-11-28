@@ -9760,6 +9760,13 @@ fn focus_ring_goes_round_the_control_it_names() {
         1280.0,
         800.0,
     );
+    // Generated before the walk. Generation starts 250 ms after the
+    // project opens and its cell comes and goes in the header and the
+    // status bar, each a frame more to measure: landing inside one of the
+    // walk's `run`s, it took that `run` past its four frames on a slow
+    // runner ("exceeded max_steps (4). It would have settled after 6
+    // steps").
+    common::settle(&mut h);
     let mut seen: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     let mut wrong: Vec<String> = Vec::new();
     for step in ["Design", "Stock", "Tools", "Operations", "Export"] {
@@ -9783,7 +9790,8 @@ fn focus_ring_goes_round_the_control_it_names() {
             }
             _ => {}
         }
-        h.run();
+        // The Export step builds its plan once it shows: done first.
+        common::settle(&mut h);
         h.event(egui::Event::PointerGone);
         h.run();
         // Nothing focused, so the walk starts at the header.
