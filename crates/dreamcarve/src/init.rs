@@ -95,6 +95,7 @@ pub fn run(args: &InitArgs) -> Result<ExitCode, Failure> {
             size,
             post,
             display_units,
+            true,
         )
         .map_err(placement_failure)?;
         let text = dc_project::save(&project).map_err(Failure::error)?;

@@ -19,26 +19,28 @@ dark half and a black one in its light half.
 
 ## In the app
 
-A project made with **New from picture…** already has a Photo V-Carve of
-its picture and a 60° V-bit, 6.35 mm across, named `Set me`. It opens on
-the **Stock** step, because five values are still missing, and DreamCarve
-guesses none of them:
+A project made with **New from picture…** has the stock and the picture,
+and no tool or operation yet, as a project made from a drawing has none:
+you add the V-bit you own and the Photo V-Carve, as for a picture added
+to any project ([Adding one to a project](#adding-one-to-a-project)). It
+opens on the **Stock** step, and DreamCarve guesses none of the values
+a carve needs:
 
 | Step | Set | This chapter's example |
 | --- | --- | --- |
 | **Stock** | **Thickness** | 12 |
-| **Tools**, the V-bit | **Feed**, **Plunge**, **RPM** | 1000, 300, 18000 |
-| **Operations**, the Photo V-Carve | **Max depth** | 1.5 |
+| **Tools**, a new V-bit | **Type** V-bit, **Angle**, **Feed**, **Plunge**, **RPM** | 60, 1000, 300, 18000 |
+| **Operations**, **Add ▸ Photo V-Carve** | **Max depth** | 1.5 |
 
 Those are the example values of [Adding one by hand](#adding-one-by-hand),
 for a 60° 6.35 mm V-bit. Use your own bit's angle, and feeds that suit
 your machine and wood.
 
-![The Operations step of a project made from a picture, before the max depth is set: the picture on the stock with no grooves, the Photo V-Carve's row marked with a red cross, and in the Inspector Picture landscape, Tool Set me (T1) with "cone height 5.49 mm", and Max depth outlined in red and saying Required](figures/app/photo-required.png)
+![The Operations step of a project made from a picture, before the max depth is set: the picture on the stock with no grooves, the Photo V-Carve 1 row marked with a red cross, and in the Inspector Picture landscape, Tool 60 degree V-bit (T1) with "cone height 5.49 mm", and Max depth outlined in red and saying Required](figures/app/photo-required.png)
 
 ### Adding one to a project
 
-To carve a picture you added to another project:
+To carve a picture, in a project made from it or one you added it to:
 
 1. The project needs a V-bit. Add it on the **Tools** step first
    ([The Tools step](tool-library.md#the-tools-step)).

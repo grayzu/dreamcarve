@@ -49,12 +49,7 @@ fn sheet(name: &str, width_mm: f64, purpose: Purpose) -> PictureImport {
 /// A project from the gradient picture: bitmap `b1`, 100 × 50 mm at
 /// (10, 10), carved by the Photo V-Carve `op1`.
 fn gradient() -> Harness {
-    let mut harness = Harness::from_project(App::new_project().expect("a new project"));
-    harness
-        .app
-        .new_from_picture(&sheet("gradient.png", 100.0, Purpose::New))
-        .expect("a project from the gradient");
-    harness
+    Harness::from_project(common::init_picture("gradient.png", 100.0))
 }
 
 fn footprint(app: &App) -> Rect {

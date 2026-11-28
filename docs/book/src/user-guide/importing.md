@@ -22,10 +22,8 @@ There are two things to do with a file, and the app keeps them apart.
 has unsaved changes) and sizes the stock round the file: the drawing's or
 the picture's bounds plus 10 mm on every side, with work zero at the
 stock's bottom-left corner and Z zero on its top. It has no thickness, no
-tools and, for a drawing, no operations: the app does not add a
-placeholder for you to fill in. A project from a picture has one Photo
-V-Carve of the picture and a 60° V-bit for it, both with their required
-values still to set.
+tools and no operations: the app does not add a placeholder for you to
+fill in, for a drawing or for a picture.
 
 **Adding** leaves the stock alone. A drawing's shapes are placed as
 drawn, with the drawing's own origin at the stock's bottom-left corner. A
@@ -145,6 +143,5 @@ it. A Photo V-Carve reads the picture's footprint, so its grooves are
 worked out again whenever the picture moves or changes size. Deleting a
 picture leaves its Photo V-Carve without one, and the app says so.
 
-To carve the picture, see [Photo V-Carve](photo-v-carve.md#in-the-app); a project
-made with **New from picture…** already has the operation, waiting for
-its **Max depth**.
+To carve the picture, see [Photo V-Carve](photo-v-carve.md#in-the-app): add a
+V-bit, then **Add ▸ Photo V-Carve** with the picture selected.

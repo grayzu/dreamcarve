@@ -154,6 +154,7 @@ fn photo_project() -> Project {
         dc_job::picture::PictureSize::Width { width_mm: 100.0 },
         dc_project::PostProcessorRef::latest("grblhal").unwrap(),
         Units::Mm,
+        true,
     )
     .unwrap();
     project.stock.thickness_mm = Some(12.0);

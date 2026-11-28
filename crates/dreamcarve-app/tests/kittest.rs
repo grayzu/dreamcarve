@@ -2540,8 +2540,8 @@ fn add_picture_and_see_its_tree_row() {
 /// File ▸ New Project from Picture…) asks for a picture, shows it in the
 /// same sheet titled for a new project, and *Create project* makes the
 /// project `dc_app::App::new_from_picture` makes: `init`'s stock round
-/// the picture, the bitmap, the V-bit and one Photo V-Carve, with no file
-/// yet and nothing to undo.
+/// the picture and the bitmap, with no tool and no operation (as *New
+/// from drawing* leaves them out), no file yet and nothing to undo.
 #[test]
 fn new_from_picture_through_the_sheet() {
     let dir = scratch("new-from-picture");
@@ -2581,10 +2581,8 @@ fn new_from_picture_through_the_sheet() {
     let app = h.state().app();
     assert_eq!(app.project(), expected.project());
     assert_eq!(app.project().bitmaps.len(), 1);
-    assert!(matches!(
-        app.project().operations.as_slice(),
-        [dc_project::Operation::PhotoVCarve(_)]
-    ));
+    assert!(app.project().tools.is_empty(), "no placeholder bit");
+    assert!(app.project().operations.is_empty(), "and no operation");
     assert_eq!(app.source(), None);
     assert!(!app.can_undo());
     assert!(
@@ -2602,25 +2600,25 @@ fn new_from_picture_through_the_sheet() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// A project round the gradient picture, 100 mm wide (bitmap `b1`, 100 ×
-/// 50 mm at 10,10, with its Photo V-Carve `op1`), saved in `dir`.
+/// A project round the gradient picture, 100 mm wide, as `dreamcarve
+/// init gradient.png --width 100` writes it (bitmap `b1`, 100 × 50 mm at
+/// 10,10, with its V-bit `t1` and Photo V-Carve `op1`), saved in `dir`.
 fn picture_project(dir: &std::path::Path) -> std::path::PathBuf {
-    let gradient = common::fixture("photo/gradient.png");
-    let mut model = dc_app::import::PictureImport::open(
-        dc_import::ImageFormat::Png,
-        "gradient.png",
-        &std::fs::read(gradient).unwrap(),
-        dc_app::import::Purpose::New,
-    );
-    model.set_width_mm(100.0);
-    let mut app = dc_app::App::new(
-        dc_app::App::new_project().unwrap(),
-        dc_app::Strings::english(),
-        dc_app::Prefs::default(),
-    );
-    app.new_from_picture(&model).unwrap();
+    let gradient = std::fs::read(common::fixture("photo/gradient.png")).unwrap();
+    let (pixels, _) = dc_import::bitmap::import(&gradient, dc_import::ImageFormat::Png).unwrap();
+    let project = dc_job::project_from::picture(
+        "gradient",
+        &pixels,
+        dc_job::picture::PictureSize::Width { width_mm: 100.0 },
+        dc_project::latest_definition("grblhal")
+            .unwrap()
+            .default_ref(),
+        dc_project::Units::Mm,
+        true,
+    )
+    .unwrap();
     let path = dir.join("photo.dcv");
-    std::fs::write(&path, app.serialize().unwrap()).unwrap();
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
     path
 }
 

@@ -250,8 +250,11 @@ folder are app preferences, kept outside the project.
     Picture…* start a **new** project and do what
     `init` does (capabilities 1, 20, 46): a stock sized round the drawing
     with its margin, the picture or the shapes placed as `init` places
-    them, and, for a picture, one Photo V-Carve on it with `init`'s
-    defaults. The drawing's sheet lists the artwork checks as 55 says,
+    them. *New Project from Picture* adds the stock and the picture only,
+    as *New Project from Drawing* adds no tool and no operation (amended
+    2026-11-28, after the testers of 0.6.0-alpha.1, who had to delete the
+    "Set me" V-bit and its Photo V-Carve it used to add; `init` still
+    writes them). The drawing's sheet lists the artwork checks as 55 says,
     and they are in the new project's Warnings drawer as 76 says.
     They differ from *Add Drawing to Project…* and *Add Picture
     to Project…* (55, 56), which add to the open project and leave its

@@ -1736,23 +1736,36 @@ fn pictures_screenshots() {
     type_in_sheet(&mut h, "Width", "120");
     click_in_sheet(&mut h, "Create project");
     settle(&mut h);
-    // It opens on Stock, with one Photo V-Carve of the picture and a
-    // 60° V-bit for it, and four values still to set.
+    // It opens on Stock, with the picture and no tool or operation (as
+    // a project from a drawing), and only the thickness to set.
     assert_eq!(h.state().step(), dc_app::steps::Step::Stock);
     let errors: Vec<String> = problems(&h)
         .into_iter()
         .filter(|line| line.starts_with("error"))
         .collect();
-    assert_eq!(
-        errors,
-        [
-            "error: stock.thickness_mm is not set (mm)",
-            "error: tools[t1].feed_mm_min is not set (mm/min) for tool `Set me`",
-            "error: tools[t1].plunge_mm_min is not set (mm/min) for tool `Set me`",
-            "error: tools[t1].rpm is not set (RPM) for tool `Set me`",
-            "error: operations[op1].max_depth_mm is not set (mm) for operation `Photo V-Carve`",
-        ]
-    );
+    assert_eq!(errors, ["error: stock.thickness_mm is not set (mm)"]);
+    assert!(h.state().app().project().tools.is_empty());
+    assert!(h.state().app().project().operations.is_empty());
+
+    // The chapter's steps and example values: the thickness, a 60° V-bit
+    // made on the Tools step, the picture selected, Add ▸ Photo V-Carve,
+    // then the max depth.
+    type_in(&mut h, "Thickness", "12");
+    go_to(&mut h, "Tools");
+    click_button(&mut h, "New tool");
+    h.event(egui::Event::Text("60 degree V-bit".to_owned()));
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Type").click();
+    h.run();
+    h.get_by_label("V-bit").click();
+    h.run();
+    settle(&mut h);
+    type_in(&mut h, "Angle", "60");
+    for (label, value) in [("Feed", "1000"), ("Plunge", "300"), ("RPM", "18000")] {
+        type_in(&mut h, label, value);
+    }
     let tool = &h.state().app().project().tools[0];
     assert_eq!(
         (tool.diameter_mm.to_string().as_str(), &tool.cutter),
@@ -1763,17 +1776,24 @@ fn pictures_screenshots() {
             }
         )
     );
-
-    // The chapter's example values: the thickness, the V-bit's rates,
-    // the max depth.
-    type_in(&mut h, "Thickness", "12");
-    go_to(&mut h, "Tools");
-    h.get_by_role_and_label(Role::ListItem, "Set me").click();
+    go_to(&mut h, "Design");
+    h.get_by_role_and_label(Role::TreeItem, "landscape").click();
     h.run();
-    for (label, value) in [("Feed", "1000"), ("Plunge", "300"), ("RPM", "18000")] {
-        type_in(&mut h, label, value);
-    }
-    open_operation(&mut h, "Photo V-Carve");
+    go_to(&mut h, "Operations");
+    click_button(&mut h, "Add");
+    h.get_by_role_and_label(Role::MenuItem, "Photo V-Carve")
+        .click();
+    h.run();
+    settle(&mut h);
+    let errors: Vec<String> = problems(&h)
+        .into_iter()
+        .filter(|line| line.starts_with("error"))
+        .collect();
+    assert_eq!(
+        errors,
+        ["error: operations[op1].max_depth_mm is not set (mm) for operation `Photo V-Carve 1`"]
+    );
+    open_operation(&mut h, "Photo V-Carve 1");
     for group in ["Depth", "Strategy"] {
         open_group(&mut h, group);
     }
@@ -1802,11 +1822,11 @@ fn pictures_screenshots() {
 
     // Hatch adds the second set of grooves.
     click(&mut h, "By operation");
-    open_operation(&mut h, "Photo V-Carve");
+    open_operation(&mut h, "Photo V-Carve 1");
     h.get_by_role_and_label(Role::RadioButton, "Hatch").click();
     h.run();
     settle(&mut h);
-    assert_eq!(undo_label(&h), "Set strategy of “Photo V-Carve”");
+    assert_eq!(undo_label(&h), "Set strategy of “Photo V-Carve 1”");
     assert!(
         painted(&h, "Est. 11 min") && !painted(&h, "Est. 5 min 46 s"),
         "Hatch about doubles the estimate of 5 min 46 s"
@@ -1818,7 +1838,7 @@ fn pictures_screenshots() {
     );
     h.get_by_role_and_label(Role::CheckBox, "Invert").click();
     h.run();
-    assert_eq!(undo_label(&h), "Set invert of “Photo V-Carve”");
+    assert_eq!(undo_label(&h), "Set invert of “Photo V-Carve 1”");
     drop(h);
     std::fs::remove_dir_all(dir.parent().unwrap()).ok();
 }

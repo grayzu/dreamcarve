@@ -384,8 +384,14 @@ impl App {
         let pixels = sheet.pixels().ok_or_else(not_importable)?;
         let size = sheet.size().ok_or_else(not_importable)?;
         let post_processor = self.prefs.new_project_post()?;
-        let project =
-            dc_job::project_from::picture(sheet.stem(), pixels, size, post_processor, Units::Mm)?;
+        let project = dc_job::project_from::picture(
+            sheet.stem(),
+            pixels,
+            size,
+            post_processor,
+            Units::Mm,
+            false,
+        )?;
         self.reset(project);
         self.note_picture(sheet);
         Ok(())
