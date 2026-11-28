@@ -910,17 +910,20 @@ Controls:
 
 - **Selection.** One selection, shared by the Design Tree, the Viewport
   and the Inspector's Properties. Click selects; Shift-click adds (tree: range);
-  Ctrl/⌘-click toggles; a marquee on empty stock selects what it touches;
+  Ctrl/⌘-click toggles; a marquee on empty stock, or from inside a shape
+  not selected and clear of its outline, selects what it touches;
   Escape clears. The tree scrolls to show the first selected row when the
   Viewport selects. An operation row's selection is a second, independent
-  selection (what the editor shows); clicking a toolpath sets it.
+  selection (what the editor shows); clicking a toolpath sets it, and on
+  the Operations step clicking a shape sets it to an operation that cuts
+  the shape, or to none (functional 75).
 - **Hover.** Shapes under the cursor turn `shape.hover` at 1.25 px and the
   status bar shows the name; rows take `surface.hover`; hovering an
   operation's row previews its targets' highlight (section 9) until the
   pointer leaves; hovering a tree row's count highlights that operation's
   toolpath by dimming the others to 35 %.
-- **Drag to move.** Press and move 4 px on a selected shape starts the
-  drag; the shape moves live; the status bar shows ΔX ΔY; release commits
+- **Drag to move.** Press and move 4 px on a selected shape, or on the
+  outline of one not selected, starts the drag; the shape moves live; the status bar shows ΔX ΔY; release commits
   one undo step. Locked: the cursor is `not-allowed`, nothing moves, the
   status bar says *"panel" is locked*.
 - **Drag to reorder (operations, clearing passes).** The grip is the handle;

@@ -122,8 +122,8 @@ Inspector.
   under the pointer.
 - **Shift-click** adds to the selection. Ctrl-click (⌘-click on macOS)
   adds a shape or takes it out.
-- **Drag** on empty stock to draw a box: every shape it touches is
-  selected.
+- **Drag** on empty stock, or from inside a shape that is not selected,
+  to draw a box: every shape it touches is selected.
 - **Escape** clears the selection.
 
 A selected shape is drawn in the accent colour with handles: drag it to

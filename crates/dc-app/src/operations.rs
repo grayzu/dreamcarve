@@ -633,6 +633,33 @@ pub fn cuts_nothing(app: &App, id: &OperationId) -> bool {
     })
 }
 
+/// The operation the editor shows after a click on shape `id` on the
+/// Operations step: the one it shows, `editing`, when that cuts the
+/// shape; else the first in cut order that does; `None`, the editor
+/// closed, when none does. The testers of 0.6.0-alpha.1 clicked a shape
+/// with another operation open and typed its depth into that one.
+#[must_use]
+pub fn shown_for_shape(
+    project: &Project,
+    editing: Option<&OperationId>,
+    id: &InstanceId,
+) -> Option<OperationId> {
+    let cuts = |op: &Operation| op.targets().contains(id);
+    if let Some(open) = editing
+        && project
+            .operations
+            .iter()
+            .any(|op| op.id() == open && cuts(op))
+    {
+        return Some(open.clone());
+    }
+    project
+        .operations
+        .iter()
+        .find(|op| cuts(op))
+        .map(|op| op.id().clone())
+}
+
 /// The list's rows, in cut order (capability 65).
 #[must_use]
 pub fn rows(app: &App) -> Vec<ListRow> {

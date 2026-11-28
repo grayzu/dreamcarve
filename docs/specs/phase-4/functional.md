@@ -1177,7 +1177,15 @@ folder are app preferences, kept outside the project.
 75. **Selection on the Viewport.** Click selects an instance (the topmost
     where several overlap; a second click cycles), Shift-click adds,
     Ctrl-click toggles, a drag on empty stock draws a marquee, Escape
-    clears. Hidden instances cannot be selected; locked ones can be
+    clears. A drag that starts inside a shape that is not selected, clear
+    of its outline, draws a marquee too; a shape not selected is dragged
+    by its outline, a selected one from anywhere on it (amended
+    2026-11-28: two testers of 0.6.0-alpha.1 dragged a whole board
+    across the stock when they meant to box-select inside it). On the
+    Operations step a click on a shape brings the editor to an
+    operation that cuts it: the one open when it does, else the first
+    in cut order that does, else none (amended 2026-11-28: a tester typed
+    a depth into the operation left open). Hidden instances cannot be selected; locked ones can be
     selected but not transformed. Hovering an instance shows its name in
     the status bar. The selection is one selection, shared by the Design
     Tree, the Viewport and the Inspector's Properties.

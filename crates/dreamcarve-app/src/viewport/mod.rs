@@ -848,7 +848,12 @@ fn scroll_and_pinch(ui: &Ui, pane: Rect, at: Pos, camera: &mut Camera) -> bool {
 }
 
 /// What a primary press at window point `pos` takes hold of: a handle of
-/// the selection, else the shape under it, else nothing (a marquee).
+/// the selection, else the shape under it, else nothing (a marquee). A
+/// shape not selected is taken by its outline only: a press inside it,
+/// clear of the outline, is a marquee, so a box can be drawn from inside
+/// a frame or a board (the testers of 0.6.0-alpha.1 dragged whole
+/// drawings that way), and a click there still selects it on release.
+/// A selected shape is taken anywhere on it.
 fn press_target(state: &FrameState<'_>, camera: &Camera, pane: Rect, pos: Pos2) -> Option<Target> {
     let app = state.app;
     let at = pane_pos(pane, pos);
@@ -864,7 +869,13 @@ fn press_target(state: &FrameState<'_>, camera: &Camera, pane: Rect, pos: Pos2) 
         return Some(Target::PictureCorner(corner));
     }
     match pick::pick(app.scene(), camera, at, PICK_TOLERANCE_PX, 0) {
-        Hit::Instance(id) => Some(Target::Shape(id)),
+        Hit::Instance(id)
+            if selected.contains(&id)
+                || pick::outlines_at(app.scene(), camera, at, PICK_TOLERANCE_PX).contains(&id) =>
+        {
+            Some(Target::Shape(id))
+        }
+        Hit::Instance(_) => None,
         Hit::Tab(id) => Some(Target::Tab(id)),
         Hit::Bitmap(id) => Some(Target::Picture(id)),
         // A male board shape is no instance to move: a click on it selects
@@ -1254,11 +1265,23 @@ fn gestures(
             match hit {
                 // A cut opens its operation; the shapes stay selected.
                 Hit::Toolpath(id) => out.push(Action::ShowOperation(id)),
-                hit => out.push(Action::Select(selection.clicked_in(
-                    app.project(),
-                    &hit,
-                    mode,
-                ))),
+                hit => {
+                    // On the Operations step a shape clicked brings the
+                    // editor to an operation that cuts it, or closes it.
+                    if let (dc_app::steps::Step::Operations, Hit::Instance(id)) = (state.step, &hit)
+                    {
+                        out.push(Action::EditForShape(dc_app::operations::shown_for_shape(
+                            app.project(),
+                            app.editing(),
+                            id,
+                        )));
+                    }
+                    out.push(Action::Select(selection.clicked_in(
+                        app.project(),
+                        &hit,
+                        mode,
+                    )));
+                }
             }
         }
         // The release commits the tab's new point: one `MoveTab`.

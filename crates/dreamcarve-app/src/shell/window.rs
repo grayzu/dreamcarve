@@ -464,6 +464,10 @@ pub(crate) enum Action {
     HideAllToolpaths,
     /// Show an operation in the editor (its row clicked).
     EditOperation(dc_project::OperationId),
+    /// A shape clicked on the Viewport on the Operations step: the
+    /// operation that cuts it in the editor, its row scrolled into view,
+    /// or the editor closed when none does.
+    EditForShape(Option<dc_project::OperationId>),
     /// *Add ▸ kind* on these shapes, or for a Photo V-Carve on the
     /// picture among `pictures`, from the Operations step or the Design
     /// Tree.
@@ -2109,6 +2113,12 @@ impl Shell {
                 }
             }
             Action::ToggleOperationHidden(id) => self.app.toggle_hidden(&id),
+            Action::EditForShape(op) => {
+                if let Some(op) = &op {
+                    panels::operations::reveal(ctx, op.clone());
+                }
+                self.app.edit(op);
+            }
             Action::ShowOperation(op) => {
                 self.app.edit(Some(op.clone()));
                 panels::operations::reveal(ctx, op);

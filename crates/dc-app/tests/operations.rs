@@ -721,3 +721,66 @@ fn a_new_v_carve_starts_with_a_floor_stepover_when_its_bit_has_none() {
     assert_eq!(floor(&project), Some(operations::V_CARVE_FLOOR_STEP_OVER));
     assert!((operations::V_CARVE_FLOOR_STEP_OVER - 0.1).abs() < 1e-12);
 }
+
+/// From the testers of 0.6.0-alpha.1: a shape clicked on the Operations
+/// step brings the editor to an operation that cuts it. The one open
+/// stays when it cuts the shape; else the first in cut order that does;
+/// and none, the editor closed, when nothing cuts it.
+#[test]
+fn a_shape_clicked_shows_an_operation_that_cuts_it() {
+    let project = dc_project::load(&common::plaque_bytes()).unwrap().project;
+    let square = InstanceId::new("i4");
+    let cutting: Vec<OperationId> = project
+        .operations
+        .iter()
+        .filter(|op| op.targets().contains(&square))
+        .map(|op| op.id().clone())
+        .collect();
+    let first = cutting.first().expect("the plaque cuts its square").clone();
+    let other = project
+        .operations
+        .iter()
+        .find(|op| !op.targets().contains(&square))
+        .expect("an operation that leaves the square alone")
+        .id()
+        .clone();
+    assert_eq!(
+        operations::shown_for_shape(&project, Some(&other), &square),
+        Some(first.clone()),
+        "away from the open operation that does not cut it"
+    );
+    assert_eq!(
+        operations::shown_for_shape(&project, None, &square),
+        Some(first.clone())
+    );
+    for open in &cutting {
+        assert_eq!(
+            operations::shown_for_shape(&project, Some(open), &square),
+            Some(open.clone()),
+            "the open one stays when it cuts the shape"
+        );
+    }
+    let mut uncut = project.clone();
+    for op in &mut uncut.operations {
+        let targets: Vec<InstanceId> = op
+            .targets()
+            .iter()
+            .filter(|t| **t != square)
+            .cloned()
+            .collect();
+        if let Operation::Profile(p) = op {
+            p.targets = targets;
+        } else if let Operation::Pocket(p) = op {
+            p.targets = targets;
+        } else if let Operation::Drill(p) = op {
+            p.targets = targets;
+        } else if let Operation::Engrave(p) = op {
+            p.targets = targets;
+        }
+    }
+    assert_eq!(
+        operations::shown_for_shape(&uncut, Some(&first), &square),
+        None,
+        "nothing cuts it: the editor closes"
+    );
+}

@@ -152,6 +152,15 @@ pub fn candidates(scene: &Scene, camera: &Camera, at: Pos, tolerance_px: f64) ->
     near.into_iter().chain(inside).collect()
 }
 
+/// The shapes with an outline within `tolerance_px` of pane point `at`,
+/// nearest first: those a press there takes hold of by their outline,
+/// where a press inside a shape and clear of its outline does not
+/// ([`candidates`] lists both).
+#[must_use]
+pub fn outlines_at(scene: &Scene, camera: &Camera, at: Pos, tolerance_px: f64) -> Vec<InstanceId> {
+    shapes_at(scene, camera, at, tolerance_px).0
+}
+
 /// [`candidates`] in two lists: the shapes with an outline within the
 /// tolerance, then those whose inside alone holds the point.
 fn shapes_at(

@@ -40,7 +40,10 @@ section.
 
 Click a row, or click the shape on the Viewport. Shift-click adds to the
 selection; Ctrl-click (⌘-click on macOS) adds a shape or takes it out. A
-drag on empty stock draws a box and selects every shape it touches.
+drag on empty stock draws a box and selects every shape it touches, and
+so does a drag that starts inside a shape that is not selected, away from
+its outline: you can box the holes inside a board without moving the
+board.
 Ctrl A (⌘A) selects every visible shape, and Escape clears the selection.
 [The app](the-app.md#selecting) has the full rules.
 
@@ -66,8 +69,9 @@ commands.
 
 ## Moving
 
-- **Drag** the shape on the Viewport. The status bar shows how far it has
-  travelled, and the shape moves when you let go.
+- **Drag** the shape on the Viewport: a selected shape from anywhere on
+  it, one that is not selected by its outline. The status bar shows how
+  far it has travelled, and the shape moves when you let go.
 - Press an **arrow key** to nudge it 1 mm. With Shift held a nudge is
   10 mm; with Alt (⌥ on macOS), 0.1 mm. The arrows nudge while nothing
   else has the keyboard: not while you are typing in a field, and not
