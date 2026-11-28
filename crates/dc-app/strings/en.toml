@@ -2046,7 +2046,7 @@ special = "Slot and gear tools"
 # its box that a resize, a turn and a flip are made about.
 [origin]
 label = "Origin"
-help = "The point of the selection's box that stays where it is when you resize, turn or flip it: a corner, the middle of a side, or the centre. X and Y are still measured to the bottom-left corner."
+help = "The point of the selection's box that stays where it is when you resize, turn or flip it: a corner, the middle of a side, or the centre. X and Y are this point's, and a typed X or Y places it."
 named = "Origin: {point}"
 top_left = "Top left"
 top = "Top"

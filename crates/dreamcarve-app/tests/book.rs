@@ -1357,21 +1357,23 @@ fn placing_shapes_screenshots() {
         h.get_by_role_and_label(Role::TreeItem, name).click();
         h.run();
     };
+    // X and Y are the origin's point of the box: its centre, until
+    // another dot is chosen.
     let size = |h: &H| ["X", "Y", "W", "H"].map(|label| field(h, label));
     let saved = h.state().app().project().clone();
 
     // The square, selected from its row: its Properties.
     row(&mut h, "square");
-    assert_eq!(size(&h), ["70", "18", "30", "30"]);
+    assert_eq!(size(&h), ["85", "33", "30", "30"]);
     assert!(h.query_by_label("Targeted by: Square recess").is_some());
     shoot(&mut h, &out, "place-selected", Crop::ViewportAndInspector);
 
     // Moving: X typed, the arrow keys, a drag.
-    type_in(&mut h, "X", "80");
-    assert_eq!(size(&h), ["80", "18", "30", "30"]);
+    type_in(&mut h, "X", "95");
+    assert_eq!(size(&h), ["95", "33", "30", "30"]);
     assert_eq!(undo_label(&h), "Move “square”");
     undo(&mut h);
-    assert_eq!(size(&h), ["70", "18", "30", "30"], "Undo puts it back");
+    assert_eq!(size(&h), ["85", "33", "30", "30"], "Undo puts it back");
     h.key_press(egui::Key::ArrowRight);
     h.run();
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowUp);
@@ -1380,7 +1382,7 @@ fn placing_shapes_screenshots() {
     h.run();
     assert_eq!(
         size(&h),
-        ["70.9", "28", "30", "30"],
+        ["85.9", "43", "30", "30"],
         "1 mm right, 10 mm up, 0.1 mm left"
     );
     for _ in 0..3 {
@@ -1390,28 +1392,28 @@ fn placing_shapes_screenshots() {
     // handle that stretches it.
     let (from, to) = (at_mm(&h, 70.0, 25.5), at_mm(&h, 60.0, 30.5));
     drag_with(&mut h, from, to, egui::Modifiers::NONE);
-    assert_eq!(size(&h), ["60", "23", "30", "30"], "dragged by its edge");
+    assert_eq!(size(&h), ["75", "38", "30", "30"], "dragged by its edge");
     assert_eq!(undo_label(&h), "Move “square”");
     undo(&mut h);
 
     // Resizing: W typed with the link closed and open, a corner dragged
     // with and without Alt.
     type_in(&mut h, "W", "20");
-    assert_eq!(size(&h), ["75", "23", "20", "20"], "about its centre");
+    assert_eq!(size(&h), ["85", "33", "20", "20"], "about its centre");
     assert_eq!(undo_label(&h), "Scale “square”");
     undo(&mut h);
     click(&mut h, "Keep proportions");
     type_in(&mut h, "H", "40");
-    assert_eq!(size(&h), ["70", "13", "30", "40"], "the link open");
+    assert_eq!(size(&h), ["85", "33", "30", "40"], "the link open");
     undo(&mut h);
     click(&mut h, "Keep proportions");
     let (from, to) = (at_mm(&h, 100.0, 48.0), at_mm(&h, 105.0, 53.0));
     drag_with(&mut h, from, to, egui::Modifiers::NONE);
-    assert_eq!(size(&h), ["65", "13", "40", "40"], "a corner, 5 mm out");
+    assert_eq!(size(&h), ["85", "33", "40", "40"], "a corner, 5 mm out");
     undo(&mut h);
     let (from, to) = (at_mm(&h, 100.0, 48.0), at_mm(&h, 110.0, 48.0));
     drag_with(&mut h, from, to, egui::Modifiers::ALT);
-    assert_eq!(size(&h), ["60", "18", "50", "30"], "with Alt, one side");
+    assert_eq!(size(&h), ["85", "33", "50", "30"], "with Alt, one side");
     undo(&mut h);
 
     // Rotating: the button, R and Shift R, the handle with Shift, and
@@ -1432,7 +1434,7 @@ fn placing_shapes_screenshots() {
     drag_with(&mut h, handle, to, egui::Modifiers::SHIFT);
     assert_eq!(
         size(&h),
-        ["63.7868", "11.7868", "42.4264", "42.4264"],
+        ["85", "33", "42.4264", "42.4264"],
         "with Shift the handle turns in 15° steps: here 45°"
     );
     assert_eq!(undo_label(&h), "Rotate “square”");
@@ -1446,7 +1448,7 @@ fn placing_shapes_screenshots() {
     h.key_press(egui::Key::Enter);
     h.run();
     assert_eq!(undo_label(&h), "Rotate “square” 30° anticlockwise");
-    assert_eq!(size(&h), ["64.5096", "12.5096", "40.9808", "40.9808"]);
+    assert_eq!(size(&h), ["85", "33", "40.9808", "40.9808"]);
     undo(&mut h);
     click_button(&mut h, "Arrange");
     click(&mut h, "Rotate…");
@@ -1466,7 +1468,7 @@ fn placing_shapes_screenshots() {
     undo(&mut h);
     click_button(&mut h, "Arrange");
     click(&mut h, "Centre on Stock");
-    assert_eq!(size(&h), ["70", "45", "30", "30"]);
+    assert_eq!(size(&h), ["85", "60", "30", "30"]);
     assert_eq!(undo_label(&h), "Centre “square” on stock");
     undo(&mut h);
     assert_eq!(h.state().app().project(), &saved, "every step was undone");
@@ -1476,7 +1478,7 @@ fn placing_shapes_screenshots() {
     h.run();
     assert_eq!(undo_label(&h), "Duplicate “square”");
     assert!(h.query_by_label("Properties · square (2)").is_some());
-    assert_eq!(size(&h), ["80", "28", "30", "30"], "10 mm right and up");
+    assert_eq!(size(&h), ["95", "43", "30", "30"], "10 mm right and up");
     assert!(
         h.query_by_label("No operation targets the selection")
             .is_some()
@@ -1505,7 +1507,7 @@ fn placing_shapes_screenshots() {
     shoot(&mut h, &out, "place-locked", Crop::ViewportAndInspector);
     h.key_press(egui::Key::ArrowRight);
     h.run();
-    assert_eq!(size(&h), ["80", "28", "30", "30"], "a locked shape stays");
+    assert_eq!(size(&h), ["95", "43", "30", "30"], "a locked shape stays");
     assert!(h.query_by_label("shape “square (2)” is locked").is_some());
     // With the square selected too: a nudge moves neither, and Rotate
     // turns the one that is not locked.
@@ -1536,7 +1538,7 @@ fn placing_shapes_screenshots() {
     // and the Stock step says the shape reaches past the stock. There
     // it also crosses the plaque's outline, which is a warning.
     row(&mut h, "square");
-    type_in(&mut h, "X", "150");
+    type_in(&mut h, "X", "165");
     settle(&mut h);
     let said = problems(&h);
     assert!(

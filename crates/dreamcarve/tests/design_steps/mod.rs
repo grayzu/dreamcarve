@@ -238,9 +238,16 @@ fn arrange(app: &mut App, strings: &Strings, row: &[String]) {
     let arranged = dc_app::arrange::arrange(app.project(), &selected, 0, action)
         .unwrap_or_else(|why| panic!("{CHAPTER}: {command} of {shapes} is disabled: {why:?}"));
     app.run(arranged.command).expect("the shapes align");
-    // Then Properties: X and Y typed.
+    // Then Properties: the Origin's dot chosen, X and Y typed.
     for (label, value) in settings(set) {
         use dc_app::properties::{self, Field};
+        if label == strings.get(StrKey::OriginLabel) {
+            app.prefs_mut().origin = dc_app::origin::Origin::ALL
+                .into_iter()
+                .find(|origin| strings.get(origin.name()) == value)
+                .unwrap_or_else(|| panic!("{CHAPTER}: Origin has no dot `{value}`"));
+            continue;
+        }
         let field = [Field::X, Field::Y, Field::W, Field::H]
             .into_iter()
             .find(|field| strings.get(field.label()) == label)
@@ -249,7 +256,9 @@ fn arrange(app: &mut App, strings: &Strings, row: &[String]) {
             properties::placement(app.project(), &selected).expect("a selection is placed");
         let units = app.project().display_units;
         let command = properties::parse(&placement, field, &value, units, true)
-            .and_then(|edit| properties::edit(app.project(), &selected, edit))
+            .and_then(|edit| {
+                properties::edit_about(app.project(), &selected, edit, app.prefs().origin)
+            })
             .unwrap_or_else(|e| panic!("{CHAPTER}: {shapes}, {label} `{value}`: {e}"));
         app.run(command).expect("the shape is placed");
     }

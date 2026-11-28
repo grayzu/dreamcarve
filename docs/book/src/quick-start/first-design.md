@@ -219,7 +219,7 @@ list.
 | --- | --- | --- |
 | `Slot 1` | **Arrange ▸ Array…** | **Columns** 2; **Rows** 1; **Spacing** Pitch; **Spacing X** 70 |
 | `Circle 1` | **Arrange ▸ Array…** | **Columns** 2; **Rows** 2; **Spacing** Pitch; **Spacing X** 144; **Spacing Y** 64 |
-| `Text 1` | **Arrange ▸ Align ▸ Centre** | **Y** 58 |
+| `Text 1` | **Arrange ▸ Align ▸ Centre** | **Origin** Bottom; **Y** 58 |
 
 For the slot: click `Slot 1` in the list, then choose **Arrange ▸
 Array…** from the menu bar, or click **Array** in the tool strip. The tool bar takes the array's values. Type
@@ -248,8 +248,10 @@ shapes on the Viewport selects them all.
 Third row: click `Text 1` in the list and choose **Arrange ▸ Align ▸
 Centre**. One shape on its own aligns to the stock, so the word is now
 centred across the board, and across the plate, which is centred too.
-Then type `58` into **Y** in the **Properties** panel at the right, and
-press Enter: the bottom of the letters is 58 mm up.
+Then, in the **Properties** panel at the right, click the middle dot of
+the bottom row of **Origin**: X and Y are now the middle of the bottom
+of the lettering's box. Type `58` into **Y** and press Enter: the bottom
+of the letters is 58 mm up.
 
 ![The lettering centred on the plate, above the slots and the hexagon, selected, with its Properties at the right](figures/app/design-14-text-centred.png)
 

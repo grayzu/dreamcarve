@@ -121,7 +121,7 @@ fn field_row(
         Field::W => (StrKey::PlacementW, "w"),
         Field::H => (StrKey::PlacementH, "h"),
     };
-    let value = properties::field_text(placement, field, units);
+    let value = properties::field_text_about(placement, field, units, state.prefs.origin);
     let read_only = properties::read_only(placement);
     let id = Id::unique(("placement_field", name));
     let name = strings.get(key);

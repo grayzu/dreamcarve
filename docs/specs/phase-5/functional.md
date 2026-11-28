@@ -651,8 +651,11 @@ capability 52); what a tool holds before it commits is not project data.
     flips and the typed angle, a corner handle's drag and the rotation
     handle's; a corner that is the origin scales from the opposite
     corner, and a side handle keeps its opposite side whatever the
-    origin. X and Y are measured to the box's bottom-left corner
-    whatever the origin. It is an app preference, kept while the app
+    origin. X and Y are the origin's point of the box, and a typed X or
+    Y places that point (amended 2026-11-28, after the testers of
+    0.6.0-alpha.1: they were the box's bottom-left corner whatever the
+    origin, and a tester with the centre chosen read them as the
+    centre's). It is an app preference, kept while the app
     runs, not project data. Pictures have no origin: they resize about
     their centre and do not turn.
 98a. **Align and distribute** (Properties, under the placement fields,
