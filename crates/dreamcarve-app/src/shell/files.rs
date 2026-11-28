@@ -366,6 +366,7 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dc_app::import::DrawingFormat;
 
     /// A name without the extension gets it added; one with it, in any
     /// case, is kept; one with another gets it added after, so no project
