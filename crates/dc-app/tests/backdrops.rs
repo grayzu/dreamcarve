@@ -19,31 +19,16 @@
 
 mod common;
 
-use dc_app::import::{PictureImport, Purpose};
 use dc_app::test_support::Harness;
 use dc_app::tool::{Adjust, Event, Key, SizeField};
 use dc_app::viewport::camera::Camera;
 use dc_app::viewport::pick::{self, Hit, PICK_TOLERANCE_PX};
 use dc_app::{App, Command, CommandError, Pointer, Selection, Tool, pictures};
 use dc_geometry::{Point, Rect, Vec2};
-use dc_import::ImageFormat;
 use dc_project::BitmapId;
-
-use common::{fixture, read};
 
 fn b(id: &str) -> BitmapId {
     BitmapId::new(id)
-}
-
-fn sheet(name: &str, width_mm: f64, purpose: Purpose) -> PictureImport {
-    let file = fixture(&format!("photo/{name}"));
-    let format = file
-        .extension()
-        .and_then(|e| ImageFormat::from_extension(&e.to_string_lossy()))
-        .expect("a picture's extension");
-    let mut sheet = PictureImport::open(format, name, &read(&file), purpose);
-    sheet.set_width_mm(width_mm);
-    sheet
 }
 
 /// A project from the gradient picture: bitmap `b1`, 100 × 50 mm at

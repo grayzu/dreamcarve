@@ -61,7 +61,7 @@ fn measured_id() -> Id {
 
 /// Where the field an Enter went on to waits for the next frame.
 fn next_field_id() -> Id {
-    Id::new("dc.viewport.tool_bar.enter_next")
+    Id::unique("dc.viewport.tool_bar.enter_next")
 }
 
 /// The id of the bar's field for `field`.
