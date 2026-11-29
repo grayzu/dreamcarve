@@ -560,9 +560,13 @@ folder are app preferences, kept outside the project.
     does and is marked with what validation says of it, as an operation's
     field is (66, "A field's problem"): no message is laid out under it,
     so no row of the step moves when a problem comes or goes.
-61. **Fit stock to shapes** sizes the stock to the visible shapes plus a
-    margin the user types (default `init`'s), keeping the origin preset;
-    shapes do not move relative to each other. **Centre on stock** moves
+61. **Fit stock to shapes** sizes the stock to the visible shapes and
+    pictures plus a margin the user types (default `init`'s), keeping the
+    origin preset; shapes and pictures move together, so nothing moves
+    relative to anything else (amended 2026-11-29, after the
+    maintainer's testing: it sized the stock round the shapes alone, and
+    after the testers of 0.6.0-alpha.1 it moved the pictures but did not
+    count them, so a photo larger than its trace ran off the stock). **Centre on stock** moves
     the selection so its bounding box is centred on the stock.
 62. **Post-processor** (on the Export step; `03-stock-origin.svg`).
     A list of the six bundled definitions with their latest version.

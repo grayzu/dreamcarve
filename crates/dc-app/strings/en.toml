@@ -150,7 +150,7 @@ height_help = "How deep the stock is, along Y, front to back: above 0 and at mos
 thickness = "Thickness"
 thickness_help = "How thick the material is: above 0 and at most 6000 mm (236 in). Measure it; every depth is checked against it. Empty is not set, and export refuses until it is."
 margin = "Margin"
-margin_help = "How far the stock reaches past the visible shapes on every side when Fit to shapes sizes it: a length, 0 or more. It is not saved with the project."
+margin_help = "How far the stock reaches past the visible shapes and pictures on every side when Fit to shapes sizes it: a length, 0 or more. It is not saved with the project."
 fit = "Fit to shapes"
 
 [project.origin]

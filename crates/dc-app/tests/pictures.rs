@@ -1208,3 +1208,57 @@ fn fit_to_shapes_moves_the_pictures_with_the_shapes() {
     assert_eq!((is.width_mm, is.height_mm), (was.width_mm, was.height_mm));
     assert!(is.locked, "and stays locked");
 }
+
+/// The maintainer's testing (2026-11-29): *Fit to shapes* sizes the
+/// stock round everything visible on it, the pictures with the shapes. A
+/// photo larger than the plaque's shapes ends up inside the fitted stock,
+/// the margin in from its edges; a project of a picture alone fits too;
+/// a hidden picture is left out of the size, as a hidden shape is.
+#[test]
+fn fit_to_shapes_takes_in_the_pictures() {
+    let mut harness = Harness::open(&common::plaque_bytes()).expect("the plaque opens");
+    harness
+        .app
+        .import_picture(&sheet("gradient.png", 300.0, Purpose::Import))
+        .expect("a picture wider than the plaque");
+    let margin = 10.0;
+    harness
+        .run(Command::FitStockToShapes { margin_mm: margin })
+        .expect("fits");
+    let project = harness.app.project();
+    let picture = &project.bitmaps[0];
+    assert!((picture.width_mm - 300.0).abs() < 1e-9);
+    assert!(
+        (picture.x_mm - margin).abs() < 1e-6 && (picture.y_mm - margin).abs() < 1e-6,
+        "the picture is the margin in: {}, {}",
+        picture.x_mm,
+        picture.y_mm
+    );
+    assert!((project.stock.width_mm - (300.0 + 2.0 * margin)).abs() < 1e-6);
+
+    // Hidden, it counts for nothing: the stock fits the shapes again.
+    let id = picture.id.clone();
+    harness
+        .run(Command::SetBitmapFlags {
+            ids: vec![id],
+            visible: Some(false),
+            locked: None,
+        })
+        .expect("hidden");
+    harness
+        .run(Command::FitStockToShapes { margin_mm: margin })
+        .expect("fits");
+    assert!(harness.app.project().stock.width_mm < 300.0);
+
+    // A picture alone.
+    let mut alone = Harness::from_project(App::new_project().expect("a new project"));
+    alone
+        .app
+        .import_picture(&sheet("gradient.png", 60.0, Purpose::Import))
+        .expect("a picture");
+    alone
+        .run(Command::FitStockToShapes { margin_mm: margin })
+        .expect("a picture alone fits");
+    let stock = &alone.app.project().stock;
+    assert!((stock.width_mm - 80.0).abs() < 1e-6, "{stock:?}");
+}
