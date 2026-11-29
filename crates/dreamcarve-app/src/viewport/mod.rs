@@ -43,10 +43,15 @@
 //! selected tabs ([`tab_tool`]).
 //! Pictures ([`pictures`]; capabilities 56 to 58): each visible bitmap
 //! draws as a textured quad under the shapes; a click inside one where
-//! nothing above takes it selects it, a marquee that touches no shape
-//! takes the pictures it touches, a drag moves the selected pictures, the
-//! one selected picture's corner handles resize it with its proportions
-//! kept, and the arrow keys nudge.
+//! nothing above takes it selects it, a drag moves the selected pictures,
+//! the one selected picture's corner handles resize it with its
+//! proportions kept, and the arrow keys nudge. Shapes and pictures are
+//! one selection (capability 58b; after the maintainer's testing,
+//! 2026-11-29): Shift and Ctrl/⌘ add and toggle across the two, a marquee
+//! takes the shapes and the unlocked pictures it touches together, and a
+//! drag from any of them moves them all (`Drag::Items`), previewed until
+//! the release, which commits one `dc_app::items::move_by`. Such a
+//! selection draws no transform handles: it is neither scaled nor turned.
 //!
 //! The Viewport is a card. Its controls float over it ([`controls`];
 //! `redesign.md`, "The Viewport's floating controls"): the tools and the
@@ -217,6 +222,14 @@ enum Drag {
         start: Pos2,
         ids: Vec<BitmapId>,
         grip: pictures::Grip,
+    },
+    /// Moving the shapes `ids` and the pictures `pictures`, selected
+    /// together, by one offset from `start`, previewed until release
+    /// (capability 58b).
+    Items {
+        start: Pos2,
+        ids: Vec<InstanceId>,
+        pictures: Vec<BitmapId>,
     },
     /// The primary button down on the pane while a drawing tool is armed:
     /// the press went to the tool, and so will the release.
@@ -782,9 +795,12 @@ pub(crate) fn keys(ctx: &egui::Context, app: &App) -> Vec<Action> {
                         })));
                         continue;
                     }
-                    // A picture moves like a shape; a locked one says so.
-                    let nudge = dc_app::pictures::move_by(
+                    // A picture moves like a shape, with the shapes
+                    // selected beside it (capability 58b); a locked one
+                    // says so.
+                    let nudge = dc_app::items::move_by(
                         app.project(),
+                        &selected,
                         &pictures,
                         dx * step_mm,
                         dy * step_mm,
@@ -878,8 +894,10 @@ fn press_target(state: &FrameState<'_>, camera: &Camera, pane: Rect, pos: Pos2) 
     let app = state.app;
     let at = pane_pos(pane, pos);
     let selected = app.selection().instances();
-    if let Some(h) =
-        handles::handles(app.project(), selected, camera).map(|h| h.about(app.prefs().origin))
+    // Shapes and pictures together have no handles (capability 58b).
+    if app.selected_pictures().is_empty()
+        && let Some(h) =
+            handles::handles(app.project(), selected, camera).map(|h| h.about(app.prefs().origin))
         && let Some(grab @ (Grab::Corner(_) | Grab::Side(_) | Grab::Rotate { .. })) =
             handles::grab_at(&h, camera, at)
     {
@@ -924,12 +942,16 @@ fn start_transform(
             }
             return Drag::Tab { id };
         }
-        // A picture moves with the pictures selected; one outside the
-        // selection is selected first and moves alone. A corner resizes
-        // the one selected.
+        // A picture moves with the pictures selected, and the shapes
+        // selected with them (capability 58b); one outside the selection
+        // is selected first and moves alone. A corner resizes the one
+        // selected.
         Target::Picture(id) => {
             let chosen = state.app.selected_pictures();
             let ids = if chosen.contains(&id) {
+                if !selected.is_empty() {
+                    return start_items_drag(state, start, selected.to_vec(), chosen.to_vec(), out);
+                }
                 chosen.to_vec()
             } else {
                 out.push(Action::Select(Selection::Bitmaps(vec![id.clone()])));
@@ -940,6 +962,13 @@ fn start_transform(
         Target::PictureCorner(corner) => {
             let ids = state.app.selected_pictures().to_vec();
             return start_picture_drag(state, start, ids, pictures::Grip::Corner(corner), out);
+        }
+        // A selected shape moves the pictures selected with it too.
+        Target::Shape(id)
+            if selected.contains(&id) && !state.app.selected_pictures().is_empty() =>
+        {
+            let chosen = state.app.selected_pictures().to_vec();
+            return start_items_drag(state, start, selected.to_vec(), chosen, out);
         }
         Target::Shape(id) if selected.contains(&id) => (selected.to_vec(), Grab::Move),
         // A shape of a group is its group (capability 99).
@@ -983,6 +1012,29 @@ fn start_picture_drag(
             Drag::Refused
         }
         _ => Drag::Picture { start, ids, grip },
+    }
+}
+
+/// A drag of the shapes `ids` and the pictures `chosen`, selected
+/// together, begins (capability 58b), or is refused with the reason in
+/// the status bar when one of them is locked.
+fn start_items_drag(
+    state: &FrameState<'_>,
+    start: Pos2,
+    ids: Vec<InstanceId>,
+    chosen: Vec<BitmapId>,
+    out: &mut Vec<Action>,
+) -> Drag {
+    match dc_app::items::refusal(state.app.project(), &ids, &chosen) {
+        Some(e) => {
+            out.push(Action::Refused(e.to_string()));
+            Drag::Refused
+        }
+        None => Drag::Items {
+            start,
+            ids,
+            pictures: chosen,
+        },
     }
 }
 
@@ -1154,6 +1206,36 @@ fn gestures(
         view.picture_preview = Some(preview);
     }
 
+    // Shapes and pictures together move by one offset (capability 58b):
+    // the shapes drawn through the preview transform, the pictures at
+    // their offset footprints.
+    if let Some(Drag::Items {
+        start,
+        ids,
+        pictures: chosen,
+    }) = &view.drag
+    {
+        let from = camera.to_world(pane_pos(pane, *start));
+        let to = camera.to_world(pane_pos(pane, pos));
+        // Shift holds the move level or upright, as a shape's.
+        let to = if modifiers.shift {
+            handles::straight(from, to)
+        } else {
+            to
+        };
+        let moved = Transform::translate(to.x - from.x, to.y - from.y);
+        let preview =
+            pictures::dragged(state.app.project(), chosen, pictures::Grip::Move, from, to);
+        view.readout = Some(pictures::readout(state, &preview));
+        view.picture_preview = Some(preview);
+        view.preview = Some(Preview {
+            ids: ids.clone(),
+            placed: moved,
+            delta: moved,
+            copying: false,
+        });
+    }
+
     if let Some(Drag::Tab { id }) = &view.drag {
         let project = state.app.project();
         view.tab_preview = project.tabs.iter().find(|t| t.id == *id).map(|tab| {
@@ -1189,15 +1271,14 @@ fn gestures(
                     ids,
                     remove: modifiers.alt,
                 });
-            } else if ids.is_empty() {
-                // Pictures are selected on their own (capability 57): a
-                // marquee takes them where it touches no shape.
-                let pictures = pick::pictures_touching(state.app.scene(), rect);
-                out.push(Action::Select(selection.boxed_pictures(&pictures, mode)));
             } else {
-                out.push(Action::Select(selection.boxed_in(
+                // The shapes and the unlocked pictures it touches, together
+                // (capability 58b).
+                let pictures = pick::pictures_touching(state.app.scene(), rect);
+                out.push(Action::Select(selection.boxed_items(
                     state.app.project(),
                     &ids,
+                    &pictures,
                     mode,
                 )));
             }
@@ -1208,6 +1289,21 @@ fn gestures(
                 Some(Ok(command)) => out.push(Action::run(command)),
                 Some(Err(dc_app::CommandError::NothingToDo)) | None => {}
                 Some(Err(e)) => out.push(Action::Refused(e.to_string())),
+            }
+        }
+        // The release commits a joint drag: one command, one step.
+        Some(Drag::Items {
+            ids,
+            pictures: chosen,
+            ..
+        }) => {
+            let moved = picture_preview.map(|p| (p.dx_mm, p.dy_mm));
+            if let Some((dx_mm, dy_mm)) = moved {
+                match dc_app::items::move_by(state.app.project(), &ids, &chosen, dx_mm, dy_mm) {
+                    Ok(command) => out.push(Action::run(command)),
+                    Err(dc_app::CommandError::NothingToDo) => {}
+                    Err(e) => out.push(Action::Refused(e.to_string())),
+                }
             }
         }
         // The release commits the drag: one command, one undo step.
@@ -1855,8 +1951,9 @@ fn transform_handles(
 ) {
     let palette = Palette::current(ui);
     let app = state.app;
-    // Nothing moves in target editing, so there is nothing to grab.
-    if app.target_editing().is_some() {
+    // Nothing moves in target editing, so there is nothing to grab; nor
+    // are shapes and pictures together scaled or turned (capability 58b).
+    if app.target_editing().is_some() || !app.selected_pictures().is_empty() {
         return;
     }
     let ids = view
@@ -2018,6 +2115,24 @@ fn overlay(ui: &Ui, pane: Rect, state: &FrameState<'_>, view: &ViewportState, ca
         (Some(Drag::Transform { handles, grab, .. }), Some(preview), _) => {
             handles::size_label(strings, units, handles, *grab, preview.delta)
         }
+        // Shapes and pictures together read their joint box's size,
+        // where the drag puts it.
+        (
+            Some(Drag::Items {
+                ids,
+                pictures: chosen,
+                ..
+            }),
+            _,
+            Some(preview),
+        ) => dc_app::items::bounds(project, ids, chosen).map(|joint| {
+            let by = dc_geometry::Point::new(preview.dx_mm, preview.dy_mm);
+            let placed = MmRect {
+                min: Point::new(joint.min.x + by.x, joint.min.y + by.y),
+                max: Point::new(joint.max.x + by.x, joint.max.y + by.y),
+            };
+            handles::box_label(strings, units, placed)
+        }),
         (_, _, Some(preview)) => pictures::size_label(state, preview),
         _ => None,
     };
@@ -2329,7 +2444,12 @@ pub(crate) fn show(
             }
             match view.drag {
                 Some(Drag::Refused) => ui.ctx().set_cursor_icon(egui::CursorIcon::NotAllowed),
-                Some(Drag::Transform { .. } | Drag::Tab { .. } | Drag::Picture { .. }) => {
+                Some(
+                    Drag::Transform { .. }
+                    | Drag::Tab { .. }
+                    | Drag::Picture { .. }
+                    | Drag::Items { .. },
+                ) => {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                 }
                 // The pointing hand over a shape a click would toggle.
@@ -2381,7 +2501,8 @@ pub(crate) fn show(
                     Drag::Pan { .. }
                     | Drag::Transform { .. }
                     | Drag::Tab { .. }
-                    | Drag::Picture { .. },
+                    | Drag::Picture { .. }
+                    | Drag::Items { .. },
                 ) => true,
                 Some(Drag::Marquee { start } | Drag::Press { start, .. }) => {
                     pointer.is_some_and(|at| start.distance(at) >= CLICK_SLOP_PX)

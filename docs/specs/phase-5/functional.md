@@ -693,7 +693,10 @@ capability 52); what a tool holds before it commits is not project data.
     counts toward the box the others align to, so shapes can be aligned
     to one that is locked. Distribute spaces the unlocked shapes among
     themselves. One undo step each, named for the shapes it was asked
-    of; shapes already in place make no step.
+    of; shapes already in place make no step. With pictures selected
+    among the shapes each picture moves by its footprint as a shape by
+    its box (amended 2026-11-29, after the maintainer's testing; phase 4,
+    capability 58b).
 99. **Groups** (PureCutCNC's flat folders and its grouped folder, as one
     thing). The first build had **folders**, which filed shapes in the
     Design Tree, and **groups**, folders whose shapes were also
@@ -775,7 +778,10 @@ capability 52); what a tool holds before it commits is not project data.
       with a typed factor.
     - A picture does not snap, and a locked one cannot be selected by a
       click or a marquee on the Viewport, so that drawing over it never
-      grabs it; its row in the Design Tree still selects it.
+      grabs it; its row in the Design Tree still selects it. Nor does
+      Select All take it (amended 2026-11-29, after the maintainer's
+      testing, when Select All came to take pictures with the shapes:
+      phase 4, capability 58b).
 
     Rotating a picture stays out of scope (phase 3's decision): a
     crooked scan is straightened before it is added.

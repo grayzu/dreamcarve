@@ -357,7 +357,8 @@ folder are app preferences, kept outside the project.
     an app preference, not a project field.
 54. **Keyboard.** Standard shortcuts on every platform (⌘ for Ctrl on
     macOS): New, Open, Save, Save As, Import (Ctrl I), Export (Ctrl E),
-    Undo, Redo, Select all (Ctrl A), Delete, Duplicate (Ctrl D), Fit view
+    Undo, Redo, Select all (Ctrl A: the visible shapes and the visible,
+    unlocked pictures, 58b), Delete, Duplicate (Ctrl D), Fit view
     (F), Zoom to selection (Shift F), Hide and show selection (H, Shift H),
     Lock and unlock (L), Rename (F2: the selected shape, or the selected
     operation or tool when its list has focus), Rotate 90° clockwise and
@@ -444,14 +445,15 @@ folder are app preferences, kept outside the project.
     shape; a Photo V-Carve that loses its picture says so. A picture is
     selected from its row, or by a click inside its footprint where no
     shape, tab or toolpath takes the click (it is under all of them), the
-    topmost where two overlap. Pictures are selected on their own, as
-    tabs are: a marquee takes the pictures it touches only where it
-    touches no shape, and a picture just added is the selection.
+    topmost where two overlap. A picture just added is the selection.
+    Pictures were selected on their own, as tabs are, a marquee taking
+    the pictures it touched only where it touched no shape; since
+    2026-11-29 a selection holds shapes and pictures together (58b).
     Properties shows a selected picture's name, its X, Y, W and H (its
     footprint; several pictures' joint box), its size in pixels,
     read-only, its lock and the Photo V-Carves that carve it; X and Y are typed
     for any selection of pictures, W and H for one picture, with the
-    proportion link always closed. A move or a resize is one undo step
+    proportion link always closed (and read-only with shapes, 58b). A move or a resize is one undo step
     named for the picture, a locked picture refuses both, and the Photo
     V-Carve that carves the picture regenerates over its new footprint.
 57. **Design Tree** (`01-workspace.svg`, left). One row per feature
@@ -468,7 +470,9 @@ folder are app preferences, kept outside the project.
     **Tabs** section lists placed tabs by the outline they sit on, and a
     **Pictures** section lists bitmaps; an empty Tabs or Pictures section
     shows its header only, without a *None* row. Clicking a row selects it
-    on the Viewport and vice versa; Shift and Ctrl extend the selection; the
+    on the Viewport and vice versa; Shift and Ctrl extend the selection,
+    across the Shapes and Pictures sections (58b: Shift's range is the
+    rows between within one section); the
     section header's eye and padlock act on every row in it. The padlock's
     tooltip says what a lock does: *Locked: cannot be moved, resized,
     rotated or flipped. Operations still cut it.* While an operation is
@@ -521,7 +525,62 @@ folder are app preferences, kept outside the project.
     its tooltip, when every selected instance is locked, and the Arrange
     menu's rows when nothing is selected; with some locked, the unlocked ones turn and the status bar
     names the rest. A picture cannot rotate or flip (56), so a selection
-    of pictures only disables the group with that reason.
+    of pictures only disables the group with that reason, and so does a
+    selection of shapes and pictures together (58b), where *Centre on
+    stock*, Align and Distribute act on the joint box.
+58b. **Shapes and pictures together** (added 2026-11-29, after the
+    maintainer's testing: "Shapes and pictures cannot be selected
+    together. A user should be able to select them all and modify them
+    together."). One selection holds shapes and pictures at once; placed
+    tabs and an operation are still selected alone.
+    - **Selecting.** On the Viewport and in the Design Tree, Shift-click
+      adds and Ctrl/⌘-click toggles a picture in a selection of shapes,
+      and a shape in a selection of pictures; a plain click selects the
+      one thing alone. In the tree Shift-click's range is the rows
+      between within one section. A **marquee** takes the shapes and the
+      visible, unlocked pictures it touches, together. **Select All**
+      (Ctrl/⌘ A) takes every visible shape and every visible picture
+      that is not locked: a locked picture is a backdrop, which a click
+      and a marquee leave alone too (phase 5, capability 101), and a
+      selection holding one would refuse every move it was taken for.
+    - **Moving.** A drag from any selected shape or picture moves them
+      all by the same distance, previewed until the release, as one
+      undo step (*Move “Oval” and “gradient”*, *Move 3 shapes and 2
+      pictures*); Shift holds it level or upright, and Alt does not copy,
+      since a picture has no copy. The arrow keys nudge them all, one
+      undo step a press.
+    - **Delete**, Hide, Show and Lock (Delete, H, Shift H, L, Edit ▸
+      Delete) act on all of them as one undo step. A Design Tree row's
+      own context menu acts on the selected rows of its section.
+    - **Properties** shows the joint box of the shapes' outlines and the
+      pictures' footprints. X and Y are the Origin's point of that box,
+      as for shapes (58), and typing either moves everything as one undo
+      step. **W and H are read-only**, with the reason in their tooltip:
+      a picture keeps its proportions and is resized about its own
+      centre (56), so no one scale of the box can keep the pictures
+      where they sit among the shapes, and a stretch would be refused by
+      every picture; several pictures already show W and H read-only for
+      the same reason. Select only the shapes to scale them, or one
+      picture to resize it. With anything locked the fields are
+      read-only, and *Unlock* unlocks the locked shapes and pictures in
+      one step.
+    - **Arrange.** Rotate and the flips are disabled, with the reason
+      *Pictures do not turn or flip. Select only shapes to rotate or
+      flip them.*: a picture never turns (56), and turning the shapes
+      while the pictures stay would break up what was selected to move
+      as one. *Centre on stock* centres the joint box; Align and
+      Distribute move each shape and each picture by its own box, to
+      the joint box or to the stock, as they move shapes (phase 5,
+      capability 98a). Each is one undo step; locked items stay, count
+      toward the box aligned to, and are named in the status bar.
+    - What only shapes have (Duplicate, Cut, Copy, Group, Offset, Join,
+      Edit nodes) takes the selection's shapes. The corner, side and
+      rotation handles are not drawn, since there is no joint scale or
+      turn, and a picture's corner handles show only while it is the one
+      thing selected.
+    - A locked shape or picture in the selection refuses a drag, a nudge
+      and a typed X or Y, naming it in the status bar, as each does
+      alone.
 59. **Duplicate and delete.** *Duplicate* makes a linked copy (CONTEXT:
     Linked Copy) offset by 10 mm, named `<name> (2)`, sharing the
     definition, so phase 5's shape editing will edit both. *Delete* removes
@@ -1189,7 +1248,8 @@ folder are app preferences, kept outside the project.
     Operations step a click on a shape brings the editor to an
     operation that cuts it: the one open when it does, else the first
     in cut order that does, else none (amended 2026-11-28: a tester typed
-    a depth into the operation left open). Hidden instances cannot be selected; locked ones can be
+    a depth into the operation left open). Shift and Ctrl add and toggle
+    pictures as they do shapes, and a marquee takes both (58b). Hidden instances cannot be selected; locked ones can be
     selected but not transformed. Hovering an instance shows its name in
     the status bar. The selection is one selection, shared by the Design
     Tree, the Viewport and the Inspector's Properties.

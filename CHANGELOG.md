@@ -517,6 +517,19 @@ before that; its changes are those under Unreleased.
 
 ### Changed
 
+- **Shapes and pictures are selected and moved together.** Pictures were
+  selected on their own: Shift-click on a picture dropped the shapes,
+  and a box took pictures only where it touched no shape. Now
+  Shift-click and Ctrl-click (⌘-click) add a picture to the shapes
+  selected, or a shape to the pictures, on the Viewport and in the
+  Design step's lists; a box takes the shapes and the unlocked pictures
+  it touches together; and Ctrl A (⌘A) selects every visible shape and
+  every visible picture that is not locked. A drag, an arrow key, a
+  typed X or Y, Delete, Hide, Show and Lock act on all of them as one
+  step for Undo, and Centre on Stock, Align and Distribute move each by
+  its own box. W and H show the joint box's size but cannot be typed, as
+  a picture keeps its proportions, and Rotate and the flips are greyed
+  out, as a picture cannot turn.
 - **A drag inside a shape that is not selected draws a box.** It moved
   the shape, so a box drawn round the holes inside a board dragged the
   whole board. A shape that is not selected is now dragged by its

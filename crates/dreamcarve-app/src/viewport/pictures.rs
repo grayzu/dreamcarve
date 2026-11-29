@@ -10,9 +10,11 @@
 //! A picture is a thing to select and place, as a shape is. A click
 //! inside its footprint where nothing above takes the click selects it
 //! (`dc_app::viewport::pick::Hit::Bitmap`); a drag from it moves the
-//! selected pictures; the one selected picture's corner handles resize it
-//! about its centre with its proportions kept, since a picture is never
-//! stretched ([`Grip`], [`dragged`]). While the button is down the quad
+//! selected pictures, and the shapes selected with them (capability 58b,
+//! `Drag::Items` in the Viewport); the one selected picture's corner
+//! handles, shown while nothing else is selected, resize it about its
+//! centre with its proportions kept, since a picture is never stretched
+//! ([`Grip`], [`dragged`]). While the button is down the quad
 //! and the handles are drawn where the release will leave them
 //! ([`Preview`]), and the release is one `MoveBitmaps` or `ResizeBitmap`.
 //! A locked picture refuses both, with the reason in the status bar. The
@@ -128,11 +130,13 @@ pub(super) const fn corners(rect: MmRect) -> [Point; 4] {
     [min, Point::new(max.x, min.y), max, Point::new(min.x, max.y)]
 }
 
-/// The footprint of the one picture selected, when exactly one is and the
-/// Scene draws it: the picture whose corners are handles.
+/// The footprint of the one picture selected, when exactly one is, with
+/// no shape (capability 58b: shapes and pictures are not resized
+/// together), and the Scene draws it: the picture whose corners are
+/// handles.
 pub(super) fn handled<'a>(state: &FrameState<'a>) -> Option<&'a SceneBitmap> {
     match state.app.selected_pictures() {
-        [one] => state.app.scene().bitmap(one),
+        [one] if state.app.selection().instances().is_empty() => state.app.scene().bitmap(one),
         _ => None,
     }
 }
@@ -415,7 +419,8 @@ pub(super) fn overlay(
                 palette.accent
             };
             outline(SELECTED_PX, colour);
-            if selected.len() == 1 {
+            // Corner handles for the one thing selected (capability 58b).
+            if selected.len() == 1 && app.selection().instances().is_empty() {
                 let stroke = Stroke::new(1.0, colour);
                 for corner in corners(footprint) {
                     let at: Pos2 = super::window_pos(pane, camera, corner);

@@ -328,6 +328,9 @@ pub(crate) enum Inspecting<'a> {
     Tabs(&'a [TabId]),
     /// The placement, the pixels and the lock of the selected pictures.
     Pictures(&'a [BitmapId]),
+    /// The joint placement of shapes and pictures selected together
+    /// (capability 58b).
+    Items(&'a [InstanceId], &'a [BitmapId]),
     /// A project tool.
     Tool(&'a Tool),
     /// An operation.
@@ -365,6 +368,7 @@ pub(crate) fn inspecting<'a>(state: &FrameState<'a>) -> Option<Inspecting<'a>> {
             Selection::Instances(ids) if !ids.is_empty() => Some(Inspecting::Shapes(ids)),
             Selection::Tabs(ids) if !ids.is_empty() => Some(Inspecting::Tabs(ids)),
             Selection::Bitmaps(ids) if !ids.is_empty() => Some(Inspecting::Pictures(ids)),
+            Selection::Mixed { instances, bitmaps } => Some(Inspecting::Items(instances, bitmaps)),
             _ => None,
         },
         Step::Tools => {
@@ -506,6 +510,16 @@ fn body(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             header(ui, &title, 0.0, |_| {});
             scrolled(ui, "inspector_pictures", |ui| {
                 panels::properties::pictures(ui, state, ids, out);
+            });
+        }
+        Inspecting::Items(ids, pictures) => {
+            let title = dc_app::items::title(state.app.strings(), ids, pictures);
+            // The group's turns are disabled, with the reason.
+            header(ui, &title, panels::arrange::WIDTH_PX, |ui| {
+                panels::arrange::group(ui, state, out);
+            });
+            scrolled(ui, "inspector_items", |ui| {
+                panels::properties::items(ui, state, ids, pictures, out);
             });
         }
         Inspecting::Tool(tool) => panels::tools::editor_card(ui, state, tool, out),
