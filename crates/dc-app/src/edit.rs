@@ -594,7 +594,7 @@ fn closed_on_start(profile: &Polyline, tolerance_mm: f64) -> Polyline {
         [first, .., before, last]
             if vertices.len() > 3 && last.point().distance_to(first.point()) <= tolerance_mm =>
         {
-            let mut kept = vertices[..vertices.len() - 1].to_vec();
+            let mut kept: Vec<_> = vertices.iter().take(vertices.len() - 1).copied().collect();
             if let Some(end) = kept.last_mut() {
                 // The segment to the dropped vertex now closes the outline.
                 end.bulge = before.bulge;
