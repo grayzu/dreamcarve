@@ -8,7 +8,7 @@
 //! Arcs kept through a boolean: PureCutCNC's segment-preserving boolean
 //! reconstruction (`buildSegmentAnnotations`,
 //! `clipperContourToProfilePreserving`). i_overlay clips polygons, so the
-//! inputs' arcs go in as chords ([`crate::boolean`]); every chord vertex
+//! inputs' arcs go in as chords ([`crate::boolean()`]); every chord vertex
 //! is noted with the arc it was sampled from, keyed by the grid point
 //! i_overlay snaps it to, and after the clip each run of output edges
 //! that lies along one source arc's chords becomes that arc again, from
@@ -78,7 +78,7 @@ pub(crate) struct ArcSources {
 }
 
 impl ArcSources {
-    /// The arcs of `regions`' contours, flattened as [`crate::boolean`]
+    /// The arcs of `regions`' contours, flattened as [`crate::boolean()`]
     /// flattens them: per region its outer, then its holes, each within
     /// `tolerance_mm`. Returns the rings as i_overlay takes them too, so
     /// the clip is run on exactly the points noted here.
