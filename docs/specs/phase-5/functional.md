@@ -597,6 +597,18 @@ capability 52); what a tool holds before it commits is not project data.
     no linked copy; the joined path has the first one's name, placement
     and operations. Paths join where they are seen to meet, however
     each is placed.
+97a. **Repair Outline** (**Shape ▸ Repair Outline**; added 2026-11-29,
+    after the maintainer's testing with line art). Each selected shape's
+    closed outlines are made ones a cut can use: an outline whose last
+    vertex is within the project's flatten tolerance of its first ends
+    on its first; a spike, where the outline runs out and back no wider
+    than the tolerance, goes; and an outline that still crosses itself
+    is untangled into the simple outlines it encloses, read even-odd as
+    a shape's outlines are, its arcs flattened within the tolerance.
+    The shape keeps its name, place and operations; one undo step for
+    all of them (*Repair “name”*). Open outlines are left as they are; a
+    selection with nothing to repair is refused with the reason. The
+    error an outline crossing itself raises names the command.
 
 ### Arranging and organising
 

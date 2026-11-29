@@ -733,6 +733,23 @@ before that; its changes are those under Unreleased.
 
 ### Fixed
 
+- **Line art from Inkscape and Cricut files can be cut.** Their outlines
+  often close a few micrometres short of where they began, or double back
+  on themselves where a curve's handle overshoots; DreamCarve then said
+  *the outline crosses itself* and cut nothing. A drawing imported now is
+  closed on its start and has such spikes taken out, neither moving it
+  further than the flatten tolerance.
+- **Where an outline crosses itself is shown.** The Viewport rings the
+  spot in red, and a click on the error in the Warnings drawer selects
+  the shape and zooms to it; the message names the fix.
+- **Shape ▸ Repair Outline.** It closes and despikes the selected
+  shapes' outlines as an import now does, and untangles one that really
+  crosses itself into the outlines it encloses: for projects made before
+  this release, and drawings that cross themselves on purpose or by
+  accident.
+- **Fit to shapes fits the pictures too.** It sized the stock round the
+  shapes only, so a photo larger than its trace ran off the stock.
+
 - **Fit to shapes moves the pictures too.** It moved the shapes and left
   every picture where it was, so a trace no longer sat on its photo and
   a Photo V-Carve moved against the shapes cut beside it.

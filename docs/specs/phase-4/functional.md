@@ -1211,7 +1211,11 @@ folder are app preferences, kept outside the project.
     description and help line (66), a row's hover, the Export step's
     list. The text itself is the
     engine's and the CLI's, and *Copy* writes it unchanged. Clicking a row selects the operation
-    and scrolls to the field, or selects the shape; a row about a field of
+    and scrolls to the field, or selects the shape; a row at a point
+    (an outline crossing itself, the error being about its shape) also
+    frames the point, 20 mm across, and the Viewport marks every such
+    point with a ring in the error colour (added 2026-11-29, after the
+    maintainer's testing: the coordinates alone told them nothing); a row about a field of
     a tool, the stock or an output setting opens its step (50) with the
     tool selected and the field focused, its group opened; the row's code links to
     its entry in the Warnings chapter. The trip runs the other way too: a

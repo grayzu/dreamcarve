@@ -101,6 +101,30 @@ outline: a Pocket and an Outside Profile need a closed one.
 Paths that reach nothing are left alone, and the status bar counts
 them.
 
+## Repair Outline
+
+An outline that crosses or touches itself cannot be cut: no bit can
+follow it round, and the Warnings drawer says *the outline crosses
+itself*. The Viewport marks where with a red ring, and a click on the
+row in the drawer selects the shape and zooms to the spot.
+
+**Shape ▸ Repair Outline** fixes the selected shapes:
+
+- an outline that ends a hair's breadth short of where it began is
+  closed on its start;
+- a spike, where the line runs out and straight back on itself, goes;
+- an outline that still crosses itself, such as a figure of eight, is
+  untangled into the simple outlines it encloses.
+
+Each shape keeps its name, its place and the operations that cut it, and
+the repair is one step for **Undo**. Nothing moves further than the
+project's flatten tolerance, 0.01 mm unless you changed it, except where
+an outline really crosses itself.
+
+Drawings imported now are closed and despiked this way as they come in,
+so a drawing from Inkscape or a Cricut file seldom needs it; a project
+made with an earlier version may.
+
 ## Fillet Corners
 
 **Shape ▸ Fillet Corners…** rounds every corner of one shape that can
