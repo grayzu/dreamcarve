@@ -44,8 +44,11 @@ drag on empty stock draws a box and selects every shape it touches, and
 so does a drag that starts inside a shape that is not selected, away from
 its outline: you can box the holes inside a board without moving the
 board.
-Ctrl A (⌘A) selects every visible shape, and Escape clears the selection.
-[The app](the-app.md#selecting) has the full rules.
+Ctrl A (⌘A) selects every visible shape, and every visible picture that
+is not locked; Escape clears the selection.
+[The app](the-app.md#selecting) has the full rules, and
+[Shapes and pictures together](#shapes-and-pictures-together) what you
+can do with both selected.
 
 A selected shape is drawn in the accent colour inside a box with a handle
 at each corner and one more above it, and the **Inspector** opens at the
@@ -83,6 +86,38 @@ commands.
 
 To make the stock fit the shapes instead, use **Fit to shapes** on the
 [Stock step](stock-and-origin.md#fit-to-shapes).
+
+## Shapes and pictures together
+
+A selection can hold shapes and [pictures](images.md) at once. Shift-click
+or Ctrl-click (⌘-click) a picture to add it to the shapes selected, or a
+shape to add it to the pictures, on the Viewport or in the step panel's
+lists. A box drawn on the Viewport takes the shapes and the pictures it
+touches together, and Ctrl A takes every visible shape and picture. A
+locked picture is left out of all three: it is a backdrop to draw over
+([Tracing a picture](tracing.md)), and its row still selects it.
+
+With both selected:
+
+- **Drag** any of them, or press an **arrow key**, and they all move by
+  the same distance, as one step for Undo.
+- Type **X** or **Y** in the Inspector: they say where the
+  [origin](#the-origin) of the box round all of them is, and typing one
+  moves them all.
+- **W** and **H** show the size of that box but cannot be typed. A
+  picture keeps its proportions and is resized about its own centre, so
+  shapes and pictures cannot be scaled as one; select only the shapes to
+  scale them, or one picture to resize it. There are no corner handles
+  on the Viewport either.
+- **Rotate** and the flips are greyed out, since a picture cannot turn.
+  **Centre on Stock**, **Align** and **Distribute** work, each picture
+  moving by its own outline as a shape does.
+- **Delete**, **Hide** (H), **Show** (Shift H) and **Lock** (L) act on
+  all of them, as one step for Undo. Duplicate, Cut, Copy and Group act
+  on the shapes, as a picture has none of them.
+
+If a shape or a picture in the selection is locked, nothing moves and
+the status bar names it.
 
 ## The origin
 

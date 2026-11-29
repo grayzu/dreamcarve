@@ -353,6 +353,7 @@ fn finding(ui: &mut Ui, row: &Row, out: &mut Vec<Action>) {
             selection: row.selection(),
             op: row.op.clone(),
             field: row.field.clone(),
+            at_mm: row.at_mm,
         });
     }
 }

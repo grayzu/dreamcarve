@@ -118,6 +118,9 @@ pub struct Row {
     /// The shapes an artwork check names: the pair of `shapes_overlap`.
     /// Empty for every other row.
     pub shapes: Vec<InstanceId>,
+    /// Where on the stock it is, project millimetres, when it is at one
+    /// point (an outline crossing itself): clicking the row frames it.
+    pub at_mm: Option<dc_geometry::Point>,
     /// The whole line as `check` prints it; a carve note's lines, one
     /// per board, joined by newlines. `check` labels a hint `warning`.
     /// Empty for one of the app's own hints ([`App::hints`]), which
@@ -702,6 +705,7 @@ fn rows(app: &App) -> Vec<Row> {
         op: None,
         shape: None,
         shapes: Vec::new(),
+        at_mm: None,
         line: String::new(),
         name: row_name(strings, Level::Hint, None, hint),
         note: None,
@@ -716,6 +720,7 @@ fn rows(app: &App) -> Vec<Row> {
             op: None,
             shape: None,
             shapes: Vec::new(),
+            at_mm: None,
             line: format!("{}: note: {note}", location.name),
             name: row_name(strings, Level::Note, None, &shown),
             shown,
@@ -738,6 +743,7 @@ fn rows(app: &App) -> Vec<Row> {
             op: finding.op.clone(),
             shape: finding.shape.clone(),
             shapes: Vec::new(),
+            at_mm: finding.at_mm,
             line: location.describe(label, finding),
             name: row_name(
                 strings,
@@ -762,6 +768,7 @@ fn rows(app: &App) -> Vec<Row> {
             op: None,
             shape: None,
             shapes: check.shapes.clone(),
+            at_mm: None,
             line: check.line(),
             name: row_name(strings, level, Some(check.code), &check.message),
             note: None,
@@ -812,6 +819,7 @@ fn carve_row(strings: &Strings, facts: &CarveFacts) -> Row {
         op: Some(facts.op.clone()),
         shape: None,
         shapes: Vec::new(),
+        at_mm: None,
         line: text.clone(),
         name: text,
         note: Some(carve_note(strings, facts)),
@@ -1129,4 +1137,17 @@ pub fn copy_text(app: &App) -> String {
         counts.warnings + hints
     ));
     text
+}
+
+/// Where on the stock the project's errors are, project millimetres: the
+/// points where a target's outline crosses itself, which the Viewport
+/// marks so the fault is seen where it is, not read as coordinates (the
+/// maintainer's testing, 2026-11-29).
+#[must_use]
+pub fn fault_points(app: &App) -> Vec<dc_geometry::Point> {
+    app.findings()
+        .errors
+        .iter()
+        .filter_map(|finding| finding.at_mm)
+        .collect()
 }

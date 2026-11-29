@@ -191,6 +191,7 @@ mod tests {
             field: Some(field.to_owned()),
             op: None,
             shape: None,
+            at_mm: None,
         }
     }
 

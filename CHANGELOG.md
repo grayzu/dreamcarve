@@ -517,6 +517,19 @@ before that; its changes are those under Unreleased.
 
 ### Changed
 
+- **Shapes and pictures are selected and moved together.** Pictures were
+  selected on their own: Shift-click on a picture dropped the shapes,
+  and a box took pictures only where it touched no shape. Now
+  Shift-click and Ctrl-click (⌘-click) add a picture to the shapes
+  selected, or a shape to the pictures, on the Viewport and in the
+  Design step's lists; a box takes the shapes and the unlocked pictures
+  it touches together; and Ctrl A (⌘A) selects every visible shape and
+  every visible picture that is not locked. A drag, an arrow key, a
+  typed X or Y, Delete, Hide, Show and Lock act on all of them as one
+  step for Undo, and Centre on Stock, Align and Distribute move each by
+  its own box. W and H show the joint box's size but cannot be typed, as
+  a picture keeps its proportions, and Rotate and the flips are greyed
+  out, as a picture cannot turn.
 - **A drag inside a shape that is not selected draws a box.** It moved
   the shape, so a box drawn round the holes inside a board dragged the
   whole board. A shape that is not selected is now dragged by its
@@ -732,6 +745,23 @@ before that; its changes are those under Unreleased.
   refuse once its centre was rounded to the written places.
 
 ### Fixed
+
+- **Line art from Inkscape and Cricut files can be cut.** Their outlines
+  often close a few micrometres short of where they began, or double back
+  on themselves where a curve's handle overshoots; DreamCarve then said
+  *the outline crosses itself* and cut nothing. A drawing imported now is
+  closed on its start and has such spikes taken out, neither moving it
+  further than the flatten tolerance.
+- **Where an outline crosses itself is shown.** The Viewport rings the
+  spot in red, and a click on the error in the Warnings drawer selects
+  the shape and zooms to it; the message names the fix.
+- **Shape ▸ Repair Outline.** It closes and despikes the selected
+  shapes' outlines as an import now does, and untangles one that really
+  crosses itself into the outlines it encloses: for projects made before
+  this release, and drawings that cross themselves on purpose or by
+  accident.
+- **Fit to shapes fits the pictures too.** It sized the stock round the
+  shapes only, so a photo larger than its trace ran off the stock.
 
 - **Fit to shapes moves the pictures too.** It moved the shapes and left
   every picture where it was, so a trace no longer sat on its photo and

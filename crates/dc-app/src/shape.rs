@@ -365,6 +365,7 @@ pub(crate) const fn edit_word(shape: Option<&Shape>, edit: Edit) -> StrKey {
         | Edit::Upright
         | Edit::Offset
         | Edit::Weld
+        | Edit::Repair
         | Edit::Subtract
         | Edit::Intersect
         | Edit::Trim

@@ -124,13 +124,23 @@ pub(crate) fn help_items(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Acti
 fn arrange(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     use dc_app::arrange::Action as Arrange;
     let strings = state.app.strings();
-    let disabled =
-        dc_app::arrange::disabled(state.app.project(), state.app.selection().instances(), 0);
+    // Each row's own: with pictures among the shapes the turns are
+    // disabled and Centre, Align and Distribute act on both (58b).
+    let selected = state.app.selection().instances();
+    let pictures = state.app.selected_pictures();
+    let disabled_for = |action: &Action| {
+        let arrange = match action {
+            Action::Arrange(arrange) => *arrange,
+            _ => Arrange::RotateClockwise,
+        };
+        dc_app::arrange::disabled_for(state.app.project(), selected, pictures, arrange)
+    };
     let row = |ui: &mut Ui,
                out: &mut Vec<Action>,
                key: StrKey,
                shortcut: Option<Shortcut>,
                action: Action| {
+        let disabled = disabled_for(&action);
         let mut button = Button::new(strings.get(key));
         if let Some((modifiers, key)) = shortcut.and_then(keyboard::binding) {
             button = button.shortcut_text(shortcut_text(ui.ctx(), modifiers, key));
@@ -633,6 +643,20 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             out,
         );
     }
+    // An outline a cut cannot use, made one it can: closed on its start,
+    // its spikes gone, a crossing untangled.
+    let repair = match dc_app::edit::repair(app.project(), strings, selected) {
+        Ok(command) => Action::run(command),
+        Err(e) => Action::Refused(e.to_string()),
+    };
+    item_text(
+        ui,
+        strings.get(StrKey::AppMenuRepair),
+        None,
+        !selected.is_empty(),
+        repair,
+        out,
+    );
     ui.separator();
     item_text(
         ui,

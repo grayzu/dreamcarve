@@ -18,6 +18,7 @@ pub mod formula;
 pub mod generation;
 pub mod history;
 pub mod import;
+pub mod items;
 pub mod library;
 pub mod mixed;
 pub mod onboarding;
