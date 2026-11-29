@@ -95,14 +95,18 @@ fn opens_plaque_renders_and_exports() {
         assert!(colours.len() > 50, "a real frame, not a blank one");
     }
 
-    // Save As to a new path: byte-identical to the CLI's serializer.
+    // Save As to a new path: byte-identical to the CLI's serializer, but
+    // for the name, which follows the file (capability 51).
     let copy = dir.join("plaque-copy.dcv");
     dialogs.answer(&copy);
     shift_command_key(&harness, egui::Key::S);
     harness.run();
     assert_eq!(dialogs.asked(), ["save_project plaque.dcv"]);
     let written = std::fs::read_to_string(&copy).expect("Save As wrote the file");
-    assert_eq!(written, saved_form(&plaque));
+    assert_eq!(
+        written,
+        saved_form(&plaque).replacen("\"name\": \"plaque\"", "\"name\": \"plaque-copy\"", 1)
+    );
     assert_eq!(harness.state().app().source(), Some(copy.as_path()));
     assert!(!harness.state().app().is_dirty());
 
@@ -9220,7 +9224,17 @@ fn save_on_untitled_asks_where_and_cancel_cancels_all() {
         // Answered, Save writes there and then goes ahead.
         let path = dir.join(format!("{ask:?}.dcv"));
         dialogs.answer(&path);
-        let unsaved = h.state().app().serialize().expect("the project saves");
+        // As it will be written: named after its file (capability 51).
+        let unsaved = h
+            .state()
+            .app()
+            .serialize()
+            .expect("the project saves")
+            .replacen(
+                "\"name\": \"untitled\"",
+                &format!("\"name\": \"{ask:?}\""),
+                1,
+            );
         ask.press(&mut h);
         click_in_sheet(&mut h, "Save");
         let written = std::fs::read_to_string(&path).expect("the file is written");
@@ -9746,6 +9760,13 @@ fn focus_ring_goes_round_the_control_it_names() {
         1280.0,
         800.0,
     );
+    // Generated before the walk. Generation starts 250 ms after the
+    // project opens and its cell comes and goes in the header and the
+    // status bar, each a frame more to measure: landing inside one of the
+    // walk's `run`s, it took that `run` past its four frames on a slow
+    // runner ("exceeded max_steps (4). It would have settled after 6
+    // steps").
+    common::settle(&mut h);
     let mut seen: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     let mut wrong: Vec<String> = Vec::new();
     for step in ["Design", "Stock", "Tools", "Operations", "Export"] {
@@ -9769,7 +9790,8 @@ fn focus_ring_goes_round_the_control_it_names() {
             }
             _ => {}
         }
-        h.run();
+        // The Export step builds its plan once it shows: done first.
+        common::settle(&mut h);
         h.event(egui::Event::PointerGone);
         h.run();
         // Nothing focused, so the walk starts at the header.
