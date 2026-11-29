@@ -712,3 +712,81 @@ fn common_plaque() -> dc_project::Project {
     let bytes = std::fs::read(path).expect("the plaque fixture");
     dc_project::load(&bytes).expect("it loads").project
 }
+
+/// A closed path through `points`, straight segments.
+fn closed_path(name: &str, points: &[(f64, f64)]) -> NewShape {
+    NewShape {
+        name: name.to_owned(),
+        shape: None,
+        profiles: vec![Polyline::new(
+            points.iter().map(|&(x, y)| Vertex::line(x, y)).collect(),
+            true,
+        )],
+        transform: Transform::IDENTITY,
+        construction: false,
+        group: None,
+    }
+}
+
+/// The maintainer's testing (2026-11-29): **Shape ▸ Repair Outline**
+/// makes outlines a cut can use. A bow tie that crosses itself becomes
+/// its two triangles; an outline closed 2 µm off its start, with a spike
+/// 5 µm wide, is closed on its start without the spike; each keeps its
+/// name, in one undo step. An outline that needs nothing is refused with
+/// the reason.
+#[test]
+fn repair_outline_untangles_closes_and_despikes() {
+    let mut app = app_with(vec![
+        closed_path(
+            "bow tie",
+            &[(0.0, 0.0), (20.0, 10.0), (20.0, 0.0), (0.0, 10.0)],
+        ),
+        closed_path(
+            "drawn",
+            &[
+                (30.0, 0.0),
+                (60.0, 0.0),
+                (60.0, 30.0),
+                (45.003, 15.004),
+                (45.006, 15.012),
+                (40.0, 10.006),
+                (30.0, 30.0),
+                (30.002, 0.0005),
+            ],
+        ),
+        rectangle("clean", (70.0, 0.0), (10.0, 10.0)),
+    ]);
+    let tie = definition(&app, "bow tie").profiles[0].clone();
+    assert!(dc_geometry::Contour::new(tie).is_err(), "it crosses itself");
+    assert_eq!(definition(&app, "drawn").profiles[0].vertices().len(), 8);
+    let ids = [id("i1"), id("i2")];
+    let strings = app.strings().clone();
+    let command = edit::repair(app.project(), &strings, &ids).unwrap();
+    let label = app.run(command).unwrap();
+    assert_eq!(label, "Repair 2 shapes");
+    assert_eq!(app.history().undo_labels().count(), 2, "one step");
+    assert_eq!(
+        names(&app),
+        ["bow tie", "drawn", "clean"],
+        "where they were"
+    );
+    let tie = &definition(&app, "bow tie").profiles;
+    assert_eq!(tie.len(), 2, "its two triangles: {tie:?}");
+    let drawn = &definition(&app, "drawn").profiles;
+    assert_eq!(drawn.len(), 1);
+    assert_eq!(
+        drawn[0].vertices().len(),
+        6,
+        "the vertex 2 µm off the start and one of the spike's are gone"
+    );
+    for outline in tie.iter().chain(drawn) {
+        dc_geometry::Contour::new(outline.clone()).expect("a contour");
+    }
+    assert!(
+        (area(&app, "bow tie") - 100.0).abs() < 1e-6,
+        "two 50 mm² triangles"
+    );
+
+    let clean = refusal(edit::repair(app.project(), &strings, &[id("i3")]));
+    assert!(clean.contains("Nothing to repair"), "{clean}");
+}

@@ -568,6 +568,7 @@ fn settings_error_is_a_project_settings_field_only() {
         tier,
         op: None,
         shape: None,
+        at_mm: None,
     };
     for field in [
         "heights.clearance_mm",

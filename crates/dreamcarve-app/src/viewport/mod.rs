@@ -156,6 +156,9 @@ const MALE_CROSSHAIR_GAP_PX: f32 = 2.0;
 const TARGET_BAR_PX: f32 = 48.0;
 /// The park point's radius, px.
 const PARK_RADIUS_PX: f32 = 6.0;
+/// The radius of the ring round a point where an outline crosses itself,
+/// px: large enough to find at the whole-stock zoom.
+const FAULT_RADIUS_PX: f32 = 12.0;
 /// A transform handle's square and circle, px (`experience.md`, section 8).
 const HANDLE_PX: f32 = 8.0;
 /// The radius of the mark at a selection's origin, px.
@@ -259,6 +262,9 @@ pub(crate) struct ViewportState {
     /// Fit the camera to the project at the next frame (a project was
     /// opened or made).
     fit_pending: bool,
+    /// A box (mm) to frame at the next frame: the point a Warnings row
+    /// is at, with room round it.
+    frame_pending: Option<dc_geometry::Rect>,
     /// The camera is as Fit left it, so a resized pane fits again.
     fitted: bool,
     /// The ways Fit can stand clear of what floats over the pane, as the
@@ -330,6 +336,10 @@ pub(crate) struct Pointer {
     pub drag: Option<String>,
 }
 
+/// How much of the stock, mm across, a Warnings row's point is framed in:
+/// enough to see the shape round it, close enough to see the fault.
+const FRAME_POINT_MM: f64 = 20.0;
+
 /// A hash of `value`, a layer's cache key.
 fn key(value: impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
@@ -352,6 +362,16 @@ impl ViewportState {
     /// Fits the camera to the project at the next frame, as after an open.
     pub(crate) fn fit_on_next_frame(&mut self) {
         self.fit_pending = true;
+    }
+
+    /// Frames point `at` (mm) at the next frame, [`FRAME_POINT_MM`] across,
+    /// so what is wrong there can be seen: where a Warnings row is.
+    pub(crate) fn frame_point(&mut self, at: Point) {
+        let half = FRAME_POINT_MM / 2.0;
+        self.frame_pending = Some(dc_geometry::Rect {
+            min: Point::new(at.x - half, at.y - half),
+            max: Point::new(at.x + half, at.y + half),
+        });
     }
 
     /// The ways Fit can stand clear of what floats over the pane: the
@@ -1940,6 +1960,15 @@ fn overlay(ui: &Ui, pane: Rect, state: &FrameState<'_>, view: &ViewportState, ca
         painter.line_segment([at + egui::vec2(-d, d), at + egui::vec2(d, -d)], stroke);
     }
 
+    // Where an outline crosses itself: a ring in the error colour round
+    // the point, with a dot on it, as large on screen at any zoom.
+    for fault in dc_app::warnings::fault_points(state.app) {
+        let at = window_pos(pane, camera, fault);
+        let stroke = Stroke::new(2.0, palette.status_error.stroke);
+        painter.circle_stroke(at, FAULT_RADIUS_PX, stroke);
+        painter.circle_filled(at, 2.0, palette.status_error.stroke);
+    }
+
     for shape in state.app.scene().shapes().iter().filter(|s| s.locked) {
         let Some(bounds) = shape.bounds else {
             continue;
@@ -2222,6 +2251,10 @@ pub(crate) fn show(
                 camera.fit_clear(camera::fit_bounds(app.project(), app.scene()), &view.ways);
                 view.fit_pending = false;
                 view.fitted = true;
+            }
+            if let Some(framed) = view.frame_pending.take() {
+                camera.fit_clear(framed, &view.ways);
+                view.fitted = false;
             }
 
             // The pointer over the Warnings drawer is the drawer's: its

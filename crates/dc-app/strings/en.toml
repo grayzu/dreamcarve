@@ -106,6 +106,7 @@ make_arc = "Make segment of {subject} an arc"
 make_curve = "Make segment of {subject} a curve"
 offset = "Offset {subject}"
 weld = "Weld {subject}"
+repair = "Repair {subject}"
 subtract = "Subtract from {subject}"
 intersect = "Intersect {subject}"
 trim = "Trim {subject}"
@@ -265,6 +266,7 @@ offset = "Offset…"
 weld = "Weld"
 subtract = "Subtract"
 intersect = "Intersect"
+repair = "Repair Outline"
 join = "Join…"
 # The Tab tool, in the Shape menu since the review of 2026-11-23: it is
 # seldom wanted, a Profile mostly placing its own tabs.
@@ -1994,6 +1996,7 @@ not_closed = "“{name}” is not a closed outline, so it encloses no area to we
 two_shapes = "Select two or more closed shapes."
 no_overlap = "The shapes share no area, so there is nothing to keep."
 nothing_left = "Nothing is left of the first shape."
+repair_nothing = "Nothing to repair: each selected outline is closed and crosses nowhere."
 
 # The Edit nodes tool (capability 92): its bar's prompt and buttons, and
 # why an edit was refused.

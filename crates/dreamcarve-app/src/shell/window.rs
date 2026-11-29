@@ -484,6 +484,8 @@ pub(crate) enum Action {
         selection: Option<dc_app::Selection>,
         op: Option<dc_project::OperationId>,
         field: Option<String>,
+        /// Where on the stock the row is, framed on the Viewport.
+        at_mm: Option<dc_geometry::Point>,
     },
     /// *Place tabs* on a Profile (the editor's button, the operation's
     /// menu): its request placed, what placing found in the Warnings
@@ -1996,9 +1998,15 @@ impl Shell {
                 selection,
                 op,
                 field,
+                at_mm,
             } => {
                 // The user is at a row of their own choosing now.
                 self.finding = None;
+                // A row at a point frames it: where an outline crosses
+                // itself is seen, not read as coordinates.
+                if let Some(at) = at_mm {
+                    self.viewport.frame_point(at);
+                }
                 let owner = selection.as_ref().and_then(steps::owner);
                 if let Some(selection) = selection {
                     self.app.select(selection);

@@ -496,6 +496,115 @@ pub fn boolean(
     })
 }
 
+/// **Shape ▸ Repair Outline** on shapes `ids` (the maintainer's testing,
+/// 2026-11-29): each closed outline that a cut cannot use is made one it
+/// can. An outline whose end is within the project's flatten tolerance
+/// of its start is closed on it, and its spikes within the tolerance go
+/// (`Polyline::without_spikes`), as a drawing is now imported; one that
+/// still crosses itself is untangled into the simple outlines it
+/// encloses, even-odd as the shape's outlines are read, and its arcs
+/// flattened within the tolerance. Each shape keeps its name and place,
+/// and what cut it cuts it. Open outlines are left as they are.
+///
+/// # Errors
+///
+/// [`CommandError::NothingSelected`] for no shapes, and
+/// [`CommandError::NotAQuantity`] with the reason when no selected
+/// outline needs repair.
+pub fn repair(
+    project: &Project,
+    strings: &Strings,
+    ids: &[InstanceId],
+) -> Result<Command, CommandError> {
+    if ids.is_empty() {
+        return Err(CommandError::NothingSelected);
+    }
+    let tolerance_mm = project.flatten_tolerance_mm;
+    let mut add = Vec::new();
+    let mut inherit = Vec::new();
+    let mut from = Vec::new();
+    for id in ids {
+        let instance = find_instance(project, id)?;
+        let profiles = project
+            .definitions
+            .get(&instance.definition)
+            .map(|definition| definition.profiles.as_slice())
+            .unwrap_or_default();
+        let Some(repaired) = repaired_profiles(profiles, tolerance_mm) else {
+            continue;
+        };
+        inherit.push((id.clone(), add.len()));
+        from.push(id.clone());
+        add.push(derived(instance, instance.name.clone(), repaired));
+    }
+    if add.is_empty() {
+        return Err(CommandError::NotAQuantity {
+            text: String::new(),
+            reason: strings.get(StrKey::EditRefusedRepairNothing).to_owned(),
+        });
+    }
+    Ok(Command::ReplaceShapes {
+        from,
+        keep: false,
+        add,
+        inherit,
+        what: Edit::Repair,
+    })
+}
+
+/// `profiles` repaired as [`repair`] says, or `None` when every closed one
+/// is a contour already.
+fn repaired_profiles(profiles: &[Polyline], tolerance_mm: f64) -> Option<Vec<Polyline>> {
+    let mut changed = false;
+    let mut tidied = Vec::with_capacity(profiles.len());
+    for profile in profiles {
+        if !profile.is_closed() {
+            tidied.push(profile.clone());
+            continue;
+        }
+        let closed = closed_on_start(profile, tolerance_mm).without_spikes(tolerance_mm);
+        changed |= closed != *profile;
+        tidied.push(closed);
+    }
+    let crossing = tidied
+        .iter()
+        .any(|p| p.is_closed() && Contour::new(p.clone()).is_err());
+    if !changed && !crossing {
+        return None;
+    }
+    if !crossing {
+        return Some(tidied);
+    }
+    let (closed, open): (Vec<Polyline>, Vec<Polyline>) =
+        tidied.into_iter().partition(Polyline::is_closed);
+    let mut out = Vec::new();
+    for region in dc_geometry::resolve_fill(&closed, dc_geometry::FillRule::EvenOdd, tolerance_mm) {
+        out.push(region.outer().polyline().clone());
+        out.extend(region.holes().iter().map(|hole| hole.polyline().clone()));
+    }
+    out.extend(open);
+    Some(out)
+}
+
+/// Closed `profile` without a last vertex within `tolerance_mm` of its
+/// first: it ends on its first, the last segment's bulge kept.
+fn closed_on_start(profile: &Polyline, tolerance_mm: f64) -> Polyline {
+    let vertices = profile.vertices();
+    match vertices {
+        [first, .., before, last]
+            if vertices.len() > 3 && last.point().distance_to(first.point()) <= tolerance_mm =>
+        {
+            let mut kept = vertices[..vertices.len() - 1].to_vec();
+            if let Some(end) = kept.last_mut() {
+                // The segment to the dropped vertex now closes the outline.
+                end.bulge = before.bulge;
+            }
+            Polyline::new(kept, true)
+        }
+        _ => profile.clone(),
+    }
+}
+
 /// How near two ends must be for **Shape ▸ Join** to join them, mm, until
 /// another is typed (capability 97).
 pub const JOIN_TOLERANCE_MM: f64 = 0.1;

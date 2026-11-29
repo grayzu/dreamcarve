@@ -633,6 +633,20 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             out,
         );
     }
+    // An outline a cut cannot use, made one it can: closed on its start,
+    // its spikes gone, a crossing untangled.
+    let repair = match dc_app::edit::repair(app.project(), strings, selected) {
+        Ok(command) => Action::run(command),
+        Err(e) => Action::Refused(e.to_string()),
+    };
+    item_text(
+        ui,
+        strings.get(StrKey::AppMenuRepair),
+        None,
+        !selected.is_empty(),
+        repair,
+        out,
+    );
     ui.separator();
     item_text(
         ui,
