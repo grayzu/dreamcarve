@@ -10,8 +10,11 @@
 //! Everything it shows is `dc_app::App::tool_bar`'s. A field holds what
 //! the pointer gives until a value is typed in it; the typed value is
 //! pinned and goes to the tool as [`Event::Field`]. `Enter` in a field
-//! writes the field and then commits the step with the fields as they
-//! read; `Escape` in a pinned field unpins it. `Tab` from the drawing
+//! writes the field and goes on to the next field not yet typed in, as
+//! Tab does; in the last such field it commits the step with the fields
+//! as they read (the testers of 0.6.0-alpha.1 typed X, Enter, Y, Enter,
+//! and the first Enter placed the corner with Y wherever the pointer
+//! was). `Escape` in a pinned field unpins it. `Tab` from the drawing
 //! (the Viewport focused, or nothing) goes to the bar's first field.
 
 use dc_app::problems::Problems;
@@ -54,6 +57,11 @@ const ABOVE_PX: f32 = 8.0;
 /// parts' widths, to break it into rows.
 fn measured_id() -> Id {
     Id::unique("dc.viewport.tool_bar.measured")
+}
+
+/// Where the field an Enter went on to waits for the next frame.
+fn next_field_id() -> Id {
+    Id::unique("dc.viewport.tool_bar.enter_next")
 }
 
 /// The id of the bar's field for `field`.
@@ -175,7 +183,7 @@ fn field_part(
     ui: &mut Ui,
     state: &FrameState<'_>,
     row: &dc_app::tool::SizeRow,
-    (entered, escaped): (bool, bool),
+    ((entered, escaped), next): ((bool, bool), Option<&dc_app::tool::SizeRow>),
     out: &mut Vec<Action>,
 ) {
     let strings = state.app.strings();
@@ -228,10 +236,19 @@ fn field_part(
             text: String::new(),
         }));
     }
-    // Enter writes the field, then commits the step as it reads; in an
+    // Enter writes the field, then goes on to the next field not yet
+    // typed in, or, from the last, commits the step as it reads; in an
     // option's field it writes the option and no more.
     if left && entered && !row.option {
-        out.push(Action::Tool(Event::Key(ToolKey::Enter)));
+        match next {
+            // On the next frame: given now, the next field would take
+            // this frame's Enter too and give the focus up again.
+            Some(next) => {
+                ui.data_mut(|d| d.insert_temp(next_field_id(), next.field));
+                ui.ctx().request_repaint();
+            }
+            None => out.push(Action::Tool(Event::Key(ToolKey::Enter))),
+        }
     }
 }
 
@@ -496,7 +513,14 @@ pub(super) fn show(
                         }
                         Part::Field(index) => {
                             if let Some(row) = bar.fields.get(index) {
-                                field_part(ui, state, row, keys, out);
+                                // Where Enter goes on to: the next field
+                                // still following the pointer.
+                                let next = bar
+                                    .fields
+                                    .iter()
+                                    .skip(index + 1)
+                                    .find(|next| !next.pinned && !next.option);
+                                field_part(ui, state, row, (keys, next), out);
                             }
                         }
                         Part::Action(index) => {
@@ -539,6 +563,19 @@ pub(super) fn show(
 
     // Tab from the drawing goes to the first field, whatever egui's own
     // walk gave the focus to on its way here.
+    // The field an Enter went on to, a frame ago.
+    let pending = ui.data_mut(|d| {
+        let field = d.get_temp::<dc_app::tool::SizeField>(next_field_id());
+        d.remove::<dc_app::tool::SizeField>(next_field_id());
+        field
+    });
+    if let Some(field) = pending
+        && let Some(next) = bar.fields.iter().find(|row| row.field == field)
+    {
+        let id = field_id(next.field);
+        ui.memory_mut(|m| m.request_focus(id));
+        select_all(ui.ctx(), id, &next.text);
+    }
     if to_first_field && let Some(first) = bar.fields.first() {
         let id = field_id(first.field);
         ui.memory_mut(|m| m.request_focus(id));

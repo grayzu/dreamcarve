@@ -521,17 +521,39 @@ impl Polyline {
     /// bulge of 0 and every input vertex is still present.
     #[must_use]
     pub fn with_arcs_flattened(&self, tolerance_mm: f64) -> Polyline {
+        let vertices = self
+            .flattened_with_sources(tolerance_mm)
+            .into_iter()
+            .map(|(p, _)| Vertex::line(p.x, p.y))
+            .collect();
+        Polyline::new(vertices, self.closed)
+    }
+
+    /// The vertices of [`Polyline::with_arcs_flattened`], each with the
+    /// arc its outgoing chord is part of: the index of the segment that
+    /// arc is in [`Polyline::segments`], and the arc. `None` where the
+    /// outgoing segment is a line, or there is none (an open polyline's
+    /// last vertex). The boolean that keeps arcs maps its output back to
+    /// these (`crate::boolean_arcs`).
+    pub(crate) fn flattened_with_sources(
+        &self,
+        tolerance_mm: f64,
+    ) -> Vec<(Point, Option<(usize, Arc)>)> {
         let tolerance_mm = tolerance_mm.max(EPS_MM);
         let mut vertices = Vec::with_capacity(self.vertices.len());
-        for seg in self.segments() {
-            vertices.push(Vertex::line(seg.start.x, seg.start.y));
-            if let Some(arc) = seg.arc() {
-                let steps = chord_count(arc, tolerance_mm);
-                for i in 1..steps {
-                    let angle = arc.start_angle_rad + arc.sweep_rad * (i as f64) / (steps as f64);
-                    let p = arc.centre + Vec2::new(angle.cos(), angle.sin()) * arc.radius_mm;
-                    vertices.push(Vertex::line(p.x, p.y));
+        for (index, seg) in self.segments().enumerate() {
+            match seg.arc() {
+                Some(arc) => {
+                    vertices.push((seg.start, Some((index, arc))));
+                    let steps = chord_count(arc, tolerance_mm);
+                    for i in 1..steps {
+                        let angle =
+                            arc.start_angle_rad + arc.sweep_rad * (i as f64) / (steps as f64);
+                        let p = arc.centre + Vec2::new(angle.cos(), angle.sin()) * arc.radius_mm;
+                        vertices.push((p, Some((index, arc))));
+                    }
                 }
+                None => vertices.push((seg.start, None)),
             }
         }
         // `segments` starts one at every vertex but the last of an open
@@ -542,9 +564,9 @@ impl Polyline {
             self.vertices.len().saturating_sub(1)
         };
         for v in self.vertices.iter().skip(covered) {
-            vertices.push(Vertex::line(v.x, v.y));
+            vertices.push((v.point(), None));
         }
-        Polyline::new(vertices, self.closed)
+        vertices
     }
 
     /// The same path with no arc past a half turn (#694). Each arc with

@@ -7,8 +7,8 @@ them, and delete the ones you do not want cut.
 
 The examples in this chapter use the plaque of the
 [app quick start](../quick-start/app.md#the-plaque-a-second-tool): a
-170 × 120 mm stock, and a 30 mm square whose bottom-left corner is at
-X 70, Y 18.
+170 × 120 mm stock, and a 30 mm square whose centre is at X 85, Y 33
+(its bottom-left corner at X 70, Y 18).
 
 ## The Design step
 
@@ -40,7 +40,10 @@ section.
 
 Click a row, or click the shape on the Viewport. Shift-click adds to the
 selection; Ctrl-click (⌘-click on macOS) adds a shape or takes it out. A
-drag on empty stock draws a box and selects every shape it touches.
+drag on empty stock draws a box and selects every shape it touches, and
+so does a drag that starts inside a shape that is not selected, away from
+its outline: you can box the holes inside a board without moving the
+board.
 Ctrl A (⌘A) selects every visible shape, and Escape clears the selection.
 [The app](the-app.md#selecting) has the full rules.
 
@@ -48,11 +51,11 @@ A selected shape is drawn in the accent colour inside a box with a handle
 at each corner and one more above it, and the **Inspector** opens at the
 right with the selection's **Properties**:
 
-![The plaque with the square selected: a box round it on the Viewport with a handle at each corner and a round handle above; in the Inspector, "Properties · square", the Arrange buttons, X 70 mm, Y 18 mm, W 30 mm, H 30 mm with a link between W and H, and "Targeted by: Square recess"](figures/app/place-selected.png)
+![The plaque with the square selected: a box round it on the Viewport with a handle at each corner and a round handle above; in the Inspector, "Properties · square", the Arrange buttons, X 85 mm, Y 33 mm, W 30 mm, H 30 mm with a link between W and H, and "Targeted by: Square recess"](figures/app/place-selected.png)
 
 | Field | What it is |
 | --- | --- |
-| **X**, **Y** | The bottom-left corner of the selection's box, measured from the stock's bottom-left corner |
+| **X**, **Y** | Where the selection's [origin](#the-origin) is, measured from the stock's bottom-left corner: the middle of its box, until you choose another of the nine points |
 | **W**, **H** | The box's width (along X) and height (along Y) |
 | The link beside W and H | **Keep proportions**. Closed, typing one of W and H changes the other to match. Click it to open it |
 | **Targeted by** | The operations that cut the selection |
@@ -66,16 +69,17 @@ commands.
 
 ## Moving
 
-- **Drag** the shape on the Viewport. The status bar shows how far it has
-  travelled, and the shape moves when you let go.
+- **Drag** the shape on the Viewport: a selected shape from anywhere on
+  it, one that is not selected by its outline. The status bar shows how
+  far it has travelled, and the shape moves when you let go.
 - Press an **arrow key** to nudge it 1 mm. With Shift held a nudge is
   10 mm; with Alt (⌥ on macOS), 0.1 mm. The arrows nudge while nothing
   else has the keyboard: not while you are typing in a field, and not
   after Tab has taken the focus to a list, where they move between rows.
-- Type **X** or **Y**. Typing 80 into X moves the square 10 mm to the
-  right.
+- Type **X** or **Y**. Typing 95 into X moves the square 10 mm to the
+  right: its centre goes to 95.
 - **Arrange ▸ Centre on Stock** puts the middle of the selection's box
-  on the middle of the stock. The square goes to X 70, Y 45.
+  on the middle of the stock. The square goes to X 85, Y 60.
 
 To make the stock fit the shapes instead, use **Fit to shapes** on the
 [Stock step](stock-and-origin.md#fit-to-shapes).
@@ -97,9 +101,13 @@ selection with a small ring.
 - With the origin at the **bottom-left corner**, the same W grows it to
   the right only, and a quarter turn swings it round that corner.
 
+**X** and **Y** are the origin's too. With the centre chosen they say
+where the middle of the box is, and typing X 50 puts the middle at 50;
+choose the bottom-left dot and they are that corner's, as in most drawing
+programs.
+
 The origin is a setting of the app. It stays as you set it for whatever
-you select next, and it is not saved with the project. **X** and **Y**
-are measured to the bottom-left corner of the box whatever the origin.
+you select next, and it is not saved with the project.
 
 ## Resizing
 
@@ -107,7 +115,7 @@ A shape is resized about its [origin](#the-origin): the centre of its
 box, unless you chose another point.
 
 - Type **W** or **H**. With the link closed, typing 20 into W makes the
-  30 mm square 20 × 20 mm, at X 75, Y 23. With the link open, typing 40
+  30 mm square 20 × 20 mm, still centred at X 85, Y 33. With the link open, typing 40
   into H leaves W at 30.
 - **Type 0 into H to lay a line level**, or into **W** to stand it
   upright. A line drawn a little askew has a small height; 0 puts its
@@ -270,7 +278,7 @@ The toolpaths follow the shapes. A moment after you move, resize, turn
 or flip a shape, every operation that cuts it is worked out again, and
 the status bar's estimated time follows.
 
-A cut may not leave the stock. With the square moved to X 150, its pocket
+A cut may not leave the stock. With the square moved to X 165, its pocket
 runs past the stock's right edge, which is an error that stops export:
 
 ```text

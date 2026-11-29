@@ -57,7 +57,7 @@ it is in the project.
 
 | To | Use | What you get |
 | --- | --- | --- |
-| Start a project round a picture | **New from picture…** on the start screen, or **File ▸ New Project from Picture…** | A stock 10 mm bigger than the picture on every side, a 60° V-bit and a [Photo V-Carve](photo-v-carve.md#in-the-app) of the picture, with their required values still to set |
+| Start a project round a picture | **New from picture…** on the start screen, or **File ▸ New Project from Picture…** | A stock 10 mm bigger than the picture on every side, with the picture on it. Add a V-bit and a [Photo V-Carve](photo-v-carve.md#in-the-app) to carve it |
 | Put a picture in the open project | **Add picture** on the Design step, **File ▸ Add Picture to Project…**, or drop the file on the window | The picture at the stock's bottom-left corner, selected. The stock, the tools and the operations are left alone |
 
 ### The sheet

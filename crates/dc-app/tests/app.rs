@@ -173,10 +173,13 @@ fn new_from_drawing_equals_init_without_defaults() {
 
 /// Capability 51: *New from picture* on `fixtures/photo/gradient.png` at
 /// width 100 yields the project `dreamcarve init gradient.png --width 100`
-/// writes: the stock sized round the picture with `init`'s margin, the
-/// bitmap `b1` placed that margin in, the 60° V-bit and one Photo V-Carve
-/// with `init`'s defaults. It replaces the open project and its history,
-/// has no file yet, and carries the importer's notes.
+/// writes, without its placeholder bit and its Photo V-Carve (as *New
+/// from drawing* leaves out `init`'s tool and Profile; the testers of
+/// 0.6.0-alpha.1 had to delete a "Set me" V-bit they never asked for):
+/// the stock sized round the picture with `init`'s margin and the bitmap
+/// `b1` placed that margin in, no tool and no operation. It replaces the
+/// open project and its history, has no file yet, and carries the
+/// importer's notes.
 #[test]
 fn new_from_picture_equals_init() {
     use dc_app::import::{PictureImport, Purpose};
@@ -220,6 +223,7 @@ fn new_from_picture_equals_init() {
         PictureSize::Width { width_mm: 100.0 },
         post,
         Units::Mm,
+        false,
     )
     .unwrap();
     let project = harness.app.project();
@@ -236,11 +240,8 @@ fn new_from_picture_equals_init() {
     );
     let bitmap = &project.bitmaps[0];
     assert_eq!((bitmap.x_mm, bitmap.y_mm), (10.0, 10.0));
-    assert_eq!((project.tools.len(), project.operations.len()), (1, 1));
-    assert!(matches!(
-        &project.operations[0],
-        dc_project::Operation::PhotoVCarve(photo) if photo.image == bitmap.id
-    ));
+    assert!(project.tools.is_empty(), "no placeholder bit");
+    assert!(project.operations.is_empty(), "and no operation");
     assert!(project.instances.is_empty());
     assert!(!harness.app.can_undo(), "a new project has no history");
     assert!(!harness.app.is_dirty());
@@ -281,6 +282,7 @@ fn new_from_picture_equals_init() {
             .unwrap()
             .default_ref(),
         Units::Mm,
+        false,
     )
     .unwrap_err()
     .to_string();

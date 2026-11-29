@@ -389,8 +389,9 @@ marked as its source; a source whose offset is empty is returned in
 `Offsets::vanished`, and an offset that makes nothing at all is
 refused. `offset_outlines` is the same in project space for the
 tool bar's preview. `boolean` places every shape's outlines in project
-space, nests them, folds `dc_geometry::boolean` over them in selection
-order at the project's flatten tolerance, and brings the result back
+space, nests them, folds `dc_geometry::boolean_keeping_arcs` over them
+in selection order at the project's flatten tolerance (arcs kept since
+2026-11-28: "Booleans keep arcs", below), and brings the result back
 into the first shape's space: one path, `<name> weld` (`subtract`,
 `intersect`), with the first shape's placement and its operations. A
 shape with an open outline, fewer than two shapes and an empty result
@@ -1493,6 +1494,49 @@ the path, or the path's point nearest a point clicked on the Viewport.
   `version_30_engrave_points_export_byte_identical_programs`, against
   programs the format 30 build exported.
 
+### Booleans keep arcs, 2026-11-28
+
+Open question 3, decided after the testers of 0.6.0-alpha.1: a weld of
+two circles gave 154 vertices and no arc, and node editing it was the
+first drawing complaint. Capability 95 now keeps arcs.
+
+- `dc_geometry::boolean_keeping_arcs(a, b, op, tolerance_mm)` is
+  `boolean` with arcs rebuilt, ported from PureCutCNC's
+  segment-preserving boolean reconstruction
+  (`src/engine/toolpaths/arcReconstruction.ts`,
+  `buildSegmentAnnotations` and `clipperContourToProfilePreserving`, as
+  `mergeSelectedFeatures` and `cutFeaturesByCutterGrouped` call them).
+  The inputs are flattened as before, each chord vertex noted with the
+  source arc it was sampled from (`Polyline::flattened_with_sources`),
+  keyed by the i_overlay grid point it snaps to. After the clip an
+  output edge belongs to a source arc when both its ends lie on one of
+  that arc's chords, and each run of edges of one arc becomes one
+  bulge: tan(θ/4), θ the signed sum of the run's chord angles about the
+  source centre (Y-up, re-derived, not upstream's clockwise flag).
+  Unlike upstream, a crossing starts or ends its arc, leaving no stub
+  chord. Arcs of separate source segments stay separate, so a circle's
+  nodes survive as nodes.
+- A ring is left as chords when an end of a run is off its circle by
+  more than the tolerance, when the rebuilt contour touches itself
+  (`Contour::new`), or when its area strays from the chords' by more
+  than the tolerance times their length. Shapes of lines only come back
+  vertex for vertex as `boolean` gives them.
+- `boolean` itself is unchanged: the generators' booleans (pocket
+  regions, coverage, inlay bands) stay polygonal, and no golden
+  changes.
+- `dc_app::edit::boolean` calls the new function. When the first
+  shape's placement scales unevenly, a result with arcs cannot be
+  brought back into its space (`ArcUnderNonUniformTransform`), so its
+  arcs are flattened at the tolerance first, as before.
+- Tests: `dc-geometry` `boolean::welding_two_circles_keeps_their_arcs`,
+  `subtracting_a_circle_from_a_rectangle_bites_one_arc`,
+  `straight_lines_only_come_back_as_before`,
+  `a_whole_circle_comes_back_as_its_two_halves`,
+  `arcs_kept_agree_with_the_flattened_result`,
+  `keeping_arcs_gives_the_same_result_twice`; `dc-app`
+  `edit::weld_of_two_circles_keeps_their_arcs`,
+  `a_weld_onto_an_unevenly_stretched_shape_is_flattened`.
+
 ## Visual design
 
 Phase 4's tokens and components hold. One token is added to the
@@ -1835,5 +1879,5 @@ questions still open:
 | --- | --- | --- |
 | 1 | The artwork checks run on the window's thread at every shape change (phase 4 design, "dc-job"), which drawing makes frequent. | Left as it is until a drawing makes it felt; then to the worker, as that section says. |
 | 2 | A node drag previews changed geometry, which phase 4's transform preview cannot carry. | The draft overlay draws the edited outline; the committed shape is hidden while its draft is drawn. |
-| 3 | Booleans return polygons. PureCutCNC keeps source arcs through its union by annotating vertices. | Polygons, as the engine's boolean gives; arc fitting restores arcs at export. Revisit if drawings suffer. |
+| 3 | Booleans return polygons. PureCutCNC keeps source arcs through its union by annotating vertices. | **Decided 2026-11-28, after the testers of 0.6.0-alpha.1:** drawings suffered (a welded circle came back as ~150 segments, painful to node-edit), so Weld, Subtract and Intersect keep arcs, PureCutCNC's annotation ported: see "Booleans keep arcs, 2026-11-28". Polygons stand where an arc cannot be rebuilt. |
 | 4 | `Shape::Path` stores handles as absolute points; a relative form would survive a hand edit of a node better. | Absolute, as upstream stores them and as kurbo takes them. |

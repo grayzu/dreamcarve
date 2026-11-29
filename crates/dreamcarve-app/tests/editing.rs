@@ -1709,3 +1709,109 @@ fn the_origin_is_chosen_and_changes_are_about_it() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A point (mm) inside the plaque's shapes, on the Design step, with no
+/// outline within 40 px (about 9 mm at the fitted zoom): where a press
+/// inside the board, clear of every outline, lands, and a 6 mm box drawn
+/// from it touches none. The shape a click there picks.
+fn inside_the_outline(h: &Harness<'_, Shell>) -> (Point, InstanceId) {
+    use dc_app::viewport::pick::{self, Hit, PICK_TOLERANCE_PX};
+    let app = h.state().app();
+    let camera = &app.view().camera;
+    for y in (10..110).step_by(4) {
+        for x in (10..160).step_by(4) {
+            let p = Point::new(f64::from(x), f64::from(y));
+            let at = common::in_pane(h, on_screen(h, p));
+            if pick::outlines_at(app.scene(), camera, at, 40.0).is_empty()
+                && let Hit::Instance(id) = pick::pick(app.scene(), camera, at, PICK_TOLERANCE_PX, 0)
+            {
+                return (p, id);
+            }
+        }
+    }
+    panic!("no point inside a shape and clear of every outline");
+}
+
+/// From the testers of 0.6.0-alpha.1: a drag that starts inside a shape
+/// that is not selected, clear of its outline, draws a box, as a drag on
+/// empty stock does, and moves nothing; a click there still selects the
+/// shape. Two of three testers dragged the whole plaque across the board
+/// when they meant to box-select the holes inside it. Once selected, the
+/// shape drags from anywhere on it, and an unselected one drags by its
+/// outline.
+#[test]
+fn a_drag_inside_an_unselected_shape_draws_a_box() {
+    let (mut h, dir) = plaque("drag-inside-a-shape");
+    common::go_to(&mut h, "Design");
+    let (p, board) = inside_the_outline(&h);
+    let before = h.state().app().project().instances.clone();
+    let steps = h.state().app().history().undo_labels().count();
+
+    let (from, to) = (
+        on_screen(&h, p),
+        on_screen(&h, Point::new(p.x + 6.0, p.y + 6.0)),
+    );
+    common::drag(&mut h, from, to, egui::PointerButton::Primary);
+    assert_eq!(h.state().app().project().instances, before, "nothing moved");
+    assert_eq!(h.state().app().history().undo_labels().count(), steps);
+    assert!(
+        !h.state().app().selection().instances().contains(&board),
+        "the box touched no outline"
+    );
+
+    // A click there selects it. (The Inspector opening narrows the
+    // Viewport, which refits: points are found on screen afresh.)
+    click_at(&mut h, from, egui::Modifiers::NONE);
+    assert!(h.state().app().selection().instances().contains(&board));
+    for _ in 0..30 {
+        h.step();
+    }
+
+    // Selected, it drags from inside.
+    let (from, to) = (
+        on_screen(&h, p),
+        on_screen(&h, Point::new(p.x + 6.0, p.y + 6.0)),
+    );
+    common::drag(&mut h, from, to, egui::PointerButton::Primary);
+    assert_ne!(
+        h.state().app().project().instances,
+        before,
+        "selected, it moves: {:?}",
+        h.state().app().history().undo_labels().collect::<Vec<_>>()
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// From the testers of 0.6.0-alpha.1: on the Operations step, with an
+/// operation open that does not cut the square, a click on the square
+/// brings the editor to the operation that does, so a depth typed next
+/// goes where the tester meant it to.
+#[test]
+fn a_shape_clicked_on_operations_opens_its_operation() {
+    let (mut h, dir) = plaque("click-shape-on-operations");
+    common::go_to(&mut h, "Operations");
+    let square = InstanceId::new("i4");
+    let project = h.state().app().project().clone();
+    let other = project
+        .operations
+        .iter()
+        .find(|op| !op.targets().contains(&square))
+        .expect("an operation that leaves the square alone")
+        .id()
+        .clone();
+    let cutting = project
+        .operations
+        .iter()
+        .find(|op| op.targets().contains(&square))
+        .expect("the square is cut")
+        .id()
+        .clone();
+    h.state_mut().app_mut().edit(Some(other));
+    h.run();
+    // The square's left edge, half way up: its outline.
+    let edge = on_screen(&h, Point::new(70.0, 33.0));
+    click_at(&mut h, edge, egui::Modifiers::NONE);
+    assert_eq!(h.state().app().editing(), Some(&cutting));
+    assert!(h.state().app().selection().instances().contains(&square));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

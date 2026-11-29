@@ -517,6 +517,43 @@ before that; its changes are those under Unreleased.
 
 ### Changed
 
+- **A drag inside a shape that is not selected draws a box.** It moved
+  the shape, so a box drawn round the holes inside a board dragged the
+  whole board. A shape that is not selected is now dragged by its
+  outline; once selected, it drags from anywhere on it.
+- **On the Operations step, a shape clicked opens its operation.** The
+  editor kept showing the operation that was open, even one that does not
+  cut the shape, and a depth typed next went into it. It now shows an
+  operation that cuts the shape, or closes when nothing does.
+- **Enter in a drawing tool's field goes on to the next field.** It
+  took the step at once, so X, Enter placed a point with whatever Y the
+  pointer gave. It now goes on to the next field not yet typed in, and
+  takes the step from the last.
+- **X and Y in Properties are the origin's.** They were the bottom-left
+  corner of the box whatever origin dot was chosen. They now say where
+  the chosen point is, the centre until another dot is chosen, and a
+  typed X or Y places it.
+- **A new V-Carve's floor stepover is 10 % when its V-bit has none.**
+  It was empty, an error until something was typed, and a guessed 40 %
+  leaves ridges almost half as tall as the floor is deep. A V-bit with
+  its own stepover is still followed.
+- **New from picture adds the picture only.** It also added a V-bit
+  named `Set me`, with no feeds, and a Photo V-Carve of it, which had to
+  be filled in or deleted; as New from drawing, it now adds no tool and
+  no operation. `dreamcarve init` on a picture still writes both.
+- **The Coaster example opens finished.** It opened as `init` makes it,
+  with six values to fill in; it is now the coaster the quick start
+  finishes, as Plaque and Sign are theirs.
+- **Weld, Subtract and Intersect keep arcs.** A curved edge of the
+  result was a run of short straight segments within the flatten
+  tolerance: two welded circles came back as some 150 nodes, which made
+  editing the result node by node painful. Where the result follows an
+  arc of a shape it was made from, it now has that arc, on the same
+  centre and radius, from one crossing or node to the next, so the same
+  weld is four nodes and four arcs. Straight edges are as before. Where
+  an arc cannot be rebuilt safely, or the first shape is stretched
+  unevenly, the segments stay straight as they were. A shape welded
+  by an earlier build keeps its straight segments.
 - **Folders and groups are one thing, a group.** The Shapes list had
   folders, which filed shapes, and groups, which also selected together
   on the Viewport. There is now only the group: **Arrange ▸ Group**,

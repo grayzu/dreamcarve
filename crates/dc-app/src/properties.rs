@@ -225,14 +225,31 @@ pub fn unlock(project: &Project, ids: &[InstanceId]) -> Option<Command> {
     })
 }
 
-/// The text `field` shows, without its unit, in `units`.
+/// The text `field` shows, without its unit, in `units`, with X and Y
+/// those of the box's bottom-left corner ([`field_text_about`]).
 #[must_use]
 pub fn field_text(placement: &Placement, field: Field, units: Units) -> String {
+    field_text_about(placement, field, units, Origin::BottomLeft)
+}
+
+/// The text `field` shows, without its unit, in `units`, with X and Y
+/// those of `origin`'s point of the box: the origin dot chosen, which a
+/// typed X or Y then places ([`edit_about`]). They used to be the
+/// bottom-left corner's whatever the dot said, which the testers of
+/// 0.6.0-alpha.1 read as the centre's.
+#[must_use]
+pub fn field_text_about(
+    placement: &Placement,
+    field: Field,
+    units: Units,
+    origin: Origin,
+) -> String {
     let length = |mm: f64| trimmed(units::to_display(mm, units), FIELD_DECIMALS);
     let b = placement.bounds;
+    let at = origin.point(b);
     match field {
-        Field::X => length(b.min.x),
-        Field::Y => length(b.min.y),
+        Field::X => length(at.x),
+        Field::Y => length(at.y),
         Field::W => length(b.width_mm()),
         Field::H => length(b.height_mm()),
     }
@@ -342,12 +359,18 @@ fn factor(field: &'static str, typed_mm: f64, current_mm: f64) -> Result<f64, Co
 /// positive; the selection's own errors (nothing selected, no outline).
 /// A locked instance is refused when the command is applied.
 pub fn edit(project: &Project, ids: &[InstanceId], edit: Edit) -> Result<Command, CommandError> {
-    edit_about(project, ids, edit, Origin::Centre)
+    let origin = match edit {
+        // X and Y are the bottom-left corner's, as [`field_text`] shows.
+        Edit::X { .. } | Edit::Y { .. } => Origin::BottomLeft,
+        Edit::W { .. } | Edit::H { .. } => Origin::Centre,
+    };
+    edit_about(project, ids, edit, origin)
 }
 
 /// [`edit`] with a typed width or height made about `origin`, which stays
-/// where it is ([`crate::origin`]); a typed X or Y moves the selection
-/// whatever the origin.
+/// where it is ([`crate::origin`]), and a typed X or Y the place of
+/// `origin`'s point of the box: X 50 with the centre chosen puts the
+/// centre at 50 ([`field_text_about`]).
 ///
 /// # Errors
 ///
@@ -374,8 +397,8 @@ pub fn edit_about(
         }
     };
     let delta = match edit {
-        Edit::X { mm } => Transform::translate(moved(mm - b.min.x)?, 0.0),
-        Edit::Y { mm } => Transform::translate(0.0, moved(mm - b.min.y)?),
+        Edit::X { mm } => Transform::translate(moved(mm - origin.point(b).x)?, 0.0),
+        Edit::Y { mm } => Transform::translate(0.0, moved(mm - origin.point(b).y)?),
         // No width or no height is no scale of anything: it is a line
         // stood upright or laid level.
         Edit::W { mm, .. } if is_zero(mm) => {

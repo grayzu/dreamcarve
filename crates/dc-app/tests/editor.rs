@@ -3650,22 +3650,11 @@ fn picture_sheet(
     sheet
 }
 
-/// The gradient fixture as *New Project from Picture…* makes it, 100 mm
-/// wide (acceptance 77): the bitmap `b1`, 100 × 50 mm at (10, 10), `init`'s
+/// The gradient fixture as `init` makes it, 100 mm wide (acceptance 77): the bitmap `b1`, 100 × 50 mm at (10, 10), `init`'s
 /// 60° V-bit `t1` with nothing set, and the Photo V-Carve `op1` at `init`'s
 /// defaults, its maximum depth unset.
 fn gradient_fixture() -> dc_app::test_support::Harness {
-    let mut h = dc_app::test_support::Harness::from_project(
-        dc_app::App::new_project().expect("a new project"),
-    );
-    h.app
-        .new_from_picture(&picture_sheet(
-            "gradient.png",
-            100.0,
-            dc_app::import::Purpose::New,
-        ))
-        .expect("a project from the gradient");
-    h
+    dc_app::test_support::Harness::from_project(common::init_picture("gradient.png", 100.0))
 }
 
 /// What export needs that `init` leaves to the user, set as the user sets

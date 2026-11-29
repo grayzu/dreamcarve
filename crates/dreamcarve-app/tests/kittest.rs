@@ -2540,8 +2540,8 @@ fn add_picture_and_see_its_tree_row() {
 /// File ▸ New Project from Picture…) asks for a picture, shows it in the
 /// same sheet titled for a new project, and *Create project* makes the
 /// project `dc_app::App::new_from_picture` makes: `init`'s stock round
-/// the picture, the bitmap, the V-bit and one Photo V-Carve, with no file
-/// yet and nothing to undo.
+/// the picture and the bitmap, with no tool and no operation (as *New
+/// from drawing* leaves them out), no file yet and nothing to undo.
 #[test]
 fn new_from_picture_through_the_sheet() {
     let dir = scratch("new-from-picture");
@@ -2581,10 +2581,8 @@ fn new_from_picture_through_the_sheet() {
     let app = h.state().app();
     assert_eq!(app.project(), expected.project());
     assert_eq!(app.project().bitmaps.len(), 1);
-    assert!(matches!(
-        app.project().operations.as_slice(),
-        [dc_project::Operation::PhotoVCarve(_)]
-    ));
+    assert!(app.project().tools.is_empty(), "no placeholder bit");
+    assert!(app.project().operations.is_empty(), "and no operation");
     assert_eq!(app.source(), None);
     assert!(!app.can_undo());
     assert!(
@@ -2602,25 +2600,25 @@ fn new_from_picture_through_the_sheet() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// A project round the gradient picture, 100 mm wide (bitmap `b1`, 100 ×
-/// 50 mm at 10,10, with its Photo V-Carve `op1`), saved in `dir`.
+/// A project round the gradient picture, 100 mm wide, as `dreamcarve
+/// init gradient.png --width 100` writes it (bitmap `b1`, 100 × 50 mm at
+/// 10,10, with its V-bit `t1` and Photo V-Carve `op1`), saved in `dir`.
 fn picture_project(dir: &std::path::Path) -> std::path::PathBuf {
-    let gradient = common::fixture("photo/gradient.png");
-    let mut model = dc_app::import::PictureImport::open(
-        dc_import::ImageFormat::Png,
-        "gradient.png",
-        &std::fs::read(gradient).unwrap(),
-        dc_app::import::Purpose::New,
-    );
-    model.set_width_mm(100.0);
-    let mut app = dc_app::App::new(
-        dc_app::App::new_project().unwrap(),
-        dc_app::Strings::english(),
-        dc_app::Prefs::default(),
-    );
-    app.new_from_picture(&model).unwrap();
+    let gradient = std::fs::read(common::fixture("photo/gradient.png")).unwrap();
+    let (pixels, _) = dc_import::bitmap::import(&gradient, dc_import::ImageFormat::Png).unwrap();
+    let project = dc_job::project_from::picture(
+        "gradient",
+        &pixels,
+        dc_job::picture::PictureSize::Width { width_mm: 100.0 },
+        dc_project::latest_definition("grblhal")
+            .unwrap()
+            .default_ref(),
+        dc_project::Units::Mm,
+        true,
+    )
+    .unwrap();
     let path = dir.join("photo.dcv");
-    std::fs::write(&path, app.serialize().unwrap()).unwrap();
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
     path
 }
 
@@ -7894,8 +7892,8 @@ fn inspector_shows_properties_only_with_a_selection() {
 }
 
 /// Capability 60 (`redesign.md`, "The steps"): a project whose stock has
-/// no thickness under a drawing (the Coaster as `init` makes it) opens on
-/// the Stock step, which the rail marks with an error; its Thickness
+/// no thickness under a drawing (the coaster made with *New from
+/// drawing…*) opens on the Stock step, which the rail marks with an error; its Thickness
 /// field says *Required*. Project ▸ Project Settings… opens that step.
 #[test]
 fn a_project_without_a_thickness_opens_on_stock() {
@@ -7916,9 +7914,15 @@ fn a_project_without_a_thickness_opens_on_stock() {
         State::Empty,
         "which is no error while there is nothing to cut"
     );
-    h.get_by_role_and_label(Role::Button, "Coaster").click();
+    dialogs.answer(&common::repo_root().join("fixtures/coaster.svg"));
+    h.get_by_role_and_label(Role::Button, "New from drawing…")
+        .click();
     h.run();
-    assert_eq!(current_step(&h), "Stock", "the Coaster opens on Stock");
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Create project")
+        .click();
+    h.run();
+    assert_eq!(current_step(&h), "Stock", "the coaster opens on Stock");
     assert_eq!(
         h.state().step_states().of(Step::Stock),
         State::Attention(Severity::Error)
@@ -8235,8 +8239,14 @@ fn a_blank_project_shows_no_problem() {
     h.get_by_label("Close the Warnings drawer").click();
     h.run();
 
-    // The coaster, as its drawing makes it: now it is a problem.
-    h.get_by_role_and_label(Role::Button, "Coaster").click();
+    // The coaster, as New from drawing makes it: now it is a problem.
+    dialogs.answer(&common::repo_root().join("fixtures/coaster.svg"));
+    h.get_by_role_and_label(Role::Button, "New from drawing…")
+        .click();
+    h.run();
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Create project")
+        .click();
     h.run();
     assert!(
         h.query_all_by_label_contains("error").next().is_some(),
@@ -8784,6 +8794,38 @@ fn start_screen_offers_a_drawing_the_examples_and_recent_files() {
     h.run();
     assert_eq!(h.state().app().source(), Some(plaque.as_path()));
     assert!(h.query_by_label("Start with a drawing").is_none());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capability 79, from the testers of 0.6.0-alpha.1: the Coaster example
+/// is the quick start's finished coaster, as Plaque and Sign are theirs,
+/// so it opens with nothing to fill in: no error in the Warnings drawer,
+/// a thickness, the quick start's end mill and its Profile, on the
+/// Export step as a project ready to cut opens.
+#[test]
+fn the_coaster_example_opens_ready() {
+    let dir = scratch("coaster-example-ready");
+    let dialogs = QueuedDialogs::default();
+    let mut h = empty_window(&dir, &dialogs);
+    button_named(&h, "Coaster").click();
+    h.run();
+    common::settle(&mut h);
+    let app = h.state().app();
+    assert!(
+        app.warnings().iter().all(|f| f.tier != dc_job::Tier::Error),
+        "{:?}",
+        app.warnings()
+    );
+    assert_eq!(app.project().stock.thickness_mm, Some(11.8));
+    let tools: Vec<&str> = app
+        .project()
+        .tools
+        .iter()
+        .map(|t| t.name.as_str())
+        .collect();
+    assert_eq!(tools, ["1/4 end mill"]);
+    assert_eq!(app.project().operations.len(), 1);
+    assert_eq!(current_step(&h), "Export");
     std::fs::remove_dir_all(&dir).ok();
 }
 

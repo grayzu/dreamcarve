@@ -250,8 +250,11 @@ folder are app preferences, kept outside the project.
     Picture…* start a **new** project and do what
     `init` does (capabilities 1, 20, 46): a stock sized round the drawing
     with its margin, the picture or the shapes placed as `init` places
-    them, and, for a picture, one Photo V-Carve on it with `init`'s
-    defaults. The drawing's sheet lists the artwork checks as 55 says,
+    them. *New Project from Picture* adds the stock and the picture only,
+    as *New Project from Drawing* adds no tool and no operation (amended
+    2026-11-28, after the testers of 0.6.0-alpha.1, who had to delete the
+    "Set me" V-bit and its Photo V-Carve it used to add; `init` still
+    writes them). The drawing's sheet lists the artwork checks as 55 says,
     and they are in the new project's Warnings drawer as 76 says.
     They differ from *Add Drawing to Project…* and *Add Picture
     to Project…* (55, 56), which add to the open project and leave its
@@ -1174,7 +1177,15 @@ folder are app preferences, kept outside the project.
 75. **Selection on the Viewport.** Click selects an instance (the topmost
     where several overlap; a second click cycles), Shift-click adds,
     Ctrl-click toggles, a drag on empty stock draws a marquee, Escape
-    clears. Hidden instances cannot be selected; locked ones can be
+    clears. A drag that starts inside a shape that is not selected, clear
+    of its outline, draws a marquee too; a shape not selected is dragged
+    by its outline, a selected one from anywhere on it (amended
+    2026-11-28: two testers of 0.6.0-alpha.1 dragged a whole board
+    across the stock when they meant to box-select inside it). On the
+    Operations step a click on a shape brings the editor to an
+    operation that cuts it: the one open when it does, else the first
+    in cut order that does, else none (amended 2026-11-28: a tester typed
+    a depth into the operation left open). Hidden instances cannot be selected; locked ones can be
     selected but not transformed. Hovering an instance shows its name in
     the status bar. The selection is one selection, shared by the Design
     Tree, the Viewport and the Inspector's Properties.
@@ -1417,8 +1428,11 @@ folder are app preferences, kept outside the project.
       DXF; it is *New Project from Drawing*, so the stock is sized round
       the drawing), the secondary **New from picture…**, and a quiet
       *Open…*.
-    - **Examples**: the three quick-start projects (coaster, plaque,
-      sign), three cards in a row, each with a **thumbnail** of its
+    - **Examples**: the three quick-start projects as their quick starts
+      finish them (coaster, plaque, sign; the coaster is
+      `tests/fixtures/coaster.dcv`, amended 2026-11-28: it was the
+      coaster as `init` makes it, which opened with six errors to fill
+      in and confused the testers of 0.6.0-alpha.1), three cards in a row, each with a **thumbnail** of its
       shapes drawn from the example itself (not a stored image), its name
       and one line of what it teaches (*Profile with tabs*, *Pockets and
       holes*, *V-carved lettering*). Opening one opens an untitled copy,

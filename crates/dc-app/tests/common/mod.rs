@@ -166,3 +166,32 @@ pub fn instance_of<'a>(project: &'a Project, id: &str) -> &'a dc_project::Featur
         .find(|i| i.id.as_str() == id)
         .unwrap_or_else(|| panic!("the project has instance {id}"))
 }
+
+/// The project `dreamcarve init photo/<name> --width <width_mm>` writes
+/// for `tests/fixtures/photo/<name>`: the bitmap `b1` placed `init`'s
+/// margin in, `init`'s 60° V-bit `t1` with nothing set and the Photo
+/// V-Carve `op1` at `init`'s defaults. The app's *New from picture*
+/// makes the same project without the bit and the operation.
+pub fn init_picture(name: &str, width_mm: f64) -> Project {
+    let path = fixture(&format!("photo/{name}"));
+    let format = path
+        .extension()
+        .and_then(|e| dc_import::ImageFormat::from_extension(&e.to_string_lossy()))
+        .expect("a picture's extension");
+    let (pixels, _) = dc_import::bitmap::import(&read(&path), format).expect("the picture reads");
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    dc_job::project_from::picture(
+        &stem,
+        &pixels,
+        dc_job::picture::PictureSize::Width { width_mm },
+        dc_project::latest_definition("grblhal")
+            .expect("grblHAL is bundled")
+            .default_ref(),
+        dc_project::Units::Mm,
+        true,
+    )
+    .expect("init makes the project")
+}

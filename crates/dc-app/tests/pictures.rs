@@ -62,11 +62,7 @@ fn sheet(name: &str, width_mm: f64, purpose: Purpose) -> PictureImport {
 /// 10,10, carved by the Photo V-Carve `op1`) with the colour picture
 /// added (bitmap `b2`, 20 × 20 mm at the origin, carved by nothing).
 fn two_pictures() -> Harness {
-    let mut harness = Harness::from_project(App::new_project().expect("a new project"));
-    harness
-        .app
-        .new_from_picture(&sheet("gradient.png", 100.0, Purpose::New))
-        .expect("a project from the gradient");
+    let mut harness = Harness::from_project(common::init_picture("gradient.png", 100.0));
     harness
         .app
         .import_picture(&sheet("colour.jpg", 20.0, Purpose::Import))

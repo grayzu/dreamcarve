@@ -230,8 +230,12 @@ capability 52); what a tool holds before it commits is not project data.
     `Tab` moves the focus into the first field and on through them;
     typing a value **pins** it, and the preview then follows the
     pointer only in what is not pinned (type a width and the height
-    still follows the mouse). `Enter` commits the step with the fields
-    as they read; `Escape` in a field unpins it. Fields take what every
+    still follows the mouse). `Enter` in a field moves to the next field
+    not pinned, and in the last such field commits the step with the
+    fields as they read (amended 2026-11-28: it always committed, and
+    two testers of 0.6.0-alpha.1 typed X, Enter, Y, Enter, as VCarve
+    takes them, and got the point with the pointer's Y); `Escape` in a
+    field unpins it. Fields take what every
     length field takes (phase 4, capability 53): `1/4 in`, `6.35`,
     `2 1/2 in`, and a formula (`18 / 2 + 0.3`; capability 53,
     "Formulas"). An angle is degrees anticlockwise from +X, as the Y-up
@@ -557,10 +561,16 @@ capability 52); what a tool holds before it commits is not project data.
     keeps what all share. The originals are replaced by the result,
     which is a new path named for the first (`<name> weld`), with
     holes where the result has holes, and operations that targeted the
-    first shape target the result. Curved edges come out as short
-    straight segments within the flatten tolerance (the engine's
-    boolean does; arc fitting at export restores arcs in the program).
-    A result of nothing (no overlap to intersect, a first shape wholly
+    first shape target the result. Curved edges stay curved: where the
+    result follows an arc of a shape it was made from, it has that arc,
+    on the same centre and radius, from one crossing (or node) to the
+    next, so a circle welded to another is a handful of nodes, not a
+    hundred short straight segments (after the testers of
+    0.6.0-alpha.1, 2026-11-28; it was straight segments within the
+    flatten tolerance before). Where an arc cannot be rebuilt safely
+    (the result would touch itself, or the first shape is stretched
+    unevenly, which no arc survives) the segments stay straight, within
+    the tolerance, as before. A result of nothing (no overlap to intersect, a first shape wholly
     taken away) changes nothing and is said. Shapes are read in the
     order they were selected. A weld of shapes that do not touch is one
     shape of several outlines. The result is placed as the first shape
@@ -651,8 +661,11 @@ capability 52); what a tool holds before it commits is not project data.
     flips and the typed angle, a corner handle's drag and the rotation
     handle's; a corner that is the origin scales from the opposite
     corner, and a side handle keeps its opposite side whatever the
-    origin. X and Y are measured to the box's bottom-left corner
-    whatever the origin. It is an app preference, kept while the app
+    origin. X and Y are the origin's point of the box, and a typed X or
+    Y places that point (amended 2026-11-28, after the testers of
+    0.6.0-alpha.1: they were the box's bottom-left corner whatever the
+    origin, and a tester with the centre chosen read them as the
+    centre's). It is an app preference, kept while the app
     runs, not project data. Pictures have no origin: they resize about
     their centre and do not turn.
 98a. **Align and distribute** (Properties, under the placement fields,

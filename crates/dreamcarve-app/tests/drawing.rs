@@ -752,3 +752,62 @@ fn the_tool_bar_sets_a_tools_options() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// From the testers of 0.6.0-alpha.1: Enter in a field goes on to the
+/// next field not yet typed in, as VCarve users type X, Enter, Y, Enter;
+/// only from the last such field does it commit the step. The first
+/// corner of a rectangle is placed at the X and Y typed, not at the Y
+/// the pointer happened to give.
+#[test]
+fn enter_goes_on_to_the_next_field_before_it_commits() {
+    let (mut h, dir) = plaque("enter-next-field");
+    key(&mut h, egui::Key::M);
+    let away = on_screen(&h, Point::new(120.0, 90.0));
+    h.event(egui::Event::PointerMoved(away));
+    h.run();
+    key(&mut h, egui::Key::Tab);
+    assert!(h.get_by_role_and_label(Role::TextInput, "X").is_focused());
+    h.event(egui::Event::Text("20".to_owned()));
+    h.run();
+    key(&mut h, egui::Key::Enter);
+    let bar = h.state().app().tool_bar().unwrap();
+    let names: Vec<&str> = bar.fields.iter().map(|f| f.label.as_str()).collect();
+    assert_eq!(names, ["X", "Y"], "still the first corner");
+    assert!(bar.fields[0].pinned && !bar.fields[1].pinned);
+    assert!(
+        h.get_by_role_and_label(Role::TextInput, "Y").is_focused(),
+        "Enter went on to Y"
+    );
+    h.event(egui::Event::Text("30".to_owned()));
+    h.run();
+    key(&mut h, egui::Key::Enter);
+    let bar = h.state().app().tool_bar().unwrap();
+    let names: Vec<&str> = bar.fields.iter().map(|f| f.label.as_str()).collect();
+    assert_eq!(names, ["W", "H"], "the corner is placed");
+    // The opposite corner typed the same way: W, Enter, H, Enter.
+    h.event(egui::Event::PointerMoved(on_screen(
+        &h,
+        Point::new(150.0, 110.0),
+    )));
+    h.run();
+    key(&mut h, egui::Key::Tab);
+    h.event(egui::Event::Text("40".to_owned()));
+    h.run();
+    key(&mut h, egui::Key::Enter);
+    let before = h.state().app().project().instances.len();
+    h.event(egui::Event::Text("25".to_owned()));
+    h.run();
+    key(&mut h, egui::Key::Enter);
+    let project = h.state().app().project();
+    assert_eq!(project.instances.len(), before + 1);
+    let drawn = project.instances.last().unwrap();
+    let bounds = dc_app::properties::placement(project, std::slice::from_ref(&drawn.id))
+        .unwrap()
+        .bounds;
+    assert!(
+        (bounds.min.x - 20.0).abs() < 1e-9 && (bounds.min.y - 30.0).abs() < 1e-9,
+        "{bounds:?}"
+    );
+    assert!((bounds.width_mm() - 40.0).abs() < 1e-9 && (bounds.height_mm() - 25.0).abs() < 1e-9);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

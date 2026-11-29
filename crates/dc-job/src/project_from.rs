@@ -284,10 +284,13 @@ pub fn default_profile(targets: Vec<dc_project::InstanceId>, tool: ToolId) -> Pr
 /// its bottom-left corner [`STOCK_MARGIN_MM`] in from the stock's (the
 /// margin S7 needs, since a full-depth groove at the picture's edge
 /// reaches half its width past the footprint), with the stock sized round
-/// it; the V-bit `t1` ([`photo_v_bit`]); and the Photo V-Carve `op1` of
-/// it ([`default_photo_v_carve`]). The thickness, the Photo's maximum
-/// depth and the tool's feeds and speed are left unset (S3): a picture
-/// cannot say what the material or the machine is.
+/// it; and, `with_defaults`, the V-bit `t1` ([`photo_v_bit`]) and the
+/// Photo V-Carve `op1` of it ([`default_photo_v_carve`]). The thickness,
+/// the Photo's maximum depth and the tool's feeds and speed are left
+/// unset (S3): a picture cannot say what the material or the machine is.
+/// The app's *New from picture* leaves the tool and the operation out,
+/// as its *New from drawing* does: a placeholder bit with no feeds is a
+/// trap the library picker avoids (phase 4, capability 51).
 ///
 /// # Errors
 ///
@@ -301,12 +304,18 @@ pub fn picture(
     size: PictureSize,
     post_processor: PostProcessorRef,
     display_units: Units,
+    with_defaults: bool,
 ) -> Result<Project, JobError> {
     let fit = picture_stock(pixels.width_px, pixels.height_px, size)?;
     let corner = fit.shift.apply(Point::new(0.0, 0.0));
     let bitmap = crate::picture::bitmap(BitmapId::new(BITMAP_ID), name, pixels, size, corner)?;
-    let tool = photo_v_bit();
-    let photo = default_photo_v_carve(bitmap.id.clone(), tool.id.clone());
+    let (tools, operations) = if with_defaults {
+        let tool = photo_v_bit();
+        let photo = default_photo_v_carve(bitmap.id.clone(), tool.id.clone());
+        (vec![tool], vec![Operation::PhotoVCarve(photo)])
+    } else {
+        (Vec::new(), Vec::new())
+    };
     Ok(Project {
         version: CURRENT_VERSION,
         name: name.to_owned(),
@@ -326,8 +335,8 @@ pub fn picture(
         definitions: BTreeMap::new(),
         instances: Vec::new(),
         bitmaps: vec![bitmap],
-        tools: vec![tool],
-        operations: vec![Operation::PhotoVCarve(photo)],
+        tools,
+        operations,
         tabs: Vec::new(),
         groups: Vec::new(),
         post_processor,

@@ -21,12 +21,12 @@ mod common;
 use dc_app::Command;
 use dc_app::arrange::{self, Action};
 use dc_app::origin::Origin;
-use dc_app::properties::{self, Edit};
+use dc_app::properties::{self, Edit, Field};
 use dc_app::test_support::Harness;
 use dc_app::viewport::camera::Camera;
 use dc_app::viewport::handles::{self, Corner, Grab};
 use dc_geometry::{Point, Rect, Vec2};
-use dc_project::InstanceId;
+use dc_project::{InstanceId, Units};
 
 use common::{assert_near, plaque_bytes};
 
@@ -132,9 +132,51 @@ fn a_typed_size_holds_the_origin_still() {
         properties::edit(harness.app.project(), &[id("i4")], wider).unwrap(),
         properties::edit_about(harness.app.project(), &[id("i4")], wider, Origin::Centre).unwrap()
     );
-    // A typed X or Y moves the shape whatever the origin.
+    // A typed X places the origin's point: the top-right corner here,
+    // the bottom-left one for `edit`, as Properties shows them.
     let moved = resized_x(&harness, Origin::TopRight);
-    assert!((moved.min.x - 3.0).abs() < 1e-9);
+    assert!((moved.max.x - 3.0).abs() < 1e-9, "{moved:?}");
+    let moved = resized_x(&harness, Origin::BottomLeft);
+    assert!((moved.min.x - 3.0).abs() < 1e-9, "{moved:?}");
+}
+
+/// From the testers of 0.6.0-alpha.1: X and Y in Properties are the
+/// chosen origin's point of the box, so with the centre chosen a circle
+/// 13 mm across centred at 169.5 reads X 169.5, not 163; typing X places
+/// that point, and the bottom-left corner reads as it always did.
+#[test]
+fn x_and_y_are_the_origins_point() {
+    let mut harness = Harness::open(&plaque_bytes()).expect("the plaque opens");
+    let ids = [id("i4")];
+    let placement = properties::placement(harness.app.project(), &ids).expect("a box");
+    let b = placement.bounds;
+    let text = |field, origin| properties::field_text_about(&placement, field, Units::Mm, origin);
+    let mm = |text: String| text.parse::<f64>().expect("a number");
+    assert!((mm(text(Field::X, Origin::Centre)) - (b.min.x + b.max.x) / 2.0).abs() < 1e-3);
+    assert!((mm(text(Field::Y, Origin::Centre)) - (b.min.y + b.max.y) / 2.0).abs() < 1e-3);
+    assert!((mm(text(Field::X, Origin::TopRight)) - b.max.x).abs() < 1e-3);
+    assert!((mm(text(Field::Y, Origin::TopRight)) - b.max.y).abs() < 1e-3);
+    assert_eq!(
+        text(Field::X, Origin::BottomLeft),
+        properties::field_text(&placement, Field::X, Units::Mm)
+    );
+    assert_eq!(
+        text(Field::W, Origin::Centre),
+        text(Field::W, Origin::TopRight)
+    );
+
+    let typed = properties::parse(&placement, Field::X, "50", Units::Mm, true).unwrap();
+    let command =
+        properties::edit_about(harness.app.project(), &ids, typed, Origin::Centre).unwrap();
+    harness.run(command).unwrap();
+    let after = properties::placement(harness.app.project(), &ids)
+        .expect("a box")
+        .bounds;
+    assert!(
+        ((after.min.x + after.max.x) / 2.0 - 50.0).abs() < 1e-9,
+        "{after:?}"
+    );
+    assert!((after.width_mm() - b.width_mm()).abs() < 1e-9);
 }
 
 fn resized_x(_: &Harness, origin: Origin) -> Rect {

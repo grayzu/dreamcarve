@@ -299,6 +299,98 @@ fn offset_of_an_open_path() {
     );
 }
 
+/// A circle of diameter 20 about (`x`, `y`), as the Circle tool draws it:
+/// two half-circle arcs about its own origin, placed there.
+fn disc(name: &str, (x, y): (f64, f64)) -> NewShape {
+    let circle = Shape::Circle { diameter_mm: 20.0 };
+    NewShape {
+        name: name.to_owned(),
+        profiles: circle.outline(0.01).unwrap().unwrap(),
+        shape: Some(circle),
+        transform: Transform::translate(x, y),
+        construction: false,
+        group: None,
+    }
+}
+
+/// Capability 95 as changed on 2026-11-28, after the testers of
+/// 0.6.0-alpha.1: two overlapping circles welded are one outline of
+/// four arcs (the two crossings and each circle's far node), each on its
+/// circle's centre and radius, where they were some 150 straight
+/// segments. Its area is the exact union's: two discs less their lens.
+#[test]
+fn weld_of_two_circles_keeps_their_arcs() {
+    let mut app = app_with(vec![disc("A", (30.0, 30.0)), disc("B", (42.0, 30.0))]);
+    let command = edit::boolean(
+        app.project(),
+        app.strings(),
+        &[id("i1"), id("i2")],
+        Boolean::Weld,
+    )
+    .unwrap();
+    app.run(command).unwrap();
+    let made = definition(&app, "A weld");
+    assert_eq!(made.profiles.len(), 1);
+    let placed = instance(&app, "A weld")
+        .transform
+        .apply_polyline(&made.profiles[0])
+        .unwrap();
+    assert_eq!(placed.vertices().len(), 4, "{placed:?}");
+    for seg in placed.segments() {
+        let arc = seg
+            .arc()
+            .unwrap_or_else(|| panic!("a straight segment: {seg:?}"));
+        let on_a_circle = [Point::new(30.0, 30.0), Point::new(42.0, 30.0)]
+            .iter()
+            .any(|&c| arc.centre.distance_to(c) <= 0.01 && (arc.radius_mm - 10.0).abs() <= 0.01);
+        assert!(on_a_circle, "{arc:?} is on neither circle");
+    }
+    let (r, d) = (10.0f64, 12.0f64);
+    let lens = 2.0 * r * r * (d / (2.0 * r)).acos() - (d / 2.0) * (4.0 * r * r - d * d).sqrt();
+    let exact = 2.0 * std::f64::consts::PI * r * r - lens;
+    assert!(
+        (area(&app, "A weld") - exact).abs() < 1e-3,
+        "area {} against {exact}",
+        area(&app, "A weld")
+    );
+}
+
+/// A result with arcs cannot be brought back into the space of a first
+/// shape stretched unevenly (`Transform::apply_polyline` refuses an arc
+/// under it), so its arcs are flattened at the project's tolerance
+/// first and the weld goes through as straight segments, as every weld
+/// did before arcs were kept.
+#[test]
+fn a_weld_onto_an_unevenly_stretched_shape_is_flattened() {
+    let stretched = NewShape {
+        transform: Transform::scale(2.0, 1.0),
+        ..rectangle("A", (5.0, 10.0), (10.0, 40.0))
+    };
+    let mut app = app_with(vec![stretched, disc("B", (30.0, 30.0))]);
+    let command = edit::boolean(
+        app.project(),
+        app.strings(),
+        &[id("i1"), id("i2")],
+        Boolean::Weld,
+    )
+    .unwrap();
+    app.run(command).unwrap();
+    let made = definition(&app, "A weld");
+    assert_eq!(made.profiles.len(), 1);
+    assert!(
+        made.profiles[0].segments().all(|s| s.is_line()),
+        "straight segments only"
+    );
+    // The placed 20 × 40 rectangle and the half of the disc outside it;
+    // in the result's own space, half the width, so half the area.
+    let want = 800.0 + std::f64::consts::PI * 100.0 / 2.0;
+    assert!(
+        (area(&app, "A weld") * 2.0 - want).abs() < 0.5,
+        "area {} in its own space",
+        area(&app, "A weld")
+    );
+}
+
 /// Acceptance 120: two overlapping 40 × 40 squares 20 apart: Weld is one
 /// outline of area 2400; Subtract, the first less the overlap, area 800;
 /// Intersect, the overlap, area 800; a circle subtracted from a square
@@ -373,8 +465,9 @@ fn weld_subtract_intersect_areas() {
     assert_eq!(holed.len(), 2);
     assert!(holed[0].signed_area_mm2() > 0.0 && holed[1].signed_area_mm2() < 0.0);
     let disc = std::f64::consts::PI * 100.0;
-    // The circle comes out as chords within the flatten tolerance.
-    assert!((area(&app, "A subtract") - (1600.0 - disc)).abs() < 0.5);
+    // The hole is the circle's own two half-circle arcs.
+    assert_eq!(holed[1].vertices().len(), 2, "{:?}", holed[1]);
+    assert!((area(&app, "A subtract") - (1600.0 - disc)).abs() < 1e-6);
 
     // Two squares that do not touch.
     let apart = vec![
