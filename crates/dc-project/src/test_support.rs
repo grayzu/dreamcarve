@@ -117,7 +117,7 @@ pub fn tapered_project() -> Project {
 /// 50 × 30 mm rectangle placed at (10, 10), one tool, and one outside climb
 /// profile through the stock with a request for four tabs, none placed
 /// yet, and no bitmap. Matches the committed fixture
-/// `tests/fixtures/dcv/v31/sample.dcv`.
+/// `tests/fixtures/dcv/v32/sample.dcv`.
 pub fn sample_project() -> Project {
     let rect = FeatureDefinition {
         id: DefinitionId::new("d1"),

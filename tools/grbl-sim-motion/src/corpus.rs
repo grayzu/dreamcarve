@@ -45,6 +45,11 @@ const COMMITTED: &[(&str, &str, Option<u32>)] = &[
     ("coaster-two-tool-grblhal-1-T1.nc", "grblhal", None),
     ("coaster-two-tool-grblhal-2-T2.nc", "grblhal", None),
     ("coaster-two-tool-grblhal-m6.nc", "grblhal", None),
+    (
+        "coaster-two-tool-grblhal-m6-first-change.nc",
+        "grblhal",
+        None,
+    ),
     ("coaster-bezier-grblhal-unfitted.nc", "grblhal", None),
     ("coaster-grbl.nc", "grbl", None),
     ("coaster-grbl-v1.nc", "grbl", Some(1)),

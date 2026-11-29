@@ -26,8 +26,8 @@ use dc_app::{Command, Strings};
 use dc_geometry::{Point, assert_approx_eq};
 use dc_job::{Drawing, Tier};
 use dc_project::{
-    OriginXy, OriginZ, ParkXy, PostProcessorRef, Problem, Project, ResetReason, SpindleControl,
-    ToolChangeMode, Units,
+    FirstToolMode, OriginXy, OriginZ, ParkXy, PostProcessorRef, Problem, Project, ResetReason,
+    SpindleControl, ToolChangeMode, Units,
 };
 
 use common::{plaque, plaque_bytes, read, repo_root};
@@ -516,6 +516,116 @@ fn m6_and_canned_cycles_offered_per_definition() {
     );
     assert!(saved(&h).post_processor.use_canned_cycles);
     assert_eq!(Choice::CannedCycles.status(h.app.warnings()), None);
+}
+
+/// Format 32 (the maintainer's request after testing with gSender,
+/// 2026-11-29): the First tool row offers the tool change only where the
+/// definition has `M6`, grblHAL alone of the six, refused elsewhere with
+/// `check`'s message; with one choice the row is not shown. Its command
+/// writes `first_tool`, one undo step, and undo puts it back; a file that
+/// asks for the tool change on GRBL lists it, marked with the file's
+/// error, and choosing *Set it silently* clears it. A switch to a
+/// controller without `M6` resets it and says so.
+#[test]
+fn first_tool_change_offered_only_with_m6() {
+    let base = plaque();
+    for definition in dc_project::latest_definitions().expect("bundled") {
+        let project = on_post(base.clone(), definition.id);
+        let has_m6 = definition.post_processor().tool_change.has_m6();
+        let modes = project::first_tool_modes(&project);
+        assert_eq!(modes.first(), Some(&FirstToolMode::SetCurrent));
+        assert_eq!(
+            modes.contains(&FirstToolMode::ToolChange),
+            has_m6,
+            "{}: {modes:?}",
+            definition.id
+        );
+        match project::offers(&project).first_tool_change {
+            Offer::Offered => assert!(has_m6, "{}", definition.id),
+            Offer::Refused { reason } => {
+                assert!(!has_m6, "{}", definition.id);
+                let cli = Problem::FirstToolNeedsM6 {
+                    post: definition.id.to_owned(),
+                }
+                .to_string();
+                assert_eq!(reason, cli, "{}", definition.id);
+                assert_eq!(
+                    project::set_first_tool(&project, FirstToolMode::ToolChange),
+                    None,
+                    "{}",
+                    definition.id
+                );
+            }
+        }
+    }
+
+    let mut h = Harness::from_project(on_post(base.clone(), "grblhal"));
+    choose(
+        &mut h,
+        |p| project::set_tool_change_mode(p, ToolChangeMode::M6),
+        "M6",
+    );
+    choose(
+        &mut h,
+        |p| project::set_first_tool(p, FirstToolMode::ToolChange),
+        "first tool",
+    );
+    assert_eq!(
+        saved(&h).post_processor.first_tool,
+        FirstToolMode::ToolChange
+    );
+    assert_eq!(Choice::FirstTool.status(h.app.warnings()), None);
+    // Choosing what it is already changes nothing.
+    assert_eq!(
+        project::set_first_tool(h.app.project(), FirstToolMode::ToolChange),
+        None
+    );
+    h.app.undo();
+    assert_eq!(
+        h.app.project().post_processor.first_tool,
+        FirstToolMode::SetCurrent
+    );
+    h.app.redo();
+    assert_eq!(
+        h.app.project().post_processor.first_tool,
+        FirstToolMode::ToolChange
+    );
+
+    // Switching to GRBL resets it, and the mode, and says so.
+    choose(&mut h, |p| project::switch_post(p, "grbl"), "grbl");
+    assert_eq!(
+        h.app.project().post_processor.first_tool,
+        FirstToolMode::SetCurrent
+    );
+    let strings = Strings::default();
+    let messages = project::reset_messages(&strings, h.app.project(), h.app.last_resets());
+    assert!(
+        messages.contains(
+            &"Reset first_tool \"tool_change\" → \"set_current\": post-processor grbl has no M6 tool change."
+                .to_owned()
+        ),
+        "{messages:?}"
+    );
+
+    // A hand-edited GRBL file that asks for it: listed, marked, cleared.
+    let mut edited = on_post(base, "grbl");
+    edited.post_processor.first_tool = FirstToolMode::ToolChange;
+    let mut h = Harness::from_project(edited);
+    assert_eq!(
+        project::first_tool_modes(h.app.project()),
+        [FirstToolMode::SetCurrent, FirstToolMode::ToolChange]
+    );
+    assert!(Choice::FirstTool.status(h.app.warnings()).is_some());
+    choose(
+        &mut h,
+        |p| project::set_first_tool(p, FirstToolMode::SetCurrent),
+        "set it silently",
+    );
+    assert_eq!(Choice::FirstTool.status(h.app.warnings()), None);
+    assert_eq!(
+        project::first_tool_modes(h.app.project()),
+        [FirstToolMode::SetCurrent]
+    );
 }
 
 /// Acceptance 69, last clause (capability 60; S20, export refuses on the

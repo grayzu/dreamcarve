@@ -16,8 +16,8 @@ use dc_cam::{FeedField, Move, MoveKind, generate_profile};
 use dc_geometry::{Point, Point3, assert_approx_eq};
 use dc_project::test_support::{sample_project, tool_6_35_upcut};
 use dc_project::{
-    Operation, OperationId, OriginZ, PostProcessorRef, ProfileOp, SpindleControl, ToolChangeMode,
-    ToolId, Units,
+    FirstToolMode, Operation, OperationId, OriginZ, PostProcessorRef, ProfileOp, SpindleControl,
+    ToolChangeMode, ToolId, Units,
 };
 
 const DATE: &str = "2026-10-15";
@@ -2053,6 +2053,199 @@ fn grblhal_sets_current_tool_before_a_tool_change() {
 
     let text = emit_text(&project_with("grblhal"));
     assert!(!text.lines().any(|l| has_word(l, "M61")), "{text}");
+}
+
+/// The two-tool grblHAL program with the first tool started by a tool
+/// change (`first_tool: "tool_change"`, format 32), in `control`.
+fn first_change_program(control: SpindleControl) -> (Project, Program) {
+    let mut project = project_with("grblhal");
+    project.post_processor.spindle_control = control;
+    project.post_processor.first_tool = FirstToolMode::ToolChange;
+    let ops = two_tool_ops(&mut project);
+    let program = emit(&project, &ops, DATE).unwrap().0;
+    (project, program)
+}
+
+/// The maintainer's request after testing with gSender (2026-11-29): with
+/// `first_tool: "tool_change"` a program that changes tools has no `M61`
+/// and starts its first tool with the tool change every later tool gets,
+/// `T1 M6 (MSG, Fit T1 <name>. Set Z zero, then resume.)`, written by the
+/// same code, with the same safety: before the first cut and the spindle
+/// start (or the router-on pause), at a known Z at or above safe Z; then
+/// the setup again, a retract from the new zero, and the spindle start
+/// with its dwell. The later change is unchanged, and the program lists
+/// the first change as its first stop.
+#[test]
+fn first_tool_change_replaces_m61_with_the_change_block() {
+    let fit_1 = "Fit T1 6.35 mm upcut. Set Z zero, then resume.";
+    let fit_2 = "Fit T2 3 mm downcut. Set Z zero, then resume.";
+    for control in [SpindleControl::Automatic, SpindleControl::Manual] {
+        let (_, program) = first_change_program(control);
+        let text = &program.text;
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(
+            !lines.iter().any(|l| has_word(l, "M61")),
+            "{control:?}: {text}"
+        );
+        let changes: Vec<usize> = (0..lines.len())
+            .filter(|&i| has_word(lines[i], "M6"))
+            .collect();
+        let [first, later] = changes[..] else {
+            panic!("{control:?}: two M6, not {changes:?}: {text}");
+        };
+        assert_eq!(lines[first], format!("T1 M6 (MSG, {fit_1})"), "{control:?}");
+        assert_eq!(lines[later], format!("T2 M6 (MSG, {fit_2})"), "{control:?}");
+
+        let cut = first_index(&lines, is_cut).unwrap();
+        let start = first_index(&lines, |l| {
+            has_word(l, "M3") || l.contains("Turn the router ON")
+        })
+        .unwrap();
+        assert!(first < start && start < cut, "{control:?}: {text}");
+        // Nothing moves in XY before the change: the first motion is the
+        // retract to safe Z.
+        let first_move = first_index(&lines, |l| {
+            ['X', 'Y', 'Z']
+                .iter()
+                .any(|&a| code(l).split_whitespace().any(|w| w.starts_with(a)))
+        })
+        .unwrap();
+        assert!(first_move < first, "{control:?}: {text}");
+        assert!(
+            !code(lines[first_move]).contains('X') && !code(lines[first_move]).contains('Y'),
+            "{control:?}: {}",
+            lines[first_move]
+        );
+        let z = z_before(text, first);
+        assert!(
+            z.is_some_and(|z| z >= SAFE_Z_MACHINE - 1e-9),
+            "{control:?}: the change is at safe Z, not {z:?}"
+        );
+        assert_retract_after(text, first, &format!("{control:?}"));
+        let after = &lines[first + 1..start];
+        for word in ["G21", "G54", "G90", "G17", "G94"] {
+            assert!(
+                after.iter().any(|l| has_word(l, word)),
+                "{control:?}: no {word} after the first change: {after:?}"
+            );
+        }
+        let z = z_before(text, start);
+        assert!(
+            z.is_some_and(|z| z >= SAFE_Z_MACHINE - 1e-9),
+            "{control:?}: {z:?}"
+        );
+        match control {
+            SpindleControl::Automatic => {
+                assert_eq!(code(lines[start]), "M3 S18000");
+                assert_eq!(lines[start + 1], "G4 P3.000");
+            }
+            SpindleControl::Manual => assert_eq!(
+                lines[start],
+                "M0 (MSG, Turn the router ON. Speed 18000 RPM. Resume to start cutting.)"
+            ),
+        }
+        assert_eq!(program.pauses[0].line, first + 1, "{control:?}");
+        assert_eq!(program.pauses[0].message, fit_1, "{control:?}");
+        assert_eq!(program.first_tool.number, 1);
+    }
+}
+
+/// The first tool's change adds stops, never moves: from the first
+/// operation's spindle start (or router-on pause) on, the program is the
+/// one `M61` starts, byte for byte, with its feeds, plunges and depths;
+/// before it, the header is the same up to where `M61 Q1` was.
+#[test]
+fn first_tool_change_cuts_as_m61_does() {
+    for control in [SpindleControl::Automatic, SpindleControl::Manual] {
+        let mut project = project_with("grblhal");
+        project.post_processor.spindle_control = control;
+        let ops = two_tool_ops(&mut project);
+        let m61 = emit(&project, &ops, DATE).unwrap().0.text;
+        let (_, program) = first_change_program(control);
+        let change = program.text;
+        let m61: Vec<&str> = m61.lines().collect();
+        let change: Vec<&str> = change.lines().collect();
+        let set = first_index(&m61, |l| l == "M61 Q1").unwrap();
+        assert_eq!(m61[..set], change[..set], "{control:?}: the header");
+        let start = |lines: &[&str]| {
+            first_index(lines, |l| {
+                has_word(l, "M3") || l.contains("Turn the router ON")
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            m61[start(&m61)..],
+            change[start(&change)..],
+            "{control:?}: the cuts"
+        );
+    }
+}
+
+/// With the project's heights, the first tool's change rises as a later
+/// one does (S16): to the clearance height in work coordinates, then to
+/// the tool-change machine Z with `G53 G0 Z`, and stops there. After it
+/// the program lowers to the clearance height in work coordinates, from
+/// the new zero, before anything starts.
+#[test]
+fn first_tool_change_lifts_to_the_machine_z() {
+    for control in [SpindleControl::Automatic, SpindleControl::Manual] {
+        let mut project = project_with("grblhal");
+        project.post_processor.spindle_control = control;
+        project.post_processor.first_tool = FirstToolMode::ToolChange;
+        project.heights = acceptance_45_heights();
+        let ops = two_tool_ops(&mut project);
+        let text = emit(&project, &ops, DATE).unwrap().0.text;
+        let lines: Vec<&str> = text.lines().collect();
+        let first = first_index(&lines, |l| has_word(l, "M6")).unwrap();
+        let moves: Vec<&str> = lines[..first]
+            .iter()
+            .filter(|l| ['X', 'Y', 'Z'].iter().any(|&a| code(l).contains(a)))
+            .copied()
+            .collect();
+        // Clearance 20 mm above the stock top, which is Z 0.
+        assert_eq!(
+            moves,
+            ["G0 Z20.000", "G53 G0 Z-5.000"],
+            "{control:?}: {text}"
+        );
+        let start = first_index(&lines, |l| {
+            has_word(l, "M3") || l.contains("Turn the router ON")
+        })
+        .unwrap();
+        assert!(
+            lines[first + 1..start].contains(&"G0 Z20.000"),
+            "{control:?}: {:?}",
+            &lines[first + 1..start]
+        );
+    }
+}
+
+/// The setting changes nothing but a program that changes tools: a
+/// one-tool program, on grblHAL and GRBL in both spindle modes, and every
+/// program of one program per tool run, are the same with either value,
+/// with no `M6` and no `M61`.
+#[test]
+fn first_tool_setting_changes_no_other_program() {
+    for post in ["grblhal", "grbl"] {
+        for control in [SpindleControl::Automatic, SpindleControl::Manual] {
+            let mut project = project_with(post);
+            project.post_processor.spindle_control = control;
+            let set_current = emit_text(&project);
+            project.post_processor.first_tool = FirstToolMode::ToolChange;
+            assert_eq!(emit_text(&project), set_current, "{post} {control:?}");
+            for word in ["M6", "M61"] {
+                assert!(!set_current.lines().any(|l| has_word(l, word)), "{post}");
+            }
+        }
+    }
+    let mut project = project_with("grblhal");
+    let ops = two_tool_ops(&mut project);
+    let split = ProgramSplit::ProgramPerTool;
+    let (set_current, _) = emit_programs(&project, &ops, split, DATE).unwrap();
+    project.post_processor.first_tool = FirstToolMode::ToolChange;
+    let (change, _) = emit_programs(&project, &ops, split, DATE).unwrap();
+    assert_eq!(change, set_current);
+    assert_eq!(change.len(), 2);
 }
 
 /// GRBL has no `M6`, and in its `M0` feed hold it refuses to jog, so

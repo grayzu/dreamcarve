@@ -10,6 +10,19 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **First tool: a tool change instead of `M61`.** One program for all
+  tools on grblHAL starts with `M61 Q<n>`, which tells grblHAL which bit
+  you fitted. The Export step's Post-processor group now has **First
+  tool**: *Stop for it, as for later bits (M6)* starts the program with
+  the same `T<n> M6` tool change as every later bit instead, for gSender,
+  which lists the `M61` line as invalid. grblHAL skips that stop when
+  the bit is already its current tool. In the project file it is
+  `post_processor.first_tool`, `"set_current"` (the default, as before)
+  or `"tool_change"`; project format 32, and an older project exports
+  the same programs, byte for byte. Either way the sender must stop at
+  `M6`: gSender's default, *Ignore*, does not; set its Tool Changing to
+  Pause or a wizard
+  ([Post-processors](docs/book/src/user-guide/post-processors.md#the-first-tool)).
 - **The machine new projects start with.** The Export step's
   Post-processor group has **Use for new projects**: it keeps the
   project's controller and settings (spindle control, programs and the

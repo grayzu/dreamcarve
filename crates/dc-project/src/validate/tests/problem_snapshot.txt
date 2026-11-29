@@ -783,3 +783,8 @@ severity: Error
 field: instances[i1].group
 message: instance `i1` is in group `nope`, which does not exist
 
+code: first_tool_needs_m6
+severity: Error
+field: post_processor.first_tool
+message: first_tool is "tool_change", but post-processor `grbl` has no M6 in its tool change, so no program it writes changes tools; use "set_current"
+

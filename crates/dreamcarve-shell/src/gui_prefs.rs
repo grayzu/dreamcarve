@@ -455,6 +455,22 @@ pub fn load(paths: &Paths) -> Loaded {
     }
 }
 
+/// `machine`, a `[machine]` table, with `first_tool = "set_current"` when
+/// it has no `first_tool`: a table kept before the post-processor
+/// reference gained it (format 32). Anything else is as it was, so a
+/// table that does not read still fails, naming what is wrong.
+fn with_first_tool(mut machine: toml::Value) -> toml::Value {
+    if let Some(table) = machine.as_table_mut()
+        && !table.contains_key("first_tool")
+    {
+        table.insert(
+            "first_tool".to_owned(),
+            toml::Value::String("set_current".to_owned()),
+        );
+    }
+    machine
+}
+
 /// Parses `text`, the contents of `gui.toml` at `path`. A key this build
 /// does not know is left out with a note naming it, at its line and
 /// column; a value of the wrong kind, or a syntax error, is the defaults
@@ -475,19 +491,25 @@ pub fn parse(text: &str, path: &Path) -> Loaded {
         ));
     }
     // The machine is a project's post-processor reference, whose keys
-    // are all required: one that does not read is dropped alone.
-    let machine = table.remove("machine").and_then(|value| {
-        value
-            .try_into::<dc_project::PostProcessorRef>()
-            .map_err(|e| {
-                notes.push(format!(
-                    "{}: `[machine]` ignored: {}",
-                    path.display(),
-                    e.message()
-                ));
-            })
-            .ok()
-    });
+    // are all required: one that does not read is dropped alone. One
+    // kept before the reference had `first_tool` (format 32) has the
+    // value every program then had, `set_current`, as a project of that
+    // time migrates to.
+    let machine = table
+        .remove("machine")
+        .map(with_first_tool)
+        .and_then(|value| {
+            value
+                .try_into::<dc_project::PostProcessorRef>()
+                .map_err(|e| {
+                    notes.push(format!(
+                        "{}: `[machine]` ignored: {}",
+                        path.display(),
+                        e.message()
+                    ));
+                })
+                .ok()
+        });
     let (prefs, unread) = match table.try_into::<GuiPrefs>() {
         Ok(prefs) => (GuiPrefs { machine, ..prefs }, None),
         Err(e) => {
@@ -787,6 +809,39 @@ mod tests {
         let loaded = parse("theme = \"light\"\n", path);
         assert_eq!(loaded.prefs.machine, None);
         assert!(!to_toml(&loaded.prefs).contains("machine"));
+    }
+
+    /// A `[machine]` kept before the post-processor reference had
+    /// `first_tool` (format 32) reads with `"set_current"`, the value its
+    /// programs had then, with no note; written back, it holds the key.
+    /// One that has it keeps it, and a machine that asks for the tool
+    /// change round-trips.
+    #[test]
+    fn a_machine_kept_before_first_tool_reads_with_set_current() {
+        let path = Path::new("/somewhere/gui.toml");
+        let mut post = dc_project::PostProcessorRef::latest("grblhal").unwrap();
+        post.tool_change_mode = dc_project::ToolChangeMode::M6;
+        let prefs = GuiPrefs {
+            machine: Some(post.clone()),
+            ..GuiPrefs::default()
+        };
+        let text = to_toml(&prefs);
+        assert!(text.contains("first_tool = \"set_current\""), "{text}");
+        let old = text.replace("first_tool = \"set_current\"\n", "");
+        assert!(!old.contains("first_tool"), "{old}");
+        let loaded = parse(&old, path);
+        assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
+        assert_eq!(loaded.prefs.machine.as_ref(), Some(&post));
+        assert!(to_toml(&loaded.prefs).contains("first_tool = \"set_current\""));
+
+        post.first_tool = dc_project::FirstToolMode::ToolChange;
+        let prefs = GuiPrefs {
+            machine: Some(post.clone()),
+            ..GuiPrefs::default()
+        };
+        let text = to_toml(&prefs);
+        assert!(text.contains("first_tool = \"tool_change\""), "{text}");
+        assert_eq!(parse(&text, path).prefs.machine, Some(post));
     }
 
     /// Phase 6 (capability 124): a file from before the Simulate step has

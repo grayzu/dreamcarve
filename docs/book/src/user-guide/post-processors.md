@@ -38,10 +38,12 @@ until you choose the machine new projects start with
 | **Spin-up dwell** | Seconds to wait after the spindle starts, so that it reaches speed before it cuts | `spindle_on_dwell_s` |
 | **Decimals, mm** and **Decimals, inch** | Decimal places the program writes | `decimal_places` |
 | **Canned drill cycles** | Write Drill operations as the controller's drilling cycles ([Canned cycles](#canned-cycles)) | `use_canned_cycles` |
+| **First tool** | How one program for all tools starts with its first bit: **Set it silently (M61)**, or **Stop for it, as for later bits (M6)** ([The first tool](#the-first-tool)). grblHAL only | `first_tool` |
 
 A setting the chosen controller does not have is not offered. On
 grblHAL, **Canned drill cycles** reads *Not offered: grblHAL has no
-canned cycles.*
+canned cycles.* **First tool** is shown only on grblHAL, the one
+controller that changes tools within a program.
 
 One setting of the post-processor is not in this group. **Programs**,
 further down the Export step, is `tool_change_mode`: **One program per
@@ -127,12 +129,13 @@ block names a bundled definition and holds your settings for it:
     "mm": 3,
     "inch": 4
   },
-  "use_canned_cycles": false
+  "use_canned_cycles": false,
+  "first_tool": "set_current"
 }
 ```
 
 `id` and `definition_version` say which definition, and which version of
-it. Every key is required. The other six are the [settings](#settings)
+it. Every key is required. The other seven are the [settings](#settings)
 you may change. The rest of the dialect (comment style, header and footer,
 the spindle and tool-change commands) is not in the file, so it cannot be
 changed by mistake: each bundled definition was checked against the
@@ -223,7 +226,7 @@ An unknown id is a usage error (exit code 2) that lists the known ones.
 
 ### Switching keeps your settings
 
-`export --post` decides each of the six [settings](#settings) by one rule:
+`export --post` decides each of the seven [settings](#settings) by one rule:
 
 - A setting still at the old post-processor's default takes the new one's
   default. grblHAL's `file_extension` `nc` becomes `ngc` when you switch to
@@ -231,9 +234,10 @@ An unknown id is a usage error (exit code 2) that lists the known ones.
 - A setting you changed is kept: a `spindle_on_dwell_s` of 6, an extension
   of `gcode`, manual spindle control.
 - Unless the new post-processor cannot use it. Then it takes the new
-  default, and `export` says so, with both values and why. Two settings can
-  be reset this way: `tool_change_mode: "m6"` on a post-processor without
-  `M6` (every one but grblHAL), and `use_canned_cycles: true` on one without
+  default, and `export` says so, with both values and why. Three settings
+  can be reset this way: `tool_change_mode: "m6"` and `first_tool:
+  "tool_change"` on a post-processor without `M6` (every one but
+  grblHAL), and `use_canned_cycles: true` on one without
   [canned cycles](#canned-cycles) (all but LinuxCNC and Mach3):
 
 ```text
@@ -496,12 +500,52 @@ modes:
 grblHAL waits at the operation's safe Z, often too low to swap a bit. Jog Z
 up first.
 
-A program that changes tools starts with `M61 Q<n>`, which tells grblHAL
-the number of the bit you fitted before starting, without stopping or
-moving. grblHAL skips an `M6` for the tool it believes is already in the
-spindle, and it remembers that number from the previous job, so without
-this line a later tool change could be skipped and the program would cut
-with the wrong bit.
+### The first tool
+
+grblHAL skips an `M6` for the tool it believes is already in the spindle,
+and it remembers that number from the previous job, even across a reset.
+If the previous job ended on T2, this job's change to T2 would be skipped,
+and the program would cut with the wrong bit and the wrong Z zero. So
+before the first tool change, a program that changes tools tells grblHAL
+which bit it starts with. **First tool** (`first_tool`) says how:
+
+- **Set it silently (M61)**, `"set_current"`, the default. After the
+  setup the program writes `M61 Q<n>`, which sets grblHAL's tool number
+  without stopping or moving. Fit the first bit and set work zero before
+  you start, as always.
+- **Stop for it, as for later bits (M6)**, `"tool_change"`. The program has
+  no `M61`. Its first operation starts with the same tool change as every
+  later one (steps 1 to 4 above, with nothing to switch off): it rises to
+  safe Z (or the clearance height, and the tool-change machine Z when set)
+  and stops with `T1 M6 (MSG, Fit T1 <name>. Set Z zero, then resume.)`.
+  Fit the first bit and set work zero before you start anyway: grblHAL
+  skips this stop when T1 is already its current tool. When it does stop,
+  or your sender does, the bit is already in and zeroed, so check it and
+  resume. Either way grblHAL's current tool is then T1, and every later
+  change stops. It costs at most one stop at the start.
+
+Choose **Stop for it** for gSender, which lists an `M61` line as an
+invalid line when *Warn if bad file* is on (see [Senders](#senders)).
+Both work on grblHAL itself. A bare `T1` at the start would not do: it only
+selects a tool, and grblHAL would still skip a later `T1 M6`. The setting
+changes only a program that changes tools: a one-tool program and the
+programs of **One program per tool** have neither line.
+
+```text
+G0 Z5.000
+T1 M6 (MSG, Fit T1 1/4 end mill. Set Z zero, then resume.)
+G90
+G17
+G94
+G80
+G40
+G50
+G21
+G54
+G0 Z5.000
+M3 S18000
+G4 P3.000
+```
 
 **GRBL cannot change tools within a program.** It has no `M6`, and at an
 `M0` pause it is in feed hold, where it refuses to jog, so you could not
@@ -525,7 +569,8 @@ before running a program with `M6`:
   that, grblHAL stops the program at the `M6` line with `error:20`
   (unsupported command). This happens on the machine, not at export.
 - **The tool number.** grblHAL skips `T<n> M6` when `<n>` is already the
-  current tool. The `M61` line at the start prevents that.
+  current tool. The `M61` line at the start, or the first tool's own
+  `T<n> M6`, prevents that ([The first tool](#the-first-tool)).
 
 ### Senders
 
@@ -535,25 +580,42 @@ defaults differ. Before you use `"m6"`, set your sender so that it stops at
 
 | Sender | What it does with `M6` by default | For one program with `M6` |
 | --- | --- | --- |
-| gSender | Ignores it: comments the line out as `(M6)` and keeps streaming, with no pause. Pause and the re-zero and tool-sensor wizards are opt-in. | Set Tool Changing to Pause, or to one of its wizards. Never Ignore. |
+| gSender | Ignores it, by default: comments the line out as `(M6)` and keeps streaming, with no pause, so every tool's paths are cut with the first bit. Pause, the re-zero and tool-sensor wizards and Code are opt-in. | Set Tool Changing to Pause, or to one of its wizards. Never Ignore. Set **First tool** to **Stop for it** to avoid its `M61` warning. |
 | CNCjs | Replaces `M6` with `(M6)`, but holds the stream with a message. `M6` never reaches the controller. | Any tool-change policy except "send M6" holds. |
 | Universal Gcode Sender | Removes `M6`, sends `G0 Z<max Z of the file>` and `M5`, then shows a change-tool dialog. | The default works. |
 | ioSender | Passes `M6` to grblHAL, which handles it as `$341` says. | Keep `$341` other than 4 (see above). |
 | Candle | Sends `M6` to the controller. Whether the sender also pauses is a setting whose default is unclear. | Enable "Pause sender on M6". |
 | OpenBuilds CONTROL | Splits the file at `M6` lines into per-tool sections. | Use its per-tool run menu. |
 
-**gSender warns about the `M61` line when it loads the file.** It shows
-*Invalid lines detected … Your job may not run correctly* and lists
-`M61 Q1`. That is gSender's own check of the file, not the controller's:
-grblHAL accepts the line, and typing `M61 Q1` in gSender's console answers
-`ok` (seen on 2026-11-20). Close the warning and run the program.
+**gSender warns about the `M61` line when it loads the file.** With *Warn
+if bad file* on, it shows *Invalid Lines Detected … Your job may not run
+correctly* and lists `M61 Q1`. That is gSender's own check of the file,
+not the controller's: its file check knows no `Q` word, so it lists any
+line with one. grblHAL accepts the line, and typing `M61 Q1` in gSender's
+console answers `ok` (seen on 2026-11-20). Close the warning and run the
+program, or set **First tool** to **Stop for it**, whose program has no
+`M61`.
+
+**gSender only stops at `M6` when you tell it to.** Its Tool Changing
+option is *Ignore* until you change it, and then it neither pauses nor
+sends the `M6`: the job runs on with the first bit, through every tool
+change. **First tool** does not change that: with *Ignore*, the first
+tool's stop is skipped too. Set Tool Changing to *Pause* (gSender holds
+the job and shows the line's message), or to a re-zero wizard, the
+fixed tool sensor or *Code*. gSender removes comments before it sends a
+line, so the `(MSG, …)` reaches you in gSender's own notice, not from
+grblHAL. Its *passthrough* switch also sends the `M6` to grblHAL; with
+both on, each tool change stops twice.
 
 This behaviour was read from each sender's source code on 2026-10-19, for
 interoperability only:
 
 - gSender (`Sienci-Labs/gsender`):
   `src/server/controllers/Grblhal/GrblHalController.js`, "ignore is default
-  and comments line out with no other action".
+  and comments line out with no other action". Checked again on
+  2026-11-29 at commit `e73082af` (lines 639 to 678; the defaults in
+  `src/app/src/store/defaultState/index.ts`, lines 77 and 87; the file
+  check in `src/app/src/lib/GCodeParser.ts`, lines 32 to 50).
 - CNCjs (`cncjs/cncjs`): `src/server/controllers/Grbl/GrblController.js`,
   about lines 301 to 335; the `tool.toolChangePolicy` default is
   `TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS`.
@@ -740,7 +802,7 @@ The motion is identical. Only these differ:
 | --- | --- | --- |
 | Comments | `( text )` | `; text` |
 | Messages | Shows `(MSG, text)` comments to the sender as `[MSG:text]` | Has no messages: comments are removed before the line is run |
-| More than one tool | One program per tool run; with `"m6"`, one program with `T<n> M6`, after `M61 Q<n>` at the start | One program per tool run; `"m6"` is an error |
+| More than one tool | One program per tool run; with `"m6"`, one program with `T<n> M6`, after `M61 Q<n>` at the start, or, with `first_tool: "tool_change"`, a `T<n> M6` for the first tool too | One program per tool run; `"m6"` is an error |
 
 ## Controllers compared
 
@@ -863,6 +925,7 @@ The whole `post_processor` block, in the order DreamCarve writes it:
 | `tool_change_mode` | `"separate_programs"` (default) or `"m6"` (grblHAL only). See [Projects with more than one tool](#projects-with-more-than-one-tool). The [user config file](configuration.md) can change the default new projects get. |
 | `decimal_places` | Digits after the point: `mm` at least 2, `inch` at least 3. Default 3 and 4. |
 | `use_canned_cycles` | `false` (default) or `true`: whether a Drill operation is written as the controller's drilling cycles (`G81`, `G82`, `G83`, `G73`) where the post-processor has them. See [Canned cycles](#canned-cycles). LinuxCNC and Mach3 have `G81` and `G82`; on grblHAL, GRBL, UCCNC and generic `true` is an error. The holes are drilled the same either way. |
+| `first_tool` | `"set_current"` (default) or `"tool_change"` (grblHAL only): how a program that changes tools (`tool_change_mode: "m6"`) starts with its first tool, with `M61 Q<n>` or with a `T<n> M6` stop like every later tool. See [The first tool](#the-first-tool). It changes no other program; on a post-processor without `M6`, `"tool_change"` is an error (`first_tool_needs_m6`). |
 
 Names that DreamCarve puts in comments (the project, tool and operation
 names) are reduced to plain ASCII without `( ) ; ! ? ~ { } %`. GRBL and

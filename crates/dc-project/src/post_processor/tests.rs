@@ -71,6 +71,7 @@ fn sample() -> PostProcessor {
             pause_after_change: false,
             pause_command: "M0".into(),
             mode: ToolChangeMode::M6,
+            first_tool: FirstToolMode::ToolChange,
         },
         use_canned_cycles: false,
         canned_cycles: Some(CannedCycles {
@@ -179,6 +180,71 @@ fn use_canned_cycles_is_a_project_setting() {
         dialect.get("use_canned_cycles").is_none(),
         "a setting is not part of the dialect"
     );
+}
+
+/// How one program with tool changes starts with its first tool is the
+/// user's choice per project (format 32), so it is a setting in the
+/// reference block and in every version's `default_settings`, where it
+/// is `"set_current"`: every program a released version wrote set the
+/// first tool with `M61`. `resolve` carries it onto the definition's
+/// tool change, and the file writes it in `snake_case`.
+#[test]
+fn first_tool_is_a_project_setting() {
+    for definition in bundled_definitions().unwrap() {
+        let mut reference = definition.default_ref();
+        assert_eq!(
+            reference.first_tool,
+            FirstToolMode::SetCurrent,
+            "{}",
+            definition.path
+        );
+        assert_eq!(
+            definition.post_processor().tool_change.first_tool,
+            FirstToolMode::SetCurrent
+        );
+        reference.first_tool = FirstToolMode::ToolChange;
+        assert_eq!(
+            reference.resolve().unwrap().tool_change.first_tool,
+            FirstToolMode::ToolChange
+        );
+        let json = serde_json::to_value(&reference).unwrap();
+        assert_eq!(json["first_tool"], serde_json::json!("tool_change"));
+        let keys: Vec<&String> = json.as_object().unwrap().keys().collect();
+        assert_eq!(
+            keys.last().map(|k| k.as_str()),
+            Some("first_tool"),
+            "written last, where the migration puts it"
+        );
+        let back: PostProcessorRef = serde_json::from_value(json).unwrap();
+        assert_eq!(back, reference);
+    }
+    let mut post = sample();
+    for (mode, text) in [
+        (FirstToolMode::SetCurrent, "set_current"),
+        (FirstToolMode::ToolChange, "tool_change"),
+    ] {
+        post.tool_change.first_tool = mode;
+        let json = serde_json::to_value(&post).unwrap();
+        assert_eq!(json["tool_change"]["first_tool"], text, "{mode:?}");
+        let back: PostProcessor = serde_json::from_value(json).unwrap();
+        assert_eq!(back, post, "{mode:?}");
+    }
+    let (_, dialect) = parse_definition(include_str!("../definitions/grblhal/v4.json")).unwrap();
+    assert!(
+        dialect["tool_change"].get("first_tool").is_none(),
+        "a setting is not part of the dialect"
+    );
+    // A reference without it, as a version 31 file wrote one, does not
+    // read: the migration adds it, never a serde default.
+    let mut json = serde_json::to_value(definition_default("grblhal")).unwrap();
+    json.as_object_mut().unwrap().shift_remove("first_tool");
+    let err = serde_json::from_value::<PostProcessorRef>(json).unwrap_err();
+    assert!(err.to_string().contains("first_tool"), "{err}");
+}
+
+/// The latest grblHAL reference with its default settings.
+fn definition_default(id: &str) -> PostProcessorRef {
+    latest_definition(id).unwrap().default_ref()
 }
 
 #[test]
@@ -294,7 +360,7 @@ fn quantum_is_one_unit_in_the_last_place_in_mm() {
 
 /// A current-version project whose `post_processor` is the GRBL
 /// reference with the default settings.
-const CURRENT_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v31/sample.dcv");
+const CURRENT_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v32/sample.dcv");
 
 /// The reference block as the project writes it, keys in order.
 const REFERENCE_BLOCK: &str = r#"{
@@ -308,7 +374,8 @@ const REFERENCE_BLOCK: &str = r#"{
     "mm": 3,
     "inch": 4
   },
-  "use_canned_cycles": false
+  "use_canned_cycles": false,
+  "first_tool": "set_current"
 }"#;
 
 #[test]
@@ -387,7 +454,8 @@ fn unknown_definition_version_fails_to_load() {
 /// The definition that `id`.json on main parsed to, before #106, kept as
 /// a fixture, plus the fields the schema has gained since with the
 /// values the migration gives a file of that time: the dwell
-/// in seconds, canned cycles off, no re-entry gap.
+/// in seconds, canned cycles off, no re-entry gap, the first tool set
+/// with `M61`.
 fn old_embedded(id: &str) -> PostProcessor {
     let text = match id {
         "grblhal" => include_str!("../../tests/fixtures/post/grblhal.json"),
@@ -397,6 +465,7 @@ fn old_embedded(id: &str) -> PostProcessor {
     let mut value: Value = serde_json::from_str(text).unwrap();
     value["feed_speed"]["spindle_on_dwell"]["units"] = Value::from("seconds");
     value["use_canned_cycles"] = Value::from(false);
+    value["tool_change"]["first_tool"] = Value::from("set_current");
     // Both document `G53` (`definitions/README.md`,
     // "Machine-coordinate moves"); nothing writes it unless a project
     // sets the height.
@@ -540,6 +609,41 @@ fn switch_resets_m6_without_m6_line() {
     assert_eq!(resets, []);
 }
 
+/// A first tool started with a tool change needs a tool change, which
+/// GRBL, LinuxCNC, Mach3, UCCNC and generic do not have: switching there
+/// resets it to `"set_current"` and reports it, as `"m6"` is, never kept
+/// to fail validation. On grblHAL it stays, with the mode or without it.
+#[test]
+fn switch_resets_first_tool_change_without_m6_line() {
+    for mode in [ToolChangeMode::M6, ToolChangeMode::SeparatePrograms] {
+        let mut old = definition_default("grblhal");
+        old.tool_change_mode = mode;
+        old.first_tool = FirstToolMode::ToolChange;
+        for id in ["grbl", "linuxcnc", "mach3", "uccnc", "generic"] {
+            let (new, resets) = switch_post(&old, id).unwrap();
+            assert_eq!(new.first_tool, FirstToolMode::SetCurrent, "{id}");
+            let first_tool: Vec<&SettingReset> = resets
+                .iter()
+                .filter(|r| r.setting == "first_tool")
+                .collect();
+            assert_eq!(
+                first_tool,
+                [&SettingReset {
+                    setting: "first_tool",
+                    from: "\"tool_change\"".into(),
+                    to: "\"set_current\"".into(),
+                    reason: ResetReason::NoM6,
+                }],
+                "{id} {mode:?}"
+            );
+        }
+        let (same, resets) = switch_post(&old, "grblhal").unwrap();
+        assert_eq!(same.first_tool, FirstToolMode::ToolChange, "{mode:?}");
+        assert_eq!(same.tool_change_mode, mode);
+        assert_eq!(resets, []);
+    }
+}
+
 /// grblHAL's definition has no canned cycles (#117), so LinuxCNC's
 /// `use_canned_cycles: true` is reset to `false` and reported.
 #[test]
@@ -582,6 +686,11 @@ fn switch_same_id_changes_only_version() {
             ToolChangeMode::SeparatePrograms
         };
         changed.use_canned_cycles = post.canned_cycles.is_some();
+        changed.first_tool = if post.tool_change.has_m6() {
+            FirstToolMode::ToolChange
+        } else {
+            FirstToolMode::SetCurrent
+        };
         for old in [definition.default_ref(), changed] {
             let (new, resets) = switch_post(&old, definition.id).unwrap();
             let mut expected = old.clone();
@@ -609,34 +718,35 @@ fn released_definition_versions_are_unchanged() {
     // Re-pinned in #117 when `spindle_on_dwell.units` and
     // `default_settings.use_canned_cycles` reached every version, and
     // in #283 when `work_coordinates.machine_command` did (schema-wide
-    // fields; see `definitions/README.md`, "Versions"). LinuxCNC's
+    // fields; see `definitions/README.md`, "Versions"), and when
+    // `default_settings.first_tool` did (format 32). LinuxCNC's
     // were re-pinned in #306, when its `machine_command` became
     // `"G53"`: that writes nothing unless a project sets the machine
     // Z, which both versions refused before.
     const PINNED: [(&str, u64); 16] = [
-        ("grblhal/v1.json", 0x4069_e336_d88c_fe81),
+        ("grblhal/v1.json", 0x9208_e9a2_eefc_3e7a),
         // The project name no longer opens a comment.
-        ("grblhal/v2.json", 0xabe7_6c89_c5f8_6bf8),
+        ("grblhal/v2.json", 0xd1f6_766a_9a8f_d795),
         // The header cancels canned-cycle motion and cutter
         // compensation (`G80`, `G40`).
-        ("grblhal/v3.json", 0x341b_511e_68ea_cdde),
+        ("grblhal/v3.json", 0x92e5_f2ef_c706_6657),
         // The header cancels scaling (`G50`).
-        ("grblhal/v4.json", 0xeb50_edfd_1a5d_8aa4),
-        ("grbl/v1.json", 0xfa5f_26f9_ddd0_790f),
-        ("grbl/v2.json", 0x3970_4e64_8e3c_4d04),
-        ("grbl/v3.json", 0x5696_f0ba_8779_d54e),
+        ("grblhal/v4.json", 0x942d_ce37_797a_b261),
+        ("grbl/v1.json", 0xfa41_41ed_f6d7_006c),
+        ("grbl/v2.json", 0xb40d_70d7_d722_a101),
+        ("grbl/v3.json", 0x8988_83ad_b539_be47),
         // Slice 17.
-        ("linuxcnc/v1.json", 0x155d_d13d_9406_23a9),
+        ("linuxcnc/v1.json", 0x8f18_f301_75a7_4c12),
         // No `G49` in the header.
-        ("linuxcnc/v2.json", 0x0622_7196_706c_b93f),
-        ("mach3/v1.json", 0xeff3_be07_97a2_28bf),
-        ("mach3/v2.json", 0x7604_07ca_afcf_53d5),
+        ("linuxcnc/v2.json", 0x4553_0164_e36d_fc5c),
+        ("mach3/v1.json", 0x4ec9_58e4_6615_b2dc),
+        ("mach3/v2.json", 0x7833_478c_9c77_732e),
         // The header cancels scaling and rotation (`G50`, `G69`).
-        ("mach3/v3.json", 0xc840_8d2b_7fd4_33a9),
-        ("uccnc/v1.json", 0x1c80_d6fb_1d78_ab36),
-        ("uccnc/v2.json", 0xfae6_efe4_6cee_ccbc),
-        ("uccnc/v3.json", 0x7822_1085_2958_badc),
-        ("generic/v1.json", 0x0fa6_f809_7b33_a95c),
+        ("mach3/v3.json", 0x5aeb_ce06_2364_7c12),
+        ("uccnc/v1.json", 0xd2ff_9d1c_f150_525f),
+        ("uccnc/v2.json", 0x2920_5f24_a492_8789),
+        ("uccnc/v3.json", 0x1b25_2972_e984_83e9),
+        ("generic/v1.json", 0xe76f_9370_3009_8769),
     ];
     let bundled = bundled_definitions().unwrap();
     let paths: Vec<&str> = bundled.iter().map(|d| d.path).collect();

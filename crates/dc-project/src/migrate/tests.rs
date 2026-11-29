@@ -76,8 +76,8 @@ fn as_v24(op: &mut Value) {
 
 /// `root`, a file from before format 27 whose other fields are the
 /// current ones already, as the current version holds it: its
-/// `version`, `"bitmaps": []` after `instances`, and what format 29
-/// adds.
+/// `version`, `"bitmaps": []` after `instances`, and what formats 29 to
+/// 32 add.
 fn at_current(root: &Value) -> Value {
     let mut out = Map::new();
     for (key, value) in root.as_object().unwrap() {
@@ -90,10 +90,55 @@ fn at_current(root: &Value) -> Value {
     with_format_30(&with_format_29(&Value::Object(out)))
 }
 
-/// Takes out of `root` what formats 30 and 31 added, leaving it as a
+/// `root`, a file from before format 32, with what format 32 adds as the
+/// current version writes it: `"first_tool": "set_current"` last in the
+/// post-processor reference. Written apart from the migration, so the
+/// two are checked against each other. A root whose `post_processor`
+/// is not a reference (before format 7) is left as it is.
+fn with_format_32(root: &Value) -> Value {
+    let mut out = root.clone();
+    if let Some(post) = out
+        .get_mut("post_processor")
+        .and_then(Value::as_object_mut)
+        .filter(|post| post.contains_key("definition_version"))
+    {
+        post.insert("first_tool".into(), json!("set_current"));
+    }
+    out
+}
+
+/// `text`, a version `version` file (29 or later) whose fields are the
+/// current ones but for what format 32 adds, as this build saves it: the
+/// current version, and `"first_tool": "set_current"` after the
+/// reference's `use_canned_cycles`.
+fn saved_now(text: &str, version: u32) -> String {
+    let from = format!("\"version\": {version},");
+    assert!(text.contains(&from), "a version {version} file");
+    text.replacen(&from, &format!("\"version\": {CURRENT_VERSION},"), 1)
+        .replacen(
+            "    \"use_canned_cycles\": false\n",
+            "    \"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
+            1,
+        )
+}
+
+/// Takes out of `root` what format 32 added: the reference's
+/// `first_tool`.
+fn without_format_32(root: &mut Value) {
+    if let Some(post) = root
+        .get_mut("post_processor")
+        .and_then(Value::as_object_mut)
+    {
+        post.shift_remove("first_tool");
+    }
+}
+
+/// Takes out of `root` what formats 30 to 32 added, leaving it as a
 /// format 29 file held it: each Engrave's `enter` and `leave` (format
-/// 31's), or `enter_fraction` and `leave_fraction` (format 30's).
+/// 31's), or `enter_fraction` and `leave_fraction` (format 30's), and
+/// the post-processor's `first_tool` (format 32's).
 fn without_format_30(root: &mut Value) {
+    without_format_32(root);
     if let Some(operations) = root.get_mut("operations").and_then(Value::as_array_mut) {
         for operation in operations {
             let operation = operation.as_object_mut().unwrap();
@@ -104,12 +149,13 @@ fn without_format_30(root: &mut Value) {
     }
 }
 
-/// `root`, a file from before format 30, with what formats 30 and 31 add
+/// `root`, a file from before format 30, with what formats 30 to 32 add
 /// as the current version writes it, each key where a saved file has it:
-/// each Engrave's `"enter": "auto"` and `"leave": "auto"`. Written apart
-/// from the migration, so the two are checked against each other.
+/// each Engrave's `"enter": "auto"` and `"leave": "auto"`, and the
+/// post-processor's `"first_tool": "set_current"`. Written apart from the
+/// migration, so the two are checked against each other.
 fn with_format_30(root: &Value) -> Value {
-    let mut out = root.clone();
+    let mut out = with_format_32(root);
     if let Some(Value::Array(operations)) = out.get_mut("operations") {
         for operation in operations {
             if operation["kind"] != json!("engrave") {
@@ -129,10 +175,12 @@ fn with_format_30(root: &Value) -> Value {
 
 /// `root`, a current file, as format 30 held it: each Engrave's `enter`
 /// and `leave` written as `enter_fraction` and `leave_fraction` in their
-/// place, `null` for `"auto"` and the number of a `fraction`. Panics on
-/// any other point, which format 30 could not hold.
+/// place, `null` for `"auto"` and the number of a `fraction`, and no
+/// `first_tool`. Panics on any other point, which format 30 could not
+/// hold.
 fn as_format_30(root: &Value) -> Value {
     let mut out = root.clone();
+    without_format_32(&mut out);
     out["version"] = json!(30);
     if let Some(Value::Array(operations)) = out.get_mut("operations") {
         for operation in operations {
@@ -257,6 +305,9 @@ fn assert_saved_adds_format_29_only(saved: &str, before: &str, what: &str) {
 
 fn sample_root_at(version: u32) -> Value {
     let mut root = serde_json::to_value(sample_project()).unwrap();
+    if version < 32 {
+        without_format_32(&mut root);
+    }
     if version < 30 {
         without_format_30(&mut root);
     }
@@ -1172,7 +1223,8 @@ fn v6_with_bundled_copy_migrates_to_reference() {
             "spindle_on_dwell_s": 5.0,
             "tool_change_mode": "separate_programs",
             "decimal_places": { "mm": 3, "inch": 4 },
-            "use_canned_cycles": false
+            "use_canned_cycles": false,
+            "first_tool": "set_current"
         })
     );
 }
@@ -2977,8 +3029,8 @@ fn v28_to_v29_adds_the_drawing_fields() {
         "the keys keep their order"
     );
     assert_eq!(notes, vec![]);
-    // The test's own reading of the format agrees with the step.
-    let mut by_hand = with_format_29(&root);
+    // The test's own reading of the format agrees with the steps.
+    let mut by_hand = with_format_32(&with_format_29(&root));
     by_hand["version"] = json!(CURRENT_VERSION);
     assert_eq!(by_hand, expected);
 }
@@ -3139,14 +3191,7 @@ fn version_29_fixtures_load() {
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
         assert_eq!(loaded.notes, vec![]);
-        assert_eq!(
-            crate::save(&loaded.project).unwrap(),
-            text.replacen(
-                "\"version\": 29,",
-                &format!("\"version\": {CURRENT_VERSION},"),
-                1
-            )
-        );
+        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 29));
     }
 }
 
@@ -3253,14 +3298,7 @@ fn version_30_fixtures_load() {
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
         assert_eq!(loaded.notes, vec![]);
-        assert_eq!(
-            crate::save(&loaded.project).unwrap(),
-            text.replacen(
-                "\"version\": 30,",
-                &format!("\"version\": {CURRENT_VERSION},"),
-                1
-            )
-        );
+        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 30));
     }
 }
 
@@ -3324,9 +3362,9 @@ fn v30_to_v31_keeps_where_an_engrave_enters_and_leaves() {
         assert_eq!(loaded, project, "{enter:?} {leave:?}");
     }
 
-    // With no Engrave, only the version changes.
+    // With no Engrave, only the version changes, and format 32's key.
     let root = sample_root_at(30);
-    let mut expected = root.clone();
+    let mut expected = with_format_32(&root);
     expected["version"] = json!(CURRENT_VERSION);
     assert_eq!(migrate(root, 30).unwrap(), expected);
 }
@@ -3372,38 +3410,147 @@ fn a_file_claiming_30_with_a_format_31_field_is_refused() {
     }
 }
 
-/// Set this environment variable to rewrite the version 31 fixtures from
-/// their builders instead of only comparing them; the test then fails so
-/// the run is not mistaken for a check. Run it again without.
-const UPDATE_V31: &str = "DC_PROJECT_UPDATE_V31_FIXTURES";
-
-/// The version 31 fixtures, the current ones, load as they are and save
-/// byte for byte: the plain sample, and the drawing with a shape of every
-/// kind but text.
+/// The version 31 fixtures, the plain sample and the drawing with a shape
+/// of every kind but text, load as the projects they were and save as
+/// current files with only the version and the post-processor's
+/// `first_tool` added: format 32 changes nothing else.
 #[test]
 fn version_31_fixtures_load() {
     use crate::test_support::drawing_project;
-    if std::env::var_os(UPDATE_V31).is_some() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dcv/v31");
-        for (name, project) in [("sample", sample_project()), ("drawing", drawing_project())] {
-            let text = crate::save(&project).unwrap();
-            std::fs::write(format!("{dir}/{name}.dcv"), text).unwrap();
-        }
-        panic!("{UPDATE_V31} is set: the fixtures were rewritten, not checked");
-    }
     for (fixture, project) in [
         (V31_FIXTURE, sample_project()),
         (V31_DRAWING_FIXTURE, drawing_project()),
     ] {
         let text = std::str::from_utf8(fixture).unwrap();
         assert!(text.contains("\"version\": 31,"), "a version 31 file");
+        assert!(!text.contains("first_tool"), "a version 31 file");
+        let loaded = load(fixture).unwrap();
+        assert_same_but_for_rounding(&loaded.project, &project);
+        assert_eq!(loaded.problems, vec![]);
+        assert_eq!(loaded.notes, vec![]);
+        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 31));
+    }
+}
+
+/// A version 30 reader refuses a version 31 file as newer (ADR-0002).
+#[test]
+fn version_31_is_newer_than_30() {
+    const { assert!(CURRENT_VERSION >= 31) };
+    let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
+    assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
+}
+
+// Version 31 → 32: how one program with tool changes starts with its
+// first tool.
+
+const V32_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v32/sample.dcv");
+const V32_DRAWING_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v32/drawing.dcv");
+
+/// Format 32 adds `"first_tool": "set_current"` last in the
+/// post-processor reference, after `use_canned_cycles`: a program that
+/// changes tools starts with `M61 Q<n>`, as every older one did (the
+/// CLI's `version_31_m6_project_exports_byte_identical_program` compares
+/// the programs). Every other key keeps its value and its place, on
+/// every post-processor and with either tool-change mode, and no note is
+/// given.
+#[test]
+fn v31_to_v32_starts_the_first_tool_as_before() {
+    for id in ["grblhal", "grbl", "linuxcnc", "mach3", "uccnc", "generic"] {
+        for mode in [ToolChangeMode::SeparatePrograms, ToolChangeMode::M6] {
+            let mut project = sample_project();
+            project.post_processor = crate::PostProcessorRef::latest(id).unwrap();
+            project.post_processor.tool_change_mode = mode;
+            let expected = serde_json::to_value(&project).unwrap();
+            let mut root = expected.clone();
+            without_format_32(&mut root);
+            root["version"] = json!(31);
+            assert!(root["post_processor"].get("first_tool").is_none());
+            let (migrated, notes) = migrate_with_notes(root, 31).unwrap();
+            assert_eq!(
+                serde_json::to_string_pretty(&migrated).unwrap(),
+                serde_json::to_string_pretty(&expected).unwrap(),
+                "{id} {mode:?}: the same values, keys in order"
+            );
+            assert_eq!(notes, vec![]);
+            let loaded: crate::Project = serde_json::from_value(migrated).unwrap();
+            assert_eq!(
+                loaded.post_processor.first_tool,
+                crate::FirstToolMode::SetCurrent
+            );
+            assert_eq!(loaded, project, "{id} {mode:?}");
+        }
+    }
+    // The sample, on GRBL: only the version and the key change.
+    let root = sample_root_at(31);
+    assert_eq!(
+        migrate(root.clone(), 31).unwrap(),
+        with_format_32(&edited(root, |root| root["version"] = json!(CURRENT_VERSION)))
+    );
+}
+
+/// A file that says 31 and already holds `first_tool` is not a version
+/// 31 file: the migration refuses it, naming the field. A file that says
+/// 32 and lacks it is refused at load, naming it: a missing setting is
+/// never read as its default.
+#[test]
+fn first_tool_belongs_to_format_32() {
+    let mut root = sample_root_at(31);
+    root["post_processor"]["first_tool"] = json!("tool_change");
+    match migrate(root, 31).unwrap_err() {
+        LoadError::Migration {
+            from: 31,
+            to: 32,
+            message,
+            ..
+        } => assert!(message.contains("`post_processor.first_tool`"), "{message}"),
+        err => panic!("{err:?}"),
+    }
+    let text = std::str::from_utf8(V32_FIXTURE).unwrap().replacen(
+        "    \"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
+        "    \"use_canned_cycles\": false\n",
+        1,
+    );
+    assert!(!text.contains("first_tool"), "fixture layout changed");
+    let err = load(text.as_bytes()).unwrap_err();
+    assert!(
+        matches!(&err, LoadError::Schema { message, .. } if message.contains("first_tool")),
+        "{err:?}"
+    );
+}
+
+/// Set this environment variable to rewrite the version 32 fixtures from
+/// their builders instead of only comparing them; the test then fails so
+/// the run is not mistaken for a check. Run it again without.
+const UPDATE_V32: &str = "DC_PROJECT_UPDATE_V32_FIXTURES";
+
+/// The version 32 fixtures, the current ones, load as they are and save
+/// byte for byte: the plain sample, and the drawing with a shape of every
+/// kind but text.
+#[test]
+fn version_32_fixtures_load() {
+    use crate::test_support::drawing_project;
+    if std::env::var_os(UPDATE_V32).is_some() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dcv/v32");
+        for (name, project) in [("sample", sample_project()), ("drawing", drawing_project())] {
+            let text = crate::save(&project).unwrap();
+            std::fs::write(format!("{dir}/{name}.dcv"), text).unwrap();
+        }
+        panic!("{UPDATE_V32} is set: the fixtures were rewritten, not checked");
+    }
+    for (fixture, project) in [
+        (V32_FIXTURE, sample_project()),
+        (V32_DRAWING_FIXTURE, drawing_project()),
+    ] {
+        let text = std::str::from_utf8(fixture).unwrap();
+        assert!(text.contains("\"version\": 32,"), "a version 32 file");
+        assert!(text.contains("\"first_tool\": \"set_current\""));
         let loaded = load(fixture).unwrap();
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
         assert_eq!(crate::save(&loaded.project).unwrap(), text);
     }
     // What the drawing holds, by its keys in the file.
-    let text = std::str::from_utf8(V31_DRAWING_FIXTURE).unwrap();
+    let text = std::str::from_utf8(V32_DRAWING_FIXTURE).unwrap();
     for key in [
         "\"kind\": \"rectangle\"",
         "\"corner\": \"square\"",
@@ -3426,10 +3573,10 @@ fn version_31_fixtures_load() {
     }
 }
 
-/// A version 30 reader refuses a version 31 file as newer (ADR-0002).
+/// A version 31 reader refuses a version 32 file as newer (ADR-0002).
 #[test]
-fn version_31_is_newer_than_30() {
-    assert_eq!(CURRENT_VERSION, 31);
+fn version_32_is_newer_than_31() {
+    assert_eq!(CURRENT_VERSION, 32);
     let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
     assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
 }

@@ -1,5 +1,5 @@
 {
-  "version": 31,
+  "version": 32,
   "name": "sign",
   "display_units": "mm",
   "flatten_tolerance_mm": 0.01,
@@ -483,7 +483,8 @@
       "mm": 3,
       "inch": 4
     },
-    "use_canned_cycles": false
+    "use_canned_cycles": false,
+    "first_tool": "set_current"
   },
   "definitions": {
     "d1": {
