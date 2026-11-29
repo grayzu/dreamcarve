@@ -296,7 +296,7 @@ folder are app preferences, kept outside the project.
     has no stop to switch it on). The Export step's Post-processor
     section has **Use for new projects**: it keeps the project's
     controller and its settings (spindle control, programs, extension,
-    dwell, decimals, canned cycles) in `gui.toml`, and *New*, *New
+    dwell, decimals, canned cycles, first tool) in `gui.toml`, and *New*, *New
     Project from Drawing…* and *New Project from Picture…* start on that
     controller at its latest version, with the settings it can use (as a
     switch of controller keeps them, 62). Once the project's controller
@@ -572,8 +572,18 @@ folder are app preferences, kept outside the project.
     row in the drawer. The settings below it are
     the project's post-processor settings (capability 2): file extension,
     spindle control (automatic or manual), spin-up dwell, decimal places
-    for mm and inch, and canned cycles (offered only where the definition
-    has them). The tool-change mode is not a row of this group: it is the
+    for mm and inch, canned cycles (offered only where the definition
+    has them), and **First tool** (amended 2026-11-29, after the
+    maintainer's testing with gSender; phase 2 capability 19): how one
+    program for all tools starts with its first bit, *Set it silently
+    (M61)* or *Stop for it, as for later bits (M6)*, a dropdown shown only
+    where the definition has a tool-change stop (`M6`), or where the file
+    asks for the stop and must clear it. It sits here, not under
+    **Programs**, because it is about the controller and sender, as the
+    other rows are, and *Use for new projects* keeps it with them. Its
+    help says that either way the sender must stop at `M6`, and that
+    gSender's default, *Ignore*, does not. The tool-change mode is not a
+    row of this group: it is the
     step's **Programs** control (77), the one place it is set. Nothing about the
     dialect itself is editable: the project names a bundled definition
     (ADR-0004).
