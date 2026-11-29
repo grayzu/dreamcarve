@@ -203,7 +203,10 @@ Clamps. Text. Stock from a shape (stock is rectangular).
   message to fit the tool and set Z zero, then retracts to safe Z again,
   from the new zero, before the spindle or router starts. A program that
   changes tools first sets the controller's current tool with
-  `M61 Q<n>`, because grblHAL skips an `M6` for the tool it holds. `M6`
+  `M61 Q<n>`, because grblHAL skips an `M6` for the tool it holds
+  (changed 2026-11-29: or, with the post-processor setting `first_tool`
+  `"tool_change"`, with a `T<n> M6` tool change for the first tool, and
+  then no `M61`; phase 2 functional spec, capability 19). `M6`
   and `M61` are refused in any other program. Every
   `M0` and `M6` is at safe Z, and the safety pass treats Z as unknown after
   it, so a spindle start, the next stop, and an XY rapid each need a

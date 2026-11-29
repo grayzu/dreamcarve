@@ -21,8 +21,9 @@
 use dc_geometry::Point;
 use dc_job::{Finding, Tier};
 use dc_project::{
-    DecimalPlaces, Heights, MachineOrigin, OriginXy, OriginZ, ParkXy, PostProcessorRef, Problem,
-    Project, ResetReason, SettingReset, SpindleControl, Stock, ToolChangeMode, Units,
+    DecimalPlaces, FirstToolMode, Heights, MachineOrigin, OriginXy, OriginZ, ParkXy,
+    PostProcessorRef, Problem, Project, ResetReason, SettingReset, SpindleControl, Stock,
+    ToolChangeMode, Units,
 };
 
 use crate::app::App;
@@ -368,17 +369,20 @@ pub enum Choice {
     ToolChangeMode,
     /// `post_processor.use_canned_cycles`.
     CannedCycles,
+    /// `post_processor.first_tool`.
+    FirstTool,
 }
 
 impl Choice {
     /// Every chosen row of the project's settings.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::OriginXy,
         Self::OriginZ,
         Self::Post,
         Self::SpindleControl,
         Self::ToolChangeMode,
         Self::CannedCycles,
+        Self::FirstTool,
     ];
 
     /// The `.dcv` field it writes.
@@ -391,6 +395,7 @@ impl Choice {
             Self::SpindleControl => "post_processor.spindle_control",
             Self::ToolChangeMode => "post_processor.tool_change_mode",
             Self::CannedCycles => "post_processor.use_canned_cycles",
+            Self::FirstTool => "post_processor.first_tool",
         }
     }
 
@@ -404,6 +409,7 @@ impl Choice {
             Self::SpindleControl => StrKey::ProjectPostSpindle,
             Self::ToolChangeMode => StrKey::ProjectPostToolChange,
             Self::CannedCycles => StrKey::ProjectPostCanned,
+            Self::FirstTool => StrKey::ProjectPostFirstTool,
         }
     }
 
@@ -417,6 +423,7 @@ impl Choice {
             Self::SpindleControl => StrKey::ProjectPostSpindleHelp,
             Self::ToolChangeMode => StrKey::ProjectPostToolChangeHelp,
             Self::CannedCycles => StrKey::ProjectPostCannedHelp,
+            Self::FirstTool => StrKey::ProjectPostFirstToolHelp,
         }
     }
 
@@ -633,6 +640,19 @@ pub fn set_canned_cycles(project: &Project, on: bool) -> Option<Command> {
     changes(project, Command::SetPostSettings(post))
 }
 
+/// The command that sets how one program with tool changes starts with
+/// its first tool (format 32); `None` for a tool change on a definition
+/// that has none.
+#[must_use]
+pub fn set_first_tool(project: &Project, mode: FirstToolMode) -> Option<Command> {
+    if !first_tool_modes(project).contains(&mode) {
+        return None;
+    }
+    let mut post = project.post_processor.clone();
+    post.first_tool = mode;
+    changes(project, Command::SetPostSettings(post))
+}
+
 /// The command that switches to the latest version of bundled
 /// definition `id`, keeping the settings it can use
 /// ([`dc_project::switch_post`]); `None` when the project is already on
@@ -682,6 +702,8 @@ pub struct Offers {
     pub m6: Offer,
     /// Canned drill cycles: need the definition's cycles.
     pub canned_cycles: Offer,
+    /// A tool change for the first tool: needs `M6` in the tool change.
+    pub first_tool_change: Offer,
 }
 
 /// What the definition `project` names offers (capabilities 60 and 62),
@@ -715,7 +737,27 @@ pub fn offers(project: &Project) -> Offers {
             definition.is_some_and(|d| d.canned_cycles.is_some()),
             Problem::CannedCyclesUnsupported { post: name() },
         ),
+        first_tool_change: offer(
+            definition.is_some_and(|d| d.tool_change.has_m6()),
+            Problem::FirstToolNeedsM6 { post: name() },
+        ),
     }
+}
+
+/// The ways of starting the first tool the First tool row lists: set
+/// silently always, a tool change where the definition has `M6`, and the
+/// project's own even where it does not, so a hand-edited file shows what
+/// it holds (marked with the file's error). Only one choice means the row
+/// is not shown.
+#[must_use]
+pub fn first_tool_modes(project: &Project) -> Vec<FirstToolMode> {
+    let mut modes = vec![FirstToolMode::SetCurrent];
+    if offers(project).first_tool_change == Offer::Offered
+        || project.post_processor.first_tool == FirstToolMode::ToolChange
+    {
+        modes.push(FirstToolMode::ToolChange);
+    }
+    modes
 }
 
 /// The tool-change modes the dropdown lists: one program per tool

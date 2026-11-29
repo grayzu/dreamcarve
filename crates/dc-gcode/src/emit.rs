@@ -45,8 +45,14 @@
 //!   `pause_after_change`: one stop per change. The user may jog or set Z
 //!   zero there, so the position is then unknown and the program retracts to
 //!   safe Z again before the spindle starts or the router-on pause. A
-//!   program that changes tools first sets the controller's current tool
-//!   with `M61 Q<n>`, because grblHAL skips an `M6` for the tool it holds.
+//!   program that changes tools first makes the controller's current tool
+//!   the first tool, because grblHAL skips an `M6` for the tool it holds:
+//!   by default with `M61 Q<n>` after the setup, which neither stops nor
+//!   moves; with the post-processor's `tool_change.first_tool`
+//!   `"tool_change"`, for senders that refuse `M61` (gSender), with the
+//!   same tool change as every later tool, written by the same code, before
+//!   the first operation's spindle start. grblHAL stops there unless the
+//!   tool is already current, and holds it as current either way.
 //!   `<n>`, here and in `{toolNumber}`, is the tool's `number` when set,
 //!   otherwise its place in the project's tool list, from 1; two tools of
 //!   one program with the same number, or a number of 0, fail the export.
@@ -71,8 +77,9 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use dc_cam::{CannedKind, DrillHole, DrillToolpath, FeedField, Move, MoveKind, RunLabel, Toolpath};
 use dc_geometry::{EPS_MM, FLATTEN_TOLERANCE_DEFAULT_MM, MAX_COORDINATE_MM, Point, Point3};
 use dc_project::{
-    ArcFormat, Board, CannedCycles, DwellUnits, Operation, OperationId, ParkXy, PostProcessor,
-    Project, RetractMode, SpindleControl, Tool, ToolChangeMode, ToolId, Units, is_m6_line,
+    ArcFormat, Board, CannedCycles, DwellUnits, FirstToolMode, Operation, OperationId, ParkXy,
+    PostProcessor, Project, RetractMode, SpindleControl, Tool, ToolChangeMode, ToolId, Units,
+    is_m6_line,
 };
 
 use crate::ExportError;
@@ -97,8 +104,11 @@ pub struct Program {
     /// show a pause's message (GRBL drops comments), so a caller lists these
     /// for the user.
     pub pauses: Vec<Pause>,
-    /// The tool the program starts with. It does not stop for it: the user
-    /// fits it and sets work zero with it before starting.
+    /// The tool the program starts with. The user fits it and sets work
+    /// zero with it before starting. A program that changes tools with the
+    /// post-processor's `tool_change.first_tool` `"tool_change"` also
+    /// starts with a tool change to it, which grblHAL skips when the tool
+    /// is already current; every other program has no stop for it.
     pub first_tool: FirstTool,
     /// Where the program takes the tool centre, in machine coordinates
     /// and the program's units, read back from [`Program::text`]. Users
@@ -755,10 +765,14 @@ fn emit_enabled(
         setup.push(wcs_command.to_owned());
     }
     w.setup = setup;
-    if changes_tools {
-        // grblHAL skips an `M6` for the tool it holds, and that number
-        // survives from the previous job. Tell it which tool the user
-        // fitted, so no later `M6` is skipped. `M61` sets the number only.
+    // grblHAL skips an `M6` for the tool it holds, and that number
+    // survives from the previous job, so a program that changes tools
+    // makes the first tool the current one before any later `M6`: with
+    // `M61`, which sets the number only, or with a tool change of its own
+    // in the first operation (`first_change`), for senders that refuse
+    // `M61`.
+    let first_change = changes_tools && post.tool_change.first_tool == FirstToolMode::ToolChange;
+    if changes_tools && !first_change {
         w.line(&format!("{SET_TOOL_COMMAND} Q{}", first_tool.number));
     }
 
@@ -800,7 +814,7 @@ fn emit_enabled(
         // The tool change belongs to the operation, so the safety pass
         // checks its stop against this operation's safe Z.
         let first_line = w.next_line();
-        if w.tool.is_none() {
+        if w.tool.is_none() && !first_change {
             // S4: the user fitted the first tool and set work zero with
             // it before starting, so there is no stop. Z is wherever the
             // user left it, so the program lifts to safe Z first.
@@ -812,10 +826,19 @@ fn emit_enabled(
             // After a router-off pause the user may have jogged, so the
             // retract is always written, unless the program has just lifted
             // to the tool-change machine Z (S16): a retract in work
-            // coordinates there could be a move down.
+            // coordinates there could be a move down. The first tool's
+            // change (`first_change`) is this one too: Z is unknown at the
+            // start, the spindle is off, and nothing has lifted yet, so it
+            // retracts, lifts to the machine Z when set, as the end of an
+            // operation does before a later change, and stops.
             if !w.lifted {
                 w.forget_position();
                 w.retract(rise_z_mm)?;
+                if w.tool.is_none()
+                    && let Some(machine_z_mm) = heights.machine_z_mm
+                {
+                    w.machine_lift(machine_z_mm)?;
+                }
             } else if w.stopped_since_lift
                 && let Some(machine_z_mm) = heights.machine_z_mm
             {

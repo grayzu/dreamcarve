@@ -16,7 +16,7 @@ use crate::validate::validate;
 use serde_json::json;
 
 /// The sample project as this build saves it.
-const CURRENT_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v31/sample.dcv");
+const CURRENT_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v32/sample.dcv");
 const V1_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v1/sample.dcv");
 /// The sample in the layout before #76: geometry first, and each vertex
 /// over five lines.
@@ -654,6 +654,8 @@ fn every_missing_post_option_fails() {
     // The fixture predates the phase 2 definition fields.
     post["feed_speed"]["spindle_on_dwell"]["units"] = Value::from("seconds");
     post["use_canned_cycles"] = Value::from(false);
+    // And the setting format 32 added.
+    post["tool_change"]["first_tool"] = Value::from("set_current");
     // And the one #283 added.
     post["work_coordinates"]["machine_command"] = Value::from("G53");
     // grblHAL has no canned cycles; fill them so their options are there
@@ -1964,7 +1966,7 @@ fn missing_phase_2_field_fails_to_load() {
         "      \"lead\": null,\n",
         "  \"arc_fit_tolerance_mm\": 0.01,\n",
         "      \"number\": null,\n",
-        "    \"use_canned_cycles\": false\n",
+        "    \"use_canned_cycles\": false,\n",
     ] {
         let text = CURRENT_FIXTURE.replacen(line, "", 1);
         assert_ne!(text, CURRENT_FIXTURE, "fixture layout changed: {line:?}");

@@ -4047,7 +4047,7 @@ fn post_processor_block(dcv: &Path) -> serde_json::Map<String, serde_json::Value
 
 /// The keys of a project's `post_processor` block, in the order written
 /// (#106).
-const POST_PROCESSOR_KEYS: [&str; 8] = [
+const POST_PROCESSOR_KEYS: [&str; 9] = [
     "id",
     "definition_version",
     "file_extension",
@@ -4056,6 +4056,7 @@ const POST_PROCESSOR_KEYS: [&str; 8] = [
     "tool_change_mode",
     "decimal_places",
     "use_canned_cycles",
+    "first_tool",
 ];
 
 /// #106: `init` writes a reference to the latest bundled grblHAL
@@ -4078,7 +4079,8 @@ fn init_writes_post_processor_reference() {
             "spindle_on_dwell_s": 3.0,
             "tool_change_mode": "separate_programs",
             "decimal_places": { "mm": 3, "inch": 4 },
-            "use_canned_cycles": false
+            "use_canned_cycles": false,
+            "first_tool": "set_current"
         })
     );
 }
@@ -4483,7 +4485,8 @@ fn export_post_switch_writes_reference() {
             "spindle_on_dwell_s": 3.0,
             "tool_change_mode": "separate_programs",
             "decimal_places": { "mm": 3, "inch": 4 },
-            "use_canned_cycles": false
+            "use_canned_cycles": false,
+            "first_tool": "set_current"
         })
     );
     let grbl = std::fs::read_to_string(dir.join("coaster.tap")).expect("coaster.tap rewritten");
@@ -4765,6 +4768,80 @@ fn m6_export_matches_committed_program() {
         &dir,
         &[],
         &[("coaster.nc", "coaster-two-tool-grblhal-m6.nc")],
+    );
+}
+
+/// Format 32: the two-tool coaster with `"first_tool": "tool_change"`,
+/// set in the `.dcv` as a CLI user sets it, is the committed program,
+/// byte for byte: no `M61`, and `T1 M6` with its message before the first
+/// operation's spindle start, then the same cuts and the same `T2 M6`
+/// as the default's. Export still says the sender must stop at `M6`, and
+/// still asks for the first bit before starting, since grblHAL skips
+/// the first stop when T1 is already its current tool.
+#[test]
+fn first_tool_change_export_matches_committed_program() {
+    let dir = work_dir("first_tool_change_export_matches_committed_program");
+    let dcv = two_tool_coaster(&dir);
+    set_tool_change_mode(&dcv, ToolChangeMode::M6);
+    let text = std::fs::read_to_string(&dcv).expect("dcv readable");
+    let edited = text.replacen(
+        "\"first_tool\": \"set_current\"",
+        "\"first_tool\": \"tool_change\"",
+        1,
+    );
+    assert_ne!(edited, text, "the file writes first_tool");
+    std::fs::write(&dcv, edited).expect("dcv written");
+    assert_exports_match(
+        &dir,
+        &[],
+        &[("coaster.nc", "coaster-two-tool-grblhal-m6-first-change.nc")],
+    );
+    let program = std::fs::read_to_string(dir.join("coaster.nc")).expect("coaster.nc");
+    assert!(!program.lines().any(|l| l.starts_with("M61")), "{program}");
+    assert!(
+        program
+            .lines()
+            .any(|l| l.starts_with("T1 M6 (MSG, Fit T1 ")),
+        "{program}"
+    );
+    let out = run(&dir, &["export", "coaster.dcv", "--date", FIXED_DATE]);
+    let summary = stdout(&out);
+    assert!(summary.contains("sender must stop at M6"), "{summary}");
+    assert!(summary.contains("Before you start: fit T1"), "{summary}");
+}
+
+/// Format 32's migration keeps every one-program export: the two-tool
+/// coaster in `"m6"` mode, saved as a version 31 file (no `first_tool`),
+/// exports the committed program with `M61 Q1`, byte for byte, and the
+/// file it saves gains `"first_tool": "set_current"`.
+#[test]
+fn version_31_m6_project_exports_byte_identical_program() {
+    let dir = work_dir("version_31_m6_project_exports_byte_identical_program");
+    let dcv = two_tool_coaster(&dir);
+    set_tool_change_mode(&dcv, ToolChangeMode::M6);
+    let text = std::fs::read_to_string(&dcv).expect("dcv readable");
+    let v31 = text
+        .replacen(
+            &format!("\"version\": {},", dc_project::CURRENT_VERSION),
+            "\"version\": 31,",
+            1,
+        )
+        .replacen(
+            "\"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
+            "\"use_canned_cycles\": false\n",
+            1,
+        );
+    assert!(!v31.contains("first_tool"), "{v31}");
+    std::fs::write(&dcv, &v31).expect("dcv written");
+    assert_exports_match(
+        &dir,
+        &[],
+        &[("coaster.nc", "coaster-two-tool-grblhal-m6.nc")],
+    );
+    let project = load_file(&dcv).project;
+    assert_eq!(
+        project.post_processor.first_tool,
+        dc_project::FirstToolMode::SetCurrent
     );
 }
 
@@ -7464,6 +7541,13 @@ fn programs_in(dir: &Path) -> Vec<String> {
 /// text a format 28 build saved for it, its version aside. For a project
 /// with nothing drawn in it, where each of those is one line.
 fn before_format_29(text: &str) -> String {
+    // What format 32 added: the reference's last key, after which
+    // `use_canned_cycles` is last again.
+    let text = &text.replacen(
+        "\"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
+        "\"use_canned_cycles\": false\n",
+        1,
+    );
     let added = [
         "\"shape\": null,",
         "\"construction\": false,",

@@ -57,6 +57,10 @@ any upgrade.
   anyway) and the `default_settings.use_canned_cycles` setting (`false`)
   this way, and #283 `work_coordinates.machine_command` (`"G53"` on
   grblHAL and GRBL, `null` on the others; see "Machine-coordinate moves").
+  Format 32 added the `default_settings.first_tool` setting
+  (`"set_current"` on every version, which writes the `M61` every
+  version wrote before; see "The first tool of one program with `M6`"
+  below) this way; the goldens and corpus are unchanged.
 - #306 set LinuxCNC's `machine_command` to `"G53"` in place on both
   versions, re-pinned, once its documents and source were checked. That
   is allowed for the same reason: the field writes nothing unless a
@@ -67,13 +71,14 @@ any upgrade.
 - The checks in `dc-gcode`'s `post` tests (the controller facts below) run
   over every version of every definition.
 
-A file is a `dc_project::PostProcessor` without the six fields a project
-holds (`file_extension`, `feed_speed.spindle_control`,
+A file is a `dc_project::PostProcessor` without the seven fields a
+project holds (`file_extension`, `feed_speed.spindle_control`,
 `feed_speed.spindle_on_dwell.duration_s`, `tool_change.mode`,
-`number_format.decimal_places`, `use_canned_cycles`), plus a
-`default_settings` object with those six, under the names a project uses
-(`file_extension`, `spindle_control`, `spindle_on_dwell_s`,
-`tool_change_mode`, `decimal_places`, `use_canned_cycles`). A new project
+`number_format.decimal_places`, `use_canned_cycles`,
+`tool_change.first_tool`), plus a `default_settings` object with those
+seven, under the names a project uses (`file_extension`,
+`spindle_control`, `spindle_on_dwell_s`, `tool_change_mode`,
+`decimal_places`, `use_canned_cycles`, `first_tool`). A new project
 starts from them. The test `bundled_definitions_validate` checks that every
 file parses and has its id.
 
@@ -177,9 +182,11 @@ state, plus `G90`, units and work coordinates if the header leaves them
 out, #55), writes its next motion and feed words in full, and retracts to
 safe Z, measured from the new zero, before the spindle starts or the
 router-on pause. A program that changes tools starts with `M61 Q<n>` for
-its first tool. The safety pass accepts `M6` and `M61` only from a
-definition with an `M6` line and mode `"m6"`, and checks `M6` as it checks
-`M0`: at a
+its first tool, or, with the project's `first_tool` `"tool_change"`, with
+the same tool change for it (see "The first tool of one program with
+`M6`" below). The safety pass accepts `M6` only from a definition with an
+`M6` line and mode `"m6"`, and `M61` only then and with `first_tool`
+`"set_current"`, and checks `M6` as it checks `M0`: at a
 known Z at or above safe Z, Z unknown after it, setup required after it.
 
 Checked on 2026-10-18 against `grblHAL/core` at commit
@@ -226,6 +233,110 @@ Checked on 2026-10-18 against `grblHAL/core` at commit
   (`grbl/system.c`: only in IDLE or JOG). So GRBL cannot stop for a new bit
   where the user can set Z zero, and `"m6"` is refused on it; one program
   per tool run works.
+
+### The first tool of one program with `M6`
+
+The project setting `first_tool` (format 32, after the maintainer's
+testing with gSender, 2026-11-29) says how a program that changes tools
+makes the first tool grblHAL's current tool, which it must be before the
+first later `M6` (above: grblHAL skips an `M6` for the current tool, and
+the current tool survives from the previous job):
+
+- `"set_current"`, the default on every version: `M61 Q<n>` after the
+  setup. No stop and no motion. Every program before format 32 was
+  written this way, and still is.
+- `"tool_change"`: no `M61`. The first operation starts with the tool
+  change every later tool gets, from the same code: a retract to safe Z
+  (the clearance height when set; Z is unknown at the start), the lift to
+  `heights.tool_change_machine_z_mm` when set, `T<n> M6 (MSG, Fit T<n>
+  <name>. Set Z zero, then resume.)`, the setup again, a retract from the
+  new zero, then the spindle start or the router-on pause. The safety pass
+  checks it as every `M6`, and refuses an `M61` in such a program.
+
+A bare `T<n>` at the start would not do: it only selects the tool. It
+sets `gc_state.tool_pending` (`gcode.c` 2149-2151, 4240-4242), and becomes
+the current tool at once only when `$341` is 4 ("Ignore M6") or the
+stream cannot be suspended (`gcode.c` 4249-4253), so a later `T<n> M6`
+whose `<n>` was the previous job's last tool would still be skipped.
+
+`"tool_change"` is valid only on a definition whose tool change has an
+`M6` line (`first_tool_needs_m6`, an error, as `"m6"` there is), and a
+switch to one without it resets it to `"set_current"` and says so. It has
+no effect on a program with one tool, or on any program of
+`"separate_programs"`, which change no tool. Today only grblHAL has an
+`M6` line, so only grblHAL offers it; a later definition with one (an
+opt-in Mach3 `M6`, say) offers it with no other change, and its
+`default_settings.first_tool` would be `"tool_change"` if its controller
+has no `M61`.
+
+Checked on 2026-11-29 against `grblHAL/core` at commit
+`904ba997521ffa1e22e535295b2d7a3542d846d0` (master that day; the line
+numbers above, from 2026-10-18, are of `4ec1ae44`):
+
+- **Current tool other than `<n>`, `$341` 0: it stops.** `M6` is accepted
+  only when `$341` is not 4 and the stream can suspend reading
+  (`gcode.c` 1908-1919). Mode 0 installs no tool-change handler
+  (`tool_change.c` 562-564), so the manual branch sets
+  `EXEC_TOOL_CHANGE`, "Set up program pause for manual tool change"
+  (`gcode.c` 4318, 4342-4346).
+- **Current tool `<n>`: it is skipped.** "Tool already in spindle,
+  ignore." (`gcode.c` 2697-2699; again at execution, `gcode.c` 4318).
+- **After either, the current tool is `<n>`.** On cycle start after the
+  stop, `gc_tool_changed()` calls `tool_set` with the pending tool
+  (`protocol.c` 1042-1045, `state_machine.c` 468-478, `gcode.c`
+  1014-1025, 955-963); when skipped it already was. So every later `M6`
+  stops, as with `M61`, at the cost of at most one stop at the start, which
+  the user resumes from (the bit is already fitted and zeroed).
+- **`M61 Q<n>`** sets the current tool at once (`gcode.c` 1953-1956,
+  2576-2586, 4249-4269), and the current tool survives a soft reset
+  (`gcode.c` 789-798; `gcode.h` 733-738) and, with `$485` "Keep tool
+  number over reboot" (off by default, `config.h` 1505-1510), a power
+  cycle (`gcode.c` 774-784).
+
+#### gSender
+
+Read on 2026-11-29 from `Sienci-Labs/gsender` at commit
+`e73082afb83ee2377ed2077537c45fec33efaba0` (`master` that day), for
+interoperability only:
+
+- **Its default ignores `M6`.** The tool-change option is one of
+  `Ignore`, `Pause`, `Standard Re-zero`, `Flexible Re-zero`,
+  `Fixed Tool Sensor` and `Code` (`src/app/src/workspace/definitions.ts`
+  62-68), with a separate `passthrough` switch; the defaults are
+  `toolChangeOption: 'Ignore'` and `passthrough: false`
+  (`src/app/src/store/defaultState/index.ts` 77, 87). While streaming a
+  job, a line whose words include `M6` pauses gSender's sender only when
+  the option is not `Ignore` ("ignore is default and comments line out
+  with no other action", `src/server/controllers/Grblhal/GrblHalController.js`
+  639-642), and unless `passthrough` is on the `M6` is commented out as
+  `(M6)` before sending (same file, 671-678). With the default, then, no
+  `M6` stops: not the first tool's, not a later one's. The program cuts
+  every tool's paths with the bit fitted at the start. One program with
+  `M6` needs Tool Changing set to `Pause`, a re-zero wizard, the fixed
+  sensor or `Code`; with `passthrough` on as well, grblHAL also stops, so
+  each change stops twice. A source comment there says a tool change at
+  the very start of a file is ignored, but no code does so (only an `M0`
+  in the first ten lines is let through, 573); the first tool's `T<n> M6`
+  stops like any other.
+- **It strips every comment before sending** (same file, 523-539), so the
+  `(MSG, ...)` never reaches grblHAL; gSender shows the comment text in
+  its own tool-change notice instead.
+- **The `M61` line.** Nothing in gSender's sender or feeder treats `M61`
+  as anything but a line to send: its `M6` checks match the word `M6`
+  exactly (same file, 446, 611) and its rewrites end in `(?!\d)` (458,
+  677). What flags the line is the visualizer's file check: `Q` is not in
+  `ALLOWED_WORD_LETTERS` (`src/app/src/lib/GCodeParser.ts` 32-50; a letter
+  outside it marks the line invalid, 201-203), so `M61 Q1` is listed as an
+  invalid line (`src/app/src/lib/GCodeVirtualizer.ts` 1263-1266) and, with
+  "Warn if bad file" on, gSender shows *Invalid Lines Detected … Your job
+  may not run correctly* (`src/app/src/features/Visualizer/Visualizer.jsx`
+  1125-1160; the setting is `widgets.visualizer.showWarning`, off in the
+  defaults at `src/app/src/store/defaultState/index.ts` 439). The source
+  shows no refusal to send `M61`; the maintainer's report that gSender
+  does not support it is, as far as the source goes, this warning, and
+  gSender's visualizer not tracking a tool number set by `M61`. `T1 M6
+  (MSG, ...)` raises no warning there (`T` is allowed, comments are
+  skipped), which is why `"tool_change"` suits gSender.
 
 The tool-change height is the project's `heights.tool_change_machine_z_mm`
 (#283; see "Machine-coordinate moves" below). Unset, as in every project

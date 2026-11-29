@@ -757,6 +757,9 @@ fn samples() -> Vec<Problem> {
         instance: instance(),
         group: GroupId::new("nope"),
     });
+    all.push(Problem::FirstToolNeedsM6 {
+        post: "grbl".into(),
+    });
     all
 }
 
@@ -784,7 +787,7 @@ fn render(problems: &[Problem]) -> String {
 fn every_problem_reads_as_the_snapshot_says() {
     let samples = samples();
     let codes: BTreeSet<&str> = samples.iter().map(Problem::code).collect();
-    assert_eq!(codes.len(), 92, "a variant has no sample: {codes:?}");
+    assert_eq!(codes.len(), 93, "a variant has no sample: {codes:?}");
     let actual = render(&samples);
     if std::env::var_os(UPDATE).is_some() {
         std::fs::write(SNAPSHOT_PATH, &actual).unwrap();

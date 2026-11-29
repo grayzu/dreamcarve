@@ -3219,6 +3219,14 @@ fn post_processor_screenshots() {
         h.query_by_label("Not offered: grblHAL has no canned cycles.")
             .is_some()
     );
+    // grblHAL changes tools within a program, so the First tool row is
+    // there, set silently by default.
+    assert_eq!(
+        h.get_by_role_and_label(Role::ComboBox, "First tool")
+            .value()
+            .unwrap_or_default(),
+        "Set it silently (M61)"
+    );
     h.get_by_role_and_label(Role::ComboBox, "Controller")
         .click();
     h.run();
@@ -3249,6 +3257,11 @@ fn post_processor_screenshots() {
 
     // LinuxCNC has no M6: the switch resets that setting and says so, and
     // takes LinuxCNC's own extension, since the old one was a default.
+    // With the First tool row the group is taller, so the Controller is
+    // brought back into view first.
+    h.get_by_role_and_label(Role::ComboBox, "Controller")
+        .scroll_to_me();
+    h.run();
     h.get_by_role_and_label(Role::ComboBox, "Controller")
         .click();
     h.run();
@@ -3268,6 +3281,11 @@ fn post_processor_screenshots() {
         h.query_by_role_and_label(Role::CheckBox, "Canned drill cycles")
             .is_some(),
         "LinuxCNC has canned cycles, so the tick is offered"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::ComboBox, "First tool")
+            .is_none(),
+        "LinuxCNC changes no tool within a program, so there is no First tool row"
     );
     shoot_problem(
         &mut h,

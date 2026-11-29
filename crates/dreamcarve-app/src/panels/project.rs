@@ -27,7 +27,7 @@ use dc_app::problems::Problems;
 use dc_app::project::{self, Choice, Field, FieldStatus, Group, Offer, OriginPreset};
 use dc_app::{Command, StrKey, Strings};
 use dc_job::{Finding, Tier};
-use dc_project::{OriginZ, Project, SpindleControl, ToolChangeMode, Units};
+use dc_project::{FirstToolMode, OriginZ, Project, SpindleControl, ToolChangeMode, Units};
 use eframe::egui::{self, Id, Ui};
 
 use crate::shell::theme;
@@ -661,7 +661,12 @@ fn post(ui: &mut Ui, state: &FrameState<'_>, cx: &Cx<'_>, out: &mut Vec<Action>)
     ];
     // How several tools are written is the Export step's Programs
     // control ([`programs`]), the one place for it.
-    let choices = [Choice::Post, Choice::SpindleControl, Choice::CannedCycles];
+    let choices = [
+        Choice::Post,
+        Choice::SpindleControl,
+        Choice::CannedCycles,
+        Choice::FirstTool,
+    ];
     let toggled = group(
         ui,
         cx,
@@ -698,6 +703,7 @@ fn post(ui: &mut Ui, state: &FrameState<'_>, cx: &Cx<'_>, out: &mut Vec<Action>)
             field_row(ui, cx, Field::DecimalsMm, true, None, out);
             field_row(ui, cx, Field::DecimalsInch, true, None, out);
             canned_cycles(ui, cx, out);
+            first_tool(ui, cx, out);
             new_projects(ui, state, cx, out);
         },
     );
@@ -890,6 +896,45 @@ fn canned_cycles(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
         let shape = crate::widgets::checkbox::box_of(&ticked, false);
         if problem::mark(ui, ticked, name, problems, Some(shape), Place::Beside).changed() {
             out.extend(project::set_canned_cycles(cx.project, checked).map(Action::run));
+        }
+    });
+}
+
+/// **First tool** (format 32): how one program for all tools starts with
+/// its first bit, silently with `M61` or with the tool-change stop every
+/// later bit gets. Shown only where the definition has a tool-change stop
+/// (`M6`), or where the file asks for the stop and needs to clear it; on
+/// every other controller no program changes tools, so there is nothing
+/// to choose.
+fn first_tool(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
+    let offered = project::first_tool_modes(cx.project);
+    if offered.len() < 2 {
+        return;
+    }
+    choice_row(ui, cx, Choice::FirstTool, |ui, problems| {
+        let options = [
+            (
+                FirstToolMode::SetCurrent,
+                cx.strings.get(StrKey::ProjectPostFirstToolSet).to_owned(),
+            ),
+            (
+                FirstToolMode::ToolChange,
+                cx.strings
+                    .get(StrKey::ProjectPostFirstToolChange)
+                    .to_owned(),
+            ),
+        ];
+        let current = cx.project.post_processor.first_tool;
+        if let (Some(picked), _) = dropdown(
+            ui,
+            "project.post.first_tool",
+            cx.strings.get(Choice::FirstTool.label()),
+            current,
+            &options,
+            problems,
+        ) && picked != current
+        {
+            out.extend(project::set_first_tool(cx.project, picked).map(Action::run));
         }
     });
 }

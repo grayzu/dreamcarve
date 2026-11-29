@@ -2139,6 +2139,59 @@ fn canned_cycles_on_definition_without_them_is_error() {
     );
 }
 
+/// Format 32 (phase 2 functional spec, capability 19, as changed
+/// 2026-11-29): starting the first tool with a tool change needs a tool
+/// change, so `first_tool: "tool_change"` on a definition without `M6`
+/// (GRBL) is an error at the field, as `"m6"` is there. On grblHAL it is
+/// valid in either tool-change mode (it matters only with `"m6"`), and
+/// `"set_current"` is valid everywhere.
+#[test]
+fn first_tool_change_needs_m6() {
+    let mut p = sample_project();
+    p.post_processor.first_tool = FirstToolMode::ToolChange;
+    let problems = validate(&p);
+    assert_eq!(
+        problems,
+        vec![Problem::FirstToolNeedsM6 {
+            post: "grbl".into()
+        }]
+    );
+    assert_eq!(problems[0].severity(), Severity::Error);
+    assert_eq!(problems[0].code(), "first_tool_needs_m6");
+    assert_eq!(
+        problems[0].field().as_deref(),
+        Some("post_processor.first_tool")
+    );
+    let text = crate::save(&p).unwrap();
+    let map = crate::SourceMap::parse(&text).unwrap();
+    assert!(map.locate("post_processor.first_tool").is_some(), "{text}");
+
+    for mode in [ToolChangeMode::SeparatePrograms, ToolChangeMode::M6] {
+        for first_tool in [FirstToolMode::SetCurrent, FirstToolMode::ToolChange] {
+            let mut p = sample_project();
+            p.post_processor = crate::PostProcessorRef::latest("grblhal").unwrap();
+            p.post_processor.tool_change_mode = mode;
+            p.post_processor.first_tool = first_tool;
+            assert_eq!(validate(&p), vec![], "{mode:?} {first_tool:?}");
+        }
+    }
+    for id in ["grbl", "linuxcnc", "mach3", "uccnc", "generic"] {
+        let mut p = sample_project();
+        p.post_processor = crate::PostProcessorRef::latest(id).unwrap();
+        assert_eq!(
+            p.post_processor.first_tool,
+            FirstToolMode::SetCurrent,
+            "{id}"
+        );
+        assert!(
+            !validate(&p)
+                .iter()
+                .any(|q| q.code() == "first_tool_needs_m6"),
+            "{id}"
+        );
+    }
+}
+
 /// Functional spec, capability 14: Drill plunges any cutter, but a
 /// V-bit or ball nose makes a cone, not a hole, so it is a warning.
 #[test]

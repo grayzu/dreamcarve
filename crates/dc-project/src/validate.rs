@@ -33,7 +33,7 @@ use crate::model::{
     ToolKind, VCarveOp, VCarveStrategy,
 };
 use crate::post_processor::{
-    MAX_FILE_EXTENSION_CHARS, SpindleControl, ToolChangeMode, is_safe_file_extension,
+    FirstToolMode, MAX_FILE_EXTENSION_CHARS, SpindleControl, ToolChangeMode, is_safe_file_extension,
 };
 use crate::project::cleared_start_plane;
 use crate::shape::{
@@ -470,6 +470,16 @@ pub enum Problem {
         "use_canned_cycles is true, but post-processor `{post}` has no canned cycles, so Drill cannot write them; set it to false"
     )]
     CannedCyclesUnsupported {
+        /// The post-processor's id.
+        post: String,
+    },
+    /// The first tool is to be started with a tool change, but the
+    /// post-processor definition's tool change has no `M6`, so no program
+    /// for it changes tools (format 32). An error, as `"m6"` there is.
+    #[error(
+        "first_tool is \"tool_change\", but post-processor `{post}` has no M6 in its tool change, so no program it writes changes tools; use \"set_current\""
+    )]
+    FirstToolNeedsM6 {
         /// The post-processor's id.
         post: String,
     },
@@ -1724,7 +1734,7 @@ problem_codes! {
     BitmapPixelsMismatch, BitmapNotGrayscale8, DuplicateBitmapId,
     BitmapEmpty, BitmapTooLarge, BitmapFootprintPositive, BitmapUnreadable,
     StepOverTooFine, ConstructionTargeted, DuplicateGroupId, DanglingGroup,
-    ShapeOutlineDiffers,
+    ShapeOutlineDiffers, FirstToolNeedsM6,
 }
 
 impl Problem {
@@ -1859,6 +1869,7 @@ impl Problem {
             Self::CannedCyclesUnsupported { .. } => {
                 Some("post_processor.use_canned_cycles".to_owned())
             }
+            Self::FirstToolNeedsM6 { .. } => Some("post_processor.first_tool".to_owned()),
             Self::DrillCutterUnusual { operation, .. } => {
                 Some(format!("operations[{operation}].tool"))
             }
@@ -2747,6 +2758,14 @@ impl Validator {
             .is_ok_and(|d| d.post_processor().tool_change.has_m6());
         if post.tool_change_mode == ToolChangeMode::M6 && !definition_has_m6 {
             self.problems.push(Problem::ToolChangeModeNeedsM6 {
+                post: post.id.clone(),
+            });
+        }
+        // A tool change for the first tool needs a tool change; asking
+        // where there is none would be ignored, so it is an error, as
+        // canned cycles are below.
+        if post.first_tool == FirstToolMode::ToolChange && !definition_has_m6 {
+            self.problems.push(Problem::FirstToolNeedsM6 {
                 post: post.id.clone(),
             });
         }
