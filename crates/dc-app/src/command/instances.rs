@@ -211,14 +211,10 @@ pub(super) fn fit_stock(project: &Project, margin_mm: f64) -> Result<Project, Co
     // The visible pictures too, locked or not: the stock is fitted round
     // everything on it (the maintainer's testing, 2026-11-29: a photo
     // larger than its trace ran off the fitted stock).
-    let pictures = project
-        .bitmaps
-        .iter()
-        .filter(|b| b.visible)
-        .map(|b| Rect {
-            min: Point::new(b.x_mm, b.y_mm),
-            max: Point::new(b.x_mm + b.width_mm, b.y_mm + b.height_mm),
-        });
+    let pictures = project.bitmaps.iter().filter(|b| b.visible).map(|b| Rect {
+        min: Point::new(b.x_mm, b.y_mm),
+        max: Point::new(b.x_mm + b.width_mm, b.y_mm + b.height_mm),
+    });
     let shapes = if visible.is_empty() {
         None
     } else {
