@@ -935,7 +935,7 @@ fn fillet_and_chamfer_a_corner() {
     assert_eq!(reply.ran.as_deref(), Some("Fillet corner of “Elbow”"));
     assert_eq!(
         reply.refused.as_deref(),
-        Some("Some corners were left as they are: The end of an open path is not a corner")
+        Some("Some corners were left as they are. The end of an open path is not a corner")
     );
     // With nothing selected there is nothing to cut.
     let reply = app.tool_event(Event::Node(NodeAction::Chamfer));

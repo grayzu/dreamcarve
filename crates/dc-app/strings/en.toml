@@ -2139,7 +2139,7 @@ break_one = "Select the one node to break the path at."
 break_end = "A path cannot be broken at its end."
 no_corner = "Select the corners to round or chamfer; no corner here can take that size."
 no_segment = "Select a segment to change what it is."
-some_corners = "Some corners were left as they are: {reason}"
+some_corners = "Some corners were left as they are. {reason}"
 
 [node.problem]
 radius = "an arc between these ends cannot have that radius: it is under half the distance between them"
