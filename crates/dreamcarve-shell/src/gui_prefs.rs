@@ -7,7 +7,8 @@
 //! settings, the recent files, where each project last exported, the
 //! theme, the Tool Library's display units, the sizes the user dragged
 //! a sheet or a table's columns to, the snapping and drawing-tool
-//! settings, and what the Simulate step shows. View state, never project state: nothing here changes a program
+//! settings, whether the Shape menu keeps tool shapes, and what the
+//! Simulate step shows. View state, never project state: nothing here changes a program
 //! or reaches the `.dcv`, but for `[machine]`, the controller a new
 //! project starts with (phase 4, capability 51a), which reaches only a
 //! project not yet made.
@@ -70,6 +71,9 @@ pub struct GuiPrefs {
     pub drawing: Drawing,
     /// What the Text tool sets a text in (phase 5, capability 91).
     pub text: Text,
+    /// What the Shape menu's commands remember (phase 5, capability
+    /// 95).
+    pub shape: ShapeMenu,
     /// What the Simulate step shows and how finely (phase 6, capability
     /// 124).
     pub simulation: Simulation,
@@ -128,6 +132,16 @@ impl Default for Simulation {
             speed: None,
         }
     }
+}
+
+/// What the Shape menu remembers between sessions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShapeMenu {
+    /// Whether Weld, Subtract and Intersect keep every selected shape
+    /// but the first (**Keep Tool Shapes**); off when the key is
+    /// missing.
+    pub keep_tool_shapes: bool,
 }
 
 /// What the Text tool remembers between sessions.
@@ -553,6 +567,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "snap",
         "drawing",
         "text",
+        "shape",
         "simulation",
         "machine",
     ];
@@ -593,6 +608,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "line_spacing",
         "align",
     ];
+    const SHAPE: &[&str] = &["keep_tool_shapes"];
     const SIMULATION: &[&str] = &[
         "quality", "colour", "tool", "toolpath", "rapids", "bed", "origin", "uncut", "uncut_mm",
         "speed",
@@ -611,6 +627,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
             "snap" => SNAP,
             "drawing" => DRAWING,
             "text" => TEXT,
+            "shape" => SHAPE,
             "simulation" => SIMULATION,
             _ => continue,
         };
@@ -755,6 +772,9 @@ mod tests {
                 letter_spacing: 0.1,
                 line_spacing: 1.2,
                 align: "centre".to_owned(),
+            },
+            shape: ShapeMenu {
+                keep_tool_shapes: true,
             },
             simulation: Simulation {
                 quality: "fine".to_owned(),

@@ -17,6 +17,7 @@
 
 mod adjust;
 mod arrays;
+mod corners;
 mod draw;
 mod gear;
 mod measure;
@@ -38,6 +39,7 @@ use crate::snap::{self, Pointer, Snapped, Targets};
 
 pub use adjust::AdjustPrefs;
 pub use arrays::{ArrayKind, ArrayPrefs};
+pub use corners::CornerScope;
 pub use draw::MIN_SIZE_MM;
 pub(crate) use draw::{field_label, parse_angle_deg, polygon_name, size_text};
 pub use measure::{Measurement, ShapeSize, measurement, shape_size};
@@ -74,7 +76,9 @@ pub enum Tool {
 pub enum Adjust {
     /// **Offset…**: a distance, a side, and whether the original stays.
     Offset,
-    /// **Fillet Corners…**: a radius.
+    /// **Fillet or Chamfer Corners…**: corners picked on the Viewport,
+    /// or every corner of the selected shapes, rounded by a radius or cut
+    /// back by a distance (`tool::corners`).
     FilletCorners,
     /// **Join**: a tolerance.
     Join,
@@ -598,6 +602,11 @@ pub enum ToolOption {
     OffsetSide(crate::edit::OffsetSide),
     /// Whether an offset's original stays.
     KeepOriginal(bool),
+    /// Whether the Fillet or Chamfer tool rounds corners or cuts them
+    /// off straight.
+    CornerCut(crate::edit::CornerCut),
+    /// Which corners the Fillet or Chamfer tool cuts.
+    CornerScope(CornerScope),
     /// Whether an array is a grid or circular.
     ArrayKind(ArrayKind),
     /// What a grid's spacings measure.
@@ -719,6 +728,8 @@ pub(crate) struct Session {
     measure: measure::MeasureDraft,
     /// How far the Mirror tool has got (capability 98c).
     mirror: mirror::MirrorDraft,
+    /// The Fillet or Chamfer tool's corners (capability 93).
+    corners: corners::CornerDraft,
 }
 
 impl App {
@@ -767,8 +778,10 @@ impl App {
         if tool == Tool::Nodes {
             self.begin_nodes();
         }
-        if let Tool::Adjust(adjust) = tool {
-            self.refresh_adjust_draft(adjust);
+        match tool {
+            Tool::Adjust(Adjust::FilletCorners) => self.begin_corners(),
+            Tool::Adjust(adjust) => self.refresh_adjust_draft(adjust),
+            _ => {}
         }
     }
 

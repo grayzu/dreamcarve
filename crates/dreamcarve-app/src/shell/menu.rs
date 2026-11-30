@@ -567,11 +567,12 @@ fn draw(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     }
 }
 
-/// Shape (capabilities 84 and 93 to 97): *Convert to Path*; *Fillet
-/// Corners…*, *Offset…* and *Join…*, which take their value in the tool
-/// bar; and *Weld*, *Subtract* and *Intersect*, which act at once on two
-/// or more selected shapes. A command that cannot act says why in the
-/// status bar.
+/// Shape (capabilities 84 and 93 to 97): *Convert to Path*; *Fillet or
+/// Chamfer Corners…*, the tool that picks corners on the Viewport;
+/// *Offset…* and *Join…*, which take their value in the tool bar; and
+/// *Weld*, *Subtract* and *Intersect*, which act at once on two or more
+/// selected shapes, with *Keep Tool Shapes* ticked when they replace the
+/// first alone. A command that cannot act says why in the status bar.
 fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     use dc_app::edit::Boolean;
     use dc_app::tool::Adjust;
@@ -617,11 +618,13 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         Action::run(dc_app::Command::MakeUnique(selected.to_vec())),
         out,
     );
+    // Corners are picked on the Viewport, or every corner of the
+    // selected shapes taken: it needs no selection.
     item_text(
         ui,
         strings.get(StrKey::AppMenuFilletCorners),
         None,
-        selected.len() == 1,
+        app.target_editing().is_none(),
         Action::Arm(dc_app::Tool::Adjust(Adjust::FilletCorners)),
         out,
     );
@@ -635,12 +638,13 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         out,
     );
     ui.separator();
+    let keep_tools = app.prefs().keep_tool_shapes;
     for (label, op) in [
         (StrKey::AppMenuWeld, Boolean::Weld),
         (StrKey::AppMenuSubtract, Boolean::Subtract),
         (StrKey::AppMenuIntersect, Boolean::Intersect),
     ] {
-        let action = match dc_app::edit::boolean(app.project(), strings, selected, op) {
+        let action = match dc_app::edit::boolean(app.project(), strings, selected, op, keep_tools) {
             Ok(command) => Action::run(command),
             Err(e) => Action::Refused(e.to_string()),
         };
@@ -652,6 +656,13 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             action,
             out,
         );
+    }
+    // Ticked, the three replace the first shape alone and keep the
+    // others where they are: a preference, kept between sessions.
+    let keep = checked_item(ui, strings.get(StrKey::AppMenuKeepToolShapes), keep_tools);
+    if keep.clicked() {
+        out.push(Action::SetKeepToolShapes(!keep_tools));
+        ui.close();
     }
     // An outline a cut cannot use, made one it can: closed on its start,
     // its spikes gone, a crossing untangled.

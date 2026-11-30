@@ -236,7 +236,7 @@ fn offset_and_weld_from_the_shape_menu() {
     select(&mut h, &["i4"]);
     h.get_by_role_and_label(Role::Button, "Shape").click();
     h.run();
-    for row in ["Convert to Path", "Fillet Corners…", "Tab Tool"] {
+    for row in ["Convert to Path", "Fillet or Chamfer Corners…", "Tab Tool"] {
         assert!(
             h.query_all_by_role(Role::Button).any(|node| node
                 .accesskit_node()
@@ -302,6 +302,143 @@ fn offset_and_weld_from_the_shape_menu() {
     assert_eq!(h.state().app().undo_label(), Some("Weld 2 shapes"));
     assert_eq!(h.state().app().project().instances.len(), count);
     assert!(names(&h).contains(&"square weld".to_owned()));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Opens the Shape menu and clicks its row whose label starts with
+/// `row`: a menu row, not the tool strip's button of the same name.
+fn shape_menu_row(h: &mut Harness<'_, Shell>, row: &str) {
+    let in_strip: Vec<egui::Rect> = h
+        .query_all_by_role_and_label(Role::Button, row)
+        .map(|node| node.rect())
+        .collect();
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
+    h.query_all_by_role(Role::Button)
+        .find(|node| {
+            node.accesskit_node()
+                .label()
+                .is_some_and(|label| label.starts_with(row))
+                && !in_strip.contains(&node.rect())
+        })
+        .unwrap_or_else(|| panic!("Shape has {row}"))
+        .click();
+    h.run_steps(8);
+}
+
+/// Capability 93 in the window (after the maintainer's request,
+/// 2026-11-29): Shape ▸ Fillet or Chamfer Corners… arms the tool with
+/// nothing selected; the pointer on a rectangle's corner marks it, a
+/// click picks it, and Done rounds that corner alone by the radius typed
+/// in the tool bar, the rectangle becoming a path in the one undo step.
+#[test]
+fn a_rectangle_corner_is_filleted_on_the_viewport() {
+    let (mut h, dir) = plaque("corner-fillet");
+    // A rectangle that keeps its sizes, clear of the plaque's shapes:
+    // corners at (30, 25) and (60, 41).
+    let rectangle = dc_project::Shape::Rectangle {
+        width_mm: 30.0,
+        height_mm: 16.0,
+        corner: dc_project::Corner::Square,
+    };
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::AddShapes(vec![
+            dc_app::command::NewShape {
+                name: "Plate".to_owned(),
+                profiles: rectangle.outline(0.01).unwrap().unwrap(),
+                shape: Some(rectangle),
+                transform: dc_geometry::Transform::translate(45.0, 33.0),
+                construction: false,
+                group: None,
+            },
+        ]))
+        .unwrap();
+    h.run();
+    select(&mut h, &[]);
+    shape_menu_row(&mut h, "Fillet or Chamfer Corners…");
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::FilletCorners));
+    assert!(
+        h.query_all_by_label("Click a corner to pick it; Shift-click to pick more")
+            .next()
+            .is_some(),
+        "the bar says what to do"
+    );
+    retype(&mut h, "Radius", "3");
+    // Placed now the bar is up and nothing is selected.
+    let at = on_screen(&h, Point::new(30.0, 25.0));
+    h.event(egui::Event::PointerMoved(at));
+    h.run();
+    assert_eq!(h.state().app().draft().nodes.len(), 1, "the corner marked");
+    click_at(&mut h, at, egui::Modifiers::NONE);
+    assert_eq!(h.state().app().picked_corners().len(), 1);
+    h.get_by_role_and_label(Role::Button, "Done").click();
+    h.run_steps(8);
+    let app = h.state().app();
+    assert_eq!(app.undo_label(), Some("Fillet corner of “Plate”"));
+    assert_eq!(tool(&h), Tool::Select);
+    let instance = app
+        .project()
+        .instances
+        .iter()
+        .find(|i| i.name == "Plate")
+        .unwrap();
+    let definition = &app.project().definitions[&instance.definition];
+    assert_eq!(definition.shape, None, "a path now");
+    assert_eq!(definition.profiles[0].vertices().len(), 5);
+    assert_eq!(
+        definition.profiles[0]
+            .segments()
+            .filter_map(|s| s.arc())
+            .count(),
+        1
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Capability 95 in the window (after the maintainer's request,
+/// 2026-11-29): Shape ▸ Keep Tool Shapes is a tick, kept in `gui.toml`;
+/// ticked, Weld replaces the first selected shape and keeps the second,
+/// which its operation still cuts.
+#[test]
+fn weld_keeps_the_tool_shapes_when_ticked() {
+    let (mut h, dir) = plaque("keep-tools");
+    assert!(!h.state().app().prefs().keep_tool_shapes, "off at first");
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
+    let row = h.get_by_role_and_label(Role::Button, "Keep Tool Shapes");
+    assert_eq!(
+        row.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::False)
+    );
+    row.click();
+    h.run();
+    assert!(h.state().app().prefs().keep_tool_shapes);
+    let gui_toml = dir.join("config").join("gui.toml");
+    let written = std::fs::read_to_string(&gui_toml).unwrap_or_default();
+    assert!(
+        written.contains("keep_tool_shapes = true"),
+        "kept in gui.toml:\n{written}"
+    );
+
+    // The square, then the pocket: the square is replaced, the pocket
+    // stays, still cut by the Panel pocket.
+    let count = h.state().app().project().instances.len();
+    select(&mut h, &["i4", "i2"]);
+    shape_menu_row(&mut h, "Weld");
+    let app = h.state().app();
+    assert_eq!(app.undo_label(), Some("Weld 2 shapes"));
+    assert_eq!(app.project().instances.len(), count, "one for one");
+    assert!(names(&h).contains(&"square weld".to_owned()));
+    assert!(names(&h).contains(&"pocket".to_owned()));
+    assert!(!names(&h).contains(&"square".to_owned()));
+    let panel = app
+        .project()
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "op1")
+        .unwrap();
+    assert!(panel.targets().contains(&InstanceId::new("i2")));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

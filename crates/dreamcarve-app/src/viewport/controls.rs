@@ -721,7 +721,13 @@ fn strip(
         let spec = tool(strings, name, icon).tooltip(&tip).enabled(several);
         if button(ui, spec).clicked() {
             out.push(
-                match dc_app::edit::boolean(state.app.project(), strings, selected, op) {
+                match dc_app::edit::boolean(
+                    state.app.project(),
+                    strings,
+                    selected,
+                    op,
+                    state.app.prefs().keep_tool_shapes,
+                ) {
                     Ok(command) => Action::run(command),
                     Err(e) => Action::Refused(e.to_string()),
                 },

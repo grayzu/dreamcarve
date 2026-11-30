@@ -3,9 +3,10 @@
 
 //! The Shape menu's commands that take a value before they act
 //! (`docs/specs/phase-5/design.md`, "The window (slice 17)"; functional
-//! capabilities 93, 94 and 97): **Offset…**, **Fillet Corners…** and
-//! **Join**, each a mode of the Viewport with the tool bar for its
-//! popover.
+//! capabilities 93, 94 and 97): **Offset…** and **Join**, each a mode
+//! of the Viewport with the tool bar for its popover. **Fillet or
+//! Chamfer Corners…**, which also picks corners on the Viewport, is
+//! `tool::corners`, armed as one of these and keeping its values here.
 //!
 //! The functional spec has a popover for each. A mode with the tool bar
 //! is the same thing with what is already there: the bar holds the
@@ -34,8 +35,13 @@ pub struct AdjustPrefs {
     pub offset_side: OffsetSide,
     /// Whether the shape offset stays.
     pub keep_original: bool,
-    /// Fillet Corners' radius, mm; `None` until one is typed.
+    /// The Fillet or Chamfer tool's radius, mm; `None` until one is
+    /// typed.
     pub fillet_mm: Option<f64>,
+    /// Its chamfer's distance, mm; `None` until one is typed.
+    pub chamfer_mm: Option<f64>,
+    /// Whether it fillets or chamfers.
+    pub corner_cut: crate::edit::CornerCut,
     /// How near two ends must be to be joined, mm.
     pub join_tolerance_mm: f64,
     /// Whether Align aligns to the stock whatever is selected
@@ -57,6 +63,8 @@ impl Default for AdjustPrefs {
             offset_side: OffsetSide::Outward,
             keep_original: true,
             fillet_mm: None,
+            chamfer_mm: None,
+            corner_cut: crate::edit::CornerCut::Fillet,
             join_tolerance_mm: edit::JOIN_TOLERANCE_MM,
             align_to_stock: false,
             array: super::ArrayPrefs::default(),
@@ -68,12 +76,17 @@ impl Default for AdjustPrefs {
 impl AdjustPrefs {
     /// The value `adjust` starts from in a project of `units`: the one
     /// last typed, else the corner size's default for a distance or a
-    /// radius (5 mm or 0.2 in).
-    fn value_mm(&self, adjust: Adjust, units: Units) -> f64 {
+    /// radius (5 mm or 0.2 in). The Fillet or Chamfer tool's is its
+    /// radius or its distance, as it is set to fillet or chamfer.
+    pub(super) fn value_mm(&self, adjust: Adjust, units: Units) -> f64 {
         let default = crate::prefs::default_corner_mm(units);
         match adjust {
             Adjust::Offset => self.offset_mm.unwrap_or(default),
-            Adjust::FilletCorners => self.fillet_mm.unwrap_or(default),
+            Adjust::FilletCorners => match self.corner_cut {
+                crate::edit::CornerCut::Fillet => self.fillet_mm,
+                crate::edit::CornerCut::Chamfer => self.chamfer_mm,
+            }
+            .unwrap_or(default),
             Adjust::Join => self.join_tolerance_mm,
             // An array's values are its own (`tool::arrays`), a
             // picture's scale its own (`tool::scale`), and a mirror's
@@ -83,7 +96,8 @@ impl AdjustPrefs {
     }
 }
 
-/// The field `adjust` takes its value in.
+/// The field `adjust` takes its value in; the Fillet or Chamfer tool's
+/// is its own (`tool::corners`).
 const fn field_of(adjust: Adjust) -> SizeField {
     match adjust {
         Adjust::Offset => SizeField::Distance,
@@ -113,7 +127,6 @@ impl App {
         let project = self.project();
         let strings = self.strings();
         let ids = self.selection().instances();
-        let units = project.display_units;
         match adjust {
             Adjust::Offset => {
                 let made = edit::offset(project, strings, ids, &self.offset_asked())?;
@@ -125,18 +138,9 @@ impl App {
                 });
                 Ok((made.command, note))
             }
-            Adjust::FilletCorners => {
-                let [id] = ids else {
-                    return Err(CommandError::NotAQuantity {
-                        text: String::new(),
-                        reason: strings.get(StrKey::AdjustRefusedOneShape).to_owned(),
-                    });
-                };
-                let radius = self.prefs().adjust.value_mm(adjust, units);
-                let text = units::field_text(radius, units);
-                Ok((edit::fillet_corners(project, strings, id, &text)?, None))
+            Adjust::FilletCorners | Adjust::Array | Adjust::PictureScale | Adjust::Mirror => {
+                Err(CommandError::NothingToDo)
             }
-            Adjust::Array | Adjust::PictureScale | Adjust::Mirror => Err(CommandError::NothingToDo),
             Adjust::Join => {
                 let joined =
                     edit::join(project, strings, ids, self.prefs().adjust.join_tolerance_mm)?;
@@ -157,7 +161,8 @@ impl App {
             Adjust::Array => return self.array_event(event),
             Adjust::PictureScale => return self.scale_event(event),
             Adjust::Mirror => return self.mirror_event(event),
-            _ => {}
+            Adjust::FilletCorners => return self.corners_event(event),
+            Adjust::Offset | Adjust::Join => {}
         }
         let reply = match event {
             Event::Key(Key::Escape) => {
@@ -213,9 +218,11 @@ impl App {
                 let prefs = &mut self.prefs_mut().adjust;
                 match adjust {
                     Adjust::Offset => prefs.offset_mm = Some(value),
-                    Adjust::FilletCorners => prefs.fillet_mm = Some(value),
                     Adjust::Join => prefs.join_tolerance_mm = value,
-                    Adjust::Array | Adjust::PictureScale | Adjust::Mirror => {}
+                    Adjust::FilletCorners
+                    | Adjust::Array
+                    | Adjust::PictureScale
+                    | Adjust::Mirror => {}
                 }
             }
             Ok(_) => {
@@ -237,7 +244,8 @@ impl App {
             Adjust::Array => return self.refresh_array_draft(),
             Adjust::PictureScale => return self.refresh_scale_draft(),
             Adjust::Mirror => return self.refresh_mirror_draft(),
-            _ => {}
+            Adjust::FilletCorners => return self.refresh_corners_draft(),
+            Adjust::Offset | Adjust::Join => {}
         }
         let mut draft = Draft::default();
         if adjust == Adjust::Offset {
@@ -276,7 +284,8 @@ impl App {
             Adjust::Array => return self.array_bar(),
             Adjust::PictureScale => return self.scale_bar(),
             Adjust::Mirror => return self.mirror_bar(),
-            _ => {}
+            Adjust::FilletCorners => return self.corners_bar(),
+            Adjust::Offset | Adjust::Join => {}
         }
         let strings = self.strings();
         let units = self.project().display_units;
@@ -286,10 +295,14 @@ impl App {
         let prompt = match (adjust, &ready) {
             (_, Err(CommandError::NothingSelected)) => StrKey::AdjustPromptSelect,
             (Adjust::Offset, _) => StrKey::AdjustPromptOffset,
-            (Adjust::FilletCorners, _) => StrKey::AdjustPromptFillet,
-            (Adjust::Join | Adjust::Array | Adjust::PictureScale | Adjust::Mirror, _) => {
-                StrKey::AdjustPromptJoin
-            }
+            (
+                Adjust::Join
+                | Adjust::FilletCorners
+                | Adjust::Array
+                | Adjust::PictureScale
+                | Adjust::Mirror,
+                _,
+            ) => StrKey::AdjustPromptJoin,
         };
         let choice = |label: StrKey,
                       help: StrKey,

@@ -67,9 +67,14 @@ pub struct Prefs {
     pub held_tools: crate::tool::HeldTools,
     /// The drawing tools' options, as last set (capabilities 85 and 85b).
     pub drawing: DrawingPrefs,
-    /// What the Shape menu's Offset…, Fillet Corners… and Join were last
+    /// What the Shape menu's Offset…, Fillet or Chamfer Corners… and Join were last
     /// given. Kept while the app runs; not written to `gui.toml`.
     pub adjust: crate::tool::AdjustPrefs,
+    /// Whether Weld, Subtract and Intersect keep the tool shapes, every
+    /// selected shape but the first, which alone the result replaces
+    /// (**Shape ▸ Keep Tool Shapes**; capability 95, after the
+    /// maintainer's request of 2026-11-29). Off until ticked.
+    pub keep_tool_shapes: bool,
     /// What the Text tool sets a text in, as last set (capability 91).
     pub text: TextPrefs,
     /// The Simulate step's display and quality, as last set (phase 6,

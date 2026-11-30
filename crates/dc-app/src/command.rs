@@ -423,7 +423,11 @@ pub enum Command {
     /// before it made: a change to shapes and pictures selected together
     /// (capability 58b; after the maintainer's testing, 2026-11-29),
     /// made of the commands each kind has of its own
-    /// ([`crate::items`], [`crate::arrange::arrange_items`]). Refused,
+    /// ([`crate::items`], [`crate::arrange::arrange_items`]); corners of
+    /// several shapes cut, and a boolean that keeps its tool shapes,
+    /// named for every shape (after the maintainer's request,
+    /// 2026-11-29; [`crate::edit::cut_corners`],
+    /// [`crate::edit::boolean`]). Refused,
     /// with nothing changed, when any step is; with no step at all,
     /// [`CommandError::NothingToDo`].
     Together {

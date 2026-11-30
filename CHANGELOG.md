@@ -21,6 +21,25 @@ before that; its changes are those under Unreleased.
   text keeps its sizes. Locked shapes stay and are named; pictures do
   not mirror. Nothing in the project file is new
   ([Placing shapes](docs/book/src/user-guide/placing-shapes.md#mirroring)).
+- **Fillet or chamfer any corner.** **Shape ▸ Fillet or Chamfer
+  Corners…** replaces Fillet Corners…: point at a corner of any shape on
+  the Viewport and click to pick it, **Shift**-click to pick more on the
+  same shape or others, choose **Fillet** with a **Radius** or
+  **Chamfer** with a **Distance**, and **Done** cuts them all in one
+  undo step, previewed first. With shapes selected it starts on
+  **All of selected**, every corner of them, as Fillet Corners… did, for
+  several shapes now, not one. A rectangle or another shape that keeps
+  its sizes becomes a path in the same step, where Fillet Corners…
+  refused it with a hint to convert it first. A corner beside an arc, or
+  too short for the size, is left and counted in the status bar
+  ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#fillet-and-chamfer-corners)).
+- **Keep tool shapes.** A tick under Weld, Subtract and Intersect in the
+  Shape menu, **Keep Tool Shapes**: ticked, the three replace only the
+  first shape you selected and leave the others where they are, still
+  cut by their operations, so a shape can be used as a tool and kept.
+  Off by default, as before; remembered in `gui.toml` as `[shape]
+  keep_tool_shapes`
+  ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#keeping-the-tool-shapes)).
 - **First tool: a tool change instead of `M61`.** One program for all
   tools on grblHAL starts with `M61 Q<n>`, which tells grblHAL which bit
   you fitted. The Export step's Post-processor group now has **First
