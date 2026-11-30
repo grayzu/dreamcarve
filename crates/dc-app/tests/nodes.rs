@@ -896,13 +896,14 @@ fn fillet_and_chamfer_a_corner() {
         ],
     );
 
-    // A corner next to the arc, and a size the sides cannot take.
+    // Where the fillet meets a side, the two are tangent: no corner.
+    // And a size the sides cannot take.
     click(&mut app, pt(45.0, 10.0));
     let reply = app.tool_event(Event::Node(NodeAction::Fillet));
     assert_eq!(reply.ran, None);
     assert_eq!(
         reply.refused.as_deref(),
-        Some("a corner next to an arc or a curve cannot be rounded or chamfered")
+        Some("The two sides are in line here, so there is no corner")
     );
     app.tool_event(Event::Field {
         field: SizeField::CornerSize,
@@ -915,7 +916,7 @@ fn fillet_and_chamfer_a_corner() {
     // The shorter side at this corner is 22 long, to the chamfer.
     assert_eq!(
         reply.refused.as_deref(),
-        Some("the sides are too short: this corner takes less than 22")
+        Some("A 40 mm chamfer is too large for this corner: its sides are 22 mm and 35 mm long")
     );
     assert_eq!(steps(&app), before);
 
@@ -934,7 +935,7 @@ fn fillet_and_chamfer_a_corner() {
     assert_eq!(reply.ran.as_deref(), Some("Fillet corner of “Elbow”"));
     assert_eq!(
         reply.refused.as_deref(),
-        Some("Some corners were left as they are: the end of an open path is not a corner")
+        Some("Some corners were left as they are: The end of an open path is not a corner")
     );
     // With nothing selected there is nothing to cut.
     let reply = app.tool_event(Event::Node(NodeAction::Chamfer));
@@ -987,7 +988,8 @@ fn fillet_corners_of_a_shape() {
     // the one whose shorter side is 20.
     assert_eq!(
         refused(&app, "45"),
-        "the sides are too short: this corner takes less than 20"
+        "A 45 mm fillet is too large for this corner: its sides are 20 mm and 40 mm long, \
+         and it takes less than 20 mm"
     );
     assert_eq!(refused(&app, "0"), "a size must be greater than 0");
     assert!(dc_app::edit::fillet_corners(app.project(), app.strings(), &id, "wide").is_err());

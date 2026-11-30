@@ -531,11 +531,33 @@ capability 52); what a tool holds before it commits is not project data.
     bar (the one size, kept as the Rectangle tool's is; PureCutCNC also
     drags the radius out from the corner, which is not ported);
     **Chamfer** cuts each corner back by the same size
-    along both sides. Both need a corner between two straight segments
-    and a size both sides can take; a corner that cannot take it is
-    left as it is and named in the status bar, the others being cut in
-    the same undo step. The result is ordinary
+    along both sides. Both need a corner between lines or arcs (amended
+    2026-11-30, after the maintainer's testing; between two straight
+    segments before) and a size both sides can take; a corner that
+    cannot take it is left as it is and named in the status bar, the
+    others being cut in the same undo step. The result is ordinary
     geometry: an arc and two shortened sides.
+
+    **Corners beside arcs** (amended 2026-11-30, after the
+    maintainer's testing: the corners of two welded circles, which
+    booleans keep as arcs since 0.6.0-alpha.1's testers, could be
+    picked and then failed with no word why). A side may be a line or
+    an arc, and both are cut as a line is: a fillet of radius `r` has
+    its centre where the two sides, each offset `r` into the corner,
+    meet (a line's offset a parallel line, an arc's a concentric arc
+    `r` nearer its centre or further from it, as the corner's inside
+    is), of those meetings the one whose touching points lie on both
+    sides nearest the corner; each side is cut back to where the
+    fillet touches it, an arc keeping its centre and radius with a
+    shorter sweep, and the fillet turns the way the corner does,
+    concave or convex. A chamfer of `d` cuts each side back `d` along
+    it, an arc's length and not its chord, so a chamfer measures the
+    same along the edge whatever the edge, and joins the two points
+    straight. PureCutCNC cuts only a corner between two lines; this is
+    DreamCarve's own (`dc_geometry::path::corner`). A side that is a
+    curve (a cubic) is not cut yet. A corner where a side is tangent
+    to the next (a line running on into an arc, a smooth node) is no
+    corner.
 
     **Shape ▸ Fillet or Chamfer Corners…** (amended 2026-11-29, after
     the maintainer's request: *add fillet and chamfer to modify any
@@ -572,14 +594,26 @@ capability 52); what a tool holds before it commits is not project data.
       refused for keeping its sizes. A Rectangle's own **Corners**
       (Rounded, Chamfered; 85) still round or chamfer a whole
       rectangle that keeps its sizes.
-    - **Corners that cannot be cut**: a corner needs two straight
-      sides, as in Edit nodes. A corner beside an arc or a curve, one
-      whose sides are too short for the size, and every corner of a
-      shape placed stretched unevenly are left as they are, the others
-      being cut; the status bar counts them with the first reason
-      (*1 corner not cut: the sides are too short: this
-      corner takes less than 4*), and the bar says the same before
-      Done. When none can be cut, Done is off and the field says why.
+    - **Corners that cannot be cut** (amended 2026-11-30, after the
+      maintainer's testing: a corner that could not be cut was picked,
+      and only the field's red mark, its reason in a tooltip, said
+      so). A corner on a curve, one whose sides are too short for the
+      size, and every corner of a shape placed stretched unevenly
+      cannot be picked: the pointer over one marks it muted, not as a
+      pick, the bar's prompt (and so the status bar) says why in words
+      (*This corner is on a curve: corners on curves cannot be filleted
+      or chamfered yet*; *A 5 mm fillet is too large for this corner:
+      its sides are 4 mm and 4 mm long, and it takes less than 4 mm*),
+      and a click leaves the picks as they are. A picked corner that a
+      new size or the other cut no longer fits stays picked, marked
+      muted; the bar says how many and why where Done would be (*1
+      picked corner does not fit: …*), and Done waits until the size
+      fits or the corner is unpicked. With **All of selected**, the
+      corners that cannot be cut are skipped and marked muted, the bar
+      says how many and why before Done (*4 corners skipped: …*), Done
+      cuts the others, and the status bar says the same after (*4
+      corners not cut: …*). The size's field is marked only for a size
+      that is no size (not a length, not above 0).
     - Open paths' corners are cut as closed ones'. A linked copy
       follows, the cut being its definition's, as an Edit nodes edit
       is (Make Unique first, 98, to cut one copy alone); the same
@@ -1071,8 +1105,18 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
      cuts every corner of the selected shapes and none of the others;
      a corner whose sides are too short is left and counted, the
      others cut; the corner of an open L is cut and its ends are not
-     corners; a line meeting an arc at an angle is left with the
-     reason.
+     corners. After the maintainer's testing (2026-11-30), corners
+     beside arcs: a line meeting a quarter circle, and the two crossings
+     of two welded circles, concave, and of two overlapping circles'
+     lens, convex, are filleted with an arc tangent to both sides, its
+     centre `r` from each, the arcs keeping their centres and radii,
+     and chamfered with the cut's ends an arc length `d` from the
+     corner; a radius too large is refused with the sides' lengths and
+     the largest that fits. In the app, a welded pair of circles'
+     corners are filleted and chamfered in one undo step, the outline
+     still a contour; a corner on a curve cannot be picked and the bar
+     says why; a size that no longer fits a picked corner keeps Done
+     off with the reason in the bar.
 119. **Offset** (94). A 40 × 30 rectangle offset 5 outward is a 50 × 40
      outline with four arcs of radius 5; inward 5 is a 30 × 20
      rectangle; inward 20 makes nothing and says so; an open line

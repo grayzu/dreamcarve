@@ -41,7 +41,7 @@ const SPLIT_MARGIN: f64 = 0.001;
 
 /// A corner whose sides are within this of being in line, or of doubling
 /// back, cannot be rounded or chamfered, radians (upstream's `1e-3`).
-const FLAT_CORNER_RAD: f64 = 1e-3;
+pub(super) const FLAT_CORNER_RAD: f64 = 1e-3;
 
 /// How far along a span its direction at an end is read, as a fraction
 /// of it: an arc's chord that far turns from its tangent by under a
@@ -51,6 +51,15 @@ const TANGENT_T: f64 = 1e-5;
 /// The bulge a straight span is given when it is made an arc: it bows
 /// out by an eighth of its length, enough to see and to drag from.
 const NEW_ARC_BULGE: f64 = 0.25;
+
+/// `size_mm` as a corner's size: above zero, or why not.
+fn positive(size_mm: f64) -> Result<(), CornerError> {
+    if size_mm.is_finite() && size_mm > 1e-9 {
+        Ok(())
+    } else {
+        Err(CornerError::NotPositive)
+    }
+}
 
 /// Where on a path a point is nearest.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -92,9 +101,10 @@ pub enum CornerError {
     /// The node is an end of an open path, or is not a node of it.
     #[error("the end of an open path is not a corner")]
     End,
-    /// One of the two sides is an arc or a curve.
-    #[error("a corner next to an arc or a curve cannot be rounded or chamfered")]
-    NotStraight,
+    /// One of the two sides is a curve (a cubic): a corner beside a line
+    /// or an arc can be cut, one beside a curve not yet.
+    #[error("a corner on a curve cannot be rounded or chamfered yet")]
+    OnCurve,
     /// The two sides are in line, or one doubles back on the other.
     #[error("the two sides are in line, so there is no corner")]
     Flat,
@@ -102,11 +112,18 @@ pub enum CornerError {
     #[error("the size must be greater than 0")]
     NotPositive,
     /// A side is too short for the size.
-    #[error("the sides are too short: less than {max_mm:.3} mm fits this corner")]
+    #[error(
+        "the sides are too short ({:.3} mm and {:.3} mm): less than {max_mm:.3} mm fits this corner",
+        sides_mm[0],
+        sides_mm[1]
+    )]
     TooLarge {
-        /// The size the corner's shorter side runs out at, millimetres:
-        /// a size must be under it.
+        /// The size the corner's sides run out at, millimetres: a size
+        /// must be under it.
         max_mm: f64,
+        /// The two sides' lengths, the arriving one's first, millimetres;
+        /// an arc's along it.
+        sides_mm: [f64; 2],
     },
 }
 
@@ -356,21 +373,29 @@ impl Path {
     /// `radius_mm` tangent to both sides (`applyLineCornerFillet`): the
     /// node becomes two, each side shortened by `radius / tan(θ/2)` for a
     /// corner of interior angle `θ`, joined by the arc that turns the way
-    /// the corner did.
+    /// the corner did. A corner with an arc on a side is rounded the same
+    /// way, the arc cut back on its own circle (`path::corner`).
     ///
     /// # Errors
     ///
-    /// [`CornerError`]: the node is an open path's end, a side is not a
-    /// straight line, the sides are in line, or a side is shorter than
-    /// the arc needs.
+    /// [`CornerError`]: the node is an open path's end, a side is a
+    /// curve, the sides are in line, or a side is shorter than the arc
+    /// needs.
     pub fn fillet(&self, node: usize, radius_mm: f64) -> Result<Self, CornerError> {
+        if self.beside_arc(node) {
+            positive(radius_mm)?;
+            return super::corner::fillet(self, node, radius_mm);
+        }
         let corner = self.corner(node, radius_mm)?;
         let trim_mm = radius_mm / (corner.interior_rad / 2.0).tan();
         // The largest radius whose trim the shorter side still has room
         // for.
         let max_mm = corner.shorter_mm * (corner.interior_rad / 2.0).tan();
         if trim_mm.is_nan() || trim_mm <= 0.0 || trim_mm >= corner.shorter_mm {
-            return Err(CornerError::TooLarge { max_mm });
+            return Err(CornerError::TooLarge {
+                max_mm,
+                sides_mm: corner.sides_mm,
+            });
         }
         // The arc turns through what is left of the half turn, the way
         // the path turns at the corner: left is counter-clockwise.
@@ -382,16 +407,22 @@ impl Path {
 
     /// The path with the corner at `node` cut off straight, from
     /// `distance_mm` along one side to `distance_mm` along the other
-    /// (`applyLineCornerChamfer`).
+    /// (`applyLineCornerChamfer`). Beside an arc, the distance is along
+    /// the arc, which keeps its circle.
     ///
     /// # Errors
     ///
     /// As [`Path::fillet`].
     pub fn chamfer(&self, node: usize, distance_mm: f64) -> Result<Self, CornerError> {
+        if self.beside_arc(node) {
+            positive(distance_mm)?;
+            return super::corner::chamfer(self, node, distance_mm);
+        }
         let corner = self.corner(node, distance_mm)?;
         if distance_mm >= corner.shorter_mm {
             return Err(CornerError::TooLarge {
                 max_mm: corner.shorter_mm,
+                sides_mm: corner.sides_mm,
             });
         }
         Ok(self.with_corner_cut(node, &corner, distance_mm, Span::Line))
@@ -431,6 +462,20 @@ impl Path {
             && (PI - interior_rad).abs() > FLAT_CORNER_RAD
     }
 
+    /// Whether the corner at `node` has an arc on a side and no curve:
+    /// one `path::corner` cuts.
+    fn beside_arc(&self, node: usize) -> bool {
+        let (Some(into), Some(at)) = (
+            self.span_into(node).and_then(|span| self.nodes.get(span)),
+            self.span_out_of(node).and_then(|span| self.nodes.get(span)),
+        ) else {
+            return false;
+        };
+        let arc = |span: Span| matches!(span, Span::Arc { .. });
+        let cubic = |span: Span| matches!(span, Span::Cubic { .. });
+        (arc(into.span) || arc(at.span)) && !cubic(into.span) && !cubic(at.span)
+    }
+
     /// The corner at `node`, checked: both sides straight, not in line.
     fn corner(&self, node: usize, size_mm: f64) -> Result<Corner, CornerError> {
         if !(size_mm.is_finite() && size_mm > 1e-9) {
@@ -447,7 +492,7 @@ impl Path {
             return Err(CornerError::End);
         };
         if before.span != Span::Line || at.span != Span::Line {
-            return Err(CornerError::NotStraight);
+            return Err(CornerError::OnCurve);
         }
         let (back, on) = (before.point() - at.point(), after.point() - at.point());
         let (Some(back_dir), Some(on_dir)) = (back.normalized(), on.normalized()) else {
@@ -466,6 +511,7 @@ impl Path {
             on_dir,
             interior_rad,
             shorter_mm: back.length().min(on.length()),
+            sides_mm: [back.length(), on.length()],
             // The way the path turns here: positive to the left.
             turn: (-back_dir).cross(on_dir),
         })
@@ -875,6 +921,8 @@ struct Corner {
     interior_rad: f64,
     /// The shorter side's length, millimetres.
     shorter_mm: f64,
+    /// The two sides' lengths, the arriving one's first, millimetres.
+    sides_mm: [f64; 2],
     /// Positive when the path turns left at the corner.
     turn: f64,
 }
@@ -1533,8 +1581,9 @@ mod tests {
             ],
             false,
         );
-        assert_eq!(arc_neighbour.chamfer(1, 2.0), Err(CornerError::NotStraight));
-        assert_eq!(arc_neighbour.fillet(1, 2.0), Err(CornerError::NotStraight));
+        // A half circle that leaves the line tangent to it: no corner.
+        assert_eq!(arc_neighbour.chamfer(1, 2.0), Err(CornerError::Flat));
+        assert_eq!(arc_neighbour.fillet(1, 2.0), Err(CornerError::Flat));
         let chamfered = elbow().chamfer(1, 2.0).unwrap();
         assert_eq!(chamfered.chamfer(0, 1.0), Err(CornerError::End));
         assert_eq!(chamfered.chamfer(3, 1.0), Err(CornerError::End));
@@ -1547,10 +1596,11 @@ mod tests {
             Err(CornerError::TooLarge { .. })
         ));
         // A square corner takes any radius under its shorter side.
-        let Err(CornerError::TooLarge { max_mm }) = elbow().fillet(1, 10.0) else {
+        let Err(CornerError::TooLarge { max_mm, sides_mm }) = elbow().fillet(1, 10.0) else {
             panic!("a radius that uses the whole side");
         };
         assert_approx_eq!(max_mm, 10.0, 1e-9);
+        assert_eq!(sides_mm, [10.0, 10.0]);
         assert!(elbow().fillet(1, 9.99).is_ok());
         let straight = Path::new(
             vec![

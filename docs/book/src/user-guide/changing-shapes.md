@@ -169,10 +169,25 @@ Notes:
   becomes a plain path when a corner of it is cut, as it does when you
   trim it. To round or chamfer all four corners of a rectangle and keep
   its sizes, use its own **Corners** in Properties instead.
-- A corner needs straight sides. A corner next to an arc or a curve, or
-  one whose sides are too short for the size, is left as it is. The
-  others are cut, and the status bar says how many were left and why;
-  the tool bar says so before you click **Done**.
+- A corner between straight lines, between a line and an arc, or
+  between two arcs can be cut: the corners where two welded circles
+  cross, for example. An arc that is cut keeps its centre and radius. A
+  chamfer's **Distance** is measured along each side, round an arc
+  rather than straight across.
+- A corner on a curve (a smooth curve drawn with the Spline tool, or
+  one made curved in **Edit nodes**) cannot be cut yet, nor can a
+  corner whose sides are too short for the size. Point at one and its
+  square is grey, not highlighted; the tool bar and the status bar say
+  why, for example *A 5 mm fillet is too large for this corner: its
+  sides are 4 mm and 4 mm long, and it takes less than 4 mm*. Clicking
+  it does not pick it.
+- If you make the size larger after picking, a picked corner it no
+  longer fits stays picked but turns grey, and the tool bar says how
+  many and why where **Done** was. Make the size smaller, or click the
+  corner to unpick it.
+- With **All of selected**, corners that cannot be cut are skipped: the
+  tool bar says how many and why before you click **Done**, and the
+  others are cut.
 - Open paths have corners too; their two ends are not corners.
 - A [linked copy](copies-and-arrays.md) follows, since the copies are
   one shape placed several times. Use **Make Unique** first to change
