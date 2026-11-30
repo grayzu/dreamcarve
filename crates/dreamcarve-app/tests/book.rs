@@ -1475,6 +1475,33 @@ fn placing_shapes_screenshots() {
     assert_eq!(size(&h), ["85", "60", "30", "30"]);
     assert_eq!(undo_label(&h), "Centre “square” on stock");
     undo(&mut h);
+
+    // Mirror…: the line's first point clicked 10 mm right of the square
+    // and its angle typed upright, the mirrored copy previewed; Enter
+    // makes it. (The angle goes to the tool as its field would send it:
+    // Enter in the field would mirror before the picture.)
+    click_button(&mut h, "Arrange");
+    click(&mut h, "Mirror…");
+    assert_eq!(
+        h.state().app().tool(),
+        dc_app::Tool::Adjust(dc_app::tool::Adjust::Mirror)
+    );
+    let first = at_mm(&h, 110.0, 18.0);
+    common::click_at(&mut h, first, egui::Modifiers::NONE);
+    h.state_mut()
+        .app_mut()
+        .tool_event(dc_app::tool::Event::Field {
+            field: dc_app::tool::SizeField::Angle,
+            text: "90".to_owned(),
+        });
+    h.run();
+    shoot(&mut h, &out, "place-mirror", Crop::Window);
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(undo_label(&h), "Mirror “square”");
+    assert!(h.query_by_label("Properties · square (2)").is_some());
+    undo(&mut h);
+    row(&mut h, "square");
     assert_eq!(h.state().app().project(), &saved, "every step was undone");
 
     // A linked copy; a hidden shape; a locked one.

@@ -20,6 +20,7 @@ pub mod history;
 pub mod import;
 pub mod items;
 pub mod library;
+pub mod mirror;
 pub mod mixed;
 pub mod onboarding;
 pub mod operations;

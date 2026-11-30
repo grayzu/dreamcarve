@@ -1572,8 +1572,8 @@ instance's transform, never a change to its definition.
   the reflection for each. No command, and nothing in the file, is
   new. `locked_message` is the status bar's line.
 - `tool::mirror` (new): `Tool::Adjust(Adjust::Mirror)`, its draft in
-  `Session::mirror` (`first`, the point pressed for the second, and
-  whether the point was typed), the typed angle in `Session::pins`.
+  `Session::mirror` (`first`, and the point pressed, which its release
+  takes); a typed X, Y and Angle are pinned in `Session::pins`.
   A press snaps (`snap_at`, the first point as reference, the
   selection not skipped, so its own nodes are targets) and the
   release takes it: the first release sets `first`; the next commits
@@ -1593,7 +1593,8 @@ instance's transform, never a change to its definition.
   flips' reason (`arrange::disabled_for` of a turn), arms the tool;
   `tool_bar::name` names it. The Inspector's Arrange group keeps its
   three buttons (a fourth would crowd the Inspector's header).
-- Tests: `dc-app` `mirror::a_rectangle_and_an_arc_mirror_about_a_slanted_line`,
+- Tests: `dc-app` `mirror::a_line_reflects_points_across_it`,
+  `a_rectangle_and_an_arc_mirror_about_a_slanted_line`,
   `keep_original_adds_linked_copies_and_move_mirrors_in_place`,
   `a_mirrored_linked_copy_stays_linked`,
   `locked_shapes_stay_and_pictures_refuse`,

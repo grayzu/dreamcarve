@@ -98,6 +98,7 @@ fn name(strings: &dc_app::Strings, bar: &ToolBar) -> String {
         Tool::Adjust(dc_app::tool::Adjust::PictureScale) => {
             strings.get(StrKey::ScaleName).to_owned()
         }
+        Tool::Adjust(dc_app::tool::Adjust::Mirror) => strings.get(StrKey::MirrorName).to_owned(),
         Tool::Measure => strings.get(StrKey::AppViewportMeasure).to_owned(),
         Tool::Select | Tool::Tab => String::new(),
     }

@@ -110,7 +110,8 @@ While any tool but Select is in hand, a **tool bar** at the top of the
 Viewport says what the next click does and holds the tool's fields, and the
 Inspector stays closed. Some menu commands take their values in the
 same bar: **Shape ▸ Offset…**, **Fillet Corners…** and **Join…**, and
-**Arrange ▸ Array…**. **V**, or **Escape**, gives you Select back.
+**Arrange ▸ Array…** and **Mirror…**. **V**, or **Escape**, gives you
+Select back.
 
 ## Selecting
 

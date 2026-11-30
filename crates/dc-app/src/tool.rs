@@ -20,6 +20,7 @@ mod arrays;
 mod draw;
 mod gear;
 mod measure;
+mod mirror;
 mod node;
 mod path;
 mod scale;
@@ -83,6 +84,9 @@ pub enum Adjust {
     /// **Set scale…** (a picture's Properties; capability 101): two
     /// points on the picture, and the real distance between them.
     PictureScale,
+    /// **Mirror…** (the Arrange menu's; capability 98c): a line, two
+    /// clicks or a point and an angle, and whether the original stays.
+    Mirror,
 }
 
 /// A drawing tool (CONTEXT: Drawing Tool), in the order the Draw popover
@@ -713,6 +717,8 @@ pub(crate) struct Session {
     scale: scale::ScaleDraft,
     /// The Measure tool's tape (capability 103).
     measure: measure::MeasureDraft,
+    /// How far the Mirror tool has got (capability 98c).
+    mirror: mirror::MirrorDraft,
 }
 
 impl App {

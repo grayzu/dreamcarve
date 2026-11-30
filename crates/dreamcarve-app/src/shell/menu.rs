@@ -119,8 +119,9 @@ pub(crate) fn help_items(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Acti
 }
 
 /// The Arrange menu (capability 58a; mock-up 14): Rotate 90° either way,
-/// *Rotate…*, the two flips, and *Centre on Stock*, each disabled with
-/// the Arrange group's reason when nothing can turn.
+/// *Rotate…*, the two flips, *Mirror…* (capability 98c), and *Centre on
+/// Stock*, each disabled with the Arrange group's reason when nothing
+/// can turn.
 fn arrange(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     use dc_app::arrange::Action as Arrange;
     let strings = state.app.strings();
@@ -184,6 +185,15 @@ fn arrange(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         StrKey::ArrangeMenuFlipVertical,
         Some(Shortcut::FlipVertical),
         Action::Arrange(Arrange::FlipVertical),
+    );
+    // Mirror… takes its line in the tool bar (capability 98c); it is off
+    // when the flips are, for their reason.
+    row(
+        ui,
+        out,
+        StrKey::ArrangeMenuMirror,
+        None,
+        Action::Arm(dc_app::Tool::Adjust(dc_app::tool::Adjust::Mirror)),
     );
     ui.separator();
     // Align and Distribute (phase 5, capability 98a). One shape aligns
