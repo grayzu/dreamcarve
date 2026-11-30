@@ -91,8 +91,9 @@ fn at_current(root: &Value) -> Value {
 }
 
 /// `root`, a file from before format 32, with what format 32 adds as the
-/// current version writes it: `"first_tool": "set_current"` last in the
-/// post-processor reference. Written apart from the migration, so the
+/// current version writes it, last in the post-processor reference:
+/// `"first_tool": "set_current"`, `"tool_numbers": "as_numbered"` and
+/// `"max_tool_number": null`. Written apart from the migration, so the
 /// two are checked against each other. A root whose `post_processor`
 /// is not a reference (before format 7) is left as it is.
 fn with_format_32(root: &Value) -> Value {
@@ -103,33 +104,40 @@ fn with_format_32(root: &Value) -> Value {
         .filter(|post| post.contains_key("definition_version"))
     {
         post.insert("first_tool".into(), json!("set_current"));
+        post.insert("tool_numbers".into(), json!("as_numbered"));
+        post.insert("max_tool_number".into(), Value::Null);
     }
     out
 }
 
+/// The end of a version 31 post-processor block as a saved file writes
+/// it, and the end of the same block as this build saves it after the
+/// migration.
+const V31_POST_TAIL: &str = "    \"use_canned_cycles\": false\n";
+/// See [`V31_POST_TAIL`].
+const V32_POST_TAIL: &str = "    \"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\",\n    \"tool_numbers\": \"as_numbered\",\n    \"max_tool_number\": null\n";
+
 /// `text`, a version `version` file (29 or later) whose fields are the
 /// current ones but for what format 32 adds, as this build saves it: the
-/// current version, and `"first_tool": "set_current"` after the
-/// reference's `use_canned_cycles`.
+/// current version, and format 32's settings after the reference's
+/// `use_canned_cycles`.
 fn saved_now(text: &str, version: u32) -> String {
     let from = format!("\"version\": {version},");
     assert!(text.contains(&from), "a version {version} file");
     text.replacen(&from, &format!("\"version\": {CURRENT_VERSION},"), 1)
-        .replacen(
-            "    \"use_canned_cycles\": false\n",
-            "    \"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
-            1,
-        )
+        .replacen(V31_POST_TAIL, V32_POST_TAIL, 1)
 }
 
 /// Takes out of `root` what format 32 added: the reference's
-/// `first_tool`.
+/// `first_tool`, `tool_numbers` and `max_tool_number`.
 fn without_format_32(root: &mut Value) {
     if let Some(post) = root
         .get_mut("post_processor")
         .and_then(Value::as_object_mut)
     {
-        post.shift_remove("first_tool");
+        for key in ["first_tool", "tool_numbers", "max_tool_number"] {
+            post.shift_remove(key);
+        }
     }
 }
 
@@ -1224,7 +1232,9 @@ fn v6_with_bundled_copy_migrates_to_reference() {
             "tool_change_mode": "separate_programs",
             "decimal_places": { "mm": 3, "inch": 4 },
             "use_canned_cycles": false,
-            "first_tool": "set_current"
+            "first_tool": "set_current",
+            "tool_numbers": "as_numbered",
+            "max_tool_number": null
         })
     );
 }
@@ -3446,9 +3456,12 @@ fn version_31_is_newer_than_30() {
 const V32_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v32/sample.dcv");
 const V32_DRAWING_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v32/drawing.dcv");
 
-/// Format 32 adds `"first_tool": "set_current"` last in the
+/// Format 32 adds `"first_tool": "set_current"`, `"tool_numbers":
+/// "as_numbered"` and `"max_tool_number": null` last in the
 /// post-processor reference, after `use_canned_cycles`: a program that
-/// changes tools starts with `M61 Q<n>`, as every older one did (the
+/// changes tools starts with `M61 Q<n>` and writes each tool's own
+/// number, with no limit, as every older one did, though a new project
+/// numbers in cut order (the
 /// CLI's `version_31_m6_project_exports_byte_identical_program` compares
 /// the programs). Every other key keeps its value and its place, on
 /// every post-processor and with either tool-change mode, and no note is
@@ -3460,6 +3473,7 @@ fn v31_to_v32_starts_the_first_tool_as_before() {
             let mut project = sample_project();
             project.post_processor = crate::PostProcessorRef::latest(id).unwrap();
             project.post_processor.tool_change_mode = mode;
+            project.post_processor.tool_numbers = crate::ToolNumbering::AsNumbered;
             let expected = serde_json::to_value(&project).unwrap();
             let mut root = expected.clone();
             without_format_32(&mut root);
@@ -3477,6 +3491,7 @@ fn v31_to_v32_starts_the_first_tool_as_before() {
                 loaded.post_processor.first_tool,
                 crate::FirstToolMode::SetCurrent
             );
+            assert_eq!(loaded.post_processor.max_tool_number, None);
             assert_eq!(loaded, project, "{id} {mode:?}");
         }
     }
@@ -3488,29 +3503,48 @@ fn v31_to_v32_starts_the_first_tool_as_before() {
     );
 }
 
-/// A file that says 31 and already holds `first_tool` is not a version
-/// 31 file: the migration refuses it, naming the field. A file that says
-/// 32 and lacks it is refused at load, naming it: a missing setting is
-/// never read as its default.
+/// A file that says 31 and already holds one of format 32's settings is
+/// not a version 31 file: the migration refuses it, naming the field. A
+/// file that says 32 and lacks one is refused at load, naming it: a
+/// missing setting is never read as its default.
 #[test]
-fn first_tool_belongs_to_format_32() {
-    let mut root = sample_root_at(31);
-    root["post_processor"]["first_tool"] = json!("tool_change");
-    match migrate(root, 31).unwrap_err() {
-        LoadError::Migration {
-            from: 31,
-            to: 32,
-            message,
-            ..
-        } => assert!(message.contains("`post_processor.first_tool`"), "{message}"),
-        err => panic!("{err:?}"),
+fn format_32_settings_belong_to_format_32() {
+    for (key, value) in [
+        ("first_tool", json!("tool_change")),
+        ("tool_numbers", json!("in_cut_order")),
+        ("max_tool_number", json!(8)),
+    ] {
+        let mut root = sample_root_at(31);
+        root["post_processor"][key] = value;
+        match migrate(root, 31).unwrap_err() {
+            LoadError::Migration {
+                from: 31,
+                to: 32,
+                message,
+                ..
+            } => assert!(
+                message.contains(&format!("`post_processor.{key}`")),
+                "{key}: {message}"
+            ),
+            err => panic!("{key}: {err:?}"),
+        }
     }
-    let text = std::str::from_utf8(V32_FIXTURE).unwrap().replacen(
-        "    \"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
-        "    \"use_canned_cycles\": false\n",
-        1,
-    );
-    assert!(!text.contains("first_tool"), "fixture layout changed");
+    let fixture = std::str::from_utf8(V32_FIXTURE).unwrap();
+    for line in [
+        "    \"first_tool\": \"set_current\",\n",
+        "    \"tool_numbers\": \"as_numbered\",\n",
+    ] {
+        let key = line.trim().split('"').nth(1).unwrap();
+        let text = fixture.replacen(line, "", 1);
+        assert_ne!(text, fixture, "fixture layout changed: {line:?}");
+        let err = load(text.as_bytes()).unwrap_err();
+        assert!(
+            matches!(&err, LoadError::Schema { message, .. } if message.contains(key)),
+            "{key}: {err:?}"
+        );
+    }
+    let text = fixture.replacen(V32_POST_TAIL, V31_POST_TAIL, 1);
+    assert_ne!(text, fixture, "fixture layout changed");
     let err = load(text.as_bytes()).unwrap_err();
     assert!(
         matches!(&err, LoadError::Schema { message, .. } if message.contains("first_tool")),
@@ -3543,7 +3577,10 @@ fn version_32_fixtures_load() {
     ] {
         let text = std::str::from_utf8(fixture).unwrap();
         assert!(text.contains("\"version\": 32,"), "a version 32 file");
-        assert!(text.contains("\"first_tool\": \"set_current\""));
+        assert!(
+            text.contains(V32_POST_TAIL),
+            "format 32's settings, as migrated"
+        );
         let loaded = load(fixture).unwrap();
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);

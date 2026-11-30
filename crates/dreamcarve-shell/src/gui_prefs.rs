@@ -455,20 +455,26 @@ pub fn load(paths: &Paths) -> Loaded {
     }
 }
 
-/// `machine`, a `[machine]` table, with `first_tool = "set_current"` when
-/// it has no `first_tool`: a table kept before the post-processor
-/// reference gained it (format 32). Anything else is as it was, so a
-/// table that does not read still fails, naming what is wrong.
-fn with_first_tool(mut machine: toml::Value) -> toml::Value {
-    if let Some(table) = machine.as_table_mut()
-        && !table.contains_key("first_tool")
-    {
-        table.insert(
-            "first_tool".to_owned(),
-            toml::Value::String("set_current".to_owned()),
-        );
+/// The post-processor reference a `[machine]` table holds. It is read
+/// through JSON: TOML has no `null`, so an unset setting
+/// (`max_tool_number`) is written as no key, and read as `null`. A table
+/// kept before the reference gained format 32's settings has none of
+/// them, and reads with `first_tool` `"set_current"`, as every program
+/// then started, and `tool_numbers` `"in_cut_order"`, what a new project
+/// gets now. Anything else is as it was, so a table that does not read
+/// still fails, naming what is wrong.
+fn read_machine(machine: toml::Value) -> Result<dc_project::PostProcessorRef, String> {
+    let mut json = serde_json::to_value(&machine).map_err(|e| e.to_string())?;
+    if let Some(table) = json.as_object_mut() {
+        for (key, value) in [
+            ("first_tool", serde_json::Value::from("set_current")),
+            ("tool_numbers", serde_json::Value::from("in_cut_order")),
+            ("max_tool_number", serde_json::Value::Null),
+        ] {
+            table.entry(key).or_insert(value);
+        }
     }
-    machine
+    serde_json::from_value(json).map_err(|e| e.to_string())
 }
 
 /// Parses `text`, the contents of `gui.toml` at `path`. A key this build
@@ -492,24 +498,15 @@ pub fn parse(text: &str, path: &Path) -> Loaded {
     }
     // The machine is a project's post-processor reference, whose keys
     // are all required: one that does not read is dropped alone. One
-    // kept before the reference had `first_tool` (format 32) has the
-    // value every program then had, `set_current`, as a project of that
-    // time migrates to.
-    let machine = table
-        .remove("machine")
-        .map(with_first_tool)
-        .and_then(|value| {
-            value
-                .try_into::<dc_project::PostProcessorRef>()
-                .map_err(|e| {
-                    notes.push(format!(
-                        "{}: `[machine]` ignored: {}",
-                        path.display(),
-                        e.message()
-                    ));
-                })
-                .ok()
-        });
+    // kept before format 32 has that format's settings filled in
+    // ([`read_machine`]).
+    let machine = table.remove("machine").and_then(|value| {
+        read_machine(value)
+            .map_err(|e| {
+                notes.push(format!("{}: `[machine]` ignored: {e}", path.display()));
+            })
+            .ok()
+    });
     let (prefs, unread) = match table.try_into::<GuiPrefs>() {
         Ok(prefs) => (GuiPrefs { machine, ..prefs }, None),
         Err(e) => {
@@ -811,13 +808,15 @@ mod tests {
         assert!(!to_toml(&loaded.prefs).contains("machine"));
     }
 
-    /// A `[machine]` kept before the post-processor reference had
-    /// `first_tool` (format 32) reads with `"set_current"`, the value its
-    /// programs had then, with no note; written back, it holds the key.
-    /// One that has it keeps it, and a machine that asks for the tool
-    /// change round-trips.
+    /// A `[machine]` kept before the post-processor reference had format
+    /// 32's settings reads with `first_tool` `"set_current"`, the start
+    /// its programs had then, `tool_numbers` `"in_cut_order"`, what a new
+    /// project gets, and no tool-number limit, with no note; written
+    /// back, it holds the first two (TOML has no `null`, so an unset
+    /// limit is no key). Every setting a machine may hold round-trips: a
+    /// tool change for the first tool, each tool's own number, a limit.
     #[test]
-    fn a_machine_kept_before_first_tool_reads_with_set_current() {
+    fn a_machine_kept_before_format_32_reads_with_its_defaults() {
         let path = Path::new("/somewhere/gui.toml");
         let mut post = dc_project::PostProcessorRef::latest("grblhal").unwrap();
         post.tool_change_mode = dc_project::ToolChangeMode::M6;
@@ -827,21 +826,35 @@ mod tests {
         };
         let text = to_toml(&prefs);
         assert!(text.contains("first_tool = \"set_current\""), "{text}");
-        let old = text.replace("first_tool = \"set_current\"\n", "");
-        assert!(!old.contains("first_tool"), "{old}");
+        assert!(text.contains("tool_numbers = \"in_cut_order\""), "{text}");
+        assert!(!text.contains("max_tool_number"), "{text}");
+        assert_eq!(parse(&text, path).prefs.machine.as_ref(), Some(&post));
+        let old = text
+            .replace("first_tool = \"set_current\"\n", "")
+            .replace("tool_numbers = \"in_cut_order\"\n", "");
+        assert!(
+            !old.contains("first_tool") && !old.contains("tool_numbers"),
+            "{old}"
+        );
         let loaded = parse(&old, path);
         assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
         assert_eq!(loaded.prefs.machine.as_ref(), Some(&post));
         assert!(to_toml(&loaded.prefs).contains("first_tool = \"set_current\""));
 
         post.first_tool = dc_project::FirstToolMode::ToolChange;
+        post.tool_numbers = dc_project::ToolNumbering::AsNumbered;
+        post.max_tool_number = Some(8);
         let prefs = GuiPrefs {
             machine: Some(post.clone()),
             ..GuiPrefs::default()
         };
         let text = to_toml(&prefs);
         assert!(text.contains("first_tool = \"tool_change\""), "{text}");
-        assert_eq!(parse(&text, path).prefs.machine, Some(post));
+        assert!(text.contains("tool_numbers = \"as_numbered\""), "{text}");
+        assert!(text.contains("max_tool_number = 8"), "{text}");
+        let loaded = parse(&text, path);
+        assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
+        assert_eq!(loaded.prefs.machine, Some(post));
     }
 
     /// Phase 6 (capability 124): a file from before the Simulate step has

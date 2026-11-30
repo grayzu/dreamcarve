@@ -53,9 +53,17 @@
 //!   same tool change as every later tool, written by the same code, before
 //!   the first operation's spindle start. grblHAL stops there unless the
 //!   tool is already current, and holds it as current either way.
-//!   `<n>`, here and in `{toolNumber}`, is the tool's `number` when set,
-//!   otherwise its place in the project's tool list, from 1; two tools of
-//!   one program with the same number, or a number of 0, fail the export.
+//!   `<n>`, here and in `{toolNumber}`, is as the post-processor's
+//!   `tool_change.tool_numbers` says ([`dc_project::program_tool_numbers`]):
+//!   in a program that changes tools, `"in_cut_order"` numbers them 1, 2,
+//!   … in the order the program first cuts with each; otherwise, and with
+//!   `"as_numbered"`, it is the tool's `number` when set, otherwise its
+//!   place in the project's tool list, from 1. Where the written number is
+//!   not the tool's set `number`, the comments and the tool change's
+//!   message name that number too (`numbered 55`). Two tools of one
+//!   program with the same number, a number of 0, or, in a program that
+//!   changes tools, a number above `tool_change.max_tool_number`, fail the
+//!   export.
 //! - Before the first move the program sets absolute distance mode (`G90`)
 //!   as well as units and work coordinates, adding any the header leaves
 //!   out. After every pause that more motion follows, it sets them again,
@@ -128,10 +136,16 @@ pub struct Program {
 pub struct FirstTool {
     /// Its id, to find it in the project's tool list.
     pub id: ToolId,
-    /// Its number, `T<n>`, which also names a tool run's program file: the
-    /// tool's `number` when set, otherwise its 1-based place in the
-    /// project's tool list (capability 21a). Not an index.
+    /// Its number, `T<n>`, as the program writes it, which also names a
+    /// tool run's program file: in cut order in a program that changes
+    /// tools with `tool_numbers` `"in_cut_order"`, otherwise the tool's
+    /// `number` when set, otherwise its 1-based place in the project's
+    /// tool list (capability 21a). Not an index.
     pub number: u32,
+    /// The tool's own set `number`, when the program writes it under
+    /// another ([`FirstTool::number`]), so the user finds the bit: the
+    /// messages say `T1 1/4 end mill, numbered 55`.
+    pub numbered: Option<u32>,
     /// Its name, as written in the program's comments.
     pub name: String,
 }
@@ -605,14 +619,26 @@ fn emit_enabled(
 
     // Step 1: preconditions, all checked before a line is written. The
     // post-processor is the last line and trusts no caller.
+    // The `T` number of each tool, one mapping for the whole program:
+    // its `M61` or first change, every later `T<n> M6`, the comments and
+    // the messages all read it.
+    let numbers = dc_project::program_tool_numbers(
+        project,
+        post.tool_change.tool_numbers,
+        enabled.iter().map(|entry| &entry.tool.id),
+    );
     let mut planned = Vec::with_capacity(enabled.len());
     for &entry in enabled {
         let (op, tool, toolpath) = (&entry.op, &entry.tool, &entry.toolpath);
         let rates = Rates::of(tool, control)?;
-        let number = tool_number(project, &tool.id).ok_or_else(|| ExportError::UnknownTool {
-            op: op.id().clone(),
-            tool: tool.id.clone(),
-        })?;
+        let number = numbers
+            .iter()
+            .find(|(id, _)| id == &tool.id)
+            .map(|&(_, number)| number)
+            .ok_or_else(|| ExportError::UnknownTool {
+                op: op.id().clone(),
+                tool: tool.id.clone(),
+            })?;
         planned.push((op, tool, toolpath, rates, number, entry.holes.as_deref()));
     }
     check_tool_numbers(
@@ -640,11 +666,24 @@ fn emit_enabled(
             tools,
         });
     }
+    // Only a program that changes tools writes `T` words; a controller
+    // whose tool table is smaller refuses the line at the machine.
+    if changes_tools
+        && let Some(max) = post.tool_change.max_tool_number
+        && let Some(&(_, tool, _, _, number, _)) = planned.iter().find(|p| p.4 > max)
+    {
+        return Err(ExportError::ToolNumberAboveMax {
+            tool: tool.id.clone(),
+            number,
+            max,
+        });
+    }
     let first_tool = planned
         .first()
         .map(|&(_, tool, _, _, number, _)| FirstTool {
             id: tool.id.clone(),
             number,
+            numbered: numbered_otherwise(tool, number),
             name: comment_text(&tool.name),
         })
         .ok_or(ExportError::NoEnabledOperations)?;
@@ -789,7 +828,7 @@ fn emit_enabled(
             ("operationIndex", (index + 1).to_string()),
             ("operationName", comment_text(&name)),
             ("toolNumber", number.to_string()),
-            ("toolName", comment_text(&tool.name)),
+            ("toolName", tool_label(tool, number)),
         ]);
         if post.program.operation_header.is_empty() {
             let comment = format!(
@@ -854,7 +893,7 @@ fn emit_enabled(
             // tool number and the message. Lines that only pause are left
             // out (one stop per change), and so are lines that only stop a
             // spindle that is already off, or that the user switches (S4).
-            let fit = tool_change_message(number, &tool.name);
+            let fit = tool_change_message(number, &tool.name, numbered_otherwise(tool, number));
             let mut changed = false;
             for line in &post.tool_change.commands {
                 if is_m6_line(line) {
@@ -1868,17 +1907,24 @@ const TOOL_CHANGE_COMMAND: &str = "M6";
 /// grblHAL's "set current tool number" (`M61 Q<n>`): no stop, no motion.
 const SET_TOOL_COMMAND: &str = "M61";
 
-/// The `T` number of the project's tool `id` (capability 21a): its
-/// `number` when set, otherwise its 1-based place in the project's tool
-/// list. `None` when the project has no tool `id`.
-fn tool_number(project: &Project, id: &ToolId) -> Option<u32> {
-    let (index, tool) = project
-        .tools
-        .iter()
-        .enumerate()
-        .find(|(_, t)| &t.id == id)?;
-    // A place in the list is far below u32::MAX.
-    tool.number.or_else(|| u32::try_from(index + 1).ok())
+/// `tool`'s own set `number`, when a program writes it as `T<number>`
+/// instead (`tool_numbers` `"in_cut_order"`); `None` when it has none or
+/// is written with it.
+fn numbered_otherwise(tool: &Tool, number: u32) -> Option<u32> {
+    tool.number.filter(|&own| own != number)
+}
+
+/// `tool`'s name as a program written with `T<number>` names it: with
+/// `, numbered <n>` when the tool's own set number differs
+/// ([`numbered_otherwise`]), so the user finds the bit by the number on
+/// it. The name is made safe for a comment ([`comment_text`]) and the
+/// words after it are plain, so the whole goes inside a comment.
+fn tool_label(tool: &Tool, number: u32) -> String {
+    let name = comment_text(&tool.name);
+    match numbered_otherwise(tool, number) {
+        Some(own) => format!("{name}, numbered {own}"),
+        None => name,
+    }
 }
 
 /// Fails unless every tool of a program has a `T` number of 1 or more
@@ -1941,17 +1987,19 @@ fn router_on_message(rpm: Option<u32>) -> String {
 /// name: a new tool has a new length, so Z zero is set with it.
 const SET_Z_ZERO: &str = "Set Z zero, then resume.";
 
-/// The message of the tool change for tool `number` named `name`.
-/// The name is shortened so the instruction always fits
-/// [`MAX_MESSAGE_CHARS`] whole.
-fn tool_change_message(number: u32, name: &str) -> String {
+/// The message of the tool change for tool `number` named `name`, with
+/// `, numbered <n>` when the tool's own set number `numbered` is not the
+/// one written. The name is shortened so the instruction, and the own
+/// number, always fit [`MAX_MESSAGE_CHARS`] whole.
+fn tool_change_message(number: u32, name: &str, numbered: Option<u32>) -> String {
     let head = format!("Fit T{number}");
-    let room = MAX_MESSAGE_CHARS.saturating_sub(head.len() + SET_Z_ZERO.len() + 3);
+    let own = numbered.map_or_else(String::new, |n| format!(", numbered {n}"));
+    let room = MAX_MESSAGE_CHARS.saturating_sub(head.len() + own.len() + SET_Z_ZERO.len() + 3);
     let name = sanitize_comment(name, room);
     if name.is_empty() {
-        format!("{head}. {SET_Z_ZERO}")
+        format!("{head}{own}. {SET_Z_ZERO}")
     } else {
-        format!("{head} {name}. {SET_Z_ZERO}")
+        format!("{head} {name}{own}. {SET_Z_ZERO}")
     }
 }
 

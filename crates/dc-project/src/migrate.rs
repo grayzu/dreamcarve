@@ -842,26 +842,32 @@ fn v30_to_v31(mut root: Map<String, Value>) -> Result<Map<String, Value>, String
     Ok(root)
 }
 
-/// Version 31 → 32 (the maintainer's request after testing with gSender,
+/// Version 31 → 32 (the maintainer's requests after testing with gSender,
 /// 2026-11-29; phase 2 functional spec, capability 19, as changed): the
-/// post-processor reference gains `"first_tool": "set_current"` at its
-/// end, after `use_canned_cycles`: one program with tool changes starts
-/// with `M61 Q<n>`, as every older file's did. Nothing that is cut
-/// changes. Fails if it is already there: that is not a version 31
+/// post-processor reference gains, at its end after `use_canned_cycles`,
+/// `"first_tool": "set_current"`, `"tool_numbers": "as_numbered"` and
+/// `"max_tool_number": null`: one program with tool changes starts with
+/// `M61 Q<n>` and writes each tool's own number, with no limit, as every
+/// older file's did. A new project numbers its tools in cut order
+/// instead; an upgraded one keeps its bytes. Nothing that is cut
+/// changes. Fails if any is already there: that is not a version 31
 /// file.
 fn v31_to_v32(mut root: Map<String, Value>) -> Result<Map<String, Value>, String> {
     let post = root
         .get_mut("post_processor")
         .and_then(Value::as_object_mut)
         .ok_or_else(|| "`post_processor` is missing or not an object".to_owned())?;
-    add_field(
-        31,
-        post,
-        Some("use_canned_cycles"),
-        "first_tool",
-        Value::from("set_current"),
-        "post_processor.",
-    )?;
+    for (after, key, value) in [
+        (
+            "use_canned_cycles",
+            "first_tool",
+            Value::from("set_current"),
+        ),
+        ("first_tool", "tool_numbers", Value::from("as_numbered")),
+        ("tool_numbers", "max_tool_number", Value::Null),
+    ] {
+        add_field(31, post, Some(after), key, value, "post_processor.")?;
+    }
     Ok(root)
 }
 

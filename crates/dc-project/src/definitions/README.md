@@ -57,10 +57,18 @@ any upgrade.
   anyway) and the `default_settings.use_canned_cycles` setting (`false`)
   this way, and #283 `work_coordinates.machine_command` (`"G53"` on
   grblHAL and GRBL, `null` on the others; see "Machine-coordinate moves").
-  Format 32 added the `default_settings.first_tool` setting
+  Format 32 added three settings this way: `default_settings.first_tool`
   (`"set_current"` on every version, which writes the `M61` every
   version wrote before; see "The first tool of one program with `M6`"
-  below) this way; the goldens and corpus are unchanged.
+  below), `default_settings.tool_numbers` and
+  `default_settings.max_tool_number` (see "Tool numbers" below). A
+  default setting is what a *new* project starts with; a saved project
+  holds its own value of every setting, so these defaults change no
+  saved project's bytes. `tool_numbers` defaults to `"in_cut_order"`, a
+  different output from before for a new project with numbered tools,
+  while the format 32 migration gives every older project
+  `"as_numbered"`, its old output; `max_tool_number` defaults to `null`,
+  no limit. The goldens and corpus are unchanged.
 - #306 set LinuxCNC's `machine_command` to `"G53"` in place on both
   versions, re-pinned, once its documents and source were checked. That
   is allowed for the same reason: the field writes nothing unless a
@@ -71,14 +79,16 @@ any upgrade.
 - The checks in `dc-gcode`'s `post` tests (the controller facts below) run
   over every version of every definition.
 
-A file is a `dc_project::PostProcessor` without the seven fields a
+A file is a `dc_project::PostProcessor` without the nine fields a
 project holds (`file_extension`, `feed_speed.spindle_control`,
 `feed_speed.spindle_on_dwell.duration_s`, `tool_change.mode`,
 `number_format.decimal_places`, `use_canned_cycles`,
-`tool_change.first_tool`), plus a `default_settings` object with those
-seven, under the names a project uses (`file_extension`,
+`tool_change.first_tool`, `tool_change.tool_numbers`,
+`tool_change.max_tool_number`), plus a `default_settings` object with
+those nine, under the names a project uses (`file_extension`,
 `spindle_control`, `spindle_on_dwell_s`, `tool_change_mode`,
-`decimal_places`, `use_canned_cycles`, `first_tool`). A new project
+`decimal_places`, `use_canned_cycles`, `first_tool`, `tool_numbers`,
+`max_tool_number`). A new project
 starts from them. The test `bundled_definitions_validate` checks that every
 file parses and has its id.
 
@@ -337,6 +347,70 @@ interoperability only:
   gSender's visualizer not tracking a tool number set by `M61`. `T1 M6
   (MSG, ...)` raises no warning there (`T` is allowed, comments are
   skipped), which is why `"tool_change"` suits gSender.
+
+### Tool numbers
+
+The maintainer's test with gSender 1.6.5 on grblHAL (2026-11-29) stopped
+at the last tool change, `T55`, with `error:38 (Tool number greater than
+max supported value or undefined tool selected.)`: the project's tool
+carried number 55 from the tool library. Checked against `grblHAL/core`
+at commit `904ba997521ffa1e22e535295b2d7a3542d846d0`:
+
+- **The check.** A `T` word is refused unless it is an entry of the tool
+  table when the controller has one, and otherwise unless it is at most
+  `MAX_TOOL_NUMBER`:
+  `if(grbl.tool_table.n_tools ? (grbl.tool_table.get_tool((tool_id_t)gc_block.values.t)->data == NULL) : (gc_block.values.t > MAX_TOOL_NUMBER))`
+  `RETURN(Status_GcodeIllegalToolTableEntry);` (`gcode.c` 2429-2430).
+  `M61`'s `Q` is checked the same way (`gcode.c` 2582-2583).
+- **The error.** `Status_GcodeIllegalToolTableEntry = 38` (`errors.h`
+  71), "Tool number greater than max supported value or undefined tool
+  selected." (`errors.c` 68).
+- **The limits.** `MAX_TOOL_NUMBER` is 2147483647 (`config.h` 216). The
+  built-in tool table has `N_TOOLS` entries, set when the firmware is
+  built: 0 by default (`config.h` 550-556), at most 32 (`config.h`
+  2470-2476). With a table, `settings_get_tool_data` gives an entry only
+  for a number up to `N_TOOLS` (`settings.c` 2918-2925; installed as
+  `grbl.tool_table.get_tool` with `n_tools = N_TOOLS`, `settings.c`
+  3753-3755). A plugin may install a table of its own the same way. So a
+  grblHAL built without a table takes any `T` word, and one with an
+  8-entry table refuses `T9` and above, `T55` among them; DreamCarve
+  cannot read which at export.
+
+The project setting `tool_numbers` (format 32) says which `T` number a
+program that changes tools writes for each tool
+(`dc_project::program_tool_numbers`):
+
+- `"in_cut_order"`, a new project's default on every definition: `T1`,
+  `T2`, … in the order the program first cuts with each tool, so the
+  table needs only as many entries as the program has tools. No two tools
+  of a program share a number. Where the written number is not the
+  tool's own set `number`, the program's `( Tool 1: <name>, numbered 55 )`
+  comment, the tool change's message (`Fit T2 1/4 end mill, numbered 55.
+  Set Z zero, then resume.`, the name shortened so the message fits), the
+  export summary, the setup sheet and the app's Program Details name the
+  own number too, in plain words, since it goes inside a comment.
+- `"as_numbered"`: each tool's own number, its `number` when set,
+  otherwise its place in the tool list, as every program before format
+  32. The format 32 migration gives every older project this value, so
+  its programs are byte-identical. Two tools with one number stay an
+  error (`duplicate_tool_number`).
+
+One mapping serves the whole program: its `M61 Q<n>` or first tool
+change, every later `T<n> M6`, the comments and the messages. A program
+with one tool, and every program of one program per tool run, writes no
+`T` word, so it names its tool by the tool's own number under either
+value: its file name `-T<n>`, its comment and its summary are as before.
+The grblHAL current-tool rule above is untouched: the first tool is
+always set (`M61`) or changed to (`T<n> M6`) explicitly, under the number
+the rest of the program uses.
+
+`max_tool_number` (format 32, `null` by default) is the highest `T`
+number the controller's table holds. With it set, export fails when a
+program that changes tools would write a higher one (`ExportError::
+ToolNumberAboveMax`, naming the tool, the number and the limit), and
+validation reports a used tool whose own number is higher when each
+tool's own number is written in one program with `M6`
+(`tool_number_above_max`). A limit of 0 is out of range.
 
 The tool-change height is the project's `heights.tool_change_machine_z_mm`
 (#283; see "Machine-coordinate moves" below). Unset, as in every project

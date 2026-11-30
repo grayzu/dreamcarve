@@ -1275,10 +1275,12 @@ fn exporting_screenshots() {
     for said in [
         "plaque.nc",
         "2 tools, 1 tool change",
-        "T2 1/8 end mill",
+        // In cut order, a new project's numbering (format 32), with
+        // each tool's own number beside.
+        "T1 1/8 end mill, numbered 2",
         "Screw holes, Border and squiggle",
         "45 s",
-        "T1 1/4 end mill",
+        "T2 1/4 end mill, numbered 1",
         "Panel, Square recess, Cut out",
         "2 min 54 s",
         "3 min 39 s",
@@ -1287,8 +1289,10 @@ fn exporting_screenshots() {
         assert!(h.query_by_label(said).is_some(), "the step says `{said}`");
     }
     assert!(
-        h.query_by_label_contains("Before: fit T2 1/8 end mill and set work zero with it.")
-            .is_some()
+        h.query_by_label_contains(
+            "Before: fit T1 1/8 end mill, numbered 2 and set work zero with it."
+        )
+        .is_some()
     );
     shoot(&mut h, &out, "export-one-program", Crop::StepPanel);
     drop(h);

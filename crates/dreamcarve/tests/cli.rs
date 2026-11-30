@@ -3970,7 +3970,9 @@ fn tool_number_names_program_files() {
 
 /// #120: the tool the user fits before starting is named by its set
 /// `number`: for a one-tool program, and for one program with `M6`, whose
-/// `M61 Q<n>` and `T<n> M6` use the numbers too.
+/// `M61 Q<n>` and `T<n> M6` use the numbers too when they are written as
+/// numbered. In cut order (a new project's default, format 32) the
+/// program writes T1 and T2 and names the set numbers beside them.
 #[test]
 fn before_you_start_names_the_tool_number() {
     let dir = work_dir("before_you_start_names_the_tool_number");
@@ -3989,6 +3991,27 @@ fn before_you_start_names_the_tool_number() {
     let dcv = two_tool_coaster(&dir);
     set_tool_change_mode(&dcv, ToolChangeMode::M6);
     set_tool_numbers(&dcv, &[Some(5), Some(9)]);
+    let out = run(&dir, &["export", "coaster.dcv", "--date", FIXED_DATE]);
+    assert_eq!(out.status.code(), Some(0), "export: {}", stderr(&out));
+    let summary = stdout(&out);
+    assert!(
+        summary.contains("Before you start: fit T1 Set me, numbered 5 and set work zero with it."),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("Fit T2 3mm finisher, numbered 9."),
+        "{summary}"
+    );
+    let program = std::fs::read_to_string(dir.join("coaster.nc")).expect("coaster.nc written");
+    assert!(program.lines().any(|l| l == "M61 Q1"), "{program}");
+    assert!(
+        program.lines().any(|l| l.starts_with("T2 M6 ")),
+        "{program}"
+    );
+
+    let mut project = load_file(&dcv).project;
+    project.post_processor.tool_numbers = dc_project::ToolNumbering::AsNumbered;
+    std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
     let out = run(&dir, &["export", "coaster.dcv", "--date", FIXED_DATE]);
     assert_eq!(out.status.code(), Some(0), "export: {}", stderr(&out));
     let summary = stdout(&out);
@@ -4047,7 +4070,7 @@ fn post_processor_block(dcv: &Path) -> serde_json::Map<String, serde_json::Value
 
 /// The keys of a project's `post_processor` block, in the order written
 /// (#106).
-const POST_PROCESSOR_KEYS: [&str; 9] = [
+const POST_PROCESSOR_KEYS: [&str; 11] = [
     "id",
     "definition_version",
     "file_extension",
@@ -4057,6 +4080,8 @@ const POST_PROCESSOR_KEYS: [&str; 9] = [
     "decimal_places",
     "use_canned_cycles",
     "first_tool",
+    "tool_numbers",
+    "max_tool_number",
 ];
 
 /// #106: `init` writes a reference to the latest bundled grblHAL
@@ -4080,7 +4105,9 @@ fn init_writes_post_processor_reference() {
             "tool_change_mode": "separate_programs",
             "decimal_places": { "mm": 3, "inch": 4 },
             "use_canned_cycles": false,
-            "first_tool": "set_current"
+            "first_tool": "set_current",
+            "tool_numbers": "in_cut_order",
+            "max_tool_number": null
         })
     );
 }
@@ -4486,7 +4513,9 @@ fn export_post_switch_writes_reference() {
             "tool_change_mode": "separate_programs",
             "decimal_places": { "mm": 3, "inch": 4 },
             "use_canned_cycles": false,
-            "first_tool": "set_current"
+            "first_tool": "set_current",
+            "tool_numbers": "in_cut_order",
+            "max_tool_number": null
         })
     );
     let grbl = std::fs::read_to_string(dir.join("coaster.tap")).expect("coaster.tap rewritten");
@@ -4820,17 +4849,12 @@ fn version_31_m6_project_exports_byte_identical_program() {
     let dcv = two_tool_coaster(&dir);
     set_tool_change_mode(&dcv, ToolChangeMode::M6);
     let text = std::fs::read_to_string(&dcv).expect("dcv readable");
-    let v31 = text
-        .replacen(
-            &format!("\"version\": {},", dc_project::CURRENT_VERSION),
-            "\"version\": 31,",
-            1,
-        )
-        .replacen(
-            "\"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
-            "\"use_canned_cycles\": false\n",
-            1,
-        );
+    let v31 = text.replacen(
+        &format!("\"version\": {},", dc_project::CURRENT_VERSION),
+        "\"version\": 31,",
+        1,
+    );
+    let v31 = before_format_32(&v31);
     assert!(!v31.contains("first_tool"), "{v31}");
     std::fs::write(&dcv, &v31).expect("dcv written");
     assert_exports_match(
@@ -5408,9 +5432,11 @@ fn plaque_one_program_changes_tool_after_the_engrave() {
     let program = std::fs::read_to_string(dir.join("plaque.nc")).expect("plaque.nc written");
     let lines: Vec<&str> = program.lines().collect();
     let changes: Vec<usize> = (0..lines.len())
-        .filter(|&i| code_words(lines[i]).starts_with(&["T1".to_owned(), "M6".to_owned()]))
+        .filter(|&i| code_words(lines[i]).starts_with(&["T2".to_owned(), "M6".to_owned()]))
         .collect();
-    assert_eq!(changes.len(), 1, "one T1 M6: {changes:?}\n{program}");
+    // The plaque numbers its tools in cut order (a new project's default,
+    // format 32): the second it uses, its 1/4 end mill, is T2.
+    assert_eq!(changes.len(), 1, "one T2 M6: {changes:?}\n{program}");
     let change = changes[0];
     let header = |name: &str| {
         lines
@@ -5434,7 +5460,7 @@ fn plaque_one_program_changes_tool_after_the_engrave() {
         .unwrap_or_else(|| panic!("the Panel cuts:\n{program}"));
     assert!(
         last_engrave_cut < change && change < first_panel_cut,
-        "T1 M6 at line {} lies between the Engrave's last cut (line {}) and the Panel's first (line {})",
+        "T2 M6 at line {} lies between the Engrave's last cut (line {}) and the Panel's first (line {})",
         change + 1,
         last_engrave_cut + 1,
         first_panel_cut + 1
@@ -7540,14 +7566,34 @@ fn programs_in(dir: &Path) -> Vec<String> {
 /// `group`, the empty `groups`, a bitmap's `opacity_fraction`): the
 /// text a format 28 build saved for it, its version aside. For a project
 /// with nothing drawn in it, where each of those is one line.
+/// `text`, a current `.dcv`, without what format 32 added: the
+/// post-processor reference's `first_tool`, `tool_numbers` and
+/// `max_tool_number`, its last keys, so `use_canned_cycles` is last
+/// again.
+fn before_format_32(text: &str) -> String {
+    let added = [
+        "\"first_tool\":",
+        "\"tool_numbers\":",
+        "\"max_tool_number\":",
+    ];
+    let kept: Vec<String> = text
+        .lines()
+        .filter(|line| !added.iter().any(|key| line.trim_start().starts_with(key)))
+        .map(|line| {
+            if line.trim_start().starts_with("\"use_canned_cycles\":") {
+                line.trim_end_matches(',').to_owned()
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    kept.join("\n") + "\n"
+}
+
 fn before_format_29(text: &str) -> String {
-    // What format 32 added: the reference's last key, after which
+    // What format 32 added: the reference's last keys, after which
     // `use_canned_cycles` is last again.
-    let text = &text.replacen(
-        "\"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
-        "\"use_canned_cycles\": false\n",
-        1,
-    );
+    let text = &before_format_32(text);
     let added = [
         "\"shape\": null,",
         "\"construction\": false,",
@@ -11979,14 +12025,14 @@ fn heights_plaque_one_program() {
     let code: Vec<&str> = op_of.iter().map(|(_, _, c)| c.as_str()).collect();
     let change = code
         .iter()
-        .position(|c| c.starts_with("T1 M6"))
+        .position(|c| c.starts_with("T2 M6"))
         .expect("a tool change");
     assert!(
         ["Z20.000", "G0 Z20.000"].contains(&code[change - 3]),
         "{:?}",
         &code[change - 3..=change]
     );
-    assert_eq!(code[change - 2..=change], ["G53 G0 Z-5.000", "M5", "T1 M6"]);
+    assert_eq!(code[change - 2..=change], ["G53 G0 Z-5.000", "M5", "T2 M6"]);
     let n = code.len();
     assert_eq!(
         code[n - 5..],

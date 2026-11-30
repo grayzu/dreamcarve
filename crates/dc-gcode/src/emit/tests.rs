@@ -17,7 +17,7 @@ use dc_geometry::{Point, Point3, assert_approx_eq};
 use dc_project::test_support::{sample_project, tool_6_35_upcut};
 use dc_project::{
     FirstToolMode, Operation, OperationId, OriginZ, PostProcessorRef, ProfileOp, SpindleControl,
-    ToolChangeMode, ToolId, Units,
+    ToolChangeMode, ToolId, ToolNumbering, Units,
 };
 
 const DATE: &str = "2026-10-15";
@@ -2248,6 +2248,267 @@ fn first_tool_setting_changes_no_other_program() {
     assert_eq!(change.len(), 2);
 }
 
+/// The two-tool grblHAL program, one program with `M6`, its tools
+/// numbered 55 (the sample's end mill) and 12 (the second), written with
+/// `numbering` and `first_tool`.
+fn numbered_program(
+    numbering: ToolNumbering,
+    first_tool: FirstToolMode,
+    control: SpindleControl,
+) -> Program {
+    let mut project = project_with("grblhal");
+    project.post_processor.tool_numbers = numbering;
+    project.post_processor.first_tool = first_tool;
+    project.post_processor.spindle_control = control;
+    let mut ops = two_tool_ops(&mut project);
+    project.tools[0].number = Some(55);
+    project.tools[1].number = Some(12);
+    ops[0].tool.number = Some(55);
+    ops[1].tool.number = Some(12);
+    emit(&project, &ops, DATE).unwrap().0
+}
+
+/// The maintainer's gSender test (2026-11-29: grblHAL refused `T55` with
+/// `error:38`): in cut order, a program that changes tools writes T1 for
+/// the tool it starts with and T2 for the next, whatever their own
+/// numbers, and names the own number beside it in the comments and the
+/// message, so the user still finds the bit. As numbered, it writes the
+/// own numbers, as before, and names nothing beside them.
+#[test]
+fn in_cut_order_numbers_tools_by_first_use() {
+    for first in [FirstToolMode::SetCurrent, FirstToolMode::ToolChange] {
+        let program = numbered_program(ToolNumbering::InCutOrder, first, SpindleControl::Automatic);
+        let text = &program.text;
+        let words: Vec<String> = text
+            .lines()
+            .filter(|l| has_word(l, "M61") || has_word(l, "M6"))
+            .map(|l| l.to_owned())
+            .collect();
+        let expected_start = match first {
+            FirstToolMode::SetCurrent => "M61 Q1".to_owned(),
+            FirstToolMode::ToolChange => {
+                "T1 M6 (MSG, Fit T1 6.35 mm upcut, numbered 55. Set Z zero, then resume.)"
+                    .to_owned()
+            }
+        };
+        assert_eq!(
+            words,
+            [
+                expected_start,
+                "T2 M6 (MSG, Fit T2 3 mm downcut, numbered 12. Set Z zero, then resume.)"
+                    .to_owned()
+            ],
+            "{first:?}"
+        );
+        assert!(
+            text.lines()
+                .any(|l| l == "( Tool 1: 6.35 mm upcut, numbered 55 )"),
+            "{first:?}: {text}"
+        );
+        assert!(
+            text.lines()
+                .any(|l| l == "( Tool 2: 3 mm downcut, numbered 12 )"),
+            "{first:?}: {text}"
+        );
+        assert!(!text.contains("T55") && !text.contains("T12") && !text.contains("Q55"));
+        assert_eq!(program.first_tool.number, 1);
+        assert_eq!(program.first_tool.numbered, Some(55));
+    }
+
+    let program = numbered_program(
+        ToolNumbering::AsNumbered,
+        FirstToolMode::SetCurrent,
+        SpindleControl::Automatic,
+    );
+    let text = &program.text;
+    assert!(text.lines().any(|l| l == "M61 Q55"), "{text}");
+    assert!(
+        text.lines()
+            .any(|l| l == "T12 M6 (MSG, Fit T12 3 mm downcut. Set Z zero, then resume.)"),
+        "{text}"
+    );
+    assert!(!text.contains("numbered"), "{text}");
+    assert_eq!(program.first_tool.number, 55);
+    assert_eq!(program.first_tool.numbered, None);
+}
+
+/// Every number a program writes for a tool, in its `M61`, its `T<n> M6`
+/// words, its comments and its messages, comes from one mapping: each
+/// number names one bit, each bit one number, and a later change never
+/// reuses the first tool's number for another bit. Three runs, T1, T2
+/// and the first tool again, in both numberings, with either first tool,
+/// in both spindle modes, and with own numbers that run against the cut
+/// order (2 and 1) or clash with it (1 and 1, refused as numbered).
+#[test]
+fn tool_numbers_are_one_mapping_per_program() {
+    for numbering in [ToolNumbering::InCutOrder, ToolNumbering::AsNumbered] {
+        for first in [FirstToolMode::SetCurrent, FirstToolMode::ToolChange] {
+            for control in [SpindleControl::Automatic, SpindleControl::Manual] {
+                for own in [[Some(2), Some(1)], [None, None], [Some(1), Some(1)]] {
+                    let case = format!("{numbering:?} {first:?} {control:?} {own:?}");
+                    let mut project = project_with("grblhal");
+                    project.post_processor.tool_numbers = numbering;
+                    project.post_processor.first_tool = first;
+                    project.post_processor.spindle_control = control;
+                    let mut ops = two_tool_ops(&mut project);
+                    // The first tool again after the second.
+                    let mut third = ops[0].clone();
+                    profile_of(&mut third.op).id = OperationId::new("o3");
+                    project.operations.push(third.op.clone());
+                    ops.push(third);
+                    for (k, number) in own.into_iter().enumerate() {
+                        project.tools[k].number = number;
+                    }
+                    for entry in &mut ops {
+                        let at = project
+                            .tools
+                            .iter()
+                            .find(|t| t.id == entry.tool.id)
+                            .unwrap();
+                        entry.tool.number = at.number;
+                    }
+                    let result = emit(&project, &ops, DATE);
+                    if numbering == ToolNumbering::AsNumbered && own == [Some(1), Some(1)] {
+                        assert!(
+                            matches!(result, Err(ExportError::DuplicateToolNumber { .. })),
+                            "{case}: {result:?}"
+                        );
+                        continue;
+                    }
+                    let program = result.unwrap_or_else(|e| panic!("{case}: {e}")).0;
+                    let mut by_number: Vec<(u32, String)> = Vec::new();
+                    for line in program.text.lines() {
+                        let named = if let Some(rest) = line.strip_prefix("( Tool ") {
+                            let (n, name) = rest.split_once(": ").unwrap();
+                            Some((n.parse::<u32>().unwrap(), name.trim_end_matches(" )")))
+                        } else if has_word(line, "M6") {
+                            let n = code(line)
+                                .split_whitespace()
+                                .find_map(|w| w.strip_prefix('T').map(str::to_owned))
+                                .unwrap();
+                            let message = line.split("(MSG, Fit T").nth(1).unwrap();
+                            let (m, rest) = message.split_once(' ').unwrap();
+                            assert_eq!(m, n, "{case}: {line}");
+                            Some((n.parse().unwrap(), rest.split(". Set Z").next().unwrap()))
+                        } else if has_word(line, "M61") {
+                            let q = code(line).split_whitespace().nth(1).unwrap().to_owned();
+                            Some((q.trim_start_matches('Q').parse().unwrap(), "6.35 mm upcut"))
+                        } else {
+                            None
+                        };
+                        if let Some((n, name)) = named {
+                            let bit = name.split(", numbered").next().unwrap().to_owned();
+                            by_number.push((n, bit));
+                        }
+                    }
+                    assert!(by_number.len() >= 5, "{case}: {by_number:?}");
+                    for (n, bit) in &by_number {
+                        for (m, other) in &by_number {
+                            assert_eq!(n == m, bit == other, "{case}: T{n} {bit}, T{m} {other}");
+                        }
+                    }
+                    let first_number = program.first_tool.number;
+                    assert!(
+                        by_number
+                            .iter()
+                            .filter(|(n, _)| *n == first_number)
+                            .all(|(_, bit)| bit == "6.35 mm upcut"),
+                        "{case}: {by_number:?}"
+                    );
+                    if numbering == ToolNumbering::InCutOrder {
+                        assert_eq!(first_number, 1, "{case}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A highest tool number stops an export whose program would write a
+/// higher `T` word, naming the tool, the number and the limit, before a
+/// controller refuses the line (grblHAL `error:38`): as numbered, T55
+/// with a limit of 8; in cut order, a second tool with a limit of 1. A
+/// program with one tool writes no `T` word, so its number may be
+/// higher, and the limit at the program's highest number passes.
+#[test]
+fn tool_number_above_the_limit_fails_the_export() {
+    let mut project = project_with("grblhal");
+    project.post_processor.tool_numbers = ToolNumbering::AsNumbered;
+    project.post_processor.max_tool_number = Some(8);
+    let mut ops = two_tool_ops(&mut project);
+    project.tools[0].number = Some(55);
+    ops[0].tool.number = Some(55);
+    let err = emit(&project, &ops, DATE).unwrap_err();
+    assert!(
+        matches!(&err, ExportError::ToolNumberAboveMax { tool, number: 55, max: 8 }
+            if tool == &ToolId::new("t1")),
+        "{err:?}"
+    );
+    let message = err.to_string();
+    assert!(
+        message.contains("T55") && message.contains("max_tool_number 8"),
+        "{message}"
+    );
+
+    project.post_processor.tool_numbers = ToolNumbering::InCutOrder;
+    project.post_processor.max_tool_number = Some(1);
+    let err = emit(&project, &ops, DATE).unwrap_err();
+    assert!(
+        matches!(&err, ExportError::ToolNumberAboveMax { tool, number: 2, max: 1 }
+            if tool == &ToolId::new("t2")),
+        "{err:?}"
+    );
+    project.post_processor.max_tool_number = Some(2);
+    emit(&project, &ops, DATE).unwrap();
+
+    project.post_processor.tool_numbers = ToolNumbering::AsNumbered;
+    project.post_processor.max_tool_number = Some(8);
+    let one = ops[..1].to_vec();
+    let program = emit(&project, &one, DATE).unwrap().0;
+    assert_eq!(program.first_tool.number, 55);
+}
+
+/// A long tool name is shortened so the tool change's message, with the
+/// tool's own number beside the written one, fits [`MAX_MESSAGE_CHARS`];
+/// the own number and the instruction are never cut.
+#[test]
+fn numbered_message_fits() {
+    let message = tool_change_message(2, &"Very long tool name ".repeat(10), Some(55));
+    assert!(message.len() <= MAX_MESSAGE_CHARS, "{message}");
+    assert!(message.starts_with("Fit T2 Very long"), "{message}");
+    assert!(
+        message.ends_with(", numbered 55. Set Z zero, then resume."),
+        "{message}"
+    );
+    assert_eq!(
+        tool_change_message(2, "1/4 end mill", None),
+        "Fit T2 1/4 end mill. Set Z zero, then resume."
+    );
+}
+
+/// One program per tool run writes no `T` word, so each program names its
+/// tool by the tool's own number, in its file name, comment and summary,
+/// under either numbering: the same programs, byte for byte.
+#[test]
+fn programs_per_tool_keep_their_own_numbers() {
+    let mut programs = Vec::new();
+    for numbering in [ToolNumbering::InCutOrder, ToolNumbering::AsNumbered] {
+        let mut project = project_with("grblhal");
+        project.post_processor.tool_numbers = numbering;
+        let mut ops = two_tool_ops(&mut project);
+        project.post_processor.tool_change_mode = ToolChangeMode::SeparatePrograms;
+        project.tools[0].number = Some(55);
+        ops[0].tool.number = Some(55);
+        let (written, _) =
+            emit_programs(&project, &ops, ProgramSplit::ProjectDefault, DATE).unwrap();
+        let numbers: Vec<u32> = written.iter().map(|p| p.first_tool.number).collect();
+        assert_eq!(numbers, [55, 2], "{numbering:?}");
+        assert!(written.iter().all(|p| p.first_tool.numbered.is_none()));
+        programs.push(written);
+    }
+    assert_eq!(programs[0], programs[1]);
+}
+
 /// GRBL has no `M6`, and in its `M0` feed hold it refuses to jog, so
 /// the user cannot set Z zero for a new bit. A GRBL program that needs
 /// a second tool is refused, naming the tools. Several operations with
@@ -2404,13 +2665,15 @@ fn unset_tool_number_falls_back_to_position() {
     }
 }
 
-/// In one program with `M6`, the set numbers are the `M61 Q<n>` of
+/// In one program with `M6` and each tool's own number written
+/// (`tool_numbers: "as_numbered"`), the set numbers are the `M61 Q<n>` of
 /// the first tool and the `T<n> M6` and `Fit T<n>` message of the
 /// later one, and the pause list says the same. The program still
 /// passes the safety pass, which `emit` runs.
 #[test]
 fn m6_mode_uses_tool_number_in_m61_and_m6() {
     let mut project = project_with("grblhal");
+    project.post_processor.tool_numbers = ToolNumbering::AsNumbered;
     let mut ops = two_tool_ops(&mut project);
     number_tools(&mut project, &mut ops, &[Some(7), Some(12)]);
     let program = emit(&project, &ops, DATE).unwrap().0;
@@ -2450,8 +2713,10 @@ fn m6_mode_uses_tool_number_in_m61_and_m6() {
 }
 
 /// The post-processor trusts no caller. Two tools of one program that
-/// resolve to the same `T` number, set or by position, or a set number
-/// of 0, fail the export, which validation would have refused.
+/// resolve to the same `T` number, set or by position, with each tool's
+/// own number written, or a set number of 0, fail the export, which
+/// validation would have refused. In cut order no two tools of a
+/// program share a number.
 #[test]
 fn clashing_or_zero_tool_number_fails_export() {
     for (numbers, number) in [
@@ -2460,6 +2725,7 @@ fn clashing_or_zero_tool_number_fails_export() {
         (&[Some(2), None][..], 2),
     ] {
         let mut project = project_with("grblhal");
+        project.post_processor.tool_numbers = ToolNumbering::AsNumbered;
         let mut ops = two_tool_ops(&mut project);
         number_tools(&mut project, &mut ops, numbers);
         let err = emit(&project, &ops, DATE).unwrap_err();
@@ -2471,6 +2737,9 @@ fn clashing_or_zero_tool_number_fails_export() {
             ),
             "{numbers:?}: {err:?}"
         );
+        project.post_processor.tool_numbers = ToolNumbering::InCutOrder;
+        let program = emit(&project, &ops, DATE).unwrap().0;
+        assert_eq!(program.first_tool.number, 1, "{numbers:?}");
     }
     let mut project = project_with("grblhal");
     let mut ops = ops_for(&project);
@@ -3369,14 +3638,15 @@ fn code_lines(text: &str) -> Vec<String> {
 fn tool_change_lifts_to_machine_z_before_m6() {
     let text = heights_plaque();
     let lines = code_lines(&text);
-    // The plaque cuts with T2 first since its Bore, so the one
-    // change is to T1.
-    let change = lines.iter().position(|l| l.starts_with("T1 M6")).unwrap();
+    // The plaque cuts with its tool numbered 2 first since its Bore,
+    // and numbers its tools in cut order (a new project's default,
+    // format 32), so the one change is to T2, the tool numbered 1.
+    let change = lines.iter().position(|l| l.starts_with("T2 M6")).unwrap();
     let before: Vec<&str> = lines[change - 3..=change]
         .iter()
         .map(String::as_str)
         .collect();
-    assert_eq!(before[1..], ["G53 G0 Z-5.000", "M5", "T1 M6"], "{text}");
+    assert_eq!(before[1..], ["G53 G0 Z-5.000", "M5", "T2 M6"], "{text}");
     assert!(
         ["Z20.000", "G0 Z20.000"].contains(&before[0]),
         "the rise to the clearance height comes first: {before:?}"

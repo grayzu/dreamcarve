@@ -394,6 +394,13 @@ pub struct ToolChange {
     /// project setting ([`PostProcessorRef::first_tool`]); it matters only
     /// with [`ToolChangeMode::M6`].
     pub first_tool: FirstToolMode,
+    /// Which `T` number a program that changes tools writes for each
+    /// tool. A project setting ([`PostProcessorRef::tool_numbers`]).
+    pub tool_numbers: ToolNumbering,
+    /// The highest `T` number a program may write, or `None` for no
+    /// limit. A project setting ([`PostProcessorRef::max_tool_number`]).
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub max_tool_number: Option<u32>,
 }
 
 impl ToolChange {
@@ -461,6 +468,78 @@ pub enum FirstToolMode {
     /// already current, and either way holds it as current after. At most
     /// one more stop, and no `M61`.
     ToolChange,
+}
+
+/// Which `T` number a program that changes tools (one program with
+/// `M6`, [`ToolChangeMode::M6`]) writes for each tool: the numbers its
+/// `M61 Q<n>` and `T<n> M6` words, its `{toolNumber}` comments and its
+/// messages use. A program with one tool writes no `T` word, so it names
+/// its tool by the tool's own number under either value
+/// ([`program_tool_numbers`]). grblHAL with a tool table refuses a `T`
+/// word that is not an entry of the table (`error:38`;
+/// `definitions/README.md`, "Tool numbers").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolNumbering {
+    /// `T1`, `T2`, … in the order the program first cuts with each tool,
+    /// so the controller's tool table needs only as many entries as the
+    /// program has tools. Never two tools with one number. The default of
+    /// every bundled definition, so of every new project.
+    #[default]
+    InCutOrder,
+    /// Each tool's own number: its `number` when set, otherwise its
+    /// 1-based place in the project's tool list (capability 21a). For a
+    /// tool rack, or a tool table that holds those numbers. Every program
+    /// before `.dcv` version 32 was written this way.
+    AsNumbered,
+}
+
+/// The `T` number each tool of one program is written with, in the order
+/// the program first cuts with each: `tools` are the program's tools in
+/// cut order, repeats allowed. With [`ToolNumbering::InCutOrder`] a
+/// program with more than one tool numbers them 1, 2, … in that order;
+/// otherwise each has [`own_tool_number`]. A tool the project does not
+/// have is left out. `emit` and the export summary both number tools
+/// with this, so a program's words, messages and summary agree.
+#[must_use]
+pub fn program_tool_numbers<'a>(
+    project: &crate::Project,
+    numbering: ToolNumbering,
+    tools: impl IntoIterator<Item = &'a crate::ToolId>,
+) -> Vec<(crate::ToolId, u32)> {
+    let mut first_use: Vec<&crate::ToolId> = Vec::new();
+    for tool in tools {
+        if !first_use.contains(&tool) {
+            first_use.push(tool);
+        }
+    }
+    let renumber = numbering == ToolNumbering::InCutOrder && first_use.len() > 1;
+    first_use
+        .into_iter()
+        .enumerate()
+        .filter_map(|(k, id)| {
+            let own = own_tool_number(project, id)?;
+            let number = if renumber {
+                u32::try_from(k + 1).ok()?
+            } else {
+                own
+            };
+            Some((id.clone(), number))
+        })
+        .collect()
+}
+
+/// Tool `id`'s own `T` number in `project` (capability 21a): its
+/// `number` when set, otherwise its 1-based place in the project's tool
+/// list. `None` when the project has no tool `id`.
+#[must_use]
+pub fn own_tool_number(project: &crate::Project, id: &crate::ToolId) -> Option<u32> {
+    let (index, tool) = project
+        .tools
+        .iter()
+        .enumerate()
+        .find(|(_, t)| &t.id == id)?;
+    tool.number.or_else(|| u32::try_from(index + 1).ok())
 }
 
 /// Canned-cycle retract mode.
@@ -567,6 +646,17 @@ pub struct PostProcessorRef {
     /// `"tool_change"` for a definition without `M6`. Added in `.dcv`
     /// version 32.
     pub first_tool: FirstToolMode,
+    /// Which `T` number a program that changes tools writes for each tool:
+    /// in cut order (the default of a new project) or each tool's own
+    /// number. Valid on every definition. Added in `.dcv` version 32,
+    /// `"as_numbered"` on upgrade.
+    pub tool_numbers: ToolNumbering,
+    /// The highest `T` number a program may write, `None` (`null`) for no
+    /// limit: the controller's tool table size. Export fails, naming the
+    /// tool, rather than the controller refusing the line. Added in `.dcv`
+    /// version 32.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub max_tool_number: Option<u32>,
 }
 
 impl PostProcessorRef {
@@ -604,6 +694,8 @@ impl PostProcessorRef {
         post.number_format.decimal_places = self.decimal_places;
         post.use_canned_cycles = self.use_canned_cycles;
         post.tool_change.first_tool = self.first_tool;
+        post.tool_change.tool_numbers = self.tool_numbers;
+        post.tool_change.max_tool_number = self.max_tool_number;
         Ok(post)
     }
 }
@@ -613,8 +705,8 @@ impl PostProcessorRef {
 /// `default_settings`, and its path in the full definition. Up to `.dcv`
 /// version 6 a project held its whole definition, with the first
 /// [`V6_SETTING_COUNT`] settings at these paths; `use_canned_cycles`
-/// came with version 8, and `first_tool` with version 32.
-pub(crate) const SETTING_PATHS: [(&str, &[&str]); 7] = [
+/// came with version 8, and the last three with version 32.
+pub(crate) const SETTING_PATHS: [(&str, &[&str]); 9] = [
     ("file_extension", &["file_extension"]),
     ("spindle_control", &["feed_speed", "spindle_control"]),
     (
@@ -625,6 +717,8 @@ pub(crate) const SETTING_PATHS: [(&str, &[&str]); 7] = [
     ("decimal_places", &["number_format", "decimal_places"]),
     ("use_canned_cycles", &["use_canned_cycles"]),
     ("first_tool", &["tool_change", "first_tool"]),
+    ("tool_numbers", &["tool_change", "tool_numbers"]),
+    ("max_tool_number", &["tool_change", "max_tool_number"]),
 ];
 
 /// How many of [`SETTING_PATHS`] a version 6 file's embedded copy holds.
@@ -759,6 +853,8 @@ impl BundledDefinition {
             decimal_places: post.number_format.decimal_places,
             use_canned_cycles: post.use_canned_cycles,
             first_tool: post.tool_change.first_tool,
+            tool_numbers: post.tool_change.tool_numbers,
+            max_tool_number: post.tool_change.max_tool_number,
         }
     }
 
@@ -1007,6 +1103,13 @@ pub fn switch_post(
         } else {
             new.first_tool = old.first_tool;
         }
+    }
+    // Valid on every definition, so kept when changed.
+    if old.tool_numbers != old_default.tool_numbers {
+        new.tool_numbers = old.tool_numbers;
+    }
+    if old.max_tool_number != old_default.max_tool_number {
+        new.max_tool_number = old.max_tool_number;
     }
     if old.use_canned_cycles != old_default.use_canned_cycles {
         if old.use_canned_cycles && post.canned_cycles.is_none() {
