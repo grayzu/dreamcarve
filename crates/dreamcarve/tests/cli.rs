@@ -170,8 +170,36 @@ const STEP_DOWN_MM: f64 = 4.0;
 /// Edits the `.dcv` at `path` as the quick start does: every tool gets
 /// `feed`, `plunge`, `rpm` and the 4 mm step-down; the stock gets the
 /// measured thickness; and every Profile cuts through it by the test part's
-/// 0.2 mm through-cut allowance.
+/// 0.2 mm through-cut allowance. Unlike the quick start, every Profile
+/// cuts full step-downs, the remainder last (`"full_steps_first"`): the
+/// committed coaster programs the tests built on this compare against
+/// were cut so, before format 32 gave new operations even passes, and
+/// PureCutCNC's golden coaster is cut so (it has no even passes). The
+/// quick start's own coaster is [`fill_in_as_the_quick_start`]'s.
 fn fill_in(path: &Path, feed_mm_min: f64, plunge_mm_min: f64, rpm: u32) {
+    fill_in_with(
+        path,
+        feed_mm_min,
+        plunge_mm_min,
+        rpm,
+        dc_project::DepthPasses::FullStepsFirst,
+    );
+}
+
+/// [`fill_in`] as the quick start leaves the coaster: its Profile's depth
+/// passes are `init`'s, even (format 32).
+fn fill_in_as_the_quick_start(path: &Path) {
+    fill_in_with(path, 1500.0, 500.0, 18000, dc_project::DepthPasses::Even);
+}
+
+/// [`fill_in`], every Profile's depth passes `passes`.
+fn fill_in_with(
+    path: &Path,
+    feed_mm_min: f64,
+    plunge_mm_min: f64,
+    rpm: u32,
+    passes: dc_project::DepthPasses,
+) {
     let mut project = load_file(path).project;
     for tool in &mut project.tools {
         tool.feed_mm_min = Some(feed_mm_min);
@@ -183,6 +211,7 @@ fn fill_in(path: &Path, feed_mm_min: f64, plunge_mm_min: f64, rpm: u32) {
     for op in project.operations.iter_mut().map(as_profile_mut) {
         op.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
         op.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
+        op.depth_passes = passes;
     }
     std::fs::write(path, save(&project).expect("project saves")).expect("dcv written");
 }
@@ -245,13 +274,19 @@ fn no_arguments_prints_usage_and_fails() {
 /// the feeds from the functional spec's "Test part" table filled in (1500,
 /// 500, 18000), the quick start's measured 11.8 mm thickness, and a depth
 /// through it by the table's 0.2 mm through-cut allowance, then `export`. The program must match the committed
-/// `tests/expected/coaster-grblhal.nc` byte for byte. Regenerate that file
-/// only when the change to it is intended, and say why in the commit.
+/// `tests/expected/coaster-grblhal-even.nc` byte for byte: the quick
+/// start's coaster, with `init`'s even depth passes (format 32). It is
+/// `coaster-grblhal.nc`, the coaster cut in full steps, but for the
+/// ramps into the laps: the first two laps are at Z −3.933 and −7.867,
+/// not −4 and −8, and the last ramp, which drops 4.133 mm to −12, comes
+/// down in two legs, to the stock bottom and through it. Every line
+/// with no Z is the same. Regenerate that file (`DC_BLESS=1`) only when
+/// the change to it is intended, and say why in the commit.
 #[test]
 fn init_then_export_coaster_matches_committed_program() {
     let dir = work_dir("init_then_export_coaster");
     let dcv = init_coaster(&dir);
-    fill_in(&dcv, 1500.0, 500.0, 18000);
+    fill_in_as_the_quick_start(&dcv);
 
     let out = run(&dir, &["export", "coaster.dcv", "--date", FIXED_DATE]);
     assert_eq!(
@@ -261,11 +296,124 @@ fn init_then_export_coaster_matches_committed_program() {
         stderr(&out)
     );
     let program = std::fs::read_to_string(dir.join("coaster.nc")).expect("coaster.nc written");
-    let expected = include_str!("expected/coaster-grblhal.nc");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/expected/coaster-grblhal-even.nc");
+    if std::env::var_os("DC_BLESS").is_some() {
+        std::fs::write(&path, &program).expect("the program is written");
+    }
+    let expected = std::fs::read_to_string(&path).expect("coaster-grblhal-even.nc readable");
     assert!(
         program == expected,
-        "exported program differs from tests/expected/coaster-grblhal.nc:\n{program}"
+        "exported program differs from tests/expected/coaster-grblhal-even.nc:\n{program}"
     );
+    // Full steps first is the coaster every other committed program
+    // holds: the same program but for the descents into the laps.
+    let full = include_str!("expected/coaster-grblhal.nc");
+    let level = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|l| !l.contains('Z'))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(level(&program), level(full));
+}
+
+/// Even depth passes (format 32; the maintainer's request, 2026-11-29):
+/// `init`'s Profile writes `"depth_passes": "even"`, so the coaster's
+/// 11.8 mm of plywood at the 4 mm step-down is three laps of 3.933 mm,
+/// at Z −3.933 and −7.867, and the last on through to −12 (the 0.2 mm
+/// allowance has no lap of its own), where full steps cut −4, −8, −12.
+/// The written program keeps the safety rules the user can check on it:
+/// every XY rapid at safe Z 5, every cut at the 1500 mm/min feed or
+/// slower, every descent no faster than the 500 mm/min plunge rate, no
+/// lap deeper than the step-down below the one before, and nothing below
+/// the stock bottom less the allowance.
+#[test]
+fn init_coaster_cuts_even_depth_passes() {
+    let dir = work_dir("init_coaster_cuts_even_depth_passes");
+    let dcv = init_coaster(&dir);
+    let project = load_file(&dcv).project;
+    let profile = as_profile(project.operations.first().expect("the coaster profile"));
+    assert_eq!(profile.depth_passes, dc_project::DepthPasses::Even);
+    fill_in_as_the_quick_start(&dcv);
+
+    let out = run(&dir, &["export", "coaster.dcv", "--date", FIXED_DATE]);
+    assert_eq!(out.status.code(), Some(0), "export: {}", stderr(&out));
+    let program = std::fs::read_to_string(dir.join("coaster.nc")).expect("coaster.nc written");
+    let moves = dc_gcode::parse_motion(&program).expect("program parses");
+    let tol = 1e-3;
+    let mut levels: Vec<f64> = Vec::new();
+    for m in &moves {
+        let (Some(z), from_z) = (m.to.z, m.from.z.unwrap_or(5.0)) else {
+            continue;
+        };
+        assert!(
+            z >= -12.0 - tol,
+            "line {}: Z {z} below the allowance",
+            m.line
+        );
+        let moves_xy = m.from.x != m.to.x || m.from.y != m.to.y;
+        if m.kind == dc_gcode::parse::MotionKind::Rapid {
+            if moves_xy {
+                assert!(
+                    (from_z - 5.0).abs() < tol && (z - 5.0).abs() < tol,
+                    "line {}: an XY rapid below safe Z",
+                    m.line
+                );
+            }
+            continue;
+        }
+        let feed = m.feed.expect("a cut has a feed");
+        assert!(feed <= 1500.0 + tol, "line {}: feed {feed}", m.line);
+        if moves_xy && (z - from_z).abs() < tol {
+            levels.push(z);
+        } else if !moves_xy && z < from_z - tol {
+            assert!(feed <= 500.0 + tol, "line {}: plunge at {feed}", m.line);
+        }
+    }
+    levels.sort_by(|a, b| b.total_cmp(a));
+    levels.dedup_by(|a, b| (*a - *b).abs() < tol);
+    // The tab tops, 3 mm above the plywood's bottom, are Z −8.8.
+    let expected = [-11.8 / 3.0, -2.0 * 11.8 / 3.0, -8.8, -12.0];
+    assert_eq!(levels.len(), expected.len(), "{levels:?}\n{program}");
+    for (level, want) in levels.iter().zip(expected) {
+        assert!((level - want).abs() < tol, "{levels:?}");
+    }
+    let laps = [0.0, levels[0], levels[1], levels[3]];
+    for pair in laps.windows(2) {
+        assert!(pair[0] - pair[1] <= 4.0 + 0.2 + tol, "{laps:?}");
+    }
+    assert!(laps[0] - laps[1] <= 4.0 && laps[1] - laps[2] <= 4.0);
+}
+
+/// Format 32's migration keeps every older program: the quick start's
+/// coaster (even passes) saved as a version 31 file, with no
+/// `depth_passes`, cuts full step-downs, the remainder last, and exports
+/// the program `init` wrote before format 32,
+/// `tests/expected/coaster-grblhal.nc`, byte for byte; the file it saves
+/// gains `"depth_passes": "full_steps_first"`.
+#[test]
+fn version_31_project_keeps_full_step_passes() {
+    let dir = work_dir("version_31_project_keeps_full_step_passes");
+    let dcv = init_coaster(&dir);
+    fill_in_as_the_quick_start(&dcv);
+    let text = std::fs::read_to_string(&dcv).expect("dcv readable");
+    let v31 = text.replacen(
+        &format!("\"version\": {},", dc_project::CURRENT_VERSION),
+        "\"version\": 31,",
+        1,
+    );
+    let v31 = before_format_32(&v31);
+    assert!(!v31.contains("depth_passes"), "{v31}");
+    std::fs::write(&dcv, &v31).expect("dcv written");
+    assert_exports_match(&dir, &[], &[("coaster.nc", "coaster-grblhal.nc")]);
+    let project = load_file(&dcv).project;
+    let profile = as_profile(project.operations.first().expect("the coaster profile"));
+    assert_eq!(
+        profile.depth_passes,
+        dc_project::DepthPasses::FullStepsFirst
+    );
+    let saved = save(&project).expect("project saves");
+    assert!(saved.contains("\"depth_passes\": \"full_steps_first\""));
 }
 
 /// Acceptance test 1. The coaster is a 90 mm circle centred on a 100 mm
@@ -7570,11 +7718,30 @@ fn programs_in(dir: &Path) -> Vec<String> {
 /// post-processor reference's `first_tool`, `tool_numbers` and
 /// `max_tool_number`, its last keys, so `use_canned_cycles` is last
 /// again.
+/// `text`, a saved project, with every operation that divides its depth
+/// evenly cutting full step-downs, the remainder last, instead, as every
+/// operation did before format 32: the quick starts' projects (whose
+/// operations a new project's are, even) as the committed programs from
+/// before it were cut.
+fn full_steps_first(text: &str) -> String {
+    text.replace(
+        "\"depth_passes\": \"even\"",
+        "\"depth_passes\": \"full_steps_first\"",
+    )
+}
+
+/// Rewrites the project at `path` as [`full_steps_first`] says.
+fn cut_in_full_steps(path: &Path) {
+    let text = std::fs::read_to_string(path).expect("dcv readable");
+    std::fs::write(path, full_steps_first(&text)).expect("dcv written");
+}
+
 fn before_format_32(text: &str) -> String {
     let added = [
         "\"first_tool\":",
         "\"tool_numbers\":",
         "\"max_tool_number\":",
+        "\"depth_passes\":",
     ];
     let kept: Vec<String> = text
         .lines()
@@ -7818,7 +7985,7 @@ fn v25_project_exports_the_same_programs() {
             .expect("fixture copied");
         let project = load_file(&source).project;
         assert_eq!(project.version, dc_project::CURRENT_VERSION);
-        let current = save(&project).expect("project saves");
+        let current = full_steps_first(&save(&project).expect("project saves"));
         assert!(current.contains("\"boundary\": [],"), "{stem}: {current}");
         let v25: Vec<&str> = current
             .lines()
@@ -7891,7 +8058,7 @@ fn v26_project_exports_the_same_programs() {
         let project = load_file(&source).project;
         assert_eq!(project.version, dc_project::CURRENT_VERSION);
         assert_eq!(project.bitmaps, vec![]);
-        let current = save(&project).expect("project saves");
+        let current = full_steps_first(&save(&project).expect("project saves"));
         assert!(
             current.contains("\n  \"bitmaps\": [],\n"),
             "{stem}: {current}"
@@ -7960,7 +8127,7 @@ fn v28_project_exports_the_same_programs() {
         let dir = work_dir(&format!("v28_project_exports_the_same_programs_{stem}"));
         let project = load_file(&path).project;
         assert_eq!(project.version, dc_project::CURRENT_VERSION);
-        let current = save(&project).expect("project saves");
+        let current = full_steps_first(&save(&project).expect("project saves"));
         for added in ["\"shape\": null,", "\"groups\": [],", "\"group\": null,"] {
             assert!(current.contains(added), "{stem}: {added}");
         }
@@ -8674,7 +8841,8 @@ mod export {
     #[test]
     fn programs_are_grouped_by_board() {
         let dir = work_dir("export_programs_are_grouped_by_board");
-        copy_fixture(&dir, "dc.dcv", "dc.dcv");
+        // As the pair was cut before format 32's even passes.
+        cut_in_full_steps(&copy_fixture(&dir, "dc.dcv", "dc.dcv"));
         let out = run(&dir, &["export", "dc.dcv", "--date", FIXED_DATE]);
         let report = format!("{}{}", stdout(&out), stderr(&out));
         assert_eq!(out.status.code(), Some(0), "{report}");
@@ -8744,7 +8912,8 @@ mod export {
     #[test]
     fn board_flag_exports_one_board() {
         let dir = work_dir("export_board_flag_exports_one_board");
-        copy_fixture(&dir, "dc.dcv", "dc.dcv");
+        // As the pair was cut before format 32's even passes.
+        cut_in_full_steps(&copy_fixture(&dir, "dc.dcv", "dc.dcv"));
         let before = std::fs::read(dir.join("dc.dcv")).expect("dcv readable");
         let out = run(
             &dir,
@@ -9191,6 +9360,7 @@ fn engrave_exports_and_passes_safety() {
         tool: project.tools[0].id.clone(),
         depth_mm: Some(1.0),
         step_down_mm: Some(0.5),
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         alternate_direction: true,
         enter: dc_project::PathPoint::Auto,
         leave: dc_project::PathPoint::Auto,
@@ -11348,6 +11518,7 @@ fn estimate_project(dir: &Path) -> PathBuf {
             .clone(),
         depth_mm: Some(1.0),
         step_down_mm: Some(1.0),
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         alternate_direction: false,
         enter: dc_project::PathPoint::Auto,
         leave: dc_project::PathPoint::Auto,

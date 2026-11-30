@@ -715,7 +715,8 @@ fn app_programs(harness: &Harness, stem: &str) -> Vec<(String, String)> {
 /// what `dreamcarve export` writes for the committed projects their
 /// quick starts build (`tests/fixtures/plaque.dcv`, `sign.dcv`,
 /// `dc.dcv`; `quick_start.rs` holds each chapter to its fixture). The
-/// coaster's is `tests/expected/coaster-grblhal.nc`.
+/// coaster's is `tests/expected/coaster-grblhal-even.nc`, cut in even
+/// depth passes as a new Profile is (format 32).
 ///
 /// One difference is the chapter's and stays: the CLI's coaster keeps
 /// `init`'s placeholder names, a tool called `Set me` and an operation
@@ -732,7 +733,7 @@ fn quick_start_parts_from_the_app() {
 
     // The coaster.
     let mut coaster = generated_part(&text, "coaster", &lib);
-    let committed = include_str!("expected/coaster-grblhal.nc");
+    let committed = include_str!("expected/coaster-grblhal-even.nc");
     let built = app_programs(&coaster, "coaster");
     let [(name, program)] = &built[..] else {
         panic!("the coaster is one program: {built:?}");

@@ -43,12 +43,12 @@ pub use inlay::{
 pub use locate::{PathSegment, SourceMap, TextPosition};
 pub use migrate::{CURRENT_VERSION, MigrationNote, migrate, migrate_with_notes};
 pub use model::{
-    Bitmap, Board, BoreOp, ClearanceStrategy, ClearingPass, CornerRelief, CutDirection, DrillCycle,
-    DrillOp, EngraveOp, Entry, FeatureDefinition, FeatureInstance, Group, Heights, InlayCutOut,
-    InlayOp, LastPass, Lead, MachineOrigin, MachiningOrder, MaleBoard, Operation, OriginXy,
-    OriginZ, ParkXy, PathPoint, PeckRetract, PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp,
-    ProfileOp, Project, Side, StartAt, Stock, TabPlacement, TabShape, TabSpec, Tool, ToolKind,
-    Units, VCarveOp, VCarveStrategy, WallPass, through_cut_depth_mm,
+    Bitmap, Board, BoreOp, ClearanceStrategy, ClearingPass, CornerRelief, CutDirection,
+    DepthPasses, DrillCycle, DrillOp, EngraveOp, Entry, FeatureDefinition, FeatureInstance, Group,
+    Heights, InlayCutOut, InlayOp, LastPass, Lead, MachineOrigin, MachiningOrder, MaleBoard,
+    Operation, OriginXy, OriginZ, ParkXy, PathPoint, PeckRetract, PhotoStrategy, PhotoVCarveOp,
+    PlacedTab, PocketOp, ProfileOp, Project, Side, StartAt, Stock, TabPlacement, TabShape, TabSpec,
+    Tool, ToolKind, Units, VCarveOp, VCarveStrategy, WallPass, through_cut_depth_mm,
 };
 pub use post_processor::{
     ArcFormat, Axis, BundledDefinition, CannedCycles, Coolant, CoordinateSystem, DecimalPlaces,

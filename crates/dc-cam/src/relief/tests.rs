@@ -300,6 +300,7 @@ fn pocket_op(relief: CornerRelief) -> PocketOp {
         wall_pass: WallPass::Last,
         depth_mm: Some(2.0),
         step_down_mm: None,
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         step_over_fraction: Some(0.4),
         direction: CutDirection::Climb,
         stock_to_leave_mm: 0.0,
@@ -323,6 +324,7 @@ fn profile_op(side: Side, relief: CornerRelief) -> ProfileOp {
         side,
         depth_mm: Some(2.0),
         step_down_mm: None,
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Climb,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
@@ -1021,6 +1023,38 @@ fn steps_down_at_tool_step_down() {
         assert!(pair[0] - pair[1] <= 1.5 + 1e-9);
     }
     assert_approx_eq!(levels[3], 0.0, 1e-9);
+}
+
+/// The relief's levels divide the depth as the operation's passes do
+/// (format 32): 5 mm at the tool's 1.5 mm step-down is four levels of
+/// 1.25 mm with even passes, and 1.5, 1.5, 1.5 and 0.5 with full steps.
+#[test]
+fn relief_levels_follow_the_operations_depth_passes() {
+    let p = project(vec![rect(40.0, 40.0)], vec![tool("t1", 4.0, Some(1.5))]);
+    for (passes, steps) in [
+        (dc_project::DepthPasses::Even, [1.25, 1.25, 1.25, 1.25]),
+        (
+            dc_project::DepthPasses::FullStepsFirst,
+            [1.5, 1.5, 1.5, 0.5],
+        ),
+    ] {
+        let op = PocketOp {
+            depth_mm: Some(5.0),
+            step_down_mm: Some(5.0),
+            depth_passes: passes,
+            ..pocket_op(CornerRelief::Dogbone)
+        };
+        let (_, _, cut) = pocket_run(&p, &op);
+        let mut levels: Vec<f64> = cut.iter().map(|(_, z, _)| *z).collect();
+        levels.sort_by(|a, b| b.total_cmp(a));
+        levels.dedup_by(|a, b| approx(*a, *b, 1e-9));
+        assert_eq!(levels.len(), 4, "{passes:?}: {levels:?}");
+        let mut above = THICKNESS_MM;
+        for (level, step) in levels.iter().zip(steps) {
+            assert_approx_eq!(above - level, step, 1e-9);
+            above = *level;
+        }
+    }
 }
 
 /// Upstream: "a tool with no stepdown fails the relief closed with a

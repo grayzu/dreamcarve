@@ -40,7 +40,7 @@ use crate::sequence::{SequenceInput, sequence};
 use crate::toolpath::{Move, MoveKind, Toolpath};
 use crate::warning::Warning;
 use dc_geometry::{EPS_MM, Point, Point3, Vec2};
-use dc_project::{BoreOp, Project};
+use dc_project::{BoreOp, DepthPasses, Project};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 /// The least helix radius a Bore cuts, mm. At [`HELIX_SEGMENTS_PER_REV`]
@@ -156,6 +156,7 @@ fn bore(project: &Project, op: &BoreOp) -> Result<(Toolpath, Vec<Warning>), CamE
         depth_mm,
         depth_mm,
         op.through_cut_allowance_mm,
+        DepthPasses::FullStepsFirst,
     )?
     .last()
     .copied()

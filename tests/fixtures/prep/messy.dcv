@@ -53,6 +53,7 @@
       "side": "outside",
       "depth_mm": null,
       "step_down_mm": null,
+      "depth_passes": "even",
       "direction": "climb",
       "through_cut_allowance_mm": 0.0,
       "safe_z_mm": 5.0,

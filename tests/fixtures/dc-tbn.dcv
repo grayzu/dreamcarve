@@ -102,6 +102,7 @@
       "tool": "t2",
       "strategy": "medial",
       "clearing": [],
+      "depth_passes": "even",
       "flat_depth_mm": 2.0,
       "start_depth_mm": 0.0,
       "start_plane_cleared_externally": false,
@@ -127,6 +128,7 @@
       "clearing": [
         { "tool": "t4", "strategy": "offset", "direction": "climb", "entry": { "ramp": { "angle_deg": 15.0 } } }
       ],
+      "depth_passes": "even",
       "step_over_fraction": 0.1,
       "machining_order": "full_depth_first",
       "through_cut_allowance_mm": 0.0,

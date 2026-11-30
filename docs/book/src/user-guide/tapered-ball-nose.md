@@ -168,7 +168,7 @@ noses with its V-bits. A Photo V-Carve's offers V-bits only. Under the
 row the app shows the bit's **cutting height**, the deepest its flank may
 cut, where a V-bit shows its cone height:
 
-![The tapered ball nose test part with its Inlay in the Inspector: Tool "0.762 mm tip tapered ball nose" with "one bit for both boards · cutting height 19.05 mm" under it, Inlay depth 6, Glue gap 0.85, Plug depth 2, Board thickness 19; and under Depth, Derived: "male start plane 5.15 mm · band floor 7.15 mm below the board top", "flank engagement 7.15 mm of the tapered ball nose's 19.05 mm cutting height" and "seat: moves 0.55 mm per 0.5° of taper, 0.76 mm per 0.05 mm of tip radius; test-fit before gluing"](figures/app/tapered-inlay.png)
+![The tapered ball nose test part with its Inlay in the Inspector: Tool "0.762 mm tip tapered ball nose" with "one bit for both boards · cutting height 19.05 mm" under it, Inlay depth 6, Glue gap 0.85, Plug depth 2, Board thickness 19; under Depth, Depth passes Even and Derived: "male start plane 5.15 mm · band floor 7.15 mm below the board top", "flank engagement 7.15 mm of the tapered ball nose's 19.05 mm cutting height" and "seat: moves 0.55 mm per 0.5° of taper, 0.76 mm per 0.05 mm of tip radius; test-fit before gluing"](figures/app/tapered-inlay.png)
 
 For an Inlay, open the **Depth** group to see the **Derived** lines. The
 second compares how much of the flank the cut engages with the cutting

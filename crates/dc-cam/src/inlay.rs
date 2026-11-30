@@ -1295,6 +1295,7 @@ pub fn cut_out_profile(
         side: ProfileSide::OnLine,
         depth_mm: Some(thickness_mm + cut_out.through_cut_allowance_mm),
         step_down_mm: None,
+        depth_passes: op.depth_passes,
         direction: CutDirection::Climb,
         through_cut_allowance_mm: cut_out.through_cut_allowance_mm,
         safe_z_mm: op.safe_z_mm,

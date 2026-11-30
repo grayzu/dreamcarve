@@ -178,6 +178,7 @@ fn male(project: &Project, boundary: &[&str], clearing: bool, cut_out: bool) -> 
         } else {
             Vec::new()
         },
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         step_over_fraction: None,
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,

@@ -157,8 +157,9 @@ What the fields mean:
   pass rather than plunging, but never descends faster than this.
 - **RPM** is the spindle speed, in revolutions per minute.
 - **Step-down** is the **depth per pass**: the most the bit cuts deeper
-  on each trip around the outline, in millimetres. The 12 mm cut takes
-  three passes of 4 mm. Keep it at most the bit's diameter, 6.35 mm here;
+  on each trip around the outline, in millimetres. The 11.8 mm of
+  plywood takes three passes, as few as 4 mm allows, each 3.933 mm deep.
+  Keep it at most the bit's diameter, 6.35 mm here;
   DreamCarve warns about a deeper one, which can break the bit.
 - **Stepover** is how far the bit moves sideways between passes when it
   clears an area, as a share of its diameter. The coaster does not use
@@ -222,6 +223,9 @@ deep to cut.
 - **Step-down** is empty and shows `tool's: 4 mm`. Leave it: an
   operation's value overrides the tool's, and an empty one uses the
   tool's.
+- **Depth passes** is **Even**: every pass the same depth, no deeper
+  than the step-down. **Full steps first** would cut 4, 4 and 3.8 mm,
+  the thin pass last.
 
 If your measurement differs, set **Depth** to it plus 0.2.
 
@@ -231,7 +235,7 @@ tabs** turns the request into four tabs on the part itself. The switch
 goes off, since the request is now placed, and the tabs show as white
 marks across the toolpath:
 
-![The finished Profile: the blue toolpath round the circle with four white tab marks, Depth 12, Through-cut allowance 0.2, and No problems in the status bar](figures/app/10-profile.png)
+![The finished Profile: the blue toolpath round the circle with four white tab marks, Depth 12, Depth passes Even, Through-cut allowance 0.2, and No problems in the status bar](figures/app/10-profile.png)
 
 A placed tab is part of the drawing, listed under **Tabs** on the Design
 step. You can drag one along its outline, or select it and press Delete.

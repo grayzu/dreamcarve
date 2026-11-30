@@ -300,6 +300,7 @@ pub fn case(family: &str, seed: u64, design: Design) -> Case {
         outline_rounding_mm: None,
         boundary: Vec::new(),
         clearing: Vec::new(),
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         // The user guide's step-over for an inlay's V-bit floor.
         step_over_fraction: Some(0.1),
         machining_order: MachiningOrder::FullDepthFirst,
@@ -352,6 +353,7 @@ pub fn case(family: &str, seed: u64, design: Design) -> Case {
             }
         },
         clearing,
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         // The flank engages from the stock top, start depth and all (an
         // external clearing does not count, `v_bit_cone_exceeded`): at
         // most 90 % of the cone, and 6 mm.

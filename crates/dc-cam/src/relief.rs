@@ -79,7 +79,8 @@ use dc_geometry::{
     segment_distance_mm, union,
 };
 use dc_project::{
-    CornerRelief, InstanceId, MachiningOrder, OperationId, ProfileOp, Project, Side, Tool,
+    CornerRelief, DepthPasses, InstanceId, MachiningOrder, OperationId, ProfileOp, Project, Side,
+    Tool,
 };
 use std::f64::consts::PI;
 
@@ -567,6 +568,8 @@ pub(crate) struct Setup<'a> {
     pub depth_mm: f64,
     /// Its through-cut allowance, mm.
     pub through_cut_allowance_mm: f64,
+    /// How it divides its depth into passes (format 32).
+    pub depth_passes: DepthPasses,
     /// Absolute safe Z, mm.
     pub safe_z_mm: f64,
     /// Absolute clearance Z, mm.
@@ -581,7 +584,8 @@ impl Setup<'_> {
     /// The relief pass, or `None` when the operation asks for none. Its
     /// levels step down at the tool's step-down, never the operation's
     /// (upstream: an operation's step-down may be a stale or coarse value
-    /// for another purpose), to the operation's depth. A tool with no
+    /// for another purpose), to the operation's depth, divided as the
+    /// operation's depth passes are (even or full steps first). A tool with no
     /// step-down skips the pass with [`Warning::ReliefSkipped`]
     /// rather than cutting each notch in one full-depth slot.
     ///
@@ -606,6 +610,7 @@ impl Setup<'_> {
             self.depth_mm,
             step_down_mm,
             self.through_cut_allowance_mm,
+            self.depth_passes,
         )?;
         Ok(Some(Relief {
             op: self.op.clone(),
@@ -1256,6 +1261,7 @@ pub(crate) fn profile_notches(
         thickness_mm,
         depth_mm,
         through_cut_allowance_mm: op.through_cut_allowance_mm,
+        depth_passes: op.depth_passes,
         safe_z_mm: thickness_mm + op.safe_z_mm,
         clearance_z_mm: clearance_z_mm(project, thickness_mm, thickness_mm + op.safe_z_mm),
         rates: rates_of(tool)?,
