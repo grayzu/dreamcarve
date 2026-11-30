@@ -1,5 +1,5 @@
 {
-  "version": 31,
+  "version": 32,
   "name": "dc-inlay",
   "display_units": "mm",
   "flatten_tolerance_mm": 0.01,
@@ -207,7 +207,10 @@
       "mm": 3,
       "inch": 4
     },
-    "use_canned_cycles": false
+    "use_canned_cycles": false,
+    "first_tool": "set_current",
+    "tool_numbers": "in_cut_order",
+    "max_tool_number": null
   },
   "definitions": {
     "d1": {

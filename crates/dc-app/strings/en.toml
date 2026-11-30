@@ -233,6 +233,22 @@ decimals_inch_help = "How many decimal places the program writes for an inch: a 
 canned = "Canned drill cycles"
 canned_help = "Write Drill operations as the controller's canned cycles."
 no_canned = "Not offered: {name} has no canned cycles."
+# Format 32 (the maintainer's request after testing with gSender,
+# 2026-11-29): how one program for all tools starts with its first bit.
+# Shown only where the post-processor has a tool-change stop (M6).
+first_tool = "First tool"
+first_tool_help = "How one program for all tools starts with its first bit. Set it silently: an M61 line tells grblHAL which bit you fitted, with no stop. Stop for it: the program starts with the same tool-change stop as every later bit (T1 M6), which grblHAL skips if that bit is already its current tool; for gSender, which flags the M61 line as invalid. Either way your sender must stop at M6: in gSender, set Tool Changing to Pause or a re-zero wizard, never its default, Ignore. One program per tool writes neither."
+first_tool_set = "Set it silently (M61)"
+first_tool_change = "Stop for it, as for later bits (M6)"
+# Format 32 (the maintainer's gSender test, 2026-11-29: grblHAL refused
+# T55 with error 38, its tool table being smaller): which T numbers one
+# program for all tools writes. Shown where the controller has M6.
+tool_numbers = "Tool numbers"
+tool_numbers_help = "Which T numbers one program for all tools writes. In cut order: T1, T2… as the program uses them; your controller's tool table only needs as many entries as the job has tools. As numbered: each tool's own number, for a tool rack. The program's messages name a tool's own number beside the one written. One program per tool writes no T word and names each bit by its own number."
+tool_numbers_cut_order = "In cut order"
+tool_numbers_as_numbered = "As numbered"
+max_tool_number = "Highest tool number"
+max_tool_number_help = "The highest T number your controller's tool table holds, so export stops a program that needs a higher one, naming the tool, instead of the controller refusing the line (grblHAL error 38). A whole number of 1 or more; empty is no limit."
 # Capability 51a: the machine a new project starts with.
 new_projects = "Use for new projects"
 new_projects_help = "New, New from drawing and New from picture will start with this controller and these settings, spindle control and programs included. Projects already made keep their own."

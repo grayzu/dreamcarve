@@ -1275,10 +1275,12 @@ fn exporting_screenshots() {
     for said in [
         "plaque.nc",
         "2 tools, 1 tool change",
-        "T2 1/8 end mill",
+        // In cut order, a new project's numbering (format 32), with
+        // each tool's own number beside.
+        "T1 1/8 end mill, numbered 2",
         "Screw holes, Border and squiggle",
         "45 s",
-        "T1 1/4 end mill",
+        "T2 1/4 end mill, numbered 1",
         "Panel, Square recess, Cut out",
         "2 min 54 s",
         "3 min 39 s",
@@ -1287,8 +1289,10 @@ fn exporting_screenshots() {
         assert!(h.query_by_label(said).is_some(), "the step says `{said}`");
     }
     assert!(
-        h.query_by_label_contains("Before: fit T2 1/8 end mill and set work zero with it.")
-            .is_some()
+        h.query_by_label_contains(
+            "Before: fit T1 1/8 end mill, numbered 2 and set work zero with it."
+        )
+        .is_some()
     );
     shoot(&mut h, &out, "export-one-program", Crop::StepPanel);
     drop(h);
@@ -3219,6 +3223,14 @@ fn post_processor_screenshots() {
         h.query_by_label("Not offered: grblHAL has no canned cycles.")
             .is_some()
     );
+    // grblHAL changes tools within a program, so the First tool row is
+    // there, set silently by default.
+    assert_eq!(
+        h.get_by_role_and_label(Role::ComboBox, "First tool")
+            .value()
+            .unwrap_or_default(),
+        "Set it silently (M61)"
+    );
     h.get_by_role_and_label(Role::ComboBox, "Controller")
         .click();
     h.run();
@@ -3249,6 +3261,11 @@ fn post_processor_screenshots() {
 
     // LinuxCNC has no M6: the switch resets that setting and says so, and
     // takes LinuxCNC's own extension, since the old one was a default.
+    // With the First tool row the group is taller, so the Controller is
+    // brought back into view first.
+    h.get_by_role_and_label(Role::ComboBox, "Controller")
+        .scroll_to_me();
+    h.run();
     h.get_by_role_and_label(Role::ComboBox, "Controller")
         .click();
     h.run();
@@ -3268,6 +3285,11 @@ fn post_processor_screenshots() {
         h.query_by_role_and_label(Role::CheckBox, "Canned drill cycles")
             .is_some(),
         "LinuxCNC has canned cycles, so the tick is offered"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::ComboBox, "First tool")
+            .is_none(),
+        "LinuxCNC changes no tool within a program, so there is no First tool row"
     );
     shoot_problem(
         &mut h,

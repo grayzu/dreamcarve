@@ -70,7 +70,7 @@ use dc_cam::entry::{CLEARED_POINT_TOLERANCE_MM, ENTRY_CLEARANCE_MM};
 use dc_cam::{Move, MoveKind, Toolpath};
 use dc_geometry::{Arc, EPS_MM, Point, Point3, Segment, approx_eq, point_segment_distance_mm};
 use dc_project::{
-    DwellUnits, Operation, PostProcessor, SpindleControl, Stock, Tool, ToolId, Units,
+    DwellUnits, FirstToolMode, Operation, PostProcessor, SpindleControl, Stock, Tool, ToolId, Units,
 };
 
 use crate::ExportError;
@@ -422,7 +422,7 @@ fn check_rules(
     let with_g53 = machine_lift_mm.is_some() && post.work_coordinates.machine_command.is_some();
     check_words(
         &blocks,
-        changes_tools_in_program(post),
+        tool_change_codes(post),
         writes_canned_cycles(post),
         with_g53,
         &header_cancel_codes(post),
@@ -782,7 +782,8 @@ const WCS_CODES: [f64; 6] = [54.0, 55.0, 56.0, 57.0, 58.0, 59.0];
 /// "Verification"): `M4` needs a direction pin or laser mode, `M7` is
 /// optional on both, and `G28` and `G30` move in machine coordinates.
 /// `G53` is accepted only for S16's lift ([`check_words`]). `M6` is accepted only from a definition whose tool change
-/// uses it and whose tool-change mode is `"m6"` ([`TOOL_CHANGE_M`]).
+/// uses it and whose tool-change mode is `"m6"`, and `M61` only when the
+/// first tool is set with it ([`tool_change_codes`]).
 ///
 /// Four codes only cancel a mode DreamCarve never turns on, or select the
 /// one it assumes, so they are accepted always (#154; LinuxCNC G-code
@@ -843,6 +844,21 @@ fn header_cancel_codes(post: &PostProcessor) -> Vec<f64> {
 /// 1.1 has neither.
 const TOOL_CHANGE_M: [f64; 2] = [6.0, 61.0];
 
+/// The codes of [`TOOL_CHANGE_M`] a program for `post` may hold: none
+/// unless it may change tools ([`changes_tools_in_program`]); then `M6`,
+/// and `M61` only when the post-processor's `tool_change.first_tool` is
+/// `"set_current"`. With `"tool_change"` the first tool is changed to with
+/// `M6` like every other, and an `M61` is refused.
+fn tool_change_codes(post: &PostProcessor) -> &'static [f64] {
+    if !changes_tools_in_program(post) {
+        &[]
+    } else if post.tool_change.first_tool == FirstToolMode::SetCurrent {
+        &TOOL_CHANGE_M
+    } else {
+        &TOOL_CHANGE_M[..1]
+    }
+}
+
 /// A dwell shorter than the configured one by less than this still counts:
 /// it absorbs the rounding of the written seconds.
 pub(crate) const DWELL_TOLERANCE_S: f64 = 0.0005;
@@ -875,8 +891,8 @@ fn check_characters(text: &str) -> Result<(), ExportError> {
 }
 
 /// Rejects every `G` and `M` code not in [`ALLOWED_G`] or [`ALLOWED_M`].
-/// The codes in [`TOOL_CHANGE_M`] are allowed too when the program may
-/// change tools with `M6` (`with_m6`), those in [`CANNED_G`] when it
+/// The codes in `tool_change` ([`tool_change_codes`]) are allowed too,
+/// those in [`CANNED_G`] when it
 /// may hold canned cycles (`with_canned`), and `G53` on the lines the
 /// parser read as a machine-coordinate lift when the definition documents
 /// it and the project sets the height (`with_g53`, S16). The definition's
@@ -884,12 +900,12 @@ fn check_characters(text: &str) -> Result<(), ExportError> {
 /// only where [`check_header_cancel`] places them.
 fn check_words(
     blocks: &[Block],
-    with_m6: bool,
+    tool_change: &[f64],
     with_canned: bool,
     with_g53: bool,
     header_g: &[f64],
 ) -> Result<(), ExportError> {
-    let tool_change: &[f64] = if with_m6 { &TOOL_CHANGE_M } else { &[] };
+    let with_m6 = !tool_change.is_empty();
     let canned: &[f64] = if with_canned { &CANNED_G } else { &[] };
     // True in the header, before the first move or spindle start, and
     // again after each stop until the next one: the two places `emit`

@@ -27,9 +27,12 @@ use std::collections::BTreeMap;
     reason = "GRBL version 1 is bundled for good; a failure is a broken build"
 )]
 pub fn grbl_post_processor() -> PostProcessorRef {
-    bundled_definition("grbl", 1)
+    let mut post = bundled_definition("grbl", 1)
         .expect("GRBL version 1 is bundled")
-        .default_ref()
+        .default_ref();
+    // As a file from before format 32 migrates: each tool's own number.
+    post.tool_numbers = crate::ToolNumbering::AsNumbered;
+    post
 }
 
 /// A 6.35 mm two-flute up-cut end mill with every value set.
@@ -117,7 +120,7 @@ pub fn tapered_project() -> Project {
 /// 50 × 30 mm rectangle placed at (10, 10), one tool, and one outside climb
 /// profile through the stock with a request for four tabs, none placed
 /// yet, and no bitmap. Matches the committed fixture
-/// `tests/fixtures/dcv/v31/sample.dcv`.
+/// `tests/fixtures/dcv/v32/sample.dcv`.
 pub fn sample_project() -> Project {
     let rect = FeatureDefinition {
         id: DefinitionId::new("d1"),

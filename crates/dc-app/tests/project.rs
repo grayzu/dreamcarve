@@ -26,8 +26,8 @@ use dc_app::{Command, Strings};
 use dc_geometry::{Point, assert_approx_eq};
 use dc_job::{Drawing, Tier};
 use dc_project::{
-    OriginXy, OriginZ, ParkXy, PostProcessorRef, Problem, Project, ResetReason, SpindleControl,
-    ToolChangeMode, Units,
+    FirstToolMode, OriginXy, OriginZ, ParkXy, PostProcessorRef, Problem, Project, ResetReason,
+    SpindleControl, ToolChangeMode, ToolNumbering, Units,
 };
 
 use common::{plaque, plaque_bytes, read, repo_root};
@@ -516,6 +516,211 @@ fn m6_and_canned_cycles_offered_per_definition() {
     );
     assert!(saved(&h).post_processor.use_canned_cycles);
     assert_eq!(Choice::CannedCycles.status(h.app.warnings()), None);
+}
+
+/// Format 32 (the maintainer's request after testing with gSender,
+/// 2026-11-29): the First tool row offers the tool change only where the
+/// definition has `M6`, grblHAL alone of the six, refused elsewhere with
+/// `check`'s message; with one choice the row is not shown. Its command
+/// writes `first_tool`, one undo step, and undo puts it back; a file that
+/// asks for the tool change on GRBL lists it, marked with the file's
+/// error, and choosing *Set it silently* clears it. A switch to a
+/// controller without `M6` resets it and says so.
+#[test]
+fn first_tool_change_offered_only_with_m6() {
+    let base = plaque();
+    for definition in dc_project::latest_definitions().expect("bundled") {
+        let project = on_post(base.clone(), definition.id);
+        let has_m6 = definition.post_processor().tool_change.has_m6();
+        let modes = project::first_tool_modes(&project);
+        assert_eq!(modes.first(), Some(&FirstToolMode::SetCurrent));
+        assert_eq!(
+            modes.contains(&FirstToolMode::ToolChange),
+            has_m6,
+            "{}: {modes:?}",
+            definition.id
+        );
+        match project::offers(&project).first_tool_change {
+            Offer::Offered => assert!(has_m6, "{}", definition.id),
+            Offer::Refused { reason } => {
+                assert!(!has_m6, "{}", definition.id);
+                let cli = Problem::FirstToolNeedsM6 {
+                    post: definition.id.to_owned(),
+                }
+                .to_string();
+                assert_eq!(reason, cli, "{}", definition.id);
+                assert_eq!(
+                    project::set_first_tool(&project, FirstToolMode::ToolChange),
+                    None,
+                    "{}",
+                    definition.id
+                );
+            }
+        }
+    }
+
+    let mut h = Harness::from_project(on_post(base.clone(), "grblhal"));
+    choose(
+        &mut h,
+        |p| project::set_tool_change_mode(p, ToolChangeMode::M6),
+        "M6",
+    );
+    choose(
+        &mut h,
+        |p| project::set_first_tool(p, FirstToolMode::ToolChange),
+        "first tool",
+    );
+    assert_eq!(
+        saved(&h).post_processor.first_tool,
+        FirstToolMode::ToolChange
+    );
+    assert_eq!(Choice::FirstTool.status(h.app.warnings()), None);
+    // Choosing what it is already changes nothing.
+    assert_eq!(
+        project::set_first_tool(h.app.project(), FirstToolMode::ToolChange),
+        None
+    );
+    h.app.undo();
+    assert_eq!(
+        h.app.project().post_processor.first_tool,
+        FirstToolMode::SetCurrent
+    );
+    h.app.redo();
+    assert_eq!(
+        h.app.project().post_processor.first_tool,
+        FirstToolMode::ToolChange
+    );
+
+    // Switching to GRBL resets it, and the mode, and says so.
+    choose(&mut h, |p| project::switch_post(p, "grbl"), "grbl");
+    assert_eq!(
+        h.app.project().post_processor.first_tool,
+        FirstToolMode::SetCurrent
+    );
+    let strings = Strings::default();
+    let messages = project::reset_messages(&strings, h.app.project(), h.app.last_resets());
+    assert!(
+        messages.contains(
+            &"Reset first_tool \"tool_change\" → \"set_current\": post-processor grbl has no M6 tool change."
+                .to_owned()
+        ),
+        "{messages:?}"
+    );
+
+    // A hand-edited GRBL file that asks for it: listed, marked, cleared.
+    let mut edited = on_post(base, "grbl");
+    edited.post_processor.first_tool = FirstToolMode::ToolChange;
+    let mut h = Harness::from_project(edited);
+    assert_eq!(
+        project::first_tool_modes(h.app.project()),
+        [FirstToolMode::SetCurrent, FirstToolMode::ToolChange]
+    );
+    assert!(Choice::FirstTool.status(h.app.warnings()).is_some());
+    choose(
+        &mut h,
+        |p| project::set_first_tool(p, FirstToolMode::SetCurrent),
+        "set it silently",
+    );
+    assert_eq!(Choice::FirstTool.status(h.app.warnings()), None);
+    assert_eq!(
+        project::first_tool_modes(h.app.project()),
+        [FirstToolMode::SetCurrent]
+    );
+}
+
+/// Format 32 (the maintainer's gSender test, 2026-11-29: grblHAL refused
+/// `T55` with `error:38`): a new project numbers its tools in cut order;
+/// the Tool numbers row writes `tool_numbers`, one undo step, and the
+/// Highest tool number field writes `max_tool_number`: a whole number of
+/// 1 or more, empty for no limit, and anything else is refused before
+/// the file sees it. With each tool's own number written, a tool above
+/// the limit marks its number with `check`'s error. A switch keeps both.
+#[test]
+fn tool_numbers_and_their_limit_are_project_settings() {
+    let new = dc_app::App::new_project().expect("a new project");
+    assert_eq!(new.post_processor.tool_numbers, ToolNumbering::InCutOrder);
+    assert_eq!(new.post_processor.max_tool_number, None);
+    assert_eq!(Field::MaxToolNumber.text(&new), "");
+
+    let mut base = on_post(plaque(), "grblhal");
+    base.post_processor.tool_change_mode = ToolChangeMode::M6;
+    let mut h = Harness::from_project(base);
+    assert_eq!(
+        project::set_tool_numbers(h.app.project(), ToolNumbering::InCutOrder),
+        None,
+        "choosing what it is changes nothing"
+    );
+    choose(
+        &mut h,
+        |p| project::set_tool_numbers(p, ToolNumbering::AsNumbered),
+        "as numbered",
+    );
+    assert_eq!(
+        saved(&h).post_processor.tool_numbers,
+        ToolNumbering::AsNumbered
+    );
+    h.app.undo();
+    assert_eq!(
+        h.app.project().post_processor.tool_numbers,
+        ToolNumbering::InCutOrder
+    );
+    h.app.redo();
+
+    type_into(&mut h, Field::MaxToolNumber, "8");
+    assert_eq!(saved(&h).post_processor.max_tool_number, Some(8));
+    assert_eq!(Field::MaxToolNumber.text(h.app.project()), "8");
+    for bad in ["0", "2.5", "-3", "lots"] {
+        assert!(
+            Field::MaxToolNumber.set(h.app.project(), bad).is_err(),
+            "{bad} is refused"
+        );
+    }
+
+    // The plaque's tools are numbered 1 and 2; one numbered 55 is above.
+    let mut numbered = h.app.project().clone();
+    let used = numbered
+        .tools
+        .iter_mut()
+        .find(|t| t.number == Some(2))
+        .expect("the plaque's T2");
+    used.number = Some(55);
+    let used_id = used.id.clone();
+    let mut h55 = Harness::from_project(numbered);
+    let field = format!("tools[{used_id}].number");
+    let above = h55
+        .app
+        .warnings()
+        .iter()
+        .find(|f| f.field.as_deref() == Some(field.as_str()) && f.message.contains("T55"))
+        .unwrap_or_else(|| panic!("the limit's error: {:?}", h55.app.warnings()));
+    assert_eq!(above.tier, Tier::Error);
+    assert!(
+        above.message.contains("Highest tool number 8"),
+        "{}",
+        above.message
+    );
+    choose(
+        &mut h55,
+        |p| project::set_tool_numbers(p, ToolNumbering::InCutOrder),
+        "in cut order",
+    );
+    assert!(
+        !h55.app
+            .warnings()
+            .iter()
+            .any(|f| f.field.as_deref() == Some(field.as_str())),
+        "in cut order the plaque writes T1 and T2"
+    );
+
+    type_into(&mut h, Field::MaxToolNumber, "");
+    assert_eq!(saved(&h).post_processor.max_tool_number, None);
+
+    // Valid everywhere: a switch keeps a changed numbering.
+    choose(&mut h, |p| project::switch_post(p, "linuxcnc"), "linuxcnc");
+    assert_eq!(
+        h.app.project().post_processor.tool_numbers,
+        ToolNumbering::AsNumbered
+    );
 }
 
 /// Acceptance 69, last clause (capability 60; S20, export refuses on the

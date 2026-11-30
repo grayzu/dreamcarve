@@ -22,7 +22,7 @@ use dc_geometry::FLATTEN_TOLERANCE_DEFAULT_MM;
 use serde_json::{Map, Value};
 
 /// The `.dcv` schema version this build writes.
-pub const CURRENT_VERSION: u32 = 31;
+pub const CURRENT_VERSION: u32 = 32;
 
 /// Something a migration changed that the user should hear about, though
 /// the file loads.
@@ -61,7 +61,7 @@ const STEPS: [Step; CURRENT_VERSION as usize] = [
     v0_to_v1, v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9,
     v9_to_v10, v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15, v15_to_v16, v16_to_v17,
     v17_to_v18, v18_to_v19, v19_to_v20, v20_to_v21, v21_to_v22, v22_to_v23, v23_to_v24, v24_to_v25,
-    v25_to_v26, v26_to_v27, v27_to_v28, v28_to_v29, v29_to_v30, v30_to_v31,
+    v25_to_v26, v26_to_v27, v27_to_v28, v28_to_v29, v29_to_v30, v30_to_v31, v31_to_v32,
 ];
 
 const FLATTEN_TOLERANCE_KEY: &str = "flatten_tolerance_mm";
@@ -839,6 +839,35 @@ fn v30_to_v31(mut root: Map<String, Value>) -> Result<Map<String, Value>, String
         }
         Ok(())
     })?;
+    Ok(root)
+}
+
+/// Version 31 → 32 (the maintainer's requests after testing with gSender,
+/// 2026-11-29; phase 2 functional spec, capability 19, as changed): the
+/// post-processor reference gains, at its end after `use_canned_cycles`,
+/// `"first_tool": "set_current"`, `"tool_numbers": "as_numbered"` and
+/// `"max_tool_number": null`: one program with tool changes starts with
+/// `M61 Q<n>` and writes each tool's own number, with no limit, as every
+/// older file's did. A new project numbers its tools in cut order
+/// instead; an upgraded one keeps its bytes. Nothing that is cut
+/// changes. Fails if any is already there: that is not a version 31
+/// file.
+fn v31_to_v32(mut root: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    let post = root
+        .get_mut("post_processor")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| "`post_processor` is missing or not an object".to_owned())?;
+    for (after, key, value) in [
+        (
+            "use_canned_cycles",
+            "first_tool",
+            Value::from("set_current"),
+        ),
+        ("first_tool", "tool_numbers", Value::from("as_numbered")),
+        ("tool_numbers", "max_tool_number", Value::Null),
+    ] {
+        add_field(31, post, Some(after), key, value, "post_processor.")?;
+    }
     Ok(root)
 }
 

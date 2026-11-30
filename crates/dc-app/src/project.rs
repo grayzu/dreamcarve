@@ -21,8 +21,9 @@
 use dc_geometry::Point;
 use dc_job::{Finding, Tier};
 use dc_project::{
-    DecimalPlaces, Heights, MachineOrigin, OriginXy, OriginZ, ParkXy, PostProcessorRef, Problem,
-    Project, ResetReason, SettingReset, SpindleControl, Stock, ToolChangeMode, Units,
+    DecimalPlaces, FirstToolMode, Heights, MachineOrigin, OriginXy, OriginZ, ParkXy,
+    PostProcessorRef, Problem, Project, ResetReason, SettingReset, SpindleControl, Stock,
+    ToolChangeMode, ToolNumbering, Units,
 };
 
 use crate::app::App;
@@ -70,6 +71,8 @@ pub enum Field {
     DecimalsMm,
     /// `post_processor.decimal_places.inch`.
     DecimalsInch,
+    /// `post_processor.max_tool_number`; empty is no limit.
+    MaxToolNumber,
 }
 
 /// What a field's number is, for its unit suffix.
@@ -85,7 +88,7 @@ pub enum Quantity {
 
 impl Field {
     /// Every typed field of the project's settings.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::StockWidth,
         Self::StockHeight,
         Self::StockThickness,
@@ -100,6 +103,7 @@ impl Field {
         Self::SpindleDwell,
         Self::DecimalsMm,
         Self::DecimalsInch,
+        Self::MaxToolNumber,
     ];
 
     /// The `.dcv` field it writes, as validation names it: what the help
@@ -121,6 +125,7 @@ impl Field {
             Self::SpindleDwell => "post_processor.spindle_on_dwell_s",
             Self::DecimalsMm => "post_processor.decimal_places.mm",
             Self::DecimalsInch => "post_processor.decimal_places.inch",
+            Self::MaxToolNumber => "post_processor.max_tool_number",
         }
     }
 
@@ -142,6 +147,7 @@ impl Field {
             Self::SpindleDwell => StrKey::ProjectPostDwell,
             Self::DecimalsMm => StrKey::ProjectPostDecimalsMm,
             Self::DecimalsInch => StrKey::ProjectPostDecimalsInch,
+            Self::MaxToolNumber => StrKey::ProjectPostMaxToolNumber,
         }
     }
 
@@ -163,6 +169,7 @@ impl Field {
             Self::SpindleDwell => StrKey::ProjectPostDwellHelp,
             Self::DecimalsMm => StrKey::ProjectPostDecimalsMmHelp,
             Self::DecimalsInch => StrKey::ProjectPostDecimalsInchHelp,
+            Self::MaxToolNumber => StrKey::ProjectPostMaxToolNumberHelp,
         }
     }
 
@@ -170,7 +177,9 @@ impl Field {
     #[must_use]
     pub const fn quantity(self) -> Quantity {
         match self {
-            Self::FileExtension | Self::DecimalsMm | Self::DecimalsInch => Quantity::Plain,
+            Self::FileExtension | Self::DecimalsMm | Self::DecimalsInch | Self::MaxToolNumber => {
+                Quantity::Plain
+            }
             Self::SpindleDwell => Quantity::Seconds,
             _ => Quantity::Length,
         }
@@ -246,6 +255,9 @@ impl Field {
             Self::SpindleDwell => units::field_text(post.spindle_on_dwell_s, Units::Mm),
             Self::DecimalsMm => post.decimal_places.mm.to_string(),
             Self::DecimalsInch => post.decimal_places.inch.to_string(),
+            Self::MaxToolNumber => post
+                .max_tool_number
+                .map_or_else(String::new, |n| n.to_string()),
         }
     }
 
@@ -338,6 +350,10 @@ impl Field {
                 let seconds = parse_seconds(text)?;
                 post(&|p| p.spindle_on_dwell_s = seconds)
             }
+            Self::MaxToolNumber => {
+                let max = parse_max_tool_number(text)?;
+                post(&|p| p.max_tool_number = max)
+            }
             Self::DecimalsMm | Self::DecimalsInch => {
                 let places = parse_places(text)?;
                 let mm = self == Self::DecimalsMm;
@@ -368,17 +384,23 @@ pub enum Choice {
     ToolChangeMode,
     /// `post_processor.use_canned_cycles`.
     CannedCycles,
+    /// `post_processor.first_tool`.
+    FirstTool,
+    /// `post_processor.tool_numbers`.
+    ToolNumbers,
 }
 
 impl Choice {
     /// Every chosen row of the project's settings.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::OriginXy,
         Self::OriginZ,
         Self::Post,
         Self::SpindleControl,
         Self::ToolChangeMode,
         Self::CannedCycles,
+        Self::FirstTool,
+        Self::ToolNumbers,
     ];
 
     /// The `.dcv` field it writes.
@@ -391,6 +413,8 @@ impl Choice {
             Self::SpindleControl => "post_processor.spindle_control",
             Self::ToolChangeMode => "post_processor.tool_change_mode",
             Self::CannedCycles => "post_processor.use_canned_cycles",
+            Self::FirstTool => "post_processor.first_tool",
+            Self::ToolNumbers => "post_processor.tool_numbers",
         }
     }
 
@@ -404,6 +428,8 @@ impl Choice {
             Self::SpindleControl => StrKey::ProjectPostSpindle,
             Self::ToolChangeMode => StrKey::ProjectPostToolChange,
             Self::CannedCycles => StrKey::ProjectPostCanned,
+            Self::FirstTool => StrKey::ProjectPostFirstTool,
+            Self::ToolNumbers => StrKey::ProjectPostToolNumbers,
         }
     }
 
@@ -417,6 +443,8 @@ impl Choice {
             Self::SpindleControl => StrKey::ProjectPostSpindleHelp,
             Self::ToolChangeMode => StrKey::ProjectPostToolChangeHelp,
             Self::CannedCycles => StrKey::ProjectPostCannedHelp,
+            Self::FirstTool => StrKey::ProjectPostFirstToolHelp,
+            Self::ToolNumbers => StrKey::ProjectPostToolNumbersHelp,
         }
     }
 
@@ -633,6 +661,29 @@ pub fn set_canned_cycles(project: &Project, on: bool) -> Option<Command> {
     changes(project, Command::SetPostSettings(post))
 }
 
+/// The command that sets how one program with tool changes starts with
+/// its first tool (format 32); `None` for a tool change on a definition
+/// that has none.
+#[must_use]
+pub fn set_first_tool(project: &Project, mode: FirstToolMode) -> Option<Command> {
+    if !first_tool_modes(project).contains(&mode) {
+        return None;
+    }
+    let mut post = project.post_processor.clone();
+    post.first_tool = mode;
+    changes(project, Command::SetPostSettings(post))
+}
+
+/// The command that sets which `T` numbers a program that changes tools
+/// writes (format 32): in cut order, or each tool's own number. Valid on
+/// every definition; `None` when it changes nothing.
+#[must_use]
+pub fn set_tool_numbers(project: &Project, numbering: ToolNumbering) -> Option<Command> {
+    let mut post = project.post_processor.clone();
+    post.tool_numbers = numbering;
+    changes(project, Command::SetPostSettings(post))
+}
+
 /// The command that switches to the latest version of bundled
 /// definition `id`, keeping the settings it can use
 /// ([`dc_project::switch_post`]); `None` when the project is already on
@@ -682,6 +733,8 @@ pub struct Offers {
     pub m6: Offer,
     /// Canned drill cycles: need the definition's cycles.
     pub canned_cycles: Offer,
+    /// A tool change for the first tool: needs `M6` in the tool change.
+    pub first_tool_change: Offer,
 }
 
 /// What the definition `project` names offers (capabilities 60 and 62),
@@ -715,7 +768,27 @@ pub fn offers(project: &Project) -> Offers {
             definition.is_some_and(|d| d.canned_cycles.is_some()),
             Problem::CannedCyclesUnsupported { post: name() },
         ),
+        first_tool_change: offer(
+            definition.is_some_and(|d| d.tool_change.has_m6()),
+            Problem::FirstToolNeedsM6 { post: name() },
+        ),
     }
+}
+
+/// The ways of starting the first tool the First tool row lists: set
+/// silently always, a tool change where the definition has `M6`, and the
+/// project's own even where it does not, so a hand-edited file shows what
+/// it holds (marked with the file's error). Only one choice means the row
+/// is not shown.
+#[must_use]
+pub fn first_tool_modes(project: &Project) -> Vec<FirstToolMode> {
+    let mut modes = vec![FirstToolMode::SetCurrent];
+    if offers(project).first_tool_change == Offer::Offered
+        || project.post_processor.first_tool == FirstToolMode::ToolChange
+    {
+        modes.push(FirstToolMode::ToolChange);
+    }
+    modes
 }
 
 /// The tool-change modes the dropdown lists: one program per tool
@@ -1019,6 +1092,28 @@ fn parse_seconds(text: &str) -> Result<f64, CommandError> {
 }
 
 /// A whole number of decimal places, 0 to 255 as the file reads it.
+/// The highest tool number typed: empty is no limit, otherwise a whole
+/// number of 1 or more.
+fn parse_max_tool_number(text: &str) -> Result<Option<u32>, CommandError> {
+    let typed = crate::formula::typed_decimal(text)?;
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return Ok(None);
+    }
+    typed
+        .parse::<u32>()
+        .ok()
+        .filter(|&n| n >= 1)
+        .map(Some)
+        .ok_or_else(|| CommandError::NotAQuantity {
+            text: text.to_owned(),
+            reason: format!(
+                "`{}` is not a whole tool number of 1 or more; leave it empty for no limit",
+                text.trim()
+            ),
+        })
+}
+
 fn parse_places(text: &str) -> Result<u8, CommandError> {
     crate::formula::typed_decimal(text)?
         .trim()

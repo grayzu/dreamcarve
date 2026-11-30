@@ -71,6 +71,9 @@ fn sample() -> PostProcessor {
             pause_after_change: false,
             pause_command: "M0".into(),
             mode: ToolChangeMode::M6,
+            first_tool: FirstToolMode::ToolChange,
+            tool_numbers: ToolNumbering::AsNumbered,
+            max_tool_number: Some(8),
         },
         use_canned_cycles: false,
         canned_cycles: Some(CannedCycles {
@@ -179,6 +182,151 @@ fn use_canned_cycles_is_a_project_setting() {
         dialect.get("use_canned_cycles").is_none(),
         "a setting is not part of the dialect"
     );
+}
+
+/// How one program with tool changes starts with its first tool is the
+/// user's choice per project (format 32), so it is a setting in the
+/// reference block and in every version's `default_settings`, where it
+/// is `"set_current"`: every program a released version wrote set the
+/// first tool with `M61`. `resolve` carries it onto the definition's
+/// tool change, and the file writes it in `snake_case`.
+#[test]
+fn first_tool_is_a_project_setting() {
+    for definition in bundled_definitions().unwrap() {
+        let mut reference = definition.default_ref();
+        assert_eq!(
+            reference.first_tool,
+            FirstToolMode::SetCurrent,
+            "{}",
+            definition.path
+        );
+        assert_eq!(
+            definition.post_processor().tool_change.first_tool,
+            FirstToolMode::SetCurrent
+        );
+        reference.first_tool = FirstToolMode::ToolChange;
+        assert_eq!(
+            reference.resolve().unwrap().tool_change.first_tool,
+            FirstToolMode::ToolChange
+        );
+        let json = serde_json::to_value(&reference).unwrap();
+        assert_eq!(json["first_tool"], serde_json::json!("tool_change"));
+        let keys: Vec<&String> = json.as_object().unwrap().keys().collect();
+        assert_eq!(
+            keys[keys.len() - 3..],
+            ["first_tool", "tool_numbers", "max_tool_number"],
+            "written last, where the migration puts them"
+        );
+        let back: PostProcessorRef = serde_json::from_value(json).unwrap();
+        assert_eq!(back, reference);
+    }
+    let mut post = sample();
+    for (mode, text) in [
+        (FirstToolMode::SetCurrent, "set_current"),
+        (FirstToolMode::ToolChange, "tool_change"),
+    ] {
+        post.tool_change.first_tool = mode;
+        let json = serde_json::to_value(&post).unwrap();
+        assert_eq!(json["tool_change"]["first_tool"], text, "{mode:?}");
+        let back: PostProcessor = serde_json::from_value(json).unwrap();
+        assert_eq!(back, post, "{mode:?}");
+    }
+    let (_, dialect) = parse_definition(include_str!("../definitions/grblhal/v4.json")).unwrap();
+    assert!(
+        dialect["tool_change"].get("first_tool").is_none(),
+        "a setting is not part of the dialect"
+    );
+    // A reference without it, as a version 31 file wrote one, does not
+    // read: the migration adds it, never a serde default.
+    let mut json = serde_json::to_value(definition_default("grblhal")).unwrap();
+    json.as_object_mut().unwrap().shift_remove("first_tool");
+    let err = serde_json::from_value::<PostProcessorRef>(json).unwrap_err();
+    assert!(err.to_string().contains("first_tool"), "{err}");
+}
+
+/// Which `T` numbers a program writes is the user's choice per project
+/// (format 32): in cut order for a new project, on every bundled
+/// definition, and a limit of none. Both are settings `resolve` carries
+/// onto the tool change, written in `snake_case` and `null`, and a
+/// switch keeps a changed value on every definition, since all can use
+/// it.
+#[test]
+fn tool_numbers_are_a_project_setting() {
+    for definition in bundled_definitions().unwrap() {
+        let mut reference = definition.default_ref();
+        assert_eq!(reference.tool_numbers, ToolNumbering::InCutOrder);
+        assert_eq!(reference.max_tool_number, None);
+        let json = serde_json::to_value(&reference).unwrap();
+        assert_eq!(json["tool_numbers"], serde_json::json!("in_cut_order"));
+        assert_eq!(json["max_tool_number"], Value::Null);
+        reference.tool_numbers = ToolNumbering::AsNumbered;
+        reference.max_tool_number = Some(8);
+        let post = reference.resolve().unwrap();
+        assert_eq!(post.tool_change.tool_numbers, ToolNumbering::AsNumbered);
+        assert_eq!(post.tool_change.max_tool_number, Some(8));
+        let json = serde_json::to_value(&reference).unwrap();
+        assert_eq!(json["tool_numbers"], serde_json::json!("as_numbered"));
+        assert_eq!(json["max_tool_number"], serde_json::json!(8));
+        for id in ["grblhal", "grbl", "linuxcnc", "mach3", "uccnc", "generic"] {
+            let (new, resets) = switch_post(&reference, id).unwrap();
+            assert_eq!(new.tool_numbers, ToolNumbering::AsNumbered, "{id}");
+            assert_eq!(new.max_tool_number, Some(8), "{id}");
+            assert!(
+                !resets
+                    .iter()
+                    .any(|r| r.setting == "tool_numbers" || r.setting == "max_tool_number"),
+                "{id}: {resets:?}"
+            );
+        }
+    }
+    let mut json = serde_json::to_value(definition_default("grblhal")).unwrap();
+    json.as_object_mut()
+        .unwrap()
+        .shift_remove("max_tool_number");
+    let err = serde_json::from_value::<PostProcessorRef>(json).unwrap_err();
+    assert!(err.to_string().contains("max_tool_number"), "{err}");
+}
+
+/// In cut order, a program with more than one tool numbers them 1, 2, …
+/// in the order it first cuts with each, whatever their own numbers, and
+/// a tool used again keeps its number; one tool, or each tool's own
+/// number, is the tool's `number`, else its place in the list. A tool
+/// the project lacks is left out.
+#[test]
+fn program_tool_numbers_follow_the_setting() {
+    let mut project = crate::test_support::sample_project();
+    let mut t2 = project.tools[0].clone();
+    t2.id = crate::ToolId::new("t2");
+    t2.number = Some(55);
+    let mut t3 = project.tools[0].clone();
+    t3.id = crate::ToolId::new("t3");
+    t3.number = None;
+    project.tools.push(t2);
+    project.tools.push(t3);
+    let id = |s: &str| crate::ToolId::new(s);
+    let order = [id("t2"), id("t3"), id("t2"), id("t1"), id("nope")];
+    assert_eq!(
+        program_tool_numbers(&project, ToolNumbering::InCutOrder, &order),
+        [(id("t2"), 1), (id("t3"), 2), (id("t1"), 3)]
+    );
+    assert_eq!(
+        program_tool_numbers(&project, ToolNumbering::AsNumbered, &order),
+        [(id("t2"), 55), (id("t3"), 3), (id("t1"), 1)]
+    );
+    for numbering in [ToolNumbering::InCutOrder, ToolNumbering::AsNumbered] {
+        assert_eq!(
+            program_tool_numbers(&project, numbering, &[id("t2"), id("t2")]),
+            [(id("t2"), 55)],
+            "{numbering:?}: one tool keeps its own number"
+        );
+    }
+    assert_eq!(own_tool_number(&project, &id("t3")), Some(3));
+    assert_eq!(own_tool_number(&project, &id("nope")), None);
+}
+
+/// The latest grblHAL reference with its default settings.
+fn definition_default(id: &str) -> PostProcessorRef {
+    latest_definition(id).unwrap().default_ref()
 }
 
 #[test]
@@ -294,7 +442,7 @@ fn quantum_is_one_unit_in_the_last_place_in_mm() {
 
 /// A current-version project whose `post_processor` is the GRBL
 /// reference with the default settings.
-const CURRENT_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v31/sample.dcv");
+const CURRENT_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v32/sample.dcv");
 
 /// The reference block as the project writes it, keys in order.
 const REFERENCE_BLOCK: &str = r#"{
@@ -308,7 +456,10 @@ const REFERENCE_BLOCK: &str = r#"{
     "mm": 3,
     "inch": 4
   },
-  "use_canned_cycles": false
+  "use_canned_cycles": false,
+  "first_tool": "set_current",
+  "tool_numbers": "as_numbered",
+  "max_tool_number": null
 }"#;
 
 #[test]
@@ -387,7 +538,8 @@ fn unknown_definition_version_fails_to_load() {
 /// The definition that `id`.json on main parsed to, before #106, kept as
 /// a fixture, plus the fields the schema has gained since with the
 /// values the migration gives a file of that time: the dwell
-/// in seconds, canned cycles off, no re-entry gap.
+/// in seconds, canned cycles off, no re-entry gap, the first tool set
+/// with `M61`.
 fn old_embedded(id: &str) -> PostProcessor {
     let text = match id {
         "grblhal" => include_str!("../../tests/fixtures/post/grblhal.json"),
@@ -397,6 +549,11 @@ fn old_embedded(id: &str) -> PostProcessor {
     let mut value: Value = serde_json::from_str(text).unwrap();
     value["feed_speed"]["spindle_on_dwell"]["units"] = Value::from("seconds");
     value["use_canned_cycles"] = Value::from(false);
+    value["tool_change"]["first_tool"] = Value::from("set_current");
+    // The new-project defaults of format 32; a version 6 file itself
+    // migrates to `"as_numbered"`.
+    value["tool_change"]["tool_numbers"] = Value::from("in_cut_order");
+    value["tool_change"]["max_tool_number"] = Value::Null;
     // Both document `G53` (`definitions/README.md`,
     // "Machine-coordinate moves"); nothing writes it unless a project
     // sets the height.
@@ -540,6 +697,41 @@ fn switch_resets_m6_without_m6_line() {
     assert_eq!(resets, []);
 }
 
+/// A first tool started with a tool change needs a tool change, which
+/// GRBL, LinuxCNC, Mach3, UCCNC and generic do not have: switching there
+/// resets it to `"set_current"` and reports it, as `"m6"` is, never kept
+/// to fail validation. On grblHAL it stays, with the mode or without it.
+#[test]
+fn switch_resets_first_tool_change_without_m6_line() {
+    for mode in [ToolChangeMode::M6, ToolChangeMode::SeparatePrograms] {
+        let mut old = definition_default("grblhal");
+        old.tool_change_mode = mode;
+        old.first_tool = FirstToolMode::ToolChange;
+        for id in ["grbl", "linuxcnc", "mach3", "uccnc", "generic"] {
+            let (new, resets) = switch_post(&old, id).unwrap();
+            assert_eq!(new.first_tool, FirstToolMode::SetCurrent, "{id}");
+            let first_tool: Vec<&SettingReset> = resets
+                .iter()
+                .filter(|r| r.setting == "first_tool")
+                .collect();
+            assert_eq!(
+                first_tool,
+                [&SettingReset {
+                    setting: "first_tool",
+                    from: "\"tool_change\"".into(),
+                    to: "\"set_current\"".into(),
+                    reason: ResetReason::NoM6,
+                }],
+                "{id} {mode:?}"
+            );
+        }
+        let (same, resets) = switch_post(&old, "grblhal").unwrap();
+        assert_eq!(same.first_tool, FirstToolMode::ToolChange, "{mode:?}");
+        assert_eq!(same.tool_change_mode, mode);
+        assert_eq!(resets, []);
+    }
+}
+
 /// grblHAL's definition has no canned cycles (#117), so LinuxCNC's
 /// `use_canned_cycles: true` is reset to `false` and reported.
 #[test]
@@ -582,6 +774,13 @@ fn switch_same_id_changes_only_version() {
             ToolChangeMode::SeparatePrograms
         };
         changed.use_canned_cycles = post.canned_cycles.is_some();
+        changed.first_tool = if post.tool_change.has_m6() {
+            FirstToolMode::ToolChange
+        } else {
+            FirstToolMode::SetCurrent
+        };
+        changed.tool_numbers = ToolNumbering::AsNumbered;
+        changed.max_tool_number = Some(16);
         for old in [definition.default_ref(), changed] {
             let (new, resets) = switch_post(&old, definition.id).unwrap();
             let mut expected = old.clone();
@@ -609,34 +808,35 @@ fn released_definition_versions_are_unchanged() {
     // Re-pinned in #117 when `spindle_on_dwell.units` and
     // `default_settings.use_canned_cycles` reached every version, and
     // in #283 when `work_coordinates.machine_command` did (schema-wide
-    // fields; see `definitions/README.md`, "Versions"). LinuxCNC's
+    // fields; see `definitions/README.md`, "Versions"), and when
+    // `default_settings.first_tool` did (format 32). LinuxCNC's
     // were re-pinned in #306, when its `machine_command` became
     // `"G53"`: that writes nothing unless a project sets the machine
     // Z, which both versions refused before.
     const PINNED: [(&str, u64); 16] = [
-        ("grblhal/v1.json", 0x4069_e336_d88c_fe81),
+        ("grblhal/v1.json", 0x057a_2247_af79_0512),
         // The project name no longer opens a comment.
-        ("grblhal/v2.json", 0xabe7_6c89_c5f8_6bf8),
+        ("grblhal/v2.json", 0x2129_4fe3_1426_aa2b),
         // The header cancels canned-cycle motion and cutter
         // compensation (`G80`, `G40`).
-        ("grblhal/v3.json", 0x341b_511e_68ea_cdde),
+        ("grblhal/v3.json", 0x070f_4445_11ca_6491),
         // The header cancels scaling (`G50`).
-        ("grblhal/v4.json", 0xeb50_edfd_1a5d_8aa4),
-        ("grbl/v1.json", 0xfa5f_26f9_ddd0_790f),
-        ("grbl/v2.json", 0x3970_4e64_8e3c_4d04),
-        ("grbl/v3.json", 0x5696_f0ba_8779_d54e),
+        ("grblhal/v4.json", 0xa829_174a_3bee_d3df),
+        ("grbl/v1.json", 0xf200_30ad_7bb1_10b0),
+        ("grbl/v2.json", 0xb51b_f133_06fb_14bf),
+        ("grbl/v3.json", 0x3a94_ea54_414d_f7e1),
         // Slice 17.
-        ("linuxcnc/v1.json", 0x155d_d13d_9406_23a9),
+        ("linuxcnc/v1.json", 0x6f34_e3e2_fc7f_f58a),
         // No `G49` in the header.
-        ("linuxcnc/v2.json", 0x0622_7196_706c_b93f),
-        ("mach3/v1.json", 0xeff3_be07_97a2_28bf),
-        ("mach3/v2.json", 0x7604_07ca_afcf_53d5),
+        ("linuxcnc/v2.json", 0x361e_8dfe_cd32_6b00),
+        ("mach3/v1.json", 0x7fe5_34bb_d9e9_0680),
+        ("mach3/v2.json", 0x6d81_eb19_3a73_3ade),
         // The header cancels scaling and rotation (`G50`, `G69`).
-        ("mach3/v3.json", 0xc840_8d2b_7fd4_33a9),
-        ("uccnc/v1.json", 0x1c80_d6fb_1d78_ab36),
-        ("uccnc/v2.json", 0xfae6_efe4_6cee_ccbc),
-        ("uccnc/v3.json", 0x7822_1085_2958_badc),
-        ("generic/v1.json", 0x0fa6_f809_7b33_a95c),
+        ("mach3/v3.json", 0xe774_59e1_d988_858a),
+        ("uccnc/v1.json", 0x02bc_92d5_5eb5_9379),
+        ("uccnc/v2.json", 0xe2df_692d_6e70_8647),
+        ("uccnc/v3.json", 0x9138_df2e_8e8b_74e7),
+        ("generic/v1.json", 0x03a8_b4bc_cb62_e767),
     ];
     let bundled = bundled_definitions().unwrap();
     let paths: Vec<&str> = bundled.iter().map(|d| d.path).collect();

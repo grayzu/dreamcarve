@@ -10,6 +10,33 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **First tool: a tool change instead of `M61`.** One program for all
+  tools on grblHAL starts with `M61 Q<n>`, which tells grblHAL which bit
+  you fitted. The Export step's Post-processor group now has **First
+  tool**: *Stop for it, as for later bits (M6)* starts the program with
+  the same `T<n> M6` tool change as every later bit instead, for gSender,
+  which lists the `M61` line as invalid. grblHAL skips that stop when
+  the bit is already its current tool. In the project file it is
+  `post_processor.first_tool`, `"set_current"` (the default, as before)
+  or `"tool_change"`; project format 32, and an older project exports
+  the same programs, byte for byte. Either way the sender must stop at
+  `M6`: gSender's default, *Ignore*, does not; set its Tool Changing to
+  Pause or a wizard
+  ([Post-processors](docs/book/src/user-guide/post-processors.md#the-first-tool)).
+- **Tool numbers: in cut order.** grblHAL built with a tool table
+  refuses a tool number it has no entry for, and stopped a tester's job
+  at `T55` with error 38. A new project's one program for all tools now
+  writes T1, T2, … in the order it uses the tools, so the table needs
+  only as many entries as the job has tools, and its messages, the
+  summary and the setup sheet name each tool's own number beside it
+  (`Fit T2 1/4 end mill, numbered 55`). **Tool numbers** in the
+  Post-processor group, `post_processor.tool_numbers`, switches back to
+  each tool's own number (*As numbered*), which an existing project keeps,
+  byte for byte. **Highest tool number**, `max_tool_number`, makes export
+  stop, naming the tool, before the controller would refuse a number
+  ([Post-processors](docs/book/src/user-guide/post-processors.md#tool-numbers)).
+  One program per tool, which writes no tool number to the controller, is
+  unchanged. Part of project format 32.
 - **The machine new projects start with.** The Export step's
   Post-processor group has **Use for new projects**: it keeps the
   project's controller and settings (spindle control, programs and the

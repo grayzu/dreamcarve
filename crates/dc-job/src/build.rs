@@ -686,10 +686,15 @@ impl ProgramSummary {
 pub struct RunSummary {
     /// The tool's id, to find it in the project's tool list.
     pub tool: ToolId,
-    /// Its number, `T<n>`, as the program's tool change writes it: the
-    /// tool's `number` when set, otherwise its 1-based place in the
+    /// Its number, `T<n>`, as the program's tool change writes it
+    /// ([`dc_project::program_tool_numbers`]): in cut order in a program
+    /// that changes tools with `tool_numbers` `"in_cut_order"`, otherwise
+    /// the tool's `number` when set, otherwise its 1-based place in the
     /// project's tool list (capability 21a).
     pub number: u32,
+    /// The tool's own set `number`, when the program writes it as
+    /// [`RunSummary::number`] instead, so the user finds the bit.
+    pub numbered: Option<u32>,
     /// Its name, as the project has it.
     pub name: String,
     /// The operations the run cuts, in cut order, each once. A carve
@@ -825,7 +830,8 @@ fn program_runs(
                 }
                 Some(RunSummary {
                     tool: tool.id.clone(),
-                    number: tool_number(project, tool),
+                    number: 0,
+                    numbered: tool.number,
                     name: tool.name.clone(),
                     operations,
                     estimate: None,
@@ -839,22 +845,22 @@ fn program_runs(
             }
         }
     }
+    // Each program's numbers, as `emit` writes them.
+    let numbering = project.post_processor.tool_numbers;
+    for runs in &mut programs {
+        let numbers =
+            dc_project::program_tool_numbers(project, numbering, runs.iter().map(|r| &r.tool));
+        for run in runs.iter_mut() {
+            // 0 for a tool the project does not have, which no program is
+            // emitted with.
+            run.number = numbers
+                .iter()
+                .find(|(id, _)| id == &run.tool)
+                .map_or(0, |&(_, number)| number);
+            run.numbered = run.numbered.filter(|&own| own != run.number);
+        }
+    }
     programs
-}
-
-/// `tool`'s `T` number as a program writes it (capability 21a): its
-/// `number` when set, otherwise its 1-based place in `project`'s tool
-/// list; 0 for a tool the project does not have, which no program is
-/// emitted with.
-fn tool_number(project: &Project, tool: &dc_project::Tool) -> u32 {
-    tool.number.unwrap_or_else(|| {
-        project
-            .tools
-            .iter()
-            .position(|t| t.id == tool.id)
-            .and_then(|index| u32::try_from(index + 1).ok())
-            .unwrap_or(0)
-    })
 }
 
 /// Each tool run's share of `program`'s estimate `total`, for its `runs`
@@ -898,6 +904,14 @@ fn shares(
         .filter(|block| block.has('M', TOOL_CHANGE_CODE))
         .map(|block| block.line)
         .collect();
+    // A program whose first tool is changed to (`first_tool`
+    // `"tool_change"`) stops for it too: that stop starts the first run,
+    // as the program's start does otherwise, so it divides nothing.
+    let changes = if changes.len() == runs {
+        changes.get(1..)?.to_vec()
+    } else {
+        changes
+    };
     if changes.len() + 1 != runs {
         return None;
     }
@@ -1012,14 +1026,48 @@ mod tests {
     /// own estimate, and each tool's cutting and dwell times are those of
     /// its own program when the project is written one program per tool.
     /// The tool change itself has no time: it is the second run's stop.
+    /// The runs are numbered as the program writes them (format 32): in
+    /// cut order, T1 and T2 with each own number beside, or each tool's
+    /// own number. A first tool changed to (`first_tool` `"tool_change"`)
+    /// is the first run's stop, and the shares still add up.
     #[test]
     fn one_program_lists_its_tool_runs_and_their_times_sum_to_its_own() {
         use dc_geometry::assert_approx_eq;
+        use dc_project::{FirstToolMode, ToolNumbering};
 
-        for numbers in [[None, None], [Some(9), Some(4)]] {
+        for (numbers, numbering, first_tool) in [
+            (
+                [None, None],
+                ToolNumbering::AsNumbered,
+                FirstToolMode::SetCurrent,
+            ),
+            (
+                [Some(9), Some(4)],
+                ToolNumbering::AsNumbered,
+                FirstToolMode::SetCurrent,
+            ),
+            (
+                [Some(9), Some(4)],
+                ToolNumbering::InCutOrder,
+                FirstToolMode::SetCurrent,
+            ),
+            (
+                [Some(9), Some(4)],
+                ToolNumbering::InCutOrder,
+                FirstToolMode::ToolChange,
+            ),
+            (
+                [None, None],
+                ToolNumbering::AsNumbered,
+                FirstToolMode::ToolChange,
+            ),
+        ] {
             let mut project = two_tool_project(numbers);
             project.post_processor =
                 dc_project::PostProcessorRef::latest("grblhal").expect("grblHAL is bundled");
+            project.post_processor.tool_numbers = numbering;
+            project.post_processor.first_tool = first_tool;
+            let numbers_case = (numbers, numbering, first_tool);
             let one = rows(&project, ProgramSplit::OneProgram);
             let [program] = one.as_slice() else {
                 panic!("{numbers:?}: one program, not {}", one.len());
@@ -1030,14 +1078,24 @@ mod tests {
                 .map(|run| (run.tool.as_str(), run.number, run.name.as_str()))
                 .collect();
             let [first, second] = numbers.map(|n| n.unwrap_or(0));
+            let written = match numbering {
+                ToolNumbering::InCutOrder => [1, 2],
+                ToolNumbering::AsNumbered => [first.max(1), if second == 0 { 2 } else { second }],
+            };
             assert_eq!(
                 tools,
                 [
-                    ("t1", first.max(1), "6.35 mm upcut"),
-                    ("t2", if second == 0 { 2 } else { second }, "3 mm"),
+                    ("t1", written[0], "6.35 mm upcut"),
+                    ("t2", written[1], "3 mm"),
                 ],
-                "{numbers:?}"
+                "{numbers_case:?}"
             );
+            let numbered: Vec<Option<u32>> = program.runs.iter().map(|r| r.numbered).collect();
+            let expected_numbered = match numbering {
+                ToolNumbering::InCutOrder => numbers.to_vec(),
+                ToolNumbering::AsNumbered => vec![None, None],
+            };
+            assert_eq!(numbered, expected_numbered, "{numbers_case:?}");
             assert_eq!(
                 program.runs[0].number, program.program.first_tool.number,
                 "{numbers:?}: the first run's tool is the one the program starts with"
@@ -1077,8 +1135,8 @@ mod tests {
             assert_eq!(sum.stops, total.stops, "{numbers:?}");
             assert_eq!(
                 (shares[0].stops, shares[1].stops),
-                (0, 1),
-                "{numbers:?}: the tool change is the second run's stop"
+                (usize::from(first_tool == FirstToolMode::ToolChange), 1),
+                "{numbers_case:?}: the tool change is the second run's stop"
             );
 
             // The same estimator, the same cuts: one program per tool.
