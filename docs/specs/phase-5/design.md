@@ -930,10 +930,14 @@ the tool bar of slice 9 is its form.
   armed: a fifth button cost the zoom buttons at the Viewport's least
   width.
 - `shell/menu.rs`, **Shape**: *Convert to Path*, *Fillet or Chamfer
-  Corners…*, *Offset…* (⇧O), *Weld*, *Subtract*, *Intersect*, *Join…*
-  (⌘J). Weld, Subtract and Intersect act at once on two or more shapes
-  and say why when they cannot; the three with an ellipsis arm their
-  mode.
+  Corners…*, *Offset…* (⇧O), *Weld*, *Subtract*, *Intersect*, *Keep
+  Tool Shapes*, *Join…* (⌘J). Weld, Subtract and Intersect act at once
+  on two or more shapes and say why when they cannot; the three with
+  an ellipsis arm their mode. *Keep Tool Shapes* (amended 2026-11-29)
+  is a tick, `Prefs::keep_tool_shapes`, written to `gui.toml` as
+  `[shape] keep_tool_shapes`; `edit::boolean` takes it, and with it
+  the `ReplaceShapes` replaces the first shape alone, wrapped in a
+  `Together` named for every shape so the undo label does not change.
 - `keyboard.rs`: `EditNodes` (N), `BreakPath` (B), `Offset` (⇧O),
   `Join` (⌘J).
 - The context menu the functional spec names (Break, the segment

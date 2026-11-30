@@ -602,6 +602,11 @@ fn placed_regions(
 /// shape is placed stretched unevenly, which no arc survives, they are
 /// straight segments within the project's flatten tolerance.
 ///
+/// With `keep_tools` (**Shape ▸ Keep Tool Shapes**, after the
+/// maintainer's request of 2026-11-29) only the first is replaced: the
+/// others, the tools, stay where they are, unchanged, with what cuts
+/// them. The undo step is named as it is without.
+///
 /// # Errors
 ///
 /// [`CommandError::NotAQuantity`] with the reason: fewer than two
@@ -612,6 +617,7 @@ pub fn boolean(
     strings: &Strings,
     ids: &[InstanceId],
     op: Boolean,
+    keep_tools: bool,
 ) -> Result<Command, CommandError> {
     let refused = |key: StrKey| CommandError::NotAQuantity {
         text: String::new(),
@@ -662,19 +668,38 @@ pub fn boolean(
             profiles.push(back(hole.polyline())?);
         }
     }
-    let (suffix, what) = match op {
-        Boolean::Weld => (StrKey::EditNameWeld, Edit::Weld),
-        Boolean::Subtract => (StrKey::EditNameSubtract, Edit::Subtract),
-        Boolean::Intersect => (StrKey::EditNameIntersect, Edit::Intersect),
+    let (suffix, what, verb) = match op {
+        Boolean::Weld => (StrKey::EditNameWeld, Edit::Weld, StrKey::CommandLabelWeld),
+        Boolean::Subtract => (
+            StrKey::EditNameSubtract,
+            Edit::Subtract,
+            StrKey::CommandLabelSubtract,
+        ),
+        Boolean::Intersect => (
+            StrKey::EditNameIntersect,
+            Edit::Intersect,
+            StrKey::CommandLabelIntersect,
+        ),
     };
     let taken: Vec<String> = project.instances.iter().map(|i| i.name.clone()).collect();
     let name = derived_name(strings, &taken, &first.name, suffix);
-    Ok(Command::ReplaceShapes {
-        from: ids.to_vec(),
+    let replace = |from: Vec<InstanceId>| Command::ReplaceShapes {
+        from,
         keep: false,
-        add: vec![derived(first, name, profiles)],
+        add: vec![derived(first, name.clone(), profiles.clone())],
         inherit: vec![(first_id.clone(), 0)],
         what,
+    };
+    if !keep_tools {
+        return Ok(replace(ids.to_vec()));
+    }
+    // The first alone is replaced; the step is still named for every
+    // shape it was made from, as it is when they all go.
+    Ok(Command::Together {
+        verb,
+        instances: ids.to_vec(),
+        bitmaps: Vec::new(),
+        steps: vec![replace(vec![first_id.clone()])],
     })
 }
 

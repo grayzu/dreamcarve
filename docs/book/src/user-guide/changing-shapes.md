@@ -73,6 +73,21 @@ Notes:
 Lettering whose letters overlap is a common use of **Weld**: script
 letters imported as separate outlines carve as one once they are welded.
 
+### Keeping the tool shapes
+
+To use a shape as a tool and keep it, tick **Shape ▸ Keep Tool
+Shapes**, under the three commands. With it ticked, **Weld**,
+**Subtract** and **Intersect** replace only the **first** shape you
+selected; the others stay where they are, unchanged, and the
+operations that cut them still do. Subtract a circle from a plate this
+way and you have the plate with a hole and the circle, to cut a plug
+that fits it.
+
+The tick is remembered from one session to the next. It also applies
+to the three buttons in the tool strip. The first shape is always the
+one replaced: to keep it too, copy it first (**Edit ▸ Copy**, then
+**Paste**) and select the copy first.
+
 ## Trim
 
 Click **Trim** in the tool strip. Move the pointer over an

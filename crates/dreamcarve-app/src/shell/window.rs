@@ -542,6 +542,9 @@ pub(crate) enum Action {
     /// Properties panel's switch, Arrange ▸ Align ▸ To Stock; capability
     /// 98a).
     SetAlignToStock(bool),
+    /// Whether Weld, Subtract and Intersect keep every selected shape but
+    /// the first (Shape ▸ Keep Tool Shapes; capability 95).
+    SetKeepToolShapes(bool),
     /// Choose the point of a selection's box that a resize, a turn and a
     /// flip are made about (`dc_app::origin`).
     SetOrigin(dc_app::origin::Origin),
@@ -1876,6 +1879,7 @@ impl Shell {
             }
             Action::SetSnap(snap) => self.app.prefs_mut().snap = snap.normalized(),
             Action::SetAlignToStock(on) => self.app.prefs_mut().adjust.align_to_stock = on,
+            Action::SetKeepToolShapes(on) => self.app.prefs_mut().keep_tool_shapes = on,
             Action::SetOrigin(origin) => self.app.prefs_mut().origin = origin,
             Action::AddFont => self.add_font(),
             Action::EditText(edit) => self.edit_text(&edit),
@@ -2400,6 +2404,7 @@ fn user_set(file: &GuiPrefs) -> impl PartialEq + '_ {
         &file.snap,
         &file.drawing,
         &file.text,
+        file.shape,
         &file.machine,
     )
 }

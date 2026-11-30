@@ -628,6 +628,22 @@ capability 52); what a tool holds before it commits is not project data.
     shape of several outlines. The result is placed as the first shape
     is, and its tabs stay with it.
 
+    **Keep Tool Shapes** (amended 2026-11-29, after the maintainer's
+    request: *an option to keep the tool shapes after union, subtract,
+    intersect*) is a tick in the **Shape** menu under the three. Ticked,
+    the result replaces the **first** selected shape alone, as above,
+    and every other selected shape, the tools, stays where it is,
+    unchanged, still targeted by its operations and with its tabs; the
+    result is selected. Unticked, the default, every selected shape is
+    replaced, as before. The undo step is named the same either way
+    (*Weld 2 shapes*). The choice is a preference, kept between
+    sessions in `gui.toml` (`[shape] keep_tool_shapes`), and applies to
+    the tool strip's three buttons too. The first selected shape is
+    always the one replaced: there is no second tick to keep it too,
+    since a copy made first (Edit ▸ Copy and Paste, or Duplicate) keeps
+    it with nothing more to learn. PureCutCNC's Cut always keeps its
+    cutter and has *Keep originals* for its targets; its Join keeps all
+    of them or none.
 96. **Trim** (the Trim tool; PureCutCNC's trim, with the interior case
     it leaves undone). With the tool armed, the part of an outline
     under the pointer, between the two nearest crossings with other
@@ -1038,6 +1054,10 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
      first less the overlap, area 800; Intersect, the overlap, area 800;
      a circle subtracted from a square inside it gives a square with a
      hole. Two squares that do not touch: Intersect changes nothing.
+     With Keep Tool Shapes ticked (amended 2026-11-29), each of the
+     three replaces the first square alone and the second stays as it
+     was, with the operation that cut it; the undo step is named as
+     without.
 121. **Trim and Join** (96, 97). Two crossing lines: a click on one
      arm removes that arm up to the crossing; a click on the middle part of
      a line crossed twice splits it in two; a click on a circle crossed

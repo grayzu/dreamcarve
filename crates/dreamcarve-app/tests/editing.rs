@@ -396,6 +396,52 @@ fn a_rectangle_corner_is_filleted_on_the_viewport() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Capability 95 in the window (after the maintainer's request,
+/// 2026-11-29): Shape ▸ Keep Tool Shapes is a tick, kept in `gui.toml`;
+/// ticked, Weld replaces the first selected shape and keeps the second,
+/// which its operation still cuts.
+#[test]
+fn weld_keeps_the_tool_shapes_when_ticked() {
+    let (mut h, dir) = plaque("keep-tools");
+    assert!(!h.state().app().prefs().keep_tool_shapes, "off at first");
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
+    let row = h.get_by_role_and_label(Role::Button, "Keep Tool Shapes");
+    assert_eq!(
+        row.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::False)
+    );
+    row.click();
+    h.run();
+    assert!(h.state().app().prefs().keep_tool_shapes);
+    let gui_toml = dir.join("config").join("gui.toml");
+    let written = std::fs::read_to_string(&gui_toml).unwrap_or_default();
+    assert!(
+        written.contains("keep_tool_shapes = true"),
+        "kept in gui.toml:\n{written}"
+    );
+
+    // The square, then the pocket: the square is replaced, the pocket
+    // stays, still cut by the Panel pocket.
+    let count = h.state().app().project().instances.len();
+    select(&mut h, &["i4", "i2"]);
+    shape_menu_row(&mut h, "Weld");
+    let app = h.state().app();
+    assert_eq!(app.undo_label(), Some("Weld 2 shapes"));
+    assert_eq!(app.project().instances.len(), count, "one for one");
+    assert!(names(&h).contains(&"square weld".to_owned()));
+    assert!(names(&h).contains(&"pocket".to_owned()));
+    assert!(!names(&h).contains(&"square".to_owned()));
+    let panel = app
+        .project()
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "op1")
+        .unwrap();
+    assert!(panel.targets().contains(&InstanceId::new("i2")));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Capability 97 in the window: Shape ▸ Join… takes its tolerance in the
 /// tool bar; Done joins the selected open paths that touch into one
 /// shape. With nothing to join there is no Done, and the bar says why.

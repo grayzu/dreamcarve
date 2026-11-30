@@ -202,6 +202,7 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
         // Session state: what Offset…, Fillet or Chamfer Corners… and Join were last
         // given is not in `gui.toml`.
         adjust: dc_app::tool::AdjustPrefs::default(),
+        keep_tool_shapes: file.shape.keep_tool_shapes,
         text: dc_app::prefs::TextPrefs {
             font: dc_project::FontRef {
                 family: file.text.family.clone(),
@@ -347,6 +348,9 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
             }
             .to_owned(),
         },
+        shape: gui_prefs::ShapeMenu {
+            keep_tool_shapes: prefs.keep_tool_shapes,
+        },
         simulation: gui_prefs::Simulation {
             quality: dc_app::sim::quality_name(prefs.sim.quality).to_owned(),
             colour: prefs.sim.colouring.as_str().to_owned(),
@@ -427,6 +431,7 @@ mod tests {
         prefs.snap.radius_px = 20.0;
         prefs.grid_spacing_mm = Some(6.35);
         prefs.drawing_tool = dc_app::Drawing::Slot;
+        prefs.keep_tool_shapes = true;
         let mut machine = dc_project::PostProcessorRef::latest("grbl").unwrap();
         machine.spindle_control = dc_project::SpindleControl::Manual;
         prefs.machine = Some(machine);

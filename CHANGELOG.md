@@ -22,6 +22,13 @@ before that; its changes are those under Unreleased.
   refused it with a hint to convert it first. A corner beside an arc, or
   too short for the size, is left and counted in the status bar
   ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#fillet-and-chamfer-corners)).
+- **Keep tool shapes.** A tick under Weld, Subtract and Intersect in the
+  Shape menu, **Keep Tool Shapes**: ticked, the three replace only the
+  first shape you selected and leave the others where they are, still
+  cut by their operations, so a shape can be used as a tool and kept.
+  Off by default, as before; remembered in `gui.toml` as `[shape]
+  keep_tool_shapes`
+  ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#keeping-the-tool-shapes)).
 - **First tool: a tool change instead of `M61`.** One program for all
   tools on grblHAL starts with `M61 Q<n>`, which tells grblHAL which bit
   you fitted. The Export step's Post-processor group now has **First

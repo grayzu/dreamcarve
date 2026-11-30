@@ -287,6 +287,10 @@ offset = "Offset…"
 weld = "Weld"
 subtract = "Subtract"
 intersect = "Intersect"
+# Ticked, Weld, Subtract and Intersect replace the first selected shape
+# alone, and the others stay (after the maintainer's request,
+# 2026-11-29).
+keep_tool_shapes = "Keep Tool Shapes"
 repair = "Repair Outline"
 join = "Join…"
 # The Tab tool, in the Shape menu since the review of 2026-11-23: it is
