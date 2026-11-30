@@ -1537,6 +1537,72 @@ first drawing complaint. Capability 95 now keeps arcs.
   `edit::weld_of_two_circles_keeps_their_arcs`,
   `a_weld_onto_an_unevenly_stretched_shape_is_flattened`.
 
+### Mirror, 2026-11-29
+
+Functional capability 98c, after the maintainer's request. A port of
+PureCutCNC's `mirrorFeatureFromReference`
+(`src/store/helpers/referenceTransforms.ts`), `mirrorDelta`
+(`instanceTransforms.ts`) and `buildMirroredCopies`
+(`copyFeatures.ts`): the mirror is one reflection composed after each
+instance's transform, never a change to its definition.
+
+- `dc_app::mirror` (new). `Line` is two distinct finite points,
+  `Line::new(from, to)` or `Line::through(point, angle_deg)` (a
+  multiple of 90° gives an exact axis), with `reflect(point)` and
+  `reflection()`: about a line through `p` along the unit `(ux, uy)`
+  the linear part is `[[cos 2θ, sin 2θ], [sin 2θ, −cos 2θ]]`
+  (`cos 2θ = ux² − uy²`, `sin 2θ = 2·ux·uy`, θ anticlockwise from +X in
+  Y-up; upstream's matrix reads the same, but its angles were Y-down
+  and are not copied), and the move keeps `p`. Its determinant is −1,
+  so `Transform::apply_polyline` negates every bulge (an arc stays an
+  arc, turned the other way) and `shape::even_scale` takes it as a
+  scale of 1: a shape that keeps its sizes is not stretched, and a
+  linked copy is not refused. `Quick { Vertical, Horizontal }` and
+  `quick_line(project, ids, origin, quick)`: the line through the
+  `Origin` point of the unlocked shapes' box. `mirror(project, ids,
+  pictures, line, keep_original)` gives an `arrange::Arranged`, or the
+  turns' `arrange::Disabled` (nothing selected, every one locked,
+  pictures): locked shapes are left out and named, as
+  `arrange_about` names them. The command is a `Command::Together`
+  with the verb `CommandLabelMirror` over the unlocked shapes, so the
+  step is *Mirror “name”* or *Mirror n shapes* either way: of
+  `CopyInstances { placements: [reflection], group: None }` when the
+  original is kept (linked copies, named and filed as copies are, the
+  new instances selected by `commit`), else of `PlaceInstances` with
+  the reflection for each. No command, and nothing in the file, is
+  new. `locked_message` is the status bar's line.
+- `tool::mirror` (new): `Tool::Adjust(Adjust::Mirror)`, its draft in
+  `Session::mirror` (`first`, the point pressed for the second, and
+  whether the point was typed), the typed angle in `Session::pins`.
+  A press snaps (`snap_at`, the first point as reference, the
+  selection not skipped, so its own nodes are targets) and the
+  release takes it: the first release sets `first`; the next commits
+  `Line::new(first, at)`; with an Angle pinned one release commits
+  `Line::through(at, angle)`. The commit is on the release, not the
+  press, so the release never reaches Select after the tool has
+  handed back to it. Typed X and Y (from the project origin) set
+  `first`, starting level with the selection's middle; Enter or Done
+  commits the line the bar reads. `AdjustPrefs::mirror_keep_original`
+  (default `true`) is the Original choice, `ToolOption::KeepOriginal`
+  its option. The bar's buttons are `BarAction`s whose action is
+  `NodeAction::Mirror(Quick)` (the bar's one button carrier; the Edit
+  nodes tool ignores it). The draft is the mirrored outlines of the
+  unlocked shapes, the line `dashed` across the selection and the
+  pointer, and the snap marker.
+- The window: **Arrange ▸ Mirror…** after the flips, disabled with the
+  flips' reason (`arrange::disabled_for` of a turn), arms the tool;
+  `tool_bar::name` names it. The Inspector's Arrange group keeps its
+  three buttons (a fourth would crowd the Inspector's header).
+- Tests: `dc-app` `mirror::a_rectangle_and_an_arc_mirror_about_a_slanted_line`,
+  `keep_original_adds_linked_copies_and_move_mirrors_in_place`,
+  `a_mirrored_linked_copy_stays_linked`,
+  `locked_shapes_stay_and_pictures_refuse`,
+  `quick_lines_run_through_the_origin`,
+  `two_clicks_mirror_the_selection`,
+  `a_typed_angle_mirrors_with_one_click`,
+  `escape_takes_back_the_first_point`; `dreamcarve-app`
+  `editing::mirror_by_two_clicks`.
+
 ## Visual design
 
 Phase 4's tokens and components hold. One token is added to the
