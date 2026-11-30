@@ -12,7 +12,12 @@ groups like the drawing tools: **Weld**, **Subtract** and **Intersect**
 Outline**; and **Offset**. A group's button does the command of the
 group you used last; the small triangle at its corner means it holds
 more, listed beside it when you click. A command with too little
-selected to act on says what it needs in the status bar.
+selected is dimmed, and its tooltip says what it needs: **Weld**,
+**Subtract**, **Intersect** and **Join** need two shapes selected;
+**Offset**, **Array**, **Mirror** and **Repair Outline** need one;
+**Chamfer**, **Fillet** and **Trim** pick on the Viewport and need
+none. When the command a group's button shows cannot act yet, a click
+opens its list, where you can choose another.
 
 The commands that need a value, **Offset…**, **Fillet or Chamfer
 Corners…** and **Join…**, take it in the

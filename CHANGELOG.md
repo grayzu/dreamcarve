@@ -600,7 +600,8 @@ before that; its changes are those under Unreleased.
   Intersect (with Keep Tool Shapes under them); Chamfer, Fillet; Array,
   Mirror; Join, Trim, Repair Outline; and Offset. Chamfer, Fillet,
   Mirror and Repair Outline, which were only in menus, are on the strip
-  now.
+  now. A command the selection does not suit is dimmed in its list,
+  with a tooltip saying what it needs, as it is in its menu.
 - **Shapes and pictures are selected and moved together.** Pictures were
   selected on their own: Shift-click on a picture dropped the shapes,
   and a box took pictures only where it touched no shape. Now

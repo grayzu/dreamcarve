@@ -93,8 +93,15 @@ capability 52); what a tool holds before it commits is not project data.
       group's button shows its command last used (each group's first
       until then, kept while the app runs), does it on a click and opens
       the list of the group's commands, each with its icon, name and
-      key. Commands that need a selection say what they need in the
-      status bar when there is too little; Offset, Join, Array, Mirror
+      key. A command the selection does not suit cannot be chosen, as
+      in its menu: Weld, Subtract, Intersect and Join need two shapes
+      selected, Offset, Array, Mirror and Repair Outline one; Chamfer,
+      Fillet and Trim need none. Its row in the list is dimmed and its
+      tooltip says what it needs; a group none of whose commands can act
+      is off; while the command a group shows cannot act, the button's
+      tooltip says why and a click only opens the list (the
+      maintainer's feedback, 2026-11-30: what is not supported should
+      not be selectable). Offset, Join, Array, Mirror
       and the corner tool take their values in the tool bar, and the
       three that combine and Repair Outline act at once, saying why in
       the status bar when they cannot. **Every new command that changes

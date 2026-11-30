@@ -196,7 +196,14 @@ fn the_tool_strip_groups_the_drawing_tools() {
     let shown = |h: &Harness<'_, Shell>, name: &str| {
         h.query_by_role_and_label(Role::Button, name).is_some()
     };
-    // Paths: Join, Trim, Repair Outline; Join first.
+    // Paths: Join, Trim, Repair Outline; Join first, which needs two.
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![
+            square.clone(),
+            dc_project::InstanceId::new("i2"),
+        ]));
+    h.run_steps(8);
     h.get_by_role_and_label(Role::Button, "Path tools").click();
     h.run_steps(8);
     assert_eq!(tool(&h), Tool::Adjust(Adjust::Join), "the group's Join");
@@ -317,6 +324,67 @@ fn the_tool_strip_groups_the_drawing_tools() {
         .click();
     h.run_steps(8);
     assert!(!h.state().app().prefs().snap.enabled, "switched off there");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Capability 81: a modify command the selection does not suit cannot be
+/// chosen. With nothing selected, Combine shapes, Copy tools and Offset
+/// are off; Path tools stays on for Trim, but its click arms nothing
+/// while it shows Join: it opens the list, where Join and Repair Outline
+/// are dimmed and say what they need. Corner tools needs no selection.
+#[test]
+fn modify_commands_the_selection_does_not_suit_are_dimmed() {
+    use dc_app::tool::Adjust;
+    let (mut h, dir) = plaque("modify-dimmed");
+    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.run_steps(8);
+    let off = |h: &Harness<'_, Shell>, name: &str| {
+        h.get_by_role_and_label(Role::Button, name)
+            .accesskit_node()
+            .is_disabled()
+    };
+    for group in ["Combine shapes", "Copy tools", "Offset"] {
+        assert!(off(&h, group), "{group} is off with nothing selected");
+    }
+    for group in ["Corner tools", "Path tools"] {
+        assert!(!off(&h, group), "{group} has a command that needs nothing");
+    }
+    h.get_by_role_and_label(Role::Button, "Path tools").click();
+    h.run_steps(8);
+    assert_eq!(
+        tool(&h),
+        Tool::Select,
+        "Join is not armed with nothing to join"
+    );
+    assert!(off(&h, "Join"), "Join is dimmed in the list");
+    assert!(off(&h, "Repair Outline"), "Repair Outline is dimmed");
+    assert!(!off(&h, "Trim"), "Trim needs nothing selected");
+    h.get_by_role_and_label(Role::Button, "Join").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Select, "a dimmed row takes no click");
+    // The click closed the list, as any click in it does.
+    h.get_by_role_and_label(Role::Button, "Path tools").click();
+    h.run_steps(8);
+    h.get_by_role_and_label(Role::Button, "Trim").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Trim);
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+
+    // One shape: Offset and the copies come on; combining still needs two.
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![
+            dc_project::InstanceId::new("i4"),
+        ]));
+    h.run_steps(8);
+    for group in ["Copy tools", "Offset"] {
+        assert!(!off(&h, group), "{group} is on with a shape selected");
+    }
+    assert!(off(&h, "Combine shapes"), "combining needs two shapes");
+    h.get_by_role_and_label(Role::Button, "Offset").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Offset));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

@@ -365,40 +365,57 @@ pub(crate) fn flyout_open(ctx: &egui::Context) -> bool {
             .any(|group| egui::Popup::is_id_open(ctx, modify_flyout_id(group)))
 }
 
-/// One drawing tool's row in a group's list: its icon and its name at the
-/// left, its key at the right, the tool in use on the selected surface.
-fn draw_row(ui: &mut Ui, icon: Icon, name: &str, keys: &str, chosen: bool) -> egui::Response {
+/// One tool's row in a group's list: its icon and its name at the left,
+/// its key at the right, the tool in use on the selected surface. A row
+/// that cannot be chosen (a modify command the selection does not suit)
+/// is drawn dimmed and takes no click.
+fn draw_row(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    keys: &str,
+    (chosen, enabled): (bool, bool),
+) -> egui::Response {
     let palette = Palette::current(ui);
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), DRAW_ROW_PX),
-        Sense::click(),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
     );
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, name));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, chosen, name));
+    let ink = if enabled {
+        palette.text_primary
+    } else {
+        palette.text_disabled
+    };
     let painter = ui.painter();
     let fill = if chosen {
         palette.accent_soft
-    } else if response.hovered() || response.has_focus() {
+    } else if enabled && (response.hovered() || response.has_focus()) {
         palette.surface_hover
     } else {
         theme::NONE
     };
     painter.rect_filled(rect, theme::CONTROL_RADIUS_PX, fill);
-    let glyph = icon.galley(ui, theme::ICON_SMALL_PX, palette.text_primary);
+    let glyph = icon.galley(ui, theme::ICON_SMALL_PX, ink);
     let middle = rect.center().y;
     painter.galley(
         egui::pos2(rect.left() + 8.0, middle - glyph.size().y / 2.0),
         glyph,
-        palette.text_primary,
+        ink,
     );
     let body = TextStyle::Body.resolve(ui.style());
-    let label = painter.layout_no_wrap(name.to_owned(), body.clone(), palette.text_primary);
+    let label = painter.layout_no_wrap(name.to_owned(), body.clone(), ink);
     painter.galley(
         egui::pos2(
             rect.left() + 8.0 + theme::ICON_SMALL_PX + 8.0,
             middle - label.size().y / 2.0,
         ),
         label,
-        palette.text_primary,
+        ink,
     );
     let key = painter.layout_no_wrap(keys.to_owned(), body, palette.text_secondary);
     painter.galley(
@@ -500,7 +517,7 @@ fn group_button(
                 let keys = drawing_keys(ui.ctx(), drawing);
                 let name = strings.get(drawing.name());
                 let chosen = in_use == Some(drawing);
-                if draw_row(ui, drawing_icon(drawing), name, &keys, chosen).clicked() {
+                if draw_row(ui, drawing_icon(drawing), name, &keys, (chosen, true)).clicked() {
                     out.push(Action::Arm(dc_app::Tool::Draw(drawing)));
                 }
             }
@@ -603,6 +620,22 @@ const fn modify_shortcut(command: Modify) -> Option<Shortcut> {
     }
 }
 
+/// What `command` needs selected and lacks, given `selected` shapes: the
+/// words that say so, or `None` when it can act. The Shape and Arrange
+/// menus turn the same commands off on the same counts. Chamfer, Fillet
+/// and Trim pick on the Viewport and need nothing selected.
+const fn modify_missing(command: Modify, selected: usize) -> Option<StrKey> {
+    match command {
+        Modify::Weld | Modify::Subtract | Modify::Intersect | Modify::Join if selected < 2 => {
+            Some(StrKey::AppViewportNeedsTwo)
+        }
+        Modify::Offset | Modify::Array | Modify::Mirror | Modify::Repair if selected == 0 => {
+            Some(StrKey::AppViewportNeedsOne)
+        }
+        _ => None,
+    }
+}
+
 /// A modify group's name: its button's, read by a screen reader.
 const fn modify_group_name(group: ModifyGroup) -> StrKey {
     match group {
@@ -632,8 +665,10 @@ const fn modify_group_of(tool: dc_app::Tool) -> Option<ModifyGroup> {
 /// more, and beside it the list of the group's commands, each with its
 /// icon, name and key; under Weld, Subtract and Intersect, the *Keep
 /// tool shapes* tick that changes what they do. A group of one command
-/// (Offset) is a plain button. A command that cannot act on the
-/// selection says why in the status bar.
+/// (Offset) is a plain button. A command the selection does not suit is
+/// dimmed in the list, its tooltip saying what it needs; the button is
+/// off when none of its group can act, and while the command it shows
+/// cannot, a click only opens the list and its tooltip says why.
 fn modify_group_button(
     ui: &mut Ui,
     group: ModifyGroup,
@@ -645,10 +680,19 @@ fn modify_group_button(
     let strings = state.app.strings();
     let held = state.app.held_modify(group);
     let items = group.items();
+    let selected = state.app.selection().instances().len();
+    let held_missing = modify_missing(held, selected);
+    let any_can = items
+        .iter()
+        .any(|command| modify_missing(*command, selected).is_none());
     let (_, held_help, held_icon) = modify_face(held);
-    let help = modify_shortcut(held).map_or_else(
+    let held_words = held_missing.map_or_else(
         || strings.get(held_help).to_owned(),
-        |shortcut| with_keys(ui, strings.get(held_help), shortcut),
+        |missing| format!("{} {}", strings.get(held_help), strings.get(missing)),
+    );
+    let help = modify_shortcut(held).map_or_else(
+        || held_words.clone(),
+        |shortcut| with_keys(ui, &held_words, shortcut),
     );
     let tip = if items.len() > 1 {
         let others: Vec<&str> = items
@@ -671,9 +715,9 @@ fn modify_group_button(
         .named(strings.get(modify_group_name(group)))
         .tooltip(&tip)
         .pressed(in_use)
-        .enabled(enabled);
+        .enabled(enabled && any_can);
     let response = button(ui, spec);
-    if response.clicked() {
+    if response.clicked() && held_missing.is_none() {
         out.push(Action::Modify(held));
     }
     if items.len() < 2 {
@@ -709,8 +753,20 @@ fn modify_group_button(
                     })
                     .unwrap_or_default();
                 let chosen = in_use && command == held;
-                if draw_row(ui, icon, strings.get(name), &keys, chosen).clicked() {
-                    out.push(Action::Modify(command));
+                let missing = modify_missing(command, selected);
+                let row = draw_row(
+                    ui,
+                    icon,
+                    strings.get(name),
+                    &keys,
+                    (chosen, missing.is_none()),
+                );
+                match missing {
+                    Some(missing) => {
+                        row.on_hover_text(strings.get(missing));
+                    }
+                    None if row.clicked() => out.push(Action::Modify(command)),
+                    None => {}
                 }
             }
             if group == ModifyGroup::Combine {
