@@ -43,6 +43,11 @@ const SPLIT_MARGIN: f64 = 0.001;
 /// back, cannot be rounded or chamfered, radians (upstream's `1e-3`).
 const FLAT_CORNER_RAD: f64 = 1e-3;
 
+/// How far along a span its direction at an end is read, as a fraction
+/// of it: an arc's chord that far turns from its tangent by under a
+/// tenth of [`FLAT_CORNER_RAD`].
+const TANGENT_T: f64 = 1e-5;
+
 /// The bulge a straight span is given when it is made an arc: it bows
 /// out by an eighth of its length, enough to see and to drag from.
 const NEW_ARC_BULGE: f64 = 0.25;
@@ -390,6 +395,40 @@ impl Path {
             });
         }
         Ok(self.with_corner_cut(node, &corner, distance_mm, Span::Line))
+    }
+
+    /// Whether the path turns at `node`: a span arrives and one leaves,
+    /// and they meet at an angle, neither in line nor doubling back (as
+    /// [`Path::fillet`] reads a corner between two lines). A smooth node
+    /// of a curve, and a line meeting an arc tangent to it, are no
+    /// corners; a line meeting an arc at an angle is one, though only a
+    /// corner between two lines can be rounded or chamfered. Not
+    /// upstream's: the Fillet or Chamfer tool's pick (functional
+    /// capability 93, after the maintainer's request of 2026-11-29).
+    #[must_use]
+    pub fn is_corner(&self, node: usize) -> bool {
+        let (Some(into), Some(out_of), Some(at)) = (
+            self.span_into(node),
+            self.span_out_of(node),
+            self.nodes.get(node),
+        ) else {
+            return false;
+        };
+        let at = at.point();
+        // Each span's direction at the node, read a hair along it: the
+        // tangent, within far less than the flat limit.
+        // (Scaled up by as much, so a short span still has a direction.)
+        let near = |span: usize, t: f64| {
+            self.point_on_span(span, t)
+                .and_then(|p| ((p - at) * (1.0 / TANGENT_T)).normalized())
+        };
+        let (Some(back), Some(on)) = (near(into, 1.0 - TANGENT_T), near(out_of, TANGENT_T)) else {
+            return false;
+        };
+        let interior_rad = back.dot(on).clamp(-1.0, 1.0).acos();
+        interior_rad.is_finite()
+            && interior_rad > FLAT_CORNER_RAD
+            && (PI - interior_rad).abs() > FLAT_CORNER_RAD
     }
 
     /// The corner at `node`, checked: both sides straight, not in line.
@@ -1531,6 +1570,83 @@ mod tests {
             false,
         );
         assert_eq!(back.chamfer(1, 1.0), Err(CornerError::Flat));
+    }
+
+    /// The Fillet or Chamfer tool's corners: where the path turns at an
+    /// angle, whatever its spans are; not an open end, a node in line,
+    /// a spike, a smooth curve's node or a line meeting an arc tangent
+    /// to it.
+    #[test]
+    fn a_corner_is_where_the_path_turns() {
+        let square = square();
+        assert!((0..4).all(|node| square.is_corner(node)));
+        assert!(!square.is_corner(4), "no such node");
+        let elbow = elbow();
+        assert!(!elbow.is_corner(0) && elbow.is_corner(1) && !elbow.is_corner(2));
+        let straight = Path::new(
+            vec![
+                PathNode::line(0.0, 0.0),
+                PathNode::line(5.0, 0.0),
+                PathNode::line(10.0, 0.0),
+                PathNode::line(1.0, 0.0),
+            ],
+            false,
+        );
+        assert!(!straight.is_corner(1), "in line");
+        assert!(!straight.is_corner(2), "a spike doubles back");
+        // A line, then a half circle tangent to it, then a line on: the
+        // two joins are no corners. Turned the other way, a quarter
+        // circle meets the line at a right angle: a corner.
+        let tangent = Path::new(
+            vec![
+                PathNode::line(0.0, 0.0),
+                PathNode {
+                    x: 10.0,
+                    y: 0.0,
+                    span: Span::Arc { bulge: 1.0 },
+                    smooth: false,
+                },
+                PathNode::line(10.0, 10.0),
+                PathNode::line(0.0, 10.0),
+            ],
+            false,
+        );
+        assert!(!tangent.is_corner(1) && !tangent.is_corner(2));
+        let square_on = Path::new(
+            vec![
+                PathNode::line(0.0, 0.0),
+                PathNode {
+                    x: 10.0,
+                    y: 0.0,
+                    span: Span::Arc {
+                        bulge: -(PI / 8.0).tan(),
+                    },
+                    smooth: false,
+                },
+                PathNode::line(20.0, 10.0),
+            ],
+            false,
+        );
+        assert!(square_on.is_corner(1), "a quarter circle turning away");
+        // A smooth node between two curves is none; a cusp is one.
+        let smooth = Path::new(
+            vec![
+                cubic_node(0.0, 0.0, (2.0, 2.0), (8.0, 2.0)),
+                cubic_node(10.0, 0.0, (12.0, -2.0), (18.0, -2.0)),
+                PathNode::line(20.0, 0.0),
+            ],
+            false,
+        );
+        assert!(!smooth.is_corner(1));
+        let cusp = Path::new(
+            vec![
+                cubic_node(0.0, 0.0, (2.0, 2.0), (8.0, 2.0)),
+                cubic_node(10.0, 0.0, (12.0, 2.0), (18.0, 2.0)),
+                PathNode::line(20.0, 0.0),
+            ],
+            false,
+        );
+        assert!(cusp.is_corner(1));
     }
 
     /// `testDeleteAnchorFromProfile`: the square without its second

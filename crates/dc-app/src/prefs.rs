@@ -67,7 +67,7 @@ pub struct Prefs {
     pub held_tools: crate::tool::HeldTools,
     /// The drawing tools' options, as last set (capabilities 85 and 85b).
     pub drawing: DrawingPrefs,
-    /// What the Shape menu's Offset…, Fillet Corners… and Join were last
+    /// What the Shape menu's Offset…, Fillet or Chamfer Corners… and Join were last
     /// given. Kept while the app runs; not written to `gui.toml`.
     pub adjust: crate::tool::AdjustPrefs,
     /// What the Text tool sets a text in, as last set (capability 91).

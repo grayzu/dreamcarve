@@ -120,7 +120,8 @@ capability 52); what a tool holds before it commits is not project data.
     early. A bar with more than fits across the Viewport (the Gear's
     sizes) breaks into rows, a label staying with its field. Edit nodes
     and Trim have the same bar, Edit nodes with its buttons (93). The
-    Shape menu's commands that take a value (**Fillet Corners…**,
+    Shape menu's commands that take a value (**Fillet or Chamfer
+    Corners…**, which also takes corners clicked on the Viewport (93),
     **Offset…**, **Join…**) take it in this bar too: the command arms
     as a tool does, its bar shows the value and what the result will
     be, **Done** or `Enter` makes it and returns to Select, `Escape`
@@ -133,7 +134,7 @@ capability 52); what a tool holds before it commits is not project data.
     down. While a drawing tool is armed the Inspector stays closed: what
     is drawn is selected, and its Properties show when the tool is put
     down. It stays closed too while a command takes its values in the
-    tool bar (Offset…, Fillet Corners…, Join…, Array…), whose preview
+    tool bar (Offset…, Fillet or Chamfer Corners…, Join…, Array…), whose preview
     is of the selection as it is.
 
     In a Viewport too narrow for its two top pills, which it never is
@@ -534,11 +535,62 @@ capability 52); what a tool holds before it commits is not project data.
     and a size both sides can take; a corner that cannot take it is
     left as it is and named in the status bar, the others being cut in
     the same undo step. The result is ordinary
-    geometry: an arc and two shortened sides. A whole shape selected
-    with the Select tool takes **Shape ▸ Fillet Corners…**, which rounds
-    every corner that can take the radius, the way a dogbone-free
-    inside pocket is prepared. It takes one shape at a time, and a
-    shape that keeps its sizes is converted first.
+    geometry: an arc and two shortened sides.
+
+    **Shape ▸ Fillet or Chamfer Corners…** (amended 2026-11-29, after
+    the maintainer's request: *add fillet and chamfer to modify any
+    corner*; it replaces **Fillet Corners…**, which rounded every
+    corner of one shape and refused a shape that keeps its sizes, a
+    refusal the 0.6.0-alpha.1 testers found a trap) is a tool for any
+    corner of any shape, on the Viewport:
+    - **Pick**: the pointer near a corner of a visible shape whose
+      outline can be changed (neither it nor a linked copy of it
+      locked) marks the corner; a click picks it alone, `Shift`-click
+      adds it, on the same shape or another, and a click on a picked
+      corner unpicks it. A click on nothing drops the picks. A corner
+      is a node where the outline turns (`Path::is_corner`): an open
+      path's ends, a node in line, a spike, a smooth node and a line
+      meeting an arc tangent to it are none.
+    - **All of selected**: the bar's **Corners** choice is **Picked**
+      or **All of selected**, every corner of the selected shapes, the
+      way a dogbone-free inside pocket is prepared (what Fillet
+      Corners… did). Armed with shapes selected, the tool starts on
+      All of selected; a click on a corner turns it to Picked.
+    - **The bar**: **Fillet** or **Chamfer**; the **Radius** of a
+      fillet or the **Distance** of a chamfer, equal along both sides
+      (an asymmetric chamfer is out of scope), as the shape is seen,
+      each kept for the session; the corners Done would cut are marked
+      and the outlines as they would be made previewed.
+    - **Done** or `Enter` cuts every corner, one undo step (*Fillet
+      corner of “Plate”*, *Chamfer 3 corners of “Plate”*, *Fillet
+      corners of 2 shapes*), and returns to Select with the shapes cut
+      selected. `Escape` drops the picks, then leaves with nothing
+      changed.
+    - **Shapes that keep their sizes** (rectangle, circle, ellipse,
+      polygon, slot, gear, text) become plain paths with their corners
+      cut in the same undo step, as Trim converts (96); nothing is
+      refused for keeping its sizes. A Rectangle's own **Corners**
+      (Rounded, Chamfered; 85) still round or chamfer a whole
+      rectangle that keeps its sizes.
+    - **Corners that cannot be cut**: a corner needs two straight
+      sides, as in Edit nodes. A corner beside an arc or a curve, one
+      whose sides are too short for the size, and every corner of a
+      shape placed stretched unevenly are left as they are, the others
+      being cut; the status bar counts them with the first reason
+      (*1 corner not cut: the sides are too short: this
+      corner takes less than 4*), and the bar says the same before
+      Done. When none can be cut, Done is off and the field says why.
+    - Open paths' corners are cut as closed ones'. A linked copy
+      follows, the cut being its definition's, as an Edit nodes edit
+      is (Make Unique first, 98, to cut one copy alone); the same
+      corner picked on two copies is one corner. Operations that
+      target a shape still target it, and its tabs are re-seated on
+      the new outline.
+
+    PureCutCNC's fillet and chamfer pick one corner of the sketch being
+    edited and drag its size out; the tool here picks any number on
+    any shapes and types the size, with the corner geometry ported as
+    above.
 94. **Offset** (**Shape ▸ Offset…**, `⇧O`). With shapes selected, the
     tool bar (81) takes a **Distance**, a **Side** (**Outward**,
     **Inward** or **Both**; for open paths **Left**, **Right** or
@@ -575,6 +627,7 @@ capability 52); what a tool holds before it commits is not project data.
     order they were selected. A weld of shapes that do not touch is one
     shape of several outlines. The result is placed as the first shape
     is, and its tabs stay with it.
+
 96. **Trim** (the Trim tool; PureCutCNC's trim, with the interior case
     it leaves undone). With the tool armed, the part of an outline
     under the pointer, between the two nearest crossings with other
@@ -964,7 +1017,17 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
      a 5 mm chamfer joins points 5 mm along each side; a radius both
      sides cannot take is refused and named; a corner next to an arc is
      refused. Fillet Corners at 3 on an L-shaped path rounds all six
-     corners.
+     corners. With the Fillet or Chamfer tool (amended 2026-11-29): a
+     click on one corner of a 40 × 30 rectangle that keeps its sizes
+     and Done at radius 3 rounds that corner alone, the other three
+     staying, and the rectangle is a path in the same undo step; the
+     same at a chamfer of 4 cuts it back 4 along each side; corners of
+     two shapes, `Shift`-clicked, are one undo step; All of selected
+     cuts every corner of the selected shapes and none of the others;
+     a corner whose sides are too short is left and counted, the
+     others cut; the corner of an open L is cut and its ends are not
+     corners; a line meeting an arc at an angle is left with the
+     reason.
 119. **Offset** (94). A 40 × 30 rectangle offset 5 outward is a 50 × 40
      outline with four arcs of radius 5; inward 5 is a 30 × 20
      rectangle; inward 20 makes nothing and says so; an open line

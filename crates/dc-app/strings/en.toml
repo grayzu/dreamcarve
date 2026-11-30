@@ -103,6 +103,9 @@ fillet = "Fillet corner of {subject}"
 fillets = "Fillet {count} {count|corner|corners} of {subject}"
 chamfer = "Chamfer corner of {subject}"
 chamfers = "Chamfer {count} {count|corner|corners} of {subject}"
+# Corners of several shapes cut in one step (the Fillet or Chamfer tool).
+fillet_shapes = "Fillet corners of {subject}"
+chamfer_shapes = "Chamfer corners of {subject}"
 make_straight = "Straighten segment of {subject}"
 make_arc = "Make segment of {subject} an arc"
 make_curve = "Make segment of {subject} a curve"
@@ -279,7 +282,7 @@ grid_show = "Show Grid"
 grid_spacing = "Spacing"
 grid_automatic = "Automatic Spacing"
 convert_to_path = "Convert to Path"
-fillet_corners = "Fillet Corners…"
+fillet_corners = "Fillet or Chamfer Corners…"
 offset = "Offset…"
 weld = "Weld"
 subtract = "Subtract"
@@ -1904,7 +1907,7 @@ intersect = "{name} intersect"
 # 94 and 97): the tool bar is their popover.
 [adjust.name]
 offset = "Offset"
-fillet = "Fillet Corners"
+fillet = "Fillet or Chamfer"
 join = "Join"
 array = "Array"
 
@@ -1967,11 +1970,31 @@ join_alone = "{count} {count|path|paths} reached nothing and {count|was|were} le
 [adjust.prompt]
 select = "Select the shapes first, then choose this again"
 offset = "Offset the selection: set the distance and the side, then Done"
-fillet = "Round every corner of the shape that can take the radius, then Done"
 join = "Join the selected open paths whose ends are this near, then Done"
 
-[adjust.refused]
-one_shape = "Fillet Corners takes one shape at a time: select one."
+# The Fillet or Chamfer tool (capability 93; after the maintainer's
+# request, 2026-11-29): any corner of any shape, picked on the Viewport,
+# or every corner of the selected shapes.
+[corners]
+cut = "Corner"
+cut_help = "Fillet rounds each corner with an arc tangent to both sides; Chamfer cuts it off straight, the same distance back along each side."
+cut_fillet = "Fillet"
+cut_chamfer = "Chamfer"
+which = "Corners"
+which_help = "The corners you clicked, or every corner of the selected shapes."
+which_picked = "Picked"
+which_all = "All of selected"
+radius_help = "The radius of the arc that rounds each corner, as the shape is seen."
+distance_help = "How far each corner is cut back along each of its sides, as the shape is seen."
+left = "{count} {count|corner|corners} not cut: {reason}"
+
+[corners.prompt]
+pick = "Click a corner to pick it; Shift-click to pick more"
+picked = "{count} {count|corner|corners} picked: set the size, then Done"
+all = "Every corner of the selected shapes: set the size, then Done"
+
+[corners.refused]
+none = "Click the corners to fillet or chamfer, or select shapes and choose All of selected."
 
 # Set scale… (capability 101): a picture scaled by two points.
 [scale]

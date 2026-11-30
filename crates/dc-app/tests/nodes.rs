@@ -942,8 +942,9 @@ fn fillet_and_chamfer_a_corner() {
 }
 
 /// Acceptance 118: Fillet Corners at 3 on an L-shaped path rounds all
-/// six corners, in one undo step; a shape that keeps its sizes is
-/// converted first, and a radius no corner can take is refused.
+/// six corners, in one undo step; a radius no corner can take is
+/// refused, and a shape that keeps its sizes is converted in the same
+/// step.
 #[test]
 fn fillet_corners_of_a_shape() {
     let ell = outline(
@@ -1003,10 +1004,18 @@ fn fillet_corners_of_a_shape() {
         construction: false,
         group: None,
     };
-    let app = editing(vec![sized]);
+    // Since the maintainer's request of 2026-11-29 a shape that keeps
+    // its sizes is no refusal: it becomes a path in the same step.
+    let mut app = editing(vec![sized]);
+    let command = dc_app::edit::fillet_corners(app.project(), app.strings(), &id, "3").unwrap();
     assert_eq!(
-        refused(&app, "3"),
-        "“Rectangle 1” keeps its sizes: convert it to a path to edit its nodes"
+        app.run(command).as_deref().ok(),
+        Some("Fillet 4 corners of “Rectangle 1”")
+    );
+    assert_eq!(definition(&app, "Rectangle 1").shape, None);
+    assert_eq!(
+        definition(&app, "Rectangle 1").profiles[0].vertices().len(),
+        8
     );
 }
 

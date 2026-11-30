@@ -557,11 +557,12 @@ fn draw(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     }
 }
 
-/// Shape (capabilities 84 and 93 to 97): *Convert to Path*; *Fillet
-/// Corners…*, *Offset…* and *Join…*, which take their value in the tool
-/// bar; and *Weld*, *Subtract* and *Intersect*, which act at once on two
-/// or more selected shapes. A command that cannot act says why in the
-/// status bar.
+/// Shape (capabilities 84 and 93 to 97): *Convert to Path*; *Fillet or
+/// Chamfer Corners…*, the tool that picks corners on the Viewport;
+/// *Offset…* and *Join…*, which take their value in the tool bar; and
+/// *Weld*, *Subtract* and *Intersect*, which act at once on two or more
+/// selected shapes. A command that cannot act says why in the status
+/// bar.
 fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     use dc_app::edit::Boolean;
     use dc_app::tool::Adjust;
@@ -607,11 +608,13 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         Action::run(dc_app::Command::MakeUnique(selected.to_vec())),
         out,
     );
+    // Corners are picked on the Viewport, or every corner of the
+    // selected shapes taken: it needs no selection.
     item_text(
         ui,
         strings.get(StrKey::AppMenuFilletCorners),
         None,
-        selected.len() == 1,
+        app.target_editing().is_none(),
         Action::Arm(dc_app::Tool::Adjust(Adjust::FilletCorners)),
         out,
     );

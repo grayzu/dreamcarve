@@ -673,9 +673,23 @@ cut from each path's last node back, since a cut corner is two nodes;
 one that cannot take the size is left, and the reply carries both the
 undo label and the reason. With a span selected the bar offers *Make
 Straight*, *Make Arc* and *Make Curve*, the one it is disabled
-(`Path::with_span_kind`). **Shape ▸ Fillet Corners…** is
-`dc_app::edit::fillet_corners`, a pure function giving one
-`SetOutline`: every corner of the one shape that can take the radius.
+(`Path::with_span_kind`). **Shape ▸ Fillet or Chamfer Corners…**
+(amended 2026-11-29) is the tool `dc_app::tool::corners`: a
+`CornerDraft` of picked `edit::CornerRef`s (instance, path, node), the
+hovered one, and a `CornerScope` (Picked, or All of selected, which
+is `edit::corners_of` each selected shape). The hit test is the
+nearest `Path::is_corner` node of a visible shape whose definition no
+locked instance places, within `NODE_HIT_PX`. Done runs
+`dc_app::edit::cut_corners`, a pure function: the corners grouped by
+definition, each group cut from its last node back on
+`edit::editable_paths` (the definition's paths, or for a shape that
+keeps its sizes its profiles, which it becomes), one `SetOutline`
+per shape (`shape: None` converting a sized one, as Trim's does), and
+for several shapes one `Together` named *Fillet corners of …*. Corners
+left are counted with the first `CornerError`'s reason; the draft has
+a `NodeMark` per corner to cut (filled) and for the hovered one, and
+the outlines as they would be made. `edit::fillet_corners` is
+`cut_corners` on every corner of one shape.
 `dc_app::edit` also holds what a path shape is (`paths_of`,
 `outline_of`), which the node tool reads.
 
@@ -882,7 +896,8 @@ Editing adds no panel and no popover. `Tool` has `Nodes`, `Trim` and
 the tool bar of slice 9 is its form.
 
 - `dc_app::tool::adjust`: `AdjustPrefs` (the distance, side and
-  original of an offset, the fillet radius, the join tolerance; in
+  original of an offset, the fillet radius, the chamfer distance and
+  which of the two, the join tolerance; in
   `Prefs`, kept for the session and not written to `gui.toml`).
   `adjust_bar` is one field (`Distance`, `Radius` or `Tolerance`, an
   option row, so Enter in it is not a click), Offset's two choices
@@ -914,10 +929,11 @@ the tool bar of slice 9 is its form.
   rule, and the Draw button shows its scissors pressed while it is
   armed: a fifth button cost the zoom buttons at the Viewport's least
   width.
-- `shell/menu.rs`, **Shape**: *Convert to Path*, *Fillet Corners…*,
-  *Offset…* (⇧O), *Weld*, *Subtract*, *Intersect*, *Join…* (⌘J). Weld,
-  Subtract and Intersect act at once on two or more shapes and say why
-  when they cannot; the three with an ellipsis arm their mode.
+- `shell/menu.rs`, **Shape**: *Convert to Path*, *Fillet or Chamfer
+  Corners…*, *Offset…* (⇧O), *Weld*, *Subtract*, *Intersect*, *Join…*
+  (⌘J). Weld, Subtract and Intersect act at once on two or more shapes
+  and say why when they cannot; the three with an ellipsis arm their
+  mode.
 - `keyboard.rs`: `EditNodes` (N), `BreakPath` (B), `Offset` (⇧O),
   `Join` (⌘J).
 - The context menu the functional spec names (Break, the segment

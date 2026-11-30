@@ -10,6 +10,18 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **Fillet or chamfer any corner.** **Shape ▸ Fillet or Chamfer
+  Corners…** replaces Fillet Corners…: point at a corner of any shape on
+  the Viewport and click to pick it, **Shift**-click to pick more on the
+  same shape or others, choose **Fillet** with a **Radius** or
+  **Chamfer** with a **Distance**, and **Done** cuts them all in one
+  undo step, previewed first. With shapes selected it starts on
+  **All of selected**, every corner of them, as Fillet Corners… did, for
+  several shapes now, not one. A rectangle or another shape that keeps
+  its sizes becomes a path in the same step, where Fillet Corners…
+  refused it with a hint to convert it first. A corner beside an arc, or
+  too short for the size, is left and counted in the status bar
+  ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#fillet-and-chamfer-corners)).
 - **First tool: a tool change instead of `M61`.** One program for all
   tools on grblHAL starts with `M61 Q<n>`, which tells grblHAL which bit
   you fitted. The Export step's Post-processor group now has **First

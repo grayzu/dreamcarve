@@ -199,7 +199,7 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
                 _ => dc_project::Measured::Corners,
             },
         },
-        // Session state: what Offset…, Fillet Corners… and Join were last
+        // Session state: what Offset…, Fillet or Chamfer Corners… and Join were last
         // given is not in `gui.toml`.
         adjust: dc_app::tool::AdjustPrefs::default(),
         text: dc_app::prefs::TextPrefs {

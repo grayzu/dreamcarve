@@ -1,17 +1,19 @@
 # Changing shapes
 
 The **Shape** menu makes new outlines from the ones you have: a border
-round a shape, two shapes made one, a hole taken out of another shape.
-The **Trim** tool cuts outlines where they cross.
+round a shape, two shapes made one, a hole taken out of another shape,
+a corner rounded or cut off. The **Trim** tool cuts outlines where they
+cross.
 
 **Trim**, **Offset**, **Join**, **Weld**, **Subtract** and **Intersect**
 are also buttons in the tool strip at the Viewport's left, greyed until enough
 is selected for them to act on.
 
-The commands that need a value, **Offset…**, **Fillet Corners…** and
-**Join…**, take it in the [tool bar](drawing-shapes.md#the-tool-bar):
-select the shapes, choose the command, set the value, and click **Done**
-or press Enter. **Escape** leaves with nothing changed.
+The commands that need a value, **Offset…**, **Fillet or Chamfer
+Corners…** and **Join…**, take it in the
+[tool bar](drawing-shapes.md#the-tool-bar): select the shapes, choose
+the command, set the value, and click **Done** or press Enter.
+**Escape** leaves with nothing changed.
 
 ## Offset
 
@@ -125,11 +127,47 @@ Drawings imported now are closed and despiked this way as they come in,
 so a drawing from Inkscape or a Cricut file seldom needs it; a project
 made with an earlier version may.
 
-## Fillet Corners
+## Fillet and chamfer corners
 
-**Shape ▸ Fillet Corners…** rounds every corner of one shape that can
-take the radius you type. [Editing nodes](editing-nodes.md#fillet-and-chamfer)
-has fillets and chamfers for single corners.
+**Shape ▸ Fillet or Chamfer Corners…** rounds corners with an arc, or
+cuts them off straight, on any shape. Choose it, then:
+
+1. Point at a corner of any shape on the Viewport: a square marks it.
+   Click to pick it. **Shift**-click to pick more, on the same shape or
+   on others; click a picked corner to unpick it.
+2. In the tool bar choose **Fillet** or **Chamfer**, and type the
+   **Radius** of the fillet or the **Distance** of the chamfer, cut back
+   the same distance along both sides. The shapes are previewed as they
+   will be.
+3. Click **Done** or press Enter. Every picked corner is cut in one step
+   for **Undo**.
+
+To round every corner of some shapes, the way an inside pocket is made
+ready for a round bit, select the shapes first: the tool starts with
+**Corners** set to **All of selected**. An inside corner rounded to at
+least the radius of your bit is one the bit can follow without a
+[dogbone](pocket.md).
+
+Notes:
+
+- A shape that keeps its sizes, such as a rectangle or a polygon,
+  becomes a plain path when a corner of it is cut, as it does when you
+  trim it. To round or chamfer all four corners of a rectangle and keep
+  its sizes, use its own **Corners** in Properties instead.
+- A corner needs straight sides. A corner next to an arc or a curve, or
+  one whose sides are too short for the size, is left as it is. The
+  others are cut, and the status bar says how many were left and why;
+  the tool bar says so before you click **Done**.
+- Open paths have corners too; their two ends are not corners.
+- A [linked copy](copies-and-arrays.md) follows, since the copies are
+  one shape placed several times. Use **Make Unique** first to change
+  one copy alone.
+- Operations that cut the shape still cut it, from the new outline.
+
+**Escape** drops the corners you picked; a second **Escape** puts the
+tool down. [Editing nodes](editing-nodes.md#fillet-and-chamfer) has
+**Fillet** and **Chamfer** too, for the corners of the path you are
+editing.
 
 ## Convert to Path
 
