@@ -296,7 +296,8 @@ folder are app preferences, kept outside the project.
     has no stop to switch it on). The Export step's Post-processor
     section has **Use for new projects**: it keeps the project's
     controller and its settings (spindle control, programs, extension,
-    dwell, decimals, canned cycles, first tool) in `gui.toml`, and *New*, *New
+    dwell, decimals, canned cycles, first tool, tool numbers and their
+    limit) in `gui.toml`, and *New*, *New
     Project from Drawing…* and *New Project from Picture…* start on that
     controller at its latest version, with the settings it can use (as a
     switch of controller keeps them, 62). Once the project's controller
@@ -582,8 +583,13 @@ folder are app preferences, kept outside the project.
     **Programs**, because it is about the controller and sender, as the
     other rows are, and *Use for new projects* keeps it with them. Its
     help says that either way the sender must stop at `M6`, and that
-    gSender's default, *Ignore*, does not. The tool-change mode is not a
-    row of this group: it is the
+    gSender's default, *Ignore*, does not. Beside it, on the same
+    controllers (amended again 2026-11-29, phase 2 capability 19),
+    **Tool numbers**, *In cut order* or *As numbered*, a dropdown, and
+    **Highest tool number**, a typed field, empty for no limit; the
+    help says the first means the controller's tool table only needs as
+    many entries as the job has tools, the second suits a tool rack. The
+    tool-change mode is not a row of this group: it is the
     step's **Programs** control (77), the one place it is set. Nothing about the
     dialect itself is editable: the project names a bundled definition
     (ADR-0004).

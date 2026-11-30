@@ -360,6 +360,31 @@ the file. `--one-program` on a post-processor without `M6` is an error.
     default (*Ignore*) does not (post-processors chapter, "Senders";
     `definitions/README.md`, "The first tool of one program with `M6`").
     Format 32 adds the setting, `"set_current"` on upgrade.
+    (Amended again 2026-11-29, after the maintainer's test with gSender
+    1.6.5 on grblHAL stopped at `T55` with `error:38`: grblHAL with a
+    tool table refuses a `T` word that is not one of its entries, at most
+    32, `definitions/README.md`, "Tool numbers".) A post-processor
+    setting, `tool_numbers`, says which `T` numbers a program that changes
+    tools writes: `"in_cut_order"` numbers its tools 1, 2, … in the order
+    it first cuts with each, so the controller's table needs only as many
+    entries as the program has tools; `"as_numbered"` writes each tool's
+    own number (capability 21a), as before. One mapping serves the whole
+    program (its `M61` or first change, every later `T<n> M6`, comments,
+    messages, summary and setup sheet), and where the written number is
+    not the tool's set `number`, every place that names the tool says
+    `numbered <n>` beside it. A program with one tool, and every program
+    of one program per tool run, writes no `T` word and names its tool by
+    its own number under either value. New projects (`init`, the app's
+    New, New from drawing and New from picture, a bundled definition's
+    defaults) get `"in_cut_order"`; format 32's migration gives every
+    older project `"as_numbered"`, so its programs are byte-identical.
+    Two tools with one number are an error only with `"as_numbered"`. A
+    second setting, `max_tool_number` (`null`, no limit, by default),
+    makes export fail when a program that changes tools would write a
+    higher number, naming the tool, the number and the limit, and
+    validation reports it for a used tool with `"as_numbered"` in
+    `"m6"` mode (`tool_number_above_max`). Both are valid on every
+    post-processor and a switch keeps them.
 
 ### Input
 
