@@ -296,6 +296,7 @@ impl App {
                 at_mm: first,
                 selected: false,
                 smooth: true,
+                blocked: false,
             });
         }
         self.tool.draft = draft;

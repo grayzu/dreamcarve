@@ -19,11 +19,11 @@
 )]
 
 use dc_app::command::NewShape;
-use dc_app::edit::CornerCut;
+use dc_app::edit::{Boolean, CornerCut};
 use dc_app::test_support::Harness;
 use dc_app::tool::{Adjust, CornerScope, Event, Key, SizeField, ToolOption};
 use dc_app::{App, Command, Pointer, Selection, Tool};
-use dc_geometry::{Point, Polyline, Transform, Vertex};
+use dc_geometry::{Path, PathNode, Point, Polyline, Span, Transform, Vertex};
 use dc_project::{FeatureDefinition, FeatureInstance, InstanceId, Shape};
 
 fn pt(x: f64, y: f64) -> Point {
@@ -319,13 +319,9 @@ fn every_corner_of_the_selected_shapes() {
     assert!(arcs(&app, "Other").is_empty(), "not selected");
 }
 
-/// A corner whose sides are too short for the size is left as it is and
-/// counted in the status bar, the others cut; when none can take it,
-/// Done is off and the bar says why.
-#[test]
-fn a_corner_that_does_not_fit_is_counted() {
-    // A notch: the corners at its foot have 4 mm sides.
-    let notched = outline(
+/// A notch: the corners at its foot have 4 mm sides.
+fn notched() -> NewShape {
+    outline(
         "Notched",
         &[
             (10.0, 10.0),
@@ -338,42 +334,90 @@ fn a_corner_that_does_not_fit_is_counted() {
             (10.0, 40.0),
         ],
         true,
-    );
-    let mut app = armed(vec![notched], &[]);
+    )
+}
+
+/// After the maintainer's testing (2026-11-30): a corner the size does
+/// not fit cannot be picked; the pointer over it marks it muted and the
+/// prompt, which the status bar shows, says why in words. A picked
+/// corner that a larger size no longer fits stays picked, muted, and the
+/// bar says how many and why where Done would be; Done waits, and the
+/// field has no mark, the size being a size.
+#[test]
+fn a_corner_the_size_does_not_fit_cannot_be_picked() {
+    let mut app = armed(vec![notched()], &[]);
     type_size(&mut app, SizeField::Radius, "5");
+    app.tool_event(Event::Move(Pointer::at(pt(32.0, 36.0))));
+    let why = "A 5 mm fillet is too large for this corner: its sides are 4 mm and 4 mm long, \
+               and it takes less than 4 mm";
+    assert_eq!(app.tool_bar().unwrap().prompt, why);
+    assert!(app.draft().nodes[0].blocked, "marked muted");
+    click(&mut app, pt(32.0, 36.0));
+    assert!(app.picked_corners().is_empty(), "not picked");
+    // At 3 it fits, and is picked with another.
+    type_size(&mut app, SizeField::Radius, "3");
     click(&mut app, pt(10.0, 10.0));
     shift_click(&mut app, pt(32.0, 36.0));
-    let bar = app.tool_bar().unwrap();
-    assert_eq!(
-        bar.note.as_deref(),
-        Some("1 corner not cut: the sides are too short: this corner takes less than 4")
-    );
-    let reply = app.tool_event(Event::Done);
-    assert_eq!(reply.ran.as_deref(), Some("Fillet corner of “Notched”"));
-    assert_eq!(
-        reply.refused.as_deref(),
-        Some("1 corner not cut: the sides are too short: this corner takes less than 4")
-    );
-    assert_eq!(arcs(&app, "Notched").len(), 1);
-
-    // Only the short corner: nothing can be cut.
-    app.arm(Tool::Adjust(Adjust::FilletCorners));
-    click(&mut app, pt(28.0, 36.0));
+    assert_eq!(app.picked_corners().len(), 2);
+    assert!(app.tool_bar().unwrap().can_finish);
+    // At 5 again, the notch's corner no longer fits: still picked, said.
+    type_size(&mut app, SizeField::Radius, "5");
+    assert_eq!(app.picked_corners().len(), 2);
     let bar = app.tool_bar().unwrap();
     assert!(!bar.can_finish);
+    assert_eq!(bar.fields[0].problem, None, "5 is a size");
     assert_eq!(
-        bar.fields[0].problem.as_deref(),
-        Some("the sides are too short: this corner takes less than 4")
+        bar.note.as_deref(),
+        Some(format!("1 picked corner does not fit: {why}").as_str())
+    );
+    let blocked: Vec<bool> = app.draft().nodes.iter().map(|n| n.blocked).collect();
+    assert_eq!(blocked, [false, true]);
+    let reply = app.tool_event(Event::Done);
+    assert!(reply.ran.is_none());
+    assert_eq!(
+        reply.refused.as_deref(),
+        Some(format!("1 picked corner does not fit: {why}").as_str())
+    );
+    // A size that is no size is the field's to say.
+    type_size(&mut app, SizeField::Radius, "-2");
+    assert!(app.tool_bar().unwrap().fields[0].problem.is_some());
+}
+
+/// With All of selected, the corners the size does not fit are skipped:
+/// the bar says how many and why before Done, and Done cuts the others
+/// and says the same in the status bar.
+#[test]
+fn all_of_selected_skips_the_corners_that_do_not_fit() {
+    let mut app = armed(vec![notched()], &["i1"]);
+    type_size(&mut app, SizeField::Radius, "5");
+    let bar = app.tool_bar().unwrap();
+    assert!(bar.can_finish);
+    let note = bar.note.unwrap();
+    assert!(
+        note.starts_with("4 corners skipped: A 5 mm fillet is too large for this corner"),
+        "{note}"
+    );
+    assert_eq!(
+        app.draft().nodes.iter().filter(|n| n.blocked).count(),
+        4,
+        "the four notch corners muted"
     );
     let reply = app.tool_event(Event::Done);
-    assert!(reply.ran.is_none() && reply.refused.is_some());
+    assert_eq!(reply.ran.as_deref(), Some("Fillet 4 corners of “Notched”"));
+    assert!(
+        reply
+            .refused
+            .as_deref()
+            .is_some_and(|said| said.starts_with("4 corners not cut: A 5 mm fillet")),
+        "{reply:?}"
+    );
+    assert_eq!(arcs(&app, "Notched").len(), 4);
 }
 
 /// A corner of an open path is cut like a closed one's; its ends are no
-/// corners, and a click on one picks nothing. A line meeting an arc at
-/// an angle is a corner, and is left with the reason.
+/// corners, and a click on one picks nothing.
 #[test]
-fn an_open_path_corner_and_an_arc_corner() {
+fn an_open_path_corner_is_cut() {
     let mut app = armed(
         vec![outline(
             "Ell",
@@ -394,27 +438,146 @@ fn an_open_path_corner_and_an_arc_corner() {
         [(10.0, 10.0), (35.0, 10.0), (40.0, 15.0), (40.0, 40.0)]
     );
     assert!(!definition(&app, "Ell").profiles[0].is_closed());
+}
 
-    // A D: a line, then a half circle back to its start.
-    let d = NewShape {
-        profiles: vec![Polyline::new(
-            vec![Vertex::line(10.0, 10.0), Vertex::new(10.0, 50.0, 1.0)],
-            true,
-        )],
-        ..outline("D", &[], true)
+/// Two circles of radius 10, centres 12 apart, welded: an outline of two
+/// arcs meeting at (36, 38) and (36, 22).
+fn welded_circles() -> App {
+    let circle = |name: &str, x: f64| {
+        let shape = Shape::Circle { diameter_mm: 20.0 };
+        NewShape {
+            name: name.to_owned(),
+            profiles: shape.outline(0.01).unwrap().unwrap(),
+            shape: Some(shape),
+            transform: Transform::translate(x, 30.0),
+            construction: false,
+            group: None,
+        }
     };
-    let mut app = armed(vec![d], &[]);
-    click(&mut app, pt(10.0, 10.0));
-    assert_eq!(
-        app.picked_corners().len(),
-        1,
-        "the line meets the arc square on"
+    let mut app = armed(vec![circle("A", 30.0), circle("B", 42.0)], &[]);
+    app.arm(Tool::Select);
+    let ids = [InstanceId::new("i1"), InstanceId::new("i2")];
+    let weld =
+        dc_app::edit::boolean(app.project(), app.strings(), &ids, Boolean::Weld, false).unwrap();
+    app.run(weld).unwrap();
+    app.select(Selection::Instances(Vec::new()));
+    app.arm(Tool::Adjust(Adjust::FilletCorners));
+    app
+}
+
+/// The outline of `name` is one valid contour of arcs and lines.
+fn assert_valid(app: &App, name: &str) {
+    let profiles = &definition(app, name).profiles;
+    assert_eq!(profiles.len(), 1);
+    assert!(dc_geometry::Contour::new(profiles[0].clone()).is_ok());
+}
+
+/// After the maintainer's testing (2026-11-30): the two corners where
+/// two welded circles cross, each between two arcs, are filleted, then
+/// chamfered, each in one undo step; the circles stay arcs of their own
+/// radius and the outline stays a contour.
+#[test]
+fn a_two_circle_welds_corners_are_filleted_and_chamfered() {
+    let mut app = welded_circles();
+    // The weld keeps the circles' own nodes where they are left: count
+    // from what it made.
+    let arcs_before = arcs(&app, "A weld").len();
+    let nodes_before = definition(&app, "A weld").profiles[0].vertices().len();
+    assert!(
+        arcs(&app, "A weld")
+            .iter()
+            .all(|arc| (arc.radius_mm - 10.0).abs() < 1e-6)
     );
+    type_size(&mut app, SizeField::Radius, "2");
+    click(&mut app, pt(36.0, 38.0));
+    shift_click(&mut app, pt(36.0, 22.0));
+    assert_eq!(app.picked_corners().len(), 2);
+    assert!(app.draft().nodes.iter().all(|n| !n.blocked));
     let reply = app.tool_event(Event::Done);
+    assert_eq!(reply.ran.as_deref(), Some("Fillet 2 corners of “A weld”"));
+    assert_eq!(reply.refused, None);
+    let arcs_now = arcs(&app, "A weld");
     assert_eq!(
-        reply.refused.as_deref(),
-        Some("a corner next to an arc or a curve cannot be rounded or chamfered")
+        arcs_now.len(),
+        arcs_before + 2,
+        "the circles' arcs and two fillets"
     );
+    let near = |arc: &dc_geometry::Arc, r: f64| (arc.radius_mm - r).abs() < 1e-6;
+    assert_eq!(
+        arcs_now.iter().filter(|arc| near(arc, 10.0)).count(),
+        arcs_before
+    );
+    assert_eq!(arcs_now.iter().filter(|arc| near(arc, 2.0)).count(), 2);
+    assert_valid(&app, "A weld");
+    // One step.
+    app.undo();
+    assert_eq!(arcs(&app, "A weld").len(), arcs_before);
+
+    app.arm(Tool::Adjust(Adjust::FilletCorners));
+    app.tool_event(Event::Option(ToolOption::CornerCut(CornerCut::Chamfer)));
+    type_size(&mut app, SizeField::Distance, "2");
+    click(&mut app, pt(36.0, 38.0));
+    shift_click(&mut app, pt(36.0, 22.0));
+    let reply = app.tool_event(Event::Done);
+    assert_eq!(reply.ran.as_deref(), Some("Chamfer 2 corners of “A weld”"));
+    let arcs_now = arcs(&app, "A weld");
+    assert_eq!(
+        arcs_now.len(),
+        arcs_before,
+        "the circles' arcs; the chamfers straight"
+    );
+    assert!(
+        arcs_now
+            .iter()
+            .all(|arc| (arc.radius_mm - 10.0).abs() < 1e-6)
+    );
+    assert_eq!(
+        definition(&app, "A weld").profiles[0].vertices().len(),
+        nodes_before + 2
+    );
+    assert_valid(&app, "A weld");
+}
+
+/// A corner beside a curve cannot be picked: the pointer over it marks
+/// it muted, the prompt says why, and a click picks nothing.
+#[test]
+fn a_curve_corner_is_not_pickable() {
+    let path = Path::new(
+        vec![
+            PathNode::line(10.0, 10.0),
+            PathNode {
+                x: 40.0,
+                y: 10.0,
+                span: Span::Cubic {
+                    handle_out: Point::new(45.0, 20.0),
+                    handle_in: Point::new(45.0, 30.0),
+                },
+                smooth: false,
+            },
+            PathNode::line(40.0, 40.0),
+        ],
+        true,
+    );
+    let curved = NewShape {
+        name: "Curved".to_owned(),
+        profiles: vec![path.to_polyline(0.01)],
+        shape: Some(Shape::Path { paths: vec![path] }),
+        transform: Transform::IDENTITY,
+        construction: false,
+        group: None,
+    };
+    let mut app = armed(vec![curved], &[]);
+    app.tool_event(Event::Move(Pointer::at(pt(40.0, 10.0))));
+    assert_eq!(
+        app.tool_bar().unwrap().prompt,
+        "This corner is on a curve: corners on curves cannot be filleted or chamfered yet"
+    );
+    assert!(app.draft().nodes.iter().all(|n| n.blocked && !n.selected));
+    click(&mut app, pt(40.0, 10.0));
+    assert!(app.picked_corners().is_empty());
+    // Its corner between two lines is picked as any.
+    click(&mut app, pt(10.0, 10.0));
+    assert_eq!(app.picked_corners().len(), 1);
 }
 
 /// A linked copy follows a corner cut through either copy, the edit

@@ -60,21 +60,84 @@ pub(crate) fn outline_of(paths: Vec<Path>, tolerance_mm: f64) -> (Option<Shape>,
     (shape, profiles)
 }
 
-/// Why a corner was left as it is, a limit in it in project units and
-/// `scale` times as the shape is placed.
+/// Why a corner could not be cut by `cut` of `size_mm`, as the shape is
+/// seen (after the maintainer's testing, 2026-11-30): a sentence for the
+/// tool bar and the status bar, its lengths in project units with their
+/// unit, `scale` times the definition's as the shape is placed.
 pub(crate) fn corner_reason(
     strings: &Strings,
     units: Units,
     error: CornerError,
     scale: f64,
+    (cut, size_mm): (CornerCut, f64),
 ) -> String {
+    let length = |mm: f64| {
+        format!(
+            "{} {}",
+            units::summary_text(mm, units),
+            units::suffix(units)
+        )
+    };
     match error {
-        CornerError::TooLarge { max_mm } => strings.fmt(
-            StrKey::NodeRefusedCornerTooLarge,
-            &[("max", &units::limit_text(max_mm * scale, units))],
-        ),
-        other => other.to_string(),
+        CornerError::TooLarge { max_mm, sides_mm } => {
+            let limit = format!(
+                "{} {}",
+                units::limit_text(max_mm * scale, units),
+                units::suffix(units)
+            );
+            let key = match cut {
+                CornerCut::Fillet => StrKey::CornersReasonFilletTooLarge,
+                CornerCut::Chamfer => StrKey::CornersReasonChamferTooLarge,
+            };
+            strings.fmt(
+                key,
+                &[
+                    ("size", &length(size_mm)),
+                    ("first", &length(sides_mm[0] * scale)),
+                    ("second", &length(sides_mm[1] * scale)),
+                    ("max", &limit),
+                ],
+            )
+        }
+        CornerError::OnCurve => strings.get(StrKey::CornersReasonOnCurve).to_owned(),
+        CornerError::End => strings.get(StrKey::CornersReasonEnd).to_owned(),
+        CornerError::Flat => strings.get(StrKey::CornersReasonFlat).to_owned(),
+        CornerError::NotPositive => strings.get(StrKey::CornersReasonNotPositive).to_owned(),
     }
+}
+
+/// Whether `corner` can be cut by `cut` of `size_mm`, as its shape is
+/// seen; why not when it cannot (the Fillet or Chamfer tool's pick, after
+/// the maintainer's testing, 2026-11-30).
+pub(crate) fn corner_fit(
+    project: &Project,
+    strings: &Strings,
+    corner: &CornerRef,
+    cut: CornerCut,
+    size_mm: f64,
+) -> Result<(), String> {
+    let instance = find_instance(project, &corner.instance).map_err(|e| e.to_string())?;
+    let Some(scale) = crate::shape::even_scale(instance.transform) else {
+        return Err(CommandError::Stretched {
+            name: instance.name.clone(),
+        }
+        .to_string());
+    };
+    let paths = project
+        .definitions
+        .get(&instance.definition)
+        .map(editable_paths)
+        .unwrap_or_default();
+    let Some(path) = paths.get(corner.path) else {
+        return Err(strings.get(StrKey::CornersReasonEnd).to_owned());
+    };
+    let made = match cut {
+        CornerCut::Fillet => path.fillet(corner.node, size_mm / scale),
+        CornerCut::Chamfer => path.chamfer(corner.node, size_mm / scale),
+    };
+    made.map(|_| ()).map_err(|error| {
+        corner_reason(strings, project.display_units, error, scale, (cut, size_mm))
+    })
 }
 
 /// A corner of a shape (capability 93): node `node` of outline `path`
@@ -172,9 +235,10 @@ pub fn corners_of(project: &Project, id: &InstanceId) -> Result<Vec<CornerRef>, 
 
 /// `corners` cut by `size_mm`, as the shapes are placed (capability 93,
 /// the Fillet or Chamfer tool): each rounded by an arc of that radius,
-/// or cut back that far along both sides. A corner that cannot take it
-/// (a side too short, a side that is an arc or a curve, a shape
-/// stretched unevenly) is left as it is and counted, with the reason
+/// or cut back that far along both sides, a line or an arc (an arc's
+/// distance along it, its circle kept). A corner that cannot take it
+/// (a side too short, a side that is a curve, a shape stretched
+/// unevenly) is left as it is and counted, with the reason
 /// for the first. A shape that keeps its sizes becomes a plain path in
 /// the same step, as a trimmed one does; a linked copy follows, the
 /// edit being its definition's, as a node edit is. Corners of two copies
@@ -258,7 +322,9 @@ pub fn cut_corners(
                 }
                 (Some(Err(error)), _) => {
                     left += 1;
-                    reason.get_or_insert_with(|| corner_reason(strings, units, error, scale));
+                    reason.get_or_insert_with(|| {
+                        corner_reason(strings, units, error, scale, (cut, size_mm))
+                    });
                 }
                 _ => left += 1,
             }

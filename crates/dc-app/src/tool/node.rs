@@ -148,6 +148,9 @@ pub struct NodeMark {
     /// Whether it is a smooth node of a curve: drawn round, a corner
     /// square.
     pub smooth: bool,
+    /// Whether it cannot be acted on (the Fillet or Chamfer tool's corner
+    /// that the cut does not fit): drawn muted.
+    pub blocked: bool,
 }
 
 /// A handle as the overlay draws it: a curve's, on a stem from its node,
@@ -1049,7 +1052,20 @@ impl App {
                 Err(error) => left = left.or(Some(error)),
             }
         }
-        let why = left.map(|error| corner_reason(self.strings(), units, error, scale));
+        let cut_kind = if fillet {
+            crate::edit::CornerCut::Fillet
+        } else {
+            crate::edit::CornerCut::Chamfer
+        };
+        let why = left.map(|error| {
+            corner_reason(
+                self.strings(),
+                units,
+                error,
+                scale,
+                (cut_kind, size_mm * scale),
+            )
+        });
         if cut == 0 {
             return Reply {
                 ran: None,
@@ -1391,6 +1407,7 @@ impl App {
                     .get(node.path)
                     .and_then(|p| p.nodes().get(node.node))
                     .is_some_and(|n| n.smooth),
+                blocked: false,
             })
             .collect();
         draft.handles = edited

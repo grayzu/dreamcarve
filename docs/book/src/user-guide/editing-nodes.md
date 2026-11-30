@@ -67,8 +67,8 @@ and click:
   smoothly.
 - **Chamfer** to cut each corner back by that size along both sides.
 
-Both need a corner between two straight pieces, and sides long enough to
-take the size. A corner that cannot take it is left alone and named in
+Both need a corner between straight pieces or arcs, not curves, and
+sides long enough to take the size. A corner that cannot take it is left alone and named in
 the status bar.
 
 To round or chamfer corners of any shape without editing its nodes,

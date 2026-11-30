@@ -2036,6 +2036,10 @@ which_all = "All of selected"
 radius_help = "The radius of the arc that rounds each corner, as the shape is seen."
 distance_help = "How far each corner is cut back along each of its sides, as the shape is seen."
 left = "{count} {count|corner|corners} not cut: {reason}"
+# All of selected: the corners left out, said in the bar before Done.
+skipped = "{count} {count|corner|corners} skipped: {reason}"
+# Picked corners the size does not fit: Done waits until it does.
+misfit = "{count} picked {count|corner does|corners do} not fit: {reason}"
 
 [corners.prompt]
 pick = "Click a corner to pick it; Shift-click to pick more"
@@ -2044,6 +2048,18 @@ all = "Every corner of the selected shapes: set the size, then Done"
 
 [corners.refused]
 none = "Click the corners to fillet or chamfer, or select shapes and choose All of selected."
+
+# Why a corner cannot be cut (after the maintainer's testing,
+# 2026-11-30): the tool bar's prompt over it, a note before Done, and
+# the status bar. {size}, {first}, {second} and {max} are lengths with
+# their unit.
+[corners.reason]
+fillet_too_large = "A {size} fillet is too large for this corner: its sides are {first} and {second} long, and it takes less than {max}"
+chamfer_too_large = "A {size} chamfer is too large for this corner: its sides are {first} and {second} long"
+on_curve = "This corner is on a curve: corners on curves cannot be filleted or chamfered yet"
+end = "The end of an open path is not a corner"
+flat = "The two sides are in line here, so there is no corner"
+not_positive = "The size must be greater than 0"
 
 # Set scale… (capability 101): a picture scaled by two points.
 [scale]
@@ -2123,7 +2139,6 @@ break_one = "Select the one node to break the path at."
 break_end = "A path cannot be broken at its end."
 no_corner = "Select the corners to round or chamfer; no corner here can take that size."
 no_segment = "Select a segment to change what it is."
-corner_too_large = "the sides are too short: this corner takes less than {max}"
 some_corners = "Some corners were left as they are: {reason}"
 
 [node.problem]

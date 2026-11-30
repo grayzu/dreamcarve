@@ -690,6 +690,26 @@ left are counted with the first `CornerError`'s reason; the draft has
 a `NodeMark` per corner to cut (filled) and for the hovered one, and
 the outlines as they would be made. `edit::fillet_corners` is
 `cut_corners` on every corner of one shape.
+
+Amended 2026-11-30, after the maintainer's testing: `Path::fillet` and
+`Path::chamfer` cut a corner with an arc on a side in
+`dc_geometry::path::corner`, each side read away from the corner as a
+`Side` (a line's direction and length, or an arc's centre, radius,
+turn and sweep). The fillet's centre is a meeting of the two sides
+offset into the corner (`Offset`: a parallel line, or a concentric
+circle `R ∓ r`), the one whose feet lie within both sides nearest the
+corner; a side is cut back by recomputing its bulge from its shortened
+sweep. `CornerError::TooLarge` carries the sides' lengths and the
+largest size that fits (by bisection beside an arc); `OnCurve` is a
+cubic side. `edit::corner_reason` words each error for the bar, with
+the cut and the size; `edit::corner_fit` asks it of one corner. The
+tool picks only corners that fit (`corner_fits`); `NodeMark::blocked`
+draws one that does not muted (`viewport/draft.rs`). In Picked, a
+misfit picked corner makes `corners_made` refuse with *N picked
+corners do not fit*; in All of selected `cut_corners` skips it. The
+reason is the bar's `note`, drawn where Done is, and over a hovered
+misfit its `prompt`, which the status bar repeats; the field's
+`problem` is only a typed size's.
 `dc_app::edit` also holds what a path shape is (`paths_of`,
 `outline_of`), which the node tool reads.
 

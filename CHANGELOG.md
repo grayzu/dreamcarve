@@ -30,8 +30,13 @@ before that; its changes are those under Unreleased.
   **All of selected**, every corner of them, as Fillet Corners… did, for
   several shapes now, not one. A rectangle or another shape that keeps
   its sizes becomes a path in the same step, where Fillet Corners…
-  refused it with a hint to convert it first. A corner beside an arc, or
-  too short for the size, is left and counted in the status bar
+  refused it with a hint to convert it first. Corners between lines and
+  arcs are cut too, such as where two welded circles cross, the arcs
+  keeping their circles and a chamfer measured along them. A corner on a
+  curve, or one too small for the size, cannot be picked: it shows grey
+  and the tool bar and status bar say why; a picked corner a larger
+  size no longer fits stays picked and Done waits, with the reason in
+  the bar
   ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#fillet-and-chamfer-corners)).
 - **Keep tool shapes.** A tick under Weld, Subtract and Intersect in the
   Shape menu, **Keep Tool Shapes**: ticked, the three replace only the

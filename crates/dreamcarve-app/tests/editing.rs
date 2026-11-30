@@ -395,6 +395,134 @@ fn a_rectangle_corner_is_filleted_on_the_viewport() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Adds `shapes` to the plaque's window and arms the Fillet or Chamfer
+/// tool from the Shape menu with nothing selected.
+fn corners_tool_on(h: &mut Harness<'_, Shell>, shapes: Vec<dc_app::command::NewShape>) {
+    if !shapes.is_empty() {
+        h.state_mut()
+            .app_mut()
+            .run(dc_app::Command::AddShapes(shapes))
+            .unwrap();
+    }
+    h.run();
+    select(h, &[]);
+    shape_menu_row(h, "Fillet or Chamfer Corners…");
+    assert_eq!(tool(h), Tool::Adjust(Adjust::FilletCorners));
+}
+
+/// Capability 93 in the window, after the maintainer's testing
+/// (2026-11-30): a corner where two welded circles cross, between two
+/// arcs, is picked and filleted.
+#[test]
+fn a_welded_circles_corner_is_filleted_on_the_viewport() {
+    let (mut h, dir) = plaque("corner-arcs");
+    // Two circles of radius 5, 6 apart, clear of the plaque's shapes,
+    // welded: they cross at (43, 37) and (43, 29).
+    let circle = |name: &str, x: f64| {
+        let shape = dc_project::Shape::Circle { diameter_mm: 10.0 };
+        dc_app::command::NewShape {
+            name: name.to_owned(),
+            profiles: shape.outline(0.01).unwrap().unwrap(),
+            shape: Some(shape),
+            transform: dc_geometry::Transform::translate(x, 33.0),
+            construction: false,
+            group: None,
+        }
+    };
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::AddShapes(vec![
+            circle("C1", 40.0),
+            circle("C2", 46.0),
+        ]))
+        .unwrap();
+    let ids: Vec<InstanceId> = h.state().app().selection().instances().to_vec();
+    let app = h.state().app();
+    let weld = dc_app::edit::boolean(
+        app.project(),
+        app.strings(),
+        &ids,
+        dc_app::edit::Boolean::Weld,
+        false,
+    )
+    .unwrap();
+    h.state_mut().app_mut().run(weld).unwrap();
+    corners_tool_on(&mut h, Vec::new());
+    retype(&mut h, "Radius", "1");
+    let at = on_screen(&h, Point::new(43.0, 37.0));
+    click_at(&mut h, at, egui::Modifiers::NONE);
+    assert_eq!(h.state().app().picked_corners().len(), 1);
+    h.get_by_role_and_label(Role::Button, "Done").click();
+    h.run_steps(8);
+    let app = h.state().app();
+    assert_eq!(app.undo_label(), Some("Fillet corner of “C1 weld”"));
+    let instance = app
+        .project()
+        .instances
+        .iter()
+        .find(|i| i.name == "C1 weld")
+        .unwrap();
+    let outline = &app.project().definitions[&instance.definition].profiles[0];
+    let radii: Vec<f64> = outline
+        .segments()
+        .filter_map(|s| s.arc())
+        .map(|arc| arc.radius_mm)
+        .collect();
+    assert_eq!(radii.iter().filter(|r| (*r - 1.0).abs() < 1e-6).count(), 1);
+    assert!(
+        radii
+            .iter()
+            .all(|r| (r - 1.0).abs() < 1e-6 || (r - 5.0).abs() < 1e-6)
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// After the maintainer's testing (2026-11-30): the pointer over a
+/// corner on a curve says in the tool bar why it cannot be cut, and a
+/// click there picks nothing.
+#[test]
+fn a_curve_corner_says_why_in_the_bar() {
+    let (mut h, dir) = plaque("corner-curve");
+    let path = dc_geometry::Path::new(
+        vec![
+            dc_geometry::PathNode::line(30.0, 25.0),
+            dc_geometry::PathNode {
+                x: 50.0,
+                y: 25.0,
+                span: dc_geometry::Span::Cubic {
+                    handle_out: Point::new(54.0, 30.0),
+                    handle_in: Point::new(54.0, 36.0),
+                },
+                smooth: false,
+            },
+            dc_geometry::PathNode::line(50.0, 40.0),
+        ],
+        true,
+    );
+    corners_tool_on(
+        &mut h,
+        vec![dc_app::command::NewShape {
+            name: "Curved".to_owned(),
+            profiles: vec![path.to_polyline(0.01)],
+            shape: Some(dc_project::Shape::Path { paths: vec![path] }),
+            transform: dc_geometry::Transform::IDENTITY,
+            construction: false,
+            group: None,
+        }],
+    );
+    let at = on_screen(&h, Point::new(50.0, 25.0));
+    h.event(egui::Event::PointerMoved(at));
+    h.run();
+    let why = "This corner is on a curve: corners on curves cannot be filleted or chamfered yet";
+    assert!(
+        h.query_all_by_label(why).next().is_some(),
+        "the bar says why"
+    );
+    click_at(&mut h, at, egui::Modifiers::NONE);
+    assert!(h.state().app().picked_corners().is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Capability 95 in the window (after the maintainer's request,
 /// 2026-11-29): Shape ▸ Keep Tool Shapes is a tick, kept in `gui.toml`;
 /// ticked, Weld replaces the first selected shape and keeps the second,

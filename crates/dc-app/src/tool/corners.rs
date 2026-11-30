@@ -19,7 +19,15 @@
 //!
 //! What a cut makes is [`crate::edit::cut_corners`]'s: a shape that keeps
 //! its sizes becomes a plain path in the same step, as a trimmed one
-//! does, and a corner that cannot take the size is left and counted.
+//! does. A corner between lines and arcs is cut; one beside a curve, or
+//! one the size does not fit, cannot be (after the maintainer's testing,
+//! 2026-11-30): the pointer over it marks it muted, the prompt (and so
+//! the status bar) says why in words, and a click does not pick it. A
+//! picked corner that a new size no longer fits stays picked, muted, and
+//! the bar says how many and why where Done would be, Done waiting until
+//! it fits. With All of selected, such corners are skipped, counted in
+//! the bar before Done. The size's field is marked only for a size that
+//! is no size.
 //!
 //! PureCutCNC's fillet and chamfer pick one corner of the sketch being
 //! edited and drag its size out; this picks any number on any shapes,
@@ -120,7 +128,33 @@ impl App {
         }
     }
 
-    /// What Done would make now.
+    /// Whether the bar's cut and size fit `corner`; why not when they do
+    /// not (a corner on a curve, sides too short).
+    fn corner_fits(&self, corner: &CornerRef) -> Result<(), String> {
+        let prefs = self.prefs().adjust;
+        let size_mm = prefs.value_mm(Adjust::FilletCorners, self.project().display_units);
+        edit::corner_fit(
+            self.project(),
+            self.strings(),
+            corner,
+            prefs.corner_cut,
+            size_mm,
+        )
+    }
+
+    /// Why each picked corner the bar's cut and size do not fit does not:
+    /// picked while they fitted, they stay picked, and Done waits.
+    fn misfits(&self) -> Vec<String> {
+        self.tool
+            .corners
+            .picked
+            .iter()
+            .filter_map(|corner| self.corner_fits(corner).err())
+            .collect()
+    }
+
+    /// What Done would make now. Picked corners must all take the cut;
+    /// with All of selected, those that cannot are skipped and counted.
     fn corners_made(&self) -> Result<CutCorners, CommandError> {
         let corners = self.corners_asked();
         let strings = self.strings();
@@ -129,6 +163,18 @@ impl App {
                 text: String::new(),
                 reason: strings.get(StrKey::CornersRefusedNone).to_owned(),
             });
+        }
+        if self.tool.corners.scope == CornerScope::Picked {
+            let misfits = self.misfits();
+            if let Some(first) = misfits.first() {
+                return Err(CommandError::NotAQuantity {
+                    text: String::new(),
+                    reason: strings.fmt(
+                        StrKey::CornersMisfit,
+                        &[("count", &misfits.len().to_string()), ("reason", first)],
+                    ),
+                });
+            }
         }
         let prefs = self.prefs().adjust;
         let size_mm = prefs.value_mm(Adjust::FilletCorners, self.project().display_units);
@@ -204,10 +250,14 @@ impl App {
     }
 
     /// A click at `at`: the corner there picked alone, or with `add`
-    /// beside those picked; a picked one unpicked. A click on no corner
+    /// beside those picked; a picked one unpicked. A corner the cut does
+    /// not fit is not picked: the bar says why. A click on no corner
     /// drops the picks, unless `add`.
     fn pick_corner(&mut self, at: Point, add: bool) {
         let hit = self.corner_at(at);
+        let fits = hit
+            .as_ref()
+            .is_some_and(|corner| self.corner_fits(corner).is_ok());
         let draft = &mut self.tool.corners;
         let Some(corner) = hit else {
             if !add {
@@ -215,10 +265,16 @@ impl App {
             }
             return;
         };
-        draft.scope = CornerScope::Picked;
         if let Some(index) = draft.picked.iter().position(|c| *c == corner) {
             draft.picked.remove(index);
-        } else if add {
+            draft.scope = CornerScope::Picked;
+            return;
+        }
+        if !fits {
+            return;
+        }
+        draft.scope = CornerScope::Picked;
+        if add {
             draft.picked.push(corner);
         } else {
             draft.picked = vec![corner];
@@ -303,12 +359,17 @@ impl App {
         self.tool.corners.picked = still;
         let mut draft = Draft::default();
         let asked = self.corners_asked();
+        let picking = self.tool.corners.scope == CornerScope::Picked;
+        // A corner the cut does not fit is drawn muted: a picked one stays
+        // picked; one of All of selected is skipped.
         for corner in &asked {
             if let Some(at_mm) = self.corner_point(corner) {
+                let blocked = self.corner_fits(corner).is_err();
                 draft.nodes.push(NodeMark {
                     at_mm,
-                    selected: true,
+                    selected: picking || !blocked,
                     smooth: false,
+                    blocked,
                 });
             }
         }
@@ -320,6 +381,7 @@ impl App {
                 at_mm,
                 selected: false,
                 smooth: false,
+                blocked: self.corner_fits(hovered).is_err(),
             });
         }
         if let Ok(made) = self.corners_made() {
@@ -357,15 +419,22 @@ impl App {
         let draft = &self.tool.corners;
         let field = self.corner_field();
         let made = self.corners_made();
-        let prompt = match draft.scope {
-            CornerScope::All if self.selection().instances().is_empty() => {
+        // Over a corner the cut does not fit, the prompt says why, and
+        // the status bar with it.
+        let hovered_misfit = draft
+            .hovered
+            .as_ref()
+            .and_then(|corner| self.corner_fits(corner).err());
+        let prompt = match (draft.scope, hovered_misfit) {
+            (_, Some(why)) => why,
+            (CornerScope::All, None) if self.selection().instances().is_empty() => {
                 strings.get(StrKey::AdjustPromptSelect).to_owned()
             }
-            CornerScope::All => strings.get(StrKey::CornersPromptAll).to_owned(),
-            CornerScope::Picked if draft.picked.is_empty() => {
+            (CornerScope::All, None) => strings.get(StrKey::CornersPromptAll).to_owned(),
+            (CornerScope::Picked, None) if draft.picked.is_empty() => {
                 strings.get(StrKey::CornersPromptPick).to_owned()
             }
-            CornerScope::Picked => strings.fmt(
+            (CornerScope::Picked, None) => strings.fmt(
                 StrKey::CornersPromptPicked,
                 &[("count", &draft.picked.len().to_string())],
             ),
@@ -421,28 +490,20 @@ impl App {
                 &ToolOption::CornerScope(draft.scope),
             ),
         ];
-        // What stands in the way of Done, said where the size is typed,
-        // once there are corners to cut.
-        let blocked = match &made {
-            Err(CommandError::NotAQuantity { text, reason }) if !text.is_empty() => {
-                Some(reason.clone())
-            }
-            _ => None,
+        // What Done would leave, or what stands in its way, said in the
+        // bar where Done is (capability 81): the field's own mark is for
+        // a size that is no size.
+        let note = match &made {
+            Ok(made) if made.left > 0 => made.reason.as_ref().map(|reason| {
+                strings.fmt(
+                    StrKey::CornersSkipped,
+                    &[("count", &made.left.to_string()), ("reason", reason)],
+                )
+            }),
+            Ok(_) => None,
+            Err(_) if self.corners_asked().is_empty() => None,
+            Err(error) => Some(error.to_string()),
         };
-        // Corners Done would leave, said before it is clicked.
-        let note = made
-            .as_ref()
-            .ok()
-            .filter(|made| made.left > 0)
-            .and_then(|made| {
-                Some(strings.fmt(
-                    StrKey::CornersLeft,
-                    &[
-                        ("count", &made.left.to_string()),
-                        ("reason", made.reason.as_deref()?),
-                    ],
-                ))
-            });
         let help = match prefs.corner_cut {
             CornerCut::Fillet => StrKey::CornersRadiusHelp,
             CornerCut::Chamfer => StrKey::CornersDistanceHelp,
@@ -458,7 +519,7 @@ impl App {
                 text: units::field_text(prefs.value_mm(Adjust::FilletCorners, units), units),
                 quantity: field.quantity(),
                 pinned: false,
-                problem: self.tool.problems.get(&field).cloned().or(blocked),
+                problem: self.tool.problems.get(&field).cloned(),
                 option: true,
             }],
             choices,
