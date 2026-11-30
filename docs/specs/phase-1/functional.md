@@ -100,6 +100,15 @@ Clamps. Text. Stock from a shape (stock is rectangular).
    that order.
 4. **Uneven final pass.** 12 mm depth, 5 mm per pass yields passes at 7, 2,
    0: the last pass is shallower, never deeper.
+   (changed 2026-11-29, after the maintainer's request: "Even steps for
+   depths.") That is an operation whose `depth_passes` is
+   `"full_steps_first"`, which every project from before format 32 keeps.
+   A new operation's is `"even"`: the same number of passes, each the
+   same depth, none deeper than the step-down, so 12 mm at 5 mm per pass
+   is 8, 4, 0 and 12 mm at 4.5 mm is 8, 4, 0 where full steps cut 7.5,
+   3, 0. A depth the step-down divides exactly is the same passes either
+   way. A through cut divides the stock and the last pass goes on
+   through, as above (test 5).
 5. **Never below bottom.** A depth greater than stock thickness (plus any
    explicit through-cut allowance) fails export with an error.
    (changed: maintainer decision 2026-11-24, after two testers found a
