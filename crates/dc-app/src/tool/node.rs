@@ -119,6 +119,10 @@ pub enum NodeAction {
     Chamfer,
     /// Make the selected span a line, an arc or a curve.
     SpanKind(SpanKind),
+    /// The Mirror bar's Vertical or Horizontal (capability 98c): mirror
+    /// at once about that line through the selection's origin. The
+    /// bar's buttons carry a `NodeAction`; Edit nodes ignores this one.
+    Mirror(crate::mirror::Quick),
 }
 
 /// A button of the tool bar.
@@ -960,6 +964,7 @@ impl App {
                 }
                 reply
             }
+            NodeAction::Mirror(_) => Reply::default(),
             NodeAction::Fillet => self.cut_corners(true),
             NodeAction::Chamfer => self.cut_corners(false),
             NodeAction::SpanKind(kind) => {

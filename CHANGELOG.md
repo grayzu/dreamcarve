@@ -10,6 +10,17 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **Mirror.** **Arrange ▸ Mirror…** mirrors the selected shapes about a
+  line: two points clicked on the Viewport, with snapping, or a point
+  and an angle typed in the tool bar, the mirrored shapes previewed as
+  the pointer moves. **Vertical** and **Horizontal** mirror at once
+  about the line through the selection's origin. **Original** *Keep*
+  (the default) adds the mirrored shapes as new linked copies, selected,
+  for the other half of a symmetric design; *Move* mirrors the shapes
+  themselves. One undo step; arcs stay arcs and a rectangle, circle or
+  text keeps its sizes. Locked shapes stay and are named; pictures do
+  not mirror. Nothing in the project file is new
+  ([Placing shapes](docs/book/src/user-guide/placing-shapes.md#mirroring)).
 - **First tool: a tool change instead of `M61`.** One program for all
   tools on grblHAL starts with `M61 Q<n>`, which tells grblHAL which bit
   you fitted. The Export step's Post-processor group now has **First

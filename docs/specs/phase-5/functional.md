@@ -697,6 +697,35 @@ capability 52); what a tool holds before it commits is not project data.
     among the shapes each picture moves by its footprint as a shape by
     its box (amended 2026-11-29, after the maintainer's testing; phase 4,
     capability 58b).
+98c. **Mirror** (**Arrange ▸ Mirror…**; added 2026-11-29, after the
+    maintainer's request; PureCutCNC's Mirror, its line re-derived for
+    Y-up). The selected shapes are mirrored about a line, which the
+    tool bar (81) takes. The line is two points clicked on the
+    Viewport, each snapping as any point does, so a line through two
+    nodes of a shape, a centre, the stock's centre or a grid point is
+    quick to give; or a point (clicked, or typed as X and Y from the
+    origin) and an **Angle** typed in degrees, anticlockwise from +X,
+    after which one click gives the point and mirrors. The mirrored
+    shapes are previewed, with the line dashed across them, as the
+    pointer moves. The bar's **Vertical** and **Horizontal** buttons
+    mirror at once about the vertical or the horizontal line through
+    the selection's origin (98b): with the origin on the right side,
+    Vertical lays the mirrored half beside the selection. **Original**:
+    **Keep** (the default; the choice is kept while the app runs)
+    makes the mirrored shapes new linked copies of the selection, named
+    as Duplicate names them, in the selection's groups, cut by no
+    operation until they are added to one, and selects them; **Move**
+    mirrors the shapes themselves. One undo step (*Mirror “name”*,
+    *Mirror 3 shapes*). A mirror is a placement: an arc stays an arc
+    that turns the other way, a shape that keeps its sizes (a
+    rectangle, a circle, a text) stays one, and a linked copy stays
+    linked, the outline it shares untouched. Locked shapes are left
+    alone and named in the status bar, as by the Arrange flips; a
+    picture does not mirror, and with a picture selected Mirror… is off
+    with the flips' reason. `Escape` takes back the first point, then
+    leaves. PureCutCNC keeps no originals until asked, refuses the whole
+    mirror when one shape is locked, and has no typed angle and no
+    quick lines.
 99. **Groups** (PureCutCNC's flat folders and its grouped folder, as one
     thing). The first build had **folders**, which filed shapes in the
     Design Tree, and **groups**, folders whose shapes were also
@@ -995,6 +1024,16 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
      To stock aligns to the stock's sides; Distribute Horizontally by
      gaps makes the two gaps equal and leaves the outer two where they
      were; a locked shape stays and is named.
+123a. **Mirror** (98c; added 2026-11-29). A rectangle and a path with
+     an arc, mirrored about the line through (0, 0) and (10, 20): every
+     placed vertex is at its reflection within 1e-6 mm, the arc's bulge
+     is negated, and the rectangle is still a rectangle. Keep adds
+     linked copies named `square (2)`, selected, with the originals
+     where they were; Move mirrors the shapes themselves; either is one
+     undo step. A mirrored linked copy shares its outline still. A
+     locked shape stays and is named; a picture in the selection is
+     refused with the flips' reason. Two clicks on the Viewport, and
+     the bar's Vertical, each mirror the selection.
 124. **Groups** (99). Group files the selection in a group, of one
      shape or several, and the Shapes header's button makes an empty
      one; rows drag into, out of and between groups and reorder the

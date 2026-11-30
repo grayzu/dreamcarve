@@ -1815,3 +1815,66 @@ fn a_shape_clicked_on_operations_opens_its_operation() {
     assert!(h.state().app().selection().instances().contains(&square));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Capability 98c in the window: **Arrange ▸ Mirror…** arms the Mirror
+/// tool on the selection, and two clicks on the Viewport give the line.
+/// The mirrored copy is made beside the square, named as a copy is and
+/// selected, in one undo step, and Select is armed again.
+#[test]
+fn mirror_by_two_clicks() {
+    let (mut h, dir) = plaque("mirror");
+    common::go_to(&mut h, "Design");
+    select(&mut h, &["i4"]);
+    let before = square_corners(&h);
+    h.get_by_role_and_label(Role::Button, "Arrange").click();
+    h.run();
+    h.query_all_by_role(Role::Button)
+        .find(|node| {
+            node.accesskit_node()
+                .label()
+                .is_some_and(|label| label.starts_with("Mirror…"))
+        })
+        .expect("Arrange has Mirror…")
+        .click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Mirror));
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Vertical")
+            .is_some()
+    );
+    assert!(
+        h.query_by_role_and_label(Role::TextInput, "Angle")
+            .is_some()
+    );
+
+    // An upright line 5 mm right of the square, its points found once
+    // the Inspector has gone and the Viewport is laid out again.
+    let right = before.iter().map(|p| p.x).fold(f64::MIN, f64::max);
+    let line_x = right + 5.0;
+    for y in [10.0, 60.0] {
+        let at = on_screen(&h, Point::new(line_x, y));
+        click_at(&mut h, at, egui::Modifiers::NONE);
+    }
+    h.run_steps(8);
+    assert_eq!(h.state().app().undo_label(), Some("Mirror “square”"));
+    assert_eq!(tool(&h), Tool::Select);
+    assert!(names(&h).contains(&"square (2)".to_owned()));
+    let copy = h.state().app().selection().instances().to_vec();
+    assert_eq!(copy.len(), 1, "the copy is selected");
+    let project = h.state().app().project();
+    let made = project.instances.iter().find(|i| i.id == copy[0]).unwrap();
+    let mirrored: Vec<Point> = project.definitions[&made.definition].profiles[0]
+        .vertices()
+        .iter()
+        .map(|v| made.transform.apply(v.point()))
+        .collect();
+    // Clicks land on whole pixels: the line is upright within a pixel.
+    for (from, to) in before.iter().zip(&mirrored) {
+        assert!(
+            (to.x - (2.0 * line_x - from.x)).abs() < 0.2 && (to.y - from.y).abs() < 0.2,
+            "{from:?} mirrors to {to:?}"
+        );
+    }
+    assert_eq!(square_corners(&h), before, "the square stayed");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

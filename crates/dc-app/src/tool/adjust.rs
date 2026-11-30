@@ -43,10 +43,14 @@ pub struct AdjustPrefs {
     pub align_to_stock: bool,
     /// What Array… was last given (capability 98).
     pub array: super::ArrayPrefs,
+    /// Whether Mirror… keeps the shapes it mirrors and makes mirrored
+    /// copies, or mirrors the shapes themselves (capability 98c).
+    pub mirror_keep_original: bool,
 }
 
 impl Default for AdjustPrefs {
-    /// Outward, the original kept, ends joined within 0.1 mm.
+    /// Outward, the original kept, ends joined within 0.1 mm; a mirror
+    /// keeps its original too.
     fn default() -> Self {
         Self {
             offset_mm: None,
@@ -56,6 +60,7 @@ impl Default for AdjustPrefs {
             join_tolerance_mm: edit::JOIN_TOLERANCE_MM,
             align_to_stock: false,
             array: super::ArrayPrefs::default(),
+            mirror_keep_original: true,
         }
     }
 }
@@ -70,9 +75,10 @@ impl AdjustPrefs {
             Adjust::Offset => self.offset_mm.unwrap_or(default),
             Adjust::FilletCorners => self.fillet_mm.unwrap_or(default),
             Adjust::Join => self.join_tolerance_mm,
-            // An array's values are its own (`tool::arrays`), and a
-            // picture's scale its own (`tool::scale`).
-            Adjust::Array | Adjust::PictureScale => 0.0,
+            // An array's values are its own (`tool::arrays`), a
+            // picture's scale its own (`tool::scale`), and a mirror's
+            // line its own (`tool::mirror`).
+            Adjust::Array | Adjust::PictureScale | Adjust::Mirror => 0.0,
         }
     }
 }
@@ -85,6 +91,7 @@ const fn field_of(adjust: Adjust) -> SizeField {
         Adjust::Join => SizeField::Tolerance,
         Adjust::Array => SizeField::Columns,
         Adjust::PictureScale => SizeField::Distance,
+        Adjust::Mirror => SizeField::Angle,
     }
 }
 
@@ -129,7 +136,7 @@ impl App {
                 let text = units::field_text(radius, units);
                 Ok((edit::fillet_corners(project, strings, id, &text)?, None))
             }
-            Adjust::Array | Adjust::PictureScale => Err(CommandError::NothingToDo),
+            Adjust::Array | Adjust::PictureScale | Adjust::Mirror => Err(CommandError::NothingToDo),
             Adjust::Join => {
                 let joined =
                     edit::join(project, strings, ids, self.prefs().adjust.join_tolerance_mm)?;
@@ -149,6 +156,7 @@ impl App {
         match adjust {
             Adjust::Array => return self.array_event(event),
             Adjust::PictureScale => return self.scale_event(event),
+            Adjust::Mirror => return self.mirror_event(event),
             _ => {}
         }
         let reply = match event {
@@ -207,7 +215,7 @@ impl App {
                     Adjust::Offset => prefs.offset_mm = Some(value),
                     Adjust::FilletCorners => prefs.fillet_mm = Some(value),
                     Adjust::Join => prefs.join_tolerance_mm = value,
-                    Adjust::Array | Adjust::PictureScale => {}
+                    Adjust::Array | Adjust::PictureScale | Adjust::Mirror => {}
                 }
             }
             Ok(_) => {
@@ -228,6 +236,7 @@ impl App {
         match adjust {
             Adjust::Array => return self.refresh_array_draft(),
             Adjust::PictureScale => return self.refresh_scale_draft(),
+            Adjust::Mirror => return self.refresh_mirror_draft(),
             _ => {}
         }
         let mut draft = Draft::default();
@@ -266,6 +275,7 @@ impl App {
         match adjust {
             Adjust::Array => return self.array_bar(),
             Adjust::PictureScale => return self.scale_bar(),
+            Adjust::Mirror => return self.mirror_bar(),
             _ => {}
         }
         let strings = self.strings();
@@ -277,7 +287,9 @@ impl App {
             (_, Err(CommandError::NothingSelected)) => StrKey::AdjustPromptSelect,
             (Adjust::Offset, _) => StrKey::AdjustPromptOffset,
             (Adjust::FilletCorners, _) => StrKey::AdjustPromptFillet,
-            (Adjust::Join | Adjust::Array | Adjust::PictureScale, _) => StrKey::AdjustPromptJoin,
+            (Adjust::Join | Adjust::Array | Adjust::PictureScale | Adjust::Mirror, _) => {
+                StrKey::AdjustPromptJoin
+            }
         };
         let choice = |label: StrKey,
                       help: StrKey,

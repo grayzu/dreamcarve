@@ -200,6 +200,52 @@ Flip lettering only when you mean to: mirrored text cuts mirrored. An
 [Inlay](inlay.md) mirrors its own male board; you do not flip anything
 for it.
 
+## Mirroring
+
+**Arrange ▸ Mirror…** mirrors the selection about a line you give. It
+is how you draw half of a symmetric design and make the other half.
+
+1. Select the shapes and choose **Arrange ▸ Mirror…**. The tool bar
+   shows Mirror.
+2. Click two points on the Viewport: the line runs through both. Each
+   click snaps as any point does, so a line through two nodes of a
+   shape, the centre of a circle, the middle of the stock or a grid
+   point is easy to hit. After the first click the mirrored shapes and
+   the line follow the pointer; the second click mirrors.
+
+For the common cases there are two buttons in the bar. **Vertical**
+mirrors left to right about the upright line through the selection's
+[origin](#the-origin), and **Horizontal** top to bottom about the level
+one, at once. With the origin on the right side, Vertical lays the
+mirrored half against the selection's right edge.
+
+To give the line by numbers, type **X** and **Y** for a point it runs
+through, measured from the origin of the project, and an **Angle** in
+degrees, anticlockwise from +X: 90 is upright, 0 is level. Press Enter
+or click **Done**. With only the Angle typed, one click on the Viewport
+gives the point and mirrors.
+
+![The Mirror tool bar over the plaque: Original Keep, X 110, Y 15, Angle 90, the Vertical and Horizontal buttons and Done; on the Viewport a dashed upright line right of the square, and the mirrored square previewed on its other side](figures/app/place-mirror.png)
+
+**Original** chooses what happens to the shapes you selected:
+
+- **Keep** (the first time) leaves them where they are and adds the
+  mirrored shapes as new linked copies, named as Duplicate names them
+  (`square (2)`) and selected. They are in the same groups. Like any
+  [copy](#copies), no operation cuts them until you add them to one.
+- **Move** mirrors the shapes themselves.
+
+The choice stays for the next mirror while the app runs. Escape takes
+back the first point, and a second Escape leaves the tool with nothing
+changed.
+
+A mirror keeps a shape what it was: an arc stays an arc, turning the
+other way, and a rectangle, a circle or a text keeps its sizes. A
+mirrored linked copy is still linked to the others. Locked shapes stay
+where they are and the status bar names them (`“square (2)” is locked,
+so it was not mirrored`). Pictures do not mirror: with a picture
+selected, Mirror… is greyed, as the flips are.
+
 ## Renaming
 
 Double-click a shape's name in the list, or select the shape and press
@@ -300,6 +346,7 @@ macOS), and the **Edit** menu names the step it would take back:
 | Clicked Rotate 90° clockwise | *Undo Rotate “square” 90° clockwise* |
 | Typed an angle of 30 | *Undo Rotate “square” 30° anticlockwise* |
 | Flipped it | *Undo Flip “square” horizontally* |
+| Mirrored it, or two shapes | *Undo Mirror “square”*, *Undo Mirror 2 shapes* |
 | Centred it | *Undo Centre “square” on stock* |
 | Duplicated it | *Undo Duplicate “square”* |
 | Hid or locked it | *Undo Hide “square”*, *Undo Lock “square”* |

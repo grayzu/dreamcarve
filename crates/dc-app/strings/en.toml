@@ -1511,6 +1511,7 @@ menu_rotate_anticlockwise = "Rotate 90° Anticlockwise"
 menu_rotate = "Rotate…"
 menu_flip_horizontal = "Flip Horizontal"
 menu_flip_vertical = "Flip Vertical"
+menu_mirror = "Mirror…"
 menu_centre_on_stock = "Centre on Stock"
 menu_array = "Array…"
 menu_align = "Align"
@@ -1949,6 +1950,30 @@ turn_off = "Keep upright"
 grid = "Set the copies and their spacing, then Done"
 centre = "Click the centre of the circle, or type it"
 circular = "Set the copies and the angle, then Done"
+
+# Arrange ▸ Mirror… (capability 98c; after the maintainer's request,
+# 2026-11-29): the selection mirrored about a clicked or typed line.
+[mirror]
+name = "Mirror"
+vertical = "Vertical"
+vertical_help = "Mirror left to right at once, about the upright line through the selection's Origin."
+horizontal = "Horizontal"
+horizontal_help = "Mirror top to bottom at once, about the level line through the selection's Origin."
+original = "Original"
+original_help = "Keep: the mirrored shapes are new linked copies and the originals stay, as one half of a symmetric design needs. Move: the shapes themselves are mirrored."
+original_keep = "Keep"
+original_move = "Move"
+x_help = "The X of a point the mirror line runs through, measured from the origin, in the project's units."
+y_help = "The Y of a point the mirror line runs through, measured from the origin, in the project's units."
+angle_help = "The mirror line's direction in degrees, anticlockwise from +X: 90 is upright, 0 is level. Typed, one click gives the point it runs through."
+locked_one = "“{name}” is locked, so it was not mirrored"
+locked_many = "{count} locked {count|shape was|shapes were} not mirrored: {names}"
+
+[mirror.prompt]
+first = "Click the first point of the mirror line, or choose Vertical or Horizontal"
+second = "Click the second point of the mirror line"
+through = "Click a point the line runs through, or type it, then Done"
+done = "Done mirrors the selection about the line"
 
 [adjust]
 side = "Side"
