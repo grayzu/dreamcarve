@@ -20,13 +20,13 @@ parts:
 | --- | --- | --- |
 | Select and edit | **Select** (V), **Edit nodes** (N) | Select, move, resize and turn shapes; reshape a path ([Editing nodes](editing-nodes.md)) |
 | Draw | The **line tools**, the **shape tools**, the **slot and gear tools**, **Text** (Shift+T) | Draw new shapes |
-| Change what is drawn | **Trim**, **Offset** (Shift+O), **Join**, **Weld**, **Subtract**, **Intersect**, **Array** | Cut an outline at a crossing, make an outline a set distance from another, make one path of several, combine closed shapes ([Changing shapes](changing-shapes.md)); copy the selection in a pattern ([Copies, arrays and alignment](copies-and-arrays.md#arrays)) |
+| Change what is drawn | Five groups: **Weld**, **Subtract**, **Intersect**; **Chamfer**, **Fillet**; **Array**, **Mirror**; **Join** (Ctrl+J, ⌘J), **Trim**, **Repair Outline**; **Offset** (Shift+O) | Combine closed shapes, round or cut corners, copy or mirror the selection, make one path of several, cut an outline at a crossing, repair an outline, make an outline a set distance from another ([Changing shapes](changing-shapes.md); [Copies, arrays and alignment](copies-and-arrays.md#arrays)) |
 | Measure and snap | **Measure** (K), **Snapping** (Shift+S) | Read a distance ([Measuring](measuring.md)); turn snapping on or off, and choose what a point snaps to ([Snapping and the grid](snapping.md)) |
 
-**Offset**, **Join**, **Weld**, **Subtract**, **Intersect** and
-**Array** act on the selection, so each is greyed until enough is
-selected: one shape for Offset and Array, two for the others. Its
-tooltip says what it needs.
+The groups that change what is drawn work as the drawing groups do: the
+button does the command of its group you used last, and the list beside
+it has the others. They act on the selection; one with too little
+selected says what it needs in the status bar.
 
 The **Tab tool** is not in the strip. It is **Shape ▸ Tab Tool**, and
 the T key ([Tabs](tabs.md#the-tab-tool)).

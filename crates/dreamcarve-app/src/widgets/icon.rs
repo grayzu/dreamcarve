@@ -194,6 +194,12 @@ pub enum Icon {
     /// `group`: a group's row in the Design Tree.
     Group,
     /// `square-dashed`: construction geometry's row in the Design Tree.
+    /// `octagon`: Chamfer, a square with its corners cut off.
+    Octagon,
+    /// `square-round-corner`: Fillet.
+    SquareRoundCorner,
+    /// `wrench`: Repair Outline.
+    Wrench,
     SquareDashed,
     /// `rotate-3d`: the Simulate step.
     Rotate3d,
@@ -301,6 +307,9 @@ impl Icon {
             Self::AlignHorizontalDistributeCenter => "align-horizontal-distribute-center",
             Self::AlignVerticalDistributeCenter => "align-vertical-distribute-center",
             Self::Group => "group",
+            Self::Octagon => "octagon",
+            Self::SquareRoundCorner => "square-round-corner",
+            Self::Wrench => "wrench",
             Self::SquareDashed => "square-dashed",
             Self::Rotate3d => "rotate-3d",
             Self::Play => "play",
@@ -402,6 +411,9 @@ impl Icon {
             Self::AlignHorizontalDistributeCenter => '\u{e03c}',
             Self::AlignVerticalDistributeCenter => '\u{e27e}',
             Self::Group => '\u{e464}',
+            Self::Octagon => '\u{e126}',
+            Self::SquareRoundCorner => '\u{e648}',
+            Self::Wrench => '\u{e1b1}',
             Self::SquareDashed => '\u{e1cb}',
             Self::Rotate3d => '\u{e2ea}',
             Self::Play => '\u{e13c}',
@@ -413,7 +425,7 @@ impl Icon {
 
     /// Every icon, for checking the code points.
     #[cfg(test)]
-    pub const ALL: [Self; 94] = [
+    pub const ALL: [Self; 97] = [
         Self::FolderOpen,
         Self::Undo,
         Self::Redo,
@@ -502,6 +514,9 @@ impl Icon {
         Self::AlignHorizontalDistributeCenter,
         Self::AlignVerticalDistributeCenter,
         Self::Group,
+        Self::Octagon,
+        Self::SquareRoundCorner,
+        Self::Wrench,
         Self::SquareDashed,
         Self::Rotate3d,
         Self::Play,

@@ -82,13 +82,24 @@ capability 52); what a tool holds before it commits is not project data.
       `P`, Arc `A`, Spline `S`), the **shape tools** (Rectangle `M`,
       Circle `C`, Ellipse `E`, Polygon `G`) and the **slot and gear
       tools** (Slot `O`, Gear), then **Text** (`⇧T`);
-    - what changes what is drawn: **Trim** (96), **Offset** (94),
-      **Join** (97), **Weld**, **Subtract** and **Intersect** (95), and
-      **Array** (98). All but Trim act on the selection and are off
-      until there is enough of one, two shapes or one for Offset and
-      Array, the tooltip saying so; Offset, Join and Array take their
-      values in the tool bar, and the three that combine act at once,
-      saying why in the status bar when they cannot;
+    - what changes what is drawn, in five **groups** built as the
+      drawing tools' are (the maintainer's grouping, 2026-11-30; it was
+      a flat column, and new commands only in a menu were hard to find):
+      **Weld**, **Subtract**, **Intersect** (95), with the **Keep Tool
+      Shapes** tick at the foot of their list; **Chamfer**, **Fillet**
+      (93, the Fillet or Chamfer tool set to that cut); **Array**,
+      **Mirror** (98, 98c); **Join** (97), **Trim** (96), **Repair
+      Outline** (97a); and **Offset** (94), alone, a plain button. A
+      group's button shows its command last used (each group's first
+      until then, kept while the app runs), does it on a click and opens
+      the list of the group's commands, each with its icon, name and
+      key. Commands that need a selection say what they need in the
+      status bar when there is too little; Offset, Join, Array, Mirror
+      and the corner tool take their values in the tool bar, and the
+      three that combine and Repair Outline act at once, saying why in
+      the status bar when they cannot. **Every new command that changes
+      what is drawn joins one of these groups, or a new one, as well as
+      its menu**: a command in a menu alone is not discoverable enough;
     - what helps with any of it: **Measure** (`K`, 103) and
       **Snapping** (82).
 

@@ -208,6 +208,136 @@ impl HeldTools {
     }
 }
 
+/// A command of the tool strip's modify section, the part that changes
+/// what is drawn (the maintainer's grouping, 2026-11-30): grouped as the
+/// drawing tools are, each group's button holding its command last used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Modify {
+    /// **Weld**: the selected closed shapes made one.
+    Weld,
+    /// **Subtract**: the others taken out of the first selected.
+    Subtract,
+    /// **Intersect**: what all the selected share.
+    Intersect,
+    /// The Fillet or Chamfer tool, set to chamfer.
+    Chamfer,
+    /// The Fillet or Chamfer tool, set to fillet.
+    Fillet,
+    /// **Array…**: copies in a grid or round a centre.
+    Array,
+    /// **Mirror…**: the selection reflected about a line.
+    Mirror,
+    /// **Join…**: open paths made one where their ends meet.
+    Join,
+    /// The Trim tool.
+    Trim,
+    /// **Repair Outline**: outlines closed and untangled so they can be
+    /// cut.
+    Repair,
+    /// **Offset…**: an outline a distance outside or inside.
+    Offset,
+}
+
+/// A group of the tool strip's modify section, in the strip's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModifyGroup {
+    /// Weld, Subtract, Intersect.
+    Combine,
+    /// Chamfer, Fillet.
+    Corners,
+    /// Array, Mirror.
+    Copies,
+    /// Join, Trim, Repair Outline.
+    Paths,
+    /// Offset, alone.
+    Offset,
+}
+
+impl ModifyGroup {
+    /// The five, in the strip's order.
+    pub const ALL: [Self; 5] = [
+        Self::Combine,
+        Self::Corners,
+        Self::Copies,
+        Self::Paths,
+        Self::Offset,
+    ];
+
+    /// The group's commands, in the order its list shows them; the first
+    /// is the one it holds until another is used.
+    #[must_use]
+    pub const fn items(self) -> &'static [Modify] {
+        match self {
+            Self::Combine => &[Modify::Weld, Modify::Subtract, Modify::Intersect],
+            Self::Corners => &[Modify::Chamfer, Modify::Fillet],
+            Self::Copies => &[Modify::Array, Modify::Mirror],
+            Self::Paths => &[Modify::Join, Modify::Trim, Modify::Repair],
+            Self::Offset => &[Modify::Offset],
+        }
+    }
+}
+
+impl Modify {
+    /// The group the command is in.
+    #[must_use]
+    pub const fn group(self) -> ModifyGroup {
+        match self {
+            Self::Weld | Self::Subtract | Self::Intersect => ModifyGroup::Combine,
+            Self::Chamfer | Self::Fillet => ModifyGroup::Corners,
+            Self::Array | Self::Mirror => ModifyGroup::Copies,
+            Self::Join | Self::Trim | Self::Repair => ModifyGroup::Paths,
+            Self::Offset => ModifyGroup::Offset,
+        }
+    }
+}
+
+/// The command each modify group holds: the one of it last used. Kept
+/// while the app runs, as [`HeldTools`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldModify {
+    combine: Modify,
+    corners: Modify,
+    copies: Modify,
+    paths: Modify,
+}
+
+impl Default for HeldModify {
+    /// Each group's first command.
+    fn default() -> Self {
+        Self {
+            combine: Modify::Weld,
+            corners: Modify::Chamfer,
+            copies: Modify::Array,
+            paths: Modify::Join,
+        }
+    }
+}
+
+impl HeldModify {
+    /// The command `group` holds.
+    #[must_use]
+    pub const fn of(&self, group: ModifyGroup) -> Modify {
+        match group {
+            ModifyGroup::Combine => self.combine,
+            ModifyGroup::Corners => self.corners,
+            ModifyGroup::Copies => self.copies,
+            ModifyGroup::Paths => self.paths,
+            ModifyGroup::Offset => Modify::Offset,
+        }
+    }
+
+    /// Makes `command` the one its group holds.
+    pub const fn hold(&mut self, command: Modify) {
+        match command.group() {
+            ModifyGroup::Combine => self.combine = command,
+            ModifyGroup::Corners => self.corners = command,
+            ModifyGroup::Copies => self.copies = command,
+            ModifyGroup::Paths => self.paths = command,
+            ModifyGroup::Offset => {}
+        }
+    }
+}
+
 impl Drawing {
     /// The group the tool's button is in; `None` for Text, which has a
     /// button of its own.
@@ -790,6 +920,18 @@ impl App {
     #[must_use]
     pub fn held(&self, group: ToolGroup) -> Drawing {
         self.prefs().held_tools.of(group)
+    }
+
+    /// The modify command `group`'s button holds (the maintainer's
+    /// grouping, 2026-11-30).
+    #[must_use]
+    pub fn held_modify(&self, group: ModifyGroup) -> Modify {
+        self.prefs().held_modify.of(group)
+    }
+
+    /// Makes `command` the one its group's button holds.
+    pub fn hold_modify(&mut self, command: Modify) {
+        self.prefs_mut().held_modify.hold(command);
     }
 
     /// What the tool in use wants drawn.

@@ -184,6 +184,7 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
             held.hold(dc_app::Drawing::from_key(&file.drawing.tool).unwrap_or_default());
             held
         },
+        held_modify: dc_app::tool::HeldModify::default(),
         drawing: dc_app::prefs::DrawingPrefs {
             corners: dc_app::tool::CornerStyle::from_key(&file.drawing.corners).unwrap_or_default(),
             corner_mm: file

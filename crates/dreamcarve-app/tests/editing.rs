@@ -193,8 +193,9 @@ fn a_node_is_dragged_and_a_corner_filleted() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Capability 96 in the window: Trim is armed from the Draw popover; the
-/// piece under the pointer is highlighted and a click takes it out.
+/// Capability 96 in the window: Trim is armed from the tool strip's Path
+/// tools list; the piece under the pointer is highlighted and a click
+/// takes it out.
 #[test]
 fn trim_from_the_popover() {
     let (mut h, dir) = plaque("trim-popover");
@@ -202,6 +203,8 @@ fn trim_from_the_popover() {
     draw_line(&mut h, (10.0, 6.0), (60.0, 6.0));
     draw_line(&mut h, (40.0, 2.0), (40.0, 12.0));
     let before = names(&h);
+    h.get_by_role_and_label(Role::Button, "Path tools").click();
+    h.run_steps(8);
     h.get_by_role_and_label(Role::Button, "Trim").click();
     h.run_steps(8);
     assert_eq!(tool(&h), Tool::Trim);
@@ -245,12 +248,12 @@ fn offset_and_weld_from_the_shape_menu() {
             "{row}"
         );
     }
-    // Weld, Subtract and Intersect are rows of the menu and buttons of
-    // the tool strip.
+    // Weld, Subtract and Intersect are rows of the menu; on the tool
+    // strip they are in the Combine shapes button's list, closed here.
     for row in ["Weld", "Subtract", "Intersect"] {
         assert_eq!(
             h.query_all_by_role_and_label(Role::Button, row).count(),
-            2,
+            1,
             "{row}"
         );
     }
@@ -290,14 +293,10 @@ fn offset_and_weld_from_the_shape_menu() {
         .id
         .clone();
     select(&mut h, &["i4", made.as_str()]);
-    // The menu's row, which is not the strip's button of the same name.
-    let in_strip = h.get_by_role_and_label(Role::Button, "Weld").rect();
+    // The menu's row.
     h.get_by_role_and_label(Role::Button, "Shape").click();
     h.run();
-    h.query_all_by_role_and_label(Role::Button, "Weld")
-        .find(|node| node.rect() != in_strip)
-        .expect("Shape has Weld")
-        .click();
+    h.get_by_role_and_label(Role::Button, "Weld").click();
     h.run();
     assert_eq!(h.state().app().undo_label(), Some("Weld 2 shapes"));
     assert_eq!(h.state().app().project().instances.len(), count);

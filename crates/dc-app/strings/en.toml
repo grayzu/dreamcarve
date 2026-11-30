@@ -552,6 +552,22 @@ subtract_help = "Subtract: the first shape selected, with the others taken out o
 intersect_help = "Intersect: only what all the selected closed shapes share."
 needs_one = "Select a shape first."
 needs_two = "Select two or more shapes first."
+# The tool strip's modify section (the maintainer's grouping,
+# 2026-11-30): grouped as the drawing tools are, each group's button
+# holding its command last used and listing the others.
+group_combine = "Combine shapes"
+group_corners = "Corner tools"
+group_copies = "Copy tools"
+group_paths = "Path tools"
+modify_group_help = "{tool}; the list beside it also has {others}"
+chamfer = "Chamfer"
+chamfer_help = "Chamfer: cut off the corners you pick, the same distance back along each side."
+fillet = "Fillet"
+fillet_help = "Fillet: round the corners you pick with an arc tangent to both sides."
+mirror = "Mirror"
+mirror_help = "Mirror: the selected shapes reflected about a line you click or type."
+repair = "Repair Outline"
+repair_help = "Repair Outline: the selected shapes' outlines closed exactly and untangled, so they can be cut."
 snapping = "Snapping"
 snapping_help = "Snapping on or off, and what a point snaps to"
 zoom_out = "Zoom out"

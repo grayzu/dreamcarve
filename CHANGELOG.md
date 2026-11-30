@@ -589,6 +589,13 @@ before that; its changes are those under Unreleased.
 
 ### Changed
 
+- **The tool strip's tools that change what is drawn are grouped.** As
+  the drawing tools are, five buttons each do the command of their
+  group last used and list the others beside them: Weld, Subtract,
+  Intersect (with Keep Tool Shapes under them); Chamfer, Fillet; Array,
+  Mirror; Join, Trim, Repair Outline; and Offset. Chamfer, Fillet,
+  Mirror and Repair Outline, which were only in menus, are on the strip
+  now.
 - **Shapes and pictures are selected and moved together.** Pictures were
   selected on their own: Shift-click on a picture dropped the shapes,
   and a box took pictures only where it touched no shape. Now

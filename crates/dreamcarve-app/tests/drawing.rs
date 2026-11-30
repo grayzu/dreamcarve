@@ -172,10 +172,9 @@ fn the_tool_strip_groups_the_drawing_tools() {
     assert_eq!(tool(&h), Tool::Draw(Drawing::Gear));
     assert_eq!(h.state().app().prefs().drawing_tool, Drawing::Gear);
 
-    // Text, Trim and Measure each have a button.
+    // Text and Measure each have a button.
     for (name, armed) in [
         ("Text", Tool::Draw(Drawing::Text)),
-        ("Trim", Tool::Trim),
         ("Measure", Tool::Measure),
         ("Select", Tool::Select),
     ] {
@@ -184,103 +183,120 @@ fn the_tool_strip_groups_the_drawing_tools() {
         assert_eq!(tool(&h), armed, "{name}");
     }
 
-    // Array is in the strip too, beside Trim: off until a shape is
-    // selected, since it copies the selection; then it takes its values
-    // in the tool bar, as Arrange ▸ Array… does.
-    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
-    h.run_steps(8);
-    assert!(
-        h.get_by_role_and_label(Role::Button, "Array")
-            .accesskit_node()
-            .is_disabled(),
-        "nothing is selected to copy"
-    );
+    // What changes what is drawn is grouped as the drawing tools are
+    // (the maintainer's grouping, 2026-11-30): five buttons, each doing
+    // the command of its group last used and listing the others, which
+    // a choice from the list then holds.
+    use dc_app::tool::{Adjust, Modify, ModifyGroup};
     let square = dc_project::InstanceId::new("i4");
     h.state_mut()
         .app_mut()
         .select(dc_app::Selection::Instances(vec![square.clone()]));
     h.run_steps(8);
-    h.get_by_role_and_label(Role::Button, "Array").click();
+    let shown = |h: &Harness<'_, Shell>, name: &str| {
+        h.query_by_role_and_label(Role::Button, name).is_some()
+    };
+    // Paths: Join, Trim, Repair Outline; Join first.
+    h.get_by_role_and_label(Role::Button, "Path tools").click();
     h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Join), "the group's Join");
+    for row in ["Join", "Trim", "Repair Outline"] {
+        assert!(shown(&h, row), "the list has {row}");
+    }
+    h.get_by_role_and_label(Role::Button, "Trim").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Trim, "Trim from the list");
     assert_eq!(
-        tool(&h),
-        Tool::Adjust(dc_app::tool::Adjust::Array),
-        "the strip's Array"
+        h.state().app().held_modify(ModifyGroup::Paths),
+        Modify::Trim
     );
-    assert_eq!(
-        h.state().app().selection().instances(),
-        std::slice::from_ref(&square)
-    );
+    key(&mut h, egui::Key::Escape);
+    h.get_by_role_and_label(Role::Button, "Path tools").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Trim, "the button now holds Trim");
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![square.clone()]));
+    h.run_steps(8);
+    // Copies: Array, then Mirror from the list; each takes its values in
+    // the tool bar.
+    h.get_by_role_and_label(Role::Button, "Copy tools").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Array));
     assert!(
         h.query_by_role_and_label(Role::TextInput, "Columns")
             .is_some(),
         "its values are in the tool bar"
     );
-    key(&mut h, egui::Key::Escape);
-    assert_eq!(tool(&h), Tool::Select);
-
-    // Offset is beside it (review, 2026-11-23): off with nothing
-    // selected, and with a shape selected it takes its distance in the
-    // tool bar, as Shape ▸ Offset… does.
-    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.get_by_role_and_label(Role::Button, "Mirror").click();
     h.run_steps(8);
-    assert!(
-        h.get_by_role_and_label(Role::Button, "Offset")
-            .accesskit_node()
-            .is_disabled(),
-        "nothing is selected to offset"
-    );
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Mirror));
+    key(&mut h, egui::Key::Escape);
     h.state_mut()
         .app_mut()
         .select(dc_app::Selection::Instances(vec![square.clone()]));
     h.run_steps(8);
+    // Corners: Chamfer, then Fillet; both the Fillet or Chamfer tool.
+    h.get_by_role_and_label(Role::Button, "Corner tools")
+        .click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::FilletCorners));
+    h.get_by_role_and_label(Role::Button, "Fillet").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::FilletCorners));
+    assert_eq!(
+        h.state().app().held_modify(ModifyGroup::Corners),
+        Modify::Fillet
+    );
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![square.clone()]));
+    h.run_steps(8);
+    // Offset alone: a plain button.
     h.get_by_role_and_label(Role::Button, "Offset").click();
     h.run_steps(8);
-    assert_eq!(
-        tool(&h),
-        Tool::Adjust(dc_app::tool::Adjust::Offset),
-        "the strip's Offset"
-    );
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Offset));
     assert!(
         h.query_by_role_and_label(Role::TextInput, "Distance")
             .is_some(),
         "its distance is in the tool bar"
     );
     key(&mut h, egui::Key::Escape);
-    assert_eq!(tool(&h), Tool::Select);
-
-    // Join, Weld, Subtract and Intersect are buttons of the strip, off
-    // until two shapes are selected. Weld acts at once; Join takes its
-    // tolerance in the tool bar; one that cannot act says why.
-    h.state_mut()
-        .app_mut()
-        .select(dc_app::Selection::Instances(vec![square.clone()]));
-    h.run_steps(8);
-    for name in ["Join", "Weld", "Subtract", "Intersect"] {
-        assert!(
-            h.get_by_role_and_label(Role::Button, name)
-                .accesskit_node()
-                .is_disabled(),
-            "{name} needs two shapes"
-        );
-    }
-    // Two closed shapes that overlap: the square and the pocket's island.
+    // Combine: Weld acts at once on two shapes, or says why not; its list
+    // has Keep Tool Shapes under the three.
     let both = vec![square.clone(), dc_project::InstanceId::new("i2")];
     h.state_mut()
         .app_mut()
         .select(dc_app::Selection::Instances(both));
     h.run_steps(8);
-    h.get_by_role_and_label(Role::Button, "Join").click();
-    h.run_steps(8);
-    assert_eq!(tool(&h), Tool::Adjust(dc_app::tool::Adjust::Join));
-    key(&mut h, egui::Key::Escape);
     let steps = h.state().app().undo_label().map(str::to_owned);
-    h.get_by_role_and_label(Role::Button, "Intersect").click();
+    h.get_by_role_and_label(Role::Button, "Combine shapes")
+        .click();
     h.run_steps(8);
     let after = h.state().app().undo_label().map(str::to_owned);
     assert!(
         after != steps || h.state().message().is_some(),
-        "Intersect acted, or said why not"
+        "Weld acted, or said why not"
+    );
+    for row in ["Weld", "Subtract", "Intersect", "Keep Tool Shapes"] {
+        assert!(
+            h.query_all_by_label(row).next().is_some(),
+            "the list has {row}"
+        );
+    }
+    assert!(!h.state().app().prefs().keep_tool_shapes);
+    h.get_all_by_label("Keep Tool Shapes")
+        .last()
+        .unwrap()
+        .click();
+    h.run_steps(8);
+    assert!(
+        h.state().app().prefs().keep_tool_shapes,
+        "ticked from the list"
     );
 
     // Snapping: the master switch and a tick for each kind.

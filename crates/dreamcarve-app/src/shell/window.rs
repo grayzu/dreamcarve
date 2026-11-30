@@ -545,6 +545,9 @@ pub(crate) enum Action {
     /// Whether Weld, Subtract and Intersect keep every selected shape but
     /// the first (Shape ▸ Keep Tool Shapes; capability 95).
     SetKeepToolShapes(bool),
+    /// A command of the tool strip's modify section, from its group's
+    /// button or list: held by its group and done.
+    Modify(dc_app::tool::Modify),
     /// Choose the point of a selection's box that a resize, a turn and a
     /// flip are made about (`dc_app::origin`).
     SetOrigin(dc_app::origin::Origin),
@@ -1266,6 +1269,57 @@ impl Shell {
         }
     }
 
+    /// Does `command` of the tool strip's modify section and makes it the
+    /// one its group's button holds: a tool armed (the Fillet or Chamfer
+    /// tool set to the cut it names), or a command run on the selection,
+    /// whose refusal the status bar says.
+    fn modify(&mut self, ctx: &egui::Context, command: dc_app::tool::Modify) {
+        use dc_app::tool::{Adjust, Modify};
+        self.app.hold_modify(command);
+        let selected = self.app.selection().instances().to_vec();
+        let boolean = |app: &App, op| match dc_app::edit::boolean(
+            app.project(),
+            app.strings(),
+            &selected,
+            op,
+            app.prefs().keep_tool_shapes,
+        ) {
+            Ok(command) => Action::run(command),
+            Err(e) => Action::Refused(e.to_string()),
+        };
+        let follow = match command {
+            Modify::Weld => boolean(&self.app, dc_app::edit::Boolean::Weld),
+            Modify::Subtract => boolean(&self.app, dc_app::edit::Boolean::Subtract),
+            Modify::Intersect => boolean(&self.app, dc_app::edit::Boolean::Intersect),
+            Modify::Repair => {
+                match dc_app::edit::repair(self.app.project(), self.app.strings(), &selected) {
+                    Ok(command) => Action::run(command),
+                    Err(e) => Action::Refused(e.to_string()),
+                }
+            }
+            Modify::Chamfer | Modify::Fillet => {
+                self.run(
+                    ctx,
+                    Action::Arm(dc_app::Tool::Adjust(Adjust::FilletCorners)),
+                );
+                let cut = if command == Modify::Chamfer {
+                    dc_app::edit::CornerCut::Chamfer
+                } else {
+                    dc_app::edit::CornerCut::Fillet
+                };
+                Action::Tool(dc_app::tool::Event::Option(
+                    dc_app::tool::ToolOption::CornerCut(cut),
+                ))
+            }
+            Modify::Array => Action::Arm(dc_app::Tool::Adjust(Adjust::Array)),
+            Modify::Mirror => Action::Arm(dc_app::Tool::Adjust(Adjust::Mirror)),
+            Modify::Join => Action::Arm(dc_app::Tool::Adjust(Adjust::Join)),
+            Modify::Offset => Action::Arm(dc_app::Tool::Adjust(Adjust::Offset)),
+            Modify::Trim => Action::Arm(dc_app::Tool::Trim),
+        };
+        self.run(ctx, follow);
+    }
+
     /// Saves to the project's file, or asks where when `as_new` or when
     /// it has none. Whether it was written.
     fn save(&mut self, as_new: bool) -> bool {
@@ -1880,6 +1934,7 @@ impl Shell {
             Action::SetSnap(snap) => self.app.prefs_mut().snap = snap.normalized(),
             Action::SetAlignToStock(on) => self.app.prefs_mut().adjust.align_to_stock = on,
             Action::SetKeepToolShapes(on) => self.app.prefs_mut().keep_tool_shapes = on,
+            Action::Modify(command) => self.modify(ctx, command),
             Action::SetOrigin(origin) => self.app.prefs_mut().origin = origin,
             Action::AddFont => self.add_font(),
             Action::EditText(edit) => self.edit_text(&edit),

@@ -5,9 +5,14 @@ round a shape, two shapes made one, a hole taken out of another shape,
 a corner rounded or cut off. The **Trim** tool cuts outlines where they
 cross.
 
-**Trim**, **Offset**, **Join**, **Weld**, **Subtract** and **Intersect**
-are also buttons in the tool strip at the Viewport's left, greyed until enough
-is selected for them to act on.
+Each of these is also in the tool strip at the Viewport's left, in five
+groups like the drawing tools: **Weld**, **Subtract** and **Intersect**
+(with the **Keep Tool Shapes** tick under them); **Chamfer** and
+**Fillet**; **Array** and **Mirror**; **Join**, **Trim** and **Repair
+Outline**; and **Offset**. A group's button does the command of the
+group you used last; the small triangle at its corner means it holds
+more, listed beside it when you click. A command with too little
+selected to act on says what it needs in the status bar.
 
 The commands that need a value, **Offset…**, **Fillet or Chamfer
 Corners…** and **Join…**, take it in the
@@ -84,13 +89,15 @@ way and you have the plate with a hole and the circle, to cut a plug
 that fits it.
 
 The tick is remembered from one session to the next. It also applies
-to the three buttons in the tool strip. The first shape is always the
+to the tool strip's Weld, Subtract and Intersect, and is at the foot of
+their list there too. The first shape is always the
 one replaced: to keep it too, copy it first (**Edit ▸ Copy**, then
 **Paste**) and select the copy first.
 
 ## Trim
 
-Click **Trim** in the tool strip. Move the pointer over an
+Choose **Trim** from the tool strip's path tools (the button with
+**Join**, **Trim** and **Repair Outline**). Move the pointer over an
 outline: the part under the pointer, between the two nearest crossings,
 is highlighted. Click to remove it.
 

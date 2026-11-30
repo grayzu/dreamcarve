@@ -65,6 +65,10 @@ pub struct Prefs {
     /// The tool each group of drawing tools holds: the one of it last
     /// armed. Kept while the app runs; not written to `gui.toml`.
     pub held_tools: crate::tool::HeldTools,
+    /// The command each group of the tool strip's modify section holds:
+    /// the one of it last used. Kept while the app runs; not written to
+    /// `gui.toml`.
+    pub held_modify: crate::tool::HeldModify,
     /// The drawing tools' options, as last set (capabilities 85 and 85b).
     pub drawing: DrawingPrefs,
     /// What the Shape menu's Offset…, Fillet or Chamfer Corners… and Join were last

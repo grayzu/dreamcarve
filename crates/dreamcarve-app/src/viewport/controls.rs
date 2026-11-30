@@ -33,7 +33,7 @@
 //! the wheel remain.
 
 use dc_app::StrKey;
-use dc_app::tool::ToolGroup;
+use dc_app::tool::{Modify, ModifyGroup, ToolGroup};
 use dc_app::view::ColourMode;
 use dc_app::viewport::camera::{Camera, Insets};
 use eframe::egui::{self, Id, Rect, Sense, Stroke, TextStyle, Ui};
@@ -55,8 +55,9 @@ const READOUT_PX: f32 = 28.0;
 /// The gap between a pill's controls, px.
 const GAP_PX: f32 = 2.0;
 /// The tool strip's buttons: two that select and edit, the three groups
-/// and Text, seven that change what is drawn, and Measure and Snapping.
-const STRIP_BUTTONS: f32 = 15.0;
+/// and Text, the five groups that change what is drawn, and Measure and
+/// Snapping.
+const STRIP_BUTTONS: f32 = 13.0;
 /// The rules that divide the strip into its four segments.
 const STRIP_RULES: f32 = 3.0;
 /// The tool strip's height, px: its buttons, the gaps between what it
@@ -359,6 +360,9 @@ pub(crate) fn flyout_open(ctx: &egui::Context) -> bool {
     ToolGroup::ALL
         .into_iter()
         .any(|group| egui::Popup::is_id_open(ctx, flyout_id(group)))
+        || ModifyGroup::ALL
+            .into_iter()
+            .any(|group| egui::Popup::is_id_open(ctx, modify_flyout_id(group)))
 }
 
 /// One drawing tool's row in a group's list: its icon and its name at the
@@ -523,12 +527,214 @@ fn snap_menu(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     crate::shell::menu::snap_to(ui, state, out);
 }
 
+fn modify_flyout_id(group: ModifyGroup) -> Id {
+    Id::unique(("dc.viewport.modify.flyout", group))
+}
+
+/// A modify command's name, its tooltip's words and its icon on the
+/// strip.
+const fn modify_face(command: Modify) -> (StrKey, StrKey, Icon) {
+    match command {
+        Modify::Weld => (
+            StrKey::AppMenuWeld,
+            StrKey::AppViewportWeldHelp,
+            Icon::SquaresUnite,
+        ),
+        Modify::Subtract => (
+            StrKey::AppMenuSubtract,
+            StrKey::AppViewportSubtractHelp,
+            Icon::SquaresSubtract,
+        ),
+        Modify::Intersect => (
+            StrKey::AppMenuIntersect,
+            StrKey::AppViewportIntersectHelp,
+            Icon::SquaresIntersect,
+        ),
+        Modify::Chamfer => (
+            StrKey::AppViewportChamfer,
+            StrKey::AppViewportChamferHelp,
+            Icon::Octagon,
+        ),
+        Modify::Fillet => (
+            StrKey::AppViewportFillet,
+            StrKey::AppViewportFilletHelp,
+            Icon::SquareRoundCorner,
+        ),
+        Modify::Array => (
+            StrKey::AdjustNameArray,
+            StrKey::AppViewportArrayHelp,
+            Icon::LayoutGrid,
+        ),
+        // Mirror is a flip about any line: the flips' glyph.
+        Modify::Mirror => (
+            StrKey::AppViewportMirror,
+            StrKey::AppViewportMirrorHelp,
+            Icon::FlipHorizontal,
+        ),
+        Modify::Join => (
+            StrKey::AdjustNameJoin,
+            StrKey::AppViewportJoinHelp,
+            Icon::Merge,
+        ),
+        Modify::Trim => (
+            StrKey::AppViewportTrim,
+            StrKey::AppViewportTrimHelp,
+            Icon::Scissors,
+        ),
+        Modify::Repair => (
+            StrKey::AppViewportRepair,
+            StrKey::AppViewportRepairHelp,
+            Icon::Wrench,
+        ),
+        Modify::Offset => (
+            StrKey::AdjustNameOffset,
+            StrKey::AppViewportOffsetHelp,
+            Icon::SquareSquare,
+        ),
+    }
+}
+
+/// The key a modify command has, when it has one.
+const fn modify_shortcut(command: Modify) -> Option<Shortcut> {
+    match command {
+        Modify::Offset => Some(Shortcut::Offset),
+        Modify::Join => Some(Shortcut::Join),
+        _ => None,
+    }
+}
+
+/// A modify group's name: its button's, read by a screen reader.
+const fn modify_group_name(group: ModifyGroup) -> StrKey {
+    match group {
+        ModifyGroup::Combine => StrKey::AppViewportGroupCombine,
+        ModifyGroup::Corners => StrKey::AppViewportGroupCorners,
+        ModifyGroup::Copies => StrKey::AppViewportGroupCopies,
+        ModifyGroup::Paths => StrKey::AppViewportGroupPaths,
+        ModifyGroup::Offset => StrKey::AdjustNameOffset,
+    }
+}
+
+/// The modify group whose tool is `tool`, when it is one of theirs.
+const fn modify_group_of(tool: dc_app::Tool) -> Option<ModifyGroup> {
+    use dc_app::tool::Adjust;
+    match tool {
+        dc_app::Tool::Trim | dc_app::Tool::Adjust(Adjust::Join) => Some(ModifyGroup::Paths),
+        dc_app::Tool::Adjust(Adjust::FilletCorners) => Some(ModifyGroup::Corners),
+        dc_app::Tool::Adjust(Adjust::Array | Adjust::Mirror) => Some(ModifyGroup::Copies),
+        dc_app::Tool::Adjust(Adjust::Offset) => Some(ModifyGroup::Offset),
+        _ => None,
+    }
+}
+
+/// One group of the strip's modify section, as a group of drawing tools
+/// is shown ([`group_button`]): a button that shows the command of the
+/// group last used and does it, a mark at its corner that it holds
+/// more, and beside it the list of the group's commands, each with its
+/// icon, name and key; under Weld, Subtract and Intersect, the *Keep
+/// tool shapes* tick that changes what they do. A group of one command
+/// (Offset) is a plain button. A command that cannot act on the
+/// selection says why in the status bar.
+fn modify_group_button(
+    ui: &mut Ui,
+    group: ModifyGroup,
+    state: &FrameState<'_>,
+    enabled: bool,
+    out: &mut Vec<Action>,
+) {
+    let palette = Palette::current(ui);
+    let strings = state.app.strings();
+    let held = state.app.held_modify(group);
+    let items = group.items();
+    let (_, held_help, held_icon) = modify_face(held);
+    let help = modify_shortcut(held).map_or_else(
+        || strings.get(held_help).to_owned(),
+        |shortcut| with_keys(ui, strings.get(held_help), shortcut),
+    );
+    let tip = if items.len() > 1 {
+        let others: Vec<&str> = items
+            .iter()
+            .filter(|command| **command != held)
+            .map(|command| strings.get(modify_face(*command).0))
+            .collect();
+        strings.fmt(
+            StrKey::AppViewportModifyGroupHelp,
+            &[("tool", &help), ("others", &others.join(", "))],
+        )
+    } else {
+        help
+    };
+    let in_use = modify_group_of(state.app.tool()) == Some(group);
+    let spec = ButtonSpec::new(Kind::Quiet, "")
+        .icon(held_icon, theme::ICON_SMALL_PX)
+        .width(CONTROL_PX)
+        .height(CONTROL_PX)
+        .named(strings.get(modify_group_name(group)))
+        .tooltip(&tip)
+        .pressed(in_use)
+        .enabled(enabled);
+    let response = button(ui, spec);
+    if response.clicked() {
+        out.push(Action::Modify(held));
+    }
+    if items.len() < 2 {
+        return;
+    }
+    // The mark that the button holds more than one command.
+    let corner = response.rect.right_bottom() - egui::vec2(3.0, 3.0);
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            corner,
+            corner - egui::vec2(5.0, 0.0),
+            corner - egui::vec2(0.0, 5.0),
+        ],
+        palette.text_secondary,
+        Stroke::NONE,
+    ));
+    egui::Popup::from_toggle_button_response(&response)
+        .id(modify_flyout_id(group))
+        .align(egui::RectAlign::RIGHT_START)
+        .gap(10.0)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+        .width(DRAW_MENU_PX)
+        .frame(theme::popover(palette, 6))
+        .show(|ui| {
+            ui.set_width(DRAW_MENU_PX - 12.0);
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for command in items.iter().copied() {
+                let (name, _, icon) = modify_face(command);
+                let keys = modify_shortcut(command)
+                    .and_then(keyboard::binding)
+                    .map(|(modifiers, key)| {
+                        crate::shell::window::shortcut_text(ui.ctx(), modifiers, key)
+                    })
+                    .unwrap_or_default();
+                let chosen = in_use && command == held;
+                if draw_row(ui, icon, strings.get(name), &keys, chosen).clicked() {
+                    out.push(Action::Modify(command));
+                }
+            }
+            if group == ModifyGroup::Combine {
+                ui.separator();
+                let keep = state.app.prefs().keep_tool_shapes;
+                let tick = crate::shell::menu::checked_item(
+                    ui,
+                    strings.get(StrKey::AppMenuKeepToolShapes),
+                    keep,
+                );
+                if tick.clicked() {
+                    out.push(Action::SetKeepToolShapes(!keep));
+                }
+            }
+        });
+}
+
 /// The tool strip, down the Viewport's left edge under the top-left
 /// pill (review feedback, 2026-11-23; Affinity's tools are laid out so):
 /// the tool in use shows pressed, and rules divide it into what selects
 /// and edits (*Select*, *Edit nodes*), what draws (the three groups and
-/// *Text*), what changes what is drawn (*Trim*, *Join*, *Weld*,
-/// *Subtract*, *Intersect*, *Array*), and what helps with any of it
+/// *Text*), what changes what is drawn (five groups: *Weld*, *Subtract*,
+/// *Intersect*; *Chamfer*, *Fillet*; *Array*, *Mirror*; *Join*, *Trim*,
+/// *Repair Outline*; *Offset*), and what helps with any of it
 /// (*Measure*, *Snapping*). The Tab tool is in the Shape menu and on
 /// its key: it is seldom wanted. Returns the strip's rectangle.
 fn strip(
@@ -634,120 +840,11 @@ fn strip(
         out,
     );
     strip_rule(ui);
-    // What acts on what is drawn.
-    arm(
-        ui,
-        (
-            StrKey::AppViewportTrim,
-            StrKey::AppViewportTrimHelp,
-            Icon::Scissors,
-        ),
-        None,
-        dc_app::Tool::Trim,
-        out,
-    );
-    // The Shape menu's commands on shapes already drawn. Each acts on
-    // the selection, so each is off until there is one to act on, and
-    // its tooltip says what it needs.
-    let selected = state.app.selection().instances();
-    let several = selected.len() > 1 && !editing_targets;
-    let needs = |help: StrKey, enabled: bool, missing: StrKey| {
-        if enabled {
-            strings.get(help).to_owned()
-        } else {
-            format!("{} {}", strings.get(help), strings.get(missing))
-        }
-    };
-    // Offset… takes its distance and side in the tool bar.
-    let offset_tool = dc_app::Tool::Adjust(dc_app::tool::Adjust::Offset);
-    let can_offset = !selected.is_empty() && !editing_targets;
-    let offset_tip = with_keys(
-        ui,
-        &needs(
-            StrKey::AppViewportOffsetHelp,
-            can_offset,
-            StrKey::AppViewportNeedsOne,
-        ),
-        Shortcut::Offset,
-    );
-    let offset = tool(strings, StrKey::AdjustNameOffset, Icon::SquareSquare)
-        .tooltip(&offset_tip)
-        .pressed(in_use == offset_tool)
-        .enabled(can_offset);
-    if button(ui, offset).clicked() {
-        out.push(Action::Arm(offset_tool));
-    }
-    // Join… takes its tolerance in the tool bar.
-    let join_tool = dc_app::Tool::Adjust(dc_app::tool::Adjust::Join);
-    let join_tip = with_keys(
-        ui,
-        &needs(
-            StrKey::AppViewportJoinHelp,
-            several,
-            StrKey::AppViewportNeedsTwo,
-        ),
-        Shortcut::Join,
-    );
-    let join = tool(strings, StrKey::AdjustNameJoin, Icon::Merge)
-        .tooltip(&join_tip)
-        .pressed(in_use == join_tool)
-        .enabled(several);
-    if button(ui, join).clicked() {
-        out.push(Action::Arm(join_tool));
-    }
-    // Weld, Subtract and Intersect act at once; one that cannot says
-    // why in the status bar, as its row of the Shape menu does.
-    for (name, help, icon, op) in [
-        (
-            StrKey::AppMenuWeld,
-            StrKey::AppViewportWeldHelp,
-            Icon::SquaresUnite,
-            dc_app::edit::Boolean::Weld,
-        ),
-        (
-            StrKey::AppMenuSubtract,
-            StrKey::AppViewportSubtractHelp,
-            Icon::SquaresSubtract,
-            dc_app::edit::Boolean::Subtract,
-        ),
-        (
-            StrKey::AppMenuIntersect,
-            StrKey::AppViewportIntersectHelp,
-            Icon::SquaresIntersect,
-            dc_app::edit::Boolean::Intersect,
-        ),
-    ] {
-        let tip = needs(help, several, StrKey::AppViewportNeedsTwo);
-        let spec = tool(strings, name, icon).tooltip(&tip).enabled(several);
-        if button(ui, spec).clicked() {
-            out.push(
-                match dc_app::edit::boolean(
-                    state.app.project(),
-                    strings,
-                    selected,
-                    op,
-                    state.app.prefs().keep_tool_shapes,
-                ) {
-                    Ok(command) => Action::run(command),
-                    Err(e) => Action::Refused(e.to_string()),
-                },
-            );
-        }
-    }
-    // Array copies the selection.
-    let array_tool = dc_app::Tool::Adjust(dc_app::tool::Adjust::Array);
-    let can_array = !selected.is_empty() && !editing_targets;
-    let array_tip = needs(
-        StrKey::AppViewportArrayHelp,
-        can_array,
-        StrKey::AppViewportNeedsOne,
-    );
-    let array = tool(strings, StrKey::AdjustNameArray, Icon::LayoutGrid)
-        .tooltip(&array_tip)
-        .pressed(in_use == array_tool)
-        .enabled(can_array);
-    if button(ui, array).clicked() {
-        out.push(Action::Arm(array_tool));
+    // What changes what is drawn, grouped as the drawing tools are (the
+    // maintainer's grouping, 2026-11-30): Weld, Subtract, Intersect;
+    // Chamfer, Fillet; Array, Mirror; Join, Trim, Repair Outline; Offset.
+    for group in ModifyGroup::ALL {
+        modify_group_button(ui, group, state, !editing_targets, out);
     }
     strip_rule(ui);
     // What helps with any of it: Measure and Snapping.
