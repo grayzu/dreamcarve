@@ -236,6 +236,7 @@ impl App {
             }
             Event::Option(ToolOption::CornerCut(cut)) => {
                 self.prefs_mut().adjust.corner_cut = cut;
+                self.hold_modify(super::Modify::of_cut(cut));
                 self.tool.problems.clear();
                 Reply::default()
             }

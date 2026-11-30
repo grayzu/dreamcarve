@@ -499,3 +499,24 @@ fn escape_takes_back_the_first_point() {
     );
     assert_eq!(app.project().instances.len(), 1);
 }
+
+/// Discoverability (capability 81): Mirror armed from the Arrange menu
+/// is held by the strip's Copy tools button, as a drawing tool armed by
+/// its key is held by its group's; the corner tool holds the command of
+/// the cut chosen in its tool bar.
+#[test]
+fn a_modify_tool_armed_from_a_menu_is_held_by_its_group() {
+    use dc_app::edit::CornerCut;
+    use dc_app::tool::{Modify, ModifyGroup};
+    let mut app = Harness::from_project(App::new_project().unwrap()).app;
+    assert_eq!(app.held_modify(ModifyGroup::Copies), Modify::Array);
+    app.arm(Tool::Adjust(Adjust::Mirror));
+    assert_eq!(app.held_modify(ModifyGroup::Copies), Modify::Mirror);
+    app.arm(Tool::Trim);
+    assert_eq!(app.held_modify(ModifyGroup::Paths), Modify::Trim);
+    app.arm(Tool::Adjust(Adjust::FilletCorners));
+    app.tool_event(Event::Option(ToolOption::CornerCut(CornerCut::Chamfer)));
+    assert_eq!(app.held_modify(ModifyGroup::Corners), Modify::Chamfer);
+    app.tool_event(Event::Option(ToolOption::CornerCut(CornerCut::Fillet)));
+    assert_eq!(app.held_modify(ModifyGroup::Corners), Modify::Fillet);
+}

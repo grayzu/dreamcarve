@@ -289,6 +289,32 @@ impl Modify {
             Self::Offset => ModifyGroup::Offset,
         }
     }
+
+    /// The command `tool` is, when it is one of a modify group's: the
+    /// Fillet or Chamfer tool is the command of its `cut`. Arming it from
+    /// a menu or a key holds it, as a drawing tool is held, so the
+    /// group's button shows the command in use.
+    #[must_use]
+    pub const fn of_tool(tool: Tool, cut: crate::edit::CornerCut) -> Option<Self> {
+        match tool {
+            Tool::Trim => Some(Self::Trim),
+            Tool::Adjust(Adjust::Join) => Some(Self::Join),
+            Tool::Adjust(Adjust::Array) => Some(Self::Array),
+            Tool::Adjust(Adjust::Mirror) => Some(Self::Mirror),
+            Tool::Adjust(Adjust::Offset) => Some(Self::Offset),
+            Tool::Adjust(Adjust::FilletCorners) => Some(Self::of_cut(cut)),
+            _ => None,
+        }
+    }
+
+    /// The corner command that makes `cut`.
+    #[must_use]
+    pub const fn of_cut(cut: crate::edit::CornerCut) -> Self {
+        match cut {
+            crate::edit::CornerCut::Chamfer => Self::Chamfer,
+            crate::edit::CornerCut::Fillet => Self::Fillet,
+        }
+    }
 }
 
 /// The command each modify group holds: the one of it last used. Kept
@@ -904,6 +930,9 @@ impl App {
         if let Tool::Draw(drawing) = tool {
             self.prefs_mut().drawing_tool = drawing;
             self.prefs_mut().held_tools.hold(drawing);
+        }
+        if let Some(command) = Modify::of_tool(tool, self.prefs().adjust.corner_cut) {
+            self.hold_modify(command);
         }
         if tool == Tool::Nodes {
             self.begin_nodes();

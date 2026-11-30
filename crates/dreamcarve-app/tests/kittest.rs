@@ -952,7 +952,8 @@ fn floating_tools_select_fit_and_zoom() {
     assert!(!pressed(&h, rect(&h, "Corner tools")));
     // Arming a tool opens the Design step, which may move the pane: the
     // buttons are looked up again.
-    h.get_by_role_and_label(Role::Button, "Corner tools").click();
+    h.get_by_role_and_label(Role::Button, "Corner tools")
+        .click();
     h.run_steps(8);
     assert_eq!(h.state().step(), dc_app::steps::Step::Design);
     assert!(
