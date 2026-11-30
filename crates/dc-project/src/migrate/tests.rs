@@ -17,11 +17,15 @@ const V3_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v3/sample.dcv
 const V4_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v4/sample.dcv");
 const V5_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v5/sample.dcv");
 
-/// The sample Pocket as raw JSON of `version`: before version 19 its
-/// `stock_to_leave_mm` is `allowance_mm`.
+/// The sample Pocket as raw JSON of `version`: before version 32 it has
+/// no `depth_passes`, and before version 19 its `stock_to_leave_mm` is
+/// `allowance_mm`.
 fn pocket_root_at(version: u32) -> Value {
-    let pocket =
+    let mut pocket =
         serde_json::to_value(Operation::Pocket(crate::test_support::sample_pocket())).unwrap();
+    if version < 32 {
+        pocket.as_object_mut().unwrap().shift_remove("depth_passes");
+    }
     if version >= 19 {
         return pocket;
     }
@@ -47,11 +51,12 @@ fn stock_board() -> crate::model::MaleBoard {
 /// `op` (an operation as the current version writes it) as version 24
 /// wrote it, when it is an Inlay: `side` in place of `male_board`,
 /// `"male"` when the board has a thickness, else `"female"`,
-/// and no `boundary`.
+/// and no `boundary` or `depth_passes` (format 32's).
 fn as_v24(op: &mut Value) {
     let Some(fields) = op.as_object_mut() else {
         return;
     };
+    fields.shift_remove("depth_passes");
     fields.shift_remove("boundary");
     let Some(board) = fields.get("male_board") else {
         return;
@@ -90,14 +95,39 @@ fn at_current(root: &Value) -> Value {
     with_format_30(&with_format_29(&Value::Object(out)))
 }
 
+/// The operations format 32 gives `depth_passes`, each with the key it
+/// follows.
+const DEPTH_PASSES_AFTER: [(&str, &str); 5] = [
+    ("profile", "step_down_mm"),
+    ("pocket", "step_down_mm"),
+    ("engrave", "step_down_mm"),
+    ("v_carve", "clearing"),
+    ("inlay", "clearing"),
+];
+
 /// `root`, a file from before format 32, with what format 32 adds as the
-/// current version writes it, last in the post-processor reference:
+/// current version writes it: last in the post-processor reference,
 /// `"first_tool": "set_current"`, `"tool_numbers": "as_numbered"` and
-/// `"max_tool_number": null`. Written apart from the migration, so the
-/// two are checked against each other. A root whose `post_processor`
-/// is not a reference (before format 7) is left as it is.
+/// `"max_tool_number": null`; and `"depth_passes": "full_steps_first"`
+/// on each operation that has passes, after its `step_down_mm` or
+/// `clearing`. Written apart from the migration, so the two are checked
+/// against each other. A root whose `post_processor` is not a reference
+/// (before format 7) keeps it as it is.
 fn with_format_32(root: &Value) -> Value {
     let mut out = root.clone();
+    if let Some(Value::Array(operations)) = out.get_mut("operations") {
+        for operation in operations {
+            let Some((_, after)) = DEPTH_PASSES_AFTER
+                .iter()
+                .find(|(kind, _)| operation["kind"] == json!(kind))
+            else {
+                continue;
+            };
+            let added = [("depth_passes", json!("full_steps_first"))];
+            let fields = insert_after(operation.as_object().unwrap(), after, &added);
+            *operation = Value::Object(fields);
+        }
+    }
     if let Some(post) = out
         .get_mut("post_processor")
         .and_then(Value::as_object_mut)
@@ -119,18 +149,65 @@ const V32_POST_TAIL: &str = "    \"use_canned_cycles\": false,\n    \"first_tool
 
 /// `text`, a version `version` file (29 or later) whose fields are the
 /// current ones but for what format 32 adds, as this build saves it: the
-/// current version, and format 32's settings after the reference's
-/// `use_canned_cycles`.
+/// current version, format 32's settings after the reference's
+/// `use_canned_cycles`, and an operation's `depth_passes` after its
+/// `step_down_mm` or `clearing` ([`with_depth_passes_line`]).
 fn saved_now(text: &str, version: u32) -> String {
     let from = format!("\"version\": {version},");
     assert!(text.contains(&from), "a version {version} file");
-    text.replacen(&from, &format!("\"version\": {CURRENT_VERSION},"), 1)
-        .replacen(V31_POST_TAIL, V32_POST_TAIL, 1)
+    let text = text
+        .replacen(&from, &format!("\"version\": {CURRENT_VERSION},"), 1)
+        .replacen(V31_POST_TAIL, V32_POST_TAIL, 1);
+    with_depth_passes_line(&text)
+}
+
+/// `text`, a saved file, with the line `"depth_passes":
+/// "full_steps_first",` after the line of each operation's key that
+/// format 32 puts it after: an operation's own keys are the lines six
+/// spaces in, under the root's `"operations"`.
+fn with_depth_passes_line(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut in_operations = false;
+    let mut after: Option<&str> = None;
+    for line in text.split_inclusive('\n') {
+        out.push_str(line);
+        if line.starts_with("  \"operations\": [") {
+            in_operations = true;
+        } else if in_operations && line.starts_with("  ]") {
+            in_operations = false;
+        }
+        let Some(key_line) = line.strip_prefix("      \"").filter(|_| in_operations) else {
+            continue;
+        };
+        if let Some(kind) = key_line.strip_prefix("kind\": \"") {
+            after = DEPTH_PASSES_AFTER
+                .iter()
+                .find(|(k, _)| kind.starts_with(&format!("{k}\"")))
+                .map(|(_, after)| *after);
+        } else if let Some(key) = after.filter(|key| key_line.starts_with(&format!("{key}\""))) {
+            // A one-line value, or the first line of a list.
+            assert!(
+                key_line.trim_end().ends_with(',') || key_line.trim_end().ends_with("[]"),
+                "{key}: {line}"
+            );
+            out.push_str("      \"depth_passes\": \"full_steps_first\",\n");
+            after = None;
+        }
+    }
+    out
 }
 
 /// Takes out of `root` what format 32 added: the reference's
-/// `first_tool`, `tool_numbers` and `max_tool_number`.
+/// `first_tool`, `tool_numbers` and `max_tool_number`, and each
+/// operation's `depth_passes`.
 fn without_format_32(root: &mut Value) {
+    if let Some(operations) = root.get_mut("operations").and_then(Value::as_array_mut) {
+        for operation in operations {
+            if let Some(fields) = operation.as_object_mut() {
+                fields.shift_remove("depth_passes");
+            }
+        }
+    }
     if let Some(post) = root
         .get_mut("post_processor")
         .and_then(Value::as_object_mut)
@@ -1991,8 +2068,8 @@ fn v16_drill_migrates_with_allow_tool_wider_than_hole_false() {
     assert_eq!(migrated["version"], json!(CURRENT_VERSION));
     let ops = migrated["operations"].as_array().unwrap();
     assert_eq!(ops.len(), 2);
-    // The Profile is unchanged.
-    assert_eq!(ops[0], before["operations"][0]);
+    // The Profile is unchanged, but for format 32's depth passes.
+    assert_eq!(ops[0], with_format_32(&before)["operations"][0], "{ops:?}");
     let fields = ops[1].as_object().unwrap();
     assert_eq!(fields["allow_tool_wider_than_hole"], json!(false));
     assert_eq!(
@@ -2445,7 +2522,7 @@ fn v24_root_with_inlay(inlay: &crate::model::InlayOp, side: &str) -> Value {
     for (k, v) in fields {
         if k == "male_board" {
             old.insert("side".into(), json!(side));
-        } else if k != "boundary" {
+        } else if k != "boundary" && k != "depth_passes" {
             old.insert(k, v);
         }
     }
@@ -2603,6 +2680,7 @@ const V26_BOUNDARY_FIXTURE: &[u8] =
 fn v25_inlay(inlay: &crate::model::InlayOp) -> Value {
     let mut op = serde_json::to_value(Operation::Inlay(inlay.clone())).unwrap();
     op.as_object_mut().unwrap().shift_remove("boundary");
+    op.as_object_mut().unwrap().shift_remove("depth_passes");
     op
 }
 
@@ -3608,6 +3686,125 @@ fn version_32_fixtures_load() {
     ] {
         assert!(text.contains(key), "{key}");
     }
+}
+
+/// The sample with one operation of each kind that has depth passes
+/// (Profile, Pocket, Engrave, V-Carve, Inlay), and a Drill and a Bore,
+/// which have none, every one dividing its depth as `passes` says.
+fn project_with_depth_passes(passes: crate::DepthPasses) -> crate::Project {
+    use crate::test_support::{
+        profile_mut, sample_bore, sample_engrave, sample_inlay, sample_pocket, sample_v_carve,
+    };
+    let mut project = sample_project();
+    profile_mut(&mut project).depth_passes = passes;
+    let mut pocket = sample_pocket();
+    pocket.depth_passes = passes;
+    let mut engrave = sample_engrave();
+    engrave.depth_passes = passes;
+    let mut carve = sample_v_carve();
+    carve.depth_passes = passes;
+    let mut inlay = sample_inlay();
+    inlay.depth_passes = passes;
+    project.operations.extend([
+        Operation::Pocket(pocket),
+        Operation::Drill(sample_drill()),
+        Operation::Engrave(engrave),
+        Operation::Bore(sample_bore()),
+        Operation::VCarve(carve),
+        Operation::Inlay(inlay),
+    ]);
+    project
+}
+
+/// Format 32 also gives every Profile, Pocket and Engrave `"depth_passes":
+/// "full_steps_first"` after `step_down_mm`, and every V-Carve and Inlay
+/// after `clearing` (the maintainer's request, 2026-11-29: "Even steps
+/// for depths"): full step-downs and the remainder last, as every older
+/// operation cut, so an older project's programs do not change (the
+/// CLI's `version_31_project_keeps_full_step_passes` compares them). A
+/// Drill and a Bore gain nothing, and no note is given.
+#[test]
+fn v31_to_v32_keeps_full_steps_on_every_operation_with_passes() {
+    let project = project_with_depth_passes(crate::DepthPasses::FullStepsFirst);
+    let expected = serde_json::to_value(&project).unwrap();
+    let mut root = expected.clone();
+    without_format_32(&mut root);
+    root["version"] = json!(31);
+    for operation in root["operations"].as_array().unwrap() {
+        assert!(operation.get("depth_passes").is_none(), "{operation}");
+    }
+    let (migrated, notes) = migrate_with_notes(root, 31).unwrap();
+    assert_eq!(
+        serde_json::to_string_pretty(&migrated).unwrap(),
+        serde_json::to_string_pretty(&expected).unwrap(),
+        "the same values, keys in order"
+    );
+    assert_eq!(notes, vec![]);
+    for (operation, kind) in migrated["operations"].as_array().unwrap().iter().zip([
+        "profile", "pocket", "drill", "engrave", "bore", "v_carve", "inlay",
+    ]) {
+        assert_eq!(operation["kind"], json!(kind));
+        let passes = (!matches!(kind, "drill" | "bore")).then(|| json!("full_steps_first"));
+        assert_eq!(operation.get("depth_passes").cloned(), passes, "{kind}");
+    }
+    let loaded: crate::Project = serde_json::from_value(migrated).unwrap();
+    assert_eq!(loaded, project);
+    // The test's text reading of the format agrees with the step on the
+    // sample's Profile.
+    let text = crate::save(&sample_project()).unwrap();
+    let v31 = text.replacen("      \"depth_passes\": \"full_steps_first\",\n", "", 1);
+    assert_ne!(v31, text, "fixture layout changed");
+    assert_eq!(with_depth_passes_line(&v31), text);
+}
+
+/// Both values save as the file spells them and read back as
+/// themselves, on every kind that has them.
+#[test]
+fn depth_passes_round_trip() {
+    for (passes, spelled) in [
+        (crate::DepthPasses::Even, "even"),
+        (crate::DepthPasses::FullStepsFirst, "full_steps_first"),
+    ] {
+        let project = project_with_depth_passes(passes);
+        let text = crate::save(&project).unwrap();
+        assert_eq!(
+            text.matches(&format!("\"depth_passes\": \"{spelled}\""))
+                .count(),
+            5,
+            "{spelled}"
+        );
+        assert_eq!(load(text.as_bytes()).unwrap().project, project);
+    }
+}
+
+/// A file that says 31 and already holds `depth_passes` is not a version
+/// 31 file: the migration refuses it, naming the operation's field. A
+/// file that says 32 and lacks it is refused at load, naming it: a
+/// missing setting is never read as either value.
+#[test]
+fn depth_passes_belongs_to_format_32() {
+    let mut root = sample_root_at(31);
+    root["operations"][0]["depth_passes"] = json!("even");
+    match migrate(root, 31).unwrap_err() {
+        LoadError::Migration {
+            from: 31,
+            to: 32,
+            message,
+            ..
+        } => assert!(
+            message.contains("`operations[0].depth_passes`"),
+            "{message}"
+        ),
+        err => panic!("{err:?}"),
+    }
+    let fixture = std::str::from_utf8(V32_FIXTURE).unwrap();
+    let text = fixture.replacen("      \"depth_passes\": \"full_steps_first\",\n", "", 1);
+    assert_ne!(text, fixture, "fixture layout changed");
+    let err = load(text.as_bytes()).unwrap_err();
+    assert!(
+        matches!(&err, LoadError::Schema { message, .. } if message.contains("depth_passes")),
+        "{err:?}"
+    );
 }
 
 /// A version 31 reader refuses a version 32 file as newer (ADR-0002).

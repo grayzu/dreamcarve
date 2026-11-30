@@ -143,6 +143,7 @@ fn star_pair(bit: Tool, extras: bool) -> (Project, InlayOp) {
         } else {
             Vec::new()
         },
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         step_over_fraction: Some(0.3),
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,

@@ -84,6 +84,7 @@ fn engrave(project: &Project, op: &EngraveOp) -> Result<(Toolpath, Vec<Warning>)
         depth_mm,
         step_down_mm,
         op.through_cut_allowance_mm,
+        op.depth_passes,
     )?;
     let ctx = OpContext::new(project, &op.id, tool, rates, thickness_mm, op.safe_z_mm);
     let safe_z_mm = ctx.safe_z_mm;

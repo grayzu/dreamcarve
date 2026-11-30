@@ -101,6 +101,7 @@ fn profile_op(project: &Project, side: Side, direction: CutDirection) -> Profile
         side,
         depth_mm: Some(THICKNESS_MM),
         step_down_mm: None,
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
@@ -979,6 +980,95 @@ fn missing_step_down_is_error() {
             tool_id: ToolId::new("t1"),
         }
     );
+}
+
+/// The Z of each lap of `tp`, and the depth each cuts below the one
+/// above it (the first below the stock top).
+fn lap_z_and_steps(tp: &Toolpath) -> (Vec<f64>, Vec<f64>) {
+    let z: Vec<f64> = laps(tp).iter().map(|l| l.z_mm).collect();
+    let steps = std::iter::once(THICKNESS_MM)
+        .chain(z.iter().copied())
+        .collect::<Vec<_>>()
+        .windows(2)
+        .map(|w| w[0] - w[1])
+        .collect();
+    (z, steps)
+}
+
+/// Even depth passes (the maintainer's request, 2026-11-29): 6 mm at a
+/// 2.5 mm step-down is three laps of 2 mm, at Z 4, 2 and 0, where full
+/// steps cut 2.5, 2.5 and 1 (Z 3.5, 1, 0). Every lap is level at its Z,
+/// none is deeper than the step-down, and the moves pass
+/// [`assert_safe`]: rapids at safe Z, plunges at the plunge rate, cuts
+/// at the feed, nothing below the stock bottom.
+#[test]
+fn profile_even_passes_cut_equal_depths() {
+    let p = rect_project();
+    let mut op = profile_op(&p, Side::Outside, CutDirection::Climb);
+    op.step_down_mm = Some(2.5);
+    op.depth_passes = dc_project::DepthPasses::Even;
+    let (tp, _) = generate(&p, &op);
+    let (z, steps) = lap_z_and_steps(&tp);
+    assert_eq!(z.len(), 3, "{z:?}");
+    for (z, expected) in z.iter().zip([4.0, 2.0, 0.0]) {
+        assert_approx_eq!(*z, expected, TOL);
+    }
+    for step in &steps {
+        assert_approx_eq!(*step, 2.0, TOL);
+    }
+    // Each descent is a plunge at the plunge rate, from safe Z or the lap
+    // above, to the lap's Z, never below it.
+    let plunges: Vec<&Move> = tp
+        .moves
+        .windows(2)
+        .filter(|w| {
+            w[1].kind == MoveKind::Linear
+                && w[0].to.xy().distance_to(w[1].to.xy()) <= EPS_MM
+                && w[1].to.z < w[0].to.z - EPS_MM
+        })
+        .map(|w| &w[1])
+        .collect();
+    assert_eq!(plunges.len(), 3, "{plunges:?}");
+    for (plunge, z) in plunges.iter().zip(&z) {
+        assert_approx_eq!(plunge.to.z, *z, TOL);
+        assert_approx_eq!(plunge.feed_mm_min.unwrap(), PLUNGE_MM_MIN, TOL);
+    }
+
+    op.depth_passes = dc_project::DepthPasses::FullStepsFirst;
+    let (tp, _) = generate(&p, &op);
+    let (z, _) = lap_z_and_steps(&tp);
+    assert_eq!(z.len(), 3, "{z:?}");
+    for (z, expected) in z.iter().zip([3.5, 1.0, 0.0]) {
+        assert_approx_eq!(*z, expected, TOL);
+    }
+}
+
+/// With a last pass of its own depth, the passes above it share the
+/// rest evenly: 6 mm with a 1 mm last pass at a 2.2 mm step-down is
+/// 5 mm in three passes of 5/3 mm, then the last pass to 0 (full steps:
+/// 2.2, 2.2, 0.6, then 1).
+#[test]
+fn profile_even_passes_share_what_the_last_pass_leaves() {
+    let p = rect_project();
+    let mut op = profile_op(&p, Side::Outside, CutDirection::Climb);
+    op.step_down_mm = Some(2.2);
+    op.last_pass = Some(LastPass {
+        stock_to_leave_mm: 0.5,
+        thickness_mm: Some(1.0),
+        reverse: false,
+    });
+    op.depth_passes = dc_project::DepthPasses::Even;
+    let (tp, _) = generate(&p, &op);
+    let z: Vec<f64> = laps(&tp).iter().map(|l| l.z_mm).collect();
+    let mut levels = z.clone();
+    levels.dedup_by(|a, b| (*a - *b).abs() <= EPS_MM);
+    assert_eq!(levels.len(), 4, "{z:?}");
+    for (z, expected) in levels
+        .iter()
+        .zip([6.0 - 5.0 / 3.0, 6.0 - 10.0 / 3.0, 1.0, 0.0])
+    {
+        assert_approx_eq!(*z, expected, TOL);
+    }
 }
 
 #[test]

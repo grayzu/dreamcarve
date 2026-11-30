@@ -167,6 +167,47 @@ fn clearing_pass_takes_the_floor_region_and_depth() {
     );
 }
 
+/// The carve's depth passes divide each clearing pass's depth (format
+/// 32): the 2 mm floor at a 0.8 mm step-down is three levels of 2/3 mm
+/// with even passes, and 0.8, 0.8 and 0.4 with full steps. No level is
+/// deeper than the step-down below the one above, nothing is below the
+/// floor, and the run passes `assert_run_safe` (safe Z, plunge rate,
+/// feed, the stock bottom).
+#[test]
+fn clearing_pass_levels_follow_the_carves_depth_passes() {
+    let (mut p, op) = with_passes(None, None, vec![pass("t3")]);
+    for tool in &mut p.tools {
+        if tool.id == ToolId::new("t3") {
+            tool.step_down_mm = Some(0.8);
+        }
+    }
+    for (passes, steps) in [
+        (dc_project::DepthPasses::Even, [2.0 / 3.0; 3]),
+        (dc_project::DepthPasses::FullStepsFirst, [0.8, 0.8, 0.4]),
+    ] {
+        let op = VCarveOp {
+            depth_passes: passes,
+            ..op.clone()
+        };
+        let (runs, _) = runs_of(&p, &op);
+        let run = clearing_run(&runs, "t3");
+        let mut levels: Vec<f64> = xy_cuts(run)
+            .iter()
+            .filter(|(a, b)| (a.z - b.z).abs() <= 1e-9)
+            .map(|(a, _)| a.z)
+            .collect();
+        levels.sort_by(|a, b| b.total_cmp(a));
+        levels.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+        assert_eq!(levels.len(), 3, "{passes:?}: {levels:?}");
+        let mut above = TOP_MM;
+        for (level, step) in levels.iter().zip(steps) {
+            assert_approx_eq!(above - level, step, 1e-9);
+            above = *level;
+        }
+        assert_approx_eq!(min_z(run), FLOOR_Z_MM, 1e-9);
+    }
+}
+
 /// Design "Clearing passes", step 4: one run per pass in list order, each
 /// with its own end mill, then the V-bit's.
 #[test]
@@ -550,6 +591,7 @@ fn clearing_pass_is_cut_by_the_pocket_code() {
             wall_pass: WallPass::Last,
             depth_mm: Some(op.start_depth_mm + F_MM),
             step_down_mm: None,
+            depth_passes: dc_project::DepthPasses::FullStepsFirst,
             step_over_fraction: None,
             direction: pass.direction,
             stock_to_leave_mm: 0.0,

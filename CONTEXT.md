@@ -417,6 +417,15 @@ level first, optimisation
 _PureCutCNC_: `machiningOrder`; `feature_first` is Full Depth First,
 `level_first` is Pass First
 
+**Depth Passes**:
+How an operation divides its depth into passes, each at most the
+step-down deeper than the last: **Even** (every pass the same depth, a
+new operation's) or **Full Steps First** (whole step-downs, the
+remainder last, as every operation cut before format 32). The number
+of passes is the same either way. Drill pecks are not depth passes.
+_Avoid_: Equal steps, stepdown levels, level mode
+_PureCutCNC_: none; its `generateStepLevels` is Full Steps First
+
 **Link**:
 The tool motion inside an operation between the end of one cut and the start
 of the next: a retract to Safe Z (to the Clearance Height between parts),

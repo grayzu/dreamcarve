@@ -184,6 +184,12 @@ is no GUI in this phase.
  validation rules; one operation with several tool runs is what VCarve
  and Corbin's add-in present, and export already groups programs by
  tool.)
+ (added 2026-11-29, after the maintainer's request: "Even steps for
+ depths.") The carve's `depth_passes` (phase 2, capability 11a) says
+ how each clearing pass divides its depth at its tool's step-down:
+ `"even"` for a new V-Carve or Inlay, `"full_steps_first"` for one
+ from before format 32. On an Inlay it governs the cut-out's passes
+ too. The V-bit's own carve is one pass and is not affected.
 41. **Start depth** (`start_depth_mm`, default 0; VCarve "Start Depth
  (D)": "when cutting directly into the surface of a job the Start Depth
  will usually be 0.0"; for a pocket floor, enter the pocket's depth).

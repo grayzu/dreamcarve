@@ -399,6 +399,7 @@ writes one Profile, and `init` on a picture one Photo V-Carve:
   "side": "outside",
   "depth_mm": 12.0,
   "step_down_mm": null,
+  "depth_passes": "even",
   "direction": "climb",
   "through_cut_allowance_mm": 0.2,
   "safe_z_mm": 5.0,
@@ -437,6 +438,15 @@ path; a project upgraded from version 13 gets `false`, so its tabs stay
 where they were ([Tabs: tabs off corners](tabs.md#tabs-off-corners)). `init` leaves `depth_mm` as `null`; export refuses until
 you set it. It also leaves `step_down_mm` as `null`, so the operation uses
 the tool's depth per pass; set it only to override the tool's.
+
+`depth_passes` (from format version 32) says how a Profile, a Pocket
+or an Engrave shares its depth among its passes, and a V-Carve or an
+Inlay the depth of its clearing passes and an Inlay's cut-out: `"even"`,
+as `init` and the app write it, cuts every pass the same depth, no
+deeper than the step-down (12 mm at 4.5 mm per pass is three passes of
+4 mm); `"full_steps_first"` cuts full step-downs and the remainder last
+(4.5, 4.5 and 3 mm). It sits after `step_down_mm`, or after a carve's
+`clearing`. See [Profile: depth and passes](profile.md#depth-and-passes).
 
 `machining_order`, `entry`, `lead` and `corner_relief` came with format
 version 8 and are shared with the other kinds; `last_pass`, Profile only,
@@ -649,7 +659,7 @@ that changes the project). A file from a newer DreamCarve is refused.
 | 29 | Adds what drawing in the app saves: each definition's `shape`, after its `name`, `null` on upgrade (a plain outline, which every older shape is); each instance's `construction` (`false`) and `group` (`null`), after its `locked`; `groups`, after `tabs`, `[]`; and each bitmap's `opacity_fraction`, after its `locked`, `1.0`. Nothing that is cut reads any of them, so a version 28 file exports the same programs, byte for byte; an older DreamCarve refuses a version 29 file rather than drop a shape's sizes. |
 | 30 | Adds where an Engrave's bit enters and leaves each path: `enter_fraction` and `leave_fraction`, after its `alternate_direction`, both `null` on upgrade, an end of the path as every older Engrave was cut ([Engrave](engrave.md#where-the-bit-enters-and-leaves)). A project with no Engrave gains only the version. |
 | 31 | Replaces an Engrave's `enter_fraction` and `leave_fraction` with `enter` and `leave`, in their place, which also take a distance from either end of the path or a point near which ([Engrave](engrave.md#where-the-bit-enters-and-leaves)). On upgrade `null` becomes `"auto"` and a number `f` becomes `{ "fraction": { "length_fraction": f } }`, so a version 30 file exports the same programs, byte for byte; an older DreamCarve refuses a version 31 file rather than drop where an Engrave enters. A version 30 file that already holds `enter` or `leave` is refused. |
-| 32 | Adds `post_processor.first_tool`, `tool_numbers` and `max_tool_number`, last in the block, set to `"set_current"`, `"as_numbered"` and `null` on upgrade: a program that changes tools starts with `M61 Q<n>` and writes each tool's own number, with no limit, as every older one did, so a version 31 file exports the same programs, byte for byte. `"tool_change"` starts it with a `T<n> M6` stop instead ([The first tool](post-processors.md#the-first-tool)); a new project numbers its tools in cut order, `"in_cut_order"` ([Tool numbers](post-processors.md#tool-numbers)). A version 31 file that already holds any of them is refused. |
+| 32 | Adds `post_processor.first_tool`, `tool_numbers` and `max_tool_number`, last in the block, set to `"set_current"`, `"as_numbered"` and `null` on upgrade: a program that changes tools starts with `M61 Q<n>` and writes each tool's own number, with no limit, as every older one did, so a version 31 file exports the same programs, byte for byte. `"tool_change"` starts it with a `T<n> M6` stop instead ([The first tool](post-processors.md#the-first-tool)); a new project numbers its tools in cut order, `"in_cut_order"` ([Tool numbers](post-processors.md#tool-numbers)). A version 31 file that already holds any of them is refused. It also adds `depth_passes` to every Profile, Pocket and Engrave, after `step_down_mm`, and to every V-Carve and Inlay, after `clearing`, set to `"full_steps_first"` on upgrade: full step-downs and the remainder last, as every older operation cut, so the programs stay the same; a new operation's is `"even"`. A version 31 file whose operation already holds it is refused. |
 
 ## What `check` reports
 

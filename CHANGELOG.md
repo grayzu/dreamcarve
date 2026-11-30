@@ -40,6 +40,21 @@ before that; its changes are those under Unreleased.
   Off by default, as before; remembered in `gui.toml` as `[shape]
   keep_tool_shapes`
   ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#keeping-the-tool-shapes)).
+- **Even depth passes.** A new Profile, Pocket or Engrave now shares
+  its depth equally among its passes, each no deeper than the
+  step-down: 12 mm at 4.5 mm per pass is three passes of 4 mm, where it
+  was 4.5, 4.5 and a thin 3. The number of passes is the same; a depth
+  the step-down divides exactly is cut as before. **Depth passes** in
+  each editor's Depth group, `depth_passes` in the project file,
+  switches between *Even* (`"even"`) and *Full steps first*
+  (`"full_steps_first"`, full step-downs and the remainder last). A
+  V-Carve's and an Inlay's setting does the same for their clearing
+  passes and an Inlay's cut-out. Drill pecks stay whole pecks. An
+  existing project keeps full steps first and exports the same programs,
+  byte for byte; `init` and the app's Add write even. Part of project
+  format 32. The quick starts now show even passes: the coaster's three
+  passes are 3.93 mm each, not 4, 4 and 3.8
+  ([Profile: depth and passes](docs/book/src/user-guide/profile.md#depth-and-passes)).
 - **First tool: a tool change instead of `M61`.** One program for all
   tools on grblHAL starts with `M61 Q<n>`, which tells grblHAL which bit
   you fitted. The Export step's Post-processor group now has **First

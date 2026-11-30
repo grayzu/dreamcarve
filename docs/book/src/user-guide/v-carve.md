@@ -29,6 +29,7 @@ Profile. A complete V-Carve, the sign background of the
   "clearing": [
     { "tool": "t2", "strategy": "offset", "direction": "climb", "entry": { "ramp": { "angle_deg": 15.0 } } }
   ],
+  "depth_passes": "even",
   "flat_depth_mm": 2.5,
   "start_depth_mm": 0.0,
   "start_plane_cleared_externally": false,
@@ -67,6 +68,7 @@ The editor's rows, and the field of the project file each one sets:
 | **Depth** | **Start depth** | `start_depth_mm` ([Start depth](#start-depth)) |
 | | **Start plane cleared externally** | `start_plane_cleared_externally` |
 | | **Through-cut allowance** | `through_cut_allowance_mm` |
+| | **Depth passes**: Even, Full steps first; while there are clearing passes | `depth_passes` ([Clearing passes](#clearing-passes)) |
 | **Strategy** | **Strategy**: Medial, Offset | `strategy` ([Offset strategy](#offset-strategy)) |
 | | With Offset: **Ring step-over** and **Direction** | `strategy.offset.step_over_mm`, `direction` |
 | | **Floor stepover**, a percentage | `step_over_fraction`. Empty is `null`, the tool's ([The V-bit floor](#the-v-bit-floor)). A new V-Carve whose V-bit has no stepover starts at 10 % |
@@ -107,6 +109,7 @@ Warnings drawer.
 | `tool` | The id of the tool. A V-bit, `"cutter": { "v_bit": { "included_angle_deg": 90.0 } }`, with an angle above 0° and below 180°, or a tapered ball nose ([The project file: tools](project-file.md#tools)). See [Choosing a bit angle](#choosing-a-bit-angle). |
 | `strategy` | `"medial"`, along the shape's middle (see [Medial lines and depth](#medial-lines-and-depth)), or `{ "offset": { "step_over_mm": 0.5, "direction": "climb" } }`, in rings stepping in from the outline (see [Offset strategy](#offset-strategy)). |
 | `clearing` | The clearing passes, in the order they cut: a list of `{ "tool", "strategy", "direction", "entry" }`, largest end mill first. `[]` for none. Needs a flat depth. See [Clearing passes](#clearing-passes). |
+| `depth_passes` | How each clearing pass shares its depth among its passes: `"even"`, a new V-Carve's, every pass the same depth; `"full_steps_first"`, full step-downs and the remainder last, as a project from before format 32 keeps. As a [Pocket's](pocket.md#depth-passes). Nothing else of the carve has passes. |
 | `flat_depth_mm` | `null` to carve every part of the shape to its full depth, or the depth of a flat floor below the start plane, more than 0. See [Flat depth](#flat-depth). |
 | `start_depth_mm` | How far below the stock top the carve starts, 0 or more. 0 carves the stock top. See [Start depth](#start-depth). |
 | `start_plane_cleared_externally` | `true` says another program cleared the start plane, when no Pocket or V-Carve floor in this project does. `false` otherwise. See [Start depth](#start-depth). |
@@ -265,7 +268,10 @@ three settings, as a Pocket has them:
 Each pass is cut as a Pocket of the floor: the floor boundary, at the
 start depth plus `F`, with its wall pass last and no stock to leave. Its
 step-down and step-over come from its tool, so set the tool's
-`step_down_mm` and `step_over_fraction`.
+`step_down_mm` and `step_over_fraction`. The carve's **Depth passes**
+(`depth_passes`) says how the passes share the depth: a 2.5 mm floor at
+a 2 mm step-down is two passes of 1.25 mm with Even, a new carve's, and
+2 and 0.5 mm with Full steps first.
 
 - **Largest end mill first.** The passes cut in list order, and each one
   cuts only what the passes before it could not reach, as [rest
