@@ -222,7 +222,8 @@ list.
 | `Text 1` | **Arrange ▸ Align ▸ Centre** | **Origin** Bottom; **Y** 58 |
 
 For the slot: click `Slot 1` in the list, then choose **Arrange ▸
-Array…** from the menu bar, or click **Array** in the tool strip. The tool bar takes the array's values. Type
+Array…** from the menu bar, or click **Array** in the tool strip (the
+copy tools button). The tool bar takes the array's values. Type
 **Columns** `2` and **Rows** `1`, click **Pitch** beside **Spacing**,
 and type **Spacing X** `70`. A **pitch** is measured from one copy to
 the same point of the next, so the second slot starts 70 mm to the right
