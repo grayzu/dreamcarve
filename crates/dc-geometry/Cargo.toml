@@ -11,6 +11,11 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# Exposes `mesh::shapes`, the exact shapes with their heights as closed
+# forms, to other crates' tests.
+test-support = []
+
 [dependencies]
 cavalier_contours.workspace = true
 delaunator.workspace = true

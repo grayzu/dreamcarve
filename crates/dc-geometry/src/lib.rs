@@ -7,6 +7,7 @@
 //! Polylines carry arcs as DXF-style bulges; closed outer contours are
 //! counter-clockwise and holes clockwise.
 
+mod affine3;
 #[cfg(test)]
 mod big_arcs;
 mod boolean;
@@ -17,10 +18,12 @@ mod contour;
 mod distance;
 mod fill;
 mod flatten;
+mod heightgrid;
 mod intersect;
 mod join;
 pub mod medial;
 mod merge;
+pub mod mesh;
 mod offset;
 mod path;
 mod point;
@@ -34,6 +37,7 @@ mod transform;
 mod trim;
 pub mod width;
 
+pub use affine3::Affine3;
 pub use boolean::{
     BooleanOp, boolean, boolean_keeping_arcs, difference, difference_within, intersection, union,
 };
@@ -52,9 +56,11 @@ pub use fill::{
     FillRule, ink_outline, ink_without_spaces, merge_fills, resolve_fill, spaces_between,
 };
 pub use flatten::{FLATTEN_TOLERANCE_DEFAULT_MM, KURBO_FLATTEN_SAFETY, flatten};
+pub use heightgrid::{HeightGrid, MAX_GRID_CELLS};
 pub use intersect::{Crossing, crossings};
 pub use join::{Chain, Joined, join_open};
 pub use merge::{FilledHole, MergedParts, NearParts, merge_near_parts};
+pub use mesh::{Box3, MAX_BODIES, MAX_TRIANGLES, TriMesh};
 pub use offset::{inset_is_empty, offset, offset_open, strip_ends};
 pub use path::{
     CornerError, HandleSide, Path, PathHit, PathNode, Span, SpanKind, arc_middle, bulge_through,
@@ -165,6 +171,63 @@ pub enum GeometryError {
         reach_mm: f64,
         /// The limit it exceeded, millimetres.
         limit_mm: f64,
+    },
+    /// A mesh was given no triangle.
+    #[error("the mesh has no triangles")]
+    MeshEmpty,
+    /// A mesh has more triangles than [`MAX_TRIANGLES`].
+    #[error("the mesh has {triangles} triangles, and a model may have {limit} at most")]
+    MeshTooLarge {
+        /// How many triangles it has.
+        triangles: usize,
+        /// The most a mesh may have.
+        limit: usize,
+    },
+    /// A position of a mesh is not a finite number: as it was given, or
+    /// once a map had moved it.
+    #[error("position {position} of the mesh is not a finite number")]
+    MeshNotFinite {
+        /// Which position, counted from 0.
+        position: usize,
+    },
+    /// A triangle of a mesh names a position the mesh does not have.
+    #[error(
+        "triangle {triangle} of the mesh names position {index}, and the mesh has {positions}"
+    )]
+    MeshIndexOutOfRange {
+        /// Which triangle, counted from 0.
+        triangle: usize,
+        /// The position it names.
+        index: u32,
+        /// How many positions the mesh has.
+        positions: usize,
+    },
+    /// A height grid was asked for with a cell that is not a positive,
+    /// finite size.
+    #[error("a height grid's cell is a positive size in millimetres, not {cell_mm}")]
+    GridCell {
+        /// The cell asked for, millimetres.
+        cell_mm: f64,
+    },
+    /// A height grid was asked for over an area that is not finite, or
+    /// whose highest corner is below its lowest.
+    #[error("a height grid's area is a rectangle of finite size")]
+    GridArea,
+    /// A height grid would have more cells than [`MAX_GRID_CELLS`].
+    #[error("a height grid of {cells} cells is over the limit of {limit}; use a larger cell")]
+    GridTooLarge {
+        /// How many cells were asked for.
+        cells: f64,
+        /// The most a grid may have.
+        limit: usize,
+    },
+    /// A height given for a cell of a height grid is not a finite number.
+    #[error("the height given for cell ({i}, {j}) of a height grid is not a finite number")]
+    GridHeightNotFinite {
+        /// The cell's column, counted from 0 at the lowest X.
+        i: u32,
+        /// The cell's row, counted from 0 at the lowest Y.
+        j: u32,
     },
     /// A geometry routine found its own working data inconsistent:
     /// something it built itself and looks up cannot be missing, and was
