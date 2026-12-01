@@ -33,22 +33,160 @@
 //! frame is kept exactly, so nothing is mirrored and no winding changes;
 //! which axis is up is the model's to say (design, table M1 and M2).
 
-use super::{Indexed, ModelFormat};
+use std::borrow::Cow;
+
+use dc_geometry::MAX_TRIANGLES;
+
+use super::{Indexed, ModelFormat, used_positions};
 use crate::{ImportError, ImportWarning};
+
+/// What has been read so far.
+#[derive(Default)]
+struct Reading {
+    positions: Vec<[f32; 3]>,
+    triangles: Vec<[u32; 3]>,
+    /// Faces left out, and the line of the first.
+    skipped: usize,
+    first_skipped_line: Option<usize>,
+    /// The corners of the face being read; kept to save allocating one a
+    /// face.
+    face: Vec<u32>,
+}
 
 /// The positions and triangles of an OBJ. Faces left out are counted in
 /// one [`ImportWarning::MeshFacesSkipped`].
-pub(super) fn read(_bytes: &[u8], _notes: &mut Vec<ImportWarning>) -> Result<Indexed, ImportError> {
-    Err(ImportError::MeshUnreadable {
+pub(super) fn read(bytes: &[u8], notes: &mut Vec<ImportWarning>) -> Result<Indexed, ImportError> {
+    let mut reading = Reading::default();
+    // The first line of a logical line that goes on, and its text so far.
+    let mut continued: Option<(usize, String)> = None;
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    for (index, raw) in bytes.split(|b| *b == b'\n').enumerate() {
+        let text = String::from_utf8_lossy(raw);
+        let text = text.strip_suffix('\r').unwrap_or(&text);
+        if let Some(head) = text.trim_end().strip_suffix('\\') {
+            let (_, joined) = continued.get_or_insert_with(|| (index + 1, String::new()));
+            joined.push_str(head);
+            joined.push(' ');
+            continue;
+        }
+        let (line, logical) = match continued.take() {
+            Some((first, mut joined)) => {
+                joined.push_str(text);
+                (first, Cow::Owned(joined))
+            }
+            None => (index + 1, Cow::Borrowed(text)),
+        };
+        reading.line(line, &logical)?;
+    }
+    if let Some((line, joined)) = continued {
+        reading.line(line, &joined)?;
+    }
+
+    let unreadable = |reason: String| ImportError::MeshUnreadable {
         format: ModelFormat::Obj,
-        reason: "OBJ is not read yet".to_owned(),
-    })
+        reason,
+    };
+    if reading.positions.is_empty() {
+        return Err(unreadable("it has no vertices (`v` lines)".to_owned()));
+    }
+    if reading.triangles.is_empty() {
+        return Err(unreadable(match reading.first_skipped_line {
+            Some(line) => format!(
+                "none of its {} faces could be read: the first, on line {line}, has fewer than three corners or names a vertex that is not there",
+                reading.skipped
+            ),
+            None => "it has no faces (`f` lines)".to_owned(),
+        }));
+    }
+    if let Some(first_line) = reading.first_skipped_line {
+        notes.push(ImportWarning::MeshFacesSkipped {
+            count: reading.skipped,
+            first_line,
+        });
+    }
+    Ok(used_positions(&reading.positions, reading.triangles))
+}
+
+impl Reading {
+    /// Reads one logical line, which began on `line` of the file.
+    fn line(&mut self, line: usize, text: &str) -> Result<(), ImportError> {
+        let content = text.split('#').next().unwrap_or_default();
+        let mut parts = content.split_whitespace();
+        match parts.next() {
+            Some("v") => {
+                let numbers: Vec<Option<f32>> = parts
+                    .take(3)
+                    .map(|part| part.parse::<f32>().ok().filter(|v| v.is_finite()))
+                    .collect();
+                let &[Some(x), Some(y), Some(z)] = numbers.as_slice() else {
+                    return Err(ImportError::MeshLine {
+                        format: ModelFormat::Obj,
+                        line,
+                        reason: format!(
+                            "a vertex needs three finite numbers, and this is `{}`",
+                            content.trim()
+                        ),
+                    });
+                };
+                self.positions.push([x, y, z]);
+            }
+            Some("f") => {
+                self.face.clear();
+                let mut sound = true;
+                for part in parts {
+                    match vertex_index(part, self.positions.len()) {
+                        Some(index) => self.face.push(index),
+                        None => sound = false,
+                    }
+                }
+                let Some((&first, rest)) = self.face.split_first().filter(|_| sound) else {
+                    self.skip(line);
+                    return Ok(());
+                };
+                if rest.len() < 2 {
+                    self.skip(line);
+                    return Ok(());
+                }
+                // A fan from the first corner: a face of n corners is
+                // n − 2 triangles.
+                if self.triangles.len() + rest.len() - 1 > MAX_TRIANGLES {
+                    return Err(ImportError::MeshTooLarge {
+                        limit: MAX_TRIANGLES,
+                    });
+                }
+                self.triangles
+                    .extend(rest.windows(2).filter_map(|pair| match pair {
+                        &[a, b] => Some([first, a, b]),
+                        _ => None,
+                    }));
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn skip(&mut self, line: usize) {
+        self.skipped += 1;
+        self.first_skipped_line.get_or_insert(line);
+    }
 }
 
 /// The vertex a face corner names, counted from 0, of the `count`
-/// vertices read so far.
-fn vertex_index(_corner: &str, _count: usize) -> Option<u32> {
-    None
+/// vertices read so far: the number before the corner's first `/`, from
+/// 1 up, or from −1 back from the last. `None` for 0, for a vertex that
+/// is not there (yet), and for anything that is not a whole number.
+fn vertex_index(corner: &str, count: usize) -> Option<u32> {
+    let number: i64 = corner.split('/').next()?.parse().ok()?;
+    let count = i64::try_from(count).ok()?;
+    let index = match number {
+        0 => return None,
+        1.. => number - 1,
+        _ => count.checked_add(number)?,
+    };
+    (0..count)
+        .contains(&index)
+        .then(|| u32::try_from(index).ok())
+        .flatten()
 }
 
 #[cfg(test)]

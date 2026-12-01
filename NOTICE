@@ -23,6 +23,19 @@ This product includes software developed by Franja (Frank) Povazanj
 as part of the PureCutCNC project.
 -------------------------------------------------------------------------------
 
+The STL and 3MF readers in crates/dc-import/src/model/ (stl.rs, threemf.rs)
+are ported and modified from the solidcraft-io crate (crates/io) of
+SolidCraft, which is licensed under the MIT License or the Apache License,
+Version 2.0, at the user's option, and is used here under the Apache License,
+Version 2.0. Each file names the SolidCraft source and commit it was ported
+from. SolidCraft's name, logo and artwork are under a separate brand licence
+and are not used; the name appears here only to attribute.
+
+-------------------------------------------------------------------------------
+SolidCraft (https://github.com/tangency-labs/solidcraft)
+Copyright (c) 2026 SolidCraft contributors.
+-------------------------------------------------------------------------------
+
 Third-party software
 --------------------
 

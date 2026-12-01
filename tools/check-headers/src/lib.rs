@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! License header checker for DreamCarve sources (`AGENTS.md`, "Licensing
-//! rules"). Every `.rs` file must open with either the DreamCarve header or
-//! the upstream PureCutCNC attribution header. Files under `target/`, `.git/`,
-//! `node_modules/`, and files marked `@generated` in their head are skipped.
+//! rules"). Every `.rs` file must open with the DreamCarve header or with
+//! an upstream's attribution header: PureCutCNC's, or SolidCraft's for the
+//! STL and 3MF readers. Files under `target/`, `.git/`, `node_modules/`, and
+//! files marked `@generated` in their head are skipped.
 //!
 //! Reimplements the idea of PureCutCNC's `scripts/check-license-headers.ts`
 //! in Rust so CI needs no Node.
@@ -18,6 +19,11 @@ const SPDX: &str = "// SPDX-License-Identifier: Apache-2.0";
 const DREAMCARVE_SUFFIX: &str = " The DreamCarve Contributors";
 const UPSTREAM_SUFFIX: &str = " Franja (Frank) Povazanj (PureCutCNC)";
 const PORTED_MARKER: &str = "// Ported to Rust and modified from PureCutCNC:";
+/// SolidCraft's copyright line as its `LICENSE-MIT` and `NOTICE` state it.
+/// Its sources carry no line of their own.
+const SOLIDCRAFT_COPYRIGHT: &str = "// Copyright (c) 2026 SolidCraft contributors";
+/// SolidCraft is Rust already, so its files are ported, not translated.
+const SOLIDCRAFT_MARKER: &str = "// Ported and modified from SolidCraft:";
 const GENERATED_MARKER: &str = "@generated";
 /// Only the head of a file can carry the header or the generated marker.
 const HEAD_BYTES: usize = 2048;
@@ -31,7 +37,7 @@ pub enum HeaderError {
         /// The offending file.
         path: PathBuf,
     },
-    /// The file starts with a copyright block that is not one of the two
+    /// The file starts with a copyright block that is not one of the
     /// accepted forms.
     Malformed {
         /// The offending file.
@@ -108,8 +114,28 @@ pub fn check_source(path: &Path, contents: &str) -> Result<(), HeaderError> {
         return Ok(());
     }
 
+    if *first == SOLIDCRAFT_COPYRIGHT {
+        if !block
+            .get(1)
+            .is_some_and(|l| is_copyright(l, DREAMCARVE_SUFFIX))
+        {
+            return Err(malformed(
+                "DreamCarve copyright must follow the SolidCraft copyright",
+            ));
+        }
+        if block.get(2) != Some(&SPDX) {
+            return Err(malformed("SPDX line must follow the copyright lines"));
+        }
+        if !block.contains(&SOLIDCRAFT_MARKER) {
+            return Err(malformed(
+                "ported files need a 'Ported and modified from SolidCraft:' line",
+            ));
+        }
+        return Ok(());
+    }
+
     Err(malformed(
-        "first line must be a DreamCarve or PureCutCNC copyright",
+        "first line must be a DreamCarve, PureCutCNC or SolidCraft copyright",
     ))
 }
 

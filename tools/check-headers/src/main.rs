@@ -26,7 +26,7 @@ fn main() -> ExitCode {
             for failure in &failures {
                 eprintln!("  {failure}");
             }
-            eprintln!("See AGENTS.md, \"Licensing rules\", for the two accepted headers.");
+            eprintln!("See AGENTS.md, \"Licensing rules\", for the accepted headers.");
             ExitCode::FAILURE
         }
         Err(e) => {
