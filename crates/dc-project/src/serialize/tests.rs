@@ -642,6 +642,7 @@ const POST_OPTION_KEYS: &[&[&str]] = &[
     &["canned_cycles", "chip_break_drill_command"],
     &["canned_cycles", "retract_mode"],
     &["canned_cycles", "reentry_gap_mm"],
+    &["tool_change", "max_tool_number"],
     &["coolant"],
 ];
 
@@ -656,6 +657,8 @@ fn every_missing_post_option_fails() {
     post["use_canned_cycles"] = Value::from(false);
     // And the setting format 32 added.
     post["tool_change"]["first_tool"] = Value::from("set_current");
+    post["tool_change"]["tool_numbers"] = Value::from("in_cut_order");
+    post["tool_change"]["max_tool_number"] = Value::Null;
     // And the one #283 added.
     post["work_coordinates"]["machine_command"] = Value::from("G53");
     // grblHAL has no canned cycles; fill them so their options are there
@@ -968,6 +971,7 @@ fn v_carve_round_trips() {
             "tool",
             "strategy",
             "clearing",
+            "depth_passes",
             "flat_depth_mm",
             "start_depth_mm",
             "start_plane_cleared_externally",
@@ -1060,6 +1064,7 @@ fn inlay_round_trips() {
             "outline_rounding_mm",
             "boundary",
             "clearing",
+            "depth_passes",
             "step_over_fraction",
             "machining_order",
             "through_cut_allowance_mm",

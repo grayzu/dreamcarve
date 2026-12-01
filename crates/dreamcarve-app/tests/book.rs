@@ -1275,10 +1275,12 @@ fn exporting_screenshots() {
     for said in [
         "plaque.nc",
         "2 tools, 1 tool change",
-        "T2 1/8 end mill",
+        // In cut order, a new project's numbering (format 32), with
+        // each tool's own number beside.
+        "T1 1/8 end mill, numbered 2",
         "Screw holes, Border and squiggle",
         "45 s",
-        "T1 1/4 end mill",
+        "T2 1/4 end mill, numbered 1",
         "Panel, Square recess, Cut out",
         "2 min 54 s",
         "3 min 39 s",
@@ -1287,8 +1289,10 @@ fn exporting_screenshots() {
         assert!(h.query_by_label(said).is_some(), "the step says `{said}`");
     }
     assert!(
-        h.query_by_label_contains("Before: fit T2 1/8 end mill and set work zero with it.")
-            .is_some()
+        h.query_by_label_contains(
+            "Before: fit T1 1/8 end mill, numbered 2 and set work zero with it."
+        )
+        .is_some()
     );
     shoot(&mut h, &out, "export-one-program", Crop::StepPanel);
     drop(h);
@@ -1471,6 +1475,33 @@ fn placing_shapes_screenshots() {
     assert_eq!(size(&h), ["85", "60", "30", "30"]);
     assert_eq!(undo_label(&h), "Centre “square” on stock");
     undo(&mut h);
+
+    // Mirror…: the line's first point clicked 10 mm right of the square
+    // and its angle typed upright, the mirrored copy previewed; Enter
+    // makes it. (The angle goes to the tool as its field would send it:
+    // Enter in the field would mirror before the picture.)
+    click_button(&mut h, "Arrange");
+    click(&mut h, "Mirror…");
+    assert_eq!(
+        h.state().app().tool(),
+        dc_app::Tool::Adjust(dc_app::tool::Adjust::Mirror)
+    );
+    let first = at_mm(&h, 110.0, 18.0);
+    common::click_at(&mut h, first, egui::Modifiers::NONE);
+    h.state_mut()
+        .app_mut()
+        .tool_event(dc_app::tool::Event::Field {
+            field: dc_app::tool::SizeField::Angle,
+            text: "90".to_owned(),
+        });
+    h.run();
+    shoot(&mut h, &out, "place-mirror", Crop::Window);
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(undo_label(&h), "Mirror “square”");
+    assert!(h.query_by_label("Properties · square (2)").is_some());
+    undo(&mut h);
+    row(&mut h, "square");
     assert_eq!(h.state().app().project(), &saved, "every step was undone");
 
     // A linked copy; a hidden shape; a locked one.
@@ -2601,12 +2632,12 @@ fn operation_editor_screenshots() {
             "Placement",
             "Count",
             "Step-down",
+            "Depth passes",
             "Through-cut allowance",
             "Strategy",
             "Entry and leads",
             "Corners and tabs",
             "Order",
-            "Heights",
         ],
         "op-profile",
     );
@@ -2659,6 +2690,7 @@ fn operation_editor_screenshots() {
             "Tool",
             "Depth",
             "Step-down",
+            "Depth passes",
             "Through-cut allowance",
             "Alternate direction",
             "Machining order",

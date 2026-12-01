@@ -67,14 +67,15 @@ and click:
   smoothly.
 - **Chamfer** to cut each corner back by that size along both sides.
 
-Both need a corner between two straight pieces, and sides long enough to
-take the size. A corner that cannot take it is left alone and named in
+Both need a corner between straight pieces or arcs, not curves, and
+sides long enough to take the size. A corner that cannot take it is left alone and named in
 the status bar.
 
-To round every corner of a shape at once, select the shape with the
-Select tool and choose **Shape ▸ Fillet Corners…**. An inside corner
-rounded to at least the radius of your bit is one the bit can follow
-without a [dogbone](pocket.md).
+To round or chamfer corners of any shape without editing its nodes,
+or every corner of the selected shapes at once, use
+[**Shape ▸ Fillet or Chamfer Corners…**](changing-shapes.md#fillet-and-chamfer-corners).
+An inside corner rounded to at least the radius of your bit is one the
+bit can follow without a [dogbone](pocket.md).
 
 ## What an edit changes
 

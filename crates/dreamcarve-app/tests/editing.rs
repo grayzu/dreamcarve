@@ -193,8 +193,9 @@ fn a_node_is_dragged_and_a_corner_filleted() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Capability 96 in the window: Trim is armed from the Draw popover; the
-/// piece under the pointer is highlighted and a click takes it out.
+/// Capability 96 in the window: Trim is armed from the tool strip's Path
+/// tools list; the piece under the pointer is highlighted and a click
+/// takes it out.
 #[test]
 fn trim_from_the_popover() {
     let (mut h, dir) = plaque("trim-popover");
@@ -202,6 +203,8 @@ fn trim_from_the_popover() {
     draw_line(&mut h, (10.0, 6.0), (60.0, 6.0));
     draw_line(&mut h, (40.0, 2.0), (40.0, 12.0));
     let before = names(&h);
+    h.get_by_role_and_label(Role::Button, "Path tools").click();
+    h.run_steps(8);
     h.get_by_role_and_label(Role::Button, "Trim").click();
     h.run_steps(8);
     assert_eq!(tool(&h), Tool::Trim);
@@ -236,7 +239,7 @@ fn offset_and_weld_from_the_shape_menu() {
     select(&mut h, &["i4"]);
     h.get_by_role_and_label(Role::Button, "Shape").click();
     h.run();
-    for row in ["Convert to Path", "Fillet Corners…", "Tab Tool"] {
+    for row in ["Convert to Path", "Fillet or Chamfer Corners…", "Tab Tool"] {
         assert!(
             h.query_all_by_role(Role::Button).any(|node| node
                 .accesskit_node()
@@ -245,12 +248,12 @@ fn offset_and_weld_from_the_shape_menu() {
             "{row}"
         );
     }
-    // Weld, Subtract and Intersect are rows of the menu and buttons of
-    // the tool strip.
+    // Weld, Subtract and Intersect are rows of the menu; on the tool
+    // strip they are in the Combine shapes button's list, closed here.
     for row in ["Weld", "Subtract", "Intersect"] {
         assert_eq!(
             h.query_all_by_role_and_label(Role::Button, row).count(),
-            2,
+            1,
             "{row}"
         );
     }
@@ -290,18 +293,282 @@ fn offset_and_weld_from_the_shape_menu() {
         .id
         .clone();
     select(&mut h, &["i4", made.as_str()]);
-    // The menu's row, which is not the strip's button of the same name.
-    let in_strip = h.get_by_role_and_label(Role::Button, "Weld").rect();
+    // The menu's row.
     h.get_by_role_and_label(Role::Button, "Shape").click();
     h.run();
-    h.query_all_by_role_and_label(Role::Button, "Weld")
-        .find(|node| node.rect() != in_strip)
-        .expect("Shape has Weld")
-        .click();
+    h.get_by_role_and_label(Role::Button, "Weld").click();
     h.run();
     assert_eq!(h.state().app().undo_label(), Some("Weld 2 shapes"));
     assert_eq!(h.state().app().project().instances.len(), count);
     assert!(names(&h).contains(&"square weld".to_owned()));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Opens the Shape menu and clicks its row whose label starts with
+/// `row`: a menu row, not the tool strip's button of the same name.
+fn shape_menu_row(h: &mut Harness<'_, Shell>, row: &str) {
+    let in_strip: Vec<egui::Rect> = h
+        .query_all_by_role_and_label(Role::Button, row)
+        .map(|node| node.rect())
+        .collect();
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
+    h.query_all_by_role(Role::Button)
+        .find(|node| {
+            node.accesskit_node()
+                .label()
+                .is_some_and(|label| label.starts_with(row))
+                && !in_strip.contains(&node.rect())
+        })
+        .unwrap_or_else(|| panic!("Shape has {row}"))
+        .click();
+    h.run_steps(8);
+}
+
+/// Capability 93 in the window (after the maintainer's request,
+/// 2026-11-29): Shape ▸ Fillet or Chamfer Corners… arms the tool with
+/// nothing selected; the pointer on a rectangle's corner marks it, a
+/// click picks it, and Done rounds that corner alone by the radius typed
+/// in the tool bar, the rectangle becoming a path in the one undo step.
+#[test]
+fn a_rectangle_corner_is_filleted_on_the_viewport() {
+    let (mut h, dir) = plaque("corner-fillet");
+    // A rectangle that keeps its sizes, clear of the plaque's shapes:
+    // corners at (30, 25) and (60, 41).
+    let rectangle = dc_project::Shape::Rectangle {
+        width_mm: 30.0,
+        height_mm: 16.0,
+        corner: dc_project::Corner::Square,
+    };
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::AddShapes(vec![
+            dc_app::command::NewShape {
+                name: "Plate".to_owned(),
+                profiles: rectangle.outline(0.01).unwrap().unwrap(),
+                shape: Some(rectangle),
+                transform: dc_geometry::Transform::translate(45.0, 33.0),
+                construction: false,
+                group: None,
+            },
+        ]))
+        .unwrap();
+    h.run();
+    select(&mut h, &[]);
+    shape_menu_row(&mut h, "Fillet or Chamfer Corners…");
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::FilletCorners));
+    assert!(
+        h.query_all_by_label("Click a corner to pick it; Shift-click to pick more")
+            .next()
+            .is_some(),
+        "the bar says what to do"
+    );
+    retype(&mut h, "Radius", "3");
+    // Placed now the bar is up and nothing is selected.
+    let at = on_screen(&h, Point::new(30.0, 25.0));
+    h.event(egui::Event::PointerMoved(at));
+    h.run();
+    assert_eq!(h.state().app().draft().nodes.len(), 1, "the corner marked");
+    click_at(&mut h, at, egui::Modifiers::NONE);
+    assert_eq!(h.state().app().picked_corners().len(), 1);
+    h.get_by_role_and_label(Role::Button, "Done").click();
+    h.run_steps(8);
+    let app = h.state().app();
+    assert_eq!(app.undo_label(), Some("Fillet corner of “Plate”"));
+    assert_eq!(tool(&h), Tool::Select);
+    let instance = app
+        .project()
+        .instances
+        .iter()
+        .find(|i| i.name == "Plate")
+        .unwrap();
+    let definition = &app.project().definitions[&instance.definition];
+    assert_eq!(definition.shape, None, "a path now");
+    assert_eq!(definition.profiles[0].vertices().len(), 5);
+    assert_eq!(
+        definition.profiles[0]
+            .segments()
+            .filter_map(|s| s.arc())
+            .count(),
+        1
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Adds `shapes` to the plaque's window and arms the Fillet or Chamfer
+/// tool from the Shape menu with nothing selected.
+fn corners_tool_on(h: &mut Harness<'_, Shell>, shapes: Vec<dc_app::command::NewShape>) {
+    if !shapes.is_empty() {
+        h.state_mut()
+            .app_mut()
+            .run(dc_app::Command::AddShapes(shapes))
+            .unwrap();
+    }
+    h.run();
+    select(h, &[]);
+    shape_menu_row(h, "Fillet or Chamfer Corners…");
+    assert_eq!(tool(h), Tool::Adjust(Adjust::FilletCorners));
+}
+
+/// Capability 93 in the window, after the maintainer's testing
+/// (2026-11-30): a corner where two welded circles cross, between two
+/// arcs, is picked and filleted.
+#[test]
+fn a_welded_circles_corner_is_filleted_on_the_viewport() {
+    let (mut h, dir) = plaque("corner-arcs");
+    // Two circles of radius 5, 6 apart, clear of the plaque's shapes,
+    // welded: they cross at (43, 37) and (43, 29).
+    let circle = |name: &str, x: f64| {
+        let shape = dc_project::Shape::Circle { diameter_mm: 10.0 };
+        dc_app::command::NewShape {
+            name: name.to_owned(),
+            profiles: shape.outline(0.01).unwrap().unwrap(),
+            shape: Some(shape),
+            transform: dc_geometry::Transform::translate(x, 33.0),
+            construction: false,
+            group: None,
+        }
+    };
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::AddShapes(vec![
+            circle("C1", 40.0),
+            circle("C2", 46.0),
+        ]))
+        .unwrap();
+    let ids: Vec<InstanceId> = h.state().app().selection().instances().to_vec();
+    let app = h.state().app();
+    let weld = dc_app::edit::boolean(
+        app.project(),
+        app.strings(),
+        &ids,
+        dc_app::edit::Boolean::Weld,
+        false,
+    )
+    .unwrap();
+    h.state_mut().app_mut().run(weld).unwrap();
+    corners_tool_on(&mut h, Vec::new());
+    retype(&mut h, "Radius", "1");
+    let at = on_screen(&h, Point::new(43.0, 37.0));
+    click_at(&mut h, at, egui::Modifiers::NONE);
+    assert_eq!(h.state().app().picked_corners().len(), 1);
+    h.get_by_role_and_label(Role::Button, "Done").click();
+    h.run_steps(8);
+    let app = h.state().app();
+    assert_eq!(app.undo_label(), Some("Fillet corner of “C1 weld”"));
+    let instance = app
+        .project()
+        .instances
+        .iter()
+        .find(|i| i.name == "C1 weld")
+        .unwrap();
+    let outline = &app.project().definitions[&instance.definition].profiles[0];
+    let radii: Vec<f64> = outline
+        .segments()
+        .filter_map(|s| s.arc())
+        .map(|arc| arc.radius_mm)
+        .collect();
+    assert_eq!(radii.iter().filter(|r| (*r - 1.0).abs() < 1e-6).count(), 1);
+    assert!(
+        radii
+            .iter()
+            .all(|r| (r - 1.0).abs() < 1e-6 || (r - 5.0).abs() < 1e-6)
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// After the maintainer's testing (2026-11-30): the pointer over a
+/// corner on a curve says in the tool bar why it cannot be cut, and a
+/// click there picks nothing.
+#[test]
+fn a_curve_corner_says_why_in_the_bar() {
+    let (mut h, dir) = plaque("corner-curve");
+    let path = dc_geometry::Path::new(
+        vec![
+            dc_geometry::PathNode::line(30.0, 25.0),
+            dc_geometry::PathNode {
+                x: 50.0,
+                y: 25.0,
+                span: dc_geometry::Span::Cubic {
+                    handle_out: Point::new(54.0, 30.0),
+                    handle_in: Point::new(54.0, 36.0),
+                },
+                smooth: false,
+            },
+            dc_geometry::PathNode::line(50.0, 40.0),
+        ],
+        true,
+    );
+    corners_tool_on(
+        &mut h,
+        vec![dc_app::command::NewShape {
+            name: "Curved".to_owned(),
+            profiles: vec![path.to_polyline(0.01)],
+            shape: Some(dc_project::Shape::Path { paths: vec![path] }),
+            transform: dc_geometry::Transform::IDENTITY,
+            construction: false,
+            group: None,
+        }],
+    );
+    let at = on_screen(&h, Point::new(50.0, 25.0));
+    h.event(egui::Event::PointerMoved(at));
+    h.run();
+    let why = "This corner is on a curve: corners on curves cannot be filleted or chamfered yet";
+    assert!(
+        h.query_all_by_label(why).next().is_some(),
+        "the bar says why"
+    );
+    click_at(&mut h, at, egui::Modifiers::NONE);
+    assert!(h.state().app().picked_corners().is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Capability 95 in the window (after the maintainer's request,
+/// 2026-11-29): Shape ▸ Keep Tool Shapes is a tick, kept in `gui.toml`;
+/// ticked, Weld replaces the first selected shape and keeps the second,
+/// which its operation still cuts.
+#[test]
+fn weld_keeps_the_tool_shapes_when_ticked() {
+    let (mut h, dir) = plaque("keep-tools");
+    assert!(!h.state().app().prefs().keep_tool_shapes, "off at first");
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
+    let row = h.get_by_role_and_label(Role::Button, "Keep Tool Shapes");
+    assert_eq!(
+        row.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::False)
+    );
+    row.click();
+    h.run();
+    assert!(h.state().app().prefs().keep_tool_shapes);
+    // The option's box left the menu open; its title closes it.
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
+    let gui_toml = dir.join("config").join("gui.toml");
+    let written = std::fs::read_to_string(&gui_toml).unwrap_or_default();
+    assert!(
+        written.contains("keep_tool_shapes = true"),
+        "kept in gui.toml:\n{written}"
+    );
+
+    // The square, then the pocket: the square is replaced, the pocket
+    // stays, still cut by the Panel pocket.
+    let count = h.state().app().project().instances.len();
+    select(&mut h, &["i4", "i2"]);
+    shape_menu_row(&mut h, "Weld");
+    let app = h.state().app();
+    assert_eq!(app.undo_label(), Some("Weld 2 shapes"));
+    assert_eq!(app.project().instances.len(), count, "one for one");
+    assert!(names(&h).contains(&"square weld".to_owned()));
+    assert!(names(&h).contains(&"pocket".to_owned()));
+    assert!(!names(&h).contains(&"square".to_owned()));
+    let panel = app
+        .project()
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "op1")
+        .unwrap();
+    assert!(panel.targets().contains(&InstanceId::new("i2")));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -1221,6 +1488,9 @@ fn construction_geometry_in_the_window() {
         .click();
     h.run_steps(8);
     assert!(h.state().app().project().instances[3].construction);
+    // The option's box left the menu open; Escape closes it.
+    key(&mut h, egui::Key::Escape);
+    h.run_steps(8);
 
     // A drawing tool's bar: the shapes that follow are construction.
     key(&mut h, egui::Key::M);
@@ -1813,5 +2083,68 @@ fn a_shape_clicked_on_operations_opens_its_operation() {
     click_at(&mut h, edge, egui::Modifiers::NONE);
     assert_eq!(h.state().app().editing(), Some(&cutting));
     assert!(h.state().app().selection().instances().contains(&square));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Capability 98c in the window: **Arrange ▸ Mirror…** arms the Mirror
+/// tool on the selection, and two clicks on the Viewport give the line.
+/// The mirrored copy is made beside the square, named as a copy is and
+/// selected, in one undo step, and Select is armed again.
+#[test]
+fn mirror_by_two_clicks() {
+    let (mut h, dir) = plaque("mirror");
+    common::go_to(&mut h, "Design");
+    select(&mut h, &["i4"]);
+    let before = square_corners(&h);
+    h.get_by_role_and_label(Role::Button, "Arrange").click();
+    h.run();
+    h.query_all_by_role(Role::Button)
+        .find(|node| {
+            node.accesskit_node()
+                .label()
+                .is_some_and(|label| label.starts_with("Mirror…"))
+        })
+        .expect("Arrange has Mirror…")
+        .click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Mirror));
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Vertical")
+            .is_some()
+    );
+    assert!(
+        h.query_by_role_and_label(Role::TextInput, "Angle")
+            .is_some()
+    );
+
+    // An upright line 5 mm right of the square, its points found once
+    // the Inspector has gone and the Viewport is laid out again.
+    let right = before.iter().map(|p| p.x).fold(f64::MIN, f64::max);
+    let line_x = right + 5.0;
+    for y in [10.0, 60.0] {
+        let at = on_screen(&h, Point::new(line_x, y));
+        click_at(&mut h, at, egui::Modifiers::NONE);
+    }
+    h.run_steps(8);
+    assert_eq!(h.state().app().undo_label(), Some("Mirror “square”"));
+    assert_eq!(tool(&h), Tool::Select);
+    assert!(names(&h).contains(&"square (2)".to_owned()));
+    let copy = h.state().app().selection().instances().to_vec();
+    assert_eq!(copy.len(), 1, "the copy is selected");
+    let project = h.state().app().project();
+    let made = project.instances.iter().find(|i| i.id == copy[0]).unwrap();
+    let mirrored: Vec<Point> = project.definitions[&made.definition].profiles[0]
+        .vertices()
+        .iter()
+        .map(|v| made.transform.apply(v.point()))
+        .collect();
+    // Clicks land on whole pixels: the line is upright within a pixel.
+    for (from, to) in before.iter().zip(&mirrored) {
+        assert!(
+            (to.x - (2.0 * line_x - from.x)).abs() < 0.2 && (to.y - from.y).abs() < 0.2,
+            "{from:?} mirrors to {to:?}"
+        );
+    }
+    assert_eq!(square_corners(&h), before, "the square stayed");
     std::fs::remove_dir_all(&dir).unwrap();
 }

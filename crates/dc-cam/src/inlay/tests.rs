@@ -183,6 +183,7 @@ fn inlay(side: Board) -> InlayOp {
         outline_rounding_mm: None,
         boundary: Vec::new(),
         clearing: Vec::new(),
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         step_over_fraction: None,
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
@@ -451,6 +452,7 @@ fn female_equals_a_flat_depth_v_carve() {
             tool: op.tool.clone(),
             strategy: VCarveStrategy::Medial,
             clearing,
+            depth_passes: dc_project::DepthPasses::FullStepsFirst,
             flat_depth_mm: Some(DEPTH_MM),
             start_depth_mm: 0.0,
             start_plane_cleared_externally: false,
@@ -1246,6 +1248,65 @@ fn cut_out_starts_at_the_floor_and_goes_through() {
     assert!(highest_lap <= floor_z_mm + 1e-9, "{highest_lap}");
     assert!(highest_lap >= floor_z_mm - 2.0 - 1e-9, "{highest_lap}");
     assert!((lowest + CUT_OUT_ALLOWANCE_MM).abs() < 1e-9, "{lowest}");
+}
+
+/// The Inlay's depth passes divide the cut-out (format 32): from the
+/// floor, 7 mm above the male board's bottom, at `t2`'s step-down,
+/// the laps share the depth equally with even passes, and step down in
+/// whole step-downs, the remainder last, with full steps; either way the
+/// same number of laps, none deeper than the step-down, the last
+/// through to the allowance. Without tabs, every lap is level.
+#[test]
+fn cut_out_laps_follow_the_inlays_depth_passes() {
+    let project = star_project(THICKNESS_MM);
+    let step_mm = project
+        .tools
+        .iter()
+        .find(|t| t.id == ToolId::new("t2"))
+        .and_then(|t| t.step_down_mm)
+        .expect("t2 has a step-down");
+    let floor_z_mm = THICKNESS_MM - (DEPTH_MM - GLUE_GAP_MM + PLUG_DEPTH_MM);
+    let laps_of = |passes| {
+        let mut op = cut_out_male();
+        op.depth_passes = passes;
+        if let Some(cut_out) = op.cut_out.as_mut() {
+            cut_out.tabs = None;
+        }
+        let toolpath = cut_out_of(&project, &op);
+        let mut levels: Vec<f64> = Vec::new();
+        let mut from: Option<Point3> = None;
+        for mv in &toolpath.moves {
+            let start = from.replace(mv.to);
+            if let Some(a) = start
+                && mv.is_cut()
+                && a.xy().distance_to(mv.to.xy()) > 1e-9
+            {
+                assert!((a.z - mv.to.z).abs() <= 1e-9, "a level lap: {mv:?}");
+                levels.push(mv.to.z);
+            }
+        }
+        levels.sort_by(|a, b| b.total_cmp(a));
+        levels.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+        levels
+    };
+    let even = laps_of(dc_project::DepthPasses::Even);
+    let full = laps_of(dc_project::DepthPasses::FullStepsFirst);
+    assert_eq!(even.len(), full.len(), "{even:?} {full:?}");
+    let n = even.len();
+    assert!(n >= 2, "{even:?}");
+    for (k, (e, f)) in even.iter().zip(&full).enumerate().take(n - 1) {
+        let k = (k + 1) as f64;
+        dc_geometry::assert_approx_eq!(*e, floor_z_mm - k * floor_z_mm / n as f64, 1e-9);
+        dc_geometry::assert_approx_eq!(*f, floor_z_mm - k * step_mm, 1e-9);
+    }
+    for levels in [&even, &full] {
+        dc_geometry::assert_approx_eq!(levels[n - 1], -CUT_OUT_ALLOWANCE_MM, 1e-9);
+        let mut above = floor_z_mm;
+        for level in levels.iter().take(n - 1) {
+            assert!(above - level <= step_mm + 1e-9, "{levels:?}");
+            above = *level;
+        }
+    }
 }
 
 /// #443: only the outer outline is cut out: nothing of the cut-out runs

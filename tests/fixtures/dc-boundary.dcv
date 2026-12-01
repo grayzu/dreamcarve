@@ -87,6 +87,7 @@
       "clearing": [
         { "tool": "t2", "strategy": "offset", "direction": "climb", "entry": { "ramp": { "angle_deg": 15.0 } } }
       ],
+      "depth_passes": "even",
       "step_over_fraction": 0.1,
       "machining_order": "full_depth_first",
       "through_cut_allowance_mm": 0.0,
@@ -168,7 +169,9 @@
       "inch": 4
     },
     "use_canned_cycles": false,
-    "first_tool": "set_current"
+    "first_tool": "set_current",
+    "tool_numbers": "in_cut_order",
+    "max_tool_number": null
   },
   "definitions": {
     "d1": {

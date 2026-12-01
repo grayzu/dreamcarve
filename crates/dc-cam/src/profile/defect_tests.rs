@@ -148,6 +148,7 @@ fn a_start_at_the_first_vertex_of_a_missing_shape_is_an_internal_defect() {
         side: Side::Outside,
         depth_mm: Some(3.0),
         step_down_mm: None,
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Climb,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,

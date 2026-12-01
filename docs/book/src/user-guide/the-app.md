@@ -95,12 +95,22 @@ Rules divide the strip into four parts:
   gear tools), each a button with a list beside it, and **Text**
   ([Drawing shapes](drawing-shapes.md#the-tools)). The **Draw** menu
   lists them too.
-- **Trim**, **Join**, **Weld**, **Subtract**, **Intersect** and
-  **Array**, which change what is already drawn
-  ([Changing shapes](changing-shapes.md)).
+- The tools that change what is already drawn, grouped as the drawing
+  tools are: **Weld**, **Subtract** and **Intersect**; **Chamfer** and
+  **Fillet**; **Array** and **Mirror**; **Join**, **Trim** and **Repair
+  Outline**; and **Offset** ([Changing shapes](changing-shapes.md)).
 - **Measure** (K), and **Snapping**, which turns snapping on and off
   and lists what a point snaps to
   ([Snapping and the grid](snapping.md)).
+- **Sketch options**, the options that hold for whatever you draw or
+  change next: **Draw as Construction**
+  ([Drawing shapes](drawing-shapes.md#construction-geometry)) and
+  **Keep Tool Shapes** ([Changing shapes](changing-shapes.md)).
+
+An option in a menu or a list, such as **Keep Tool Shapes** or a kind
+of snap, has a box at its left, empty or ticked. Clicking it leaves
+the menu open, so you can set several in turn; click elsewhere or press
+Escape to close it.
 
 The **Tab tool** (T) is in the **Shape** menu ([Tabs](tabs.md)).
 
@@ -109,8 +119,9 @@ The pill above the strip is the view's: **Fit** and the zoom.
 While any tool but Select is in hand, a **tool bar** at the top of the
 Viewport says what the next click does and holds the tool's fields, and the
 Inspector stays closed. Some menu commands take their values in the
-same bar: **Shape ▸ Offset…**, **Fillet Corners…** and **Join…**, and
-**Arrange ▸ Array…**. **V**, or **Escape**, gives you Select back.
+same bar: **Shape ▸ Offset…**, **Fillet or Chamfer Corners…** and
+**Join…**, and **Arrange ▸ Array…** and **Mirror…**. **V**, or
+**Escape**, gives you Select back.
 
 ## Selecting
 
@@ -131,8 +142,9 @@ Inspector.
 
 A selected shape is drawn in the accent colour with handles: drag it to
 move it, drag a corner to resize it, drag the handle above it to rotate
-it. The Inspector's **Properties** show its **X**, **Y**, **W** and
-**H**, and its header has the **Arrange** buttons (rotate, flip). A
+it. The Inspector's **Properties** say what it is (**Rectangle**,
+**Line**, **Path**, …) and show its **X**, **Y**, **W** and **H**, and
+its header has the **Arrange** buttons (rotate, flip). A
 hidden shape cannot be selected. A locked one can, but it cannot be
 moved, resized, rotated or flipped; operations still cut it.
 [Placing shapes](placing-shapes.md) is the chapter on all of this.

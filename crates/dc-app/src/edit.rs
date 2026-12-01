@@ -7,17 +7,23 @@
 
 //! The commands that change a shape's outline as a whole
 //! (`docs/specs/phase-5/design.md`, "Module layout"; functional
-//! capabilities 93 to 97): **Shape ▸ Fillet Corners…**, **Offset…**,
-//! **Weld**, **Subtract**, **Intersect** and **Join** here; Trim is a
-//! tool (`dc_app::tool`). Each is a
+//! capabilities 93 to 97): the corners **Shape ▸ Fillet or Chamfer
+//! Corners…** cuts, **Offset…**, **Weld**, **Subtract**, **Intersect**
+//! and **Join** here; Trim and the corner picking are tools
+//! (`dc_app::tool`). Each is a
 //! pure function of the project that gives the one command to run, as
 //! `dc_app::properties` and `dc_app::shape` do.
 //!
 //! A shape's outline is read as paths (`paths_of`): its own, where it
 //! keeps curves, else each profile exactly. A shape that keeps its sizes
-//! is no path until it is converted (capability 84).
+//! is no path until it is converted (capability 84), which cutting a
+//! corner of it does in the same step (`editable_paths`).
 
-use dc_geometry::{BooleanOp, Contour, CornerError, GeometryError, Path, Polyline, Region};
+use std::collections::BTreeSet;
+
+use dc_geometry::{
+    BooleanOp, Contour, CornerError, EPS_MM, GeometryError, Path, PathNode, Point, Polyline, Region,
+};
 use dc_project::{FeatureDefinition, FeatureInstance, InstanceId, Project, Shape, Units};
 
 use crate::command::{Command, Edit, NewShape, copy_name, find_instance};
@@ -56,111 +62,384 @@ pub(crate) fn outline_of(paths: Vec<Path>, tolerance_mm: f64) -> (Option<Shape>,
     (shape, profiles)
 }
 
-/// Why a corner was left as it is, a limit in it in project units and
-/// `scale` times as the shape is placed.
+/// Why a corner could not be cut by `cut` of `size_mm`, as the shape is
+/// seen (after the maintainer's testing, 2026-11-30): a sentence for the
+/// tool bar and the status bar, its lengths in project units with their
+/// unit, `scale` times the definition's as the shape is placed.
 pub(crate) fn corner_reason(
     strings: &Strings,
     units: Units,
     error: CornerError,
     scale: f64,
+    (cut, size_mm): (CornerCut, f64),
 ) -> String {
+    let length = |mm: f64| {
+        format!(
+            "{} {}",
+            units::summary_text(mm, units),
+            units::suffix(units)
+        )
+    };
     match error {
-        CornerError::TooLarge { max_mm } => strings.fmt(
-            StrKey::NodeRefusedCornerTooLarge,
-            &[("max", &units::limit_text(max_mm * scale, units))],
-        ),
-        other => other.to_string(),
+        CornerError::TooLarge { max_mm, sides_mm } => {
+            let limit = format!(
+                "{} {}",
+                units::limit_text(max_mm * scale, units),
+                units::suffix(units)
+            );
+            let key = match cut {
+                CornerCut::Fillet => StrKey::CornersReasonFilletTooLarge,
+                CornerCut::Chamfer => StrKey::CornersReasonChamferTooLarge,
+            };
+            strings.fmt(
+                key,
+                &[
+                    ("size", &length(size_mm)),
+                    ("first", &length(sides_mm[0] * scale)),
+                    ("second", &length(sides_mm[1] * scale)),
+                    ("max", &limit),
+                ],
+            )
+        }
+        CornerError::OnCurve => strings.get(StrKey::CornersReasonOnCurve).to_owned(),
+        CornerError::End => strings.get(StrKey::CornersReasonEnd).to_owned(),
+        CornerError::Flat => strings.get(StrKey::CornersReasonFlat).to_owned(),
+        CornerError::NotPositive => strings.get(StrKey::CornersReasonNotPositive).to_owned(),
     }
 }
 
-/// Every corner of `paths` rounded by `radius_mm` that can take it
-/// (capability 93): the paths, how many corners were rounded, and why
-/// the first that was not was left.
-pub(crate) fn fillet_all(
-    paths: &[Path],
-    radius_mm: f64,
-) -> (Vec<Path>, usize, Option<CornerError>) {
-    let mut out = Vec::with_capacity(paths.len());
-    let mut rounded = 0;
-    let mut left = None;
-    for path in paths {
-        let mut path = path.clone();
-        // From the last node back, so the nodes before keep their
-        // numbers as each corner becomes two nodes.
-        for node in (0..path.nodes().len()).rev() {
-            match path.fillet(node, radius_mm) {
-                Ok(filleted) => {
-                    path = filleted;
-                    rounded += 1;
+/// Whether `corner` can be cut by `cut` of `size_mm`, as its shape is
+/// seen; why not when it cannot (the Fillet or Chamfer tool's pick, after
+/// the maintainer's testing, 2026-11-30).
+pub(crate) fn corner_fit(
+    project: &Project,
+    strings: &Strings,
+    corner: &CornerRef,
+    cut: CornerCut,
+    size_mm: f64,
+) -> Result<(), String> {
+    let instance = find_instance(project, &corner.instance).map_err(|e| e.to_string())?;
+    let Some(scale) = crate::shape::even_scale(instance.transform) else {
+        return Err(CommandError::Stretched {
+            name: instance.name.clone(),
+        }
+        .to_string());
+    };
+    let paths = project
+        .definitions
+        .get(&instance.definition)
+        .map(editable_paths)
+        .unwrap_or_default();
+    let Some(path) = paths.get(corner.path) else {
+        return Err(strings.get(StrKey::CornersReasonEnd).to_owned());
+    };
+    let made = match cut {
+        CornerCut::Fillet => path.fillet(corner.node, size_mm / scale),
+        CornerCut::Chamfer => path.chamfer(corner.node, size_mm / scale),
+    };
+    made.map(|_| ()).map_err(|error| {
+        corner_reason(strings, project.display_units, error, scale, (cut, size_mm))
+    })
+}
+
+/// A corner of a shape (capability 93): node `node` of outline `path`
+/// of shape `instance`, its outlines read as paths: a shape's own, or
+/// for one that keeps its sizes, its profiles.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CornerRef {
+    /// The shape.
+    pub instance: InstanceId,
+    /// The outline, an index into the definition's.
+    pub path: usize,
+    /// The node of that outline.
+    pub node: usize,
+}
+
+/// How a corner is cut (capability 93).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CornerCut {
+    /// Rounded by an arc tangent to both sides, of a radius.
+    #[default]
+    Fillet,
+    /// Cut off straight, an equal distance back along each side.
+    Chamfer,
+}
+
+/// What [`cut_corners`] makes of the corners it is given.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CutCorners {
+    /// One `SetOutline`, or for several shapes one `Together` of them:
+    /// one undo step.
+    pub command: Command,
+    /// The shapes whose corners are cut, in the order first picked.
+    pub shapes: Vec<InstanceId>,
+    /// How many corners are cut.
+    pub cut: usize,
+    /// How many are left as they are.
+    pub left: usize,
+    /// Why the first of those was left.
+    pub reason: Option<String>,
+    /// The shapes' outlines as the command leaves them, placed: the
+    /// tool's preview.
+    pub preview: Vec<Polyline>,
+}
+
+/// The outlines of `definition` as paths to edit: its own, or, for a
+/// shape that keeps its sizes, its profiles, which it becomes once a
+/// corner of it is cut (as a trimmed one does).
+pub(crate) fn editable_paths(definition: &FeatureDefinition) -> Vec<Path> {
+    paths_of(definition).unwrap_or_else(|| {
+        definition
+            .profiles
+            .iter()
+            .map(Path::from_polyline)
+            .collect()
+    })
+}
+
+/// Whether shape `instance`'s outline can be changed: neither it nor a
+/// linked copy of it is locked.
+pub(crate) fn outline_editable(project: &Project, instance: &FeatureInstance) -> bool {
+    !project
+        .instances
+        .iter()
+        .any(|i| i.definition == instance.definition && i.locked)
+}
+
+/// Every corner of shape `id` ([`Path::is_corner`]), in path and node
+/// order.
+///
+/// # Errors
+///
+/// [`CommandError::UnknownInstance`] for a shape the project does not
+/// have.
+pub fn corners_of(project: &Project, id: &InstanceId) -> Result<Vec<CornerRef>, CommandError> {
+    let instance = find_instance(project, id)?;
+    let paths = project
+        .definitions
+        .get(&instance.definition)
+        .map(editable_paths)
+        .unwrap_or_default();
+    Ok(paths
+        .iter()
+        .enumerate()
+        .flat_map(|(path, p)| {
+            (0..p.nodes().len())
+                .filter(|node| p.is_corner(*node))
+                .map(move |node| CornerRef {
+                    instance: id.clone(),
+                    path,
+                    node,
+                })
+        })
+        .collect())
+}
+
+/// `corners` cut by `size_mm`, as the shapes are placed (capability 93,
+/// the Fillet or Chamfer tool): each rounded by an arc of that radius,
+/// or cut back that far along both sides, a line or an arc (an arc's
+/// distance along it, its circle kept). A corner that cannot take it
+/// (a side too short, a side that is a curve, a shape stretched
+/// unevenly) is left as it is and counted, with the reason
+/// for the first. A shape that keeps its sizes becomes a plain path in
+/// the same step, as a trimmed one does; a linked copy follows, the
+/// edit being its definition's, as a node edit is. Corners of two copies
+/// of one definition are one corner.
+///
+/// # Errors
+///
+/// [`CommandError::NothingSelected`] for no corners;
+/// [`CommandError::UnknownInstance`] for a shape the project does not
+/// have; [`CommandError::NotAQuantity`] with the reason when the size is
+/// not above 0, or no corner can take it.
+pub fn cut_corners(
+    project: &Project,
+    strings: &Strings,
+    corners: &[CornerRef],
+    cut: CornerCut,
+    size_mm: f64,
+) -> Result<CutCorners, CommandError> {
+    let units = project.display_units;
+    let refused = |reason: String| CommandError::NotAQuantity {
+        text: units::field_text(size_mm, units),
+        reason,
+    };
+    if corners.is_empty() {
+        return Err(CommandError::NothingSelected);
+    }
+    if !(size_mm.is_finite() && size_mm > 0.0) {
+        return Err(refused(
+            strings.get(StrKey::DrawProblemNotPositive).to_owned(),
+        ));
+    }
+    // By definition, in the order first picked: the shape picked first
+    // is the one the edit is made through.
+    let mut shapes: Vec<(&FeatureInstance, BTreeSet<(usize, usize)>)> = Vec::new();
+    for corner in corners {
+        let instance = find_instance(project, &corner.instance)?;
+        let at = (corner.path, corner.node);
+        match shapes
+            .iter_mut()
+            .find(|(i, _)| i.definition == instance.definition)
+        {
+            Some((_, nodes)) => {
+                nodes.insert(at);
+            }
+            None => shapes.push((instance, BTreeSet::from([at]))),
+        }
+    }
+    let tolerance_mm = project.flatten_tolerance_mm;
+    let mut steps = Vec::new();
+    let mut ids = Vec::new();
+    let mut preview = Vec::new();
+    let (mut total, mut left) = (0, 0);
+    let mut reason: Option<String> = None;
+    for (instance, nodes) in shapes {
+        let Some(definition) = project.definitions.get(&instance.definition) else {
+            continue;
+        };
+        // The size is the one seen: as the shape is placed.
+        let Some(scale) = crate::shape::even_scale(instance.transform) else {
+            left += nodes.len();
+            reason.get_or_insert_with(|| {
+                CommandError::Stretched {
+                    name: instance.name.clone(),
                 }
-                // An open path's end is no corner to speak of.
-                Err(CornerError::End) => {}
-                Err(error) => left = left.or(Some(error)),
+                .to_string()
+            });
+            continue;
+        };
+        let mut paths = editable_paths(definition);
+        let picked: Vec<(usize, usize, Option<Point>)> = nodes
+            .iter()
+            .rev()
+            .map(|&(path, node)| {
+                let at = paths
+                    .get(path)
+                    .and_then(|p| p.nodes().get(node))
+                    .map(PathNode::point);
+                (path, node, at)
+            })
+            .collect();
+        let mut count = 0;
+        // From each path's last node back: a cut corner is two nodes. A
+        // side that runs on across a closed path's start drops nodes
+        // before the others, which are found where they are: a cut
+        // never moves another corner.
+        for (path, node, at) in picked {
+            let node = paths
+                .get(path)
+                .and_then(|p| node_at(p, node, at))
+                .unwrap_or(node);
+            let made = paths.get(path).map(|p| match cut {
+                CornerCut::Fillet => p.fillet(node, size_mm / scale),
+                CornerCut::Chamfer => p.chamfer(node, size_mm / scale),
+            });
+            match (made, paths.get_mut(path)) {
+                (Some(Ok(done)), Some(slot)) => {
+                    *slot = done;
+                    count += 1;
+                }
+                (Some(Err(error)), _) => {
+                    left += 1;
+                    reason.get_or_insert_with(|| {
+                        corner_reason(strings, units, error, scale, (cut, size_mm))
+                    });
+                }
+                _ => left += 1,
             }
         }
-        out.push(path);
+        if count == 0 {
+            continue;
+        }
+        let (shape, profiles) = outline_of(paths, tolerance_mm);
+        preview.extend(
+            profiles
+                .iter()
+                .filter_map(|profile| instance.transform.apply_polyline(profile).ok()),
+        );
+        total += count;
+        ids.push(instance.id.clone());
+        steps.push(Command::SetOutline {
+            instance: instance.id.clone(),
+            shape,
+            profiles,
+            what: match cut {
+                CornerCut::Fillet => Edit::Fillet { count },
+                CornerCut::Chamfer => Edit::Chamfer { count },
+            },
+        });
     }
-    (out, rounded, left)
+    if steps.len() <= 1 {
+        let Some(command) = steps.pop() else {
+            return Err(refused(reason.unwrap_or_else(|| {
+                strings.get(StrKey::NodeRefusedNoCorner).to_owned()
+            })));
+        };
+        return Ok(CutCorners {
+            command,
+            shapes: ids,
+            cut: total,
+            left,
+            reason,
+            preview,
+        });
+    }
+    Ok(CutCorners {
+        command: Command::Together {
+            verb: match cut {
+                CornerCut::Fillet => StrKey::CommandLabelFilletShapes,
+                CornerCut::Chamfer => StrKey::CommandLabelChamferShapes,
+            },
+            instances: ids.clone(),
+            bitmaps: Vec::new(),
+            steps,
+        },
+        shapes: ids,
+        cut: total,
+        left,
+        reason,
+        preview,
+    })
+}
+
+/// The node of `path` at `at`: `node` while it is still there, else the
+/// one now at that point; `None` when none is.
+fn node_at(path: &Path, node: usize, at: Option<Point>) -> Option<usize> {
+    let at = at?;
+    let here = |n: &PathNode| n.point().distance_to(at) <= EPS_MM;
+    if path.nodes().get(node).is_some_and(here) {
+        return Some(node);
+    }
+    path.nodes().iter().position(here)
 }
 
 /// **Shape ▸ Fillet Corners…** on shape `id` with the radius typed as
 /// `text`: every corner between two straight sides that can take the
 /// radius is rounded, the way an inside pocket is prepared for a round
-/// tool. One `SetOutline`.
+/// tool ([`cut_corners`] on [`corners_of`] the shape). A shape that
+/// keeps its sizes becomes a plain path in the same step. One
+/// `SetOutline`.
 ///
 /// # Errors
 ///
 /// [`CommandError::NotAQuantity`] when the text is no length above 0,
-/// when the shape keeps its sizes (it is converted to a path first), and
-/// when no corner can take the radius, with the reason.
+/// and when no corner can take the radius, with the reason.
 pub fn fillet_corners(
     project: &Project,
     strings: &Strings,
     id: &InstanceId,
     text: &str,
 ) -> Result<Command, CommandError> {
-    let refused = |reason: String| CommandError::NotAQuantity {
-        text: text.trim().to_owned(),
-        reason,
-    };
-    let instance = find_instance(project, id)?;
-    let units = project.display_units;
-    let radius_mm = units::parse_length_mm(text, units)?;
-    if radius_mm <= 0.0 {
-        return Err(refused(
-            strings.get(StrKey::DrawProblemNotPositive).to_owned(),
-        ));
-    }
-    let Some(paths) = project
-        .definitions
-        .get(&instance.definition)
-        .and_then(paths_of)
-    else {
-        return Err(refused(
-            strings.fmt(StrKey::NodePromptSized, &[("name", &instance.name)]),
-        ));
-    };
-    // The radius is the one seen: as the shape is placed.
-    let Some(scale) = crate::shape::even_scale(instance.transform) else {
-        return Err(CommandError::Stretched {
-            name: instance.name.clone(),
+    let radius_mm = units::parse_length_mm(text, project.display_units)?;
+    let corners = corners_of(project, id)?;
+    if corners.is_empty() {
+        return Err(CommandError::NotAQuantity {
+            text: text.trim().to_owned(),
+            reason: strings.get(StrKey::NodeRefusedNoCorner).to_owned(),
         });
-    };
-    let (paths, rounded, left) = fillet_all(&paths, radius_mm / scale);
-    if rounded == 0 {
-        let reason = left.map_or_else(
-            || strings.get(StrKey::NodeRefusedNoCorner).to_owned(),
-            |error| corner_reason(strings, units, error, scale),
-        );
-        return Err(refused(reason));
     }
-    let (shape, profiles) = outline_of(paths, project.flatten_tolerance_mm);
-    Ok(Command::SetOutline {
-        instance: id.clone(),
-        shape,
-        profiles,
-        what: Edit::Fillet { count: rounded },
-    })
+    cut_corners(project, strings, &corners, CornerCut::Fillet, radius_mm).map(|made| made.command)
 }
 
 /// Which side of an outline an offset is made on.
@@ -420,6 +699,11 @@ fn placed_regions(
 /// shape is placed stretched unevenly, which no arc survives, they are
 /// straight segments within the project's flatten tolerance.
 ///
+/// With `keep_tools` (**Shape ▸ Keep Tool Shapes**, after the
+/// maintainer's request of 2026-11-29) only the first is replaced: the
+/// others, the tools, stay where they are, unchanged, with what cuts
+/// them. The undo step is named as it is without.
+///
 /// # Errors
 ///
 /// [`CommandError::NotAQuantity`] with the reason: fewer than two
@@ -430,6 +714,7 @@ pub fn boolean(
     strings: &Strings,
     ids: &[InstanceId],
     op: Boolean,
+    keep_tools: bool,
 ) -> Result<Command, CommandError> {
     let refused = |key: StrKey| CommandError::NotAQuantity {
         text: String::new(),
@@ -480,19 +765,38 @@ pub fn boolean(
             profiles.push(back(hole.polyline())?);
         }
     }
-    let (suffix, what) = match op {
-        Boolean::Weld => (StrKey::EditNameWeld, Edit::Weld),
-        Boolean::Subtract => (StrKey::EditNameSubtract, Edit::Subtract),
-        Boolean::Intersect => (StrKey::EditNameIntersect, Edit::Intersect),
+    let (suffix, what, verb) = match op {
+        Boolean::Weld => (StrKey::EditNameWeld, Edit::Weld, StrKey::CommandLabelWeld),
+        Boolean::Subtract => (
+            StrKey::EditNameSubtract,
+            Edit::Subtract,
+            StrKey::CommandLabelSubtract,
+        ),
+        Boolean::Intersect => (
+            StrKey::EditNameIntersect,
+            Edit::Intersect,
+            StrKey::CommandLabelIntersect,
+        ),
     };
     let taken: Vec<String> = project.instances.iter().map(|i| i.name.clone()).collect();
     let name = derived_name(strings, &taken, &first.name, suffix);
-    Ok(Command::ReplaceShapes {
-        from: ids.to_vec(),
+    let replace = |from: Vec<InstanceId>| Command::ReplaceShapes {
+        from,
         keep: false,
-        add: vec![derived(first, name, profiles)],
+        add: vec![derived(first, name.clone(), profiles.clone())],
         inherit: vec![(first_id.clone(), 0)],
         what,
+    };
+    if !keep_tools {
+        return Ok(replace(ids.to_vec()));
+    }
+    // The first alone is replaced; the step is still named for every
+    // shape it was made from, as it is when they all go.
+    Ok(Command::Together {
+        verb,
+        instances: ids.to_vec(),
+        bitmaps: Vec::new(),
+        steps: vec![replace(vec![first_id.clone()])],
     })
 }
 

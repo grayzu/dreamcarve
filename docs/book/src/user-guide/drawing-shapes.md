@@ -20,13 +20,13 @@ parts:
 | --- | --- | --- |
 | Select and edit | **Select** (V), **Edit nodes** (N) | Select, move, resize and turn shapes; reshape a path ([Editing nodes](editing-nodes.md)) |
 | Draw | The **line tools**, the **shape tools**, the **slot and gear tools**, **Text** (Shift+T) | Draw new shapes |
-| Change what is drawn | **Trim**, **Offset** (Shift+O), **Join**, **Weld**, **Subtract**, **Intersect**, **Array** | Cut an outline at a crossing, make an outline a set distance from another, make one path of several, combine closed shapes ([Changing shapes](changing-shapes.md)); copy the selection in a pattern ([Copies, arrays and alignment](copies-and-arrays.md#arrays)) |
+| Change what is drawn | Five groups: **Weld**, **Subtract**, **Intersect**; **Chamfer**, **Fillet**; **Array**, **Mirror**; **Join** (Ctrl+J, ⌘J), **Trim**, **Repair Outline**; **Offset** (Shift+O) | Combine closed shapes, round or cut corners, copy or mirror the selection, make one path of several, cut an outline at a crossing, repair an outline, make an outline a set distance from another ([Changing shapes](changing-shapes.md); [Copies, arrays and alignment](copies-and-arrays.md#arrays)) |
 | Measure and snap | **Measure** (K), **Snapping** (Shift+S) | Read a distance ([Measuring](measuring.md)); turn snapping on or off, and choose what a point snaps to ([Snapping and the grid](snapping.md)) |
 
-**Offset**, **Join**, **Weld**, **Subtract**, **Intersect** and
-**Array** act on the selection, so each is greyed until enough is
-selected: one shape for Offset and Array, two for the others. Its
-tooltip says what it needs.
+The groups that change what is drawn work as the drawing groups do: the
+button does the command of its group you used last, and the list beside
+it has the others. They act on the selection; one with too little
+selected says what it needs in the status bar.
 
 The **Tab tool** is not in the strip. It is **Shape ▸ Tab Tool**, and
 the T key ([Tabs](tabs.md#the-tab-tool)).
@@ -60,7 +60,7 @@ the zoom.
 | **Ellipse** | E | The centre, then a corner of its box |
 | **Polygon** | G | The centre, then where a corner points |
 | **Slot** | O | The centres of its two ends, then its width |
-| **Gear** | | The centre and the outside radius, then its sizes |
+| **Gear** | | The centre, then a point on the outside circle |
 | **Text** | Shift+T | Where the text starts, then its words ([Text and fonts](text.md)) |
 
 A drawing tool **stays in hand** after each shape, with the choices you
@@ -113,14 +113,14 @@ rectangle from its centre. The pointer snaps as you move it; see
 
 A rectangle, circle, ellipse, polygon, slot, gear and text **keep the
 sizes they were drawn with**. Select one, and the **Properties** panel
-has a section named for it above X, Y, W and H:
+has its sizes under the heading that names it, above X, Y, W and H:
 
 | Shape | Sizes |
 | --- | --- |
 | Rectangle | **Width**, **Height**, **Corners** (Square, Rounded, Chamfered), **Corner size** |
 | Circle | **Diameter** |
 | Ellipse | **Width**, **Height** |
-| Polygon | **Sides** (3 to 50), **Radius**, measured **To the corners** or **To the flats** |
+| Polygon | **Sides** (3 to 50), **Radius**, **Measure** Inscribed or Circumscribed |
 | Slot | **Length**, between the centres of its ends, and **Width** |
 | Gear | See [Gears](#gears) |
 | Text | See [Text and fonts](text.md) |
@@ -131,9 +131,12 @@ Every [linked copy](copies-and-arrays.md) changes with it.
 Some notes on the sizes:
 
 - A **Corner size** is at most half the shorter side.
-- A polygon measured **To the flats** has its radius to the middle of a
-  side. A hexagon of radius 6.5 is then 13 mm across the flats, the
-  size of the spanner that fits it.
+- **Measure** says how the polygon sits on the circle its radius
+  draws. **Inscribed**, the polygon is inside the circle and the radius
+  reaches its corners. **Circumscribed**, the polygon is round the
+  circle and the radius reaches the middle of each side, its flats: a
+  hexagon of radius 6.5 is then 13 mm across the flats, the size of the
+  spanner that fits it. Hold the pointer over either for a reminder.
 - A rounded corner and a slot's ends are true arcs, and reach the
   program as arc moves.
 - A size the shape cannot have is refused at its field, with the
@@ -198,9 +201,11 @@ To make one path of pieces already drawn apart, use
 
 ## Gears
 
-The **Gear** tool takes a click for the centre and one for the outside
-radius. The tool bar then holds the gear's sizes, previewed as you type,
-and **Done** draws it:
+The **Gear** tool's sizes and choices are in the tool bar as soon as
+you pick it, as a polygon's sides are. Set them first, then click the
+centre and a point on the outside circle, or type the **Outside
+diameter**. The gear is previewed as you move the pointer, and the
+second click draws it:
 
 | Size | What it is |
 | --- | --- |
@@ -211,15 +216,29 @@ and **Done** draws it:
 | **Whole depth** | From the tip of a tooth to its root |
 | **Root** | Rounded, Flat or Sharp, with a **Root fillet** when rounded |
 | **Crest** | Flat or Rounded, with a **Crest radius** when rounded |
-| **Bore diameter** | A hole at the centre; 0 for none |
+| **Bore diameter** | A hole at the centre; 0 or empty for none |
 
-The **module** is shown under the fields: the outside diameter divided
-by the number of teeth plus two. Two gears mesh when their modules and
-pressure angles are the same.
+The tool keeps what you set for the gears that follow. Until you type
+one, the **Whole depth**, **Root fillet** and **Crest radius** follow
+the size of the gear you are drawing: 2.25, 0.15 and 0.2 modules. They
+are empty until the gear has a diameter. Empty a field, or press
+**Escape** in it, and it follows the module again.
+
+The **module** is shown under the fields as you size the gear: the
+outside diameter divided by the number of teeth plus two. Two gears
+mesh when their modules and pressure angles are the same. A size that
+does not fit the gear, such as a bore wider than the roots of the
+teeth, is marked at its field, and the gear is not drawn until it is
+put right.
+
+Once drawn, a gear's sizes are in the **Properties** panel, as any
+shape's are.
 
 ## Construction geometry
 
 The **Construction** choice at the end of every drawing tool's bar makes
 the shapes that follow construction geometry: lines to draw by, which
-are never cut. It stays as you set it. See
+are never cut. It stays as you set it. **Draw as Construction** in the
+tool strip's **Sketch options** is the same setting, and can be set
+before you choose a tool. See
 [Groups and construction geometry](groups-and-construction.md).

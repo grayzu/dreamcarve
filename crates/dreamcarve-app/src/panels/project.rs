@@ -27,7 +27,9 @@ use dc_app::problems::Problems;
 use dc_app::project::{self, Choice, Field, FieldStatus, Group, Offer, OriginPreset};
 use dc_app::{Command, StrKey, Strings};
 use dc_job::{Finding, Tier};
-use dc_project::{FirstToolMode, OriginZ, Project, SpindleControl, ToolChangeMode, Units};
+use dc_project::{
+    FirstToolMode, OriginZ, Project, SpindleControl, ToolChangeMode, ToolNumbering, Units,
+};
 use eframe::egui::{self, Id, Ui};
 
 use crate::shell::theme;
@@ -658,6 +660,7 @@ fn post(ui: &mut Ui, state: &FrameState<'_>, cx: &Cx<'_>, out: &mut Vec<Action>)
         Field::SpindleDwell,
         Field::DecimalsMm,
         Field::DecimalsInch,
+        Field::MaxToolNumber,
     ];
     // How several tools are written is the Export step's Programs
     // control ([`programs`]), the one place for it.
@@ -666,6 +669,7 @@ fn post(ui: &mut Ui, state: &FrameState<'_>, cx: &Cx<'_>, out: &mut Vec<Action>)
         Choice::SpindleControl,
         Choice::CannedCycles,
         Choice::FirstTool,
+        Choice::ToolNumbers,
     ];
     let toggled = group(
         ui,
@@ -704,6 +708,7 @@ fn post(ui: &mut Ui, state: &FrameState<'_>, cx: &Cx<'_>, out: &mut Vec<Action>)
             field_row(ui, cx, Field::DecimalsInch, true, None, out);
             canned_cycles(ui, cx, out);
             first_tool(ui, cx, out);
+            tool_numbers(ui, cx, out);
             new_projects(ui, state, cx, out);
         },
     );
@@ -937,6 +942,49 @@ fn first_tool(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
             out.extend(project::set_first_tool(cx.project, picked).map(Action::run));
         }
     });
+}
+
+/// **Tool numbers** and **Highest tool number** (format 32): which `T`
+/// numbers one program for all tools writes, and the highest the
+/// controller's tool table holds. Shown, like **First tool**, only where
+/// the definition has a tool-change stop (`M6`): no other program writes
+/// a `T` word. The limit is also shown wherever the file sets one, so it
+/// can be cleared.
+fn tool_numbers(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
+    let offered = project::offers(cx.project).first_tool_change == Offer::Offered;
+    if offered {
+        choice_row(ui, cx, Choice::ToolNumbers, |ui, problems| {
+            let options = [
+                (
+                    ToolNumbering::InCutOrder,
+                    cx.strings
+                        .get(StrKey::ProjectPostToolNumbersCutOrder)
+                        .to_owned(),
+                ),
+                (
+                    ToolNumbering::AsNumbered,
+                    cx.strings
+                        .get(StrKey::ProjectPostToolNumbersAsNumbered)
+                        .to_owned(),
+                ),
+            ];
+            let current = cx.project.post_processor.tool_numbers;
+            if let (Some(picked), _) = dropdown(
+                ui,
+                "project.post.tool_numbers",
+                cx.strings.get(Choice::ToolNumbers.label()),
+                current,
+                &options,
+                problems,
+            ) && picked != current
+            {
+                out.extend(project::set_tool_numbers(cx.project, picked).map(Action::run));
+            }
+        });
+    }
+    if offered || cx.project.post_processor.max_tool_number.is_some() {
+        field_row(ui, cx, Field::MaxToolNumber, true, None, out);
+    }
 }
 
 /// The command a click on the Viewport at `at_mm` makes while the park

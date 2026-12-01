@@ -246,6 +246,7 @@ In `sign.dcv`, replace the whole `"operations"` block, from
     "clearing": [
       { "tool": "t2", "strategy": "offset", "direction": "climb", "entry": { "ramp": { "angle_deg": 15.0 } } }
     ],
+    "depth_passes": "even",
     "flat_depth_mm": 2.5,
     "start_depth_mm": 0.0,
     "start_plane_cleared_externally": false,
@@ -263,6 +264,7 @@ In `sign.dcv`, replace the whole `"operations"` block, from
     "tool": "t4",
     "strategy": "medial",
     "clearing": [],
+    "depth_passes": "even",
     "flat_depth_mm": null,
     "start_depth_mm": 0.0,
     "start_plane_cleared_externally": false,
@@ -298,6 +300,7 @@ In `sign.dcv`, replace the whole `"operations"` block, from
     "side": "outside",
     "depth_mm": 12.0,
     "step_down_mm": null,
+    "depth_passes": "even",
     "direction": "climb",
     "through_cut_allowance_mm": 0.2,
     "safe_z_mm": 15.0,

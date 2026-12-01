@@ -14,6 +14,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use dc_app::{Prefs, Theme};
+use dc_geometry::shapes::gear::{
+    GearCrest, GearFlanks, GearRoot, MAX_PRESSURE_ANGLE_DEG, MAX_TEETH, MIN_PRESSURE_ANGLE_DEG,
+    MIN_TEETH,
+};
 use dreamcarve_shell::gui_prefs;
 use dreamcarve_shell::{GuiPrefs, ShellError, StagedFile};
 
@@ -93,6 +97,38 @@ pub fn with_extension(path: &Path, extension: &str) -> PathBuf {
     name.push(".");
     name.push(extension);
     path.with_file_name(name)
+}
+
+/// The Gear tool's options as `gui.toml` keeps them: a name this build
+/// does not know, or a size out of its range, is the default.
+fn gear_from_file(file: &gui_prefs::Drawing) -> dc_app::prefs::GearPrefs {
+    let default = dc_app::prefs::GearPrefs::default();
+    let length = |size: Option<f64>, least: f64| size.filter(|mm| mm.is_finite() && *mm >= least);
+    dc_app::prefs::GearPrefs {
+        teeth: Some(file.gear_teeth)
+            .filter(|teeth| (MIN_TEETH..=MAX_TEETH).contains(teeth))
+            .unwrap_or(default.teeth),
+        flanks: match file.gear_flanks.as_str() {
+            "straight" => GearFlanks::Straight,
+            _ => GearFlanks::Involute,
+        },
+        pressure_angle_deg: Some(file.gear_pressure_angle_deg)
+            .filter(|angle| (MIN_PRESSURE_ANGLE_DEG..=MAX_PRESSURE_ANGLE_DEG).contains(angle))
+            .unwrap_or(default.pressure_angle_deg),
+        root: match file.gear_root.as_str() {
+            "flat" => GearRoot::Flat,
+            "sharp" => GearRoot::Sharp,
+            _ => GearRoot::Rounded,
+        },
+        crest: match file.gear_crest.as_str() {
+            "rounded" => GearCrest::Rounded,
+            _ => GearCrest::Flat,
+        },
+        whole_depth_mm: length(file.gear_whole_depth_mm, f64::MIN_POSITIVE),
+        root_fillet_mm: length(file.gear_root_fillet_mm, 0.0),
+        crest_radius_mm: length(file.gear_crest_radius_mm, 0.0),
+        bore_diameter_mm: length(file.gear_bore_mm, f64::MIN_POSITIVE),
+    }
 }
 
 /// `gui.toml`'s record as `dc-app`'s preferences.
@@ -184,6 +220,7 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
             held.hold(dc_app::Drawing::from_key(&file.drawing.tool).unwrap_or_default());
             held
         },
+        held_modify: dc_app::tool::HeldModify::default(),
         drawing: dc_app::prefs::DrawingPrefs {
             corners: dc_app::tool::CornerStyle::from_key(&file.drawing.corners).unwrap_or_default(),
             corner_mm: file
@@ -198,10 +235,12 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
                 "flats" => dc_project::Measured::Flats,
                 _ => dc_project::Measured::Corners,
             },
+            gear: gear_from_file(&file.drawing),
         },
-        // Session state: what Offset…, Fillet Corners… and Join were last
+        // Session state: what Offset…, Fillet or Chamfer Corners… and Join were last
         // given is not in `gui.toml`.
         adjust: dc_app::tool::AdjustPrefs::default(),
+        keep_tool_shapes: file.shape.keep_tool_shapes,
         text: dc_app::prefs::TextPrefs {
             font: dc_project::FontRef {
                 family: file.text.family.clone(),
@@ -333,6 +372,28 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
                 dc_project::Measured::Flats => "flats",
             }
             .to_owned(),
+            gear_teeth: prefs.drawing.gear.teeth,
+            gear_flanks: match prefs.drawing.gear.flanks {
+                GearFlanks::Involute => "involute",
+                GearFlanks::Straight => "straight",
+            }
+            .to_owned(),
+            gear_pressure_angle_deg: prefs.drawing.gear.pressure_angle_deg,
+            gear_root: match prefs.drawing.gear.root {
+                GearRoot::Rounded => "rounded",
+                GearRoot::Flat => "flat",
+                GearRoot::Sharp => "sharp",
+            }
+            .to_owned(),
+            gear_crest: match prefs.drawing.gear.crest {
+                GearCrest::Flat => "flat",
+                GearCrest::Rounded => "rounded",
+            }
+            .to_owned(),
+            gear_whole_depth_mm: prefs.drawing.gear.whole_depth_mm,
+            gear_root_fillet_mm: prefs.drawing.gear.root_fillet_mm,
+            gear_crest_radius_mm: prefs.drawing.gear.crest_radius_mm,
+            gear_bore_mm: prefs.drawing.gear.bore_diameter_mm,
         },
         text: gui_prefs::Text {
             family: prefs.text.font.family.clone(),
@@ -346,6 +407,9 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
                 dc_project::Align::Right => "right",
             }
             .to_owned(),
+        },
+        shape: gui_prefs::ShapeMenu {
+            keep_tool_shapes: prefs.keep_tool_shapes,
         },
         simulation: gui_prefs::Simulation {
             quality: dc_app::sim::quality_name(prefs.sim.quality).to_owned(),
@@ -427,6 +491,7 @@ mod tests {
         prefs.snap.radius_px = 20.0;
         prefs.grid_spacing_mm = Some(6.35);
         prefs.drawing_tool = dc_app::Drawing::Slot;
+        prefs.keep_tool_shapes = true;
         let mut machine = dc_project::PostProcessorRef::latest("grbl").unwrap();
         machine.spindle_control = dc_project::SpindleControl::Manual;
         prefs.machine = Some(machine);
@@ -435,6 +500,17 @@ mod tests {
             corner_mm: Some(6.35),
             polygon_sides: 8,
             polygon_measured: dc_project::Measured::Flats,
+            gear: dc_app::prefs::GearPrefs {
+                teeth: 30,
+                flanks: GearFlanks::Straight,
+                pressure_angle_deg: 25.0,
+                root: GearRoot::Sharp,
+                crest: GearCrest::Rounded,
+                whole_depth_mm: Some(2.8),
+                root_fillet_mm: None,
+                crest_radius_mm: Some(0.1),
+                bore_diameter_mm: Some(6.0),
+            },
         };
         prefs.text = dc_app::prefs::TextPrefs {
             font: dc_project::FontRef {

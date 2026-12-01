@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 
 use dc_geometry::{FLATTEN_TOLERANCE_DEFAULT_MM, MAX_COORDINATE_MM, Point, Rect, Transform};
 use dc_project::{
-    BitmapId, CURRENT_VERSION, CornerRelief, CutDirection, Entry, Grayscale, Heights,
+    BitmapId, CURRENT_VERSION, CornerRelief, CutDirection, DepthPasses, Entry, Grayscale, Heights,
     MachineOrigin, MachiningOrder, Operation, OperationId, OriginXy, OriginZ, PhotoStrategy,
     PhotoVCarveOp, PostProcessorRef, ProfileOp, Project, Side, StartAt, Stock, TabPlacement,
     TabShape, TabSpec, Tool, ToolId, ToolKind, Units,
@@ -238,7 +238,8 @@ pub fn placeholder_tool(id: ToolId, name: impl Into<String>) -> Tool {
     }
 }
 
-/// The Profile `op1` of `targets` with `tool`: outside, climb, no depth, a
+/// The Profile `op1` of `targets` with `tool`: outside, climb, no depth,
+/// even depth passes (format 32), a
 /// tab request of four 8 × 3 mm rect tabs off the corners and not on
 /// holes, a 15° ramp into each pass, safe Z 5 mm. The app's *Add ▸
 /// Profile* starts from it too (functional spec, capability 65), so a new
@@ -254,6 +255,7 @@ pub fn default_profile(targets: Vec<dc_project::InstanceId>, tool: ToolId) -> Pr
         side: Side::Outside,
         depth_mm: None,
         step_down_mm: None,
+        depth_passes: DepthPasses::Even,
         direction: CutDirection::Climb,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: SAFE_Z_MM,

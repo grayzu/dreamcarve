@@ -33,8 +33,12 @@
 //! proportions; the locked note; Align and Distribute; and what targets
 //! them. The values are `dc_app::items`'.
 //!
-//! With the one shape selected keeping its sizes (phase 5, capability 84)
-//! a **Shape** section stands above the placement fields
+//! Shapes' Properties open with a heading saying what they are
+//! ([`kind_heading`]): *Rectangle*, *Line*, *Spline*, *Path*; for
+//! several, *Hexagons*, *Paths* or *Mixed shapes* (the maintainer's
+//! testing, 2026-11-30). With the one shape selected keeping its sizes
+//! (phase 5, capability 84) a **Shape** section stands under it, above
+//! the placement fields
 //! ([`shape_section`]): the sizes it was drawn with, as it is placed, and
 //! its choices. A typed size or a choice is one `SetOutline`
 //! (`dc_app::shape`), and a size the shape cannot have is refused in the
@@ -617,13 +621,6 @@ fn shape_section(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &mut
     };
     let is_text = section.text.is_some();
     let units = project.display_units;
-    text(
-        ui,
-        &section.title,
-        TextStyle::Name(theme::TITLE.into()),
-        palette.text_primary,
-    );
-    ui.add_space(4.0);
     let push = |result: Result<dc_app::Command, CommandError>, out: &mut Vec<Action>| match result {
         Ok(command) => out.push(Action::Run(Box::new(command))),
         Err(CommandError::NothingToDo) => {}
@@ -652,6 +649,7 @@ fn shape_section(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &mut
             continue;
         }
         let labels: Vec<&str> = choice.options.iter().map(|o| o.label.as_str()).collect();
+        let helps: Vec<Option<&str>> = choice.options.iter().map(|o| o.help(strings)).collect();
         // The label over the control, which takes the panel's width: three
         // words as long as *Chamfered* do not fit beside a label.
         let label = crate::widgets::row::inline_label(ui, &choice.label, &choice.help);
@@ -659,10 +657,10 @@ fn shape_section(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &mut
             if section.read_only {
                 ui.disable();
             }
-            segmented(
+            crate::widgets::segmented::segmented_with_help(
                 ui,
                 Id::unique(("shape_choice", choice.label.as_str())),
-                &labels,
+                (&labels, &helps),
                 choice.selected,
                 ui.available_width(),
             )
@@ -980,6 +978,25 @@ fn align_section(
     });
 }
 
+/// What the selected shapes are, heading their Properties: *Rectangle*,
+/// *Line*, *Spline*, *Hexagons*, *Mixed shapes* (`dc_app::shape::kind`;
+/// the maintainer's testing, 2026-11-30). Every kind has it, in the one
+/// place, and a parametric shape's sizes follow under it.
+fn kind_heading(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId]) {
+    let Some(kind) = dc_app::shape::kind(state.app.project(), state.app.strings(), ids) else {
+        return;
+    };
+    let palette = Palette::current(ui);
+    let response = text(
+        ui,
+        &kind,
+        TextStyle::Name(theme::TITLE.into()),
+        palette.text_primary,
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &kind));
+    ui.add_space(4.0);
+}
+
 /// Draws the placement of `ids`.
 pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out: &mut Vec<Action>) {
     let strings = state.app.strings();
@@ -991,6 +1008,7 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out:
     egui::Frame::NONE
         .inner_margin(INSPECTOR_MARGIN)
         .show(ui, |ui| {
+            kind_heading(ui, state, ids);
             // The sizes the one shape was drawn with, above where it is.
             if let [id] = ids {
                 shape_section(ui, state, id, out);

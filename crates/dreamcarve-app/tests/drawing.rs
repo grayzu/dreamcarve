@@ -24,7 +24,7 @@ mod common;
 use common::{QueuedDialogs, click_at, copy_fixture, harness, on_screen, options, scratch};
 use dc_app::{Drawing, Tool};
 use dc_geometry::Point;
-use dc_project::{Corner, Shape};
+use dc_project::{Corner, InstanceId, Shape};
 use dreamcarve_app::Shell;
 use eframe::egui;
 use eframe::egui::accesskit::Role;
@@ -172,10 +172,9 @@ fn the_tool_strip_groups_the_drawing_tools() {
     assert_eq!(tool(&h), Tool::Draw(Drawing::Gear));
     assert_eq!(h.state().app().prefs().drawing_tool, Drawing::Gear);
 
-    // Text, Trim and Measure each have a button.
+    // Text and Measure each have a button.
     for (name, armed) in [
         ("Text", Tool::Draw(Drawing::Text)),
-        ("Trim", Tool::Trim),
         ("Measure", Tool::Measure),
         ("Select", Tool::Select),
     ] {
@@ -184,103 +183,151 @@ fn the_tool_strip_groups_the_drawing_tools() {
         assert_eq!(tool(&h), armed, "{name}");
     }
 
-    // Array is in the strip too, beside Trim: off until a shape is
-    // selected, since it copies the selection; then it takes its values
-    // in the tool bar, as Arrange ▸ Array… does.
-    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
-    h.run_steps(8);
-    assert!(
-        h.get_by_role_and_label(Role::Button, "Array")
-            .accesskit_node()
-            .is_disabled(),
-        "nothing is selected to copy"
-    );
+    // What changes what is drawn is grouped as the drawing tools are
+    // (the maintainer's grouping, 2026-11-30): five buttons, each doing
+    // the command of its group last used and listing the others, which
+    // a choice from the list then holds.
+    use dc_app::tool::{Adjust, Modify, ModifyGroup};
     let square = dc_project::InstanceId::new("i4");
     h.state_mut()
         .app_mut()
         .select(dc_app::Selection::Instances(vec![square.clone()]));
     h.run_steps(8);
-    h.get_by_role_and_label(Role::Button, "Array").click();
+    let shown = |h: &Harness<'_, Shell>, name: &str| {
+        h.query_by_role_and_label(Role::Button, name).is_some()
+    };
+    // Paths: Join, Trim, Repair Outline; Join first, which needs two.
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![
+            square.clone(),
+            dc_project::InstanceId::new("i2"),
+        ]));
     h.run_steps(8);
+    h.get_by_role_and_label(Role::Button, "Path tools").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Join), "the group's Join");
+    for row in ["Join", "Trim", "Repair Outline"] {
+        assert!(shown(&h, row), "the list has {row}");
+    }
+    h.get_by_role_and_label(Role::Button, "Trim").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Trim, "Trim from the list");
     assert_eq!(
-        tool(&h),
-        Tool::Adjust(dc_app::tool::Adjust::Array),
-        "the strip's Array"
+        h.state().app().held_modify(ModifyGroup::Paths),
+        Modify::Trim
     );
-    assert_eq!(
-        h.state().app().selection().instances(),
-        std::slice::from_ref(&square)
-    );
+    key(&mut h, egui::Key::Escape);
+    h.get_by_role_and_label(Role::Button, "Path tools").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Trim, "the button now holds Trim");
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![square.clone()]));
+    h.run_steps(8);
+    // Copies: Array, then Mirror from the list; each takes its values in
+    // the tool bar.
+    h.get_by_role_and_label(Role::Button, "Copy tools").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Array));
     assert!(
         h.query_by_role_and_label(Role::TextInput, "Columns")
             .is_some(),
         "its values are in the tool bar"
     );
-    key(&mut h, egui::Key::Escape);
-    assert_eq!(tool(&h), Tool::Select);
-
-    // Offset is beside it (review, 2026-11-23): off with nothing
-    // selected, and with a shape selected it takes its distance in the
-    // tool bar, as Shape ▸ Offset… does.
-    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.get_by_role_and_label(Role::Button, "Mirror").click();
     h.run_steps(8);
-    assert!(
-        h.get_by_role_and_label(Role::Button, "Offset")
-            .accesskit_node()
-            .is_disabled(),
-        "nothing is selected to offset"
-    );
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Mirror));
+    key(&mut h, egui::Key::Escape);
     h.state_mut()
         .app_mut()
         .select(dc_app::Selection::Instances(vec![square.clone()]));
     h.run_steps(8);
+    // Corners: Chamfer, then Fillet; both the Fillet or Chamfer tool.
+    h.get_by_role_and_label(Role::Button, "Corner tools")
+        .click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::FilletCorners));
+    h.get_by_role_and_label(Role::Button, "Fillet").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::FilletCorners));
+    assert_eq!(
+        h.state().app().held_modify(ModifyGroup::Corners),
+        Modify::Fillet
+    );
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![square.clone()]));
+    h.run_steps(8);
+    // Offset alone: a plain button.
     h.get_by_role_and_label(Role::Button, "Offset").click();
     h.run_steps(8);
-    assert_eq!(
-        tool(&h),
-        Tool::Adjust(dc_app::tool::Adjust::Offset),
-        "the strip's Offset"
-    );
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Offset));
     assert!(
         h.query_by_role_and_label(Role::TextInput, "Distance")
             .is_some(),
         "its distance is in the tool bar"
     );
     key(&mut h, egui::Key::Escape);
-    assert_eq!(tool(&h), Tool::Select);
-
-    // Join, Weld, Subtract and Intersect are buttons of the strip, off
-    // until two shapes are selected. Weld acts at once; Join takes its
-    // tolerance in the tool bar; one that cannot act says why.
-    h.state_mut()
-        .app_mut()
-        .select(dc_app::Selection::Instances(vec![square.clone()]));
-    h.run_steps(8);
-    for name in ["Join", "Weld", "Subtract", "Intersect"] {
-        assert!(
-            h.get_by_role_and_label(Role::Button, name)
-                .accesskit_node()
-                .is_disabled(),
-            "{name} needs two shapes"
-        );
-    }
-    // Two closed shapes that overlap: the square and the pocket's island.
+    // Combine: the three act at once, so a click on the button only
+    // opens the list (the maintainer's feedback, 2026-11-30); Weld from
+    // the list acts, or says why not. Keep Tool Shapes is a box at the
+    // list's foot, and ticking it leaves the list open.
     let both = vec![square.clone(), dc_project::InstanceId::new("i2")];
     h.state_mut()
         .app_mut()
         .select(dc_app::Selection::Instances(both));
     h.run_steps(8);
-    h.get_by_role_and_label(Role::Button, "Join").click();
-    h.run_steps(8);
-    assert_eq!(tool(&h), Tool::Adjust(dc_app::tool::Adjust::Join));
-    key(&mut h, egui::Key::Escape);
     let steps = h.state().app().undo_label().map(str::to_owned);
-    h.get_by_role_and_label(Role::Button, "Intersect").click();
+    let said = h.state().message().map(str::to_owned);
+    h.get_by_role_and_label(Role::Button, "Combine shapes")
+        .click();
+    h.run_steps(8);
+    assert_eq!(
+        h.state().app().undo_label().map(str::to_owned),
+        steps,
+        "the button's click combined nothing"
+    );
+    assert_eq!(
+        h.state().message().map(str::to_owned),
+        said,
+        "nor said anything"
+    );
+    for row in ["Weld", "Subtract", "Intersect", "Keep Tool Shapes"] {
+        assert!(
+            h.query_all_by_label(row).next().is_some(),
+            "the list has {row}"
+        );
+    }
+    assert!(!h.state().app().prefs().keep_tool_shapes);
+    h.get_all_by_label("Keep Tool Shapes")
+        .last()
+        .unwrap()
+        .click();
+    h.run_steps(8);
+    assert!(
+        h.state().app().prefs().keep_tool_shapes,
+        "ticked from the list"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Weld").is_some(),
+        "the list is still open"
+    );
+    h.get_by_role_and_label(Role::Button, "Weld").click();
     h.run_steps(8);
     let after = h.state().app().undo_label().map(str::to_owned);
     assert!(
-        after != steps || h.state().message().is_some(),
-        "Intersect acted, or said why not"
+        after != steps || h.state().message().map(str::to_owned) != said,
+        "Weld from the list acted, or said why not"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Subtract")
+            .is_none(),
+        "a command chosen closes the list"
     );
 
     // Snapping: the master switch and a tick for each kind.
@@ -301,6 +348,130 @@ fn the_tool_strip_groups_the_drawing_tools() {
         .click();
     h.run_steps(8);
     assert!(!h.state().app().prefs().snap.enabled, "switched off there");
+    assert!(
+        h.query_all_by_label("Endpoint").next().is_some(),
+        "the list stays open while it is set"
+    );
+    key(&mut h, egui::Key::Escape);
+    h.run_steps(8);
+
+    // Sketch options (the maintainer's feedback, 2026-11-30): Draw as
+    // Construction and Keep Tool Shapes, set in turn with the list open.
+    let construction = h.state().app().drawing_construction();
+    let keep = h.state().app().prefs().keep_tool_shapes;
+    h.get_by_role_and_label(Role::Button, "Sketch options")
+        .click();
+    h.run_steps(8);
+    h.get_by_role_and_label(Role::Button, "Draw as Construction")
+        .click();
+    h.run_steps(8);
+    assert_eq!(h.state().app().drawing_construction(), !construction);
+    h.get_by_role_and_label(Role::Button, "Keep Tool Shapes")
+        .click();
+    h.run_steps(8);
+    assert_eq!(h.state().app().prefs().keep_tool_shapes, !keep);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The menus' options are boxes that leave the menu open (the
+/// maintainer's feedback, 2026-11-30): Shape ▸ Keep Tool Shapes and
+/// Construction can be set in turn, and the menu closes on a command.
+#[test]
+fn a_menu_option_leaves_its_menu_open() {
+    let (mut h, dir) = plaque("menu-options-open");
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![
+            dc_project::InstanceId::new("i4"),
+        ]));
+    h.run_steps(8);
+    h.get_by_label("Shape").click();
+    h.run_steps(8);
+    assert!(!h.state().app().prefs().keep_tool_shapes);
+    h.get_by_role_and_label(Role::Button, "Keep Tool Shapes")
+        .click();
+    h.run_steps(8);
+    assert!(h.state().app().prefs().keep_tool_shapes, "ticked");
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Construction")
+            .is_some(),
+        "the Shape menu is still open"
+    );
+    h.get_by_role_and_label(Role::Button, "Construction")
+        .click();
+    h.run_steps(8);
+    let square = h
+        .state()
+        .app()
+        .project()
+        .instances
+        .iter()
+        .find(|instance| instance.id.as_str() == "i4")
+        .map(|instance| instance.construction);
+    assert_eq!(square, Some(true), "the square is construction geometry");
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Keep Tool Shapes")
+            .is_some(),
+        "and the menu is open still"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Capability 81: a modify command the selection does not suit cannot be
+/// chosen. With nothing selected, Combine shapes, Copy tools and Offset
+/// are off; Path tools stays on for Trim, but its click arms nothing
+/// while it shows Join: it opens the list, where Join and Repair Outline
+/// are dimmed and say what they need. Corner tools needs no selection.
+#[test]
+fn modify_commands_the_selection_does_not_suit_are_dimmed() {
+    use dc_app::tool::Adjust;
+    let (mut h, dir) = plaque("modify-dimmed");
+    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.run_steps(8);
+    let off = |h: &Harness<'_, Shell>, name: &str| {
+        h.get_by_role_and_label(Role::Button, name)
+            .accesskit_node()
+            .is_disabled()
+    };
+    for group in ["Combine shapes", "Copy tools", "Offset"] {
+        assert!(off(&h, group), "{group} is off with nothing selected");
+    }
+    for group in ["Corner tools", "Path tools"] {
+        assert!(!off(&h, group), "{group} has a command that needs nothing");
+    }
+    h.get_by_role_and_label(Role::Button, "Path tools").click();
+    h.run_steps(8);
+    assert_eq!(
+        tool(&h),
+        Tool::Select,
+        "Join is not armed with nothing to join"
+    );
+    assert!(off(&h, "Join"), "Join is dimmed in the list");
+    assert!(off(&h, "Repair Outline"), "Repair Outline is dimmed");
+    assert!(!off(&h, "Trim"), "Trim needs nothing selected");
+    h.get_by_role_and_label(Role::Button, "Join").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Select, "a dimmed row takes no click");
+    h.get_by_role_and_label(Role::Button, "Trim").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Trim);
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+
+    // One shape: Offset and the copies come on; combining still needs two.
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![
+            dc_project::InstanceId::new("i4"),
+        ]));
+    h.run_steps(8);
+    for group in ["Copy tools", "Offset"] {
+        assert!(!off(&h, group), "{group} is on with a shape selected");
+    }
+    assert!(off(&h, "Combine shapes"), "combining needs two shapes");
+    h.get_by_role_and_label(Role::Button, "Offset").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Offset));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -540,6 +711,15 @@ fn the_snapping_menu_toggles_a_kind() {
         .click();
     h.run();
     assert!(snap(&h).kinds.contains(&dc_app::SnapKind::Perpendicular));
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Endpoint")
+            .is_some(),
+        "the menu stays open while its options are set"
+    );
+    // Escape closes the menus, so the keys go to the Viewport again.
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+    h.run();
 
     // ⇧S: off, then on again.
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::S);
@@ -664,9 +844,10 @@ fn the_shape_section_edits_a_size() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Capability 86 in the window: the Gear tool takes its centre and its
-/// outside radius by two clicks, then shows the gear's sizes and choices
-/// in the tool bar until Done makes it.
+/// Capability 86 in the window, as the maintainer asked on 2026-11-30:
+/// the Gear tool's sizes and choices are in the tool bar from the moment
+/// it is armed, as the Polygon's sides are; Enter in one sets it and
+/// takes no point, and the second click places the gear with them.
 #[test]
 fn the_gear_tool_shows_its_sizes() {
     let (mut h, dir) = blank("gear-tool");
@@ -677,42 +858,62 @@ fn the_gear_tool_shows_its_sizes() {
         .click();
     h.run_steps(8);
     h.get_by_role_and_label(Role::Button, "Gear").click();
-    h.run();
+    h.run_steps(8);
     assert_eq!(tool(&h), Tool::Draw(Drawing::Gear));
-    click_mm(&mut h, 50.0, 50.0);
-    assert!(says(
-        &h,
-        "Click a point on the outside circle, or type its diameter"
-    ));
-    click_mm(&mut h, 70.0, 50.0);
-    assert!(says(&h, "Set the gear's sizes, then Done"));
+    assert!(says(&h, "Click the centre"));
     let fields = labels(&h, Role::TextInput);
-    for field in [
-        "Teeth",
-        "Outside diameter",
-        "Pressure angle",
-        "Bore diameter",
-    ] {
+    for field in ["Teeth", "Pressure angle", "Whole depth", "Bore diameter"] {
         assert!(fields.contains(&field.to_owned()), "{field}: {fields:?}");
     }
     assert!(
         h.query_by_role_and_label(Role::RadioButton, "Involute")
             .is_some()
     );
-    assert!(says(&h, "Module 1.54"));
-    h.get_by_role_and_label(Role::Button, "Done").click();
-    // The bar goes from three rows to one, which it measures over a few
-    // frames: more than `run` waits for.
+    // Enter in an option's field writes the option and takes no point.
+    type_in(&mut h, "Teeth", "30");
+    assert_eq!(h.state().app().prefs().drawing.gear.teeth, 30);
+    assert!(says(&h, "Click the centre"), "no centre was taken");
+
+    click_mm(&mut h, 50.0, 50.0);
+    assert!(says(
+        &h,
+        "Click a point on the outside circle, or type its diameter"
+    ));
+    assert!(
+        h.query_by_role_and_label(Role::TextInput, "Outside diameter")
+            .is_some()
+    );
+    click_mm(&mut h, 70.0, 50.0);
     h.run_steps(8);
     let project = h.state().app().project();
     assert_eq!(project.instances.len(), 1, "{:?}", h.state().message());
     assert_eq!(project.instances[0].name, "Gear 1");
+    let definition = &project.definitions[&project.instances[0].definition];
+    let Some(Shape::Gear { teeth, .. }) = definition.shape else {
+        panic!("a gear");
+    };
+    assert_eq!(teeth, 30, "the teeth set before it was placed");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The width a label `text` takes as a chosen segment draws it, in the
+/// theme's Medium face: the wider of the two faces a segment uses.
+fn label_px(h: &Harness<'_, Shell>, text: &str) -> f32 {
+    let font = egui::TextStyle::Name(dreamcarve_app::theme::MEDIUM_STYLE.into())
+        .resolve(&h.ctx.global_style());
+    h.ctx.fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+            .size()
+            .x
+    })
+}
+
 /// Capabilities 85 and 85b in the window: the Rectangle's corners and
-/// the Polygon's sides are set in the tool bar, before the shape is
-/// drawn.
+/// the Polygon's sides and measure are set in the tool bar, before the
+/// shape is drawn. The Polygon's measure reads **Inscribed** and
+/// **Circumscribed** (the maintainer's request of 2026-11-30), each
+/// segment wide enough for its whole label.
 #[test]
 fn the_tool_bar_sets_a_tools_options() {
     let (mut h, dir) = plaque("tool-options");
@@ -739,6 +940,38 @@ fn the_tool_bar_sets_a_tools_options() {
     assert_eq!(corner, Corner::Rounded { radius_mm: 5.0 });
 
     key(&mut h, egui::Key::G);
+    h.run_steps(8);
+    // Each of the measure's labels fits its segment, with room to spare,
+    // in the window's default size.
+    for label in ["Inscribed", "Circumscribed"] {
+        let segment = h.get_by_role_and_label(Role::RadioButton, label).rect();
+        let text = label_px(&h, label);
+        assert!(
+            segment.width() >= text + 8.0,
+            "{label} is {text} px wide in a segment of {} px",
+            segment.width()
+        );
+    }
+    let inscribed = h
+        .get_by_role_and_label(Role::RadioButton, "Inscribed")
+        .rect();
+    let circumscribed = h
+        .get_by_role_and_label(Role::RadioButton, "Circumscribed")
+        .rect();
+    assert!(
+        inscribed.right() <= circumscribed.left() + 0.5,
+        "the segments do not overlap: {inscribed:?} {circumscribed:?}"
+    );
+    h.get_by_role_and_label(Role::RadioButton, "Circumscribed")
+        .click();
+    h.run_steps(8);
+    assert_eq!(
+        h.state().app().prefs().drawing.polygon_measured,
+        dc_project::Measured::Flats
+    );
+    assert!(says(&h, "Click the centre"));
+    h.get_by_role_and_label(Role::RadioButton, "Inscribed")
+        .click();
     h.run_steps(8);
     // Enter in an option's field writes the option and takes no point.
     type_in(&mut h, "Sides", "8");
@@ -810,4 +1043,208 @@ fn enter_goes_on_to_the_next_field_before_it_commits() {
     );
     assert!((bounds.width_mm() - 40.0).abs() < 1e-9 && (bounds.height_mm() - 25.0).abs() < 1e-9);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The plaque with one shape of every kind added beside it, saved to
+/// `dir`: each name with its instance's id.
+fn every_kind(dir: &std::path::Path) -> (std::path::PathBuf, Vec<(&'static str, InstanceId)>) {
+    use dc_geometry::shapes::gear::Gear;
+    use dc_geometry::{Path, PathNode, Span, Transform};
+    use dc_project::{Align, DefinitionId, FeatureDefinition, FontRef, Measured};
+    let bytes = std::fs::read(common::fixture("plaque.dcv")).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    let tolerance_mm = project.flatten_tolerance_mm;
+    let arc = |x: f64, y: f64| PathNode {
+        span: Span::Arc { bulge: 0.5 },
+        ..PathNode::line(x, y)
+    };
+    let curve = |x: f64, y: f64| PathNode {
+        span: Span::Cubic {
+            handle_out: Point::new(x + 5.0, y + 8.0),
+            handle_in: Point::new(x + 15.0, y + 8.0),
+        },
+        ..PathNode::line(x, y)
+    };
+    let open = |nodes: Vec<PathNode>| Path::new(nodes, false);
+    let path = |path: Path| {
+        let profiles = vec![path.to_polyline(tolerance_mm)];
+        let shape = path.has_curves().then(|| Shape::Path { paths: vec![path] });
+        (shape, profiles)
+    };
+    let parametric = |shape: Shape| {
+        let profiles = shape.outline(tolerance_mm).unwrap().unwrap();
+        (Some(shape), profiles)
+    };
+    let text_outline = parametric(Shape::Rectangle {
+        width_mm: 10.0,
+        height_mm: 10.0,
+        corner: Corner::Square,
+    })
+    .1;
+    let kinds = [
+        (
+            "Line",
+            path(open(vec![
+                PathNode::line(0.0, 0.0),
+                PathNode::line(30.0, 0.0),
+            ])),
+        ),
+        (
+            "Arc",
+            path(open(vec![arc(0.0, 0.0), PathNode::line(30.0, 0.0)])),
+        ),
+        (
+            "Spline",
+            path(open(vec![
+                curve(0.0, 0.0),
+                curve(20.0, 0.0),
+                PathNode::line(40.0, 0.0),
+            ])),
+        ),
+        (
+            "Path",
+            path(open(vec![
+                PathNode::line(0.0, 0.0),
+                arc(20.0, 0.0),
+                PathNode::line(40.0, 0.0),
+            ])),
+        ),
+        (
+            "Rectangle",
+            parametric(Shape::Rectangle {
+                width_mm: 30.0,
+                height_mm: 20.0,
+                corner: Corner::Square,
+            }),
+        ),
+        ("Circle", parametric(Shape::Circle { diameter_mm: 20.0 })),
+        (
+            "Ellipse",
+            parametric(Shape::Ellipse {
+                width_mm: 30.0,
+                height_mm: 20.0,
+            }),
+        ),
+        (
+            "Hexagon",
+            parametric(Shape::Polygon {
+                sides: 6,
+                radius_mm: 10.0,
+                measured: Measured::Corners,
+            }),
+        ),
+        (
+            "Slot",
+            parametric(Shape::Slot {
+                length_mm: 30.0,
+                width_mm: 10.0,
+            }),
+        ),
+        (
+            "Gear",
+            parametric(Shape::from_gear(&Gear::with_defaults(15.0))),
+        ),
+        (
+            "Text",
+            (
+                Some(Shape::Text {
+                    text: "HI".into(),
+                    font: FontRef {
+                        family: "Inter".into(),
+                        style: "Regular".into(),
+                    },
+                    height_mm: 10.0,
+                    letter_spacing_fraction: 0.0,
+                    line_spacing_fraction: 1.0,
+                    align: Align::Centre,
+                }),
+                text_outline,
+            ),
+        ),
+    ];
+    let template = project.instances[0].clone();
+    let mut ids = Vec::new();
+    for (at, (kind, (shape, profiles))) in kinds.into_iter().enumerate() {
+        let definition = DefinitionId::new(format!("d_kind{at}"));
+        project.definitions.insert(
+            definition.clone(),
+            FeatureDefinition {
+                id: definition.clone(),
+                name: format!("{kind} drawn"),
+                shape,
+                profiles,
+            },
+        );
+        let id = InstanceId::new(format!("i_kind{at}"));
+        #[allow(clippy::cast_precision_loss, reason = "eleven kinds")]
+        let x_mm = 10.0 + 10.0 * at as f64;
+        project.instances.push(dc_project::FeatureInstance {
+            id: id.clone(),
+            definition,
+            transform: Transform::translate(x_mm, 10.0),
+            name: format!("{kind} drawn"),
+            group: None,
+            locked: false,
+            construction: false,
+            ..template.clone()
+        });
+        ids.push((kind, id));
+    }
+    let path = dir.join("every-kind.dcv");
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    (path, ids)
+}
+
+/// The maintainer's testing of 2026-11-30: "The properties pane is not
+/// consistently titled. Most of the closed shapes show the type of shape
+/// it is but the open shapes (line, arc, spline, path, etc.) do not. All
+/// should show this info." With one shape selected, the Inspector's
+/// Properties open with a heading saying what it is, whatever kind it
+/// is, under the title with its name (functional 58); several shapes
+/// say the kind they share, or *Mixed shapes*.
+#[test]
+fn properties_say_what_every_shape_is() {
+    let dir = scratch("every-kind");
+    let (path, ids) = every_kind(&dir);
+    let dialogs = QueuedDialogs::default();
+    let mut h = harness(
+        options(&dir.join("config"), Some(path), &dialogs),
+        1280.0,
+        800.0,
+    );
+    common::settle(&mut h);
+    let heading = |h: &Harness<'_, Shell>, kind: &str| {
+        h.query_by_role_and_label(Role::Heading, kind).is_some()
+    };
+    let select = |h: &mut Harness<'_, Shell>, ids: Vec<InstanceId>| {
+        h.state_mut()
+            .app_mut()
+            .select(dc_app::Selection::Instances(ids));
+        h.run_steps(4);
+    };
+    for (kind, id) in &ids {
+        select(&mut h, vec![id.clone()]);
+        assert!(
+            h.query_by_label(&format!("Properties · {kind} drawn"))
+                .is_some(),
+            "{kind}: the title names the shape"
+        );
+        assert!(heading(&h, kind), "{kind}: the heading says what it is");
+        // No other kind's heading shows.
+        for (other, _) in ids.iter().filter(|(other, _)| other != kind) {
+            assert!(!heading(&h, other), "{kind} is not headed {other}");
+        }
+    }
+    let id_of = |kind: &str| {
+        ids.iter()
+            .find(|(k, _)| *k == kind)
+            .map(|(_, id)| id.clone())
+            .unwrap()
+    };
+    select(&mut h, vec![id_of("Line"), id_of("Arc"), id_of("Spline")]);
+    assert!(h.query_by_label("Properties · 3 shapes").is_some());
+    assert!(heading(&h, "Paths"));
+    select(&mut h, vec![id_of("Rectangle"), id_of("Line")]);
+    assert!(heading(&h, "Mixed shapes"));
+    std::fs::remove_dir_all(&dir).ok();
 }

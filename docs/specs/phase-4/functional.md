@@ -299,7 +299,8 @@ folder are app preferences, kept outside the project.
     has no stop to switch it on). The Export step's Post-processor
     section has **Use for new projects**: it keeps the project's
     controller and its settings (spindle control, programs, extension,
-    dwell, decimals, canned cycles, first tool) in `gui.toml`, and *New*, *New
+    dwell, decimals, canned cycles, first tool, tool numbers and their
+    limit) in `gui.toml`, and *New*, *New
     Project from Drawing…* and *New Project from Picture…* start on that
     controller at its latest version, with the settings it can use (as a
     switch of controller keeps them, 62). Once the project's controller
@@ -486,6 +487,21 @@ folder are app preferences, kept outside the project.
     selection's **X** and **Y** (bottom-left of its bounding box), and
     **W** and **H** with a **proportion link** to their right: one
     chain glyph spanning both rows, linked (the default) or broken.
+    Above them, under the header's *Properties · name*, a heading says
+    what the selection is (the maintainer's testing, 2026-11-30: "The
+    properties pane is not consistently titled. Most of the closed
+    shapes show the type of shape it is but the open shapes (line, arc,
+    spline, path, etc.) do not. All should show this info."): a shape
+    that keeps its sizes by its kind, as its tool names it (*Rectangle*,
+    *Circle*, *Ellipse*, *Hexagon* and the other polygons' names,
+    *Slot*, *Gear*, *Text*; phase 5, 84); a path by what its drawing
+    tool would name it, *Line*, *Arc* or *Spline* for one open path all
+    of lines, all of arcs or all of curves, and *Path* for any other
+    (closed, mixed, several outlines: an import or a converted shape).
+    Several shapes are headed by the kind they share, plural
+    (*Rectangles*, *Hexagons*, *Lines*), else by the family they share
+    (*Polygons*; *Paths* for lines, arcs, splines and paths), else
+    *Mixed shapes*. A linked copy is headed as its definition is.
     Typing X or Y moves the selection; typing W or H scales it about its
     bounding-box centre, the other following while the link is closed; a
     selection of several moves as one. An **H of 0** lays a line level
@@ -648,8 +664,13 @@ folder are app preferences, kept outside the project.
     **Programs**, because it is about the controller and sender, as the
     other rows are, and *Use for new projects* keeps it with them. Its
     help says that either way the sender must stop at `M6`, and that
-    gSender's default, *Ignore*, does not. The tool-change mode is not a
-    row of this group: it is the
+    gSender's default, *Ignore*, does not. Beside it, on the same
+    controllers (amended again 2026-11-29, phase 2 capability 19),
+    **Tool numbers**, *In cut order* or *As numbered*, a dropdown, and
+    **Highest tool number**, a typed field, empty for no limit; the
+    help says the first means the controller's tool table only needs as
+    many entries as the job has tools, the second suits a tool rack. The
+    tool-change mode is not a row of this group: it is the
     step's **Programs** control (77), the one place it is set. Nothing about the
     dialect itself is editable: the project names a bundled definition
     (ADR-0004).
@@ -1014,14 +1035,25 @@ folder are app preferences, kept outside the project.
 
     | Kind | Fields, by group |
     | --- | --- |
-    | Profile | Depth: `depth_mm`, `step_down_mm` (tool's), `through_cut_allowance_mm`. Strategy: `side` (Inside, Outside, On line, Left, Right), `direction`, `start` (Auto, First vertex, Near a point: typed or clicked), `last_pass` (off, or `stock_to_leave_mm`, `thickness_mm`, `reverse`). Entry and leads: `entry` (Plunge; Ramp with `angle_deg`; Helix with `diameter_fraction` and `angle_deg`), `lead` (off, or `radius_mm`, `sweep_deg`, `lead_out`, `overcut_mm`). Corners and tabs: `corner_relief` (None, Dogbone, T-bone), `tabs` request (69). Order: `machining_order`. Heights: `safe_z_mm`. |
-    | Pocket | Depth: `depth_mm`, `step_down_mm` (tool's), `stock_to_leave_mm`, `through_cut_allowance_mm`. Strategy: `strategy` (Offset; Raster with `angle_deg`), `wall_pass` (Last, First, None), `step_over_fraction` (tool's, shown as a percentage), `direction`, `rest_of` (an earlier Pocket, or none). Entry: `entry`. Corners: `corner_relief`. Order: `machining_order`. Heights: `safe_z_mm`. |
+    | Profile | Depth: `depth_mm`, `step_down_mm` (tool's), `depth_passes`, `through_cut_allowance_mm`. Strategy: `side` (Inside, Outside, On line, Left, Right), `direction`, `start` (Auto, First vertex, Near a point: typed or clicked), `last_pass` (off, or `stock_to_leave_mm`, `thickness_mm`, `reverse`). Entry and leads: `entry` (Plunge; Ramp with `angle_deg`; Helix with `diameter_fraction` and `angle_deg`), `lead` (off, or `radius_mm`, `sweep_deg`, `lead_out`, `overcut_mm`). Corners and tabs: `corner_relief` (None, Dogbone, T-bone), `tabs` request (69). Order: `machining_order`. Heights: `safe_z_mm`. |
+    | Pocket | Depth: `depth_mm`, `step_down_mm` (tool's), `depth_passes`, `stock_to_leave_mm`, `through_cut_allowance_mm`. Strategy: `strategy` (Offset; Raster with `angle_deg`), `wall_pass` (Last, First, None), `step_over_fraction` (tool's, shown as a percentage), `direction`, `rest_of` (an earlier Pocket, or none). Entry: `entry`. Corners: `corner_relief`. Order: `machining_order`. Heights: `safe_z_mm`. |
     | Drill | Depth: `depth_mm`, `retract_mm`, `through_cut_allowance_mm`. Strategy: `cycle` (Simple; Peck with `peck_depth_mm` (tool's) and `retract` Full or Chip break with `gap_mm`; Countersink with `diameter_mm`, `start_depth_mm`, `start_plane_cleared_externally`), `dwell_s`, `allow_tool_wider_than_hole`. Heights: `safe_z_mm`. |
     | Bore | Depth: `depth_mm`, `pitch_mm` (tool's step-down), `stock_to_leave_mm`, `through_cut_allowance_mm`. Strategy: `direction`. Heights: `safe_z_mm`. |
-    | Engrave | Depth: `depth_mm`, `step_down_mm` (tool's), `through_cut_allowance_mm`. Strategy: `alternate_direction`. Order: `machining_order`. Heights: `safe_z_mm`. |
-    | V-Carve | Depth: `flat_depth_mm` (off for `null`), `start_depth_mm`, `start_plane_cleared_externally`, `through_cut_allowance_mm`. Strategy: `strategy` (Medial; Offset with `step_over_mm` and `direction`), `step_over_fraction`, `clearing` (70). Order: `machining_order`. Heights: `safe_z_mm`. |
-    | Inlay (format 26; one file since #498) | Depth, one set for both boards (68a): `depth_mm`, `glue_gap_mm`, `plug_depth_mm`, `boundary` (none, or the closed shapes that draw the male band's edge; phase 3's 49f), `margin_mm`, `outline_rounding_mm` (off for `null`), `through_cut_allowance_mm`. Male board: `male_board.thickness_mm` first, then `male_board.width_mm` and `height_mm` (the stock's for `null`). Clearing: `clearing` (70), `step_over_fraction`. Cut-out: off, or `tool`, `tabs` request, `through_cut_allowance_mm`. Order: `machining_order`. Heights: `safe_z_mm`. |
+    | Engrave | Depth: `depth_mm`, `step_down_mm` (tool's), `depth_passes`, `through_cut_allowance_mm`. Strategy: `alternate_direction`. Order: `machining_order`. Heights: `safe_z_mm`. |
+    | V-Carve | Depth: `flat_depth_mm` (off for `null`), `start_depth_mm`, `start_plane_cleared_externally`, `through_cut_allowance_mm`, `depth_passes` (with clearing passes). Strategy: `strategy` (Medial; Offset with `step_over_mm` and `direction`), `step_over_fraction`, `clearing` (70). Order: `machining_order`. Heights: `safe_z_mm`. |
+    | Inlay (format 26; one file since #498) | Depth, one set for both boards (68a): `depth_mm`, `glue_gap_mm`, `plug_depth_mm`, `boundary` (none, or the closed shapes that draw the male band's edge; phase 3's 49f), `margin_mm`, `outline_rounding_mm` (off for `null`), `through_cut_allowance_mm`, `depth_passes` (with clearing passes or a cut-out). Male board: `male_board.thickness_mm` first, then `male_board.width_mm` and `height_mm` (the stock's for `null`). Clearing: `clearing` (70), `step_over_fraction`. Cut-out: off, or `tool`, `tabs` request, `through_cut_allowance_mm`. Order: `machining_order`. Heights: `safe_z_mm`. |
     | Photo V-Carve | Targets: `image`. Depth: `max_depth_mm`, `start_depth_mm`, `start_plane_cleared_externally`, `invert`, `through_cut_allowance_mm`. Strategy: `strategy` (Raster, Hatch), `line_angle_deg`, `line_spacing_fraction` (as a percentage), `sample_mm`. Heights: `safe_z_mm`, `stepover_retract_mm`. |
+
+    **Depth passes** (added 2026-11-29, after the maintainer's request:
+    "Even steps for depths"; phase 2, capability 11a). `depth_passes` is
+    a two-option row in the Depth group, under the step-down: **Even**
+    (`"even"`) and **Full steps first** (`"full_steps_first"`), with the
+    help "Even: every pass the same depth, no deeper than the step-down.
+    Full steps first: full step-downs, the remainder last." A new
+    operation starts on Even. A V-Carve shows it only while it has a
+    clearing pass, and an Inlay only while it has a clearing pass or a
+    cut-out: without one the carve has no depth passes, and the file's
+    value is ignored.
 
     Photo V-Carve lands with phase 3.5 (format v27); its editor is a slice
     of this phase that waits for it, and nothing else in the phase does

@@ -1641,6 +1641,7 @@ fn cut_out_profile(
         side: Side::OnLine,
         depth_mm: Some(thickness_mm + cut_out.through_cut_allowance_mm),
         step_down_mm: None,
+        depth_passes: inlay.depth_passes,
         direction: CutDirection::Climb,
         through_cut_allowance_mm: cut_out.through_cut_allowance_mm,
         safe_z_mm: inlay.safe_z_mm,

@@ -82,15 +82,49 @@ capability 52); what a tool holds before it commits is not project data.
       `P`, Arc `A`, Spline `S`), the **shape tools** (Rectangle `M`,
       Circle `C`, Ellipse `E`, Polygon `G`) and the **slot and gear
       tools** (Slot `O`, Gear), then **Text** (`⇧T`);
-    - what changes what is drawn: **Trim** (96), **Offset** (94),
-      **Join** (97), **Weld**, **Subtract** and **Intersect** (95), and
-      **Array** (98). All but Trim act on the selection and are off
-      until there is enough of one, two shapes or one for Offset and
-      Array, the tooltip saying so; Offset, Join and Array take their
-      values in the tool bar, and the three that combine act at once,
-      saying why in the status bar when they cannot;
-    - what helps with any of it: **Measure** (`K`, 103) and
-      **Snapping** (82).
+    - what changes what is drawn, in five **groups** built as the
+      drawing tools' are (the maintainer's grouping, 2026-11-30; it was
+      a flat column, and new commands only in a menu were hard to find):
+      **Weld**, **Subtract**, **Intersect** (95), with the **Keep Tool
+      Shapes** tick at the foot of their list; **Chamfer**, **Fillet**
+      (93, the Fillet or Chamfer tool set to that cut); **Array**,
+      **Mirror** (98, 98c); **Join** (97), **Trim** (96), **Repair
+      Outline** (97a); and **Offset** (94), alone, a plain button. A
+      group's button shows its command last used (each group's first
+      until then, kept while the app runs; a command armed from a menu
+      or a key is held too) and opens the list of the group's commands,
+      each with its icon, name and key. A command that takes its values
+      in the tool bar is also armed by the click; one that acts at once
+      (Weld, Subtract, Intersect, Repair Outline) is only chosen from
+      the list, so the click that opens it changes nothing (the
+      maintainer's feedback, 2026-11-30). Chamfer and Fillet are marked
+      by a plain corner, rounded or cut off, drawn in Lucide's stroke as
+      Lucide has no such glyph. A command the selection does not suit cannot be chosen, as
+      in its menu: Weld, Subtract, Intersect and Join need two shapes
+      selected, Offset, Array, Mirror and Repair Outline one; Chamfer,
+      Fillet and Trim need none. Its row in the list is dimmed and its
+      tooltip says what it needs; a group none of whose commands can act
+      is off; while the command a group shows cannot act, the button's
+      tooltip says why and a click only opens the list (the
+      maintainer's feedback, 2026-11-30: what is not supported should
+      not be selectable). Offset, Join, Array, Mirror
+      and the corner tool take their values in the tool bar, and the
+      three that combine and Repair Outline act at once, saying why in
+      the status bar when they cannot. **Every new command that changes
+      what is drawn joins one of these groups, or a new one, as well as
+      its menu**: a command in a menu alone is not discoverable enough;
+    - what helps with any of it: **Measure** (`K`, 103), **Snapping**
+      (82) and **Sketch options**, a list of the options that hold for
+      whatever is drawn or changed next: **Draw as Construction** (the
+      drawing tools' Construction switch, 100) and **Keep Tool Shapes**
+      (95), each with a tooltip saying what it does.
+
+    An option in a menu or in one of the strip's lists (Keep Tool
+    Shapes, Construction, To Stock, a snap kind, Show Grid, the step
+    panel and the Warnings drawer) has a box at its left, empty or
+    ticked, and a click on it leaves the menu open so several can be set
+    in turn; a choice of one (the theme, the tool in use) keeps its
+    check and closes the menu (the maintainer's feedback, 2026-11-30).
 
     The **Tab tool** (`T`, phase 4) is not in the strip: it is **Shape ▸
     Tab Tool**, ticked while it is in hand, and its key. A Profile's
@@ -120,7 +154,8 @@ capability 52); what a tool holds before it commits is not project data.
     early. A bar with more than fits across the Viewport (the Gear's
     sizes) breaks into rows, a label staying with its field. Edit nodes
     and Trim have the same bar, Edit nodes with its buttons (93). The
-    Shape menu's commands that take a value (**Fillet Corners…**,
+    Shape menu's commands that take a value (**Fillet or Chamfer
+    Corners…**, which also takes corners clicked on the Viewport (93),
     **Offset…**, **Join…**) take it in this bar too: the command arms
     as a tool does, its bar shows the value and what the result will
     be, **Done** or `Enter` makes it and returns to Select, `Escape`
@@ -133,7 +168,7 @@ capability 52); what a tool holds before it commits is not project data.
     down. While a drawing tool is armed the Inspector stays closed: what
     is drawn is selected, and its Properties show when the tool is put
     down. It stays closed too while a command takes its values in the
-    tool bar (Offset…, Fillet Corners…, Join…, Array…), whose preview
+    tool bar (Offset…, Fillet or Chamfer Corners…, Join…, Array…), whose preview
     is of the selection as it is.
 
     In a Viewport too narrow for its two top pills, which it never is
@@ -256,7 +291,8 @@ capability 52); what a tool holds before it commits is not project data.
 84. **Parametric shapes** (ADR-0006; PureCutCNC's canned shapes). A
     Rectangle, Circle, Ellipse, Polygon, Slot, Gear and Text keep the
     sizes they were drawn with. Properties shows them in a **Shape**
-    section above the placement fields, in project units, as the shape
+    section above the placement fields, under the heading that names
+    the shape (phase 4, 58), in project units, as the shape
     is placed (a shape scaled to twice its size reads twice its drawn
     sizes); typing one changes the shape about its own centre, in one
     undo step named for it (*Set width of “Slot 1”*), and every linked
@@ -267,7 +303,7 @@ capability 52); what a tool holds before it commits is not project data.
     | Rectangle | Width, Height, Corners (Square, Rounded, Chamfered), Corner size |
     | Circle | Diameter |
     | Ellipse | Width, Height |
-    | Polygon | Sides (3–50), Radius, measured to the Corners or to the Flats |
+    | Polygon | Sides (3–50), Radius, Measure: Inscribed (to the corners) or Circumscribed (to the flats) |
     | Slot | Length (centre to centre), Width |
     | Gear | 86 |
     | Text | 91 |
@@ -312,15 +348,25 @@ capability 52); what a tool holds before it commits is not project data.
 85a. **Circle** (`C`): a click at the centre and one on the rim, or a
     drag. **Ellipse** (`E`): a click at the centre and one at a corner
     of its bounding box, or a drag; `Shift` makes it a circle. A circle
-    is two half-circle arcs; an ellipse is drawn within the project's
-    flatten tolerance of the true curve and reaches the program through
-    arc fitting, as an imported curve does.
+    is two half-circle arcs; an ellipse is arcs that meet tangent, pairs
+    of them each within the project's flatten tolerance of the true
+    curve, and reaches the program as arcs (amended 2026-11-30, after
+    the maintainer's report: *ovals that are merged become a bunch of
+    small segments making fillet / chamfer kind of useless*; it was
+    straight segments within the tolerance, arc-fitted at export,
+    before). So an ellipse has no corner, and a boolean keeps its arcs
+    (95). An ellipse imported from SVG or DXF is still flattened.
 85b. **Polygon** (`G`; PureCutCNC's `ngon`): a click at the centre and
     one that sets the radius and where the first corner points.
     **Sides** (3 to 50, default 6) is in the tool bar and kept between
-    shapes. Measured to the Flats, the radius is the distance to the
-    middle of a side, the spanner size of a hexagon; PureCutCNC offers
-    the corner radius only.
+    shapes. **Measure** is **Inscribed** (the default: the radius
+    reaches the corners, the polygon inscribed in its circle) or
+    **Circumscribed** (the radius reaches the middle of a side, the
+    polygon circumscribed about its circle, the spanner size of a
+    hexagon); each option's tooltip says which, *To the corners* or *To
+    the flats* (the maintainer's request of 2026-11-30, which renamed
+    the two from those words). Every label shows whole in its segment.
+    PureCutCNC offers the corner radius only.
 85c. **Slot** (`O`; the note the roadmap carried on slots is folded in
     here).
     A click at the centre of one end, a click at the centre of the
@@ -331,25 +377,37 @@ capability 52); what a tool holds before it commits is not project data.
     It is an ordinary closed shape to every operation; an inside Profile
     with a tool wider than the slot raises phase 1's `tool_too_large`
     warning, the classic slot mistake.
-86. **Gear** (ported from PureCutCNC's `gearProfile.ts`). A click at
-    the centre and one for the outside radius; the tool bar then holds
-    the gear's sizes, previewed live, and **Done** commits: **Teeth**
-    (6 to 200, default 24), **Outside diameter**, **Pressure angle**
-    (10° to 35°, default 20°), **Flanks** (Involute, Straight),
-    **Whole depth** (default 2.25 modules), **Root** (Rounded, Flat,
-    Sharp) and its **Root fillet**, **Crest** (Flat, Rounded) and its
-    **Crest radius**, and **Bore diameter** (0 for none). The module is
-    shown, derived: outside diameter ÷ (teeth + 2). A bore is a second
-    outline of the same shape, a hole to every operation. A size the
-    gear cannot have is held as typed and refused at its field with
-    PureCutCNC's reason, a limit in it in project units; **Done** is
-    off, and `Enter` refused with the reason, while one stands. A size
-    shows only while the gear's form reads it: the pressure angle for
-    involute flanks, the fillet for a rounded root, the radius for a
-    rounded crest. The first radius sets the depth, the fillet and the
-    crest radius from the module; after that a new tooth count or
-    diameter leaves them as they read. `Backspace` steps back to the
-    radius, then to the centre.
+86. **Gear** (ported from PureCutCNC's `gearProfile.ts`). The gear's
+    sizes and choices are in the tool bar from the moment the tool is
+    armed, as the Polygon's sides are (the maintainer's request of
+    2026-11-30; PureCutCNC asks for them after the radius): **Teeth**
+    (6 to 200, default 24), **Pressure angle** (10° to 35°, default
+    20°), **Flanks** (Involute, Straight), **Whole depth** (default
+    2.25 modules), **Root** (Rounded, Flat, Sharp) and its **Root
+    fillet** (default 0.15 modules), **Crest** (Flat, Rounded) and its
+    **Crest radius** (default 0.2 modules), and **Bore diameter** (0 or
+    empty for none). A click at the centre and one on the outside
+    circle, or a typed **Outside diameter** and `Enter`, place the gear
+    in one undo step; it is previewed with its sizes as the pointer
+    moves. The sizes are kept between gears and sessions (`gui.toml`'s
+    `[drawing]` `gear_*`). The whole depth, the fillet and the crest
+    radius follow the module of the gear being drawn until one is
+    typed, and are empty before there is a diameter; emptied (or
+    `Escape` in the field), one follows the module again. The module is
+    shown while the gear has a diameter, derived: outside diameter ÷
+    (teeth + 2). A bore is a second outline of the same shape, a hole to
+    every operation. A size out of its own range (the teeth, the
+    pressure angle, a depth of 0 or less, a negative fillet, radius or
+    bore) is refused at its field as it is typed, with PureCutCNC's
+    reason, and the option keeps what it was. A size that does not fit
+    the gear's diameter (a bore wider than the root circle, a fillet
+    too large for the tooth spacing) is said at its field while the
+    gear is previewed, a limit in it in project units; **Done** is off,
+    and the second click and `Enter` are refused with the reason, while
+    one stands. A size shows only while the gear's form reads it: the
+    pressure angle for involute flanks, the fillet for a rounded root,
+    the radius for a rounded crest. `Backspace` steps back to the
+    centre.
 87. **Line** (`P`; PureCutCNC's polygon and composite tools as one).
     Each click adds a point joined to the last by a straight segment.
     A click on the first point (within 12 px, three points or more, or
@@ -530,15 +588,116 @@ capability 52); what a tool holds before it commits is not project data.
     bar (the one size, kept as the Rectangle tool's is; PureCutCNC also
     drags the radius out from the corner, which is not ported);
     **Chamfer** cuts each corner back by the same size
-    along both sides. Both need a corner between two straight segments
-    and a size both sides can take; a corner that cannot take it is
-    left as it is and named in the status bar, the others being cut in
-    the same undo step. The result is ordinary
-    geometry: an arc and two shortened sides. A whole shape selected
-    with the Select tool takes **Shape ▸ Fillet Corners…**, which rounds
-    every corner that can take the radius, the way a dogbone-free
-    inside pocket is prepared. It takes one shape at a time, and a
-    shape that keeps its sizes is converted first.
+    along both sides. Both need a corner between lines or arcs (amended
+    2026-11-30, after the maintainer's testing; between two straight
+    segments before) and a size both sides can take; a corner that
+    cannot take it is left as it is and named in the status bar, the
+    others being cut in the same undo step. The result is ordinary
+    geometry: an arc and two shortened sides.
+
+    **Corners beside arcs** (amended 2026-11-30, after the
+    maintainer's testing: the corners of two welded circles, which
+    booleans keep as arcs since 0.6.0-alpha.1's testers, could be
+    picked and then failed with no word why). A side may be a line or
+    an arc, and both are cut as a line is: a fillet of radius `r` has
+    its centre where the two sides, each offset `r` into the corner,
+    meet (a line's offset a parallel line, an arc's a concentric arc
+    `r` nearer its centre or further from it, as the corner's inside
+    is), of those meetings the one whose touching points lie on both
+    sides nearest the corner; each side is cut back to where the
+    fillet touches it, an arc keeping its centre and radius with a
+    shorter sweep, and the fillet turns the way the corner does,
+    concave or convex. A chamfer of `d` cuts each side back `d` along
+    it, an arc's length and not its chord, so a chamfer measures the
+    same along the edge whatever the edge, and joins the two points
+    straight. PureCutCNC cuts only a corner between two lines; this is
+    DreamCarve's own (`dc_geometry::path::corner`). A side that is a
+    curve (a cubic) is not cut yet. A corner where a side is tangent
+    to the next (a line running on into an arc, a smooth node) is no
+    corner.
+
+    **A side runs on to the next corner** (amended 2026-11-30, after
+    the maintainer's report that welded ovals made fillet and chamfer
+    useless). A side is the line or arc that meets the corner and every
+    line or arc after it while the path goes on smoothly (each node
+    between tangent, within the flat limit), up to the next corner, an
+    open path's end or a curve. A fillet touches whichever of those it
+    reaches first, the spans it passes are taken away and the one it
+    touches is cut back; a chamfer's distance is measured along the
+    whole side; *too large* gives the sides' whole lengths. So the
+    corner where two welded ellipses cross, between two runs of arcs a
+    few millimetres long each, takes a fillet or chamfer of the size
+    the ovals would, not one held to the arc that meets it. Another
+    picked corner on the same outline is found where it is, since a
+    side running on across a closed outline's start removes nodes
+    before it.
+
+    **Shape ▸ Fillet or Chamfer Corners…** (amended 2026-11-29, after
+    the maintainer's request: *add fillet and chamfer to modify any
+    corner*; it replaces **Fillet Corners…**, which rounded every
+    corner of one shape and refused a shape that keeps its sizes, a
+    refusal the 0.6.0-alpha.1 testers found a trap) is a tool for any
+    corner of any shape, on the Viewport:
+    - **Pick**: the pointer near a corner of a visible shape whose
+      outline can be changed (neither it nor a linked copy of it
+      locked) marks the corner; a click picks it alone, `Shift`-click
+      adds it, on the same shape or another, and a click on a picked
+      corner unpicks it. A click on nothing drops the picks. A corner
+      is a node where the outline turns (`Path::is_corner`): an open
+      path's ends, a node in line, a spike, a smooth node and a line
+      meeting an arc tangent to it are none.
+    - **All of selected**: the bar's **Corners** choice is **Picked**
+      or **All of selected**, every corner of the selected shapes, the
+      way a dogbone-free inside pocket is prepared (what Fillet
+      Corners… did). Armed with shapes selected, the tool starts on
+      All of selected; a click on a corner turns it to Picked.
+    - **The bar**: **Fillet** or **Chamfer**; the **Radius** of a
+      fillet or the **Distance** of a chamfer, equal along both sides
+      (an asymmetric chamfer is out of scope), as the shape is seen,
+      each kept for the session; the corners Done would cut are marked
+      and the outlines as they would be made previewed.
+    - **Done** or `Enter` cuts every corner, one undo step (*Fillet
+      corner of “Plate”*, *Chamfer 3 corners of “Plate”*, *Fillet
+      corners of 2 shapes*), and returns to Select with the shapes cut
+      selected. `Escape` drops the picks, then leaves with nothing
+      changed.
+    - **Shapes that keep their sizes** (rectangle, circle, ellipse,
+      polygon, slot, gear, text) become plain paths with their corners
+      cut in the same undo step, as Trim converts (96); nothing is
+      refused for keeping its sizes. A Rectangle's own **Corners**
+      (Rounded, Chamfered; 85) still round or chamfer a whole
+      rectangle that keeps its sizes.
+    - **Corners that cannot be cut** (amended 2026-11-30, after the
+      maintainer's testing: a corner that could not be cut was picked,
+      and only the field's red mark, its reason in a tooltip, said
+      so). A corner on a curve, one whose sides are too short for the
+      size, and every corner of a shape placed stretched unevenly
+      cannot be picked: the pointer over one marks it muted, not as a
+      pick, the bar's prompt (and so the status bar) says why in words
+      (*This corner is on a curve: corners on curves cannot be filleted
+      or chamfered yet*; *A 5 mm fillet is too large for this corner:
+      its sides are 4 mm and 4 mm long, and it takes less than 4 mm*),
+      and a click leaves the picks as they are. A picked corner that a
+      new size or the other cut no longer fits stays picked, marked
+      muted; the bar says how many and why where Done would be (*1
+      picked corner does not fit: …*), and Done waits until the size
+      fits or the corner is unpicked. With **All of selected**, the
+      corners that cannot be cut are skipped and marked muted, the bar
+      says how many and why before Done (*4 corners skipped: …*), Done
+      cuts the others, and the status bar says the same after (*4
+      corners not cut: …*). The size's field is marked only for a size
+      that is no size (not a length, not above 0).
+    - Open paths' corners are cut as closed ones'. A linked copy
+      follows, the cut being its definition's, as an Edit nodes edit
+      is (Make Unique first, 98, to cut one copy alone); the same
+      corner picked on two copies is one corner. Operations that
+      target a shape still target it, and its tabs are re-seated on
+      the new outline.
+
+    PureCutCNC's fillet and chamfer pick one corner of the sketch being
+    edited and drag its size out; the tool here picks any number on
+    any shapes and types the size, with the corner geometry ported as
+    above.
 94. **Offset** (**Shape ▸ Offset…**, `⇧O`). With shapes selected, the
     tool bar (81) takes a **Distance**, a **Side** (**Outward**,
     **Inward** or **Both**; for open paths **Left**, **Right** or
@@ -567,7 +726,10 @@ capability 52); what a tool holds before it commits is not project data.
     next, so a circle welded to another is a handful of nodes, not a
     hundred short straight segments (after the testers of
     0.6.0-alpha.1, 2026-11-28; it was straight segments within the
-    flatten tolerance before). Where an arc cannot be rebuilt safely
+    flatten tolerance before). An ellipse is arcs (85a, amended
+    2026-11-30), so two welded ellipses are a few dozen arcs meeting
+    tangent, with corners only where they cross (93), not 128 short
+    straight segments. Where an arc cannot be rebuilt safely
     (the result would touch itself, or the first shape is stretched
     unevenly, which no arc survives) the segments stay straight, within
     the tolerance, as before. A result of nothing (no overlap to intersect, a first shape wholly
@@ -575,6 +737,23 @@ capability 52); what a tool holds before it commits is not project data.
     order they were selected. A weld of shapes that do not touch is one
     shape of several outlines. The result is placed as the first shape
     is, and its tabs stay with it.
+
+    **Keep Tool Shapes** (amended 2026-11-29, after the maintainer's
+    request: *an option to keep the tool shapes after union, subtract,
+    intersect*) is a tick in the **Shape** menu under the three. Ticked,
+    the result replaces the **first** selected shape alone, as above,
+    and every other selected shape, the tools, stays where it is,
+    unchanged, still targeted by its operations and with its tabs; the
+    result is selected. Unticked, the default, every selected shape is
+    replaced, as before. The undo step is named the same either way
+    (*Weld 2 shapes*). The choice is a preference, kept between
+    sessions in `gui.toml` (`[shape] keep_tool_shapes`), and applies to
+    the tool strip's three buttons too. The first selected shape is
+    always the one replaced: there is no second tick to keep it too,
+    since a copy made first (Edit ▸ Copy and Paste, or Duplicate) keeps
+    it with nothing more to learn. PureCutCNC's Cut always keeps its
+    cutter and has *Keep originals* for its targets; its Join keeps all
+    of them or none.
 96. **Trim** (the Trim tool; PureCutCNC's trim, with the interior case
     it leaves undone). With the tool armed, the part of an outline
     under the pointer, between the two nearest crossings with other
@@ -697,6 +876,35 @@ capability 52); what a tool holds before it commits is not project data.
     among the shapes each picture moves by its footprint as a shape by
     its box (amended 2026-11-29, after the maintainer's testing; phase 4,
     capability 58b).
+98c. **Mirror** (**Arrange ▸ Mirror…**; added 2026-11-29, after the
+    maintainer's request; PureCutCNC's Mirror, its line re-derived for
+    Y-up). The selected shapes are mirrored about a line, which the
+    tool bar (81) takes. The line is two points clicked on the
+    Viewport, each snapping as any point does, so a line through two
+    nodes of a shape, a centre, the stock's centre or a grid point is
+    quick to give; or a point (clicked, or typed as X and Y from the
+    origin) and an **Angle** typed in degrees, anticlockwise from +X,
+    after which one click gives the point and mirrors. The mirrored
+    shapes are previewed, with the line dashed across them, as the
+    pointer moves. The bar's **Vertical** and **Horizontal** buttons
+    mirror at once about the vertical or the horizontal line through
+    the selection's origin (98b): with the origin on the right side,
+    Vertical lays the mirrored half beside the selection. **Original**:
+    **Keep** (the default; the choice is kept while the app runs)
+    makes the mirrored shapes new linked copies of the selection, named
+    as Duplicate names them, in the selection's groups, cut by no
+    operation until they are added to one, and selects them; **Move**
+    mirrors the shapes themselves. One undo step (*Mirror “name”*,
+    *Mirror 3 shapes*). A mirror is a placement: an arc stays an arc
+    that turns the other way, a shape that keeps its sizes (a
+    rectangle, a circle, a text) stays one, and a linked copy stays
+    linked, the outline it shares untouched. Locked shapes are left
+    alone and named in the status bar, as by the Arrange flips; a
+    picture does not mirror, and with a picture selected Mirror… is off
+    with the flips' reason. `Escape` takes back the first point, then
+    leaves. PureCutCNC keeps no originals until asked, refuses the whole
+    mirror when one shape is locked, and has no typed angle and no
+    quick lines.
 99. **Groups** (PureCutCNC's flat folders and its grouped folder, as one
     thing). The first build had **folders**, which filed shapes in the
     Design Tree, and **groups**, folders whose shapes were also
@@ -882,8 +1090,9 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
      file as the clicks.
 109. **Circle, ellipse, polygon** (85a, 85b). A Circle from (50, 50) to
      (60, 50) is two half-circle arcs of radius 10 centred there. An
-     Ellipse 40 × 20 has every outline vertex within the flatten
-     tolerance of the true ellipse and its box is 40 × 20. A Polygon of
+     Ellipse 40 × 20 is arcs meeting tangent, no corner among them,
+     every point of each within the flatten tolerance of the true
+     ellipse, and its box is 40 × 20. A Polygon of
      six sides, radius 10 to the corners, has six vertices 10 from its
      centre, the first toward the second click; to the flats, the
      middle of each side is 10 from the centre.
@@ -964,7 +1173,27 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
      a 5 mm chamfer joins points 5 mm along each side; a radius both
      sides cannot take is refused and named; a corner next to an arc is
      refused. Fillet Corners at 3 on an L-shaped path rounds all six
-     corners.
+     corners. With the Fillet or Chamfer tool (amended 2026-11-29): a
+     click on one corner of a 40 × 30 rectangle that keeps its sizes
+     and Done at radius 3 rounds that corner alone, the other three
+     staying, and the rectangle is a path in the same undo step; the
+     same at a chamfer of 4 cuts it back 4 along each side; corners of
+     two shapes, `Shift`-clicked, are one undo step; All of selected
+     cuts every corner of the selected shapes and none of the others;
+     a corner whose sides are too short is left and counted, the
+     others cut; the corner of an open L is cut and its ends are not
+     corners. After the maintainer's testing (2026-11-30), corners
+     beside arcs: a line meeting a quarter circle, and the two crossings
+     of two welded circles, concave, and of two overlapping circles'
+     lens, convex, are filleted with an arc tangent to both sides, its
+     centre `r` from each, the arcs keeping their centres and radii,
+     and chamfered with the cut's ends an arc length `d` from the
+     corner; a radius too large is refused with the sides' lengths and
+     the largest that fits. In the app, a welded pair of circles'
+     corners are filleted and chamfered in one undo step, the outline
+     still a contour; a corner on a curve cannot be picked and the bar
+     says why; a size that no longer fits a picked corner keeps Done
+     off with the reason in the bar.
 119. **Offset** (94). A 40 × 30 rectangle offset 5 outward is a 50 × 40
      outline with four arcs of radius 5; inward 5 is a 30 × 20
      rectangle; inward 20 makes nothing and says so; an open line
@@ -975,6 +1204,10 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
      first less the overlap, area 800; Intersect, the overlap, area 800;
      a circle subtracted from a square inside it gives a square with a
      hole. Two squares that do not touch: Intersect changes nothing.
+     With Keep Tool Shapes ticked (amended 2026-11-29), each of the
+     three replaces the first square alone and the second stays as it
+     was, with the operation that cut it; the undo step is named as
+     without.
 121. **Trim and Join** (96, 97). Two crossing lines: a click on one
      arm removes that arm up to the crossing; a click on the middle part of
      a line crossed twice splits it in two; a click on a circle crossed
@@ -995,6 +1228,16 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
      To stock aligns to the stock's sides; Distribute Horizontally by
      gaps makes the two gaps equal and leaves the outer two where they
      were; a locked shape stays and is named.
+123a. **Mirror** (98c; added 2026-11-29). A rectangle and a path with
+     an arc, mirrored about the line through (0, 0) and (10, 20): every
+     placed vertex is at its reflection within 1e-6 mm, the arc's bulge
+     is negated, and the rectangle is still a rectangle. Keep adds
+     linked copies named `square (2)`, selected, with the originals
+     where they were; Move mirrors the shapes themselves; either is one
+     undo step. A mirrored linked copy shares its outline still. A
+     locked shape stays and is named; a picture in the selection is
+     refused with the flips' reason. Two clicks on the Viewport, and
+     the bar's Vertical, each mirror the selection.
 124. **Groups** (99). Group files the selection in a group, of one
      shape or several, and the Shapes header's button makes an empty
      one; rows drag into, out of and between groups and reorder the

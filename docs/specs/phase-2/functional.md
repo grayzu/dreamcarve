@@ -91,6 +91,26 @@ first shape in drawing order, with the fixed rule that a shape is cut
 before any shape that encloses it (D1, D5). Drill and Bore ignore the
 setting: every hole is one plunge or helix sequence, visited
 nearest-first (Bore: changed: maintainer decision 2026-10-24).
+11a. **Depth passes** (`depth_passes`; added 2026-11-29, after the
+maintainer's request: "Even steps for depths.") on Profile, Pocket and
+Engrave, and on V-Carve and Inlay for their clearing passes and an
+Inlay's cut-out (phase 3, capabilities 40 and 45): `"even"`, every pass
+the same depth and none deeper than the step-down, in the fewest passes
+that allows (12 mm at 4.5 mm per pass: three of 4 mm), or
+`"full_steps_first"`, whole step-downs and the remainder last (4.5,
+4.5 and 3 mm), as every operation cut before format 32. `init` and the
+app's *Add* write `"even"`; format 32's migration gives every older
+operation `"full_steps_first"`, so an older project exports the same
+programs, byte for byte. Both make the same number of passes, so a
+depth the step-down divides exactly is cut the same either way. A
+through cut's allowance still has no pass of its own (the last pass in
+the stock goes on through), a Profile's last pass with a `thickness_mm`
+keeps its thickness and the passes above it share the rest, and a
+Pocket's or Profile's corner relief levels divide as its passes do. The
+wall pass of a Pocket cuts at the Pocket's pass depths. Drill pecks are
+not depth passes: they stay whole pecks with the remainder last, as a
+canned `G83`/`G73` with a fixed `Q` pecks. A Bore's helix descends
+continuously at its pitch. PureCutCNC has no even option.
 12. **Pocket** clears all material inside a closed shape to `depth_mm`, in
 passes of `step_down_mm`. Shapes nested inside a pocket are islands;
 shapes inside an island are pockets again. Two **clearance
@@ -360,6 +380,31 @@ the file. `--one-program` on a post-processor without `M6` is an error.
     default (*Ignore*) does not (post-processors chapter, "Senders";
     `definitions/README.md`, "The first tool of one program with `M6`").
     Format 32 adds the setting, `"set_current"` on upgrade.
+    (Amended again 2026-11-29, after the maintainer's test with gSender
+    1.6.5 on grblHAL stopped at `T55` with `error:38`: grblHAL with a
+    tool table refuses a `T` word that is not one of its entries, at most
+    32, `definitions/README.md`, "Tool numbers".) A post-processor
+    setting, `tool_numbers`, says which `T` numbers a program that changes
+    tools writes: `"in_cut_order"` numbers its tools 1, 2, … in the order
+    it first cuts with each, so the controller's table needs only as many
+    entries as the program has tools; `"as_numbered"` writes each tool's
+    own number (capability 21a), as before. One mapping serves the whole
+    program (its `M61` or first change, every later `T<n> M6`, comments,
+    messages, summary and setup sheet), and where the written number is
+    not the tool's set `number`, every place that names the tool says
+    `numbered <n>` beside it. A program with one tool, and every program
+    of one program per tool run, writes no `T` word and names its tool by
+    its own number under either value. New projects (`init`, the app's
+    New, New from drawing and New from picture, a bundled definition's
+    defaults) get `"in_cut_order"`; format 32's migration gives every
+    older project `"as_numbered"`, so its programs are byte-identical.
+    Two tools with one number are an error only with `"as_numbered"`. A
+    second setting, `max_tool_number` (`null`, no limit, by default),
+    makes export fail when a program that changes tools would write a
+    higher number, naming the tool, the number and the limit, and
+    validation reports it for a used tool with `"as_numbered"` in
+    `"m6"` mode (`tool_number_above_max`). Both are valid on every
+    post-processor and a switch keeps them.
 
 ### Input
 

@@ -43,6 +43,7 @@ fn pocket(project: &Project, entry: Entry) -> Operation {
         wall_pass: WallPass::Last,
         depth_mm: Some(4.0),
         step_down_mm: None,
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         step_over_fraction: None,
         direction: CutDirection::Climb,
         stock_to_leave_mm: 0.0,

@@ -234,7 +234,7 @@ fn v27_project_exports_the_same_programs() {
         let dir = work_dir(&format!("v27_project_exports_the_same_programs_{stem}"));
         let project = load_file(&path).project;
         assert_eq!(project.version, dc_project::CURRENT_VERSION);
-        let current = save(&project).expect("project saves");
+        let current = super::full_steps_first(&save(&project).expect("project saves"));
         let v27 = super::before_format_29(&current).replacen(
             &format!("\"version\": {},", dc_project::CURRENT_VERSION),
             "\"version\": 27,",

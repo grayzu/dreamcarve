@@ -2192,6 +2192,82 @@ fn first_tool_change_needs_m6() {
     }
 }
 
+/// Format 32 (the maintainer's gSender test, 2026-11-29: grblHAL refused
+/// `T55` with `error:38`): with each tool's own number written and a
+/// highest tool number set, a used tool above it is an error at its
+/// number, naming both, in one program with `M6`. In cut order, or with
+/// one program per tool (no `T` word), or with no limit, it is not; a
+/// limit of 0 is out of range. Two tools with one number clash only
+/// when the numbers are written as they are.
+#[test]
+fn tool_number_above_max_is_error() {
+    let two_tools = |numbers: [Option<u32>; 2]| {
+        let mut p = sample_project();
+        p.post_processor = crate::PostProcessorRef::latest("grblhal").unwrap();
+        p.post_processor.tool_change_mode = ToolChangeMode::M6;
+        p.post_processor.tool_numbers = ToolNumbering::AsNumbered;
+        p.post_processor.max_tool_number = Some(8);
+        let mut t2 = tool("t2");
+        t2.number = numbers[1];
+        p.tools[0].number = numbers[0];
+        p.tools.push(t2);
+        let mut second = profile_mut(&mut p).clone();
+        second.id = OperationId::new("o2");
+        second.tool = ToolId::new("t2");
+        p.operations.push(Operation::Profile(second));
+        p
+    };
+    let p = two_tools([Some(3), Some(55)]);
+    let problems = validate(&p);
+    assert_eq!(
+        problems,
+        vec![Problem::ToolNumberAboveMax {
+            tool: ToolId::new("t2"),
+            name: p.tools[1].name.clone(),
+            number: 55,
+            max: 8,
+        }]
+    );
+    assert_eq!(problems[0].severity(), Severity::Error);
+    assert_eq!(problems[0].field().as_deref(), Some("tools[t2].number"));
+    let message = problems[0].to_string();
+    assert!(
+        message.contains("T55") && message.contains("max_tool_number 8"),
+        "{message}"
+    );
+
+    let mut cut_order = two_tools([Some(3), Some(55)]);
+    cut_order.post_processor.tool_numbers = ToolNumbering::InCutOrder;
+    assert_eq!(validate(&cut_order), vec![]);
+    let mut per_tool = two_tools([Some(3), Some(55)]);
+    per_tool.post_processor.tool_change_mode = ToolChangeMode::SeparatePrograms;
+    assert_eq!(validate(&per_tool), vec![]);
+    let mut no_limit = two_tools([Some(3), Some(55)]);
+    no_limit.post_processor.max_tool_number = None;
+    assert_eq!(validate(&no_limit), vec![]);
+    assert_eq!(validate(&two_tools([Some(3), Some(8)])), vec![]);
+
+    let mut zero = two_tools([Some(3), Some(4)]);
+    zero.post_processor.max_tool_number = Some(0);
+    let problems = validate(&zero);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(
+        problems[0].field().as_deref(),
+        Some("post_processor.max_tool_number")
+    );
+
+    // One number for two tools: an error as numbered, none in cut order.
+    let same = two_tools([Some(4), Some(4)]);
+    assert!(
+        validate(&same)
+            .iter()
+            .any(|q| q.code() == "duplicate_tool_number")
+    );
+    let mut same = two_tools([Some(4), Some(4)]);
+    same.post_processor.tool_numbers = ToolNumbering::InCutOrder;
+    assert_eq!(validate(&same), vec![]);
+}
+
 /// Functional spec, capability 14: Drill plunges any cutter, but a
 /// V-bit or ball nose makes a cone, not a hole, so it is a warning.
 #[test]

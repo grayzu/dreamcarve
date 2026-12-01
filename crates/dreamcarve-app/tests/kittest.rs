@@ -903,13 +903,11 @@ fn floating_tools_select_fit_and_zoom() {
         "Shape tools",
         "Slot and gear tools",
         "Text",
-        "Trim",
+        "Combine shapes",
+        "Corner tools",
+        "Copy tools",
+        "Path tools",
         "Offset",
-        "Join",
-        "Weld",
-        "Subtract",
-        "Intersect",
-        "Array",
         "Measure",
         "Snapping",
     ];
@@ -933,8 +931,9 @@ fn floating_tools_select_fit_and_zoom() {
         "no zoom in the status bar"
     );
 
-    // Select is the tool in use; Trim takes over and gives back. (The
-    // Tab tool is in the Shape menu, not the strip.)
+    // Select is the tool in use; the Corner tools button (Chamfer,
+    // Fillet), which needs nothing selected, takes over and gives back.
+    // (The Tab tool is in the Shape menu, not the strip.)
     assert!(
         h.query_by_role_and_label(Role::Button, "Tab tool")
             .is_none()
@@ -950,13 +949,17 @@ fn floating_tools_select_fit_and_zoom() {
         })
     };
     assert!(pressed(&h, rect(&h, "Select")), "Select shows pressed");
-    assert!(!pressed(&h, rect(&h, "Trim")));
+    assert!(!pressed(&h, rect(&h, "Corner tools")));
     // Arming a tool opens the Design step, which may move the pane: the
     // buttons are looked up again.
-    h.get_by_role_and_label(Role::Button, "Trim").click();
+    h.get_by_role_and_label(Role::Button, "Corner tools")
+        .click();
     h.run_steps(8);
     assert_eq!(h.state().step(), dc_app::steps::Step::Design);
-    assert!(pressed(&h, rect(&h, "Trim")), "Trim shows pressed");
+    assert!(
+        pressed(&h, rect(&h, "Corner tools")),
+        "Corner tools shows pressed"
+    );
     assert!(!pressed(&h, rect(&h, "Select")));
     h.get_by_role_and_label(Role::Button, "Select").click();
     h.run();
@@ -4090,6 +4093,7 @@ fn five_hundred_shapes() -> dc_project::Project {
             wall_pass: WallPass::Last,
             depth_mm: Some(3.0),
             step_down_mm: None,
+            depth_passes: dc_project::DepthPasses::FullStepsFirst,
             step_over_fraction: None,
             direction: CutDirection::Climb,
             stock_to_leave_mm: 0.0,
@@ -4108,6 +4112,7 @@ fn five_hundred_shapes() -> dc_project::Project {
             tool: ToolId::new("t2"),
             strategy: VCarveStrategy::Medial,
             clearing: Vec::new(),
+            depth_passes: dc_project::DepthPasses::FullStepsFirst,
             flat_depth_mm: None,
             start_depth_mm: 0.0,
             start_plane_cleared_externally: false,

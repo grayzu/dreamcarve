@@ -170,8 +170,36 @@ const STEP_DOWN_MM: f64 = 4.0;
 /// Edits the `.dcv` at `path` as the quick start does: every tool gets
 /// `feed`, `plunge`, `rpm` and the 4 mm step-down; the stock gets the
 /// measured thickness; and every Profile cuts through it by the test part's
-/// 0.2 mm through-cut allowance.
+/// 0.2 mm through-cut allowance. Unlike the quick start, every Profile
+/// cuts full step-downs, the remainder last (`"full_steps_first"`): the
+/// committed coaster programs the tests built on this compare against
+/// were cut so, before format 32 gave new operations even passes, and
+/// PureCutCNC's golden coaster is cut so (it has no even passes). The
+/// quick start's own coaster is [`fill_in_as_the_quick_start`]'s.
 fn fill_in(path: &Path, feed_mm_min: f64, plunge_mm_min: f64, rpm: u32) {
+    fill_in_with(
+        path,
+        feed_mm_min,
+        plunge_mm_min,
+        rpm,
+        dc_project::DepthPasses::FullStepsFirst,
+    );
+}
+
+/// [`fill_in`] as the quick start leaves the coaster: its Profile's depth
+/// passes are `init`'s, even (format 32).
+fn fill_in_as_the_quick_start(path: &Path) {
+    fill_in_with(path, 1500.0, 500.0, 18000, dc_project::DepthPasses::Even);
+}
+
+/// [`fill_in`], every Profile's depth passes `passes`.
+fn fill_in_with(
+    path: &Path,
+    feed_mm_min: f64,
+    plunge_mm_min: f64,
+    rpm: u32,
+    passes: dc_project::DepthPasses,
+) {
     let mut project = load_file(path).project;
     for tool in &mut project.tools {
         tool.feed_mm_min = Some(feed_mm_min);
@@ -183,6 +211,7 @@ fn fill_in(path: &Path, feed_mm_min: f64, plunge_mm_min: f64, rpm: u32) {
     for op in project.operations.iter_mut().map(as_profile_mut) {
         op.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
         op.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
+        op.depth_passes = passes;
     }
     std::fs::write(path, save(&project).expect("project saves")).expect("dcv written");
 }
@@ -245,13 +274,19 @@ fn no_arguments_prints_usage_and_fails() {
 /// the feeds from the functional spec's "Test part" table filled in (1500,
 /// 500, 18000), the quick start's measured 11.8 mm thickness, and a depth
 /// through it by the table's 0.2 mm through-cut allowance, then `export`. The program must match the committed
-/// `tests/expected/coaster-grblhal.nc` byte for byte. Regenerate that file
-/// only when the change to it is intended, and say why in the commit.
+/// `tests/expected/coaster-grblhal-even.nc` byte for byte: the quick
+/// start's coaster, with `init`'s even depth passes (format 32). It is
+/// `coaster-grblhal.nc`, the coaster cut in full steps, but for the
+/// ramps into the laps: the first two laps are at Z −3.933 and −7.867,
+/// not −4 and −8, and the last ramp, which drops 4.133 mm to −12, comes
+/// down in two legs, to the stock bottom and through it. Every line
+/// with no Z is the same. Regenerate that file (`DC_BLESS=1`) only when
+/// the change to it is intended, and say why in the commit.
 #[test]
 fn init_then_export_coaster_matches_committed_program() {
     let dir = work_dir("init_then_export_coaster");
     let dcv = init_coaster(&dir);
-    fill_in(&dcv, 1500.0, 500.0, 18000);
+    fill_in_as_the_quick_start(&dcv);
 
     let out = run(&dir, &["export", "coaster.dcv", "--date", FIXED_DATE]);
     assert_eq!(
@@ -261,11 +296,124 @@ fn init_then_export_coaster_matches_committed_program() {
         stderr(&out)
     );
     let program = std::fs::read_to_string(dir.join("coaster.nc")).expect("coaster.nc written");
-    let expected = include_str!("expected/coaster-grblhal.nc");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/expected/coaster-grblhal-even.nc");
+    if std::env::var_os("DC_BLESS").is_some() {
+        std::fs::write(&path, &program).expect("the program is written");
+    }
+    let expected = std::fs::read_to_string(&path).expect("coaster-grblhal-even.nc readable");
     assert!(
         program == expected,
-        "exported program differs from tests/expected/coaster-grblhal.nc:\n{program}"
+        "exported program differs from tests/expected/coaster-grblhal-even.nc:\n{program}"
     );
+    // Full steps first is the coaster every other committed program
+    // holds: the same program but for the descents into the laps.
+    let full = include_str!("expected/coaster-grblhal.nc");
+    let level = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|l| !l.contains('Z'))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(level(&program), level(full));
+}
+
+/// Even depth passes (format 32; the maintainer's request, 2026-11-29):
+/// `init`'s Profile writes `"depth_passes": "even"`, so the coaster's
+/// 11.8 mm of plywood at the 4 mm step-down is three laps of 3.933 mm,
+/// at Z −3.933 and −7.867, and the last on through to −12 (the 0.2 mm
+/// allowance has no lap of its own), where full steps cut −4, −8, −12.
+/// The written program keeps the safety rules the user can check on it:
+/// every XY rapid at safe Z 5, every cut at the 1500 mm/min feed or
+/// slower, every descent no faster than the 500 mm/min plunge rate, no
+/// lap deeper than the step-down below the one before, and nothing below
+/// the stock bottom less the allowance.
+#[test]
+fn init_coaster_cuts_even_depth_passes() {
+    let dir = work_dir("init_coaster_cuts_even_depth_passes");
+    let dcv = init_coaster(&dir);
+    let project = load_file(&dcv).project;
+    let profile = as_profile(project.operations.first().expect("the coaster profile"));
+    assert_eq!(profile.depth_passes, dc_project::DepthPasses::Even);
+    fill_in_as_the_quick_start(&dcv);
+
+    let out = run(&dir, &["export", "coaster.dcv", "--date", FIXED_DATE]);
+    assert_eq!(out.status.code(), Some(0), "export: {}", stderr(&out));
+    let program = std::fs::read_to_string(dir.join("coaster.nc")).expect("coaster.nc written");
+    let moves = dc_gcode::parse_motion(&program).expect("program parses");
+    let tol = 1e-3;
+    let mut levels: Vec<f64> = Vec::new();
+    for m in &moves {
+        let (Some(z), from_z) = (m.to.z, m.from.z.unwrap_or(5.0)) else {
+            continue;
+        };
+        assert!(
+            z >= -12.0 - tol,
+            "line {}: Z {z} below the allowance",
+            m.line
+        );
+        let moves_xy = m.from.x != m.to.x || m.from.y != m.to.y;
+        if m.kind == dc_gcode::parse::MotionKind::Rapid {
+            if moves_xy {
+                assert!(
+                    (from_z - 5.0).abs() < tol && (z - 5.0).abs() < tol,
+                    "line {}: an XY rapid below safe Z",
+                    m.line
+                );
+            }
+            continue;
+        }
+        let feed = m.feed.expect("a cut has a feed");
+        assert!(feed <= 1500.0 + tol, "line {}: feed {feed}", m.line);
+        if moves_xy && (z - from_z).abs() < tol {
+            levels.push(z);
+        } else if !moves_xy && z < from_z - tol {
+            assert!(feed <= 500.0 + tol, "line {}: plunge at {feed}", m.line);
+        }
+    }
+    levels.sort_by(|a, b| b.total_cmp(a));
+    levels.dedup_by(|a, b| (*a - *b).abs() < tol);
+    // The tab tops, 3 mm above the plywood's bottom, are Z −8.8.
+    let expected = [-11.8 / 3.0, -2.0 * 11.8 / 3.0, -8.8, -12.0];
+    assert_eq!(levels.len(), expected.len(), "{levels:?}\n{program}");
+    for (level, want) in levels.iter().zip(expected) {
+        assert!((level - want).abs() < tol, "{levels:?}");
+    }
+    let laps = [0.0, levels[0], levels[1], levels[3]];
+    for pair in laps.windows(2) {
+        assert!(pair[0] - pair[1] <= 4.0 + 0.2 + tol, "{laps:?}");
+    }
+    assert!(laps[0] - laps[1] <= 4.0 && laps[1] - laps[2] <= 4.0);
+}
+
+/// Format 32's migration keeps every older program: the quick start's
+/// coaster (even passes) saved as a version 31 file, with no
+/// `depth_passes`, cuts full step-downs, the remainder last, and exports
+/// the program `init` wrote before format 32,
+/// `tests/expected/coaster-grblhal.nc`, byte for byte; the file it saves
+/// gains `"depth_passes": "full_steps_first"`.
+#[test]
+fn version_31_project_keeps_full_step_passes() {
+    let dir = work_dir("version_31_project_keeps_full_step_passes");
+    let dcv = init_coaster(&dir);
+    fill_in_as_the_quick_start(&dcv);
+    let text = std::fs::read_to_string(&dcv).expect("dcv readable");
+    let v31 = text.replacen(
+        &format!("\"version\": {},", dc_project::CURRENT_VERSION),
+        "\"version\": 31,",
+        1,
+    );
+    let v31 = before_format_32(&v31);
+    assert!(!v31.contains("depth_passes"), "{v31}");
+    std::fs::write(&dcv, &v31).expect("dcv written");
+    assert_exports_match(&dir, &[], &[("coaster.nc", "coaster-grblhal.nc")]);
+    let project = load_file(&dcv).project;
+    let profile = as_profile(project.operations.first().expect("the coaster profile"));
+    assert_eq!(
+        profile.depth_passes,
+        dc_project::DepthPasses::FullStepsFirst
+    );
+    let saved = save(&project).expect("project saves");
+    assert!(saved.contains("\"depth_passes\": \"full_steps_first\""));
 }
 
 /// Acceptance test 1. The coaster is a 90 mm circle centred on a 100 mm
@@ -3970,7 +4118,9 @@ fn tool_number_names_program_files() {
 
 /// #120: the tool the user fits before starting is named by its set
 /// `number`: for a one-tool program, and for one program with `M6`, whose
-/// `M61 Q<n>` and `T<n> M6` use the numbers too.
+/// `M61 Q<n>` and `T<n> M6` use the numbers too when they are written as
+/// numbered. In cut order (a new project's default, format 32) the
+/// program writes T1 and T2 and names the set numbers beside them.
 #[test]
 fn before_you_start_names_the_tool_number() {
     let dir = work_dir("before_you_start_names_the_tool_number");
@@ -3989,6 +4139,27 @@ fn before_you_start_names_the_tool_number() {
     let dcv = two_tool_coaster(&dir);
     set_tool_change_mode(&dcv, ToolChangeMode::M6);
     set_tool_numbers(&dcv, &[Some(5), Some(9)]);
+    let out = run(&dir, &["export", "coaster.dcv", "--date", FIXED_DATE]);
+    assert_eq!(out.status.code(), Some(0), "export: {}", stderr(&out));
+    let summary = stdout(&out);
+    assert!(
+        summary.contains("Before you start: fit T1 Set me, numbered 5 and set work zero with it."),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("Fit T2 3mm finisher, numbered 9."),
+        "{summary}"
+    );
+    let program = std::fs::read_to_string(dir.join("coaster.nc")).expect("coaster.nc written");
+    assert!(program.lines().any(|l| l == "M61 Q1"), "{program}");
+    assert!(
+        program.lines().any(|l| l.starts_with("T2 M6 ")),
+        "{program}"
+    );
+
+    let mut project = load_file(&dcv).project;
+    project.post_processor.tool_numbers = dc_project::ToolNumbering::AsNumbered;
+    std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
     let out = run(&dir, &["export", "coaster.dcv", "--date", FIXED_DATE]);
     assert_eq!(out.status.code(), Some(0), "export: {}", stderr(&out));
     let summary = stdout(&out);
@@ -4047,7 +4218,7 @@ fn post_processor_block(dcv: &Path) -> serde_json::Map<String, serde_json::Value
 
 /// The keys of a project's `post_processor` block, in the order written
 /// (#106).
-const POST_PROCESSOR_KEYS: [&str; 9] = [
+const POST_PROCESSOR_KEYS: [&str; 11] = [
     "id",
     "definition_version",
     "file_extension",
@@ -4057,6 +4228,8 @@ const POST_PROCESSOR_KEYS: [&str; 9] = [
     "decimal_places",
     "use_canned_cycles",
     "first_tool",
+    "tool_numbers",
+    "max_tool_number",
 ];
 
 /// #106: `init` writes a reference to the latest bundled grblHAL
@@ -4080,7 +4253,9 @@ fn init_writes_post_processor_reference() {
             "tool_change_mode": "separate_programs",
             "decimal_places": { "mm": 3, "inch": 4 },
             "use_canned_cycles": false,
-            "first_tool": "set_current"
+            "first_tool": "set_current",
+            "tool_numbers": "in_cut_order",
+            "max_tool_number": null
         })
     );
 }
@@ -4486,7 +4661,9 @@ fn export_post_switch_writes_reference() {
             "tool_change_mode": "separate_programs",
             "decimal_places": { "mm": 3, "inch": 4 },
             "use_canned_cycles": false,
-            "first_tool": "set_current"
+            "first_tool": "set_current",
+            "tool_numbers": "in_cut_order",
+            "max_tool_number": null
         })
     );
     let grbl = std::fs::read_to_string(dir.join("coaster.tap")).expect("coaster.tap rewritten");
@@ -4820,17 +4997,12 @@ fn version_31_m6_project_exports_byte_identical_program() {
     let dcv = two_tool_coaster(&dir);
     set_tool_change_mode(&dcv, ToolChangeMode::M6);
     let text = std::fs::read_to_string(&dcv).expect("dcv readable");
-    let v31 = text
-        .replacen(
-            &format!("\"version\": {},", dc_project::CURRENT_VERSION),
-            "\"version\": 31,",
-            1,
-        )
-        .replacen(
-            "\"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
-            "\"use_canned_cycles\": false\n",
-            1,
-        );
+    let v31 = text.replacen(
+        &format!("\"version\": {},", dc_project::CURRENT_VERSION),
+        "\"version\": 31,",
+        1,
+    );
+    let v31 = before_format_32(&v31);
     assert!(!v31.contains("first_tool"), "{v31}");
     std::fs::write(&dcv, &v31).expect("dcv written");
     assert_exports_match(
@@ -5408,9 +5580,11 @@ fn plaque_one_program_changes_tool_after_the_engrave() {
     let program = std::fs::read_to_string(dir.join("plaque.nc")).expect("plaque.nc written");
     let lines: Vec<&str> = program.lines().collect();
     let changes: Vec<usize> = (0..lines.len())
-        .filter(|&i| code_words(lines[i]).starts_with(&["T1".to_owned(), "M6".to_owned()]))
+        .filter(|&i| code_words(lines[i]).starts_with(&["T2".to_owned(), "M6".to_owned()]))
         .collect();
-    assert_eq!(changes.len(), 1, "one T1 M6: {changes:?}\n{program}");
+    // The plaque numbers its tools in cut order (a new project's default,
+    // format 32): the second it uses, its 1/4 end mill, is T2.
+    assert_eq!(changes.len(), 1, "one T2 M6: {changes:?}\n{program}");
     let change = changes[0];
     let header = |name: &str| {
         lines
@@ -5434,7 +5608,7 @@ fn plaque_one_program_changes_tool_after_the_engrave() {
         .unwrap_or_else(|| panic!("the Panel cuts:\n{program}"));
     assert!(
         last_engrave_cut < change && change < first_panel_cut,
-        "T1 M6 at line {} lies between the Engrave's last cut (line {}) and the Panel's first (line {})",
+        "T2 M6 at line {} lies between the Engrave's last cut (line {}) and the Panel's first (line {})",
         change + 1,
         last_engrave_cut + 1,
         first_panel_cut + 1
@@ -7540,14 +7714,53 @@ fn programs_in(dir: &Path) -> Vec<String> {
 /// `group`, the empty `groups`, a bitmap's `opacity_fraction`): the
 /// text a format 28 build saved for it, its version aside. For a project
 /// with nothing drawn in it, where each of those is one line.
+/// `text`, a current `.dcv`, without what format 32 added: the
+/// post-processor reference's `first_tool`, `tool_numbers` and
+/// `max_tool_number`, its last keys, so `use_canned_cycles` is last
+/// again.
+/// `text`, a saved project, with every operation that divides its depth
+/// evenly cutting full step-downs, the remainder last, instead, as every
+/// operation did before format 32: the quick starts' projects (whose
+/// operations a new project's are, even) as the committed programs from
+/// before it were cut.
+fn full_steps_first(text: &str) -> String {
+    text.replace(
+        "\"depth_passes\": \"even\"",
+        "\"depth_passes\": \"full_steps_first\"",
+    )
+}
+
+/// Rewrites the project at `path` as [`full_steps_first`] says.
+fn cut_in_full_steps(path: &Path) {
+    let text = std::fs::read_to_string(path).expect("dcv readable");
+    std::fs::write(path, full_steps_first(&text)).expect("dcv written");
+}
+
+fn before_format_32(text: &str) -> String {
+    let added = [
+        "\"first_tool\":",
+        "\"tool_numbers\":",
+        "\"max_tool_number\":",
+        "\"depth_passes\":",
+    ];
+    let kept: Vec<String> = text
+        .lines()
+        .filter(|line| !added.iter().any(|key| line.trim_start().starts_with(key)))
+        .map(|line| {
+            if line.trim_start().starts_with("\"use_canned_cycles\":") {
+                line.trim_end_matches(',').to_owned()
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    kept.join("\n") + "\n"
+}
+
 fn before_format_29(text: &str) -> String {
-    // What format 32 added: the reference's last key, after which
+    // What format 32 added: the reference's last keys, after which
     // `use_canned_cycles` is last again.
-    let text = &text.replacen(
-        "\"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
-        "\"use_canned_cycles\": false\n",
-        1,
-    );
+    let text = &before_format_32(text);
     let added = [
         "\"shape\": null,",
         "\"construction\": false,",
@@ -7772,7 +7985,7 @@ fn v25_project_exports_the_same_programs() {
             .expect("fixture copied");
         let project = load_file(&source).project;
         assert_eq!(project.version, dc_project::CURRENT_VERSION);
-        let current = save(&project).expect("project saves");
+        let current = full_steps_first(&save(&project).expect("project saves"));
         assert!(current.contains("\"boundary\": [],"), "{stem}: {current}");
         let v25: Vec<&str> = current
             .lines()
@@ -7845,7 +8058,7 @@ fn v26_project_exports_the_same_programs() {
         let project = load_file(&source).project;
         assert_eq!(project.version, dc_project::CURRENT_VERSION);
         assert_eq!(project.bitmaps, vec![]);
-        let current = save(&project).expect("project saves");
+        let current = full_steps_first(&save(&project).expect("project saves"));
         assert!(
             current.contains("\n  \"bitmaps\": [],\n"),
             "{stem}: {current}"
@@ -7914,7 +8127,7 @@ fn v28_project_exports_the_same_programs() {
         let dir = work_dir(&format!("v28_project_exports_the_same_programs_{stem}"));
         let project = load_file(&path).project;
         assert_eq!(project.version, dc_project::CURRENT_VERSION);
-        let current = save(&project).expect("project saves");
+        let current = full_steps_first(&save(&project).expect("project saves"));
         for added in ["\"shape\": null,", "\"groups\": [],", "\"group\": null,"] {
             assert!(current.contains(added), "{stem}: {added}");
         }
@@ -8628,7 +8841,8 @@ mod export {
     #[test]
     fn programs_are_grouped_by_board() {
         let dir = work_dir("export_programs_are_grouped_by_board");
-        copy_fixture(&dir, "dc.dcv", "dc.dcv");
+        // As the pair was cut before format 32's even passes.
+        cut_in_full_steps(&copy_fixture(&dir, "dc.dcv", "dc.dcv"));
         let out = run(&dir, &["export", "dc.dcv", "--date", FIXED_DATE]);
         let report = format!("{}{}", stdout(&out), stderr(&out));
         assert_eq!(out.status.code(), Some(0), "{report}");
@@ -8698,7 +8912,8 @@ mod export {
     #[test]
     fn board_flag_exports_one_board() {
         let dir = work_dir("export_board_flag_exports_one_board");
-        copy_fixture(&dir, "dc.dcv", "dc.dcv");
+        // As the pair was cut before format 32's even passes.
+        cut_in_full_steps(&copy_fixture(&dir, "dc.dcv", "dc.dcv"));
         let before = std::fs::read(dir.join("dc.dcv")).expect("dcv readable");
         let out = run(
             &dir,
@@ -9145,6 +9360,7 @@ fn engrave_exports_and_passes_safety() {
         tool: project.tools[0].id.clone(),
         depth_mm: Some(1.0),
         step_down_mm: Some(0.5),
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         alternate_direction: true,
         enter: dc_project::PathPoint::Auto,
         leave: dc_project::PathPoint::Auto,
@@ -11302,6 +11518,7 @@ fn estimate_project(dir: &Path) -> PathBuf {
             .clone(),
         depth_mm: Some(1.0),
         step_down_mm: Some(1.0),
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         alternate_direction: false,
         enter: dc_project::PathPoint::Auto,
         leave: dc_project::PathPoint::Auto,
@@ -11979,14 +12196,14 @@ fn heights_plaque_one_program() {
     let code: Vec<&str> = op_of.iter().map(|(_, _, c)| c.as_str()).collect();
     let change = code
         .iter()
-        .position(|c| c.starts_with("T1 M6"))
+        .position(|c| c.starts_with("T2 M6"))
         .expect("a tool change");
     assert!(
         ["Z20.000", "G0 Z20.000"].contains(&code[change - 3]),
         "{:?}",
         &code[change - 3..=change]
     );
-    assert_eq!(code[change - 2..=change], ["G53 G0 Z-5.000", "M5", "T1 M6"]);
+    assert_eq!(code[change - 2..=change], ["G53 G0 Z-5.000", "M5", "T2 M6"]);
     let n = code.len();
     assert_eq!(
         code[n - 5..],

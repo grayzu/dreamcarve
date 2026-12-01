@@ -102,6 +102,8 @@
       "inch": 4
     },
     "use_canned_cycles": false,
-    "first_tool": "set_current"
+    "first_tool": "set_current",
+    "tool_numbers": "in_cut_order",
+    "max_tool_number": null
   }
 }

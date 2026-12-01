@@ -222,10 +222,13 @@ impl Shape {
     /// outline needs a font, or a gear whose sizes give no gear.
     ///
     /// The outlines must agree vertex for vertex within [`EPS_MM`]. An
-    /// outline that was flattened from a curve (an ellipse, a path with
-    /// curves) may also have been flattened by another build, into other
-    /// vertices of the same curve, so for those it is enough that neither
-    /// outline strays from the other by more than the tolerance.
+    /// outline that was flattened from a curve (a path with curves) may
+    /// also have been flattened by another build, into other vertices of
+    /// the same curve, so for those it is enough that neither outline
+    /// strays from the other by more than the tolerance. An ellipse's
+    /// arcs and the chords an earlier build wrote for it may stray from
+    /// each other by twice the tolerance, each being within it of the
+    /// curve.
     #[must_use]
     pub fn outline_matches(
         &self,
@@ -236,17 +239,28 @@ impl Shape {
         if outline.len() != profiles.len() {
             return Some(false);
         }
-        let flattened = match self {
-            Self::Ellipse { .. } => true,
-            Self::Path { paths } => paths.iter().any(Path::has_curves),
-            _ => false,
+        // How far apart two outlines of the one curve may be: each is
+        // within the tolerance of it. Two flattenings of a path's curves
+        // put their vertices on the curve, so either's are within the
+        // tolerance of the other's chords. An ellipse is arcs now, which
+        // stray from the curve both ways, and a file written before
+        // (0.5.0-alpha.1) has chords, which stray inside it: they are
+        // within twice the tolerance of each other.
+        let near_mm = match self {
+            Self::Ellipse { .. } => Some(2.0 * flatten_tolerance_mm),
+            Self::Path { paths } => paths
+                .iter()
+                .any(Path::has_curves)
+                .then_some(flatten_tolerance_mm),
+            _ => None,
         };
         Some(outline.iter().zip(profiles).all(|(made, saved)| {
             same_vertices(made, saved)
-                || (flattened
-                    && made.is_closed() == saved.is_closed()
-                    && stays_near(made, saved, flatten_tolerance_mm)
-                    && stays_near(saved, made, flatten_tolerance_mm))
+                || near_mm.is_some_and(|near_mm| {
+                    made.is_closed() == saved.is_closed()
+                        && stays_near(made, saved, near_mm)
+                        && stays_near(saved, made, near_mm)
+                })
         }))
     }
 
@@ -601,6 +615,43 @@ mod tests {
             ellipse.outline(0.01).unwrap().unwrap()[0].vertices().len()
         );
         assert_eq!(ellipse.outline_matches(&finer, 0.01), Some(true));
+        // As 0.5.0-alpha.1 wrote it: straight chords between points of the
+        // curve, as many as keep each within the tolerance of it (100 for
+        // 40 × 20 at 0.01), where the outline is arcs now (after the
+        // maintainer's report of 2026-11-30). Both are within the
+        // tolerance of the curve, so of each other within twice it.
+        for (width_mm, height_mm, tolerance_mm) in [
+            (40.0, 20.0, 0.01),
+            (30.0, 16.0, 0.01),
+            (300.0, 5.0, 0.01),
+            (6.0, 60.0, 0.01),
+            (100.0, 90.0, 0.001),
+            (12.0, 8.0, 0.1),
+        ] {
+            let (a, b) = (width_mm / 2.0, height_mm / 2.0);
+            let step = 2.0 * (1.0 - tolerance_mm / f64::max(a, b)).acos();
+            let count = ((std::f64::consts::TAU / step).ceil() / 4.0).ceil() * 4.0;
+            let chords = vec![Polyline::new(
+                (0..2000)
+                    .map(f64::from)
+                    .take_while(|k| *k < count)
+                    .map(|k| {
+                        let t = std::f64::consts::TAU * k / count;
+                        Vertex::line(a * t.cos(), b * t.sin())
+                    })
+                    .collect(),
+                true,
+            )];
+            let shape = Shape::Ellipse {
+                width_mm,
+                height_mm,
+            };
+            assert_eq!(
+                shape.outline_matches(&chords, tolerance_mm),
+                Some(true),
+                "{width_mm} × {height_mm} at {tolerance_mm}"
+            );
+        }
         // A different ellipse.
         let other = Shape::Ellipse {
             width_mm: 40.0,

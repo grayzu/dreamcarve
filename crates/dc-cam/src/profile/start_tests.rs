@@ -106,6 +106,7 @@ fn profile_op(project: &Project, side: Side, start: StartAt) -> ProfileOp {
         side,
         depth_mm: Some(THICKNESS_MM),
         step_down_mm: None,
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Climb,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,

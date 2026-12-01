@@ -19,12 +19,16 @@
 //! the sizes meaning nothing. A rectangle, an ellipse, a slot and a
 //! circle take it as new sizes instead (`stretch`); every other shape
 //! that keeps sizes refuses it and scales evenly only.
+//!
+//! It also says what a selection of shapes is, the heading over its
+//! Properties, for every kind of shape and not only one that keeps its
+//! sizes ([`kind`]).
 
 use dc_geometry::shapes::gear::{Gear, GearCrest, GearFlanks, GearProblem, GearRoot, GearSize};
-use dc_geometry::{Point, Polyline, Transform};
+use dc_geometry::{Path, Point, Polyline, Span, Transform};
 use dc_project::{
-    Corner, FeatureInstance, InstanceId, MAX_POLYGON_SIDES, MIN_POLYGON_SIDES, Measured, Project,
-    Shape, Units,
+    Corner, FeatureDefinition, FeatureInstance, InstanceId, MAX_POLYGON_SIDES, MIN_POLYGON_SIDES,
+    Measured, Project, Shape, Units,
 };
 
 use crate::command::{Command, Edit, find_instance};
@@ -49,7 +53,8 @@ const MIN_SLOT_LENGTH_MM: f64 = 1e-6;
 /// The Properties panel's Shape section for one instance.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Section {
-    /// What the shape is: *Rectangle*, *Hexagon*.
+    /// What the shape is: *Rectangle*, *Hexagon*; what [`kind`] says of
+    /// it, which Properties shows as the selection's heading.
     pub title: String,
     /// Its sizes, in project units, as it is placed.
     pub rows: Vec<SizeRow>,
@@ -318,17 +323,173 @@ fn with_size(shape: &Shape, field: SizeField, value: Option<f64>) -> Option<Shap
     })
 }
 
-/// What a kind of shape is called, as its drawing tool names it.
-fn title(shape: &Shape) -> StrKey {
-    match shape {
-        Shape::Rectangle { .. } => StrKey::DrawNameRectangle,
-        Shape::Circle { .. } => StrKey::DrawNameCircle,
-        Shape::Ellipse { .. } => StrKey::DrawNameEllipse,
-        Shape::Polygon { sides, .. } => polygon_name(*sides),
-        Shape::Slot { .. } => StrKey::DrawNameSlot,
-        Shape::Gear { .. } => StrKey::DrawNameGear,
-        Shape::Text { .. } | Shape::Path { .. } => StrKey::DrawNamePath,
+/// What a shape is, as Properties heads it (the maintainer's testing,
+/// 2026-11-30): a parametric shape's kind, or a path's as its drawing
+/// tool names it (`tool::path`'s `PathDraft::name`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// One open path of straight lines.
+    Line,
+    /// One open path of arcs.
+    Arc,
+    /// One open path of curves.
+    Spline,
+    /// Any other path: closed, of several kinds of span, or several
+    /// outlines, as an imported or converted one is.
+    Path,
+    Rectangle,
+    Circle,
+    Ellipse,
+    /// A polygon of so many sides.
+    Polygon(u32),
+    Slot,
+    Gear,
+    Text,
+}
+
+impl Kind {
+    /// What `definition` is.
+    fn of(definition: &FeatureDefinition) -> Self {
+        definition.shape.as_ref().map_or_else(
+            || {
+                let paths: Vec<Path> = definition
+                    .profiles
+                    .iter()
+                    .map(Path::from_polyline)
+                    .collect();
+                Self::of_paths(&paths)
+            },
+            Self::of_shape,
+        )
     }
+
+    /// What a definition keeping `shape` is.
+    fn of_shape(shape: &Shape) -> Self {
+        match shape {
+            Shape::Rectangle { .. } => Self::Rectangle,
+            Shape::Circle { .. } => Self::Circle,
+            Shape::Ellipse { .. } => Self::Ellipse,
+            Shape::Polygon { sides, .. } => Self::Polygon(*sides),
+            Shape::Slot { .. } => Self::Slot,
+            Shape::Gear { .. } => Self::Gear,
+            Shape::Text { .. } => Self::Text,
+            Shape::Path { paths } => Self::of_paths(paths),
+        }
+    }
+
+    /// What `paths` are: one open path whose spans are all of a kind is
+    /// named for them, as the Line, Arc and Spline tools name what they
+    /// draw; anything else is a path.
+    fn of_paths(paths: &[Path]) -> Self {
+        let [path] = paths else {
+            return Self::Path;
+        };
+        if path.is_closed() {
+            return Self::Path;
+        }
+        let kind = |span: &Span| std::mem::discriminant(span);
+        let mut spans = path
+            .nodes()
+            .iter()
+            .take(path.span_count())
+            .map(|node| &node.span);
+        let Some(first) = spans.next() else {
+            return Self::Path;
+        };
+        if spans.any(|span| kind(span) != kind(first)) {
+            return Self::Path;
+        }
+        match first {
+            Span::Line => Self::Line,
+            Span::Arc { .. } => Self::Arc,
+            Span::Cubic { .. } => Self::Spline,
+        }
+    }
+
+    /// One of the kind: *Line*, *Hexagon*.
+    const fn one(self) -> StrKey {
+        match self {
+            Self::Line => StrKey::DrawNameLine,
+            Self::Arc => StrKey::DrawNameArc,
+            Self::Spline => StrKey::DrawNameSpline,
+            Self::Path => StrKey::DrawNamePath,
+            Self::Rectangle => StrKey::DrawNameRectangle,
+            Self::Circle => StrKey::DrawNameCircle,
+            Self::Ellipse => StrKey::DrawNameEllipse,
+            Self::Polygon(sides) => polygon_name(sides),
+            Self::Slot => StrKey::DrawNameSlot,
+            Self::Gear => StrKey::DrawNameGear,
+            Self::Text => StrKey::DrawNameText,
+        }
+    }
+
+    /// Several of the kind: *Lines*, *Hexagons*.
+    const fn many(self) -> StrKey {
+        match self {
+            Self::Line => StrKey::ShapeManyLine,
+            Self::Arc => StrKey::ShapeManyArc,
+            Self::Spline => StrKey::ShapeManySpline,
+            Self::Path => StrKey::ShapeManyPath,
+            Self::Rectangle => StrKey::ShapeManyRectangle,
+            Self::Circle => StrKey::ShapeManyCircle,
+            Self::Ellipse => StrKey::ShapeManyEllipse,
+            Self::Polygon(sides) => match sides {
+                3 => StrKey::ShapeManyPolygon3,
+                4 => StrKey::ShapeManyPolygon4,
+                5 => StrKey::ShapeManyPolygon5,
+                6 => StrKey::ShapeManyPolygon6,
+                7 => StrKey::ShapeManyPolygon7,
+                8 => StrKey::ShapeManyPolygon8,
+                9 => StrKey::ShapeManyPolygon9,
+                10 => StrKey::ShapeManyPolygon10,
+                11 => StrKey::ShapeManyPolygon11,
+                12 => StrKey::ShapeManyPolygon12,
+                _ => StrKey::ShapeManyPolygon,
+            },
+            Self::Slot => StrKey::ShapeManySlot,
+            Self::Gear => StrKey::ShapeManyGear,
+            Self::Text => StrKey::ShapeManyText,
+        }
+    }
+
+    /// The wider kind this one is of: every polygon is a *Polygon*, and
+    /// every line, arc and spline a *Path* (CONTEXT: Path).
+    const fn family(self) -> Self {
+        match self {
+            Self::Line | Self::Arc | Self::Spline | Self::Path => Self::Path,
+            // No polygon has no sides: `many` reads it as *Polygons*.
+            Self::Polygon(_) => Self::Polygon(0),
+            other => other,
+        }
+    }
+}
+
+/// What the shapes `ids` are, as the Inspector's Properties head them
+/// (`docs/specs/phase-4/functional.md`, 58; the maintainer's testing,
+/// 2026-11-30): one shape's kind, *Rectangle*, *Hexagon*, *Line*,
+/// *Spline*, *Path*; several shapes' kind when they share one,
+/// *Rectangles*, else the family they share, *Polygons* or *Paths*,
+/// else *Mixed shapes*. `None` for no shape, or an id the project does
+/// not have.
+#[must_use]
+pub fn kind(project: &Project, strings: &Strings, ids: &[InstanceId]) -> Option<String> {
+    let kinds = ids
+        .iter()
+        .map(|id| {
+            let instance = find_instance(project, id).ok()?;
+            project.definitions.get(&instance.definition).map(Kind::of)
+        })
+        .collect::<Option<Vec<Kind>>>()?;
+    let key = match kinds.as_slice() {
+        [] => return None,
+        [one] => one.one(),
+        [first, rest @ ..] if rest.iter().all(|k| k == first) => first.many(),
+        [first, rest @ ..] if rest.iter().all(|k| k.family() == first.family()) => {
+            first.family().many()
+        }
+        _ => StrKey::ShapeManyMixed,
+    };
+    Some(strings.get(key).to_owned())
 }
 
 /// A row's label in the section: the tool bar's, but for a width and a
@@ -537,8 +698,10 @@ pub(crate) fn construction_choice(strings: &Strings, on: bool) -> Choice {
     )
 }
 
-/// What a polygon's radius reaches as a choice: its corners or its
-/// flats.
+/// What a polygon's radius reaches as a choice: its corners, the
+/// polygon inscribed in the radius's circle, or its flats, circumscribed
+/// about it. Each option says which in its own tooltip
+/// ([`ChoiceOption::help`]).
 pub(crate) fn measure_choice(strings: &Strings, measured: Measured) -> Choice {
     choice(
         strings,
@@ -725,7 +888,7 @@ pub fn section(project: &Project, strings: &Strings, id: &InstanceId) -> Option<
             .and_then(|gear| module_note(strings, units, &gear, scale))
     };
     Some(Section {
-        title: strings.get(title(shape)).to_owned(),
+        title: strings.get(Kind::of_shape(shape).one()).to_owned(),
         rows,
         choices: choices(strings, shape),
         text: None,

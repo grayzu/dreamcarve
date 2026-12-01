@@ -46,8 +46,8 @@ use crate::toolpath::{Move, Toolpath};
 use crate::warning::Warning;
 use dc_geometry::{Point, Point3, as_circle};
 use dc_project::{
-    COUNTERSINK_TOLERANCE_MM, DrillCycle, DrillOp, InstanceId, Operation, OperationId, PeckRetract,
-    Project, Tool, ToolKind, cleared_start_plane, countersink_depth_mm,
+    COUNTERSINK_TOLERANCE_MM, DepthPasses, DrillCycle, DrillOp, InstanceId, Operation, OperationId,
+    PeckRetract, Project, Tool, ToolKind, cleared_start_plane, countersink_depth_mm,
 };
 
 /// How far above the depth already drilled a full-retract peck re-enters
@@ -180,6 +180,7 @@ fn drill(project: &Project, op: &DrillOp) -> Result<(DrillToolpath, Vec<Warning>
         below_stock_top_mm,
         below_stock_top_mm,
         op.through_cut_allowance_mm,
+        DepthPasses::FullStepsFirst,
     )?
     .last()
     .copied()
@@ -211,6 +212,8 @@ fn drill(project: &Project, op: &DrillOp) -> Result<(DrillToolpath, Vec<Warning>
     // same motion for any retract height. The pass rule is the one every
     // generator uses, from `R` instead of the stock top; `R` is at or
     // above the top, so no peck cuts deeper than a peck into material.
+    // Pecks are full pecks, the remainder last, whatever an operation's
+    // depth passes: `G83 Q` pecks so, and the moves must be its motion.
     let mut levels = match cycle.peck_mm {
         None => vec![bottom_z_mm],
         Some(peck_mm) => pass_z_mm(
@@ -219,6 +222,7 @@ fn drill(project: &Project, op: &DrillOp) -> Result<(DrillToolpath, Vec<Warning>
             retract_z_mm - bottom_z_mm,
             peck_mm,
             op.through_cut_allowance_mm,
+            DepthPasses::FullStepsFirst,
         )?,
     };
     // The last level is the hole's bottom exactly.

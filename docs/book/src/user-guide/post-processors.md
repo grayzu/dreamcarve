@@ -39,11 +39,14 @@ until you choose the machine new projects start with
 | **Decimals, mm** and **Decimals, inch** | Decimal places the program writes | `decimal_places` |
 | **Canned drill cycles** | Write Drill operations as the controller's drilling cycles ([Canned cycles](#canned-cycles)) | `use_canned_cycles` |
 | **First tool** | How one program for all tools starts with its first bit: **Set it silently (M61)**, or **Stop for it, as for later bits (M6)** ([The first tool](#the-first-tool)). grblHAL only | `first_tool` |
+| **Tool numbers** | Which `T` numbers one program for all tools writes: **In cut order** (T1, T2, … as the program uses them) or **As numbered** (each tool's own number) ([Tool numbers](#tool-numbers)). grblHAL only | `tool_numbers` |
+| **Highest tool number** | The highest `T` number your controller's tool table holds; empty is no limit ([Tool numbers](#tool-numbers)). grblHAL only | `max_tool_number` |
 
 A setting the chosen controller does not have is not offered. On
 grblHAL, **Canned drill cycles** reads *Not offered: grblHAL has no
-canned cycles.* **First tool** is shown only on grblHAL, the one
-controller that changes tools within a program.
+canned cycles.* **First tool**, **Tool numbers** and **Highest tool
+number** are shown only on grblHAL, the one controller that changes tools
+within a program.
 
 One setting of the post-processor is not in this group. **Programs**,
 further down the Export step, is `tool_change_mode`: **One program per
@@ -130,12 +133,14 @@ block names a bundled definition and holds your settings for it:
     "inch": 4
   },
   "use_canned_cycles": false,
-  "first_tool": "set_current"
+  "first_tool": "set_current",
+  "tool_numbers": "in_cut_order",
+  "max_tool_number": null
 }
 ```
 
 `id` and `definition_version` say which definition, and which version of
-it. Every key is required. The other seven are the [settings](#settings)
+it. Every key is required. The other nine are the [settings](#settings)
 you may change. The rest of the dialect (comment style, header and footer,
 the spindle and tool-change commands) is not in the file, so it cannot be
 changed by mistake: each bundled definition was checked against the
@@ -226,7 +231,7 @@ An unknown id is a usage error (exit code 2) that lists the known ones.
 
 ### Switching keeps your settings
 
-`export --post` decides each of the seven [settings](#settings) by one rule:
+`export --post` decides each of the nine [settings](#settings) by one rule:
 
 - A setting still at the old post-processor's default takes the new one's
   default. grblHAL's `file_extension` `nc` becomes `ngc` when you switch to
@@ -547,6 +552,48 @@ M3 S18000
 G4 P3.000
 ```
 
+### Tool numbers
+
+A program that changes tools writes a `T` word for each tool: `M61 Q<n>`
+or the first tool's change, and `T<n> M6` at every later change. grblHAL
+built with a tool table refuses a `T` word that is not an entry of its
+table, and stops the program there with *error:38 (Tool number greater
+than max supported value or undefined tool selected.)*. A table has at
+most 32 entries; a grblHAL built without one takes any number. A tool
+from your library numbered 55 is then refused at the machine, in the
+middle of the job.
+
+**Tool numbers** (`tool_numbers`) says which numbers the program writes:
+
+- **In cut order** (`"in_cut_order"`), what a new project starts with:
+  T1 for the tool the program starts with, T2 for the next new one, and so
+  on. A tool used again keeps its number. Your controller's tool table
+  only needs as many entries as the job has tools. The program still names
+  each tool's own number, so you know which bit to fit:
+
+  ```text
+  ( Tool 2: 1/4 end mill, numbered 55 )
+  T2 M6 (MSG, Fit T2 1/4 end mill, numbered 55. Set Z zero, then resume.)
+  ```
+
+  The export summary, the setup sheet and Program Details say the same.
+- **As numbered** (`"as_numbered"`): each tool's own `number`, or its
+  place in the project's tool list when it has none. For a tool rack, or
+  a tool table that holds those numbers. Two tools with one number are an
+  error. A project made before this setting existed uses this, so its
+  programs do not change.
+
+**Highest tool number** (`max_tool_number`) is the highest `T` number
+your controller's table holds. With it set, export stops a program that
+needs a higher one and names the tool, instead of the controller refusing
+the line: *tool `t3` would be T55 in the program, above
+post_processor.max_tool_number 8*. Empty (`null`) is no limit.
+
+Only a program that changes tools writes a `T` word. A one-tool program
+and the programs of **One program per tool** name each bit by its own
+number (in the file name, `plaque-1-T2.nc`, and in the comments) under
+either setting.
+
 **GRBL cannot change tools within a program.** It has no `M6`, and at an
 `M0` pause it is in feed hold, where it refuses to jog, so you could not
 set Z zero for the new bit. That is why `"m6"` is refused with GRBL; the
@@ -656,7 +703,8 @@ program is exactly what it was before they existed.
 ```
 
 With these on grblHAL and one program with `M6`, the tool change of the
-plaque reads:
+plaque reads (its tools numbered [in cut order](#tool-numbers): its 1/4
+end mill, numbered 1, is the second it uses):
 
 ```text
 G0 Z15.000
@@ -664,8 +712,8 @@ Z20.000
 G53 G0 Z-5.000
 M5
 ( Operation 3: Panel )
-( Tool 1: 1/4 end mill )
-T1 M6 (MSG, Fit T1 1/4 end mill. Set Z zero, then resume.)
+( Tool 2: 1/4 end mill, numbered 1 )
+T2 M6 (MSG, Fit T2 1/4 end mill, numbered 1. Set Z zero, then resume.)
 ```
 
 and its end:
@@ -926,6 +974,8 @@ The whole `post_processor` block, in the order DreamCarve writes it:
 | `decimal_places` | Digits after the point: `mm` at least 2, `inch` at least 3. Default 3 and 4. |
 | `use_canned_cycles` | `false` (default) or `true`: whether a Drill operation is written as the controller's drilling cycles (`G81`, `G82`, `G83`, `G73`) where the post-processor has them. See [Canned cycles](#canned-cycles). LinuxCNC and Mach3 have `G81` and `G82`; on grblHAL, GRBL, UCCNC and generic `true` is an error. The holes are drilled the same either way. |
 | `first_tool` | `"set_current"` (default) or `"tool_change"` (grblHAL only): how a program that changes tools (`tool_change_mode: "m6"`) starts with its first tool, with `M61 Q<n>` or with a `T<n> M6` stop like every later tool. See [The first tool](#the-first-tool). It changes no other program; on a post-processor without `M6`, `"tool_change"` is an error (`first_tool_needs_m6`). |
+| `tool_numbers` | `"in_cut_order"` (default for a new project) or `"as_numbered"` (what an older project upgrades to): the `T` numbers a program that changes tools writes, T1, T2, … in the order it uses them, or each tool's own number. See [Tool numbers](#tool-numbers). It changes no other program. |
+| `max_tool_number` | `null` (default, no limit) or a whole number of 1 or more: the highest `T` number your controller's tool table holds. A program that changes tools and would write a higher one fails to export. See [Tool numbers](#tool-numbers). |
 
 Names that DreamCarve puts in comments (the project, tool and operation
 names) are reduced to plain ASCII without `( ) ; ! ? ~ { } %`. GRBL and

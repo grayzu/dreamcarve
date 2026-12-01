@@ -300,6 +300,7 @@ fn tapered_female_equals_a_flat_depth_v_carve() {
                 tool: op.tool.clone(),
                 strategy: VCarveStrategy::Medial,
                 clearing,
+                depth_passes: dc_project::DepthPasses::FullStepsFirst,
                 flat_depth_mm: Some(DEPTH_MM),
                 start_depth_mm: 0.0,
                 start_plane_cleared_externally: false,

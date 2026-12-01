@@ -601,6 +601,15 @@ const STEP_DOWN: Row = tool_row(
     StrKey::EditorFieldStepDownHelp,
     ToolDefault::StepDown,
 );
+/// How the depth is divided into passes (format 32; the maintainer's
+/// request, 2026-11-29), under the step-down.
+const DEPTH_PASSES: Row = row(
+    Group::Depth,
+    "depth_passes",
+    FieldKind::Choice(DEPTH_PASS_KINDS),
+    StrKey::EditorFieldDepthPasses,
+    StrKey::EditorFieldDepthPassesHelp,
+);
 const THROUGH_CUT_ALLOWANCE: Row = row(
     Group::Depth,
     "through_cut_allowance_mm",
@@ -857,6 +866,10 @@ const CORNER_RELIEFS: &[ChoiceOption] = &[
     tag(StrKey::EditorChoiceDogbone, "dogbone"),
     tag(StrKey::EditorChoiceTBone, "t_bone"),
 ];
+const DEPTH_PASS_KINDS: &[ChoiceOption] = &[
+    tag(StrKey::EditorChoiceEven, "even"),
+    tag(StrKey::EditorChoiceFullStepsFirst, "full_steps_first"),
+];
 const ORDERS: &[ChoiceOption] = &[
     tag(StrKey::EditorChoiceFullDepthFirst, "full_depth_first"),
     tag(StrKey::EditorChoicePassFirst, "pass_first"),
@@ -914,6 +927,20 @@ const PECK_RETRACTS: &[ChoiceOption] = &[
 fn v_carve_offset_template(_: &Project) -> Value {
     let init = dc_job::project_from::default_profile(Vec::new(), dc_project::ToolId::new(""));
     json!({ "step_over_mm": 0.5, "direction": init.direction })
+}
+
+/// Whether a carve's record has a clearing pass, so its `depth_passes`
+/// divides something (format 32).
+fn has_clearing(record: &Value) -> bool {
+    get(record, "clearing")
+        .and_then(Value::as_array)
+        .is_some_and(|passes| !passes.is_empty())
+}
+
+/// Whether an Inlay's record has a clearing pass or a cut-out, so its
+/// `depth_passes` divides something (format 32).
+fn has_clearing_or_cut_out(record: &Value) -> bool {
+    has_clearing(record) || get(record, "cut_out").is_some_and(|cut_out| !cut_out.is_null())
 }
 
 /// A V-Carve's strategy (slice 13, #542).
@@ -978,6 +1005,7 @@ const PROFILE: &[Row] = &[
         StrKey::EditorFieldTabDistancesHelp,
     ),
     STEP_DOWN,
+    DEPTH_PASSES,
     THROUGH_CUT_ALLOWANCE,
     DIRECTION,
     row(
@@ -1129,6 +1157,7 @@ const POCKET: &[Row] = &[
         StrKey::EditorFieldStrategyHelp,
     ),
     STEP_DOWN,
+    DEPTH_PASSES,
     row(
         Group::Depth,
         "stock_to_leave_mm",
@@ -1193,6 +1222,7 @@ const ENGRAVE: &[Row] = &[
     TOOL,
     DEPTH,
     STEP_DOWN,
+    DEPTH_PASSES,
     THROUGH_CUT_ALLOWANCE,
     // Not while the path is entered or left at a point of its own: every
     // pass then enters and leaves there, and none runs backwards.
@@ -1486,6 +1516,11 @@ const V_CARVE: &[Row] = &[
         StrKey::EditorFieldStartPlaneClearedHelp,
     ),
     THROUGH_CUT_ALLOWANCE,
+    // Its clearing passes' depth passes: a carve without one has none.
+    Row {
+        applies: Some(has_clearing),
+        ..DEPTH_PASSES
+    },
     row(
         Group::Strategy,
         "strategy",
@@ -1657,6 +1692,12 @@ const INLAY: &[Row] = &[
         StrKey::EditorFieldOutlineRoundingHelp,
     ),
     THROUGH_CUT_ALLOWANCE,
+    // Its clearing passes' and cut-out's depth passes: an Inlay with
+    // neither has none.
+    Row {
+        applies: Some(has_clearing_or_cut_out),
+        ..DEPTH_PASSES
+    },
     row(
         Group::Depth,
         "male_board",

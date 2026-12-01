@@ -33,7 +33,8 @@ use crate::model::{
     ToolKind, VCarveOp, VCarveStrategy,
 };
 use crate::post_processor::{
-    FirstToolMode, MAX_FILE_EXTENSION_CHARS, SpindleControl, ToolChangeMode, is_safe_file_extension,
+    FirstToolMode, MAX_FILE_EXTENSION_CHARS, SpindleControl, ToolChangeMode, ToolNumbering,
+    is_safe_file_extension,
 };
 use crate::project::cleared_start_plane;
 use crate::shape::{
@@ -482,6 +483,24 @@ pub enum Problem {
     FirstToolNeedsM6 {
         /// The post-processor's id.
         post: String,
+    },
+    /// A tool of one program with `M6` would be written with a `T` number
+    /// above the post-processor's `max_tool_number` (format 32), each
+    /// tool's own number being written (`tool_numbers: "as_numbered"`).
+    /// A controller with a tool table that size refuses the line at the
+    /// machine (grblHAL `error:38`). An error.
+    #[error(
+        "tool `{name}` (`{tool}`) would be T{number} in the program, above post_processor.max_tool_number {max}; your controller's tool table has no T{number}. Give the tool a number up to {max}, or set tool_numbers to \"in_cut_order\""
+    )]
+    ToolNumberAboveMax {
+        /// The tool.
+        tool: ToolId,
+        /// Its display name.
+        name: String,
+        /// The number it would be written with.
+        number: u32,
+        /// The limit.
+        max: u32,
     },
     /// An enabled Drill cuts with a cutter other than a drill or flat end
     /// mill: a V-bit or ball nose makes a cone, not a hole. A
@@ -1734,7 +1753,7 @@ problem_codes! {
     BitmapPixelsMismatch, BitmapNotGrayscale8, DuplicateBitmapId,
     BitmapEmpty, BitmapTooLarge, BitmapFootprintPositive, BitmapUnreadable,
     StepOverTooFine, ConstructionTargeted, DuplicateGroupId, DanglingGroup,
-    ShapeOutlineDiffers, FirstToolNeedsM6,
+    ShapeOutlineDiffers, FirstToolNeedsM6, ToolNumberAboveMax,
 }
 
 impl Problem {
@@ -1859,7 +1878,9 @@ impl Problem {
             Self::SpindleSpeedHigh { tool, .. } => Some(format!("tools[{tool}].rpm")),
             Self::PlungeAboveFeed { tool, .. } => Some(format!("tools[{tool}].plunge_mm_min")),
             Self::LargeDiameter { tool, .. } => Some(format!("tools[{tool}].diameter_mm")),
-            Self::DuplicateToolNumber { tool, .. } => Some(format!("tools[{tool}].number")),
+            Self::DuplicateToolNumber { tool, .. } | Self::ToolNumberAboveMax { tool, .. } => {
+                Some(format!("tools[{tool}].number"))
+            }
             Self::RestOfInvalid { operation, .. } => {
                 Some(format!("operations[{operation}].rest_of"))
             }
@@ -2314,7 +2335,15 @@ impl Validator {
             .chain(clearing_tools())
             .collect();
         // The `T` number each used tool resolves to, set or
-        // positional, and the first tool with it.
+        // positional, and the first tool with it. Only when each tool's
+        // own number is written: in cut order, no two tools of a program
+        // share one (format 32).
+        let as_numbered = p.post_processor.tool_numbers == ToolNumbering::AsNumbered;
+        // The limit, when a program with `M6` writes the numbers.
+        let max_number = p.post_processor.max_tool_number.filter(|&max| {
+            // A limit of 0 is out of range on its own, below.
+            max > 0 && as_numbered && p.post_processor.tool_change_mode == ToolChangeMode::M6
+        });
         let mut numbers: BTreeMap<u32, &ToolId> = BTreeMap::new();
         let mut seen = BTreeSet::new();
         for (position, tool) in p.tools.iter().enumerate() {
@@ -2335,10 +2364,18 @@ impl Validator {
             // or not. Only used tools are written, so only they clash.
             match tool.number {
                 Some(0) => self.tool_out_of_range(tool, "number", 0.0, POSITIVE),
-                number if in_use => {
+                number if in_use && as_numbered => {
                     // The position is a list index, far below u32::MAX.
                     let resolved =
                         number.unwrap_or_else(|| u32::try_from(position + 1).unwrap_or(u32::MAX));
+                    if let Some(max) = max_number.filter(|&max| resolved > max) {
+                        self.problems.push(Problem::ToolNumberAboveMax {
+                            tool: tool.id.clone(),
+                            name: tool.name.clone(),
+                            number: resolved,
+                            max,
+                        });
+                    }
                     match numbers.get(&resolved) {
                         Some(other) if *other != &tool.id => {
                             self.problems.push(Problem::DuplicateToolNumber {
@@ -2771,6 +2808,10 @@ impl Validator {
         }
 
         self.non_negative("post_processor.spindle_on_dwell_s", post.spindle_on_dwell_s);
+        // `T0` is no tool, so a limit of 0 allows none.
+        if post.max_tool_number == Some(0) {
+            self.out_of_range("post_processor.max_tool_number".to_owned(), 0.0, POSITIVE);
+        }
         // Canned cycles can only be written where the definition
         // has them; asking elsewhere would be ignored, so it is an error.
         let definition_has_cycles = post

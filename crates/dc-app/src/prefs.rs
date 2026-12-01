@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use dc_geometry::shapes::gear::{self, Gear, GearCrest, GearFlanks, GearRoot};
 use dc_project::{Measured, PostProcessorRef, TabShape, Units};
 
 use crate::snap::SnapSettings;
@@ -65,11 +66,20 @@ pub struct Prefs {
     /// The tool each group of drawing tools holds: the one of it last
     /// armed. Kept while the app runs; not written to `gui.toml`.
     pub held_tools: crate::tool::HeldTools,
+    /// The command each group of the tool strip's modify section holds:
+    /// the one of it last used. Kept while the app runs; not written to
+    /// `gui.toml`.
+    pub held_modify: crate::tool::HeldModify,
     /// The drawing tools' options, as last set (capabilities 85 and 85b).
     pub drawing: DrawingPrefs,
-    /// What the Shape menu's Offset…, Fillet Corners… and Join were last
+    /// What the Shape menu's Offset…, Fillet or Chamfer Corners… and Join were last
     /// given. Kept while the app runs; not written to `gui.toml`.
     pub adjust: crate::tool::AdjustPrefs,
+    /// Whether Weld, Subtract and Intersect keep the tool shapes, every
+    /// selected shape but the first, which alone the result replaces
+    /// (**Shape ▸ Keep Tool Shapes**; capability 95, after the
+    /// maintainer's request of 2026-11-29). Off until ticked.
+    pub keep_tool_shapes: bool,
     /// What the Text tool sets a text in, as last set (capability 91).
     pub text: TextPrefs,
     /// The Simulate step's display and quality, as last set (phase 6,
@@ -134,17 +144,100 @@ pub struct DrawingPrefs {
     pub polygon_sides: u32,
     /// What the Polygon tool's radius reaches.
     pub polygon_measured: Measured,
+    /// The Gear tool's options.
+    pub gear: GearPrefs,
 }
 
 impl Default for DrawingPrefs {
-    /// Square corners, six sides, measured to the corners.
+    /// Square corners, six sides, measured to the corners; upstream's
+    /// gear.
     fn default() -> Self {
         Self {
             corners: CornerStyle::Square,
             corner_mm: None,
             polygon_sides: 6,
             polygon_measured: Measured::Corners,
+            gear: GearPrefs::default(),
         }
+    }
+}
+
+/// What the Gear tool gives the gears it draws, set in its bar before
+/// the gear is placed (capability 86, after the maintainer's request of
+/// 2026-11-30). Each size is in its own range as it is kept; whether it
+/// fits a gear's diameter is the gear's to say.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GearPrefs {
+    /// How many teeth, 6 to 200.
+    pub teeth: u32,
+    /// The form of the flanks.
+    pub flanks: GearFlanks,
+    /// The pressure angle of involute flanks, 10 to 35 degrees.
+    pub pressure_angle_deg: f64,
+    /// The form of the root.
+    pub root: GearRoot,
+    /// The form of the crest.
+    pub crest: GearCrest,
+    /// The whole depth, mm, above 0; `None` follows the gear's module,
+    /// [`dc_geometry::shapes::gear::WHOLE_DEPTH_MODULES`] of it.
+    pub whole_depth_mm: Option<f64>,
+    /// A rounded root's fillet, mm, 0 or more; `None` follows the
+    /// module, [`dc_geometry::shapes::gear::ROOT_FILLET_MODULES`] of it.
+    pub root_fillet_mm: Option<f64>,
+    /// A rounded crest's radius, mm, 0 or more; `None` follows the
+    /// module, [`dc_geometry::shapes::gear::CREST_RADIUS_MODULES`] of it.
+    pub crest_radius_mm: Option<f64>,
+    /// The bore's diameter, mm, above 0; `None` for no bore.
+    pub bore_diameter_mm: Option<f64>,
+}
+
+impl Default for GearPrefs {
+    /// Upstream's new gear (`defaultGearCreationParams`): 24 teeth,
+    /// involute at 20°, a rounded root, a flat crest, the depth, fillet
+    /// and crest radius from the module, no bore.
+    fn default() -> Self {
+        Self {
+            teeth: gear::DEFAULT_TEETH,
+            flanks: GearFlanks::Involute,
+            pressure_angle_deg: gear::DEFAULT_PRESSURE_ANGLE_DEG,
+            root: GearRoot::Rounded,
+            crest: GearCrest::Flat,
+            whole_depth_mm: None,
+            root_fillet_mm: None,
+            crest_radius_mm: None,
+            bore_diameter_mm: None,
+        }
+    }
+}
+
+impl GearPrefs {
+    /// The gear these options give at `outside_radius_mm`: each size
+    /// not typed from that gear's module.
+    #[must_use]
+    pub fn gear(&self, outside_radius_mm: f64) -> Gear {
+        let mut gear = Gear {
+            teeth: self.teeth,
+            outside_radius_mm,
+            whole_depth_mm: 0.0,
+            flanks: self.flanks,
+            pressure_angle_deg: self.pressure_angle_deg,
+            root: self.root,
+            root_fillet_mm: 0.0,
+            crest: self.crest,
+            crest_radius_mm: 0.0,
+            bore_diameter_mm: self.bore_diameter_mm,
+        };
+        let module = gear.module_mm();
+        gear.whole_depth_mm = self
+            .whole_depth_mm
+            .unwrap_or(module * gear::WHOLE_DEPTH_MODULES);
+        gear.root_fillet_mm = self
+            .root_fillet_mm
+            .unwrap_or(module * gear::ROOT_FILLET_MODULES);
+        gear.crest_radius_mm = self
+            .crest_radius_mm
+            .unwrap_or(module * gear::CREST_RADIUS_MODULES);
+        gear
     }
 }
 
