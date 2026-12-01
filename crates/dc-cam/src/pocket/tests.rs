@@ -3766,3 +3766,171 @@ fn simplified_rings_cut_the_same_area() {
     assert!(steps > 20, "{steps} steps");
     assert!(simplified > 0, "no step was simplified");
 }
+
+/// `op`'s toolpath built through the level seam as `Setup::cut` builds
+/// it: its regions planned once ([`level::plan_level`]), a
+/// [`level::cut_level`] for each pass height, the first from above the
+/// stock top and each later one from above the pass before, and the
+/// blocks sequenced.
+fn toolpath_by_levels(project: &Project, op: &PocketOp) -> Toolpath {
+    let mut warnings = Vec::new();
+    let setup = Setup::of(project, op, &mut warnings).unwrap();
+    let shapes = resolve_targets(project, &op.id, &op.targets, &mut warnings).unwrap();
+    let contours: Vec<Contour> = shapes.iter().map(|(_, c)| c.clone()).collect();
+    let (regions, _) = nest(contours).unwrap();
+    let plan = level::plan_level(&setup.level_settings(op), &regions, &shapes, &mut None).unwrap();
+    let mut blocks = Vec::new();
+    let mut entry_warnings = EntryWarnings::default();
+    let mut above_mm = setup.ctx.thickness_mm;
+    for (pass, &z_mm) in setup.pass_z.iter().enumerate() {
+        let at = level::Level {
+            pass,
+            z_mm,
+            descent_from_z_mm: entry::descent_start_z_mm(above_mm, setup.ctx.safe_z_mm),
+        };
+        above_mm = z_mm;
+        blocks.extend(level::cut_level(
+            &plan,
+            at,
+            setup.ctx.rates,
+            &mut entry_warnings,
+        ));
+    }
+    let input = SequenceInput {
+        order: op.machining_order,
+        stepover_mm: setup.stepover_mm,
+        ..SequenceInput::new(&setup.ctx, blocks)
+    };
+    sequence(&input).unwrap()
+}
+
+/// The split of `Setup::cut` (`docs/specs/phase-7/design.md`, "Surface
+/// Rough", step 3) changes no move: for an Offset pocket with an island
+/// and for a Raster pocket, plunging and with a helix, one plan cut at
+/// each pass height in turn is the toolpath the generator emits.
+#[test]
+fn cut_level_equals_one_pass_of_cut() {
+    let p = island_project();
+    let offset = pocket_op(&p, CutDirection::Climb);
+    let raster = raster_op(&p, CutDirection::Climb, 0.0, WallPass::Last);
+    for (what, mut op) in [("offset with an island", offset), ("raster", raster)] {
+        for entry in [Entry::Plunge, helix_80()] {
+            op.entry = entry;
+            let (want, _) = generate(&p, &op);
+            let got = toolpath_by_levels(&p, &op);
+            assert!(!want.moves.is_empty(), "{what}: nothing is cut");
+            assert_eq!(got, want, "{what}, {:?}", op.entry);
+        }
+    }
+}
+
+/// A level is cut on its own (`docs/specs/phase-7/design.md`, "Surface
+/// Rough", step 3): two levels of different regions, each planned from
+/// its own and cut once, from safe Z. The lower level's blocks keep the
+/// tool centre in its own region inset by the tool radius, descents
+/// included, although the level above reached further.
+#[test]
+fn cut_level_stands_alone_on_its_own_regions() {
+    let id = OperationId::new("o1");
+    let shape = ShapeRef {
+        instance: InstanceId::new("i1"),
+        instance_name: "Level".into(),
+        profile: 0,
+    };
+    let rates = crate::tabs::LapRates {
+        feed_mm_min: FEED_MM_MIN,
+        plunge_mm_min: PLUNGE_MM_MIN,
+    };
+    let entry = helix_80();
+    let upper_rect = wall();
+    let lower_rect = Rect {
+        min: Point::new(30.0, 30.0),
+        max: Point::new(70.0, 60.0),
+    };
+    for strategy in [
+        ClearanceStrategy::Offset,
+        ClearanceStrategy::Raster { angle_deg: 0.0 },
+    ] {
+        let settings = level::LevelSettings {
+            op: &id,
+            strategy: &strategy,
+            wall: WallRings::Last,
+            direction: CutDirection::Climb,
+            entry: &entry,
+            entry_tool: EntryTool {
+                diameter_mm: DIAMETER_MM,
+                feed_mm_min: FEED_MM_MIN,
+                plunge_mm_min: PLUNGE_MM_MIN,
+                direction: CutDirection::Climb,
+                side: CutSide::Internal,
+                quantum_mm: 0.001,
+            },
+            step_over_fraction: 0.4,
+            stepover_mm: STEPOVER_MM,
+            radius_mm: RADIUS_MM,
+            stock_to_leave_mm: 0.0,
+            tolerance_mm: FLAT_TOL,
+            references: &[],
+            relief_sites: false,
+        };
+        let mut anchor = None;
+        let mut cut = |rect: Rect, pass: usize, z_mm: f64| {
+            let region = rect_region(rect);
+            let shapes = vec![(shape.clone(), region.outer().clone())];
+            let plan = level::plan_level(&settings, &[region], &shapes, &mut anchor).unwrap();
+            assert!(plan.no_room.is_empty(), "{strategy:?}: {rect:?} has room");
+            let at = level::Level {
+                pass,
+                z_mm,
+                descent_from_z_mm: SAFE_Z_MM,
+            };
+            level::cut_level(&plan, at, rates, &mut EntryWarnings::default())
+        };
+        let upper = cut(upper_rect, 0, 4.0);
+        let lower = cut(lower_rect, 1, 2.0);
+        let centres = inset(lower_rect, RADIUS_MM);
+        let inside = |q: Point| {
+            q.x >= centres.min.x - TOL
+                && q.x <= centres.max.x + TOL
+                && q.y >= centres.min.y - TOL
+                && q.y <= centres.max.y + TOL
+        };
+        assert!(
+            upper
+                .iter()
+                .flat_map(|b| &b.cuts)
+                .any(|mv| !inside(mv.to.xy())),
+            "{strategy:?}: the level above cuts beyond the lower level's region"
+        );
+        assert!(!lower.is_empty(), "{strategy:?}: the lower level is cut");
+        assert!(
+            lower.iter().any(|b| !b.descent.is_empty()),
+            "{strategy:?}: no block of the lower level takes the helix"
+        );
+        for block in &lower {
+            assert_eq!(block.pass, 1);
+            assert_approx_eq!(block.z_mm, 2.0, TOL);
+            assert_approx_eq!(block.entry_z_mm, 2.0, TOL);
+            assert_approx_eq!(block.descent_from_z_mm, SAFE_Z_MM, TOL);
+            assert_in_rect(block.descent_from, centres, "a descent's start");
+            assert_in_rect(block.entry, centres, "an entry");
+            for mv in &block.descent {
+                assert_in_rect(mv.to.xy(), centres, "a descent point");
+                assert!(
+                    mv.to.z >= 2.0 - TOL && mv.to.z <= SAFE_Z_MM + TOL,
+                    "a descent point at Z {}",
+                    mv.to.z
+                );
+            }
+            if let Some(last) = block.descent.last() {
+                assert_approx_eq!(last.to.z, 2.0, TOL);
+                assert!(last.to.xy().distance_to(block.entry) <= TOL);
+            }
+            assert!(!block.cuts.is_empty(), "a block with no cut");
+            for mv in &block.cuts {
+                assert_in_rect(mv.to.xy(), centres, "a cut point");
+                assert_approx_eq!(mv.to.z, 2.0, TOL);
+            }
+        }
+    }
+}
