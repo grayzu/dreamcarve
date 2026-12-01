@@ -56,14 +56,66 @@ spec it belongs to.
   8).
 - **TIFF with 32-bit float**, by the `tiff` crate (design 11).
 
-Decisions made while building are added here.
+### Decisions made while building
+
+- Slice 1, `dc-geometry`. **A cell holds exactly the highest the model
+  reaches over it**, found by clipping each triangle to the row and the
+  cell, where the design's draft took the triangle's plane at the
+  cell's highest corner: the same bound, tight in the cells a triangle
+  only partly covers, with no division by a triangle's area, so a wall
+  is its own top edge. A triangle is over a cell when it reaches more
+  than a billionth of a cell into it, so a wall on a cell line does
+  not raise the cells beyond it.
+- **`contours` marches the cells' corners, not their centres**, a
+  corner as high as the highest cell at it. An outline then contains
+  every cell at or above the level, so a section taken from a grid is
+  never inside the model, and a flat exactly at a level is inside its
+  own outline. The price is an outline up to a cell wide of the cells,
+  and a gap under two cells that closes. A cell with no surface is
+  below every level. The constant scallop field (slice 17) has cells
+  that take no part and open chains, so it shares the walk of one
+  square and not this function.
+- **An overhang is a face that looks down from above the mesh's lowest
+  level** (more than a twentieth of a degree, so a wall tipped by a
+  file's rounding is a wall). The design's "over another's shadow" did
+  not say it: nothing is under a mushroom's cap beside its stem.
+- **Errors, not panics, and three additions**: `TriMesh::new` and `map`
+  and every grid constructor return `Result`; `mask` and `contours` do
+  too, for a walk that does not close, which is a defect.
+  `TriMesh::body_count` is the count `bodies` hides over 64, for the
+  note; `TriMesh::concat` joins meshes; `MAX_GRID_CELLS` (2²⁴) stops a
+  slip in a cell size. A mesh's size is not bounded here but where its
+  file is read.
+- **Outlines from a grid skip the self-intersection test**: along cell
+  edges an outline can touch itself where two cells meet at a corner.
+  Whoever offsets or unions one must expect that.
+- **The exact shapes are faceted, and so are their closed forms.**
+  `dc_geometry::mesh::shapes` (the new `test-support` feature) turns
+  the cone, the dome, the mesa and the mushroom in flat faces and gives
+  the height of those faces, so mesh and closed form agree to rounding
+  at any coarseness. A test against the smooth solid adds the chord
+  error itself.
+- **`Digest` lives in `dc-geometry`** and `dc-sim` exports the same
+  type, so nothing above it changed.
+
+## Where it stands
+
+Baseline before the first slice, on macOS at `60026ff9`: 3,997 tests pass, 50 are
+ignored and one fails, `dreamcarve`'s
+`gui_equality::the_coaster_example_is_the_quick_starts_coaster`
+(`tests/fixtures/coaster.dcv` is not the quick start's coaster), which
+no slice of this phase has touched.
+`cargo nextest` is not installed on this machine, so the gate's tests
+ran as `cargo test --workspace --no-fail-fast`, which includes the doc
+tests. After slice 1: 4,032 pass, with the same 50 ignored
+and the same one failing.
 
 ## Slices
 
 | # | Slice | State |
 | --- | --- | --- |
 | 0 | The specs: `functional.md` (capabilities 128–154, acceptance 159–194, S23–S27), `design.md` (22 slices), the survey; `NOTES.md` folded in; the roadmap's phase 7 brought up to date | done |
-| 1 | `dc-geometry`: meshes and height grids | |
+| 1 | `dc-geometry`: meshes and height grids. `TriMesh`, `Box3`, `Affine3`, `HeightGrid` (conservative sampling, `mask`, `contours`), `Digest` moved from `dc-sim`, the six exact shapes behind `test-support` | done |
 | 2 | Format 33 | |
 | 3 | STL and OBJ | |
 | 4 | 3MF | |

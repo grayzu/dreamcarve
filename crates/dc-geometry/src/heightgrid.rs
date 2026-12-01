@@ -45,14 +45,30 @@
 use crate::GeometryError;
 use crate::contour::Contour;
 use crate::mesh::TriMesh;
-use crate::point::{Point, Rect};
-use crate::region::Region;
+use crate::point::{EPS_MM, Point, Point3, Rect};
+use crate::polyline::{Polyline, Vertex};
+use crate::region::{Region, nest_unchecked};
+use std::collections::{HashMap, HashSet};
 
 /// The most cells a grid may have (2²⁴: 128 MB of heights). The callers
 /// that choose a cell size keep well under it with limits of their own
 /// and a warning; this one only stops a slip in a cell size from asking
 /// for memory that is not there.
 pub const MAX_GRID_CELLS: usize = 1 << 24;
+
+/// How far into a cell a triangle must reach to be over it, as a
+/// fraction of a cell. Far above the rounding of the arithmetic that
+/// places a triangle among the cells, so a wall meant to stand on a cell
+/// line is on it; far below anything a cutter could tell.
+const OVERLAP_MIN_CELLS: f64 = 1e-9;
+
+/// A cell whose share of a blend is at or under this takes no part in
+/// it ([`HeightGrid::top_at`]); upstream's `1e-12`.
+const BLEND_MIN_WEIGHT: f64 = 1e-12;
+
+/// Three points of an outline are in line, and the middle one dropped,
+/// when the sine of the turn at it is at or under this.
+const STRAIGHT_MAX_SINE: f64 = 1e-9;
 
 /// Heights over a rectangle. Cell (i, j) covers
 /// [x₀ + i·c, x₀ + (i+1)·c) × [y₀ + j·c, y₀ + (j+1)·c), with (x₀, y₀) the
@@ -80,10 +96,15 @@ impl HeightGrid {
     /// that is not finite or is inside out, and
     /// [`GeometryError::GridTooLarge`] over [`MAX_GRID_CELLS`].
     pub fn of_mesh(mesh: &TriMesh, area: Rect, cell_mm: f64) -> Result<Self, GeometryError> {
-        let _ = (mesh, area, cell_mm);
-        Err(GeometryError::Internal {
-            what: "height grids are not built yet",
-        })
+        let mut grid = Self::empty(area, cell_mm)?;
+        grid.z_mm = vec![f64::NAN; grid.nx as usize * grid.ny as usize];
+        // The triangle's part in one row of cells, and the room to make
+        // it in: kept between triangles so that none allocates.
+        let (mut strip, mut scratch) = (Vec::with_capacity(8), Vec::with_capacity(8));
+        for triangle in mesh.corners() {
+            grid.raise_over(&triangle, &mut strip, &mut scratch);
+        }
+        Ok(grid)
     }
 
     /// The grid over `area` in cells of `cell_mm` whose cell is what `f`
@@ -98,10 +119,135 @@ impl HeightGrid {
         cell_mm: f64,
         f: impl Fn(Rect) -> Option<f64>,
     ) -> Result<Self, GeometryError> {
-        let _ = (area, cell_mm, f);
-        Err(GeometryError::Internal {
-            what: "height grids are not built yet",
+        let mut grid = Self::empty(area, cell_mm)?;
+        grid.z_mm.reserve_exact(grid.nx as usize * grid.ny as usize);
+        for j in 0..grid.ny {
+            for i in 0..grid.nx {
+                let z_mm = match f(grid.cell_rect(i, j)) {
+                    None => f64::NAN,
+                    Some(z_mm) if z_mm.is_finite() => z_mm,
+                    Some(_) => return Err(GeometryError::GridHeightNotFinite { i, j }),
+                };
+                grid.z_mm.push(z_mm);
+            }
+        }
+        Ok(grid)
+    }
+
+    /// The grid's layout over `area`, with no heights yet.
+    fn empty(area: Rect, cell_mm: f64) -> Result<Self, GeometryError> {
+        if !cell_mm.is_finite() || cell_mm <= 0.0 {
+            return Err(GeometryError::GridCell { cell_mm });
+        }
+        let (width_mm, height_mm) = (area.width_mm(), area.height_mm());
+        let finite = [area.min.x, area.min.y, width_mm, height_mm]
+            .iter()
+            .all(|v| v.is_finite());
+        if !finite || width_mm < 0.0 || height_mm < 0.0 {
+            return Err(GeometryError::GridArea);
+        }
+        let across = (width_mm / cell_mm).ceil().max(1.0);
+        let up = (height_mm / cell_mm).ceil().max(1.0);
+        let cells = across * up;
+        if cells > MAX_GRID_CELLS as f64 {
+            return Err(GeometryError::GridTooLarge {
+                cells,
+                limit: MAX_GRID_CELLS,
+            });
+        }
+        Ok(Self {
+            origin: area.min,
+            cell_mm,
+            nx: whole(across),
+            ny: whole(up),
+            z_mm: Vec::new(),
         })
+    }
+
+    /// Raises every cell `triangle` is over to the highest it reaches
+    /// over that cell.
+    ///
+    /// Row by row: the triangle is clipped to the row's strip, which
+    /// leaves a flat polygon of five corners at most, and for each cell
+    /// of the row that polygon reaches into, the highest of its edges
+    /// between the cell's two sides is the highest of the triangle over
+    /// the cell, since a flat face is highest at a corner of what is cut
+    /// from it. Nothing is divided by the triangle's area, so a wall
+    /// (no area seen from above) is its own top edge, and a sliver is
+    /// as sound as any other.
+    fn raise_over(
+        &mut self,
+        triangle: &[Point3; 3],
+        strip: &mut Vec<Point3>,
+        scratch: &mut Vec<Point3>,
+    ) {
+        let [a, b, c] = *triangle;
+        let (origin, cell_mm) = (self.origin, self.cell_mm);
+        let rows = cell_range(
+            (a.y.min(b.y).min(c.y) - origin.y) / cell_mm,
+            (a.y.max(b.y).max(c.y) - origin.y) / cell_mm,
+            self.ny,
+        );
+        let columns = cell_range(
+            (a.x.min(b.x).min(c.x) - origin.x) / cell_mm,
+            (a.x.max(b.x).max(c.x) - origin.x) / cell_mm,
+            self.nx,
+        );
+        let (Some((j0, j1)), Some((i0, i1))) = (rows, columns) else {
+            return;
+        };
+        if (i0, j0) == (i1, j1) {
+            // The whole triangle is over one cell: most of a fine mesh.
+            self.raise(i0, j0, a.z.max(b.z).max(c.z));
+            return;
+        }
+        for j in j0..=j1 {
+            let low_mm = origin.y + f64::from(j) * cell_mm;
+            let high_mm = origin.y + f64::from(j + 1) * cell_mm;
+            clip_y(triangle, scratch, low_mm, Keep::AtOrAbove);
+            clip_y(scratch, strip, high_mm, Keep::AtOrBelow);
+            let Some(first) = strip.first() else { continue };
+            let (left_mm, right_mm) = strip
+                .iter()
+                .fold((first.x, first.x), |(l, r), p| (l.min(p.x), r.max(p.x)));
+            let Some((s0, s1)) = cell_range(
+                (left_mm - origin.x) / cell_mm,
+                (right_mm - origin.x) / cell_mm,
+                self.nx,
+            ) else {
+                continue;
+            };
+            for i in s0..=s1 {
+                let from_mm = origin.x + f64::from(i) * cell_mm;
+                let to_mm = origin.x + f64::from(i + 1) * cell_mm;
+                if let Some(z_mm) = highest_between(strip, from_mm, to_mm) {
+                    self.raise(i, j, z_mm);
+                }
+            }
+        }
+    }
+
+    /// Makes cell (`i`, `j`) at least `z_mm` high.
+    fn raise(&mut self, i: u32, j: u32, z_mm: f64) {
+        let Some(index) = self.index(i, j) else {
+            return;
+        };
+        if let Some(slot) = self.z_mm.get_mut(index)
+            && (slot.is_nan() || z_mm > *slot)
+        {
+            *slot = z_mm;
+        }
+    }
+
+    /// Where cell (`i`, `j`) is among the heights; `None` off the grid.
+    fn index(&self, i: u32, j: u32) -> Option<usize> {
+        (i < self.nx && j < self.ny).then(|| j as usize * self.nx as usize + i as usize)
+    }
+
+    /// [`HeightGrid::z_mm`] for a cell counted from anywhere, so that a
+    /// cell's neighbours can be asked for without minding the edges.
+    fn height(&self, i: i64, j: i64) -> Option<f64> {
+        self.z_mm(u32::try_from(i).ok()?, u32::try_from(j).ok()?)
     }
 
     /// The lowest corner of cell (0, 0), millimetres.
@@ -132,15 +278,24 @@ impl HeightGrid {
     /// the grid has such a cell.
     #[must_use]
     pub fn cell_rect(&self, i: u32, j: u32) -> Rect {
-        let _ = (i, j);
-        Rect::from_point(self.origin)
+        let corner = |i: f64, j: f64| {
+            Point::new(
+                self.origin.x + i * self.cell_mm,
+                self.origin.y + j * self.cell_mm,
+            )
+        };
+        Rect {
+            min: corner(f64::from(i), f64::from(j)),
+            max: corner(f64::from(i) + 1.0, f64::from(j) + 1.0),
+        }
     }
 
     /// The cell `p` is over, or `None` when it is off the grid.
     #[must_use]
     pub fn cell_at(&self, p: Point) -> Option<(u32, u32)> {
-        let _ = p;
-        None
+        let i = cell_index((p.x - self.origin.x) / self.cell_mm, self.nx)?;
+        let j = cell_index((p.y - self.origin.y) / self.cell_mm, self.ny)?;
+        Some((i, j))
     }
 
     /// The height of cell (`i`, `j`), millimetres: the highest the model
@@ -148,8 +303,8 @@ impl HeightGrid {
     /// the grid.
     #[must_use]
     pub fn z_mm(&self, i: u32, j: u32) -> Option<f64> {
-        let _ = (i, j, &self.z_mm);
-        None
+        let z_mm = *self.z_mm.get(self.index(i, j)?)?;
+        (!z_mm.is_nan()).then_some(z_mm)
     }
 
     /// The height at `p`, millimetres, blended between the four cells
@@ -165,8 +320,28 @@ impl HeightGrid {
     /// cells two away when the four have no surface.
     #[must_use]
     pub fn top_at(&self, p: Point) -> Option<f64> {
-        let _ = p;
-        None
+        // In cells, from the centre of cell (0, 0).
+        let x = (p.x - self.origin.x) / self.cell_mm - 0.5;
+        let y = (p.y - self.origin.y) / self.cell_mm - 0.5;
+        let (column, row) = (x.floor(), y.floor());
+        let (tx, ty) = (x - column, y - row);
+        let (mut sum_mm, mut weight) = (0.0, 0.0);
+        for (i, j, share) in [
+            (column, row, (1.0 - tx) * (1.0 - ty)),
+            (column + 1.0, row, tx * (1.0 - ty)),
+            (column, row + 1.0, (1.0 - tx) * ty),
+            (column + 1.0, row + 1.0, tx * ty),
+        ] {
+            if share <= BLEND_MIN_WEIGHT {
+                continue;
+            }
+            let cell = cell_index(i, self.nx).zip(cell_index(j, self.ny));
+            if let Some(z_mm) = cell.and_then(|(i, j)| self.z_mm(i, j)) {
+                sum_mm += z_mm * share;
+                weight += share;
+            }
+        }
+        (weight > BLEND_MIN_WEIGHT).then(|| sum_mm / weight)
     }
 
     /// The cells that have a surface, as outlines along the cell edges:
@@ -178,9 +353,94 @@ impl HeightGrid {
     ///
     /// Fails with [`GeometryError::Internal`] alone.
     pub fn mask(&self) -> Result<Vec<Region>, GeometryError> {
-        Err(GeometryError::Internal {
-            what: "height grids are not built yet",
-        })
+        // The corners of the cells are a lattice of points, one more
+        // each way than there are cells. Every edge between a cell that
+        // has a surface and one that has none is walked with the surface
+        // on its left, and marked at the point it leaves.
+        let across = self.nx as usize + 1;
+        let at = |(i, j): (u32, u32)| j as usize * across + i as usize;
+        let mut leaving = vec![0u8; across * (self.ny as usize + 1)];
+        for j in 0..self.ny {
+            for i in 0..self.nx {
+                if self.z_mm(i, j).is_none() {
+                    continue;
+                }
+                let empty =
+                    |di: i64, dj: i64| self.height(i64::from(i) + di, i64::from(j) + dj).is_none();
+                let edges = [
+                    (empty(0, -1), (i, j), Heading::East),
+                    (empty(1, 0), (i + 1, j), Heading::North),
+                    (empty(0, 1), (i + 1, j + 1), Heading::West),
+                    (empty(-1, 0), (i, j + 1), Heading::South),
+                ];
+                for (_, from, heading) in edges.into_iter().filter(|(open, ..)| *open) {
+                    if let Some(bits) = leaving.get_mut(at(from)) {
+                        *bits |= heading.bit();
+                    }
+                }
+            }
+        }
+        let mut outlines = Vec::new();
+        for j in 0..=self.ny {
+            for i in 0..=self.nx {
+                for heading in Heading::ALL {
+                    let marked = |bits: &u8| bits & heading.bit() != 0;
+                    if leaving.get(at((i, j))).is_some_and(marked) {
+                        outlines.push(self.outline_from(&mut leaving, (i, j), heading)?);
+                    }
+                }
+            }
+        }
+        Ok(nest_unchecked(outlines))
+    }
+
+    /// The outline that leaves lattice point `start` towards `first`,
+    /// its edges unmarked in `leaving` as they are walked.
+    ///
+    /// Where two outlines meet at a point (cells touching at a corner)
+    /// the walk turns left, which keeps it round the cell it is on: an
+    /// edge arriving there has exactly one such edge to go on by, so the
+    /// outlines are the same whichever is walked first.
+    fn outline_from(
+        &self,
+        leaving: &mut [u8],
+        start: (u32, u32),
+        first: Heading,
+    ) -> Result<Contour, GeometryError> {
+        let open = GeometryError::Internal {
+            what: "the outline of a height grid's cells does not close",
+        };
+        let across = self.nx as usize + 1;
+        let at = |(i, j): (u32, u32)| j as usize * across + i as usize;
+        let mut corners = Vec::new();
+        let (mut from, mut heading) = (start, first);
+        loop {
+            // Each turn of the loop unmarks an edge, so it ends.
+            match leaving.get_mut(at(from)) {
+                Some(bits) if *bits & heading.bit() != 0 => *bits &= !heading.bit(),
+                _ => return Err(open),
+            }
+            let to = heading.step(from).ok_or_else(|| open.clone())?;
+            // The first edge is unmarked by now, and still the one that
+            // closes the outline.
+            let closing = if to == start { first.bit() } else { 0 };
+            let marked = leaving.get(at(to)).copied().unwrap_or(0) | closing;
+            let next = [heading.left(), heading, heading.right()]
+                .into_iter()
+                .find(|h| marked & h.bit() != 0)
+                .ok_or_else(|| open.clone())?;
+            if next != heading {
+                corners.push(Vertex::line(
+                    self.origin.x + f64::from(to.0) * self.cell_mm,
+                    self.origin.y + f64::from(to.1) * self.cell_mm,
+                ));
+            }
+            if to == start && next == first {
+                break;
+            }
+            (from, heading) = (to, next);
+        }
+        Contour::oriented(Polyline::new(corners, true))
     }
 
     /// Outlines of where the surface is at or above `z_mm`, by marching
@@ -193,7 +453,8 @@ impl HeightGrid {
     /// every cell whose height is at or above `z_mm`, and with it every
     /// point where the model is: the outline is never inside the model.
     /// They pass beyond those cells by less than one cell, where the
-    /// corner heights say the level is crossed.
+    /// corner heights say the level is crossed; a gap between two parts
+    /// of the surface closes when it is under two cells wide.
     ///
     /// A cell with no surface is below every level, and so is everything
     /// off the grid. An outline next to either runs along the edge of the
@@ -201,14 +462,360 @@ impl HeightGrid {
     /// with no cell that has a surface draws nothing towards itself. A
     /// cell below the level whose opposite corners alone are above it
     /// keeps them apart. A loop may touch itself at a corner, as
-    /// [`HeightGrid::mask`]'s may.
+    /// [`HeightGrid::mask`]'s may, and one that encloses no area (a hole
+    /// closed to a point) is left out.
     ///
     /// Fails with [`GeometryError::Internal`] alone.
     pub fn contours(&self, z_mm: f64) -> Result<Vec<Contour>, GeometryError> {
-        let _ = z_mm;
-        Err(GeometryError::Internal {
-            what: "height grids are not built yet",
+        let lattice = Lattice::of(self, z_mm);
+        // Each piece of outline crosses one square, from the side where
+        // it comes in to the side where it goes out; the side it goes
+        // out by is where the next square's piece comes in. The lookup is
+        // read by key alone, and the loops are started in the order
+        // their pieces were found.
+        let mut next: HashMap<Side, Side> = HashMap::new();
+        let mut starts = Vec::new();
+        for j in -1..=i64::from(self.ny) {
+            for i in -1..=i64::from(self.nx) {
+                lattice.cross_square(i, j, |from, to| {
+                    next.insert(from, to);
+                    starts.push(from);
+                });
+            }
+        }
+        let mut walked: HashSet<Side> = HashSet::new();
+        let mut loops = Vec::new();
+        for start in starts {
+            if walked.contains(&start) {
+                continue;
+            }
+            let mut points = Vec::new();
+            let mut side = start;
+            loop {
+                if !walked.insert(side) {
+                    return Err(GeometryError::Internal {
+                        what: "a contour of a height grid runs into another",
+                    });
+                }
+                points.push(lattice.crossing(side)?);
+                side = *next.get(&side).ok_or(GeometryError::Internal {
+                    what: "a contour of a height grid does not close",
+                })?;
+                if side == start {
+                    break;
+                }
+            }
+            loops.extend(outline(&points)?);
+        }
+        Ok(loops)
+    }
+}
+
+/// A whole, positive number of cells held in a float, as a count.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the value is a whole number between 0 and MAX_GRID_CELLS"
+)]
+fn whole(cells: f64) -> u32 {
+    cells as u32
+}
+
+/// The cell, of `count` in a row, that a place `cells` along the row is
+/// in; `None` off either end.
+fn cell_index(cells: f64, count: u32) -> Option<u32> {
+    let index = cells.floor();
+    (index >= 0.0 && index < f64::from(count)).then(|| whole(index))
+}
+
+/// The first and last cells, of `count` in a row, that a span from
+/// `from_cells` to `to_cells` along the row reaches more than
+/// [`OVERLAP_MIN_CELLS`] into; `None` when it reaches into none. A span
+/// of no length inside a cell is in that cell.
+fn cell_range(from_cells: f64, to_cells: f64, count: u32) -> Option<(u32, u32)> {
+    let first = (from_cells + OVERLAP_MIN_CELLS).floor().max(0.0);
+    let last = ((to_cells - OVERLAP_MIN_CELLS).ceil() - 1.0).min(f64::from(count) - 1.0);
+    (first <= last).then(|| (whole(first), whole(last)))
+}
+
+/// Which side of a line a clip keeps.
+#[derive(Clone, Copy)]
+enum Keep {
+    AtOrAbove,
+    AtOrBelow,
+}
+
+/// `polygon` cut by the line Y = `y_mm`, the side `keep` names kept, into
+/// `out` (Sutherland–Hodgman). A flat polygon stays flat: a new corner is
+/// on the edge it cuts.
+fn clip_y(polygon: &[Point3], out: &mut Vec<Point3>, y_mm: f64, keep: Keep) {
+    out.clear();
+    let kept = |p: Point3| match keep {
+        Keep::AtOrAbove => p.y >= y_mm,
+        Keep::AtOrBelow => p.y <= y_mm,
+    };
+    let Some(mut before) = polygon.last().copied() else {
+        return;
+    };
+    for &p in polygon {
+        if kept(before) != kept(p) {
+            // The two are on opposite sides, so their Y differs.
+            let t = (y_mm - before.y) / (p.y - before.y);
+            out.push(Point3::new(
+                between(before.x, p.x, t),
+                y_mm,
+                between(before.z, p.z, t),
+            ));
+        }
+        if kept(p) {
+            out.push(p);
+        }
+        before = p;
+    }
+}
+
+/// The value `t` of the way from `a` to `b`, and never outside them: a
+/// height found on an edge is not above the edge's higher end.
+fn between(a: f64, b: f64, t: f64) -> f64 {
+    (a + (b - a) * t).clamp(a.min(b), a.max(b))
+}
+
+/// The highest `polygon` reaches where X is from `from_mm` to `to_mm`,
+/// millimetres: the highest of its edges there, since a flat polygon cut
+/// by two lines is highest at a corner, and every such corner is on an
+/// edge. `None` when no edge is there.
+fn highest_between(polygon: &[Point3], from_mm: f64, to_mm: f64) -> Option<f64> {
+    let mut before = *polygon.last()?;
+    let mut highest: Option<f64> = None;
+    for &p in polygon {
+        let (near, far) = if before.x <= p.x {
+            (before, p)
+        } else {
+            (p, before)
+        };
+        if far.x >= from_mm && near.x <= to_mm {
+            let run_mm = far.x - near.x;
+            let z_mm = if run_mm > 0.0 {
+                let at = |x_mm: f64| between(near.z, far.z, (x_mm - near.x) / run_mm);
+                at(near.x.max(from_mm)).max(at(far.x.min(to_mm)))
+            } else {
+                near.z.max(far.z)
+            };
+            highest = Some(highest.map_or(z_mm, |h| h.max(z_mm)));
+        }
+        before = p;
+    }
+    highest
+}
+
+/// A way along the cell edges, for [`HeightGrid::mask`]'s walk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Heading {
+    East,
+    North,
+    West,
+    South,
+}
+
+impl Heading {
+    const ALL: [Heading; 4] = [Self::East, Self::North, Self::West, Self::South];
+
+    /// This heading's mark among a lattice point's edges.
+    const fn bit(self) -> u8 {
+        match self {
+            Self::East => 1,
+            Self::North => 2,
+            Self::West => 4,
+            Self::South => 8,
+        }
+    }
+
+    /// A quarter turn counter-clockwise.
+    const fn left(self) -> Self {
+        match self {
+            Self::East => Self::North,
+            Self::North => Self::West,
+            Self::West => Self::South,
+            Self::South => Self::East,
+        }
+    }
+
+    /// A quarter turn clockwise.
+    const fn right(self) -> Self {
+        match self {
+            Self::East => Self::South,
+            Self::South => Self::West,
+            Self::West => Self::North,
+            Self::North => Self::East,
+        }
+    }
+
+    /// The lattice point one cell this way from `from`; `None` past the
+    /// lattice's low edges.
+    fn step(self, (i, j): (u32, u32)) -> Option<(u32, u32)> {
+        Some(match self {
+            Self::East => (i.checked_add(1)?, j),
+            Self::North => (i, j.checked_add(1)?),
+            Self::West => (i.checked_sub(1)?, j),
+            Self::South => (i, j.checked_sub(1)?),
         })
+    }
+}
+
+/// A side of a marching square: the cell edge from lattice point
+/// (`i`, `j`) to the next along X or up Y. Points are counted from the
+/// grid's lowest corner, and from −1 to one past the last, so that the
+/// squares round the grid have sides too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Side {
+    Along { i: i64, j: i64 },
+    Up { i: i64, j: i64 },
+}
+
+/// A grid's cell corners with their heights, and a level to cut them at
+/// ([`HeightGrid::contours`]).
+struct Lattice<'a> {
+    grid: &'a HeightGrid,
+    /// Row-major over the lattice points, `nx + 1` to a row: the highest
+    /// cell at each point, NaN where no cell at it has a surface.
+    corner_mm: Vec<f64>,
+    level_mm: f64,
+}
+
+impl<'a> Lattice<'a> {
+    fn of(grid: &'a HeightGrid, level_mm: f64) -> Self {
+        let across = grid.nx as usize + 1;
+        let mut corner_mm = vec![f64::NAN; across * (grid.ny as usize + 1)];
+        for j in 0..grid.ny {
+            for i in 0..grid.nx {
+                let Some(z_mm) = grid.z_mm(i, j) else {
+                    continue;
+                };
+                for (ci, cj) in [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)] {
+                    if let Some(slot) = corner_mm.get_mut(cj as usize * across + ci as usize)
+                        && (slot.is_nan() || z_mm > *slot)
+                    {
+                        *slot = z_mm;
+                    }
+                }
+            }
+        }
+        Self {
+            grid,
+            corner_mm,
+            level_mm,
+        }
+    }
+
+    /// The height of lattice point (`i`, `j`); `None` where no cell at it
+    /// has a surface, and off the lattice.
+    fn height_mm(&self, (i, j): (i64, i64)) -> Option<f64> {
+        let (i, j) = (u32::try_from(i).ok()?, u32::try_from(j).ok()?);
+        if i > self.grid.nx || j > self.grid.ny {
+            return None;
+        }
+        let across = self.grid.nx as usize + 1;
+        let z_mm = *self.corner_mm.get(j as usize * across + i as usize)?;
+        (!z_mm.is_nan()).then_some(z_mm)
+    }
+
+    /// True when the point is at or above the level.
+    fn above(&self, point: (i64, i64)) -> bool {
+        self.height_mm(point).is_some_and(|z| z >= self.level_mm)
+    }
+
+    /// Gives `link` each piece of outline in the square whose lowest
+    /// corner is lattice point (`i`, `j`): the side it comes in by and
+    /// the side it goes out by, with what is above the level on its
+    /// left.
+    ///
+    /// Round the square counter-clockwise, a piece starts on the side
+    /// that runs from a corner above the level to one below, and ends on
+    /// the side that runs from one below to one above. With two of each
+    /// (opposite corners above), each piece ends on the side before the
+    /// one it starts on, round the one corner: the two corners are kept
+    /// apart, because all four corners of a cell that reaches the level
+    /// are above it, so this cell does not.
+    fn cross_square(&self, i: i64, j: i64, mut link: impl FnMut(Side, Side)) {
+        let [a, b, c, d] =
+            [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)].map(|point| self.above(point));
+        if a == b && b == c && c == d {
+            return;
+        }
+        let sides = [
+            Side::Along { i, j },
+            Side::Up { i: i + 1, j },
+            Side::Along { i, j: j + 1 },
+            Side::Up { i, j },
+        ];
+        let [bottom, right, top, left] = sides;
+        let starts = [a && !b, b && !c, c && !d, d && !a];
+        let ends = [!a && b, !b && c, !c && d, !d && a];
+        if starts.iter().filter(|start| **start).count() == 2 {
+            let before = [left, bottom, right, top];
+            for ((_, from), to) in starts.into_iter().zip(sides).zip(before).filter(|x| x.0.0) {
+                link(from, to);
+            }
+            return;
+        }
+        let pick = |on: [bool; 4]| on.into_iter().zip(sides).find(|(on, _)| *on).map(|x| x.1);
+        if let (Some(from), Some(to)) = (pick(starts), pick(ends)) {
+            link(from, to);
+        }
+    }
+
+    /// Where the outline crosses `side`, millimetres: between its two
+    /// points in proportion to their heights, and at the point above the
+    /// level when the other has no height.
+    fn crossing(&self, side: Side) -> Result<Point, GeometryError> {
+        let (p, q) = match side {
+            Side::Along { i, j } => ((i, j), (i + 1, j)),
+            Side::Up { i, j } => ((i, j), (i, j + 1)),
+        };
+        let (high, low) = if self.above(p) { (p, q) } else { (q, p) };
+        let high_mm = self.height_mm(high).ok_or(GeometryError::Internal {
+            what: "a contour of a height grid crosses a side with no end above the level",
+        })?;
+        let t = self.height_mm(low).map_or(0.0, |low_mm| {
+            ((high_mm - self.level_mm) / (high_mm - low_mm)).clamp(0.0, 1.0)
+        });
+        let along = |high: i64, low: i64| high as f64 + (low - high) as f64 * t;
+        Ok(Point::new(
+            self.grid.origin.x + along(high.0, low.0) * self.grid.cell_mm,
+            self.grid.origin.y + along(high.1, low.1) * self.grid.cell_mm,
+        ))
+    }
+}
+
+/// The closed outline through `points`, with points that repeat and the
+/// middles of straight runs dropped; `None` when it encloses no area.
+fn outline(points: &[Point]) -> Result<Option<Contour>, GeometryError> {
+    let mut apart: Vec<Point> = Vec::with_capacity(points.len());
+    for &p in points {
+        if apart.last().is_none_or(|last| last.distance_to(p) > EPS_MM) {
+            apart.push(p);
+        }
+    }
+    while let [first, .., last] = apart.as_slice()
+        && first.distance_to(*last) <= EPS_MM
+    {
+        apart.pop();
+    }
+    let count = apart.len();
+    let corners: Vec<Vertex> = (0..count)
+        .filter_map(|k| {
+            let before = apart.get((k + count - 1) % count)?;
+            let (here, after) = (apart.get(k)?, apart.get((k + 1) % count)?);
+            let (u, v) = (*here - *before, *after - *here);
+            let straight =
+                u.cross(v).abs() <= STRAIGHT_MAX_SINE * u.length() * v.length() && u.dot(v) > 0.0;
+            (!straight).then(|| Vertex::line(here.x, here.y))
+        })
+        .collect();
+    match Contour::oriented(Polyline::new(corners, true)) {
+        Ok(contour) => Ok(Some(contour)),
+        Err(GeometryError::Degenerate(_)) => Ok(None),
+        Err(other) => Err(other),
     }
 }
 
@@ -579,7 +1186,11 @@ mod tests {
         let top = grid.contours(20.0).unwrap();
         assert_eq!(top.len(), 1);
         assert_approx_eq!(top[0].signed_area_mm2(), 400.0, 1e-9);
-        assert_eq!(top[0].polyline().vertices().len(), 4, "collinear points are merged");
+        assert_eq!(
+            top[0].polyline().vertices().len(),
+            4,
+            "collinear points are merged"
+        );
         assert!(grid.contours(20.0 + 1e-9).unwrap().is_empty());
 
         let mesa = shapes::stepped_mesa(&[(20.0, 4.0), (13.0, 9.0), (6.0, 15.0)], 32);
@@ -589,9 +1200,15 @@ mod tests {
             assert_eq!(loops.len(), 1, "at {flat_mm}");
             let disc_mm2 = 0.5 * 32.0 * radius_mm * radius_mm * (TAU / 32.0).sin();
             let area_mm2 = loops[0].signed_area_mm2();
-            assert!(area_mm2 >= disc_mm2, "at {flat_mm}: {area_mm2} < {disc_mm2}");
+            assert!(
+                area_mm2 >= disc_mm2,
+                "at {flat_mm}: {area_mm2} < {disc_mm2}"
+            );
             let grown_mm2 = PI * (radius_mm + 1.5) * (radius_mm + 1.5);
-            assert!(area_mm2 <= grown_mm2, "at {flat_mm}: {area_mm2} > {grown_mm2}");
+            assert!(
+                area_mm2 <= grown_mm2,
+                "at {flat_mm}: {area_mm2} > {grown_mm2}"
+            );
         }
     }
 
@@ -647,7 +1264,12 @@ mod tests {
         assert_eq!(mask.len(), 1);
         assert!(mask[0].holes().is_empty());
         for p in cone.mesh().positions() {
-            assert!(mask[0].contains_point(p.xy()), "({}, {}) is outside", p.x, p.y);
+            assert!(
+                mask[0].contains_point(p.xy()),
+                "({}, {}) is outside",
+                p.x,
+                p.y
+            );
         }
         let base_mm2 = 0.5 * 48.0 * 15.0 * 15.0 * (TAU / 48.0).sin();
         let grown_mm2 = PI * (15.0 + 1.5 * cell_mm) * (15.0 + 1.5 * cell_mm);

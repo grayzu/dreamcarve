@@ -70,7 +70,7 @@ table M, not copied.
 | DreamCarve module | Source | What is taken, what changes |
 | --- | --- | --- |
 | `dc-geometry::mesh` | `src/engine/importedMesh.ts` [A] | Positions and an index, bounds, bodies by connectivity (quantised weld at 1e-5, union-find, 64-body limit). `f64` here. Not taken: the Y negation at import and the axis swaps: the file's frame is kept and Up is a rotation, so nothing is mirrored and no winding rule is needed at import [M1, M2]. |
-| `dc-geometry::heightgrid` | `finishSurfaceParallel.ts` (`buildHeightMap`) [C] | Row-major square cells from the box's lowest corner, the highest surface a cell. Changed: a cell holds the highest the surface reaches anywhere over it, not at its centre ("Sampling" below). |
+| `dc-geometry::heightgrid` | `finishSurfaceParallel.ts` (`buildHeightMap`, `queryHeightMapTopZ`) [C]; `constantScallopField.ts` (marching squares) [F] | Row-major square cells from the box's lowest corner, the highest surface a cell; the blend between cell centres. Changed: a cell holds the highest the surface reaches anywhere over it, not at its centre ("Sampling" below); contours run between cell corners, not centres, and their direction is derived here (what is above the level on the left), not taken from upstream's table. Not taken: the search two cells away when a blend finds no surface. |
 | `dc-import::model::{stl, obj}` | `importedMesh.ts` (`parseObjMesh`) [A]; SolidCraft's `crates/io` (`read_stl`, `obj.rs`), see "A second reference" below | OBJ: `v` and `f`, fan triangulation, `a/b/c` corners, negative indices, continuation lines, a bad face skipped, a bad vertex refused: PureCutCNC's rules, which its tests hold. STL: SolidCraft's reader is the reference, since PureCutCNC leaves STL to a JavaScript library. |
 | `dc-import::model::threemf` | SolidCraft's `crates/io/src/threemf.rs` | The core mesh, units, objects, components and build items. Not taken: the Production extension, and anything that reaches into SolidCraft's document or kernel crates. Checked against the published specification (ISO/IEC 25422), which is the authority where the two differ. |
 | `dc-import::model::outline` | `src/import/stl.ts` (the waterline-shadow fallback), `toolpaths/silhouette.ts` [A] | The outline as the union of the mesh's triangles seen from above, by `dc_geometry::union`; paths under 1e-5 of the largest are dropped. Upstream's first choice is a solid-modelling library's projection; its fallback needs none, and here the heightgrid's mask gives the same answer for an open mesh. |
@@ -134,33 +134,101 @@ pub const MAX_TRIANGLES: usize = 2_000_000;
 pub const MAX_BODIES: usize = 64;
 impl TriMesh {
     pub fn new(positions: Vec<Point3>, triangles: Vec<[u32; 3]>) -> Result<Self, GeometryError>;
+    pub fn concat(meshes: &[TriMesh]) -> Result<Self, GeometryError>;  // nothing welded
+    pub fn positions(&self) -> &[Point3];
+    pub fn triangles(&self) -> &[[u32; 3]];
+    pub fn corners(&self) -> impl Iterator<Item = [Point3; 3]>;
     pub fn bounds(&self) -> Box3;
-    pub fn bodies(&self) -> Vec<TriMesh>;                 // by connectivity; one when over MAX_BODIES
-    pub fn map(&self, f: &Affine3) -> TriMesh;            // reverses winding when f mirrors
+    pub fn body_count(&self) -> usize;                    // by connectivity, however many
+    pub fn bodies(&self) -> Vec<TriMesh>;                 // one when over MAX_BODIES
+    pub fn map(&self, f: &Affine3) -> Result<TriMesh, GeometryError>; // reverses winding when f mirrors
     pub fn key(&self) -> u64;                             // FNV-1a of the buffers
-    pub fn has_overhang(&self) -> bool;                   // a face that looks down over another's shadow
+    pub fn has_overhang(&self) -> bool;                   // a face that looks down from above the lowest level
 }
-pub struct Box3 { pub min: Point3, pub max: Point3 }
+pub struct Box3 { pub min: Point3, pub max: Point3 }      // centre, plan, height_mm
+
+// dc_geometry::affine3
 pub struct Affine3 { /* 3 × 4, f64 */ }
+impl Affine3 {
+    pub const IDENTITY: Affine3;
+    pub const fn from_rows(rows: [[f64; 4]; 3]) -> Self;
+    pub const fn rows(self) -> [[f64; 4]; 3];
+    pub const fn translate(dx_mm: f64, dy_mm: f64, dz_mm: f64) -> Self;
+    pub const fn scale(sx: f64, sy: f64, sz: f64) -> Self;
+    pub fn rotate_x(angle_deg: f64) -> Self;              // +Y towards +Z; exact for quarter turns
+    pub fn rotate_y(angle_deg: f64) -> Self;              // +Z towards +X; exact for quarter turns
+    pub fn from_plan(plan: Transform) -> Self;            // an instance's transform, Z kept
+    pub fn then(self, next: Affine3) -> Self;             // self first, as Transform::then
+    pub fn about(self, centre: Point3) -> Self;
+    pub fn apply(self, p: Point3) -> Point3;
+    pub fn determinant(self) -> f64;
+    pub fn mirrors(self) -> bool;                         // determinant < 0
+}
 
 // dc_geometry::heightgrid
 /// Heights over a rectangle. Cell (i, j) covers [x0 + i·c, x0 + (i+1)·c)
 /// × [y0 + j·c, y0 + (j+1)·c), row 0 at the lowest Y. `None` where the
 /// model has no surface.
 pub struct HeightGrid { /* origin: Point, cell_mm, nx, ny, z_mm: Vec<f64> (NaN = none) */ }
+pub const MAX_GRID_CELLS: usize = 1 << 24;
 impl HeightGrid {
     pub fn of_mesh(mesh: &TriMesh, area: Rect, cell_mm: f64) -> Result<Self, GeometryError>;
     pub fn from_fn(area: Rect, cell_mm: f64, f: impl Fn(Rect) -> Option<f64>) -> Result<Self, GeometryError>;
+    pub fn origin(&self) -> Point;
+    pub fn cell_mm(&self) -> f64;
+    pub fn nx(&self) -> u32;
+    pub fn ny(&self) -> u32;
+    pub fn cell_rect(&self, i: u32, j: u32) -> Rect;
+    pub fn cell_at(&self, p: Point) -> Option<(u32, u32)>;
     pub fn z_mm(&self, i: u32, j: u32) -> Option<f64>;
     pub fn top_at(&self, p: Point) -> Option<f64>;        // bilinear over the cells that have a surface
-    pub fn mask(&self) -> Vec<Region>;                    // the cells that have one, as outlines
-    pub fn contours(&self, z_mm: f64) -> Vec<Contour>;    // where the surface is at or above z
+    pub fn mask(&self) -> Result<Vec<Region>, GeometryError>;        // the cells that have one, as outlines
+    pub fn contours(&self, z_mm: f64) -> Result<Vec<Contour>, GeometryError>; // where the surface is at or above z
 }
+
+// dc_geometry::digest (moved from dc-sim, which still exports it)
+pub struct Digest;                                        // new, bytes, u64, f64, point3, finish
 ```
 
-`Point3` exists. `Affine3` and `Box3` are about 120 lines with no
-dependency. `contours` is marching squares, shared with the constant
-scallop field.
+`Point3` exists. `Affine3` and `Box3` have no dependency. As built in
+slice 1:
+
+- **What a constructor refuses is an error, not a panic**
+  (`GeometryError::Mesh…` and `Grid…`): a mesh with no triangle, over
+  `MAX_TRIANGLES`, with a position that is not finite or an index out
+  of range; a map that takes a position out of the finite range; a grid
+  with a cell that is not a positive size, an area that is not a finite
+  rectangle, more than `MAX_GRID_CELLS` cells (a stop against a slip,
+  far above `MAX_SURFACE_CELLS`, which is the limit with a warning), or
+  a height from `from_fn` that is not finite. Magnitudes are bounded
+  where a file is read, not here: a mesh in its file's frame may be far
+  from its origin.
+- **`bodies` returns the mesh whole over `MAX_BODIES`; `body_count` is
+  what the note says.** Bodies come in the order of their first
+  triangles and keep their positions' order.
+- **`has_overhang`** is a face whose normal leans more than a twentieth
+  of a degree below the horizontal and which reaches above the mesh's
+  lowest level (a millionth of its height, 10⁻⁶ mm at least). So a
+  solid standing on a flat underside has none, and a mushroom, a ball
+  and a cone on its point have. "Over another face's shadow" would not
+  do: nothing lies under a mushroom's cap beside its stem.
+- **`contours` is marching squares on the cells' corners**, a corner as
+  high as the highest cell at it, so that an outline contains every
+  cell at or above the level and is never inside the model; between
+  cell centres, as upstream's runs, it would pass through the cells at
+  a wall and through a flat that is exactly at the level. It passes the
+  cells by under one cell, and a gap under two cells wide closes. A
+  cell with no surface is below every level, and an outline beside one
+  runs along the cell edges. Loops are closed and come as `Contour`s,
+  holes among them, for `nest`. The constant scallop field (slice 17)
+  has cells that take no part and so open chains: it shares the walk of
+  a square, not this function.
+- **`mask` and `contours` build their outlines without `Contour::new`'s
+  self-intersection test**, because an outline along cell edges can
+  touch itself at a corner where two cells meet diagonally. What
+  offsets one (the outline, grown by half a cell) parts it there.
+- **`top_at` is an estimate and can be below the model**; what must
+  clear the model reads `z_mm`.
 
 ### dc-project (format 33)
 
@@ -481,12 +549,24 @@ simplified to 0.01 mm. A heightmap's is its rectangle. For a mesh over
 ### Sampling: the height grid
 
 `HeightGrid::of_mesh` visits each triangle's cells conservatively (every
-cell its XY triangle touches, by a clipped scan of its box) and gives a
-cell the highest the triangle reaches over it: the triangle's plane at
-the cell's highest corner, no higher than the triangle's own highest
-vertex. Upstream samples the plane at the cell's centre and so can sit
-half a cell's rise too low on a slope and miss a triangle smaller than a
-cell [C]. A grid here is never below the model.
+cell its XY triangle reaches into, row by row) and gives a cell the
+highest the triangle reaches over it: the triangle is clipped to the
+row and then to the cell, and a flat face is highest at a corner of
+what is cut from it. Upstream samples the plane at the cell's centre
+and so can sit half a cell's rise too low on a slope and miss a
+triangle smaller than a cell [C]. A grid here is never below the model,
+and above it by no more than the model rises across a cell.
+
+Clipping takes no division by the triangle's area, so a wall is its own
+top edge and needs no rule. (The first draft of this section took the
+triangle's plane at the cell's highest corner, capped at the triangle's
+highest vertex: an upper bound on the same number, loose in the cells a
+triangle only partly covers, and unsound in rounding for a face near
+vertical.) A triangle is over a cell when it reaches more than a
+billionth of a cell into it, so a wall standing exactly on a line
+between cells does not make the cells beyond it as high; the closed
+rectangles of the cells on its high side still hold every point of it,
+which is what the drop reads.
 
 A heightmap fills the grid with `from_fn`: the highest of its blended
 height at the cell's four corners, its centre and every pixel centre
@@ -761,7 +841,7 @@ are; a gouge's operation is the run that last cut its deepest cell
 ## Module layout
 
 ```
-crates/dc-geometry/src/{mesh.rs (port), heightgrid.rs (port), affine3.rs, digest.rs (moved from dc-sim)}
+crates/dc-geometry/src/{mesh.rs (port), mesh/shapes.rs (test-support), heightgrid.rs (port), affine3.rs, digest.rs (moved from dc-sim)}
 crates/dc-project/src/{model.rs (+ models, ModelId, the two operations), model_data.rs (payloads, local_mesh, local_heights; port: the turn), migrate.rs (v32_to_v33), validate.rs}
 crates/dc-import/src/model/{mod.rs, stl.rs, obj.rs (port), threemf.rs, heights.rs (PNG 16-bit, JPEG, TIFF), outline.rs (port)}
 crates/dc-cam/src/surface/{mod.rs (Surface, Tip), slice.rs (port), section.rs (port), drop.rs (port), boundary.rs, kept.rs (port), feed.rs, scallop.rs (port), cliffs.rs (port), parallel.rs (port), slope.rs (port), waterline.rs (port), field.rs (port), constant_scallop.rs (port), rough.rs (port), cleanup.rs (port)}
@@ -834,7 +914,14 @@ cells), `a_grid_is_within_a_cells_rise_of_the_shape`,
 `a_triangle_smaller_than_a_cell_is_not_missed`,
 `cells_off_the_model_have_no_height`, `top_at_blends_between_cells`,
 `contours_of_a_cone_are_its_circles`,
-`the_mask_of_a_cone_is_its_base`.
+`the_mask_of_a_cone_is_its_base`. Added while building: what each
+constructor refuses, `a_flat_at_the_level_is_inside_its_contour`,
+holes and islands in `mask` and `contours`, `affine3::` (exact quarter
+turns, order of `then`, mirrors), `digest::the_hash_is_fnv_1a` (moved),
+and `mesh::shapes::` (each shape encloses its volume; its closed form
+passes through its corners). The round shapes are turned in flat faces
+and their closed forms are of those faces, so they agree with the mesh
+to rounding.
 
 **Format 33 (slice 2)** `dc_project::migrate::tests::`
 `v32_to_v33_adds_no_models`, `models_belong_to_format_33`; `model_data::`

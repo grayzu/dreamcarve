@@ -357,11 +357,7 @@ fn turned(name: &'static str, profile: Vec<(f64, f64)>, segments: u32) -> ExactS
         })
         .collect();
     let corner = |(first, on_axis): (u32, bool), k: u32| {
-        if on_axis {
-            first
-        } else {
-            first + k % segments
-        }
+        if on_axis { first } else { first + k % segments }
     };
     let mut triangles = Vec::new();
     for pair in rings.windows(2) {
@@ -445,9 +441,9 @@ mod tests {
     fn the_closed_form_passes_through_the_corners() {
         for shape in all() {
             for (index, p) in shape.mesh().positions().iter().enumerate() {
-                let top_mm = shape.top_mm(p.xy()).unwrap_or_else(|| {
-                    panic!("{}: corner {index} is off the shape", shape.name())
-                });
+                let top_mm = shape
+                    .top_mm(p.xy())
+                    .unwrap_or_else(|| panic!("{}: corner {index} is off the shape", shape.name()));
                 assert!(
                     top_mm >= p.z - 1e-9,
                     "{}: corner {index} at {} is above the top {top_mm}",

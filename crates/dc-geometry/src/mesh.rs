@@ -24,7 +24,9 @@ pub mod shapes;
 
 use crate::GeometryError;
 use crate::affine3::Affine3;
+use crate::digest::Digest;
 use crate::point::{Point3, Rect};
+use std::collections::HashMap;
 
 /// The most triangles a mesh may have. A larger file is refused where it
 /// is read, with a word about reducing it in the program that made it.
@@ -39,6 +41,12 @@ pub const MAX_BODIES: usize = 64;
 /// reader that gives every face its own three corners (STL) would
 /// otherwise make every face a body.
 const WELD_TOLERANCE_MM: f64 = 1e-5;
+
+/// How far below the horizontal a face's normal must lean for the face
+/// to look down ([`TriMesh::has_overhang`]), as the sine of the angle: a
+/// twentieth of a degree. A wall whose corners were rounded to single
+/// precision in its file leans a thousand times less.
+const LOOKS_DOWN_MIN_LEAN: f64 = 1e-3;
 
 /// An axis-aligned box in millimetres, `min` ≤ `max` on every axis.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -100,9 +108,39 @@ impl TriMesh {
     /// number, and [`GeometryError::MeshIndexOutOfRange`] when a triangle
     /// names a position that is not there.
     pub fn new(positions: Vec<Point3>, triangles: Vec<[u32; 3]>) -> Result<Self, GeometryError> {
-        let _ = (positions, triangles, WELD_TOLERANCE_MM);
-        Err(GeometryError::Internal {
-            what: "meshes are not built yet",
+        if triangles.is_empty() {
+            return Err(GeometryError::MeshEmpty);
+        }
+        if triangles.len() > MAX_TRIANGLES {
+            return Err(GeometryError::MeshTooLarge {
+                triangles: triangles.len(),
+                limit: MAX_TRIANGLES,
+            });
+        }
+        if let Some(position) = positions.iter().position(|p| !is_finite(*p)) {
+            return Err(GeometryError::MeshNotFinite { position });
+        }
+        for (triangle, corners) in triangles.iter().enumerate() {
+            if let Some(&index) = corners.iter().find(|&&c| c as usize >= positions.len()) {
+                return Err(GeometryError::MeshIndexOutOfRange {
+                    triangle,
+                    index,
+                    positions: positions.len(),
+                });
+            }
+        }
+        // A triangle names a position, so there is one.
+        Self::from_parts(positions, triangles).ok_or(GeometryError::MeshEmpty)
+    }
+
+    /// A mesh of parts already known to be sound; `None` when there is
+    /// no position to take bounds of.
+    fn from_parts(positions: Vec<Point3>, triangles: Vec<[u32; 3]>) -> Option<Self> {
+        let bounds = bounds_of(&positions)?;
+        Some(Self {
+            positions,
+            triangles,
+            bounds,
         })
     }
 
@@ -111,10 +149,34 @@ impl TriMesh {
     /// Fails as [`TriMesh::new`] does, so for none, or for more than
     /// [`MAX_TRIANGLES`] together.
     pub fn concat(meshes: &[TriMesh]) -> Result<Self, GeometryError> {
-        let _ = meshes;
-        Err(GeometryError::Internal {
-            what: "meshes are not built yet",
-        })
+        let count: usize = meshes.iter().map(|m| m.triangles.len()).sum();
+        let too_large = GeometryError::MeshTooLarge {
+            triangles: count,
+            limit: MAX_TRIANGLES,
+        };
+        if count > MAX_TRIANGLES {
+            return Err(too_large);
+        }
+        let mut positions = Vec::with_capacity(meshes.iter().map(|m| m.positions.len()).sum());
+        let mut triangles = Vec::with_capacity(count);
+        for mesh in meshes {
+            // An index is 32 bits; positions past that cannot be named.
+            let Ok(before) = u32::try_from(positions.len()) else {
+                return Err(too_large);
+            };
+            for &[a, b, c] in &mesh.triangles {
+                match (
+                    a.checked_add(before),
+                    b.checked_add(before),
+                    c.checked_add(before),
+                ) {
+                    (Some(a), Some(b), Some(c)) => triangles.push([a, b, c]),
+                    _ => return Err(too_large),
+                }
+            }
+            positions.extend_from_slice(&mesh.positions);
+        }
+        Self::new(positions, triangles)
     }
 
     /// The positions, millimetres.
@@ -133,7 +195,15 @@ impl TriMesh {
     /// Each triangle's three corners, millimetres, in the triangles'
     /// order.
     pub fn corners(&self) -> impl Iterator<Item = [Point3; 3]> + '_ {
-        std::iter::empty()
+        // Every index names a position (`TriMesh::new`), so none is
+        // passed over.
+        self.triangles.iter().filter_map(|&[a, b, c]| {
+            Some([
+                *self.positions.get(a as usize)?,
+                *self.positions.get(b as usize)?,
+                *self.positions.get(c as usize)?,
+            ])
+        })
     }
 
     /// The box round every position, a position no triangle names
@@ -149,7 +219,7 @@ impl TriMesh {
     /// edge or over a face are therefore one.
     #[must_use]
     pub fn body_count(&self) -> usize {
-        0
+        self.body_of_each_triangle().1
     }
 
     /// The mesh's bodies ([`TriMesh::body_count`]), each a mesh of its
@@ -159,7 +229,87 @@ impl TriMesh {
     /// [`TriMesh::body_count`] with [`MAX_BODIES`].
     #[must_use]
     pub fn bodies(&self) -> Vec<TriMesh> {
-        Vec::new()
+        let (body_of, count) = self.body_of_each_triangle();
+        if count <= 1 || count > MAX_BODIES {
+            return vec![self.clone()];
+        }
+        // A position belongs to the body of the triangles that name it:
+        // triangles that share a position are one body.
+        let mut body_of_position: Vec<Option<usize>> = vec![None; self.positions.len()];
+        for (&[a, b, c], &body) in self.triangles.iter().zip(&body_of) {
+            for corner in [a, b, c] {
+                if let Some(slot) = body_of_position.get_mut(corner as usize) {
+                    *slot = Some(body);
+                }
+            }
+        }
+        // Each body's positions keep the order they have here, and
+        // `moved` says where each went. A position no triangle names is
+        // in no body.
+        let mut parts: Vec<(Vec<Point3>, Vec<[u32; 3]>)> = vec![(Vec::new(), Vec::new()); count];
+        let mut moved: Vec<Option<u32>> = vec![None; self.positions.len()];
+        for ((p, body), slot) in self.positions.iter().zip(&body_of_position).zip(&mut moved) {
+            let Some((positions, _)) = body.and_then(|b| parts.get_mut(b)) else {
+                continue;
+            };
+            *slot = u32::try_from(positions.len()).ok();
+            positions.push(*p);
+        }
+        for (&[a, b, c], &body) in self.triangles.iter().zip(&body_of) {
+            let at = |corner: u32| moved.get(corner as usize).copied().flatten();
+            if let (Some((_, triangles)), Some(a), Some(b), Some(c)) =
+                (parts.get_mut(body), at(a), at(b), at(c))
+            {
+                triangles.push([a, b, c]);
+            }
+        }
+        // Every body has a triangle, so every one has a position and none
+        // is passed over.
+        parts
+            .into_iter()
+            .filter_map(|(positions, triangles)| Self::from_parts(positions, triangles))
+            .collect()
+    }
+
+    /// Which body each triangle is in, counted from 0 in the order of
+    /// the bodies' first triangles, and how many bodies there are.
+    /// Upstream's `splitMeshByConnectedComponents`: corners are told
+    /// apart by the cell of a 10⁻⁵ mm lattice each rounds to (a hash, not
+    /// a distance test), and a union-find joins the three corners of
+    /// every triangle.
+    fn body_of_each_triangle(&self) -> (Vec<usize>, usize) {
+        // The lookup is private and read by key alone; ids are given in
+        // the order of the positions, so nothing depends on its order.
+        let mut id_of_cell: HashMap<[i64; 3], usize> = HashMap::new();
+        let id_of_position: Vec<usize> = self
+            .positions
+            .iter()
+            .map(|p| {
+                let next = id_of_cell.len();
+                *id_of_cell
+                    .entry([weld_cell(p.x), weld_cell(p.y), weld_cell(p.z)])
+                    .or_insert(next)
+            })
+            .collect();
+        let mut sets = Sets::new(id_of_cell.len());
+        let id = |corner: u32| id_of_position.get(corner as usize).copied();
+        for &[a, b, c] in &self.triangles {
+            if let (Some(a), Some(b), Some(c)) = (id(a), id(b), id(c)) {
+                sets.join(a, b);
+                sets.join(b, c);
+            }
+        }
+        let mut body_of_root: HashMap<usize, usize> = HashMap::new();
+        let body_of = self
+            .triangles
+            .iter()
+            .map(|&[a, _, _]| {
+                let root = id(a).map_or(0, |a| sets.root(a));
+                let next = body_of_root.len();
+                *body_of_root.entry(root).or_insert(next)
+            })
+            .collect();
+        (body_of, body_of_root.len())
     }
 
     /// The mesh with every position moved by `f`. When `f` mirrors, each
@@ -168,10 +318,16 @@ impl TriMesh {
     /// [`GeometryError::MeshNotFinite`] when a position leaves the range
     /// of finite numbers.
     pub fn map(&self, f: &Affine3) -> Result<TriMesh, GeometryError> {
-        let _ = f;
-        Err(GeometryError::Internal {
-            what: "meshes are not built yet",
-        })
+        let positions: Vec<Point3> = self.positions.iter().map(|p| f.apply(*p)).collect();
+        if let Some(position) = positions.iter().position(|p| !is_finite(*p)) {
+            return Err(GeometryError::MeshNotFinite { position });
+        }
+        let triangles = if f.mirrors() {
+            self.triangles.iter().map(|&[a, b, c]| [a, c, b]).collect()
+        } else {
+            self.triangles.clone()
+        };
+        Self::from_parts(positions, triangles).ok_or(GeometryError::MeshEmpty)
     }
 
     /// A number that changes when a position or a triangle does: 64-bit
@@ -179,19 +335,114 @@ impl TriMesh {
     /// build.
     #[must_use]
     pub fn key(&self) -> u64 {
-        0
+        let mut digest = Digest::new();
+        digest.u64(self.positions.len() as u64);
+        for p in &self.positions {
+            digest.point3(*p);
+        }
+        digest.u64(self.triangles.len() as u64);
+        for corner in self.triangles.iter().flatten() {
+            digest.u64(u64::from(*corner));
+        }
+        digest.finish()
     }
 
     /// True when part of the mesh is hidden from above other than its
     /// underside: a face that looks down and reaches above the mesh's
     /// lowest level. What is under such a face cannot be reached from
-    /// above and is cut as a wall. A face looks down when its normal
-    /// leans below the horizontal at all; the lowest level is within a
-    /// millionth of the mesh's height (and 10⁻⁶ mm) of its lowest
-    /// position.
+    /// above and is cut as a wall.
+    ///
+    /// A face looks down when its normal leans more than a twentieth of
+    /// a degree below the horizontal, so a wall that a file's rounding
+    /// has tipped a hair is still a wall. The lowest level is the mesh's
+    /// lowest position and a millionth of its height (10⁻⁶ mm at least)
+    /// above it.
     #[must_use]
     pub fn has_overhang(&self) -> bool {
-        false
+        let floor_mm = self.bounds.min.z + (self.bounds.height_mm() * 1e-6).max(1e-6);
+        self.corners().any(|[a, b, c]| {
+            let (ux, uy, uz) = (b.x - a.x, b.y - a.y, b.z - a.z);
+            let (vx, vy, vz) = (c.x - a.x, c.y - a.y, c.z - a.z);
+            let (nx, ny, nz) = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+            let length = (nx * nx + ny * ny + nz * nz).sqrt();
+            nz < -LOOKS_DOWN_MIN_LEAN * length && a.z.max(b.z).max(c.z) > floor_mm
+        })
+    }
+}
+
+/// True when every coordinate of `p` is a finite number.
+fn is_finite(p: Point3) -> bool {
+    p.x.is_finite() && p.y.is_finite() && p.z.is_finite()
+}
+
+/// The box round `positions`; `None` for none.
+fn bounds_of(positions: &[Point3]) -> Option<Box3> {
+    let (&first, rest) = positions.split_first()?;
+    Some(rest.iter().fold(
+        Box3 {
+            min: first,
+            max: first,
+        },
+        |b, p| Box3 {
+            min: Point3::new(b.min.x.min(p.x), b.min.y.min(p.y), b.min.z.min(p.z)),
+            max: Point3::new(b.max.x.max(p.x), b.max.y.max(p.y), b.max.z.max(p.z)),
+        },
+    ))
+}
+
+/// Which cell of the weld's lattice a coordinate rounds to. Upstream
+/// rounds with JavaScript's `Math.round`, which takes a half towards +∞
+/// where this takes it away from zero: the two differ only for a
+/// negative coordinate exactly half way between two cells.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "Rust's float-to-int `as` saturates, and a coordinate that far out welds to nothing nearer"
+)]
+fn weld_cell(v_mm: f64) -> i64 {
+    (v_mm * (1.0 / WELD_TOLERANCE_MM)).round() as i64
+}
+
+/// Disjoint sets of the numbers `0..len`, by union-find with path
+/// compression, as upstream's.
+struct Sets {
+    parent: Vec<usize>,
+}
+
+impl Sets {
+    fn new(len: usize) -> Self {
+        Self {
+            parent: (0..len).collect(),
+        }
+    }
+
+    /// The number that stands for `x`'s set.
+    fn root(&mut self, x: usize) -> usize {
+        let mut root = x;
+        while let Some(&up) = self.parent.get(root) {
+            if up == root {
+                break;
+            }
+            root = up;
+        }
+        // Point everything on the way at the root.
+        let mut cursor = x;
+        while let Some(slot) = self.parent.get_mut(cursor) {
+            if *slot == root {
+                break;
+            }
+            cursor = std::mem::replace(slot, root);
+        }
+        root
+    }
+
+    /// Makes one set of `a`'s and `b`'s.
+    fn join(&mut self, a: usize, b: usize) {
+        let (a, b) = (self.root(a), self.root(b));
+        if a != b
+            && let Some(slot) = self.parent.get_mut(a)
+        {
+            *slot = b;
+        }
     }
 }
 
@@ -324,11 +575,8 @@ mod tests {
         assert_eq!(one.body_count(), 1);
         assert_eq!(one.bodies(), vec![one.clone()]);
 
-        let two = TriMesh::concat(&[
-            cube_at(0.0, 0.0, 0.0, 10.0),
-            cube_at(20.0, 0.0, 0.0, 10.0),
-        ])
-        .unwrap();
+        let two = TriMesh::concat(&[cube_at(0.0, 0.0, 0.0, 10.0), cube_at(20.0, 0.0, 0.0, 10.0)])
+            .unwrap();
         let bodies = two.bodies();
         assert_eq!(bodies.len(), 2);
         assert_eq!(bodies[0], cube_at(0.0, 0.0, 0.0, 10.0));
@@ -377,19 +625,13 @@ mod tests {
     /// corners are a hundredth of the weld apart.
     #[test]
     fn cubes_sharing_an_edge_are_one_body() {
-        let edge = TriMesh::concat(&[
-            cube_at(0.0, 0.0, 0.0, 5.0),
-            cube_at(5.0, 0.0, 5.0, 5.0),
-        ])
-        .unwrap();
+        let edge =
+            TriMesh::concat(&[cube_at(0.0, 0.0, 0.0, 5.0), cube_at(5.0, 0.0, 5.0, 5.0)]).unwrap();
         assert_eq!(edge.body_count(), 1);
         assert_eq!(edge.bodies(), vec![edge.clone()]);
 
-        let corner = TriMesh::concat(&[
-            cube_at(0.0, 0.0, 0.0, 5.0),
-            cube_at(5.0, 5.0, 5.0, 5.0),
-        ])
-        .unwrap();
+        let corner =
+            TriMesh::concat(&[cube_at(0.0, 0.0, 0.0, 5.0), cube_at(5.0, 5.0, 5.0, 5.0)]).unwrap();
         assert_eq!(corner.body_count(), 1);
 
         let near = TriMesh::concat(&[
@@ -399,11 +641,8 @@ mod tests {
         .unwrap();
         assert_eq!(near.body_count(), 1);
 
-        let apart = TriMesh::concat(&[
-            cube_at(0.0, 0.0, 0.0, 5.0),
-            cube_at(5.001, 5.0, 5.0, 5.0),
-        ])
-        .unwrap();
+        let apart =
+            TriMesh::concat(&[cube_at(0.0, 0.0, 0.0, 5.0), cube_at(5.001, 5.0, 5.0, 5.0)]).unwrap();
         assert_eq!(apart.body_count(), 2);
     }
 
@@ -454,7 +693,9 @@ mod tests {
 
         let mirrored = mesh.map(&Affine3::scale(1.0, 1.0, -1.0)).unwrap();
         assert_eq!(mirrored.triangles(), &[[0, 2, 1]]);
-        assert!(normal_z(&mirrored) > 0.0, "the outside is still outside");
+        // Its outside went from above to below with it, and the winding
+        // followed: left as it was, the face would still read as facing up.
+        assert!(normal_z(&mirrored) < 0.0, "the face reads inside out");
         assert_approx_eq!(mirrored.bounds().min.z, -1.0, 0.0);
 
         // A cube mirrored in plan still encloses a positive volume.
@@ -484,7 +725,11 @@ mod tests {
     /// undersides. A cone stood on its point is all overhang.
     #[test]
     fn a_mushroom_has_an_overhang_and_a_cone_has_none() {
-        assert!(mushroom(5.0, 10.0, 14.0, 3.0, 4.0, 32).mesh().has_overhang());
+        assert!(
+            mushroom(5.0, 10.0, 14.0, 3.0, 4.0, 32)
+                .mesh()
+                .has_overhang()
+        );
         let cone = cone(15.0, 20.0, 48);
         assert!(!cone.mesh().has_overhang());
         assert!(!cube(20.0).mesh().has_overhang());
@@ -518,8 +763,14 @@ mod tests {
         let rewound = vec![[0, 2, 1]];
         let mut keys = vec![mesh.key()];
         for (name, other) in [
-            ("a position", TriMesh::new(moved, triangles.clone()).unwrap()),
-            ("an index", TriMesh::new(positions.clone(), rewound).unwrap()),
+            (
+                "a position",
+                TriMesh::new(moved, triangles.clone()).unwrap(),
+            ),
+            (
+                "an index",
+                TriMesh::new(positions.clone(), rewound).unwrap(),
+            ),
             (
                 "a second triangle",
                 TriMesh::new(positions, vec![[0, 1, 2], [0, 1, 2]]).unwrap(),

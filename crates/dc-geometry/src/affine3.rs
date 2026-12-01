@@ -58,68 +58,109 @@ impl Affine3 {
     /// A move by (`dx_mm`, `dy_mm`, `dz_mm`).
     #[must_use]
     pub const fn translate(dx_mm: f64, dy_mm: f64, dz_mm: f64) -> Self {
-        let _ = (dx_mm, dy_mm, dz_mm);
-        Self::IDENTITY
+        Self {
+            rows: [
+                [1.0, 0.0, 0.0, dx_mm],
+                [0.0, 1.0, 0.0, dy_mm],
+                [0.0, 0.0, 1.0, dz_mm],
+            ],
+        }
     }
 
     /// A scale about the origin, a factor an axis. A negative factor
     /// mirrors.
     #[must_use]
     pub const fn scale(sx: f64, sy: f64, sz: f64) -> Self {
-        let _ = (sx, sy, sz);
-        Self::IDENTITY
+        Self {
+            rows: [
+                [sx, 0.0, 0.0, 0.0],
+                [0.0, sy, 0.0, 0.0],
+                [0.0, 0.0, sz, 0.0],
+            ],
+        }
     }
 
     /// A turn of `angle_deg` about the X axis through the origin: positive
     /// carries +Y towards +Z. Exact for quarter turns.
     #[must_use]
     pub fn rotate_x(angle_deg: f64) -> Self {
-        let _ = (angle_deg, QUARTER_TURN_TOLERANCE_DEG);
-        Self::IDENTITY
+        let (sin, cos) = sin_cos_deg(angle_deg);
+        Self {
+            rows: [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, cos, -sin, 0.0],
+                [0.0, sin, cos, 0.0],
+            ],
+        }
     }
 
     /// A turn of `angle_deg` about the Y axis through the origin: positive
     /// carries +Z towards +X. Exact for quarter turns.
     #[must_use]
     pub fn rotate_y(angle_deg: f64) -> Self {
-        let _ = angle_deg;
-        Self::IDENTITY
+        let (sin, cos) = sin_cos_deg(angle_deg);
+        Self {
+            rows: [
+                [cos, 0.0, sin, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [-sin, 0.0, cos, 0.0],
+            ],
+        }
     }
 
     /// A plan transform lifted to space: X and Y as `plan` maps them, Z
     /// kept.
     #[must_use]
     pub fn from_plan(plan: Transform) -> Self {
-        let _ = plan;
-        Self::IDENTITY
+        let [a, b, c, d, e, f] = plan.coeffs();
+        Self {
+            rows: [[a, c, 0.0, e], [b, d, 0.0, f], [0.0, 0.0, 1.0, 0.0]],
+        }
     }
 
     /// `self` applied first, then `next`.
     #[must_use]
     pub fn then(self, next: Affine3) -> Self {
-        let _ = next;
-        self
+        let [[a, b, c, d], [e, f, g, h], [i, j, k, l]] = self.rows;
+        // A row of `next` weighs `self`'s three rows, and adds its own
+        // move to theirs.
+        let row = |[wx, wy, wz, moved]: [f64; 4]| {
+            [
+                wx * a + wy * e + wz * i,
+                wx * b + wy * f + wz * j,
+                wx * c + wy * g + wz * k,
+                wx * d + wy * h + wz * l + moved,
+            ]
+        };
+        let [x, y, z] = next.rows;
+        Self {
+            rows: [row(x), row(y), row(z)],
+        }
     }
 
     /// This map carried out about `centre` in place of the origin: for a
     /// turn or a scale, `centre` stays where it is.
     #[must_use]
     pub fn about(self, centre: Point3) -> Self {
-        let _ = centre;
-        self
+        Self::translate(-centre.x, -centre.y, -centre.z)
+            .then(self)
+            .then(Self::translate(centre.x, centre.y, centre.z))
     }
 
     /// Where `p` goes, millimetres.
     #[must_use]
     pub fn apply(self, p: Point3) -> Point3 {
-        p
+        let at = |[wx, wy, wz, moved]: [f64; 4]| wx * p.x + wy * p.y + wz * p.z + moved;
+        let [x, y, z] = self.rows;
+        Point3::new(at(x), at(y), at(z))
     }
 
     /// The determinant of the 3 × 3 part: the factor volumes change by,
     /// negative when the map mirrors and zero when it flattens.
     #[must_use]
     pub fn determinant(self) -> f64 {
-        1.0
+        let [[a, b, c, _], [d, e, f, _], [g, h, i, _]] = self.rows;
+        a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
     }
 
     /// True when the map turns a shape into its mirror image, so that a
@@ -127,6 +168,26 @@ impl Affine3 {
     #[must_use]
     pub fn mirrors(self) -> bool {
         self.determinant() < 0.0
+    }
+}
+
+/// The sine and cosine of `angle_deg`, exactly 0 and ±1 for a whole
+/// number of quarter turns.
+fn sin_cos_deg(angle_deg: f64) -> (f64, f64) {
+    let quarters = (angle_deg / 90.0).round();
+    if (angle_deg - quarters * 90.0).abs() > QUARTER_TURN_TOLERANCE_DEG {
+        return angle_deg.to_radians().sin_cos();
+    }
+    // 0, 1, 2 or 3 quarter turns, as a whole number held in a float.
+    let quarter = quarters.rem_euclid(4.0);
+    if quarter < 0.5 {
+        (0.0, 1.0)
+    } else if quarter < 1.5 {
+        (1.0, 0.0)
+    } else if quarter < 2.5 {
+        (0.0, -1.0)
+    } else {
+        (-1.0, 0.0)
     }
 }
 
@@ -214,7 +275,11 @@ mod tests {
         assert_approx_eq!(Affine3::scale(2.0, 3.0, 4.0).determinant(), 24.0, 1e-12);
         assert!(Affine3::scale(-1.0, 1.0, 1.0).mirrors());
         assert!(!Affine3::scale(-1.0, -1.0, 1.0).mirrors());
-        assert!(!Affine3::rotate_x(90.0).then(Affine3::rotate_y(37.0)).mirrors());
+        assert!(
+            !Affine3::rotate_x(90.0)
+                .then(Affine3::rotate_y(37.0))
+                .mirrors()
+        );
         assert_approx_eq!(
             Affine3::rotate_x(12.0)
                 .then(Affine3::rotate_y(37.0))

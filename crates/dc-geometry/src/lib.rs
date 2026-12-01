@@ -6,6 +6,10 @@
 //! Defined by `docs/specs/phase-1/design.md`, "Data model → dc-geometry".
 //! Polylines carry arcs as DXF-style bulges; closed outer contours are
 //! counter-clockwise and holes clockwise.
+//!
+//! Phase 7 adds what a model is made of (`docs/specs/phase-7/design.md`,
+//! "Data model → dc-geometry"): triangle meshes ([`TriMesh`]), the maps
+//! that place them ([`Affine3`]) and height grids ([`HeightGrid`]).
 
 mod affine3;
 #[cfg(test)]
@@ -15,6 +19,7 @@ mod boolean_arcs;
 mod carve;
 mod circle;
 mod contour;
+mod digest;
 mod distance;
 mod fill;
 mod flatten;
@@ -48,6 +53,7 @@ pub use carve::{
 };
 pub use circle::{as_circle, fit_circle_kasa};
 pub use contour::Contour;
+pub use digest::Digest;
 pub use distance::{
     Nearest, closest_points, distance_away_from_mm, distance_mm, meeting_points, nearest_point,
     point_segment_distance_mm, segment_distance_mm,
@@ -191,9 +197,7 @@ pub enum GeometryError {
         position: usize,
     },
     /// A triangle of a mesh names a position the mesh does not have.
-    #[error(
-        "triangle {triangle} of the mesh names position {index}, and the mesh has {positions}"
-    )]
+    #[error("triangle {triangle} of the mesh names position {index}, and the mesh has {positions}")]
     MeshIndexOutOfRange {
         /// Which triangle, counted from 0.
         triangle: usize,

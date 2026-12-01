@@ -9,110 +9,64 @@
 //! by its definition, the same on every build. Two runs with one key
 //! are taken to cut alike; an unlisted input would be a bug, and the
 //! test that changes each field in turn is the check.
+//!
+//! The hash itself is `dc_geometry::Digest`, where it moved in phase 7
+//! so that a mesh could have a key too; this crate still exports it, and
+//! keeps here what it feeds of a run.
 
-use dc_geometry::Point3;
+pub use dc_geometry::Digest;
 
 use crate::build::SimRun;
 use crate::cut::{Motion, SimMove, Turn};
 use crate::cutter::Cutter;
 
-/// A running FNV-1a hash of what is fed to it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Digest(u64);
-
-impl Default for Digest {
-    fn default() -> Self {
-        Self::new()
+/// Feeds a move: its ends, its arc, whether it cuts and its time.
+fn feed_move(digest: &mut Digest, mv: &SimMove) {
+    digest.point3(mv.from);
+    digest.point3(mv.to);
+    match mv.arc {
+        None => digest.u64(0),
+        Some(arc) => {
+            digest.u64(match arc.turn {
+                Turn::Cw => 1,
+                Turn::Ccw => 2,
+            });
+            digest.f64(arc.centre.x);
+            digest.f64(arc.centre.y);
+        }
     }
+    digest.u64(match mv.motion {
+        Motion::Cut => 1,
+        Motion::Travel => 0,
+    });
+    digest.f64(mv.seconds);
 }
 
-impl Digest {
-    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0100_0000_01b3;
-
-    /// A hash of nothing yet.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self(Self::OFFSET)
-    }
-
-    /// Feeds bytes.
-    pub fn bytes(&mut self, bytes: &[u8]) {
-        for byte in bytes {
-            self.0 ^= u64::from(*byte);
-            self.0 = self.0.wrapping_mul(Self::PRIME);
+/// Feeds a cutter: its kind and each of its sizes.
+fn feed_cutter(digest: &mut Digest, cutter: &Cutter) {
+    match *cutter {
+        Cutter::Flat { radius_mm } => {
+            digest.u64(1);
+            digest.f64(radius_mm);
         }
-    }
-
-    /// Feeds a whole number.
-    pub fn u64(&mut self, value: u64) {
-        self.bytes(&value.to_le_bytes());
-    }
-
-    /// Feeds a number by its bits, so that 0 and −0 differ and every
-    /// value has one encoding.
-    pub fn f64(&mut self, value: f64) {
-        self.u64(value.to_bits());
-    }
-
-    /// The hash so far.
-    #[must_use]
-    pub const fn finish(&self) -> u64 {
-        self.0
-    }
-
-    fn point(&mut self, p: Point3) {
-        self.f64(p.x);
-        self.f64(p.y);
-        self.f64(p.z);
-    }
-
-    fn sim_move(&mut self, mv: &SimMove) {
-        self.point(mv.from);
-        self.point(mv.to);
-        match mv.arc {
-            None => self.u64(0),
-            Some(arc) => {
-                self.u64(match arc.turn {
-                    Turn::Cw => 1,
-                    Turn::Ccw => 2,
-                });
-                self.f64(arc.centre.x);
-                self.f64(arc.centre.y);
-            }
+        Cutter::Ball { radius_mm } => {
+            digest.u64(2);
+            digest.f64(radius_mm);
         }
-        self.u64(match mv.motion {
-            Motion::Cut => 1,
-            Motion::Travel => 0,
-        });
-        self.f64(mv.seconds);
-    }
-
-    fn cutter(&mut self, cutter: &Cutter) {
-        match *cutter {
-            Cutter::Flat { radius_mm } => {
-                self.u64(1);
-                self.f64(radius_mm);
-            }
-            Cutter::Ball { radius_mm } => {
-                self.u64(2);
-                self.f64(radius_mm);
-            }
-            Cutter::Vee { slope, radius_mm } => {
-                self.u64(3);
-                self.f64(slope);
-                self.f64(radius_mm);
-            }
-            Cutter::TaperedBall {
-                tip_radius_mm,
-                slope,
-                radius_mm,
-            } => {
-                self.u64(4);
-                self.f64(tip_radius_mm);
-                self.f64(slope);
-                self.f64(radius_mm);
-            }
+        Cutter::Vee { slope, radius_mm } => {
+            digest.u64(3);
+            digest.f64(slope);
+            digest.f64(radius_mm);
+        }
+        Cutter::TaperedBall {
+            tip_radius_mm,
+            slope,
+            radius_mm,
+        } => {
+            digest.u64(4);
+            digest.f64(tip_radius_mm);
+            digest.f64(slope);
+            digest.f64(radius_mm);
         }
     }
 }
@@ -123,11 +77,11 @@ impl SimRun {
     #[must_use]
     pub fn key(&self) -> u64 {
         let mut digest = Digest::new();
-        digest.cutter(&self.cutter.cutter);
+        feed_cutter(&mut digest, &self.cutter.cutter);
         digest.u64(u64::from(self.cutter.plain));
         digest.u64(self.moves.len() as u64);
         for mv in &self.moves {
-            digest.sim_move(mv);
+            feed_move(&mut digest, mv);
         }
         digest.finish()
     }
@@ -144,7 +98,7 @@ mod tests {
 
     use super::*;
     use crate::cutter::CutterShape;
-    use dc_geometry::Point;
+    use dc_geometry::{Point, Point3};
 
     fn run() -> SimRun {
         let (a, b) = (Point3::new(1.0, 2.0, 3.0), Point3::new(4.0, 5.0, 6.0));
