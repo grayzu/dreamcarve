@@ -44,7 +44,65 @@ pub(crate) fn segmented_sized(
     selected: usize,
     size: egui::Vec2,
 ) -> Option<usize> {
-    track(ui, id, options, selected, size, egui::Role::RadioButton)
+    track(
+        ui,
+        id,
+        (options, &[]),
+        selected,
+        size,
+        egui::Role::RadioButton,
+    )
+}
+
+/// [`segmented`] with a tooltip on each segment that has one in `helps`,
+/// by its index: what an option is where its name alone does not say
+/// (*Inscribed* is *To the corners*).
+pub(crate) fn segmented_with_help(
+    ui: &mut Ui,
+    id: Id,
+    (options, helps): (&[&str], &[Option<&str>]),
+    selected: usize,
+    width_px: f32,
+) -> Option<usize> {
+    track(
+        ui,
+        id,
+        (options, helps),
+        selected,
+        egui::vec2(width_px, theme::CONTROL_PX),
+        egui::Role::RadioButton,
+    )
+}
+
+/// The least width a track needs to show every one of `options` whole,
+/// each with its padding, px: what a control that may be narrower than
+/// its labels (the tool bar's) widens to.
+pub(crate) fn fitting_width(ui: &Ui, options: &[&str]) -> f32 {
+    label_widths(ui, options)
+        .iter()
+        .map(|label| label + 2.0 * LABEL_PAD_PX)
+        .sum::<f32>()
+        + 2.0 * INSET_PX
+}
+
+/// Each of `options`' widths as the chosen segment draws it, the wider
+/// face, px.
+fn label_widths(ui: &Ui, options: &[&str]) -> Vec<f32> {
+    let palette = Palette::current(ui);
+    let chosen_font = TextStyle::Name(theme::MEDIUM_STYLE.into()).resolve(ui.style());
+    options
+        .iter()
+        .map(|option| {
+            ui.painter()
+                .layout_no_wrap(
+                    (*option).to_owned(),
+                    chosen_font.clone(),
+                    palette.text_primary,
+                )
+                .size()
+                .x
+        })
+        .collect()
 }
 
 /// The least room a segment keeps each side of its label, px.
@@ -70,11 +128,12 @@ fn segment_widths(labels: &[f32], room: f32) -> Vec<f32> {
     labels.iter().map(|label| label + spare).collect()
 }
 
-/// The track and its segments, each heard as `role`.
+/// The track and its segments, each heard as `role`, with the tooltip
+/// `helps` gives it by its index, if any.
 fn track(
     ui: &mut Ui,
     id: Id,
-    options: &[&str],
+    (options, helps): (&[&str], &[Option<&str>]),
     selected: usize,
     size: egui::Vec2,
     role: egui::Role,
@@ -83,21 +142,7 @@ fn track(
     let height = size.y;
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter().clone();
-    // Each label's width as the chosen segment draws it, the wider face.
-    let chosen_font = TextStyle::Name(theme::MEDIUM_STYLE.into()).resolve(ui.style());
-    let labels: Vec<f32> = options
-        .iter()
-        .map(|option| {
-            painter
-                .layout_no_wrap(
-                    (*option).to_owned(),
-                    chosen_font.clone(),
-                    palette.text_primary,
-                )
-                .size()
-                .x
-        })
-        .collect();
+    let labels = label_widths(ui, options);
     let widths = segment_widths(&labels, rect.width() - 2.0 * INSET_PX);
     painter.rect_filled(rect, theme::pill(height), palette.surface_sunken);
     let enabled = ui.is_enabled();
@@ -116,6 +161,10 @@ fn track(
             Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(segment_px, height));
         left += segment_px;
         let response = ui.interact(target, id.with(n), Sense::click());
+        let response = match helps.get(n).copied().flatten() {
+            Some(help) => response.on_hover_text(help),
+            None => response,
+        };
         let chosen = n == selected;
         response.widget_info(|| egui::WidgetInfo::selected(role, enabled, chosen, *option));
         if response.clicked() && !chosen {
@@ -202,6 +251,27 @@ mod tests {
         assert!(
             room / 3.0 < labels[0] + 2.0 * LABEL_PAD_PX,
             "an equal third would have cut the first"
+        );
+    }
+
+    /// A track as wide as [`fitting_width`] gives every label its
+    /// padding: *Inscribed / Circumscribed*, about 58 and 88 px, in the
+    /// tool bar, whose two options' usual 152 px would cut the second.
+    #[test]
+    fn a_track_at_its_fitting_width_cuts_no_label() {
+        let labels = [58.0, 88.0];
+        let fitting: f32 = labels.iter().map(|l| l + 2.0 * LABEL_PAD_PX).sum();
+        let widths = segment_widths(&labels, fitting);
+        for (width, label) in widths.iter().zip(labels) {
+            assert!(
+                width - label >= 2.0 * LABEL_PAD_PX - 1e-3,
+                "{label} px in {width} px: {widths:?}"
+            );
+        }
+        let usual = segment_widths(&labels, 152.0 - 2.0 * INSET_PX);
+        assert!(
+            usual[1] - labels[1] < 2.0 * LABEL_PAD_PX,
+            "the usual width is too narrow: {usual:?}"
         );
     }
 }

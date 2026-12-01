@@ -844,9 +844,10 @@ fn the_shape_section_edits_a_size() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Capability 86 in the window: the Gear tool takes its centre and its
-/// outside radius by two clicks, then shows the gear's sizes and choices
-/// in the tool bar until Done makes it.
+/// Capability 86 in the window, as the maintainer asked on 2026-11-30:
+/// the Gear tool's sizes and choices are in the tool bar from the moment
+/// it is armed, as the Polygon's sides are; Enter in one sets it and
+/// takes no point, and the second click places the gear with them.
 #[test]
 fn the_gear_tool_shows_its_sizes() {
     let (mut h, dir) = blank("gear-tool");
@@ -857,42 +858,62 @@ fn the_gear_tool_shows_its_sizes() {
         .click();
     h.run_steps(8);
     h.get_by_role_and_label(Role::Button, "Gear").click();
-    h.run();
+    h.run_steps(8);
     assert_eq!(tool(&h), Tool::Draw(Drawing::Gear));
-    click_mm(&mut h, 50.0, 50.0);
-    assert!(says(
-        &h,
-        "Click a point on the outside circle, or type its diameter"
-    ));
-    click_mm(&mut h, 70.0, 50.0);
-    assert!(says(&h, "Set the gear's sizes, then Done"));
+    assert!(says(&h, "Click the centre"));
     let fields = labels(&h, Role::TextInput);
-    for field in [
-        "Teeth",
-        "Outside diameter",
-        "Pressure angle",
-        "Bore diameter",
-    ] {
+    for field in ["Teeth", "Pressure angle", "Whole depth", "Bore diameter"] {
         assert!(fields.contains(&field.to_owned()), "{field}: {fields:?}");
     }
     assert!(
         h.query_by_role_and_label(Role::RadioButton, "Involute")
             .is_some()
     );
-    assert!(says(&h, "Module 1.54"));
-    h.get_by_role_and_label(Role::Button, "Done").click();
-    // The bar goes from three rows to one, which it measures over a few
-    // frames: more than `run` waits for.
+    // Enter in an option's field writes the option and takes no point.
+    type_in(&mut h, "Teeth", "30");
+    assert_eq!(h.state().app().prefs().drawing.gear.teeth, 30);
+    assert!(says(&h, "Click the centre"), "no centre was taken");
+
+    click_mm(&mut h, 50.0, 50.0);
+    assert!(says(
+        &h,
+        "Click a point on the outside circle, or type its diameter"
+    ));
+    assert!(
+        h.query_by_role_and_label(Role::TextInput, "Outside diameter")
+            .is_some()
+    );
+    click_mm(&mut h, 70.0, 50.0);
     h.run_steps(8);
     let project = h.state().app().project();
     assert_eq!(project.instances.len(), 1, "{:?}", h.state().message());
     assert_eq!(project.instances[0].name, "Gear 1");
+    let definition = &project.definitions[&project.instances[0].definition];
+    let Some(Shape::Gear { teeth, .. }) = definition.shape else {
+        panic!("a gear");
+    };
+    assert_eq!(teeth, 30, "the teeth set before it was placed");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The width a label `text` takes as a chosen segment draws it, in the
+/// theme's Medium face: the wider of the two faces a segment uses.
+fn label_px(h: &Harness<'_, Shell>, text: &str) -> f32 {
+    let font = egui::TextStyle::Name(dreamcarve_app::theme::MEDIUM_STYLE.into())
+        .resolve(&h.ctx.global_style());
+    h.ctx.fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+            .size()
+            .x
+    })
+}
+
 /// Capabilities 85 and 85b in the window: the Rectangle's corners and
-/// the Polygon's sides are set in the tool bar, before the shape is
-/// drawn.
+/// the Polygon's sides and measure are set in the tool bar, before the
+/// shape is drawn. The Polygon's measure reads **Inscribed** and
+/// **Circumscribed** (the maintainer's request of 2026-11-30), each
+/// segment wide enough for its whole label.
 #[test]
 fn the_tool_bar_sets_a_tools_options() {
     let (mut h, dir) = plaque("tool-options");
@@ -919,6 +940,38 @@ fn the_tool_bar_sets_a_tools_options() {
     assert_eq!(corner, Corner::Rounded { radius_mm: 5.0 });
 
     key(&mut h, egui::Key::G);
+    h.run_steps(8);
+    // Each of the measure's labels fits its segment, with room to spare,
+    // in the window's default size.
+    for label in ["Inscribed", "Circumscribed"] {
+        let segment = h.get_by_role_and_label(Role::RadioButton, label).rect();
+        let text = label_px(&h, label);
+        assert!(
+            segment.width() >= text + 8.0,
+            "{label} is {text} px wide in a segment of {} px",
+            segment.width()
+        );
+    }
+    let inscribed = h
+        .get_by_role_and_label(Role::RadioButton, "Inscribed")
+        .rect();
+    let circumscribed = h
+        .get_by_role_and_label(Role::RadioButton, "Circumscribed")
+        .rect();
+    assert!(
+        inscribed.right() <= circumscribed.left() + 0.5,
+        "the segments do not overlap: {inscribed:?} {circumscribed:?}"
+    );
+    h.get_by_role_and_label(Role::RadioButton, "Circumscribed")
+        .click();
+    h.run_steps(8);
+    assert_eq!(
+        h.state().app().prefs().drawing.polygon_measured,
+        dc_project::Measured::Flats
+    );
+    assert!(says(&h, "Click the centre"));
+    h.get_by_role_and_label(Role::RadioButton, "Inscribed")
+        .click();
     h.run_steps(8);
     // Enter in an option's field writes the option and takes no point.
     type_in(&mut h, "Sides", "8");

@@ -47,6 +47,13 @@ pub const MAX_PRESSURE_ANGLE_DEG: f64 = 35.0;
 /// (`DEFAULT_GEAR_PRESSURE_ANGLE_DEG`).
 pub const DEFAULT_PRESSURE_ANGLE_DEG: f64 = 20.0;
 
+/// A new gear's whole depth, in modules (`defaultGearCreationParams`).
+pub const WHOLE_DEPTH_MODULES: f64 = 2.25;
+/// A new gear's root fillet, in modules (`defaultGearCreationParams`).
+pub const ROOT_FILLET_MODULES: f64 = 0.15;
+/// A new gear's crest radius, in modules (`defaultGearCreationParams`).
+pub const CREST_RADIUS_MODULES: f64 = 0.2;
+
 /// The points an involute flank is sampled at, past its start.
 const INVOLUTE_FLANK_SAMPLES: u32 = 5;
 /// The points a rounded root is sampled at, between its shoulders.
@@ -209,21 +216,22 @@ impl GearProblem {
 impl Gear {
     /// A gear of `outside_radius_mm` with upstream's defaults
     /// (`defaultGearCreationParams`): 24 teeth, involute flanks at 20°, a
-    /// whole depth of 2.25 modules, a rounded root with a fillet of 0.15
-    /// modules, a flat crest (its radius, unused, 0.2 modules), no bore.
+    /// whole depth of [`WHOLE_DEPTH_MODULES`], a rounded root with a
+    /// fillet of [`ROOT_FILLET_MODULES`], a flat crest (its radius,
+    /// unused, [`CREST_RADIUS_MODULES`]), no bore.
     #[must_use]
     pub fn with_defaults(outside_radius_mm: f64) -> Self {
         let module = module_mm(outside_radius_mm, DEFAULT_TEETH);
         Self {
             teeth: DEFAULT_TEETH,
             outside_radius_mm,
-            whole_depth_mm: module * 2.25,
+            whole_depth_mm: module * WHOLE_DEPTH_MODULES,
             flanks: GearFlanks::Involute,
             pressure_angle_deg: DEFAULT_PRESSURE_ANGLE_DEG,
             root: GearRoot::Rounded,
-            root_fillet_mm: module * 0.15,
+            root_fillet_mm: module * ROOT_FILLET_MODULES,
             crest: GearCrest::Flat,
-            crest_radius_mm: module * 0.2,
+            crest_radius_mm: module * CREST_RADIUS_MODULES,
             bore_diameter_mm: None,
         }
     }

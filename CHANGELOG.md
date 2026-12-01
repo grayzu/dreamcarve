@@ -146,8 +146,8 @@ before that; its changes are those under Unreleased.
   no drawing to import. **Draw from scratch** on the start screen opens
   a blank project, and the Viewport has drawing tools: Line, Arc and
   Spline (one path between them), Rectangle (square, rounded or
-  chamfered corners), Circle, Ellipse, Polygon (measured to the corners
-  or to the flats), Slot, Gear and Text. Every point and every size can
+  chamfered corners), Circle, Ellipse, Polygon (inscribed or
+  circumscribed), Slot, Gear and Text. Every point and every size can
   be typed in the tool bar instead of clicked, and the pointer snaps to
   endpoints, midpoints, centres, intersections, outlines and a grid that
   follows the zoom. A drawn shape keeps its sizes, which Properties
@@ -594,6 +594,25 @@ before that; its changes are those under Unreleased.
 
 ### Changed
 
+- **A gear's sizes are set before it is drawn.** The Gear tool's
+  Teeth, Pressure angle, Flanks, Whole depth, Root, Root fillet, Crest,
+  Crest radius and Bore diameter are in the tool bar as soon as the
+  tool is picked, as a polygon's sides are, and are kept for the gears
+  that follow and in `gui.toml` (`[drawing]` `gear_*`). The second
+  click, or a typed Outside diameter and Enter, draws the finished gear
+  in one undo step, previewed with them as the pointer moves; there is
+  no longer a separate step of sizes and Done after the diameter. Until
+  one is typed, the whole depth, root fillet and crest radius follow the
+  module of the gear being drawn, so a new tooth count or diameter
+  changes them; emptied, one follows the module again
+  ([Drawing shapes](docs/book/src/user-guide/drawing-shapes.md#gears)).
+- **A polygon is Inscribed or Circumscribed.** The Polygon's
+  **Measure** choice, in the tool bar and in Properties, reads
+  **Inscribed** and **Circumscribed** where it read *To the corners* and
+  *To the flats*; those words are now each option's tooltip. The tool
+  bar's choice is as wide as its labels, so neither is cut. Nothing in
+  the project file changes
+  ([Drawing shapes](docs/book/src/user-guide/drawing-shapes.md#shapes-that-keep-their-sizes)).
 - **The tool strip's tools that change what is drawn are grouped.** As
   the drawing tools are, five buttons each do the command of their
   group last used and list the others beside them: Weld, Subtract,

@@ -649,6 +649,7 @@ fn shape_section(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &mut
             continue;
         }
         let labels: Vec<&str> = choice.options.iter().map(|o| o.label.as_str()).collect();
+        let helps: Vec<Option<&str>> = choice.options.iter().map(|o| o.help(strings)).collect();
         // The label over the control, which takes the panel's width: three
         // words as long as *Chamfered* do not fit beside a label.
         let label = crate::widgets::row::inline_label(ui, &choice.label, &choice.help);
@@ -656,10 +657,10 @@ fn shape_section(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &mut
             if section.read_only {
                 ui.disable();
             }
-            segmented(
+            crate::widgets::segmented::segmented_with_help(
                 ui,
                 Id::unique(("shape_choice", choice.label.as_str())),
-                &labels,
+                (&labels, &helps),
                 choice.selected,
                 ui.available_width(),
             )

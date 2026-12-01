@@ -610,18 +610,24 @@ the minor arc, `bulge = sagitta / half chord`, signed by the pointer's
 side of the chord. When the path is made, each run of curves is
 `Path::spline` through its points, its two ends corners; a path that
 is all curves is one spline, open or closed. Gear is
-`Idle → Centre → Sizes` (`tool/gear.rs`), the last waiting for **Done**
-or `Enter`. The radius's click gives `Gear::with_defaults(radius)`;
-after it each size is its own, held in the state as it was typed, and
-`Gear::problems` is read every time the bar is: each problem is said at
-the field of the size at fault (`GearProblem::size`), in project units
-where it names a limit, and `can_finish` is false while there is one.
+`Idle → Centre` (`tool/gear.rs`); the second point places the gear.
+Its sizes are the tool's options, `Prefs::drawing.gear`
+(`GearPrefs`), rows marked `option` after the step's fields in both
+steps; `GearPrefs::gear(radius)` is the gear they give at a radius,
+the whole depth, the root fillet and the crest radius at upstream's
+ratios of its module (`WHOLE_DEPTH_MODULES` and the rest) while they
+are `None`. A typed one of those three is shown `pinned`. A size out of
+its own range is refused as it is typed and leaves the option;
+`Gear::problems` of the previewed gear is read every time the bar is:
+each problem is said at the field of the size at fault
+(`GearProblem::size`), in project units where it names a limit, and
+`can_finish` is false while there is one, as it is before the centre.
 Text that is no number leaves the size and is said at the field too. A
 field shows only while the gear's form reads it (the pressure angle for
 involute flanks, the fillet for a rounded root, the radius for a
 rounded crest). The preview is the gear's outline, or its outside
-circle while the sizes give no gear. A click in the Viewport in `Sizes`
-does nothing, as upstream's does. The bar's choices are data
+circle while the sizes give no gear; a second point while they give
+none is refused with the first reason and keeps the centre. The bar's choices are data
 (`ToolBar::choices`), each option carrying the `ToolOption` that
 chooses it. The Rectangle's corners and the Polygon's measure are
 choices of their bars too, and the corner size (while the corners are
@@ -1798,6 +1804,8 @@ with `AddShapes` in `every_command_round_trips_through_the_file` and
 `arc_by_a_typed_radius`, `line_by_typed_sizes`,
 `spline_is_a_path_with_cubics`, `a_line_can_go_on_as_a_curve`; for slice 7, in `tests/draw_gear.rs` (the tool's cases of
 `gearCreation.test.ts`), `gear_previews_and_commits`,
+`gear_options_are_set_before_placing`,
+`a_gears_depth_follows_its_module_until_typed`,
 `gear_sizes_are_typed`,
 `a_size_the_gear_cannot_have_is_refused_at_its_field`,
 `gear_steps_back`

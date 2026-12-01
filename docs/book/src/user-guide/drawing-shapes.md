@@ -60,7 +60,7 @@ the zoom.
 | **Ellipse** | E | The centre, then a corner of its box |
 | **Polygon** | G | The centre, then where a corner points |
 | **Slot** | O | The centres of its two ends, then its width |
-| **Gear** | | The centre and the outside radius, then its sizes |
+| **Gear** | | The centre, then a point on the outside circle |
 | **Text** | Shift+T | Where the text starts, then its words ([Text and fonts](text.md)) |
 
 A drawing tool **stays in hand** after each shape, with the choices you
@@ -120,7 +120,7 @@ has its sizes under the heading that names it, above X, Y, W and H:
 | Rectangle | **Width**, **Height**, **Corners** (Square, Rounded, Chamfered), **Corner size** |
 | Circle | **Diameter** |
 | Ellipse | **Width**, **Height** |
-| Polygon | **Sides** (3 to 50), **Radius**, measured **To the corners** or **To the flats** |
+| Polygon | **Sides** (3 to 50), **Radius**, **Measure** Inscribed or Circumscribed |
 | Slot | **Length**, between the centres of its ends, and **Width** |
 | Gear | See [Gears](#gears) |
 | Text | See [Text and fonts](text.md) |
@@ -131,9 +131,12 @@ Every [linked copy](copies-and-arrays.md) changes with it.
 Some notes on the sizes:
 
 - A **Corner size** is at most half the shorter side.
-- A polygon measured **To the flats** has its radius to the middle of a
-  side. A hexagon of radius 6.5 is then 13 mm across the flats, the
-  size of the spanner that fits it.
+- **Measure** says how the polygon sits on the circle its radius
+  draws. **Inscribed**, the polygon is inside the circle and the radius
+  reaches its corners. **Circumscribed**, the polygon is round the
+  circle and the radius reaches the middle of each side, its flats: a
+  hexagon of radius 6.5 is then 13 mm across the flats, the size of the
+  spanner that fits it. Hold the pointer over either for a reminder.
 - A rounded corner and a slot's ends are true arcs, and reach the
   program as arc moves.
 - A size the shape cannot have is refused at its field, with the
@@ -198,9 +201,11 @@ To make one path of pieces already drawn apart, use
 
 ## Gears
 
-The **Gear** tool takes a click for the centre and one for the outside
-radius. The tool bar then holds the gear's sizes, previewed as you type,
-and **Done** draws it:
+The **Gear** tool's sizes and choices are in the tool bar as soon as
+you pick it, as a polygon's sides are. Set them first, then click the
+centre and a point on the outside circle, or type the **Outside
+diameter**. The gear is previewed as you move the pointer, and the
+second click draws it:
 
 | Size | What it is |
 | --- | --- |
@@ -211,11 +216,23 @@ and **Done** draws it:
 | **Whole depth** | From the tip of a tooth to its root |
 | **Root** | Rounded, Flat or Sharp, with a **Root fillet** when rounded |
 | **Crest** | Flat or Rounded, with a **Crest radius** when rounded |
-| **Bore diameter** | A hole at the centre; 0 for none |
+| **Bore diameter** | A hole at the centre; 0 or empty for none |
 
-The **module** is shown under the fields: the outside diameter divided
-by the number of teeth plus two. Two gears mesh when their modules and
-pressure angles are the same.
+The tool keeps what you set for the gears that follow. Until you type
+one, the **Whole depth**, **Root fillet** and **Crest radius** follow
+the size of the gear you are drawing: 2.25, 0.15 and 0.2 modules. They
+are empty until the gear has a diameter. Empty a field, or press
+**Escape** in it, and it follows the module again.
+
+The **module** is shown under the fields as you size the gear: the
+outside diameter divided by the number of teeth plus two. Two gears
+mesh when their modules and pressure angles are the same. A size that
+does not fit the gear, such as a bore wider than the roots of the
+teeth, is marked at its field, and the gear is not drawn until it is
+put right.
+
+Once drawn, a gear's sizes are in the **Properties** panel, as any
+shape's are.
 
 ## Construction geometry
 

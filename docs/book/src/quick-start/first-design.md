@@ -100,7 +100,7 @@ This table has a row for each shape. Read it with the steps under it.
 | `Line 1` | Line | **Construction** On | **X** 90; **Y** 10 | **Length** 80; **Angle** 90 |
 | `Slot 1` | Slot | **Construction** Off | **X** 40; **Y** 35 | **Length** 30; **Angle** 0; **Width** 6.5 |
 | `Circle 1` | Circle | | **X** 18; **Y** 18 | **Diameter** 5 |
-| `Hexagon 1` | Polygon | **Sides** 6; **Measure** To the flats | **X** 90; **Y** 35 | **Radius** 6.5 |
+| `Hexagon 1` | Polygon | **Sides** 6; **Measure** Circumscribed | **X** 90; **Y** 35 | **Radius** 6.5 |
 | `Text 1` | Text | **Font** Inter Bold; **Height** 10 | **X** 40; **Y** 58 | **Words** DREAMCARVE |
 
 For the first row:
@@ -182,13 +182,14 @@ plate's corner plus the 8 mm corner size.
 
 ## 7. The nut pocket
 
-Fifth row: **Polygon** (**G**). Set **Sides** to `6`, and click **To
-the flats** beside **Measure**: the radius is then measured to the
-middle of a side, so a radius of 6.5 makes a hexagon 13 mm across the
-flats, which is an M8 nut. Its centre is on the construction line: `90`,
+Fifth row: **Polygon** (**G**). Set **Sides** to `6`, and click
+**Circumscribed** beside **Measure**: the hexagon is drawn round a
+circle of the radius, which reaches the middle of each side, so a
+radius of 6.5 makes a hexagon 13 mm across the flats, which is an M8
+nut. Its centre is on the construction line: `90`,
 `35`.
 
-![The Polygon tool with Sides 6, Measure To the flats and Radius 6.5: a hexagon previewed on the centre line, between where the two slots will be](figures/app/design-10-hexagon.png)
+![The Polygon tool with Sides 6, Measure Circumscribed and Radius 6.5: a hexagon previewed on the centre line, between where the two slots will be](figures/app/design-10-hexagon.png)
 
 ## 8. The lettering
 

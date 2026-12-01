@@ -303,7 +303,7 @@ capability 52); what a tool holds before it commits is not project data.
     | Rectangle | Width, Height, Corners (Square, Rounded, Chamfered), Corner size |
     | Circle | Diameter |
     | Ellipse | Width, Height |
-    | Polygon | Sides (3–50), Radius, measured to the Corners or to the Flats |
+    | Polygon | Sides (3–50), Radius, Measure: Inscribed (to the corners) or Circumscribed (to the flats) |
     | Slot | Length (centre to centre), Width |
     | Gear | 86 |
     | Text | 91 |
@@ -354,9 +354,14 @@ capability 52); what a tool holds before it commits is not project data.
 85b. **Polygon** (`G`; PureCutCNC's `ngon`): a click at the centre and
     one that sets the radius and where the first corner points.
     **Sides** (3 to 50, default 6) is in the tool bar and kept between
-    shapes. Measured to the Flats, the radius is the distance to the
-    middle of a side, the spanner size of a hexagon; PureCutCNC offers
-    the corner radius only.
+    shapes. **Measure** is **Inscribed** (the default: the radius
+    reaches the corners, the polygon inscribed in its circle) or
+    **Circumscribed** (the radius reaches the middle of a side, the
+    polygon circumscribed about its circle, the spanner size of a
+    hexagon); each option's tooltip says which, *To the corners* or *To
+    the flats* (the maintainer's request of 2026-11-30, which renamed
+    the two from those words). Every label shows whole in its segment.
+    PureCutCNC offers the corner radius only.
 85c. **Slot** (`O`; the note the roadmap carried on slots is folded in
     here).
     A click at the centre of one end, a click at the centre of the
@@ -367,25 +372,37 @@ capability 52); what a tool holds before it commits is not project data.
     It is an ordinary closed shape to every operation; an inside Profile
     with a tool wider than the slot raises phase 1's `tool_too_large`
     warning, the classic slot mistake.
-86. **Gear** (ported from PureCutCNC's `gearProfile.ts`). A click at
-    the centre and one for the outside radius; the tool bar then holds
-    the gear's sizes, previewed live, and **Done** commits: **Teeth**
-    (6 to 200, default 24), **Outside diameter**, **Pressure angle**
-    (10° to 35°, default 20°), **Flanks** (Involute, Straight),
-    **Whole depth** (default 2.25 modules), **Root** (Rounded, Flat,
-    Sharp) and its **Root fillet**, **Crest** (Flat, Rounded) and its
-    **Crest radius**, and **Bore diameter** (0 for none). The module is
-    shown, derived: outside diameter ÷ (teeth + 2). A bore is a second
-    outline of the same shape, a hole to every operation. A size the
-    gear cannot have is held as typed and refused at its field with
-    PureCutCNC's reason, a limit in it in project units; **Done** is
-    off, and `Enter` refused with the reason, while one stands. A size
-    shows only while the gear's form reads it: the pressure angle for
-    involute flanks, the fillet for a rounded root, the radius for a
-    rounded crest. The first radius sets the depth, the fillet and the
-    crest radius from the module; after that a new tooth count or
-    diameter leaves them as they read. `Backspace` steps back to the
-    radius, then to the centre.
+86. **Gear** (ported from PureCutCNC's `gearProfile.ts`). The gear's
+    sizes and choices are in the tool bar from the moment the tool is
+    armed, as the Polygon's sides are (the maintainer's request of
+    2026-11-30; PureCutCNC asks for them after the radius): **Teeth**
+    (6 to 200, default 24), **Pressure angle** (10° to 35°, default
+    20°), **Flanks** (Involute, Straight), **Whole depth** (default
+    2.25 modules), **Root** (Rounded, Flat, Sharp) and its **Root
+    fillet** (default 0.15 modules), **Crest** (Flat, Rounded) and its
+    **Crest radius** (default 0.2 modules), and **Bore diameter** (0 or
+    empty for none). A click at the centre and one on the outside
+    circle, or a typed **Outside diameter** and `Enter`, place the gear
+    in one undo step; it is previewed with its sizes as the pointer
+    moves. The sizes are kept between gears and sessions (`gui.toml`'s
+    `[drawing]` `gear_*`). The whole depth, the fillet and the crest
+    radius follow the module of the gear being drawn until one is
+    typed, and are empty before there is a diameter; emptied (or
+    `Escape` in the field), one follows the module again. The module is
+    shown while the gear has a diameter, derived: outside diameter ÷
+    (teeth + 2). A bore is a second outline of the same shape, a hole to
+    every operation. A size out of its own range (the teeth, the
+    pressure angle, a depth of 0 or less, a negative fillet, radius or
+    bore) is refused at its field as it is typed, with PureCutCNC's
+    reason, and the option keeps what it was. A size that does not fit
+    the gear's diameter (a bore wider than the root circle, a fillet
+    too large for the tooth spacing) is said at its field while the
+    gear is previewed, a limit in it in project units; **Done** is off,
+    and the second click and `Enter` are refused with the reason, while
+    one stands. A size shows only while the gear's form reads it: the
+    pressure angle for involute flanks, the fillet for a rounded root,
+    the radius for a rounded crest. `Backspace` steps back to the
+    centre.
 87. **Line** (`P`; PureCutCNC's polygon and composite tools as one).
     Each click adds a point joined to the last by a straight segment.
     A click on the first point (within 12 px, three points or more, or
