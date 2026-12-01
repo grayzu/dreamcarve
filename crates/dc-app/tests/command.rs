@@ -170,6 +170,8 @@ fn kind(command: &Command) -> &'static str {
         Command::MoveRows { .. } => "MoveRows",
         Command::AddModels(_) => "AddModels",
         Command::SetModel { .. } => "SetModel",
+        Command::UpdateModels(_) => "UpdateModels",
+        Command::RelinkModel { .. } => "RelinkModel",
     }
 }
 
@@ -187,6 +189,23 @@ fn add_cube(project: &Project) -> Command {
     };
     Command::AddModels(
         dc_job::model::place_mesh(project, &file, &choice, None).expect("the cube is placed"),
+    )
+}
+
+/// `models/block.stl` read again for `project`, now holding the cube of
+/// `tests/fixtures/models/cube.stl`: an `UpdateModels`.
+fn update_block(project: &Project) -> Command {
+    let bytes = common::read(&common::fixture("models/cube.stl"));
+    let file = dc_import::model::read_mesh(&bytes, dc_import::model::ModelFormat::Stl)
+        .expect("the cube reads");
+    Command::UpdateModels(
+        dc_job::model::update(
+            project,
+            "models/block.stl",
+            &dc_job::model::Reread::Mesh(file),
+            dc_job::model::SourceStamp::of(&bytes),
+        )
+        .expect("the update is worked out"),
     )
 }
 
@@ -556,13 +575,21 @@ fn every_command() -> Vec<(Project, Command)> {
         ),
         (relief.clone(), add_cube(&relief)),
         (
-            relief,
+            relief.clone(),
             Command::SetModel {
                 id: dc_project::ModelId::new("m1"),
                 edit: dc_job::model::ModelEdit::Top {
                     instance: instance("i2"),
                     top_mm: 1.0,
                 },
+            },
+        ),
+        (relief.clone(), update_block(&relief)),
+        (
+            relief,
+            Command::RelinkModel {
+                id: dc_project::ModelId::new("m1"),
+                source: None,
             },
         ),
     ]

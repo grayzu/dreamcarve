@@ -17,6 +17,7 @@
 )]
 
 mod imported_transform;
+mod update;
 
 use std::path::Path;
 
@@ -51,7 +52,7 @@ pub(super) fn stocked(thickness_mm: f64) -> Project {
 }
 
 /// The cube's file, as its reader gives it: one body, no units.
-fn cube_file() -> MeshFile {
+pub(super) fn cube_file() -> MeshFile {
     read_mesh(CUBE_STL, ModelFormat::Stl).expect("the cube reads")
 }
 
@@ -101,7 +102,7 @@ pub(super) fn with_mesh(
 }
 
 /// The instance `id` of `project`.
-fn instance<'a>(project: &'a Project, id: &InstanceId) -> &'a FeatureInstance {
+pub(super) fn instance<'a>(project: &'a Project, id: &InstanceId) -> &'a FeatureInstance {
     project
         .instances
         .iter()
@@ -110,7 +111,7 @@ fn instance<'a>(project: &'a Project, id: &InstanceId) -> &'a FeatureInstance {
 }
 
 /// The two heights of the instance `id`, top then bottom.
-fn heights(project: &Project, id: &InstanceId) -> (f64, f64) {
+pub(super) fn heights(project: &Project, id: &InstanceId) -> (f64, f64) {
     let instance = instance(project, id);
     (
         instance.z_top_mm.expect("a top"),
@@ -119,7 +120,7 @@ fn heights(project: &Project, id: &InstanceId) -> (f64, f64) {
 }
 
 /// The bounds of the outline the definition `id` holds.
-fn outline_bounds(project: &Project, id: &DefinitionId) -> Rect {
+pub(super) fn outline_bounds(project: &Project, id: &DefinitionId) -> Rect {
     project.definitions[id]
         .profiles
         .iter()
@@ -494,7 +495,7 @@ fn standing_a_mesh_another_way_remakes_the_outline_and_keeps_the_top() {
 }
 
 /// A picture of `samples`, top row first.
-fn picture(width_px: u32, height_px: u32, samples: &[u16]) -> HeightsFile {
+pub(super) fn picture(width_px: u32, height_px: u32, samples: &[u16]) -> HeightsFile {
     HeightsFile {
         picture: Gray16 {
             width_px,
@@ -508,7 +509,7 @@ fn picture(width_px: u32, height_px: u32, samples: &[u16]) -> HeightsFile {
 
 /// A heightmap named `relief`, 20 mm wide, white 1 mm and black 5 mm
 /// below the stock top, linear and not smoothed.
-fn relief() -> HeightmapChoice {
+pub(super) fn relief() -> HeightmapChoice {
     HeightmapChoice {
         name: "relief".into(),
         width_mm: 20.0,

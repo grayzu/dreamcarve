@@ -101,6 +101,10 @@ pub struct App {
     /// post-processor (functional spec, capability 62).
     last_resets: Vec<SettingReset>,
     /// What the Viewport draws, rebuilt with the snapshot and the results.
+    /// What the session knows of the models' source files (phase 7,
+    /// capability 137). Session state: never saved, and empty for a
+    /// project just opened.
+    links: crate::links::Links,
     scene: Scene,
     /// How many times the project has been replaced (New, Open, New from
     /// drawing), so the shell can tell a new project from an edit.
@@ -156,6 +160,7 @@ impl App {
             hints: Vec::new(),
             source_map: None,
             last_resets: Vec::new(),
+            links: crate::links::Links::default(),
             scene: Scene::default(),
             replaced: 0,
         };
@@ -256,6 +261,8 @@ impl App {
         self.target_edit = None;
         // Another project: nothing simulated of the last one is its.
         self.sim = crate::sim::SimSession::default();
+        // Nor is anything seen of the last one's files.
+        self.links = crate::links::Links::default();
         self.source = path;
         self.saved = saved;
         self.notes.clear();
@@ -856,6 +863,27 @@ impl App {
         self.findings = crate::warnings::merge(&self.validation, self.generation.findings());
         self.listed =
             crate::warnings::listed(self.history.current(), &self.strings, &self.findings);
+    }
+
+    /// What the session knows of the models' source files (phase 7,
+    /// capability 137).
+    #[must_use]
+    pub fn links(&self) -> &crate::links::Links {
+        &self.links
+    }
+
+    /// The links, for the shell to tell what a poll of the files found
+    /// ([`crate::links::Links::seen`]). Not an undo step.
+    pub fn links_mut(&mut self) -> &mut crate::links::Links {
+        &mut self.links
+    }
+
+    /// The warnings of sources that have changed and not been taken
+    /// (S27), in `check`'s words: what the Export step shows above its
+    /// programs. They stop nothing: the programs are the project's.
+    #[must_use]
+    pub fn source_lines(&self) -> Vec<String> {
+        crate::links::source_lines(&self.links, self.history.current())
     }
 
     /// What is selected.

@@ -37,12 +37,12 @@ use std::sync::Arc;
 
 use dc_geometry::{Polyline, Transform, approx_eq};
 use dc_job::Drawing;
-use dc_job::model::{ModelEdit, Placed};
+use dc_job::model::{ModelEdit, Placed, Update};
 use dc_job::picture::PictureSize;
 use dc_project::{
-    BitmapId, Grayscale, GroupId, Heights, InstanceId, MachineOrigin, ModelId, Operation,
-    OperationId, PlacedTab, PostProcessorRef, Project, Shape, Stock, TabId, Tool, ToolId, Units,
-    switch_post,
+    BitmapId, Grayscale, GroupId, Heights, InstanceId, MachineOrigin, ModelId, ModelSource,
+    Operation, OperationId, PlacedTab, PostProcessorRef, Project, Shape, Stock, TabId, Tool,
+    ToolId, Units, switch_post,
 };
 
 use crate::arrange::Flip;
@@ -436,6 +436,22 @@ pub enum Command {
         /// What to change.
         edit: ModelEdit,
     },
+    /// Take a model file that has changed (capability 138): what
+    /// `dc_job::model::update` worked out for this project, as
+    /// `dreamcarve model update` applies it. Every changed model of the
+    /// file is replaced in one undo step; placements, operations and
+    /// settings stay. Refused when a model has changed since the file
+    /// was read.
+    UpdateModels(Update),
+    /// Point a model at another file, or at none (capability 136,
+    /// *Relink…*): what `dc_job::model::relinked` made of the file. The
+    /// model itself is not touched.
+    RelinkModel {
+        /// The model.
+        id: ModelId,
+        /// What it records from now on; `None` forgets the file.
+        source: Option<ModelSource>,
+    },
 }
 
 impl Command {
@@ -722,6 +738,10 @@ impl Command {
             }
             Self::AddModels(placed) => next = models::add_models(project, placed)?,
             Self::SetModel { id, edit } => next = models::set_model(project, id, edit)?,
+            Self::UpdateModels(update) => next = models::update_models(project, update)?,
+            Self::RelinkModel { id, source } => {
+                next = models::relink_model(project, id, source.as_ref())?;
+            }
         }
         // A copy is filed beside its group's other rows, and a group
         // whose shapes are gone goes with them.
@@ -1053,6 +1073,10 @@ impl Command {
             }
             Self::AddModels(placed) => models::add_label(strings, placed),
             Self::SetModel { id, edit } => models::set_label(strings, before, id, edit),
+            Self::UpdateModels(update) => models::update_label(strings, update),
+            Self::RelinkModel { id, source } => {
+                models::relink_label(strings, before, id, source.as_ref())
+            }
             Self::ConvertToPath(ids) => match shapes::sized(before, ids).as_slice() {
                 [id] => with_subject(
                     StrKey::CommandLabelConvertToPath,

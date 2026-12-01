@@ -166,6 +166,42 @@ pub enum JobError {
         /// The id.
         id: String,
     },
+    /// A model that has no source file was asked to follow one.
+    #[error("model `{name}` has no source file to follow: relink it first")]
+    ModelWithoutSource {
+        /// The model's name.
+        name: String,
+    },
+    /// No model of the project was read from this file
+    /// ([`crate::model::update`]).
+    #[error("no model of the project was read from `{path}`")]
+    NoModelFrom {
+        /// The file, as a project records it.
+        path: String,
+    },
+    /// A model's file is now of the other kind: a mesh's a picture, or a
+    /// heightmap's a mesh ([`crate::model::update`]).
+    #[error(
+        "`{path}` is now a {now}, and model `{name}` is a {was}: an update keeps a model's \
+         kind; add the file as a new model instead"
+    )]
+    ModelKindChanged {
+        /// The file, as the project records it.
+        path: String,
+        /// The model's name.
+        name: String,
+        /// What the model is: `mesh` or `heightmap`.
+        was: &'static str,
+        /// What the file now holds: `mesh` or `picture of heights`.
+        now: &'static str,
+    },
+    /// An update was worked out for a model that has changed since
+    /// ([`crate::model::apply_update`]).
+    #[error("model `{name}` has changed since its file was read: read the file again")]
+    ModelChangedSince {
+        /// The model's name.
+        name: String,
+    },
     /// A stored model cannot be read.
     #[error(transparent)]
     Model(#[from] dc_project::LoadError),

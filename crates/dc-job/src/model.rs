@@ -9,9 +9,13 @@
 //! instances that place them; [`add`] appends them to a project;
 //! [`edit`] changes one afterwards (its size, its Top, how it stands,
 //! what a heightmap's brightness means); [`keep_tops`] is what a change
-//! of the stock's thickness does to them. `dreamcarve model` and the
-//! app's `Command::AddModels` and `Command::SetModel` are these
-//! functions, so both shells write the same project.
+//! of the stock's thickness does to them; [`update`] and
+//! [`apply_update`] take a file that has changed (capability 138), and
+//! [`source_lines`] warns of one that has not been taken (S27).
+//! `dreamcarve model` and the app's `Command::AddModels`,
+//! `Command::SetModel`, `Command::UpdateModels` and
+//! `Command::RelinkModel` are these functions, so both shells write the
+//! same project.
 //!
 //! A model stands in definition space as [`Model::local_mesh`] and
 //! [`Model::local_heights`] give it. Its instance's transform places and
@@ -25,8 +29,10 @@
 //! ([`source_path`]).
 
 mod edit;
+mod source;
 #[cfg(test)]
 mod tests;
+mod update;
 
 use std::path::{Component, Path};
 use std::sync::Arc;
@@ -45,6 +51,13 @@ use crate::error::JobError;
 use crate::import::next_free;
 
 pub use edit::{ModelEdit, SizeAxis, SizeLock, edit, keep_tops};
+pub use source::{
+    FileStat, Located, NotFollowed, Recorded, SOURCE_CHANGED_CODE, SourceState, classify, locate,
+    plain_name, relink, relinked, source_lines,
+};
+pub use update::{
+    AddedBody, InstanceHeights, ModelChange, Reread, Update, apply_update, place_added, update,
+};
 
 /// Millimetres in an inch.
 const MM_PER_INCH: f64 = 25.4;
@@ -96,7 +109,8 @@ pub struct SourceFile {
 /// The path a project records for a model read from `model_file`
 /// (functional spec, capability 136): relative to the project's folder,
 /// with `/` between its parts, when the file is in that folder or below
-/// it; `model_file` as it is given otherwise.
+/// it and every part of the way is a plain name ([`plain_name`]: what
+/// [`locate`] will follow); `model_file` as it is given otherwise.
 ///
 /// Pure: nothing is looked up on disk. The caller makes both paths
 /// absolute first (the shells do, with the working directory), since a
@@ -116,7 +130,12 @@ pub fn source_path(project_file: &Path, model_file: &Path) -> String {
             .collect()
     });
     match parts {
-        Some(parts) if !parts.is_empty() => parts.join("/"),
+        // Only what will be followed again is recorded relative
+        // ([`plain_name`]); a name that would be refused is recorded as
+        // given, absolute.
+        Some(parts) if !parts.is_empty() && parts.iter().all(|part| plain_name(part)) => {
+            parts.join("/")
+        }
         _ => model_file.to_string_lossy().into_owned(),
     }
 }

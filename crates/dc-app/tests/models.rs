@@ -6,6 +6,9 @@
 //! in undo. `AddModels` and `SetModel` are `dc_job::model`'s functions
 //! under an undo step with a name, a locked instance is not sized or
 //! moved, and a change of the stock's thickness keeps every model's Top.
+//! Slice 13 ("Slices → 13"; capabilities 136 to 139, acceptance 170):
+//! `UpdateModels` takes a changed file in one undo step that keeps the
+//! work, and `RelinkModel` points a model at another file.
 //! What the functions themselves do is `dc_job::model`'s tests.
 
 #![allow(
@@ -22,9 +25,15 @@ use dc_app::test_support::Harness;
 use dc_app::{Command, CommandError, Selection};
 use dc_geometry::assert_approx_eq;
 use dc_import::model::{ModelFormat, read_mesh};
-use dc_job::model::{MeshChoice, ModelEdit, SizeAxis, SizeLock, place_mesh, placement};
+use std::sync::Arc;
+
+use dc_app::generation;
+use dc_job::model::{
+    MeshChoice, ModelEdit, Reread, SizeAxis, SizeLock, SourceStamp, Update, place_mesh, placement,
+    relinked, update,
+};
 use dc_project::test_support::relief_project;
-use dc_project::{InstanceId, MeshUnits, ModelId, Stock, UpAxis};
+use dc_project::{InstanceId, MeshUnits, ModelId, ModelShape, OperationId, Project, Stock, UpAxis};
 
 use common::{fixture, read};
 
@@ -227,4 +236,321 @@ fn a_thicker_stock_keeps_every_models_top() {
     assert_approx_eq!(kept.1, shape.1, TOL_MM);
     harness.app.undo();
     assert_eq!(harness.app.project(), &before);
+}
+
+/// The relief's block, `m1`, worked on: turned half a turn about X and
+/// squashed to half its 4 mm (from 4 to 6 mm), as two undo steps.
+fn worked_relief() -> Harness {
+    let mut harness = relief();
+    let block = ModelId::new("m1");
+    harness
+        .run(Command::SetModel {
+            id: block.clone(),
+            edit: ModelEdit::Turn {
+                x_deg: 180.0,
+                y_deg: 0.0,
+            },
+        })
+        .expect("turned");
+    harness
+        .run(Command::SetModel {
+            id: block,
+            edit: ModelEdit::Size {
+                instance: InstanceId::new("i2"),
+                axis: SizeAxis::Z,
+                size_mm: 2.0,
+                lock: SizeLock::Unlocked,
+            },
+        })
+        .expect("squashed");
+    harness
+}
+
+/// What `models/block.stl` changes in `project` once it holds the 10 mm
+/// cube of `models/cube.stl`: a mesh 10 tall where the block was 4.
+fn taller(project: &Project) -> Update {
+    let bytes = read(&fixture("models/cube.stl"));
+    let file = read_mesh(&bytes, ModelFormat::Stl).expect("reads");
+    update(
+        project,
+        "models/block.stl",
+        &Reread::Mesh(file),
+        SourceStamp::of(&bytes),
+    )
+    .expect("the update is worked out")
+}
+
+/// The payload of the mesh `m1`.
+fn block_payload(project: &Project) -> &Arc<dc_project::MeshData> {
+    match &project.models[0].shape {
+        ModelShape::Mesh(mesh) => &mesh.data,
+        ModelShape::Heightmap(_) => panic!("m1 is a mesh"),
+    }
+}
+
+/// Acceptance 170, capability 138. The relief's block, placed at
+/// (10, 50), turned, squashed to half its height and cut by the Surface
+/// Rough and the Surface Finish, is updated from a mesh 10 mm tall.
+///
+/// - One undo step, *Update model “Block”*.
+/// - Its placement, its top, its turn and both operations are equal
+///   before and after; its height follows the file at the scale it had
+///   (half of 10); it records the file's fingerprint.
+/// - Both operations are generated again: their digests change. The
+///   Profile, which cuts no model, is not.
+/// - One undo restores the old model exactly, the very payload
+///   included, and the digests; redo takes the file again.
+/// - Worked out for the project before a later change to the model, it
+///   is refused; worked out again for a project that already holds the
+///   file, it is nothing to do.
+#[test]
+fn updating_a_model_is_one_undo_step_that_keeps_the_work() {
+    let mut harness = worked_relief();
+    let before = harness.app.project().clone();
+    let found = taller(&before);
+    let (rough, finish, profile) = (
+        OperationId::new("o2"),
+        OperationId::new("o3"),
+        OperationId::new("o1"),
+    );
+    let steps = harness.app.history().undo_labels().count();
+    harness
+        .run(Command::UpdateModels(found.clone()))
+        .expect("the file is taken");
+    assert_eq!(harness.app.undo_label(), Some("Update model “Block”"));
+    assert_eq!(
+        harness.app.history().undo_labels().count(),
+        steps + 1,
+        "one undo step"
+    );
+    let after = harness.app.project().clone();
+
+    let placing = |project: &Project| {
+        project
+            .instances
+            .iter()
+            .find(|i| i.id.as_str() == "i2")
+            .expect("the instance")
+            .clone()
+    };
+    let (was, is) = (placing(&before), placing(&after));
+    assert_eq!(is.transform, was.transform);
+    assert_approx_eq!(is.z_top_mm.unwrap(), was.z_top_mm.unwrap(), 0.0);
+    assert_approx_eq!(
+        was.z_top_mm.unwrap() - was.z_bottom_mm.unwrap(),
+        2.0,
+        TOL_MM
+    );
+    assert_approx_eq!(is.z_top_mm.unwrap() - is.z_bottom_mm.unwrap(), 5.0, TOL_MM);
+    let (ModelShape::Mesh(old), ModelShape::Mesh(new)) =
+        (&before.models[0].shape, &after.models[0].shape)
+    else {
+        panic!("meshes");
+    };
+    assert_approx_eq!(new.turn_x_deg, 180.0, 0.0);
+    assert_eq!(
+        (new.units, new.up, new.flipped),
+        (old.units, old.up, old.flipped)
+    );
+    assert_eq!(after.operations, before.operations);
+    assert_eq!(after.tools, before.tools);
+    assert_eq!(
+        after.models[1], before.models[1],
+        "the heightmap is not the file's"
+    );
+    assert!(found.stamp.is_of(after.models[0].source.as_ref().unwrap()));
+    for op in [&rough, &finish] {
+        assert_ne!(
+            generation::digest(&after, op),
+            generation::digest(&before, op),
+            "{op} is generated again"
+        );
+    }
+    assert_eq!(
+        generation::digest(&after, &profile),
+        generation::digest(&before, &profile)
+    );
+
+    // Worked out again for what the project now holds: nothing to do.
+    assert!(matches!(
+        harness.run(Command::UpdateModels(taller(&after))),
+        Err(CommandError::NothingToDo)
+    ));
+
+    harness.app.undo();
+    assert_eq!(harness.app.project(), &before);
+    assert!(
+        Arc::ptr_eq(block_payload(harness.app.project()), block_payload(&before)),
+        "undo restores the very payload"
+    );
+    assert_eq!(
+        generation::digest(harness.app.project(), &rough),
+        generation::digest(&before, &rough)
+    );
+    harness.app.redo();
+    assert_eq!(harness.app.project(), &after);
+    harness.app.undo();
+
+    // The model changes; the update worked out before is refused.
+    harness
+        .run(Command::SetModel {
+            id: ModelId::new("m1"),
+            edit: ModelEdit::Flipped(true),
+        })
+        .expect("flipped");
+    assert!(matches!(
+        harness.run(Command::UpdateModels(found)),
+        Err(CommandError::Job(_))
+    ));
+}
+
+/// Acceptance 170, the toolpaths: after the update they are those of a
+/// project built afresh with the new mesh, and one undo restores the
+/// old ones.
+#[test]
+#[ignore = "acceptance 170 (toolpaths): the surface generators only refuse until slices 10 and \
+            11; slice 12 un-ignores this"]
+fn updated_toolpaths_are_a_fresh_projects() {
+    let mut harness = worked_relief();
+    harness.generate();
+    let old: Vec<String> = harness
+        .programs()
+        .iter()
+        .map(|p| p.program.text.clone())
+        .collect();
+    assert!(!old.is_empty(), "the relief generates");
+    let found = taller(harness.app.project());
+    harness.run(Command::UpdateModels(found)).expect("taken");
+    harness.generate();
+    let new: Vec<String> = harness
+        .programs()
+        .iter()
+        .map(|p| p.program.text.clone())
+        .collect();
+    assert_ne!(new, old, "the taller model is cut otherwise");
+
+    let mut fresh = Harness::from_project(harness.app.project().clone());
+    fresh.generate();
+    let afresh: Vec<String> = fresh
+        .programs()
+        .iter()
+        .map(|p| p.program.text.clone())
+        .collect();
+    assert_eq!(new, afresh);
+
+    harness.app.undo();
+    harness.generate();
+    let back: Vec<String> = harness
+        .programs()
+        .iter()
+        .map(|p| p.program.text.clone())
+        .collect();
+    assert_eq!(back, old);
+}
+
+/// Capabilities 136 and 139: pointing a model at another file, and at
+/// none, is each one undo step named for it, and changes nothing but
+/// what the model records; the same again is nothing to do. Update
+/// automatically is a step too, and a model with no file has no switch.
+#[test]
+fn relinking_and_following_are_undo_steps() {
+    let mut harness = relief();
+    let before = harness.app.project().clone();
+    let block = ModelId::new("m1");
+    let source = relinked(
+        &before.models[0],
+        "v2/block.stl".into(),
+        SourceStamp::of(b"another"),
+    );
+    let relink = Command::RelinkModel {
+        id: block.clone(),
+        source: Some(source.clone()),
+    };
+    harness.run(relink.clone()).expect("relinked");
+    assert_eq!(harness.app.undo_label(), Some("Relink “Block”"));
+    let after = harness.app.project().clone();
+    assert_eq!(after.models[0].source, Some(source));
+    assert_eq!(after.models[0].shape, before.models[0].shape);
+    assert_eq!(after.instances, before.instances);
+    assert!(matches!(
+        harness.run(relink),
+        Err(CommandError::NothingToDo)
+    ));
+
+    harness
+        .run(Command::RelinkModel {
+            id: block.clone(),
+            source: None,
+        })
+        .expect("unlinked");
+    assert_eq!(harness.app.undo_label(), Some("Unlink “Block”"));
+    assert_eq!(harness.app.project().models[0].source, None);
+    assert!(matches!(
+        harness.run(Command::SetModel {
+            id: block.clone(),
+            edit: ModelEdit::Follow(true),
+        }),
+        Err(CommandError::Job(_))
+    ));
+    harness.app.undo();
+    harness.app.undo();
+    assert_eq!(harness.app.project(), &before);
+
+    harness
+        .run(Command::SetModel {
+            id: block,
+            edit: ModelEdit::Follow(true),
+        })
+        .expect("switched on");
+    assert_eq!(
+        harness.app.undo_label(),
+        Some("Set automatic update of “Block”")
+    );
+    assert!(
+        harness.app.project().models[0]
+            .source
+            .as_ref()
+            .unwrap()
+            .follow
+    );
+    assert!(matches!(
+        harness.run(Command::RelinkModel {
+            id: ModelId::new("m9"),
+            source: None,
+        }),
+        Err(CommandError::Job(_))
+    ));
+}
+
+/// S27 on the Export step, capability 137: what the session has seen of
+/// the files is the app's, the warning of a changed source is `check`'s
+/// line, taking the file ends it, and another project starts with
+/// nothing seen.
+#[test]
+fn a_changed_source_is_the_export_steps_warning_until_it_is_taken() {
+    let mut harness = relief();
+    assert!(harness.app.source_lines().is_empty());
+    let found = taller(harness.app.project());
+    let stat = Some(dc_app::links::FileStat {
+        bytes: found.stamp.bytes,
+        modified: None,
+    });
+    for _ in 0..2 {
+        harness
+            .app
+            .links_mut()
+            .seen("models/block.stl", stat, || Ok(found.stamp));
+    }
+    let lines = harness.app.source_lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].starts_with("warning: model_source_changed: models/block.stl has changed"),
+        "{lines:?}"
+    );
+    harness.run(Command::UpdateModels(found)).expect("taken");
+    assert!(harness.app.source_lines().is_empty());
+    harness.app.undo();
+    assert_eq!(harness.app.source_lines().len(), 1);
+    harness.app.reset(relief_project());
+    assert!(harness.app.source_lines().is_empty());
 }

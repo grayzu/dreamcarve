@@ -705,24 +705,40 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
 pub fn keep_tops(project: &Project, thickness_before_mm: Option<f64>) -> Project;          // SetStock
 pub fn placement(project: &Project, instance: &InstanceId) -> Result<Placement, JobError>; // size, scale, Top, Bottom
 pub fn world_mesh(project: &Project, instance: &InstanceId) -> Result<Option<TriMesh>, JobError>;
-pub struct Update { pub changes: Vec<ModelChange>, pub added: Vec<MeshBody>, pub gone: Vec<ModelId> }
-pub fn update(project: &Project, path: &str, file: Reread, stamp: SourceStamp) -> Result<Update, JobError>;
+pub enum Reread { Mesh(MeshFile), Heights(HeightsFile) }
+pub struct ModelChange { pub id: ModelId, pub name: String, pub key_before: u64, pub shape: ModelShape, pub outline: Vec<Polyline>,
+                         pub instances: Vec<InstanceHeights>, pub z_mm: (f64, f64), pub outline_changed: bool }   // .line()
+pub struct Update { pub path: String, pub stamp: SourceStamp, pub changes: Vec<ModelChange>, pub same: Vec<ModelId>,
+                    pub added: Vec<AddedBody>, pub gone: Vec<ModelId> }
+pub fn update(project: &Project, path: &str, file: &Reread, stamp: SourceStamp) -> Result<Update, JobError>;
+pub fn apply_update(project: &Project, update: &Update) -> Result<Project, JobError>;   // UpdateModels, `model update`
+pub fn place_added(project: &Project, update: &Update) -> Result<Placed, JobError>;     // the new bodies, when asked for
 pub fn top_view(model: &Model, longest_px: u32) -> Result<Grayscale, JobError>;       // the 2D Viewport's picture
-pub fn source_lines(project: &Project, states: &[(ModelId, SourceState)]) -> Vec<String>;  // `check`, the Export step
+pub enum SourceState { Same, Changed(SourceStamp), Missing, Unreadable(String), NotFollowed(NotFollowed) }
+pub enum NotFollowed { Network, Device, Outside }                                        // .reason()
+pub enum Located { File(PathBuf), NoFolder, NotFollowed(NotFollowed) }
+pub struct FileStat { pub bytes: u64, pub modified: Option<SystemTime> }
+pub enum Recorded<'a> { InsideProject(Vec<&'a str>), LocalAbsolute(PathBuf), NotFollowed(NotFollowed) }
+pub fn classify(recorded: &str) -> Recorded<'_>;                                         // from the text alone
+pub fn locate(project_dir: Option<&Path>, recorded: &str) -> Located;                    // the only maker of a path
+pub fn relinked(model: &Model, path: String, file: SourceStamp) -> ModelSource;
+pub fn relink(project: &Project, id: &ModelId, source: Option<&ModelSource>) -> Result<Project, JobError>;
+pub fn source_lines(project: &Project, states: &[(ModelId, SourceState)]) -> Vec<String>;  // `check`, `export`, the Export step
 
 // dc_app
 pub enum Command { /* … */ AddModels(Placed), SetModel { id: ModelId, edit: ModelEdit },
                    UpdateModels(Update), RelinkModel { id: ModelId, source: Option<ModelSource> } }
-// dc_app::links
-pub enum SourceState { Same, Changed(SourceStamp), Missing, Unreadable(String) }
-pub struct Links { /* per model: the last stat seen, its state, ignored stamps */ }
+// dc_app::links (re-exports dc_job::model::{SourceState, FileStat})
+pub struct Links { /* per recorded path: the last stat seen, what the file held, the ignored stamp */ }
 impl Links {
-    pub fn to_probe(&self, project: &Project, project_dir: Option<&Path>) -> Vec<(ModelId, PathBuf)>;
-    pub fn seen(&mut self, id: &ModelId, stat: Option<FileStat>, stamp: impl FnOnce() -> Option<SourceStamp>);
-    pub fn state(&self, id: &ModelId) -> SourceState;
-    pub fn ignore(&mut self, id: &ModelId);
-    pub fn to_follow(&self, project: &Project) -> Vec<ModelId>;       // changed, `follow` on, no export under way
+    pub fn to_probe(&self, project: &Project, project_dir: Option<&Path>) -> Vec<(String, PathBuf)>;
+    pub fn seen(&mut self, path: &str, stat: Option<FileStat>, read: impl FnOnce() -> Result<SourceStamp, String>);
+    pub fn state(&self, project: &Project, id: &ModelId) -> SourceState;
+    pub fn offered(&self, project: &Project, id: &ModelId) -> Option<SourceStamp>;   // changed and not ignored
+    pub fn ignore(&mut self, project: &Project, id: &ModelId);
+    pub fn to_follow(&self, project: &Project, exporting: bool) -> Vec<ModelId>;     // changed, `follow` on, no export under way
 }
+// App::links(), App::links_mut(), App::source_lines(): the Export step's S27 lines
 ```
 
 `SimPrefs` gains `gouges_mm` and `layers.model`. `Prefs` gains nothing
@@ -777,6 +793,27 @@ As built in slice 6 (`dc_job::model`, `dc_app::command::models`,
   one instance where the project puts it, is, for the ported transform
   test; slice 8's `Surface::of` builds its own in `dc-cam`, which
   `dc-job` sits above.
+- **As built in slice 13** (`dc_job::model::{update, source}`,
+  `dc_app::links`, `dreamcarve model update | relink`):
+  `SourceState` and `FileStat` are `dc-job`'s, since `source_lines`
+  and `dreamcarve-shell` read them and both sit below `dc-app`.
+  An `Update` is worked out for one project and holds everything it
+  changes, as a `Placed` does; `apply_update` refuses it
+  (`JobError::ModelChangedSince`) once a model it names has been stood,
+  placed, copied or relinked since. Its heights come from the function
+  a turn uses (`restand`), so the two cannot come to differ. `same`
+  lists the models whose body is what it was: only their fingerprint
+  is brought up to date. A model whose body is `gone` keeps its old
+  fingerprint and so stays reported as changed. `added` carries each
+  new body with its index, and `place_added` is the separate step that
+  makes models of them. `ModelEdit::Follow` is capability 139's switch,
+  so it is a `SetModel`. `Links` is keyed by the recorded path, not by
+  the model: bodies of one file share one stat and one read, and a
+  model's state is the file's fingerprint against what the model
+  records *now*, so an update, its undo and a relink need nothing told
+  to the links. *Ignore* hides the offer (`offered`); the S27 warning
+  stays. `generation::digest` hashes `Model::key` for each target that
+  places a model.
 - **`init` reads a PNG or a JPEG as a model only when `--white-at` or
   `--black-at` is given**; without them it is the picture a Photo
   V-Carve carves, as before. A TIFF and a mesh are always a model.
@@ -1315,6 +1352,10 @@ finish can meet full-depth stock.
   nothing more. A different one is hashed only after two polls agree on
   it, which is how a half-written file is waited out; then the file
   must also read (`read_mesh` or `read_heights`) before it is offered.
+  That bookkeeping is `dc_app::links::Links`'s, which reads nothing.
+  The CLI keeps nothing between runs, so `model_source::probe` reads
+  every source once, whole, and compares fingerprints; whether the
+  file reads as a model is found when `model update` reads it.
 - **When.** On open, on the window gaining focus, and every 2 s while
   the window has focus and the project has a source
   (`request_repaint_after`). No file-system watcher and no new
@@ -1324,14 +1365,69 @@ finish can meet full-depth stock.
   replace the payload and the source's stamp; recompute the outline;
   for each instance of it, keep the transform and `z_top_mm`, and set
   `z_bottom_mm = z_top_mm − new_h × (old span / old_h)` (a heightmap's
-  two fields are kept). Bodies with no model are `added`; models whose
-  body index is past the file's are `gone`. One `Command::UpdateModels`
-  is one undo step.
+  two fields are kept, and its footprint's height follows the width
+  only when the picture's proportions changed). Bodies with no model
+  are `added`; models whose body index is past the file's are `gone`.
+  A file of the other kind is refused whole. One
+  `Command::UpdateModels` is one undo step.
+- **A recorded path is not trusted** (security review, slice 13). A
+  `.dcv` can come from anyone, and `check`, `export`, `model list`,
+  `model update` and the window's polling look at what it records with
+  no action of the user's. One classifier, `dc_job::model::classify`
+  (`InsideProject(parts) | LocalAbsolute(path) | NotFollowed(why)`),
+  decides from the text alone, the same on every system and before any
+  call to the file system, and `locate` is the only code that makes a
+  path of a recorded string. Two separators at the start (`\\host\…`,
+  `//host/…`, `\\?\…`, `\\.\…`) are `NotFollowed(Network | Device)`,
+  since opening one on Windows signs the machine in to a stranger's
+  host or reads a device. One `/` at the start, or a drive with a root,
+  is an absolute local path, followed where the system calls it
+  absolute. Anything else is relative, split at **both** `/` and `\`,
+  and every part must be a `plain_name`: not empty, not `.` or `..`,
+  no `:` (a drive, an alternate stream), no control character, not
+  ending in a dot or a space, and not a Windows device name (`NUL`,
+  `COM1`…, with or without an extension); otherwise
+  `NotFollowed(Outside)`. So a part that would restart the path when
+  pushed on Windows (`a/C:\x`, `a/\\host\share`) never reaches a push.
+  `locate` pushes the names one at a time and then checks the result
+  again: the folder, and one `Component::Normal` a part.
+  `source_path` records a relative path, with `/`, only when every
+  part is a plain name, and the absolute path otherwise, so nothing
+  DreamCarve records is refused later. A validation problem for a
+  recorded path that is not followed is left to slice 14, with the
+  window's *not followed* line: `dc-project` sits below the classifier.
+  `dreamcarve_shell::model_source::{stat_recorded, read_recorded,
+  probe}` take the recorded text, never a path, and all go through it;
+  `Links::to_probe` leaves such a path out and `Links::state` reads
+  `SourceState::NotFollowed`, which is no warning, no offer and nothing
+  to follow. What is followed is opened only when it is a regular file
+  (a folder, a device, a pipe or a socket is `Missing`): the kind is
+  checked before the open and again on the open handle, the open does
+  not wait (`O_NONBLOCK` on Unix), and the 256 MiB limit is checked
+  from the length and enforced while reading. **Slice 14: the window
+  polls with `stat_recorded` and reads with `read_recorded`, and with
+  nothing else.** A file the user names is different (`model add`,
+  `model relink <file>`, `model update <name> --from <file>`, the
+  app's file dialogs): it is read wherever it is. After a relink to a
+  network path the source is still not followed, and `--from` is how
+  that model is updated. Left open: a local path on a mounted network
+  share cannot be told from a disk and its `stat` can stall; Windows
+  has no `O_NONBLOCK`, so there the second check on the handle is all
+  that covers a device put in a file's place between check and open;
+  and a symbolic link below the project's folder is followed to
+  wherever it points, as the user's own files are.
+- **Relinking.** `Command::RelinkModel` replaces what a model records.
+  `relinked` keeps the fingerprint of what the model was made from, so
+  a file that holds something else is offered as a change.
 - **Following.** After a probe, `Links::to_follow` gives the models to
   update without asking; the shell applies them unless an export is
   running, in which case they wait for it.
-- **CLI.** `check` and `export` probe once and print `source_lines`;
-  `model update` is probe, read, `update`, save.
+- **CLI.** `check` and `export` probe once and print `source_lines`
+  (code `model_source_changed`; `export` still writes, S27);
+  `model update [name] [--add-new] [--from <file>]` is read, `update`, `apply_update`,
+  save once, and writes nothing when nothing changed; `model relink
+  <name> <file>|--none`; `model list` has a STATE column; `model set
+  --follow on|off`.
 
 ### Gouges
 
@@ -1665,7 +1761,8 @@ row in `docs/phase-7-worklog.md`. Tests first.
 **7.3 Linked models**
 
 13. **Update.** `dc_job::model::update`, `UpdateModels` and
-    `RelinkModel`, `model update | relink`, `check`'s warning (S27).
+    `RelinkModel`, `model update | relink`, `check`'s warning (S27),
+    and `dc_app::links::Links` with its tests, which need no window.
     [6]
 14. **The window, links.** Probing, the change line, Source in
     Properties, following. The modeller fixtures and their recipes.

@@ -4,7 +4,8 @@
 //! `dreamcarve check <dcv>`: runs the export pipeline ([`dc_job::build()`])
 //! without writing anything and prints every error and warning it finds,
 //! including each open path, which validation reports because Profile never
-//! cuts it (functional spec, capabilities 4 and 8), then, when the program
+//! cuts it (functional spec, capabilities 4 and 8), and each model file
+//! that has changed since its model was read (phase 7, S27), then, when the program
 //! could be built, its extents (#62) and estimated run time (capability
 //! 30) as `export` prints them, for each program when there is one per tool
 //! run (#95). Exits 1 when any error was found.
@@ -76,6 +77,12 @@ pub fn run(args: &CheckArgs) -> Result<ExitCode, Failure> {
     let design = dc_job::checks::project(&project);
     for check in &design {
         outln!("{}", check.line())?;
+    }
+    // Phase 7, S27: a model file that has changed and has not been
+    // taken. The program is the project's model; the user is told.
+    let sources = crate::model::source_warnings(&project, &args.dcv);
+    for line in &sources {
+        outln!("{line}")?;
     }
     // #677: a tapered ball nose's values, as `tools list` prints them, so
     // its taper per side and its cutting diameter are read back.
@@ -149,7 +156,7 @@ pub fn run(args: &CheckArgs) -> Result<ExitCode, Failure> {
         "{}: {} error(s), {} warning(s)",
         args.dcv.display(),
         findings.errors.len(),
-        findings.warnings.len() + design.len()
+        findings.warnings.len() + design.len() + sources.len()
     )?;
     Ok(if findings.errors.is_empty() {
         ExitCode::SUCCESS

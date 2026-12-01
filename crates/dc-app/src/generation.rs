@@ -255,7 +255,8 @@ fn push_once<'a, T: PartialEq + ?Sized>(list: &mut Vec<&'a T>, item: &'a T) {
 /// tool those records name (their own, their clearing passes', their
 /// cut-outs'); every instance they target, and every one an Inlay's
 /// drawn `boundary` lists, with the definition each
-/// names; every bitmap they name (a Photo V-Carve's `image`), its
+/// names, and the key of the model a definition places
+/// ([`dc_project::Model::key`]); every bitmap they name (a Photo V-Carve's `image`), its
 /// picture and its footprint, and no other bitmap of the project;
 /// `stock`, `origin`, `heights`, `display_units`, the two
 /// tolerances and the post-processor's decimal places (every generator
@@ -314,7 +315,20 @@ pub fn digest(project: &Project, op: &OperationId) -> u64 {
         hash.put("instance", *id);
         hash.put("is", &instance);
         if let Some(instance) = instance {
-            hash.put("definition", &project.definitions.get(&instance.definition));
+            let definition = project.definitions.get(&instance.definition);
+            hash.put("definition", &definition);
+            // A model's instance is cut as the model (phase 7): what the
+            // generators read of it, the payload's key (worked out once
+            // a payload) and how it stands, and not the megabytes of the
+            // payload again. Where its file is is not what it is.
+            if let Some(model) = definition.and_then(|d| d.model.as_ref()) {
+                let key = project
+                    .models
+                    .iter()
+                    .find(|m| &m.id == model)
+                    .map(dc_project::Model::key);
+                hash.put("model", &key);
+            }
         }
     }
     for id in bitmaps {

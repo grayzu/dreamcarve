@@ -317,8 +317,8 @@ and the Photo V-Carves that carve it. `add` saves the project.
 
 ### `dreamcarve model`
 
-Adds models to a project, lists them and changes them
-([`models` in the project file](project-file.md#models)). A model is a
+Adds models to a project, lists them, changes them and updates them
+from their files ([`models` in the project file](project-file.md#models)). A model is a
 mesh (STL, OBJ or 3MF) or a picture of heights (PNG, JPEG or TIFF, a
 32-bit TIFF of measured heights included). The project keeps its own
 copy and records where the file is, relative to the project when the
@@ -337,7 +337,13 @@ file is beside or below it.
   pixel, either of which may be the deeper, and optionally `--invert`,
   `--gamma <G>` and `--smoothing <PX>`. `--name <NAME>` names the model.
 - `model list <dcv>` shows each model's id, name, kind, size as placed,
-  depth of its top below the stock top, and source file.
+  depth of its top below the stock top, source file, and the state of
+  that file: `same` when it holds what the model was made from,
+  `changed` when it holds something else, `not found`, or `unreadable`.
+  A missing file is not a problem: the project has its own copy. A
+  path DreamCarve will not open by itself reads `network path, not
+  followed`, `device path, not followed` or `outside the project's
+  folder, not followed` (see below).
 - `model set <dcv> <model> …` changes one, named by its id or its name:
   `--size-x`, `--size-y` and `--size-z <MM>` scale the whole model, and
   with `--unlock` `--size-z` changes the height alone, which is how a
@@ -345,9 +351,51 @@ file is beside or below it.
   below the stock top; `--units`, `--up`, `--flip true|false`, `--turn-x`
   and `--turn-y <DEG>` stand a mesh another way; `--width`, `--height`,
   `--white-at`, `--black-at`, `--invert`, `--gamma` and `--smoothing`
-  are a heightmap's; `--name` renames it.
+  are a heightmap's; `--name` renames it; `--follow on|off` is the
+  app's *Update automatically* switch, which the CLI records and never
+  acts on.
+- `model update <dcv> [model]` reads again every model file that has
+  changed and replaces the models made from it. What you did to a model
+  stays: where it is, its top, its turns, units and up axis, and every
+  operation that cuts it. It keeps its scale, so a tray made 4 mm deeper
+  in the modelling program is 4 mm deeper on the stock, grown down from
+  its top. Each change is printed (`Z 12.000 → 16.000 mm · outline
+  changed`). A heightmap keeps its width, depths, curve and smoothing. In
+  a file of several bodies each model is matched to its body by its place
+  in the file; a body that is new is reported, and `--add-new` adds it as
+  a model standing as the file's others do; a body that has gone is
+  reported and its model left alone. With a model named, only that
+  model's file is read. When nothing has changed it says so and writes
+  nothing; a file that is not found is noted and skipped; a file that no
+  longer reads, or that is now a picture where it was a mesh, fails the
+  command with nothing written.
+- `model relink <dcv> <model> <file>` points a model at another file,
+  for one that was moved or renamed; `--none` instead of a file forgets
+  it. The model is not changed. It still remembers what it was made
+  from, so if the new file holds something else `model list` says
+  `changed` and `model update` takes it.
 
-`add` and `set` save the project. `dreamcarve init <file>` on a mesh or
+A project file can come from someone else, and `check`, `export`,
+`model list` and `model update` look at the files it records without
+being asked. So a recorded path is only followed when it is safe to:
+a file below the project's folder, or an absolute path on this
+computer, and only when it is an ordinary file. A network path
+(`\\server\share\tray.stl`, `//server/…`) and a device path are never
+opened unasked, because opening one can sign your computer in to a
+server you did not choose; nor is a relative path that climbs out of
+the project's folder with `..`. Such a model is listed as *not
+followed*, is never reported as changed, and is left alone by `model
+update`. A file you name yourself is read wherever it is: `model add`
+and `model relink` take any file, and `model update <dcv> <model>
+--from <file>` updates that model from the file you give, leaving the
+recorded path as it is. That is how a model kept on a network share is
+updated.
+
+`add`, `set`, `update` and `relink` save the project. `check` and
+`export` warn when a model's file has changed and has not been taken
+([`model_source_changed`](warnings.md#models)); the
+program is always made from the model the project holds, so a script
+runs `dreamcarve model update` before `dreamcarve export`. `dreamcarve init <file>` on a mesh or
 a TIFF, or on a PNG or JPEG given `--white-at` and `--black-at`, starts a
 project from the model instead: the stock is sized round it with the
 10 mm margin a drawing gets, and is as thick as the model is tall. The
