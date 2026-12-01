@@ -45,8 +45,6 @@
 //! change with the frame. The direction of a ring is the Pocket code's
 //! rule (`pocket::ring_is_ccw`), derived there for Y-up.
 
-#![allow(unused_imports, dead_code)] // the generator follows its tests
-
 use super::boundary::{self, BOUNDARY_TOLERANCE_MM, Placed, ROUGH_RING_SLACK_MM};
 use super::{
     ROUGH_SECTION_BUDGET, Surface, asked_cell_mm, check_leave, descent_feed_mm_min,
@@ -70,40 +68,777 @@ use dc_project::{
     ClearanceStrategy, InstanceId, Project, SurfaceOrder, SurfaceRoughOp, Tool, ToolKind,
 };
 
+/// Two levels closer than this, mm, are one (upstream's `Z_TOLERANCE`).
+const Z_TOLERANCE_MM: f64 = 1e-6;
+
+/// How far a level's area is closed and opened again to drop slivers,
+/// mm (upstream's `cleanupEpsilon`).
+const CLEANUP_MM: f64 = 0.001;
+
+/// A section over this part of the models' outline is the whole of it:
+/// the outline is then what stays protected below (upstream's solid
+/// floor).
+const SOLID_FLOOR_FRACTION: f64 = 0.95;
+
+/// How long a link that stays down may be, in step-overs (upstream's
+/// `maxLinkDistance`).
+const LINK_STEPOVERS: f64 = 1.5;
+
+/// Most levels one operation may have. Bounds the work a tiny step-down
+/// can cause.
+const MAX_LEVELS: usize = 10_000;
+
 /// A height a Surface Rough clears at.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct RoughLevel {
     /// The height, mm above the stock bottom.
     pub z_mm: f64,
-    /// Whether it is there for a flat of the model.
+    /// Whether it is there for a flat of the model, and not only as a
+    /// step down.
     pub flat: bool,
 }
 
-/// Not built yet.
+/// The levels of a rough from `top_mm` down to `floor_mm` in steps of
+/// `step_down_mm`, highest first (design step 1): the top itself is not
+/// a level and the floor always is, so the last step may be thin; and
+/// each of `flats_mm`, the heights the model's flats ask for, that lies
+/// below the top and not below the floor. Levels within
+/// [`Z_TOLERANCE_MM`] are one, the lower. `None` when the step is not a
+/// positive size or there would be more than [`MAX_LEVELS`]; no level
+/// when the floor is not below the top.
 pub(super) fn levels_of(
-    _top_mm: f64,
-    _floor_mm: f64,
-    _step_down_mm: f64,
-    _flats_mm: &[f64],
+    top_mm: f64,
+    floor_mm: f64,
+    step_down_mm: f64,
+    flats_mm: &[f64],
 ) -> Option<Vec<RoughLevel>> {
-    None
+    if !(step_down_mm.is_finite() && step_down_mm > 0.0) {
+        return None;
+    }
+    if !(top_mm.is_finite() && floor_mm.is_finite()) || floor_mm >= top_mm - Z_TOLERANCE_MM {
+        return Some(Vec::new());
+    }
+    let steps = (top_mm - floor_mm) / step_down_mm;
+    #[allow(clippy::cast_precision_loss, reason = "a small constant")]
+    if steps > MAX_LEVELS as f64 {
+        return None;
+    }
+    let mut levels: Vec<RoughLevel> = Vec::new();
+    let mut k = 1.0_f64;
+    while top_mm - k * step_down_mm > floor_mm + Z_TOLERANCE_MM {
+        levels.push(RoughLevel {
+            z_mm: top_mm - k * step_down_mm,
+            flat: false,
+        });
+        k += 1.0;
+    }
+    levels.push(RoughLevel {
+        z_mm: floor_mm,
+        flat: false,
+    });
+    levels.extend(
+        flats_mm
+            .iter()
+            .filter(|z| z.is_finite() && **z >= floor_mm - 1e-9 && **z < top_mm - Z_TOLERANCE_MM)
+            .map(|&z_mm| RoughLevel { z_mm, flat: true }),
+    );
+    levels.sort_by(|a, b| b.z_mm.total_cmp(&a.z_mm));
+    let mut merged: Vec<RoughLevel> = Vec::with_capacity(levels.len());
+    for level in levels {
+        match merged.last_mut() {
+            Some(last) if (last.z_mm - level.z_mm).abs() <= Z_TOLERANCE_MM => {
+                last.z_mm = last.z_mm.min(level.z_mm).max(floor_mm);
+                last.flat |= level.flat;
+            }
+            _ => merged.push(RoughLevel {
+                z_mm: level.z_mm.max(floor_mm),
+                flat: level.flat,
+            }),
+        }
+    }
+    Some(merged)
 }
 
-/// Not built yet.
-pub(super) fn flats_mm(_surface: &Surface, _clear_mm: f64) -> Vec<f64> {
-    Vec::new()
+/// The heights of the flats of `surface`'s meshes that could hold a
+/// cutter kept `clear_mm` from the model: every height at which the
+/// level faces that look up together have an area of at least `π ·
+/// clear_mm²` (upstream's `minMachinableFloorArea`: a necessary bound,
+/// which a long sliver passes and the level's own inset then refuses).
+/// Heights within [`Z_TOLERANCE_MM`] are one. A heightmap has no flats.
+///
+/// Changed from upstream, which counts every level face: one that
+/// looks down (a model's own bottom, the underside of an overhang) is
+/// no floor a cutter can stand on, and a level for it would be warned
+/// of as a flat with no room. A mesh wound inside out so gets no level
+/// for its flats, which leaves more for the finish and never less.
+pub(super) fn flats_mm(surface: &Surface, clear_mm: f64) -> Vec<f64> {
+    let mut faces: Vec<(f64, f64)> = Vec::new();
+    for target in &surface.targets {
+        let Placed::Mesh { mesh, .. } = &target.placed else {
+            continue;
+        };
+        for [a, b, c] in mesh.corners() {
+            if (a.z - b.z).abs() < Z_TOLERANCE_MM && (b.z - c.z).abs() < Z_TOLERANCE_MM {
+                // Counter-clockwise seen from above: the face looks up.
+                let doubled = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+                if doubled > 0.0 {
+                    faces.push((a.z, doubled / 2.0));
+                }
+            }
+        }
+    }
+    faces.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut merged: Vec<(f64, f64)> = Vec::new();
+    for (z_mm, face_mm2) in faces {
+        match merged.last_mut() {
+            Some((last_mm, sum_mm2)) if (*last_mm - z_mm).abs() <= Z_TOLERANCE_MM => {
+                *last_mm = last_mm.min(z_mm);
+                *sum_mm2 += face_mm2;
+            }
+            _ => merged.push((z_mm, face_mm2)),
+        }
+    }
+    let least_mm2 = std::f64::consts::PI * clear_mm * clear_mm;
+    merged
+        .into_iter()
+        .filter(|(_, sum_mm2)| *sum_mm2 >= least_mm2)
+        .map(|(z_mm, _)| z_mm)
+        .collect()
 }
 
-/// Not built yet: always [`CamError::SurfaceNotBuilt`].
+/// What every level of an operation is cut with, checked before its
+/// models are read.
+struct Setup<'p> {
+    project: &'p Project,
+    tool: &'p Tool,
+    rates: LapRates,
+    radius_mm: f64,
+    step_down_mm: f64,
+    step_over_fraction: f64,
+    stepover_mm: f64,
+    thickness_mm: f64,
+    safe_z_mm: f64,
+    tolerance_mm: f64,
+    entry_tool: EntryTool,
+}
+
+/// One level as it was cut, for the check on its moves.
+struct CutLevel {
+    /// The material the level may cut.
+    allowed: Vec<Region>,
+    /// Where the tool's centre may be at it.
+    centres: Vec<Region>,
+    /// Its blocks, in cut order.
+    blocks: Vec<CutBlock>,
+}
+
+/// The toolpath of Surface Rough `op` on `project`; see
+/// [`super::generate_surface_rough`].
 pub(super) fn generate(
-    _project: &Project,
+    project: &Project,
     op: &SurfaceRoughOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    Err(CamError::SurfaceNotBuilt {
-        op: op.id.clone(),
-        name: op.name.clone(),
-        kind: "Surface Rough",
+    rough(project, op).map_err(|e| e.for_op(&op.id))
+}
+
+/// The instance `id` names and whether it is of a model, for the checks
+/// made before anything is read.
+fn target_heights(
+    project: &Project,
+    op: &SurfaceRoughOp,
+    id: &InstanceId,
+) -> Result<Option<(f64, f64)>, CamError> {
+    let instance = project
+        .instances
+        .iter()
+        .find(|i| &i.id == id)
+        .ok_or_else(|| CamError::UnknownInstance {
+            op: op.id.clone(),
+            instance: id.clone(),
+        })?;
+    let definition = project
+        .definitions
+        .get(&instance.definition)
+        .ok_or_else(|| CamError::UnknownDefinition {
+            instance: instance.id.clone(),
+            definition: instance.definition.clone(),
+        })?;
+    if definition.model.is_none() {
+        return Err(CamError::SurfaceTarget {
+            op: op.id.clone(),
+            instance: id.clone(),
+            problem: crate::error::SurfaceTargetProblem::NotModel,
+        });
+    }
+    Ok(instance.z_bottom_mm.zip(instance.z_top_mm))
+}
+
+impl<'p> Setup<'p> {
+    /// Checks `op` in `project`, in upstream's order where it has one:
+    /// the targets, the tool, its rates and cutter, the step-over, the
+    /// leaves, then the rest.
+    fn of(project: &'p Project, op: &SurfaceRoughOp) -> Result<Self, CamError> {
+        if op.targets.is_empty() {
+            return Err(CamError::SurfaceNoTargets { op: op.id.clone() });
+        }
+        let mut heights = Vec::with_capacity(op.targets.len());
+        for target in &op.targets {
+            heights.push((target, target_heights(project, op, target)?));
+        }
+        let tool = tool_of(project, &op.id, &op.tool)?;
+        let rates = rates_of(tool)?;
+        if !matches!(tool.cutter, ToolKind::EndMill | ToolKind::BallNose) {
+            return Err(CamError::SurfaceRoughCutter {
+                op: op.id.clone(),
+                tool: tool.name.clone(),
+                tool_id: tool.id.clone(),
+                cutter: tool.cutter.describe(),
+            });
+        }
+        check_diameter(tool)?;
+        let step_over_fraction = op
+            .step_over_fraction
+            .or(tool.step_over_fraction)
+            .ok_or_else(|| CamError::MissingStepOver {
+                op: op.id.clone(),
+                tool: tool.name.clone(),
+                tool_id: tool.id.clone(),
+            })?;
+        if !(step_over_fraction.is_finite()
+            && step_over_fraction > 0.0
+            && step_over_fraction <= 1.0)
+        {
+            return Err(CamError::InvalidStepOver {
+                op: op.id.clone(),
+                step_over_fraction,
+            });
+        }
+        check_leave(&op.id, "leave_radial_mm", op.leave_radial_mm)?;
+        check_leave(&op.id, "leave_axial_mm", op.leave_axial_mm)?;
+        for (target, heights) in heights {
+            if let Some((bottom_mm, top_mm)) = heights
+                && op.leave_axial_mm > top_mm - bottom_mm + EPS_MM
+            {
+                return Err(CamError::SurfaceLeaveExceedsModel {
+                    op: op.id.clone(),
+                    instance: target.clone(),
+                    leave_mm: op.leave_axial_mm,
+                    height_mm: top_mm - bottom_mm,
+                });
+            }
+        }
+        check_safe_z(&op.id, op.safe_z_mm)?;
+        if let ClearanceStrategy::Raster { angle_deg } = op.clearance
+            && !(angle_deg.is_finite() && (0.0..180.0).contains(&angle_deg))
+        {
+            return Err(CamError::InvalidRasterAngle {
+                op: op.id.clone(),
+                angle_deg,
+            });
+        }
+        entry::check(&op.id, &op.entry)?;
+        let step_down_mm = context::step_down_mm(&op.id, op.step_down_mm, tool)?;
+        if !(step_down_mm.is_finite() && step_down_mm > 0.0) {
+            return Err(CamError::InvalidStepDown {
+                op: op.id.clone(),
+                step_down_mm,
+            });
+        }
+        let thickness_mm = context::thickness_mm(project)?;
+        Ok(Self {
+            project,
+            tool,
+            rates,
+            radius_mm: tool.diameter_mm / 2.0,
+            step_down_mm,
+            step_over_fraction,
+            stepover_mm: tool.diameter_mm * step_over_fraction,
+            thickness_mm,
+            safe_z_mm: thickness_mm + op.safe_z_mm,
+            tolerance_mm: project.flatten_tolerance_mm,
+            entry_tool: EntryTool {
+                diameter_mm: tool.diameter_mm,
+                feed_mm_min: rates.feed_mm_min,
+                plunge_mm_min: rates.plunge_mm_min,
+                direction: op.direction,
+                side: CutSide::Internal,
+                quantum_mm: project
+                    .post_processor
+                    .decimal_places
+                    .quantum_mm(project.display_units),
+            },
+        })
+    }
+}
+
+/// [`generate`], before a defect it finds names `op`.
+fn rough(project: &Project, op: &SurfaceRoughOp) -> Result<(Toolpath, Vec<Warning>), CamError> {
+    let setup = Setup::of(project, op)?;
+    // Design step 4: by area, each target is cut apart, as an operation
+    // of its own that keeps out of the others, and the sequencer takes
+    // the nearest next; by level, and with one target, they are one
+    // surface cut a level at a time.
+    let parts: Vec<SurfaceRoughOp> = if op.order == SurfaceOrder::ByArea && op.targets.len() > 1 {
+        op.targets
+            .iter()
+            .map(|target| SurfaceRoughOp {
+                targets: vec![target.clone()],
+                ..op.clone()
+            })
+            .collect()
+    } else {
+        vec![op.clone()]
+    };
+    let mut warnings = Vec::new();
+    let mut entry_warnings = EntryWarnings::default();
+    let mut blocks = Vec::new();
+    let mut nothing_to_cut = false;
+    for part in &parts {
+        let cut = cut_part(&setup, part, &mut warnings, &mut entry_warnings)?;
+        nothing_to_cut |= cut.is_none();
+        for level in cut.into_iter().flatten() {
+            check_level(&setup, op, &level)?;
+            blocks.extend(level.blocks);
+        }
+    }
+    for warning in entry_warnings.into_warnings(&op.id) {
+        push_once(&mut warnings, warning);
+    }
+    if blocks.is_empty() {
+        // A floor that leaves nothing has said so; anything else is a
+        // tool that fits nowhere.
+        return if nothing_to_cut {
+            Ok((Toolpath::default(), warnings))
+        } else {
+            Err(CamError::SurfaceNoLevels { op: op.id.clone() })
+        };
+    }
+
+    let ctx = OpContext::new(
+        project,
+        &op.id,
+        setup.tool,
+        setup.rates,
+        setup.thickness_mm,
+        op.safe_z_mm,
+    );
+    let input = SequenceInput {
+        stepover_mm: setup.stepover_mm,
+        // The sequencer lets a link stay down for the diameter it is
+        // given and a step-over; a rough's limit is a step-over and a
+        // half (design step 5), and the diameter is read for nothing
+        // else.
+        tool_diameter_mm: (LINK_STEPOVERS - 1.0) * setup.stepover_mm,
+        ..SequenceInput::new(&ctx, blocks)
+    };
+    let mut toolpath = sequence(&input)?;
+    limit_descents(&mut toolpath, setup.rates);
+    // The cutter stays on the stock: every level's area is cut from the
+    // stock's own, so this fails only on a defect.
+    ctx.check_on_stock(&toolpath, setup.radius_mm)?;
+    Ok((toolpath, warnings))
+}
+
+/// `warning` added to `warnings` unless it is there.
+fn push_once(warnings: &mut Vec<Warning>, warning: Warning) {
+    if !warnings.contains(&warning) {
+        warnings.push(warning);
+    }
+}
+
+/// S26: every straight cutting move of `toolpath` that goes down is fed
+/// no faster than lets it fall at the plunge rate. The Pocket code's
+/// plunges and entries already are; this holds whatever it is given.
+fn limit_descents(toolpath: &mut Toolpath, rates: LapRates) {
+    let mut from = None;
+    for mv in &mut toolpath.moves {
+        if let (Some(a), MoveKind::Linear, Some(feed_mm_min)) = (from, mv.kind, mv.feed_mm_min) {
+            let limit = descent_feed_mm_min(a, mv.to, rates.feed_mm_min, rates.plunge_mm_min);
+            mv.feed_mm_min = Some(feed_mm_min.min(limit));
+        }
+        from = Some(mv.to);
+    }
+}
+
+/// Two areas as one.
+fn joined(a: &[Region], b: &[Region]) -> Vec<Region> {
+    if a.is_empty() {
+        b.to_vec()
+    } else if b.is_empty() {
+        a.to_vec()
+    } else {
+        union(a, b, BOUNDARY_TOLERANCE_MM)
+    }
+}
+
+/// How many corners the outlines of `regions` have.
+fn corners(regions: &[Region]) -> usize {
+    regions
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+        .map(|c| c.polyline().vertices().len())
+        .sum()
+}
+
+/// What the whole of a rough's cutter may be over before the models are
+/// taken off, mm, with the ring round the models `shift_mm` wider:
+///
+/// - *Around the model*: the models' outline grown by twice the radius
+///   and the leave and a thousandth, the ring one pass wide (upstream's
+///   envelope, which moves out by what thinning the sections cost).
+/// - *The whole stock*: the stock.
+/// - *Inside shapes*: the shapes to cut within, less those to keep out
+///   of.
+///
+/// Less the models the operation does not name, and nothing off the
+/// stock: the cutter's edge reaches the stock's edge and does not pass
+/// it, as every operation's is held (the stock is taken `leave_mm`
+/// wider, since the level's inset takes the leave off again and there
+/// is nothing at the stock's edge to leave it on).
+///
+/// This is not [`Surface::domain`], which is where a cutter's centre may
+/// be: the level code insets what it is given by the radius itself, and
+/// what it then cuts is inside the domain.
+fn body(surface: &Surface, clear_mm: f64, leave_mm: f64, shift_mm: f64) -> Vec<Region> {
+    let reach = &surface.reach;
+    let on_stock = boundary::grown(&reach.stock, leave_mm);
+    let mut area = match &reach.within {
+        Some(within) if reach.keep_out.is_empty() => within.clone(),
+        Some(within) => difference(within, &reach.keep_out, BOUNDARY_TOLERANCE_MM),
+        None if reach.around_model => boundary::grown(
+            &surface.outline,
+            2.0 * clear_mm + ROUGH_RING_SLACK_MM + shift_mm,
+        ),
+        None => on_stock.clone(),
+    };
+    if !reach.neighbours.is_empty() && !area.is_empty() {
+        area = difference(&area, &reach.neighbours, BOUNDARY_TOLERANCE_MM);
+    }
+    if area.is_empty() {
+        return area;
+    }
+    intersection(&area, &on_stock, BOUNDARY_TOLERANCE_MM)
+}
+
+/// `regions` as [`plan_level`] takes them: nested from their own
+/// outlines, every one named `shape`.
+#[allow(clippy::type_complexity, reason = "the two lists plan_level takes")]
+fn nested(
+    regions: &[Region],
+    shape: &ShapeRef,
+) -> Result<(Vec<Region>, Vec<(ShapeRef, Contour)>), CamError> {
+    let contours: Vec<Contour> = regions
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()).cloned())
+        .collect();
+    let shapes = contours
+        .iter()
+        .map(|c| (shape.clone(), c.clone()))
+        .collect();
+    let (regions, _) = nest(contours)?;
+    Ok((regions, shapes))
+}
+
+/// `regions` nearest first from `from`, each next one the nearest to
+/// where the one before was reached (upstream's `orderRegionsGreedy`,
+/// by the outline's nearest point where upstream takes its first
+/// corner); as given when the tool has been nowhere yet.
+fn nearest_first(regions: Vec<Region>, from: Option<Point>) -> Vec<Region> {
+    let Some(mut at) = from else {
+        return regions;
+    };
+    let mut left = regions;
+    let mut ordered = Vec::with_capacity(left.len());
+    while !left.is_empty() {
+        let reach = |r: &Region| nearest_point(r.outer().polyline(), at);
+        let pick = crate::sequence::nearest_of(left.iter().enumerate().map(|(i, r)| {
+            let gap_mm = reach(r).map_or(f64::INFINITY, |n| n.gap_mm);
+            (i, gap_mm)
+        }))
+        .unwrap_or(0);
+        let region = left.remove(pick);
+        if let Some(nearest) = reach(&region) {
+            at = nearest.point;
+        }
+        ordered.push(region);
+    }
+    ordered
+}
+
+/// The levels of `part`, an operation on targets that are cut as one
+/// surface, each with its blocks: design steps 1 to 3. `None` when its
+/// floor leaves nothing to cut, which its surface has warned of.
+fn cut_part(
+    setup: &Setup<'_>,
+    part: &SurfaceRoughOp,
+    warnings: &mut Vec<Warning>,
+    entry_warnings: &mut EntryWarnings,
+) -> Result<Option<Vec<CutLevel>>, CamError> {
+    let project = setup.project;
+    let surface = Surface::of_rough(project, part)?;
+    let had_no_depth = !surface.warnings().is_empty();
+    for warning in surface.warnings() {
+        push_once(warnings, warning.clone());
+    }
+    let lowest_mm = surface
+        .targets
+        .iter()
+        .map(|t| t.z_bottom_mm)
+        .fold(f64::INFINITY, f64::min);
+    if lowest_mm < -EPS_MM {
+        push_once(
+            warnings,
+            Warning::SurfaceBelowStock {
+                op: part.id.clone(),
+                by_mm: -lowest_mm,
+            },
+        );
+    }
+    if had_no_depth {
+        return Ok(None);
+    }
+    let shape = shape_of(project, part)?;
+    let radius_mm = setup.radius_mm;
+    let clear_mm = radius_mm + part.leave_radial_mm;
+    let flats: Vec<f64> = flats_mm(&surface, clear_mm)
+        .into_iter()
+        .map(|z_mm| z_mm + part.leave_axial_mm)
+        .collect();
+    let levels = levels_of(
+        surface.stock_top_z_mm(),
+        surface.floor_z_mm(),
+        setup.step_down_mm,
+        &flats,
+    )
+    .ok_or_else(|| CamError::InvalidStepDown {
+        op: part.id.clone(),
+        step_down_mm: setup.step_down_mm,
+    })?;
+
+    let thinning_mm = slice_decimation_tolerance_mm(radius_mm);
+    let (sections, reduced) = surface.sections(asked_cell_mm(radius_mm, setup.stepover_mm))?;
+    if let Some(warning) = reduced {
+        push_once(warnings, warning);
+    }
+    let outline_mm2 = area_mm2(&surface.outline);
+    let settings = LevelSettings {
+        op: &part.id,
+        strategy: &part.clearance,
+        // Upstream's rough cuts the ring along the walls first.
+        wall: WallRings::First,
+        direction: part.direction,
+        entry: &part.entry,
+        entry_tool: setup.entry_tool,
+        step_over_fraction: setup.step_over_fraction,
+        stepover_mm: setup.stepover_mm,
+        radius_mm,
+        stock_to_leave_mm: part.leave_radial_mm,
+        tolerance_mm: setup.tolerance_mm,
+        references: &[],
+        relief_sites: false,
+    };
+
+    let mut cut = Vec::new();
+    // Everything protected at a level above: nothing below it is cut.
+    let mut protected_above: Vec<Region> = Vec::new();
+    // The most thinning has moved any section so far, which every level
+    // from there down pays for.
+    let mut deviation_mm = 0.0_f64;
+    let mut reach: Option<(f64, Vec<Region>)> = None;
+    let mut anchor: Option<Point> = None;
+    for level in levels {
+        // The section is taken at the surface the tip must stay above.
+        let protection_z_mm = level.z_mm - part.leave_axial_mm;
+        let section = sections.at(protection_z_mm, thinning_mm, ROUGH_SECTION_BUDGET)?;
+        for warning in &section.warnings {
+            push_once(warnings, warning.clone());
+        }
+        deviation_mm = deviation_mm.max(section.deviation_mm);
+        if reach.as_ref().is_none_or(|(d, _)| *d < deviation_mm) {
+            let area = body(&surface, clear_mm, part.leave_radial_mm, 2.0 * deviation_mm);
+            reach = Some((deviation_mm, area));
+        }
+        let outline: &[Region] = reach.as_ref().map_or(&[], |(_, area)| area);
+
+        let mut protected = joined(&protected_above, &section.regions);
+        for tab in surface
+            .tabs
+            .iter()
+            .filter(|tab| tab.top_z_mm > level.z_mm + Z_TOLERANCE_MM)
+        {
+            protected = joined(&protected, &tab.column());
+        }
+        let vertices = corners(&protected);
+        if vertices > ROUGH_SECTION_BUDGET {
+            return Err(CamError::SurfaceTooDense {
+                op: part.id.clone(),
+                z_mm: level.z_mm,
+                vertices,
+                budget: ROUGH_SECTION_BUDGET,
+            });
+        }
+        let clearable = if protected.is_empty() {
+            outline.to_vec()
+        } else {
+            difference(outline, &protected, BOUNDARY_TOLERANCE_MM)
+        };
+        // Closing by a thousandth and the thinning's cost, then opening
+        // by a thousandth, drops slivers and keeps the area inside what
+        // the true sections allow.
+        let clearable = boundary::grown(
+            &boundary::inset(&clearable, CLEANUP_MM + deviation_mm),
+            CLEANUP_MM,
+        );
+
+        let mut was_cut = false;
+        if !clearable.is_empty() {
+            let (regions, shapes) = nested(&clearable, &shape)?;
+            let regions = nearest_first(regions, anchor);
+            let plan = plan_level(&settings, &regions, &shapes, &mut anchor)?;
+            // Entries always start from safe Z: a level can reach where
+            // no level above cut (upstream's `roughSurface.ts`).
+            let at = Level {
+                pass: cut.len(),
+                z_mm: level.z_mm,
+                descent_from_z_mm: setup.safe_z_mm,
+            };
+            let blocks = cut_level(&plan, at, setup.rates, entry_warnings);
+            if !blocks.is_empty() {
+                was_cut = true;
+                cut.push(CutLevel {
+                    allowed: plan.allowed,
+                    centres: plan.centre_regions,
+                    blocks,
+                });
+            }
+        }
+        if level.flat && !was_cut {
+            push_once(
+                warnings,
+                Warning::SurfaceFloorCollapsed {
+                    op: part.id.clone(),
+                    z_mm: level.z_mm,
+                },
+            );
+        }
+
+        // What stays protected below. A section that is nearly the whole
+        // outline is taken as the outline.
+        if !section.regions.is_empty() {
+            let shadow = if area_mm2(&section.regions) > SOLID_FLOOR_FRACTION * outline_mm2 {
+                joined(&section.regions, &surface.outline)
+            } else {
+                section.regions
+            };
+            protected_above = joined(&protected_above, &shadow);
+        }
+    }
+    Ok(Some(cut))
+}
+
+/// The shape a part's blocks are named after: its first target. Every
+/// block of a part has it, so the sequencer keeps a part's levels in
+/// order and takes parts nearest first.
+fn shape_of(project: &Project, part: &SurfaceRoughOp) -> Result<ShapeRef, CamError> {
+    let id = part
+        .targets
+        .first()
+        .ok_or_else(|| CamError::SurfaceNoTargets {
+            op: part.id.clone(),
+        })?;
+    let instance = project
+        .instances
+        .iter()
+        .find(|i| &i.id == id)
+        .ok_or_else(|| CamError::UnknownInstance {
+            op: part.id.clone(),
+            instance: id.clone(),
+        })?;
+    Ok(ShapeRef {
+        instance: instance.id.clone(),
+        instance_name: instance.name.clone(),
+        profile: 0,
     })
+}
+
+/// S9 for one level, as a Pocket's passes are held: the cutter's
+/// footprint along the level's cuts lies in the material the level may
+/// cut, and the tool's centre on every ramp and helix in the level's
+/// tool-centre area, where the whole cutter is in that material. A link
+/// the sequencer adds between two blocks is held by its own rule, to the
+/// area the two have cleared.
+///
+/// # Errors
+///
+/// [`CamError::OffMaterial`], which here is a defect: the level's paths
+/// are laid out inside that area.
+fn check_level(setup: &Setup<'_>, op: &SurfaceRoughOp, level: &CutLevel) -> Result<(), CamError> {
+    let mut moves = Vec::new();
+    for block in &level.blocks {
+        let from = block.descent_from;
+        moves.push(Move::rapid(dc_geometry::Point3::new(
+            from.x,
+            from.y,
+            block.descent_from_z_mm,
+        )));
+        if block.descent.is_empty() {
+            moves.push(Move::rapid(dc_geometry::Point3::new(
+                block.entry.x,
+                block.entry.y,
+                block.entry_z_mm,
+            )));
+        }
+        moves.extend(block.descent.iter().copied());
+        moves.extend(block.cuts.iter().copied());
+    }
+    let toolpath = Toolpath { moves };
+    let off_material = |area_mm2: f64| -> Result<(), CamError> {
+        let shape = level
+            .blocks
+            .first()
+            .map(|b| b.shape.clone())
+            .ok_or_else(|| CamError::internal("a level with no block cuts outside its material"))?;
+        Err(CamError::OffMaterial {
+            op: op.id.clone(),
+            shape,
+            area_mm2,
+        })
+    };
+    let tolerance_mm = setup.tolerance_mm;
+    if let Some(index) = entry::first_descent_outside(&toolpath, &level.centres, tolerance_mm) {
+        let stray = toolpath
+            .moves
+            .get(index.saturating_sub(1)..=index)
+            .map(|pair| Toolpath {
+                moves: pair.to_vec(),
+            })
+            .unwrap_or_default();
+        return off_material(area_mm2(&footprint_at(
+            &stray,
+            setup.radius_mm,
+            tolerance_mm,
+        )));
+    }
+    let swept = footprint_at(
+        &entry::without_descents(&toolpath),
+        setup.radius_mm,
+        tolerance_mm,
+    );
+    if swept.is_empty() {
+        return Ok(());
+    }
+    let boundary_mm: f64 = level
+        .allowed
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+        .map(|c| c.polyline().length_mm())
+        .sum();
+    let outside_mm2 = area_mm2(&difference(&swept, &level.allowed, tolerance_mm));
+    if outside_mm2 <= (tolerance_mm + EPS_MM) * boundary_mm {
+        Ok(())
+    } else {
+        off_material(outside_mm2)
+    }
 }
 
 #[cfg(test)]

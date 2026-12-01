@@ -364,9 +364,12 @@ fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -
         }),
         // Format 27 (#646): one run, its own, on the stock.
         Operation::PhotoVCarve(op) => generate_photo(project, op).map(|(t, w)| (plain(t), w)),
-        // Format 33: one run each, on the stock. Until phase 7's slices
-        // 10 and 11 build the generators each is an error, reported on
-        // the operation like any other, so nothing is exported.
+        // Format 33: one run each, on the stock. Until phase 7's slice
+        // 11 builds the finish's generator it is an error, reported on
+        // the operation like any other, so nothing is exported; and
+        // until slice 12 gives the safety pass a surface operation's
+        // material, a Surface Rough's run is generated, for the preview
+        // and the simulation, and refused at export.
         Operation::SurfaceRough(op) => {
             generate_surface_rough(project, op).map(|(t, w)| (plain(t), w))
         }
