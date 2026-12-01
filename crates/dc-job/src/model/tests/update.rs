@@ -17,9 +17,9 @@ use dc_project::test_support::{sample_surface_finish, sample_surface_rough, tool
 use dc_project::{InstanceId, ModelId, ModelShape, Operation, Project};
 
 use super::super::{
-    HeightmapChoice, Located, ModelEdit, NotFollowed, Reread, SizeAxis, SizeLock, SourceFile,
-    SourceStamp, SourceState, add, apply_update, edit, locate, place_added, place_heightmap,
-    place_mesh, relink, relinked, source_lines, update,
+    HeightmapChoice, Located, ModelEdit, NotFollowed, Recorded, Reread, SizeAxis, SizeLock,
+    SourceFile, SourceStamp, SourceState, add, apply_update, classify, edit, locate, place_added,
+    place_heightmap, place_mesh, plain_name, relink, relinked, source_lines, source_path, update,
 };
 use super::{TOL_MM, body, cube_file, file_of, heights, in_mm, instance, picture, relief, stocked};
 use crate::error::JobError;
@@ -700,4 +700,200 @@ fn a_network_a_device_and_an_escaping_path_are_not_followed() {
     let project = add(&stocked(12.0), &placed).expect("added");
     let state = SourceState::NotFollowed(NotFollowed::Network);
     assert!(source_lines(&project, &[(placed.models[0].id.clone(), state)]).is_empty());
+}
+
+/// The classifier of recorded paths, on every system the same (the
+/// security rule of "Algorithms → Links"). A relative path is plain
+/// names split at either separator: no empty part, no `.` or `..`, no
+/// colon (a drive, an alternate stream), no control character, no
+/// Windows device name with or without an extension, nothing ending in
+/// a dot or a space. Pushing a part that is itself rooted would replace
+/// the folder on Windows; no such part gets as far as being pushed.
+#[test]
+fn a_recorded_path_is_classified_from_its_text() {
+    use NotFollowed::{Device, Network, Outside};
+    for (recorded, why) in [
+        ("../x.stl", Outside),
+        ("a/../../x.stl", Outside),
+        (r"..\x.stl", Outside),
+        (r"a\..\..\x.stl", Outside),
+        (r"a/C:\x.stl", Outside),
+        ("C:x.stl", Outside),
+        ("a/b:stream", Outside),
+        ("a//b.stl", Outside),
+        ("a/./b.stl", Outside),
+        ("./b.stl", Outside),
+        ("a/", Outside),
+        (r"\models\x.stl", Outside),
+        (r"\\host\share\x.stl", Network),
+        ("//host/share/x.stl", Network),
+        (r"/\host\share\x.stl", Network),
+        (r"a/\\host\share\x.stl", Outside),
+        (r"x/\\?\UNC\host\share", Outside),
+        (r"\\?\C:\x.stl", Device),
+        (r"\\.\COM1", Device),
+        ("sub/NUL", Outside),
+        ("sub/nul.stl", Outside),
+        ("sub/com1.stl", Outside),
+        ("LPT9", Outside),
+        ("con", Outside),
+        ("aux.tar.gz", Outside),
+        ("PRN .txt", Outside),
+        ("sub/tray\u{1}.stl", Outside),
+        ("sub/tray\0.stl", Outside),
+        ("sub/tray\u{7f}.stl", Outside),
+        ("tray.stl.", Outside),
+        ("tray.stl ", Outside),
+        ("models /tray.stl", Outside),
+        ("", Outside),
+    ] {
+        assert_eq!(
+            classify(recorded),
+            Recorded::NotFollowed(why),
+            "{recorded:?}"
+        );
+        assert!(
+            matches!(locate(Some(Path::new("job")), recorded), Located::NotFollowed(w) if w == why),
+            "{recorded:?}"
+        );
+    }
+    for (recorded, parts) in [
+        ("tray.3mf", vec!["tray.3mf"]),
+        ("models/tray.3mf", vec!["models", "tray.3mf"]),
+        ("a/b/c.stl", vec!["a", "b", "c.stl"]),
+        (r"a\b\c.stl", vec!["a", "b", "c.stl"]),
+        ("v1..2/tray.final.stl", vec!["v1..2", "tray.final.stl"]),
+        (
+            "console/communal/null.stl",
+            vec!["console", "communal", "null.stl"],
+        ),
+        ("com10.stl", vec!["com10.stl"]),
+        ("été/plateau n°2.stl", vec!["été", "plateau n°2.stl"]),
+    ] {
+        assert_eq!(
+            classify(recorded),
+            Recorded::InsideProject(parts),
+            "{recorded:?}"
+        );
+    }
+    // Absolute by the text, on every system: a leading separator, and a
+    // drive with a root. Followed only where the system calls it
+    // absolute; elsewhere it is no path of this computer.
+    for recorded in [
+        "/home/jo/tray.stl",
+        r"C:\models\tray.stl",
+        "c:/models/tray.stl",
+    ] {
+        assert_eq!(
+            classify(recorded),
+            Recorded::LocalAbsolute(Path::new(recorded).to_path_buf()),
+            "{recorded:?}"
+        );
+        let located = locate(Some(Path::new("job")), recorded);
+        if Path::new(recorded).is_absolute() {
+            assert_eq!(located, Located::File(Path::new(recorded).to_path_buf()));
+        } else {
+            assert_eq!(located, Located::NotFollowed(Outside), "{recorded:?}");
+        }
+    }
+}
+
+/// For any text at all, a path the classifier puts inside the project
+/// is inside it: the file built from it starts with the folder and has
+/// only plain names after it, as many as the parts. The texts are every
+/// string of up to five pieces from an alphabet of what could matter:
+/// names, dots, both separators, a colon, a drive, a device name, a
+/// space and a control character.
+#[test]
+fn whatever_is_inside_the_project_stays_inside_it() {
+    use std::path::Component;
+    const PIECES: [&str; 14] = [
+        "a", "b.stl", ".", "..", "/", "\\", ":", "C:", "NUL", "com1", " ", "\u{1}", "?", "host",
+    ];
+    let folder = Path::new("work").join("job");
+    let depth = folder.components().count();
+    let (mut inside, mut tried) = (0_u32, 0_u32);
+    let mut indices = vec![0_usize];
+    loop {
+        let recorded: String = indices
+            .iter()
+            .map(|&i| PIECES.get(i).copied().unwrap_or_default())
+            .collect();
+        tried += 1;
+        match (classify(&recorded), locate(Some(&folder), &recorded)) {
+            (Recorded::InsideProject(parts), Located::File(file)) => {
+                inside += 1;
+                assert!(file.starts_with(&folder), "{recorded:?} → {file:?}");
+                let below: Vec<Component<'_>> = file.components().skip(depth).collect();
+                assert_eq!(below.len(), parts.len(), "{recorded:?} → {file:?}");
+                for (component, part) in below.iter().zip(&parts) {
+                    assert_eq!(
+                        *component,
+                        Component::Normal(part.as_ref()),
+                        "{recorded:?} → {file:?}"
+                    );
+                    assert!(plain_name(part), "{recorded:?}: {part:?}");
+                }
+            }
+            (Recorded::InsideProject(_), other) => {
+                panic!("{recorded:?} is inside the project and located as {other:?}")
+            }
+            (Recorded::NotFollowed(why), located) => {
+                assert_eq!(located, Located::NotFollowed(why), "{recorded:?}");
+            }
+            (Recorded::LocalAbsolute(_), located) => {
+                assert!(
+                    !matches!(&located, Located::File(file) if file.starts_with(&folder)),
+                    "{recorded:?}"
+                );
+            }
+        }
+        // The next string: count up in base 14, then grow.
+        let mut at = 0;
+        loop {
+            match indices.get_mut(at) {
+                Some(index) if *index + 1 < PIECES.len() => {
+                    *index += 1;
+                    break;
+                }
+                Some(index) => {
+                    *index = 0;
+                    at += 1;
+                }
+                None => {
+                    indices.push(0);
+                    break;
+                }
+            }
+        }
+        if indices.len() > 5 {
+            break;
+        }
+    }
+    assert!(tried > 500_000, "{tried}");
+    assert!(inside > 100, "{inside} of {tried} were inside");
+}
+
+/// What is recorded is what will be followed (capability 136): a file
+/// below the project is recorded relative, with `/`, only when every
+/// part of the way is a plain name. One that is not (a name with a
+/// colon or a backslash, which some systems allow) is recorded as it
+/// was given, absolute, so nothing recorded here is refused later.
+#[test]
+fn a_path_is_recorded_relative_only_when_it_will_be_followed() {
+    let job = Path::new("work").join("job");
+    let project_file = job.join("plaque.dcv");
+    for name in ["tray.stl", "plateau n°2.stl"] {
+        let recorded = source_path(&project_file, &job.join("models").join(name));
+        assert_eq!(recorded, format!("models/{name}"));
+        assert!(matches!(classify(&recorded), Recorded::InsideProject(_)));
+    }
+    for name in ["tray:v2.stl", "NUL.stl", "tray.stl.", r"a\b.stl"] {
+        let file = job.join("models").join(name);
+        assert_eq!(
+            source_path(&project_file, &file),
+            file.to_string_lossy(),
+            "{name:?} is recorded as given"
+        );
+    }
 }

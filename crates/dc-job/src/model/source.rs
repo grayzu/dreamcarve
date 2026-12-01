@@ -112,6 +112,35 @@ impl SourceStamp {
     }
 }
 
+/// What a recorded path is ([`classify`]), from its text alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Recorded<'a> {
+    /// A path below the project's folder: these plain names, one inside
+    /// the next.
+    InsideProject(Vec<&'a str>),
+    /// An absolute path on this computer's own disks.
+    LocalAbsolute(PathBuf),
+    /// A path that is never opened without the user naming the file.
+    NotFollowed(NotFollowed),
+}
+
+/// What the recorded path `recorded` is, decided from the text alone
+/// and the same on every system. The one place a recorded path is
+/// read: no other code makes a path of one.
+#[must_use]
+pub fn classify(recorded: &str) -> Recorded<'_> {
+    let _ = recorded;
+    Recorded::NotFollowed(NotFollowed::Outside)
+}
+
+/// Whether `part` is a plain name: what one part of a recorded relative
+/// path must be, and what [`source_path`](super::source_path) records.
+#[must_use]
+pub fn plain_name(part: &str) -> bool {
+    let _ = part;
+    false
+}
+
 /// Where the recorded path `recorded` is
 /// ([`source_path`](super::source_path) made it, or anyone who wrote the
 /// project file did), decided from the text alone: nothing is looked up
