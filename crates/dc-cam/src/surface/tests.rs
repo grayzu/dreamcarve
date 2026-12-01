@@ -1,0 +1,558 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Tests of [`Surface`] as a whole, and the projects the modules' own
+//! tests build theirs from.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test code reports failure by panicking"
+)]
+
+use super::*;
+use crate::WarningCode;
+use crate::error::{SurfaceCutterProblem, SurfaceTargetProblem};
+use dc_geometry::mesh::shapes;
+use dc_geometry::{Polyline, Transform, assert_approx_eq};
+use dc_project::test_support::{
+    relief_project, sample_project, sample_surface_finish, sample_surface_rough, tool_6_35_upcut,
+    tool_ball_3_175, tool_tbn_fine, tool_v_bit_90,
+};
+use dc_project::{
+    DefinitionId, FeatureDefinition, FeatureInstance, MeshData, MeshModel, MeshUnits, Model,
+    ModelId, ModelShape, Operation, Tool, ToolId, ToolKind, UpAxis,
+};
+use std::sync::Arc;
+
+/// `mesh` as a model a file gave: its numbers in single precision,
+/// millimetres, Z up.
+pub(super) fn mesh_model(id: &str, mesh: &TriMesh) -> Model {
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "a file holds single precision"
+    )]
+    let positions: Vec<[f32; 3]> = mesh
+        .positions()
+        .iter()
+        .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+        .collect();
+    Model {
+        id: ModelId::new(id),
+        name: id.to_owned(),
+        source: None,
+        shape: ModelShape::Mesh(MeshModel {
+            units: MeshUnits::Mm,
+            up: UpAxis::Z,
+            flipped: false,
+            turn_x_deg: 0.0,
+            turn_y_deg: 0.0,
+            data: Arc::new(MeshData::from_buffers(&positions, mesh.triangles())),
+        }),
+    }
+}
+
+/// A project with no shape and no operation on stock `width_mm` ×
+/// `height_mm` × `thickness_mm`, with four tools: `t1` a 6.35 mm end
+/// mill, `t2` a 3.175 mm ball nose, `t3` a 90° V-bit and `t4` the fine
+/// tapered ball nose.
+pub(super) fn bare_project(width_mm: f64, height_mm: f64, thickness_mm: f64) -> Project {
+    let mut project = sample_project();
+    project.stock.width_mm = width_mm;
+    project.stock.height_mm = height_mm;
+    project.stock.thickness_mm = Some(thickness_mm);
+    project.operations.clear();
+    project.instances.clear();
+    project.definitions.clear();
+    let renamed = |tool: Tool, id: &str| Tool {
+        id: ToolId::new(id),
+        ..tool
+    };
+    project.tools = vec![
+        tool_6_35_upcut(),
+        tool_ball_3_175(),
+        renamed(tool_v_bit_90(), "t3"),
+        renamed(tool_tbn_fine(), "t4"),
+    ];
+    project
+}
+
+/// Adds to `project` a definition `d-<instance>` with `profiles` and an
+/// instance `instance` of it placed by `transform`, of `model` when one
+/// is named, from `z.0` to `z.1`.
+pub(super) fn place(
+    project: &mut Project,
+    instance: &str,
+    model: Option<&str>,
+    profiles: Vec<Polyline>,
+    transform: Transform,
+    z: Option<(f64, f64)>,
+) {
+    let definition = FeatureDefinition {
+        id: DefinitionId::new(format!("d-{instance}")),
+        name: instance.to_owned(),
+        shape: None,
+        profiles,
+        model: model.map(ModelId::new),
+    };
+    project.instances.push(FeatureInstance {
+        id: InstanceId::new(instance),
+        definition: definition.id.clone(),
+        transform,
+        name: instance.to_owned(),
+        visible: true,
+        locked: false,
+        construction: false,
+        group: None,
+        z_top_mm: z.map(|(_, top)| top),
+        z_bottom_mm: z.map(|(bottom, _)| bottom),
+    });
+    project
+        .definitions
+        .insert(definition.id.clone(), definition);
+}
+
+/// A rectangle from the origin as an outline.
+pub(super) fn rect(width_mm: f64, height_mm: f64) -> Polyline {
+    Polyline::rect(Point::new(0.0, 0.0), width_mm, height_mm)
+}
+
+/// The wedge the tests stand on the stock: 30 mm along X, 20 mm along
+/// Y, rising from nothing at X = 0 to 10 mm at X = 30. Every number of
+/// it is exact in single precision.
+pub(super) fn wedge() -> shapes::ExactShape {
+    shapes::wedge(30.0, 20.0, 10.0)
+}
+
+/// A 100 × 80 × 20 mm stock with the wedge as model `m1`, instance
+/// `w`, placed by `transform` with its bottom at 5 mm and its top at
+/// 15 mm: its own height.
+pub(super) fn wedge_project(transform: Transform) -> Project {
+    let mut project = bare_project(100.0, 80.0, 20.0);
+    project.models.push(mesh_model("m1", wedge().mesh()));
+    place(
+        &mut project,
+        "w",
+        Some("m1"),
+        vec![rect(30.0, 20.0)],
+        transform,
+        Some((5.0, 15.0)),
+    );
+    project
+}
+
+/// The wedge standing at (20, 30).
+pub(super) fn wedge_at_20_30() -> Project {
+    wedge_project(Transform::translate(20.0, 30.0))
+}
+
+/// A Surface Finish of `targets` with tool `tool`, around the model.
+pub(super) fn finish_of(targets: &[&str], tool: &str) -> SurfaceFinishOp {
+    SurfaceFinishOp {
+        targets: targets.iter().map(|t| InstanceId::new(*t)).collect(),
+        tool: ToolId::new(tool),
+        ..sample_surface_finish()
+    }
+}
+
+/// A Surface Rough of `targets` with the end mill `t1`, leaving
+/// nothing, around the model.
+pub(super) fn rough_of(targets: &[&str]) -> SurfaceRoughOp {
+    SurfaceRoughOp {
+        targets: targets.iter().map(|t| InstanceId::new(*t)).collect(),
+        leave_radial_mm: 0.0,
+        leave_axial_mm: 0.0,
+        ..sample_surface_rough()
+    }
+}
+
+/// True when `p` is in one of `regions`.
+pub(super) fn within(regions: &[Region], p: Point) -> bool {
+    regions.iter().any(|r| r.contains_point(p))
+}
+
+/// Until slices 10 and 11, generating either surface operation is an
+/// error that names the operation: a project that holds one loads,
+/// saves and validates, and nothing is cut for it.
+#[test]
+fn a_surface_operation_is_not_generated_yet() {
+    let project = relief_project();
+    let rough = generate_surface_rough(&project, &sample_surface_rough()).unwrap_err();
+    assert_eq!(
+        rough.to_string(),
+        "operation `Rough` (`o2`) is a Surface Rough, which this build of DreamCarve cannot cut yet; nothing is exported while it is enabled"
+    );
+    let finish = generate_surface_finish(&project, &sample_surface_finish()).unwrap_err();
+    assert!(
+        matches!(&finish, CamError::SurfaceNotBuilt { op, kind: "Surface Finish", .. } if op.as_str() == "o3"),
+        "{finish:?}"
+    );
+}
+
+/// Design, "Targets": a model's own heights, 0 at its lowest point,
+/// are mapped onto its instance's bottom and top, and its plan by the
+/// instance's transform. The wedge at (20, 30) from 5 to 15 mm is at
+/// its own size; from 2 to 18 mm it is stretched in Z alone, so half
+/// way along it is at 2 + 8.
+#[test]
+fn targets_stand_where_their_instances_put_them() {
+    let project = wedge_at_20_30();
+    let surface = Surface::of_finish(&project, &finish_of(&["w"], "t2")).unwrap();
+    assert_approx_eq!(surface.model_top_z_mm(), 15.0, 1e-12);
+    assert_approx_eq!(surface.stock_top_z_mm(), 20.0, 1e-12);
+    assert_approx_eq!(surface.floor_z_mm(), 5.0, 1e-12);
+    let (grid, warning) = surface.model_grid(0.25).unwrap();
+    assert!(warning.is_none());
+    // The cell over (35, 40), half way along the ramp, holds the ramp
+    // between 5 + 5 and a cell's rise more.
+    let (i, j) = grid.cell_at(Point::new(35.0, 40.0)).unwrap();
+    let z_mm = grid.z_mm(i, j).unwrap();
+    assert!((10.0..=10.0 + 0.25 / 3.0 + 1e-9).contains(&z_mm), "{z_mm}");
+    // Off the model there is no model.
+    let (i, j) = grid.cell_at(Point::new(19.0, 40.0)).unwrap();
+    assert!(grid.z_mm(i, j).is_none());
+
+    let mut stretched = project;
+    stretched.instances[0].z_bottom_mm = Some(2.0);
+    stretched.instances[0].z_top_mm = Some(18.0);
+    let surface = Surface::of_finish(&stretched, &finish_of(&["w"], "t2")).unwrap();
+    let (grid, _) = surface.model_grid(0.25).unwrap();
+    let (i, j) = grid.cell_at(Point::new(35.0, 40.0)).unwrap();
+    let z_mm = grid.z_mm(i, j).unwrap();
+    assert!(
+        (10.0..=10.0 + 1.6 * 0.25 / 3.0 + 1e-9).contains(&z_mm),
+        "{z_mm}"
+    );
+    assert_approx_eq!(surface.floor_z_mm(), 2.0, 1e-12);
+}
+
+/// Design, "Targets", and the survey's M3: a mirrored instance cuts the
+/// mirror image. The wedge mirrored in X and moved to end at X = 50
+/// rises towards −X: its high end is at X = 20 where the plain one's
+/// is at X = 50, and the cutter's lowest tip over a point of one is its
+/// lowest over the mirror point of the other, for every cutter.
+#[test]
+fn a_mirrored_instance_cuts_the_mirror_image() {
+    let plain = wedge_at_20_30();
+    // x ↦ 70 − x maps the footprint 20..50 onto itself.
+    let mirrored =
+        wedge_project(Transform::mirror_x_about(0.0).then(Transform::translate(50.0, 30.0)));
+    for tool in ["t1", "t2", "t3", "t4"] {
+        let op = finish_of(&["w"], tool);
+        let (a, b) = (
+            Surface::of_finish(&plain, &op).unwrap(),
+            Surface::of_finish(&mirrored, &op).unwrap(),
+        );
+        let (grid_a, _) = a.grid(0.2).unwrap();
+        let (grid_b, _) = b.grid(0.2).unwrap();
+        let mut highest = f64::NEG_INFINITY;
+        // Points over the ramp and the floor before it, a cutter's
+        // radius and more from the wedge's walls: beside a wall a
+        // cutter stands off by up to a cell, which the two grids, whose
+        // cells do not mirror onto each other, need not do alike.
+        for step in 0..60 {
+            let p = Point::new(18.0 + 0.47 * f64::from(step), 33.8 + 0.2 * f64::from(step));
+            let q = Point::new(70.0 - p.x, p.y);
+            let on_plain = drop_tip_mm(&grid_a, a.tip(), p).unwrap();
+            let on_mirrored = drop_tip_mm(&grid_b, b.tip(), q).unwrap();
+            // Each is within a cell's rise across its diagonal of the
+            // contact height, on a ramp of 1 in 3.
+            assert!(
+                (on_plain - on_mirrored).abs() <= 0.2 * 2.0_f64.sqrt() / 3.0 + 1e-6,
+                "{tool} at {p:?}: {on_plain} against {on_mirrored}"
+            );
+            highest = highest.max(on_mirrored);
+        }
+        assert!(highest > 13.0, "{tool}: the mirrored ramp is not cut");
+        // The high end, with its wall, is where the mirror puts it.
+        let near_wall = drop_tip_mm(&grid_b, b.tip(), Point::new(20.5, 40.0)).unwrap();
+        let far_end = drop_tip_mm(&grid_b, b.tip(), Point::new(49.5, 40.0)).unwrap();
+        assert!(
+            near_wall > 14.0 && far_end < 8.0,
+            "{tool}: {near_wall}, {far_end}"
+        );
+    }
+}
+
+/// Design, "Targets": several targets are one surface. The relief's
+/// block and its heightmap are two models an operation names together:
+/// one outline of two parts, one grid with both in it, one section.
+#[test]
+fn several_targets_are_one_surface() {
+    let project = relief_project();
+    let surface = Surface::of_finish(&project, &sample_surface_finish()).unwrap();
+    assert_eq!(surface.outline().len(), 2);
+    assert_approx_eq!(
+        dc_geometry::area_mm2(surface.outline()),
+        200.0 + 400.0,
+        1e-6
+    );
+    let (grid, _) = surface.model_grid(0.2).unwrap();
+    let height_at = |x: f64, y: f64| {
+        let (i, j) = grid.cell_at(Point::new(x, y))?;
+        grid.z_mm(i, j)
+    };
+    // The block is 4 mm tall from 2 mm; the terrain is between 3 and 6.
+    assert_approx_eq!(height_at(20.0, 55.0).unwrap(), 6.0, 1e-9);
+    let terrain = height_at(70.0, 60.0).unwrap();
+    assert!((3.0..=6.0).contains(&terrain), "{terrain}");
+    assert!(height_at(45.0, 55.0).is_none());
+
+    let (sections, warning) = surface.sections(0.2).unwrap();
+    assert!(warning.is_none());
+    let section = sections.at(4.0, 0.01, ROUGH_SECTION_BUDGET).unwrap();
+    assert!(within(&section.regions, Point::new(20.0, 55.0)));
+    // The terrain's highest corner is its bottom right.
+    assert!(within(&section.regions, Point::new(78.0, 52.0)));
+    assert!(!within(&section.regions, Point::new(45.0, 55.0)));
+    assert_eq!(section.open_chains, 0);
+    assert!(section.warnings.is_empty());
+}
+
+/// A heightmap target's cells hold its blended surface: never below it
+/// at any point, and its own height where it is highest.
+#[test]
+fn a_heightmaps_grid_is_never_below_its_surface() {
+    let project = relief_project();
+    let surface = Surface::of_finish(&project, &finish_of(&["i3"], "t2")).unwrap();
+    let Placed::Picture(picture) = &surface.targets[0].placed else {
+        panic!("the terrain is a heightmap");
+    };
+    let (grid, _) = surface.model_grid(0.3).unwrap();
+    let mut highest = f64::NEG_INFINITY;
+    for a in 0..=80 {
+        for b in 0..=80 {
+            let p = Point::new(60.0 + 0.25 * f64::from(a), 50.0 + 0.25 * f64::from(b));
+            let Some(z_mm) = picture.top_at(p) else {
+                continue;
+            };
+            let (i, j) = grid.cell_at(p).unwrap();
+            let cell_mm = grid.z_mm(i, j).unwrap();
+            assert!(cell_mm >= z_mm - 1e-9, "at {p:?}: {cell_mm} under {z_mm}");
+            highest = highest.max(cell_mm);
+        }
+    }
+    // White, the top, is the picture's last pixel: the bottom right.
+    assert_approx_eq!(highest, 6.0, 1e-9);
+    assert_approx_eq!(surface.model_top_z_mm(), 6.0, 1e-12);
+}
+
+/// Design, "The floor": a floor at or above the top of the models
+/// leaves nothing to cut, and says so. A rough of the relief leaving
+/// 4 mm above models that are at most 4 mm tall has its floor at 6 mm.
+#[test]
+fn a_floor_at_the_models_top_warns_of_no_depth() {
+    let project = relief_project();
+    let mut op = sample_surface_rough();
+    assert!(
+        Surface::of_rough(&project, &op)
+            .unwrap()
+            .warnings()
+            .is_empty()
+    );
+    op.leave_axial_mm = 4.0;
+    let surface = Surface::of_rough(&project, &op).unwrap();
+    assert_approx_eq!(surface.floor_z_mm(), 6.0, 1e-12);
+    let [warning] = surface.warnings() else {
+        panic!("{:?}", surface.warnings());
+    };
+    assert_eq!(warning.code(), WarningCode::SurfaceNoDepth);
+    assert_eq!(
+        warning.to_string(),
+        "its floor is 6 mm above the stock bottom, at or above the top of its models at 6 mm, so there is nothing to cut; lower the Pocket round the models, raise the models, or leave less"
+    );
+    assert_eq!(warning.op().map(OperationId::as_str), Some("o2"));
+}
+
+/// A rough clears with a flat cutter's footprint whatever its cutter,
+/// and takes an end mill or a ball nose only; a finish cuts with its
+/// tool's own shape.
+#[test]
+fn a_rough_is_flat_and_a_finish_is_its_tool() {
+    let project = wedge_at_20_30();
+    let mut rough = rough_of(&["w"]);
+    let flat = Surface::of_rough(&project, &rough).unwrap();
+    assert_eq!(*flat.tip(), Tip::flat(3.175));
+    rough.tool = ToolId::new("t2");
+    let ball = Surface::of_rough(&project, &rough).unwrap();
+    assert_eq!(*ball.tip(), Tip::flat(1.5875));
+    rough.tool = ToolId::new("t3");
+    let refused = Surface::of_rough(&project, &rough).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "operation `o2` roughs with tool `90° V-bit`, a V-bit; a Surface Rough needs an end mill or a ball nose"
+    );
+    let finish = Surface::of_finish(&project, &finish_of(&["w"], "t2")).unwrap();
+    assert_eq!(*finish.tip(), Tip::Ball { radius_mm: 1.5875 });
+    assert_eq!(finish.op().as_str(), "o3");
+}
+
+/// What makes no surface, each by its own error: nothing is cut on a
+/// guess.
+#[test]
+fn a_surface_that_cannot_be_trusted_is_refused() {
+    let project = wedge_at_20_30();
+    let finish = || finish_of(&["w"], "t2");
+
+    let no_targets = Surface::of_finish(&project, &finish_of(&[], "t2")).unwrap_err();
+    assert_eq!(
+        no_targets.to_string(),
+        "operation `o3` names no model to cut"
+    );
+
+    let mut with_shape = project.clone();
+    place(
+        &mut with_shape,
+        "r",
+        None,
+        vec![rect(10.0, 10.0)],
+        Transform::IDENTITY,
+        None,
+    );
+    let not_model = Surface::of_finish(&with_shape, &finish_of(&["r"], "t2")).unwrap_err();
+    assert_eq!(
+        not_model.to_string(),
+        "operation `o3` targets instance `r`, which is a shape and not a model"
+    );
+
+    let mut no_top = project.clone();
+    no_top.instances[0].z_top_mm = None;
+    let mut upside_down = project.clone();
+    upside_down.instances[0].z_top_mm = Some(4.0);
+    for broken in [&no_top, &upside_down] {
+        let refused = Surface::of_finish(broken, &finish()).unwrap_err();
+        assert!(
+            matches!(
+                refused,
+                CamError::SurfaceTarget {
+                    problem: SurfaceTargetProblem::NoHeights,
+                    ..
+                }
+            ),
+            "{refused:?}"
+        );
+    }
+
+    let mut no_model = project.clone();
+    no_model.models.clear();
+    assert!(matches!(
+        Surface::of_finish(&no_model, &finish()),
+        Err(CamError::SurfaceTarget {
+            problem: SurfaceTargetProblem::ModelMissing { .. },
+            ..
+        })
+    ));
+
+    let mut flat = project.clone();
+    flat.models[0] = mesh_model(
+        "m1",
+        &TriMesh::new(
+            vec![
+                dc_geometry::Point3::new(0.0, 0.0, 1.0),
+                dc_geometry::Point3::new(30.0, 0.0, 1.0),
+                dc_geometry::Point3::new(0.0, 20.0, 1.0),
+            ],
+            vec![[0, 1, 2]],
+        )
+        .unwrap(),
+    );
+    assert!(matches!(
+        Surface::of_finish(&flat, &finish()),
+        Err(CamError::SurfaceTarget {
+            problem: SurfaceTargetProblem::Flat,
+            ..
+        })
+    ));
+
+    let mut squashed = relief_project();
+    squashed.instances[2].transform = Transform::scale(0.0, 1.0);
+    assert!(Surface::of_finish(&squashed, &finish_of(&["i3"], "t2")).is_err());
+
+    let mut drill = project.clone();
+    drill.tools[1].cutter = ToolKind::Drill;
+    assert!(matches!(
+        Surface::of_finish(&drill, &finish()),
+        Err(CamError::SurfaceCutter {
+            problem: SurfaceCutterProblem::NoShape,
+            ..
+        })
+    ));
+
+    let mut unknown_tool = finish();
+    unknown_tool.tool = ToolId::new("t9");
+    assert!(matches!(
+        Surface::of_finish(&project, &unknown_tool),
+        Err(CamError::UnknownTool { .. })
+    ));
+    assert!(matches!(
+        Surface::of_finish(&project, &finish_of(&["nobody"], "t2")),
+        Err(CamError::UnknownInstance { .. })
+    ));
+
+    let mut negative = finish();
+    negative.leave_mm = -0.1;
+    assert_eq!(
+        Surface::of_finish(&project, &negative)
+            .unwrap_err()
+            .to_string(),
+        "operation `o3` has leave_mm -0.1; it must be 0 or more"
+    );
+    let mut rough = rough_of(&["w"]);
+    rough.leave_axial_mm = f64::NAN;
+    assert!(matches!(
+        Surface::of_rough(&project, &rough),
+        Err(CamError::SurfaceLeave {
+            field: "leave_axial_mm",
+            ..
+        })
+    ));
+
+    let mut no_thickness = project.clone();
+    no_thickness.stock.thickness_mm = None;
+    assert!(matches!(
+        Surface::of_finish(&no_thickness, &finish()),
+        Err(CamError::MissingThickness)
+    ));
+
+    // A model whose stored numbers are not a mesh.
+    let mut unreadable = project;
+    unreadable.models[0].shape = ModelShape::Mesh(MeshModel {
+        units: MeshUnits::Mm,
+        up: UpAxis::Z,
+        flipped: false,
+        turn_x_deg: 0.0,
+        turn_y_deg: 0.0,
+        data: Arc::new(MeshData::new("!".into(), "!".into())),
+    });
+    let refused = Surface::of_finish(&unreadable, &finish()).unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            CamError::SurfaceTarget {
+                problem: SurfaceTargetProblem::Unreadable(_),
+                ..
+            }
+        ),
+        "{refused:?}"
+    );
+}
+
+/// The surface is the same however often it is made: nothing in it is
+/// in an order a hash gave.
+#[test]
+fn the_same_project_gives_the_same_surface() {
+    let project = relief_project();
+    let make = || {
+        let surface = Surface::of_rough(&project, &sample_surface_rough()).unwrap();
+        let (grid, _) = surface.grid(0.5).unwrap();
+        let heights: Vec<Option<f64>> = (0..grid.ny())
+            .flat_map(|j| (0..grid.nx()).map(move |i| (i, j)))
+            .map(|(i, j)| grid.z_mm(i, j))
+            .collect();
+        (surface.domain().to_vec(), heights)
+    };
+    assert_eq!(make(), make());
+    // The relief's Profile and rectangle are still what they were.
+    assert!(matches!(project.operations[0], Operation::Profile(_)));
+}

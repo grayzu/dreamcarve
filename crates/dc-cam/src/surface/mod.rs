@@ -1,0 +1,488 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The surface: what the two surface operations cut, and the two
+//! questions every strategy asks of it (`docs/specs/phase-7/design.md`,
+//! "Data model → dc-cam" and "Algorithms"): the height grid under a
+//! cutter ([`Surface::grid`], [`drop_tip_mm`]) and the models' section
+//! at a level ([`Surface::sections`]). With them come where the cutter
+//! may go ([`Surface::domain`]), how low ([`Surface::floor_at`]), what
+//! it must leave standing ([`Kept`]), and the feed of a move that goes
+//! down ([`descent_feed_mm_min`]).
+//!
+//! [`Surface`] is public because three things must build the same one:
+//! the generators here, `dc-gcode`'s safety pass, which rebuilds it from
+//! the project and holds the written program to it (S23 to S25), and
+//! `dc-job`'s design surface for the simulation. It is made from the
+//! project alone, never from another operation's toolpath.
+//!
+//! The generators themselves are not built yet: each fails with
+//! [`CamError::SurfaceNotBuilt`], so that no program is written for an
+//! operation nothing has generated. Slice 10 replaces
+//! [`generate_surface_rough`]'s body and slice 11
+//! [`generate_surface_finish`]'s.
+//!
+//! Frames: project space, Y-up, Z-up, millimetres, Z = 0 at the stock's
+//! bottom (ADR-0001). The files ported from PureCutCNC say what was
+//! re-derived for Y-up; most of this is distances and heights, which do
+//! not change.
+
+mod boundary;
+mod drop;
+mod feed;
+mod heights;
+mod kept;
+pub mod scallop;
+mod section;
+mod slice;
+mod tip;
+
+pub use drop::{
+    MAX_SURFACE_CELLS, MIN_SURFACE_CELL_MM, asked_cell_mm, drop_tip_mm, limited_cell_mm,
+};
+pub use feed::descent_feed_mm_min;
+pub use kept::{KEPT_CONTACT_TOLERANCE_MM, Kept, KeptRun};
+pub use section::{
+    ROUGH_SECTION_BUDGET, Section, Sections, WATERLINE_SECTION_BUDGET,
+    slice_decimation_tolerance_mm,
+};
+pub use slice::{MAX_STITCHED_CHAINS, Slice, SliceIndex};
+pub use tip::Tip;
+
+use crate::context::{check_diameter, thickness_mm, tool_of};
+use crate::{CamError, Toolpath, Warning};
+use boundary::{Bounds, Cut, Placed, TabFootprint, Target};
+use dc_geometry::{EPS_MM, HeightGrid, Point, Rect, Region, TriMesh};
+use dc_project::{
+    Boundary, InstanceId, OperationId, Project, SurfaceFinishOp, SurfaceRoughOp, ToolKind,
+};
+
+/// The toolpath of Surface Rough `op` on `project`.
+///
+/// Not built yet (slice 10): always [`CamError::SurfaceNotBuilt`].
+pub fn generate_surface_rough(
+    _project: &Project,
+    op: &SurfaceRoughOp,
+) -> Result<(Toolpath, Vec<Warning>), CamError> {
+    Err(CamError::SurfaceNotBuilt {
+        op: op.id.clone(),
+        name: op.name.clone(),
+        kind: "Surface Rough",
+    })
+}
+
+/// The toolpath of Surface Finish `op` on `project`.
+///
+/// Not built yet (slice 11): always [`CamError::SurfaceNotBuilt`].
+pub fn generate_surface_finish(
+    _project: &Project,
+    op: &SurfaceFinishOp,
+) -> Result<(Toolpath, Vec<Warning>), CamError> {
+    Err(CamError::SurfaceNotBuilt {
+        op: op.id.clone(),
+        name: op.name.clone(),
+        kind: "Surface Finish",
+    })
+}
+
+/// What a surface operation cuts: its models placed on the stock as one
+/// surface, where its cutter's centre may be, its floor, and what it
+/// must leave standing. Project space, millimetres, Z from the stock's
+/// bottom.
+#[derive(Debug, Clone)]
+pub struct Surface {
+    op: OperationId,
+    targets: Vec<Target>,
+    /// The mesh targets as one mesh, for the height grid; `None` when
+    /// every target is a heightmap.
+    mesh: Option<TriMesh>,
+    tip: Tip,
+    /// The targets' outlines, united.
+    outline: Vec<Region>,
+    domain: Vec<Region>,
+    /// The box round the domain, grown by the cutter's radius: every
+    /// point the cutter can be over.
+    area: Rect,
+    floor_z_mm: f64,
+    stock_top_z_mm: f64,
+    model_top_z_mm: f64,
+    kept: Kept,
+    tabs: Vec<TabFootprint>,
+    warnings: Vec<Warning>,
+}
+
+/// What of an operation a surface is made from.
+struct Asked<'a> {
+    op: &'a OperationId,
+    targets: &'a [InstanceId],
+    boundary: &'a Boundary,
+    cut: Cut,
+    tip: Tip,
+    /// What is left beside the models and what is kept out of, mm.
+    leave_beside_mm: f64,
+    /// What the floor is raised by, mm.
+    leave_above_floor_mm: f64,
+}
+
+/// Checks that `leave_mm`, the `field` of operation `op`, is 0 or more.
+fn check_leave(op: &OperationId, field: &'static str, leave_mm: f64) -> Result<(), CamError> {
+    if leave_mm.is_finite() && leave_mm >= 0.0 {
+        Ok(())
+    } else {
+        Err(CamError::SurfaceLeave {
+            op: op.clone(),
+            field,
+            leave_mm,
+        })
+    }
+}
+
+impl Surface {
+    /// The surface of Surface Rough `op` in `project`.
+    ///
+    /// A rough clears each level with a flat cutter's footprint, so its
+    /// [`Surface::tip`] is flat whatever its cutter: a ball nose of the
+    /// same radius is inside it. Its domain is wide enough for the
+    /// finish that follows, and its floor is raised by what it leaves
+    /// above the models.
+    ///
+    /// # Errors
+    ///
+    /// As [`Surface::of_finish`]; and [`CamError::SurfaceRoughCutter`]
+    /// for a tool that is neither an end mill nor a ball nose.
+    pub fn of_rough(project: &Project, op: &SurfaceRoughOp) -> Result<Self, CamError> {
+        let tool = tool_of(project, &op.id, &op.tool)?;
+        if !matches!(tool.cutter, ToolKind::EndMill | ToolKind::BallNose) {
+            return Err(CamError::SurfaceRoughCutter {
+                op: op.id.clone(),
+                tool: tool.name.clone(),
+                tool_id: tool.id.clone(),
+                cutter: tool.cutter.describe(),
+            });
+        }
+        check_diameter(tool)?;
+        check_leave(&op.id, "leave_radial_mm", op.leave_radial_mm)?;
+        check_leave(&op.id, "leave_axial_mm", op.leave_axial_mm)?;
+        Self::build(
+            project,
+            &Asked {
+                op: &op.id,
+                targets: &op.targets,
+                boundary: &op.boundary,
+                cut: Cut::Rough,
+                tip: Tip::flat(tool.diameter_mm / 2.0),
+                leave_beside_mm: op.leave_radial_mm,
+                leave_above_floor_mm: op.leave_axial_mm,
+            },
+        )
+        .map_err(|e| e.for_op(&op.id))
+    }
+
+    /// The surface of Surface Finish `op` in `project`, for its tool's
+    /// true shape.
+    ///
+    /// # Errors
+    ///
+    /// No surface is made when:
+    /// - the tool, a target, its definition or a boundary shape is not
+    ///   in the project;
+    /// - the tool cannot cut a surface ([`Tip::of`]), or the stock has
+    ///   no thickness;
+    /// - a leave is negative ([`CamError::SurfaceLeave`]);
+    /// - there is no target ([`CamError::SurfaceNoTargets`]), or one is
+    ///   not a model that can be read and placed with a height
+    ///   ([`CamError::SurfaceTarget`]);
+    /// - an outline cannot be placed, or a boundary shape is open
+    ///   ([`CamError::InvalidTarget`]);
+    /// - the boundary leaves the cutter nowhere to go
+    ///   ([`CamError::SurfaceEmptyBoundary`]).
+    pub fn of_finish(project: &Project, op: &SurfaceFinishOp) -> Result<Self, CamError> {
+        let tool = tool_of(project, &op.id, &op.tool)?;
+        let tip = Tip::of(tool)?;
+        check_leave(&op.id, "leave_mm", op.leave_mm)?;
+        Self::build(
+            project,
+            &Asked {
+                op: &op.id,
+                targets: &op.targets,
+                boundary: &op.boundary,
+                cut: Cut::Finish,
+                tip,
+                leave_beside_mm: op.leave_mm,
+                leave_above_floor_mm: 0.0,
+            },
+        )
+        .map_err(|e| e.for_op(&op.id))
+    }
+
+    fn build(project: &Project, asked: &Asked<'_>) -> Result<Self, CamError> {
+        // Slice 8, tests first: not built yet.
+        let _ = project;
+        Err(CamError::SurfaceEmptyBoundary {
+            op: asked.op.clone(),
+        })
+    }
+
+    /// The operation the surface is of.
+    #[must_use]
+    pub fn op(&self) -> &OperationId {
+        &self.op
+    }
+
+    /// The cutter the surface is cut with: the operation's tool for a
+    /// finish, a flat of its radius for a rough.
+    #[must_use]
+    pub fn tip(&self) -> &Tip {
+        &self.tip
+    }
+
+    /// The models' outlines seen from above, united, mm.
+    #[must_use]
+    pub fn outline(&self) -> &[Region] {
+        &self.outline
+    }
+
+    /// Where the cutter's centre may cut, mm: the boundary, less the
+    /// shapes and the neighbouring models it keeps out of.
+    #[must_use]
+    pub fn domain(&self) -> &[Region] {
+        &self.domain
+    }
+
+    /// The rectangle every grid of the surface covers, mm: the box
+    /// round the domain, grown by the cutter's radius, so that
+    /// everything under a cutter anywhere in the domain is in it.
+    #[must_use]
+    pub fn area(&self) -> Rect {
+        self.area
+    }
+
+    /// The operation's floor, mm above the stock bottom: the lowest of
+    /// its models' bottoms, raised to the stock bottom and to the floor
+    /// of the deepest enabled Pocket whose area contains every model's
+    /// outline, and, for a rough, by what it leaves above the models.
+    /// No cutting point is below it (S23).
+    #[must_use]
+    pub fn floor_z_mm(&self) -> f64 {
+        self.floor_z_mm
+    }
+
+    /// The stock top, mm: nothing above it is material.
+    #[must_use]
+    pub fn stock_top_z_mm(&self) -> f64 {
+        self.stock_top_z_mm
+    }
+
+    /// The highest any model reaches, mm above the stock bottom; it may
+    /// be above the stock top.
+    #[must_use]
+    pub fn model_top_z_mm(&self) -> f64 {
+        self.model_top_z_mm
+    }
+
+    /// The lowest the cutter's tip may be at `p`, mm:
+    /// [`Surface::floor_z_mm`], and inside the footprint of a placed
+    /// tab that holds a target, grown by the cutter's radius, the tab's
+    /// top when that is higher. A tab counts for each enabled Profile
+    /// that names its target.
+    #[must_use]
+    pub fn floor_at(&self, p: Point) -> f64 {
+        // Slice 8, tests first: not built yet.
+        let _ = p;
+        f64::NAN
+    }
+
+    /// The highest [`Surface::floor_at`] is at `p` or within `extra_mm`
+    /// of it.
+    fn floor_within(&self, p: Point, extra_mm: f64) -> f64 {
+        self.tabs
+            .iter()
+            .filter(|tab| tab.top_z_mm > self.floor_z_mm && tab.holds(p, extra_mm))
+            .map(|tab| tab.top_z_mm)
+            .fold(self.floor_z_mm, f64::max)
+    }
+
+    /// What the cutter must leave standing beside its cut.
+    #[must_use]
+    pub fn kept(&self) -> &Kept {
+        &self.kept
+    }
+
+    /// What the user should know of the surface as it was made:
+    /// `surface_no_depth`.
+    #[must_use]
+    pub fn warnings(&self) -> &[Warning] {
+        &self.warnings
+    }
+
+    /// The warning that the models were sampled at `used_mm` where
+    /// `asked_mm` was asked for; `None` when they were not.
+    fn reduced(&self, asked_mm: f64, used_mm: f64) -> Option<Warning> {
+        (used_mm > asked_mm).then(|| Warning::SurfaceSamplingReduced {
+            op: self.op.clone(),
+            asked_mm,
+            used_mm,
+        })
+    }
+
+    /// The models alone over `area` in cells of `cell_mm`: each cell the
+    /// highest any model reaches over it, and none where no model is.
+    fn models_over(&self, area: Rect, cell_mm: f64) -> Result<HeightGrid, CamError> {
+        let pictures: Vec<&heights::Picture> = self
+            .targets
+            .iter()
+            .filter_map(|t| match &t.placed {
+                Placed::Picture(picture) => Some(picture),
+                Placed::Mesh { .. } => None,
+            })
+            .collect();
+        let of_mesh = match &self.mesh {
+            Some(mesh) => Some(HeightGrid::of_mesh(mesh, area, cell_mm)?),
+            None => None,
+        };
+        if pictures.is_empty()
+            && let Some(grid) = of_mesh
+        {
+            return Ok(grid);
+        }
+        Ok(HeightGrid::from_fn(area, cell_mm, |cell| {
+            let of_mesh = of_mesh.as_ref().and_then(|grid| height_in(grid, cell));
+            pictures
+                .iter()
+                .filter_map(|picture| picture.highest_over(cell))
+                .chain(of_mesh)
+                .reduce(f64::max)
+        })?)
+    }
+
+    /// The models' heights over [`Surface::area`], and nothing where no
+    /// model is: each cell the highest any model reaches over it, never
+    /// below a model. The cell is `asked_cell_mm` ([`asked_cell_mm`]),
+    /// or larger when that would be more than [`MAX_SURFACE_CELLS`]
+    /// cells, with the `surface_sampling_reduced` warning that says so.
+    /// Not clamped to the stock or raised to the floor: what the
+    /// simulation asks to be kept.
+    ///
+    /// # Errors
+    ///
+    /// [`CamError::Geometry`] for a cell that is not a positive size.
+    pub fn model_grid(
+        &self,
+        asked_cell_mm: f64,
+    ) -> Result<(HeightGrid, Option<Warning>), CamError> {
+        let cell_mm = limited_cell_mm(self.area, asked_cell_mm);
+        let grid = self.models_over(self.area, cell_mm)?;
+        Ok((grid, self.reduced(asked_cell_mm, cell_mm)))
+    }
+
+    /// The surface a strategy sees, over [`Surface::area`]: in every
+    /// cell the higher of the models and the floor, and never above the
+    /// stock top. So a cell with no model is the floor (a tab's top
+    /// where a tab's footprint reaches it), a model that stands above
+    /// the stock is cut only as far as the stock goes, and
+    /// [`drop_tip_mm`] on it puts a cutter beside the models down on
+    /// the floor and no lower. Every cell has a height. The cell is
+    /// chosen as [`Surface::model_grid`] chooses it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Surface::model_grid`].
+    pub fn grid(&self, asked_cell_mm: f64) -> Result<(HeightGrid, Option<Warning>), CamError> {
+        let (models, warning) = self.model_grid(asked_cell_mm)?;
+        let half_diagonal_mm = models.cell_mm() * std::f64::consts::FRAC_1_SQRT_2;
+        let seen = HeightGrid::from_fn(self.area, models.cell_mm(), |cell| {
+            let middle = Point::new(
+                (cell.min.x + cell.max.x) / 2.0,
+                (cell.min.y + cell.max.y) / 2.0,
+            );
+            // The highest the floor is anywhere over the cell.
+            let floor_mm = self.floor_within(middle, half_diagonal_mm);
+            let z_mm = height_in(&models, cell).map_or(floor_mm, |model_mm| model_mm.max(floor_mm));
+            Some(z_mm.min(self.stock_top_z_mm))
+        })?;
+        Ok((seen, warning))
+    }
+
+    /// What answers for the models' sections ([`Sections::at`]), with
+    /// the heightmap targets sampled in cells of `asked_cell_mm` or
+    /// larger, as [`Surface::model_grid`] chooses, over their own
+    /// outlines. A mesh's sections are cut from the mesh and read no
+    /// grid.
+    ///
+    /// # Errors
+    ///
+    /// As [`Surface::model_grid`].
+    pub fn sections(
+        &self,
+        asked_cell_mm: f64,
+    ) -> Result<(Sections<'_>, Option<Warning>), CamError> {
+        let pictures: Vec<Region> = self
+            .targets
+            .iter()
+            .filter(|t| matches!(t.placed, Placed::Picture(_)))
+            .flat_map(|t| t.outline.clone())
+            .collect();
+        let (grid, warning) = match boundary::bounds_grown(&pictures, 0.0) {
+            None => (None, None),
+            Some(area) => {
+                let cell_mm = limited_cell_mm(area, asked_cell_mm);
+                let pictures: Vec<&heights::Picture> = self
+                    .targets
+                    .iter()
+                    .filter_map(|t| match &t.placed {
+                        Placed::Picture(picture) => Some(picture),
+                        Placed::Mesh { .. } => None,
+                    })
+                    .collect();
+                let grid = HeightGrid::from_fn(area, cell_mm, |cell| {
+                    pictures
+                        .iter()
+                        .filter_map(|picture| picture.highest_over(cell))
+                        .reduce(f64::max)
+                })?;
+                (Some(grid), self.reduced(asked_cell_mm, cell_mm))
+            }
+        };
+        Ok((
+            Sections {
+                op: &self.op,
+                targets: &self.targets,
+                grid,
+                asked_cell_mm,
+            },
+            warning,
+        ))
+    }
+}
+
+/// The height `grid` holds for `cell`, a cell of another grid laid over
+/// the same area in cells of the same size.
+fn height_in(grid: &HeightGrid, cell: Rect) -> Option<f64> {
+    let middle = Point::new(
+        (cell.min.x + cell.max.x) / 2.0,
+        (cell.min.y + cell.max.y) / 2.0,
+    );
+    let (i, j) = grid.cell_at(middle)?;
+    grid.z_mm(i, j)
+}
+
+/// The four cutters a surface is cut with, by name: a 6 mm flat, a 6 mm
+/// ball, a 90° V and the bench's fine tapered ball nose.
+#[cfg(test)]
+pub(crate) fn test_tips() -> Vec<(&'static str, Tip)> {
+    use dc_project::test_support::{tool_tbn_fine, tool_v_bit_90};
+    #[allow(
+        clippy::expect_used,
+        reason = "a fixture that cannot be built is a broken test"
+    )]
+    let of = |tool| Tip::of(&tool).expect("a fixture's tool has a tip");
+    vec![
+        ("flat", Tip::flat(3.0)),
+        ("ball", Tip::Ball { radius_mm: 3.0 }),
+        ("v", of(tool_v_bit_90())),
+        ("tapered", of(tool_tbn_fine())),
+    ]
+}
+
+#[cfg(test)]
+mod tests;

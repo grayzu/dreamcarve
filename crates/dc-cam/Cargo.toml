@@ -25,7 +25,11 @@ dc-sim = { workspace = true, optional = true }
 thiserror.workspace = true
 
 [dev-dependencies]
+# The exact shapes the surface's tests are held to (`surface/`).
+dc-geometry = { workspace = true, features = ["test-support"] }
 dc-project = { workspace = true, features = ["test-support"] }
+# The surface's safety properties (`surface/`).
+proptest.workspace = true
 # The test heightfield's closed forms (`heightfield.rs`).
 dc-sim.workspace = true
 # The V-Carve tests read the text fixtures' polygon JSON (#404).

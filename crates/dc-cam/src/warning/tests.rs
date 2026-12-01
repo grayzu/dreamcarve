@@ -908,6 +908,26 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
             },
             "its plug_depth_mm 0.5 mm is below its tapered ball nose's tangent height 1.01 mm, so the plug's wall just below the surface is cut by the ball, up to 0.13 mm narrower than the pocket; set plug_depth_mm to at least 1.01 mm",
         ),
+        (
+            Warning::SurfaceOpenMesh { op: op() },
+            "its model has holes in its skin, so at some levels its section does not close; the model's whole outline is kept out of there, which leaves more material than a sound mesh would. Repair the mesh in the program that made it",
+        ),
+        (
+            Warning::SurfaceSamplingReduced {
+                op: op(),
+                asked_mm: 0.198_437_5,
+                used_mm: 0.300_000_4,
+            },
+            "its model is sampled every 0.3 mm where its tool asks for 0.198 mm, to stay within the limit on a surface's size; detail finer than that is cut as the highest point near it. Cut a smaller area with a boundary to sample it finer",
+        ),
+        (
+            Warning::SurfaceNoDepth {
+                op: op(),
+                floor_z_mm: 6.000_000_1,
+                top_z_mm: 5.5,
+            },
+            "its floor is 6 mm above the stock bottom, at or above the top of its models at 5.5 mm, so there is nothing to cut; lower the Pocket round the models, raise the models, or leave less",
+        ),
     ]
 }
 
@@ -984,7 +1004,10 @@ const fn next_code(code: WarningCode) -> Option<WarningCode> {
         C::TaperedCornersSoftened => C::InlayRoundedForBit,
         C::InlayRoundedForBit => C::InlayGlueGapBelowBall,
         C::InlayGlueGapBelowBall => C::InlayPlugDepthBelowBall,
-        C::InlayPlugDepthBelowBall => return None,
+        C::InlayPlugDepthBelowBall => C::SurfaceOpenMesh,
+        C::SurfaceOpenMesh => C::SurfaceSamplingReduced,
+        C::SurfaceSamplingReduced => C::SurfaceNoDepth,
+        C::SurfaceNoDepth => return None,
     })
 }
 
@@ -1021,7 +1044,7 @@ fn every_warning_code_has_a_variant() {
         count += 1;
         code = next_code(c);
     }
-    assert_eq!(count, 62);
+    assert_eq!(count, 65);
 }
 
 #[test]

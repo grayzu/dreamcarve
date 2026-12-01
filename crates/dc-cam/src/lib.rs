@@ -44,7 +44,7 @@ mod relief;
 mod run;
 mod sequence;
 mod stock;
-mod surface;
+pub mod surface;
 mod tabs;
 mod targets;
 mod toolpath;
@@ -60,7 +60,10 @@ pub use block::CutBlock;
 pub use bore::{BORE_MIN_HELIX_RADIUS_MM, generate_bore};
 pub use drill::{CannedKind, DrillHole, DrillToolpath, PECK_REENTRY_MM, generate_drill};
 pub use engrave::generate_engrave;
-pub use error::{BlockProblem, CamError, ClearingProblem, FeedField, PhotoProblem, ShapeRef};
+pub use error::{
+    BlockProblem, CamError, ClearingProblem, FeedField, PhotoProblem, ShapeRef,
+    SurfaceCutterProblem, SurfaceTargetProblem,
+};
 pub use footprint::footprint;
 pub use inlay::{generate_inlay, generate_inlay_board};
 pub use photo::generate_photo;

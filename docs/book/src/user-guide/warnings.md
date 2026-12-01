@@ -426,6 +426,17 @@ Giving both `--width` and `--height`, or neither, is a usage error
 "a picture needs exactly one of --width and --height, in mm; the other
 side follows the picture's proportions".
 
+## Surface operations
+
+A Surface Rough and a Surface Finish cut a model. Printed after the
+operation's id, as the warnings of "Toolpath generation" are.
+
+| Code | Message says | What to do |
+| --- | --- | --- |
+| `surface_open_mesh` | <a id="surface_open_mesh"></a>"its model has holes in its skin, so at some levels its section does not close; the model's whole outline is kept out of there …" | The mesh is not a closed skin: an edge is shared by one face only, or faces are missing. Where a level's section has no closed outline the operation keeps out of the model's whole outline, so it never cuts into the model, and leaves more material than it would on a sound mesh. Repair the mesh in the program that made it and update the model. |
+| `surface_sampling_reduced` | <a id="surface_sampling_reduced"></a>"its model is sampled every … mm where its tool asks for … mm, to stay within the limit on a surface's size …" | A surface operation samples its model on a grid fine enough for its tool: an eighth of the tool's radius or a quarter of the spacing between passes, whichever is finer. Over a large area that would be more than four million samples, so the grid is made coarser, and the message gives both sizes. The cut is still never below the model: each sample is the highest the model reaches near it, so detail finer than the sample is left as its highest point. Cut the detail again within a smaller boundary to sample it finer. |
+| `surface_no_depth` | <a id="surface_no_depth"></a>"its floor is … mm above the stock bottom, at or above the top of its models at … mm, so there is nothing to cut …" | A surface operation cuts no lower than its floor: its models' bottom, raised to the floor of a Pocket whose area holds the models, and for a Surface Rough by what it leaves above. Here that is as high as the models' top. Deepen the Pocket, set the models' top higher, or leave less. |
+
 ## Import
 
 `init` prints what it found in the drawing before it writes the project, as
