@@ -52,7 +52,8 @@ use crate::import::next_free;
 
 pub use edit::{ModelEdit, SizeAxis, SizeLock, edit, keep_tops};
 pub use source::{
-    FileStat, SOURCE_CHANGED_CODE, SourceState, relink, relinked, source_file, source_lines,
+    FileStat, Located, NotFollowed, SOURCE_CHANGED_CODE, SourceState, locate, relink, relinked,
+    source_lines,
 };
 pub use update::{
     AddedBody, InstanceHeights, ModelChange, Reread, Update, apply_update, place_added, update,

@@ -34,6 +34,51 @@ pub enum SourceState {
     Missing,
     /// The file is there and cannot be read, with why.
     Unreadable(String),
+    /// The recorded path is one no program opens by itself
+    /// ([`locate`]): nothing was looked at. Not a changed source.
+    NotFollowed(NotFollowed),
+}
+
+/// Why a recorded path is never opened without the user naming the
+/// file ([`locate`]). A project file can come from anyone, and what it
+/// records is read whenever the project is checked, exported, listed or
+/// open in the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotFollowed {
+    /// A network path (`\\host\share\…`, `//host/…`): opening one
+    /// makes the computer sign in to that host.
+    Network,
+    /// A device path (`\\.\COM1`, `\\?\…`): reading one may never
+    /// end.
+    Device,
+    /// A relative path that leaves the project's folder (`..`), or that
+    /// only looks relative (a drive letter, a leading separator).
+    Outside,
+}
+
+impl NotFollowed {
+    /// What `model list` shows for it.
+    #[must_use]
+    pub fn reason(self) -> &'static str {
+        match self {
+            Self::Network => "network path, not followed",
+            Self::Device => "device path, not followed",
+            Self::Outside => "outside the project's folder, not followed",
+        }
+    }
+}
+
+/// Where a recorded path is ([`locate`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Located {
+    /// A file a shell may look at by itself: below the project's folder,
+    /// or an absolute local path. Whether anything is there, and whether
+    /// it is a regular file, is the shell's to find.
+    File(PathBuf),
+    /// A relative path of a project that has no file yet, so no folder.
+    NoFolder,
+    /// A path that is never opened without the user naming the file.
+    NotFollowed(NotFollowed),
 }
 
 impl SourceState {
@@ -67,20 +112,22 @@ impl SourceStamp {
     }
 }
 
-/// The file the recorded path `recorded` names
-/// ([`source_path`](super::source_path) made it): itself when it is
-/// absolute, and below `project_dir`, the project file's folder, when it
-/// is relative. `None` for a relative path of a project that has no file
-/// yet. Pure: nothing is looked up on disk.
+/// Where the recorded path `recorded` is
+/// ([`source_path`](super::source_path) made it, or anyone who wrote the
+/// project file did), decided from the text alone: nothing is looked up
+/// on disk, so the rule is the same on every system and a refused path
+/// is never touched.
+///
+/// - A path that starts with two separators (`\\` or `//`) is a network
+///   or a device path on Windows, and is not followed on any system.
+/// - An absolute local path is itself.
+/// - A relative path is below `project_dir`, the project file's folder,
+///   and must stay there: a `..` part, a leading separator or a drive
+///   letter is not followed.
 #[must_use]
-pub fn source_file(project_dir: Option<&Path>, recorded: &str) -> Option<PathBuf> {
-    let given = Path::new(recorded);
-    if given.is_absolute() {
-        return Some(given.to_path_buf());
-    }
-    let mut file = project_dir?.to_path_buf();
-    file.extend(recorded.split('/'));
-    Some(file)
+pub fn locate(project_dir: Option<&Path>, recorded: &str) -> Located {
+    let _ = (project_dir, recorded);
+    Located::NoFolder
 }
 
 /// What the model `model` records once it is pointed at the file

@@ -23,8 +23,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use dc_job::model::SourceStamp;
 pub use dc_job::model::{FileStat, SourceState};
+use dc_job::model::{Located, SourceStamp, locate};
 use dc_project::{ModelId, Project};
 
 /// What the last look at one file found.
@@ -65,8 +65,11 @@ pub struct Links {
 impl Links {
     /// The files to stat: each path the project's models record, once,
     /// in the project's order, with where it is
-    /// ([`dc_job::model::source_file`]). A relative path of a project
-    /// with no file yet is left out.
+    /// ([`dc_job::model::locate`]). A relative path of a project with no
+    /// file yet is left out, and so is a path that is never opened
+    /// unasked (a network path, a device, one that leaves the project's
+    /// folder): the shell is not handed it, and its models read
+    /// [`SourceState::NotFollowed`].
     #[must_use]
     pub fn to_probe(
         &self,
@@ -78,7 +81,7 @@ impl Links {
             if files.iter().any(|(path, _)| *path == source.path) {
                 continue;
             }
-            if let Some(file) = dc_job::model::source_file(project_dir, &source.path) {
+            if let Located::File(file) = locate(project_dir, &source.path) {
                 files.push((source.path.clone(), file));
             }
         }
@@ -472,5 +475,68 @@ mod tests {
         source.bytes = other().bytes;
         source.fnv1a_64 = other().hex();
         assert!(links.to_follow(&updated, false).is_empty(), "taken");
+    }
+}
+
+#[cfg(test)]
+mod not_followed {
+    #![allow(
+        clippy::panic,
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::indexing_slicing,
+        reason = "test code reports failure by panicking"
+    )]
+
+    use dc_job::model::NotFollowed;
+    use dc_project::test_support::relief_project;
+
+    use super::*;
+
+    /// The security rule of "Algorithms → Links": a project that
+    /// records a network path, a device or a path out of its folder is
+    /// never handed to the shell to stat, whatever was seen before; its
+    /// model reads *not followed*, which is no offer, no warning and
+    /// nothing to follow.
+    #[test]
+    fn a_path_that_is_not_followed_is_never_probed() {
+        let folder = Path::new("work").join("job");
+        for (recorded, why) in [
+            ("//fileserver/share/block.stl", NotFollowed::Network),
+            (r"\\.\COM1", NotFollowed::Device),
+            ("../block.stl", NotFollowed::Outside),
+        ] {
+            let mut project = relief_project();
+            let source = project.models[0].source.as_mut().unwrap();
+            source.path = recorded.to_owned();
+            source.follow = true;
+            let id = project.models[0].id.clone();
+            let mut links = Links::default();
+            assert!(
+                links.to_probe(&project, Some(&folder)).is_empty(),
+                "{recorded}"
+            );
+            assert!(links.to_probe(&project, None).is_empty(), "{recorded}");
+            assert_eq!(
+                links.state(&project, &id),
+                SourceState::NotFollowed(why),
+                "{recorded}"
+            );
+            // Even told of a changed file there, it is not followed.
+            let stat = Some(FileStat {
+                bytes: 9,
+                modified: None,
+            });
+            let other = SourceStamp {
+                bytes: 9,
+                fnv1a_64: 1,
+            };
+            links.seen(recorded, stat, || Ok(other));
+            links.seen(recorded, stat, || Ok(other));
+            assert_eq!(links.state(&project, &id), SourceState::NotFollowed(why));
+            assert_eq!(links.offered(&project, &id), None);
+            assert!(links.to_follow(&project, false).is_empty());
+            assert!(source_lines(&links, &project).is_empty());
+        }
     }
 }

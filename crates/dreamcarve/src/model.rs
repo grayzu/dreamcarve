@@ -337,6 +337,7 @@ fn list(dcv: &Path) -> Result<(), Failure> {
                     SourceState::Changed(_) => "changed",
                     SourceState::Missing => "not found",
                     SourceState::Unreadable(_) => "unreadable",
+                    SourceState::NotFollowed(why) => why.reason(),
                 });
         table.push([
             row.id.as_str().to_owned(),
@@ -433,6 +434,7 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
                 continue;
             }
             model_source::Reread::Unreadable(error) => return Err(error.into()),
+            model_source::Reread::NotFollowed(_) => continue,
         };
         // The models that record other bytes than the file holds.
         let stale: Vec<_> = start

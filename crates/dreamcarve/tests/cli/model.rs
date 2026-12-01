@@ -1063,3 +1063,115 @@ fn update_with_several_bodies_and_relink() {
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stderr(&out).contains("no source file"), "{}", stderr(&out));
 }
+
+/// The security rule of "Algorithms → Links" (capabilities 136 and
+/// 137): what a project records is not trusted. A project whose model
+/// records a network path, as one from a stranger may, and one that
+/// records a path out of its folder:
+///
+/// - `model list` says the path is not followed, and nothing reads it;
+/// - `check` and `export` print no warning for it: it is not a changed
+///   source;
+/// - `model update` leaves the model alone and says how to update it;
+///   asked for that model by name it fails;
+/// - `model update <project> <model> --from <file>` is the user naming
+///   a file, and updates the model from it as the app's `UpdateModels`
+///   does, the recorded path staying what it was;
+/// - `--from` without a model is refused.
+#[test]
+fn a_network_path_is_not_followed_and_update_from_reads_a_named_file() {
+    let dir = work_dir("model_a_network_path_is_not_followed");
+    let dcv = thick_coaster(&dir, 20.0);
+    let cube = copy_model(&dir, "cube.stl", "cube.stl");
+    let out = run(
+        &dir,
+        &["model", "add", "coaster.dcv", "cube.stl", "--units", "mm"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    // The file changes, and would be reported if it were looked at.
+    std::fs::write(&cube, boxes_stl(&[[0.0, 0.0, 0.0, 10.0, 10.0, 14.0]])).expect("written");
+    assert_eq!(states(&dir), ["changed"]);
+
+    for (recorded, state, what) in [
+        (
+            "//fileserver/share/cube.stl",
+            "network path, not followed",
+            "a network path",
+        ),
+        (r"\\.\COM1", "device path, not followed", "a device path"),
+        (
+            "../coaster/cube.stl",
+            "outside the project's folder, not followed",
+            "outside the project's folder",
+        ),
+    ] {
+        let mut project = load_file(&dcv).project;
+        project.models[0].source.as_mut().expect("a source").path = recorded.to_owned();
+        std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
+        let untouched = std::fs::read(&dcv).expect("dcv readable");
+
+        assert_eq!(states(&dir), [state]);
+        assert_eq!(source_warnings(&dir), [""; 0]);
+        let out = run(&dir, &["model", "update", "coaster.dcv"]);
+        assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+        assert_eq!(
+            stderr(&out),
+            format!(
+                "note: {recorded} is {what} and is not read unasked: model m1 `cube` is left \
+                 as it is; `dreamcarve model update coaster.dcv m1 --from <file>` updates it \
+                 from a file you name\n"
+            )
+        );
+        assert_eq!(
+            stdout(&out),
+            "Nothing to update: no model's file has changed.\n"
+        );
+        let out = run(&dir, &["model", "update", "coaster.dcv", "cube"]);
+        assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+        assert!(stderr(&out).contains("--from"), "{}", stderr(&out));
+        assert_eq!(std::fs::read(&dcv).expect("dcv readable"), untouched);
+    }
+
+    // `--from` needs the model it is for.
+    let untouched = std::fs::read(&dcv).expect("dcv readable");
+    let out = run(
+        &dir,
+        &["model", "update", "coaster.dcv", "--from", "cube.stl"],
+    );
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert_eq!(std::fs::read(&dcv).expect("dcv readable"), untouched);
+
+    // The user names the file.
+    let before = as_saved(&dcv);
+    let recorded = "../coaster/cube.stl";
+    let found = reread(&before, &cube, recorded);
+    let out = run(
+        &dir,
+        &[
+            "model",
+            "update",
+            "coaster.dcv",
+            "cube",
+            "--from",
+            "cube.stl",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Updated model m1 `cube` in coaster.dcv from cube.stl: Z 10.000 → 14.000 mm.\n"
+    );
+    let after = load_file(&dcv).project;
+    assert_eq!(
+        after,
+        AppCommand::UpdateModels(found)
+            .apply(&before)
+            .expect("the app takes the file")
+    );
+    assert_eq!(
+        after.models[0].source.as_ref().expect("a source").path,
+        recorded,
+        "the recorded path stays"
+    );
+    assert_eq!(states(&dir), ["outside the project's folder, not followed"]);
+}

@@ -17,9 +17,9 @@ use dc_project::test_support::{sample_surface_finish, sample_surface_rough, tool
 use dc_project::{InstanceId, ModelId, ModelShape, Operation, Project};
 
 use super::super::{
-    HeightmapChoice, ModelEdit, Reread, SizeAxis, SizeLock, SourceFile, SourceStamp, SourceState,
-    add, apply_update, edit, place_added, place_heightmap, place_mesh, relink, relinked,
-    source_file, source_lines, update,
+    HeightmapChoice, Located, ModelEdit, NotFollowed, Reread, SizeAxis, SizeLock, SourceFile,
+    SourceStamp, SourceState, add, apply_update, edit, locate, place_added, place_heightmap,
+    place_mesh, relink, relinked, source_lines, update,
 };
 use super::{TOL_MM, body, cube_file, file_of, heights, in_mm, instance, picture, relief, stocked};
 use crate::error::JobError;
@@ -590,17 +590,17 @@ fn a_changed_source_is_a_warning_and_a_missing_one_is_not() {
 fn a_model_is_pointed_at_another_file_and_told_to_follow_it() {
     let folder = Path::new("work").join("job");
     assert_eq!(
-        source_file(Some(&folder), "models/cube.stl"),
-        Some(folder.join("models").join("cube.stl"))
+        locate(Some(&folder), "models/cube.stl"),
+        Located::File(folder.join("models").join("cube.stl"))
     );
-    assert_eq!(source_file(None, "models/cube.stl"), None);
+    assert_eq!(locate(None, "models/cube.stl"), Located::NoFolder);
     let absolute = std::path::absolute(Path::new("cube.stl")).expect("a working directory");
     let recorded = absolute.to_string_lossy().into_owned();
     assert_eq!(
-        source_file(Some(&folder), &recorded),
-        Some(absolute.clone())
+        locate(Some(&folder), &recorded),
+        Located::File(absolute.clone())
     );
-    assert_eq!(source_file(None, &recorded), Some(absolute));
+    assert_eq!(locate(None, &recorded), Located::File(absolute));
 
     let source = file_named("cube.stl", b"cube");
     let placed =
@@ -638,4 +638,65 @@ fn a_model_is_pointed_at_another_file_and_told_to_follow_it() {
         relink(&project, &ModelId::new("m9"), None),
         Err(JobError::UnknownModel { .. })
     ));
+}
+
+/// Capabilities 136 and 137, the security rule of "Algorithms → Links":
+/// a project file can come from anyone, and what it records is read
+/// without the user asking. Decided from the text alone, on every
+/// system, with or without a folder:
+///
+/// - a network path and a device path are never followed;
+/// - a relative path stays inside the project's folder: no `..`, with
+///   either separator, no leading separator, no drive letter;
+/// - none of them is a changed source, so none is a warning.
+#[test]
+fn a_network_a_device_and_an_escaping_path_are_not_followed() {
+    let folder = Path::new("work").join("job");
+    for (recorded, why) in [
+        (r"\\fileserver\share\tray.stl", NotFollowed::Network),
+        ("//fileserver/share/tray.stl", NotFollowed::Network),
+        (r"\\?\C:\models\tray.stl", NotFollowed::Device),
+        (r"\\.\COM1", NotFollowed::Device),
+        (r"\\?\UNC\fileserver\share\tray.stl", NotFollowed::Device),
+        ("//./pipe/tray", NotFollowed::Device),
+        ("//?/C:/tray.stl", NotFollowed::Device),
+        ("../tray.stl", NotFollowed::Outside),
+        ("models/../../tray.stl", NotFollowed::Outside),
+        (r"models\..\..\tray.stl", NotFollowed::Outside),
+        (r"..\tray.stl", NotFollowed::Outside),
+        ("..", NotFollowed::Outside),
+        ("", NotFollowed::Outside),
+    ] {
+        for dir in [Some(folder.as_path()), None] {
+            assert_eq!(
+                locate(dir, recorded),
+                Located::NotFollowed(why),
+                "{recorded:?}"
+            );
+        }
+    }
+    // A drive letter and a lone leading backslash are absolute on
+    // Windows, where they are followed as any local file; elsewhere
+    // they only look relative, and are not joined to the folder.
+    #[cfg(not(windows))]
+    for recorded in [r"C:\models\tray.stl", "C:tray.stl", r"\models\tray.stl"] {
+        assert_eq!(
+            locate(Some(&folder), recorded),
+            Located::NotFollowed(NotFollowed::Outside),
+            "{recorded:?}"
+        );
+    }
+    // Names that only contain dots are names.
+    assert_eq!(
+        locate(Some(&folder), "v1..2/tray.final.stl"),
+        Located::File(folder.join("v1..2").join("tray.final.stl"))
+    );
+    assert_eq!(NotFollowed::Network.reason(), "network path, not followed");
+
+    let source = file_named("//fileserver/share/cube.stl", b"cube");
+    let placed =
+        place_mesh(&stocked(12.0), &cube_file(), &in_mm("cube"), Some(&source)).expect("placed");
+    let project = add(&stocked(12.0), &placed).expect("added");
+    let state = SourceState::NotFollowed(NotFollowed::Network);
+    assert!(source_lines(&project, &[(placed.models[0].id.clone(), state)]).is_empty());
 }
