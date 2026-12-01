@@ -838,6 +838,16 @@ severity: Error
 field: models[m2].shape.picture
 message: the picture of model `Terrain` (`m2`) is 8-bit RGB, not 8- or 16-bit grayscale; add the picture again so that DreamCarve converts it
 
+code: heightmap_smoothing_range
+severity: Error
+field: models[m2].shape.smoothing_px
+message: model `Terrain` (`m2`) has smoothing_px 400; a smoothing is a radius from 0 to 50 pixels
+
+code: heightmap_gamma_range
+severity: Error
+field: models[m2].shape.gamma
+message: model `Terrain` (`m2`) has gamma 0; a curve's gamma is from 0.1 to 10, and 1 is linear
+
 code: surface_target_not_model
 severity: Error
 field: operations[o1].targets

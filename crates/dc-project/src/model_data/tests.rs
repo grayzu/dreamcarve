@@ -601,3 +601,89 @@ fn geometry_that_is_not_a_model_is_refused() {
         ModelError::Picture(BitmapError::Base64 { .. })
     ));
 }
+
+/// `local_heights` does not trust that validation ran: a smoothing or a
+/// curve outside its limits is refused by name, before the picture is
+/// decoded, so a file cannot ask for more work than
+/// [`MAX_SMOOTHING_PX`] allows.
+#[test]
+fn settings_past_their_limits_are_refused() {
+    let model = heightmap_model(RELIEF_PICTURE_PNG_BASE64.to_owned(), 20.0, 20.0);
+    let refused = |gamma: f64, smoothing_px: f64| {
+        let mut model = model.clone();
+        let settings = heightmap_settings(&mut model);
+        settings.gamma = gamma;
+        settings.smoothing_px = smoothing_px;
+        match model.local_heights() {
+            Err(LoadError::Model {
+                reason: ModelError::Setting { field, .. },
+                ..
+            }) => Some(field),
+            Err(other) => panic!("{other:?}"),
+            Ok(_) => None,
+        }
+    };
+    for smoothing_px in [-0.1, 50.001, 1.0e12, f64::INFINITY, f64::NAN] {
+        assert_eq!(
+            refused(1.0, smoothing_px),
+            Some("smoothing_px"),
+            "{smoothing_px}"
+        );
+    }
+    for gamma in [0.0, -2.0, 0.099, 10.001, f64::INFINITY, f64::NAN] {
+        assert_eq!(refused(gamma, 0.0), Some("gamma"), "{gamma}");
+    }
+    for (gamma, smoothing_px) in [(MIN_GAMMA, 0.0), (MAX_GAMMA, MAX_SMOOTHING_PX), (1.0, 3.0)] {
+        assert_eq!(refused(gamma, smoothing_px), None, "{gamma} {smoothing_px}");
+    }
+}
+
+/// The smoothing is two passes along the axes, and it is the Gaussian
+/// over the plane all the same: at the cap, [`MAX_SMOOTHING_PX`], on a
+/// small picture, every height is what summing the plane's weights by
+/// hand gives. The weights reach three deviations each way, 150 pixels
+/// here, far past the picture's edges, where the pixel at the edge
+/// stands in.
+#[test]
+fn smoothing_at_the_cap_is_the_plane_gaussian() {
+    let (width, height) = (5_usize, 4_usize);
+    let samples: Vec<u16> = (0..20_u32)
+        .map(|k| u16::try_from(k * k * 163 % 65_536).unwrap())
+        .collect();
+    let mut model = heightmap_model(gray16_png_base64(5, 4, &samples), 50.0, 40.0);
+    heightmap_settings(&mut model).smoothing_px = MAX_SMOOTHING_PX;
+    let smoothed = model.local_heights().unwrap().unwrap().height_fractions;
+
+    let sigma = MAX_SMOOTHING_PX;
+    let reach = 150_i64;
+    let weight = |d: i64| {
+        let d = d as f64 / sigma;
+        (-0.5 * d * d).exp()
+    };
+    let value = |column: i64, row: i64| {
+        let column = usize::try_from(column.clamp(0, width as i64 - 1)).unwrap();
+        let row = usize::try_from(row.clamp(0, height as i64 - 1)).unwrap();
+        f64::from(samples[row * width + column]) / 65_535.0
+    };
+    for row in 0..height as i64 {
+        for column in 0..width as i64 {
+            let (mut sum, mut total) = (0.0, 0.0);
+            for dy in -reach..=reach {
+                for dx in -reach..=reach {
+                    let w = weight(dx) * weight(dy);
+                    sum += w * value(column + dx, row + dy);
+                    total += w;
+                }
+            }
+            let want = sum / total;
+            let got =
+                smoothed[usize::try_from(row).unwrap() * width + usize::try_from(column).unwrap()];
+            assert!(
+                (got - want).abs() < 1e-12,
+                "pixel ({column}, {row}): {got}, not {want}"
+            );
+        }
+    }
+    // Not a flat picture: the heights still differ, a little.
+    assert!(smoothed.iter().any(|h| (h - smoothed[0]).abs() > 1e-6));
+}

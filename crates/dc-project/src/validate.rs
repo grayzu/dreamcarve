@@ -1504,6 +1504,39 @@ pub enum Problem {
         /// The PNG's bits per sample.
         bit_depth: u8,
     },
+    /// A heightmap's `smoothing_px` is below 0 or above
+    /// [`crate::MAX_SMOOTHING_PX`] (format 33). An error: the limit
+    /// bounds the work of reading the model, whatever a file says.
+    #[error(
+        "model `{name}` (`{model}`) has smoothing_px {smoothing_px}; a smoothing is a radius from 0 to {limit_px} pixels"
+    )]
+    HeightmapSmoothingRange {
+        /// The model.
+        model: ModelId,
+        /// Its display name.
+        name: String,
+        /// The value set, pixels.
+        smoothing_px: f64,
+        /// [`crate::MAX_SMOOTHING_PX`].
+        limit_px: f64,
+    },
+    /// A heightmap's `gamma` is outside [`crate::MIN_GAMMA`] to
+    /// [`crate::MAX_GAMMA`] (format 33). An error.
+    #[error(
+        "model `{name}` (`{model}`) has gamma {gamma}; a curve's gamma is from {min} to {max}, and 1 is linear"
+    )]
+    HeightmapGammaRange {
+        /// The model.
+        model: ModelId,
+        /// Its display name.
+        name: String,
+        /// The value set.
+        gamma: f64,
+        /// [`crate::MIN_GAMMA`].
+        min: f64,
+        /// [`crate::MAX_GAMMA`].
+        max: f64,
+    },
     /// An enabled Surface Rough or Surface Finish targets an instance
     /// that is not a model's (format 33; phase 7 functional spec,
     /// capability 148). An error.
@@ -1990,6 +2023,7 @@ problem_codes! {
     SurfaceTargetNotModel, SurfaceNoTargets, SurfaceScallopOutOfRange,
     SurfaceSlopeInvalid, SurfaceLeaveExceedsModel, BoundaryShapeOpen,
     ModelInShapeCommand, ModelAboveStock, ModelBelowStock,
+    HeightmapSmoothingRange, HeightmapGammaRange,
 }
 
 impl Problem {
@@ -2300,6 +2334,10 @@ impl Problem {
             Self::HeightmapNotGrayscale { model, .. } => {
                 Some(format!("models[{model}].shape.picture"))
             }
+            Self::HeightmapSmoothingRange { model, .. } => {
+                Some(format!("models[{model}].shape.smoothing_px"))
+            }
+            Self::HeightmapGammaRange { model, .. } => Some(format!("models[{model}].shape.gamma")),
             // At the height that is missing, the top when both are or
             // when it is not above the bottom.
             Self::ModelWithoutHeights {

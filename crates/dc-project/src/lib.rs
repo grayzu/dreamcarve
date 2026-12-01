@@ -53,8 +53,9 @@ pub use model::{
     Tool, ToolKind, Units, VCarveOp, VCarveStrategy, WallPass, through_cut_depth_mm,
 };
 pub use model_data::{
-    HeightSamples, HeightmapModel, MeshBuffers, MeshCounts, MeshData, MeshModel, MeshUnits, Model,
-    ModelError, ModelShape, ModelSource, PictureData, UpAxis,
+    HeightSamples, HeightmapModel, MAX_GAMMA, MAX_SMOOTHING_PX, MIN_GAMMA, MeshBuffers, MeshCounts,
+    MeshData, MeshModel, MeshUnits, Model, ModelError, ModelShape, ModelSource, PictureData,
+    UpAxis,
 };
 pub use post_processor::{
     ArcFormat, Axis, BundledDefinition, CannedCycles, Coolant, CoordinateSystem, DecimalPlaces,

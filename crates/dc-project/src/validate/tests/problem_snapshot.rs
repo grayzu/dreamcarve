@@ -831,6 +831,19 @@ fn model_samples() -> Vec<Problem> {
             colour: BitmapColour::Rgb,
             bit_depth: 8,
         },
+        Problem::HeightmapSmoothingRange {
+            model: ModelId::new("m2"),
+            name: "Terrain".into(),
+            smoothing_px: 400.0,
+            limit_px: 50.0,
+        },
+        Problem::HeightmapGammaRange {
+            model: ModelId::new("m2"),
+            name: "Terrain".into(),
+            gamma: 0.0,
+            min: 0.1,
+            max: 10.0,
+        },
         Problem::SurfaceTargetNotModel {
             operation: op(),
             name: name(),
@@ -922,7 +935,7 @@ fn render(problems: &[Problem]) -> String {
 fn every_problem_reads_as_the_snapshot_says() {
     let samples = samples();
     let codes: BTreeSet<&str> = samples.iter().map(Problem::code).collect();
-    assert_eq!(codes.len(), 107, "a variant has no sample: {codes:?}");
+    assert_eq!(codes.len(), 109, "a variant has no sample: {codes:?}");
     let actual = render(&samples);
     if std::env::var_os(UPDATE).is_some() {
         std::fs::write(SNAPSHOT_PATH, &actual).unwrap();

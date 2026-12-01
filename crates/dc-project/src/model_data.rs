@@ -66,6 +66,19 @@ const TRIPLE_BASE64_CHARS: usize = 16;
 /// middle one.
 const SMOOTHING_REACH: f64 = 3.0;
 
+/// The most a heightmap's `smoothing_px` may be, pixels (phase 7
+/// functional spec, capability 132). A `.dcv` is untrusted input, and
+/// the smoothing's work grows with its radius: this is what bounds it.
+pub const MAX_SMOOTHING_PX: f64 = 50.0;
+
+/// The least a heightmap's `gamma` may be. Below a tenth every pixel but
+/// pure black is at the top.
+pub const MIN_GAMMA: f64 = 0.1;
+
+/// The most a heightmap's `gamma` may be. Above ten every pixel but pure
+/// white is at the bottom.
+pub const MAX_GAMMA: f64 = 10.0;
+
 /// A model (format 33; phase 7 functional spec, capability 135): a mesh
 /// or a heightmap, embedded. It is placed by the instances of the
 /// [`crate::FeatureDefinition`] that names it, whose `profiles` are its

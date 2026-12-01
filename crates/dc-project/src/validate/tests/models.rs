@@ -600,3 +600,77 @@ fn a_boundary_of_construction_geometry_is_refused() {
     assert_eq!(found[0].code(), "construction_targeted");
     assert_eq!(found[0].field().unwrap(), "operations[o3].boundary");
 }
+
+/// A `.dcv` is untrusted input, and a smoothing's work grows with its
+/// radius: `smoothing_px` is held to 0 to [`crate::MAX_SMOOTHING_PX`]
+/// (phase 7 functional spec, capability 132), an error at the field
+/// otherwise. One that is not a number is `non_finite`, as any is.
+#[test]
+fn heightmap_smoothing_range_is_an_error_at_the_smoothing() {
+    let with = |smoothing_px: f64| {
+        let mut p = relief_project();
+        if let ModelShape::Heightmap(heightmap) = &mut p.models[1].shape {
+            heightmap.smoothing_px = smoothing_px;
+        }
+        p
+    };
+    for smoothing_px in [-0.5, 50.5, 1.0e9] {
+        let p = with(smoothing_px);
+        let problems = validate(&p);
+        let message = only_located(&p, &problems, Severity::Error);
+        assert_eq!(problems[0].code(), "heightmap_smoothing_range");
+        assert_eq!(
+            problems[0].field().unwrap(),
+            "models[m2].shape.smoothing_px"
+        );
+        assert!(
+            message.ends_with("a smoothing is a radius from 0 to 50 pixels"),
+            "{message}"
+        );
+    }
+    for smoothing_px in [0.0, 2.5, crate::MAX_SMOOTHING_PX] {
+        assert_eq!(validate(&with(smoothing_px)), vec![], "{smoothing_px}");
+    }
+    for smoothing_px in [f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            validate(&with(smoothing_px)),
+            vec![Problem::NonFinite {
+                field: "models[m2].shape.smoothing_px".into()
+            }]
+        );
+    }
+}
+
+/// A curve's `gamma` is held to [`crate::MIN_GAMMA`] to
+/// [`crate::MAX_GAMMA`], an error at the field otherwise; one that is
+/// not a number is `non_finite`.
+#[test]
+fn heightmap_gamma_range_is_an_error_at_the_gamma() {
+    let with = |gamma: f64| {
+        let mut p = relief_project();
+        if let ModelShape::Heightmap(heightmap) = &mut p.models[1].shape {
+            heightmap.gamma = gamma;
+        }
+        p
+    };
+    for gamma in [0.0, -1.0, 0.05, 10.5] {
+        let p = with(gamma);
+        let problems = validate(&p);
+        let message = only_located(&p, &problems, Severity::Error);
+        assert_eq!(problems[0].code(), "heightmap_gamma_range");
+        assert_eq!(problems[0].field().unwrap(), "models[m2].shape.gamma");
+        assert!(
+            message.ends_with("a curve's gamma is from 0.1 to 10, and 1 is linear"),
+            "{message}"
+        );
+    }
+    for gamma in [crate::MIN_GAMMA, 1.0, 2.2, crate::MAX_GAMMA] {
+        assert_eq!(validate(&with(gamma)), vec![], "{gamma}");
+    }
+    assert_eq!(
+        validate(&with(f64::NAN)),
+        vec![Problem::NonFinite {
+            field: "models[m2].shape.gamma".into()
+        }]
+    );
+}
