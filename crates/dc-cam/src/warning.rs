@@ -271,6 +271,13 @@ pub enum WarningCode {
     /// The operation's floor is at or above the top of its models, so
     /// there is nothing between them to cut (capability 148).
     SurfaceNoDepth,
+    /// A flat of the model had a level of its own, and the tool does
+    /// not fit anywhere at it, so the flat keeps what the level above
+    /// left (capability 148).
+    SurfaceFloorCollapsed,
+    /// A model reaches below the stock bottom, and is cut only as far
+    /// as the stock goes (capability 148, S23).
+    SurfaceBelowStock,
 }
 
 impl WarningCode {
@@ -343,6 +350,8 @@ impl WarningCode {
             Self::SurfaceOpenMesh => "surface_open_mesh",
             Self::SurfaceSamplingReduced => "surface_sampling_reduced",
             Self::SurfaceNoDepth => "surface_no_depth",
+            Self::SurfaceFloorCollapsed => "surface_floor_collapsed",
+            Self::SurfaceBelowStock => "surface_below_stock",
         }
     }
 }
@@ -1184,6 +1193,20 @@ pub enum Warning {
         /// The top of its models, mm above the stock bottom.
         top_z_mm: f64,
     },
+    /// [`WarningCode::SurfaceFloorCollapsed`].
+    SurfaceFloorCollapsed {
+        /// The surface operation.
+        op: OperationId,
+        /// The level the flat asked for, mm above the stock bottom.
+        z_mm: f64,
+    },
+    /// [`WarningCode::SurfaceBelowStock`].
+    SurfaceBelowStock {
+        /// The surface operation.
+        op: OperationId,
+        /// How far below the stock bottom its lowest model reaches, mm.
+        by_mm: f64,
+    },
 }
 
 impl Warning {
@@ -1285,6 +1308,8 @@ impl Warning {
             Self::SurfaceOpenMesh { .. } => WarningCode::SurfaceOpenMesh,
             Self::SurfaceSamplingReduced { .. } => WarningCode::SurfaceSamplingReduced,
             Self::SurfaceNoDepth { .. } => WarningCode::SurfaceNoDepth,
+            Self::SurfaceFloorCollapsed { .. } => WarningCode::SurfaceFloorCollapsed,
+            Self::SurfaceBelowStock { .. } => WarningCode::SurfaceBelowStock,
         }
     }
 
@@ -1348,6 +1373,8 @@ impl Warning {
             | Self::SurfaceOpenMesh { op }
             | Self::SurfaceSamplingReduced { op, .. }
             | Self::SurfaceNoDepth { op, .. }
+            | Self::SurfaceFloorCollapsed { op, .. }
+            | Self::SurfaceBelowStock { op, .. }
             | Self::InlayMaleBoardUnset { op } => Some(op),
             Self::OpenPathSkipped { .. }
             | Self::SideNeedsOpenPath { .. }
@@ -1429,6 +1456,8 @@ impl Warning {
             | Self::SurfaceOpenMesh { .. }
             | Self::SurfaceSamplingReduced { .. }
             | Self::SurfaceNoDepth { .. }
+            | Self::SurfaceFloorCollapsed { .. }
+            | Self::SurfaceBelowStock { .. }
             | Self::InlayMaleBoardUnset { .. } => None,
         }
     }
@@ -2330,6 +2359,16 @@ impl fmt::Display for Warning {
                 "its floor is {} mm above the stock bottom, at or above the top of its models at {} mm, so there is nothing to cut; lower the Pocket round the models, raise the models, or leave less",
                 rounded(*floor_z_mm, 3),
                 rounded(*top_z_mm, 3)
+            ),
+            Self::SurfaceFloorCollapsed { z_mm, .. } => write!(
+                f,
+                "a flat of its model at {} mm above the stock bottom has no room for its tool, so the flat is not cut at its own height and keeps what the level above leaves; a smaller tool, or the finish, reaches it",
+                rounded(*z_mm, 3)
+            ),
+            Self::SurfaceBelowStock { by_mm, .. } => write!(
+                f,
+                "its model reaches {} mm below the stock bottom, and is cut only as far as the stock goes; raise the model or use thicker stock to cut all of it",
+                rounded(*by_mm, 3)
             ),
             Self::InlayMarginIgnored { field, .. } => write!(
                 f,

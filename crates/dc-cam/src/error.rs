@@ -1288,6 +1288,33 @@ pub enum CamError {
         /// The most allowed.
         budget: usize,
     },
+    /// A Surface Rough has no level its tool fits at (capability 148):
+    /// at every level the models, what is kept and the boundary leave
+    /// no room. Upstream's `surface3dNoLevels`, which there is a
+    /// toolpath with no moves.
+    #[error(
+        "operation `{op}` has no level to cut at: at every level its tool has no room between its models and its boundary; widen the boundary, leave less, or use a smaller tool"
+    )]
+    SurfaceNoLevels {
+        /// The operation.
+        op: OperationId,
+    },
+    /// A Surface Rough leaves more above its model than the model is
+    /// high (`surface_leave_exceeds_model`). Validation reports this
+    /// first.
+    #[error(
+        "operation `{op}` leaves {leave_mm} mm above instance `{instance}`, which is only {height_mm} mm high; leave less"
+    )]
+    SurfaceLeaveExceedsModel {
+        /// The operation.
+        op: OperationId,
+        /// The target.
+        instance: InstanceId,
+        /// The leave, mm.
+        leave_mm: f64,
+        /// The model's height as placed, mm.
+        height_mm: f64,
+    },
     /// The containment pairs given to the sequencer form a cycle, so no
     /// shape can be cut first. `nest` never produces one.
     #[error("shape {shape} encloses itself through other shapes; no cut order exists")]

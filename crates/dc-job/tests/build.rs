@@ -18,7 +18,7 @@
 mod common;
 
 use dc_job::{Built, EstimateConfig, Finding, ProgramSplit, Tier, program_names};
-use dc_project::test_support::{profile_mut, sample_project};
+use dc_project::test_support::{profile_mut, relief_project, sample_project};
 use dc_project::{Operation, OperationId, ToolId};
 
 use common::{DATE, load_dcv};
@@ -212,5 +212,41 @@ fn findings_carry_tier_op_and_shape() {
     assert!(
         about_shape.message.contains(&shape.to_string()),
         "{about_shape:?}"
+    );
+}
+
+/// Phase 7, slice 10 (`docs/specs/phase-7/design.md`, "Slices"): a
+/// Surface Rough is generated like any operation, one tool run with its
+/// tool, which the preview and the simulation read
+/// ([`Built::generated`]). No program is written for it yet: the safety
+/// pass has no material for a surface operation until slice 12, so it
+/// refuses the first move that cuts, and nothing is exported.
+#[test]
+fn a_surface_rough_is_generated_and_not_yet_exported() {
+    let mut project = relief_project();
+    // The finish is not built (slice 11); the Profile and the rough are.
+    project
+        .operations
+        .retain(|op| !matches!(op, Operation::SurfaceFinish(_)));
+    let rough = OperationId::new("o2");
+    let generated = dc_job::generate_operation(&project, &rough);
+    assert!(!generated.findings.has_errors(), "{:?}", generated.findings);
+    assert_eq!(generated.runs.len(), 1);
+
+    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    let runs = built.generated.expect("every operation generates");
+    assert!(runs.iter().any(|run| run.op.id() == &rough));
+    assert!(built.programs.is_empty(), "nothing is exported yet");
+    // One error, the safety pass's, at the rough's first cutting line.
+    let [error] = &built.findings.errors[..] else {
+        panic!("{:?}", built.findings.errors);
+    };
+    assert!(
+        error.message.starts_with("emitted line ")
+            && error
+                .message
+                .ends_with(" takes operation `o2`'s tool outside the material it may cut"),
+        "{}",
+        error.message
     );
 }

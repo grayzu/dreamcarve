@@ -16,11 +16,10 @@
 //! `dc-job`'s design surface for the simulation. It is made from the
 //! project alone, never from another operation's toolpath.
 //!
-//! The generators themselves are not built yet: each fails with
+//! Surface Rough is cut by the `rough` module. Surface Finish is not
+//! built yet: [`generate_surface_finish`] fails with
 //! [`CamError::SurfaceNotBuilt`], so that no program is written for an
-//! operation nothing has generated. Slice 10 replaces
-//! [`generate_surface_rough`]'s body and slice 11
-//! [`generate_surface_finish`]'s.
+//! operation nothing has generated, until slice 11 replaces its body.
 //!
 //! Frames: project space, Y-up, Z-up, millimetres, Z = 0 at the stock's
 //! bottom (ADR-0001). The files ported from PureCutCNC say what was
@@ -32,6 +31,7 @@ mod drop;
 mod feed;
 mod heights;
 mod kept;
+mod rough;
 pub mod scallop;
 mod section;
 mod slice;
@@ -57,18 +57,39 @@ use dc_project::{
     Boundary, InstanceId, OperationId, Project, SurfaceFinishOp, SurfaceRoughOp, ToolKind,
 };
 
-/// The toolpath of Surface Rough `op` on `project`.
+/// The toolpath of Surface Rough `op` on `project`, in project space
+/// (Y-up, mm, stock bottom at Z = 0, safe Z at `thickness +
+/// op.safe_z_mm`): the stock over and round its models cleared in
+/// levels from the stock top down to the operation's floor, each level
+/// by the Pocket code, leaving the models standing with what the
+/// operation leaves on them (`docs/specs/phase-7/design.md`, "Surface
+/// Rough"). What cannot be cut as asked is skipped with a [`Warning`].
 ///
-/// Not built yet (slice 10): always [`CamError::SurfaceNotBuilt`].
+/// # Errors
+///
+/// No toolpath is returned when:
+/// - it names no target, or one that is not a model that can be read
+///   and placed ([`CamError::SurfaceNoTargets`],
+///   [`CamError::SurfaceTarget`]);
+/// - the tool is not in the project, lacks its feed or plunge rate
+///   ([`CamError::MissingFeed`]: none is ever invented), or is neither
+///   an end mill nor a ball nose ([`CamError::SurfaceRoughCutter`]);
+/// - the step-over, a leave, the safe Z, the raster angle, the entry
+///   or the step-down is unset or out of range, or it leaves more above
+///   a model than the model is high;
+/// - the boundary leaves nowhere to cut
+///   ([`CamError::SurfaceEmptyBoundary`]) or the tool fits at no level
+///   ([`CamError::SurfaceNoLevels`]);
+/// - a level's outlines have more corners than can be worked with
+///   ([`CamError::SurfaceTooDense`]);
+/// - the cutter would leave the stock or a level's own material, which
+///   is a defect ([`CamError::OffStock`], [`CamError::OffMaterial`]).
+#[must_use = "the toolpath is the whole point"]
 pub fn generate_surface_rough(
-    _project: &Project,
+    project: &Project,
     op: &SurfaceRoughOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    Err(CamError::SurfaceNotBuilt {
-        op: op.id.clone(),
-        name: op.name.clone(),
-        kind: "Surface Rough",
-    })
+    rough::generate(project, op)
 }
 
 /// The toolpath of Surface Finish `op` on `project`.
@@ -109,6 +130,25 @@ pub struct Surface {
     kept: Kept,
     tabs: Vec<TabFootprint>,
     warnings: Vec<Warning>,
+    /// What a Surface Rough makes its levels from.
+    reach: Reach,
+}
+
+/// The areas a surface's domain was made from, before the cutter's
+/// radius was taken off them: what a Surface Rough, which insets every
+/// level by its radius itself, cuts its levels from.
+#[derive(Debug, Clone)]
+struct Reach {
+    /// The stock seen from above.
+    stock: Vec<Region>,
+    /// The outlines of the models the operation does not name, united.
+    neighbours: Vec<Region>,
+    /// The shapes to keep out of.
+    keep_out: Vec<Region>,
+    /// The shapes to cut within, when the boundary names any.
+    within: Option<Vec<Region>>,
+    /// Whether the boundary is *Around the model*.
+    around_model: bool,
 }
 
 /// What of an operation a surface is made from.
@@ -229,6 +269,7 @@ impl Surface {
         let each: Vec<Region> = targets.iter().flat_map(|t| t.outline.clone()).collect();
         let outline = boundary::united(&each);
         let radius_mm = asked.tip.radius_mm();
+        let neighbours = boundary::neighbours(project, op, asked.targets)?;
         let Bounds {
             domain,
             keep_out,
@@ -241,7 +282,7 @@ impl Surface {
             radius_mm,
             asked.leave_beside_mm,
             &outline,
-            &boundary::neighbours(project, op, asked.targets)?,
+            &neighbours,
         )?;
         let area = boundary::bounds_grown(&domain, radius_mm)
             .ok_or_else(|| CamError::SurfaceEmptyBoundary { op: op.clone() })?;
@@ -281,6 +322,13 @@ impl Surface {
         } else {
             Some(TriMesh::concat(&meshes)?)
         };
+        let reach = Reach {
+            stock: boundary::stock_area(project),
+            neighbours,
+            keep_out: keep_out.clone(),
+            within: within.clone(),
+            around_model: matches!(asked.boundary, Boundary::AroundModel),
+        };
         let kept = if keep_out.is_empty() && within.is_none() {
             Kept::none(asked.tip, stock_top_z_mm)
         } else {
@@ -300,6 +348,7 @@ impl Surface {
             model_top_z_mm,
             kept,
             warnings,
+            reach,
         })
     }
 

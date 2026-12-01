@@ -928,6 +928,20 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
             },
             "its floor is 6 mm above the stock bottom, at or above the top of its models at 5.5 mm, so there is nothing to cut; lower the Pocket round the models, raise the models, or leave less",
         ),
+        (
+            Warning::SurfaceFloorCollapsed {
+                op: op(),
+                z_mm: 9.000_04,
+            },
+            "a flat of its model at 9 mm above the stock bottom has no room for its tool, so the flat is not cut at its own height and keeps what the level above leaves; a smaller tool, or the finish, reaches it",
+        ),
+        (
+            Warning::SurfaceBelowStock {
+                op: op(),
+                by_mm: 2.499_96,
+            },
+            "its model reaches 2.5 mm below the stock bottom, and is cut only as far as the stock goes; raise the model or use thicker stock to cut all of it",
+        ),
     ]
 }
 
@@ -1007,7 +1021,9 @@ const fn next_code(code: WarningCode) -> Option<WarningCode> {
         C::InlayPlugDepthBelowBall => C::SurfaceOpenMesh,
         C::SurfaceOpenMesh => C::SurfaceSamplingReduced,
         C::SurfaceSamplingReduced => C::SurfaceNoDepth,
-        C::SurfaceNoDepth => return None,
+        C::SurfaceNoDepth => C::SurfaceFloorCollapsed,
+        C::SurfaceFloorCollapsed => C::SurfaceBelowStock,
+        C::SurfaceBelowStock => return None,
     })
 }
 

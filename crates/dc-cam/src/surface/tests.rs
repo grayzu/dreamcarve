@@ -172,21 +172,18 @@ pub(super) fn within(regions: &[Region], p: Point) -> bool {
     regions.iter().any(|r| r.contains_point(p))
 }
 
-/// Until slices 10 and 11, generating either surface operation is an
-/// error that names the operation: a project that holds one loads,
-/// saves and validates, and nothing is cut for it.
+/// Until slice 11, generating a Surface Finish is an error that names
+/// the operation: a project that holds one loads, saves and validates,
+/// and nothing is cut for it. A Surface Rough is generated (slice 10).
 #[test]
-fn a_surface_operation_is_not_generated_yet() {
+fn a_surface_finish_is_not_generated_yet() {
     let project = relief_project();
-    let rough = generate_surface_rough(&project, &sample_surface_rough()).unwrap_err();
-    assert_eq!(
-        rough.to_string(),
-        "operation `Rough` (`o2`) is a Surface Rough, which this build of DreamCarve cannot cut yet; nothing is exported while it is enabled"
-    );
+    let (rough, _) = generate_surface_rough(&project, &sample_surface_rough()).unwrap();
+    assert!(!rough.moves.is_empty());
     let finish = generate_surface_finish(&project, &sample_surface_finish()).unwrap_err();
-    assert!(
-        matches!(&finish, CamError::SurfaceNotBuilt { op, kind: "Surface Finish", .. } if op.as_str() == "o3"),
-        "{finish:?}"
+    assert_eq!(
+        finish.to_string(),
+        "operation `Finish` (`o3`) is a Surface Finish, which this build of DreamCarve cannot cut yet; nothing is exported while it is enabled"
     );
 }
 

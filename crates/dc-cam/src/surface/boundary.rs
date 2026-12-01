@@ -41,7 +41,7 @@ pub(crate) const BOUNDARY_TOLERANCE_MM: f64 = 0.001;
 /// How much wider than twice the tool and its leave a Surface Rough's
 /// ring round the model is, mm, so that the one pass it is for fits
 /// (upstream's envelope).
-const ROUGH_RING_SLACK_MM: f64 = 0.001;
+pub(crate) const ROUGH_RING_SLACK_MM: f64 = 0.001;
 
 /// How closely a placed tab's stretch of outline is sampled, mm.
 const TAB_SAMPLE_MM: f64 = 0.25;
@@ -260,7 +260,7 @@ pub(crate) fn grown(regions: &[Region], by_mm: f64) -> Vec<Region> {
 }
 
 /// The part of `regions` more than `by_mm` from their edges.
-fn inset(regions: &[Region], by_mm: f64) -> Vec<Region> {
+pub(crate) fn inset(regions: &[Region], by_mm: f64) -> Vec<Region> {
     regions
         .iter()
         .flat_map(|r| inset_region(r, by_mm, BOUNDARY_TOLERANCE_MM))
@@ -268,7 +268,7 @@ fn inset(regions: &[Region], by_mm: f64) -> Vec<Region> {
 }
 
 /// The stock seen from above.
-fn stock_area(project: &Project) -> Vec<Region> {
+pub(crate) fn stock_area(project: &Project) -> Vec<Region> {
     let rect = Polyline::rect(
         Point::new(0.0, 0.0),
         project.stock.width_mm,
@@ -502,6 +502,23 @@ pub(crate) struct TabFootprint {
 }
 
 impl TabFootprint {
+    /// The material the tab is, seen from above, without the cutter's
+    /// radius: everything within the kerf's width of the stretch of
+    /// outline the tab is on, either side of it. A Surface Rough keeps
+    /// its cutter's edge out of this at the levels below the tab's top;
+    /// the side of the outline the kerf is not on is the model's own.
+    pub(crate) fn column(&self) -> Vec<Region> {
+        let pieces: Vec<Region> = self
+            .stretch
+            .windows(2)
+            .filter_map(|pair| match pair {
+                [a, b] => crate::footprint::capsule(*a, *b, self.kerf_mm),
+                _ => None,
+            })
+            .collect();
+        united(&pieces)
+    }
+
     /// True when `p`, or any point within `extra_mm` of it, is in the
     /// footprint.
     pub(crate) fn holds(&self, p: Point, extra_mm: f64) -> bool {
