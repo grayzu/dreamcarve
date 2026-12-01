@@ -81,9 +81,9 @@ const NEARER_BY_CELLS: f64 = 2e-9;
 /// sampling is conservative.)
 #[must_use]
 pub fn asked_cell_mm(radius_mm: f64, spacing_mm: f64) -> f64 {
-    // Slice 8, tests first: not built yet.
-    let _ = (radius_mm, spacing_mm);
-    0.0
+    (radius_mm / 8.0)
+        .min(spacing_mm / 4.0)
+        .max(MIN_SURFACE_CELL_MM)
 }
 
 /// The cell a grid over `area` is made with when `asked_mm` is asked
@@ -95,9 +95,38 @@ pub fn asked_cell_mm(radius_mm: f64, spacing_mm: f64) -> f64 {
 /// size comes back as asked, for the grid's constructor to refuse.
 #[must_use]
 pub fn limited_cell_mm(area: Rect, asked_mm: f64) -> f64 {
-    // Slice 8, tests first: not built yet.
-    let _ = area;
-    asked_mm
+    let (width_mm, height_mm) = (area.width_mm(), area.height_mm());
+    let sound = asked_mm.is_finite()
+        && asked_mm > 0.0
+        && width_mm.is_finite()
+        && height_mm.is_finite()
+        && width_mm >= 0.0
+        && height_mm >= 0.0;
+    if !sound {
+        return asked_mm;
+    }
+    let cells =
+        |cell_mm: f64| (width_mm / cell_mm).ceil().max(1.0) * (height_mm / cell_mm).ceil().max(1.0);
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "four million is exact in an f64"
+    )]
+    let limit = MAX_SURFACE_CELLS as f64;
+    let asked_cells = cells(asked_mm);
+    if asked_cells <= limit {
+        return asked_mm;
+    }
+    let mut cell_mm = asked_mm * (asked_cells / limit).sqrt();
+    // Rounding each side up to whole cells can leave the count a row or
+    // a column over. Each turn widens the cell by a thousandth, so a
+    // few bring it under.
+    for _ in 0..10_000 {
+        if cells(cell_mm) <= limit {
+            break;
+        }
+        cell_mm *= 1.001;
+    }
+    cell_mm
 }
 
 /// The highest tip height at `p`, mm, at which no part of `tip` is below
@@ -114,9 +143,44 @@ pub fn limited_cell_mm(area: Rect, asked_mm: f64) -> f64 {
 /// The cutter-location height is this plus the stock to leave.
 #[must_use]
 pub fn drop_tip_mm(grid: &HeightGrid, tip: &Tip, p: Point) -> Option<f64> {
-    // Slice 8, tests first: not built yet.
-    let _ = (grid, tip, p);
-    None
+    let radius_mm = tip.radius_mm();
+    let cell_mm = grid.cell_mm();
+    let origin = grid.origin();
+    // One cell more each way than the radius reaches: rounding in the
+    // division cannot then leave a cell out, and a cell that is not in
+    // reach fails the distance test below.
+    let reach_mm = radius_mm + cell_mm;
+    let columns = cells_between(
+        (p.x - reach_mm - origin.x) / cell_mm,
+        (p.x + reach_mm - origin.x) / cell_mm,
+        grid.nx(),
+    )?;
+    let rows = cells_between(
+        (p.y - reach_mm - origin.y) / cell_mm,
+        (p.y + reach_mm - origin.y) / cell_mm,
+        grid.ny(),
+    )?;
+    let mut highest: Option<f64> = None;
+    for j in rows.0..=rows.1 {
+        for i in columns.0..=columns.1 {
+            let Some(z_mm) = grid.z_mm(i, j) else {
+                continue;
+            };
+            let cell = grid.cell_rect(i, j);
+            let dx = (cell.min.x - p.x).max(p.x - cell.max.x).max(0.0);
+            let dy = (cell.min.y - p.y).max(p.y - cell.max.y).max(0.0);
+            let d_mm = (dx.hypot(dy) - cell_mm * NEARER_BY_CELLS).max(0.0);
+            // `None` past the radius: the cell is not under the cutter.
+            let Some(under_mm) = tip.height_mm(d_mm) else {
+                continue;
+            };
+            let tip_mm = z_mm - under_mm;
+            if highest.is_none_or(|h| tip_mm > h) {
+                highest = Some(tip_mm);
+            }
+        }
+    }
+    highest
 }
 
 /// The cells from `low` to `high`, counted in cells from the grid's

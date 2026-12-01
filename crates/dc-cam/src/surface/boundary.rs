@@ -483,6 +483,9 @@ enum Kerf {
 pub(crate) struct TabFootprint {
     /// The stretch of the outline the tab is on, as points along it.
     stretch: Vec<Point>,
+    /// The box round everything the footprint can hold: a point outside
+    /// it is not asked anything more.
+    reach: Option<Rect>,
     /// Where the stretch starts and ends, mm along the outline. On a
     /// closed outline the start may be below 0 and the end past its
     /// length: the stretch runs through the outline's first point.
@@ -502,6 +505,15 @@ impl TabFootprint {
     /// True when `p`, or any point within `extra_mm` of it, is in the
     /// footprint.
     pub(crate) fn holds(&self, p: Point, extra_mm: f64) -> bool {
+        let near = self.reach.is_some_and(|r| {
+            p.x >= r.min.x - extra_mm
+                && p.x <= r.max.x + extra_mm
+                && p.y >= r.min.y - extra_mm
+                && p.y <= r.max.y + extra_mm
+        });
+        if !near {
+            return false;
+        }
         let d_mm = distance_to_path_mm(&self.stretch, p);
         if d_mm <= self.radius_mm + extra_mm {
             return true;
@@ -622,8 +634,19 @@ pub(crate) fn tab_footprints(
             };
             let half_mm = tab.width_mm / 2.0 + diameter_mm / 2.0;
             let (stretch, span_mm) = stretch_of(&outline, at, half_mm);
+            let by_mm = kerf_mm + radius_mm;
+            let reach = stretch
+                .iter()
+                .fold(None, |all: Option<Rect>, &p| {
+                    Some(all.map_or(Rect::from_point(p), |r| r.including(p)))
+                })
+                .map(|r| Rect {
+                    min: Point::new(r.min.x - by_mm, r.min.y - by_mm),
+                    max: Point::new(r.max.x + by_mm, r.max.y + by_mm),
+                });
             footprints.push(TabFootprint {
                 stretch,
+                reach,
                 span_mm,
                 outline: outline.clone(),
                 kerf,

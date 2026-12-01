@@ -565,6 +565,99 @@ New `Warning`s (codes as written): `surface_open_mesh`,
 z_mm, vertices, budget }`, `ScallopSpacingTooFine { spacing_mm, cell_mm
 }`, `SurfaceNoLevels`, `SurfaceEmptyBoundary`.
 
+As built in slice 8 (`dc_cam::surface`, a public module; the listing
+above is the draft, and where the two differ this is what the code
+has):
+
+```rust
+impl Surface {
+    pub fn of_rough(project: &Project, op: &SurfaceRoughOp) -> Result<Self, CamError>;
+    pub fn of_finish(project: &Project, op: &SurfaceFinishOp) -> Result<Self, CamError>;
+    pub fn op(&self) -> &OperationId;
+    pub fn tip(&self) -> &Tip;                            // a rough's is flat, whatever its cutter
+    pub fn outline(&self) -> &[Region];                   // the targets', united
+    pub fn domain(&self) -> &[Region];
+    pub fn area(&self) -> Rect;                           // the domain's box grown by R: what every grid covers
+    pub fn floor_z_mm(&self) -> f64;
+    pub fn stock_top_z_mm(&self) -> f64;
+    pub fn model_top_z_mm(&self) -> f64;
+    pub fn floor_at(&self, p: Point) -> f64;
+    pub fn kept(&self) -> &Kept;
+    pub fn warnings(&self) -> &[Warning];                 // surface_no_depth
+    pub fn grid(&self, asked_cell_mm: f64) -> Result<(HeightGrid, Option<Warning>), CamError>;       // what a strategy sees
+    pub fn model_grid(&self, asked_cell_mm: f64) -> Result<(HeightGrid, Option<Warning>), CamError>; // the models alone
+    pub fn sections(&self, asked_cell_mm: f64) -> Result<(Sections<'_>, Option<Warning>), CamError>;
+}
+impl Sections<'_> {
+    pub fn at(&self, z_mm: f64, tolerance_mm: f64, budget: usize) -> Result<Section, CamError>;
+    pub fn cell_mm(&self) -> Option<f64>;                 // the heightmaps' grid; None for meshes alone
+}
+pub struct Section { pub regions: Vec<Region>, pub deviation_mm: f64, pub open_chains: usize, pub warnings: Vec<Warning> }
+pub const ROUGH_SECTION_BUDGET: usize = 50_000;
+pub const WATERLINE_SECTION_BUDGET: usize = 12_000;
+pub fn slice_decimation_tolerance_mm(radius_mm: f64) -> f64;       // 0.01 R, from 0.002 to 0.02
+impl Tip {
+    pub fn of(tool: &Tool) -> Result<Self, CamError>;
+    pub const fn flat(radius_mm: f64) -> Self;
+    pub const fn radius_mm(&self) -> f64;
+    pub fn height_mm(&self, d_mm: f64) -> Option<f64>;    // None past the radius
+    pub const fn scallop_radius_mm(&self) -> Option<f64>;
+}
+pub const MAX_SURFACE_CELLS: usize = 4_000_000;
+pub const MIN_SURFACE_CELL_MM: f64 = 0.02;
+pub fn asked_cell_mm(radius_mm: f64, spacing_mm: f64) -> f64;
+pub fn limited_cell_mm(area: Rect, asked_mm: f64) -> f64;
+pub fn drop_tip_mm(grid: &HeightGrid, tip: &Tip, p: Point) -> Option<f64>;
+pub fn descent_feed_mm_min(a: Point3, b: Point3, feed_mm_min: f64, plunge_mm_min: f64) -> f64;
+pub const KEPT_CONTACT_TOLERANCE_MM: f64 = 0.002;
+impl Kept {
+    pub fn new(tip: Tip, top_z_mm: f64, columns: &[Region], within: Option<&[Region]>) -> Self;
+    pub fn none(tip: Tip, top_z_mm: f64) -> Self;
+    pub fn holds(&self, p: Point) -> bool;
+    pub fn distance_mm(&self, p: Point) -> Option<f64>;
+    pub fn required_tip_mm(&self, p: Point) -> Option<f64>;
+    pub fn clear_at(&self, tip: Point3) -> bool;
+    pub fn segment_is_clear(&self, from: Point3, to: Point3) -> bool;
+    pub fn split_polyline(&self, points: &[Point3], closed: bool, emitted_z: Option<&dyn Fn(Point) -> f64>) -> Vec<KeptRun>;
+}
+pub struct SliceIndex;                                    // new(&TriMesh), slice(z_mm) -> Slice
+pub struct Slice { pub polygons: Vec<Vec<Point>>, pub segments: usize, pub open_chains: usize }
+// dc_cam::surface::scallop
+pub fn scallop_height_to_spacing_mm(radius_mm: f64, height_mm: f64) -> Option<f64>;
+pub fn spacing_to_scallop_height_mm(radius_mm: f64, spacing_mm: f64) -> Option<f64>;
+pub fn scallop_spacing_mm(tip: &Tip, height_mm: f64) -> Option<f64>;
+pub fn waterline_step_down_mm(spacing_mm: f64, slope_min_deg: Option<f64>) -> f64;
+```
+
+- **A section is asked of `Sections`, not of `Surface`**, because a
+  heightmap's section is read from a grid and a grid has a cell: the
+  generator makes `surface.sections(cell)` once and asks it for each
+  level. The budget is an argument, since rough and waterline have
+  different ones, and the answer is a `Result`, since a level over its
+  budget is an error. A `Section` carries the warnings its making
+  raised (`surface_open_mesh`, `surface_sampling_reduced`), and a
+  `Surface` the one its making raised (`surface_no_depth`): the
+  generator passes both on.
+- **The three warnings name their operation**, as every warning of an
+  operation does: `SurfaceOpenMesh { op }`, `SurfaceSamplingReduced {
+  op, asked_mm, used_mm }`, `SurfaceNoDepth { op, floor_z_mm, top_z_mm
+  }`. `SurfaceTooDense` and `SurfaceEmptyBoundary` name it too.
+- **Five more errors**, for what the generator must refuse whatever
+  validation said: `SurfaceCutter { tool, tool_id, cutter, problem }` (a
+  drill or an engraving bit, which have no shape to follow a surface
+  with, and a tapered ball nose with a value unset), `SurfaceRoughCutter`
+  (a rough takes an end mill or a ball nose only), `SurfaceNoTargets`,
+  `SurfaceTarget { op, instance, problem }` (not a model, a model the
+  project has not, no heights, a model with no height of its own, a
+  transform that cannot be undone, geometry that cannot be read) and
+  `SurfaceLeave { op, field, leave_mm }` (a leave below 0).
+- **`model_grid`** is the models with no floor and no clamp: what
+  `dc-job`'s design surface asks the simulation to keep (slice 19).
+- **No cache of grids yet**: `Surface` is a value and makes a grid when
+  asked. The generators of slices 10 and 11 ask once and keep what they
+  get; a cache "inside the call" is theirs to add if they come to ask
+  twice.
+
 ### dc-sim, dc-job, dc-app
 
 ```rust
@@ -731,9 +824,20 @@ between cells does not make the cells beyond it as high; the closed
 rectangles of the cells on its high side still hold every point of it,
 which is what the drop reads.
 
-A heightmap fills the grid with `from_fn`: the highest of its blended
-height at the cell's four corners, its centre and every pixel centre
-inside the cell.
+A heightmap fills the grid with `from_fn`: the highest its blended
+surface reaches anywhere over the cell, exactly, as a mesh's cell is
+(`dc_cam::surface::heights`, slice 8). The first draft took the blend at
+the cell's four corners, its centre and every pixel centre inside it,
+which is below the surface where a ridge crosses a cell between its
+corners. Between four pixel middles the blend is linear along each of
+the picture's axes, so it has no peak of its own and its highest over
+any piece of the plane is on the piece's edge: a pixel middle inside
+the cell, or a point of the cell's own edge, where the blend is a
+quadratic of the distance along and three values give its peak. The
+cell is carried into the picture by the inverse of the instance's
+transform, so a turned, scaled or mirrored heightmap is read as exactly
+as an upright one. A cell that reaches less than 10⁻¹⁰ of its size onto
+the footprint has no height.
 
 The surface a strategy sees is `max(model, floor)` clamped to the stock
 top: cells with no surface inside the area take `Surface::floor_at`,
@@ -752,7 +856,17 @@ cell's rise above the true surface and never below it. Constant scallop
 refuses a cell coarser than its spacing, as upstream does.
 
 Grids are cached per generation in a small map keyed by the surface's
-key, the area and the cell, inside the call; nothing is global.
+key, the area and the cell, inside the call; nothing is global. (Not
+built in slice 8: see "Data model → dc-cam".)
+
+As built: the area every grid of a surface covers is the box round the
+domain grown by `R`, so that whatever is under a cutter anywhere in the
+domain is in the grid. A floor is the highest `floor_at` reaches
+anywhere over the cell (a tab's top where a tab's footprint comes
+within the cell), so every cell of `Surface::grid` has a height and
+`drop_tip_mm` on it answers everywhere in the domain. Over the limit the
+cell is made a thousandth larger at a time after the square-root step,
+until the count, rounded up to whole cells each way, is within it.
 
 ### The drop
 
@@ -764,6 +878,24 @@ flat 0; ball `R − √(R² − d²)`; V and tapered ball nose
 which the `d ≤ R` test is. Cutter-location Z is the drop plus the stock
 to leave.
 
+What the drop holds, proved in `surface/drop.rs` and tested against the
+exact shapes for all four cutters (slice 8). Write `T*` for the contact
+height, the least tip height at which no point of the cutter is below
+the model.
+
+- **Never below:** `drop_tip_mm ≥ T*`. Every point within `R` of `p` is
+  in the closed rectangle of a cell at least as high as the model
+  there, whose nearest point is no farther from `p`; `height_mm` never
+  falls going outward. Each cell is taken two billionths of a cell
+  nearer than it measures, which covers the grid's own rule that a
+  triangle is over a cell only when it reaches a billionth of a cell
+  into it.
+- **Not far above:** `drop_tip_mm` is at most the contact height of the
+  same cutter made a cell's diagonal, `√2 · cell`, wider in plan. Over
+  a surface of slope `m` that is `m · √2 · cell` above `T*`: one cell's
+  rise across its diagonal. Beside a wall the cutter stands off by up
+  to a cell's diagonal more than it must.
+
 ### Sections
 
 `Surface::section(z, tol)` answers "where is the model at or above
@@ -774,7 +906,10 @@ this level", as regions.
   union. No closed chain but open ones: the outline, and
   `surface_open_mesh`.
 - **Heightmap:** `HeightGrid::contours(z)` of its grid at the
-  operation's cell, decimated the same way.
+  operation's cell, decimated the same way. As built, the contour is
+  taken the same hair above `z` as a mesh is sliced, so that a flat of
+  the model exactly at a level is in neither's section: a cutter at
+  that level touches the flat and does not cut it.
 
 Strategies only ever use sections cumulatively from the top down, so an
 overhang's shadow is kept and both producers describe the same thing: a
@@ -787,6 +922,31 @@ rough and cleanup, 12 000 for waterline. Over budget a mesh is
 contour from a grid of twice the cell, and twice again, with
 `surface_sampling_reduced`: functional 149 promises a large picture
 cuts.
+
+As built in slice 8:
+
+- **The budget counts the section's own corners**, the meshes' rings
+  after decimation and the heightmaps' with them. What else a level
+  costs a strategy (what it has protected above, the neighbours) is
+  the strategy's to count: upstream counts those in one sum in its
+  rough.
+- **A coarser grid is made from the finer**, each cell the highest of
+  the four it covers, so nothing of the model is given up; it is made
+  at most six times (64 times the cell), after which the level is
+  refused like a mesh's.
+- **Several targets:** each mesh's rings are filled even-odd on their
+  own, then the targets' areas are united; a mesh with open chains and
+  no closed ring at the level stands in by its own outline alone.
+- **The slicer differs from upstream in three things**: a triangle with
+  a corner exactly on the level and its other two either side gives its
+  piece (upstream takes that corner twice and loses it, which opens the
+  ring); nothing is cached; and over 2 000 open chains nothing is
+  stitched, since the stitching costs the cube of their number. Open
+  chains are counted either way and never closed.
+- **Decimation is upstream's `simplifyClosedRing`** (two runs of
+  Douglas-Peucker from the first point and the point farthest from it),
+  not `dc_geometry::simplify`, because a reader must have the deviation
+  it cost: the thinned ring grown by it holds the ring.
 
 ### The boundary, the floor and kept material
 
@@ -827,6 +987,48 @@ operation's toolpath.
   `segment_is_clear` samples at `R / 32`; `split_polyline` breaks a
   pass where it fails. A pass breaks at kept material; it is never
   lifted over it.
+
+As built in slice 8:
+
+- **A rough takes an end mill or a ball nose**, and its `Surface` has a
+  flat tip of that radius whatever the cutter: the levels are cleared
+  with a flat cutter's footprint, which a ball is inside. A finish's
+  tip is its tool's shape.
+- **Other models** are every instance of a model that the operation
+  does not name, visible or not.
+- **The whole stock, for a rough**, is grown by `R` round its corners
+  as every growth here is (round joins), not squared.
+- **An empty domain is `CamError::SurfaceEmptyBoundary`**, raised by
+  `Surface::of_*`; the slope domain (slice 15) is taken off afterwards
+  and warns instead.
+- **The domain's booleans work to 0.001 mm**, and **the cutter may come
+  within `KEPT_CONTACT_TOLERANCE_MM` (0.002 mm) of touching kept
+  material**: a pass laid along the domain's edge is a radius from the
+  column by construction, give or take those chords, and without the
+  tolerance would break along its whole length. Upstream's is four of
+  its Clipper's units for the same reason.
+- **No stock to leave in the kept test.** Upstream lifts the test by
+  the axial leave because its retained material includes the plate a
+  model stands on; a column here is not the model.
+- **A Pocket whose own targets include the model's outline** cuts
+  round the model as an island, its area does not contain the outline,
+  and it does not count. A Pocket whose targets cannot be resolved is
+  passed over (it fails its own generation), which leaves the floor at
+  the models' bottom.
+- **A tab's footprint** is the stretch of the target's outline the tab
+  is on (its `width_mm` and half the Profile's tool at each end, since
+  the Profile centres the tab on its own path), as wide as the
+  Profile's kerf on the kerf's side: outside the outline for an Outside
+  Profile, inside for an Inside one, half the tool either side for On
+  line; all of it grown by the surface cutter's `R`. A tab counts once
+  for each enabled Profile that names its target.
+- **`surface_no_depth`** is a floor at or above the lower of the
+  models' top and the stock top, since nothing above the stock is
+  material either.
+- **`Kept`** also answers `required_tip_mm(p)` (upstream's
+  `requiredTipZ`) and `distance_mm(p)`, and `split_polyline` takes the
+  Z a caller will write at a new point (upstream's `sampleZ`, which
+  Waterline needs).
 
 ### Surface Rough
 
@@ -922,7 +1124,10 @@ move's 3D length and `dz = a.z − b.z`, `F` when `dz ≤ 0`, else `min(F,
 P × L / dz)`. A straight plunge is `P`; a move steeper than the tool's
 `P / F` is slowed so its downward speed is `P`. Rough's ramp and helix
 entries already do this in `entry`. A tool with no plunge rate fails
-export as ever. Upstream runs every surface move at `F` [D, feeds].
+export as ever. Upstream runs every surface move at `F` [D, feeds]. As
+built it is the formula `entry::plunge_limited_feed_mm_min` has, without
+that function's thresholds: a descent that is not a number is fed at the
+lower of the two rates.
 
 ### The safety pass
 
@@ -1013,7 +1218,7 @@ are; a gouge's operation is the run that last cut its deepest cell
 crates/dc-geometry/src/{mesh.rs (port), mesh/shapes.rs (test-support), heightgrid.rs (port), affine3.rs, digest.rs (moved from dc-sim)}
 crates/dc-project/src/{model.rs (+ models, ModelId, the two operations), model_data.rs (payloads, local_mesh, local_heights; port: the turn), migrate.rs (v32_to_v33), validate.rs}
 crates/dc-import/src/model/{mod.rs, stl.rs, obj.rs (port), threemf.rs, heights.rs (PNG 16-bit, JPEG, TIFF), outline.rs (port)}
-crates/dc-cam/src/surface/{mod.rs (Surface, Tip), slice.rs (port), section.rs (port), drop.rs (port), boundary.rs, kept.rs (port), feed.rs, scallop.rs (port), cliffs.rs (port), parallel.rs (port), slope.rs (port), waterline.rs (port), field.rs (port), constant_scallop.rs (port), rough.rs (port), cleanup.rs (port)}
+crates/dc-cam/src/surface/{mod.rs (Surface), tip.rs (Tip), slice.rs (port), section.rs (port), drop.rs (port), heights.rs (a placed heightmap), boundary.rs, kept.rs (port), feed.rs, scallop.rs (port), cliffs.rs (port), parallel.rs (port), slope.rs (port), waterline.rs (port), field.rs (port), constant_scallop.rs (port), rough.rs (port), cleanup.rs (port)}
 crates/dc-cam/src/pocket.rs — plan_level / cut_level split out of Setup::cut
 crates/dc-gcode/src/material/surface.rs; error.rs
 crates/dc-sim/src/{design.rs (lower_to, keep), compare.rs (gouges)}
@@ -1148,7 +1353,22 @@ within a cell's rise above), `a_v_a_flat_and_a_tapered_ball_likewise`,
 `a_pocket_under_part_of_it_does_not`; `feed::`
 `a_level_or_rising_move_keeps_its_feed`,
 `a_steep_descent_falls_at_the_plunge_rate`,
-`a_plunge_is_the_plunge_rate` (S26).
+`a_plunge_is_the_plunge_rate` (S26). Added while building: the
+properties `drop::no_cutter_is_ever_in_a_shape_or_far_above_it` (each
+exact shape, each of the four cutters, any cell),
+`heights::a_cell_holds_exactly_the_highest_of_the_blend`,
+`kept::no_run_puts_the_cutter_in_kept_material` (upstream's box oracle)
+and `feed::no_move_is_faster_than_its_feed_or_falls_faster_than_its_plunge`;
+`drop::a_cell_is_measured_to_its_nearest_point`, the cell rule and its
+limit; `kept::` the ports of `surfaceRetainedMaterial.test.ts` that are
+of the cutter-body check alone (the wall top, the pass into a wall, the
+ring across its seam) and each cutter against a column; `scallop::` the
+ports of `scallopHeight.test.ts` and the tapered ball nose's bound;
+`tip::`; `boundary::` the whole stock, a neighbour, a tab, a boundary
+that bounds nothing; `section::` a flat at the level, a hole, the
+thinning's contract; and in `surface::tests`,
+`a_mirrored_instance_cuts_the_mirror_image`,
+`several_targets_are_one_surface` and what is refused.
 
 **Rough (slices 9–10)** `dc_cam::pocket::` every existing Pocket test
 unchanged and green after the split, plus

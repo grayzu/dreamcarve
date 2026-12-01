@@ -216,10 +216,90 @@ impl Surface {
     }
 
     fn build(project: &Project, asked: &Asked<'_>) -> Result<Self, CamError> {
-        // Slice 8, tests first: not built yet.
-        let _ = project;
-        Err(CamError::SurfaceEmptyBoundary {
-            op: asked.op.clone(),
+        let op = asked.op;
+        let stock_top_z_mm = thickness_mm(project)?;
+        if asked.targets.is_empty() {
+            return Err(CamError::SurfaceNoTargets { op: op.clone() });
+        }
+        let targets = asked
+            .targets
+            .iter()
+            .map(|instance| boundary::target_of(project, op, instance))
+            .collect::<Result<Vec<Target>, CamError>>()?;
+        let each: Vec<Region> = targets.iter().flat_map(|t| t.outline.clone()).collect();
+        let outline = boundary::united(&each);
+        let radius_mm = asked.tip.radius_mm();
+        let Bounds {
+            domain,
+            keep_out,
+            within,
+        } = boundary::bounds_of(
+            project,
+            op,
+            asked.boundary,
+            asked.cut,
+            radius_mm,
+            asked.leave_beside_mm,
+            &outline,
+            &boundary::neighbours(project, op, asked.targets)?,
+        )?;
+        let area = boundary::bounds_grown(&domain, radius_mm)
+            .ok_or_else(|| CamError::SurfaceEmptyBoundary { op: op.clone() })?;
+
+        let lowest_mm = targets
+            .iter()
+            .map(|t| t.z_bottom_mm)
+            .fold(f64::INFINITY, f64::min);
+        let model_top_z_mm = targets
+            .iter()
+            .map(|t| t.z_top_mm)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let pocket_mm = boundary::pocket_floor_mm(project, &outline, stock_top_z_mm);
+        let floor_z_mm =
+            lowest_mm.max(pocket_mm.unwrap_or(0.0)).max(0.0) + asked.leave_above_floor_mm;
+        let mut warnings = Vec::new();
+        // Nothing above the stock top is material, so a floor at the
+        // stock top leaves nothing either.
+        let top_z_mm = model_top_z_mm.min(stock_top_z_mm);
+        if floor_z_mm >= top_z_mm - EPS_MM {
+            warnings.push(Warning::SurfaceNoDepth {
+                op: op.clone(),
+                floor_z_mm,
+                top_z_mm,
+            });
+        }
+
+        let meshes: Vec<TriMesh> = targets
+            .iter()
+            .filter_map(|t| match &t.placed {
+                Placed::Mesh { mesh, .. } => Some(mesh.clone()),
+                Placed::Picture(_) => None,
+            })
+            .collect();
+        let mesh = if meshes.is_empty() {
+            None
+        } else {
+            Some(TriMesh::concat(&meshes)?)
+        };
+        let kept = if keep_out.is_empty() && within.is_none() {
+            Kept::none(asked.tip, stock_top_z_mm)
+        } else {
+            Kept::new(asked.tip, stock_top_z_mm, &keep_out, within.as_deref())
+        };
+        Ok(Self {
+            op: op.clone(),
+            tabs: boundary::tab_footprints(project, asked.targets, radius_mm),
+            targets,
+            mesh,
+            tip: asked.tip,
+            outline,
+            domain,
+            area,
+            floor_z_mm,
+            stock_top_z_mm,
+            model_top_z_mm,
+            kept,
+            warnings,
         })
     }
 
@@ -287,9 +367,7 @@ impl Surface {
     /// that names its target.
     #[must_use]
     pub fn floor_at(&self, p: Point) -> f64 {
-        // Slice 8, tests first: not built yet.
-        let _ = p;
-        f64::NAN
+        self.floor_within(p, 0.0)
     }
 
     /// The highest [`Surface::floor_at`] is at `p` or within `extra_mm`

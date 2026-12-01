@@ -135,9 +135,8 @@ impl Kept {
     /// shape to cut within.
     #[must_use]
     pub fn holds(&self, p: Point) -> bool {
-        // Slice 8, tests first: not built yet.
-        let _ = p;
-        false
+        self.columns.as_ref().is_some_and(|c| c.contains(p))
+            || self.within.as_ref().is_some_and(|w| !w.contains(p))
     }
 
     /// The distance in plan from `p` to the nearest kept material, mm: 0
@@ -165,9 +164,10 @@ impl Kept {
     /// `requiredTipZ`).
     #[must_use]
     pub fn required_tip_mm(&self, p: Point) -> Option<f64> {
-        // Slice 8, tests first: not built yet.
-        let _ = p;
-        None
+        let d_mm = self.distance_mm(p)?;
+        // `None` only at the radius, which `distance_mm` has refused.
+        let under_mm = self.tip.height_mm(d_mm)?;
+        Some(self.top_z_mm - under_mm)
     }
 
     /// True when the cutter with its tip at `tip` has no part in kept
@@ -229,12 +229,85 @@ impl Kept {
         closed: bool,
         emitted_z: Option<&dyn Fn(Point) -> f64>,
     ) -> Vec<KeptRun> {
-        // Slice 8, tests first: not built yet.
-        let _ = emitted_z;
-        vec![KeptRun {
-            points: points.to_vec(),
-            closed,
-        }]
+        let whole = || {
+            vec![KeptRun {
+                points: points.to_vec(),
+                closed,
+            }]
+        };
+        if points.len() < 2 {
+            return whole();
+        }
+        let edges: Vec<(Point3, Point3)> = points
+            .iter()
+            .zip(points.iter().cycle().skip(1))
+            .take(if closed {
+                points.len()
+            } else {
+                points.len() - 1
+            })
+            .map(|(&a, &b)| (a, b))
+            .collect();
+        let clear: Vec<bool> = edges
+            .iter()
+            .map(|&(a, b)| self.segment_is_clear(a, b))
+            .collect();
+        if clear.iter().all(|&c| c) {
+            return whole();
+        }
+        let mut runs: Vec<Vec<Point3>> = Vec::new();
+        let mut current: Vec<Point3> = Vec::new();
+        // Whether the first run starts at the pass's first point.
+        let mut first_run_from_start = false;
+        for (index, (&(from, to), &is_clear)) in edges.iter().zip(&clear).enumerate() {
+            if is_clear {
+                if current.is_empty() {
+                    if runs.is_empty() {
+                        first_run_from_start = index == 0;
+                    }
+                    current.push(from);
+                }
+                current.push(to);
+                continue;
+            }
+            let steps = self.steps((to.x - from.x).hypot(to.y - from.y));
+            for step in 0..=steps {
+                // The move before ended on this point.
+                if step == 0 && !current.is_empty() {
+                    continue;
+                }
+                let at = along(from, to, step, steps);
+                let tested_z = match emitted_z {
+                    Some(z_of) if step != 0 && step != steps => at.z.min(z_of(at.xy())),
+                    _ => at.z,
+                };
+                if !self.clear_at(Point3::new(at.x, at.y, tested_z)) {
+                    flush(&mut current, &mut runs);
+                    continue;
+                }
+                if current.is_empty() && runs.is_empty() {
+                    first_run_from_start = index == 0 && step == 0;
+                }
+                current.push(at);
+            }
+        }
+        // A ring that is clear across its seam ends its last run on its
+        // first point and starts its first run there.
+        let ends_on_seam = closed && current.len() >= 2;
+        flush(&mut current, &mut runs);
+        if ends_on_seam && first_run_from_start && runs.len() >= 2 {
+            let mut joined = runs.pop().unwrap_or_default();
+            joined.extend(runs.first().into_iter().flatten().skip(1));
+            if let Some(first) = runs.first_mut() {
+                *first = joined;
+            }
+        }
+        runs.into_iter()
+            .map(|points| KeptRun {
+                points,
+                closed: false,
+            })
+            .collect()
     }
 }
 

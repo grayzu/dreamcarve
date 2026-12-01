@@ -104,9 +104,42 @@ impl Picture {
     /// `None` when no more than a sliver of the cell is over the
     /// footprint.
     pub(crate) fn highest_over(&self, cell: Rect) -> Option<f64> {
-        // Slice 8, tests first: not built yet.
-        let _ = cell;
-        None
+        let corners = [
+            cell.min,
+            Point::new(cell.max.x, cell.min.y),
+            cell.max,
+            Point::new(cell.min.x, cell.max.y),
+        ]
+        .map(|p| self.to_definition.apply(p));
+        let (width_mm, height_mm) = (self.samples.width_mm, self.samples.height_mm);
+        let over = clipped(&corners, width_mm, height_mm);
+        // How far the part over the footprint reaches along each of the
+        // footprint's axes, against the cell's own reach along it.
+        let reach = |points: &[Point], of: fn(&Point) -> f64| {
+            let (low, high) = points
+                .iter()
+                .map(of)
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| {
+                    (l.min(v), h.max(v))
+                });
+            high - low
+        };
+        for of in [(|p: &Point| p.x) as fn(&Point) -> f64, |p: &Point| p.y] {
+            let (part, whole) = (reach(&over, of), reach(&corners, of));
+            // `part` is not a number for no points at all.
+            if part.is_nan() || part <= whole * OVERLAP_MIN_CELLS {
+                return None;
+            }
+        }
+        let pixels: Vec<Pixel> = over.iter().map(|&p| self.pixel_of(p)).collect();
+        let mut highest = f64::NEG_INFINITY;
+        let mut cuts = Vec::new();
+        for (index, &from) in pixels.iter().enumerate() {
+            let to = pixels.get((index + 1) % pixels.len()).copied()?;
+            highest = highest.max(self.highest_along(from, to, &mut cuts));
+        }
+        highest = highest.max(self.highest_middle_within(&pixels));
+        highest.is_finite().then(|| self.z_of(highest))
     }
 
     /// A point of definition space in pixels.
