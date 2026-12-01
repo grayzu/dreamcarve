@@ -23,7 +23,10 @@
 //!   ([`dc_job::model::apply_update`], the app's `UpdateModels`): the
 //!   models' geometry is replaced, and their placement, scale, turn and
 //!   operations stay (functional spec, capability 138). The project is
-//!   written once, when every file has read, or not at all.
+//!   written once, when every file has read, or not at all. A recorded
+//!   path is not trusted (a project can come from anyone): a network or
+//!   device path, and a path out of the project's folder, are never
+//!   read unasked, and `--from <file>` is the user naming the file.
 //! - `model relink <dcv> <model> <file>|--none` points a model at
 //!   another file, or at none ([`dc_job::model::relink`]).
 //!
@@ -38,9 +41,9 @@ use dc_import::ImportWarning;
 use dc_import::model::{HeightsFile, MeshFile, ModelFormat, read_heights, read_mesh, sniff};
 use dc_job::JobError;
 use dc_job::model::{
-    HeightmapChoice, MeshChoice, ModelEdit, ModelRow, Placed, Reread, SizeAxis, SizeLock,
-    SourceFile, SourceState, add, apply_update, depths, edit, find_named, instances_of, model_rows,
-    place_added, place_heightmap, place_mesh, relink, relinked, update,
+    HeightmapChoice, MeshChoice, ModelEdit, ModelRow, NotFollowed, Placed, Reread, SizeAxis,
+    SizeLock, SourceFile, SourceState, add, apply_update, depths, edit, find_named, instances_of,
+    model_rows, place_added, place_heightmap, place_mesh, relink, relinked, update,
 };
 use dc_project::{Group, MeshUnits, Model, ModelShape, Project, UpAxis};
 use dreamcarve_shell::{StagedFile, model_source};
@@ -415,7 +418,19 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
     let mut added: Vec<(Placed, SourceFile)> = Vec::new();
     for path in paths {
         let from_file = |model: &&Model| model.source.as_ref().is_some_and(|s| s.path == path);
-        let (file, bytes, stamp) = match model_source::read_recorded(Some(&dir), path) {
+        let reread = match &args.from {
+            // A file the user names is read wherever it is.
+            Some(file) => {
+                let (bytes, read) = model_source::read(&args.dcv, file)?;
+                model_source::Reread::Read {
+                    file: file.clone(),
+                    bytes,
+                    stamp: read.stamp,
+                }
+            }
+            None => model_source::read_recorded(Some(&dir), path),
+        };
+        let (file, bytes, stamp) = match reread {
             model_source::Reread::Read { file, bytes, stamp } => (file, bytes, stamp),
             model_source::Reread::Missing => {
                 if let Some(model) = named {
@@ -434,7 +449,31 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
                 continue;
             }
             model_source::Reread::Unreadable(error) => return Err(error.into()),
-            model_source::Reread::NotFollowed(_) => continue,
+            model_source::Reread::NotFollowed(why) => {
+                let what = match why {
+                    NotFollowed::Network => "a network path",
+                    NotFollowed::Device => "a device path",
+                    NotFollowed::Outside => "outside the project's folder",
+                };
+                if let Some(model) = named {
+                    return Err(Failure::error(format!(
+                        "cannot update `{}`: {path} is {what} and is not read unasked; name \
+                         the file with `--from <file>`",
+                        model.name
+                    )));
+                }
+                for model in start.models.iter().filter(from_file) {
+                    errln!(
+                        "note: {path} is {what} and is not read unasked: model {} `{}` is \
+                         left as it is; `dreamcarve model update {dcv} {} --from <file>` \
+                         updates it from a file you name",
+                        model.id,
+                        model.name,
+                        model.id
+                    );
+                }
+                continue;
+            }
         };
         // The models that record other bytes than the file holds.
         let stale: Vec<_> = start
@@ -453,14 +492,19 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
             ModelFile::Mesh(mesh) => Reread::Mesh(mesh),
             ModelFile::Heights(heights) => Reread::Heights(heights),
         };
+        // The file as the user knows it: the one named, else the recorded.
+        let shown = args
+            .from
+            .as_ref()
+            .map_or_else(|| path.to_owned(), |file| file.display().to_string());
         let cannot =
-            |error: JobError| Failure::error(format!("cannot update from {path}: {error}"));
+            |error: JobError| Failure::error(format!("cannot update from {shown}: {error}"));
         let found = update(&project, path, &reread, stamp).map_err(cannot)?;
         project = apply_update(&project, &found).map_err(cannot)?;
         for model in start.models.iter().filter(from_file) {
             if let Some(change) = found.changes.iter().find(|c| c.id == model.id) {
                 lines.push(format!(
-                    "Updated model {} `{}` in {dcv} from {path}: {}.",
+                    "Updated model {} `{}` in {dcv} from {shown}: {}.",
                     model.id,
                     model.name,
                     change.line()

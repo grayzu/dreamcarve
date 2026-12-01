@@ -621,9 +621,11 @@ pub fn update(project: &Project, path: &str, file: &Reread, stamp: SourceStamp) 
 pub fn apply_update(project: &Project, update: &Update) -> Result<Project, JobError>;   // UpdateModels, `model update`
 pub fn place_added(project: &Project, update: &Update) -> Result<Placed, JobError>;     // the new bodies, when asked for
 pub fn top_view(model: &Model, longest_px: u32) -> Result<Grayscale, JobError>;       // the 2D Viewport's picture
-pub enum SourceState { Same, Changed(SourceStamp), Missing, Unreadable(String) }
+pub enum SourceState { Same, Changed(SourceStamp), Missing, Unreadable(String), NotFollowed(NotFollowed) }
+pub enum NotFollowed { Network, Device, Outside }                                        // .reason()
+pub enum Located { File(PathBuf), NoFolder, NotFollowed(NotFollowed) }
 pub struct FileStat { pub bytes: u64, pub modified: Option<SystemTime> }
-pub fn source_file(project_dir: Option<&Path>, recorded: &str) -> Option<PathBuf>;       // where a recorded path is
+pub fn locate(project_dir: Option<&Path>, recorded: &str) -> Located;                    // from the text alone
 pub fn relinked(model: &Model, path: String, file: SourceStamp) -> ModelSource;
 pub fn relink(project: &Project, id: &ModelId, source: Option<&ModelSource>) -> Result<Project, JobError>;
 pub fn source_lines(project: &Project, states: &[(ModelId, SourceState)]) -> Vec<String>;  // `check`, `export`, the Export step
@@ -1108,6 +1110,37 @@ finish can meet full-depth stock.
   are `added`; models whose body index is past the file's are `gone`.
   A file of the other kind is refused whole. One
   `Command::UpdateModels` is one undo step.
+- **A recorded path is not trusted** (security review, slice 13). A
+  `.dcv` can come from anyone, and `check`, `export`, `model list`,
+  `model update` and the window's polling look at what it records with
+  no action of the user's. One rule, `dc_job::model::locate`, decides
+  from the text alone, the same on every system and before any call to
+  the file system: a path that starts with two separators (`\\host\…`,
+  `//host/…`, `\\?\…`, `\\.\…`) is `NotFollowed(Network | Device)`,
+  since opening one on Windows signs the machine in to a stranger's
+  host or reads a device; a relative path with a `..` part, a leading
+  separator or a drive letter is `NotFollowed(Outside)`; an absolute
+  local path and a path below the project's folder are followed.
+  `dreamcarve_shell::model_source::{stat_recorded, read_recorded,
+  probe}` take the recorded text, never a path, and all go through it;
+  `Links::to_probe` leaves such a path out and `Links::state` reads
+  `SourceState::NotFollowed`, which is no warning, no offer and nothing
+  to follow. What is followed is opened only when it is a regular file
+  (a folder, a device, a pipe or a socket is `Missing`): the kind is
+  checked before the open and again on the open handle, the open does
+  not wait (`O_NONBLOCK` on Unix), and the 256 MiB limit is checked
+  from the length and enforced while reading. **Slice 14: the window
+  polls with `stat_recorded` and reads with `read_recorded`, and with
+  nothing else.** A file the user names is different (`model add`,
+  `model relink <file>`, `model update <name> --from <file>`, the
+  app's file dialogs): it is read wherever it is. After a relink to a
+  network path the source is still not followed, and `--from` is how
+  that model is updated. Left open: a local path on a mounted network
+  share cannot be told from a disk and its `stat` can stall; Windows
+  has no `O_NONBLOCK`, so there the second check on the handle is all
+  that covers a device put in a file's place between check and open;
+  and a symbolic link below the project's folder is followed to
+  wherever it points, as the user's own files are.
 - **Relinking.** `Command::RelinkModel` replaces what a model records.
   `relinked` keeps the fingerprint of what the model was made from, so
   a file that holds something else is offered as a change.
@@ -1116,7 +1149,7 @@ finish can meet full-depth stock.
   running, in which case they wait for it.
 - **CLI.** `check` and `export` probe once and print `source_lines`
   (code `model_source_changed`; `export` still writes, S27);
-  `model update [name] [--add-new]` is read, `update`, `apply_update`,
+  `model update [name] [--add-new] [--from <file>]` is read, `update`, `apply_update`,
   save once, and writes nothing when nothing changed; `model relink
   <name> <file>|--none`; `model list` has a STATE column; `model set
   --follow on|off`.

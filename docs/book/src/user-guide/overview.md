@@ -340,7 +340,10 @@ file is beside or below it.
   depth of its top below the stock top, source file, and the state of
   that file: `same` when it holds what the model was made from,
   `changed` when it holds something else, `not found`, or `unreadable`.
-  A missing file is not a problem: the project has its own copy.
+  A missing file is not a problem: the project has its own copy. A
+  path DreamCarve will not open by itself reads `network path, not
+  followed`, `device path, not followed` or `outside the project's
+  folder, not followed` (see below).
 - `model set <dcv> <model> …` changes one, named by its id or its name:
   `--size-x`, `--size-y` and `--size-z <MM>` scale the whole model, and
   with `--unlock` `--size-z` changes the height alone, which is how a
@@ -372,9 +375,25 @@ file is beside or below it.
   from, so if the new file holds something else `model list` says
   `changed` and `model update` takes it.
 
+A project file can come from someone else, and `check`, `export`,
+`model list` and `model update` look at the files it records without
+being asked. So a recorded path is only followed when it is safe to:
+a file below the project's folder, or an absolute path on this
+computer, and only when it is an ordinary file. A network path
+(`\\server\share\tray.stl`, `//server/…`) and a device path are never
+opened unasked, because opening one can sign your computer in to a
+server you did not choose; nor is a relative path that climbs out of
+the project's folder with `..`. Such a model is listed as *not
+followed*, is never reported as changed, and is left alone by `model
+update`. A file you name yourself is read wherever it is: `model add`
+and `model relink` take any file, and `model update <dcv> <model>
+--from <file>` updates that model from the file you give, leaving the
+recorded path as it is. That is how a model kept on a network share is
+updated.
+
 `add`, `set`, `update` and `relink` save the project. `check` and
 `export` warn when a model's file has changed and has not been taken
-([`model_source_changed`](warnings.md#model_source_changed)); the
+([`model_source_changed`](warnings.md#models)); the
 program is always made from the model the project holds, so a script
 runs `dreamcarve model update` before `dreamcarve export`. `dreamcarve init <file>` on a mesh or
 a TIFF, or on a PNG or JPEG given `--white-at` and `--black-at`, starts a

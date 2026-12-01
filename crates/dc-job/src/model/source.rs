@@ -126,8 +126,34 @@ impl SourceStamp {
 ///   letter is not followed.
 #[must_use]
 pub fn locate(project_dir: Option<&Path>, recorded: &str) -> Located {
-    let _ = (project_dir, recorded);
-    Located::NoFolder
+    let separator = |c: char| c == '/' || c == '\\';
+    let mut start = recorded.chars();
+    if start.next().is_some_and(separator) && start.next().is_some_and(separator) {
+        // `\\?\…` and `\\.\…` name devices; any other host is a network's.
+        let device = matches!(start.next(), Some('?' | '.')) && start.next().is_none_or(separator);
+        return Located::NotFollowed(if device {
+            NotFollowed::Device
+        } else {
+            NotFollowed::Network
+        });
+    }
+    let given = Path::new(recorded);
+    if given.is_absolute() {
+        return Located::File(given.to_path_buf());
+    }
+    // Relative, or only looking so: `C:…` and a leading separator are
+    // rooted somewhere that is not the project's folder.
+    let drive = recorded.as_bytes().get(1) == Some(&b':');
+    let leaves = recorded.split(separator).any(|part| part == "..");
+    if recorded.is_empty() || drive || recorded.starts_with(separator) || leaves {
+        return Located::NotFollowed(NotFollowed::Outside);
+    }
+    let Some(folder) = project_dir else {
+        return Located::NoFolder;
+    };
+    let mut file = folder.to_path_buf();
+    file.extend(recorded.split('/'));
+    Located::File(file)
 }
 
 /// What the model `model` records once it is pointed at the file

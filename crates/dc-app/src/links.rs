@@ -142,17 +142,26 @@ impl Links {
 
     /// The state of the model `id`'s file against what the model
     /// records. `Same` for a model with no file, and until the file has
-    /// been read.
+    /// been read; `NotFollowed` for a path that is never opened unasked.
     #[must_use]
     pub fn state(&self, project: &Project, id: &ModelId) -> SourceState {
-        match self.found(project, id) {
-            Some((seen, source)) => match &seen.found {
-                Found::Unknown => SourceState::Same,
-                Found::Read(stamp) => SourceState::of(source, *stamp),
-                Found::Missing => SourceState::Missing,
-                Found::Unreadable(reason) => SourceState::Unreadable(reason.clone()),
-            },
-            None => SourceState::Same,
+        let source = project
+            .models
+            .iter()
+            .find(|model| model.id == *id)
+            .and_then(|model| model.source.as_ref());
+        let Some(source) = source else {
+            return SourceState::Same;
+        };
+        // Whatever was seen at such a path, it is not the model's file.
+        if let Located::NotFollowed(why) = locate(None, &source.path) {
+            return SourceState::NotFollowed(why);
+        }
+        match self.files.get(&source.path).map(|seen| &seen.found) {
+            None | Some(Found::Unknown) => SourceState::Same,
+            Some(Found::Read(stamp)) => SourceState::of(source, *stamp),
+            Some(Found::Missing) => SourceState::Missing,
+            Some(Found::Unreadable(reason)) => SourceState::Unreadable(reason.clone()),
         }
     }
 

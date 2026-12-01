@@ -675,9 +675,10 @@ fn a_network_a_device_and_an_escaping_path_are_not_followed() {
             );
         }
     }
-    // A drive letter and a lone leading backslash are absolute on
-    // Windows, where they are followed as any local file; elsewhere
-    // they only look relative, and are not joined to the folder.
+    // A drive letter with a root is an absolute local path on Windows,
+    // followed there as any local file. Elsewhere it only looks
+    // relative, as a bare drive and a lone leading backslash do on
+    // every system, and none is joined to the folder.
     #[cfg(not(windows))]
     for recorded in [r"C:\models\tray.stl", "C:tray.stl", r"\models\tray.stl"] {
         assert_eq!(

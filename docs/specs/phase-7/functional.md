@@ -194,7 +194,9 @@ change is one undo step.
      show it under **Source**, with **Show in folder**, **Open** (in
      whatever program the system opens that file with) and **Relink…**.
      A source that is missing is not a problem; it is shown as *not
-     found* and everything else works from the embedded copy.
+     found* and everything else works from the embedded copy. A source
+     recorded relative to the project must stay inside the project's
+     folder.
 
 137. **Noticing a change.** While a project is open, and whenever it is
      opened or the window regains focus, DreamCarve compares each
@@ -204,6 +206,10 @@ change is one undo step.
      so. A file that is half-written is not offered until it reads
      whole. `dreamcarve check` reports a changed source as a warning,
      so a scripted export does not quietly cut last week's model.
+     A project file can come from anyone, so a source on a network
+     path or a device path is never followed automatically: it is shown
+     as *not followed*, and is read only when the user names the file
+     (*Relink…*, `model update --from`).
 
 138. **Updating.** *Update* reads the file again and replaces the
      model's geometry in one undo step. Everything the user did in

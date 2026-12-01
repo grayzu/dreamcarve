@@ -23,7 +23,12 @@ before that; its changes are those under Unreleased.
   file or forgets it; `model set --follow on|off` sets the app's
   *Update automatically* switch. `check` and `export` warn of a file
   that has changed and has not been taken (`model_source_changed`): the
-  program is always made from the model the project holds
+  program is always made from the model the project holds. A project
+  from someone else cannot make DreamCarve open a file you did not
+  choose: a recorded network or device path, or one that leaves the
+  project's folder, is never read unasked (`model list` says *not
+  followed*), and `model update <project> <model> --from <file>`
+  updates such a model from a file you name
   ([Command reference](docs/book/src/user-guide/overview.md#dreamcarve-model)).
 - **`dreamcarve model`: add a model to a project.** `model add
   <project> <file>` reads a mesh (STL, OBJ or 3MF) or a picture of

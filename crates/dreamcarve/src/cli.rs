@@ -264,6 +264,11 @@ pub struct ModelUpdateArgs {
     /// file's other models do. Without it a new body is only reported.
     #[arg(long)]
     pub add_new: bool,
+    /// Update the named model from this file instead of the one the
+    /// project records, which stays recorded. For a model whose
+    /// recorded file is on a network path, which is never read unasked.
+    #[arg(long, value_name = "FILE", requires = "model")]
+    pub from: Option<PathBuf>,
 }
 /// Arguments of `model relink`.
 #[derive(Debug, clap::Args)]
