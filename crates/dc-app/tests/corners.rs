@@ -538,6 +538,147 @@ fn a_two_circle_welds_corners_are_filleted_and_chamfered() {
     assert_valid(&app, "A weld");
 }
 
+/// Two ellipses 30 × 16, centres 20 apart on y = 30, welded (after the
+/// maintainer's report of 2026-11-30: "ovals that are merged become a
+/// bunch of small segments"): they cross at (40, 30 ± 8·√(5/9)).
+fn welded_ellipses() -> App {
+    let ellipse = |name: &str, x: f64| {
+        let shape = Shape::Ellipse {
+            width_mm: 30.0,
+            height_mm: 16.0,
+        };
+        NewShape {
+            name: name.to_owned(),
+            profiles: shape.outline(0.01).unwrap().unwrap(),
+            shape: Some(shape),
+            transform: Transform::translate(x, 30.0),
+            construction: false,
+            group: None,
+        }
+    };
+    let mut app = armed(vec![ellipse("A", 30.0), ellipse("B", 50.0)], &[]);
+    app.arm(Tool::Select);
+    let ids = [InstanceId::new("i1"), InstanceId::new("i2")];
+    let weld =
+        dc_app::edit::boolean(app.project(), app.strings(), &ids, Boolean::Weld, false).unwrap();
+    app.run(weld).unwrap();
+    app.select(Selection::Instances(Vec::new()));
+    app.arm(Tool::Adjust(Adjust::FilletCorners));
+    app
+}
+
+/// Where the two welded ellipses cross, above and below.
+fn ellipse_crossings() -> [Point; 2] {
+    let h = 8.0 * (5.0f64 / 9.0).sqrt();
+    [pt(40.0, 30.0 + h), pt(40.0, 30.0 - h)]
+}
+
+/// After the maintainer's report (2026-11-30): two welded ellipses come
+/// back as arcs, not a run of short segments, so the weld has two
+/// corners, where the ellipses cross, and no others to pick.
+#[test]
+fn a_two_ellipse_weld_is_arcs_with_two_corners() {
+    let app = welded_ellipses();
+    let profile = &definition(&app, "A weld").profiles[0];
+    assert!(
+        profile.segments().all(|s| s.arc().is_some()),
+        "every side an arc: {:?}",
+        profile.vertices()
+    );
+    assert!(
+        profile.vertices().len() < 60,
+        "{} sides",
+        profile.vertices().len()
+    );
+    let id = instance(&app, "A weld").id.clone();
+    let corners = dc_app::edit::corners_of(app.project(), &id).unwrap();
+    assert_eq!(corners.len(), 2, "{corners:?}");
+    let placed = placed(&app, "A weld");
+    for crossing in ellipse_crossings() {
+        let near = |p: &(f64, f64)| pt(p.0, p.1).distance_to(crossing) < 1e-3;
+        assert!(placed.iter().any(near), "{crossing:?} is a node");
+    }
+}
+
+/// The two corners of two welded ellipses take a 5 mm fillet, which
+/// runs past the arcs that meet at the crossing onto those beyond:
+/// picked, Done rounds both in one undo step, the outline stays a
+/// contour, and no corner is left.
+#[test]
+fn a_two_ellipse_welds_corners_are_filleted() {
+    let mut app = welded_ellipses();
+    type_size(&mut app, SizeField::Radius, "5");
+    let [top, bottom] = ellipse_crossings();
+    app.tool_event(Event::Move(Pointer::at(top)));
+    assert_eq!(app.draft().nodes.len(), 1, "the crossing is marked");
+    assert!(
+        !app.draft().nodes[0].blocked,
+        "{}",
+        app.tool_bar().unwrap().prompt
+    );
+    click(&mut app, top);
+    shift_click(&mut app, bottom);
+    assert_eq!(app.picked_corners().len(), 2);
+    let reply = app.tool_event(Event::Done);
+    assert_eq!(reply.ran.as_deref(), Some("Fillet 2 corners of “A weld”"));
+    assert_eq!(reply.refused, None);
+    let fillets = arcs(&app, "A weld")
+        .into_iter()
+        .filter(|arc| (arc.radius_mm - 5.0).abs() < 1e-6)
+        .count();
+    assert_eq!(fillets, 2);
+    assert_valid(&app, "A weld");
+    let id = instance(&app, "A weld").id.clone();
+    assert!(
+        dc_app::edit::corners_of(app.project(), &id)
+            .unwrap()
+            .is_empty(),
+        "the fillets are tangent: no corner left"
+    );
+    app.undo();
+    assert_eq!(
+        dc_app::edit::corners_of(app.project(), &id).unwrap().len(),
+        2
+    );
+
+    // Chamfered 3 mm along each side, the same.
+    app.arm(Tool::Adjust(Adjust::FilletCorners));
+    app.tool_event(Event::Option(ToolOption::CornerCut(CornerCut::Chamfer)));
+    type_size(&mut app, SizeField::Distance, "3");
+    click(&mut app, top);
+    shift_click(&mut app, bottom);
+    let reply = app.tool_event(Event::Done);
+    assert_eq!(reply.ran.as_deref(), Some("Chamfer 2 corners of “A weld”"));
+    let profile = &definition(&app, "A weld").profiles[0];
+    assert_eq!(profile.segments().filter(|s| s.is_line()).count(), 2);
+    assert_valid(&app, "A weld");
+}
+
+/// An ellipse is smooth all round: it offers no corner to pick.
+#[test]
+fn an_ellipse_has_no_corners() {
+    let shape = Shape::Ellipse {
+        width_mm: 30.0,
+        height_mm: 16.0,
+    };
+    let oval = NewShape {
+        name: "Oval".to_owned(),
+        profiles: shape.outline(0.01).unwrap().unwrap(),
+        shape: Some(shape),
+        transform: Transform::translate(30.0, 30.0),
+        construction: false,
+        group: None,
+    };
+    let mut app = armed(vec![oval], &["i1"]);
+    assert!(
+        dc_app::edit::corners_of(app.project(), &InstanceId::new("i1"))
+            .unwrap()
+            .is_empty()
+    );
+    app.tool_event(Event::Move(Pointer::at(pt(45.0, 30.0))));
+    assert!(app.draft().nodes.is_empty(), "{:?}", app.draft().nodes);
+}
+
 /// A corner beside a curve cannot be picked: the pointer over it marks
 /// it muted, the prompt says why, and a click picks nothing.
 #[test]

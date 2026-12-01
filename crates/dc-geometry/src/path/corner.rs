@@ -744,6 +744,166 @@ mod tests {
         ));
     }
 
+    /// The arc about `centre` from `from` round `sweep_rad` (positive
+    /// counter-clockwise) in `pieces` equal arcs, as nodes: each piece's
+    /// start, with its bulge. The end is the caller's next node.
+    fn pieces(centre: Point, from: Point, sweep_rad: f64, pieces: u32) -> Vec<PathNode> {
+        let step = sweep_rad / f64::from(pieces);
+        let start = angle(from - centre);
+        let radius = from.distance_to(centre);
+        (0..pieces)
+            .map(|k| {
+                let at = start + step * f64::from(k);
+                PathNode {
+                    x: centre.x + radius * at.cos(),
+                    y: centre.y + radius * at.sin(),
+                    span: Span::Arc {
+                        bulge: (step / 4.0).tan(),
+                    },
+                    smooth: false,
+                }
+            })
+            .collect()
+    }
+
+    /// After the maintainer's report of 2026-11-30 (welded ovals): a side
+    /// runs on past a node where the path goes on smoothly, so a fillet
+    /// is not held to the span that meets the corner. `line_then_arc`'s
+    /// quarter circle in eight pieces takes the same 2 mm fillet as the
+    /// whole arc, which touches the circle 2.53 mm along it, past the
+    /// first piece's 1.96 mm: the pieces it passes are gone, the one it
+    /// touches is cut back on its circle.
+    #[test]
+    fn a_fillet_runs_on_past_smooth_nodes() {
+        let mut nodes = vec![PathNode::line(0.0, 0.0)];
+        nodes.extend(pieces(
+            Point::new(0.0, 0.0),
+            Point::new(10.0, 0.0),
+            PI / 2.0,
+            8,
+        ));
+        nodes.push(PathNode::line(0.0, 10.0));
+        let path = Path::new(nodes, false);
+        assert!(path.is_corner(1));
+        assert!((2..9).all(|node| !path.is_corner(node)));
+        let whole = line_then_arc().fillet(1, 2.0).unwrap();
+        let made = path.fillet(1, 2.0).unwrap();
+        // The line, the fillet, what is left of the second piece, six
+        // more pieces, the end.
+        assert_eq!(made.nodes().len(), 10);
+        let fillet = arc_of(&made, 1);
+        let same = arc_of(&whole, 1);
+        assert_approx_eq!(fillet.radius_mm, 2.0, TOL);
+        assert_approx_eq!(fillet.centre.distance_to(same.centre), 0.0, 1e-9);
+        assert_approx_eq!(made.nodes()[1].x, whole.nodes()[1].x, 1e-9);
+        assert_approx_eq!(made.nodes()[2].x, whole.nodes()[2].x, 1e-9);
+        assert_approx_eq!(made.nodes()[2].y, whole.nodes()[2].y, 1e-9);
+        let kept = arc_of(&made, 2);
+        assert_approx_eq!(kept.radius_mm, 10.0, TOL);
+        assert_approx_eq!(kept.centre.distance_to(Point::new(0.0, 0.0)), 0.0, 1e-9);
+        assert_smooth_at(&made, 1);
+        assert_smooth_at(&made, 2);
+        assert_smooth_at(&made, 3);
+        // A chamfer of 3 mm ends 3 mm round the circle, in the second
+        // piece too.
+        let made = path.chamfer(1, 3.0).unwrap();
+        let p = made.nodes()[2].point();
+        assert_approx_eq!(p.distance_to(Point::new(0.0, 0.0)), 10.0, 1e-9);
+        assert_approx_eq!(angle(p - Point::new(0.0, 0.0)) * 10.0, 3.0, 1e-9);
+        assert_eq!(made.nodes()[1].span, Span::Line);
+        assert_eq!(made.nodes().len(), 10);
+    }
+
+    /// A side between two lines runs on past a node in line too, and a
+    /// side stops at the next corner: there the size is held to the run,
+    /// its length said.
+    #[test]
+    fn a_side_runs_to_the_next_corner() {
+        // An L whose foot has a node in line at (5, 0); its corner at
+        // (10, 0), up to (10, 10).
+        let path = Path::new(
+            vec![
+                PathNode::line(0.0, 0.0),
+                PathNode::line(5.0, 0.0),
+                PathNode::line(10.0, 0.0),
+                PathNode::line(10.0, 10.0),
+                PathNode::line(0.0, 10.0),
+            ],
+            true,
+        );
+        assert!(!path.is_corner(1));
+        // 7 mm fits (each side cut back 7 mm), past the node in line.
+        let made = path.fillet(2, 7.0).unwrap();
+        assert_eq!(made.nodes().len(), 5);
+        assert_approx_eq!(made.nodes()[1].x, 3.0, TOL);
+        assert_approx_eq!(made.nodes()[1].y, 0.0, TOL);
+        assert_approx_eq!(made.nodes()[2].x, 10.0, TOL);
+        assert_approx_eq!(made.nodes()[2].y, 7.0, TOL);
+        assert_approx_eq!(arc_of(&made, 1).radius_mm, 7.0, TOL);
+        // 11 does not: the run is 10 long each way, up to the corners at
+        // (0, 0) and (10, 10).
+        let Err(CornerError::TooLarge { max_mm, sides_mm }) = path.fillet(2, 11.0) else {
+            panic!("an 11 mm fillet on 10 mm sides");
+        };
+        assert_approx_eq!(sides_mm[0], 10.0, TOL);
+        assert_approx_eq!(sides_mm[1], 10.0, TOL);
+        assert_approx_eq!(max_mm, 10.0, 1e-6);
+    }
+
+    /// Two circles of radius 10 welded, as [`two_circles`], each circle's
+    /// arc in sixteen pieces, the top crossing the last node: its side
+    /// runs on across the path's start. A 10 mm fillet there touches each
+    /// circle 3.38 mm round, past a piece's 2.77 mm, sits 20 from both
+    /// centres, and the outline stays closed and smooth at its ends.
+    #[test]
+    fn a_fillet_runs_on_across_the_start_of_a_closed_path() {
+        let (whole, a, b) = two_circles();
+        let bottom = whole.nodes()[0].point();
+        let top = whole.nodes()[1].point();
+        let sweep =
+            |c: Point, from: Point, to: Point| (angle(to - c) - angle(from - c)).rem_euclid(TAU);
+        // From the bottom crossing round the right circle, then the top
+        // crossing round the left one, the top crossing last.
+        let mut nodes = pieces(b, bottom, sweep(b, bottom, top), 16);
+        let mut left = pieces(a, top, sweep(a, top, bottom), 16);
+        let top_node = left.remove(0);
+        // The left circle's pieces from the second on, then the top.
+        nodes.splice(0..0, left);
+        nodes.push(top_node);
+        let path = Path::new(nodes, true);
+        let last = path.nodes().len() - 1;
+        assert!(path.is_corner(last), "the top crossing");
+        assert_eq!(
+            (0..path.nodes().len())
+                .filter(|&n| path.is_corner(n))
+                .count(),
+            2
+        );
+        let made = path.fillet(last, 10.0).unwrap();
+        assert_eq!(made.nodes().len(), path.nodes().len() - 1);
+        let fillet = (0..made.nodes().len())
+            .filter_map(|span| match made.nodes()[span].span {
+                Span::Arc { bulge } => {
+                    let (start, end) = made.span_ends(span)?;
+                    Segment { start, end, bulge }.arc()
+                }
+                _ => None,
+            })
+            .find(|arc| (arc.radius_mm - 10.0).abs() < 1e-9 && arc.centre.distance_to(a) > 15.0)
+            .expect("a fillet of 10");
+        assert_approx_eq!(fillet.centre.distance_to(a), 20.0, 1e-9);
+        assert_approx_eq!(fillet.centre.distance_to(b), 20.0, 1e-9);
+        for node in 0..made.nodes().len() {
+            let corner = made.is_corner(node);
+            let bottom_node = made.nodes()[node].point().distance_to(bottom) < 1e-9;
+            assert_eq!(
+                corner, bottom_node,
+                "node {node}: only the bottom crossing is left"
+            );
+        }
+        assert!(crate::Contour::new(made.to_polyline(0.01)).is_ok());
+    }
+
     /// A corner beside a curve is still refused, with its own reason.
     #[test]
     fn a_curve_corner_is_refused() {
