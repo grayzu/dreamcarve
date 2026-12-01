@@ -398,7 +398,7 @@ positions. `MeshUnits` (`Mm`, `Inch`) is declared in
 an OBJ's bodies are the mesh's separate pieces
 (`TriMesh::bodies`); positions no triangle names are dropped. Refusals
 are `ImportError::{MeshUnreadable, MeshLine, MeshElement, MeshTooLarge,
-MeshPackageTooLarge, NotAMesh, MeshGeometry}` and notes
+MeshPackageTooLarge, MeshTooManyExtensions, NotAMesh, MeshGeometry}` and notes
 `ImportWarning::{MeshFacesSkipped, MeshTooManyBodies,
 MeshExtensionIgnored, MeshMaterialsIgnored, MeshBuildItemEmpty}`.
 
@@ -526,9 +526,15 @@ seen from +Z. Angles are counter-clockwise from +X.
   left out with a note; base materials are a note; a build item that
   cannot be placed (a missing object, a loop, components more than 16
   deep) refuses the file; a body beyond `MAX_COORDINATE_MM` is refused;
-  the package may have 10 000 entries and the model part nine million
-  XML nodes; the triangle limit is on the file's triangles as defined
-  and again as placed. The specification has a consumer refuse a file
+  the package may have 10 000 entries; the model part may unpack to
+  192 MB (96 bytes a triangle of the limit), checked from its entry's
+  stated size before it is inflated, since its tree costs several times
+  that, and may be nine million XML nodes; XML nested more than 128
+  deep or an element of more than 96 attributes is refused before
+  `roxmltree`, which recurses without a bound and compares an element's
+  attributes pairwise, parses it; a model may declare 64 namespaces
+  beyond the core's and require 64 prefixes; the triangle limit is on
+  the file's triangles as defined and again as placed. The specification has a consumer refuse a file
   whose required extension it does not support (3.4); the note is this
   design's choice, and says the extension is required.
 - Refusals name the line for ASCII STL and OBJ and the element for 3MF.

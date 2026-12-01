@@ -217,7 +217,7 @@ fn read_within(bytes: &[u8], allowance_bytes: u64) -> Result<MeshFile, ImportErr
     let part = start_part(&relationships)?;
     let left =
         allowance_bytes.saturating_sub(u64::try_from(relationships.len()).unwrap_or(u64::MAX));
-    let xml = read_part(&mut archive, &part, left)?.ok_or_else(|| {
+    let xml = read_part(&mut archive, &part, left.min(MAX_MODEL_PART_BYTES))?.ok_or_else(|| {
         unreadable(format!(
             "its relationships name the model part `{part}`, which is not in the package"
         ))
@@ -307,7 +307,7 @@ fn read_part(
 /// [`MAX_ATTRIBUTES`] attributes and a document type declaration (2.3.2)
 /// are refused, as a message for the caller to put its part's name to.
 fn parse_xml(text: &str, nodes_limit: u32) -> Result<Document<'_>, XmlRefusal> {
-    match over_limits(text, MAX_XML_DEPTH, usize::MAX) {
+    match over_limits(text, MAX_XML_DEPTH, MAX_ATTRIBUTES) {
         Some(Over::Depth) => {
             return Err(XmlRefusal::Unreadable(format!(
                 "its XML is nested more than {MAX_XML_DEPTH} elements deep"
@@ -911,35 +911,59 @@ impl Body {
 }
 
 /// A note for each namespace the `<model>` element declares beyond the
-/// core's, and for each prefix `requiredextensions` lists (3.4).
+/// core's, and for each prefix `requiredextensions` lists that it does
+/// not declare (3.4); a namespace or a prefix given twice is one note.
+/// More than [`MAX_EXTENSIONS`] of either refuses the file. Membership
+/// is by ordered sets, so a long list costs no more than its length.
 fn extensions(root: Node<'_, '_>) -> Result<Vec<ImportWarning>, ImportError> {
-    let required: Vec<&str> = root
+    const TOO_MANY: ImportError = ImportError::MeshTooManyExtensions {
+        limit: MAX_EXTENSIONS,
+    };
+    let mut required = BTreeSet::new();
+    for prefix in root
         .attribute("requiredextensions")
-        .map(|list| list.split_whitespace().collect())
-        .unwrap_or_default();
-    let mut notes = Vec::new();
-    let mut declared = Vec::new();
-    for namespace in root.namespaces() {
-        if namespace.uri() == CORE_NS || namespace.uri() == XML_NS {
-            continue;
-        }
-        declared.extend(namespace.name());
-        let note = ImportWarning::MeshExtensionIgnored {
-            namespace: namespace.uri().to_owned(),
-            required: namespace.name().is_some_and(|n| required.contains(&n)),
-        };
-        // Two prefixes may name one namespace.
-        if !notes.contains(&note) {
-            notes.push(note);
+        .unwrap_or_default()
+        .split_whitespace()
+    {
+        required.insert(prefix);
+        if required.len() > MAX_EXTENSIONS {
+            return Err(TOO_MANY);
         }
     }
-    for prefix in required {
-        if !declared.contains(&prefix) {
-            notes.push(ImportWarning::MeshExtensionIgnored {
-                namespace: prefix.to_owned(),
-                required: true,
-            });
+    let mut notes = Vec::new();
+    let mut declared = BTreeSet::new();
+    // Where in `notes` each namespace's note is.
+    let mut noted: BTreeMap<&str, usize> = BTreeMap::new();
+    for namespace in root.namespaces() {
+        let uri = namespace.uri();
+        if uri == CORE_NS || uri == XML_NS {
+            continue;
         }
+        let is_required = namespace.name().is_some_and(|n| required.contains(n));
+        declared.extend(namespace.name());
+        match noted.get(uri).and_then(|at| notes.get_mut(*at)) {
+            // Two prefixes may name one namespace; it is required when
+            // either is.
+            Some(ImportWarning::MeshExtensionIgnored { required, .. }) => {
+                *required |= is_required;
+            }
+            _ => {
+                if noted.len() >= MAX_EXTENSIONS {
+                    return Err(TOO_MANY);
+                }
+                noted.insert(uri, notes.len());
+                notes.push(ImportWarning::MeshExtensionIgnored {
+                    namespace: uri.to_owned(),
+                    required: is_required,
+                });
+            }
+        }
+    }
+    for prefix in required.difference(&declared) {
+        notes.push(ImportWarning::MeshExtensionIgnored {
+            namespace: (*prefix).to_owned(),
+            required: true,
+        });
     }
     Ok(notes)
 }
