@@ -5,11 +5,14 @@
 //! capabilities 128 to 132 and 154): models added as `dreamcarve model
 //! add` adds them, and one changed as `model set` changes it. Both are
 //! `dc_job::model`'s functions, so the window and the CLI write the
-//! same project; what is the app's own is the padlock (a locked
+//! same project; a changed file is taken (`UpdateModels`, capability
+//! 138) and a model pointed at another file (`RelinkModel`, capability
+//! 136) as `model update` and `model relink` do it; what is the app's
+//! own is the padlock (a locked
 //! instance is not sized or moved, capability 58) and the undo step's
 //! name.
 
-use dc_job::model::{ModelEdit, Placed, Update, add, edit};
+use dc_job::model::{ModelEdit, Placed, Update, add, apply_update, edit, relink};
 use dc_project::{ModelId, ModelSource, Project};
 
 use super::instances::require_unlocked;
@@ -61,9 +64,11 @@ pub(super) fn set_model(
 /// ([`dc_job::model::apply_update`]): every changed model of one file,
 /// in one step.
 pub(super) fn update_models(project: &Project, update: &Update) -> Result<Project, CommandError> {
-    let _ = update;
-    let _ = project;
-    Err(CommandError::NothingToDo)
+    let next = apply_update(project, update)?;
+    if next == *project {
+        return Err(CommandError::NothingToDo);
+    }
+    Ok(next)
 }
 
 /// `RelinkModel`: `project` with its model `id` pointed at `source`, or
@@ -73,8 +78,11 @@ pub(super) fn relink_model(
     id: &ModelId,
     source: Option<&ModelSource>,
 ) -> Result<Project, CommandError> {
-    let _ = (project, id, source);
-    Err(CommandError::NothingToDo)
+    let next = relink(project, id, source)?;
+    if next == *project {
+        return Err(CommandError::NothingToDo);
+    }
+    Ok(next)
 }
 
 /// The undo step of `UpdateModels`: *Update model “tray”*, or *Update 2
@@ -84,6 +92,12 @@ pub(super) fn update_label(strings: &Strings, update: &Update) -> String {
         [change] => strings.fmt(
             StrKey::CommandLabelUpdateModel,
             &[("subject", &one(strings, &change.name))],
+        ),
+        // A file written again with the same bodies changes what the
+        // models record of it and nothing else: named for them.
+        [] => strings.fmt(
+            StrKey::CommandLabelUpdateModels,
+            &[("count", &update.same.len().to_string())],
         ),
         changes => strings.fmt(
             StrKey::CommandLabelUpdateModels,

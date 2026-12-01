@@ -73,8 +73,16 @@ impl Links {
         project: &Project,
         project_dir: Option<&Path>,
     ) -> Vec<(String, PathBuf)> {
-        let _ = (project, project_dir);
-        Vec::new()
+        let mut files: Vec<(String, PathBuf)> = Vec::new();
+        for source in project.models.iter().filter_map(|m| m.source.as_ref()) {
+            if files.iter().any(|(path, _)| *path == source.path) {
+                continue;
+            }
+            if let Some(file) = dc_job::model::source_file(project_dir, &source.path) {
+                files.push((source.path.clone(), file));
+            }
+        }
+        files
     }
 
     /// One poll of the file recorded as `path`: `stat` is what the file
@@ -89,7 +97,44 @@ impl Links {
         stat: Option<FileStat>,
         read: impl FnOnce() -> Result<SourceStamp, String>,
     ) {
-        let _ = (path, stat, read);
+        let seen = self.files.entry(path.to_owned()).or_default();
+        let Some(stat) = stat else {
+            // Gone is gone at once: there is nothing to wait out.
+            seen.stat = None;
+            seen.settled = true;
+            seen.found = Found::Missing;
+            return;
+        };
+        if seen.stat != Some(stat) {
+            // New, or still changing: wait for a second poll to agree.
+            seen.stat = Some(stat);
+            seen.settled = false;
+            return;
+        }
+        if seen.settled {
+            return;
+        }
+        seen.settled = true;
+        seen.found = match read() {
+            Ok(stamp) => Found::Read(stamp),
+            Err(reason) => Found::Unreadable(reason),
+        };
+    }
+
+    /// What the file the model `id` records was last found to hold, and
+    /// the model's source.
+    fn found<'a>(
+        &'a self,
+        project: &'a Project,
+        id: &ModelId,
+    ) -> Option<(&'a Seen, &'a dc_project::ModelSource)> {
+        let source = project
+            .models
+            .iter()
+            .find(|model| model.id == *id)?
+            .source
+            .as_ref()?;
+        Some((self.files.get(&source.path)?, source))
     }
 
     /// The state of the model `id`'s file against what the model
@@ -97,8 +142,15 @@ impl Links {
     /// been read.
     #[must_use]
     pub fn state(&self, project: &Project, id: &ModelId) -> SourceState {
-        let _ = (project, id);
-        SourceState::Same
+        match self.found(project, id) {
+            Some((seen, source)) => match &seen.found {
+                Found::Unknown => SourceState::Same,
+                Found::Read(stamp) => SourceState::of(source, *stamp),
+                Found::Missing => SourceState::Missing,
+                Found::Unreadable(reason) => SourceState::Unreadable(reason.clone()),
+            },
+            None => SourceState::Same,
+        }
     }
 
     /// Every model's state, in the project's order: what
@@ -117,14 +169,28 @@ impl Links {
     /// that change is not ignored.
     #[must_use]
     pub fn offered(&self, project: &Project, id: &ModelId) -> Option<SourceStamp> {
-        let _ = (project, id);
-        None
+        let SourceState::Changed(stamp) = self.state(project, id) else {
+            return None;
+        };
+        let ignored = self.found(project, id).and_then(|(seen, _)| seen.ignored);
+        (ignored != Some(stamp)).then_some(stamp)
     }
 
     /// *Ignore*: the change now offered for the model `id` is not
     /// offered again, for any model of its file. The next change is.
     pub fn ignore(&mut self, project: &Project, id: &ModelId) {
-        let _ = (project, id);
+        let Some(stamp) = self.offered(project, id) else {
+            return;
+        };
+        let path = project
+            .models
+            .iter()
+            .find(|model| model.id == *id)
+            .and_then(|model| model.source.as_ref())
+            .map(|source| source.path.as_str());
+        if let Some(seen) = path.and_then(|path| self.files.get_mut(path)) {
+            seen.ignored = Some(stamp);
+        }
     }
 
     /// The models to update without asking (capability 139): those whose
@@ -133,8 +199,16 @@ impl Links {
     /// and is taken at the first poll after it.
     #[must_use]
     pub fn to_follow(&self, project: &Project, exporting: bool) -> Vec<ModelId> {
-        let _ = (project, exporting);
-        Vec::new()
+        if exporting {
+            return Vec::new();
+        }
+        project
+            .models
+            .iter()
+            .filter(|model| model.source.as_ref().is_some_and(|source| source.follow))
+            .filter(|model| matches!(self.state(project, &model.id), SourceState::Changed(_)))
+            .map(|model| model.id.clone())
+            .collect()
     }
 }
 
