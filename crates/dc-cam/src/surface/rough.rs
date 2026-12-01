@@ -180,6 +180,11 @@ pub(super) fn levels_of(
             }),
         }
     }
+    // Counted once the flats are in and levels at one height are one:
+    // the steps alone were within the limit, the flats may not be.
+    if merged.len() > MAX_LEVELS {
+        return Err(LevelsRefused::TooMany(merged.len()));
+    }
     Ok(merged)
 }
 
@@ -669,6 +674,13 @@ fn cut_part(
         relief_sites: false,
     };
 
+    // Each tab's material, made once: a level reads it, and there may be
+    // thousands of levels.
+    let tabs: Vec<(f64, Vec<Region>)> = surface
+        .tabs
+        .iter()
+        .map(|tab| (tab.top_z_mm, tab.column()))
+        .collect();
     let mut cut = Vec::new();
     // Everything protected at a level above: nothing below it is cut.
     let mut protected_above: Vec<Region> = Vec::new();
@@ -692,12 +704,11 @@ fn cut_part(
         let outline: &[Region] = reach.as_ref().map_or(&[], |(_, area)| area);
 
         let mut protected = joined(&protected_above, &section.regions);
-        for tab in surface
-            .tabs
+        for (_, column) in tabs
             .iter()
-            .filter(|tab| tab.top_z_mm > level.z_mm + Z_TOLERANCE_MM)
+            .filter(|(top_z_mm, _)| *top_z_mm > level.z_mm + Z_TOLERANCE_MM)
         {
-            protected = joined(&protected, &tab.column());
+            protected = joined(&protected, column);
         }
         let vertices = corners(&protected);
         if vertices > ROUGH_SECTION_BUDGET {
