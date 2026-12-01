@@ -21,6 +21,12 @@
 //!
 //! [`picture`] is the same for a picture (format 27; #645): the bitmap
 //! placed with the same margin, a 60° V-bit and one Photo V-Carve.
+//!
+//! [`mesh`] and [`heightmap`] are the same for a model (phase 7
+//! functional spec, capability 128, *New from model…*): the stock sized
+//! round the model's outline with the same margin, and its thickness
+//! taken from the model, which does say how thick the material must be.
+//! No tool and no operation: the user adds the surface operations.
 
 use std::collections::BTreeMap;
 
@@ -34,7 +40,9 @@ use dc_project::{
 
 use crate::error::JobError;
 use crate::import::Drawing;
+use crate::model::{HeightmapChoice, MeshChoice, Placed, SourceFile};
 use crate::picture::PictureSize;
+use dc_import::model::{HeightsFile, MeshFile};
 
 /// Margin between the drawing's bounds and each stock edge, mm.
 pub const STOCK_MARGIN_MM: f64 = 10.0;
@@ -343,6 +351,142 @@ pub fn picture(
         post_processor,
         models: Vec::new(),
     })
+}
+
+/// The project `dreamcarve init` writes for the mesh file `file`, named
+/// `choice.name` (phase 7 functional spec, capability 128, *New from
+/// model…*): its models placed as [`crate::model::place_mesh`] places
+/// them, then moved with the stock sized round their outlines as
+/// [`drawing`] sizes it, [`STOCK_MARGIN_MM`] from every edge. The
+/// thickness is the height the bodies reach together as `choice` stands
+/// them, rounded up to 0.01 mm, so the highest point is at the stock top
+/// and the lowest at its bottom. No tool and no operation.
+///
+/// # Errors
+///
+/// What [`crate::model::place_mesh`] fails with, and
+/// [`JobError::StockTooLarge`] when the margin pushes the stock past
+/// [`MAX_COORDINATE_MM`].
+pub fn mesh(
+    file: &MeshFile,
+    choice: &MeshChoice,
+    source: Option<&SourceFile>,
+    post_processor: PostProcessorRef,
+    display_units: Units,
+) -> Result<Project, JobError> {
+    let thickness_mm = round_up_mm(crate::model::mesh_extent_mm(file, choice)?);
+    let blank = blank_project(&choice.name, thickness_mm, &post_processor, display_units);
+    let placed = crate::model::place_mesh(&blank, file, choice, source)?;
+    model_project(
+        &choice.name,
+        placed,
+        thickness_mm,
+        post_processor,
+        display_units,
+    )
+}
+
+/// The project `dreamcarve init` writes for the picture of heights
+/// `file`, named `choice.name`: [`mesh`] for a heightmap. The thickness
+/// is the deeper of White at and Black at, rounded up to 0.01 mm, so the
+/// model's lowest point is at the stock's bottom.
+///
+/// # Errors
+///
+/// What [`crate::model::place_heightmap`] fails with;
+/// [`JobError::ModelSetting`] when neither depth is below the stock top,
+/// so there is no thickness to take; and [`JobError::StockTooLarge`].
+pub fn heightmap(
+    file: &HeightsFile,
+    choice: &HeightmapChoice,
+    source: Option<&SourceFile>,
+    post_processor: PostProcessorRef,
+    display_units: Units,
+) -> Result<Project, JobError> {
+    let deepest_mm = choice.white_at_mm.max(choice.black_at_mm);
+    if !(deepest_mm.is_finite() && deepest_mm > 0.0 && deepest_mm <= MAX_COORDINATE_MM) {
+        return Err(JobError::ModelSetting {
+            field: "black_at_mm",
+            value: deepest_mm,
+            expected: "a depth below the stock top, for one of White at and Black at: \
+                       the stock is as thick as the deeper",
+        });
+    }
+    let thickness_mm = round_up_mm(deepest_mm);
+    let blank = blank_project(&choice.name, thickness_mm, &post_processor, display_units);
+    let placed = crate::model::place_heightmap(&blank, file, choice, source)?;
+    model_project(
+        &choice.name,
+        placed,
+        thickness_mm,
+        post_processor,
+        display_units,
+    )
+}
+
+/// A project with nothing in it and a stock `thickness_mm` thick, for a
+/// model to be placed in before its stock is sized ([`model_project`]).
+fn blank_project(
+    name: &str,
+    thickness_mm: f64,
+    post_processor: &PostProcessorRef,
+    display_units: Units,
+) -> Project {
+    let nothing = Rect::from_point(Point::new(0.0, 0.0));
+    let mut project = default_project(
+        name,
+        Vec::new(),
+        Vec::new(),
+        nothing,
+        post_processor.clone(),
+        display_units,
+        false,
+    );
+    project.stock.thickness_mm = Some(thickness_mm);
+    project
+}
+
+/// The project of `placed`, the models of one file: its instances moved
+/// and the stock sized round their outlines ([`fit_stock`]), `thickness_mm`
+/// thick.
+fn model_project(
+    name: &str,
+    placed: Placed,
+    thickness_mm: f64,
+    post_processor: PostProcessorRef,
+    display_units: Units,
+) -> Result<Project, JobError> {
+    // The instances are placed by identity transforms, so an outline's
+    // bounds are the model's on the stock.
+    let bounds = placed
+        .definitions
+        .iter()
+        .flat_map(|definition| &definition.profiles)
+        .filter_map(dc_geometry::Polyline::bounds)
+        .reduce(|all, one| all.including(one.min).including(one.max))
+        .ok_or(JobError::NoShapes)?;
+    let mut project = default_project(
+        name,
+        placed.definitions,
+        placed.instances,
+        bounds,
+        post_processor,
+        display_units,
+        false,
+    );
+    project.models = placed.models;
+    project.groups = placed.group.into_iter().collect();
+    project.stock.thickness_mm = Some(thickness_mm);
+    let stock = &project.stock;
+    if stock.width_mm > MAX_COORDINATE_MM || stock.height_mm > MAX_COORDINATE_MM {
+        return Err(JobError::StockTooLarge {
+            width_mm: stock.width_mm,
+            height_mm: stock.height_mm,
+            margin_mm: STOCK_MARGIN_MM,
+            limit_mm: MAX_COORDINATE_MM,
+        });
+    }
+    Ok(project)
 }
 
 /// The stock [`picture`] sizes round a `width_px × height_px` picture at
