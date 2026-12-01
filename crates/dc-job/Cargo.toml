@@ -31,6 +31,8 @@ thiserror.workspace = true
 base64.workspace = true
 png.workspace = true
 dc-cam = { workspace = true, features = ["test-support"] }
+# The exact shapes a model's tests place (`model`).
+dc-geometry = { workspace = true, features = ["test-support"] }
 dc-project = { workspace = true, features = ["test-support"] }
 # The setup sheet's tests read its labels from the app's string table.
 toml.workspace = true
