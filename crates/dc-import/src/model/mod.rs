@@ -25,12 +25,14 @@
 //! functional 132), and [`outline`] (`outline.rs`, "The outline") is what
 //! a mesh covers seen from above.
 
+mod encode;
 mod heights;
 mod obj;
 mod outline;
 mod stl;
 mod threemf;
 
+pub use encode::{encode_heights, stored_heights};
 pub use heights::{
     Gray16, HeightsFile, TIFF_DECODER_LIMIT_BYTES, TIFF_MAX_TAG_VALUES, read_heights,
 };
@@ -44,6 +46,10 @@ pub(crate) use threemf::extension_name;
 use dc_geometry::{Affine3, GeometryError, MAX_BODIES, MAX_TRIANGLES, Point3, TriMesh};
 
 use crate::{ImportError, ImportWarning};
+
+/// The unit a mesh's numbers are in: format 33's, which a model stores
+/// ([`dc_project::MeshUnits`]).
+pub use dc_project::MeshUnits;
 
 /// What a model file is: a mesh (STL, OBJ, 3MF) or a picture of heights
 /// (PNG, JPEG, TIFF).
@@ -88,15 +94,6 @@ impl std::fmt::Display for ModelFormat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.name())
     }
-}
-
-/// The unit a mesh's numbers are in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MeshUnits {
-    /// Millimetres.
-    Mm,
-    /// Inches.
-    Inch,
 }
 
 /// What the file is, from its first bytes and, where they do not say,
