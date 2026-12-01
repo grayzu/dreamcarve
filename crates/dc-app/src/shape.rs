@@ -679,6 +679,13 @@ fn copies<'a>(project: &'a Project, instance: &FeatureInstance) -> Vec<&'a Featu
         .collect()
 }
 
+/// What the shapes `ids` are, as Properties heads them.
+#[must_use]
+pub fn kind(project: &Project, strings: &Strings, ids: &[InstanceId]) -> Option<String> {
+    let _ = (project, strings, ids);
+    None
+}
+
 /// The Shape section for instance `id`: `None` for a shape that keeps no
 /// sizes (an imported outline, a path) and for an id the project does not
 /// have.
