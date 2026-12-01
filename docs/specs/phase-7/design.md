@@ -1,0 +1,1096 @@
+# Phase 7: Mesh machining — Design Spec
+
+**Status:** accepted 2026-12-01: the maintainer reviewed it and settled
+every open question (the table at the end). Written 2026-11-30. A slice
+amends it in the commit that changes what it describes. Written against `main`
+at `d59d3e76` (format 32).
+**Functional spec:** `functional.md`
+**Decision record:** ADR-0003, amended by slice 22 to record that this
+phase looked for a need for solid booleans and found none; no new ADR
+(open question 1)
+**Surveys:** `docs/research/purecutcnc-surface-digest.md` (PureCutCNC at
+`2ebab10e`; sections in brackets below). Its sections E, F, I, J and L
+were compiled at second hand: the slice that ports one re-reads the
+source first.
+
+## Overview
+
+Phase 7 adds a third kind of thing to a project beside shapes and
+pictures, a **model**, and two operations that cut one. Five things
+carry it.
+
+- **Meshes and height grids in `dc-geometry`.** A triangle mesh
+  (`TriMesh`) and a grid of heights over a rectangle (`HeightGrid`),
+  with the one function that turns the first into the second. Every
+  crate above already knows `dc-geometry`, so the project can hold a
+  mesh, the generators can cut one and the simulation can compare with
+  one without any new edge in the crate graph.
+- **Models in the project (`dc-project`, format 33).** `Project::models`
+  holds each model's geometry, embedded, with where it came from; a
+  `FeatureDefinition` names a model and keeps the model's **outline** as
+  its profiles, so everything that already works on a shape's outline
+  (picking, snapping, moving, a Profile round it) works on a model
+  unchanged. The instance's reserved `z_top_mm` and `z_bottom_mm` come
+  into use.
+- **Readers in `dc-import`.** STL, OBJ, 3MF and grayscale pictures in;
+  a `TriMesh` or a 16-bit picture out. No I/O: bytes in, values out.
+- **`dc_cam::surface`.** One **surface** abstraction with two producers
+  (a mesh, a heightmap) and two questions every strategy asks of it: the
+  height grid under a cutter, and the model's section at a level. Rough,
+  the three finish strategies, cleanup, the slope filter and the kept
+  material are ports of PureCutCNC's on top of it. The lake bed then
+  cuts through the code the mesh cuts through.
+- **Links, in the shells.** A model's source is a path and a
+  fingerprint in the project. Reading the file is `dreamcarve-shell`'s;
+  what has changed is session state in `dc-app`; applying a change is
+  one `Command`. Nothing watches the file system: the window polls file
+  times while it has the focus.
+
+The gouge check is a second surface in `dc_sim::Design` and a second
+flag bit in `compare`, as phase 6 left room for.
+
+Data flow, import: file bytes → `dc_import::model::read` →
+`dc_job::model::place` (a `Model`, a definition with its outline, an
+instance) → `Command::AddModels`. Cutting: `dc_job::build` →
+`dc_cam::generate_surface_rough` / `generate_surface_finish` →
+`surface::Surface::of(project, op)` (world-space mesh or picture, the
+boundary, the floor, the kept material) → strategy → `Toolpath` with a
+feed on every move → `dc_gcode`, whose safety pass rebuilds the surface
+from the project and checks the written program against it. Linking:
+the shell stats each source → `dc_app::links` marks a model changed →
+*Update* reads the file, `dc_job::model::update` builds the command.
+
+## PureCutCNC sources
+
+Ported from PureCutCNC at `2ebab10e`. A Rust file that transcribes a
+PureCutCNC file takes the ported-file header (`AGENTS.md`). Every
+winding, side and angle rule is re-derived for Y-up from the digest's
+table M, not copied.
+
+| DreamCarve module | Source | What is taken, what changes |
+| --- | --- | --- |
+| `dc-geometry::mesh` | `src/engine/importedMesh.ts` [A] | Positions and an index, bounds, bodies by connectivity (quantised weld at 1e-5, union-find, 64-body limit). `f64` here. Not taken: the Y negation at import and the axis swaps: the file's frame is kept and Up is a rotation, so nothing is mirrored and no winding rule is needed at import [M1, M2]. |
+| `dc-geometry::heightgrid` | `finishSurfaceParallel.ts` (`buildHeightMap`) [C] | Row-major square cells from the box's lowest corner, the highest surface a cell. Changed: a cell holds the highest the surface reaches anywhere over it, not at its centre ("Sampling" below). |
+| `dc-import::model::{stl, obj}` | `importedMesh.ts` (`parseObjMesh`) [A]; SolidCraft's `crates/io` (`read_stl`, `obj.rs`), see "A second reference" below | OBJ: `v` and `f`, fan triangulation, `a/b/c` corners, negative indices, continuation lines, a bad face skipped, a bad vertex refused: PureCutCNC's rules, which its tests hold. STL: SolidCraft's reader is the reference, since PureCutCNC leaves STL to a JavaScript library. |
+| `dc-import::model::threemf` | SolidCraft's `crates/io/src/threemf.rs` | The core mesh, units, objects, components and build items. Not taken: the Production extension, and anything that reaches into SolidCraft's document or kernel crates. Checked against the published specification (ISO/IEC 25422), which is the authority where the two differ. |
+| `dc-import::model::outline` | `src/import/stl.ts` (the waterline-shadow fallback), `toolpaths/silhouette.ts` [A] | The outline as the union of the mesh's triangles seen from above, by `dc_geometry::union`; paths under 1e-5 of the largest are dropped. Upstream's first choice is a solid-modelling library's projection; its fallback needs none, and here the heightgrid's mask gives the same answer for an open mesh. |
+| `dc-project::model` (turn) | `importedModelTransform.ts` [A] | Rotation about X then Y, exact for quarter turns, about the box's centre. No Z turn: the instance's transform turns in plan. Signs re-derived [M4]. |
+| `dc-cam::surface::slice` | `toolpaths/meshSlicing.ts` [B] | The Z-bucket index, strictly-above-and-below crossing, chaining with the two-way walk, endpoint stitching, open chains counted and never closed. |
+| `dc-cam::surface::section` | `toolpaths/modelSection.ts` [J.6] | The closed section just above a level, decimated with the deviation measured, the cumulative keep-out top-down, the open-mesh fallback to the outline. Added: a heightmap's section, from its grid ("Sections" below). |
+| `dc-cam::surface::drop` | `finishSurfaceParallel.ts` (`safeToolTipZAt`, `queryHeightMapTopZ`, `chooseHeightMapCellSize`) [C] | The window of cells under the cutter and the highest tip position that clears them, for a ball, a V and a flat. Added: the tapered ball nose; the distance to a cell's nearest point; a floor outside the model. |
+| `dc-cam::surface::parallel` | `finishSurfaceParallel.ts`, `surfacePathCliffs.ts` [D] | Scanlines in a turned frame, even-odd intervals, samples, the per-point chain (floor split, drop, unmachinable split, floor clamp, cliff refinement, kept-material split), nearest-end ordering, keep-down links with their cushion. Added: one-way passes for Climb and Conventional; collinear points merged within 0.001 mm. |
+| `dc-cam::surface::waterline` | `finishSurfaceWaterline.ts`, `finishSurface.ts` (levels, critical floors) [E] | Levels, flats as levels, cumulative sections offset by the tool, projection to contact, adaptive bands and tip stacks with their budgets, column ordering, ring direction by side. |
+| `dc-cam::surface::{field, constant_scallop}` | `constantScallopField.ts`, `finishSurfaceConstantScallop.ts` [F] | The geodesic distance field on the cutter-location grid (Dijkstra, 16 neighbours), marching squares at multiples of the spacing, lifting, nearest-point ordering. |
+| `dc-cam::surface::slope` | `finishSurfaceSlope.ts` [F2] | Slope of the cutter-location surface, the mask as merged rectangles, the domain check for points and links. |
+| `dc-cam::surface::scallop` | `scallopHeight.ts` [G] | Both formulas and their ranges. Extended to the tapered ball nose by its tip radius. |
+| `dc-cam::surface::rough` | `surfaceStepdown3d.ts`, `roughSurface.ts` [H] | Levels with flats, the envelope, the per-level clearable region with the shadow above, the vertex budget, greedy regions, links inside the eroded region. The clearing itself is DreamCarve's Pocket code, a level at a time. Not taken: seeded offset, trochoidal, corner options (functional open question 11). |
+| `dc-cam::surface::cleanup` | `finishSurfaceCleanup.ts` [I] | Walls and floors of the terraces at their final level. An option of Surface Finish here. |
+| `dc-cam::surface::kept` | `retainedMaterial.ts`, `modelProtection.ts` [J] | The exact cutter-body test against standing material (`profileZ`, 32 samples a radius), `split_polyline`, `segment_is_clear`, the depth floor under a point. Simplified: DreamCarve has no add and subtract features, so standing material is one band, the keep-out shapes at the stock top, and the floor comes from Pockets ("Kept material" below). |
+
+Not ported: STEP; the solid-modelling projection and preview; model
+export; the top-view picture's renderer (rewritten on the heightgrid);
+clamps; `feedScale` (a move here carries its feed).
+
+### A second reference: SolidCraft's readers
+
+SolidCraft (`tangency-labs/solidcraft`, MIT OR Apache-2.0) reads STL,
+OBJ and 3MF in its `solidcraft-io` crate. Slices 3 and 4 read it before
+writing, as every slice reads PureCutCNC, and port from it at a commit
+the slice records. A file ported from it keeps SolidCraft's copyright
+line as its source states it, adds DreamCarve's and a modification
+notice naming the source path, and slice 3 adds SolidCraft to `NOTICE`
+and a line to `AGENTS.md` naming it as the reference for these three
+readers only. Its name and marks are under a separate brand licence and
+are not used.
+
+It is a reference and not a dependency: `solidcraft-io` is not
+published, and it depends on SolidCraft's kernel, document and sketch
+crates and on PDF, glTF and PGP libraries.
+
+**SolidCore is not a dependency in this phase** (surveyed 2026-12-01;
+the maintainer agreed). It is a B-rep and NURBS kernel: it has no STL,
+OBJ or 3MF reader, no mesh slicing, no outline of a mesh, no height
+grid and no CAM. Its mesh type offers welding, a closed test and volume
+only, which does not justify a 448 000-line crate whose README calls
+its API experimental. It stays the candidate for STEP after 1.0
+(`solidcore-step` and `solidcore-tess`, unpublished today), as
+`docs/plan.md` says.
+
+Designed here, with no upstream: heightmap models and their
+sections; conservative sampling; the tapered ball nose; feeds on
+descents (S26); the boundary choices; sources, fingerprints and update;
+the gouge check; the surface rules of the safety pass.
+
+## Data model
+
+### dc-geometry
+
+```rust
+// dc_geometry::mesh
+/// Triangles in millimetres. No normals: a face's side is its winding,
+/// counter-clockwise seen from outside.
+pub struct TriMesh { /* positions: Vec<Point3>, triangles: Vec<[u32; 3]>, bounds: Box3 */ }
+pub const MAX_TRIANGLES: usize = 2_000_000;
+pub const MAX_BODIES: usize = 64;
+impl TriMesh {
+    pub fn new(positions: Vec<Point3>, triangles: Vec<[u32; 3]>) -> Result<Self, GeometryError>;
+    pub fn bounds(&self) -> Box3;
+    pub fn bodies(&self) -> Vec<TriMesh>;                 // by connectivity; one when over MAX_BODIES
+    pub fn map(&self, f: &Affine3) -> TriMesh;            // reverses winding when f mirrors
+    pub fn key(&self) -> u64;                             // FNV-1a of the buffers
+    pub fn has_overhang(&self) -> bool;                   // a face that looks down over another's shadow
+}
+pub struct Box3 { pub min: Point3, pub max: Point3 }
+pub struct Affine3 { /* 3 × 4, f64 */ }
+
+// dc_geometry::heightgrid
+/// Heights over a rectangle. Cell (i, j) covers [x0 + i·c, x0 + (i+1)·c)
+/// × [y0 + j·c, y0 + (j+1)·c), row 0 at the lowest Y. `None` where the
+/// model has no surface.
+pub struct HeightGrid { /* origin: Point, cell_mm, nx, ny, z_mm: Vec<f64> (NaN = none) */ }
+impl HeightGrid {
+    pub fn of_mesh(mesh: &TriMesh, area: Rect, cell_mm: f64) -> Result<Self, GeometryError>;
+    pub fn from_fn(area: Rect, cell_mm: f64, f: impl Fn(Rect) -> Option<f64>) -> Result<Self, GeometryError>;
+    pub fn z_mm(&self, i: u32, j: u32) -> Option<f64>;
+    pub fn top_at(&self, p: Point) -> Option<f64>;        // bilinear over the cells that have a surface
+    pub fn mask(&self) -> Vec<Region>;                    // the cells that have one, as outlines
+    pub fn contours(&self, z_mm: f64) -> Vec<Contour>;    // where the surface is at or above z
+}
+```
+
+`Point3` exists. `Affine3` and `Box3` are about 120 lines with no
+dependency. `contours` is marching squares, shared with the constant
+scallop field.
+
+### dc-project (format 33)
+
+```rust
+id_type!(ModelId);                                        // "m1"
+
+pub struct Project { /* … */ pub models: Vec<Model>, /* after `bitmaps` */ }
+
+pub struct Model {
+    pub id: ModelId,
+    pub name: String,
+    /// Where it came from. None for a model whose file was never on disk.
+    pub source: Option<ModelSource>,
+    pub shape: ModelShape,
+}
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ModelShape { Mesh(MeshModel), Heightmap(HeightmapModel) }
+
+pub struct ModelSource {
+    /// Relative to the project file, with `/`, when the file is beside
+    /// or below it; absolute otherwise.
+    pub path: String,
+    pub bytes: u64,
+    pub fnv1a_64: String,                                 // 16 hex digits, of the file's bytes
+    /// Which body of the file: a 3MF build item's index, or the body's
+    /// order in an STL or OBJ.
+    pub body: u32,
+    pub follow: bool,                                     // functional 139
+}
+
+pub struct MeshModel {
+    pub units: MeshUnits,                                 // Mm | Inch: what the stored numbers are
+    pub up: UpAxis,                                       // Z | Y | X
+    pub flipped: bool,
+    pub turn_x_deg: f64, pub turn_y_deg: f64,
+    /// The file's vertices and triangles as read: little-endian f32
+    /// triples and u32 triples in base64. An STL's and an OBJ's are
+    /// untouched; a 3MF's are already in millimetres and placed by
+    /// their build item, and its `units` is `Mm`. `units`, `up`,
+    /// `flipped` and the turns are applied when the mesh is loaded.
+    pub data: Arc<MeshData>,
+}
+pub struct MeshData { pub vertices_base64: String, pub triangles_base64: String }
+
+pub struct HeightmapModel {
+    pub width_mm: f64, pub height_mm: f64,                // the footprint, definition space
+    pub white_is_high: bool,
+    pub gamma: f64,                                       // 1 = linear
+    pub smoothing_px: f64,
+    /// The values black and white stood for in a 32-bit source, for the
+    /// Inspector to show; they change no height.
+    pub value_range: Option<(f64, f64)>,
+    /// An 8- or 16-bit grayscale PNG in base64, top row at the highest Y.
+    /// Whatever the source's format, this is what is kept.
+    pub picture: Arc<PictureData>,
+}
+
+impl Model {
+    /// The model in definition space: millimetres, Y-up, Z from 0 at its
+    /// lowest point. A mesh keeps the file's X and Y origin.
+    pub fn local_mesh(&self) -> Result<Option<TriMesh>, LoadError>;
+    pub fn local_heights(&self) -> Result<Option<Heights16>, LoadError>;   // smoothed, curve applied, 0..=1
+    pub fn natural_height_mm(&self) -> Result<f64, LoadError>;             // a heightmap's is 1
+    pub fn key(&self) -> u64;                             // what generation digests
+}
+
+pub struct FeatureDefinition { /* … */ pub model: Option<ModelId> }   // its `profiles` are the outline
+```
+
+- **Why the file's own vertices are stored.** Units, Up and Turn stay
+  editable and exact, and an update replaces two strings and nothing
+  else. `f32` is the files' own precision (STL is `f32`).
+- **`Arc`.** `History` keeps whole projects; a 2-million-triangle model
+  is 48 MB of text. The payloads are shared between snapshots, and
+  serde's `rc` feature writes them in place. `Model::key` is computed
+  once per payload and cached beside it.
+- **Placement.** The instance's `Transform` places and scales the model
+  in plan. `z_top_mm` and `z_bottom_mm` (heights from the stock's
+  bottom, both required on an instance of a model) place and scale it
+  in Z: local `z ∈ [0, h]` maps to `[z_bottom, z_top]`. The Inspector's
+  *Top* is `thickness − z_top_mm`; its lock holds the plan scale and the
+  Z scale equal and is the Inspector's own state, on when they agree. A
+  heightmap has `h = 1`, so White at and Black at are the two fields,
+  swapped by `white_is_high`. `SetStock` keeps every model's Top when
+  the thickness changes.
+- **The outline** is computed by `dc_job::model` when a model is added,
+  turned or updated, and stored as the definition's `profiles`, largest
+  first. It is derived data that is saved, as a drawn shape's outline is
+  (ADR-0006), so no reader has to load a mesh to draw or pick.
+
+```rust
+pub enum Operation { /* … */ SurfaceRough(SurfaceRoughOp), SurfaceFinish(SurfaceFinishOp) }
+
+pub struct SurfaceRoughOp {
+    pub id: OperationId, pub name: String, pub enabled: bool, pub tool: ToolId, pub safe_z_mm: f64,
+    pub targets: Vec<InstanceId>,                         // instances of models
+    pub step_down_mm: Option<f64>, pub step_over_fraction: Option<f64>,     // None: the tool's
+    pub clearance: ClearanceStrategy, pub raster_angle_deg: f64,
+    pub direction: CutDirection, pub order: SurfaceOrder,                   // ByArea | ByLevel
+    pub leave_radial_mm: f64, pub leave_axial_mm: f64,
+    pub entry: Entry,
+    pub boundary: Boundary,
+}
+pub struct SurfaceFinishOp {
+    /* id, name, enabled, tool, safe_z_mm, targets as above */
+    pub strategy: FinishStrategy,                         // Parallel | Waterline | ConstantScallop
+    pub scallop_height_mm: Option<f64>,
+    pub step_over_fraction: Option<f64>, pub step_down_mm: Option<f64>,
+    pub angle_deg: f64,                                   // counter-clockwise from +X
+    pub direction: FinishDirection,                       // Conventional | Climb | BothWays
+    pub leave_mm: f64,
+    pub slope_min_deg: Option<f64>, pub slope_max_deg: Option<f64>,
+    pub adaptive: bool,                                   // Waterline
+    pub cleanup: Option<Cleanup>,                         // { walls: bool, floors: bool }
+    pub boundary: Boundary,
+}
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Boundary { AroundModel, WholeStock, Shapes { within: Vec<InstanceId>, keep_out: Vec<InstanceId> } }
+```
+
+Neither kind has `through_cut_allowance_mm` or a depth: `each_kind!`'s
+`depth_mm` and `cut_depth_mm` answer `None` for them.
+
+**Migration.** `v32_to_v33` adds `models: []` after `bitmaps` and
+nothing else: `model` on a definition is absent when `None`. Fixture
+`tests/fixtures/dcv/v33/relief.dcv` (a 12-triangle mesh and a 4 × 4
+heightmap, a rough and a finish).
+
+**Validation**, new `Problem`s. Errors: `model_unknown` (a definition
+names none), `model_unreadable` (buffers that do not decode, an index
+out of range, over `MAX_TRIANGLES`), `model_without_heights` (an
+instance of a model without both Z fields, or with top not above
+bottom), `heightmap_not_grayscale`, `surface_target_not_model`,
+`surface_no_targets`, `surface_scallop_out_of_range`,
+`surface_slope_invalid`, `surface_leave_exceeds_model`,
+`boundary_shape_open`, `model_in_shape_command` (a model's definition in
+a boolean, an offset or a node edit). Warnings: `model_above_stock`,
+`model_below_stock`.
+
+### dc-import
+
+```rust
+// dc_import::model
+pub enum ModelFormat { Stl, Obj, ThreeMf, Png, Jpeg, Tiff }
+pub fn sniff(name: &str, head: &[u8]) -> Option<ModelFormat>;
+pub struct MeshFile { pub bodies: Vec<MeshBody>, pub units: Option<MeshUnits>, pub notes: Vec<ImportWarning> }
+pub struct MeshBody { pub name: Option<String>, pub mesh_f32: RawMesh, pub placement: Option<Affine3> }
+pub fn read_mesh(bytes: &[u8], format: ModelFormat) -> Result<MeshFile, ImportError>;
+pub struct HeightsFile { pub picture: Gray16, pub value_range: Option<(f64, f64)>, pub notes: Vec<ImportWarning> }
+pub fn read_heights(bytes: &[u8], format: ModelFormat) -> Result<HeightsFile, ImportError>;
+pub fn outline(mesh: &TriMesh, tolerance_mm: f64) -> Vec<Polyline>;
+```
+
+`RawMesh` is the file's numbers as `f32`, which is what `MeshData`
+stores. A 3MF's vertices are scaled from its unit to millimetres and
+moved by their build item's transform at read, so `MeshFile::units` is
+`Some(Mm)` for one and a stored mesh is always in the file's world
+frame.
+
+### dc-cam
+
+```rust
+pub fn generate_surface_rough(project: &Project, op: &SurfaceRoughOp) -> Result<(Toolpath, Vec<Warning>), CamError>;
+pub fn generate_surface_finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warning>), CamError>;
+
+// dc_cam::surface — public so dc-gcode's safety pass and dc-job's design surface build the same thing
+pub struct Surface { /* shape, area, floor_z_mm, top_z_mm, domain, kept */ }
+impl Surface {
+    pub fn of_rough(project: &Project, op: &SurfaceRoughOp) -> Result<Self, CamError>;
+    pub fn of_finish(project: &Project, op: &SurfaceFinishOp) -> Result<Self, CamError>;
+    pub fn grid(&self, cell_mm: f64) -> Result<(HeightGrid, Option<Warning>), CamError>;
+    pub fn section(&self, z_mm: f64, tolerance_mm: f64) -> Section;
+    pub fn domain(&self) -> &[Region];                    // where the tool's centre may cut
+    pub fn floor_at(&self, p: Point) -> f64;
+    pub fn kept(&self) -> &Kept;
+}
+pub struct Section { pub regions: Vec<Region>, pub deviation_mm: f64, pub open_chains: usize }
+pub enum Tip { Flat { radius_mm: f64 }, Ball { radius_mm: f64 }, Profile { profile: BitProfile, radius_mm: f64 } }
+impl Tip {
+    pub fn of(tool: &Tool) -> Result<Self, CamError>;
+    pub fn height_mm(&self, d_mm: f64) -> Option<f64>;
+    pub fn scallop_radius_mm(&self) -> Option<f64>;       // a ball's, a tapered ball nose's tip
+}
+/// The highest tip height at `p` at which no part of the tip is below the grid.
+pub fn drop_tip_mm(grid: &HeightGrid, tip: &Tip, p: Point) -> Option<f64>;
+/// The feed of a cutting move from `a` to `b` (S26).
+pub fn descent_feed_mm_min(a: Point3, b: Point3, feed_mm_min: f64, plunge_mm_min: f64) -> f64;
+```
+
+New `Warning`s (codes as written): `surface_open_mesh`,
+`surface_sampling_reduced { asked_mm, used_mm }`, `surface_slope_empty`,
+`surface_no_depth`, `surface_floor_collapsed { z_mm }`,
+`surface_refinement_coarsened`, `surface_refinement_truncated`,
+`surface_below_stock`, `surface_beyond_flute { by_mm }`,
+`surface_finish_outside_rough`. New `CamError`s: `SurfaceTooDense {
+z_mm, vertices, budget }`, `ScallopSpacingTooFine { spacing_mm, cell_mm
+}`, `SurfaceNoLevels`, `SurfaceEmptyBoundary`.
+
+### dc-sim, dc-job, dc-app
+
+```rust
+// dc_sim::design
+impl Design {
+    /// Lowers the design to `heights` where they are below it (Surface Finish).
+    pub fn lower_to(&mut self, heights: &HeightGrid, lift_mm: f64, within: &[Region], op: u16);
+    /// Material that must stay: a cell's height, by its model. Never lowered.
+    pub fn keep(&mut self, heights: &HeightGrid, owner: u16);
+    pub fn kept(&self) -> &[f64];                         // NaN: nothing is asked to stay
+}
+pub const GOUGE_MM: f64 = 0.1;
+pub const GOUGE_RANGE_MM: (f64, f64) = (0.02, 2.0);
+pub const GOUGE_FLAG: u8 = 2;
+pub struct Comparison { pub flags: Vec<u8>, pub places: Vec<Place>, pub gouges: Vec<Place> }
+pub fn compare(field: &Heightfield, design: &Design, uncut_mm: f64, gouge_mm: f64) -> Comparison;
+
+// dc_job::model
+pub struct Placed { pub models: Vec<Model>, pub definitions: Vec<FeatureDefinition>, pub instances: Vec<FeatureInstance>, pub group: Option<Group> }
+pub fn place_mesh(project: &Project, name: &str, file: &MeshFile, choice: &MeshChoice, source: Option<SourceStamp>) -> Result<Placed, JobError>;
+pub fn place_heightmap(project: &Project, name: &str, picture: &Gray16, choice: &HeightmapChoice, source: Option<SourceStamp>) -> Result<Placed, JobError>;
+pub struct Update { pub changes: Vec<ModelChange>, pub added: Vec<MeshBody>, pub gone: Vec<ModelId> }
+pub fn update(project: &Project, path: &str, file: Reread, stamp: SourceStamp) -> Result<Update, JobError>;
+pub fn top_view(model: &Model, longest_px: u32) -> Result<Grayscale, JobError>;       // the 2D Viewport's picture
+pub fn source_lines(project: &Project, states: &[(ModelId, SourceState)]) -> Vec<String>;  // `check`, the Export step
+
+// dc_app
+pub enum Command { /* … */ AddModels(Placed), SetModel { id: ModelId, edit: ModelEdit },
+                   UpdateModels(Update), RelinkModel { id: ModelId, source: Option<ModelSource> } }
+// dc_app::links
+pub enum SourceState { Same, Changed(SourceStamp), Missing, Unreadable(String) }
+pub struct Links { /* per model: the last stat seen, its state, ignored stamps */ }
+impl Links {
+    pub fn to_probe(&self, project: &Project, project_dir: Option<&Path>) -> Vec<(ModelId, PathBuf)>;
+    pub fn seen(&mut self, id: &ModelId, stat: Option<FileStat>, stamp: impl FnOnce() -> Option<SourceStamp>);
+    pub fn state(&self, id: &ModelId) -> SourceState;
+    pub fn ignore(&mut self, id: &ModelId);
+    pub fn to_follow(&self, project: &Project) -> Vec<ModelId>;       // changed, `follow` on, no export under way
+}
+```
+
+`SimPrefs` gains `gouges_mm` and `layers.model`. `Prefs` gains nothing
+else: a link's state is never saved.
+
+## Algorithms
+
+Conventions for all: project space, Y-up, Z-up, millimetres, Z = 0 at
+the stock's bottom (ADR-0001). Counter-clockwise is counter-clockwise
+seen from +Z. Angles are counter-clockwise from +X.
+
+### Reading a mesh
+
+- **STL.** Binary when `84 + 50·n` equals the length for the count at
+  byte 80, else ASCII (`facet`/`vertex` tokens; a file starting `solid`
+  can be binary). Normals are ignored. Vertices are welded by exact
+  `f32` bits to build the index.
+- **OBJ.** As the table says.
+- **3MF.** The package is a zip (`zip`, already in the tree); the model
+  part is the target of the root relationship of type
+  `…/3dmanufacturing/2013/01/3dmodel`, read with `roxmltree` (in the
+  tree under `usvg`; listed directly). Read: `model@unit` (micron,
+  millimeter, centimeter, inch, foot, meter), `resources/object` of
+  type `model` with a `mesh` (`vertices/vertex@x,y,z`,
+  `triangles/triangle@v1,v2,v3`) or `components`, and `build/item` with
+  its `transform` (twelve numbers, row-major 4 × 3 as the specification
+  writes it). One body a build item, components flattened. Any other
+  namespace on the model element or a `requiredextensions` entry is a
+  note naming it, and the core mesh is still read. Zip limits: 512 MB
+  unpacked, one model part. Ported from SolidCraft's reader and checked
+  against the published core specification (ISO/IEC 25422); both are
+  cited in the module's header.
+- Refusals name the line for ASCII STL and OBJ and the element for 3MF.
+  More than `MAX_TRIANGLES` triangles is refused with advice to reduce
+  the mesh.
+
+`Model::local_mesh` applies, in order: units (× 25.4 for inches); Up
+(`Z`: nothing; `Y`: `(x, y, z) → (x, −z, y)`; `X`: `(x, y, z) → (−z, y,
+x)`; both are rotations, so nothing is mirrored and no winding changes);
+flipped (a half turn about X: `(x, −y, −z)`); the turns about the box's
+centre, X then Y; then Z shifted so the lowest point is 0. X and Y are
+not shifted.
+
+### Reading a picture
+
+`read_heights` gives every format's samples as one `Gray16`, which
+`dc_job::model` stores as a 16-bit grayscale PNG.
+
+- **PNG:** 8- and 16-bit gray as they are (8-bit × 257). Colour and
+  palette by Rec. 601 luminance at 16 bits with
+  `ImportWarning::ImageColour`; alpha dropped. This is a 16-bit path
+  beside `dc_import::bitmap`, which keeps the high byte only.
+- **JPEG:** `zune-jpeg`, as `bitmap` reads it, × 257.
+- **TIFF** (`tiff`, decode only; strips and tiles; uncompressed, LZW,
+  Deflate and PackBits): the first image of the file. 8- and 16-bit
+  unsigned gray as PNG's; RGB by luminance. **32-bit float gray** (and
+  16- and 32-bit signed, which the same data comes in): `lo` and `hi`
+  are the least and greatest finite samples that are not the no-data
+  value; a sample becomes `round((v − lo) / (hi − lo) × 65535)`. The
+  no-data value is the number in the GDAL no-data tag (42113) when the
+  file has one; no-data and non-finite samples become 0, counted in
+  `ImportWarning::HeightsNoData { cells }`. `value_range` is `(lo, hi)`.
+  `hi == lo` is `ImportError::HeightsFlat`. Georeferencing tags are
+  ignored: the footprint is the user's width. Any other sample layout
+  is refused by name.
+- Limits: `MAX_BITMAP_SIDE_PX` (8192) a side, as a bitmap's, checked
+  from the header before any pixel is decoded.
+
+65 536 levels over a relief 50 mm deep are 0.0008 mm apart, so
+quantising float data loses nothing that can be cut.
+
+### The outline
+
+The mesh's triangles projected to XY, zero-area ones dropped, wound
+counter-clockwise and unioned by `dc_geometry::union` in batches of
+20 000; holes filled; paths under 1e-5 of the largest area dropped;
+simplified to 0.01 mm. A heightmap's is its rectangle. For a mesh over
+200 000 triangles the outline is `HeightGrid::of_mesh(…).mask()` at
+1/2048 of the longer side, grown by half a cell.
+
+### Sampling: the height grid
+
+`HeightGrid::of_mesh` visits each triangle's cells conservatively (every
+cell its XY triangle touches, by a clipped scan of its box) and gives a
+cell the highest the triangle reaches over it: the triangle's plane at
+the cell's highest corner, no higher than the triangle's own highest
+vertex. Upstream samples the plane at the cell's centre and so can sit
+half a cell's rise too low on a slope and miss a triangle smaller than a
+cell [C]. A grid here is never below the model.
+
+A heightmap fills the grid with `from_fn`: the highest of its blended
+height at the cell's four corners, its centre and every pixel centre
+inside the cell.
+
+The surface a strategy sees is `max(model, floor)` clamped to the stock
+top: cells with no surface inside the area take `Surface::floor_at`,
+and nothing is above `thickness`. So a model standing above the stock
+cuts as far as the stock goes, and a tool beside the model comes down
+to the floor and no lower.
+
+**Cell size.** Asked: `min(R / 8, spacing / 4)`, never under 0.02 mm,
+with `R` the tool's radius and `spacing` the pass spacing (for constant
+scallop `min(R / 8, spacing / 2)`). Limit `MAX_SURFACE_CELLS =
+4 000 000`: over it the cell is `× √(cells / limit)` and
+`surface_sampling_reduced` is raised. Upstream asks `R / 3` and limits
+to a million; the finer grid is what holds the bench tolerance once
+sampling is conservative, because the cutter then rides at most one
+cell's rise above the true surface and never below it. Constant scallop
+refuses a cell coarser than its spacing, as upstream does.
+
+Grids are cached per generation in a small map keyed by the surface's
+key, the area and the cell, inside the call; nothing is global.
+
+### The drop
+
+`drop_tip_mm(grid, tip, p)`: over the cells within `R + cell` of `p`,
+with `d` the distance from `p` to the cell's nearest point,
+`max(z_cell − tip.height_mm(d))` over cells with `d ≤ R`. `height_mm`:
+flat 0; ball `R − √(R² − d²)`; V and tapered ball nose
+`BitProfile::height_mm`. Every cutter is a cylinder above its profile,
+which the `d ≤ R` test is. Cutter-location Z is the drop plus the stock
+to leave.
+
+### Sections
+
+`Surface::section(z, tol)` answers "where is the model at or above
+this level", as regions.
+
+- **Mesh:** `slice` just above `z` (`ε = max(height × 1e-6, 1e-6)`),
+  closed chains decimated to `tol` with the deviation measured, even-odd
+  union. No closed chain but open ones: the outline, and
+  `surface_open_mesh`.
+- **Heightmap:** `HeightGrid::contours(z)` of its grid at the
+  operation's cell, decimated the same way.
+
+Strategies only ever use sections cumulatively from the top down, so an
+overhang's shadow is kept and both producers describe the same thing: a
+mesh's cumulative section is where its top surface is at or above `z`,
+which is what the grid's contour is.
+
+Budgets, per level, counted after decimation: 50 000 vertices for
+rough and cleanup, 12 000 for waterline. Over budget a mesh is
+`CamError::SurfaceTooDense`, as upstream. A heightmap instead takes its
+contour from a grid of twice the cell, and twice again, with
+`surface_sampling_reduced`: functional 149 promises a large picture
+cuts.
+
+### The boundary, the floor and kept material
+
+`Surface::of_*` works these out from the project, never from another
+operation's toolpath.
+
+- **Targets.** Each target instance's model in world space:
+  `local_mesh` mapped by the instance's transform in plan and by `z =
+  z_bottom + local_z × (z_top − z_bottom) / h`. A mirrored transform
+  reverses winding (`TriMesh::map`). Several targets are one surface.
+- **Domain** (where the tool's centre may cut):
+  - *Around the model*: the targets' outlines, grown by `R` for a
+    finish and by `2·(R + leave) + 0.001` for a rough (upstream's
+    one-ring envelope [H]). A finish thus reaches a tool's diameter past
+    the outline and a rough clears the ring a finish of no larger tool
+    needs.
+  - *The whole stock*: the stock's rectangle, grown by `R` for a rough.
+  - *Inside shapes*: the `within` shapes' regions, inset by `R` (the
+    cutter stays inside them), less the `keep_out` shapes grown by `R +
+    leave`.
+  - Less, always: other models' outlines grown by `R + leave`, and for
+    a finish the slope domain.
+- **Floor.** `max(0, lowest target z_bottom, pocket floor)`, plus the
+  axial leave for a rough. The pocket floor is `thickness − depth` of
+  the deepest enabled Pocket whose region contains every target's
+  outline; a Pocket that contains only part of one does not count.
+  Under a point, `floor_at` also rises to a tab's top inside a placed
+  tab's footprint grown by `R`, for tabs of a Profile that names a
+  target [D, tabs]. A floor at or above the model's top is
+  `surface_no_depth`.
+- **Kept material.** `Kept` holds the `keep_out` regions as columns
+  from the bottom to the stock top, and everything outside *Inside
+  shapes*' `within`. `Kept::clear_at(tip: Point3)` is upstream's exact
+  test (`profileZ`, with the tapered ball nose added): with `d` the
+  distance in plan from the tip's axis to the nearest kept edge (0
+  inside a column), the tip is clear when `d ≥ R` or `tip.z ≥ top −
+  tip.height_mm(d)`, `top` being the column's;
+  `segment_is_clear` samples at `R / 32`; `split_polyline` breaks a
+  pass where it fails. A pass breaks at kept material; it is never
+  lifted over it.
+
+### Surface Rough
+
+1. Levels: from `min(thickness, model top)` down by the stepdown to the
+   floor, the top itself not a level, the floor always one; plus every
+   flat of a mesh whose area is at least `π·(R + leave)²`, raised by the
+   axial leave [H]. A heightmap has no flats.
+2. For each level, top down: `protected = section(z − axial leave)` ∪
+   everything protected above ∪ neighbours' cumulative sections ∪ kept
+   columns ∪ tabs whose span holds `z`; `clearable = domain −
+   protected`, cleaned by `−(0.001 + deviation)` then `+0.001`; regions
+   inset by `R + radial leave`. An empty level is skipped
+   (`surface_floor_collapsed` for a flat's).
+3. Each level's regions go to the Pocket code. `pocket::Setup::cut`
+   today builds a region's rings or raster lines once and replays them
+   at every pass height; slice 9 splits that into `plan_level(regions) →
+   LevelPlan` and `cut_level(plan, z, from)`, which Pocket calls in its
+   loop and rough calls once a level. Entry is `entry::plan` against
+   the level's own regions, always from safe Z [H]. The flat-cutter test
+   moves from the shared code to `generate_pocket`; rough accepts an end
+   mill or a ball nose.
+4. Order: *By level* runs every region of a level before the next. *By
+   area* generates each target apart and joins the blocks nearest
+   first, when there are several targets.
+5. Links between regions stay down only inside the level's clearable
+   area eroded by `R` and within `1.5 × stepover`.
+
+A ball nose roughs with the flat model: its tip is inside a flat
+cutter's volume, so nothing is gouged, and it leaves more.
+
+### Surface Finish: Parallel
+
+As [D], with these differences.
+
+- Scanlines are lines of constant `v` in the frame turned by
+  `−angle_deg`, from the lowest `v`, the first pass from the lowest
+  `u`. The angle is DreamCarve's: `+30` here is upstream's `−30` [M11].
+- Samples every `max(cell, min(spacing, R / 2))`; each takes
+  `drop_tip_mm + leave`, then the floor.
+- *Both ways* is upstream's order. *Conventional* and *Climb* cut every
+  pass in one direction and link back at safe Z: with the passes
+  stepping toward +v, a pass cut toward +u has the uncut side on its
+  left, which is conventional for a clockwise spindle; Climb is toward
+  −u. (Upstream ignores the direction for parallel.)
+- After the chain, points within 0.001 mm of the line between their
+  neighbours are dropped, so a flat is two points and not one a sample.
+- A keep-down link needs: XY length at most `2 × spacing`; every
+  sample of the straight link at `max(cell, R / 2)` at or above
+  `drop_tip_mm + leave − cushion` with `cushion = max(cell / 2,
+  0.001)`; `Kept::segment_is_clear`; inside the slope domain. Upstream
+  leaves the stock to leave out of the link's test; here it is in.
+
+### Surface Finish: Waterline and Constant scallop
+
+Ports of [E] and [F] on `Surface::section` and the grid, with:
+
+- The ring offset is `R + leave` for every tool, as upstream; contact
+  projection (a ring's vertices dropped onto the surface) runs when the
+  stock to leave is zero.
+- Ring direction: the side the tool is on is found geometrically as
+  upstream does; then, for a clockwise spindle in Y-up, Climb is
+  clockwise round material the tool is outside of and counter-clockwise
+  inside a hollow; Conventional the reverse. This is the 2.5D Profile's
+  rule (`dc_cam::profile`), reused, not upstream's table [M6].
+- Adaptive refinement stays on with *Inside shapes* (upstream turns it
+  off under any region): its bands are clipped to the domain like any
+  ring. If slice 16 finds that unsound it follows upstream and says so
+  in the panel.
+- Scallop height for a tapered ball nose uses its tip radius, valid
+  while the scallop is inside the ball: `h < r_tip·(1 − sin(taper))`;
+  past that the stepover is used and a hint says why.
+- Constant scallop's piece order sorts by `(level, min y, min x)` in
+  Y-up; it differs from upstream's only in which edge is first [M13].
+
+### Cleanup
+
+When `cleanup` is set, the finish's toolpath begins with [I]'s walls
+and floors on the terraces a rough with the same targets would leave:
+the levels are taken from the nearest enabled Surface Rough before it
+that shares a target (its stepdown and leaves), or the finish's own
+stepdown when there is none. Then the strategy's passes.
+
+### Feeds (S26)
+
+Every cutting move gets `descent_feed_mm_min(a, b, F, P)`: with `L` the
+move's 3D length and `dz = a.z − b.z`, `F` when `dz ≤ 0`, else `min(F,
+P × L / dz)`. A straight plunge is `P`; a move steeper than the tool's
+`P / F` is slowed so its downward speed is `P`. Rough's ramp and helix
+entries already do this in `entry`. A tool with no plunge rate fails
+export as ever. Upstream runs every surface move at `F` [D, feeds].
+
+### The safety pass
+
+`dc_gcode::material` gains `Material::Surface`, built by
+`Surface::of_*` from the project. For every cutting block of a surface
+operation's span, sampled every `R / 4`:
+
+- **S23:** `z ≥ max(0, floor_at(p)) − tol`.
+- **S24:** `z ≥ drop_tip_mm(grid, tip, p) + leave − 0.01`, on the
+  generator's grid. This holds the written program (rounding, arcs,
+  offsets) to what the generator meant; that the grid is never below
+  the model is `HeightGrid`'s own property, tested against exact
+  shapes.
+- **S25:** `p` inside the domain grown by 0.01, and `Kept::clear_at`.
+- Rough: S23 and S25, and S24 with a flat tip.
+
+New `ExportError`s `BelowSurfaceFloor`, `InsideModel`, `InKeptMaterial`
+name the operation, the line and the point. Arc fitting is skipped for
+a surface operation's span: its passes are short 3D segments, and an
+arc fitted in plan would leave the surface (functional 150). S26 is checked in tests on
+emitted feeds, not at export.
+
+`surface_finish_outside_rough` (a warning, from `dc_job::build` since
+it reads two operations): a finish's domain grown by `R` is not covered
+by the union of the domains, grown by their tools' radii, of the
+enabled Surface Roughs before it that share its targets. Without it a
+finish can meet full-depth stock.
+
+### Links
+
+- **Fingerprint.** `SourceStamp { bytes, fnv1a_64 }` of the file's
+  bytes; FNV-1a is `dc_sim::digest`'s, moved to `dc-geometry`. It
+  detects change, not tampering.
+- **Probing** (`dreamcarve-shell::model_source`): `stat` each source
+  (length and modified time). A stat equal to the last one seen costs
+  nothing more. A different one is hashed only after two polls agree on
+  it, which is how a half-written file is waited out; then the file
+  must also read (`read_mesh` or `read_heights`) before it is offered.
+- **When.** On open, on the window gaining focus, and every 2 s while
+  the window has focus and the project has a source
+  (`request_repaint_after`). No file-system watcher and no new
+  dependency. Reading and hashing run on the picture-import thread.
+- **Update** (`dc_job::model::update`): for each model whose source is
+  the path, take its body from the re-read file by `source.body`;
+  replace the payload and the source's stamp; recompute the outline;
+  for each instance of it, keep the transform and `z_top_mm`, and set
+  `z_bottom_mm = z_top_mm − new_h × (old span / old_h)` (a heightmap's
+  two fields are kept). Bodies with no model are `added`; models whose
+  body index is past the file's are `gone`. One `Command::UpdateModels`
+  is one undo step.
+- **Following.** After a probe, `Links::to_follow` gives the models to
+  update without asking; the shell applies them unless an export is
+  running, in which case they wait for it.
+- **CLI.** `check` and `export` probe once and print `source_lines`;
+  `model update` is probe, read, `update`, save.
+
+### Gouges
+
+`dc_job::simulate::design`, for each enabled Surface Finish:
+`lower_to(the operation's grid resampled to the simulation's cells,
+leave, domain)`. For every visible model instance, whether or not an
+operation names it: `keep(model heights on the simulation's grid)`.
+Keep-out shapes of a surface operation keep the stock top.
+
+A cell is **gouged** when `min over its 3 × 3 neighbourhood of kept −
+H > gouge_mm`, the mirror of uncut's rule, so a wall one cell out of
+place is not a gouge. Places are grouped and filtered as uncut places
+are; a gouge's operation is the run that last cut its deepest cell
+(`cut_by`), which is what names the Pocket that crossed a model.
+
+### Seeing a model
+
+- **2D.** `dc_job::model::top_view`: a `HeightGrid` of the local model
+  at 1024 cells on the longer side, shaded from its gradient with
+  upstream's weights [A, top view] and tinted by height through the
+  theme's ramp at draw time; drawn by the existing picture pipeline
+  under the instance's transform. A heightmap draws its own picture.
+  Built on a thread, cached by `Model::key`.
+- **3D.** Layers ▸ Model shows `Design::kept` in place of the stock's
+  heights, in `sim.model`, through the same renderer. With no
+  operations the Simulate step builds the design alone. `Design::keep`
+  and `kept` are therefore slice 7's; slice 19 adds `lower_to` and the
+  comparison.
+
+## Module layout
+
+```
+crates/dc-geometry/src/{mesh.rs (port), heightgrid.rs (port), affine3.rs, digest.rs (moved from dc-sim)}
+crates/dc-project/src/{model.rs (+ models, ModelId, the two operations), model_data.rs (payloads, local_mesh, local_heights; port: the turn), migrate.rs (v32_to_v33), validate.rs}
+crates/dc-import/src/model/{mod.rs, stl.rs, obj.rs (port), threemf.rs, heights.rs (PNG 16-bit, JPEG, TIFF), outline.rs (port)}
+crates/dc-cam/src/surface/{mod.rs (Surface, Tip), slice.rs (port), section.rs (port), drop.rs (port), boundary.rs, kept.rs (port), feed.rs, scallop.rs (port), cliffs.rs (port), parallel.rs (port), slope.rs (port), waterline.rs (port), field.rs (port), constant_scallop.rs (port), rough.rs (port), cleanup.rs (port)}
+crates/dc-cam/src/pocket.rs — plan_level / cut_level split out of Setup::cut
+crates/dc-gcode/src/material/surface.rs; error.rs
+crates/dc-sim/src/{design.rs (lower_to, keep), compare.rs (gouges)}
+crates/dc-job/src/{model.rs, build.rs (the two kinds, surface_finish_outside_rough), simulate/design.rs, simulate/report.rs}
+crates/dc-app/src/{command/models.rs, links.rs, import.rs (ModelImport: the sheet's state), scene.rs (a model's picture and outline), sim/ (the Model layer, gouges in ResultView), strings/en.toml}
+crates/dreamcarve-app/src/{panels/model.rs (the sheet), panels/inspector (Size, Top, Turn, Source), panels/operations (the two kinds), shell/links.rs (polling, the change line), sim/}
+crates/dreamcarve-shell/src/model_source.rs
+crates/dreamcarve/src/model.rs; cli.rs (Command::Model)
+tools/parity/{mesh-export.ts, cases/surface-*.camj}; tests/golden/surface-*/
+tests/fixtures/models/{cube.stl, cube-ascii.stl, quads.obj, two-items-inch.3mf, wedge16.png, …} with README (how each was made, and its licence)
+tests/fixtures/modellers/<program>-<version>/… (functional 141)
+```
+
+The crate graph does not change. `dc-gcode` already depends on
+`dc-cam`; `dc-sim` still knows nothing above `dc-project`.
+
+**Dependencies.** New to the workspace: `tiff` (MIT), decode only, for
+TIFF heightmaps including 32-bit float; it replaces nothing, and
+neither std nor `png` reads TIFF. Listed directly though already in the lock file: `roxmltree`
+(MIT OR Apache-2.0). `serde` gains the `rc` feature. No file watcher,
+no hash crate, no linear-algebra crate.
+
+## Visual design
+
+`experience.md` is the authority and gains, in the slices that draw
+them:
+
+- **The model sheet** follows the drawing sheet: facts on one line
+  (*STL · 48 212 triangles · 1 body · 3.2 × 2.4 × 0.4, no units*), the
+  choices, a turning preview drawn by the Simulate renderer at Draft, a
+  primary button that says what it adds (*Add 1 model*). Units is
+  outlined in red until chosen, with the reason inline.
+- **The change line** is in place, never a dialog (the maintainer's
+  rule for phase 4 on): a `status.info` strip at the top of the Design
+  step's panel and on the model's row, *tray.3mf has changed* with
+  **Update** and **Ignore**; after an update it reads what changed for
+  8 s with **Undo**.
+- **Properties** of a model: Size (three fields and a lock), Top with
+  Bottom read back, Turn (two fields, ±90° buttons, Reset), Source
+  (path, state, Show in folder, Open, Relink…, Update automatically).
+- **Operations.** A Surface Rough whose two stocks to leave are 0
+  shows a hint offering a fifth of the radius of the finish tool that
+  follows it (functional 143); it changes nothing until taken. Both
+  kinds use the existing Inspector sections;
+  Strategy is a three-way control with a small diagram of each, and
+  fields a strategy does not use are absent, not disabled.
+- **Tokens:** `sim.model`, `status.gouge` (the error colour at 60 %),
+  `model.tint.low` and `model.tint.high` for the 2D picture.
+
+## Test plan
+
+Names are `crate::module::test`; "(port: file)" marks a PureCutCNC test
+ported under a name that says what it shows; "(acc N)" the acceptance
+test it carries. Exact shapes (cube, cone, hemisphere, wedge, mesa,
+mushroom) are built by `dc_geometry::mesh::shapes` behind
+`test-support`, each with its height as a closed form.
+
+**Meshes and grids (slice 1)** `dc_geometry::mesh::`
+`bounds_follow_the_vertices`, `an_index_out_of_range_is_refused`,
+`one_two_and_three_cubes_are_that_many_bodies`,
+`cubes_sharing_an_edge_are_one_body`,
+`sixty_five_bodies_stay_one` (port: `importedMesh.test.ts`; acc 163),
+`a_mirror_reverses_winding_and_a_turn_does_not`,
+`a_mushroom_has_an_overhang_and_a_cone_has_none`; `heightgrid::`
+`a_grid_is_never_below_the_shape` (property, each exact shape, random
+cells), `a_grid_is_within_a_cells_rise_of_the_shape`,
+`a_triangle_smaller_than_a_cell_is_not_missed`,
+`cells_off_the_model_have_no_height`, `top_at_blends_between_cells`,
+`contours_of_a_cone_are_its_circles`,
+`the_mask_of_a_cone_is_its_base`.
+
+**Format 33 (slice 2)** `dc_project::migrate::tests::`
+`v32_to_v33_adds_no_models`, `models_belong_to_format_33`; `model_data::`
+`a_mesh_round_trips_through_base64`,
+`up_and_flip_give_each_blocks_bounds_and_no_mirror` (acc 162),
+`quarter_turns_are_exact_and_four_make_none` (port:
+`modelOrientation.test.ts`; acc 164), `inches_are_25_4`,
+`snapshots_share_a_models_payload`,
+`gamma_and_smoothing_shape_the_heights_and_not_the_picture`,
+`a_half_pixel_is_the_blend` (acc 165); `validate::` one test a new
+`Problem`; `tests/fixtures`: `relief_v33_loads_and_saves_the_same` (acc
+168).
+
+**Readers (slices 3–5)** `dc_import::model::stl::`
+`binary_and_ascii_cubes_are_the_same_mesh` (acc 159),
+`a_truncated_file_is_refused`, `solid_at_the_start_can_be_binary`;
+`obj::` the ports of `importedMesh.test.ts`'s OBJ cases (acc 160);
+`threemf::` `units_and_build_items_place_two_bodies` (acc 161),
+`components_are_flattened`, `an_extension_is_noted_and_the_mesh_read`,
+`a_zip_that_is_no_package_is_refused`, `a_zip_bomb_is_refused`;
+`heights::` `sixteen_bits_keep_their_levels`,
+`png_jpeg_and_tiff_agree` (acc 166), `colour_is_read_by_brightness`,
+`a_float_tiff_spans_its_least_and_greatest_value`,
+`no_data_and_nan_are_the_lowest_and_counted`,
+`a_tiled_lzw_tiff_reads_as_a_stripped_one`, `a_flat_tiff_is_refused`,
+`an_oversize_picture_is_refused_from_its_header` (functional 132);
+`outline::` `a_cones_outline_is_its_base`,
+`a_mushrooms_outline_is_its_cap` (acc 167),
+`specks_are_dropped` (port: `stl.test.ts`).
+
+**Placing (slice 6)** `dc_job::model::`
+`a_mesh_lands_at_the_corner_with_its_top_at_the_stock_top`,
+`several_bodies_make_a_group`, `size_locked_scales_three_and_unlocked_one`,
+`top_is_measured_from_the_stock_top_and_follows_the_thickness`,
+`a_mirrored_instance_is_the_mirror_image` (port:
+`importedModelTransform.test.ts`, the five transforms; acc 164),
+`white_at_and_black_at_are_the_two_heights_and_invert_swaps_them`
+(acc 165), `a_model_records_its_source_relative_to_the_project` (acc
+169), `a_profile_cuts_round_a_models_outline_with_tabs` (functional
+134); `dreamcarve` `tests/cli/model.rs`: `add_list_set` (acc 193).
+
+**The surface and the drop (slice 8)** `dc_cam::surface::slice::` the
+ports of `meshSlicing.test.ts` (cube slice, islands, gap stitching,
+open slices stay open); `section::`
+`a_meshs_cumulative_section_is_its_grids_contour` (within a cell, on
+each exact shape), `an_open_mesh_falls_back_to_the_outline`,
+`a_heightmap_over_budget_coarsens_and_a_mesh_is_refused`; `drop::`
+`a_ball_on_a_plane_a_wedge_and_a_sphere` (closed forms, never below,
+within a cell's rise above), `a_v_a_flat_and_a_tapered_ball_likewise`,
+`the_floor_is_the_surface_off_the_model`,
+`nothing_is_above_the_stock_top`; `boundary::`
+`around_the_model_reaches_one_diameter` (acc 184),
+`inside_shapes_keeps_the_cutter_inside`,
+`a_pocket_round_the_model_raises_the_floor` (acc 186),
+`a_pocket_under_part_of_it_does_not`; `feed::`
+`a_level_or_rising_move_keeps_its_feed`,
+`a_steep_descent_falls_at_the_plunge_rate`,
+`a_plunge_is_the_plunge_rate` (S26).
+
+**Rough (slices 9–10)** `dc_cam::pocket::` every existing Pocket test
+unchanged and green after the split, plus
+`cut_level_equals_one_pass_of_cut`; `surface::rough::` ports of
+`roughSurface.test.ts`: `levels_step_down_and_end_on_the_floor`,
+`a_flat_gets_its_own_level` (port:
+`surfaceStepdown3dFloorLevels.test.ts`),
+`nothing_is_cut_under_an_overhang`, `the_envelope_is_one_ring`,
+`a_region_bounds_the_cut`, `offset_and_raster_clear_the_same_area`,
+`by_area_and_by_level_cut_the_same_moves` (acc 176),
+`a_neighbour_is_kept_out_of` (port: `roughSurfaceNeighbours.test.ts`),
+`too_dense_a_level_is_refused` (port:
+`surfaceStepdown3dDecimation.test.ts`),
+`no_point_is_inside_the_model_grown_by_the_leave` (S24, swept flat
+cutter against each exact shape); golden `surface-block-rough`,
+`surface-model-in-pocket-rough` (acc 177).
+
+**Parallel (slice 11)** `surface::parallel::` ports of
+`finishSurface.test.ts`'s parallel cases and
+`finishSurfaceCliffs.test.ts` (depth of cut into a step ≤ 0.05), and
+`the_cutter_never_enters_an_exact_shape` for all four tips (acc 178,
+S24), `passes_are_a_spacing_apart_at_the_angle`,
+`plus_thirty_is_counter_clockwise_from_x`,
+`conventional_cuts_every_pass_one_way`, `a_flat_is_two_points`,
+`a_link_stays_down_only_over_cut_surface`,
+`the_floor_breaks_a_pass` (port: `finishSurfaceDepthClamp.test.ts`),
+`a_tab_is_ridden_over`, `scallop_spacing_on_a_flat` (port:
+`scallopHeight.test.ts`; acc 179),
+`a_wedge_as_mesh_and_as_picture_cut_alike` (acc 189); golden
+`surface-block-parallel`, `surface-cone-parallel` (acc 183).
+
+**The safety pass (slice 12)** `dc_gcode` `safety/tests/surface.rs`:
+`a_program_below_the_floor_is_refused` (S23),
+`a_program_into_the_model_is_refused` (S24),
+`a_program_into_kept_material_is_refused` (S25), each by editing one
+block of a good program; `every_surface_fixture_passes_on_six_posts`
+(acc 190), `a_relief_above_and_through_the_stock_is_cut_only_in_it`
+(S23, acc 190); `descents_are_fed_as_plunges_in_the_written_program`
+(S26), `no_arc_is_fitted_to_a_surface_pass` (functional 150);
+`dc_job::build::` `a_finish_past_its_rough_is_warned`; `dc_job`
+`tests/surface_problems.rs`:
+`each_surface_problem_has_its_smallest_project` (acc 187: one project
+an error or warning of functional 148, and the phase's fixtures raising
+none they should not; the strategies of slices 15–18 add their rows as
+they land).
+
+**Links (slices 13–14)** `dc_job::model::`
+`update_keeps_placement_turn_scale_and_operations` (acc 170),
+`a_taller_mesh_grows_down_from_its_top`,
+`the_second_body_alone_is_updated`, `a_new_body_is_offered_and_a_gone_one_listed`
+(acc 171), `a_heightmap_keeps_its_depths`; `dc_app::links::`
+`the_same_bytes_offer_nothing`, `a_change_is_offered_after_two_equal_stats`,
+`a_file_that_does_not_read_is_not_offered`, `a_missing_source_is_missing`
+(acc 169), `ignore_lasts_until_the_next_change`,
+`following_waits_for_an_export` (acc 172); `dreamcarve`
+`tests/cli/model.rs`: `update_equals_the_apps_update` (acc 170),
+`check_warns_of_a_changed_source` (S27); `tests/modellers.rs`:
+`each_modellers_file_imports_at_its_size_and_updates` (acc 174).
+
+**The other strategies (slices 15–18)** ports of `finishSurface.test.ts`
+(waterline cases), `finishSurfaceWaterline{Budget,Plateau,Decimation}.test.ts`,
+`constantScallopField.test.ts`, `finishSurfaceConstantScallop.test.ts`,
+`finishSurfaceSlope.test.ts`, `finishSurfaceCleanup.test.ts`,
+`finishSurfaceNeighbours.test.ts`, `surfaceRetainedMaterial.test.ts`
+(the cutter's body out of kept material for every strategy and tip; acc
+186, S25), each under a name that says what it shows; and
+`rings_on_a_cone_are_circles` (acc 180),
+`climb_is_clockwise_round_a_boss` (Y-up, first principles),
+`scallops_are_even_on_steep_and_shallow` (acc 181, through `dc-sim`),
+`slope_halves_meet_at_forty_five` (acc 182),
+`cleanup_cuts_each_terrace_once` (acc 185),
+`a_tapered_ball_nose_uses_its_tip_radius`; golden
+`surface-block-waterline`, `surface-cone-waterline`.
+
+**Gouges (slice 19)** `dc_sim::design::` `lower_to_only_lowers`,
+`keep_is_never_lowered`; `compare::`
+`a_wall_one_cell_off_is_not_a_gouge`,
+`a_pocket_across_a_model_is_a_gouge_by_that_pocket`,
+`gouges_follow_the_threshold`; `dc_job` `tests/simulate.rs`:
+`a_finish_on_a_hemisphere_has_no_gouge`,
+`a_rough_with_no_leave_gouges_a_wedge` (acc 192),
+`a_groove_too_narrow_is_uncut` (acc 191); `tests/cli/simulate.rs`:
+`gouge_over_changes_the_report_and_not_the_picture` (acc 193).
+
+**The window (slices 7, 14, 20)** `dreamcarve_app` `tests/models.rs`:
+`the_sheet_waits_for_units`, `properties_show_size_top_turn_and_source`,
+`the_change_line_updates_and_ignores`,
+`a_strategy_shows_only_its_fields`,
+`the_model_layer_and_the_gouge_list` (acc 194); the review pictures are
+`tests/review.rs`'s `phase7_review`.
+
+**Size (slice 21)** `dc_job` `tests/surface_bench.rs` (ignored by
+default, run in the release slice):
+`a_4000_square_heightmap_generates_in_budget` (acc 188; 60 s on the CI
+runner), with move counts and times recorded in the worklog.
+
+## Slices
+
+Ordered; brackets are dependencies. Each ends with the gate green and a
+row in `docs/phase-7-worklog.md`. Tests first.
+
+**7.1 Models**
+
+1. **`dc-geometry`: meshes and height grids.** `TriMesh`, `Affine3`,
+   `HeightGrid` with conservative sampling and contours, the exact
+   shapes, `digest` moved. [—]
+2. **Format 33.** `Model` with `ModelSource`, payloads behind `Arc`,
+   `local_mesh`, `local_heights`, the definition's `model`, the two
+   operation structs with every `each_kind!` arm (generators return
+   "not yet" errors, and `dc_job::build` dispatches both kinds),
+   migration, validation. [1]
+3. **STL and OBJ.** Ported from PureCutCNC (OBJ) and SolidCraft
+   (STL); SolidCraft's lines in `NOTICE` and `AGENTS.md`. [1]
+4. **3MF.** Ported from SolidCraft, checked against the
+   specification. [1, 3 for the attribution lines]
+5. **Heightmap pictures and the outline.** 16-bit PNG, JPEG, TIFF with
+   32-bit float and no-data (`tiff`, `NOTICE`); `outline`. [1]
+6. **Placing, and `dreamcarve model add | list | set`.**
+   `dc_job::model`, the source's path and stamp recorded at import, the
+   commands, `init` on a model. [2–5]
+7. **The window, models.** The sheet, the 2D picture and outline,
+   Properties, `Design::keep` and the Model layer on Simulate, *New
+   from model…*, the start screen's example with a model. [6]
+
+**7.2 First surface cut**
+
+8. **The surface.** `Surface`, `slice`, `section`, `drop`, `Tip` for
+   all four cutters (the tapered ball nose with them), boundary, floor,
+   `kept`, `feed`, `scallop`; `tools/parity/mesh-export.ts`, which
+   writes a fixture's mesh for both parity slices. [2]
+9. **Pocket, a level at a time.** The `plan_level` / `cut_level`
+   split, no behaviour change. [—]
+10. **Surface Rough.** The generator, its warnings, its parity cases.
+    [8, 9]
+11. **Surface Finish, Parallel.** The generator with `cliffs`, scallop
+    height, the three directions, tabs, all four cutters, its warnings,
+    its parity cases. [8]
+12. **The safety pass and export.** `Material::Surface`, S23–S26 on
+    six post-processors, no arc fitting on surface spans,
+    `surface_finish_outside_rough`, the Operations panel for both
+    kinds. [10, 11]
+
+**7.3 Linked models**
+
+13. **Update.** `dc_job::model::update`, `UpdateModels` and
+    `RelinkModel`, `model update | relink`, `check`'s warning (S27).
+    [6]
+14. **The window, links.** Probing, the change line, Source in
+    Properties, following. The modeller fixtures and their recipes.
+    [7, 13]
+
+**7.4 The other strategies**
+
+15. **The slope range.** [11]
+16. **Waterline.** [8, 15]
+17. **Constant scallop.** [8, 15]
+18. **Cleanup, and the tapered ball nose's scallop rule** in Waterline
+    and Constant scallop. [10, 16, 17]
+
+**7.5 Checking against the model**
+
+19. **Gouges.** `Design::lower_to`, `compare`'s second flag, the
+    report, `--gouge-over`. [7, 10, 11]
+20. **The window, the check.** The gouge tint and list, the summary
+    line. [19]
+
+**7.6 Release**
+
+21. **Size and speed.** The large-heightmap budget, a profile of each
+    strategy on the two test parts, an optimisation only with a
+    benchmark. [10–18]
+22. **The book and the exit.** The three quick starts, the four
+    chapters and the updated ones, `CONTEXT.md`, ADR-0003's amendment,
+    `docs/plan.md`, the changelog, the test parts' table, the
+    exit-criteria audit. [1–21]
+
+Slices 3, 5 and 9 have no dependency on each other and can run
+together, and 4 beside them once 3's attribution lines are in; so can
+16 and 17 once 15 is in.
+
+## Open questions
+
+The functional spec's table holds the product questions, all settled.
+The design questions below are settled too: the maintainer reviewed
+them on 2026-12-01, discussed 2, 8, 11 and 12, and agreed the rest as
+written.
+
+| # | Question | Decided |
+| --- | --- | --- |
+| 1 | Does a model in the project, or the surface abstraction, deserve an ADR? | No new one. Amend ADR-0003: phase 7 needs no solid booleans, because kept material is outlines and heights. The model's storage is a format change with a migration, which ADR-0002 already governs. |
+| 2 | Conservative sampling and a finer grid, where upstream samples cell centres at `R / 3`. Finish toolpaths then differ from the goldens by up to a cell's rise. | **Settled 2026-12-01 (the maintainer agreed):** ours. Finish parity compares pass layout (the passes' XY, their order, where links stay down) exactly and Z within the bound each case's README states from upstream's cell and the fixture's steepest slope; rough parity, which is contours and not a grid, stays at 0.01 mm. The exact-shape tests are the authority for Z. |
+| 3 | `MAX_SURFACE_CELLS` 4 million (32 MB a grid) and `MAX_TRIANGLES` 2 million. | As stated; slice 21 measures both on the test parts and may move them. |
+| 4 | A heightmap's sections from its grid, where a mesh's are exact slices. | Yes. Turning a picture into triangles would put 2 million of them through the slicer to learn what the grid already holds. |
+| 5 | The stored mesh is the file's `f32` numbers with the choices applied at load, not the placed mesh. | Yes: Units, Up and Turn stay editable, an update is a payload swap, and the file is half the size `f64` would make it. |
+| 6 | Polling file times every 2 s, or a watcher crate. | Polling: no dependency, no platform differences, and a change is seen within 2 s of the window having focus, which is when the user looks. |
+| 7 | FNV-1a as the fingerprint. | Yes: it tells a changed file from an unchanged one, which is all it is for, and it is already in the tree. |
+| 8 | Rough clears each level through DreamCarve's Pocket code, split to cut one level at a time (slice 9). | Yes (the maintainer, 2026-12-01). `dc_cam::pocket` is itself the port of the PureCutCNC code upstream's rough calls (`pocket.ts`, `pocketPatterns.ts`) and matches it in the Pocket goldens, so rough parity is held as those are: each level's rings as sets and its links by length, within 0.01 mm. The alternatives were a second copy of the clearing for rough alone, which would drift from Pocket's; running one hidden Pocket operation a level, which retracts and re-enters where a link would do; and roughing straight off the height grid, which has no upstream and no Offset strategy. |
+| 9 | `surface_finish_outside_rough` reads two operations, which no warning has done. | It is raised by `dc_job::build`, where every operation is in hand, and is a warning only. |
+| 10 | The Model layer shows the model in place of the stock, not over it. | In place: one height texture, no blending. Functional 133 is amended to say so. |
+| 11 | `tiff` is the one new dependency. | Taken, decode only, and it reads 32-bit float (the maintainer, 2026-12-01): elevation and depth data is usually published as float GeoTIFF, so a reader of 8 and 16 bits alone would carry the dependency and still refuse the files that are the reason for it. |
+| 12 | SolidCraft as a second upstream, beside PureCutCNC, for the three file readers. | Yes (the maintainer, 2026-12-01), as a reference to port from and never a dependency; SolidCore not at all in this phase. `AGENTS.md` and `NOTICE` gain their lines in slice 3. |
