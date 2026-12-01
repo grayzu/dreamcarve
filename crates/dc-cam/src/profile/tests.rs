@@ -49,6 +49,7 @@ fn project(profiles: Vec<Polyline>, placements: &[(&str, Transform)]) -> Project
         name: "Shape".into(),
         shape: None,
         profiles,
+        model: None,
     };
     p.definitions = BTreeMap::from([(def.id.clone(), def)]);
     p.instances = placements
@@ -1319,6 +1320,7 @@ fn star_with_hole_project() -> Project {
                 name: (*name).into(),
                 shape: None,
                 profiles: vec![profile.clone()],
+                model: None,
             };
             (def.id.clone(), def)
         })

@@ -213,12 +213,16 @@ fn start_setting(op: &Operation) -> Option<StartSetting> {
             }),
             DrillCycle::Simple | DrillCycle::Peck { .. } => None,
         },
-        // Format 22: exempt, so no `start_depth_*` check covers it.
+        // Format 22: exempt, so no `start_depth_*` check covers it. Nor
+        // has a surface operation a start plane (format 33): it cuts
+        // down to its models from the stock top.
         Operation::Profile(_)
         | Operation::Pocket(_)
         | Operation::Bore(_)
         | Operation::Engrave(_)
-        | Operation::Inlay(_) => None,
+        | Operation::Inlay(_)
+        | Operation::SurfaceRough(_)
+        | Operation::SurfaceFinish(_) => None,
         // Format 27 (#646): as a V-Carve's.
         Operation::PhotoVCarve(photo) => Some(StartSetting {
             start_depth_mm: photo.start_depth_mm,
@@ -400,7 +404,9 @@ fn targets_of(project: &Project, op: &Operation) -> Vec<(ShapeRef, Target)> {
         | Operation::Bore(_)
         | Operation::VCarve(_)
         | Operation::Inlay(_)
-        | Operation::PhotoVCarve(_) => false,
+        | Operation::PhotoVCarve(_)
+        | Operation::SurfaceRough(_)
+        | Operation::SurfaceFinish(_) => false,
     };
     // #207: Left and Right skip closed outlines.
     let cuts_closed = match op {
@@ -411,7 +417,12 @@ fn targets_of(project: &Project, op: &Operation) -> Vec<(ShapeRef, Target)> {
         | Operation::Engrave(_)
         | Operation::VCarve(_)
         | Operation::Inlay(_) => true,
-        Operation::PhotoVCarve(_) => false,
+        // A surface operation cuts its models' surface, not their
+        // outlines (format 33): it frees no part and cuts inside none,
+        // so this check, which only warns, has nothing to say of it.
+        Operation::PhotoVCarve(_) | Operation::SurfaceRough(_) | Operation::SurfaceFinish(_) => {
+            false
+        }
     };
     let mut shapes = Vec::new();
     for instance_id in op.targets() {
@@ -557,6 +568,7 @@ mod tests {
             name: "Circle".into(),
             shape: None,
             profiles: vec![Polyline::circle(Point { x: 0.0, y: 0.0 }, 5.0)],
+            model: None,
         };
         project.definitions.insert(circle.id.clone(), circle);
         project.instances.push(FeatureInstance {
@@ -621,6 +633,9 @@ mod tests {
                     Operation::VCarve(_) => panic!("these tests use no V-Carve operations"),
                     Operation::PhotoVCarve(_) => {
                         panic!("these tests use no Photo V-Carve operations")
+                    }
+                    Operation::SurfaceRough(_) | Operation::SurfaceFinish(_) => {
+                        panic!("these tests use no surface operations")
                     }
                     // #436: an Inlay's V-bit run on the stock (#498: the
                     // female's, first), the one the order check is given.
@@ -754,6 +769,7 @@ mod tests {
                 name: name.into(),
                 shape: None,
                 profiles: vec![Polyline::rect(Point { x: 0.0, y: 0.0 }, w, h)],
+                model: None,
             };
             project.instances.push(FeatureInstance {
                 id: InstanceId::new(format!("i{n}")),
@@ -838,6 +854,7 @@ mod tests {
                 name: format!("Square {n}"),
                 shape: None,
                 profiles: vec![Polyline::rect(Point { x: 0.0, y: 0.0 }, 6.0, 6.0)],
+                model: None,
             };
             project
                 .instances
@@ -1210,6 +1227,7 @@ mod tests {
             name: "Dot".into(),
             shape: None,
             profiles: vec![Polyline::circle(Point { x: 0.0, y: 0.0 }, 1.5)],
+            model: None,
         };
         project.definitions.insert(dot.id.clone(), dot);
         project.instances.push(FeatureInstance {
@@ -1305,6 +1323,7 @@ mod tests {
                 vec![Vertex::line(from.0, from.1), Vertex::line(to.0, to.1)],
                 false,
             )],
+            model: None,
         };
         project.definitions.insert(line.id.clone(), line);
         project.instances.push(FeatureInstance {
@@ -1560,6 +1579,7 @@ mod tests {
             name: "Square".into(),
             shape: None,
             profiles: vec![Polyline::rect(Point { x: 0.0, y: 0.0 }, 10.0, 10.0)],
+            model: None,
         };
         project.definitions.insert(square.id.clone(), square);
         project.instances.push(FeatureInstance {
@@ -1976,6 +1996,7 @@ mod tests {
             name: "Hole".into(),
             shape: None,
             profiles: vec![Polyline::circle(Point { x: 0.0, y: 0.0 }, 3.175 / 2.0)],
+            model: None,
         };
         project.definitions.insert(hole.id.clone(), hole);
         project.instances.push(FeatureInstance {

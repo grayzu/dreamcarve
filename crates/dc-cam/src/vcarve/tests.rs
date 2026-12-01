@@ -96,6 +96,7 @@ fn project_of(drawings: Vec<(Vec<Polyline>, (f64, f64))>) -> Project {
             name: format!("Drawing {}", k + 1),
             shape: None,
             profiles,
+            model: None,
         };
         p.instances.push(FeatureInstance {
             id: InstanceId::new(format!("i{}", k + 1)),

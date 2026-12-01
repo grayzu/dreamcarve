@@ -38,6 +38,7 @@ fn countersinks_in_a_pocket(dir: &Path, start_depth_mm: f64) -> PathBuf {
                 name: id.into(),
                 shape: None,
                 profiles: vec![profile],
+                model: None,
             },
         );
         project.instances.push(FeatureInstance {

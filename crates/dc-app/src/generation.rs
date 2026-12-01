@@ -214,6 +214,11 @@ fn reads_earlier(op: &Operation) -> bool {
         Operation::Drill(drill) => drill.cycle.is_countersink(),
         // A Photo V-Carve reads the floors before it too (format 27).
         Operation::VCarve(_) | Operation::Inlay(_) | Operation::PhotoVCarve(_) => true,
+        // A surface operation's floor is raised to that of a Pocket
+        // round its models (phase 7 functional spec, capability 147), so
+        // it is generated again when an earlier operation changes. Until
+        // slices 10 and 11 its generator only refuses.
+        Operation::SurfaceRough(_) | Operation::SurfaceFinish(_) => true,
         Operation::Profile(_) | Operation::Engrave(_) | Operation::Bore(_) => false,
     }
 }
@@ -229,7 +234,9 @@ fn bitmap_of(op: &Operation) -> Option<&BitmapId> {
         | Operation::Bore(_)
         | Operation::Engrave(_)
         | Operation::VCarve(_)
-        | Operation::Inlay(_) => None,
+        | Operation::Inlay(_)
+        | Operation::SurfaceRough(_)
+        | Operation::SurfaceFinish(_) => None,
     }
 }
 

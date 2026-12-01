@@ -658,11 +658,15 @@ impl CarvingProbe {
                 i.cut_out = None;
             }
             Operation::PhotoVCarve(p) => p.enabled = true,
+            // A surface operation is no carve (format 33): validation
+            // refuses no tool for one by its cutter.
             Operation::Profile(_)
             | Operation::Pocket(_)
             | Operation::Drill(_)
             | Operation::Bore(_)
-            | Operation::Engrave(_) => return None,
+            | Operation::Engrave(_)
+            | Operation::SurfaceRough(_)
+            | Operation::SurfaceFinish(_) => return None,
         }
         Some(Self {
             project: Project {
@@ -682,6 +686,7 @@ impl CarvingProbe {
                 bitmaps: Vec::new(),
                 post_processor: project.post_processor.clone(),
                 definitions: std::collections::BTreeMap::new(),
+                models: Vec::new(),
             },
         })
     }
@@ -697,7 +702,9 @@ impl CarvingProbe {
                 | Operation::Pocket(_)
                 | Operation::Drill(_)
                 | Operation::Bore(_)
-                | Operation::Engrave(_) => {}
+                | Operation::Engrave(_)
+                | Operation::SurfaceRough(_)
+                | Operation::SurfaceFinish(_) => {}
             }
         }
         self.project.tools = vec![tool.clone()];

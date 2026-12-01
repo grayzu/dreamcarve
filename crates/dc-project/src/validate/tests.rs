@@ -4,6 +4,7 @@
 //! Tests of project validation: the problems [`validate`] reports, with
 //! their codes, severities and field paths, and the projects it accepts.
 
+mod models;
 mod problem_snapshot;
 mod step_over;
 
@@ -695,6 +696,7 @@ fn open_profile_of_construction_geometry_is_not_reported() {
                 vec![Vertex::new(0.0, 0.0, 0.0), Vertex::new(0.0, 40.0, 0.0)],
                 false,
             )],
+            model: None,
         },
     );
     let mut line = p.instances[0].clone();
@@ -2797,6 +2799,7 @@ fn carve_project(edit: impl FnOnce(&mut crate::model::VCarveOp)) -> Project {
                 10.0,
                 10.0,
             )],
+            model: None,
         },
     );
     p.instances.push(crate::model::FeatureInstance {
@@ -3430,6 +3433,7 @@ fn countersink_project(edit: impl FnOnce(&mut crate::model::DrillOp)) -> Project
                 dc_geometry::Point { x: 0.0, y: 0.0 },
                 3.175 / 2.0,
             )],
+            model: None,
         },
     );
     p.instances.push(crate::model::FeatureInstance {
@@ -4651,6 +4655,7 @@ fn add_shape(p: &mut Project, id: &str, x: f64, y: f64, w: f64, h: f64, holes: &
             name: format!("Shape {id}"),
             shape: None,
             profiles,
+            model: None,
         },
     );
     p.instances.push(crate::model::FeatureInstance {

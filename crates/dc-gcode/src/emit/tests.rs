@@ -2589,6 +2589,7 @@ fn drill_ops(project: &mut Project) -> Vec<EmitOp> {
         name: "Hole".into(),
         shape: None,
         profiles: vec![dc_geometry::Polyline::circle(Point::new(0.0, 0.0), 4.0)],
+        model: None,
     };
     project.definitions.insert(hole.id.clone(), hole);
     let mut instance = project.instances[0].clone();
@@ -2722,6 +2723,7 @@ fn drill_project(
         name: "Hole".into(),
         shape: None,
         profiles: vec![dc_geometry::Polyline::circle(Point::new(0.0, 0.0), 4.0)],
+        model: None,
     };
     project.definitions.insert(hole.id.clone(), hole);
     let mut targets = Vec::new();
@@ -3311,6 +3313,9 @@ fn generated_ops(project: &Project) -> Vec<EmitOp> {
                 Operation::VCarve(_) => panic!("these tests use no V-Carve operations"),
                 Operation::PhotoVCarve(_) => {
                     panic!("these tests use no Photo V-Carve operations")
+                }
+                Operation::SurfaceRough(_) | Operation::SurfaceFinish(_) => {
+                    panic!("these tests use no surface operations")
                 }
                 // An Inlay side's V-bit run.
                 Operation::Inlay(p) => {
@@ -3902,6 +3907,7 @@ fn drill_project_with_two_hole_part_as(
             dc_geometry::Polyline::circle(Point::new(0.0, 0.0), 4.0),
             dc_geometry::Polyline::circle(Point::new(0.0, 10.0), 4.0),
         ],
+        model: None,
     };
     project.definitions.insert(pair.id.clone(), pair);
     let id = dc_project::InstanceId::new("h4");

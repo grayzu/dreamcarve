@@ -133,10 +133,15 @@ pub fn design(project: &Project, board: &BoardPlan, generated: &[EmitOp], grid: 
                     );
                 }
             }
+            // A surface operation asks nothing yet (format 33): phase 7's
+            // slice 19 lowers the design to its models' surface and
+            // keeps what must stay.
             Operation::Drill(_)
             | Operation::Engrave(_)
             | Operation::Inlay(_)
-            | Operation::PhotoVCarve(_) => {}
+            | Operation::PhotoVCarve(_)
+            | Operation::SurfaceRough(_)
+            | Operation::SurfaceFinish(_) => {}
         }
     }
     design

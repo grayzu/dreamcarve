@@ -76,6 +76,7 @@ fn five_mm_hole() -> (Project, BoreOp) {
         name: "Hole".into(),
         shape: None,
         profiles: vec![Polyline::circle(Point::new(0.0, 0.0), HOLE_MM / 2.0)],
+        model: None,
     };
     project.definitions = BTreeMap::from([(definition.id.clone(), definition)]);
     project.instances = vec![FeatureInstance {

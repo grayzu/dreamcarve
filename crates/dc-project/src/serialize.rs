@@ -19,14 +19,15 @@
 //! that machine the project must refuse it when [`Loaded::has_errors`].
 
 use crate::bitmap::BitmapError;
-use crate::ids::BitmapId;
+use crate::ids::{BitmapId, ModelId};
 use crate::layout::DcvFormatter;
 use crate::locate::{PathSegment, SourceMap, TextPosition};
 use crate::migrate::{MigrationNote, migrate_with_notes};
 use crate::model::{
     BoreOp, DrillOp, EngraveOp, InlayOp, Operation, PhotoVCarveOp, PocketOp, ProfileOp, Project,
-    VCarveOp,
+    SurfaceFinishOp, SurfaceRoughOp, VCarveOp,
 };
+use crate::model_data::ModelError;
 use crate::post_processor::PostProcessorError;
 use crate::validate::{Problem, validate};
 use serde::Serialize;
@@ -111,6 +112,19 @@ pub enum LoadError {
         id: BitmapId,
         /// What is wrong with its picture.
         reason: BitmapError,
+    },
+    /// A model's stored geometry cannot be read (format 33), from
+    /// [`crate::Model::local_mesh`], [`crate::Model::local_heights`] or
+    /// [`crate::Model::natural_height_mm`]: its buffers are not a mesh,
+    /// or its picture is not an 8- or 16-bit grayscale PNG within
+    /// [`crate::MAX_BITMAP_SIDE_PX`]. [`load`] does not refuse such a
+    /// file: validation reports it as `model_unreadable`.
+    #[error("model `{id}` cannot be read: {reason}")]
+    Model {
+        /// The model.
+        id: ModelId,
+        /// What is wrong with its geometry.
+        reason: ModelError,
     },
 }
 
@@ -364,6 +378,8 @@ operation_variants! {
     VCarve(VCarveOp) = "v_carve",
     Inlay(InlayOp) = "inlay",
     PhotoVCarve(PhotoVCarveOp) = "photo_v_carve",
+    SurfaceRough(SurfaceRoughOp) = "surface_rough",
+    SurfaceFinish(SurfaceFinishOp) = "surface_finish",
 }
 
 /// Where the value at `path` starts in the file. An unknown field inside

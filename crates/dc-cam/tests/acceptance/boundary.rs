@@ -99,6 +99,7 @@ fn add(project: &mut Project, id: &str, name: &str, profiles: Vec<Polyline>) {
             name: name.into(),
             shape: None,
             profiles,
+            model: None,
         },
     );
     project.instances.push(placed);

@@ -39,6 +39,7 @@ fn drawing_project(profiles: Vec<Polyline>, thickness_mm: f64) -> Project {
         name: "Drawing".into(),
         shape: None,
         profiles,
+        model: None,
     };
     p.instances = vec![FeatureInstance {
         id: InstanceId::new("i1"),

@@ -168,6 +168,7 @@ fn bounded(boundary: &[&str], shapes: &[[f64; 4]]) -> (Project, InlayOp) {
                 name: id.clone(),
                 shape: None,
                 profiles: vec![dc_geometry::Polyline::rect(Point::new(0.0, 0.0), *w, *h)],
+                model: None,
             },
         );
         p.instances.push(FeatureInstance {

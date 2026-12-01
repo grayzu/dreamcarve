@@ -1007,10 +1007,14 @@ pub fn describe_operations(project: &Project, generated: &[EmitOp]) -> Vec<Strin
                 .find_map(|e| deepest_mm(project, &e.toolpath))
         };
         let depth = match op {
-            Operation::VCarve(_) => deepest().map_or_else(
-                || "? mm deep".to_owned(),
-                |d| format!("cut {} deep at most", describe_length(project, d)),
-            ),
+            // A surface operation's depth follows its models (format
+            // 33), as a V-Carve's follows its shapes.
+            Operation::VCarve(_) | Operation::SurfaceRough(_) | Operation::SurfaceFinish(_) => {
+                deepest().map_or_else(
+                    || "? mm deep".to_owned(),
+                    |d| format!("cut {} deep at most", describe_length(project, d)),
+                )
+            }
             // #648: black is carved `max_depth_mm` deep, lighter less.
             Operation::PhotoVCarve(photo) => photo.max_depth_mm.map_or_else(
                 || "? mm deep".to_owned(),

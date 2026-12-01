@@ -253,16 +253,7 @@ impl Bitmap {
 
     /// [`Self::header`], with the reason alone.
     pub(crate) fn read_header(&self) -> Result<BitmapHeader, BitmapError> {
-        // The header is in the first 33 bytes, so in the first 44
-        // characters: whole groups of four, which decode on their own.
-        let text = self.png_base64.as_bytes();
-        let prefix = text.get(..PNG_HEADER_BASE64_CHARS).unwrap_or(text);
-        let bytes = STANDARD.decode(prefix).map_err(|e| BitmapError::Base64 {
-            message: e.to_string(),
-        })?;
-        let mut decoder = png::Decoder::new_with_limits(Cursor::new(bytes), decoder_limits());
-        let info = decoder.read_header_info().map_err(png_error)?;
-        Ok(header_of(info))
+        png_header(&self.png_base64)
     }
 
     /// [`Self::pixels`], with the reason alone.
@@ -287,71 +278,104 @@ impl Bitmap {
                 bit_depth: header.bit_depth,
             });
         }
-        // Both sides are at most `MAX_BITMAP_SIDE_PX` here, so the count
-        // fits wherever 2²⁶ does; `checked_mul` holds it on a 16-bit
-        // `usize` too.
-        let too_large = || BitmapError::TooLarge {
-            width_px,
-            height_px,
-            limit_px: MAX_BITMAP_SIDE_PX,
-        };
-        let count = usize::try_from(width_px)
-            .ok()
-            .zip(usize::try_from(height_px).ok())
-            .and_then(|(w, h)| w.checked_mul(h))
-            .ok_or_else(too_large)?;
-
-        let png = STANDARD
-            .decode(&self.png_base64)
-            .map_err(|e| BitmapError::Base64 {
-                message: e.to_string(),
-            })?;
-        let mut decoder = png::Decoder::new_with_limits(Cursor::new(png), decoder_limits());
-        // The chunks a PNG compresses beside its image data. Skipped, a
-        // small one that would inflate to gigabytes costs nothing; the
-        // gray samples need neither a caption nor a colour profile.
-        decoder.set_ignore_text_chunk(true);
-        decoder.set_ignore_iccp_chunk(true);
-        // The stored samples as they are: no expansion, no stripping.
-        decoder.set_transformations(png::Transformations::IDENTITY);
-        let mut reader = decoder.read_info().map_err(png_error)?;
-        // The same bytes the header came from; the decoder's own reading
-        // of them decides what it writes, so it is checked again.
-        if header_of(reader.info()) != header || reader.output_buffer_size() != Some(count) {
-            return Err(BitmapError::Png {
-                message: "the image data is not one 8-bit grayscale frame of the header's size"
-                    .to_owned(),
-            });
-        }
-        // At most 8192² bytes. Reserved first, so a machine that cannot
-        // spare them is told so and the process is not aborted.
-        let mut bytes = Vec::new();
-        bytes
-            .try_reserve_exact(count)
-            .map_err(|_| BitmapError::Png {
-                message: format!("there is no memory for its {width_px} × {height_px} pixels"),
-            })?;
-        bytes.resize(count, 0_u8);
-        let frame = reader.next_frame(&mut bytes).map_err(png_error)?;
-        // An animated PNG's first frame may be smaller than the picture.
-        if (frame.width, frame.height) != (width_px, height_px) {
-            return Err(BitmapError::Png {
-                message: format!(
-                    "its first frame is {} × {} px, not the picture's size",
-                    frame.width, frame.height
-                ),
-            });
-        }
         Ok(Grayscale {
             width_px,
             height_px,
-            bytes,
+            bytes: decode_gray(&self.png_base64, header)?,
         })
     }
 }
 
+/// The header of the PNG `png_base64` holds: its first 33 bytes, whatever
+/// the picture's size. A bitmap's and a heightmap model's (format 33)
+/// alike.
+pub(crate) fn png_header(png_base64: &str) -> Result<BitmapHeader, BitmapError> {
+    // The header is in the first 33 bytes, so in the first 44
+    // characters: whole groups of four, which decode on their own.
+    let text = png_base64.as_bytes();
+    let prefix = text.get(..PNG_HEADER_BASE64_CHARS).unwrap_or(text);
+    let bytes = STANDARD.decode(prefix).map_err(|e| BitmapError::Base64 {
+        message: e.to_string(),
+    })?;
+    let mut decoder = png::Decoder::new_with_limits(Cursor::new(bytes), decoder_limits());
+    let info = decoder.read_header_info().map_err(png_error)?;
+    Ok(header_of(info))
+}
+
+/// The samples of the grayscale PNG `png_base64` holds, as stored, row-major
+/// from the top row: one byte a sample at 8 bits, two (the high byte
+/// first) at 16. `header` is the picture's own, which the caller has
+/// held to [`check_size`], to grayscale and to 8 or 16 bits; nothing of
+/// the image data is decoded before that. Decodes under an explicit
+/// `png::Limits` with the text and colour-profile chunks ignored, into a
+/// buffer whose size is computed with `checked_mul` and reserved first.
+pub(crate) fn decode_gray(png_base64: &str, header: BitmapHeader) -> Result<Vec<u8>, BitmapError> {
+    let (width_px, height_px) = (header.width_px, header.height_px);
+    let sample_bytes = if header.bit_depth == 16 { 2_usize } else { 1 };
+    // Both sides are at most `MAX_BITMAP_SIDE_PX` here, so the count
+    // fits wherever 2²⁷ does; `checked_mul` holds it on a 16-bit
+    // `usize` too.
+    let too_large = || BitmapError::TooLarge {
+        width_px,
+        height_px,
+        limit_px: MAX_BITMAP_SIDE_PX,
+    };
+    let count = usize::try_from(width_px)
+        .ok()
+        .zip(usize::try_from(height_px).ok())
+        .and_then(|(w, h)| w.checked_mul(h))
+        .and_then(|pixels| pixels.checked_mul(sample_bytes))
+        .ok_or_else(too_large)?;
+
+    let png = STANDARD
+        .decode(png_base64)
+        .map_err(|e| BitmapError::Base64 {
+            message: e.to_string(),
+        })?;
+    let limits = decoder_limits_for(sample_bytes);
+    let mut decoder = png::Decoder::new_with_limits(Cursor::new(png), limits);
+    // The chunks a PNG compresses beside its image data. Skipped, a
+    // small one that would inflate to gigabytes costs nothing; the
+    // gray samples need neither a caption nor a colour profile.
+    decoder.set_ignore_text_chunk(true);
+    decoder.set_ignore_iccp_chunk(true);
+    // The stored samples as they are: no expansion, no stripping.
+    decoder.set_transformations(png::Transformations::IDENTITY);
+    let mut reader = decoder.read_info().map_err(png_error)?;
+    // The same bytes the header came from; the decoder's own reading
+    // of them decides what it writes, so it is checked again.
+    if header_of(reader.info()) != header || reader.output_buffer_size() != Some(count) {
+        return Err(BitmapError::Png {
+            message: format!(
+                "the image data is not one {}-bit grayscale frame of the header's size",
+                header.bit_depth
+            ),
+        });
+    }
+    // At most 2 × 8192² bytes. Reserved first, so a machine that cannot
+    // spare them is told so and the process is not aborted.
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(count)
+        .map_err(|_| BitmapError::Png {
+            message: format!("there is no memory for its {width_px} × {height_px} pixels"),
+        })?;
+    bytes.resize(count, 0_u8);
+    let frame = reader.next_frame(&mut bytes).map_err(png_error)?;
+    // An animated PNG's first frame may be smaller than the picture.
+    if (frame.width, frame.height) != (width_px, height_px) {
+        return Err(BitmapError::Png {
+            message: format!(
+                "its first frame is {} × {} px, not the picture's size",
+                frame.width, frame.height
+            ),
+        });
+    }
+    Ok(bytes)
+}
+
 /// Refuses a picture with a side of 0 or above [`MAX_BITMAP_SIDE_PX`].
-fn check_size(width_px: u32, height_px: u32) -> Result<(), BitmapError> {
+pub(crate) fn check_size(width_px: u32, height_px: u32) -> Result<(), BitmapError> {
     if width_px == 0 || height_px == 0 {
         return Err(BitmapError::Empty {
             width_px,
@@ -382,6 +406,15 @@ fn decoder_limits() -> png::Limits {
     let side = usize::try_from(MAX_BITMAP_SIDE_PX).unwrap_or(usize::MAX);
     png::Limits {
         bytes: side.saturating_mul(side).saturating_add(side),
+    }
+}
+
+/// [`decoder_limits`] for a picture of `sample_bytes` bytes a sample: the
+/// same for a bitmap's one, and twice it for the two of a heightmap
+/// model's 16-bit picture (format 33).
+fn decoder_limits_for(sample_bytes: usize) -> png::Limits {
+    png::Limits {
+        bytes: decoder_limits().bytes.saturating_mul(sample_bytes),
     }
 }
 
@@ -420,7 +453,7 @@ fn png_error(err: png::DecodingError) -> BitmapError {
 /// padding, as `STANDARD.decode` would, without allocating the decoded
 /// bytes: whole groups of four characters decode on their own, and
 /// padding may only end the last one.
-fn check_base64(text: &str) -> Result<(), BitmapError> {
+pub(crate) fn check_base64(text: &str) -> Result<(), BitmapError> {
     let mut buffer = [0_u8; BASE64_CHUNK_CHARS / 4 * 3];
     let mut chunks = text.as_bytes().chunks(BASE64_CHUNK_CHARS).peekable();
     let mut offset = 0_usize;

@@ -94,6 +94,9 @@ fn still_to_come(kind: Kind) -> &'static [&'static str] {
         Kind::Inlay => &[],
         // Complete in slice 15 (#544).
         Kind::PhotoVCarve => &[],
+        // Format 33: no rows yet, and not in `Kind::ALL`, so nothing is
+        // asked of them here until phase 7's slices 10 and 11.
+        Kind::SurfaceRough | Kind::SurfaceFinish => &[],
     }
 }
 
@@ -4359,6 +4362,8 @@ mod fields {
             // The Picture in the targets' place (the record's `image`),
             // the V-bit, the maximum depth (slice 15, #544).
             Kind::PhotoVCarve => &["image", "tool", "max_depth_mm"],
+            // Format 33: no rows until phase 7's slices 10 and 11.
+            Kind::SurfaceRough | Kind::SurfaceFinish => &[],
         }
     }
 

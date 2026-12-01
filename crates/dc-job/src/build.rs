@@ -29,7 +29,7 @@
 use dc_cam::{
     CamError, RunLabel, ShapeRef, ToolRun, Toolpath, Warning, generate_bore, generate_drill,
     generate_engrave, generate_inlay_board, generate_photo, generate_pocket, generate_profile,
-    generate_vcarve, order, placed_tabs,
+    generate_surface_finish, generate_surface_rough, generate_vcarve, order, placed_tabs,
 };
 use dc_gcode::parse::{CycleModel, parse_program_with};
 use dc_gcode::{EmitOp, Estimate, ExportWarning, Extents, Program, ProgramSplit, emit_programs};
@@ -364,6 +364,15 @@ fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -
         }),
         // Format 27 (#646): one run, its own, on the stock.
         Operation::PhotoVCarve(op) => generate_photo(project, op).map(|(t, w)| (plain(t), w)),
+        // Format 33: one run each, on the stock. Until phase 7's slices
+        // 10 and 11 build the generators each is an error, reported on
+        // the operation like any other, so nothing is exported.
+        Operation::SurfaceRough(op) => {
+            generate_surface_rough(project, op).map(|(t, w)| (plain(t), w))
+        }
+        Operation::SurfaceFinish(op) => {
+            generate_surface_finish(project, op).map(|(t, w)| (plain(t), w))
+        }
         // Generated above, board by board.
         Operation::Inlay(_) => return out,
     };

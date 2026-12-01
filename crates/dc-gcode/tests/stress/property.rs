@@ -210,6 +210,7 @@ pub fn case(family: &str, seed: u64, design: Design) -> Case {
         name: "Design".into(),
         shape: None,
         profiles: design.profiles.clone(),
+        model: None,
     };
     project.definitions = std::collections::BTreeMap::from([(def.id.clone(), def)]);
     project.instances = vec![FeatureInstance {

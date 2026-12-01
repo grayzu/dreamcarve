@@ -3873,6 +3873,7 @@ fn five_hundred_shapes() -> dc_project::Project {
             name: "circle".into(),
             shape: None,
             profiles: vec![Polyline::circle(Point::new(0.0, 0.0), 6.0)],
+            model: None,
         },
     );
     for k in 0..500_u32 {

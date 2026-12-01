@@ -146,6 +146,9 @@ fn group_title(state: &FrameState<'_>, group: &Group) -> String {
         dc_project::Operation::Inlay(_) => StrKey::AppWarningsKindInlay,
         // Format 27 (#644): the kind's own name; its rows are #544's.
         dc_project::Operation::PhotoVCarve(_) => StrKey::OperationsKindPhotoVCarve,
+        // Format 33: the kinds' own names, as a Photo V-Carve's.
+        dc_project::Operation::SurfaceRough(_) => StrKey::OperationsKindSurfaceRough,
+        dc_project::Operation::SurfaceFinish(_) => StrKey::OperationsKindSurfaceFinish,
     };
     strings.fmt(
         StrKey::AppWarningsGroup,

@@ -149,6 +149,8 @@ impl Group {
             Kind::VCarve => "v_carve",
             Kind::Inlay => "inlay",
             Kind::PhotoVCarve => "photo_v_carve",
+            Kind::SurfaceRough => "surface_rough",
+            Kind::SurfaceFinish => "surface_finish",
         };
         format!("operation.{kind}.{group}")
     }
@@ -1895,6 +1897,9 @@ pub const fn table(kind: Kind) -> &'static [Row] {
         Kind::VCarve => V_CARVE,
         Kind::Inlay => INLAY,
         Kind::PhotoVCarve => PHOTO_V_CARVE,
+        // No editor yet (format 33): phase 7's slices 10 and 11 give the
+        // surface operations their rows.
+        Kind::SurfaceRough | Kind::SurfaceFinish => &[],
     }
 }
 

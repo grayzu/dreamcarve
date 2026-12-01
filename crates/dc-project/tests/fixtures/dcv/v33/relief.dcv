@@ -1,0 +1,303 @@
+{
+  "version": 33,
+  "name": "Relief",
+  "display_units": "mm",
+  "flatten_tolerance_mm": 0.01,
+  "arc_fit_tolerance_mm": 0.01,
+  "stock": {
+    "width_mm": 100.0,
+    "height_mm": 100.0,
+    "thickness_mm": 6.0
+  },
+  "origin": {
+    "xy": "bottom_left",
+    "z": "stock_top"
+  },
+  "heights": {
+    "clearance_mm": null,
+    "tool_change_machine_z_mm": null,
+    "park": null
+  },
+  "tools": [
+    {
+      "id": "t1",
+      "name": "6.35 mm upcut",
+      "vendor": null,
+      "product_id": null,
+      "number": null,
+      "cutter": "end_mill",
+      "diameter_mm": 6.35,
+      "flutes": 2,
+      "feed_mm_min": 1000.0,
+      "plunge_mm_min": 300.0,
+      "rpm": 18000,
+      "step_down_mm": 2.0,
+      "step_over_fraction": 0.4
+    },
+    {
+      "id": "t2",
+      "name": "3.175 mm ball nose",
+      "vendor": null,
+      "product_id": null,
+      "number": null,
+      "cutter": "ball_nose",
+      "diameter_mm": 3.175,
+      "flutes": 2,
+      "feed_mm_min": 1000.0,
+      "plunge_mm_min": 300.0,
+      "rpm": 18000,
+      "step_down_mm": 1.0,
+      "step_over_fraction": 0.1
+    }
+  ],
+  "operations": [
+    {
+      "kind": "profile",
+      "id": "o1",
+      "name": "Cut out",
+      "enabled": true,
+      "targets": [
+        "i1"
+      ],
+      "tool": "t1",
+      "side": "outside",
+      "depth_mm": 6.0,
+      "step_down_mm": null,
+      "direction": "climb",
+      "through_cut_allowance_mm": 0.0,
+      "safe_z_mm": 5.0,
+      "tabs": {
+        "placement": {
+          "kind": "count",
+          "count": 4
+        },
+        "width_mm": 6.0,
+        "height_mm": 2.0,
+        "shape": "rect",
+        "on_holes": true,
+        "avoid_corners": false
+      },
+      "machining_order": "full_depth_first",
+      "entry": "plunge",
+      "lead": null,
+      "corner_relief": "none",
+      "last_pass": null,
+      "start": "auto"
+    },
+    {
+      "kind": "surface_rough",
+      "id": "o2",
+      "name": "Rough",
+      "enabled": true,
+      "targets": [
+        "i2",
+        "i3"
+      ],
+      "tool": "t1",
+      "step_down_mm": null,
+      "step_over_fraction": null,
+      "clearance": "offset",
+      "direction": "conventional",
+      "order": "by_area",
+      "leave_radial_mm": 0.5,
+      "leave_axial_mm": 0.5,
+      "entry": "plunge",
+      "boundary": "around_model",
+      "safe_z_mm": 5.0
+    },
+    {
+      "kind": "surface_finish",
+      "id": "o3",
+      "name": "Finish",
+      "enabled": true,
+      "targets": [
+        "i2",
+        "i3"
+      ],
+      "tool": "t2",
+      "strategy": "parallel",
+      "scallop_height_mm": null,
+      "step_over_fraction": null,
+      "step_down_mm": null,
+      "angle_deg": 0.0,
+      "direction": "conventional",
+      "leave_mm": 0.0,
+      "slope_min_deg": null,
+      "slope_max_deg": null,
+      "adaptive": false,
+      "cleanup": null,
+      "boundary": "around_model",
+      "safe_z_mm": 5.0
+    }
+  ],
+  "tabs": [],
+  "groups": [],
+  "instances": [
+    {
+      "id": "i1",
+      "definition": "d1",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        10.0,
+        10.0
+      ],
+      "name": "Rectangle 1",
+      "visible": true,
+      "locked": false,
+      "construction": false,
+      "group": null,
+      "z_top_mm": 6.0,
+      "z_bottom_mm": 0.0
+    },
+    {
+      "id": "i2",
+      "definition": "d2",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        10.0,
+        50.0
+      ],
+      "name": "Block 1",
+      "visible": true,
+      "locked": false,
+      "construction": false,
+      "group": null,
+      "z_top_mm": 6.0,
+      "z_bottom_mm": 2.0
+    },
+    {
+      "id": "i3",
+      "definition": "d3",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        60.0,
+        50.0
+      ],
+      "name": "Terrain 1",
+      "visible": true,
+      "locked": false,
+      "construction": false,
+      "group": null,
+      "z_top_mm": 6.0,
+      "z_bottom_mm": 3.0
+    }
+  ],
+  "bitmaps": [],
+  "models": [
+    {
+      "id": "m1",
+      "name": "Block",
+      "source": {
+        "path": "models/block.stl",
+        "bytes": 684,
+        "fnv1a_64": "0123456789abcdef",
+        "body": 0,
+        "follow": false
+      },
+      "shape": {
+        "kind": "mesh",
+        "units": "mm",
+        "up": "z",
+        "flipped": false,
+        "turn_x_deg": 0.0,
+        "turn_y_deg": 0.0,
+        "data": {
+          "vertices_base64": "AAAAAAAAAAAAAAAAAACgQQAAAAAAAAAAAACgQQAAIEEAAAAAAAAAAAAAIEEAAAAAAAAAAAAAAAAAAIBAAACgQQAAAAAAAIBAAACgQQAAIEEAAIBAAAAAAAAAIEEAAIBA",
+          "triangles_base64": "AAAAAAIAAAABAAAAAAAAAAMAAAACAAAABAAAAAUAAAAGAAAABAAAAAYAAAAHAAAAAAAAAAEAAAAFAAAAAAAAAAUAAAAEAAAAAQAAAAIAAAAGAAAAAQAAAAYAAAAFAAAAAgAAAAMAAAAHAAAAAgAAAAcAAAAGAAAAAwAAAAAAAAAEAAAAAwAAAAQAAAAHAAAA"
+        }
+      }
+    },
+    {
+      "id": "m2",
+      "name": "Terrain",
+      "source": null,
+      "shape": {
+        "kind": "heightmap",
+        "width_mm": 20.0,
+        "height_mm": 20.0,
+        "white_is_high": true,
+        "gamma": 1.0,
+        "smoothing_px": 0.0,
+        "value_range": null,
+        "picture": {
+          "png_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEEAAAAADcCh3hAAAALUlEQVR42mNgYBAUVFIyNmZwcQkNTUsrL2fo6Jg5c9Wq3bsZzpy5e/fdu///AboUD/G/ffY1AAAAAElFTkSuQmCC"
+        }
+      }
+    }
+  ],
+  "post_processor": {
+    "id": "grbl",
+    "definition_version": 1,
+    "file_extension": "nc",
+    "spindle_control": "automatic",
+    "spindle_on_dwell_s": 3.0,
+    "tool_change_mode": "separate_programs",
+    "decimal_places": {
+      "mm": 3,
+      "inch": 4
+    },
+    "use_canned_cycles": false,
+    "first_tool": "set_current"
+  },
+  "definitions": {
+    "d1": {
+      "id": "d1",
+      "name": "Rectangle",
+      "shape": null,
+      "profiles": [
+        {
+          "vertices": [
+            { "x": 0.0, "y": 0.0, "bulge": 0.0 },
+            { "x": 50.0, "y": 0.0, "bulge": 0.0 },
+            { "x": 50.0, "y": 30.0, "bulge": 0.0 },
+            { "x": 0.0, "y": 30.0, "bulge": 0.0 }
+          ],
+          "closed": true
+        }
+      ]
+    },
+    "d2": {
+      "id": "d2",
+      "name": "Block",
+      "shape": null,
+      "profiles": [
+        {
+          "vertices": [
+            { "x": 0.0, "y": 0.0, "bulge": 0.0 },
+            { "x": 20.0, "y": 0.0, "bulge": 0.0 },
+            { "x": 20.0, "y": 10.0, "bulge": 0.0 },
+            { "x": 0.0, "y": 10.0, "bulge": 0.0 }
+          ],
+          "closed": true
+        }
+      ],
+      "model": "m1"
+    },
+    "d3": {
+      "id": "d3",
+      "name": "Terrain",
+      "shape": null,
+      "profiles": [
+        {
+          "vertices": [
+            { "x": 0.0, "y": 0.0, "bulge": 0.0 },
+            { "x": 20.0, "y": 0.0, "bulge": 0.0 },
+            { "x": 20.0, "y": 20.0, "bulge": 0.0 },
+            { "x": 0.0, "y": 20.0, "bulge": 0.0 }
+          ],
+          "closed": true
+        }
+      ],
+      "model": "m2"
+    }
+  }
+}

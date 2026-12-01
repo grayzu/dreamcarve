@@ -193,6 +193,21 @@ impl fmt::Display for BlockProblem {
 /// Why a toolpath could not be generated.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum CamError {
+    /// The operation is a Surface Rough or a Surface Finish (format 33),
+    /// and its generator is not built yet (phase 7, slices 10 and 11).
+    /// An error, like any that stops generation, so nothing is exported
+    /// for a project with one enabled.
+    #[error(
+        "operation `{name}` (`{op}`) is a {kind}, which this build of DreamCarve cannot cut yet; nothing is exported while it is enabled"
+    )]
+    SurfaceNotBuilt {
+        /// The operation.
+        op: OperationId,
+        /// Its display name.
+        name: String,
+        /// The kind in words: `Surface Rough` or `Surface Finish`.
+        kind: &'static str,
+    },
     /// The operation names a tool the project does not contain.
     #[error("operation `{op}` uses tool `{tool}`, which is not in the project")]
     UnknownTool {

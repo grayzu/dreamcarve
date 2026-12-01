@@ -4,20 +4,28 @@
 //! Fixture builders for tests in this crate and, with the `test-support`
 //! feature, in crates that depend on it (`docs/rust-guidelines.md`, "Tests").
 
-use crate::ids::{BitmapId, DefinitionId, GroupId, InstanceId, OperationId, TabId, ToolId};
+use crate::ids::{
+    BitmapId, DefinitionId, GroupId, InstanceId, ModelId, OperationId, TabId, ToolId,
+};
 use crate::migrate::CURRENT_VERSION;
 use crate::model::{
-    Bitmap, Board, BoreOp, ClearanceStrategy, ClearingPass, CornerRelief, CutDirection, DrillCycle,
-    DrillOp, EngraveOp, Entry, FeatureDefinition, FeatureInstance, Group, Heights, InlayOp,
-    MachineOrigin, MachiningOrder, MaleBoard, Operation, OriginXy, OriginZ, PhotoStrategy,
-    PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project, Side, StartAt, Stock, TabPlacement,
-    TabShape, TabSpec, Tool, ToolKind, Units, VCarveOp, VCarveStrategy, WallPass,
+    Bitmap, Board, BoreOp, Boundary, ClearanceStrategy, ClearingPass, CornerRelief, CutDirection,
+    DrillCycle, DrillOp, EngraveOp, Entry, FeatureDefinition, FeatureInstance, FinishDirection,
+    FinishStrategy, Group, Heights, InlayOp, MachineOrigin, MachiningOrder, MaleBoard, Operation,
+    OriginXy, OriginZ, PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project, Side,
+    StartAt, Stock, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, TabPlacement, TabShape, TabSpec,
+    Tool, ToolKind, Units, VCarveOp, VCarveStrategy, WallPass,
+};
+use crate::model_data::{
+    HeightmapModel, MeshData, MeshModel, MeshUnits, Model, ModelShape, ModelSource, PictureData,
+    UpAxis,
 };
 use crate::post_processor::{PostProcessorRef, bundled_definition};
 use crate::shape::{Corner, Measured, Shape};
 use base64::Engine as _;
 use dc_geometry::{FLATTEN_TOLERANCE_DEFAULT_MM, Path, PathNode, Point, Polyline, Span, Transform};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// A reference to the bundled GRBL definition, version 1, with its
 /// default settings. Pinned to version 1, not the latest, so the committed
@@ -117,13 +125,14 @@ pub fn tapered_project() -> Project {
 /// 50 × 30 mm rectangle placed at (10, 10), one tool, and one outside climb
 /// profile through the stock with a request for four tabs, none placed
 /// yet, and no bitmap. Matches the committed fixture
-/// `tests/fixtures/dcv/v32/sample.dcv`.
+/// `tests/fixtures/dcv/v33/sample.dcv`.
 pub fn sample_project() -> Project {
     let rect = FeatureDefinition {
         id: DefinitionId::new("d1"),
         name: "Rectangle".into(),
         shape: None,
         profiles: vec![Polyline::rect(Point { x: 0.0, y: 0.0 }, 50.0, 30.0)],
+        model: None,
     };
     Project {
         version: CURRENT_VERSION,
@@ -155,6 +164,7 @@ pub fn sample_project() -> Project {
             z_bottom_mm: Some(0.0),
         }],
         bitmaps: Vec::new(),
+        models: Vec::new(),
         tools: vec![tool_6_35_upcut()],
         operations: vec![Operation::Profile(ProfileOp {
             id: OperationId::new("o1"),
@@ -654,6 +664,7 @@ pub fn drawing_project() -> Project {
                 name: name.into(),
                 shape: Some(shape),
                 profiles,
+                model: None,
             },
         );
         project.instances.push(FeatureInstance {
@@ -822,6 +833,7 @@ pub fn line_art_project() -> Project {
             closed(&[(42.0, 7.0), (44.0, 7.0), (43.0, 8.5)]),
             e,
         ],
+        model: None,
     };
     let mut project = sample_project();
     project.name = "Line art".into();
@@ -945,6 +957,7 @@ pub fn blobs_project() -> Project {
             blob((6.0, 11.0), 4.0, 0.1, 2.0, 120),
             blob((45.0, 5.0), 4.0, 0.07, 4.0, 120),
         ],
+        model: None,
     };
     project.definitions = BTreeMap::from([(design.id.clone(), design)]);
     if let Some(instance) = project.instances.first_mut() {
@@ -980,4 +993,245 @@ pub fn line_art_v_carve() -> VCarveOp {
         step_over_fraction: Some(0.1),
         ..sample_v_carve()
     }
+}
+
+/// A 3.175 mm (1/8 in) ball nose, id `t2`, with every value set: its
+/// ball's radius is 1.5875 mm.
+pub fn tool_ball_3_175() -> Tool {
+    Tool {
+        id: ToolId::new("t2"),
+        name: "3.175 mm ball nose".into(),
+        cutter: ToolKind::BallNose,
+        diameter_mm: 3.175,
+        step_down_mm: Some(1.0),
+        step_over_fraction: Some(0.1),
+        ..tool_6_35_upcut()
+    }
+}
+
+/// A closed box from (0, 0, 0) to (`x`, `y`, `z`) as a mesh file holds
+/// one: 8 positions and 12 triangles, wound counter-clockwise seen from
+/// outside. After PureCutCNC's `makeBoxMesh` (`modelOrientation.test.ts`),
+/// whose faces are wound for its Y-negated frame; these are wound for a
+/// right-handed one.
+pub fn box_buffers(x: f32, y: f32, z: f32) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+    let positions = vec![
+        [0.0, 0.0, 0.0],
+        [x, 0.0, 0.0],
+        [x, y, 0.0],
+        [0.0, y, 0.0],
+        [0.0, 0.0, z],
+        [x, 0.0, z],
+        [x, y, z],
+        [0.0, y, z],
+    ];
+    let triangles = vec![
+        // Bottom, seen from below.
+        [0, 2, 1],
+        [0, 3, 2],
+        // Top.
+        [4, 5, 6],
+        [4, 6, 7],
+        // Front (−Y), right (+X), back (+Y), left (−X).
+        [0, 1, 5],
+        [0, 5, 4],
+        [1, 2, 6],
+        [1, 6, 5],
+        [2, 3, 7],
+        [2, 7, 6],
+        [3, 0, 4],
+        [3, 4, 7],
+    ];
+    (positions, triangles)
+}
+
+/// A mesh model, id `m1`, of [`box_buffers`]`(x, y, z)`: millimetres, Z
+/// up, not flipped and not turned, with no source.
+pub fn box_model(x: f32, y: f32, z: f32) -> Model {
+    let (positions, triangles) = box_buffers(x, y, z);
+    Model {
+        id: ModelId::new("m1"),
+        name: "Block".into(),
+        source: None,
+        shape: ModelShape::Mesh(MeshModel {
+            units: MeshUnits::Mm,
+            up: UpAxis::Z,
+            flipped: false,
+            turn_x_deg: 0.0,
+            turn_y_deg: 0.0,
+            data: Arc::new(MeshData::from_buffers(&positions, &triangles)),
+        }),
+    }
+}
+
+/// `samples`, the 16-bit gray samples of a `width_px` × `height_px`
+/// picture top row first, as the text a heightmap model stores
+/// ([`PictureData`]; format 33).
+pub fn gray16_png_base64(width_px: u32, height_px: u32, samples: &[u16]) -> String {
+    let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_be_bytes()).collect();
+    png_base64(
+        width_px,
+        height_px,
+        png::ColorType::Grayscale,
+        png::BitDepth::Sixteen,
+        &bytes,
+    )
+}
+
+/// A heightmap model, id `m2`, of the picture `png_base64` over a
+/// footprint `width_mm` × `height_mm`: white high, linear, not smoothed,
+/// with no source.
+pub fn heightmap_model(png_base64: String, width_mm: f64, height_mm: f64) -> Model {
+    Model {
+        id: ModelId::new("m2"),
+        name: "Terrain".into(),
+        source: None,
+        shape: ModelShape::Heightmap(HeightmapModel {
+            width_mm,
+            height_mm,
+            white_is_high: true,
+            gamma: 1.0,
+            smoothing_px: 0.0,
+            value_range: None,
+            picture: Arc::new(PictureData::new(png_base64)),
+        }),
+    }
+}
+
+/// The samples of [`RELIEF_PICTURE_PNG_BASE64`], top row first: a 4 × 4
+/// ramp from black at the top left to white at the bottom right in
+/// steps of 4369 (65535 / 15), levels an 8-bit picture cannot hold.
+pub fn relief_picture_samples() -> Vec<u16> {
+    (0..16_u16).map(|k| k * 4369).collect()
+}
+
+/// [`relief_picture_samples`] as a 16-bit grayscale PNG in base64: the
+/// picture of the fixture `tests/fixtures/dcv/v33/relief.dcv`. Written
+/// out, not encoded, so the fixture does not change with a release of
+/// the encoder; `model_data`'s tests hold it to its samples.
+pub const RELIEF_PICTURE_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEEAAAAADcCh3hAAAALUlEQVR42mNgYBAUVFIyNmZwcQkNTUsrL2fo6Jg5c9Wq3bsZzpy5e/fdu///AboUD/G/ffY1AAAAAElFTkSuQmCC";
+
+/// A valid Surface Rough of the relief's two models with the sample end
+/// mill, id `o2`: offset clearing by area, 0.5 mm left for the finish.
+pub fn sample_surface_rough() -> SurfaceRoughOp {
+    SurfaceRoughOp {
+        id: OperationId::new("o2"),
+        name: "Rough".into(),
+        enabled: true,
+        targets: vec![InstanceId::new("i2"), InstanceId::new("i3")],
+        tool: ToolId::new("t1"),
+        step_down_mm: None,
+        step_over_fraction: None,
+        clearance: ClearanceStrategy::Offset,
+        direction: CutDirection::Conventional,
+        order: SurfaceOrder::ByArea,
+        leave_radial_mm: 0.5,
+        leave_axial_mm: 0.5,
+        entry: Entry::Plunge,
+        boundary: Boundary::AroundModel,
+        safe_z_mm: 5.0,
+    }
+}
+
+/// A valid Surface Finish of the relief's two models with
+/// [`tool_ball_3_175`], id `o3`: Parallel at 0°, spaced by the tool's
+/// stepover.
+pub fn sample_surface_finish() -> SurfaceFinishOp {
+    SurfaceFinishOp {
+        id: OperationId::new("o3"),
+        name: "Finish".into(),
+        enabled: true,
+        targets: vec![InstanceId::new("i2"), InstanceId::new("i3")],
+        tool: ToolId::new("t2"),
+        strategy: FinishStrategy::Parallel,
+        scallop_height_mm: None,
+        step_over_fraction: None,
+        step_down_mm: None,
+        angle_deg: 0.0,
+        direction: FinishDirection::Conventional,
+        leave_mm: 0.0,
+        slope_min_deg: None,
+        slope_max_deg: None,
+        adaptive: false,
+        cleanup: None,
+        boundary: Boundary::AroundModel,
+        safe_z_mm: 5.0,
+    }
+}
+
+/// The sample project with two models and the two operations that cut
+/// them (format 33), valid and with nothing for validation to say.
+/// Matches the committed fixture `tests/fixtures/dcv/v33/relief.dcv`.
+///
+/// | Model | What | Definition | Instance |
+/// | --- | --- | --- | --- |
+/// | `m1` | a 20 × 10 × 4 mm block, 12 triangles, from `block.stl` | `d2` | `i2` at (10, 50), from 2 to 6 mm: its own height |
+/// | `m2` | the 4 × 4 ramp [`RELIEF_PICTURE_PNG_BASE64`] over 20 × 20 mm | `d3` | `i3` at (60, 50), from 3 to 6 mm |
+///
+/// Besides them: [`tool_ball_3_175`] (`t2`), [`sample_surface_rough`]
+/// (`o2`) and [`sample_surface_finish`] (`o3`).
+pub fn relief_project() -> Project {
+    let mut project = sample_project();
+    project.name = "Relief".into();
+    project.tools.push(tool_ball_3_175());
+    let mut block = box_model(20.0, 10.0, 4.0);
+    block.source = Some(ModelSource {
+        path: "models/block.stl".into(),
+        bytes: 684,
+        fnv1a_64: "0123456789abcdef".into(),
+        body: 0,
+        follow: false,
+    });
+    let terrain = heightmap_model(RELIEF_PICTURE_PNG_BASE64.to_owned(), 20.0, 20.0);
+    for (definition, instance, model, name, at, size, heights) in [
+        (
+            "d2",
+            "i2",
+            &block,
+            "Block",
+            (10.0, 50.0),
+            (20.0, 10.0),
+            (6.0, 2.0),
+        ),
+        (
+            "d3",
+            "i3",
+            &terrain,
+            "Terrain",
+            (60.0, 50.0),
+            (20.0, 20.0),
+            (6.0, 3.0),
+        ),
+    ] {
+        let definition = FeatureDefinition {
+            id: DefinitionId::new(definition),
+            name: name.into(),
+            shape: None,
+            profiles: vec![Polyline::rect(Point { x: 0.0, y: 0.0 }, size.0, size.1)],
+            model: Some(model.id.clone()),
+        };
+        project.instances.push(FeatureInstance {
+            id: InstanceId::new(instance),
+            definition: definition.id.clone(),
+            transform: Transform::translate(at.0, at.1),
+            name: format!("{name} 1"),
+            visible: true,
+            locked: false,
+            construction: false,
+            group: None,
+            z_top_mm: Some(heights.0),
+            z_bottom_mm: Some(heights.1),
+        });
+        project
+            .definitions
+            .insert(definition.id.clone(), definition);
+    }
+    project.models = vec![block, terrain];
+    project
+        .operations
+        .push(Operation::SurfaceRough(sample_surface_rough()));
+    project
+        .operations
+        .push(Operation::SurfaceFinish(sample_surface_finish()));
+    project
 }

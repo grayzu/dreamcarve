@@ -226,12 +226,16 @@ impl Footprint {
             // An Inlay has no start depth (format 22; design spec, "Start
             // depth"): the female starts at the stock top, and the male's
             // stock above its start plane is the plug, kept on purpose.
+            // Nor has a surface operation (format 33): it cuts down to its
+            // models from the stock top.
             Operation::Profile(_)
             | Operation::Pocket(_)
             | Operation::Drill(_)
             | Operation::Bore(_)
             | Operation::Engrave(_)
-            | Operation::Inlay(_) => None,
+            | Operation::Inlay(_)
+            | Operation::SurfaceRough(_)
+            | Operation::SurfaceFinish(_) => None,
         }
     }
 

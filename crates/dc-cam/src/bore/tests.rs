@@ -67,6 +67,7 @@ fn project(shapes: &[(&str, Polyline)]) -> Project {
             name: format!("Shape {id}"),
             shape: None,
             profiles: vec![outline.clone()],
+            model: None,
         };
         p.instances.push(FeatureInstance {
             id: InstanceId::new(*id),

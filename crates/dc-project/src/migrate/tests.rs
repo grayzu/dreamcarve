@@ -76,25 +76,27 @@ fn as_v24(op: &mut Value) {
 
 /// `root`, a file from before format 27 whose other fields are the
 /// current ones already, as the current version holds it: its
-/// `version`, `"bitmaps": []` after `instances`, and what formats 29 to
-/// 32 add.
+/// `version`, `"bitmaps": []` after `instances`, `"models": []` after
+/// that, and what formats 29 to 32 add.
 fn at_current(root: &Value) -> Value {
     let mut out = Map::new();
     for (key, value) in root.as_object().unwrap() {
         out.insert(key.clone(), value.clone());
         if key == "instances" {
             out.insert("bitmaps".into(), json!([]));
+            out.insert("models".into(), json!([]));
         }
     }
     out.insert("version".into(), json!(CURRENT_VERSION));
     with_format_30(&with_format_29(&Value::Object(out)))
 }
 
-/// `root`, a file from before format 32, with what format 32 adds as the
-/// current version writes it: `"first_tool": "set_current"` last in the
-/// post-processor reference. Written apart from the migration, so the
-/// two are checked against each other. A root whose `post_processor`
-/// is not a reference (before format 7) is left as it is.
+/// `root`, a file from before format 32, with what formats 32 and 33 add
+/// as the current version writes it: `"first_tool": "set_current"` last
+/// in the post-processor reference, and format 33's list
+/// ([`with_format_33`]). Written apart from the migration, so the two
+/// are checked against each other. A root whose `post_processor` is not
+/// a reference (before format 7) is left as it is.
 fn with_format_32(root: &Value) -> Value {
     let mut out = root.clone();
     if let Some(post) = out
@@ -104,26 +106,57 @@ fn with_format_32(root: &Value) -> Value {
     {
         post.insert("first_tool".into(), json!("set_current"));
     }
-    out
+    with_format_33(&out)
+}
+
+/// `root`, a file from before format 33, with what format 33 adds as the
+/// current version writes it: `"models": []` right after `bitmaps`.
+/// Written apart from the migration, so the two are checked against each
+/// other. A root with no `bitmaps` (before format 27), or with `models`
+/// already, is left as it is.
+fn with_format_33(root: &Value) -> Value {
+    let fields = root.as_object().unwrap();
+    if fields.contains_key("models") {
+        return root.clone();
+    }
+    let mut out = Map::new();
+    for (key, value) in fields {
+        out.insert(key.clone(), value.clone());
+        if key == "bitmaps" {
+            out.insert("models".into(), json!([]));
+        }
+    }
+    Value::Object(out)
+}
+
+/// Takes out of `root` what format 33 added: its list of models.
+fn without_format_33(root: &mut Value) {
+    root.as_object_mut().unwrap().shift_remove("models");
 }
 
 /// `text`, a version `version` file (29 or later) whose fields are the
-/// current ones but for what format 32 adds, as this build saves it: the
-/// current version, and `"first_tool": "set_current"` after the
-/// reference's `use_canned_cycles`.
+/// current ones but for what formats 32 and 33 add, as this build saves
+/// it: the current version, `"first_tool": "set_current"` after the
+/// reference's `use_canned_cycles` where a file from before format 32
+/// ends its reference there, and `"models": []` between `bitmaps` and
+/// the reference.
 fn saved_now(text: &str, version: u32) -> String {
     let from = format!("\"version\": {version},");
     assert!(text.contains(&from), "a version {version} file");
+    assert!(!text.contains("\"models\""), "a file from before format 33");
+    let reference = "\n  \"post_processor\": {\n";
+    assert!(text.contains(reference), "fixture layout changed");
     text.replacen(&from, &format!("\"version\": {CURRENT_VERSION},"), 1)
         .replacen(
             "    \"use_canned_cycles\": false\n",
             "    \"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
             1,
         )
+        .replacen(reference, &format!("\n  \"models\": [],{reference}"), 1)
 }
 
-/// Takes out of `root` what format 32 added: the reference's
-/// `first_tool`.
+/// Takes out of `root` what formats 32 and 33 added: the reference's
+/// `first_tool`, and the list of models.
 fn without_format_32(root: &mut Value) {
     if let Some(post) = root
         .get_mut("post_processor")
@@ -131,6 +164,7 @@ fn without_format_32(root: &mut Value) {
     {
         post.shift_remove("first_tool");
     }
+    without_format_33(root);
 }
 
 /// Takes out of `root` what formats 30 to 32 added, leaving it as a
@@ -305,6 +339,9 @@ fn assert_saved_adds_format_29_only(saved: &str, before: &str, what: &str) {
 
 fn sample_root_at(version: u32) -> Value {
     let mut root = serde_json::to_value(sample_project()).unwrap();
+    if version < 33 {
+        without_format_33(&mut root);
+    }
     if version < 32 {
         without_format_32(&mut root);
     }
@@ -562,6 +599,7 @@ fn feature_fixtures_load_holding_what_their_format_added() {
                     name: "Hole".into(),
                     shape: None,
                     profiles: vec![Polyline::circle(Point::new(0.0, 0.0), 3.175 / 2.0)],
+                    model: None,
                 };
                 project.instances.push(FeatureInstance {
                     id: InstanceId::new("i2"),
@@ -3518,25 +3556,15 @@ fn first_tool_belongs_to_format_32() {
     );
 }
 
-/// Set this environment variable to rewrite the version 32 fixtures from
-/// their builders instead of only comparing them; the test then fails so
-/// the run is not mistaken for a check. Run it again without.
-const UPDATE_V32: &str = "DC_PROJECT_UPDATE_V32_FIXTURES";
-
-/// The version 32 fixtures, the current ones, load as they are and save
-/// byte for byte: the plain sample, and the drawing with a shape of every
-/// kind but text.
+/// The version 32 fixtures, written by the build that had format 32 for
+/// its own, load as the projects they were and save as current files
+/// with only the version and the empty list of models added: format 33
+/// changes nothing else of a project with no model (phase 7 acceptance
+/// 168). They are the plain sample, and the drawing with a shape of
+/// every kind but text.
 #[test]
 fn version_32_fixtures_load() {
     use crate::test_support::drawing_project;
-    if std::env::var_os(UPDATE_V32).is_some() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dcv/v32");
-        for (name, project) in [("sample", sample_project()), ("drawing", drawing_project())] {
-            let text = crate::save(&project).unwrap();
-            std::fs::write(format!("{dir}/{name}.dcv"), text).unwrap();
-        }
-        panic!("{UPDATE_V32} is set: the fixtures were rewritten, not checked");
-    }
     for (fixture, project) in [
         (V32_FIXTURE, sample_project()),
         (V32_DRAWING_FIXTURE, drawing_project()),
@@ -3547,7 +3575,8 @@ fn version_32_fixtures_load() {
         let loaded = load(fixture).unwrap();
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
-        assert_eq!(crate::save(&loaded.project).unwrap(), text);
+        assert_eq!(loaded.notes, vec![]);
+        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 32));
     }
     // What the drawing holds, by its keys in the file.
     let text = std::str::from_utf8(V32_DRAWING_FIXTURE).unwrap();
@@ -3576,7 +3605,7 @@ fn version_32_fixtures_load() {
 /// A version 31 reader refuses a version 32 file as newer (ADR-0002).
 #[test]
 fn version_32_is_newer_than_31() {
-    assert_eq!(CURRENT_VERSION, 32);
+    const { assert!(CURRENT_VERSION >= 32) };
     let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
     assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
 }
@@ -3622,4 +3651,259 @@ fn every_path_point_round_trips() {
     assert!(
         serde_json::from_value::<PathPoint>(json!({ "from_end": { "distance": 1.0 } })).is_err()
     );
+}
+
+// Version 32 → 33: models, and the two operations that cut them.
+
+const V33_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v33/sample.dcv");
+const V33_DRAWING_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v33/drawing.dcv");
+const V33_RELIEF_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v33/relief.dcv");
+
+/// Format 33 adds `"models": []` after `bitmaps` and nothing else (phase
+/// 7 functional spec, capability 135; acceptance 168): a definition's
+/// `model` is left out of a file when it is `None`, so a format 32
+/// project with no model saves with an empty list of models and no other
+/// new field. Every other key keeps its value and its place, and no note
+/// is given.
+#[test]
+fn v32_to_v33_adds_no_models() {
+    use crate::test_support::{drawing_project, photo_project};
+    assert_eq!(CURRENT_VERSION, 33);
+    for project in [sample_project(), photo_project(), drawing_project()] {
+        let expected = serde_json::to_value(&project).unwrap();
+        let mut root = expected.clone();
+        without_format_33(&mut root);
+        root["version"] = json!(32);
+        assert!(root.get("models").is_none());
+        let before = serde_json::to_string(&root).unwrap();
+        assert!(
+            !before.contains("\"model\""),
+            "a shape's definition names no model"
+        );
+        let (migrated, notes) = migrate_with_notes(root.clone(), 32).unwrap();
+        assert_eq!(
+            serde_json::to_string_pretty(&migrated).unwrap(),
+            serde_json::to_string_pretty(&expected).unwrap(),
+            "{}: the same values, keys in order",
+            project.name
+        );
+        assert_eq!(notes, vec![]);
+        // Nothing but the version and the list: the list written by hand,
+        // apart from the migration.
+        assert_eq!(
+            migrated,
+            with_format_33(&edited(root, |root| root["version"] = json!(33)))
+        );
+        let keys: Vec<&String> = migrated.as_object().unwrap().keys().collect();
+        let at = keys.iter().position(|key| *key == "models").unwrap();
+        assert_eq!(keys[at - 1], "bitmaps");
+        assert_eq!(keys[at + 1], "post_processor");
+        assert_eq!(migrated["models"], json!([]));
+        let loaded: crate::Project = serde_json::from_value(migrated).unwrap();
+        assert!(loaded.models.is_empty());
+        assert!(loaded.definitions.values().all(|d| d.model.is_none()));
+        assert_eq!(loaded, project);
+    }
+}
+
+/// A file that says 32 and already holds `models`, a definition's
+/// `model` or a surface operation is not a version 32 file: the
+/// migration refuses it, naming what it holds. A file that says 33 and
+/// lacks `models` is refused at load, naming it: a missing list is never
+/// read as an empty one.
+#[test]
+fn models_belong_to_format_33() {
+    use crate::test_support::relief_project;
+    let refusal = |root: Value| match migrate(root, 32).unwrap_err() {
+        LoadError::Migration {
+            from: 32,
+            to: 33,
+            message,
+            ..
+        } => message,
+        err => panic!("{err:?}"),
+    };
+    let mut root = sample_root_at(32);
+    root["models"] = json!([]);
+    assert!(refusal(root).contains("`models`"));
+
+    let mut root = sample_root_at(32);
+    root["definitions"]["d1"]["model"] = json!("m1");
+    let message = refusal(root);
+    assert!(message.contains("`definitions[d1].model`"), "{message}");
+
+    let relief = serde_json::to_value(relief_project()).unwrap();
+    for (index, kind) in [(1, "surface_rough"), (2, "surface_finish")] {
+        let mut root = sample_root_at(32);
+        let operation = relief["operations"][index].clone();
+        assert_eq!(operation["kind"], kind);
+        root["operations"] = json!([operation]);
+        let message = refusal(root);
+        assert!(
+            message.contains("`operations[0]`") && message.contains(kind),
+            "{message}"
+        );
+    }
+
+    let text = std::str::from_utf8(V33_RELIEF_FIXTURE).unwrap();
+    let start = text
+        .find("  \"models\": [")
+        .expect("fixture layout changed");
+    let end = text.find("  \"post_processor\": {").unwrap();
+    let without = format!("{}{}", &text[..start], &text[end..]);
+    let err = load(without.as_bytes()).unwrap_err();
+    assert!(
+        matches!(&err, LoadError::Schema { message, .. } if message.contains("models")),
+        "{err:?}"
+    );
+}
+
+/// Set this environment variable to rewrite the version 33 fixtures from
+/// their builders instead of only comparing them; the test then fails so
+/// the run is not mistaken for a check. Run it again without.
+const UPDATE_V33: &str = "DC_PROJECT_UPDATE_V33_FIXTURES";
+
+/// Rewrites the version 33 fixtures when [`UPDATE_V33`] is set, and then
+/// fails.
+fn update_v33_fixtures() {
+    use crate::test_support::{drawing_project, relief_project};
+    if std::env::var_os(UPDATE_V33).is_none() {
+        return;
+    }
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dcv/v33");
+    for (name, project) in [
+        ("sample", sample_project()),
+        ("drawing", drawing_project()),
+        ("relief", relief_project()),
+    ] {
+        let text = crate::save(&project).unwrap();
+        std::fs::write(format!("{dir}/{name}.dcv"), text).unwrap();
+    }
+    panic!("{UPDATE_V33} is set: the fixtures were rewritten, not checked");
+}
+
+/// The version 33 fixtures with no model, the current ones, load as they
+/// are and save byte for byte: the plain sample, and the drawing with a
+/// shape of every kind but text. Each holds an empty list of models and
+/// no definition that names one.
+#[test]
+fn version_33_fixtures_load() {
+    use crate::test_support::drawing_project;
+    update_v33_fixtures();
+    for (fixture, project) in [
+        (V33_FIXTURE, sample_project()),
+        (V33_DRAWING_FIXTURE, drawing_project()),
+    ] {
+        let text = std::str::from_utf8(fixture).unwrap();
+        assert!(text.contains("\"version\": 33,"), "a version 33 file");
+        assert!(text.contains("\n  \"models\": [],\n"));
+        assert!(!text.contains("\"model\":"));
+        let loaded = load(fixture).unwrap();
+        assert_same_but_for_rounding(&loaded.project, &project);
+        assert_eq!(loaded.problems, vec![]);
+        assert_eq!(crate::save(&loaded.project).unwrap(), text);
+    }
+}
+
+/// Acceptance 168: the version 33 fixture, a project with a 12-triangle
+/// mesh, a 4 × 4 heightmap, a Surface Rough and a Surface Finish, loads
+/// as the project it was, with nothing for validation to say, and saves
+/// byte for byte: every vertex, pixel and parameter equal.
+#[test]
+fn relief_v33_loads_and_saves_the_same() {
+    use crate::test_support::{box_buffers, relief_picture_samples, relief_project};
+    use crate::{MeshCounts, ModelShape};
+    update_v33_fixtures();
+    let text = std::str::from_utf8(V33_RELIEF_FIXTURE).unwrap();
+    assert!(text.contains("\"version\": 33,"), "a version 33 file");
+    let loaded = load(V33_RELIEF_FIXTURE).unwrap();
+    assert_eq!(loaded.project, relief_project());
+    assert_eq!(loaded.problems, vec![]);
+    assert_eq!(loaded.notes, vec![]);
+    assert_eq!(crate::save(&loaded.project).unwrap(), text);
+
+    // What the file holds, by its keys.
+    for key in [
+        "\"kind\": \"mesh\"",
+        "\"kind\": \"heightmap\"",
+        "\"kind\": \"surface_rough\"",
+        "\"kind\": \"surface_finish\"",
+        "\"model\": \"m1\"",
+        "\"model\": \"m2\"",
+        "\"path\": \"models/block.stl\"",
+        "\"fnv1a_64\": \"0123456789abcdef\"",
+        "\"units\": \"mm\"",
+        "\"up\": \"z\"",
+        "\"vertices_base64\": \"",
+        "\"triangles_base64\": \"",
+        "\"png_base64\": \"",
+        "\"value_range\": null",
+        "\"boundary\": \"around_model\"",
+        "\"strategy\": \"parallel\"",
+        "\"order\": \"by_area\"",
+    ] {
+        assert!(text.contains(key), "{key}");
+    }
+    // The sample's own rectangle is a shape: it names no model.
+    assert_eq!(text.matches("\"model\": ").count(), 2);
+
+    // Every vertex and every pixel.
+    let [block, terrain] = loaded.project.models.as_slice() else {
+        panic!("two models")
+    };
+    let ModelShape::Mesh(mesh) = &block.shape else {
+        panic!("a mesh")
+    };
+    assert_eq!(
+        mesh.data.counts().unwrap(),
+        MeshCounts {
+            positions: 8,
+            triangles: 12
+        }
+    );
+    assert_eq!(mesh.data.buffers().unwrap(), box_buffers(20.0, 10.0, 4.0));
+    let heights = terrain.local_heights().unwrap().unwrap();
+    assert_eq!((heights.width_px, heights.height_px), (4, 4));
+    for (k, (height, sample)) in heights
+        .height_fractions
+        .iter()
+        .zip(relief_picture_samples())
+        .enumerate()
+    {
+        let want = f64::from(sample) / 65_535.0;
+        assert!((height - want).abs() < 1e-15, "pixel {k}: {height}");
+    }
+}
+
+/// Every boundary a surface operation can have saves as the chapter
+/// writes it and reads back as itself.
+#[test]
+fn every_boundary_round_trips() {
+    use crate::{Boundary, InstanceId};
+    for (boundary, text) in [
+        (Boundary::AroundModel, json!("around_model")),
+        (Boundary::WholeStock, json!("whole_stock")),
+        (
+            Boundary::Shapes {
+                within: vec![InstanceId::new("i3")],
+                keep_out: vec![],
+            },
+            json!({ "shapes": { "within": ["i3"], "keep_out": [] } }),
+        ),
+    ] {
+        assert_eq!(serde_json::to_value(&boundary).unwrap(), text);
+        assert_eq!(serde_json::from_value::<Boundary>(text).unwrap(), boundary);
+    }
+    assert!(
+        serde_json::from_value::<Boundary>(json!({ "shapes": { "within": [] } })).is_err(),
+        "a missing list is not an empty one"
+    );
+}
+
+/// A version 32 reader refuses a version 33 file as newer (ADR-0002).
+#[test]
+fn version_33_is_newer_than_32() {
+    assert_eq!(CURRENT_VERSION, 33);
+    let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
+    assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
 }

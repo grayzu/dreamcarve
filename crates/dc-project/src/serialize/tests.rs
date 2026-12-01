@@ -16,7 +16,7 @@ use crate::validate::validate;
 use serde_json::json;
 
 /// The sample project as this build saves it.
-const CURRENT_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v32/sample.dcv");
+const CURRENT_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v33/sample.dcv");
 const V1_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v1/sample.dcv");
 /// The sample in the layout before #76: geometry first, and each vertex
 /// over five lines.
@@ -784,7 +784,10 @@ fn inlay_schema_error_names_its_field() {
 /// does not compile until it has a place in the chain, and
 /// `every_operation_kind_reports_its_field` then reads it.
 fn sample_after(op: &Operation) -> Option<Operation> {
-    use crate::test_support::{sample_bore, sample_inlay, sample_photo_v_carve, sample_v_carve};
+    use crate::test_support::{
+        sample_bore, sample_inlay, sample_photo_v_carve, sample_surface_finish,
+        sample_surface_rough, sample_v_carve,
+    };
     match op {
         Operation::Profile(_) => Some(Operation::Pocket(sample_pocket())),
         Operation::Pocket(_) => Some(Operation::Drill(sample_drill())),
@@ -793,7 +796,9 @@ fn sample_after(op: &Operation) -> Option<Operation> {
         Operation::Engrave(_) => Some(Operation::VCarve(sample_v_carve())),
         Operation::VCarve(_) => Some(Operation::Inlay(sample_inlay())),
         Operation::Inlay(_) => Some(Operation::PhotoVCarve(sample_photo_v_carve())),
-        Operation::PhotoVCarve(_) => None,
+        Operation::PhotoVCarve(_) => Some(Operation::SurfaceRough(sample_surface_rough())),
+        Operation::SurfaceRough(_) => Some(Operation::SurfaceFinish(sample_surface_finish())),
+        Operation::SurfaceFinish(_) => None,
     }
 }
 

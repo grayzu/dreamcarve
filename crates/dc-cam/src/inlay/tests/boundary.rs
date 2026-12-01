@@ -56,6 +56,7 @@ fn with_boundary(project: &Project, op: &InlayOp, shapes: Vec<Polyline>) -> (Pro
             name: format!("Boundary {}", k + 1),
             shape: None,
             profiles: vec![shape],
+            model: None,
         };
         p.instances.push(FeatureInstance {
             id: InstanceId::new(id.clone()),

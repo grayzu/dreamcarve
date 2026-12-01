@@ -120,6 +120,7 @@ fn project(
                 name: format!("Shape {}", index + 1),
                 shape: None,
                 profiles: vec![shape.outline],
+                model: None,
             },
         );
         project.instances.push(FeatureInstance {

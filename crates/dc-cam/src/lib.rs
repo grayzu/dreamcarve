@@ -13,7 +13,10 @@
 //! and entries, leads and corner relief. Phase 3 adds V-Carve
 //! ([`generate_vcarve`], format 20), whose result is a list of
 //! [`ToolRun`]s, and Photo V-Carve ([`generate_photo`], format 27),
-//! a picture carved as V-bit grooves ([`photo`]).
+//! a picture carved as V-bit grooves ([`photo`]). Phase 7 adds Surface
+//! Rough and Surface Finish ([`generate_surface_rough`],
+//! [`generate_surface_finish`], format 33), whose generators later slices
+//! build.
 //! Tabs are placed on the project's outlines ([`placed_tabs`],
 //! ADR-0005), and every Profile that cuts a tab's outline rises over it.
 //!
@@ -41,6 +44,7 @@ mod relief;
 mod run;
 mod sequence;
 mod stock;
+mod surface;
 mod tabs;
 mod targets;
 mod toolpath;
@@ -65,6 +69,7 @@ pub use profile::{Wall, generate_profile, last_pass_step_reach_mm, traversal_is_
 pub use run::{RunLabel, ToolRun};
 pub use sequence::{SequenceInput, clearance_z_mm, plan, sequence};
 pub use stock::{OVERHANG_TOLERANCE_MM, Overhang, StockEdge, stock_overhang, swept_bounds};
+pub use surface::{generate_surface_finish, generate_surface_rough};
 pub use tabs::{TAB_CORNER_TURN_DEG, tab_centres_mm};
 pub use toolpath::{Move, MoveKind, Toolpath};
 pub use vcarve::generate_vcarve;

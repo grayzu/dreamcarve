@@ -356,6 +356,7 @@ fn project(setup: Setup, op: impl FnOnce(&Setup, Vec<InstanceId>) -> Operation) 
                 name: format!("Cell {slot}"),
                 shape: None,
                 profiles: cell.profiles.clone(),
+                model: None,
             },
         );
         project.instances.push(FeatureInstance {

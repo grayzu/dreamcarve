@@ -85,6 +85,7 @@ fn job(
         name: name.into(),
         shape: None,
         profiles,
+        model: None,
     };
     p.definitions = BTreeMap::from([(def.id.clone(), def)]);
     p.instances = vec![FeatureInstance {

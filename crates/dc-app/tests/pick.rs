@@ -81,6 +81,7 @@ fn project(shapes: Vec<Shape>) -> Project {
                 name: shape.id.to_owned(),
                 shape: None,
                 profiles: vec![shape.profile],
+                model: None,
             },
         );
         project.instances.push(FeatureInstance {

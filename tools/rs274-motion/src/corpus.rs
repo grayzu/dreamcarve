@@ -275,6 +275,17 @@ pub fn export(project: &Project) -> Result<Vec<String>, String> {
             Operation::PhotoVCarve(op) => {
                 (dc_cam::generate_photo(project, op).map_err(err)?.0, None)
             }
+            // Format 33: no corpus case holds a surface operation, and the
+            // generators refuse one until they are built (phase 7, slices
+            // 10 and 11).
+            Operation::SurfaceRough(op) => (
+                dc_cam::generate_surface_rough(project, op).map_err(err)?.0,
+                None,
+            ),
+            Operation::SurfaceFinish(op) => (
+                dc_cam::generate_surface_finish(project, op).map_err(err)?.0,
+                None,
+            ),
             // Format 20: each tool run is written with its own tool.
             Operation::VCarve(op) => {
                 for run in generate_vcarve(project, op).map_err(err)?.0 {

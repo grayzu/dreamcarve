@@ -8,7 +8,9 @@
 //! dc-project" for the V-Carve, the Inlay, the bitmap and the Photo
 //! V-Carve; `docs/specs/phase-5/design.md`, "Data model → dc-project" for
 //! a definition's shape, groups, construction geometry and a bitmap's
-//! opacity). Every type here is persisted in a `.dcv` file, so each one
+//! opacity; `docs/specs/phase-7/design.md`, "Data model → dc-project
+//! (format 33)" for a definition's model and the two surface operations;
+//! the models themselves are in `model_data.rs`). Every type here is persisted in a `.dcv` file, so each one
 //! denies unknown fields and serializes `Option` as `null`
 //! (`docs/rust-guidelines.md`, "Serialization"). `Option` fields are also
 //! required on load (`deserialize_with = "Option::deserialize"` turns off
@@ -23,7 +25,10 @@
 //! Geometry is Y-up, Z-up, millimetres (ADR-0001). Stock occupies
 //! `[0, width] × [0, height] × [0, thickness]` in project space.
 
-use crate::ids::{BitmapId, DefinitionId, GroupId, InstanceId, OperationId, TabId, ToolId};
+use crate::ids::{
+    BitmapId, DefinitionId, GroupId, InstanceId, ModelId, OperationId, TabId, ToolId,
+};
+use crate::model_data::Model;
 use crate::post_processor::PostProcessorRef;
 use crate::shape::Shape;
 use crate::units_input;
@@ -83,6 +88,10 @@ pub struct Project {
     /// capability 46), each carved by the Photo V-Carves that name it.
     /// Empty for a project made from a drawing and for a migrated one.
     pub bitmaps: Vec<Bitmap>,
+    /// The models (format 33; phase 7 functional spec, capability 135):
+    /// meshes and heightmaps, embedded, each placed by the instances of
+    /// the definition that names it. Empty for a migrated project.
+    pub models: Vec<Model>,
     /// The bundled post-processor definition version and the user's
     /// settings for it (ADR-0004).
     pub post_processor: PostProcessorRef,
@@ -251,8 +260,16 @@ pub struct FeatureDefinition {
     #[serde(deserialize_with = "Option::deserialize")]
     pub shape: Option<Shape>,
     /// Outline polylines in definition space, millimetres, Y-up: what is
-    /// cut.
+    /// cut. A model's are its outline seen from above, largest first,
+    /// made when the model is added, turned or updated.
     pub profiles: Vec<Polyline>,
+    /// The model this definition places (format 33), by its id (`"m1"`);
+    /// `None` for a shape. The one optional field a file leaves out when
+    /// it is `None`, so a project with no model saves as it did but for
+    /// its empty list of models (phase 7 functional spec, capability
+    /// 135).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelId>,
 }
 
 /// A placed copy of a feature definition.
@@ -283,9 +300,12 @@ pub struct FeatureInstance {
     #[serde(deserialize_with = "Option::deserialize")]
     pub group: Option<GroupId>,
     /// Top of the feature, millimetres above the material bottom. `None`
-    /// until the user sets it; nothing reads it yet, so it is never
-    /// guessed. Reserved: validation checks only its range and that
-    /// it is not below `z_bottom_mm`.
+    /// until the user sets it, and never guessed. An instance of a model
+    /// (format 33) needs it and `z_bottom_mm`, top above bottom: the
+    /// model's own heights, from 0 at its lowest point to its natural
+    /// height, map onto `[z_bottom_mm, z_top_mm]`. On a shape nothing
+    /// reads it, and validation checks only its range and that it is not
+    /// below `z_bottom_mm`.
     #[serde(deserialize_with = "units_input::opt_mm")]
     pub z_top_mm: Option<f64>,
     /// Bottom of the feature, millimetres above the material bottom. `None`
@@ -490,7 +510,7 @@ impl ToolKind {
 }
 
 /// A machining operation: Profile, Pocket, Drill, Bore, Engrave, V-Carve,
-/// Inlay or Photo V-Carve. Tagged by `kind` in the file, so each one reads
+/// Inlay, Photo V-Carve, Surface Rough or Surface Finish. Tagged by `kind` in the file, so each one reads
 /// as a flat object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -516,6 +536,12 @@ pub enum Operation {
     /// Carve a picture as parallel V-bit grooves whose depth follows its
     /// darkness (format 27).
     PhotoVCarve(PhotoVCarveOp),
+    /// Clear the stock above models in level steps, leaving a skin for
+    /// the finish (format 33).
+    SurfaceRough(SurfaceRoughOp),
+    /// Follow the surface of models with the tool's own shape (format
+    /// 33).
+    SurfaceFinish(SurfaceFinishOp),
 }
 
 /// `$value` of the operation inside `$operation`, whatever its kind,
@@ -532,6 +558,8 @@ macro_rules! each_kind {
             Operation::VCarve($op) => $value,
             Operation::Inlay($op) => $value,
             Operation::PhotoVCarve($op) => $value,
+            Operation::SurfaceRough($op) => $value,
+            Operation::SurfaceFinish($op) => $value,
         }
     };
 }
@@ -595,7 +623,9 @@ impl Operation {
             | Self::Drill(_)
             | Self::Bore(_)
             | Self::Engrave(_)
-            | Self::PhotoVCarve(_) => &[],
+            | Self::PhotoVCarve(_)
+            | Self::SurfaceRough(_)
+            | Self::SurfaceFinish(_) => &[],
         };
         let cut_out = match self {
             Self::Inlay(op) => op.cut_out.as_ref().map(|c| &c.tool),
@@ -641,6 +671,8 @@ impl Operation {
             Self::VCarve(op) => &op.targets,
             Self::Inlay(op) => &op.targets,
             Self::PhotoVCarve(_) => &[],
+            Self::SurfaceRough(op) => &op.targets,
+            Self::SurfaceFinish(op) => &op.targets,
         }
     }
 
@@ -660,6 +692,8 @@ impl Operation {
     /// cut on its own board, [`InlayOp::engagement_mm`]), `None` until set.
     /// A Photo V-Carve's is its start depth plus its `max_depth_mm`, where
     /// its darkest pixels are carved (format 27), `None` until that is set.
+    /// A Surface Rough and a Surface Finish have none (format 33): they
+    /// cut to their models, so `None`, which is not an unset value.
     pub fn depth_mm(&self) -> Option<f64> {
         match self {
             Self::Profile(op) => op.depth_mm,
@@ -671,13 +705,26 @@ impl Operation {
             Self::VCarve(op) => op.flat_depth_mm.map(|f| op.start_depth_mm + f),
             Self::Inlay(op) => op.engagement_mm(Board::Female),
             Self::PhotoVCarve(op) => op.max_depth_mm.map(|d| op.start_depth_mm + d),
+            Self::SurfaceRough(_) | Self::SurfaceFinish(_) => None,
         }
     }
 
     /// How far below the stock bottom a through cut goes, and the most
-    /// any cut may, millimetres (S1).
+    /// any cut may, millimetres (S1). A Surface Rough and a Surface
+    /// Finish have no such setting (format 33) and never cut below the
+    /// stock bottom: 0.
     pub fn through_cut_allowance_mm(&self) -> f64 {
-        each_kind!(self, op => op.through_cut_allowance_mm)
+        match self {
+            Self::Profile(op) => op.through_cut_allowance_mm,
+            Self::Pocket(op) => op.through_cut_allowance_mm,
+            Self::Drill(op) => op.through_cut_allowance_mm,
+            Self::Bore(op) => op.through_cut_allowance_mm,
+            Self::Engrave(op) => op.through_cut_allowance_mm,
+            Self::VCarve(op) => op.through_cut_allowance_mm,
+            Self::Inlay(op) => op.through_cut_allowance_mm,
+            Self::PhotoVCarve(op) => op.through_cut_allowance_mm,
+            Self::SurfaceRough(_) | Self::SurfaceFinish(_) => 0.0,
+        }
     }
 
     /// The depth the operation cuts to in stock `thickness_mm` thick,
@@ -696,12 +743,17 @@ impl Operation {
             | Self::Engrave(_) => {
                 through_cut_depth_mm(depth_mm, thickness_mm, self.through_cut_allowance_mm())
             }
-            Self::VCarve(_) | Self::Inlay(_) | Self::PhotoVCarve(_) => depth_mm,
+            Self::VCarve(_)
+            | Self::Inlay(_)
+            | Self::PhotoVCarve(_)
+            | Self::SurfaceRough(_)
+            | Self::SurfaceFinish(_) => depth_mm,
         })
     }
 
     /// The operation's kind as the file tags it: `profile`, `pocket`,
-    /// `drill`, `bore`, `engrave`, `v_carve`, `inlay` or `photo_v_carve`.
+    /// `drill`, `bore`, `engrave`, `v_carve`, `inlay`, `photo_v_carve`,
+    /// `surface_rough` or `surface_finish`.
     #[must_use]
     pub const fn kind(&self) -> &'static str {
         match self {
@@ -713,8 +765,206 @@ impl Operation {
             Self::VCarve(_) => "v_carve",
             Self::Inlay(_) => "inlay",
             Self::PhotoVCarve(_) => "photo_v_carve",
+            Self::SurfaceRough(_) => "surface_rough",
+            Self::SurfaceFinish(_) => "surface_finish",
         }
     }
+}
+
+/// A Surface Rough operation (format 33; `docs/specs/phase-7/
+/// functional.md`, capability 143): clears the stock above its models in
+/// level steps, each level through the Pocket code, leaving the models
+/// standing with a skin for the finish. It has no depth and no
+/// through-cut allowance: it cuts to its models and never below the
+/// stock bottom.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SurfaceRoughOp {
+    /// This operation's id.
+    pub id: OperationId,
+    /// Display name.
+    pub name: String,
+    /// Whether the operation is included in export.
+    pub enabled: bool,
+    /// Instances of models, cut as one surface.
+    pub targets: Vec<InstanceId>,
+    /// The tool to cut with: an end mill is usual, a ball nose accepted.
+    pub tool: ToolId,
+    /// The height of each level, millimetres; overrides
+    /// [`Tool::step_down_mm`].
+    #[serde(deserialize_with = "units_input::opt_mm")]
+    pub step_down_mm: Option<f64>,
+    /// Step-over between the passes of a level as a fraction of the tool
+    /// diameter, in (0, 1]; overrides [`Tool::step_over_fraction`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub step_over_fraction: Option<f64>,
+    /// Offset rings or raster lines, as a Pocket's; a raster's angle is
+    /// in it.
+    pub clearance: ClearanceStrategy,
+    /// Climb or conventional milling.
+    pub direction: CutDirection,
+    /// One hollow at a time, or one level everywhere.
+    pub order: SurfaceOrder,
+    /// The skin left on the models' sides, millimetres, 0 or more.
+    #[serde(deserialize_with = "units_input::mm")]
+    pub leave_radial_mm: f64,
+    /// The skin left above the models, millimetres, 0 or more.
+    #[serde(deserialize_with = "units_input::mm")]
+    pub leave_axial_mm: f64,
+    /// How each level is reached, as a Pocket's.
+    pub entry: Entry,
+    /// Where the operation cuts (capability 145).
+    pub boundary: Boundary,
+    /// Retract height above the stock top, millimetres.
+    #[serde(deserialize_with = "units_input::mm")]
+    pub safe_z_mm: f64,
+}
+
+/// A Surface Finish operation (format 33; phase 7 functional spec,
+/// capability 144): follows its models' surface with the tool's own
+/// shape, so the cutter touches the surface and never enters it. No
+/// depth and no through-cut allowance, as a [`SurfaceRoughOp`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SurfaceFinishOp {
+    /// This operation's id.
+    pub id: OperationId,
+    /// Display name.
+    pub name: String,
+    /// Whether the operation is included in export.
+    pub enabled: bool,
+    /// Instances of models, cut as one surface.
+    pub targets: Vec<InstanceId>,
+    /// The tool to cut with: a ball nose, a tapered ball nose, an end
+    /// mill or a V-bit, each cut with its true shape.
+    pub tool: ToolId,
+    /// How the passes are laid.
+    pub strategy: FinishStrategy,
+    /// The height of the ridge a ball-ended tool leaves between passes,
+    /// millimetres: above 0 and below the ball's radius. Set, it sets the
+    /// spacing; `None` spaces by the stepover.
+    #[serde(deserialize_with = "units_input::opt_mm")]
+    pub scallop_height_mm: Option<f64>,
+    /// The spacing of the passes as a fraction of the tool diameter, in
+    /// (0, 1], where `scallop_height_mm` does not set it; overrides
+    /// [`Tool::step_over_fraction`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub step_over_fraction: Option<f64>,
+    /// Waterline: the height between rings, millimetres; overrides
+    /// [`Tool::step_down_mm`].
+    #[serde(deserialize_with = "units_input::opt_mm")]
+    pub step_down_mm: Option<f64>,
+    /// Parallel: the direction of the passes, degrees counter-clockwise
+    /// from +X (Y-up).
+    pub angle_deg: f64,
+    /// Conventional, climb, or (Parallel) both ways.
+    pub direction: FinishDirection,
+    /// Material left on the surface for a second, finer finish,
+    /// millimetres, 0 or more.
+    #[serde(deserialize_with = "units_input::mm")]
+    pub leave_mm: f64,
+    /// Cut only where the surface is at least this steep, degrees from 0
+    /// (flat) to 90 (vertical); `None` is no lower limit.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub slope_min_deg: Option<f64>,
+    /// Cut only where the surface is at most this steep, degrees, as
+    /// `slope_min_deg`; `None` is no upper limit.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub slope_max_deg: Option<f64>,
+    /// Waterline: add rings where the surface is shallow.
+    pub adaptive: bool,
+    /// One pass along the walls and over the floors Surface Rough left
+    /// at their final level, before the surface is followed (capability
+    /// 146); `None` is off.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub cleanup: Option<Cleanup>,
+    /// Where the operation cuts (capability 145).
+    pub boundary: Boundary,
+    /// Retract height above the stock top, millimetres.
+    #[serde(deserialize_with = "units_input::mm")]
+    pub safe_z_mm: f64,
+}
+
+/// Where a surface operation cuts (format 33; phase 7 functional spec,
+/// capability 145). Saved as `"around_model"`, `"whole_stock"`, or
+/// `{ "shapes": { "within": ["i3"], "keep_out": [] } }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Boundary {
+    /// Over the models' outline and a margin round it for the tool.
+    AroundModel,
+    /// Over the whole stock.
+    WholeStock,
+    /// Inside closed shapes of the Design step, and out of others.
+    Shapes {
+        /// Instances whose closed outlines, united, are where it cuts.
+        within: Vec<InstanceId>,
+        /// Instances whose closed outlines stay at the stock top.
+        keep_out: Vec<InstanceId>,
+    },
+}
+
+impl Boundary {
+    /// The instances the boundary names, with whether each is one to
+    /// keep out of: `within` first, then `keep_out`. None for the two
+    /// boundaries that name no shape.
+    pub fn shapes(&self) -> impl Iterator<Item = (&InstanceId, bool)> {
+        let (within, keep_out): (&[InstanceId], &[InstanceId]) = match self {
+            Self::AroundModel | Self::WholeStock => (&[], &[]),
+            Self::Shapes { within, keep_out } => (within, keep_out),
+        };
+        within
+            .iter()
+            .map(|id| (id, false))
+            .chain(keep_out.iter().map(|id| (id, true)))
+    }
+}
+
+/// How a Surface Finish lays its passes (capability 144). Saved as
+/// `"parallel"`, `"waterline"` or `"constant_scallop"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FinishStrategy {
+    /// Straight passes at an angle, rising and falling over the surface.
+    Parallel,
+    /// Level rings round the model, best on steep sides.
+    Waterline,
+    /// Passes spaced so the ridges between them are as high on slopes as
+    /// on flats.
+    ConstantScallop,
+}
+
+/// Which way a Surface Finish's passes run (capability 144).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FinishDirection {
+    /// Conventional milling.
+    Conventional,
+    /// Climb milling.
+    Climb,
+    /// Parallel: alternate passes in opposite directions, which halves
+    /// the travel.
+    BothWays,
+}
+
+/// The order a Surface Rough clears in (capability 143).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SurfaceOrder {
+    /// One hollow to its bottom before the next.
+    ByArea,
+    /// One level everywhere before the next.
+    ByLevel,
+}
+
+/// What a Surface Finish's cleanup passes cut (capability 146).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cleanup {
+    /// A pass along the walls of the terraces.
+    pub walls: bool,
+    /// A pass over the floors of the terraces.
+    pub floors: bool,
 }
 
 /// A Photo V-Carve operation (format 27; `docs/specs/phase-3/

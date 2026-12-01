@@ -167,6 +167,7 @@ pub fn boundary_case(base: &Case) -> Case {
             name: format!("Boundary {}", k + 1),
             shape: None,
             profiles: drawn.profiles,
+            model: None,
         };
         let id = InstanceId::new(format!("b{}", k + 1));
         project.instances.push(FeatureInstance {

@@ -549,6 +549,7 @@ fn helix_handoff_in_a_ring_pocket_exports() {
         name: "Cell 0".into(),
         shape: None,
         profiles: vec![Polyline::rect(Point::new(-hw, -hh), 2.0 * hw, 2.0 * hh)],
+        model: None,
     };
     let transform = Transform::from([
         0.995_419_341_093_451_9,
@@ -817,6 +818,7 @@ fn steep_ramp_on_circles() -> Project {
                 vec![Vertex::new(r, 0.0, 1.0), Vertex::new(-r, 0.0, 1.0)],
                 true,
             )],
+            model: None,
         };
         let mut instance = template.clone();
         instance.id = InstanceId::new(format!("i{n}"));

@@ -59,6 +59,7 @@ fn project(profiles: Vec<Polyline>, placements: &[(&str, Transform)]) -> Project
         name: "Shape".into(),
         shape: None,
         profiles,
+        model: None,
     };
     p.definitions = BTreeMap::from([(def.id.clone(), def)]);
     p.instances = placements

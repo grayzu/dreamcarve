@@ -760,7 +760,142 @@ fn samples() -> Vec<Problem> {
     all.push(Problem::FirstToolNeedsM6 {
         post: "grbl".into(),
     });
+    all.extend(model_samples());
     all
+}
+
+/// The samples of what format 33 added: a model's problems and a surface
+/// operation's, one of every branch.
+#[allow(clippy::too_many_lines, reason = "one literal per variant and branch")]
+fn model_samples() -> Vec<Problem> {
+    use crate::bitmap::{BitmapColour, BitmapError};
+    use crate::model_data::ModelError;
+    let model = || ModelId::new("m1");
+    let name = || String::from("Finish");
+    let placed = || String::from("Block 1");
+    let heights = |z_top_mm, z_bottom_mm| Problem::ModelWithoutHeights {
+        instance: instance(),
+        name: placed(),
+        z_top_mm,
+        z_bottom_mm,
+    };
+    let slope = |field, slope_min_deg, slope_max_deg| Problem::SurfaceSlopeInvalid {
+        operation: op(),
+        name: name(),
+        field,
+        slope_min_deg,
+        slope_max_deg,
+    };
+    vec![
+        Problem::DuplicateModelId { id: model() },
+        Problem::ModelUnknown {
+            definition: DefinitionId::new("d2"),
+            name: "Block".into(),
+            model: ModelId::new("nope"),
+        },
+        Problem::ModelUnreadable {
+            model: model(),
+            name: "Block".into(),
+            field: "data",
+            reason: ModelError::Mesh(GeometryError::MeshTooLarge {
+                triangles: 2_000_001,
+                limit: 2_000_000,
+            }),
+        },
+        Problem::ModelUnreadable {
+            model: model(),
+            name: "Block".into(),
+            field: "data",
+            reason: ModelError::Triples {
+                field: "vertices_base64",
+                bytes: 8,
+            },
+        },
+        Problem::ModelUnreadable {
+            model: ModelId::new("m2"),
+            name: "Terrain".into(),
+            field: "picture",
+            reason: ModelError::Picture(BitmapError::TooLarge {
+                width_px: 9000,
+                height_px: 10,
+                limit_px: 8192,
+            }),
+        },
+        heights(None, None),
+        heights(None, Some(2.0)),
+        heights(Some(6.0), None),
+        heights(Some(2.0), Some(2.0)),
+        Problem::HeightmapNotGrayscale {
+            model: ModelId::new("m2"),
+            name: "Terrain".into(),
+            colour: BitmapColour::Rgb,
+            bit_depth: 8,
+        },
+        Problem::SurfaceTargetNotModel {
+            operation: op(),
+            name: name(),
+            instance: instance(),
+            instance_name: "Rectangle 1".into(),
+        },
+        Problem::SurfaceNoTargets {
+            operation: op(),
+            name: name(),
+        },
+        Problem::SurfaceScallopOutOfRange {
+            operation: op(),
+            name: name(),
+            scallop_height_mm: 0.0,
+            ball_radius_mm: None,
+        },
+        Problem::SurfaceScallopOutOfRange {
+            operation: op(),
+            name: name(),
+            scallop_height_mm: 2.0,
+            ball_radius_mm: Some(1.5875),
+        },
+        slope("slope_min_deg", Some(60.0), Some(30.0)),
+        slope("slope_min_deg", Some(-5.0), None),
+        slope("slope_max_deg", None, Some(120.0)),
+        Problem::SurfaceLeaveExceedsModel {
+            operation: op(),
+            name: name(),
+            field: "leave_mm",
+            leave_mm: 5.0,
+            instance: instance(),
+            instance_name: placed(),
+            model_height_mm: 4.0,
+        },
+        Problem::BoundaryShapeOpen {
+            operation: op(),
+            name: name(),
+            instance: instance(),
+            instance_name: "Line 1".into(),
+            keep_out: false,
+        },
+        Problem::BoundaryShapeOpen {
+            operation: op(),
+            name: name(),
+            instance: instance(),
+            instance_name: "Line 1".into(),
+            keep_out: true,
+        },
+        Problem::ModelInShapeCommand {
+            definition: DefinitionId::new("d2"),
+            name: "Block".into(),
+            command: "hold a shape's sizes; set `shape` to null",
+        },
+        Problem::ModelAboveStock {
+            instance: instance(),
+            name: placed(),
+            z_top_mm: 8.0,
+            thickness_mm: 6.0,
+        },
+        Problem::ModelBelowStock {
+            instance: instance(),
+            name: placed(),
+            z_bottom_mm: -1.5,
+        },
+    ]
 }
 
 /// The snapshot text of `problems`: four labelled lines each, a blank
@@ -787,7 +922,7 @@ fn render(problems: &[Problem]) -> String {
 fn every_problem_reads_as_the_snapshot_says() {
     let samples = samples();
     let codes: BTreeSet<&str> = samples.iter().map(Problem::code).collect();
-    assert_eq!(codes.len(), 93, "a variant has no sample: {codes:?}");
+    assert_eq!(codes.len(), 107, "a variant has no sample: {codes:?}");
     let actual = render(&samples);
     if std::env::var_os(UPDATE).is_some() {
         std::fs::write(SNAPSHOT_PATH, &actual).unwrap();

@@ -478,6 +478,7 @@ fn project_of(shapes: &[(&str, Vec<Polyline>)]) -> Project {
                 name: (*id).to_owned(),
                 shape: None,
                 profiles: profiles.clone(),
+                model: None,
             },
         );
         p.instances.push(FeatureInstance {
