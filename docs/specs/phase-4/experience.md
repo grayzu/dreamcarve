@@ -179,7 +179,9 @@ what to press next.
   that deselects; with nothing selected there is no card and the
   Viewport takes the room. On Design: *Properties · square* in 13-px
   SemiBold, the Arrange group (section 7, "Split button") before the
-  close button, and the placement fields. On Tools: the tool's type
+  close button, then what the selection is (*Path*, *Rectangle*,
+  *Mixed shapes*; functional 58) at the title size, and the placement
+  fields. On Tools: the tool's type
   glyph and name, its fields, and *Save to library* in a footer that
   stays in view. On Operations: the operation editor with its own
   header (section 7, "Editor header").

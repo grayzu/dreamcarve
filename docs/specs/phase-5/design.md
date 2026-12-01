@@ -728,7 +728,14 @@ when they are all of a kind (*Line*, *Arc*, *Spline*), else *Path*.
 the project as `dc_app::properties` is: `section(project, strings, id)`
 gives the rows (`SizeRow`s), the choices and the note the tool bar's
 types already carry; `set_size` and `set_option` give the `SetOutline`
-that a typed size or a choice makes.
+that a typed size or a choice makes. `kind(project, strings, ids)` is
+the heading over the selection's Properties (phase 4 functional 58, the
+maintainer's testing of 2026-11-30): a shape that keeps sizes by its
+kind, the section's title; a path as `tool::path` names a drawn one
+(one open path whose spans are all lines, arcs or curves is a *Line*,
+an *Arc* or a *Spline*; any other a *Path*); several shapes by their
+shared kind in the plural (`[shape.many]`), else their family,
+*Polygons* or *Paths*, else *Mixed shapes*.
 
 Properties shows a length `s` as `s · k`, where `k` (`even_scale`) is
 the length of the instance's linear part's columns when that part is a

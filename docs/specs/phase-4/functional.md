@@ -487,6 +487,21 @@ folder are app preferences, kept outside the project.
     selection's **X** and **Y** (bottom-left of its bounding box), and
     **W** and **H** with a **proportion link** to their right: one
     chain glyph spanning both rows, linked (the default) or broken.
+    Above them, under the header's *Properties · name*, a heading says
+    what the selection is (the maintainer's testing, 2026-11-30: "The
+    properties pane is not consistently titled. Most of the closed
+    shapes show the type of shape it is but the open shapes (line, arc,
+    spline, path, etc.) do not. All should show this info."): a shape
+    that keeps its sizes by its kind, as its tool names it (*Rectangle*,
+    *Circle*, *Ellipse*, *Hexagon* and the other polygons' names,
+    *Slot*, *Gear*, *Text*; phase 5, 84); a path by what its drawing
+    tool would name it, *Line*, *Arc* or *Spline* for one open path all
+    of lines, all of arcs or all of curves, and *Path* for any other
+    (closed, mixed, several outlines: an import or a converted shape).
+    Several shapes are headed by the kind they share, plural
+    (*Rectangles*, *Hexagons*, *Lines*), else by the family they share
+    (*Polygons*; *Paths* for lines, arcs, splines and paths), else
+    *Mixed shapes*. A linked copy is headed as its definition is.
     Typing X or Y moves the selection; typing W or H scales it about its
     bounding-box centre, the other following while the link is closed; a
     selection of several moves as one. An **H of 0** lays a line level

@@ -275,7 +275,8 @@ capability 52); what a tool holds before it commits is not project data.
 84. **Parametric shapes** (ADR-0006; PureCutCNC's canned shapes). A
     Rectangle, Circle, Ellipse, Polygon, Slot, Gear and Text keep the
     sizes they were drawn with. Properties shows them in a **Shape**
-    section above the placement fields, in project units, as the shape
+    section above the placement fields, under the heading that names
+    the shape (phase 4, 58), in project units, as the shape
     is placed (a shape scaled to twice its size reads twice its drawn
     sizes); typing one changes the shape about its own centre, in one
     undo step named for it (*Set width of “Slot 1”*), and every linked

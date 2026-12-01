@@ -831,6 +831,16 @@ before that; its changes are those under Unreleased.
 
 ### Fixed
 
+- **Properties say what every shape is.** A rectangle, circle, polygon
+  or another shape that keeps its sizes was headed with its kind, but a
+  line, an arc, a spline, a path, an imported outline and a converted
+  shape were not. Now every selected shape's Properties open with what
+  it is: *Rectangle*, *Hexagon*, *Text*, *Line*, *Arc*, *Spline* (one
+  open path all of lines, arcs or curves, as its tool names it) or
+  *Path* (anything else). Several shapes are headed with the kind they
+  share, *Rectangles*, or the family, *Polygons* or *Paths*, else
+  *Mixed shapes*
+  ([Placing shapes](docs/book/src/user-guide/placing-shapes.md)).
 - **Line art from Inkscape and Cricut files can be cut.** Their outlines
   often close a few micrometres short of where they began, or double back
   on themselves where a curve's handle overshoots; DreamCarve then said

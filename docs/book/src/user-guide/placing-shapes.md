@@ -54,10 +54,11 @@ A selected shape is drawn in the accent colour inside a box with a handle
 at each corner and one more above it, and the **Inspector** opens at the
 right with the selection's **Properties**:
 
-![The plaque with the square selected: a box round it on the Viewport with a handle at each corner and a round handle above; in the Inspector, "Properties · square", the Arrange buttons, X 85 mm, Y 33 mm, W 30 mm, H 30 mm with a link between W and H, and "Targeted by: Square recess"](figures/app/place-selected.png)
+![The plaque with the square selected: a box round it on the Viewport with a handle at each corner and a round handle above; in the Inspector, "Properties · square", the Arrange buttons, the heading "Path", X 85 mm, Y 33 mm, W 30 mm, H 30 mm with a link between W and H, and "Targeted by: Square recess"](figures/app/place-selected.png)
 
 | Field | What it is |
 | --- | --- |
+| The heading | What the shape is: **Rectangle**, **Circle**, **Hexagon**, **Text** and the other [shapes that keep their sizes](drawing-shapes.md#shapes-that-keep-their-sizes); **Line**, **Arc** or **Spline** for one open path drawn all of lines, arcs or curves; **Path** for any other path, such as an imported outline or a converted shape. Several shapes are headed with the kind they share (**Rectangles**), the family (**Polygons**, **Paths**), or **Mixed shapes** |
 | **X**, **Y** | Where the selection's [origin](#the-origin) is, measured from the stock's bottom-left corner: the middle of its box, until you choose another of the nine points |
 | **W**, **H** | The box's width (along X) and height (along Y) |
 | The link beside W and H | **Keep proportions**. Closed, typing one of W and H changes the other to match. Click it to open it |
