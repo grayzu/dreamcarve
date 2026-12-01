@@ -159,6 +159,45 @@ spec it belongs to.
   slices: SVG import reads through the same XML library and may
   overflow the stack on deeply nested input the same way.
 
+- Slice 8, the surface. **The drop is held between two bounds, proved
+  in `surface/drop.rs` and tested on the six exact shapes with the four
+  cutters**: never below the cutter's contact height on the model
+  (tested to 10⁻⁶ mm), and no higher than the contact height of the
+  same cutter made a cell's diagonal wider, which over a slope `m` is
+  `m · √2 · cell` and beside a wall is a stand-off of up to a cell's
+  diagonal. Each cell is taken two billionths of a cell nearer than it
+  measures, to cover `HeightGrid`'s own overlap rule.
+  **A heightmap's cell is the exact highest of its blend over the
+  cell**, where the design took corners, middle and pixel middles: a
+  ridge between a cell's corners was missed. **A section is asked of
+  `Surface::sections(cell)`**, with the budget an argument and its
+  warnings in the `Section`; a heightmap's contour is taken the same
+  hair above the level as a mesh's slice. **The slicer gives the piece
+  of a triangle with a corner exactly on the level**, which upstream
+  drops (it takes that corner twice), opening the ring; it keeps no
+  cache and stitches at most 2 000 open chains. **The cutter may come
+  within 0.002 mm of touching kept material**
+  (`KEPT_CONTACT_TOLERANCE_MM`), or a pass along the domain's edge
+  would break all along it; the kept test takes no stock to leave.
+  **A tab's footprint** is its stretch of the outline, the Profile's
+  kerf wide on the kerf's side, grown by the cutter's radius; **a
+  Pocket that cuts round the model as an island does not raise the
+  floor.** **A rough's surface has a flat tip** and takes an end mill
+  or a ball nose only. The three warnings name their operation and are
+  in the book's Warnings chapter, which a test requires; errors added
+  beyond the design's two are `SurfaceCutter`, `SurfaceRoughCutter`,
+  `SurfaceNoTargets`, `SurfaceTarget` and `SurfaceLeave`. `dc-cam`'s
+  tests now use `proptest` and `dc-geometry`'s `test-support` (a line
+  each in its manifest, one in `Cargo.lock`; the workspace's list is
+  untouched). `mesh-export.ts` was run with PureCutCNC's own `tsx` on
+  the three fixtures that hold a model (twice each, byte-identical,
+  every mesh wound outwards); no file of theirs is committed until
+  slices 10 and 11 make their cases. Not built here: the cache of
+  grids (the generators ask once), and the warnings and errors only a
+  generator raises (`surface_below_stock`, `surface_beyond_flute`,
+  `surface_floor_collapsed`, `SurfaceNoLevels`, the slope and
+  refinement ones).
+
 ## Where it stands
 
 Baseline before the first slice, on macOS at `60026ff9`: 3,997 tests pass, 50 are
@@ -171,6 +210,7 @@ ran as `cargo test --workspace --no-fail-fast`, which includes the doc
 tests. After slice 1: 4,032 pass, with the same 50 ignored
 and the same one failing. After slice 9: 4,034. After slice 2: 4,070. After
 slices 3 and 4, in their worktree before the merge: 4,077. After slice 2: 4,070.
+With slices 2 to 4 merged, before slice 8: 4,113. After slice 8: 4,190.
 
 ## Slices
 
@@ -184,7 +224,7 @@ slices 3 and 4, in their worktree before the merge: 4,077. After slice 2: 4,070.
 | 5 | Heightmap pictures and the outline | |
 | 6 | Placing, and `dreamcarve model add \| list \| set` | |
 | 7 | The window, models | |
-| 8 | The surface | |
+| 8 | The surface. `dc_cam::surface`: `Tip` for the four cutters, `slice`, `section` (meshes and heightmaps, the budgets), `drop_tip_mm` with its two bounds and the cell rule, `Surface::of_rough` and `of_finish` (targets placed, domain, floor, tabs), `Kept`, `descent_feed_mm_min`, `scallop`; three warnings, seven errors; `tools/parity/mesh-export.ts` | done |
 | 9 | Pocket, a level at a time. `pocket::level::{plan_level, cut_level}`; Pocket and V-Carve's clearing call them a pass at a time; the 29 golden cases unchanged | done |
 | 10 | Surface Rough | |
 | 11 | Surface Finish, Parallel | |
