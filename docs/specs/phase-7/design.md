@@ -512,6 +512,20 @@ moved by their build item's transform at read, so `MeshFile::units` is
 `Some(Mm)` for one and a stored mesh is always in the file's world
 frame.
 
+As built (slices 3 and 4): `RawMesh` keeps its positions and triangles
+private behind `positions()`, `triangles()` and `tri_mesh()`, and
+`RawMesh::new` checks what `TriMesh::new` checks, so a body is always a
+mesh. `MeshBody::placement` is the build item's transform in
+millimetres as a record: it is already applied to the body's
+positions. `MeshUnits` (`Mm`, `Inch`) is declared in
+`dc_import::model` until slice 6 joins it to format 33's. An STL's and
+an OBJ's bodies are the mesh's separate pieces
+(`TriMesh::bodies`); positions no triangle names are dropped. Refusals
+are `ImportError::{MeshUnreadable, MeshLine, MeshElement, MeshTooLarge,
+MeshPackageTooLarge, MeshTooManyExtensions, NotAMesh, MeshGeometry}` and notes
+`ImportWarning::{MeshFacesSkipped, MeshTooManyBodies,
+MeshExtensionIgnored, MeshMaterialsIgnored, MeshBuildItemEmpty}`.
+
 ### dc-cam
 
 ```rust
@@ -606,8 +620,16 @@ seen from +Z. Angles are counter-clockwise from +X.
 - **STL.** Binary when `84 + 50·n` equals the length for the count at
   byte 80, else ASCII (`facet`/`vertex` tokens; a file starting `solid`
   can be binary). Normals are ignored. Vertices are welded by exact
-  `f32` bits to build the index.
-- **OBJ.** As the table says.
+  `f32` bits to build the index, a negative zero counting as zero. A
+  file is text only when it starts with `solid` and has `facet` in its
+  first 64 KiB; any other whose length does not fit its count is
+  refused as cut short, where SolidCraft reads the triangles that are
+  there. A text file must close each `facet` and `solid`, and a facet
+  has exactly three vertices of three finite numbers, where SolidCraft
+  drops the facet.
+- **OBJ.** As the table says. Numbers are read strictly (`1.5mm` is
+  refused, where upstream's `parseFloat` reads 1.5), and a face of
+  fewer than three corners is counted with the faces skipped.
 - **3MF.** The package is a zip (`zip`, already in the tree); the model
   part is the target of the root relationship of type
   `…/3dmanufacturing/2013/01/3dmodel`, read with `roxmltree` (in the
@@ -621,7 +643,24 @@ seen from +Z. Angles are counter-clockwise from +X.
   note naming it, and the core mesh is still read. Zip limits: 512 MB
   unpacked, one model part. Ported from SolidCraft's reader and checked
   against the published core specification (ISO/IEC 25422); both are
-  cited in the module's header.
+  cited in the module's header. As built: a package with no StartPart
+  relationship is refused (SolidCraft falls back to
+  `3D/3dmodel.model`); elements are matched in the core namespace; only
+  objects of type `model` are cut, and a build item that places none is
+  left out with a note; base materials are a note; a build item that
+  cannot be placed (a missing object, a loop, components more than 16
+  deep) refuses the file; a body beyond `MAX_COORDINATE_MM` is refused;
+  the package may have 10 000 entries; the model part may unpack to
+  192 MB (96 bytes a triangle of the limit), checked from its entry's
+  stated size before it is inflated, since its tree costs several times
+  that, and may be nine million XML nodes; XML nested more than 128
+  deep or an element of more than 96 attributes is refused before
+  `roxmltree`, which recurses without a bound and compares an element's
+  attributes pairwise, parses it; a model may declare 64 namespaces
+  beyond the core's and require 64 prefixes; the triangle limit is on
+  the file's triangles as defined and again as placed. The specification has a consumer refuse a file
+  whose required extension it does not support (3.4); the note is this
+  design's choice, and says the extension is required.
 - Refusals name the line for ASCII STL and OBJ and the element for 3MF.
   More than `MAX_TRIANGLES` triangles is refused with advice to reduce
   the mesh.

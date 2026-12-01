@@ -35,6 +35,18 @@ reverse-engineer VCarve or any other proprietary product.
   safety rules. Cite those sources in the definition's README. PureCutCNC is
   where such data starts, not proof that it is right.
 
+### Reference for the STL and 3MF readers: SolidCraft
+
+The STL and 3MF readers in `crates/dc-import/src/model/` (`stl.rs`,
+`threemf.rs`) are ported from the `crates/io` crate of
+[SolidCraft](https://github.com/tangency-labs/solidcraft) (Rust,
+MIT OR Apache-2.0, used under Apache-2.0). It is a reference for those two
+readers and nothing else, and it is not a dependency. Each file names the
+SolidCraft path and commit it was ported from. For 3MF the published core
+specification (ISO/IEC 25422) is the authority where it and SolidCraft's
+reader differ. SolidCraft's name, logo and artwork are under its own brand
+licence: use the name to attribute, and for nothing else.
+
 ## File-format interoperability
 
 Reading a data file a user owns is interoperability, not reverse engineering.
@@ -65,6 +77,19 @@ DreamCarve is Apache-2.0. Apache-2.0 §4 sets these obligations for derived code
    //
    // Ported to Rust and modified from PureCutCNC:
    //   src/path/to/original.ts
+   ```
+
+   A file ported from SolidCraft (the STL and 3MF readers only, see
+   above) keeps SolidCraft's copyright line as its `LICENSE-MIT` and
+   `NOTICE` state it:
+
+   ```rust
+   // Copyright (c) 2026 SolidCraft contributors
+   // Copyright 2026 The DreamCarve Contributors
+   // SPDX-License-Identifier: Apache-2.0
+   //
+   // Ported and modified from SolidCraft:
+   //   crates/io/src/original.rs, at commit <hash>
    ```
 
 3. Keep `NOTICE` intact. When adding a third-party dependency whose license

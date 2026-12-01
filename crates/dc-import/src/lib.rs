@@ -6,6 +6,8 @@
 //! ([`import_dxf`], phase 2) is already Y-up and only scales to millimetres.
 //! Pictures ([`bitmap::import`], phase 3.5) are decoded to the 8-bit
 //! grayscale a project's bitmap stores; placing them is the caller's.
+//! Models ([`model::read_mesh`], phase 7) are STL, OBJ and 3MF meshes, read
+//! in the file's own frame: which axis is up is the model's to say.
 //!
 //! Importers take bytes and return values: no file I/O, no printing.
 //! Problems that leave a usable result are [`ImportWarning`]s; anything that
@@ -13,6 +15,7 @@
 
 pub mod bitmap;
 pub mod dxf;
+pub mod model;
 pub mod prep;
 mod round;
 pub mod svg;
@@ -197,6 +200,85 @@ pub enum ImportError {
         /// The format the signature shows.
         found: ImageFormat,
     },
+    /// A mesh file could not be read, for a reason that is not on one
+    /// line of it: a binary STL whose length is not the one its count
+    /// gives, a file with no triangles ([`model::read_mesh`]).
+    #[error("the {format} file could not be read: {reason}")]
+    MeshUnreadable {
+        /// The format it was read as.
+        format: model::ModelFormat,
+        /// What was found.
+        reason: String,
+    },
+    /// A line of a text STL or an OBJ could not be read (functional 128:
+    /// a file is refused whole, with the line and the reason).
+    #[error("the {format} file could not be read: line {line}: {reason}")]
+    MeshLine {
+        /// The format it was read as.
+        format: model::ModelFormat,
+        /// The line, counted from 1; for an OBJ line continued with `\`,
+        /// the line it began on.
+        line: usize,
+        /// What was found there.
+        reason: String,
+    },
+    /// The file has more triangles than [`dc_geometry::MAX_TRIANGLES`];
+    /// refused from the count, before they are read, where the format
+    /// states one.
+    #[error(
+        "the mesh has more than {limit} triangles; reduce it (decimate or simplify) in the program that made it and add it again"
+    )]
+    MeshTooLarge {
+        /// [`dc_geometry::MAX_TRIANGLES`].
+        limit: usize,
+    },
+    /// An element of a 3MF's model part, or a part of its package, could
+    /// not be read (functional 128: a file is refused whole, with the
+    /// reason).
+    #[error("the 3MF file could not be read: {element}: {reason}")]
+    MeshElement {
+        /// The element at fault, as `vertex 3 of object 1`, `build item
+        /// 2` or `model`.
+        element: String,
+        /// What was found there.
+        reason: String,
+    },
+    /// A part of a 3MF package unpacks to more than the reader allows
+    /// (512 MB for the package), by the size its entry states or by what
+    /// it inflates to: a zip bomb, or a model far over
+    /// [`dc_geometry::MAX_TRIANGLES`].
+    #[error(
+        "the 3MF package's part `{part}` unpacks to more than {limit_bytes} bytes; reduce the mesh in the program that made it"
+    )]
+    MeshPackageTooLarge {
+        /// The part's name in the package.
+        part: String,
+        /// What was left of the package's allowance, bytes.
+        limit_bytes: u64,
+    },
+    /// A 3MF's `model` element declares more namespaces beyond the
+    /// core's, or lists more required extensions, than a file may. The
+    /// published extensions are a handful.
+    #[error(
+        "the 3MF file could not be read: its model declares or requires more than {limit} extensions"
+    )]
+    MeshTooManyExtensions {
+        /// The most namespaces, and the most required prefixes, a model
+        /// may have.
+        limit: usize,
+    },
+    /// [`model::read_mesh`] was given a picture format, which holds
+    /// heights and not a mesh.
+    #[error("a {format} file is a picture of heights, not a mesh")]
+    NotAMesh {
+        /// The format given.
+        format: model::ModelFormat,
+    },
+    /// The triangles read do not make a mesh. The readers check what
+    /// [`dc_geometry::TriMesh::new`] checks before they build one, so
+    /// this is not expected.
+    #[error("the mesh is not usable: {0}")]
+    MeshGeometry(#[from] dc_geometry::GeometryError),
 }
 
 impl ImportError {
@@ -480,6 +562,45 @@ pub enum ImportWarning {
     /// converted to grayscale by Rec. 601 luminance (capability 48,
     /// `image_colour_converted`).
     ImageColourConverted,
+    /// `count` faces of an OBJ were left out: each has fewer than three
+    /// corners or names a vertex that is not there (acceptance 160,
+    /// `mesh_faces_skipped`).
+    MeshFacesSkipped {
+        /// How many faces were left out.
+        count: usize,
+        /// The line of the first, counted from 1.
+        first_line: usize,
+    },
+    /// The mesh has more separate pieces than a file is split into, so
+    /// it was kept as one body (functional 130, `mesh_too_many_bodies`).
+    MeshTooManyBodies {
+        /// How many separate pieces the mesh has.
+        bodies: usize,
+        /// [`dc_geometry::MAX_BODIES`].
+        limit: usize,
+    },
+    /// A 3MF declares an extension, which is not read: the core mesh
+    /// is, and what the extension adds (slices, beam lattices, colours,
+    /// parts in other files of the package) is left out (functional 128,
+    /// `mesh_extension_ignored`).
+    MeshExtensionIgnored {
+        /// The extension's XML namespace, or its prefix when the file
+        /// requires a prefix it never declares.
+        namespace: String,
+        /// Whether the file lists it in `requiredextensions`: its writer
+        /// says the model loses key meaning without it.
+        required: bool,
+    },
+    /// A 3MF has base materials, which are not read (functional 128,
+    /// `mesh_materials_ignored`).
+    MeshMaterialsIgnored,
+    /// A build item of a 3MF places no triangles of a `model` object (an
+    /// empty object, or supports alone), so it made no body
+    /// (`mesh_build_item_empty`).
+    MeshBuildItemEmpty {
+        /// The build item, counted from 1.
+        item: usize,
+    },
 }
 
 /// The kinds of SVG content that cannot become shapes
@@ -552,6 +673,11 @@ impl ImportWarning {
             Self::Image16Bit => "image_16_bit",
             Self::ImageAlphaFlattened => "image_alpha_flattened",
             Self::ImageColourConverted => "image_colour_converted",
+            Self::MeshFacesSkipped { .. } => "mesh_faces_skipped",
+            Self::MeshTooManyBodies { .. } => "mesh_too_many_bodies",
+            Self::MeshExtensionIgnored { .. } => "mesh_extension_ignored",
+            Self::MeshMaterialsIgnored => "mesh_materials_ignored",
+            Self::MeshBuildItemEmpty { .. } => "mesh_build_item_empty",
         }
     }
 }
@@ -788,6 +914,38 @@ impl std::fmt::Display for ImportWarning {
             ),
             Self::ImageColourConverted => f.write_str(
                 "the picture is in colour; it was converted to grayscale by luminance (0.299 R + 0.587 G + 0.114 B)",
+            ),
+            Self::MeshFacesSkipped { count, first_line } => write!(
+                f,
+                "{count} face(s) of the OBJ were left out, the first on line {first_line}: each has fewer than three corners or names a vertex that is not there"
+            ),
+            Self::MeshTooManyBodies { bodies, limit } => write!(
+                f,
+                "the mesh has {bodies} separate pieces, more than the {limit} a file is split into, so it was added as one model"
+            ),
+            Self::MeshExtensionIgnored {
+                namespace,
+                required,
+            } => {
+                let name = model::extension_name(namespace);
+                if *required {
+                    write!(
+                        f,
+                        "the 3MF requires the {name}, which is not read: the plain mesh was read, and the model may be missing what the extension adds"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "the 3MF uses the {name}, which is not read; the plain mesh was read"
+                    )
+                }
+            }
+            Self::MeshMaterialsIgnored => {
+                f.write_str("the 3MF has materials or colours, which are not read")
+            }
+            Self::MeshBuildItemEmpty { item } => write!(
+                f,
+                "build item {item} of the 3MF has no mesh to cut (it is empty, or supports alone) and was left out"
             ),
         }
     }

@@ -30,6 +30,17 @@ const UPSTREAM: &str = "\
 pub fn offset() {}
 ";
 
+const SOLIDCRAFT: &str = "\
+// Copyright (c) 2026 SolidCraft contributors
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Ported and modified from SolidCraft:
+//   crates/io/src/threemf.rs, at commit 96f8d1b3be26
+
+pub fn read() {}
+";
+
 const NONE: &str = "\
 //! A module that forgot its header.
 
@@ -50,6 +61,52 @@ fn accepts_upstream_header() {
         check_source(Path::new("crates/dc-geometry/src/offset.rs"), UPSTREAM),
         Ok(())
     );
+}
+
+/// The second upstream (`AGENTS.md`, "Reference for the STL and 3MF
+/// readers"): SolidCraft's copyright line as its LICENSE-MIT and NOTICE
+/// state it, DreamCarve's, the SPDX line and the modification notice.
+#[test]
+fn accepts_solidcraft_header() {
+    assert_eq!(
+        check_source(
+            Path::new("crates/dc-import/src/model/threemf.rs"),
+            SOLIDCRAFT
+        ),
+        Ok(())
+    );
+}
+
+/// Each part of the SolidCraft form is required, and the notice names
+/// the upstream the copyright line does: a PureCutCNC notice under a
+/// SolidCraft copyright is refused, and the other way round.
+#[test]
+fn rejects_a_solidcraft_header_missing_a_part() {
+    let path = Path::new("crates/dc-import/src/model/threemf.rs");
+    let without = |line: &str| SOLIDCRAFT.replacen(line, "", 1);
+    let cases = [
+        without("// Copyright 2026 The DreamCarve Contributors\n"),
+        without("// SPDX-License-Identifier: Apache-2.0\n"),
+        without("// Ported and modified from SolidCraft:\n"),
+        SOLIDCRAFT.replacen(
+            "// Ported and modified from SolidCraft:",
+            "// Ported to Rust and modified from PureCutCNC:",
+            1,
+        ),
+        UPSTREAM.replacen(
+            "// Ported to Rust and modified from PureCutCNC:",
+            "// Ported and modified from SolidCraft:",
+            1,
+        ),
+        SOLIDCRAFT.replacen("SolidCraft contributors", "Somebody Else", 1),
+    ];
+    for case in cases {
+        let err = check_source(path, &case).expect_err("a part is missing");
+        assert!(
+            err.to_string().contains("threemf.rs"),
+            "the message names the file: {err}\n{case}"
+        );
+    }
 }
 
 #[test]

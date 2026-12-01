@@ -22,3 +22,8 @@ crates/dc-job/tests/fixtures/** text eol=lf
 # binary.
 tests/fixtures/simulate/*.txt text eol=lf
 tests/fixtures/simulate/*.png binary
+# The model fixtures are held byte for byte to what their tests build
+# (phase 7, tests/fixtures/models/README.md).
+tests/fixtures/models/*.stl binary
+tests/fixtures/models/*.3mf binary
+tests/fixtures/models/*.obj text eol=lf

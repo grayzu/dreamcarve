@@ -3,7 +3,7 @@
 
 [package]
 name = "dc-import"
-description = "DreamCarve importers: SVG, DXF, PNG and JPEG pictures"
+description = "DreamCarve importers: SVG, DXF, PNG and JPEG pictures, STL, OBJ and 3MF meshes"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,10 +19,18 @@ dc-project.workspace = true
 kurbo.workspace = true
 # Decodes a PNG picture and encodes the one a bitmap stores (`bitmap`).
 png.workspace = true
+# A 3MF's model part and relationships (`model::threemf`).
+roxmltree.workspace = true
 thiserror.workspace = true
 usvg.workspace = true
+# Unpacks a 3MF package (`model::threemf`).
+zip.workspace = true
 # Decodes a JPEG picture (`bitmap`).
 zune-jpeg.workspace = true
+
+[dev-dependencies]
+# The exact shapes the mesh readers' tests write as files (`model`).
+dc-geometry = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true
