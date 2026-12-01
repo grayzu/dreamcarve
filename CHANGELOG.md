@@ -10,6 +10,20 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **`dreamcarve model`: add a model to a project.** `model add
+  <project> <file>` reads a mesh (STL, OBJ or 3MF) or a picture of
+  heights (PNG, JPEG or TIFF) and places it with the file's origin at
+  the stock's bottom-left corner and its highest point at the stock top;
+  `model list` shows each model's name, kind, size and source file;
+  `model set` changes a model's size, its depth below the stock top,
+  how a mesh stands (units, up axis, flip, turns) and what a
+  heightmap's brightness means. An STL or an OBJ does not say what its
+  units are, and DreamCarve does not guess a size: `--units mm|inch` is
+  required for one. `dreamcarve init` on a model starts a project with
+  the stock sized round it and as thick as the model is tall. A Profile
+  can cut round a model's outline, with tabs, as round any shape. The
+  operations that carve a model come later in phase 7
+  ([Command reference](docs/book/src/user-guide/overview.md#dreamcarve-model)).
 - **Models in the project file (phase 7, project format 33).** A
   project can hold models, meshes and heightmaps, each stored in the
   file with where it came from, and two operations that name them,

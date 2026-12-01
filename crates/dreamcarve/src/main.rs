@@ -25,6 +25,7 @@ mod config;
 mod export;
 mod image;
 mod init;
+mod model;
 mod output;
 mod prep;
 mod simulate;

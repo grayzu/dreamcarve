@@ -597,8 +597,21 @@ pub fn compare(field: &Heightfield, design: &Design, uncut_mm: f64, gouge_mm: f6
 
 // dc_job::model
 pub struct Placed { pub models: Vec<Model>, pub definitions: Vec<FeatureDefinition>, pub instances: Vec<FeatureInstance>, pub group: Option<Group> }
-pub fn place_mesh(project: &Project, name: &str, file: &MeshFile, choice: &MeshChoice, source: Option<SourceStamp>) -> Result<Placed, JobError>;
-pub fn place_heightmap(project: &Project, name: &str, picture: &Gray16, choice: &HeightmapChoice, source: Option<SourceStamp>) -> Result<Placed, JobError>;
+pub struct SourceStamp { pub bytes: u64, pub fnv1a_64: u64 }           // SourceStamp::of(bytes), .hex()
+pub struct SourceFile { pub path: String, pub stamp: SourceStamp }     // path: source_path(project_file, model_file)
+pub struct MeshChoice { pub name: String, pub units: Option<MeshUnits>, pub up: UpAxis, pub flipped: bool }
+pub struct HeightmapChoice { pub name: String, pub width_mm: f64, pub height_mm: Option<f64>,
+                             pub white_at_mm: f64, pub black_at_mm: f64, pub gamma: f64, pub smoothing_px: f64 }
+pub fn place_mesh(project: &Project, file: &MeshFile, choice: &MeshChoice, source: Option<&SourceFile>) -> Result<Placed, JobError>;
+pub fn place_heightmap(project: &Project, file: &HeightsFile, choice: &HeightmapChoice, source: Option<&SourceFile>) -> Result<Placed, JobError>;
+pub fn add(project: &Project, placed: &Placed) -> Result<Project, JobError>;
+pub enum ModelEdit { Rename { .. }, Size { instance, axis, size_mm, lock }, Top { instance, top_mm }, Units(..), Up(..), Flipped(..),
+                     Turn { x_deg, y_deg }, Footprint { width_mm, height_mm }, Depths { instance, white_at_mm, black_at_mm },
+                     Invert, Gamma(..), Smoothing { smoothing_px } }
+pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Project, JobError>;
+pub fn keep_tops(project: &Project, thickness_before_mm: Option<f64>) -> Project;          // SetStock
+pub fn placement(project: &Project, instance: &InstanceId) -> Result<Placement, JobError>; // size, scale, Top, Bottom
+pub fn world_mesh(project: &Project, instance: &InstanceId) -> Result<Option<TriMesh>, JobError>;
 pub struct Update { pub changes: Vec<ModelChange>, pub added: Vec<MeshBody>, pub gone: Vec<ModelId> }
 pub fn update(project: &Project, path: &str, file: Reread, stamp: SourceStamp) -> Result<Update, JobError>;
 pub fn top_view(model: &Model, longest_px: u32) -> Result<Grayscale, JobError>;       // the 2D Viewport's picture
@@ -621,6 +634,59 @@ impl Links {
 
 `SimPrefs` gains `gouges_mm` and `layers.model`. `Prefs` gains nothing
 else: a link's state is never saved.
+
+As built in slice 6 (`dc_job::model`, `dc_app::command::models`,
+`dreamcarve model`):
+
+- **The name is in the choice, and the source is a path with its
+  stamp.** `place_mesh` and `place_heightmap` take no `name`: a
+  `MeshChoice` and a `HeightmapChoice` carry it, since a file of
+  several bodies names its group by it. `source` is a `SourceFile`,
+  because a `ModelSource` needs the path as well as the stamp;
+  `source_path` makes the path from two absolute paths without touching
+  a disk, and `dreamcarve_shell::model_source::read` makes them
+  absolute, reads the file and stamps it. `place_heightmap` takes the
+  whole `HeightsFile`, for its `value_range`.
+- **Placing needs a stock top.** A project whose stock has no thickness
+  refuses a model (`JobError::ModelNeedsThickness`), as it refuses a
+  Top or a White at: nothing is guessed. `project_from::mesh` and
+  `project_from::heightmap` (`init` on a model, *New from model…*)
+  take the thickness from the model: the height its bodies reach
+  together, or the deeper of White at and Black at, rounded up to
+  0.01 mm. They write no tool and no operation.
+- **Bodies keep their heights relative to each other.**
+  `Model::local_mesh` rests every body at 0, so the instance carries
+  the difference: the highest body's top is at the stock top and a body
+  whose top is lower in the file is as much lower in the stock.
+- **Ids are the placement's.** `Placed` holds the next free ids of the
+  project it was placed for, and `add` refuses it
+  (`JobError::ModelIdTaken`) once the project has taken one, so a
+  command applied to another snapshot never overwrites.
+- **`ModelEdit` is one change, and its size is on an instance.** Size
+  scales the plan about the middle of the model's own box and the
+  height from its top; with `SizeLock::Unlocked`, Z is set alone, and X
+  or Y scales the plan (never stretched) and leaves Z. Standing a mesh
+  another way (units, Up, the flip, a turn) makes the outline again on
+  every definition that names the model, and each instance keeps its
+  transform, its top and its Z scale. White at and Black at are an
+  instance's two heights, but which is the higher is the model's
+  `white_is_high`: setting them on one linked copy turns the others
+  over with it. `Command::SetModel` refuses a size, a Top or depths on
+  a locked instance, and a change that changes nothing.
+- **A flat mesh is refused** (`JobError::ModelFlat`): validation has an
+  instance's top above its bottom.
+- **`dc_import::model::{encode_heights, stored_heights}`** write the
+  16-bit grayscale PNG a heightmap stores, beside the bitmap's
+  encoder. `MeshUnits` is `dc-project`'s alone; `dc_import::model`
+  re-exports it.
+- **`top_view` and `source_lines` are not built**: the first is slice
+  7's (the 2D picture), the second slice 13's. `world_mesh`, the mesh of
+  one instance where the project puts it, is, for the ported transform
+  test; slice 8's `Surface::of` builds its own in `dc-cam`, which
+  `dc-job` sits above.
+- **`init` reads a PNG or a JPEG as a model only when `--white-at` or
+  `--black-at` is given**; without them it is the picture a Photo
+  V-Carve carves, as before. A TIFF and a mesh are always a model.
 
 ## Algorithms
 
@@ -1298,7 +1364,9 @@ row in `docs/phase-7-worklog.md`. Tests first.
    32-bit float and no-data (`tiff`, `NOTICE`); `outline`. [1]
 6. **Placing, and `dreamcarve model add | list | set`.**
    `dc_job::model`, the source's path and stamp recorded at import, the
-   commands, `init` on a model. [2–5]
+   commands, `init` on a model. Built: `Command::{AddModels, SetModel}`
+   too, with `SetStock` keeping every model's Top; the `model list`
+   column that marks a changed source is slice 13's. [2–5]
 7. **The window, models.** The sheet, the 2D picture and outline,
    Properties, `Design::keep` and the Model layer on Simulate, *New
    from model…*, the start screen's example with a model. [6]

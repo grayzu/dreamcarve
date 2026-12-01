@@ -21,7 +21,7 @@ use dc_project::{PostProcessorError, PostProcessorRef, SettingReset};
 use dreamcarve_shell::{ShellError, StagedFile};
 
 use crate::output::{self, errln, outln};
-use crate::{check, config, export, image, init, prep, simulate, tabs, tools};
+use crate::{check, config, export, image, init, model, prep, simulate, tabs, tools};
 
 /// DreamCarve: open source CAD/CAM for CNC hobbyists.
 #[derive(Debug, Parser)]
@@ -35,9 +35,14 @@ pub struct Cli {
 /// The subcommands.
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// Create a project (.dcv) from an SVG or DXF drawing, or from a PNG
-    /// or JPEG picture to Photo V-Carve.
+    /// Create a project (.dcv) from an SVG or DXF drawing, from a PNG or
+    /// JPEG picture to Photo V-Carve, or from a model to carve: an STL,
+    /// OBJ or 3MF mesh, or a picture of heights.
     Init(InitArgs),
+    /// Add a model (an STL, OBJ or 3MF mesh, or a PNG, JPEG or TIFF
+    /// picture of heights) to a project, list a project's models, and
+    /// change one.
+    Model(ModelArgs),
     /// Add a PNG or JPEG picture to a project, and list a project's
     /// pictures.
     Image(ImageArgs),
@@ -208,6 +213,191 @@ fn parse_at(text: &str) -> Result<(f64, f64), String> {
     Ok((number(x).ok_or_else(usage)?, number(y).ok_or_else(usage)?))
 }
 
+/// Arguments of `model`.
+#[derive(Debug, clap::Args)]
+pub struct ModelArgs {
+    /// What to do.
+    #[command(subcommand)]
+    pub command: ModelCommand,
+}
+/// The `model` subcommands (format 33; phase 7 functional spec,
+/// capability 153).
+#[derive(Debug, Subcommand)]
+pub enum ModelCommand {
+    /// Add a model to a project, the file's origin at the stock's
+    /// bottom-left corner and its top at the stock top, and save the
+    /// project. The project keeps its own copy of the model and records
+    /// where the file is.
+    Add(ModelAddArgs),
+    /// List the project's models: name, kind, size and source file.
+    List {
+        /// The project.
+        dcv: PathBuf,
+    },
+    /// Change a model's size, its depth below the stock top, how it
+    /// stands, or what a heightmap's brightness means, and save the
+    /// project.
+    Set(ModelSetArgs),
+}
+/// What a mesh needs to be stood on the stock, and a heightmap to be
+/// given heights: shared by `model add` and `init`.
+#[derive(Debug, Clone, clap::Args)]
+pub struct ModelOptions {
+    /// Mesh only: which of the file's axes points out of the stock
+    /// [default: z].
+    #[arg(long, value_enum)]
+    pub up: Option<UpArg>,
+    /// Mesh only: turn the model upside down.
+    #[arg(long)]
+    pub flip: bool,
+    /// Heightmap only, and required: how far below the stock top the
+    /// brightest pixel is, mm.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub white_at: Option<f64>,
+    /// Heightmap only, and required: how far below the stock top the
+    /// darkest pixel is, mm. Either may be the deeper.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub black_at: Option<f64>,
+    /// Heightmap only: swap --white-at and --black-at.
+    #[arg(long)]
+    pub invert: bool,
+    /// Heightmap only: the curve between black and white, 0.1 to 10
+    /// [default: 1, linear].
+    #[arg(long, allow_negative_numbers = true)]
+    pub gamma: Option<f64>,
+    /// Heightmap only: smooth the picture by this radius in pixels, 0
+    /// to 50 [default: 0].
+    #[arg(long, value_name = "PX", allow_negative_numbers = true)]
+    pub smoothing: Option<f64>,
+}
+/// Arguments of `model add`.
+#[derive(Debug, clap::Args)]
+pub struct ModelAddArgs {
+    /// The project to add the model to.
+    pub dcv: PathBuf,
+    /// The model: a mesh (.stl, .obj, .3mf) or a picture of heights
+    /// (.png, .jpg, .jpeg, .tif, .tiff).
+    pub file: PathBuf,
+    /// Mesh only: what the file's numbers are. Required for an STL or an
+    /// OBJ, which do not say; a 3MF states its own.
+    #[arg(long, value_enum)]
+    pub units: Option<UnitsArg>,
+    /// The model's name in the project [default: the file's name without
+    /// its extension].
+    #[arg(long)]
+    pub name: Option<String>,
+    /// Heightmap only, and required: the picture's width on the stock,
+    /// mm.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub width: Option<f64>,
+    /// Heightmap only: the picture's height on the stock, mm [default:
+    /// by the picture's proportions].
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub height: Option<f64>,
+    /// How the model stands and what its brightness means.
+    #[command(flatten)]
+    pub options: ModelOptions,
+}
+/// Arguments of `model set`.
+#[derive(Debug, clap::Args)]
+pub struct ModelSetArgs {
+    /// The project.
+    pub dcv: PathBuf,
+    /// The model: its id (`m1`) or its name, if no other model has that
+    /// name.
+    pub model: String,
+    /// A new name.
+    #[arg(long)]
+    pub name: Option<String>,
+    /// The model's size along its X, mm. The whole model scales with it
+    /// unless --unlock.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub size_x: Option<f64>,
+    /// The model's size along its Y, mm, as --size-x.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub size_y: Option<f64>,
+    /// The model's height, mm. The whole model scales with it unless
+    /// --unlock.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub size_z: Option<f64>,
+    /// Set a size without the others following: --size-z changes the
+    /// height alone, which makes a relief shallower; --size-x or
+    /// --size-y scales the plan and leaves the height.
+    #[arg(long)]
+    pub unlock: bool,
+    /// How far the model's highest point is below the stock top, mm.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub top: Option<f64>,
+    /// Mesh only: what the stored numbers are.
+    #[arg(long, value_enum)]
+    pub units: Option<UnitsArg>,
+    /// Mesh only: which of the file's axes points out of the stock.
+    #[arg(long, value_enum)]
+    pub up: Option<UpArg>,
+    /// Mesh only: whether the model is upside down.
+    #[arg(long, value_name = "true|false")]
+    pub flip: Option<bool>,
+    /// Mesh only: the model's turn about X, degrees.
+    #[arg(long, value_name = "DEG", allow_negative_numbers = true)]
+    pub turn_x: Option<f64>,
+    /// Mesh only: the model's turn about Y, degrees.
+    #[arg(long, value_name = "DEG", allow_negative_numbers = true)]
+    pub turn_y: Option<f64>,
+    /// Heightmap only: the footprint's width, mm; without --height the
+    /// height follows the picture's proportions.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub width: Option<f64>,
+    /// Heightmap only: the footprint's height, mm; without --width the
+    /// width follows the picture's proportions.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub height: Option<f64>,
+    /// Heightmap only: how far below the stock top the brightest pixel
+    /// is, mm.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub white_at: Option<f64>,
+    /// Heightmap only: how far below the stock top the darkest pixel
+    /// is, mm.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub black_at: Option<f64>,
+    /// Heightmap only: swap White at and Black at.
+    #[arg(long)]
+    pub invert: bool,
+    /// Heightmap only: the curve between black and white, 0.1 to 10; 1
+    /// is linear.
+    #[arg(long, allow_negative_numbers = true)]
+    pub gamma: Option<f64>,
+    /// Heightmap only: smooth the picture by this radius in pixels, 0
+    /// to 50.
+    #[arg(long, value_name = "PX", allow_negative_numbers = true)]
+    pub smoothing: Option<f64>,
+}
+/// `--up` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum UpArg {
+    /// The file's Z is up, as DreamCarve's is.
+    Z,
+    /// The file's Y is up.
+    Y,
+    /// The file's X is up.
+    X,
+}
+impl From<UpArg> for dc_project::UpAxis {
+    fn from(up: UpArg) -> Self {
+        match up {
+            UpArg::Z => Self::Z,
+            UpArg::Y => Self::Y,
+            UpArg::X => Self::X,
+        }
+    }
+}
+impl From<UnitsArg> for dc_project::MeshUnits {
+    fn from(units: UnitsArg) -> Self {
+        match units {
+            UnitsArg::Mm => Self::Mm,
+            UnitsArg::Inch => Self::Inch,
+        }
+    }
+}
 /// Arguments of `tools`.
 #[derive(Debug, clap::Args)]
 pub struct ToolsArgs {
@@ -275,7 +465,9 @@ pub enum ConfigCommand {
 #[derive(Debug, clap::Args)]
 pub struct InitArgs {
     /// The drawing to import: an SVG (.svg) or a DXF (.dxf); or a picture
-    /// to Photo V-Carve: a PNG (.png) or JPEG (.jpg, .jpeg). By extension.
+    /// to Photo V-Carve: a PNG (.png) or JPEG (.jpg, .jpeg); or a model to
+    /// carve: a mesh (.stl, .obj, .3mf), a TIFF of heights (.tif, .tiff),
+    /// or a PNG or JPEG given --white-at and --black-at. By extension.
     pub drawing: PathBuf,
     /// Where to write the project [default: the drawing's name with .dcv].
     #[arg(short, long, value_name = "DCV")]
@@ -286,7 +478,9 @@ pub struct InitArgs {
     /// Display units of the project; G-code is written in these units
     /// [default: a DXF's own ($INSUNITS: inch for imperial, mm for metric),
     /// else mm]. For a DXF, also the units the drawing is in: required when
-    /// the file declares none, overriding it when it does.
+    /// the file declares none, overriding it when it does. For an STL or
+    /// an OBJ, also the units the mesh is in, and required: neither file
+    /// says, and a size is not guessed.
     #[arg(long, value_enum)]
     pub units: Option<UnitsArg>,
     /// DXF only: join open segments whose ends are within this distance,
@@ -301,9 +495,13 @@ pub struct InitArgs {
     #[arg(long, value_name = "MM", allow_negative_numbers = true)]
     pub width: Option<f64>,
     /// Picture only, and it or --width is required: the picture's height
-    /// on the stock, mm; its width follows the picture's proportions.
+    /// on the stock, mm; its width follows the picture's proportions. A
+    /// picture of heights takes --width, and --height with it to stretch.
     #[arg(long, value_name = "MM", allow_negative_numbers = true)]
     pub height: Option<f64>,
+    /// Model only: how the model stands and what its brightness means.
+    #[command(flatten)]
+    pub model: ModelOptions,
 }
 
 /// Arguments of `image-prep`. It takes no tool, stock, depth, feed or size
@@ -538,6 +736,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     let result = match cli.command {
         Command::Init(args) => init::run(&args),
         Command::Image(args) => image::run(&args.command),
+        Command::Model(args) => model::run(&args.command),
         Command::ImagePrep(args) => prep::run(&args),
         Command::Export(args) => export::run(&args),
         Command::Check(args) => check::run(&args),
