@@ -1177,12 +1177,6 @@ mod tests {
         }
     }
 
-    fn assert_all_lines(polyline: &Polyline) {
-        for (i, seg) in polyline.segments().enumerate() {
-            assert!(seg.is_line(), "segment {i} is an arc: {seg:?}");
-        }
-    }
-
     /// A `<circle>` is two half-circle arcs, as `Polyline::circle` and a
     /// DXF `CIRCLE` are: the start point usvg uses, (cx + r, cy), and the
     /// point opposite. usvg draws circles towards +y in SVG's Y-down page,
@@ -1281,37 +1275,125 @@ mod tests {
         );
     }
 
-    /// No bulge holds an ellipse, so one with rx ≠ ry is flattened.
+    /// After the maintainer's request (2026-12-01: an oval should behave
+    /// the same however it was made): an ellipse with rx ≠ ry, which no
+    /// single bulge holds, is tangent arcs within the tolerance, not 156
+    /// short lines; closed, its box its size, and no corner.
     #[test]
-    fn ellipse_with_unequal_radii_is_still_flattened() {
+    fn an_ellipse_imports_as_tangent_arcs() {
         let result = parse(
             r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100"><ellipse cx="50" cy="50" rx="40" ry="20"/></svg>"#,
         );
         let profile = only_profile(&result);
         assert!(profile.is_closed());
-        assert!(profile.vertices().len() > 8);
-        assert_all_lines(profile);
-        assert_rect(
-            bounds(&result.definitions[0].profiles),
-            (10.0, 30.0),
-            (90.0, 70.0),
-        );
+        assert_tangent_arcs(profile, 48);
+        assert_near(profile, &|t| ellipse_at((50.0, 50.0), 40.0, 20.0, t));
+        let b = bounds(&result.definitions[0].profiles);
+        let tol = FLATTEN_TOLERANCE_DEFAULT_MM;
+        for (got, want) in [
+            (b.min.x, 10.0),
+            (b.min.y, 30.0),
+            (b.max.x, 90.0),
+            (b.max.y, 70.0),
+        ] {
+            assert!((got - want).abs() <= tol, "{b:?}");
+        }
     }
 
-    /// A circle under scale(2, 1) is an ellipse on the page: flattened.
+    /// A circle under scale(2, 1) is an ellipse on the page: tangent arcs
+    /// within the tolerance of it, as a drawn ellipse is.
     #[test]
-    fn circle_under_non_uniform_scale_is_flattened() {
+    fn a_stretched_circle_imports_as_tangent_arcs() {
         let result = parse(
             r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100"><circle cx="20" cy="50" r="10" transform="scale(2 1)"/></svg>"#,
         );
         let profile = only_profile(&result);
-        assert!(profile.vertices().len() > 8);
-        assert_all_lines(profile);
-        assert_rect(
-            bounds(&result.definitions[0].profiles),
-            (20.0, 40.0),
-            (60.0, 60.0),
+        assert!(profile.is_closed());
+        assert_tangent_arcs(profile, 48);
+        assert_near(profile, &|t| ellipse_at((40.0, 50.0), 20.0, 10.0, t));
+    }
+
+    /// A drawing program's ellipse, four cubics with handles 0.5523 of
+    /// the radii (Illustrator's, not the exact arcs usvg's own make):
+    /// tangent arcs, no corner where the cubics meet, within the
+    /// tolerance of the cubics.
+    #[test]
+    fn an_illustrator_ellipse_imports_as_tangent_arcs() {
+        let result = parse(
+            r#"<svg width="200mm" height="100mm" viewBox="0 0 200 100"><path d="M80,50 C80,58.28 66.57,65 50,65 C33.43,65 20,58.28 20,50 C20,41.72 33.43,35 50,35 C66.57,35 80,41.72 80,50 Z"/></svg>"#,
         );
+        let profile = only_profile(&result);
+        assert!(profile.is_closed());
+        assert_tangent_arcs(profile, 48);
+        // Within the tolerance of the drawn ellipse, which the cubics
+        // follow to 0.006 mm.
+        let tol = FLATTEN_TOLERANCE_DEFAULT_MM + 0.006;
+        assert_near_within(profile, &|t| ellipse_at((50.0, 50.0), 30.0, 15.0, t), tol);
+    }
+
+    /// An elliptical `A` command, half an ellipse 60 × 30: open, tangent
+    /// arcs from end to end, within the tolerance of the half ellipse.
+    #[test]
+    fn an_elliptical_arc_command_imports_as_tangent_arcs() {
+        let result = parse(
+            r#"<svg width="200mm" height="100mm" viewBox="0 0 200 100"><path d="M20,50 A30,15 0 0,1 80,50" fill="none"/></svg>"#,
+        );
+        let profile = only_profile(&result);
+        assert!(!profile.is_closed());
+        assert_tangent_arcs(profile, 24);
+        let ends = vertex_points(profile);
+        assert_approx_eq!(ends[0].0, 20.0, TOL_MM);
+        assert_approx_eq!(ends[ends.len() - 1].0, 80.0, TOL_MM);
+        // Over the top in SVG, Y down: above the centre once flipped.
+        assert_near(profile, &|t| ellipse_at((50.0, 50.0), 30.0, 15.0, 0.5 * t));
+    }
+
+    /// A traced S-curve, two cubics joined smoothly by `S`: tangent arcs,
+    /// turning one way and then the other, with no corner, within the
+    /// tolerance of the cubics; a corner where two cubics meet at an
+    /// angle stays a corner.
+    #[test]
+    fn a_traced_s_curve_imports_as_tangent_arcs() {
+        let result = parse(
+            r#"<svg width="200mm" height="100mm" viewBox="0 0 200 100"><path d="M10,50 C30,10 50,10 70,50 S110,90 130,50" fill="none"/></svg>"#,
+        );
+        let profile = only_profile(&result);
+        assert_tangent_arcs(profile, 40);
+        let bulges: Vec<f64> = profile.vertices().iter().map(|v| v.bulge).collect();
+        assert!(bulges.iter().any(|b| *b > 0.0) && bulges.iter().any(|b| *b < 0.0));
+        let flip = |x: f64, y: f64| (x, 100.0 - y);
+        let first = cubic_at([
+            flip(10.0, 50.0),
+            flip(30.0, 10.0),
+            flip(50.0, 10.0),
+            flip(70.0, 50.0),
+        ]);
+        let second = cubic_at([
+            flip(70.0, 50.0),
+            flip(90.0, 90.0),
+            flip(110.0, 90.0),
+            flip(130.0, 50.0),
+        ]);
+        assert_near(profile, &|t| {
+            if t < 0.5 {
+                first(2.0 * t)
+            } else {
+                second(2.0 * t - 1.0)
+            }
+        });
+
+        let result = parse(
+            r#"<svg width="200mm" height="100mm" viewBox="0 0 200 100"><path d="M10,10 C20,30 30,30 40,10 C50,30 60,30 70,10" fill="none"/></svg>"#,
+        );
+        let profile = only_profile(&result);
+        let path = dc_geometry::Path::from_polyline(profile);
+        let corners: Vec<(f64, f64)> = (0..path.nodes().len())
+            .filter(|&n| path.is_corner(n))
+            .map(|n| (path.nodes()[n].x, path.nodes()[n].y))
+            .collect();
+        assert_eq!(corners.len(), 1, "{corners:?}");
+        assert_approx_eq!(corners[0].0, 40.0, TOL_MM);
+        assert_approx_eq!(corners[0].1, 90.0, TOL_MM);
     }
 
     /// Rotation and uniform scale keep a circle a circle: still two exact
@@ -1358,24 +1440,31 @@ mod tests {
         }
     }
 
-    /// A cubic Bézier that is not a circular arc's is flattened, even when
-    /// it bends like one: the plaque's squiggle.
+    /// A cubic Bézier that is not a circular arc's is tangent arcs, not
+    /// short lines: the plaque's squiggle.
     #[test]
-    fn non_circular_cubic_is_still_flattened() {
+    fn a_free_cubic_imports_as_tangent_arcs() {
         let result = parse(
             r#"<svg width="150mm" height="100mm" viewBox="0 0 150 100"><path d="M 95,88 C 105,65 120,100 130,75" fill="none"/></svg>"#,
         );
         let profile = only_profile(&result);
-        assert!(profile.vertices().len() > 4);
-        assert_all_lines(profile);
+        assert_tangent_arcs(profile, 24);
+        let flip = |x: f64, y: f64| (x, 100.0 - y);
+        let curve = cubic_at([
+            flip(95.0, 88.0),
+            flip(105.0, 65.0),
+            flip(120.0, 100.0),
+            flip(130.0, 75.0),
+        ]);
+        assert_near(profile, &curve);
     }
 
-    /// A path with no circular arc imports exactly as before #70, when
-    /// `dc_geometry::flatten` flattened the whole path: per-curve
-    /// flattening gives the same vertices. Lines, quadratics, free cubics,
-    /// an ellipse, a stretched circle and a gap-closed subpath.
+    /// A path with no circular arc keeps its subpaths, their closing and
+    /// their lines as flattening did, its curves now arcs within the
+    /// tolerance of them: lines, quadratics, free cubics, an ellipse, a
+    /// stretched circle and a gap-closed subpath.
     #[test]
-    fn paths_without_arcs_flatten_as_before() {
+    fn paths_without_circles_keep_their_shape() {
         let shapes = [
             r#"<path d="M 95,88 C 105,65 120,100 130,75 L 140,10 Q 120,5 100,20 Z M 5,5 L 20,5 L 5,20 L 5,5"/>"#,
             r#"<ellipse cx="50" cy="50" rx="40" ry="20"/>"#,
@@ -1398,10 +1487,106 @@ mod tests {
             let mm_path = to_mm_path(path.data(), px_to_mm * affine(path.abs_transform()));
             assert!(mm_path.arcs.iter().all(Option::is_none), "{shape}");
             let tolerance_mm = FLATTEN_TOLERANCE_DEFAULT_MM;
-            assert_eq!(
-                build_profiles(&mm_path, tolerance_mm),
-                dc_geometry::flatten(&mm_path.bez, tolerance_mm),
-                "{shape}"
+            let fitted = build_profiles(&mm_path, tolerance_mm);
+            let flat = dc_geometry::flatten(&mm_path.bez, tolerance_mm);
+            assert_eq!(fitted.len(), flat.len(), "{shape}");
+            for (fitted, flat) in fitted.iter().zip(&flat) {
+                assert_eq!(fitted.is_closed(), flat.is_closed(), "{shape}");
+                assert!(fitted.vertices().len() <= flat.vertices().len(), "{shape}");
+                // Every point of the arcs is within the tolerance of the
+                // source curve, which the flattening is within it of too.
+                for segment in fitted.segments() {
+                    for k in 0..=8 {
+                        let length = segment.length_mm();
+                        let (p, _) = segment.point_at(length * f64::from(k) / 8.0).unwrap();
+                        let off = nearest_on_path(&mm_path.bez, p);
+                        assert!(off <= tolerance_mm + 1e-6, "{shape}: {p:?} is {off} mm off");
+                    }
+                }
+            }
+        }
+    }
+
+    /// How far `p` is from `path`, mm, by kurbo's nearest point on each
+    /// of its segments.
+    fn nearest_on_path(path: &BezPath, p: Point) -> f64 {
+        use kurbo::ParamCurveNearest;
+        path.segments()
+            .map(|seg| {
+                seg.nearest(kurbo::Point::new(p.x, p.y), 1e-12)
+                    .distance_sq
+                    .sqrt()
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// The point at `t` of 0..1 round the ellipse about `centre` with
+    /// semi-axes `a` and `b`, from its +X point.
+    fn ellipse_at(centre: (f64, f64), a: f64, b: f64, t: f64) -> Point {
+        let (sin, cos) = (std::f64::consts::TAU * t).sin_cos();
+        Point::new(centre.0 + a * cos, centre.1 + b * sin)
+    }
+
+    /// The cubic Bézier through `points` (mm), by its parameter.
+    fn cubic_at(points: [(f64, f64); 4]) -> impl Fn(f64) -> Point {
+        let [p0, c1, c2, p3] = points.map(|(x, y)| kurbo::Point::new(x, y));
+        move |t| {
+            use kurbo::ParamCurve;
+            let q = kurbo::CubicBez::new(p0, c1, c2, p3).eval(t);
+            Point::new(q.x, q.y)
+        }
+    }
+
+    /// Every side an arc, at most `most` of them, meeting tangent at
+    /// every vertex but where the source turns (a closed profile's start
+    /// too).
+    fn assert_tangent_arcs(profile: &Polyline, most: usize) {
+        let count = profile.vertices().len();
+        assert!(count <= most, "{count} vertices");
+        assert!(
+            profile.segments().all(|s| s.arc().is_some()),
+            "every side an arc: {:?}",
+            profile.vertices()
+        );
+        let path = dc_geometry::Path::from_polyline(profile);
+        for node in 0..path.nodes().len() {
+            assert!(!path.is_corner(node), "node {node} is a corner");
+        }
+    }
+
+    /// Every point of `profile` (eight a side) is within the default
+    /// tolerance of the curve `at` over 0..1, and the curve within it of
+    /// `profile`.
+    fn assert_near(profile: &Polyline, at: &dyn Fn(f64) -> Point) {
+        assert_near_within(profile, at, FLATTEN_TOLERANCE_DEFAULT_MM);
+    }
+
+    /// [`assert_near`] within `tolerance_mm`, plus usvg's f32 rounding.
+    fn assert_near_within(profile: &Polyline, at: &dyn Fn(f64) -> Point, tolerance_mm: f64) {
+        let curve: Vec<Point> = (0..=40_000).map(|k| at(f64::from(k) / 40_000.0)).collect();
+        // 40,000 points on curves under 200 mm leave gaps under 0.005 mm,
+        // so a point within the tolerance of the curve is within it and
+        // a quarter of that of the nearest of them, mostly far less.
+        let slack = 0.003 + TOL_MM;
+        for segment in profile.segments() {
+            let length = segment.length_mm();
+            for k in 0..=8 {
+                let (p, _) = segment.point_at(length * f64::from(k) / 8.0).unwrap();
+                let off = curve
+                    .iter()
+                    .map(|q| q.distance_to(p))
+                    .fold(f64::INFINITY, f64::min);
+                assert!(
+                    off <= tolerance_mm + slack,
+                    "{p:?} is {off} mm off the curve"
+                );
+            }
+        }
+        for q in curve.iter().step_by(40) {
+            let off = dc_geometry::nearest_point(profile, *q).map_or(f64::INFINITY, |n| n.gap_mm);
+            assert!(
+                off <= tolerance_mm + TOL_MM,
+                "the curve at {q:?} is {off} mm off"
             );
         }
     }
@@ -1633,7 +1818,8 @@ mod tests {
 
     #[test]
     fn vertex_cap_is_enforced_while_flattening() {
-        // The ellipse flattens to far more than 10 vertices.
+        // The ellipse's curves are charged at what flattening them takes,
+        // far more than 10 vertices, before they are fitted.
         let options = SvgImportOptions {
             max_vertices: 10,
             ..SvgImportOptions::new()
