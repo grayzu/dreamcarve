@@ -353,10 +353,13 @@ check compares the parts already cut with their simulations.
 
 ### Phase 7: Mesh machining
 
-**Goal:** 3D surface work on imported meshes.
+**Goal:** 3D surface work on imported models.
 
-**In:** STL and OBJ import with orientation and silhouette extraction;
-**grayscale heightmap import** (PNG, JPEG, TIFF) where pixel brightness maps
+**In:** STL, OBJ and 3MF import with orientation and silhouette
+extraction; **linked models**: a model remembers its source file and
+offers an update when the file is exported again from a 3D modeller,
+keeping its placement and operations, so DreamCarve needs no 3D
+modelling of its own; **grayscale heightmap import** (PNG, JPEG, TIFF) where pixel brightness maps
 to Z over a user-set footprint and depth range, so a lake-depth chart or a
 terrain tile carves without a 3D model; Surface Rough and Surface Finish
 (parallel, waterline, constant scallop) and PureCutCNC's surface cleanup
@@ -366,23 +369,24 @@ against the model (moved from phase 6, which has no model to compare
 with). Re-examine ADR-0003 here: if retained-material
 math needs CSG, add a crate and amend the ADR; SolidCore
 (`tangency-labs/solidcore`, Apache-2.0, a Rust port of NVIDIA's SMLib,
-experimental when phase 6 was planned) is one to look at.
+experimental when phase 6 was planned) is one to look at. The phase 7
+specs found that it does not: kept material is outlines and heights.
 
-**Out:** STEP.
+**Out:** STEP; any modeller integration beyond the linked file (a send-to
+hand-over, converting a modeller's design file, a live connection).
 
 **Exit:** parity with PureCutCNC surface tests; two phase 7 test parts cut
 (a relief from a free STL, and a lake-bed from a grayscale depth image);
 `v0.7.0`.
-
-**Spec notes:** requirements captured ahead of the spec are in
-`docs/specs/phase-7/NOTES.md`; fold them in when writing the spec.
 
 **Real cut:** yes.
 
 **Read first:** `src/engine/importedMesh.ts`, `src/engine/toolpaths/roughSurface.ts`,
 `finishSurface*.ts` (especially `getCachedHeightMap` and `safeToolTipZAt` in
 `finishSurfaceParallel.ts`, the internal height map a grayscale import can
-feed directly), `retainedMaterial.ts`, `src/import/stl.ts`, `obj.ts`.
+feed directly), `retainedMaterial.ts`, `src/import/stl.ts`, `obj.ts`. The
+survey is `docs/research/purecutcnc-surface-digest.md`. SolidCraft's
+`crates/io` is the reference for the STL and 3MF readers.
 
 ### Phase 8: Workshop extras
 
