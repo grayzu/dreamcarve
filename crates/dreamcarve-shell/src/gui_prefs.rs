@@ -237,6 +237,27 @@ pub struct Drawing {
     pub polygon_sides: u32,
     /// What the Polygon tool's radius reaches: `corners` or `flats`.
     pub polygon_measured: String,
+    /// The Gear tool's teeth, 6 to 200.
+    pub gear_teeth: u32,
+    /// The Gear tool's flanks: `involute` or `straight`.
+    pub gear_flanks: String,
+    /// The Gear tool's pressure angle, 10 to 35 degrees.
+    pub gear_pressure_angle_deg: f64,
+    /// The Gear tool's root: `rounded`, `flat` or `sharp`.
+    pub gear_root: String,
+    /// The Gear tool's crest: `flat` or `rounded`.
+    pub gear_crest: String,
+    /// The Gear tool's whole depth, mm; missing follows each gear's
+    /// module.
+    pub gear_whole_depth_mm: Option<f64>,
+    /// The Gear tool's root fillet, mm; missing follows each gear's
+    /// module.
+    pub gear_root_fillet_mm: Option<f64>,
+    /// The Gear tool's crest radius, mm; missing follows each gear's
+    /// module.
+    pub gear_crest_radius_mm: Option<f64>,
+    /// The Gear tool's bore diameter, mm; missing for no bore.
+    pub gear_bore_mm: Option<f64>,
 }
 
 impl Default for Drawing {
@@ -248,6 +269,15 @@ impl Default for Drawing {
             corner_mm: None,
             polygon_sides: 6,
             polygon_measured: "corners".to_owned(),
+            gear_teeth: 24,
+            gear_flanks: "involute".to_owned(),
+            gear_pressure_angle_deg: 20.0,
+            gear_root: "rounded".to_owned(),
+            gear_crest: "flat".to_owned(),
+            gear_whole_depth_mm: None,
+            gear_root_fillet_mm: None,
+            gear_crest_radius_mm: None,
+            gear_bore_mm: None,
         }
     }
 }
@@ -599,6 +629,15 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "corner_mm",
         "polygon_sides",
         "polygon_measured",
+        "gear_teeth",
+        "gear_flanks",
+        "gear_pressure_angle_deg",
+        "gear_root",
+        "gear_crest",
+        "gear_whole_depth_mm",
+        "gear_root_fillet_mm",
+        "gear_crest_radius_mm",
+        "gear_bore_mm",
     ];
     const TEXT: &[&str] = &[
         "family",
@@ -764,6 +803,15 @@ mod tests {
                 corner_mm: Some(3.0),
                 polygon_sides: 8,
                 polygon_measured: "flats".to_owned(),
+                gear_teeth: 30,
+                gear_flanks: "straight".to_owned(),
+                gear_pressure_angle_deg: 25.0,
+                gear_root: "sharp".to_owned(),
+                gear_crest: "rounded".to_owned(),
+                gear_whole_depth_mm: Some(2.8),
+                gear_root_fillet_mm: None,
+                gear_crest_radius_mm: Some(0.1),
+                gear_bore_mm: Some(6.0),
             },
             text: Text {
                 family: "Source Serif 4".to_owned(),

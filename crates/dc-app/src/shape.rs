@@ -537,8 +537,10 @@ pub(crate) fn construction_choice(strings: &Strings, on: bool) -> Choice {
     )
 }
 
-/// What a polygon's radius reaches as a choice: its corners or its
-/// flats.
+/// What a polygon's radius reaches as a choice: its corners, the
+/// polygon inscribed in the radius's circle, or its flats, circumscribed
+/// about it. Each option says which in its own tooltip
+/// ([`ChoiceOption::help`]).
 pub(crate) fn measure_choice(strings: &Strings, measured: Measured) -> Choice {
     choice(
         strings,

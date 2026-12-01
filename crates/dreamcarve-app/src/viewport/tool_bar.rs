@@ -25,7 +25,7 @@ use eframe::egui::{self, Id, Key, Rect, Sense, Stroke, TextStyle, Ui, UiBuilder}
 use crate::shell::theme::{self, Palette};
 use crate::shell::window::{Action, FrameState};
 use crate::widgets::button::{ButtonSpec, Kind, button, text};
-use crate::widgets::segmented::segmented;
+use crate::widgets::segmented::{fitting_width, segmented_with_help};
 use crate::widgets::unit_field::{UnitField, field as unit_field};
 
 /// The bar's height, px: a control and the padding round it.
@@ -384,18 +384,22 @@ fn choice_part(
         return;
     }
     let labels: Vec<&str> = choice.options.iter().map(|o| o.label.as_str()).collect();
+    let helps: Vec<Option<&str>> = choice.options.iter().map(|o| o.help(strings)).collect();
     #[allow(
         clippy::cast_precision_loss,
         reason = "a choice has two or three options"
     )]
-    let wide = OPTION_PX * labels.len() as f32;
+    let even = OPTION_PX * labels.len() as f32;
+    // Wider where a label would not fit its share: *Circumscribed* is
+    // wider than an option's usual width.
+    let wide = even.max(fitting_width(ui, &labels));
     ui.spacing_mut().item_spacing.x = LABEL_GAP_PX;
     let label = crate::widgets::row::inline_label(ui, &choice.label, &choice.help);
     let shown = ui.scope(|ui| {
-        segmented(
+        segmented_with_help(
             ui,
             Id::unique(("dc.viewport.tool_bar.choice", choice.label.as_str())),
-            &labels,
+            (&labels, &helps),
             choice.selected,
             wide,
         )

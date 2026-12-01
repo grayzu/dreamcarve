@@ -36,6 +36,7 @@ use dc_project::{InstanceId, Measured};
 
 use crate::App;
 use crate::snap::{self, Pointer, Snapped, Targets};
+use crate::strings::{StrKey, Strings};
 
 pub use adjust::AdjustPrefs;
 pub use arrays::{ArrayKind, ArrayPrefs};
@@ -700,6 +701,20 @@ pub struct ChoiceOption {
     pub option: ToolOption,
 }
 
+impl ChoiceOption {
+    /// What it is, for its own tooltip, where its name alone does not
+    /// say: *Inscribed* is *To the corners*. `None` for most.
+    #[must_use]
+    pub fn help<'s>(&self, strings: &'s Strings) -> Option<&'s str> {
+        let key = match self.option {
+            ToolOption::Measured(Measured::Corners) => StrKey::DrawChoiceMeasureCornersHelp,
+            ToolOption::Measured(Measured::Flats) => StrKey::DrawChoiceMeasureFlatsHelp,
+            _ => return None,
+        };
+        Some(strings.get(key))
+    }
+}
+
 /// How a rectangle's corners are finished, as the Rectangle tool's
 /// option has it; the size is its own option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -748,7 +763,7 @@ pub enum ToolOption {
     Measured(Measured),
     /// Whether the shapes that follow are construction geometry.
     Construction(bool),
-    /// The form of the gear's flanks, while its sizes are set.
+    /// The form of the Gear tool's flanks, kept for the gears that follow.
     Flanks(GearFlanks),
     /// The form of the gear's root.
     Root(GearRoot),

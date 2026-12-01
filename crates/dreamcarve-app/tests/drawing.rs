@@ -804,7 +804,7 @@ fn the_gear_tool_shows_its_sizes() {
 /// theme's Medium face: the wider of the two faces a segment uses.
 fn label_px(h: &Harness<'_, Shell>, text: &str) -> f32 {
     let font = egui::TextStyle::Name(dreamcarve_app::theme::MEDIUM_STYLE.into())
-        .resolve(&h.ctx.style());
+        .resolve(&h.ctx.global_style());
     h.ctx.fonts_mut(|fonts| {
         fonts
             .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)

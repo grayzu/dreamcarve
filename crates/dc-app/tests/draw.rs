@@ -516,11 +516,11 @@ fn polygon_sides_and_flats() {
         ToolOption::Measured(Measured::Flats)
     );
     app.tool_event(Event::Option(ToolOption::Measured(Measured::Flats)));
+    click(&mut app, centre);
     assert_eq!(
         app.tool_bar().unwrap().prompt,
         "Click the middle of a side, or type its radius"
     );
-    click(&mut app, centre);
     click(&mut app, pt(60.0, 50.0));
     let flats = placed(&app);
     let middles: Vec<Point> = flats

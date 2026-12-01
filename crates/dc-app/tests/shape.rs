@@ -229,13 +229,17 @@ fn rows_per_kind() {
     let helps: Vec<Option<&str>> = measure
         .options
         .iter()
-        .map(|option| option.help.as_deref())
+        .map(|option| option.help(app.strings()))
         .collect();
     assert_eq!(
         helps,
         [
-            Some("To the corners: the radius reaches each corner, and the polygon is inscribed in a circle of that radius."),
-            Some("To the flats: the radius reaches the middle of each side, and the polygon is circumscribed about a circle of that radius; a hexagon's is half its spanner size."),
+            Some(
+                "To the corners: the radius reaches each corner, and the polygon is inscribed in a circle of that radius."
+            ),
+            Some(
+                "To the flats: the radius reaches the middle of each side, and the polygon is circumscribed about a circle of that radius; a hexagon's is half its spanner size."
+            ),
         ]
     );
     assert!(
