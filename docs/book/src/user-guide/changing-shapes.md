@@ -70,7 +70,10 @@ Notes:
   it was made from, it has that arc, on the same centre and radius, so
   two welded circles are four nodes and four arcs, easy to edit in
   **Edit nodes**. A node is added only where the shapes cross; the
-  circles' own nodes that are left are kept.
+  circles' own nodes that are left are kept. An ellipse is made of arcs
+  too, pairs of them meeting smoothly, so two welded ellipses are a few
+  dozen arcs with corners only where they cross, ready for
+  [Fillet or Chamfer Corners…](#fillet-and-chamfer-corners).
 - If the first shape you selected was stretched more one way than the
   other, its curves cannot stay arcs: they come out as short straight
   pieces within the project's flatten tolerance. The program still has
@@ -186,6 +189,12 @@ Notes:
   cross, for example. An arc that is cut keeps its centre and radius. A
   chamfer's **Distance** is measured along each side, round an arc
   rather than straight across.
+- A side runs on to the next corner. Where lines and arcs meet smoothly,
+  with no corner between them, as the arcs of an ellipse do, a fillet or
+  chamfer carries on round them, so the corner where two welded ellipses
+  cross takes a fillet as large as the ovals allow, not one held to the
+  short arc next to the corner. Points where a shape goes on smoothly,
+  such as round an ellipse, are not corners and are not offered.
 - A corner on a curve (a smooth curve drawn with the Spline tool, or
   one made curved in **Edit nodes**) cannot be cut yet, nor can a
   corner whose sides are too short for the size. Point at one and its

@@ -382,7 +382,7 @@ impl Path {
     /// curve, the sides are in line, or a side is shorter than the arc
     /// needs.
     pub fn fillet(&self, node: usize, radius_mm: f64) -> Result<Self, CornerError> {
-        if self.beside_arc(node) {
+        if self.cut_by_runs(node) {
             positive(radius_mm)?;
             return super::corner::fillet(self, node, radius_mm);
         }
@@ -414,7 +414,7 @@ impl Path {
     ///
     /// As [`Path::fillet`].
     pub fn chamfer(&self, node: usize, distance_mm: f64) -> Result<Self, CornerError> {
-        if self.beside_arc(node) {
+        if self.cut_by_runs(node) {
             positive(distance_mm)?;
             return super::corner::chamfer(self, node, distance_mm);
         }
@@ -438,12 +438,31 @@ impl Path {
     /// capability 93, after the maintainer's request of 2026-11-29).
     #[must_use]
     pub fn is_corner(&self, node: usize) -> bool {
+        self.interior_rad(node).is_some_and(|interior_rad| {
+            interior_rad > FLAT_CORNER_RAD && (PI - interior_rad).abs() > FLAT_CORNER_RAD
+        })
+    }
+
+    /// Whether the path goes on smoothly at `node`: a span arrives and
+    /// one leaves in line with it, within a thousandth of a radian, not
+    /// doubling back. A side of a corner runs on through such a node
+    /// (`path::corner`).
+    #[must_use]
+    pub fn is_smooth(&self, node: usize) -> bool {
+        self.interior_rad(node)
+            .is_some_and(|interior_rad| (PI - interior_rad).abs() <= FLAT_CORNER_RAD)
+    }
+
+    /// The angle between the spans at `node`, each read away from it,
+    /// radians: π where the path goes straight on, 0 where it doubles
+    /// back. `None` at an end of an open path or a span of no length.
+    fn interior_rad(&self, node: usize) -> Option<f64> {
         let (Some(into), Some(out_of), Some(at)) = (
             self.span_into(node),
             self.span_out_of(node),
             self.nodes.get(node),
         ) else {
-            return false;
+            return None;
         };
         let at = at.point();
         // Each span's direction at the node, read a hair along it: the
@@ -454,12 +473,32 @@ impl Path {
                 .and_then(|p| ((p - at) * (1.0 / TANGENT_T)).normalized())
         };
         let (Some(back), Some(on)) = (near(into, 1.0 - TANGENT_T), near(out_of, TANGENT_T)) else {
-            return false;
+            return None;
         };
         let interior_rad = back.dot(on).clamp(-1.0, 1.0).acos();
-        interior_rad.is_finite()
-            && interior_rad > FLAT_CORNER_RAD
-            && (PI - interior_rad).abs() > FLAT_CORNER_RAD
+        interior_rad.is_finite().then_some(interior_rad)
+    }
+
+    /// Whether the corner at `node` is one `path::corner` cuts: an arc
+    /// on a side and no curve, or a side that goes on past a smooth node
+    /// (a span after it that is a line or an arc).
+    fn cut_by_runs(&self, node: usize) -> bool {
+        if self.beside_arc(node) {
+            return true;
+        }
+        let goes_on = |far: Option<usize>, next: Option<usize>| {
+            far.zip(next).is_some_and(|(far, next)| {
+                self.is_smooth(far) && self.nodes.get(next).is_some_and(|n| !n.span.is_cubic())
+            })
+        };
+        let count = self.nodes.len().max(1);
+        // Back: the node the arriving span leaves, and the span into it.
+        let far_back = self.span_into(node);
+        let back = goes_on(far_back, far_back.and_then(|far| self.span_into(far)));
+        // On: the node the leaving span reaches, and the span out of it.
+        let far_on = self.span_out_of(node).map(|span| (span + 1) % count);
+        let on = goes_on(far_on, far_on.and_then(|far| self.span_out_of(far)));
+        back || on
     }
 
     /// Whether the corner at `node` has an arc on a side and no curve:

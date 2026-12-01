@@ -595,7 +595,7 @@ fn a_two_ellipse_weld_is_arcs_with_two_corners() {
     assert_eq!(corners.len(), 2, "{corners:?}");
     let placed = placed(&app, "A weld");
     for crossing in ellipse_crossings() {
-        let near = |p: &(f64, f64)| pt(p.0, p.1).distance_to(crossing) < 1e-3;
+        let near = |p: &(f64, f64)| pt(p.0, p.1).distance_to(crossing) < 0.05;
         assert!(placed.iter().any(near), "{crossing:?} is a node");
     }
 }
@@ -652,6 +652,69 @@ fn a_two_ellipse_welds_corners_are_filleted() {
     let profile = &definition(&app, "A weld").profiles[0];
     assert_eq!(profile.segments().filter(|s| s.is_line()).count(), 2);
     assert_valid(&app, "A weld");
+}
+
+/// Two circles of radius 10, centres (30, 30) and (42, 30), welded, each
+/// circle's arc in sixteen pieces that meet tangent, the top crossing,
+/// (36, 38), the last node and the bottom one, (36, 22), the sixteenth.
+fn lobes() -> NewShape {
+    let (a, b) = (pt(30.0, 30.0), pt(42.0, 30.0));
+    let (top, bottom) = (pt(36.0, 38.0), pt(36.0, 22.0));
+    let angle = |c: Point, p: Point| (p.y - c.y).atan2(p.x - c.x);
+    let pieces = |c: Point, from: Point, to: Point| -> Vec<Vertex> {
+        let sweep = (angle(c, to) - angle(c, from)).rem_euclid(std::f64::consts::TAU);
+        let step = sweep / 16.0;
+        (0..16)
+            .map(|k| {
+                let at = angle(c, from) + step * f64::from(k);
+                Vertex::new(
+                    c.x + 10.0 * at.cos(),
+                    c.y + 10.0 * at.sin(),
+                    (step / 4.0).tan(),
+                )
+            })
+            .collect()
+    };
+    let mut left = pieces(a, top, bottom);
+    let top_vertex = left.remove(0);
+    let mut vertices = left;
+    vertices.extend(pieces(b, bottom, top));
+    vertices.push(top_vertex);
+    NewShape {
+        name: "Lobes".to_owned(),
+        shape: None,
+        profiles: vec![Polyline::new(vertices, true)],
+        transform: Transform::IDENTITY,
+        construction: false,
+        group: None,
+    }
+}
+
+/// Both corners of an outline whose sides run on past smooth nodes are
+/// cut in one step, though the top one's side runs on across the
+/// outline's start and drops a node before the other: a 10 mm fillet
+/// touches each circle 3.38 mm round, past a piece's 2.77 mm.
+#[test]
+fn corners_are_cut_when_a_side_runs_across_the_start() {
+    let mut app = armed(vec![lobes()], &[]);
+    type_size(&mut app, SizeField::Radius, "10");
+    click(&mut app, pt(36.0, 38.0));
+    shift_click(&mut app, pt(36.0, 22.0));
+    assert_eq!(app.picked_corners().len(), 2);
+    let reply = app.tool_event(Event::Done);
+    assert_eq!(reply.ran.as_deref(), Some("Fillet 2 corners of “Lobes”"));
+    assert_eq!(reply.refused, None);
+    let fillets: Vec<_> = arcs(&app, "Lobes")
+        .into_iter()
+        .filter(|arc| arc.centre.distance_to(pt(36.0, 30.0)) > 15.0)
+        .collect();
+    assert_eq!(fillets.len(), 2, "{fillets:?}");
+    for fillet in fillets {
+        assert!((fillet.radius_mm - 10.0).abs() < 1e-9);
+        assert!((fillet.centre.distance_to(pt(30.0, 30.0)) - 20.0).abs() < 1e-9);
+        assert!((fillet.centre.distance_to(pt(42.0, 30.0)) - 20.0).abs() < 1e-9);
+    }
+    assert_valid(&app, "Lobes");
 }
 
 /// An ellipse is smooth all round: it offers no corner to pick.

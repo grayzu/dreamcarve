@@ -21,7 +21,9 @@
 
 use std::collections::BTreeSet;
 
-use dc_geometry::{BooleanOp, Contour, CornerError, GeometryError, Path, Polyline, Region};
+use dc_geometry::{
+    BooleanOp, Contour, CornerError, EPS_MM, GeometryError, Path, PathNode, Point, Polyline, Region,
+};
 use dc_project::{FeatureDefinition, FeatureInstance, InstanceId, Project, Shape, Units};
 
 use crate::command::{Command, Edit, NewShape, copy_name, find_instance};
@@ -308,9 +310,27 @@ pub fn cut_corners(
             continue;
         };
         let mut paths = editable_paths(definition);
+        let picked: Vec<(usize, usize, Option<Point>)> = nodes
+            .iter()
+            .rev()
+            .map(|&(path, node)| {
+                let at = paths
+                    .get(path)
+                    .and_then(|p| p.nodes().get(node))
+                    .map(PathNode::point);
+                (path, node, at)
+            })
+            .collect();
         let mut count = 0;
-        // From each path's last node back: a cut corner is two nodes.
-        for &(path, node) in nodes.iter().rev() {
+        // From each path's last node back: a cut corner is two nodes. A
+        // side that runs on across a closed path's start drops nodes
+        // before the others, which are found where they are: a cut
+        // never moves another corner.
+        for (path, node, at) in picked {
+            let node = paths
+                .get(path)
+                .and_then(|p| node_at(p, node, at))
+                .unwrap_or(node);
             let made = paths.get(path).map(|p| match cut {
                 CornerCut::Fillet => p.fillet(node, size_mm / scale),
                 CornerCut::Chamfer => p.chamfer(node, size_mm / scale),
@@ -381,6 +401,17 @@ pub fn cut_corners(
         reason,
         preview,
     })
+}
+
+/// The node of `path` at `at`: `node` while it is still there, else the
+/// one now at that point; `None` when none is.
+fn node_at(path: &Path, node: usize, at: Option<Point>) -> Option<usize> {
+    let at = at?;
+    let here = |n: &PathNode| n.point().distance_to(at) <= EPS_MM;
+    if path.nodes().get(node).is_some_and(here) {
+        return Some(node);
+    }
+    path.nodes().iter().position(here)
 }
 
 /// **Shape ▸ Fillet Corners…** on shape `id` with the radius typed as

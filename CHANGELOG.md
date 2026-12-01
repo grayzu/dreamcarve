@@ -594,6 +594,22 @@ before that; its changes are those under Unreleased.
 
 ### Changed
 
+- **An ellipse is arcs, so welded ovals can be filleted.** An ellipse
+  was a hundred or so short straight segments, so two welded ovals came
+  back as 128 of them: every node offered itself to **Fillet or Chamfer
+  Corners…** as a corner, and where the ovals cross the sides were
+  0.2 mm long, too short for any useful fillet. An ellipse is now pairs
+  of arcs that meet smoothly, each within the project's flatten
+  tolerance of the true curve (40 for a 40 × 20 ellipse where there were
+  100 segments), so a weld keeps arcs, the only corners are where the
+  ovals cross, and an ellipse on its own offers none. A fillet or chamfer
+  also runs on past where two arcs or lines meet smoothly, to the next
+  corner, so the crossing of two 30 × 16 ovals takes a 5 mm fillet or a
+  3 mm chamfer. The program cuts an ellipse with arcs (G2/G3) rather
+  than fitted segments. An ellipse saved by an earlier version keeps its
+  segments until a size is changed, and still counts as its sizes. An
+  imported ellipse is still segments
+  ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#fillet-and-chamfer-corners)).
 - **The tool strip's tools that change what is drawn are grouped.** As
   the drawing tools are, five buttons each do the command of their
   group last used and list the others beside them: Weld, Subtract,
