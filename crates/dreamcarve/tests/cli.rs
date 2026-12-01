@@ -35,6 +35,10 @@ use dreamcarve_shell::clock;
 /// (`docs/specs/phase-3/audit.md`).
 #[path = "cli/acceptance_3.rs"]
 mod acceptance_3;
+/// Models: `model add`, `model list`, `model set`, `init` on a model
+/// (phase 7, slice 6).
+#[path = "cli/model.rs"]
+mod model;
 /// Pictures: `init` on a PNG or JPEG, `image add` and `image list` (#645).
 #[path = "cli/picture.rs"]
 mod picture;
