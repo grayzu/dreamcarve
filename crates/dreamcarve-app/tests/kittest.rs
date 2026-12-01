@@ -2817,6 +2817,168 @@ fn picture_is_selected_and_moved_on_the_viewport() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Capability 58b (added 2026-11-29, after the maintainer's testing): a
+/// marquee from the empty stage takes a shape and the picture under it
+/// together, and Properties shows their joint box with W read-only; a
+/// drag from the picture moves both by the pointer's travel, previewed
+/// until the release, as one undo step named for both; an arrow key
+/// nudges both; Delete deletes both as one step, and Undo brings them
+/// back.
+#[test]
+fn a_shape_and_a_picture_are_boxed_and_dragged_together() {
+    let dir = scratch("together");
+    let photo = picture_project(&dir);
+    let dialogs = QueuedDialogs::default();
+    let mut h = harness(
+        options(&dir.join("config"), Some(photo), &dialogs),
+        1280.0,
+        800.0,
+    );
+    go_to(&mut h, "Design");
+    // A 10-mm square on the picture (b1, 100 × 50 at 10,10), at 20,20.
+    let square = dc_geometry::Polyline::new(
+        vec![
+            dc_geometry::Vertex::line(0.0, 0.0),
+            dc_geometry::Vertex::line(10.0, 0.0),
+            dc_geometry::Vertex::line(10.0, 10.0),
+            dc_geometry::Vertex::line(0.0, 10.0),
+        ],
+        true,
+    );
+    h.state_mut()
+        .app_mut()
+        .run(Command::AddShapes(vec![dc_app::command::NewShape {
+            name: "Square".to_owned(),
+            shape: None,
+            profiles: vec![square],
+            transform: dc_geometry::Transform::translate(20.0, 20.0),
+            construction: false,
+            group: None,
+        }]))
+        .expect("the square is added");
+    let id = h.state().app().project().instances[0].id.clone();
+    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.run();
+    h.run();
+    let square_at = |h: &Harness<'_, dreamcarve_app::Shell>| {
+        h.state()
+            .app()
+            .project()
+            .instances
+            .iter()
+            .find(|i| i.id == id)
+            .map(|i| i.transform.apply(dc_geometry::Point::new(0.0, 0.0)))
+            .expect("the square")
+    };
+    let picture = bitmap_of(&h, "b1");
+    let corner = square_at(&h);
+
+    // A marquee from the empty stage to inside the square takes both.
+    let outside = common::on_screen(&h, dc_geometry::Point::new(-3.0, -3.0));
+    let inside = common::on_screen(&h, dc_geometry::Point::new(25.0, 25.0));
+    common::drag(&mut h, outside, inside, egui::PointerButton::Primary);
+    assert_eq!(selected_pictures(&h), ["b1"], "the picture is taken");
+    assert_eq!(
+        h.state().app().selection().instances(),
+        std::slice::from_ref(&id),
+        "and the square with it"
+    );
+    // The Inspector shows their joint box; W is read-only.
+    h.run();
+    assert!(
+        h.query_by_label("Properties · 1 shape and 1 picture")
+            .is_some(),
+        "the Inspector names both"
+    );
+    assert_eq!(field_value(&h, "W"), "100");
+    assert!(
+        h.get_by_role_and_label(Role::TextInput, "W")
+            .accesskit_node()
+            .is_disabled(),
+        "no one scale fits both"
+    );
+    assert!(
+        !h.get_by_role_and_label(Role::TextInput, "X")
+            .accesskit_node()
+            .is_disabled()
+    );
+    let steps = undo_steps(&h);
+
+    // A drag from the picture, clear of the square, moves both. (The
+    // Inspector has opened, so the fitted view has a new scale: the
+    // points are found again.)
+    let px_per_mm = h.state().app().view().camera.px_per_mm;
+    let from = common::on_screen(&h, dc_geometry::Point::new(80.0, 35.0));
+    let travel = egui::vec2(40.0, -24.0);
+    h.event(egui::Event::PointerMoved(from));
+    h.event(egui::Event::PointerButton {
+        pos: from,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run();
+    for k in 1..=4_u8 {
+        h.event(egui::Event::PointerMoved(
+            from + travel * (f32::from(k) / 4.0),
+        ));
+        h.run();
+        assert_eq!(bitmap_of(&h, "b1"), picture, "frame {k}: a preview only");
+        assert_eq!(square_at(&h), corner, "frame {k}: a preview only");
+    }
+    h.event(egui::Event::PointerButton {
+        pos: from + travel,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run();
+    assert_eq!(undo_steps(&h), steps + 1, "the release is one undo step");
+    assert_eq!(
+        h.state().app().undo_label(),
+        Some("Move “Square” and “gradient”")
+    );
+    let (dx, dy) = (
+        f64::from(travel.x) / px_per_mm,
+        -f64::from(travel.y) / px_per_mm,
+    );
+    let moved = bitmap_of(&h, "b1");
+    assert!(
+        (moved.x_mm - picture.x_mm - dx).abs() < 1e-3
+            && (moved.y_mm - picture.y_mm - dy).abs() < 1e-3,
+        "the picture moved by the pointer's travel, Y up: {moved:?}"
+    );
+    let now = square_at(&h);
+    assert!(
+        (now.x - corner.x - dx).abs() < 1e-3 && (now.y - corner.y - dy).abs() < 1e-3,
+        "the square moved with it: {now:?}"
+    );
+    assert_eq!(selected_pictures(&h), ["b1"], "both stay selected");
+    assert_eq!(
+        h.state().app().selection().instances(),
+        std::slice::from_ref(&id)
+    );
+
+    // An arrow key nudges both, one step.
+    h.key_press(egui::Key::ArrowRight);
+    h.run();
+    assert!((bitmap_of(&h, "b1").x_mm - moved.x_mm - 1.0).abs() < 1e-6);
+    assert!((square_at(&h).x - now.x - 1.0).abs() < 1e-6);
+    assert_eq!(undo_steps(&h), steps + 2);
+
+    // Delete deletes both as one step; Undo brings both back.
+    h.key_press(egui::Key::Delete);
+    h.run();
+    assert_eq!(undo_steps(&h), steps + 3);
+    assert!(h.state().app().project().bitmaps.is_empty());
+    assert!(h.state().app().project().instances.is_empty());
+    common::command_key(&h, egui::Key::Z);
+    h.run();
+    assert_eq!(h.state().app().project().bitmaps.len(), 1);
+    assert_eq!(h.state().app().project().instances.len(), 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Capabilities 65, 67 and 68 (slice D6): with a picture in the project,
 /// the Operations step's *Add* offers *Photo V-Carve*; added, it carves
 /// the picture and opens in the editor, whose Setup shows the Picture

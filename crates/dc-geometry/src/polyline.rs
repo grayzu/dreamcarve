@@ -338,6 +338,22 @@ pub struct Polyline {
 }
 
 impl Polyline {
+    /// This closed polyline without its spikes within `tolerance_mm`
+    /// (`without_spikes_within`): vertices where the line runs out and
+    /// back along itself, enclosing nothing, as a drawing's flattened
+    /// curves can where a handle overshoots. An open polyline, or one of
+    /// fewer than four vertices, is returned as it is.
+    #[must_use]
+    pub fn without_spikes(&self, tolerance_mm: f64) -> Self {
+        if !self.closed || self.vertices.len() < 4 {
+            return self.clone();
+        }
+        Self::new(
+            without_spikes_within(self.vertices.iter().copied(), tolerance_mm),
+            true,
+        )
+    }
+
     /// A polyline through `vertices`; `closed` adds the segment from the
     /// last vertex back to the first.
     #[must_use]
@@ -659,7 +675,7 @@ impl Polyline {
 /// area, and its caller drops it.
 pub(crate) fn without_spikes(vertices: impl IntoIterator<Item = Vertex>) -> Vec<Vertex> {
     // `b` between `a` and `c` is a spike, or `b` repeats `a`.
-    let spike = |a: Vertex, b: Vertex, c: Vertex| {
+    without_spikes_by(vertices, |a: Vertex, b: Vertex, c: Vertex| {
         let ab = b.point() - a.point();
         let length = ab.length();
         let straight = a.bulge.abs() < BULGE_EPS && b.bulge.abs() < BULGE_EPS;
@@ -667,7 +683,43 @@ pub(crate) fn without_spikes(vertices: impl IntoIterator<Item = Vertex>) -> Vec<
             || (straight
                 && ab.dot(c.point() - b.point()) < 0.0
                 && (ab.cross(c.point() - a.point()) / length).abs() <= EPS_MM)
-    };
+    })
+}
+
+/// [`without_spikes`] with a spike's tip within `tolerance_mm` of the
+/// line between its neighbours: the sliver it makes is no wider than
+/// that. A drawing's curves, once flattened, can double back a few
+/// micrometres and cross themselves where a curve's handle overshoots,
+/// which a cutter cannot tell from a line; the leg out to such a tip can
+/// be far shorter than the leg back, so the width is measured across
+/// the sliver, from the tip.
+pub(crate) fn without_spikes_within(
+    vertices: impl IntoIterator<Item = Vertex>,
+    tolerance_mm: f64,
+) -> Vec<Vertex> {
+    let tolerance_mm = tolerance_mm.max(EPS_MM);
+    without_spikes_by(vertices, |a: Vertex, b: Vertex, c: Vertex| {
+        let ab = b.point() - a.point();
+        let ac = c.point() - a.point();
+        let straight = a.bulge.abs() < BULGE_EPS && b.bulge.abs() < BULGE_EPS;
+        let across = ac.length();
+        // Out and straight back to where it began encloses nothing.
+        let width = if across > EPS_MM {
+            (ac.cross(ab) / across).abs()
+        } else {
+            0.0
+        };
+        ab.length() <= EPS_MM
+            || (straight && ab.dot(c.point() - b.point()) < 0.0 && width <= tolerance_mm)
+    })
+}
+
+/// The walk of [`without_spikes`], with `spike` saying whether `b`
+/// between `a` and `c` is one.
+fn without_spikes_by(
+    vertices: impl IntoIterator<Item = Vertex>,
+    spike: impl Fn(Vertex, Vertex, Vertex) -> bool,
+) -> Vec<Vertex> {
     let mut out: Vec<Vertex> = Vec::new();
     for v in vertices {
         out.push(v);

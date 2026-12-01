@@ -74,6 +74,10 @@ pub enum Edit {
     Offset,
     /// Shapes welded into their union (capability 95).
     Weld,
+    /// Shapes' outlines made cuttable: closed exactly, their spikes gone,
+    /// and any that crosses itself untangled (**Shape ▸ Repair
+    /// Outline**).
+    Repair,
     /// The other shapes taken out of the first.
     Subtract,
     /// What the shapes all share.
@@ -126,6 +130,7 @@ pub(super) fn edit_label(
         Edit::Upright => with(StrKey::CommandLabelMakeUpright),
         Edit::Offset => with(StrKey::CommandLabelOffset),
         Edit::Weld => with(StrKey::CommandLabelWeld),
+        Edit::Repair => with(StrKey::CommandLabelRepair),
         Edit::Subtract => with(StrKey::CommandLabelSubtract),
         Edit::Intersect => with(StrKey::CommandLabelIntersect),
         Edit::Trim => with(StrKey::CommandLabelTrim),

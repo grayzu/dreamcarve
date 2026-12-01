@@ -784,3 +784,68 @@ fn a_shape_clicked_shows_an_operation_that_cuts_it() {
         "nothing cuts it: the editor closes"
     );
 }
+
+/// The maintainer's testing (2026-11-29): an outline that crosses itself
+/// says where, not only in words. The error is about the shape, so its
+/// row selects it, and it is at the crossing, which the Viewport marks
+/// (`warnings::fault_points`) and the row frames when clicked.
+#[test]
+fn a_crossing_outline_is_located_where_it_crosses() {
+    let mut harness = Harness::open(&common::plaque_bytes()).expect("the plaque opens");
+    let tie = dc_app::command::NewShape {
+        name: "bow tie".to_owned(),
+        shape: None,
+        profiles: vec![dc_geometry::Polyline::new(
+            // Lopsided, so it encloses some area: the two sides cross at
+            // (44, 32).
+            [(20.0, 20.0), (60.0, 40.0), (60.0, 20.0), (20.0, 50.0)]
+                .into_iter()
+                .map(|(x, y)| dc_geometry::Vertex::line(x, y))
+                .collect(),
+            true,
+        )],
+        transform: dc_geometry::Transform::IDENTITY,
+        construction: false,
+        group: None,
+    };
+    harness.run(Command::AddShapes(vec![tie])).expect("added");
+    let tie = harness.app.project().instances.last().unwrap().id.clone();
+    let strings = Strings::default();
+    let profile = operations::new_operation(
+        harness.app.project(),
+        &strings,
+        Kind::Profile,
+        std::slice::from_ref(&tie),
+    )
+    .expect("a Profile");
+    let mut profile = profile;
+    if let Operation::Profile(p) = &mut profile {
+        p.depth_mm = Some(3.0);
+        // The plaque's 1/4 end mill: its `Set me` would stop the job.
+        p.tool = ToolId::new("t2");
+    }
+    harness
+        .run(Command::AddOperation(profile))
+        .expect("its Profile");
+    harness.generate();
+    let error = harness
+        .app
+        .findings()
+        .errors
+        .iter()
+        .find(|f| f.message.contains("crosses itself"))
+        .unwrap_or_else(|| panic!("the crossing is an error: {:?}", harness.warnings()))
+        .clone();
+    assert_eq!(error.shape.map(|s| s.instance), Some(tie));
+    let at = error.at_mm.expect("at a point");
+    assert!(
+        (at.x - 44.0).abs() < 1e-6 && (at.y - 32.0).abs() < 1e-6,
+        "{at:?}"
+    );
+    assert!(
+        error.message.contains("Shape ▸ Repair Outline"),
+        "the message names the fix: {}",
+        error.message
+    );
+    assert_eq!(dc_app::warnings::fault_points(&harness.app), [at]);
+}

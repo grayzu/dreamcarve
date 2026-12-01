@@ -43,9 +43,11 @@ with its corner where the origin says.
 
 ### Fit to shapes
 
-**Fit to shapes** resizes the stock round the visible shapes, leaving the
-**Margin** on every side. The shapes keep their places relative to each
-other. **Project ▸ Fit Stock to Shapes…** is the same command. A project
+**Fit to shapes** resizes the stock round the visible shapes and
+pictures, leaving the **Margin** on every side. Everything moves
+together, so the shapes keep their places relative to each other and to
+the pictures they were drawn over. A hidden shape or picture is left
+out. **Project ▸ Fit Stock to Shapes…** is the same command. A project
 made from a drawing starts fitted, with a 10 mm margin.
 
 When a shape reaches past the stock, the Stock step says so under its

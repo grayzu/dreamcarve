@@ -168,6 +168,7 @@ fn kind(command: &Command) -> &'static str {
         Command::DeleteGroup(_) => "DeleteGroup",
         Command::Ungroup(_) => "Ungroup",
         Command::MoveRows { .. } => "MoveRows",
+        Command::Together { .. } => "Together",
     }
 }
 
@@ -328,6 +329,26 @@ fn every_command() -> Vec<(Project, Command)> {
             Command::ResizeBitmap {
                 id: BitmapId::new("b1"),
                 size: PictureSize::Height { height_mm: 33.3 },
+            },
+        ),
+        // Shapes and pictures together (capability 58b): one step.
+        (
+            with_picture.clone(),
+            Command::Together {
+                verb: dc_app::StrKey::CommandLabelMove,
+                instances: vec![instance("i4")],
+                bitmaps: vec![BitmapId::new("b1")],
+                steps: vec![
+                    Command::TransformInstances {
+                        ids: vec![instance("i4")],
+                        delta: Transform::translate(2.5, -1.0),
+                    },
+                    Command::MoveBitmaps {
+                        ids: vec![BitmapId::new("b1")],
+                        dx_mm: 2.5,
+                        dy_mm: -1.0,
+                    },
+                ],
             },
         ),
         (
@@ -741,6 +762,19 @@ fn labels_name_the_thing() {
             size: PictureSize::Width { width_mm: 40.0 },
         }),
         "Resize “gradient”"
+    );
+    // Shapes and pictures together are named for both (capability 58b).
+    assert_eq!(
+        label(Command::Together {
+            verb: dc_app::StrKey::CommandLabelDelete,
+            instances: vec![instance("i4"), instance("i3")],
+            bitmaps: b1(),
+            steps: vec![
+                Command::DeleteInstances(vec![instance("i4"), instance("i3")]),
+                Command::DeleteBitmaps(b1()),
+            ],
+        }),
+        "Delete 2 shapes and “gradient”"
     );
 }
 

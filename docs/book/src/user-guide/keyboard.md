@@ -23,7 +23,7 @@ except in an open sheet.
 | Ctrl+Q | ⌘Q | Quit DreamCarve | File ▸ Quit |
 | Ctrl+Z | ⌘Z | Undo the last change | Edit ▸ Undo |
 | Ctrl+Shift+Z | ⇧⌘Z | Redo the change undone | Edit ▸ Redo |
-| Ctrl+A | ⌘A | Select every visible shape | Edit ▸ Select All |
+| Ctrl+A | ⌘A | Select every visible shape, and every visible picture that is not locked | Edit ▸ Select All |
 | Ctrl+X | ⌘X | Cut the selected shapes to the clipboard | Edit ▸ Cut |
 | Ctrl+C | ⌘C | Copy the selected shapes to the clipboard | Edit ▸ Copy |
 | Ctrl+V | ⌘V | Paste the copied shapes, under the pointer when it is over the Viewport | Edit ▸ Paste |

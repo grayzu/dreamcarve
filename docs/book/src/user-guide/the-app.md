@@ -123,7 +123,10 @@ Inspector.
 - **Shift-click** adds to the selection. Ctrl-click (⌘-click on macOS)
   adds a shape or takes it out.
 - **Drag** on empty stock, or from inside a shape that is not selected,
-  to draw a box: every shape it touches is selected.
+  to draw a box: every shape it touches is selected, and every picture
+  that is not locked.
+- **Ctrl A** (⌘A) selects every visible shape and every visible picture
+  that is not locked.
 - **Escape** clears the selection.
 
 A selected shape is drawn in the accent colour with handles: drag it to
@@ -141,9 +144,12 @@ Clicking a row on the Tools or Operations step selects that tool or
 operation and opens it in the Inspector. Clicking a cut on the Viewport
 selects its operation. The × at the Inspector's top right closes it.
 
-Pictures and placed tabs are selected the same way, each among its own
-kind: a picture from its row or with a click inside it where no shape
-is, a tab with a click on its mark.
+Pictures are selected the same way, from their row or with a click
+inside one where no shape is, and they can be selected together with
+shapes: Shift-click or Ctrl-click adds one kind to the other, and they
+move together ([Placing shapes](placing-shapes.md#shapes-and-pictures-together)).
+Placed tabs are selected among their own kind, with a click on a tab's
+mark.
 
 ## Editing
 
