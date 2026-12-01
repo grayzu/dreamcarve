@@ -7,6 +7,7 @@
 //! Polylines carry arcs as DXF-style bulges; closed outer contours are
 //! counter-clockwise and holes clockwise.
 
+pub mod biarc;
 #[cfg(test)]
 mod big_arcs;
 mod boolean;
