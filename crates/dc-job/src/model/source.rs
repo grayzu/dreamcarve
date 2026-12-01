@@ -136,6 +136,44 @@ pub fn relink(
 /// warning: the project holds the model.
 #[must_use]
 pub fn source_lines(project: &Project, states: &[(ModelId, SourceState)]) -> Vec<String> {
-    let _ = (project, states);
-    Vec::new()
+    let changed = |model: &Model| {
+        states
+            .iter()
+            .any(|(id, state)| *id == model.id && matches!(state, SourceState::Changed(_)))
+    };
+    let mut files: Vec<(&str, Vec<&str>)> = Vec::new();
+    for model in &project.models {
+        let Some(source) = model.source.as_ref().filter(|_| changed(model)) else {
+            continue;
+        };
+        match files.iter_mut().find(|(path, _)| *path == source.path) {
+            Some((_, names)) => names.push(&model.name),
+            None => files.push((&source.path, vec![&model.name])),
+        }
+    }
+    files
+        .into_iter()
+        .map(|(path, names)| {
+            let (were, models) = if names.len() == 1 {
+                ("was", "model")
+            } else {
+                ("were", "models")
+            };
+            format!(
+                "warning: {SOURCE_CHANGED_CODE}: {path} has changed since {} {were} read from \
+                 it. The program is made from the {models} in the project, not from the file: \
+                 run `dreamcarve model update` to take the file's.",
+                listed(&names)
+            )
+        })
+        .collect()
+}
+
+/// `` `a` ``, `` `a` and `b` ``, `` `a`, `b` and `c` ``.
+fn listed(names: &[&str]) -> String {
+    let quoted: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+    match quoted.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => quoted.concat(),
+    }
 }

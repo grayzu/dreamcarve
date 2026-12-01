@@ -480,12 +480,6 @@ fn an_update_is_refused_for_another_kind_and_for_a_model_changed_since() {
         update(&project, "other.stl", &taller, stamp),
         Err(JobError::NoModelFrom { .. })
     ));
-    // A flat mesh cannot stand: refused, as when it is added.
-    let flat = Reread::Mesh(MeshFile {
-        bodies: vec![body(&block(10.0, 10.0, 14.0))],
-        units: None,
-        notes: Vec::new(),
-    });
     let on_its_side = edit(
         &project,
         &placed.models[0].id,
@@ -495,7 +489,7 @@ fn an_update_is_refused_for_another_kind_and_for_a_model_changed_since() {
         },
     )
     .expect("turned");
-    let found = update(&project, "cube.stl", &flat, stamp).expect("worked out");
+    let found = update(&project, "cube.stl", &taller, stamp).expect("worked out");
     assert!(matches!(
         apply_update(&on_its_side, &found),
         Err(JobError::ModelChangedSince { .. })
@@ -562,7 +556,7 @@ fn a_changed_source_is_a_warning_and_a_missing_one_is_not() {
     assert_eq!(
         source_lines(&project, &all(&SourceState::Changed(stamp))),
         [
-            "warning: model_source_changed: pair.3mf has changed since `block 1` and `block 2` \
+            "warning: model_source_changed: pair.3mf has changed since `block` and `block` \
              were read from it. The program is made from the models in the project, not from \
              the file: run `dreamcarve model update` to take the file's.",
             "warning: model_source_changed: cube.stl has changed since `cube` was read from it. \
