@@ -1,0 +1,748 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Phase 7, slice 7 (`docs/specs/phase-7/design.md`, "Test plan → The
+//! window" and "Slices → 7"; functional spec, capabilities 128 to 134
+//! and 154, acceptance 194): the window with a model in it, driven
+//! through the accessibility tree on egui's CPU harness. The model
+//! sheet's units gate; Properties' Size, Top and Turn; the Model layer
+//! on Simulate; the shape commands off on a model, with the reason; an
+//! undo after adding a model; a dropped picture still a picture; and the
+//! start screen's example with a model, which opens and simulates.
+//!
+//! What a frame looks like is the review pictures'
+//! (`tests/review.rs`, `phase7_review`), and a rendered frame's own test
+//! below, which is skipped on a machine with no wgpu adapter.
+
+#![allow(
+    clippy::panic,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "test code reports failure by panicking"
+)]
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use common::{
+    QueuedDialogs, command_key, copy_fixture, fixture, go_to, harness, options, scratch, settle,
+    settle_picture, wgpu_harness,
+};
+use dc_app::Selection;
+use dc_project::{InstanceId, MeshUnits, ModelShape};
+use dreamcarve_app::{Shell, theme};
+use eframe::egui;
+use eframe::egui::accesskit::{Role, Toggled};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+type H = Harness<'static, Shell>;
+
+/// A file dropped on the window.
+#[derive(Debug)]
+struct Dropped(PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+/// Drops `path` on the window and waits for the sheet it opens.
+fn drop_file(h: &mut H, path: &Path) {
+    h.input_mut()
+        .dropped_files
+        .push(std::sync::Arc::new(Dropped(path.to_path_buf())));
+    settle_picture(h);
+}
+
+/// A window on a new project whose stock is 20 mm thick, so a model has
+/// a top to stand at.
+fn stocked(dir: &Path, dialogs: &QueuedDialogs) -> H {
+    let mut h = harness(options(&dir.join("config"), None, dialogs), 1280.0, 900.0);
+    let mut stock = h.state().app().project().stock.clone();
+    stock.thickness_mm = Some(20.0);
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::SetStock(stock))
+        .expect("a thickness");
+    h.run();
+    h
+}
+
+/// A window on the relief example's project, a copy of it in `dir`.
+fn relief(dir: &Path, height: f32) -> H {
+    let dialogs = QueuedDialogs::default();
+    let project = copy_fixture("relief.dcv", dir);
+    let mut h = harness(
+        options(&dir.join("config"), Some(project), &dialogs),
+        1280.0,
+        height,
+    );
+    settle(&mut h);
+    // A project with no tool opens on the Tools step: the model is the
+    // Design step's.
+    go_to(&mut h, "Design");
+    h
+}
+
+fn id(s: &str) -> InstanceId {
+    InstanceId::new(s)
+}
+
+fn field_value(h: &H, label: &str) -> String {
+    h.get_by_role_and_label(Role::TextInput, label)
+        .accesskit_node()
+        .value()
+        .unwrap_or_default()
+}
+
+/// Types `text` over what the field `label` holds and leaves it.
+fn type_in(h: &mut H, label: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, label).focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run();
+    h.event(egui::Event::Text(text.to_owned()));
+    h.run();
+    h.key_press(egui::Key::Tab);
+    h.run();
+}
+
+fn button<'h>(h: &'h H, label: &str) -> egui_kittest::Node<'h> {
+    h.query_all_by_role(Role::Button)
+        .find(|n| n.accesskit_node().label().as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("no button {label}"))
+}
+
+/// Draws frames until the models' pictures for the 2D Viewport are made.
+fn settle_pictures(h: &mut H) {
+    let started = std::time::Instant::now();
+    h.step();
+    while h.state().model_pictures().1 {
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(30),
+            "the model's picture never landed"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.step();
+    }
+    h.run();
+}
+
+/// Acceptance 162 and 194, capabilities 128 and 129: *Add model* on the
+/// Design step opens the model sheet on the file chosen. An STL does not
+/// say what its numbers are: the sheet says so in words, and its button,
+/// which says what it adds, is off until Units is chosen. Chosen, it
+/// adds the model as one undo step, selected; and an undo takes it away.
+#[test]
+fn the_sheet_waits_for_units() {
+    let dir = scratch("model-sheet-units");
+    let dialogs = QueuedDialogs::default();
+    let mut h = stocked(&dir, &dialogs);
+    assert!(h.query_by_role(Role::Dialog).is_none());
+    let steps = h.state().app().history().undo_labels().count();
+
+    dialogs.answer(&fixture("models/cube.stl"));
+    button(&h, "Add model").click();
+    settle_picture(&mut h);
+    assert_eq!(
+        dialogs.asked().last().map(String::as_str),
+        Some("open_model")
+    );
+    let sheet = h.get_by_role(Role::Dialog);
+    assert!(sheet.query_by_label("Add model to project").is_some());
+    assert!(
+        sheet.query_by_label_contains("cube.stl").is_some(),
+        "the sheet names the file"
+    );
+    assert!(
+        sheet
+            .query_by_label("STL · 12 triangles · 1 body · 10 × 10 × 10, no units")
+            .is_some(),
+        "its facts, in the file's own numbers"
+    );
+    assert!(
+        sheet
+            .query_by_label_contains("does not say whether its numbers are millimetres")
+            .is_some(),
+        "the reason is written under Units"
+    );
+    let add = sheet.get_by_label("Add 1 model");
+    assert!(
+        add.accesskit_node().is_disabled(),
+        "nothing is added until the units are chosen"
+    );
+    for units in ["Millimetres", "Inches"] {
+        let choice = sheet.get_by_role_and_label(Role::RadioButton, units);
+        assert_ne!(
+            choice.accesskit_node().toggled(),
+            Some(Toggled::True),
+            "{units} is not chosen for the user"
+        );
+    }
+    // Which way is up is asked too, Z until another is chosen.
+    assert_eq!(
+        sheet
+            .get_by_role_and_label(Role::RadioButton, "Z")
+            .accesskit_node()
+            .toggled(),
+        Some(Toggled::True)
+    );
+    assert!(
+        sheet
+            .query_by_role_and_label(Role::Switch, "Flip over")
+            .is_some()
+    );
+    assert!(
+        sheet.query_by_label("Cancel").is_none(),
+        "a sheet has no Cancel"
+    );
+    assert!(h.state().app().project().models.is_empty());
+
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::RadioButton, "Millimetres")
+        .click();
+    h.run();
+    let sheet = h.get_by_role(Role::Dialog);
+    assert!(
+        sheet
+            .query_by_label("STL · 12 triangles · 1 body · 10 × 10 × 10 mm")
+            .is_some(),
+        "the size reads in the project's units once they are known"
+    );
+    assert!(
+        sheet
+            .query_by_label_contains("does not say whether")
+            .is_none(),
+        "the reason goes with the choice"
+    );
+    assert!(
+        !sheet
+            .get_by_label("Add 1 model")
+            .accesskit_node()
+            .is_disabled()
+    );
+    // Up follows a click: the sheet's own state, nothing in the project.
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::RadioButton, "Y")
+        .click();
+    h.run();
+    assert_eq!(
+        h.state().model_sheet().map(dc_app::import::ModelImport::up),
+        Some(dc_project::UpAxis::Y)
+    );
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::RadioButton, "Z")
+        .click();
+    h.run();
+
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Add 1 model")
+        .click();
+    h.run();
+    assert!(h.query_by_role(Role::Dialog).is_none(), "the sheet closes");
+    let app = h.state().app();
+    assert_eq!(app.project().models.len(), 1);
+    assert_eq!(app.undo_label(), Some("Add model “cube”"));
+    assert_eq!(
+        app.history().undo_labels().count(),
+        steps + 1,
+        "one undo step"
+    );
+    let placed = app.project().instances.last().unwrap().id.clone();
+    assert_eq!(app.selection(), &Selection::Instances(vec![placed]));
+    let ModelShape::Mesh(mesh) = &app.project().models[0].shape else {
+        panic!("a mesh");
+    };
+    assert_eq!(mesh.units, MeshUnits::Mm);
+    assert_eq!(
+        app.project().models[0]
+            .source
+            .as_ref()
+            .map(|source| source.bytes),
+        Some(684),
+        "where it came from is recorded"
+    );
+    // The Inspector shows it, and the Viewport draws its picture.
+    settle_pictures(&mut h);
+    assert_eq!(h.state().model_pictures(), (1, false));
+    assert_eq!(field_value(&h, "Size X"), "10");
+
+    // An undo after adding a model removes it.
+    command_key(&h, egui::Key::Z);
+    h.run();
+    assert!(h.state().app().project().models.is_empty());
+    assert!(h.state().app().project().instances.is_empty());
+    assert_eq!(h.state().model_pictures().0, 0, "and its picture goes");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capabilities 128 and 132, and the rule for a dropped picture: a
+/// dropped STL opens the model sheet; a dropped PNG is still a picture,
+/// for the Add picture sheet, as it was before there were models, and
+/// that sheet's *Add as a model instead…* reads it as heights. The
+/// heightmap's sheet asks for a width and the two depths, and guesses
+/// none.
+#[test]
+fn a_dropped_picture_is_a_picture_until_it_is_made_a_model() {
+    let dir = scratch("model-sheet-drop");
+    let dialogs = QueuedDialogs::default();
+    let mut h = stocked(&dir, &dialogs);
+
+    drop_file(&mut h, &fixture("models/cube.stl"));
+    assert!(
+        h.get_by_role(Role::Dialog)
+            .query_by_label("Add model to project")
+            .is_some(),
+        "a dropped mesh is a model"
+    );
+    h.get_by_role(Role::Dialog).get_by_label("Close").click();
+    h.run();
+    assert!(h.query_by_role(Role::Dialog).is_none());
+    assert!(h.state().app().project().models.is_empty(), "nothing added");
+
+    drop_file(&mut h, &fixture("models/gradient.png"));
+    let sheet = h.get_by_role(Role::Dialog);
+    assert!(
+        sheet.query_by_label("Add picture to project").is_some(),
+        "a dropped picture is a picture"
+    );
+    assert!(sheet.query_by_label("Add model to project").is_none());
+    sheet.get_by_label("Add as a model instead…").click();
+    settle_picture(&mut h);
+    let sheet = h.get_by_role(Role::Dialog);
+    assert!(sheet.query_by_label("Add model to project").is_some());
+    assert!(sheet.query_by_label("PNG · 64 × 16 px").is_some());
+    assert!(
+        sheet.query_all_by_label("Units").next().is_none(),
+        "a picture has no units to choose"
+    );
+    assert!(
+        sheet
+            .get_by_label("Add 1 model")
+            .accesskit_node()
+            .is_disabled()
+    );
+    assert!(
+        sheet
+            .query_by_label("Type the model's width on the stock")
+            .is_some()
+    );
+    type_in(&mut h, "Width", "80");
+    assert_eq!(field_value(&h, "Height"), "20", "the picture's proportions");
+    type_in(&mut h, "White at", "0");
+    type_in(&mut h, "Black at", "12");
+    let sheet = h.get_by_role(Role::Dialog);
+    assert!(
+        !sheet
+            .get_by_label("Add 1 model")
+            .accesskit_node()
+            .is_disabled()
+    );
+    // Invert swaps the two depths.
+    sheet.get_by_label("Invert").click();
+    h.run();
+    assert_eq!(field_value(&h, "White at"), "12");
+    assert_eq!(field_value(&h, "Black at"), "0");
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Add 1 model")
+        .click();
+    h.run();
+    assert!(h.query_by_role(Role::Dialog).is_none());
+    let project = h.state().app().project();
+    assert_eq!(project.models.len(), 1);
+    assert!(project.bitmaps.is_empty(), "a model, not a picture");
+    let ModelShape::Heightmap(heightmap) = &project.models[0].shape else {
+        panic!("a heightmap");
+    };
+    assert!(!heightmap.white_is_high, "inverted: black is the top");
+    let placed = project.instances.last().unwrap();
+    assert_eq!(
+        (placed.z_top_mm, placed.z_bottom_mm),
+        (Some(20.0), Some(8.0))
+    );
+    // Its Properties are a heightmap's: no turn, its depths.
+    assert_eq!(field_value(&h, "Width"), "80");
+    assert_eq!(field_value(&h, "Black at"), "0");
+    assert!(
+        h.query_by_role_and_label(Role::TextInput, "Turn X")
+            .is_none()
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Acceptance 164 and 194, capability 131: Properties of a model show
+/// its Size along X, Y and Z, its Top with Bottom read back, and its
+/// Turn. A typed size scales the whole model while the lock is closed
+/// and Z alone once it is opened; Top moves it in Z; a quarter turn and
+/// Reset are one step each. The model's Source is slice 14's.
+#[test]
+fn properties_show_size_top_and_turn() {
+    let dir = scratch("model-properties");
+    let mut h = relief(&dir, 1300.0);
+    h.state_mut()
+        .app_mut()
+        .select(Selection::Instances(vec![id("i1")]));
+    h.run();
+    assert_eq!(field_value(&h, "Size X"), "60");
+    assert_eq!(field_value(&h, "Size Y"), "60");
+    assert_eq!(field_value(&h, "Size Z"), "8");
+    assert_eq!(field_value(&h, "Top"), "0");
+    assert!(
+        h.query_by_label("Bottom 8.00 mm below the stock top")
+            .is_some()
+    );
+    assert_eq!(field_value(&h, "Turn X"), "0");
+    assert_eq!(field_value(&h, "Turn Y"), "0");
+    assert!(
+        button(&h, "Reset").accesskit_node().is_disabled(),
+        "nothing to reset yet"
+    );
+    let size = |h: &H| {
+        dc_job::model::placement(h.state().app().project(), &id("i1"))
+            .unwrap()
+            .size_mm
+    };
+
+    // Locked together: half the size all round.
+    type_in(&mut h, "Size X", "30");
+    let [x, y, z] = size(&h);
+    assert!((x - 30.0).abs() < 1e-6 && (y - 30.0).abs() < 1e-6 && (z - 4.0).abs() < 1e-6);
+    assert_eq!(h.state().app().undo_label(), Some("Resize “relief”"));
+    command_key(&h, egui::Key::Z);
+    h.run();
+    // The lock opened: Z alone, the way a relief is made shallower.
+    button(&h, "Scale the model as a whole").click();
+    h.run();
+    type_in(&mut h, "Size Z", "5");
+    let [x, _, z] = size(&h);
+    assert!(
+        (x - 60.0).abs() < 1e-6 && (z - 5.0).abs() < 1e-6,
+        "{x}, {z}"
+    );
+    assert_eq!(field_value(&h, "Top"), "0", "the top stays where it is");
+
+    type_in(&mut h, "Top", "1.5");
+    assert_eq!(h.state().app().undo_label(), Some("Set top of “relief”"));
+    assert!(
+        h.query_by_label("Bottom 6.50 mm below the stock top")
+            .is_some()
+    );
+    // Raised above the stock: allowed, and Top is marked with the
+    // warning, which is in what it is described by.
+    type_in(&mut h, "Top", "-1");
+    let top = h.get_by_role_and_label(Role::TextInput, "Top");
+    assert!(
+        top.accesskit_node()
+            .description()
+            .is_some_and(|said| said.contains("above the stock top")),
+        "{:?}",
+        top.accesskit_node().description()
+    );
+    type_in(&mut h, "Top", "0");
+
+    // A quarter turn about X, then Reset.
+    button(&h, "Turn X by +90°").click();
+    h.run();
+    assert_eq!(field_value(&h, "Turn X"), "90");
+    assert_eq!(h.state().app().undo_label(), Some("Turn “relief”"));
+    button(&h, "Turn Y by −90°").click();
+    h.run();
+    assert_eq!(field_value(&h, "Turn Y"), "-90");
+    button(&h, "Reset").click();
+    h.run();
+    assert_eq!(field_value(&h, "Turn X"), "0");
+    assert_eq!(field_value(&h, "Turn Y"), "0");
+
+    // How it stands can be chosen again: inches, another axis, the flip.
+    assert_eq!(
+        h.get_by_role_and_label(Role::RadioButton, "Millimetres")
+            .accesskit_node()
+            .toggled(),
+        Some(Toggled::True)
+    );
+    h.get_by_role_and_label(Role::Switch, "Flip over").click();
+    h.run();
+    let ModelShape::Mesh(mesh) = &h.state().app().project().models[0].shape else {
+        panic!("a mesh");
+    };
+    assert!(mesh.flipped);
+    assert_eq!(h.state().app().undo_label(), Some("Flip “relief” over"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capability 154, acceptance 194: with a model selected, the commands
+/// that change an outline are off, each with the reason: Edit nodes,
+/// Offset and Join on the tool strip, and the Shape menu's Fillet
+/// Corners…, Offset…, Weld, Subtract, Intersect and Join…. The key for
+/// one says the reason in the status bar and arms nothing.
+#[test]
+fn shape_commands_are_off_on_a_model_with_the_reason() {
+    let dir = scratch("model-shape-commands");
+    let mut h = relief(&dir, 900.0);
+    // A drawn shape beside the model, to have two to weld.
+    let plate = dc_app::command::NewShape {
+        name: "plate".into(),
+        shape: None,
+        profiles: vec![dc_geometry::Polyline::rect(
+            dc_geometry::Point::new(2.0, 2.0),
+            6.0,
+            6.0,
+        )],
+        transform: dc_geometry::Transform::IDENTITY,
+        construction: false,
+        group: None,
+    };
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::AddShapes(vec![plate]))
+        .unwrap();
+    h.state_mut()
+        .app_mut()
+        .select(Selection::Instances(vec![id("i1"), id("i2")]));
+    h.run();
+    let reason = "“relief” is a model";
+    for name in [
+        "Edit nodes",
+        "Offset",
+        "Join",
+        "Weld",
+        "Subtract",
+        "Intersect",
+    ] {
+        let strip = h
+            .query_all_by_role(Role::Button)
+            .find(|n| n.accesskit_node().label().as_deref() == Some(name))
+            .unwrap_or_else(|| panic!("no {name} on the tool strip"));
+        assert!(strip.accesskit_node().is_disabled(), "{name} is off");
+    }
+    // The Shape menu's rows, each off.
+    h.get_by_label("Shape").click();
+    h.run();
+    for row in ["Fillet Corners…", "Weld", "Subtract", "Intersect"] {
+        let item = h
+            .query_all_by_role(Role::Button)
+            .find(|n| n.accesskit_node().label().as_deref() == Some(row))
+            .unwrap_or_else(|| panic!("no {row} in the Shape menu"));
+        assert!(item.accesskit_node().is_disabled(), "{row} is off");
+    }
+    for row in ["Offset…", "Join…"] {
+        let item = h
+            .query_all_by_role(Role::Button)
+            .find(|n| {
+                n.accesskit_node()
+                    .label()
+                    .is_some_and(|label| label.starts_with(row))
+            })
+            .unwrap_or_else(|| panic!("no {row} in the Shape menu"));
+        assert!(item.accesskit_node().is_disabled(), "{row} is off");
+    }
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // The key says why, and the tool in hand stays Select.
+    h.key_press(egui::Key::N);
+    h.run();
+    assert_eq!(h.state().app().tool(), dc_app::Tool::Select);
+    assert!(
+        h.state()
+            .message()
+            .is_some_and(|said| said.contains(reason)),
+        "{:?}",
+        h.state().message()
+    );
+    // Without the model, they are back.
+    h.state_mut()
+        .app_mut()
+        .select(Selection::Instances(vec![id("i2")]));
+    h.run();
+    assert!(!button(&h, "Edit nodes").accesskit_node().is_disabled());
+    assert!(!button(&h, "Offset").accesskit_node().is_disabled());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capabilities 133 and 154, acceptance 194, the Alex scenario: the
+/// start screen has an example with a model, which opens untitled like
+/// the others and simulates before any operation exists: the Simulate
+/// step shows the model, says so, and has nothing to play. Display ▸
+/// Layers has **Model**, a preference that is kept.
+#[test]
+fn the_example_with_a_model_opens_and_simulates() {
+    let dir = scratch("model-example");
+    let dialogs = QueuedDialogs::default();
+    let mut h = harness(options(&dir.join("config"), None, &dialogs), 1280.0, 1500.0);
+    assert!(h.query_by_label("Start with a drawing").is_some());
+    assert!(
+        button(&h, "New from model…")
+            .accesskit_node()
+            .label()
+            .is_some(),
+        "a project can start from a model"
+    );
+    button(&h, "Relief").click();
+    h.run();
+    settle(&mut h);
+    let app = h.state().app();
+    assert_eq!(app.project().models.len(), 1, "the relief opened");
+    assert!(app.source().is_none(), "untitled");
+    assert_eq!(h.state().title(), "Untitled — DreamCarve");
+    assert!(app.project().operations.is_empty());
+    assert!(
+        app.validation().errors.is_empty(),
+        "{:?}",
+        app.validation().errors
+    );
+    settle_pictures(&mut h);
+    assert_eq!(
+        h.state().model_pictures(),
+        (1, false),
+        "its picture is drawn"
+    );
+
+    go_to(&mut h, "Simulate");
+    settle(&mut h);
+    let app = h.state().app();
+    assert_eq!(app.sim_blocked(), None, "a model is something to simulate");
+    assert_eq!(app.sim_state(), dc_app::sim::SimState::Current);
+    let built = app.sim_built().expect("a simulation").clone();
+    assert!(built.plan.runs.is_empty(), "no operation, no run");
+    let grid = *built.design.grid();
+    assert_eq!(built.design.kept().len(), grid.len());
+    // The relief's middle is at the stock top, 8 mm; off it, nothing.
+    let at = |x: f64, y: f64| {
+        let (i, j) = grid.cell_at(dc_geometry::Point::new(x, y)).unwrap();
+        built.design.kept_mm(i, j)
+    };
+    assert!(
+        (at(40.0, 40.0).unwrap() - 8.0).abs() < 0.05,
+        "{:?}",
+        at(40.0, 40.0)
+    );
+    assert_eq!(at(3.0, 3.0), None);
+    assert!(
+        h.query_by_label_contains("this is the model").is_some(),
+        "the step says what it shows"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Play").is_none(),
+        "nothing to play"
+    );
+
+    // The Model layer: off until chosen, and kept.
+    let layer = h.get_by_role_and_label(Role::CheckBox, "Model");
+    assert!(!layer.accesskit_node().is_disabled());
+    assert!(!h.state().app().prefs().sim.layers.model);
+    layer.click();
+    h.run();
+    assert!(h.state().app().prefs().sim.layers.model);
+    let written = std::fs::read_to_string(dir.join("config").join("gui.toml")).unwrap();
+    assert!(written.contains("model = true"), "{written}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The Model layer has nothing to show in a project with no model: it
+/// is off, with the reason, and the simulation is what it was.
+#[test]
+fn the_model_layer_is_off_without_a_model() {
+    let dir = scratch("model-layer-none");
+    let dialogs = QueuedDialogs::default();
+    let plaque = copy_fixture("plaque.dcv", &dir);
+    let mut h = harness(
+        options(&dir.join("config"), Some(plaque), &dialogs),
+        1280.0,
+        1500.0,
+    );
+    settle(&mut h);
+    go_to(&mut h, "Simulate");
+    settle(&mut h);
+    let layer = h.get_by_role_and_label(Role::CheckBox, "Model");
+    assert!(layer.accesskit_node().is_disabled());
+    let built = h.state().app().sim_built().expect("a simulation");
+    assert!(built.design.kept().is_empty(), "no model, nothing kept");
+    assert!(h.query_by_role_and_label(Role::Button, "Play").is_some());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A rendered frame, where this machine has a GPU: on the Design step
+/// the relief's picture is drawn inside its outline, in the theme's
+/// tints; on Simulate, with no operation, the model stands in the
+/// `sim.model` colour where the stock's grey-blue would be.
+#[test]
+fn a_frame_shows_the_model_in_2d_and_in_3d() {
+    let dir = scratch("model-frame");
+    let project = copy_fixture("relief.dcv", &dir);
+    let dialogs = QueuedDialogs::default();
+    let Some(mut h) = wgpu_harness(
+        "a_frame_shows_the_model_in_2d_and_in_3d",
+        options(&dir.join("config"), Some(project), &dialogs),
+        1280.0,
+        800.0,
+    ) else {
+        std::fs::remove_dir_all(&dir).ok();
+        return;
+    };
+    settle(&mut h);
+    go_to(&mut h, "Design");
+    settle_pictures(&mut h);
+    let palette = theme::Palette::of(h.ctx.theme());
+    // The relief's middle on the window, and a point of the stock beside
+    // the model.
+    let middle = common::on_screen(&h, dc_geometry::Point::new(40.0, 40.0));
+    let beside = common::on_screen(&h, dc_geometry::Point::new(4.0, 40.0));
+    let image = h.render().expect("a frame renders");
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a pixel inside the window"
+    )]
+    let pixel = |at: egui::Pos2| image.get_pixel(at.x as u32, at.y as u32).0;
+    let near = |a: [u8; 4], b: egui::Color32, by: u8| {
+        a.iter()
+            .zip(b.to_array())
+            .take(3)
+            .all(|(a, b)| a.abs_diff(b) <= by)
+    };
+    let top = pixel(middle);
+    assert!(
+        near(top, palette.model_tint_high, 40),
+        "the highest part is near the high tint: {top:?}"
+    );
+    let stock = pixel(beside);
+    assert!(
+        !near(stock, palette.model_tint_high, 40) && !near(stock, palette.model_tint_low, 40),
+        "the stock beside the model is not tinted: {stock:?}"
+    );
+
+    command_key(&h, egui::Key::Num5);
+    h.run();
+    settle(&mut h);
+    h.key_press(egui::Key::Num7);
+    h.run();
+    let pane = h.state().layout().viewport;
+    let image = h.render().expect("a frame renders");
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a pixel inside the window"
+    )]
+    let centre = image
+        .get_pixel(pane.center().x as u32, pane.center().y as u32)
+        .0;
+    // Lit from above, the model's top is its own colour or a little
+    // darker; never the stock's grey-blue.
+    let warm = i16::from(centre[0]) - i16::from(centre[2]);
+    let model = palette.sim_model.to_array();
+    let want = i16::from(model[0]) - i16::from(model[2]);
+    assert!(
+        warm > want / 3,
+        "the model's warm surface, not the stock's: {centre:?}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
