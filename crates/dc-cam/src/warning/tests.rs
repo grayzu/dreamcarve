@@ -1060,7 +1060,7 @@ fn every_warning_code_has_a_variant() {
         count += 1;
         code = next_code(c);
     }
-    assert_eq!(count, 65);
+    assert_eq!(count, 67);
 }
 
 #[test]
