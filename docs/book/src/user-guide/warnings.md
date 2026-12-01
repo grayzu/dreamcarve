@@ -426,6 +426,20 @@ Giving both `--width` and `--height`, or neither, is a usage error
 "a picture needs exactly one of --width and --height, in mm; the other
 side follows the picture's proportions".
 
+## Models
+
+A model keeps the file it was read from
+([`dreamcarve model`](overview.md#dreamcarve-model)). `check` and
+`export` read each of those files and print this as `warning: <code>:
+<message>`. It never stops an export: the program is always made from
+the model the project holds. A file that is missing is not a warning;
+`model list` shows it as `not found`, and everything works from the
+project's own copy.
+
+| Code | Cause | What to do |
+| --- | --- | --- |
+| `model_source_changed` | <a id="model_source_changed"></a>A model's file no longer holds what the model was made from: it was exported again from the modelling program, or replaced. The file and its models are named. | `dreamcarve model update <dcv>` takes the file and keeps each model's placement, size and operations. To go on cutting the model as it is, do nothing, or `model relink <dcv> <model> --none` to forget the file. |
+
 ## Import
 
 `init` prints what it found in the drawing before it writes the project, as

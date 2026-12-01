@@ -17,6 +17,15 @@
 //! - `model list <dcv>` prints a table of the models.
 //! - `model set <dcv> <model> …` changes one with
 //!   [`dc_job::model::edit`], the function the app's Properties run.
+//! - `model update <dcv> [model]` reads again each file that no longer
+//!   holds what its models record, works out what that changes
+//!   ([`dc_job::model::update`]) and makes the change
+//!   ([`dc_job::model::apply_update`], the app's `UpdateModels`): the
+//!   models' geometry is replaced, and their placement, scale, turn and
+//!   operations stay (functional spec, capability 138). The project is
+//!   written once, when every file has read, or not at all.
+//! - `model relink <dcv> <model> <file>|--none` points a model at
+//!   another file, or at none ([`dc_job::model::relink`]).
 //!
 //! The reading, the placing and the edits are the library's, so the app
 //! gets the same project; this module reads, prints and writes.
@@ -29,13 +38,17 @@ use dc_import::ImportWarning;
 use dc_import::model::{HeightsFile, MeshFile, ModelFormat, read_heights, read_mesh, sniff};
 use dc_job::JobError;
 use dc_job::model::{
-    HeightmapChoice, MeshChoice, ModelEdit, ModelRow, Placed, SizeAxis, SizeLock, SourceFile, add,
-    depths, edit, find_named, instances_of, model_rows, place_heightmap, place_mesh,
+    HeightmapChoice, MeshChoice, ModelEdit, ModelRow, Placed, Reread, SizeAxis, SizeLock,
+    SourceFile, SourceState, add, apply_update, depths, edit, find_named, instances_of, model_rows,
+    place_added, place_heightmap, place_mesh, relink, relinked, update,
 };
 use dc_project::{Group, MeshUnits, Model, ModelShape, Project, UpAxis};
-use dreamcarve_shell::StagedFile;
+use dreamcarve_shell::{StagedFile, model_source};
 
-use crate::cli::{Failure, ModelAddArgs, ModelCommand, ModelOptions, ModelSetArgs, UnitsArg};
+use crate::cli::{
+    Failure, ModelAddArgs, ModelCommand, ModelOptions, ModelRelinkArgs, ModelSetArgs,
+    ModelUpdateArgs, SwitchArg, UnitsArg,
+};
 use crate::export::load_project;
 use crate::output::{errln, outln};
 
@@ -52,6 +65,8 @@ pub fn run(command: &ModelCommand) -> Result<ExitCode, Failure> {
         ModelCommand::Add(args) => add_model(args),
         ModelCommand::List { dcv } => list(dcv),
         ModelCommand::Set(args) => set(args),
+        ModelCommand::Update(args) => update_models(args),
+        ModelCommand::Relink(args) => relink_model(args),
     }?;
     Ok(ExitCode::SUCCESS)
 }
@@ -295,8 +310,11 @@ fn describe(row: &ModelRow) -> String {
     format!("{}, {x:.3} × {y:.3} × {z:.3} mm{top}", row.kind)
 }
 
-/// `model list`: `ID NAME KIND SIZE_MM TOP_MM SOURCE`, one row per
-/// model, columns aligned; a model with no source file has `-`.
+/// `model list`: `ID NAME KIND SIZE_MM TOP_MM SOURCE STATE`, one row per
+/// model, columns aligned. A model with no source file has `-` for
+/// both; the state of one that has is what its file holds now against
+/// what the model was made from (functional spec, capabilities 136 and
+/// 137): `same`, `changed`, `not found` or `unreadable`.
 fn list(dcv: &Path) -> Result<(), Failure> {
     let (project, _) = load_project(dcv)?;
     let rows = model_rows(&project)
@@ -305,9 +323,21 @@ fn list(dcv: &Path) -> Result<(), Failure> {
         outln!("{} has no models.", dcv.display())?;
         return Ok(());
     }
-    let mut table = vec![["ID", "NAME", "KIND", "SIZE_MM", "TOP_MM", "SOURCE"].map(str::to_owned)];
+    let states = model_source::probe(&project, Some(&model_source::project_dir(dcv)));
+    let mut table =
+        vec![["ID", "NAME", "KIND", "SIZE_MM", "TOP_MM", "SOURCE", "STATE"].map(str::to_owned)];
     for row in rows {
         let [x, y, z] = row.size_mm;
+        let state =
+            states
+                .iter()
+                .find(|(id, _)| *id == row.id)
+                .map_or("-", |(_, state)| match state {
+                    SourceState::Same => "same",
+                    SourceState::Changed(_) => "changed",
+                    SourceState::Missing => "not found",
+                    SourceState::Unreadable(_) => "unreadable",
+                });
         table.push([
             row.id.as_str().to_owned(),
             row.name,
@@ -316,9 +346,10 @@ fn list(dcv: &Path) -> Result<(), Failure> {
             row.top_mm
                 .map_or_else(|| "-".to_owned(), |top_mm| format!("{top_mm:.3}")),
             row.source.unwrap_or_else(|| "-".to_owned()),
+            state.to_owned(),
         ]);
     }
-    let mut widths = [0_usize; 6];
+    let mut widths = [0_usize; 7];
     for cells in &table {
         for (width, cell) in widths.iter_mut().zip(cells) {
             *width = (*width).max(cell.chars().count());
@@ -333,6 +364,205 @@ fn list(dcv: &Path) -> Result<(), Failure> {
             .join("  ");
         outln!("{}", line.trim_end())?;
     }
+    Ok(())
+}
+
+/// The warnings of model files that have changed and not been taken
+/// (S27), for `check` and `export`: every source of the project at `dcv`
+/// is read once and held to what its models record.
+pub fn source_warnings(project: &Project, dcv: &Path) -> Vec<String> {
+    let states = model_source::probe(project, Some(&model_source::project_dir(dcv)));
+    dc_job::model::source_lines(project, &states)
+}
+
+/// `model update`: every file that no longer holds what its models
+/// record is read again and taken; with a model named, that model's
+/// file alone. Nothing is written unless every file read, and nothing
+/// when no file has changed.
+fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
+    let (raw, _) = load_project(&args.dcv)?;
+    let (start, warnings) = place_requests(&raw).map_err(Failure::error)?;
+    crate::tabs::print_warnings(&warnings);
+    let named = match &args.model {
+        Some(name) => Some(find_named(&start, name).map_err(Failure::usage)?),
+        None => None,
+    };
+    let mut paths: Vec<&str> = Vec::new();
+    match named {
+        Some(model) => match &model.source {
+            Some(source) => paths.push(&source.path),
+            None => {
+                return Err(Failure::usage(format!(
+                    "model `{}` has no source file to update from: `dreamcarve model relink` \
+                     gives it one",
+                    model.name
+                )));
+            }
+        },
+        None => {
+            for source in start.models.iter().filter_map(|m| m.source.as_ref()) {
+                if !paths.contains(&source.path.as_str()) {
+                    paths.push(&source.path);
+                }
+            }
+        }
+    }
+    let dir = model_source::project_dir(&args.dcv);
+    let dcv = args.dcv.display();
+    let mut project = start.clone();
+    let mut lines = Vec::new();
+    let mut added: Vec<(Placed, SourceFile)> = Vec::new();
+    for path in paths {
+        let from_file = |model: &&Model| model.source.as_ref().is_some_and(|s| s.path == path);
+        let (file, bytes, stamp) = match model_source::read_recorded(Some(&dir), path) {
+            model_source::Reread::Read { file, bytes, stamp } => (file, bytes, stamp),
+            model_source::Reread::Missing => {
+                if let Some(model) = named {
+                    return Err(Failure::error(format!(
+                        "cannot update `{}`: {path} was not found",
+                        model.name
+                    )));
+                }
+                for model in start.models.iter().filter(from_file) {
+                    errln!(
+                        "note: {path} was not found: model {} `{}` is left as it is",
+                        model.id,
+                        model.name
+                    );
+                }
+                continue;
+            }
+            model_source::Reread::Unreadable(error) => return Err(error.into()),
+        };
+        // The models that record other bytes than the file holds.
+        let stale: Vec<_> = start
+            .models
+            .iter()
+            .filter(from_file)
+            .filter(|model| !model.source.as_ref().is_some_and(|s| stamp.is_of(s)))
+            .map(|model| model.id.clone())
+            .collect();
+        // A file that has not changed is not read as a model, unless a
+        // body it gained earlier is now asked for.
+        if stale.is_empty() && !args.add_new {
+            continue;
+        }
+        let reread = match read_model(&file, &bytes)? {
+            ModelFile::Mesh(mesh) => Reread::Mesh(mesh),
+            ModelFile::Heights(heights) => Reread::Heights(heights),
+        };
+        let cannot =
+            |error: JobError| Failure::error(format!("cannot update from {path}: {error}"));
+        let found = update(&project, path, &reread, stamp).map_err(cannot)?;
+        project = apply_update(&project, &found).map_err(cannot)?;
+        for model in start.models.iter().filter(from_file) {
+            if let Some(change) = found.changes.iter().find(|c| c.id == model.id) {
+                lines.push(format!(
+                    "Updated model {} `{}` in {dcv} from {path}: {}.",
+                    model.id,
+                    model.name,
+                    change.line()
+                ));
+            } else if found.gone.contains(&model.id) {
+                let body = model.source.as_ref().map_or(0, |s| u64::from(s.body)) + 1;
+                lines.push(format!(
+                    "Body {body} of {path} is gone: model {} `{}` is left as it is.",
+                    model.id, model.name
+                ));
+            } else if stale.contains(&model.id) {
+                lines.push(format!(
+                    "Model {} `{}` in {dcv} is the same in {path}.",
+                    model.id, model.name
+                ));
+            }
+        }
+        if found.added.is_empty() {
+            continue;
+        }
+        if args.add_new {
+            let placed = place_added(&project, &found).map_err(cannot)?;
+            project = add(&project, &placed).map_err(cannot)?;
+            let source = SourceFile {
+                path: path.to_owned(),
+                stamp,
+            };
+            added.push((placed, source));
+        } else {
+            for body in &found.added {
+                lines.push(format!(
+                    "{path} has a new body ({}): `--add-new` adds it as a model.",
+                    u64::from(body.index) + 1
+                ));
+            }
+        }
+    }
+    let changed = project != start;
+    if changed {
+        let text = dc_project::save(&project).map_err(Failure::error)?;
+        StagedFile::write(&args.dcv, text.as_bytes())?.commit()?;
+    }
+    for line in lines {
+        outln!("{line}")?;
+    }
+    for (placed, source) in &added {
+        report_added(
+            &project,
+            &placed.models,
+            placed.group.as_ref(),
+            &args.dcv,
+            source,
+        )?;
+    }
+    if !changed {
+        outln!("Nothing to update: no model's file has changed.")?;
+    }
+    Ok(())
+}
+
+/// `model relink`: the model records the file from now on, and keeps
+/// the fingerprint of what it was made from, so a file that holds
+/// something else is reported as changed until `model update` takes it.
+fn relink_model(args: &ModelRelinkArgs) -> Result<(), Failure> {
+    let (raw, _) = load_project(&args.dcv)?;
+    let (project, warnings) = place_requests(&raw).map_err(Failure::error)?;
+    crate::tabs::print_warnings(&warnings);
+    let model = find_named(&project, &args.model).map_err(Failure::usage)?;
+    let dcv = args.dcv.display();
+    let (source, said) = match (&args.file, args.none) {
+        (Some(file), false) => {
+            let (_, read) = model_source::read(&args.dcv, file)?;
+            let source = relinked(model, read.path, read.stamp);
+            let mut said = format!(
+                "Model {} `{}` in {dcv} is linked to {}.",
+                model.id, model.name, source.path
+            );
+            if !read.stamp.is_of(&source) {
+                said.push_str(
+                    " The file is not what the model was made from: `dreamcarve model update` \
+                     takes it.",
+                );
+            }
+            (Some(source), said)
+        }
+        (None, true) => (
+            None,
+            format!(
+                "Model {} `{}` in {dcv} is no longer linked to a file.",
+                model.id, model.name
+            ),
+        ),
+        _ => {
+            return Err(Failure::usage(
+                "give the file the model is made from, or `--none` to forget its file",
+            ));
+        }
+    };
+    let next = relink(&project, &model.id, source.as_ref()).map_err(Failure::error)?;
+    if next != project {
+        let text = dc_project::save(&next).map_err(Failure::error)?;
+        StagedFile::write(&args.dcv, text.as_bytes())?.commit()?;
+    }
+    outln!("{said}")?;
     Ok(())
 }
 
@@ -414,7 +644,9 @@ fn set(args: &ModelSetArgs) -> Result<(), Failure> {
     }
     for change in &edits {
         project = edit(&project, &model.id, change).map_err(|error| match error {
-            JobError::ModelSetting { .. } | JobError::ModelKind { .. } => Failure::usage(error),
+            JobError::ModelSetting { .. }
+            | JobError::ModelKind { .. }
+            | JobError::ModelWithoutSource { .. } => Failure::usage(error),
             other => Failure::error(other),
         })?;
     }
@@ -435,7 +667,8 @@ fn set(args: &ModelSetArgs) -> Result<(), Failure> {
 }
 
 /// The edits of `args` that are the model's own, not an instance's: how
-/// a mesh stands, and a heightmap's footprint, curve and smoothing. One
+/// a mesh stands, a heightmap's footprint, curve and smoothing, and the
+/// Update automatically switch. One
 /// turn alone keeps the other.
 fn model_edits(args: &ModelSetArgs, shape: &ModelShape) -> Vec<ModelEdit> {
     let mut edits = Vec::new();
@@ -469,6 +702,9 @@ fn model_edits(args: &ModelSetArgs, shape: &ModelShape) -> Vec<ModelEdit> {
     }
     if let Some(smoothing_px) = args.smoothing {
         edits.push(ModelEdit::Smoothing { smoothing_px });
+    }
+    if let Some(follow) = args.follow {
+        edits.push(ModelEdit::Follow(follow == SwitchArg::On));
     }
     edits
 }

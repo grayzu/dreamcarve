@@ -10,6 +10,21 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **`dreamcarve model update` and `model relink`: a model follows its
+  file.** A model remembers the file it was read from. Export it again
+  from the modelling program and `dreamcarve model update <project>`
+  replaces the model and keeps what you did to it: its place on the
+  stock, its top, its turns, its scale (a tray made 4 mm deeper is 4 mm
+  deeper on the stock) and the operations that cut it. It prints what
+  changed, reports a body a file has gained (`--add-new` adds it) or
+  lost, and writes nothing when nothing changed. `model list` shows
+  whether each file is the `same`, `changed` or `not found`; `model
+  relink <project> <model> <file>|--none` points a model at a moved
+  file or forgets it; `model set --follow on|off` sets the app's
+  *Update automatically* switch. `check` and `export` warn of a file
+  that has changed and has not been taken (`model_source_changed`): the
+  program is always made from the model the project holds
+  ([Command reference](docs/book/src/user-guide/overview.md#dreamcarve-model)).
 - **`dreamcarve model`: add a model to a project.** `model add
   <project> <file>` reads a mesh (STL, OBJ or 3MF) or a picture of
   heights (PNG, JPEG or TIFF) and places it with the file's origin at

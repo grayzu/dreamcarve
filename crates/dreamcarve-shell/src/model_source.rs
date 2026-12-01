@@ -65,8 +65,11 @@ pub fn project_dir(project_file: &Path) -> PathBuf {
 /// it is not there, or cannot be asked about.
 #[must_use]
 pub fn stat(file: &Path) -> Option<FileStat> {
-    let _ = file;
-    None
+    let found = std::fs::metadata(file).ok()?;
+    Some(FileStat {
+        bytes: found.len(),
+        modified: found.modified().ok(),
+    })
 }
 
 /// A recorded source, read again.
@@ -91,8 +94,20 @@ pub enum Reread {
 /// ([`dc_job::model::source_file`] says where it is).
 #[must_use]
 pub fn read_recorded(project_dir: Option<&Path>, recorded: &str) -> Reread {
-    let _ = (project_dir, recorded);
-    Reread::Missing
+    let Some(file) = source_file(project_dir, recorded) else {
+        return Reread::Missing;
+    };
+    match read_capped(&file, MAX_FILE_BYTES) {
+        Ok(bytes) => Reread::Read {
+            stamp: SourceStamp::of(&bytes),
+            file,
+            bytes,
+        },
+        Err(ShellError::Read { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            Reread::Missing
+        }
+        Err(error) => Reread::Unreadable(error),
+    }
 }
 
 /// The state of every model's source, in the project's order (models
@@ -102,8 +117,31 @@ pub fn read_recorded(project_dir: Option<&Path>, recorded: &str) -> Reread {
 /// is found when it is updated from.
 #[must_use]
 pub fn probe(project: &Project, project_dir: Option<&Path>) -> Vec<(ModelId, SourceState)> {
-    let _ = (project, project_dir);
-    Vec::new()
+    // One read a file, however many bodies of it are models.
+    let mut files: Vec<(&str, Result<Option<SourceStamp>, String>)> = Vec::new();
+    let mut states = Vec::new();
+    for model in &project.models {
+        let Some(source) = &model.source else {
+            continue;
+        };
+        let known = files.iter().position(|(path, _)| *path == source.path);
+        let at = known.unwrap_or_else(|| {
+            let found = match read_recorded(project_dir, &source.path) {
+                Reread::Read { stamp, .. } => Ok(Some(stamp)),
+                Reread::Missing => Ok(None),
+                Reread::Unreadable(error) => Err(error.to_string()),
+            };
+            files.push((&source.path, found));
+            files.len() - 1
+        });
+        let state = match files.get(at).map(|(_, found)| found) {
+            Some(Ok(Some(stamp))) => SourceState::of(source, *stamp),
+            Some(Ok(None)) | None => SourceState::Missing,
+            Some(Err(reason)) => SourceState::Unreadable(reason.clone()),
+        };
+        states.push((model.id.clone(), state));
+    }
+    states
 }
 
 #[cfg(test)]

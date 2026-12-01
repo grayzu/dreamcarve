@@ -519,7 +519,7 @@ fn boxes_stl(boxes: &[[f64; 6]]) -> String {
         for face in FACES {
             text.push_str("  facet normal 0 0 0\n    outer loop\n");
             for corner in face {
-                let [x, y, z] = corners[corner];
+                let [x, y, z] = corners.get(corner).expect("one of eight corners");
                 text.push_str(&format!("      vertex {x} {y} {z}\n"));
             }
             text.push_str("    endloop\n  endfacet\n");

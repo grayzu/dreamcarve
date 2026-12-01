@@ -40,7 +40,8 @@ pub enum Command {
     /// OBJ or 3MF mesh, or a picture of heights.
     Init(InitArgs),
     /// Add a model (an STL, OBJ or 3MF mesh, or a PNG, JPEG or TIFF
-    /// picture of heights) to a project, list a project's models, and
+    /// picture of heights) to a project, list a project's models,
+    /// update them from files that have changed, and
     /// change one.
     Model(ModelArgs),
     /// Add a PNG or JPEG picture to a project, and list a project's
@@ -229,7 +230,9 @@ pub enum ModelCommand {
     /// project. The project keeps its own copy of the model and records
     /// where the file is.
     Add(ModelAddArgs),
-    /// List the project's models: name, kind, size and source file.
+    /// List the project's models: name, kind, size, source file, and
+    /// whether that file is the `same` as the model was made from,
+    /// `changed`, `not found` or `unreadable`.
     List {
         /// The project.
         dcv: PathBuf,
@@ -238,6 +241,53 @@ pub enum ModelCommand {
     /// stands, or what a heightmap's brightness means, and save the
     /// project.
     Set(ModelSetArgs),
+    /// Read again every model file that has changed and replace the
+    /// models made from it, keeping each model's placement, size
+    /// scale, turn and the operations that cut it, and save the
+    /// project. A file that has not changed is left alone, and so is a
+    /// model whose file is not found.
+    Update(ModelUpdateArgs),
+    /// Point a model at another file, or at none, and save the project.
+    /// The model itself is not changed: `model update` takes the file.
+    Relink(ModelRelinkArgs),
+}
+/// Arguments of `model update`.
+#[derive(Debug, clap::Args)]
+pub struct ModelUpdateArgs {
+    /// The project.
+    pub dcv: PathBuf,
+    /// Update from this model's file only: its id (`m1`) or its name.
+    /// Every model made from that file is updated with it [default:
+    /// every model's file].
+    pub model: Option<String>,
+    /// Add each body a file has gained as a new model, standing as the
+    /// file's other models do. Without it a new body is only reported.
+    #[arg(long)]
+    pub add_new: bool,
+}
+/// Arguments of `model relink`.
+#[derive(Debug, clap::Args)]
+pub struct ModelRelinkArgs {
+    /// The project.
+    pub dcv: PathBuf,
+    /// The model: its id (`m1`) or its name, if no other model has that
+    /// name.
+    pub model: String,
+    /// The file the model is made from, from now on.
+    #[arg(conflicts_with = "none")]
+    pub file: Option<PathBuf>,
+    /// Forget the model's file: the model stays, and is never reported
+    /// as changed.
+    #[arg(long)]
+    pub none: bool,
+}
+/// `--follow` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SwitchArg {
+    /// On.
+    On,
+    /// Off.
+    Off,
 }
 /// What a mesh needs to be stood on the stock, and a heightmap to be
 /// given heights: shared by `model add` and `init`.
@@ -370,6 +420,11 @@ pub struct ModelSetArgs {
     /// to 50.
     #[arg(long, value_name = "PX", allow_negative_numbers = true)]
     pub smoothing: Option<f64>,
+    /// Update automatically: whether the app takes a change of the
+    /// model's file without asking while the project is open. The CLI
+    /// never updates by itself: run `model update`.
+    #[arg(long, value_enum)]
+    pub follow: Option<SwitchArg>,
 }
 /// `--up` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

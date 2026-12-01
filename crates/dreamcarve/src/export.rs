@@ -142,6 +142,12 @@ pub fn run(args: &ExportArgs) -> Result<ExitCode, Failure> {
     for warning in &findings.warnings {
         errln!("{}", file.describe("warning", warning));
     }
+    // Phase 7, S27: the program is made from the models the project
+    // holds; a model file that has changed since is said, and stops
+    // nothing.
+    for line in crate::model::source_warnings(&project, &args.dcv) {
+        errln!("{line}");
+    }
     for error in &findings.errors {
         errln!("{}", file.describe("error", error));
     }
