@@ -69,7 +69,7 @@
 //! the file puts it. Nothing is turned for Y-up: 3MF is right-handed
 //! with Z up (3.1), as DreamCarve is.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read};
 
 use dc_geometry::{Affine3, MAX_COORDINATE_MM, MAX_TRIANGLES};
@@ -86,10 +86,34 @@ const MAX_ENTRIES: usize = 10_000;
 /// The most the package's relationships part may unpack to, bytes. One
 /// names a handful of parts.
 const MAX_RELATIONSHIPS_BYTES: u64 = 1024 * 1024;
-/// The most nodes of XML the model part may be. A mesh at the triangle
-/// limit that shares no vertex is eight million elements; a tree past
-/// this cannot be a mesh within the limit, and each node costs memory.
-const MAX_MODEL_NODES: u32 = 9_000_000;
+/// The most the model part may unpack to, bytes: 96 for each triangle a
+/// model may have, 192 MB. A `<triangle>` naming three seven-digit
+/// vertices is 50 bytes, and a mesh that shares its vertices has about
+/// half as many as triangles, each a `<vertex>` of 55 bytes at nine
+/// digits a coordinate: some 80 bytes a triangle, so a mesh at the limit
+/// fits and one far over it does not. The part is parsed into a tree
+/// that costs several times its size, and `roxmltree` has no bound on
+/// attributes, so this, checked from the entry's stated size before
+/// anything is inflated, is the bound on what parsing can cost.
+const MAX_MODEL_PART_BYTES: u64 = 96 * MAX_TRIANGLES as u64;
+/// The most nodes of XML the model part may be: four for each triangle
+/// a model may have (itself and, sharing none, its three vertices) and
+/// a million for everything else. A tree past this cannot be a mesh
+/// within the limit.
+const MAX_MODEL_NODES: u32 = 4 * MAX_TRIANGLES_U32 + 1_000_000;
+/// [`MAX_TRIANGLES`], which is two million, as the `u32` a node count
+/// is.
+const MAX_TRIANGLES_U32: u32 = 2_000_000;
+const _: () = assert!(MAX_TRIANGLES_U32 as usize == MAX_TRIANGLES);
+/// The most attributes one element may have, namespace declarations
+/// among them. A core element has under ten, and `roxmltree` compares
+/// each attribute of an element with every one before it, so an element
+/// of very many would cost their square.
+const MAX_ATTRIBUTES: usize = 96;
+/// The most namespaces beyond the core's a `<model>` may declare, and
+/// the most prefixes `requiredextensions` may list. The published
+/// extensions are a handful.
+const MAX_EXTENSIONS: usize = 64;
 /// How deep components may place components.
 const MAX_COMPONENT_DEPTH: usize = 16;
 /// How deep the XML's elements may nest. A core model is six deep
@@ -279,14 +303,22 @@ fn read_part(
 }
 
 /// Parses a part's XML, of at most `nodes_limit` nodes. Elements nested
-/// more than [`MAX_XML_DEPTH`] deep and a document type declaration
-/// (2.3.2) are refused, as a message for the caller to put its part's
-/// name to.
+/// more than [`MAX_XML_DEPTH`] deep, an element of more than
+/// [`MAX_ATTRIBUTES`] attributes and a document type declaration (2.3.2)
+/// are refused, as a message for the caller to put its part's name to.
 fn parse_xml(text: &str, nodes_limit: u32) -> Result<Document<'_>, XmlRefusal> {
-    if nested_deeper_than(text, MAX_XML_DEPTH) {
-        return Err(XmlRefusal::Unreadable(format!(
-            "its XML is nested more than {MAX_XML_DEPTH} elements deep"
-        )));
+    match over_limits(text, MAX_XML_DEPTH, usize::MAX) {
+        Some(Over::Depth) => {
+            return Err(XmlRefusal::Unreadable(format!(
+                "its XML is nested more than {MAX_XML_DEPTH} elements deep"
+            )));
+        }
+        Some(Over::Attributes) => {
+            return Err(XmlRefusal::Unreadable(format!(
+                "an element of its XML has more than {MAX_ATTRIBUTES} attributes"
+            )));
+        }
+        None => {}
     }
     let options = ParsingOptions {
         nodes_limit,
@@ -306,15 +338,26 @@ enum XmlRefusal {
     Unreadable(String),
 }
 
-/// Whether elements nest more than `limit` deep anywhere in `text`.
+/// A limit [`over_limits`] found the text over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Over {
+    /// Elements nest deeper than allowed.
+    Depth,
+    /// An element has more attributes than allowed.
+    Attributes,
+}
+
+/// Whether elements nest more than `max_depth` deep anywhere in `text`,
+/// or one has more than `max_attributes` attributes; the first found.
 ///
 /// A scan of the tags alone, which never recurses: comments, CDATA
 /// sections and processing instructions are stepped over whole, a quoted
-/// attribute value may hold `>`, a tag ending `/>` opens nothing, and an
-/// end tag closes one level. Where the text is not well-formed the count
-/// may be off, and the parser then refuses the text at that place, before
-/// it goes any deeper.
-fn nested_deeper_than(text: &str, limit: usize) -> bool {
+/// attribute value may hold `>` or `=`, a tag ending `/>` opens nothing,
+/// an end tag closes one level, and an attribute is an `=` outside a
+/// value. Where the text is not well-formed the counts may be off, and
+/// the parser then refuses the text at that place, before it goes any
+/// deeper.
+fn over_limits(text: &str, max_depth: usize, max_attributes: usize) -> Option<Over> {
     let bytes = text.as_bytes();
     // The index just past the first `end` at or after `from`, or the
     // length when there is none.
@@ -349,11 +392,18 @@ fn nested_deeper_than(text: &str, limit: usize) -> bool {
             let mut previous = b'<';
             let mut end = bytes.len();
             let mut empty = false;
+            let mut attributes = 0usize;
             for (offset, &b) in tag.iter().enumerate().skip(1) {
                 match quote {
                     Some(q) if b == q => quote = None,
                     Some(_) => {}
                     None if b == b'"' || b == b'\'' => quote = Some(b),
+                    None if b == b'=' => {
+                        attributes += 1;
+                        if attributes > max_attributes {
+                            return Some(Over::Attributes);
+                        }
+                    }
                     None if b == b'>' => {
                         empty = previous == b'/';
                         end = start + offset + 1;
@@ -365,14 +415,14 @@ fn nested_deeper_than(text: &str, limit: usize) -> bool {
             }
             if !empty {
                 depth += 1;
-                if depth > limit {
-                    return true;
+                if depth > max_depth {
+                    return Some(Over::Depth);
                 }
             }
             end
         };
     }
-    false
+    None
 }
 
 /// The name of the 3D model part: the target of the package's StartPart
@@ -577,7 +627,7 @@ impl Model {
             unit_mm,
             objects: BTreeMap::new(),
             build: Vec::new(),
-            notes: extensions(root),
+            notes: extensions(root)?,
         };
         let resources = core_children(root, "resources")
             .next()
@@ -862,7 +912,7 @@ impl Body {
 
 /// A note for each namespace the `<model>` element declares beyond the
 /// core's, and for each prefix `requiredextensions` lists (3.4).
-fn extensions(root: Node<'_, '_>) -> Vec<ImportWarning> {
+fn extensions(root: Node<'_, '_>) -> Result<Vec<ImportWarning>, ImportError> {
     let required: Vec<&str> = root
         .attribute("requiredextensions")
         .map(|list| list.split_whitespace().collect())
@@ -891,7 +941,7 @@ fn extensions(root: Node<'_, '_>) -> Vec<ImportWarning> {
             });
         }
     }
-    notes
+    Ok(notes)
 }
 
 #[cfg(test)]
@@ -1697,34 +1747,193 @@ mod tests {
         );
     }
 
-    /// The depth scan counts elements and nothing that only looks like
-    /// one: tags in comments, CDATA and processing instructions, a `>`
-    /// or `/>` inside an attribute value, and empty elements.
+    /// The scan counts elements and attributes, and nothing that only
+    /// looks like one: tags in comments, CDATA and processing
+    /// instructions, a `>`, `/>` or `=` inside an attribute value, and
+    /// empty elements.
     #[test]
-    fn the_depth_scan_counts_elements_alone() {
+    fn the_scan_counts_elements_and_attributes_alone() {
         let cases = [
-            ("", 0),
-            ("<a/>", 0),
-            ("<a></a>", 1),
-            ("<a><b/><b/><c><d/></c></a>", 2),
-            ("<a><b></b><b></b><b></b></a>", 2),
-            ("<?xml version='1.0'?><a><?pi <x><x><x> ?></a>", 1),
-            ("<a><!-- <x><x><x> --><b/></a>", 1),
-            ("<a><![CDATA[<x><x><x>]]></a>", 1),
-            ("<a t='>' u=\"/>\"><b v=\"'>\"><c/></b></a>", 2),
-            ("<a t='/'><b></b></a>", 2),
-            ("<a><b><c><d>", 4),
-            ("<a><b t='", 2),
+            ("", 0, 0),
+            ("<a/>", 0, 0),
+            ("<a></a>", 1, 0),
+            ("<a><b/><b/><c><d/></c></a>", 2, 0),
+            ("<a><b></b><b></b><b></b></a>", 2, 0),
+            ("<?xml version='1.0'?><a><?pi <x><x><x> ?></a>", 1, 0),
+            ("<a><!-- <x y='1' z='2'><x><x> --><b/></a>", 1, 0),
+            ("<a><![CDATA[<x y='1'><x><x>]]></a>", 1, 0),
+            ("<a t='>' u=\"/>\"><b v=\"'>\"><c/></b></a>", 2, 2),
+            ("<a t='/'><b></b></a>", 2, 1),
+            ("<a t='a=b=c' u = \"=\"/><b v='1'/>", 0, 2),
+            ("<a><b><c><d>", 4, 0),
+            ("<a><b t='", 2, 1),
         ];
-        for (text, depth) in cases {
-            assert!(!nested_deeper_than(text, depth), "`{text}` is {depth} deep");
+        for (text, depth, attributes) in cases {
+            assert_eq!(over_limits(text, depth, attributes), None, "`{text}`");
             if depth > 0 {
-                assert!(
-                    nested_deeper_than(text, depth - 1),
+                assert_eq!(
+                    over_limits(text, depth - 1, attributes),
+                    Some(Over::Depth),
                     "`{text}` is {depth} deep"
                 );
             }
+            if attributes > 0 {
+                assert_eq!(
+                    over_limits(text, depth, attributes - 1),
+                    Some(Over::Attributes),
+                    "`{text}` has an element of {attributes} attributes"
+                );
+            }
         }
+    }
+
+    /// The model part has a byte limit of its own, far under the
+    /// package's, tied to the triangle limit: it is parsed into a tree
+    /// several times its size. An entry that states more is refused from
+    /// its header, before a byte is inflated or parsed.
+    #[test]
+    fn a_model_part_over_its_byte_limit_is_refused_before_it_is_parsed() {
+        assert_eq!(MAX_MODEL_PART_BYTES, 192_000_000);
+        assert_eq!(
+            MAX_MODEL_PART_BYTES,
+            96 * u64::try_from(MAX_TRIANGLES).unwrap()
+        );
+        const { assert!(MAX_MODEL_PART_BYTES < MAX_UNPACKED_BYTES) };
+        assert_eq!(MAX_MODEL_NODES, 9_000_000);
+        let text = two_items_inch();
+        let mut bytes = package(&text);
+        let stated = u32::try_from(text.len()).unwrap().to_le_bytes();
+        let over = u32::try_from(MAX_MODEL_PART_BYTES + 1)
+            .unwrap()
+            .to_le_bytes();
+        let mut patched = 0;
+        for at in 0..bytes.len() - 4 {
+            if bytes[at..at + 4] == stated {
+                bytes[at..at + 4].copy_from_slice(&over);
+                patched += 1;
+            }
+        }
+        assert_eq!(patched, 2, "the local header and the directory");
+        let err = read_mesh(&bytes, ModelFormat::ThreeMf).expect_err("over the part's limit");
+        assert!(
+            matches!(
+                &err,
+                ImportError::MeshPackageTooLarge { part, limit_bytes }
+                    if part == "/3D/3dmodel.model" && *limit_bytes == MAX_MODEL_PART_BYTES
+            ),
+            "{err:?}"
+        );
+        assert!(err.to_string().contains("192000000 bytes"), "{err}");
+        // What inflates is held to the same limit, whatever is stated.
+        const ALLOWANCE: u64 = 64 * 1024;
+        let padded = format!("{text}{}", " ".repeat(100_000));
+        assert!(matches!(
+            read_within(&package(&padded), ALLOWANCE),
+            Err(ImportError::MeshPackageTooLarge { .. })
+        ));
+    }
+
+    /// An element of very many attributes would cost their square to
+    /// parse, so it is refused before it is.
+    #[test]
+    fn an_element_with_too_many_attributes_is_refused_before_it_is_parsed() {
+        let attributes =
+            |count: usize| -> String { (0..count).map(|k| format!(r#" a{k}="1""#)).collect() };
+        let text = |count: usize| {
+            model(
+                "",
+                &format!(
+                    r#"<object id="1"{}>{}</object>"#,
+                    attributes(count),
+                    box_mesh(1.0, 1.0, 1.0)
+                ),
+                r#"<item objectid="1"/>"#,
+            )
+        };
+        // The object has its `id` too.
+        assert!(read_model(&text(MAX_ATTRIBUTES - 1)).is_ok());
+        let err = read_model(&text(MAX_ATTRIBUTES)).expect_err("too many attributes");
+        assert!(
+            matches!(&err, ImportError::MeshElement { element, .. } if element == "model part"),
+            "{err:?}"
+        );
+        assert!(err.to_string().contains("more than 96 attributes"), "{err}");
+        assert!(read_model(&text(200_000)).is_err());
+    }
+
+    /// A model may declare 64 namespaces beyond the core's and require
+    /// 64 prefixes; one more of either refuses the file.
+    #[test]
+    fn more_extensions_than_a_file_may_declare_are_refused() {
+        let cube = format!(r#"<object id="1">{}</object>"#, box_mesh(1.0, 1.0, 1.0));
+        let item = r#"<item objectid="1"/>"#;
+        let namespaces = |count: usize| -> String {
+            (0..count)
+                .map(|k| format!(r#" xmlns:e{k}="https://dreamcarve.example/e{k}""#))
+                .collect()
+        };
+        let file = read_model(&model(&namespaces(MAX_EXTENSIONS), &cube, item)).unwrap();
+        assert_eq!(file.notes.len(), MAX_EXTENSIONS);
+        let err = read_model(&model(&namespaces(MAX_EXTENSIONS + 1), &cube, item))
+            .expect_err("65 namespaces");
+        assert!(
+            matches!(err, ImportError::MeshTooManyExtensions { limit: 64 }),
+            "{err:?}"
+        );
+        assert!(err.to_string().contains("more than 64 extensions"), "{err}");
+
+        let required = |count: usize| -> String {
+            let prefixes: Vec<String> = (0..count).map(|k| format!("r{k}")).collect();
+            format!(r#"requiredextensions="{}""#, prefixes.join(" "))
+        };
+        let file = read_model(&model(&required(MAX_EXTENSIONS), &cube, item)).unwrap();
+        assert_eq!(file.notes.len(), MAX_EXTENSIONS);
+        let err = read_model(&model(&required(MAX_EXTENSIONS + 1), &cube, item))
+            .expect_err("65 required prefixes");
+        assert!(
+            matches!(err, ImportError::MeshTooManyExtensions { limit: 64 }),
+            "{err:?}"
+        );
+    }
+
+    /// A required extension listed twice, or a hundred thousand times,
+    /// is one note, and so is a namespace under two prefixes, which is
+    /// required when either prefix is.
+    #[test]
+    fn a_required_extension_listed_twice_is_one_note() {
+        let cube = format!(r#"<object id="1">{}</object>"#, box_mesh(1.0, 1.0, 1.0));
+        let item = r#"<item objectid="1"/>"#;
+        let extension = |namespace: &str, required| ImportWarning::MeshExtensionIgnored {
+            namespace: namespace.to_owned(),
+            required,
+        };
+        let file = read_model(&model(
+            r#"requiredextensions="p s p  s p" xmlns:p="https://dreamcarve.example/p" xmlns:q="https://dreamcarve.example/q""#,
+            &cube,
+            item,
+        ))
+        .unwrap();
+        assert_eq!(
+            file.notes,
+            [
+                extension("https://dreamcarve.example/p", true),
+                extension("https://dreamcarve.example/q", false),
+                extension("s", true),
+            ]
+        );
+        let many = format!(r#"requiredextensions="{}""#, "s t ".repeat(100_000));
+        let file = read_model(&model(&many, &cube, item)).unwrap();
+        assert_eq!(file.notes, [extension("s", true), extension("t", true)]);
+        let twice = read_model(&model(
+            r#"requiredextensions="b" xmlns:a="https://dreamcarve.example/p" xmlns:b="https://dreamcarve.example/p""#,
+            &cube,
+            item,
+        ))
+        .unwrap();
+        assert_eq!(
+            twice.notes,
+            [extension("https://dreamcarve.example/p", true)]
+        );
     }
 
     /// The twelve numbers are a point's map as a row on the left of the

@@ -256,6 +256,17 @@ pub enum ImportError {
         /// What was left of the package's allowance, bytes.
         limit_bytes: u64,
     },
+    /// A 3MF's `model` element declares more namespaces beyond the
+    /// core's, or lists more required extensions, than a file may. The
+    /// published extensions are a handful.
+    #[error(
+        "the 3MF file could not be read: its model declares or requires more than {limit} extensions"
+    )]
+    MeshTooManyExtensions {
+        /// The most namespaces, and the most required prefixes, a model
+        /// may have.
+        limit: usize,
+    },
     /// [`model::read_mesh`] was given a picture format, which holds
     /// heights and not a mesh.
     #[error("a {format} file is a picture of heights, not a mesh")]
