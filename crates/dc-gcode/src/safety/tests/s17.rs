@@ -341,6 +341,7 @@ fn constant_z_rings_take_the_segment_path() {
         name: "Circle".into(),
         shape: None,
         profiles: vec![Polyline::circle(Point::new(0.0, 0.0), 10.0)],
+        model: None,
     };
     project.definitions.insert(circle.id.clone(), circle);
     project.instances.push(FeatureInstance {
@@ -507,6 +508,7 @@ pub(super) fn drawn(drawings: &[Drawing]) -> Project {
             name: format!("Drawing {}", k + 1),
             shape: None,
             profiles: profiles.clone(),
+            model: None,
         };
         p.instances.push(FeatureInstance {
             id: InstanceId::new(format!("i{}", k + 1)),
@@ -747,6 +749,7 @@ fn generated_v_carves_pass_s17() {
         name: "Around".into(),
         shape: None,
         profiles: vec![Polyline::rect(Point::new(0.0, 0.0), 190.0, 30.0)],
+        model: None,
     };
     pocketed.definitions.insert(around.id.clone(), around);
     pocketed.instances.push(FeatureInstance {

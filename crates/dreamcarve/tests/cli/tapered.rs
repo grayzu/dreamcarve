@@ -336,6 +336,7 @@ fn check_prints_the_tapered_floor_ridge() {
         name: "Rectangle".into(),
         shape: None,
         profiles: vec![Polyline::rect(Point::new(0.0, 0.0), 30.0, 10.0)],
+        model: None,
     };
     project.definitions.insert(rectangle.id.clone(), rectangle);
     project.instances.push(FeatureInstance {

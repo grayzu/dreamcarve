@@ -84,6 +84,7 @@ fn segment_quad_width_is_screen_constant() {
             name: "panel".to_owned(),
             shape: None,
             profiles: vec![Polyline::rect(Point::new(0.0, 0.0), 100.0, 40.0)],
+            model: None,
         },
     )]);
     project.instances = vec![FeatureInstance {

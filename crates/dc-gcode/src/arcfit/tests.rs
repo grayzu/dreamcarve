@@ -384,6 +384,7 @@ fn rotated_raster_pocket_with_island_exports_with_arc_fitting() {
             ),
             Polyline::rect(Point::new(-hx, -hy), 2.0 * hx, 2.0 * hy),
         ],
+        model: None,
     };
     project.definitions = std::collections::BTreeMap::from([(def.id.clone(), def)]);
     project.instances = vec![FeatureInstance {
@@ -1116,6 +1117,7 @@ fn coaster_project() -> Project {
             name: "Circle".into(),
             shape: None,
             profiles: vec![Polyline::new(facets, true)],
+            model: None,
         },
     );
     project.instances = vec![FeatureInstance {

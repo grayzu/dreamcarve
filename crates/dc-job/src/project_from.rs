@@ -211,6 +211,7 @@ fn default_project(
         tabs: Vec::new(),
         groups: Vec::new(),
         post_processor,
+        models: Vec::new(),
     }
 }
 
@@ -340,6 +341,7 @@ pub fn picture(
         tabs: Vec::new(),
         groups: Vec::new(),
         post_processor,
+        models: Vec::new(),
     })
 }
 

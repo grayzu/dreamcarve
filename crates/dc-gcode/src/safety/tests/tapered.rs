@@ -687,6 +687,7 @@ fn generated_tapered_carves_pass_s17() {
             name: "Around".into(),
             shape: None,
             profiles: vec![Polyline::rect(Point::new(0.0, 0.0), 190.0, 30.0)],
+            model: None,
         };
         pocketed.definitions.insert(around.id.clone(), around);
         pocketed.instances.push(FeatureInstance {

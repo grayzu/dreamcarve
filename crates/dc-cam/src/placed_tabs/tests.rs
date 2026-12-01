@@ -328,6 +328,7 @@ fn with_profiles(profiles: Vec<Polyline>) -> Project {
             name: "Frame".into(),
             shape: None,
             profiles,
+            model: None,
         },
     );
     p

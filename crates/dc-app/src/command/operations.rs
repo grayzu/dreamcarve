@@ -24,6 +24,8 @@ macro_rules! with_record {
             Operation::VCarve($inner) => $body,
             Operation::Inlay($inner) => $body,
             Operation::PhotoVCarve($inner) => $body,
+            Operation::SurfaceRough($inner) => $body,
+            Operation::SurfaceFinish($inner) => $body,
         }
     };
 }
@@ -54,6 +56,8 @@ pub(super) fn targets_mut(operation: &mut Operation) -> Option<&mut Vec<Instance
         Operation::VCarve(op) => Some(&mut op.targets),
         Operation::Inlay(op) => Some(&mut op.targets),
         Operation::PhotoVCarve(_) => None,
+        Operation::SurfaceRough(op) => Some(&mut op.targets),
+        Operation::SurfaceFinish(op) => Some(&mut op.targets),
     }
 }
 

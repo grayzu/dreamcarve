@@ -526,6 +526,7 @@ fn clearing_pass_is_cut_by_the_pocket_code() {
             name: "Floor".into(),
             shape: None,
             profiles: vec![floor.outer().polyline().clone()],
+            model: None,
         };
         user.definitions.insert(drawn.id.clone(), drawn);
         user.instances.push(FeatureInstance {

@@ -48,6 +48,7 @@ fn place(project: &mut Project, id: &str, instance: &str, profile: Polyline, x_m
             name: id.to_owned(),
             shape: None,
             profiles: vec![profile],
+            model: None,
         },
     );
     project.instances.push(FeatureInstance {

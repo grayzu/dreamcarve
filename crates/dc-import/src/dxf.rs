@@ -559,6 +559,7 @@ fn import_within(
             name,
             shape: None,
             profiles: shape.loops().cloned().collect(),
+            model: None,
         });
     }
 

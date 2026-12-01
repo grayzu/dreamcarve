@@ -801,6 +801,12 @@ impl Material {
             Operation::PhotoVCarve(photo) => {
                 Picture::of(project, photo).map_or(Self::Unresolved, Self::Photo)
             }
+            // Format 33: a surface operation's material is its models'
+            // surface, which slice 12 gives the safety pass. Until then
+            // it is held to nothing it may cut, so a program with a move
+            // of one below the stock top fails the pass (and none is
+            // written: its generator is not built either).
+            Operation::SurfaceRough(_) | Operation::SurfaceFinish(_) => Self::Unresolved,
         }
     }
 }
@@ -1618,6 +1624,7 @@ fn cut_out_profile(
             name: format!("{} cut-out", inlay.name),
             shape: None,
             profiles: paths.to_vec(),
+            model: None,
         },
     );
     copy.instances.push(FeatureInstance {

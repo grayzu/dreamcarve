@@ -76,6 +76,7 @@ fn raised_letter(name: &str) -> (Project, VCarveOp) {
             b.width_mm() + 8.0,
             b.height_mm() + 8.0,
         )],
+        model: None,
     };
     let frame_instance = FeatureInstance {
         id: InstanceId::new("frame"),
@@ -174,6 +175,7 @@ fn females() -> Vec<(&'static str, Project, InlayOp)> {
                 (-10.0, 10.0),
             ]),
         ],
+        model: None,
     };
     ring.definitions = BTreeMap::from([(design.id.clone(), design)]);
     ring.instances = vec![FeatureInstance {

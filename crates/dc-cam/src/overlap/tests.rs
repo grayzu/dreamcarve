@@ -44,6 +44,7 @@ fn project(
                 name: (*id).into(),
                 shape: None,
                 profiles: profiles.clone(),
+                model: None,
             };
             (def.id.clone(), def)
         })

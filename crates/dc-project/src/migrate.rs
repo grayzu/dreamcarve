@@ -22,7 +22,7 @@ use dc_geometry::FLATTEN_TOLERANCE_DEFAULT_MM;
 use serde_json::{Map, Value};
 
 /// The `.dcv` schema version this build writes.
-pub const CURRENT_VERSION: u32 = 32;
+pub const CURRENT_VERSION: u32 = 33;
 
 /// Something a migration changed that the user should hear about, though
 /// the file loads.
@@ -61,7 +61,7 @@ const STEPS: [Step; CURRENT_VERSION as usize] = [
     v0_to_v1, v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9,
     v9_to_v10, v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15, v15_to_v16, v16_to_v17,
     v17_to_v18, v18_to_v19, v19_to_v20, v20_to_v21, v21_to_v22, v22_to_v23, v23_to_v24, v24_to_v25,
-    v25_to_v26, v26_to_v27, v27_to_v28, v28_to_v29, v29_to_v30, v30_to_v31, v31_to_v32,
+    v25_to_v26, v26_to_v27, v27_to_v28, v28_to_v29, v29_to_v30, v30_to_v31, v31_to_v32, v32_to_v33,
 ];
 
 const FLATTEN_TOLERANCE_KEY: &str = "flatten_tolerance_mm";
@@ -862,6 +862,34 @@ fn v31_to_v32(mut root: Map<String, Value>) -> Result<Map<String, Value>, String
         Value::from("set_current"),
         "post_processor.",
     )?;
+    Ok(root)
+}
+
+/// Version 32 → 33 (`docs/specs/phase-7/design.md`, "Data model →
+/// dc-project (format 33)"): models and the two surface operations.
+/// Inserts `"models": []` after `bitmaps` (at the end when it is
+/// missing) and nothing else: a definition's `model` is left out of a
+/// file when the definition is a shape, which every older one is.
+/// Nothing that is cut changes. Fails if the root already has `models`,
+/// a definition already names a `model`, or an operation is a
+/// `surface_rough` or a `surface_finish`: they arrive together in 33, so
+/// that is not a version 32 file.
+fn v32_to_v33(mut root: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    let none = Value::Array(Vec::new());
+    add_field(32, &mut root, Some("bitmaps"), "models", none, "")?;
+    if let Some(definitions) = root.get("definitions").and_then(Value::as_object) {
+        for (key, definition) in definitions {
+            if definition.get("model").is_some() {
+                return Err(already_has(32, &format!("definitions[{key}]."), "model"));
+            }
+        }
+    }
+    each_operation(&mut root, &["surface_rough", "surface_finish"], |i, op| {
+        let kind = op.get("kind").and_then(Value::as_str).unwrap_or_default();
+        Err(format!(
+            "`operations[{i}]` is a {kind}, which a version 32 file cannot hold"
+        ))
+    })?;
     Ok(root)
 }
 

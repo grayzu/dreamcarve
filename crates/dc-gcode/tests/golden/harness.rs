@@ -452,6 +452,11 @@ fn emit_program_as_is(name: &str, project: &Project) -> String {
                 let (t, w) = generate_engrave(project, p).expect("the engrave generates");
                 (EmitOp::from((op.clone(), tool, t)), w)
             }
+            // Format 33: no golden case holds a surface operation before
+            // its generator and its goldens (phase 7, slices 10 and 11).
+            Operation::SurfaceRough(_) | Operation::SurfaceFinish(_) => {
+                panic!("{name}: no golden case holds a surface operation yet")
+            }
             Operation::Drill(p) => {
                 let (d, w) = generate_drill(project, p).expect("the drill generates");
                 (EmitOp::drill(op.clone(), tool, d), w)

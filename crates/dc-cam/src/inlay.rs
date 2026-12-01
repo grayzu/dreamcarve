@@ -1272,6 +1272,7 @@ pub fn cut_out_profile(
             name: format!("{} cut-out", op.name),
             shape: None,
             profiles: outlines.iter().flatten().cloned().collect(),
+            model: None,
         },
     );
     copy.instances.push(FeatureInstance {

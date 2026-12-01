@@ -94,6 +94,13 @@ id_type!(
     GroupId
 );
 
+id_type!(
+    /// Identifies a [`crate::Model`] (format 33): `m1`, `m2`, … A
+    /// model is placed by the instances of the definition that names it;
+    /// its id is not an [`InstanceId`].
+    ModelId
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

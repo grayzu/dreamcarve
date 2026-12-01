@@ -56,6 +56,7 @@ fn holes_with(thickness_mm: f64, ops: Vec<Operation>) -> Project {
         name: format!("{diameter_mm} mm hole"),
         shape: None,
         profiles: vec![Polyline::circle(Point::new(0.0, 0.0), diameter_mm / 2.0)],
+        model: None,
     };
     for definition in [circle("dh", HOLE_MM), circle("dw", 7.0)] {
         project

@@ -925,6 +925,7 @@ fn coaster_with_holes(name: &str, post: &str, canned: bool) -> String {
         name: "Hole".into(),
         shape: None,
         profiles: vec![Polyline::circle(Point::new(0.0, 0.0), 4.0)],
+        model: None,
     };
     let mut targets = Vec::new();
     for (k, (x, y)) in [(35.0, 35.0), (65.0, 35.0), (65.0, 65.0), (35.0, 65.0)]
@@ -1554,6 +1555,7 @@ fn inlay_exports_and_passes_safety() {
             name: "Star".into(),
             shape: None,
             profiles: vec![star, Polyline::circle(Point::new(0.0, 0.0), 6.0)],
+            model: None,
         };
         project.definitions.clear();
         project.definitions.insert(design.id.clone(), design);
@@ -1695,6 +1697,7 @@ fn v_carve_exports(name: &str, strategy: dc_project::VCarveStrategy, deepest: &s
         name: "Rectangle".into(),
         shape: None,
         profiles: vec![Polyline::rect(Point::new(0.0, 0.0), 20.0, 5.0)],
+        model: None,
     };
     project.definitions.insert(rectangle.id.clone(), rectangle);
     project.instances.push(FeatureInstance {
@@ -1794,6 +1797,7 @@ fn start_depth_coaster(dir: &Path, pocket_depth_mm: f64, pocket_enabled: bool) -
             name: "Rectangle".into(),
             shape: None,
             profiles: vec![Polyline::rect(Point::new(0.0, 0.0), width_mm, height_mm)],
+            model: None,
         };
         project
             .definitions
@@ -1978,6 +1982,7 @@ fn v_carve_check_reports_the_floor_ridges() {
         name: "Rectangle".into(),
         shape: None,
         profiles: vec![Polyline::rect(Point::new(0.0, 0.0), 30.0, 10.0)],
+        model: None,
     };
     project.definitions.insert(rectangle.id.clone(), rectangle);
     project.instances.push(FeatureInstance {
@@ -2066,6 +2071,7 @@ fn preview_legend_names_clearing_runs() {
         name: "Rectangle".into(),
         shape: None,
         profiles: vec![Polyline::rect(Point::new(0.0, 0.0), 30.0, 10.0)],
+        model: None,
     };
     project.definitions.insert(rectangle.id.clone(), rectangle);
     project.instances.push(FeatureInstance {
@@ -2230,6 +2236,7 @@ fn pocket_rough_then_rest_exports_and_passes_safety() {
             ],
             true,
         )],
+        model: None,
     };
     project.instances.push(FeatureInstance {
         id: InstanceId::new("notched1"),
@@ -2331,6 +2338,7 @@ fn pocket_dogbone_exports_and_passes_safety() {
         name: "Panel".into(),
         shape: None,
         profiles: vec![Polyline::rect(Point::new(30.0, 35.0), 40.0, 30.0)],
+        model: None,
     };
     project.instances.push(FeatureInstance {
         id: InstanceId::new("panel1"),
@@ -2632,6 +2640,7 @@ fn drill_exports_and_passes_safety() {
         name: "Hole".into(),
         shape: None,
         profiles: vec![Polyline::circle(Point::new(0.0, 0.0), 4.0)],
+        model: None,
     };
     project.instances.push(FeatureInstance {
         id: InstanceId::new("hole1"),
@@ -2732,6 +2741,7 @@ fn coaster_with_small_hole(dir: &Path) -> PathBuf {
             name: format!("Hole {id}"),
             shape: None,
             profiles: vec![Polyline::circle(Point::new(0.0, 0.0), diameter_mm / 2.0)],
+            model: None,
         };
         project.instances.push(FeatureInstance {
             id: InstanceId::new(id),
@@ -2842,6 +2852,7 @@ fn coaster_with_bore_holes(dir: &Path) -> PathBuf {
             name: format!("Hole {id}"),
             shape: None,
             profiles: vec![Polyline::circle(Point::new(0.0, 0.0), diameter_mm / 2.0)],
+            model: None,
         };
         project.instances.push(FeatureInstance {
             id: InstanceId::new(id),
@@ -4830,8 +4841,11 @@ fn version_31_m6_project_exports_byte_identical_program() {
             "\"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
             "\"use_canned_cycles\": false\n",
             1,
-        );
+        )
+        // And format 33's empty list of models.
+        .replacen("  \"models\": [],\n", "", 1);
     assert!(!v31.contains("first_tool"), "{v31}");
+    assert!(!v31.contains("\"models\""), "{v31}");
     std::fs::write(&dcv, &v31).expect("dcv written");
     assert_exports_match(
         &dir,
@@ -7557,6 +7571,8 @@ fn before_format_29(text: &str) -> String {
         // And what formats 30 and 31 added after it, to an Engrave.
         "\"enter\": \"auto\",",
         "\"leave\": \"auto\",",
+        // And format 33's empty list of models.
+        "\"models\": [],",
     ];
     let kept: Vec<&str> = text
         .lines()
@@ -12983,6 +12999,7 @@ fn countersink_exports_as_plain_moves_with_canned_cycles() {
         name: "Hole".into(),
         shape: None,
         profiles: vec![Polyline::circle(Point::new(0.0, 0.0), 3.175 / 2.0)],
+        model: None,
     };
     let mut targets = Vec::new();
     for (k, (x, y)) in [(35.0, 35.0), (65.0, 35.0), (65.0, 65.0), (35.0, 65.0)]

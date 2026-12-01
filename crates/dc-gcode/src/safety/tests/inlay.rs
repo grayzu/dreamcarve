@@ -49,6 +49,7 @@ pub(super) fn drawn(profiles: Vec<Polyline>, width_mm: f64, height_mm: f64) -> P
         name: "Design".into(),
         shape: None,
         profiles,
+        model: None,
     };
     p.instances = vec![FeatureInstance {
         id: InstanceId::new("i1"),

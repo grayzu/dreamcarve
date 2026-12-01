@@ -143,8 +143,8 @@ change is one undo step.
        high) both import as they are. **Invert** swaps the two;
      - **Curve**: linear, or a gamma, for charts drawn to look even
        rather than to measure;
-     - **Smoothing**: a radius in pixels, 0 by default, for noisy
-       scans.
+     - **Smoothing**: a radius in pixels, 0 to 50, 0 by default, for
+       noisy scans.
 
      Every one of them stays editable in the model's Properties, and
      the result follows. A colour picture is read by its brightness,

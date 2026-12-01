@@ -21,6 +21,7 @@ fn place_rect(project: &mut Project, id: &str, x: f64, y: f64, w: f64, h: f64) {
             name: id.into(),
             shape: None,
             profiles: vec![Polyline::rect(Point { x: 0.0, y: 0.0 }, w, h)],
+            model: None,
         },
     );
     project.instances.push(FeatureInstance {
@@ -150,6 +151,7 @@ fn place_circle(project: &mut Project, id: &str, x: f64, y: f64, diameter_mm: f6
                 Point { x: 0.0, y: 0.0 },
                 diameter_mm / 2.0,
             )],
+            model: None,
         },
     );
     project.instances.push(FeatureInstance {

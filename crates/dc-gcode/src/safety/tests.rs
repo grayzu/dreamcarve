@@ -2287,6 +2287,7 @@ fn generated_peck(retract: dc_project::PeckRetract) -> Toolpath {
         name: "Hole".into(),
         shape: None,
         profiles: vec![dc_geometry::Polyline::circle(Point::new(50.0, 50.0), 4.0)],
+        model: None,
     };
     project.instances.push(dc_project::FeatureInstance {
         id: dc_project::InstanceId::new("h1"),
@@ -3510,6 +3511,7 @@ fn two_part_profile(x: f64) -> (Project, Operation) {
             20.0,
             30.0,
         )],
+        model: None,
     };
     project.definitions.insert(narrow.id.clone(), narrow);
     let mut instance = project.instances[0].clone();
@@ -4725,6 +4727,7 @@ fn twenty_part_profile() -> (Project, Operation) {
             15.0,
             15.0,
         )],
+        model: None,
     };
     project.definitions = std::collections::BTreeMap::from([(square.id.clone(), square)]);
     let template = project.instances[0].clone();
@@ -4847,6 +4850,7 @@ fn drill_hole_project() -> (Project, dc_project::DrillOp) {
         name: "Hole".into(),
         shape: None,
         profiles: vec![dc_geometry::Polyline::circle(Point::new(0.0, 0.0), 4.0)],
+        model: None,
     };
     project.definitions.insert(hole.id.clone(), hole);
     let mut instance = project.instances[0].clone();
@@ -4907,6 +4911,7 @@ fn bore_hole_project() -> (Project, dc_project::BoreOp) {
         name: "Hole".into(),
         shape: None,
         profiles: vec![dc_geometry::Polyline::circle(Point::new(0.0, 0.0), 5.0)],
+        model: None,
     };
     project.definitions.insert(hole.id.clone(), hole);
     let mut instance = project.instances[0].clone();

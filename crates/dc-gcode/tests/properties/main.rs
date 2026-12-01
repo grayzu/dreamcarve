@@ -102,6 +102,16 @@ fn generate(project: &Project) -> Result<EmitOp, CamError> {
             let (drilled, _) = generate_drill(project, d)?;
             EmitOp::drill(op, tool, drilled)
         }
+        // Format 33: no property generates a surface operation yet; the
+        // generators refuse until phase 7's slices 10 and 11 build them.
+        Operation::SurfaceRough(r) => {
+            let (toolpath, _) = dc_cam::generate_surface_rough(project, r)?;
+            EmitOp::from((op, tool, toolpath))
+        }
+        Operation::SurfaceFinish(f) => {
+            let (toolpath, _) = dc_cam::generate_surface_finish(project, f)?;
+            EmitOp::from((op, tool, toolpath))
+        }
         Operation::Engrave(e) => {
             let (toolpath, _) = generate_engrave(project, e)?;
             EmitOp::from((op, tool, toolpath))

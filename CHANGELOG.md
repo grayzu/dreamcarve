@@ -10,6 +10,15 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **Models in the project file (phase 7, project format 33).** A
+  project can hold models, meshes and heightmaps, each stored in the
+  file with where it came from, and two operations that name them,
+  Surface Rough and Surface Finish. This build reads, checks and saves
+  them; adding a model and cutting one come with the rest of phase 7,
+  and until then nothing is exported while a surface operation is
+  enabled. A format 32 project opens unchanged and saves with an empty
+  list of models and nothing else new
+  ([The project file](docs/book/src/user-guide/project-file.md#models)).
 - **First tool: a tool change instead of `M61`.** One program for all
   tools on grblHAL starts with `M61 Q<n>`, which tells grblHAL which bit
   you fitted. The Export step's Post-processor group now has **First

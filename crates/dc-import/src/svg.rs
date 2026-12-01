@@ -619,6 +619,7 @@ impl Walker {
             name,
             shape: None,
             profiles,
+            model: None,
         });
         Ok(())
     }

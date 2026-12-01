@@ -89,5 +89,33 @@ pub(crate) fn op_glyph(painter: &Painter, rect: Rect, kind: Kind, colour: Color3
                 line(&[(x - 1.5, 15.0), (x + 1.5, 9.0)]);
             }
         }
+        // Format 33, placeholders until phase 7's slices 10 and 11 draw
+        // the kinds' own: terraces stepping up to a flat top, over a
+        // baseline.
+        Kind::SurfaceRough => {
+            line(&[
+                (3.0, 17.0),
+                (7.0, 17.0),
+                (7.0, 12.0),
+                (11.0, 12.0),
+                (11.0, 7.0),
+                (17.0, 7.0),
+                (17.0, 12.0),
+                (21.0, 12.0),
+            ]);
+            line(&[(3.0, 20.0), (21.0, 20.0)]);
+        }
+        // A smooth hill over the same baseline.
+        Kind::SurfaceFinish => {
+            let hill: Vec<(f32, f32)> = (0_u8..=12)
+                .map(|k| {
+                    let x = 3.0 + f32::from(k) * 1.5;
+                    let phase = (x - 3.0) / 18.0 * std::f32::consts::PI;
+                    (x, 17.0 - 10.0 * phase.sin())
+                })
+                .collect();
+            line(&hill);
+            line(&[(3.0, 20.0), (21.0, 20.0)]);
+        }
     }
 }

@@ -206,6 +206,7 @@ impl App {
             bitmaps: Vec::new(),
             post_processor,
             definitions: BTreeMap::new(),
+            models: Vec::new(),
         }
     }
 

@@ -788,3 +788,128 @@ severity: Error
 field: post_processor.first_tool
 message: first_tool is "tool_change", but post-processor `grbl` has no M6 in its tool change, so no program it writes changes tools; use "set_current"
 
+code: duplicate_model_id
+severity: Error
+field: (none)
+message: model id `m1` is used twice
+
+code: model_unknown
+severity: Error
+field: definitions[d2].model
+message: shape `Block` (`d2`) places model `nope`, which does not exist
+
+code: model_unreadable
+severity: Error
+field: models[m1].shape.data
+message: model `Block` (`m1`) cannot be read: the mesh has 2000001 triangles, and a model may have 2000000 at most; reduce the mesh in the program that made it and add it again
+
+code: model_unreadable
+severity: Error
+field: models[m1].shape.data
+message: model `Block` (`m1`) cannot be read: its vertices_base64 holds 8 bytes, which is not a whole number of 12-byte triples of three 4-byte numbers
+
+code: model_unreadable
+severity: Error
+field: models[m2].shape.picture
+message: model `Terrain` (`m2`) cannot be read: it is 9000 × 10 px, and a side is at most 8192 px
+
+code: model_without_heights
+severity: Error
+field: instances[i1].z_top_mm
+message: `Block 1` (`i1`) places a model and has neither a z_top_mm nor a z_bottom_mm; a model is placed in height by its z_top_mm and z_bottom_mm, the top above the bottom
+
+code: model_without_heights
+severity: Error
+field: instances[i1].z_top_mm
+message: `Block 1` (`i1`) places a model and has no z_top_mm; a model is placed in height by its z_top_mm and z_bottom_mm, the top above the bottom
+
+code: model_without_heights
+severity: Error
+field: instances[i1].z_bottom_mm
+message: `Block 1` (`i1`) places a model and has no z_bottom_mm; a model is placed in height by its z_top_mm and z_bottom_mm, the top above the bottom
+
+code: model_without_heights
+severity: Error
+field: instances[i1].z_top_mm
+message: `Block 1` (`i1`) places a model and has its z_top_mm 2 mm not above its z_bottom_mm 2 mm; a model is placed in height by its z_top_mm and z_bottom_mm, the top above the bottom
+
+code: heightmap_not_grayscale
+severity: Error
+field: models[m2].shape.picture
+message: the picture of model `Terrain` (`m2`) is 8-bit RGB, not 8- or 16-bit grayscale; add the picture again so that DreamCarve converts it
+
+code: heightmap_smoothing_range
+severity: Error
+field: models[m2].shape.smoothing_px
+message: model `Terrain` (`m2`) has smoothing_px 400; a smoothing is a radius from 0 to 50 pixels
+
+code: heightmap_gamma_range
+severity: Error
+field: models[m2].shape.gamma
+message: model `Terrain` (`m2`) has gamma 0; a curve's gamma is from 0.1 to 10, and 1 is linear
+
+code: surface_target_not_model
+severity: Error
+field: operations[o1].targets
+message: operation `Finish` (`o1`) targets `Rectangle 1` (`i1`), which is not a model; a surface operation cuts models, so take it out of the targets or name it in the boundary
+
+code: surface_no_targets
+severity: Error
+field: operations[o1].targets
+message: operation `Finish` (`o1`) names no model to cut; add a model to its targets
+
+code: surface_scallop_out_of_range
+severity: Error
+field: operations[o1].scallop_height_mm
+message: operation `Finish` (`o1`) has scallop_height_mm 0 mm; a scallop height is above 0
+
+code: surface_scallop_out_of_range
+severity: Error
+field: operations[o1].scallop_height_mm
+message: operation `Finish` (`o1`) has scallop_height_mm 2 mm; a scallop height is above 0 and below the radius of the tool's ball, 1.5875 mm
+
+code: surface_slope_invalid
+severity: Error
+field: operations[o1].slope_min_deg
+message: operation `Finish` (`o1`) cuts slopes from 60 to 30; a slope is from 0 (flat) to 90 degrees (vertical), the least no greater than the greatest
+
+code: surface_slope_invalid
+severity: Error
+field: operations[o1].slope_min_deg
+message: operation `Finish` (`o1`) cuts slopes from -5 to 90 (unset); a slope is from 0 (flat) to 90 degrees (vertical), the least no greater than the greatest
+
+code: surface_slope_invalid
+severity: Error
+field: operations[o1].slope_max_deg
+message: operation `Finish` (`o1`) cuts slopes from 0 (unset) to 120; a slope is from 0 (flat) to 90 degrees (vertical), the least no greater than the greatest
+
+code: surface_leave_exceeds_model
+severity: Error
+field: operations[o1].leave_mm
+message: operation `Finish` (`o1`) leaves 5 mm (leave_mm) on `Block 1` (`i1`), which is 4 mm tall; leave less than the model's height
+
+code: boundary_shape_open
+severity: Error
+field: operations[o1].boundary
+message: operation `Finish` (`o1`) cuts within `Line 1` (`i1`), which has an open path; a boundary shape is closed, so close it or take it out of the boundary
+
+code: boundary_shape_open
+severity: Error
+field: operations[o1].boundary
+message: operation `Finish` (`o1`) keeps out of `Line 1` (`i1`), which has an open path; a boundary shape is closed, so close it or take it out of the boundary
+
+code: model_in_shape_command
+severity: Error
+field: definitions[d2].shape
+message: `Block` (`d2`) is a model, and its outline is made from the model: it cannot hold a shape's sizes; set `shape` to null
+
+code: model_above_stock
+severity: Warning
+field: instances[i1].z_top_mm
+message: `Block 1` (`i1`) has its top at 8 mm, above the stock top at 6 mm; what is above the stock is not cut. Lower the model or make it shallower
+
+code: model_below_stock
+severity: Warning
+field: instances[i1].z_bottom_mm
+message: `Block 1` (`i1`) has its bottom at -1.5 mm, below the stock bottom at 0; what is below the stock is not cut. Raise the model or make it shallower
+

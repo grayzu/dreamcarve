@@ -210,6 +210,7 @@ pub(super) fn add(project: &Project, shapes: &[NewShape]) -> Result<Project, Com
                 name: shape.name.clone(),
                 shape: shape.shape.clone(),
                 profiles: shape.profiles.clone(),
+                model: None,
             },
         );
         next.instances.push(FeatureInstance {

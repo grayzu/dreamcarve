@@ -891,6 +891,8 @@ engrave = "Engrave"
 v_carve = "V-Carve"
 inlay = "Inlay"
 photo_v_carve = "Photo V-Carve"
+surface_rough = "Surface Rough"
+surface_finish = "Surface Finish"
 
 # The operation editor (slice 10, #539; functional spec, capabilities 66
 # to 68; experience.md, section 7): its title, the tool-derived

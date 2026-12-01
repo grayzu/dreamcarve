@@ -202,6 +202,7 @@ fn with_pocket(mut project: Project, depth_mm: f64) -> Project {
         name: "Clearing".into(),
         shape: None,
         profiles: vec![Polyline::rect(Point::new(0.0, 0.0), 44.0, 24.0)],
+        model: None,
     };
     project.definitions.insert(rect.id.clone(), rect);
     project.instances.push(FeatureInstance {

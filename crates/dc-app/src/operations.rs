@@ -66,10 +66,18 @@ pub enum Kind {
     Inlay,
     /// Carve a picture in grooves.
     PhotoVCarve,
+    /// Clear the stock above models (format 33). Listed by its name; it
+    /// has no editor and is not in the Add menu until phase 7's slice 10.
+    SurfaceRough,
+    /// Follow the surface of models (format 33). As
+    /// [`Self::SurfaceRough`], until slice 11.
+    SurfaceFinish,
 }
 
 impl Kind {
-    /// The eight kinds, in the Add menu's order.
+    /// The eight kinds the Add menu offers and the editor has rows for,
+    /// in the menu's order. The two surface kinds join them with their
+    /// generators (phase 7, slices 10 and 11).
     pub const ALL: [Self; 8] = [
         Self::Profile,
         Self::Pocket,
@@ -93,6 +101,8 @@ impl Kind {
             Operation::VCarve(_) => Self::VCarve,
             Operation::Inlay(_) => Self::Inlay,
             Operation::PhotoVCarve(_) => Self::PhotoVCarve,
+            Operation::SurfaceRough(_) => Self::SurfaceRough,
+            Operation::SurfaceFinish(_) => Self::SurfaceFinish,
         }
     }
 
@@ -108,6 +118,8 @@ impl Kind {
             Self::VCarve => StrKey::OperationsKindVCarve,
             Self::Inlay => StrKey::OperationsKindInlay,
             Self::PhotoVCarve => StrKey::OperationsKindPhotoVCarve,
+            Self::SurfaceRough => StrKey::OperationsKindSurfaceRough,
+            Self::SurfaceFinish => StrKey::OperationsKindSurfaceFinish,
         }
     }
 
@@ -116,6 +128,8 @@ impl Kind {
     /// picker, and so validation.
     fn fits(self, tool: &Tool) -> bool {
         match self {
+            // Not offered yet (slices 10 and 11), so no tool is chosen.
+            Self::SurfaceRough | Self::SurfaceFinish => false,
             Self::VCarve | Self::Inlay | Self::PhotoVCarve => false,
             Self::Drill => matches!(tool.cutter, ToolKind::EndMill | ToolKind::Drill),
             Self::Profile | Self::Pocket | Self::Bore | Self::Engrave => {
@@ -204,7 +218,8 @@ fn refusal(kind: Kind, of: &[Outlines]) -> Option<StrKey> {
             (!of.iter().all(|o| o.circle)).then_some(StrKey::OperationsReasonCircleDrill)
         }
         Kind::Bore => (!of.iter().all(|o| o.circle)).then_some(StrKey::OperationsReasonCircleBore),
-        Kind::PhotoVCarve => None,
+        // Not in the Add menu yet (slices 10 and 11).
+        Kind::PhotoVCarve | Kind::SurfaceRough | Kind::SurfaceFinish => None,
     }
 }
 
@@ -295,7 +310,13 @@ fn carve_probe(project: &Project, kind: Kind) -> Option<Operation> {
         Kind::PhotoVCarve => Some(Operation::PhotoVCarve(
             dc_job::project_from::default_photo_v_carve(BitmapId::new(""), none),
         )),
-        Kind::Profile | Kind::Pocket | Kind::Drill | Kind::Bore | Kind::Engrave => None,
+        Kind::Profile
+        | Kind::Pocket
+        | Kind::Drill
+        | Kind::Bore
+        | Kind::Engrave
+        | Kind::SurfaceRough
+        | Kind::SurfaceFinish => None,
     }
 }
 
@@ -493,6 +514,9 @@ fn with_tool(
             let image = photo_target(project, &[]).ok()?;
             new_photo_v_carve(project, strings, &image)
         }
+        // No new one is made here until its generator is built (phase
+        // 7, slices 10 and 11).
+        Kind::SurfaceRough | Kind::SurfaceFinish => return None,
     })
 }
 

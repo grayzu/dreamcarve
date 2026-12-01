@@ -25,13 +25,17 @@
 
 use crate::bitmap::{BitmapColour, BitmapError, MAX_BITMAP_SIDE_PX};
 use crate::countersink::{COUNTERSINK_TOLERANCE_MM, countersink_depth_mm};
-use crate::ids::{BitmapId, DefinitionId, GroupId, InstanceId, OperationId, TabId, ToolId};
-use crate::model::{
-    Bitmap, Board, BoreOp, ClearanceStrategy, ClearingPass, CornerRelief, DrillCycle, DrillOp,
-    EngraveOp, Entry, InlayOp, LastPass, Lead, Operation, OriginXy, PathPoint, PeckRetract,
-    PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project, Side, TabPlacement, TabSpec, Tool,
-    ToolKind, VCarveOp, VCarveStrategy,
+use crate::ids::{
+    BitmapId, DefinitionId, GroupId, InstanceId, ModelId, OperationId, TabId, ToolId,
 };
+use crate::model::{
+    Bitmap, Board, BoreOp, Boundary, ClearanceStrategy, ClearingPass, CornerRelief, DrillCycle,
+    DrillOp, EngraveOp, Entry, FeatureInstance, FinishStrategy, InlayOp, LastPass, Lead, Operation,
+    OriginXy, PathPoint, PeckRetract, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project, Side,
+    SurfaceFinishOp, SurfaceRoughOp, TabPlacement, TabSpec, Tool, ToolKind, VCarveOp,
+    VCarveStrategy,
+};
+use crate::model_data::{MAX_GAMMA, MAX_SMOOTHING_PX, MIN_GAMMA, Model, ModelError, ModelShape};
 use crate::post_processor::{
     FirstToolMode, MAX_FILE_EXTENSION_CHARS, SpindleControl, ToolChangeMode, is_safe_file_extension,
 };
@@ -1432,6 +1436,286 @@ pub enum Problem {
         /// passes, mm.
         width_mm: f64,
     },
+    /// Two models share an id (format 33). An error.
+    #[error("model id `{id}` is used twice")]
+    DuplicateModelId {
+        /// The id used twice.
+        id: ModelId,
+    },
+    /// A definition names a model the project does not have (format 33).
+    /// An error.
+    #[error("shape `{name}` (`{definition}`) places model `{model}`, which does not exist")]
+    ModelUnknown {
+        /// The definition holding the reference.
+        definition: DefinitionId,
+        /// Its display name.
+        name: String,
+        /// The missing model.
+        model: ModelId,
+    },
+    /// A model's stored geometry cannot be read (format 33): a mesh's
+    /// buffers do not decode, name a position that is not there, hold a
+    /// number that is not finite or more than
+    /// [`dc_geometry::MAX_TRIANGLES`] triangles; or a heightmap's picture
+    /// is not a PNG, or has a side above [`MAX_BITMAP_SIDE_PX`]. An
+    /// error.
+    #[error("model `{name}` (`{model}`) cannot be read: {reason}")]
+    ModelUnreadable {
+        /// The model.
+        model: ModelId,
+        /// Its display name.
+        name: String,
+        /// The field of its `shape` that holds the geometry: `data` or
+        /// `picture`.
+        field: &'static str,
+        /// What is wrong with it.
+        reason: ModelError,
+    },
+    /// An instance places a model without both of its heights, or with
+    /// its top not above its bottom (format 33): a model is placed in Z
+    /// by them, and neither is guessed. An error.
+    #[error(
+        "`{name}` (`{instance}`) places a model and {}; a model is placed in height by its z_top_mm and z_bottom_mm, the top above the bottom",
+        model_heights(*.z_top_mm, *.z_bottom_mm)
+    )]
+    ModelWithoutHeights {
+        /// The instance.
+        instance: InstanceId,
+        /// Its display name.
+        name: String,
+        /// Its `z_top_mm`.
+        z_top_mm: Option<f64>,
+        /// Its `z_bottom_mm`.
+        z_bottom_mm: Option<f64>,
+    },
+    /// A heightmap's picture is a PNG, but not 8- or 16-bit grayscale,
+    /// read from its header (format 33): DreamCarve wrote it, so a hand
+    /// edit is the only way. An error.
+    #[error(
+        "the picture of model `{name}` (`{model}`) is {bit_depth}-bit {colour}, not 8- or 16-bit grayscale; add the picture again so that DreamCarve converts it"
+    )]
+    HeightmapNotGrayscale {
+        /// The model.
+        model: ModelId,
+        /// Its display name.
+        name: String,
+        /// The PNG's colour type.
+        colour: BitmapColour,
+        /// The PNG's bits per sample.
+        bit_depth: u8,
+    },
+    /// A heightmap's `smoothing_px` is below 0 or above
+    /// [`crate::MAX_SMOOTHING_PX`] (format 33). An error: the limit
+    /// bounds the work of reading the model, whatever a file says.
+    #[error(
+        "model `{name}` (`{model}`) has smoothing_px {smoothing_px}; a smoothing is a radius from 0 to {limit_px} pixels"
+    )]
+    HeightmapSmoothingRange {
+        /// The model.
+        model: ModelId,
+        /// Its display name.
+        name: String,
+        /// The value set, pixels.
+        smoothing_px: f64,
+        /// [`crate::MAX_SMOOTHING_PX`].
+        limit_px: f64,
+    },
+    /// A heightmap's `gamma` is outside [`crate::MIN_GAMMA`] to
+    /// [`crate::MAX_GAMMA`] (format 33). An error.
+    #[error(
+        "model `{name}` (`{model}`) has gamma {gamma}; a curve's gamma is from {min} to {max}, and 1 is linear"
+    )]
+    HeightmapGammaRange {
+        /// The model.
+        model: ModelId,
+        /// Its display name.
+        name: String,
+        /// The value set.
+        gamma: f64,
+        /// [`crate::MIN_GAMMA`].
+        min: f64,
+        /// [`crate::MAX_GAMMA`].
+        max: f64,
+    },
+    /// An enabled Surface Rough or Surface Finish targets an instance
+    /// that is not a model's (format 33; phase 7 functional spec,
+    /// capability 148). An error.
+    #[error(
+        "operation `{name}` (`{operation}`) targets `{instance_name}` (`{instance}`), which is not a model; a surface operation cuts models, so take it out of the targets or name it in the boundary"
+    )]
+    SurfaceTargetNotModel {
+        /// The operation.
+        operation: OperationId,
+        /// The operation's display name.
+        name: String,
+        /// The instance that is no model.
+        instance: InstanceId,
+        /// The instance's display name.
+        instance_name: String,
+    },
+    /// An enabled Surface Rough or Surface Finish names no model
+    /// (capability 148). An error.
+    #[error("operation `{name}` (`{operation}`) names no model to cut; add a model to its targets")]
+    SurfaceNoTargets {
+        /// The operation.
+        operation: OperationId,
+        /// The operation's display name.
+        name: String,
+    },
+    /// A Surface Finish's scallop height is 0 or less, or not smaller
+    /// than the radius of its tool's ball (capability 148): no spacing
+    /// of passes leaves such a ridge. An error.
+    #[error(
+        "operation `{name}` (`{operation}`) has scallop_height_mm {scallop_height_mm} mm; a scallop height is above 0{}",
+        below_ball(*.ball_radius_mm)
+    )]
+    SurfaceScallopOutOfRange {
+        /// The operation.
+        operation: OperationId,
+        /// The operation's display name.
+        name: String,
+        /// The value set, mm.
+        scallop_height_mm: f64,
+        /// The radius of the tool's ball, mm, when the height is not
+        /// below it; `None` when the height is 0 or less.
+        ball_radius_mm: Option<f64>,
+    },
+    /// A Surface Finish's slope range is not within 0 to 90 degrees, or
+    /// its least slope is above its greatest (capability 148). An
+    /// error.
+    #[error(
+        "operation `{name}` (`{operation}`) cuts slopes from {} to {}; a slope is from 0 (flat) to 90 degrees (vertical), the least no greater than the greatest",
+        slope(*.slope_min_deg, "0"),
+        slope(*.slope_max_deg, "90")
+    )]
+    SurfaceSlopeInvalid {
+        /// The operation.
+        operation: OperationId,
+        /// The operation's display name.
+        name: String,
+        /// The field at fault: `slope_min_deg` or `slope_max_deg`.
+        field: &'static str,
+        /// Its `slope_min_deg`.
+        slope_min_deg: Option<f64>,
+        /// Its `slope_max_deg`.
+        slope_max_deg: Option<f64>,
+    },
+    /// An enabled surface operation leaves more stock above a model than
+    /// the model is tall (capability 148), so nothing of it would be
+    /// cut. An error.
+    #[error(
+        "operation `{name}` (`{operation}`) leaves {leave_mm} mm ({field}) on `{instance_name}` (`{instance}`), which is {model_height_mm} mm tall; leave less than the model's height"
+    )]
+    SurfaceLeaveExceedsModel {
+        /// The operation.
+        operation: OperationId,
+        /// The operation's display name.
+        name: String,
+        /// The field at fault: a Surface Rough's `leave_axial_mm` or a
+        /// Surface Finish's `leave_mm`.
+        field: &'static str,
+        /// The value set, mm.
+        leave_mm: f64,
+        /// The first target it is taller than.
+        instance: InstanceId,
+        /// The instance's display name.
+        instance_name: String,
+        /// The model's height as placed, `z_top_mm − z_bottom_mm`, mm.
+        model_height_mm: f64,
+    },
+    /// An enabled surface operation's boundary names a shape with an
+    /// open path (capability 148): only a closed outline has an inside.
+    /// An error.
+    #[error(
+        "operation `{name}` (`{operation}`) {lists} `{instance_name}` (`{instance}`), which has an open path; a boundary shape is closed, so close it or take it out of the boundary",
+        lists = if *.keep_out { "keeps out of" } else { "cuts within" }
+    )]
+    BoundaryShapeOpen {
+        /// The operation.
+        operation: OperationId,
+        /// The operation's display name.
+        name: String,
+        /// The instance with the open path.
+        instance: InstanceId,
+        /// The instance's display name.
+        instance_name: String,
+        /// Whether it is in the boundary's `keep_out`, not its `within`.
+        keep_out: bool,
+    },
+    /// A model's definition is asked to be what only a drawn shape can
+    /// be (format 33): it holds a `shape`, which validation finds, or a
+    /// command of the app names it in a boolean, an offset or a node
+    /// edit. A model's outline is made from the model and from nothing
+    /// else. An error.
+    #[error(
+        "`{name}` (`{definition}`) is a model, and its outline is made from the model: it cannot {command}"
+    )]
+    ModelInShapeCommand {
+        /// The model's definition.
+        definition: DefinitionId,
+        /// Its display name.
+        name: String,
+        /// What was asked of it, after "it cannot": `"hold a shape's
+        /// sizes; set `shape` to null"`.
+        command: &'static str,
+    },
+    /// A model's top is above the stock top (format 33). A warning:
+    /// nothing is cut above the stock, so the part of the model up there
+    /// is not made.
+    #[error(
+        "`{name}` (`{instance}`) has its top at {z_top_mm} mm, above the stock top at {thickness_mm} mm; what is above the stock is not cut. Lower the model or make it shallower"
+    )]
+    ModelAboveStock {
+        /// The instance.
+        instance: InstanceId,
+        /// Its display name.
+        name: String,
+        /// Its `z_top_mm`.
+        z_top_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+    },
+    /// A model's bottom is below the stock bottom (format 33). A
+    /// warning: no surface operation cuts below the stock bottom, so the
+    /// part of the model down there is not made.
+    #[error(
+        "`{name}` (`{instance}`) has its bottom at {z_bottom_mm} mm, below the stock bottom at 0; what is below the stock is not cut. Raise the model or make it shallower"
+    )]
+    ModelBelowStock {
+        /// The instance.
+        instance: InstanceId,
+        /// Its display name.
+        name: String,
+        /// Its `z_bottom_mm`.
+        z_bottom_mm: f64,
+    },
+}
+
+/// What is wrong with a model instance's heights, for
+/// [`Problem::ModelWithoutHeights`]'s message.
+fn model_heights(z_top_mm: Option<f64>, z_bottom_mm: Option<f64>) -> String {
+    match (z_top_mm, z_bottom_mm) {
+        (None, None) => "has neither a z_top_mm nor a z_bottom_mm".to_owned(),
+        (None, Some(_)) => "has no z_top_mm".to_owned(),
+        (Some(_), None) => "has no z_bottom_mm".to_owned(),
+        (Some(top), Some(bottom)) => {
+            format!("has its z_top_mm {top} mm not above its z_bottom_mm {bottom} mm")
+        }
+    }
+}
+
+/// The rest of [`Problem::SurfaceScallopOutOfRange`]'s rule, when the
+/// tool's ball is what the height is not below.
+fn below_ball(ball_radius_mm: Option<f64>) -> String {
+    ball_radius_mm.map_or_else(String::new, |radius_mm| {
+        format!(" and below the radius of the tool's ball, {radius_mm} mm")
+    })
+}
+
+/// One end of a slope range for [`Problem::SurfaceSlopeInvalid`]'s
+/// message: the value set, or `unset` where none is.
+fn slope(slope_deg: Option<f64>, unset: &str) -> String {
+    slope_deg.map_or_else(|| format!("{unset} (unset)"), |deg| format!("{deg}"))
 }
 
 /// Whose passes [`Problem::StepOverTooFine`] is about, and what their
@@ -1734,7 +2018,12 @@ problem_codes! {
     BitmapPixelsMismatch, BitmapNotGrayscale8, DuplicateBitmapId,
     BitmapEmpty, BitmapTooLarge, BitmapFootprintPositive, BitmapUnreadable,
     StepOverTooFine, ConstructionTargeted, DuplicateGroupId, DanglingGroup,
-    ShapeOutlineDiffers, FirstToolNeedsM6,
+    ShapeOutlineDiffers, FirstToolNeedsM6, DuplicateModelId, ModelUnknown,
+    ModelUnreadable, ModelWithoutHeights, HeightmapNotGrayscale,
+    SurfaceTargetNotModel, SurfaceNoTargets, SurfaceScallopOutOfRange,
+    SurfaceSlopeInvalid, SurfaceLeaveExceedsModel, BoundaryShapeOpen,
+    ModelInShapeCommand, ModelAboveStock, ModelBelowStock,
+    HeightmapSmoothingRange, HeightmapGammaRange,
 }
 
 impl Problem {
@@ -1765,6 +2054,8 @@ impl Problem {
                 | Self::PhotoLinesOverlap { .. }
                 | Self::StepOverTooFine { .. }
                 | Self::ShapeOutlineDiffers { .. }
+                | Self::ModelAboveStock { .. }
+                | Self::ModelBelowStock { .. }
         );
         if warning {
             Severity::Warning
@@ -2032,6 +2323,57 @@ impl Problem {
             }),
             Self::BitmapFootprintPositive { bitmap, field, .. } => {
                 Some(format!("bitmaps[{bitmap}].{field}"))
+            }
+            Self::DuplicateModelId { .. } => None,
+            Self::ModelUnknown { definition, .. } => {
+                Some(format!("definitions[{definition}].model"))
+            }
+            Self::ModelUnreadable { model, field, .. } => {
+                Some(format!("models[{model}].shape.{field}"))
+            }
+            Self::HeightmapNotGrayscale { model, .. } => {
+                Some(format!("models[{model}].shape.picture"))
+            }
+            Self::HeightmapSmoothingRange { model, .. } => {
+                Some(format!("models[{model}].shape.smoothing_px"))
+            }
+            Self::HeightmapGammaRange { model, .. } => Some(format!("models[{model}].shape.gamma")),
+            // At the height that is missing, the top when both are or
+            // when it is not above the bottom.
+            Self::ModelWithoutHeights {
+                instance,
+                z_top_mm,
+                z_bottom_mm,
+                ..
+            } => Some(if z_top_mm.is_some() && z_bottom_mm.is_none() {
+                format!("instances[{instance}].z_bottom_mm")
+            } else {
+                format!("instances[{instance}].z_top_mm")
+            }),
+            Self::ModelAboveStock { instance, .. } => {
+                Some(format!("instances[{instance}].z_top_mm"))
+            }
+            Self::ModelBelowStock { instance, .. } => {
+                Some(format!("instances[{instance}].z_bottom_mm"))
+            }
+            Self::SurfaceTargetNotModel { operation, .. }
+            | Self::SurfaceNoTargets { operation, .. } => {
+                Some(format!("operations[{operation}].targets"))
+            }
+            Self::SurfaceScallopOutOfRange { operation, .. } => {
+                Some(format!("operations[{operation}].scallop_height_mm"))
+            }
+            Self::SurfaceSlopeInvalid {
+                operation, field, ..
+            }
+            | Self::SurfaceLeaveExceedsModel {
+                operation, field, ..
+            } => Some(format!("operations[{operation}].{field}")),
+            Self::BoundaryShapeOpen { operation, .. } => {
+                Some(format!("operations[{operation}].boundary"))
+            }
+            Self::ModelInShapeCommand { definition, .. } => {
+                Some(format!("definitions[{definition}].shape"))
             }
             Self::ClearanceBelowSafeZ { .. } => Some(CLEARANCE.to_owned()),
             Self::MachineZNotBelowHome { .. } | Self::MachineZNeedsG53 { .. } => {
@@ -2302,6 +2644,12 @@ impl Validator {
                 Operation::Engrave(op) => op.step_down_mm.is_none(),
                 Operation::Bore(op) => op.pitch_mm.is_none(),
                 Operation::VCarve(_) | Operation::Inlay(_) | Operation::PhotoVCarve(_) => false,
+                // A Surface Rough steps down a level at a time; a Surface
+                // Finish only between a Waterline's rings (format 33).
+                Operation::SurfaceRough(op) => op.step_down_mm.is_none(),
+                Operation::SurfaceFinish(op) => {
+                    op.strategy == FinishStrategy::Waterline && op.step_down_mm.is_none()
+                }
                 Operation::Drill(op) => matches!(
                     op.cycle,
                     DrillCycle::Peck {
@@ -2517,6 +2865,8 @@ impl Validator {
                 // A Photo V-Carve's depth is its `max_depth_mm` (format
                 // 27), checked with the rest of its fields too.
                 _ if matches!(op, Operation::PhotoVCarve(_)) => {}
+                // A surface operation cuts to its models (format 33).
+                _ if matches!(op, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_)) => {}
                 _ if matches!(op, Operation::Drill(drill) if drill.cycle.is_countersink()) => {}
                 Some(depth_mm) => self.positive(&format!("{at}.depth_mm"), depth_mm),
                 None => self.problems.push(Problem::OperationValueUnset {
@@ -2541,6 +2891,8 @@ impl Validator {
                 Operation::VCarve(carve) => self.v_carve(p, op, carve, tool, &at),
                 Operation::Inlay(inlay) => self.inlay(p, inlay, tool, &at),
                 Operation::PhotoVCarve(photo) => self.photo_v_carve(p, op, photo, tool, &at),
+                Operation::SurfaceRough(rough) => self.surface_rough(p, rough, &at),
+                Operation::SurfaceFinish(finish) => self.surface_finish(p, finish, tool, &at),
             }
             if let (true, Some(tool)) = (op.enabled(), tool) {
                 self.fine_passes(op, tool, &at);
@@ -2597,6 +2949,7 @@ impl Validator {
                     id: def.id.clone(),
                 });
             }
+            self.definition_model(p, def);
             if let Some(shape) = &def.shape {
                 let found = self.problems.len();
                 self.shape(&format!("definitions[{key}].shape"), shape);
@@ -2711,21 +3064,29 @@ impl Validator {
                     self.out_of_range(format!("{at}.transform"), reach_mm, REACH);
                 }
             }
-            // Unset depths are fine: phase 1 does not use them.
+            // Unset heights are fine on a shape: nothing reads them. A
+            // model is placed in Z by them (format 33), and its own rule
+            // says what is wrong with them.
+            let places_model = def.is_some_and(|def| def.model.is_some());
+            let mut heights_ok = true;
             if let Some(z_top_mm) = inst.z_top_mm {
-                self.coordinate(&format!("{at}.z_top_mm"), z_top_mm);
+                heights_ok &= self.coordinate(&format!("{at}.z_top_mm"), z_top_mm);
             }
             if let Some(z_bottom_mm) = inst.z_bottom_mm {
                 let field = format!("{at}.z_bottom_mm");
-                // Nothing reads them yet, but a top below the bottom is
-                // never meant.
-                if self.coordinate(&field, z_bottom_mm)
+                // A top below the bottom is never meant.
+                if !self.coordinate(&field, z_bottom_mm) {
+                    heights_ok = false;
+                } else if !places_model
                     && inst
                         .z_top_mm
                         .is_some_and(|top| top.is_finite() && top < z_bottom_mm)
                 {
                     self.out_of_range(field, z_bottom_mm, BELOW_Z_TOP);
                 }
+            }
+            if places_model && heights_ok {
+                self.model_heights(p, inst);
             }
         }
 
@@ -2739,6 +3100,18 @@ impl Validator {
                 });
             }
             self.bitmap(bitmap);
+        }
+
+        // Format 33: the models, after the pictures as the file holds
+        // them.
+        let mut seen = BTreeSet::new();
+        for model in &p.models {
+            if !seen.insert(&model.id) {
+                self.problems.push(Problem::DuplicateModelId {
+                    id: model.id.clone(),
+                });
+            }
+            self.model(model);
         }
 
         if !is_safe_file_extension(&p.post_processor.file_extension) {
@@ -2791,8 +3164,14 @@ impl Validator {
     /// in effect is at most the tool's diameter; corner relief has a tool
     /// step-down to step at; a V-bit engraves no deeper than its cone.
     fn enabled_operation(&mut self, op: &Operation, tool: Option<&Tool>, at: &str) {
-        // A Photo V-Carve carves a bitmap, not instances (format 27).
-        if op.targets().is_empty() && !matches!(op, Operation::PhotoVCarve(_)) {
+        // A Photo V-Carve carves a bitmap, not instances (format 27). A
+        // surface operation with no model has its own code (format 33,
+        // [`Self::surface`]).
+        let own_targets = matches!(
+            op,
+            Operation::PhotoVCarve(_) | Operation::SurfaceRough(_) | Operation::SurfaceFinish(_)
+        );
+        if op.targets().is_empty() && !own_targets {
             self.problems.push(Problem::OperationHasNoTargets {
                 operation: op.id().clone(),
                 name: op.name().to_owned(),
@@ -2805,10 +3184,15 @@ impl Validator {
         let own_rules = match op {
             Operation::VCarve(_) | Operation::Inlay(_) | Operation::PhotoVCarve(_) => true,
             Operation::Drill(drill) => drill.cycle.is_countersink(),
+            // A Surface Finish follows the surface in one pass, with any
+            // cutter (format 33); a Surface Rough steps down as a Pocket
+            // does, so its step-down is held to its tool's diameter.
+            Operation::SurfaceFinish(_) => true,
             Operation::Profile(_)
             | Operation::Pocket(_)
             | Operation::Bore(_)
-            | Operation::Engrave(_) => false,
+            | Operation::Engrave(_)
+            | Operation::SurfaceRough(_) => false,
         };
         let Some(tool) = tool.filter(|_| !own_rules) else {
             return;
@@ -2816,11 +3200,15 @@ impl Validator {
         let offsets_by_radius = match op {
             Operation::Profile(op) => op.side != Side::OnLine,
             Operation::Pocket(_) | Operation::Bore(_) => true,
+            // A Surface Rough accepts a ball nose (phase 7 functional
+            // spec, capability 143).
             Operation::Drill(_)
             | Operation::Engrave(_)
             | Operation::VCarve(_)
             | Operation::Inlay(_)
-            | Operation::PhotoVCarve(_) => false,
+            | Operation::PhotoVCarve(_)
+            | Operation::SurfaceRough(_)
+            | Operation::SurfaceFinish(_) => false,
         };
         if offsets_by_radius && !tool.cutter.is_flat() {
             self.problems.push(Problem::CutterNotFlat {
@@ -2862,8 +3250,10 @@ impl Validator {
             Operation::Bore(_)
             | Operation::VCarve(_)
             | Operation::Inlay(_)
-            | Operation::PhotoVCarve(_) => None,
+            | Operation::PhotoVCarve(_)
+            | Operation::SurfaceFinish(_) => None,
             Operation::Pocket(op) => op.step_down_mm,
+            Operation::SurfaceRough(op) => op.step_down_mm,
             Operation::Engrave(op) => op.step_down_mm,
             Operation::Drill(op) => match op.cycle {
                 DrillCycle::Peck { peck_depth_mm, .. } => peck_depth_mm,
@@ -2922,7 +3312,9 @@ impl Validator {
             | Operation::Engrave(_)
             | Operation::VCarve(_)
             | Operation::Inlay(_)
-            | Operation::PhotoVCarve(_) => CornerRelief::None,
+            | Operation::PhotoVCarve(_)
+            | Operation::SurfaceRough(_)
+            | Operation::SurfaceFinish(_) => CornerRelief::None,
         };
         if relief != CornerRelief::None && tool.step_down_mm.is_none() && own_step_down.is_some() {
             self.problems.push(Problem::ReliefNeedsStepDown {
@@ -3119,10 +3511,14 @@ impl Validator {
                     }
                 }
             }
+            // A surface operation's spacing is its own generator's to
+            // judge against the grid it samples (format 33).
             Operation::Profile(_)
             | Operation::Drill(_)
             | Operation::Bore(_)
-            | Operation::Engrave(_) => {}
+            | Operation::Engrave(_)
+            | Operation::SurfaceRough(_)
+            | Operation::SurfaceFinish(_) => {}
         }
     }
 
@@ -4688,15 +5084,20 @@ impl Validator {
     /// An enabled operation's targets, and an Inlay's boundary, that are
     /// construction geometry (format 29, S21).
     fn construction_targeted(&mut self, p: &Project, op: &Operation) {
-        let boundary: &[InstanceId] = match op {
-            Operation::Inlay(inlay) => &inlay.boundary,
-            _ => &[],
+        let boundary: Vec<&InstanceId> = match op {
+            Operation::Inlay(inlay) => inlay.boundary.iter().collect(),
+            // A surface operation's boundary shapes (format 33).
+            Operation::SurfaceRough(rough) => rough.boundary.shapes().map(|(id, _)| id).collect(),
+            Operation::SurfaceFinish(finish) => {
+                finish.boundary.shapes().map(|(id, _)| id).collect()
+            }
+            _ => Vec::new(),
         };
         let listed = op
             .targets()
             .iter()
             .map(|id| (id, false))
-            .chain(boundary.iter().map(|id| (id, true)));
+            .chain(boundary.into_iter().map(|id| (id, true)));
         for (id, boundary) in listed {
             let Some(instance) = p.instances.iter().find(|i| &i.id == id) else {
                 continue;
@@ -4890,6 +5291,350 @@ impl Validator {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// What a definition's `model` asks of it (format 33): the model
+    /// exists, and the definition holds no `shape`, since a model's
+    /// outline is made from the model.
+    fn definition_model(&mut self, p: &Project, def: &crate::model::FeatureDefinition) {
+        let Some(model) = &def.model else {
+            return;
+        };
+        if !p.models.iter().any(|m| &m.id == model) {
+            self.problems.push(Problem::ModelUnknown {
+                definition: def.id.clone(),
+                name: def.name.clone(),
+                model: model.clone(),
+            });
+        }
+        if def.shape.is_some() {
+            self.problems.push(Problem::ModelInShapeCommand {
+                definition: def.id.clone(),
+                name: def.name.clone(),
+                command: "hold a shape's sizes; set `shape` to null",
+            });
+        }
+    }
+
+    /// The heights of `inst`, an instance of a model, both finite where
+    /// set (format 33): both are set and the top is above the bottom,
+    /// an error otherwise; and the model is within the stock, a warning
+    /// each way otherwise.
+    fn model_heights(&mut self, p: &Project, inst: &FeatureInstance) {
+        let (Some(z_top_mm), Some(z_bottom_mm)) = (inst.z_top_mm, inst.z_bottom_mm) else {
+            self.problems.push(Problem::ModelWithoutHeights {
+                instance: inst.id.clone(),
+                name: inst.name.clone(),
+                z_top_mm: inst.z_top_mm,
+                z_bottom_mm: inst.z_bottom_mm,
+            });
+            return;
+        };
+        if z_top_mm <= z_bottom_mm {
+            self.problems.push(Problem::ModelWithoutHeights {
+                instance: inst.id.clone(),
+                name: inst.name.clone(),
+                z_top_mm: Some(z_top_mm),
+                z_bottom_mm: Some(z_bottom_mm),
+            });
+            return;
+        }
+        if let Some(thickness_mm) = p.stock.thickness_mm.filter(|t| t.is_finite())
+            && z_top_mm > thickness_mm + EPS_MM
+        {
+            self.problems.push(Problem::ModelAboveStock {
+                instance: inst.id.clone(),
+                name: inst.name.clone(),
+                z_top_mm,
+                thickness_mm,
+            });
+        }
+        if z_bottom_mm < -EPS_MM {
+            self.problems.push(Problem::ModelBelowStock {
+                instance: inst.id.clone(),
+                name: inst.name.clone(),
+                z_bottom_mm,
+            });
+        }
+    }
+
+    /// A model's settings, in file order, and its stored geometry
+    /// (format 33). The geometry is read once for a payload, however
+    /// often a project that holds it is validated
+    /// ([`crate::MeshData::counts`], [`crate::PictureData::header`]).
+    fn model(&mut self, model: &Model) {
+        let at = format!("models[{}].shape", model.id);
+        let unreadable = |field, reason| Problem::ModelUnreadable {
+            model: model.id.clone(),
+            name: model.name.clone(),
+            field,
+            reason,
+        };
+        match &model.shape {
+            ModelShape::Mesh(mesh) => {
+                self.finite(&format!("{at}.turn_x_deg"), mesh.turn_x_deg);
+                self.finite(&format!("{at}.turn_y_deg"), mesh.turn_y_deg);
+                if let Err(reason) = mesh.data.counts() {
+                    self.problems.push(unreadable("data", reason));
+                }
+            }
+            ModelShape::Heightmap(heightmap) => {
+                for (field, side_mm) in [
+                    ("width_mm", heightmap.width_mm),
+                    ("height_mm", heightmap.height_mm),
+                ] {
+                    self.stock_side(&format!("{at}.{field}"), side_mm);
+                }
+                // Each within its limits: a file's smoothing is what the
+                // work of reading the model grows with.
+                let gamma = heightmap.gamma;
+                if self.finite(&format!("{at}.gamma"), gamma)
+                    && !(MIN_GAMMA..=MAX_GAMMA).contains(&gamma)
+                {
+                    self.problems.push(Problem::HeightmapGammaRange {
+                        model: model.id.clone(),
+                        name: model.name.clone(),
+                        gamma,
+                        min: MIN_GAMMA,
+                        max: MAX_GAMMA,
+                    });
+                }
+                let smoothing_px = heightmap.smoothing_px;
+                if self.finite(&format!("{at}.smoothing_px"), smoothing_px)
+                    && !(0.0..=MAX_SMOOTHING_PX).contains(&smoothing_px)
+                {
+                    self.problems.push(Problem::HeightmapSmoothingRange {
+                        model: model.id.clone(),
+                        name: model.name.clone(),
+                        smoothing_px,
+                        limit_px: MAX_SMOOTHING_PX,
+                    });
+                }
+                if let Some((low, high)) = heightmap.value_range {
+                    self.finite(&format!("{at}.value_range[0]"), low);
+                    self.finite(&format!("{at}.value_range[1]"), high);
+                }
+                match heightmap.picture.header() {
+                    Ok(_) => {}
+                    Err(ModelError::NotGrayscale { colour, bit_depth }) => {
+                        self.problems.push(Problem::HeightmapNotGrayscale {
+                            model: model.id.clone(),
+                            name: model.name.clone(),
+                            colour,
+                            bit_depth,
+                        });
+                    }
+                    Err(reason) => self.problems.push(unreadable("picture", reason)),
+                }
+            }
+        }
+    }
+
+    /// A Surface Rough's own fields, in file order (format 33).
+    fn surface_rough(&mut self, p: &Project, op: &SurfaceRoughOp, at: &str) {
+        if let Some(step) = op.step_down_mm {
+            self.positive(&format!("{at}.step_down_mm"), step);
+        }
+        self.step_over(at, op.step_over_fraction);
+        if let ClearanceStrategy::Raster { angle_deg } = op.clearance {
+            let field = format!("{at}.clearance.raster.angle_deg");
+            if self.finite(&field, angle_deg) && !(0.0..180.0).contains(&angle_deg) {
+                self.out_of_range(field, angle_deg, RASTER_ANGLE);
+            }
+        }
+        self.non_negative(&format!("{at}.leave_radial_mm"), op.leave_radial_mm);
+        self.non_negative(&format!("{at}.leave_axial_mm"), op.leave_axial_mm);
+        self.entry(&op.entry, at);
+        self.surface(
+            p,
+            (&op.id, &op.name, op.enabled),
+            &op.targets,
+            &op.boundary,
+            ("leave_axial_mm", op.leave_axial_mm),
+        );
+        self.positive(&format!("{at}.safe_z_mm"), op.safe_z_mm);
+    }
+
+    /// A Surface Finish's own fields, in file order (format 33), with
+    /// its scallop height against `tool`'s ball when it has one.
+    fn surface_finish(&mut self, p: &Project, op: &SurfaceFinishOp, tool: Option<&Tool>, at: &str) {
+        if let Some(scallop_height_mm) = op.scallop_height_mm
+            && self.finite(&format!("{at}.scallop_height_mm"), scallop_height_mm)
+        {
+            // The ball a scallop is left by: a ball nose's, or a tapered
+            // ball nose's tip.
+            let ball_radius_mm = tool
+                .and_then(|tool| match tool.cutter {
+                    ToolKind::BallNose => Some(tool.diameter_mm / 2.0),
+                    ToolKind::TaperedBallNose { .. } => tool.tip_radius_mm(),
+                    ToolKind::EndMill
+                    | ToolKind::VBit { .. }
+                    | ToolKind::Engraver
+                    | ToolKind::Drill => None,
+                })
+                .filter(|radius_mm| radius_mm.is_finite() && *radius_mm > 0.0);
+            let not_below_ball = ball_radius_mm.filter(|radius_mm| scallop_height_mm >= *radius_mm);
+            if scallop_height_mm <= 0.0 || not_below_ball.is_some() {
+                self.problems.push(Problem::SurfaceScallopOutOfRange {
+                    operation: op.id.clone(),
+                    name: op.name.clone(),
+                    scallop_height_mm,
+                    ball_radius_mm: not_below_ball.filter(|_| scallop_height_mm > 0.0),
+                });
+            }
+        }
+        self.step_over(at, op.step_over_fraction);
+        if let Some(step) = op.step_down_mm {
+            self.positive(&format!("{at}.step_down_mm"), step);
+        }
+        self.finite(&format!("{at}.angle_deg"), op.angle_deg);
+        self.non_negative(&format!("{at}.leave_mm"), op.leave_mm);
+        let mut slopes_ok = true;
+        for (field, slope_deg) in [
+            ("slope_min_deg", op.slope_min_deg),
+            ("slope_max_deg", op.slope_max_deg),
+        ] {
+            if let Some(slope_deg) = slope_deg {
+                slopes_ok &= self.finite(&format!("{at}.{field}"), slope_deg);
+            }
+        }
+        if slopes_ok {
+            let outside =
+                |slope_deg: Option<f64>| slope_deg.is_some_and(|deg| !(0.0..=90.0).contains(&deg));
+            let upside_down = matches!(
+                (op.slope_min_deg, op.slope_max_deg),
+                (Some(least), Some(greatest)) if least > greatest
+            );
+            // At the end that is out of range, the least when it is the
+            // order that is wrong.
+            let field = if outside(op.slope_min_deg) || upside_down {
+                Some("slope_min_deg")
+            } else if outside(op.slope_max_deg) {
+                Some("slope_max_deg")
+            } else {
+                None
+            };
+            if let Some(field) = field {
+                self.problems.push(Problem::SurfaceSlopeInvalid {
+                    operation: op.id.clone(),
+                    name: op.name.clone(),
+                    field,
+                    slope_min_deg: op.slope_min_deg,
+                    slope_max_deg: op.slope_max_deg,
+                });
+            }
+        }
+        self.surface(
+            p,
+            (&op.id, &op.name, op.enabled),
+            &op.targets,
+            &op.boundary,
+            ("leave_mm", op.leave_mm),
+        );
+        self.positive(&format!("{at}.safe_z_mm"), op.safe_z_mm);
+    }
+
+    /// A stepover of an operation at `at`, when it sets one: a fraction
+    /// in (0, 1].
+    fn step_over(&mut self, at: &str, fraction: Option<f64>) {
+        if let Some(fraction) = fraction {
+            let field = format!("{at}.step_over_fraction");
+            if self.finite(&field, fraction) && !(fraction > 0.0 && fraction <= 1.0) {
+                self.out_of_range(field, fraction, FRACTION);
+            }
+        }
+    }
+
+    /// What a Surface Rough and a Surface Finish share (format 33; phase
+    /// 7 functional spec, capability 148), for the operation `(id, name,
+    /// enabled)`: every shape its boundary names exists; and, enabled,
+    /// it names a model, every target is a model's instance, `leave`
+    /// (the field and its value, mm) is no more than the first target's
+    /// height, and every boundary shape is closed.
+    fn surface(
+        &mut self,
+        p: &Project,
+        (id, name, enabled): (&OperationId, &str, bool),
+        targets: &[InstanceId],
+        boundary: &Boundary,
+        (leave_field, leave_mm): (&'static str, f64),
+    ) {
+        let instance = |id: &InstanceId| p.instances.iter().find(|i| &i.id == id);
+        for (shape, _) in boundary.shapes() {
+            if instance(shape).is_none() {
+                self.problems.push(Problem::DanglingInstance {
+                    operation: id.clone(),
+                    instance: shape.clone(),
+                });
+            }
+        }
+        if !enabled {
+            return;
+        }
+        if targets.is_empty() {
+            self.problems.push(Problem::SurfaceNoTargets {
+                operation: id.clone(),
+                name: name.to_owned(),
+            });
+        }
+        let mut leave_reported = false;
+        for target in targets {
+            // A target that does not exist is reported with the others'.
+            let Some(inst) = instance(target) else {
+                continue;
+            };
+            let Some(def) = p.definitions.get(&inst.definition) else {
+                continue;
+            };
+            if def.model.is_none() {
+                self.problems.push(Problem::SurfaceTargetNotModel {
+                    operation: id.clone(),
+                    name: name.to_owned(),
+                    instance: inst.id.clone(),
+                    instance_name: inst.name.clone(),
+                });
+                continue;
+            }
+            if let (false, Some(z_top_mm), Some(z_bottom_mm)) =
+                (leave_reported, inst.z_top_mm, inst.z_bottom_mm)
+            {
+                let model_height_mm = z_top_mm - z_bottom_mm;
+                if model_height_mm.is_finite()
+                    && model_height_mm > 0.0
+                    && leave_mm.is_finite()
+                    && leave_mm > model_height_mm
+                {
+                    leave_reported = true;
+                    self.problems.push(Problem::SurfaceLeaveExceedsModel {
+                        operation: id.clone(),
+                        name: name.to_owned(),
+                        field: leave_field,
+                        leave_mm,
+                        instance: inst.id.clone(),
+                        instance_name: inst.name.clone(),
+                        model_height_mm,
+                    });
+                }
+            }
+        }
+        for (shape, keep_out) in boundary.shapes() {
+            let Some(inst) = instance(shape) else {
+                continue;
+            };
+            let open = p
+                .definitions
+                .get(&inst.definition)
+                .is_some_and(|def| def.profiles.iter().any(|profile| !profile.is_closed()));
+            if open {
+                self.problems.push(Problem::BoundaryShapeOpen {
+                    operation: id.clone(),
+                    name: name.to_owned(),
+                    instance: inst.id.clone(),
+                    instance_name: inst.name.clone(),
+                    keep_out,
+                });
             }
         }
     }

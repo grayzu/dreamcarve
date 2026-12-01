@@ -89,6 +89,7 @@ fn star_pair(bit: Tool, extras: bool) -> (Project, InlayOp) {
         name: "Star".into(),
         shape: None,
         profiles: vec![rounded_star(), Polyline::circle(Point::new(0.0, 0.0), 6.0)],
+        model: None,
     };
     p.instances = vec![FeatureInstance {
         id: InstanceId::new("i1"),
