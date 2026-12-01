@@ -1161,6 +1161,59 @@ As built in slice 8:
 A ball nose roughs with the flat model: its tip is inside a flat
 cutter's volume, so nothing is gouged, and it leaves more.
 
+As built in slice 10 (`dc_cam::surface::rough`), where it differs from
+the steps above:
+
+- **Levels start at the stock top**, not at `min(thickness, model
+  top)`: with a model whose top is under the stock top that rule left
+  the stock over the model uncut, a slab the finish would meet at full
+  depth. Nothing above the stock is a level (upstream starts at the
+  higher of the two). A flat's level counts only faces that look up,
+  and a flat at the stock top is not a level.
+- **At most 10 000 levels**, the flats' with the step-downs', counted
+  after they are merged: over it `CamError::SurfaceTooManyLevels`
+  names the count and the limit. Nothing is left out to come under it.
+- **A level's area is not `domain − protected`.** `Surface::domain` is
+  where a cutter's centre may be, and the Pocket code insets what it is
+  given by `R + radial leave` itself, so a level is cut from what the
+  cutter's whole body may be over: the outline grown by `2·(R + leave)
+  + 0.001` (and by twice what thinning has cost, as upstream), or the
+  stock, or the shapes to cut within less those to keep out of; less
+  the neighbours' outlines; all of it on the stock. Every point cut is
+  inside the domain. With *Inside shapes* the cutter's edge is its
+  radial leave inside the shapes, as it is from the models.
+- **The cutter never passes the stock's edge** (the off-stock rule
+  every operation is held to, at generation and by the safety pass):
+  *The whole stock* puts the cutter's edge on the stock's edge, not its
+  centre, and the draft's "grown by `R` for a rough" is not used. The
+  corners of the stock keep what a round cutter leaves.
+- **A neighbour is kept out of by its whole outline at every level**,
+  as the domain has it, not by its sections level by level.
+- **By area with several targets** cuts each as an operation of its
+  own that keeps out of the others; the sequencer takes the nearest
+  next. With one target the two orders are the same moves.
+- **Links are the sequencer's**: a link stays down inside the area the
+  two blocks it joins have cleared (inside the level's area eroded by
+  `R`), within `1.5 × stepover`; a raster's own links between its lines
+  are the Pocket code's.
+- **The budget of corners** counts the protected area as it is used,
+  joined (the section, what is protected above, the tabs), where
+  upstream sums the parts.
+- **No level the tool fits at** is `CamError::SurfaceNoLevels`; a floor
+  at or above the top is `surface_no_depth` and no move. A rough takes
+  no tool that records a flute length, so `surface_beyond_flute` is the
+  finish's.
+- **Each level is checked as a Pocket's passes are** (S9): the cutter's
+  footprint along its cuts in the level's own area, its centre on every
+  ramp and helix in the level's tool-centre area.
+- **Parity** is compared at the toolpath until slice 12 writes a
+  program (`crates/dc-cam/tests/surface_golden.rs`). The levels of both
+  fixtures match. The rings do not yet match within 0.01 mm: upstream
+  mitres the envelope's corners where every growth here is round, and
+  under a pocket it takes the envelope from the model's section at the
+  floor where this takes the stored outline. Each case's README has the
+  figures; both are the maintainer's to settle (open question 8).
+
 ### Surface Finish: Parallel
 
 As [D], with these differences.

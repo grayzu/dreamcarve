@@ -22,6 +22,7 @@ needed only to capture a case. Running the comparison needs Rust alone.
 | `crates/dc-gcode/tests/golden.rs` | One test per case. The phase 1 tests build their DreamCarve project in Rust; the later tests load `dreamcarve.dcv`. `phase_1_and_2_cases_are_unchanged` runs the phase 1 and 2 cases and checks that every directory under `tests/golden/` but `smoke` and the `post-*-coaster` cases has a test. |
 | `crates/dc-gcode/tests/golden/harness.rs` | The comparison, and the `Difference`s. |
 | `crates/dc-gcode/tests/golden/vcarve.rs`, `photo.rs` | The V-Carve comparison in three dimensions, and the Photo V-Carve's groove by groove. |
+| `crates/dc-cam/tests/surface_golden.rs` | The Surface Rough cases (`surface-*-rough`), compared at the toolpath: `toolpath.json` against the generator's own, level by level. No program is written for a surface operation yet; when one is, these cases move to `golden.rs`. Their models are written by `tools/parity/mesh-export.ts`. |
 
 ## The cases
 
