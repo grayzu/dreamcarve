@@ -77,6 +77,9 @@ generated from Cargo.lock at release time.
 - simd-adler32 0.3 (MIT), https://github.com/mcountryman/simd-adler32 (a
   dependency of png's inflater, fdeflate)
   Copyright (c) [2021] [Marvin Countryman]
+- tiff 0.11 (MIT), https://github.com/image-rs/image-tiff (reads TIFF
+  heightmaps, decode only; also the app's clipboard on macOS, below)
+  Copyright (c) 2018 PistonDevelopers
 
 The dreamcarve-app binary bundles three typefaces and an icon set, under
 crates/dreamcarve-app/assets/ with their license texts and a README each
@@ -158,8 +161,7 @@ dual-licensed and used under Apache-2.0) adds, on Linux:
 
 on macOS:
 
-- tiff 0.11 (MIT), https://github.com/image-rs/image-tiff
-  Copyright (c) 2018 PistonDevelopers
+- tiff 0.11 (MIT), listed above, with its `fax` feature:
 - fax 0.2 (MIT), https://github.com/pdf-rs/fax
   Copyright (c) 2021 The pdf-rs contributors
 

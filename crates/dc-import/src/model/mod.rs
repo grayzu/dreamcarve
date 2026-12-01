@@ -19,6 +19,11 @@
 //! [`MAX_TRIANGLES`] triangles and any number that is not finite, and
 //! refuses the file whole, with the line or the element at fault, rather
 //! than give back part of it. Pure: bytes in, values out.
+//!
+//! A picture of heights is read by [`read_heights`] (`heights.rs`: PNG,
+//! JPEG and TIFF to 16-bit gray, "Algorithms → Reading a picture",
+//! functional 132), and [`outline`] (`outline.rs`, "The outline") is what
+//! a mesh covers seen from above.
 
 mod heights;
 mod obj;
@@ -26,7 +31,9 @@ mod outline;
 mod stl;
 mod threemf;
 
-pub use heights::{Gray16, HeightsFile, TIFF_DECODER_LIMIT_BYTES, read_heights};
+pub use heights::{
+    Gray16, HeightsFile, TIFF_DECODER_LIMIT_BYTES, TIFF_MAX_TAG_VALUES, read_heights,
+};
 pub use outline::{
     OUTLINE_GRID_CELLS, OUTLINE_MESH_TRIANGLES, OUTLINE_MIN_RELATIVE_AREA, OUTLINE_TOLERANCE_MM,
     OUTLINE_UNION_BATCH, outline, outline_of_rect,
