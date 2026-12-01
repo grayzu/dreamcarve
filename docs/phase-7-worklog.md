@@ -198,6 +198,21 @@ spec it belongs to.
   `surface_floor_collapsed`, `SurfaceNoLevels`, the slope and
   refinement ones).
 
+- Slice 5, pictures and the outline. **The reader walks a TIFF's first
+  directory itself** before the `tiff` crate sees the file, since the
+  crate reads it before a limit can be set; a float or signed TIFF
+  stored white-is-zero is refused, and a 16-bit RGB one over about 44
+  megapixels (a 256 MiB decoding limit). `tiff` was already in the lock
+  file, under the app's clipboard. A mesh of over 200,000 triangles has
+  a stair-stepped outline from a grid. Not read yet: a GeoTIFF from a
+  data portal.
+- Slice 6, placing. **A stock with no thickness refuses a model**; a
+  flat mesh is refused; the bodies of one file keep their heights
+  relative to each other, the highest at the stock top; `init` takes a
+  PNG or JPEG as a model only with `--white-at` or `--black-at`, and
+  writes no tool and no operation. `top_view` went to slice 7 and
+  `source_lines` to slice 13.
+
 ## Where it stands
 
 Baseline before the first slice, on macOS at `60026ff9`: 3,997 tests pass, 50 are
@@ -211,6 +226,8 @@ tests. After slice 1: 4,032 pass, with the same 50 ignored
 and the same one failing. After slice 9: 4,034. After slice 2: 4,070. After
 slices 3 and 4, in their worktree before the merge: 4,077. After slice 2: 4,070.
 With slices 2 to 4 merged, before slice 8: 4,113. After slice 8: 4,190.
+With slices 5 and 6 merged (built in the second worktree, 4,108 and
+4,161 there): 4,238.
 
 ## Slices
 
@@ -221,8 +238,8 @@ With slices 2 to 4 merged, before slice 8: 4,113. After slice 8: 4,190.
 | 2 | Format 33. `Model`, `ModelSource`, mesh and heightmap payloads behind `Arc`; `local_mesh`, `local_heights`; a definition's `model`; `SurfaceRoughOp` and `SurfaceFinishOp`, with generators that refuse until slices 10 and 11; `v32_to_v33`; sixteen new `Problem`s; the project-file chapter | done |
 | 3 | STL and OBJ. `dc_import::model::{read_mesh, sniff}`, `stl.rs` (from SolidCraft at `96f8d1b3`), `obj.rs` (from PureCutCNC); SolidCraft in `NOTICE` and `AGENTS.md`; its header form in check-headers | done |
 | 4 | 3MF. `threemf.rs` (from SolidCraft, checked against the core specification): units, objects, components, build items; limits on what a file may cost to read | done |
-| 5 | Heightmap pictures and the outline | |
-| 6 | Placing, and `dreamcarve model add \| list \| set` | |
+| 5 | Heightmap pictures and the outline. `read_heights` for PNG, JPEG and TIFF (8 and 16 bits, 32-bit float and signed with no-data) to 16-bit gray; `outline` of a mesh from above; `tiff` 0.11, decode only | done |
+| 6 | Placing, and `dreamcarve model add \| list \| set`. `dc_job::model` (`place_mesh`, `place_heightmap`, the edits), `AddModels` and `SetModel` as undo steps, `init` on a model, the 16-bit PNG encoder; one `MeshUnits` | done |
 | 7 | The window, models | |
 | 8 | The surface. `dc_cam::surface`: `Tip` for the four cutters, `slice`, `section` (meshes and heightmaps, the budgets), `drop_tip_mm` with its two bounds and the cell rule, `Surface::of_rough` and `of_finish` (targets placed, domain, floor, tabs), `Kept`, `descent_feed_mm_min`, `scallop`; three warnings, seven errors; `tools/parity/mesh-export.ts` | done |
 | 9 | Pocket, a level at a time. `pocket::level::{plan_level, cut_level}`; Pocket and V-Carve's clearing call them a pass at a time; the 29 golden cases unchanged | done |
