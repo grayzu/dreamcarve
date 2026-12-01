@@ -24,7 +24,7 @@ mod common;
 use common::{QueuedDialogs, click_at, copy_fixture, harness, on_screen, options, scratch};
 use dc_app::{Drawing, Tool};
 use dc_geometry::Point;
-use dc_project::{Corner, Shape};
+use dc_project::{Corner, InstanceId, Shape};
 use dreamcarve_app::Shell;
 use eframe::egui;
 use eframe::egui::accesskit::Role;
@@ -990,4 +990,208 @@ fn enter_goes_on_to_the_next_field_before_it_commits() {
     );
     assert!((bounds.width_mm() - 40.0).abs() < 1e-9 && (bounds.height_mm() - 25.0).abs() < 1e-9);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The plaque with one shape of every kind added beside it, saved to
+/// `dir`: each name with its instance's id.
+fn every_kind(dir: &std::path::Path) -> (std::path::PathBuf, Vec<(&'static str, InstanceId)>) {
+    use dc_geometry::shapes::gear::Gear;
+    use dc_geometry::{Path, PathNode, Span, Transform};
+    use dc_project::{Align, DefinitionId, FeatureDefinition, FontRef, Measured};
+    let bytes = std::fs::read(common::fixture("plaque.dcv")).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    let tolerance_mm = project.flatten_tolerance_mm;
+    let arc = |x: f64, y: f64| PathNode {
+        span: Span::Arc { bulge: 0.5 },
+        ..PathNode::line(x, y)
+    };
+    let curve = |x: f64, y: f64| PathNode {
+        span: Span::Cubic {
+            handle_out: Point::new(x + 5.0, y + 8.0),
+            handle_in: Point::new(x + 15.0, y + 8.0),
+        },
+        ..PathNode::line(x, y)
+    };
+    let open = |nodes: Vec<PathNode>| Path::new(nodes, false);
+    let path = |path: Path| {
+        let profiles = vec![path.to_polyline(tolerance_mm)];
+        let shape = path.has_curves().then(|| Shape::Path { paths: vec![path] });
+        (shape, profiles)
+    };
+    let parametric = |shape: Shape| {
+        let profiles = shape.outline(tolerance_mm).unwrap().unwrap();
+        (Some(shape), profiles)
+    };
+    let text_outline = parametric(Shape::Rectangle {
+        width_mm: 10.0,
+        height_mm: 10.0,
+        corner: Corner::Square,
+    })
+    .1;
+    let kinds = [
+        (
+            "Line",
+            path(open(vec![
+                PathNode::line(0.0, 0.0),
+                PathNode::line(30.0, 0.0),
+            ])),
+        ),
+        (
+            "Arc",
+            path(open(vec![arc(0.0, 0.0), PathNode::line(30.0, 0.0)])),
+        ),
+        (
+            "Spline",
+            path(open(vec![
+                curve(0.0, 0.0),
+                curve(20.0, 0.0),
+                PathNode::line(40.0, 0.0),
+            ])),
+        ),
+        (
+            "Path",
+            path(open(vec![
+                PathNode::line(0.0, 0.0),
+                arc(20.0, 0.0),
+                PathNode::line(40.0, 0.0),
+            ])),
+        ),
+        (
+            "Rectangle",
+            parametric(Shape::Rectangle {
+                width_mm: 30.0,
+                height_mm: 20.0,
+                corner: Corner::Square,
+            }),
+        ),
+        ("Circle", parametric(Shape::Circle { diameter_mm: 20.0 })),
+        (
+            "Ellipse",
+            parametric(Shape::Ellipse {
+                width_mm: 30.0,
+                height_mm: 20.0,
+            }),
+        ),
+        (
+            "Hexagon",
+            parametric(Shape::Polygon {
+                sides: 6,
+                radius_mm: 10.0,
+                measured: Measured::Corners,
+            }),
+        ),
+        (
+            "Slot",
+            parametric(Shape::Slot {
+                length_mm: 30.0,
+                width_mm: 10.0,
+            }),
+        ),
+        (
+            "Gear",
+            parametric(Shape::from_gear(&Gear::with_defaults(15.0))),
+        ),
+        (
+            "Text",
+            (
+                Some(Shape::Text {
+                    text: "HI".into(),
+                    font: FontRef {
+                        family: "Inter".into(),
+                        style: "Regular".into(),
+                    },
+                    height_mm: 10.0,
+                    letter_spacing_fraction: 0.0,
+                    line_spacing_fraction: 1.0,
+                    align: Align::Centre,
+                }),
+                text_outline,
+            ),
+        ),
+    ];
+    let template = project.instances[0].clone();
+    let mut ids = Vec::new();
+    for (at, (kind, (shape, profiles))) in kinds.into_iter().enumerate() {
+        let definition = DefinitionId::new(format!("d_kind{at}"));
+        project.definitions.insert(
+            definition.clone(),
+            FeatureDefinition {
+                id: definition.clone(),
+                name: format!("{kind} drawn"),
+                shape,
+                profiles,
+            },
+        );
+        let id = InstanceId::new(format!("i_kind{at}"));
+        #[allow(clippy::cast_precision_loss, reason = "eleven kinds")]
+        let x_mm = 10.0 + 10.0 * at as f64;
+        project.instances.push(dc_project::FeatureInstance {
+            id: id.clone(),
+            definition,
+            transform: Transform::translate(x_mm, 10.0),
+            name: format!("{kind} drawn"),
+            group: None,
+            locked: false,
+            construction: false,
+            ..template.clone()
+        });
+        ids.push((kind, id));
+    }
+    let path = dir.join("every-kind.dcv");
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    (path, ids)
+}
+
+/// The maintainer's testing of 2026-11-30: "The properties pane is not
+/// consistently titled. Most of the closed shapes show the type of shape
+/// it is but the open shapes (line, arc, spline, path, etc.) do not. All
+/// should show this info." With one shape selected, the Inspector's
+/// Properties open with a heading saying what it is, whatever kind it
+/// is, under the title with its name (functional 58); several shapes
+/// say the kind they share, or *Mixed shapes*.
+#[test]
+fn properties_say_what_every_shape_is() {
+    let dir = scratch("every-kind");
+    let (path, ids) = every_kind(&dir);
+    let dialogs = QueuedDialogs::default();
+    let mut h = harness(
+        options(&dir.join("config"), Some(path), &dialogs),
+        1280.0,
+        800.0,
+    );
+    common::settle(&mut h);
+    let heading = |h: &Harness<'_, Shell>, kind: &str| {
+        h.query_by_role_and_label(Role::Heading, kind).is_some()
+    };
+    let select = |h: &mut Harness<'_, Shell>, ids: Vec<InstanceId>| {
+        h.state_mut()
+            .app_mut()
+            .select(dc_app::Selection::Instances(ids));
+        h.run_steps(4);
+    };
+    for (kind, id) in &ids {
+        select(&mut h, vec![id.clone()]);
+        assert!(
+            h.query_by_label(&format!("Properties · {kind} drawn"))
+                .is_some(),
+            "{kind}: the title names the shape"
+        );
+        assert!(heading(&h, kind), "{kind}: the heading says what it is");
+        // No other kind's heading shows.
+        for (other, _) in ids.iter().filter(|(other, _)| other != kind) {
+            assert!(!heading(&h, other), "{kind} is not headed {other}");
+        }
+    }
+    let id_of = |kind: &str| {
+        ids.iter()
+            .find(|(k, _)| *k == kind)
+            .map(|(_, id)| id.clone())
+            .unwrap()
+    };
+    select(&mut h, vec![id_of("Line"), id_of("Arc"), id_of("Spline")]);
+    assert!(h.query_by_label("Properties · 3 shapes").is_some());
+    assert!(heading(&h, "Paths"));
+    select(&mut h, vec![id_of("Rectangle"), id_of("Line")]);
+    assert!(heading(&h, "Mixed shapes"));
+    std::fs::remove_dir_all(&dir).ok();
 }

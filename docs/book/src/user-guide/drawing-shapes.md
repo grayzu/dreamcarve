@@ -113,7 +113,7 @@ rectangle from its centre. The pointer snaps as you move it; see
 
 A rectangle, circle, ellipse, polygon, slot, gear and text **keep the
 sizes they were drawn with**. Select one, and the **Properties** panel
-has a section named for it above X, Y, W and H:
+has its sizes under the heading that names it, above X, Y, W and H:
 
 | Shape | Sizes |
 | --- | --- |

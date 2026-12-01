@@ -142,8 +142,9 @@ Inspector.
 
 A selected shape is drawn in the accent colour with handles: drag it to
 move it, drag a corner to resize it, drag the handle above it to rotate
-it. The Inspector's **Properties** show its **X**, **Y**, **W** and
-**H**, and its header has the **Arrange** buttons (rotate, flip). A
+it. The Inspector's **Properties** say what it is (**Rectangle**,
+**Line**, **Path**, …) and show its **X**, **Y**, **W** and **H**, and
+its header has the **Arrange** buttons (rotate, flip). A
 hidden shape cannot be selected. A locked one can, but it cannot be
 moved, resized, rotated or flipped; operations still cut it.
 [Placing shapes](placing-shapes.md) is the chapter on all of this.
