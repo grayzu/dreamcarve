@@ -519,7 +519,18 @@ seen from +Z. Angles are counter-clockwise from +X.
   note naming it, and the core mesh is still read. Zip limits: 512 MB
   unpacked, one model part. Ported from SolidCraft's reader and checked
   against the published core specification (ISO/IEC 25422); both are
-  cited in the module's header.
+  cited in the module's header. As built: a package with no StartPart
+  relationship is refused (SolidCraft falls back to
+  `3D/3dmodel.model`); elements are matched in the core namespace; only
+  objects of type `model` are cut, and a build item that places none is
+  left out with a note; base materials are a note; a build item that
+  cannot be placed (a missing object, a loop, components more than 16
+  deep) refuses the file; a body beyond `MAX_COORDINATE_MM` is refused;
+  the package may have 10 000 entries and the model part nine million
+  XML nodes; the triangle limit is on the file's triangles as defined
+  and again as placed. The specification has a consumer refuse a file
+  whose required extension it does not support (3.4); the note is this
+  design's choice, and says the extension is required.
 - Refusals name the line for ASCII STL and OBJ and the element for 3MF.
   More than `MAX_TRIANGLES` triangles is refused with advice to reduce
   the mesh.

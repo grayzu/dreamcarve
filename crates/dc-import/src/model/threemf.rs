@@ -92,6 +92,11 @@ const MAX_RELATIONSHIPS_BYTES: u64 = 1024 * 1024;
 const MAX_MODEL_NODES: u32 = 9_000_000;
 /// How deep components may place components.
 const MAX_COMPONENT_DEPTH: usize = 16;
+/// How deep the XML's elements may nest. A core model is six deep
+/// (`model`, `resources`, `object`, `mesh`, `vertices`, `vertex`), and
+/// `roxmltree` reads a document by recursion with no bound of its own,
+/// so a part nested deeper is refused before it is parsed.
+const MAX_XML_DEPTH: usize = 128;
 
 /// The 3D Model namespace (appendix C.3).
 const CORE_NS: &str = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02";
@@ -100,9 +105,64 @@ const START_PART: &str = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3
 /// The namespace every XML document has for `xml:` attributes.
 const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 
-/// An extension as a note names it.
+/// The extensions known by name, for a note that reads better than a
+/// namespace: the 3MF Consortium's published ones.
+const EXTENSIONS: [(&str, &str); 6] = [
+    (
+        "http://schemas.microsoft.com/3dmanufacturing/material/2015/02",
+        "materials and properties extension",
+    ),
+    (
+        "http://schemas.microsoft.com/3dmanufacturing/production/2015/06",
+        "production extension",
+    ),
+    (
+        "http://schemas.microsoft.com/3dmanufacturing/slice/2015/07",
+        "slice extension",
+    ),
+    (
+        "http://schemas.microsoft.com/3dmanufacturing/beamlattice/2017/02",
+        "beam lattice extension",
+    ),
+    (
+        "http://schemas.microsoft.com/3dmanufacturing/trianglesets/2021/07",
+        "triangle sets extension",
+    ),
+    (
+        "http://schemas.microsoft.com/3dmanufacturing/securecontent/2019/04",
+        "secure content extension",
+    ),
+];
+
+/// An extension as a note names it: its published name, or its namespace.
 pub(crate) fn extension_name(namespace: &str) -> String {
-    format!("extension `{namespace}`")
+    EXTENSIONS
+        .iter()
+        .find(|(uri, _)| *uri == namespace)
+        .map_or_else(
+            || format!("extension `{namespace}`"),
+            |(_, name)| (*name).to_owned(),
+        )
+}
+
+fn unreadable(reason: String) -> ImportError {
+    ImportError::MeshUnreadable {
+        format: ModelFormat::ThreeMf,
+        reason,
+    }
+}
+
+fn at(element: impl Into<String>, reason: impl Into<String>) -> ImportError {
+    ImportError::MeshElement {
+        element: element.into(),
+        reason: reason.into(),
+    }
+}
+
+const fn too_large() -> ImportError {
+    ImportError::MeshTooLarge {
+        limit: MAX_TRIANGLES,
+    }
 }
 
 /// The bodies of a 3MF package: one a build item, in millimetres, where
@@ -111,45 +171,727 @@ pub(super) fn read(bytes: &[u8]) -> Result<MeshFile, ImportError> {
     read_within(bytes, MAX_UNPACKED_BYTES)
 }
 
-/// [`read`] with the package's allowance given.
-fn read_within(_bytes: &[u8], _allowance_bytes: u64) -> Result<MeshFile, ImportError> {
-    Err(ImportError::MeshUnreadable {
-        format: ModelFormat::ThreeMf,
-        reason: "3MF is not read yet".to_owned(),
+/// [`read`] with the package's allowance given, so a test can pass it
+/// without half a gigabyte.
+fn read_within(bytes: &[u8], allowance_bytes: u64) -> Result<MeshFile, ImportError> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| unreadable(format!("it is not a zip package: {e}")))?;
+    if archive.len() > MAX_ENTRIES {
+        return Err(unreadable(format!(
+            "the package has {} entries, and a 3MF may have {MAX_ENTRIES}",
+            archive.len()
+        )));
+    }
+    let relationships = read_part(
+        &mut archive,
+        "_rels/.rels",
+        allowance_bytes.min(MAX_RELATIONSHIPS_BYTES),
+    )?
+    .ok_or_else(|| {
+        unreadable("it is a zip with no `_rels/.rels`, so it is not a 3MF package".to_owned())
+    })?;
+    let part = start_part(&relationships)?;
+    let left =
+        allowance_bytes.saturating_sub(u64::try_from(relationships.len()).unwrap_or(u64::MAX));
+    let xml = read_part(&mut archive, &part, left)?.ok_or_else(|| {
+        unreadable(format!(
+            "its relationships name the model part `{part}`, which is not in the package"
+        ))
+    })?;
+    let text = std::str::from_utf8(&xml).map_err(|e| {
+        at(
+            format!("model part `{part}`"),
+            format!("it is not UTF-8: {e}"),
+        )
+    })?;
+    let model = Model::parse(text)?;
+    model.placed()
+}
+
+/// The name a part is looked up by: `%XX` escapes decoded, `\` as `/`,
+/// no leading `/`, in lower case, since part names are compared without
+/// regard to case (SolidCraft's `part_key`).
+fn part_key(name: &str) -> String {
+    let bytes = name.as_bytes();
+    let hex = |k: usize| bytes.get(k).and_then(|h| char::from(*h).to_digit(16));
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while let Some(&c) = bytes.get(i) {
+        match (c, hex(i + 1), hex(i + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                // Two hex digits are at most 255.
+                out.push(u8::try_from(high * 16 + low).unwrap_or(b'%'));
+                i += 3;
+            }
+            (b'\\', ..) => {
+                out.push(b'/');
+                i += 1;
+            }
+            _ => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out)
+        .trim_start_matches('/')
+        .to_ascii_lowercase()
+}
+
+/// The part called `name`, unpacked; `None` when the package has none.
+/// Refused when it would unpack to more than `limit_bytes`: by the size
+/// its entry states, before anything is inflated, and again by what does
+/// come out, since an entry can state any size.
+fn read_part(
+    archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
+    name: &str,
+    limit_bytes: u64,
+) -> Result<Option<Vec<u8>>, ImportError> {
+    let wanted = part_key(name);
+    let Some(index) = (0..archive.len()).find(|i| {
+        archive
+            .name_for_index(*i)
+            .and_then(Result::ok)
+            .is_some_and(|n| part_key(&n) == wanted)
+    }) else {
+        return Ok(None);
+    };
+    let too_large = || ImportError::MeshPackageTooLarge {
+        part: name.to_owned(),
+        limit_bytes,
+    };
+    let mut entry = archive
+        .by_index(index)
+        .map_err(|e| unreadable(format!("its part `{name}` cannot be opened: {e}")))?;
+    if entry.size() > limit_bytes {
+        return Err(too_large());
+    }
+    let mut out = Vec::new();
+    (&mut entry)
+        .take(limit_bytes.saturating_add(1))
+        .read_to_end(&mut out)
+        .map_err(|e| unreadable(format!("its part `{name}` cannot be unpacked: {e}")))?;
+    if u64::try_from(out.len()).is_ok_and(|n| n <= limit_bytes) {
+        Ok(Some(out))
+    } else {
+        Err(too_large())
+    }
+}
+
+/// Parses a part's XML, of at most `nodes_limit` nodes. Elements nested
+/// more than [`MAX_XML_DEPTH`] deep and a document type declaration
+/// (2.3.2) are refused, as a message for the caller to put its part's
+/// name to.
+fn parse_xml(text: &str, nodes_limit: u32) -> Result<Document<'_>, XmlRefusal> {
+    if nested_deeper_than(text, MAX_XML_DEPTH) {
+        return Err(XmlRefusal::Unreadable(format!(
+            "its XML is nested more than {MAX_XML_DEPTH} elements deep"
+        )));
+    }
+    let options = ParsingOptions {
+        nodes_limit,
+        ..ParsingOptions::default()
+    };
+    Document::parse_with_options(text, options).map_err(|e| match e {
+        roxmltree::Error::NodesLimitReached => XmlRefusal::TooManyNodes,
+        e => XmlRefusal::Unreadable(format!("it is not XML that can be read: {e}")),
     })
 }
 
-/// The name a part is looked up by.
-fn part_key(name: &str) -> String {
-    name.to_owned()
+/// Why [`parse_xml`] gave no document.
+enum XmlRefusal {
+    /// More nodes than the caller allows.
+    TooManyNodes,
+    /// Anything else, as a reason.
+    Unreadable(String),
 }
 
-/// A transform as 3MF writes it: `[m00 m01 m02 m10 … m32]`.
+/// Whether elements nest more than `limit` deep anywhere in `text`.
+///
+/// A scan of the tags alone, which never recurses: comments, CDATA
+/// sections and processing instructions are stepped over whole, a quoted
+/// attribute value may hold `>`, a tag ending `/>` opens nothing, and an
+/// end tag closes one level. Where the text is not well-formed the count
+/// may be off, and the parser then refuses the text at that place, before
+/// it goes any deeper.
+fn nested_deeper_than(text: &str, limit: usize) -> bool {
+    let bytes = text.as_bytes();
+    // The index just past the first `end` at or after `from`, or the
+    // length when there is none.
+    let past = |from: usize, end: &[u8]| {
+        bytes
+            .get(from..)
+            .and_then(|rest| rest.windows(end.len()).position(|w| w == end))
+            .map_or(bytes.len(), |at| from + at + end.len())
+    };
+    let mut depth = 0usize;
+    let mut i = 0;
+    while let Some(open) = bytes
+        .get(i..)
+        .and_then(|rest| rest.iter().position(|b| *b == b'<'))
+    {
+        let start = i + open;
+        let tag = bytes.get(start..).unwrap_or_default();
+        i = if tag.starts_with(b"<!--") {
+            past(start + 4, b"-->")
+        } else if tag.starts_with(b"<![CDATA[") {
+            past(start + 9, b"]]>")
+        } else if tag.starts_with(b"<?") {
+            past(start + 2, b"?>")
+        } else if tag.starts_with(b"<!") {
+            past(start + 2, b">")
+        } else if tag.starts_with(b"</") {
+            depth = depth.saturating_sub(1);
+            past(start + 2, b">")
+        } else {
+            // A start tag: to its `>`, outside any quoted value.
+            let mut quote = None;
+            let mut previous = b'<';
+            let mut end = bytes.len();
+            let mut empty = false;
+            for (offset, &b) in tag.iter().enumerate().skip(1) {
+                match quote {
+                    Some(q) if b == q => quote = None,
+                    Some(_) => {}
+                    None if b == b'"' || b == b'\'' => quote = Some(b),
+                    None if b == b'>' => {
+                        empty = previous == b'/';
+                        end = start + offset + 1;
+                        break;
+                    }
+                    None => {}
+                }
+                previous = b;
+            }
+            if !empty {
+                depth += 1;
+                if depth > limit {
+                    return true;
+                }
+            }
+            end
+        };
+    }
+    false
+}
+
+/// The name of the 3D model part: the target of the package's StartPart
+/// relationship (2.1.1). The first, when a package has several payloads.
+fn start_part(relationships: &[u8]) -> Result<String, ImportError> {
+    let part = "relationships part `_rels/.rels`";
+    let text = std::str::from_utf8(relationships)
+        .map_err(|e| at(part, format!("it is not UTF-8: {e}")))?;
+    let document = parse_xml(text, 100_000).map_err(|e| match e {
+        XmlRefusal::TooManyNodes => at(part, "it has more than 100000 XML nodes"),
+        XmlRefusal::Unreadable(reason) => at(part, reason),
+    })?;
+    document
+        .root_element()
+        .children()
+        .filter(|n| n.is_element() && n.tag_name().name() == "Relationship")
+        .filter(|n| n.attribute("Type") == Some(START_PART))
+        .filter(|n| n.attribute("TargetMode") != Some("External"))
+        .find_map(|n| n.attribute("Target"))
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            unreadable(
+                "its relationships name no 3D model part, so it is not a 3MF package".to_owned(),
+            )
+        })
+}
+
+/// A transform as 3MF writes it: `[m00 m01 m02 m10 … m32]`, a point a
+/// row on its left.
 type Xf = [f64; 12];
 const IDENTITY: Xf = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
 
-fn parse_xf(_value: Option<&str>) -> Result<Xf, String> {
-    Err("transforms are not read yet".to_owned())
+/// The `transform` attribute: twelve finite numbers, or the identity
+/// when there is none.
+fn parse_xf(value: Option<&str>) -> Result<Xf, String> {
+    let Some(value) = value else {
+        return Ok(IDENTITY);
+    };
+    let numbers: Vec<f64> = value
+        .split_whitespace()
+        .map(|t| t.parse::<f64>().ok().filter(|v| v.is_finite()))
+        .collect::<Option<_>>()
+        .ok_or_else(|| {
+            format!("its transform `{value}` has something that is not a finite number")
+        })?;
+    Xf::try_from(numbers.as_slice()).map_err(|_| {
+        format!(
+            "its transform has {} numbers, and a transform has 12",
+            numbers.len()
+        )
+    })
 }
 
-fn in_mm(xf: Xf, _unit_mm: f64) -> Xf {
+/// `xf` with its move, given in the model's unit, in millimetres.
+fn in_mm(mut xf: Xf, unit_mm: f64) -> Xf {
+    for t in xf.iter_mut().skip(9) {
+        *t *= unit_mm;
+    }
     xf
 }
 
-fn apply(_m: &Xf, p: [f64; 3]) -> [f64; 3] {
-    p
+fn apply(m: &Xf, [x, y, z]: [f64; 3]) -> [f64; 3] {
+    let [m00, m01, m02, m10, m11, m12, m20, m21, m22, m30, m31, m32] = *m;
+    [
+        x * m00 + y * m10 + z * m20 + m30,
+        x * m01 + y * m11 + z * m21 + m31,
+        x * m02 + y * m12 + z * m22 + m32,
+    ]
 }
 
-fn compose(a: &Xf, _b: &Xf) -> Xf {
-    *a
+/// `a` then `b`.
+fn compose(a: &Xf, b: &Xf) -> Xf {
+    let [a00, a01, a02, a10, a11, a12, a20, a21, a22, a30, a31, a32] = *a;
+    // The turn and scale of `b` alone, for `a`'s rows, which are
+    // directions; `a`'s move is a point and takes `b`'s move too.
+    let turn = |v: [f64; 3]| {
+        let moved = apply(b, v);
+        let origin = apply(b, [0.0; 3]);
+        [
+            moved[0] - origin[0],
+            moved[1] - origin[1],
+            moved[2] - origin[2],
+        ]
+    };
+    let [x, y, z] = [
+        turn([a00, a01, a02]),
+        turn([a10, a11, a12]),
+        turn([a20, a21, a22]),
+    ];
+    let t = apply(b, [a30, a31, a32]);
+    [
+        x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2], t[0], t[1], t[2],
+    ]
 }
 
-fn determinant(_m: &Xf) -> f64 {
-    0.0
+fn determinant(m: &Xf) -> f64 {
+    let [m00, m01, m02, m10, m11, m12, m20, m21, m22, ..] = *m;
+    m00 * (m11 * m22 - m12 * m21) - m01 * (m10 * m22 - m12 * m20) + m02 * (m10 * m21 - m11 * m20)
 }
 
-fn affine(_m: &Xf) -> Affine3 {
-    Affine3::IDENTITY
+/// The transform as the map DreamCarve places things by, whose rows give
+/// each coordinate of the result.
+fn affine(m: &Xf) -> Affine3 {
+    let [m00, m01, m02, m10, m11, m12, m20, m21, m22, m30, m31, m32] = *m;
+    Affine3::from_rows([
+        [m00, m10, m20, m30],
+        [m01, m11, m21, m31],
+        [m02, m12, m22, m32],
+    ])
+}
+
+/// How many millimetres a unit of the model is (3.4, `ST_Unit`).
+fn unit_mm(unit: &str) -> Option<f64> {
+    Some(match unit {
+        "micron" => 0.001,
+        "millimeter" => 1.0,
+        "centimeter" => 10.0,
+        "inch" => 25.4,
+        "foot" => 304.8,
+        "meter" => 1000.0,
+        _ => return None,
+    })
+}
+
+/// An object placed by a component or a build item.
+struct Placed {
+    object: u32,
+    /// Its transform, the move in millimetres.
+    xf: Xf,
+}
+
+/// An object resource.
+#[derive(Default)]
+struct Object {
+    name: Option<String>,
+    /// Whether its mesh is cut: type `model`. Supports and `other` are
+    /// not.
+    cut: bool,
+    /// Vertices, in the model's unit.
+    vertices: Vec<[f64; 3]>,
+    triangles: Vec<[u32; 3]>,
+    components: Vec<Placed>,
+}
+
+/// A model part as read.
+struct Model {
+    /// Millimetres a unit.
+    unit_mm: f64,
+    /// By id, so the walk does not depend on a hash's order.
+    objects: BTreeMap<u32, Object>,
+    build: Vec<Placed>,
+    notes: Vec<ImportWarning>,
+}
+
+/// The child elements of `node` called `name` in the core namespace.
+fn core_children<'a, 'input>(
+    node: Node<'a, 'input>,
+    name: &'static str,
+) -> impl Iterator<Item = Node<'a, 'input>> {
+    node.children().filter(move |n| is_core(*n, name))
+}
+
+fn is_core(node: Node<'_, '_>, name: &str) -> bool {
+    node.is_element()
+        && node.tag_name().name() == name
+        && node.tag_name().namespace() == Some(CORE_NS)
+}
+
+/// The attribute as a whole number that an id or an index can be.
+fn whole(node: Node<'_, '_>, name: &str) -> Option<u32> {
+    node.attribute(name)?.trim().parse().ok()
+}
+
+impl Model {
+    fn parse(text: &str) -> Result<Self, ImportError> {
+        let document = parse_xml(text, MAX_MODEL_NODES).map_err(|e| match e {
+            XmlRefusal::TooManyNodes => too_large(),
+            XmlRefusal::Unreadable(reason) => at("model part", reason),
+        })?;
+        let root = document.root_element();
+        if !is_core(root, "model") {
+            return Err(at(
+                "model",
+                format!(
+                    "the model part's root is `{}` in the namespace `{}`, not a 3MF `model` in `{CORE_NS}`",
+                    root.tag_name().name(),
+                    root.tag_name().namespace().unwrap_or_default()
+                ),
+            ));
+        }
+        let unit = root.attribute("unit").unwrap_or("millimeter");
+        let unit_mm = unit_mm(unit).ok_or_else(|| {
+            at(
+                "model",
+                format!(
+                    "its unit is `{unit}`, and a 3MF's is micron, millimeter, centimeter, inch, foot or meter"
+                ),
+            )
+        })?;
+
+        let mut model = Self {
+            unit_mm,
+            objects: BTreeMap::new(),
+            build: Vec::new(),
+            notes: extensions(root),
+        };
+        let resources = core_children(root, "resources")
+            .next()
+            .ok_or_else(|| at("model", "it has no `resources`"))?;
+        if core_children(resources, "basematerials").next().is_some() {
+            model.notes.push(ImportWarning::MeshMaterialsIgnored);
+        }
+        let mut triangles = 0usize;
+        for (index, node) in core_children(resources, "object").enumerate() {
+            let id = whole(node, "id").ok_or_else(|| {
+                at(
+                    format!("object {}", index + 1),
+                    "it has no whole-number `id`",
+                )
+            })?;
+            let object = model.object(node, id, &mut triangles)?;
+            if model.objects.insert(id, object).is_some() {
+                return Err(at(format!("object {id}"), "the file defines it twice"));
+            }
+        }
+        let build = core_children(root, "build")
+            .next()
+            .ok_or_else(|| at("model", "it has no `build`"))?;
+        for (index, node) in core_children(build, "item").enumerate() {
+            let element = format!("build item {}", index + 1);
+            let object = whole(node, "objectid")
+                .ok_or_else(|| at(&element, "it has no whole-number `objectid`"))?;
+            let xf = parse_xf(node.attribute("transform")).map_err(|e| at(&element, e))?;
+            model.build.push(Placed {
+                object,
+                xf: in_mm(xf, unit_mm),
+            });
+        }
+        if model.build.is_empty() {
+            return Err(at("build", "it has no items, so the file places nothing"));
+        }
+        Ok(model)
+    }
+
+    /// One `<object>`: its mesh or its components. `triangles` counts
+    /// the file's, and stops the reading at the limit.
+    fn object(
+        &self,
+        node: Node<'_, '_>,
+        id: u32,
+        triangles: &mut usize,
+    ) -> Result<Object, ImportError> {
+        let mut object = Object {
+            name: node
+                .attribute("name")
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned),
+            cut: node.attribute("type").is_none_or(|t| t == "model"),
+            ..Object::default()
+        };
+        if let Some(mesh) = core_children(node, "mesh").next() {
+            let vertices =
+                core_children(mesh, "vertices").flat_map(|list| core_children(list, "vertex"));
+            for (index, vertex) in vertices.enumerate() {
+                let number = |name: &str| {
+                    vertex
+                        .attribute(name)
+                        .and_then(|v| v.trim().parse::<f64>().ok())
+                        .filter(|v| v.is_finite())
+                };
+                let (Some(x), Some(y), Some(z)) = (number("x"), number("y"), number("z")) else {
+                    return Err(at(
+                        format!("vertex {} of object {id}", index + 1),
+                        "it needs `x`, `y` and `z`, each a finite number",
+                    ));
+                };
+                object.vertices.push([x, y, z]);
+            }
+            let list =
+                core_children(mesh, "triangles").flat_map(|list| core_children(list, "triangle"));
+            for (index, triangle) in list.enumerate() {
+                let corner = |name: &str| {
+                    whole(triangle, name).filter(|v| (*v as usize) < object.vertices.len())
+                };
+                let (Some(a), Some(b), Some(c)) = (corner("v1"), corner("v2"), corner("v3")) else {
+                    return Err(at(
+                        format!("triangle {} of object {id}", index + 1),
+                        format!(
+                            "it needs `v1`, `v2` and `v3`, each one of the object's {} vertices, counted from 0",
+                            object.vertices.len()
+                        ),
+                    ));
+                };
+                *triangles += 1;
+                if *triangles > MAX_TRIANGLES {
+                    return Err(too_large());
+                }
+                object.triangles.push([a, b, c]);
+            }
+        }
+        let components =
+            core_children(node, "components").flat_map(|list| core_children(list, "component"));
+        for (index, component) in components.enumerate() {
+            let element = format!("component {} of object {id}", index + 1);
+            let target = whole(component, "objectid")
+                .ok_or_else(|| at(&element, "it has no whole-number `objectid`"))?;
+            let xf = parse_xf(component.attribute("transform")).map_err(|e| at(&element, e))?;
+            object.components.push(Placed {
+                object: target,
+                xf: in_mm(xf, self.unit_mm),
+            });
+        }
+        Ok(object)
+    }
+
+    /// The file's bodies: each build item's object, its components
+    /// flattened, in millimetres where the item puts it.
+    fn placed(self) -> Result<MeshFile, ImportError> {
+        let mut bodies = Vec::with_capacity(self.build.len().min(1024));
+        let mut notes = self.notes.clone();
+        // The triangles placed so far, and one for each placement, so
+        // objects that only place objects cannot fan out without end.
+        let mut budget = 0usize;
+        for (index, item) in self.build.iter().enumerate() {
+            let element = format!("build item {}", index + 1);
+            let mut body = Body::default();
+            self.flatten(
+                item,
+                &item.xf,
+                &element,
+                &mut Vec::new(),
+                &mut body,
+                &mut budget,
+            )?;
+            if body.triangles.is_empty() {
+                notes.push(ImportWarning::MeshBuildItemEmpty { item: index + 1 });
+                continue;
+            }
+            if body
+                .positions
+                .iter()
+                .flatten()
+                .any(|v| f64::from(*v).abs() > MAX_COORDINATE_MM)
+            {
+                return Err(at(
+                    element,
+                    format!("it reaches beyond {MAX_COORDINATE_MM} mm from the origin"),
+                ));
+            }
+            bodies.push(MeshBody {
+                name: self.objects.get(&item.object).and_then(|o| o.name.clone()),
+                mesh_f32: RawMesh::new(body.positions, body.triangles)?,
+                placement: Some(affine(&item.xf)),
+            });
+        }
+        if bodies.is_empty() {
+            return Err(at(
+                "build",
+                "none of its items has a mesh to cut: each is empty, or supports alone",
+            ));
+        }
+        Ok(MeshFile {
+            bodies,
+            units: Some(MeshUnits::Mm),
+            notes,
+        })
+    }
+
+    /// Adds the object `placed` names, moved by `xf` (which already
+    /// holds `placed`'s own transform), and then its components, to
+    /// `body`. `from` is the element that names the object and `stack`
+    /// the objects being placed above this one.
+    ///
+    /// The recursion is as deep as components nest, which
+    /// [`MAX_COMPONENT_DEPTH`] bounds.
+    fn flatten(
+        &self,
+        placed: &Placed,
+        xf: &Xf,
+        from: &str,
+        stack: &mut Vec<u32>,
+        body: &mut Body,
+        budget: &mut usize,
+    ) -> Result<(), ImportError> {
+        let id = placed.object;
+        if stack.contains(&id) {
+            return Err(at(from, format!("it places object {id} inside itself")));
+        }
+        if stack.len() >= MAX_COMPONENT_DEPTH {
+            return Err(at(
+                from,
+                format!("components are nested more than {MAX_COMPONENT_DEPTH} deep"),
+            ));
+        }
+        let object = self.objects.get(&id).ok_or_else(|| {
+            at(
+                from,
+                format!("it names object {id}, which the file does not define"),
+            )
+        })?;
+        let cut = if object.cut {
+            object.triangles.as_slice()
+        } else {
+            &[]
+        };
+        *budget = budget.saturating_add(cut.len().max(1));
+        if *budget > MAX_TRIANGLES {
+            return Err(too_large());
+        }
+        body.add(cut, &object.vertices, xf, self.unit_mm)
+            .ok_or_else(|| {
+                at(
+                    from,
+                    format!("object {id} does not fit in single precision"),
+                )
+            })?;
+        stack.push(id);
+        for (index, component) in object.components.iter().enumerate() {
+            // A component is placed in its object, and then as the
+            // object is.
+            self.flatten(
+                component,
+                &compose(&component.xf, xf),
+                &format!("component {} of object {id}", index + 1),
+                stack,
+                body,
+                budget,
+            )?;
+        }
+        stack.pop();
+        Ok(())
+    }
+}
+
+/// A build item's mesh as it is gathered.
+#[derive(Default)]
+struct Body {
+    positions: Vec<[f32; 3]>,
+    triangles: Vec<[u32; 3]>,
+}
+
+impl Body {
+    /// Adds `triangles` of `vertices` (the model's unit), moved by `xf`.
+    /// Only the vertices the triangles name are copied, so an object of
+    /// many vertices and few triangles, placed many times, costs what
+    /// its triangles do, and the triangle budget bounds the whole.
+    /// `None` when a position is too large for an `f32` or there are
+    /// more positions than an index can name.
+    fn add(
+        &mut self,
+        triangles: &[[u32; 3]],
+        vertices: &[[f64; 3]],
+        xf: &Xf,
+        unit_mm: f64,
+    ) -> Option<()> {
+        let mut used: Vec<u32> = triangles.iter().flatten().copied().collect();
+        used.sort_unstable();
+        used.dedup();
+        let base = u32::try_from(self.positions.len()).ok()?;
+        u32::try_from(self.positions.len() + used.len()).ok()?;
+        for v in &used {
+            let [x, y, z] = *vertices.get(*v as usize)?;
+            let moved = apply(xf, [x * unit_mm, y * unit_mm, z * unit_mm]).map(narrow);
+            if moved.iter().any(|c| !c.is_finite()) {
+                return None;
+            }
+            self.positions.push(moved);
+        }
+        // Vertices keep their order, so an object whose triangles name
+        // all of them is numbered as it is in the file.
+        let moved_to = |v: u32| {
+            let place = used.binary_search(&v).ok()?;
+            base.checked_add(u32::try_from(place).ok()?)
+        };
+        // A transform that mirrors turns every face inside out; turning
+        // each back keeps the volume's sign (3.3).
+        let mirrors = determinant(xf) < 0.0;
+        for &[a, b, c] in triangles {
+            let (a, b, c) = (moved_to(a)?, moved_to(b)?, moved_to(c)?);
+            self.triangles
+                .push(if mirrors { [a, c, b] } else { [a, b, c] });
+        }
+        Some(())
+    }
+}
+
+/// A note for each namespace the `<model>` element declares beyond the
+/// core's, and for each prefix `requiredextensions` lists (3.4).
+fn extensions(root: Node<'_, '_>) -> Vec<ImportWarning> {
+    let required: Vec<&str> = root
+        .attribute("requiredextensions")
+        .map(|list| list.split_whitespace().collect())
+        .unwrap_or_default();
+    let mut notes = Vec::new();
+    let mut declared = Vec::new();
+    for namespace in root.namespaces() {
+        if namespace.uri() == CORE_NS || namespace.uri() == XML_NS {
+            continue;
+        }
+        declared.extend(namespace.name());
+        let note = ImportWarning::MeshExtensionIgnored {
+            namespace: namespace.uri().to_owned(),
+            required: namespace.name().is_some_and(|n| required.contains(&n)),
+        };
+        // Two prefixes may name one namespace.
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    }
+    for prefix in required {
+        if !declared.contains(&prefix) {
+            notes.push(ImportWarning::MeshExtensionIgnored {
+                namespace: prefix.to_owned(),
+                required: true,
+            });
+        }
+    }
+    notes
 }
 
 #[cfg(test)]
@@ -917,6 +1659,72 @@ mod tests {
         )
         .expect_err("not UTF-8");
         assert!(not_utf8.to_string().contains("not UTF-8"), "{not_utf8}");
+    }
+
+    /// `roxmltree` reads nested elements by recursion, with no bound, so
+    /// a part nested a hundred thousand deep would run it out of stack
+    /// and take the program down. Such a part is refused before it is
+    /// parsed, in the model and in the relationships alike; nesting a
+    /// real file never has is read.
+    #[test]
+    fn deeply_nested_xml_is_refused_before_it_is_parsed() {
+        let cube = format!(r#"<object id="1">{}</object>"#, box_mesh(1.0, 1.0, 1.0));
+        let nest = |depth: usize| format!("{}{}", "<a>".repeat(depth), "</a>".repeat(depth));
+        let item = r#"<item objectid="1"/>"#;
+        let deep = model("", &format!("{}{cube}", nest(100_000)), item);
+        let err = read_model(&deep).expect_err("too deep");
+        assert!(
+            matches!(&err, ImportError::MeshElement { element, .. } if element == "model part"),
+            "{err}"
+        );
+        assert!(
+            err.to_string().contains("more than 128 elements deep"),
+            "{err}"
+        );
+        // `model` and `resources` are two levels: 126 more are allowed.
+        assert!(read_model(&model("", &format!("{}{cube}", nest(126)), item)).is_ok());
+        assert!(read_model(&model("", &format!("{}{cube}", nest(127)), item)).is_err());
+
+        let relationships = format!("<Relationships>{}</Relationships>", nest(100_000));
+        let err = read_mesh(
+            &zip_of(&[("_rels/.rels", relationships.as_bytes())]),
+            ModelFormat::ThreeMf,
+        )
+        .expect_err("too deep");
+        assert!(
+            err.to_string().contains("more than 128 elements deep"),
+            "{err}"
+        );
+    }
+
+    /// The depth scan counts elements and nothing that only looks like
+    /// one: tags in comments, CDATA and processing instructions, a `>`
+    /// or `/>` inside an attribute value, and empty elements.
+    #[test]
+    fn the_depth_scan_counts_elements_alone() {
+        let cases = [
+            ("", 0),
+            ("<a/>", 0),
+            ("<a></a>", 1),
+            ("<a><b/><b/><c><d/></c></a>", 2),
+            ("<a><b></b><b></b><b></b></a>", 2),
+            ("<?xml version='1.0'?><a><?pi <x><x><x> ?></a>", 1),
+            ("<a><!-- <x><x><x> --><b/></a>", 1),
+            ("<a><![CDATA[<x><x><x>]]></a>", 1),
+            ("<a t='>' u=\"/>\"><b v=\"'>\"><c/></b></a>", 2),
+            ("<a t='/'><b></b></a>", 2),
+            ("<a><b><c><d>", 4),
+            ("<a><b t='", 2),
+        ];
+        for (text, depth) in cases {
+            assert!(!nested_deeper_than(text, depth), "`{text}` is {depth} deep");
+            if depth > 0 {
+                assert!(
+                    nested_deeper_than(text, depth - 1),
+                    "`{text}` is {depth} deep"
+                );
+            }
+        }
     }
 
     /// The twelve numbers are a point's map as a row on the left of the
