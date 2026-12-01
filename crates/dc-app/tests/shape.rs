@@ -215,13 +215,33 @@ fn rows_per_kind() {
             row(SizeField::Radius, "Radius", "10"),
         ]
     );
+    // Named as a polygon is drawn about a circle, the old words their
+    // tooltips (the maintainer's request of 2026-11-30).
     assert_eq!(
         choices(app, "i8"),
         [(
             "Measure".to_owned(),
-            vec!["To the corners".to_owned(), "To the flats".to_owned()],
+            vec!["Inscribed".to_owned(), "Circumscribed".to_owned()],
             1
         )]
+    );
+    let measure = &section(app, "i8").choices[0];
+    let helps: Vec<Option<&str>> = measure
+        .options
+        .iter()
+        .map(|option| option.help.as_deref())
+        .collect();
+    assert_eq!(
+        helps,
+        [
+            Some("To the corners: the radius reaches each corner, and the polygon is inscribed in a circle of that radius."),
+            Some("To the flats: the radius reaches the middle of each side, and the polygon is circumscribed about a circle of that radius; a hexagon's is half its spanner size."),
+        ]
+    );
+    assert!(
+        measure.help.contains("Inscribed") && measure.help.contains("circumscribed"),
+        "{}",
+        measure.help
     );
 
     // Turned 30°, its sizes read the same.
