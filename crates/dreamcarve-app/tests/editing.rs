@@ -541,6 +541,9 @@ fn weld_keeps_the_tool_shapes_when_ticked() {
     row.click();
     h.run();
     assert!(h.state().app().prefs().keep_tool_shapes);
+    // The option's box left the menu open; its title closes it.
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
     let gui_toml = dir.join("config").join("gui.toml");
     let written = std::fs::read_to_string(&gui_toml).unwrap_or_default();
     assert!(
@@ -1485,6 +1488,9 @@ fn construction_geometry_in_the_window() {
         .click();
     h.run_steps(8);
     assert!(h.state().app().project().instances[3].construction);
+    // The option's box left the menu open; Escape closes it.
+    key(&mut h, egui::Key::Escape);
+    h.run_steps(8);
 
     // A drawing tool's bar: the shapes that follow are construction.
     key(&mut h, egui::Key::M);

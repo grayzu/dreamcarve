@@ -1029,6 +1029,13 @@ impl App {
         self.tool.construction
     }
 
+    /// Makes the shapes drawn next construction geometry, or not: the
+    /// drawing tools' *Construction* switch, set from the Sketch options
+    /// whatever tool is in use. It lasts while the app runs.
+    pub fn set_drawing_construction(&mut self, on: bool) {
+        self.tool.construction = on;
+    }
+
     /// The snap grid's spacing at the Viewport's zoom, mm (capability
     /// 82a): the user's, or the automatic one.
     #[must_use]

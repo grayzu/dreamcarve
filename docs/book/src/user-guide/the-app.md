@@ -102,6 +102,15 @@ Rules divide the strip into four parts:
 - **Measure** (K), and **Snapping**, which turns snapping on and off
   and lists what a point snaps to
   ([Snapping and the grid](snapping.md)).
+- **Sketch options**, the options that hold for whatever you draw or
+  change next: **Draw as Construction**
+  ([Drawing shapes](drawing-shapes.md#construction-geometry)) and
+  **Keep Tool Shapes** ([Changing shapes](changing-shapes.md)).
+
+An option in a menu or a list, such as **Keep Tool Shapes** or a kind
+of snap, has a box at its left, empty or ticked. Clicking it leaves
+the menu open, so you can set several in turn; click elsewhere or press
+Escape to close it.
 
 The **Tab tool** (T) is in the **Shape** menu ([Tabs](tabs.md)).
 

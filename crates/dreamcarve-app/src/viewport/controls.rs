@@ -43,7 +43,7 @@ use crate::shell::theme::{self, Palette};
 use crate::shell::toolpaths;
 use crate::shell::window::{Action, FrameState};
 use crate::widgets::button::{ButtonSpec, Kind, button};
-use crate::widgets::icon::Icon;
+use crate::widgets::icon::{Drawn, Icon, Mark};
 use crate::widgets::segmented::segmented_sized;
 
 /// A floating pill's height, px: a 28-px control and the pill round it.
@@ -55,9 +55,9 @@ const READOUT_PX: f32 = 28.0;
 /// The gap between a pill's controls, px.
 const GAP_PX: f32 = 2.0;
 /// The tool strip's buttons: two that select and edit, the three groups
-/// and Text, the five groups that change what is drawn, and Measure and
-/// Snapping.
-const STRIP_BUTTONS: f32 = 13.0;
+/// and Text, the five groups that change what is drawn, and Measure,
+/// Snapping and Sketch options.
+const STRIP_BUTTONS: f32 = 14.0;
 /// The rules that divide the strip into its four segments.
 const STRIP_RULES: f32 = 3.0;
 /// The tool strip's height, px: its buttons, the gaps between what it
@@ -371,7 +371,7 @@ pub(crate) fn flyout_open(ctx: &egui::Context) -> bool {
 /// is drawn dimmed and takes no click.
 fn draw_row(
     ui: &mut Ui,
-    icon: Icon,
+    icon: impl Into<Mark>,
     name: &str,
     keys: &str,
     (chosen, enabled): (bool, bool),
@@ -400,11 +400,11 @@ fn draw_row(
         theme::NONE
     };
     painter.rect_filled(rect, theme::CONTROL_RADIUS_PX, fill);
-    let glyph = icon.galley(ui, theme::ICON_SMALL_PX, ink);
     let middle = rect.center().y;
-    painter.galley(
-        egui::pos2(rect.left() + 8.0, middle - glyph.size().y / 2.0),
-        glyph,
+    icon.into().paint(
+        ui,
+        egui::pos2(rect.left() + 8.0 + theme::ICON_SMALL_PX / 2.0, middle),
+        theme::ICON_SMALL_PX,
         ink,
     );
     let body = TextStyle::Body.resolve(ui.style());
@@ -524,21 +524,18 @@ fn group_button(
         });
 }
 
-/// The snapping button's list: the master switch, then a tick per kind,
-/// as View ▸ Snapping and View ▸ Snap To have them.
+/// The snapping button's list: the master switch, then a box per kind,
+/// as View ▸ Snapping and View ▸ Snap To have them. It stays open while
+/// they are set.
 fn snap_menu(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let strings = state.app.strings();
     let snap = &state.prefs.snap;
-    let all = crate::shell::menu::checked_item(
-        ui,
-        strings.get(StrKey::AppViewportSnapping),
-        snap.enabled,
-    );
+    let all =
+        crate::shell::menu::option_item(ui, strings.get(StrKey::AppViewportSnapping), snap.enabled);
     if all.clicked() {
         let mut next = snap.clone();
         next.enabled = !snap.enabled;
         out.push(Action::SetSnap(next));
-        ui.close();
     }
     ui.separator();
     crate::shell::menu::snap_to(ui, state, out);
@@ -548,65 +545,66 @@ fn modify_flyout_id(group: ModifyGroup) -> Id {
     Id::unique(("dc.viewport.modify.flyout", group))
 }
 
-/// A modify command's name, its tooltip's words and its icon on the
-/// strip.
-const fn modify_face(command: Modify) -> (StrKey, StrKey, Icon) {
+/// A modify command's name, its tooltip's words and its mark on the
+/// strip: Lucide's glyph, or for the corner tools a corner drawn rounded
+/// or cut off, which Lucide has no glyph for.
+const fn modify_face(command: Modify) -> (StrKey, StrKey, Mark) {
     match command {
         Modify::Weld => (
             StrKey::AppMenuWeld,
             StrKey::AppViewportWeldHelp,
-            Icon::SquaresUnite,
+            Mark::Glyph(Icon::SquaresUnite),
         ),
         Modify::Subtract => (
             StrKey::AppMenuSubtract,
             StrKey::AppViewportSubtractHelp,
-            Icon::SquaresSubtract,
+            Mark::Glyph(Icon::SquaresSubtract),
         ),
         Modify::Intersect => (
             StrKey::AppMenuIntersect,
             StrKey::AppViewportIntersectHelp,
-            Icon::SquaresIntersect,
+            Mark::Glyph(Icon::SquaresIntersect),
         ),
         Modify::Chamfer => (
             StrKey::AppViewportChamfer,
             StrKey::AppViewportChamferHelp,
-            Icon::Octagon,
+            Mark::Drawn(Drawn::ChamferCorner),
         ),
         Modify::Fillet => (
             StrKey::AppViewportFillet,
             StrKey::AppViewportFilletHelp,
-            Icon::SquareRoundCorner,
+            Mark::Drawn(Drawn::FilletCorner),
         ),
         Modify::Array => (
             StrKey::AdjustNameArray,
             StrKey::AppViewportArrayHelp,
-            Icon::LayoutGrid,
+            Mark::Glyph(Icon::LayoutGrid),
         ),
         // Mirror is a flip about any line: the flips' glyph.
         Modify::Mirror => (
             StrKey::AppViewportMirror,
             StrKey::AppViewportMirrorHelp,
-            Icon::FlipHorizontal,
+            Mark::Glyph(Icon::FlipHorizontal),
         ),
         Modify::Join => (
             StrKey::AdjustNameJoin,
             StrKey::AppViewportJoinHelp,
-            Icon::Merge,
+            Mark::Glyph(Icon::Merge),
         ),
         Modify::Trim => (
             StrKey::AppViewportTrim,
             StrKey::AppViewportTrimHelp,
-            Icon::Scissors,
+            Mark::Glyph(Icon::Scissors),
         ),
         Modify::Repair => (
             StrKey::AppViewportRepair,
             StrKey::AppViewportRepairHelp,
-            Icon::Wrench,
+            Mark::Glyph(Icon::Wrench),
         ),
         Modify::Offset => (
             StrKey::AdjustNameOffset,
             StrKey::AppViewportOffsetHelp,
-            Icon::SquareSquare,
+            Mark::Glyph(Icon::SquareSquare),
         ),
     }
 }
@@ -634,6 +632,15 @@ const fn modify_missing(command: Modify, selected: usize) -> Option<StrKey> {
         }
         _ => None,
     }
+}
+
+/// Whether `command` acts on the selection at once, with no tool bar
+/// to set it first.
+const fn acts_at_once(command: Modify) -> bool {
+    matches!(
+        command,
+        Modify::Weld | Modify::Subtract | Modify::Intersect | Modify::Repair
+    )
 }
 
 /// A modify group's name: its button's, read by a screen reader.
@@ -694,7 +701,16 @@ fn modify_group_button(
         || held_words.clone(),
         |shortcut| with_keys(ui, &held_words, shortcut),
     );
-    let tip = if items.len() > 1 {
+    let tip = if acts_at_once(held) {
+        let all: Vec<&str> = items
+            .iter()
+            .map(|command| strings.get(modify_face(*command).0))
+            .collect();
+        strings.fmt(
+            StrKey::AppViewportModifyGroupChoose,
+            &[("all", &all.join(", "))],
+        )
+    } else if items.len() > 1 {
         let others: Vec<&str> = items
             .iter()
             .filter(|command| **command != held)
@@ -709,7 +725,7 @@ fn modify_group_button(
     };
     let in_use = modify_group_of(state.app.tool()) == Some(group);
     let spec = ButtonSpec::new(Kind::Quiet, "")
-        .icon(held_icon, theme::ICON_SMALL_PX)
+        .mark(held_icon, theme::ICON_SMALL_PX)
         .width(CONTROL_PX)
         .height(CONTROL_PX)
         .named(strings.get(modify_group_name(group)))
@@ -717,7 +733,12 @@ fn modify_group_button(
         .pressed(in_use)
         .enabled(enabled && any_can);
     let response = button(ui, spec);
-    if response.clicked() && held_missing.is_none() {
+    // A command that takes its values in the tool bar is armed, as a
+    // drawing group's tool is; one that acts at once (the three that
+    // combine, Repair Outline) is only chosen from the list, so a click
+    // meant to open it changes nothing (the maintainer's feedback,
+    // 2026-11-30).
+    if response.clicked() && held_missing.is_none() && !acts_at_once(held) {
         out.push(Action::Modify(held));
     }
     if items.len() < 2 {
@@ -734,11 +755,13 @@ fn modify_group_button(
         palette.text_secondary,
         Stroke::NONE,
     ));
+    // A click on a command closes the list; one on the Keep Tool Shapes
+    // box, or on a dimmed row, leaves it open.
     egui::Popup::from_toggle_button_response(&response)
         .id(modify_flyout_id(group))
         .align(egui::RectAlign::RIGHT_START)
         .gap(10.0)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .width(DRAW_MENU_PX)
         .frame(theme::popover(palette, 6))
         .show(|ui| {
@@ -765,18 +788,22 @@ fn modify_group_button(
                     Some(missing) => {
                         row.on_hover_text(strings.get(missing));
                     }
-                    None if row.clicked() => out.push(Action::Modify(command)),
+                    None if row.clicked() => {
+                        out.push(Action::Modify(command));
+                        ui.close();
+                    }
                     None => {}
                 }
             }
             if group == ModifyGroup::Combine {
                 ui.separator();
                 let keep = state.app.prefs().keep_tool_shapes;
-                let tick = crate::shell::menu::checked_item(
+                let tick = crate::shell::menu::option_item(
                     ui,
                     strings.get(StrKey::AppMenuKeepToolShapes),
                     keep,
-                );
+                )
+                .on_hover_text(strings.get(StrKey::AppViewportKeepToolShapesHelp));
                 if tick.clicked() {
                     out.push(Action::SetKeepToolShapes(!keep));
                 }
@@ -791,7 +818,7 @@ fn modify_group_button(
 /// *Text*), what changes what is drawn (five groups: *Weld*, *Subtract*,
 /// *Intersect*; *Chamfer*, *Fillet*; *Array*, *Mirror*; *Join*, *Trim*,
 /// *Repair Outline*; *Offset*), and what helps with any of it
-/// (*Measure*, *Snapping*). The Tab tool is in the Shape menu and on
+/// (*Measure*, *Snapping*, *Sketch options*). The Tab tool is in the Shape menu and on
 /// its key: it is seldom wanted. Returns the strip's rectangle.
 fn strip(
     ui: &mut Ui,
@@ -903,7 +930,7 @@ fn strip(
         modify_group_button(ui, group, state, !editing_targets, out);
     }
     strip_rule(ui);
-    // What helps with any of it: Measure and Snapping.
+    // What helps with any of it: Measure, Snapping and Sketch options.
     arm(
         ui,
         (
@@ -928,8 +955,54 @@ fn strip(
     egui::Popup::menu(&snap)
         .align(egui::RectAlign::RIGHT_START)
         .gap(10.0)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| snap_menu(ui, state, out));
+    // Sketch options: what holds for whatever is drawn or changed next,
+    // set in one place (the maintainer's feedback, 2026-11-30).
+    let options = tool(
+        strings,
+        StrKey::AppViewportSketchOptions,
+        Icon::SlidersHorizontal,
+    )
+    .tooltip(strings.get(StrKey::AppViewportSketchOptionsHelp));
+    let options = button(ui, options);
+    egui::Popup::menu(&options)
+        .id(sketch_options_id())
+        .align(egui::RectAlign::RIGHT_START)
+        .gap(10.0)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| sketch_options(ui, state, out));
     rect
+}
+
+fn sketch_options_id() -> Id {
+    Id::unique("dc.viewport.sketch_options")
+}
+
+/// The Sketch options' list: a title, then a box per option, each with
+/// a tooltip saying what it does. It stays open while they are set.
+/// *Draw as Construction* is the drawing tools' Construction switch;
+/// *Keep Tool Shapes* is Shape ▸ Keep Tool Shapes.
+fn sketch_options(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
+    let strings = state.app.strings();
+    ui.label(egui::RichText::new(strings.get(StrKey::AppViewportSketchOptions)).strong());
+    ui.separator();
+    let construction = state.app.drawing_construction();
+    let row = crate::shell::menu::option_item(
+        ui,
+        strings.get(StrKey::AppViewportDrawConstruction),
+        construction,
+    )
+    .on_hover_text(strings.get(StrKey::AppViewportDrawConstructionHelp));
+    if row.clicked() {
+        out.push(Action::SetDrawingConstruction(!construction));
+    }
+    let keep = state.app.prefs().keep_tool_shapes;
+    let row = crate::shell::menu::option_item(ui, strings.get(StrKey::AppMenuKeepToolShapes), keep)
+        .on_hover_text(strings.get(StrKey::AppViewportKeepToolShapesHelp));
+    if row.clicked() {
+        out.push(Action::SetKeepToolShapes(!keep));
+    }
 }
 
 /// The top-left pill: *Fit* and, where there is room (`fit`), *Zoom

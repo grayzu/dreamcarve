@@ -194,13 +194,13 @@ pub enum Icon {
     /// `group`: a group's row in the Design Tree.
     Group,
     /// `square-dashed`: construction geometry's row in the Design Tree.
-    /// `octagon`: Chamfer, a square with its corners cut off.
-    Octagon,
-    /// `square-round-corner`: Fillet.
-    SquareRoundCorner,
+    SquareDashed,
     /// `wrench`: Repair Outline.
     Wrench,
-    SquareDashed,
+    /// `square-check`: a ticked option's box in a menu.
+    SquareCheck,
+    /// `sliders-horizontal`: Sketch options.
+    SlidersHorizontal,
     /// `rotate-3d`: the Simulate step.
     Rotate3d,
     /// `play`: play the simulation.
@@ -307,9 +307,9 @@ impl Icon {
             Self::AlignHorizontalDistributeCenter => "align-horizontal-distribute-center",
             Self::AlignVerticalDistributeCenter => "align-vertical-distribute-center",
             Self::Group => "group",
-            Self::Octagon => "octagon",
-            Self::SquareRoundCorner => "square-round-corner",
             Self::Wrench => "wrench",
+            Self::SquareCheck => "square-check",
+            Self::SlidersHorizontal => "sliders-horizontal",
             Self::SquareDashed => "square-dashed",
             Self::Rotate3d => "rotate-3d",
             Self::Play => "play",
@@ -411,9 +411,9 @@ impl Icon {
             Self::AlignHorizontalDistributeCenter => '\u{e03c}',
             Self::AlignVerticalDistributeCenter => '\u{e27e}',
             Self::Group => '\u{e464}',
-            Self::Octagon => '\u{e126}',
-            Self::SquareRoundCorner => '\u{e648}',
             Self::Wrench => '\u{e1b1}',
+            Self::SquareCheck => '\u{e559}',
+            Self::SlidersHorizontal => '\u{e29a}',
             Self::SquareDashed => '\u{e1cb}',
             Self::Rotate3d => '\u{e2ea}',
             Self::Play => '\u{e13c}',
@@ -514,9 +514,9 @@ impl Icon {
         Self::AlignHorizontalDistributeCenter,
         Self::AlignVerticalDistributeCenter,
         Self::Group,
-        Self::Octagon,
-        Self::SquareRoundCorner,
         Self::Wrench,
+        Self::SquareCheck,
+        Self::SlidersHorizontal,
         Self::SquareDashed,
         Self::Rotate3d,
         Self::Play,
@@ -538,6 +538,87 @@ impl Icon {
             FontId::new(size_px, FontFamily::Name(theme::ICONS.into())),
             colour,
         )
+    }
+}
+
+/// A mark Lucide has no glyph for, drawn as Lucide draws its own: on a
+/// 24-unit grid, in strokes 2 units wide with round ends. The corner
+/// tools' marks are a plain corner, its sharp point rounded or cut off
+/// (the maintainer's sketch, 2026-11-30).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drawn {
+    /// A corner rounded by an arc: *Fillet*.
+    FilletCorner,
+    /// A corner cut off straight: *Chamfer*.
+    ChamferCorner,
+}
+
+impl Drawn {
+    /// Paints the mark into the square of side `size_px` centred on
+    /// `centre`, in `colour`.
+    pub fn paint(
+        self,
+        painter: &egui::Painter,
+        centre: egui::Pos2,
+        size_px: f32,
+        colour: egui::Color32,
+    ) {
+        let unit = size_px / 24.0;
+        let at = |x: f32, y: f32| centre + egui::vec2((x - 12.0) * unit, (y - 12.0) * unit);
+        // Along the top from the right, round or across the corner, and
+        // down the left side (the screen's y runs down).
+        let mut points = vec![at(20.0, 5.0)];
+        match self {
+            Self::FilletCorner => {
+                // A quarter circle of radius 7 about (12, 12).
+                const STEPS: u8 = 12;
+                for step in 0..=STEPS {
+                    let turned = f32::from(step) / f32::from(STEPS) * std::f32::consts::FRAC_PI_2;
+                    let angle = -std::f32::consts::FRAC_PI_2 - turned;
+                    points.push(at(12.0 + 7.0 * angle.cos(), 12.0 + 7.0 * angle.sin()));
+                }
+            }
+            Self::ChamferCorner => {
+                points.push(at(12.0, 5.0));
+                points.push(at(5.0, 12.0));
+            }
+        }
+        points.push(at(5.0, 20.0));
+        let stroke = egui::Stroke::new(2.0 * unit, colour);
+        for end in [points.first(), points.last()].into_iter().flatten() {
+            painter.circle_filled(*end, unit, colour);
+        }
+        painter.add(egui::Shape::line(points, stroke));
+    }
+}
+
+/// What a button or a list row shows: a glyph of the font, or a mark
+/// drawn as one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    /// A Lucide glyph.
+    Glyph(Icon),
+    /// A mark drawn in strokes.
+    Drawn(Drawn),
+}
+
+impl From<Icon> for Mark {
+    fn from(icon: Icon) -> Self {
+        Self::Glyph(icon)
+    }
+}
+
+impl Mark {
+    /// Paints the mark at `size_px` centred on `centre`, in `colour`.
+    pub fn paint(self, ui: &egui::Ui, centre: egui::Pos2, size_px: f32, colour: egui::Color32) {
+        match self {
+            Self::Glyph(icon) => {
+                let glyph = icon.galley(ui, size_px, colour);
+                ui.painter()
+                    .galley(centre - glyph.size() / 2.0, glyph, colour);
+            }
+            Self::Drawn(drawn) => drawn.paint(ui.painter(), centre, size_px, colour),
+        }
     }
 }
 

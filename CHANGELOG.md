@@ -601,7 +601,16 @@ before that; its changes are those under Unreleased.
   Mirror; Join, Trim, Repair Outline; and Offset. Chamfer, Fillet,
   Mirror and Repair Outline, which were only in menus, are on the strip
   now. A command the selection does not suit is dimmed in its list,
-  with a tooltip saying what it needs, as it is in its menu.
+  with a tooltip saying what it needs, as it is in its menu. A click on
+  Combine shapes opens its list and combines nothing; Chamfer and
+  Fillet are marked by a plain corner, cut off or rounded.
+- **Sketch options.** A button at the foot of the tool strip lists the
+  options that hold for what is drawn or changed next: Draw as
+  Construction and Keep Tool Shapes.
+- **Options in menus are boxes, and leave the menu open.** Keep Tool
+  Shapes, Construction, the snap kinds and the other on/off rows show
+  an empty or ticked box, so they no longer look set in under the row
+  above, and ticking one keeps the menu open to set another.
 - **Shapes and pictures are selected and moved together.** Pictures were
   selected on their own: Shift-click on a picture dropped the shapes,
   and a box took pictures only where it touched no shape. Now

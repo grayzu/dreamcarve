@@ -7,11 +7,16 @@ cross.
 
 Each of these is also in the tool strip at the Viewport's left, in five
 groups like the drawing tools: **Weld**, **Subtract** and **Intersect**
-(with the **Keep Tool Shapes** tick under them); **Chamfer** and
+(with the **Keep Tool Shapes** box under them); **Chamfer** and
 **Fillet**; **Array** and **Mirror**; **Join**, **Trim** and **Repair
-Outline**; and **Offset**. A group's button does the command of the
+Outline**; and **Offset**. A group's button shows the command of the
 group you used last; the small triangle at its corner means it holds
-more, listed beside it when you click. A command with too little
+more, listed beside it when you click. A click on a button whose
+command takes values in the tool bar (Chamfer, Fillet, Array, Mirror,
+Join, Trim, Offset) also starts that command. **Weld**, **Subtract**,
+**Intersect** and **Repair Outline** change the selection at once, so
+a click on their button only opens the list: choose the one you want
+there. A command with too little
 selected is dimmed, and its tooltip says what it needs: **Weld**,
 **Subtract**, **Intersect** and **Join** need two shapes selected;
 **Offset**, **Array**, **Mirror** and **Repair Outline** need one;
@@ -93,9 +98,10 @@ operations that cut them still do. Subtract a circle from a plate this
 way and you have the plate with a hole and the circle, to cut a plug
 that fits it.
 
-The tick is remembered from one session to the next. It also applies
+The box is remembered from one session to the next. It also applies
 to the tool strip's Weld, Subtract and Intersect, and is at the foot of
-their list there too. The first shape is always the
+their list there too, and in the strip's **Sketch options**
+([The app](the-app.md)). Ticking it leaves the menu or list open. The first shape is always the
 one replaced: to keep it too, copy it first (**Edit ▸ Copy**, then
 **Paste**) and select the copy first.
 

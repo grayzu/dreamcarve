@@ -221,5 +221,7 @@ pressure angles are the same.
 
 The **Construction** choice at the end of every drawing tool's bar makes
 the shapes that follow construction geometry: lines to draw by, which
-are never cut. It stays as you set it. See
+are never cut. It stays as you set it. **Draw as Construction** in the
+tool strip's **Sketch options** is the same setting, and can be set
+before you choose a tool. See
 [Groups and construction geometry](groups-and-construction.md).

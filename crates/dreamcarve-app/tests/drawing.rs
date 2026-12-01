@@ -273,21 +273,29 @@ fn the_tool_strip_groups_the_drawing_tools() {
         "its distance is in the tool bar"
     );
     key(&mut h, egui::Key::Escape);
-    // Combine: Weld acts at once on two shapes, or says why not; its list
-    // has Keep Tool Shapes under the three.
+    // Combine: the three act at once, so a click on the button only
+    // opens the list (the maintainer's feedback, 2026-11-30); Weld from
+    // the list acts, or says why not. Keep Tool Shapes is a box at the
+    // list's foot, and ticking it leaves the list open.
     let both = vec![square.clone(), dc_project::InstanceId::new("i2")];
     h.state_mut()
         .app_mut()
         .select(dc_app::Selection::Instances(both));
     h.run_steps(8);
     let steps = h.state().app().undo_label().map(str::to_owned);
+    let said = h.state().message().map(str::to_owned);
     h.get_by_role_and_label(Role::Button, "Combine shapes")
         .click();
     h.run_steps(8);
-    let after = h.state().app().undo_label().map(str::to_owned);
-    assert!(
-        after != steps || h.state().message().is_some(),
-        "Weld acted, or said why not"
+    assert_eq!(
+        h.state().app().undo_label().map(str::to_owned),
+        steps,
+        "the button's click combined nothing"
+    );
+    assert_eq!(
+        h.state().message().map(str::to_owned),
+        said,
+        "nor said anything"
     );
     for row in ["Weld", "Subtract", "Intersect", "Keep Tool Shapes"] {
         assert!(
@@ -304,6 +312,22 @@ fn the_tool_strip_groups_the_drawing_tools() {
     assert!(
         h.state().app().prefs().keep_tool_shapes,
         "ticked from the list"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Weld").is_some(),
+        "the list is still open"
+    );
+    h.get_by_role_and_label(Role::Button, "Weld").click();
+    h.run_steps(8);
+    let after = h.state().app().undo_label().map(str::to_owned);
+    assert!(
+        after != steps || h.state().message().map(str::to_owned) != said,
+        "Weld from the list acted, or said why not"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Subtract")
+            .is_none(),
+        "a command chosen closes the list"
     );
 
     // Snapping: the master switch and a tick for each kind.
@@ -324,6 +348,72 @@ fn the_tool_strip_groups_the_drawing_tools() {
         .click();
     h.run_steps(8);
     assert!(!h.state().app().prefs().snap.enabled, "switched off there");
+    assert!(
+        h.query_all_by_label("Endpoint").next().is_some(),
+        "the list stays open while it is set"
+    );
+    key(&mut h, egui::Key::Escape);
+    h.run_steps(8);
+
+    // Sketch options (the maintainer's feedback, 2026-11-30): Draw as
+    // Construction and Keep Tool Shapes, set in turn with the list open.
+    let construction = h.state().app().drawing_construction();
+    let keep = h.state().app().prefs().keep_tool_shapes;
+    h.get_by_role_and_label(Role::Button, "Sketch options")
+        .click();
+    h.run_steps(8);
+    h.get_by_role_and_label(Role::Button, "Draw as Construction")
+        .click();
+    h.run_steps(8);
+    assert_eq!(h.state().app().drawing_construction(), !construction);
+    h.get_by_role_and_label(Role::Button, "Keep Tool Shapes")
+        .click();
+    h.run_steps(8);
+    assert_eq!(h.state().app().prefs().keep_tool_shapes, !keep);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The menus' options are boxes that leave the menu open (the
+/// maintainer's feedback, 2026-11-30): Shape ▸ Keep Tool Shapes and
+/// Construction can be set in turn, and the menu closes on a command.
+#[test]
+fn a_menu_option_leaves_its_menu_open() {
+    let (mut h, dir) = plaque("menu-options-open");
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![
+            dc_project::InstanceId::new("i4"),
+        ]));
+    h.run_steps(8);
+    h.get_by_label("Shape").click();
+    h.run_steps(8);
+    assert!(!h.state().app().prefs().keep_tool_shapes);
+    h.get_by_role_and_label(Role::Button, "Keep Tool Shapes")
+        .click();
+    h.run_steps(8);
+    assert!(h.state().app().prefs().keep_tool_shapes, "ticked");
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Construction")
+            .is_some(),
+        "the Shape menu is still open"
+    );
+    h.get_by_role_and_label(Role::Button, "Construction")
+        .click();
+    h.run_steps(8);
+    let square = h
+        .state()
+        .app()
+        .project()
+        .instances
+        .iter()
+        .find(|instance| instance.id.as_str() == "i4")
+        .map(|instance| instance.construction);
+    assert_eq!(square, Some(true), "the square is construction geometry");
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Keep Tool Shapes")
+            .is_some(),
+        "and the menu is open still"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -362,9 +452,6 @@ fn modify_commands_the_selection_does_not_suit_are_dimmed() {
     h.get_by_role_and_label(Role::Button, "Join").click();
     h.run_steps(8);
     assert_eq!(tool(&h), Tool::Select, "a dimmed row takes no click");
-    // The click closed the list, as any click in it does.
-    h.get_by_role_and_label(Role::Button, "Path tools").click();
-    h.run_steps(8);
     h.get_by_role_and_label(Role::Button, "Trim").click();
     h.run_steps(8);
     assert_eq!(tool(&h), Tool::Trim);
@@ -624,6 +711,15 @@ fn the_snapping_menu_toggles_a_kind() {
         .click();
     h.run();
     assert!(snap(&h).kinds.contains(&dc_app::SnapKind::Perpendicular));
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Endpoint")
+            .is_some(),
+        "the menu stays open while its options are set"
+    );
+    // Escape closes the menus, so the keys go to the Viewport again.
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+    h.run();
 
     // ⇧S: off, then on again.
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::S);

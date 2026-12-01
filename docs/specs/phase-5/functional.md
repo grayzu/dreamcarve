@@ -91,9 +91,15 @@ capability 52); what a tool holds before it commits is not project data.
       **Mirror** (98, 98c); **Join** (97), **Trim** (96), **Repair
       Outline** (97a); and **Offset** (94), alone, a plain button. A
       group's button shows its command last used (each group's first
-      until then, kept while the app runs), does it on a click and opens
-      the list of the group's commands, each with its icon, name and
-      key. A command the selection does not suit cannot be chosen, as
+      until then, kept while the app runs; a command armed from a menu
+      or a key is held too) and opens the list of the group's commands,
+      each with its icon, name and key. A command that takes its values
+      in the tool bar is also armed by the click; one that acts at once
+      (Weld, Subtract, Intersect, Repair Outline) is only chosen from
+      the list, so the click that opens it changes nothing (the
+      maintainer's feedback, 2026-11-30). Chamfer and Fillet are marked
+      by a plain corner, rounded or cut off, drawn in Lucide's stroke as
+      Lucide has no such glyph. A command the selection does not suit cannot be chosen, as
       in its menu: Weld, Subtract, Intersect and Join need two shapes
       selected, Offset, Array, Mirror and Repair Outline one; Chamfer,
       Fillet and Trim need none. Its row in the list is dimmed and its
@@ -107,8 +113,18 @@ capability 52); what a tool holds before it commits is not project data.
       the status bar when they cannot. **Every new command that changes
       what is drawn joins one of these groups, or a new one, as well as
       its menu**: a command in a menu alone is not discoverable enough;
-    - what helps with any of it: **Measure** (`K`, 103) and
-      **Snapping** (82).
+    - what helps with any of it: **Measure** (`K`, 103), **Snapping**
+      (82) and **Sketch options**, a list of the options that hold for
+      whatever is drawn or changed next: **Draw as Construction** (the
+      drawing tools' Construction switch, 100) and **Keep Tool Shapes**
+      (95), each with a tooltip saying what it does.
+
+    An option in a menu or in one of the strip's lists (Keep Tool
+    Shapes, Construction, To Stock, a snap kind, Show Grid, the step
+    panel and the Warnings drawer) has a box at its left, empty or
+    ticked, and a click on it leaves the menu open so several can be set
+    in turn; a choice of one (the theme, the tool in use) keeps its
+    check and closes the menu (the maintainer's feedback, 2026-11-30).
 
     The **Tab tool** (`T`, phase 4) is not in the strip: it is **Shape ▸
     Tab Tool**, ticked while it is in hand, and its key. A Profile's

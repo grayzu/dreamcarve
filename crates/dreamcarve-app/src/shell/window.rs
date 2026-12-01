@@ -545,6 +545,9 @@ pub(crate) enum Action {
     /// Whether Weld, Subtract and Intersect keep every selected shape but
     /// the first (Shape ▸ Keep Tool Shapes; capability 95).
     SetKeepToolShapes(bool),
+    /// Whether the shapes drawn next are construction geometry (the
+    /// Sketch options; capability 100).
+    SetDrawingConstruction(bool),
     /// A command of the tool strip's modify section, from its group's
     /// button or list: held by its group and done.
     Modify(dc_app::tool::Modify),
@@ -1934,6 +1937,7 @@ impl Shell {
             Action::SetSnap(snap) => self.app.prefs_mut().snap = snap.normalized(),
             Action::SetAlignToStock(on) => self.app.prefs_mut().adjust.align_to_stock = on,
             Action::SetKeepToolShapes(on) => self.app.prefs_mut().keep_tool_shapes = on,
+            Action::SetDrawingConstruction(on) => self.app.set_drawing_construction(on),
             Action::Modify(command) => self.modify(ctx, command),
             Action::SetOrigin(origin) => self.app.prefs_mut().origin = origin,
             Action::AddFont => self.add_font(),
