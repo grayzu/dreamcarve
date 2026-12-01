@@ -31,20 +31,15 @@
 
 pub mod gear;
 
+use crate::biarc::{ArcFit, SmoothCurve, fit_arcs};
 use crate::point::{EPS_MM, Point, Vec2};
-use crate::polyline::{Polyline, Segment, Vertex};
+use crate::polyline::{Polyline, Vertex};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_8, PI, TAU};
 
 /// How many times a quarter of an [`ellipse`] is halved at most: at most
 /// 2¹⁰ pairs of arcs a quarter, 8,192 arcs in all, however fine the
 /// tolerance. A 6 m ellipse 1 mm across at 1 nm stops there.
 const MAX_ELLIPSE_DEPTH: u32 = 10;
-
-/// How many points along each of an [`ellipse`]'s arcs are measured
-/// against the curve. Both curves are smooth and the gap between two
-/// arcs' ends rises and falls once or twice, so this many find its top
-/// to well within the tolerance.
-const ELLIPSE_GAP_SAMPLES: u32 = 16;
 
 /// Newton steps that bring a point a hair off an ellipse to the curve's
 /// nearest point: each squares the error.
@@ -175,14 +170,19 @@ pub fn ellipse(width_mm: f64, height_mm: f64, tolerance_mm: f64) -> Polyline {
     }
     let quarter = EllipseQuarter { a, b };
     // The first quarter's arcs, from the +X point up to the +Y point, each
-    // a start and a bulge.
-    let mut arcs: Vec<(Point, f64)> = Vec::new();
-    let depth = if tolerance_mm > 0.0 {
-        MAX_ELLIPSE_DEPTH
-    } else {
-        0
+    // a start and a bulge, by the fitter every smooth curve is fitted
+    // with, measured against the curve exactly.
+    let mut fitted: Vec<Vertex> = Vec::new();
+    let fit = ArcFit {
+        tolerance_mm,
+        max_depth: if tolerance_mm > 0.0 {
+            MAX_ELLIPSE_DEPTH
+        } else {
+            0
+        },
     };
-    quarter.fit(0, 1 << MAX_ELLIPSE_DEPTH, depth, tolerance_mm, &mut arcs);
+    fit_arcs(&quarter, 0.0, QUARTER_STEPS, fit, usize::MAX, &mut fitted);
+    let arcs: Vec<(Point, f64)> = fitted.iter().map(|v| (v.point(), v.bulge)).collect();
     let mut vertices = Vec::with_capacity(arcs.len() * 4);
     // The first quarter, then the second, the first mirrored about Y and
     // run backwards: mirrored and reversed, each arc keeps its bulge.
@@ -217,107 +217,40 @@ struct EllipseQuarter {
     b: f64,
 }
 
-impl EllipseQuarter {
-    /// The point at step `k` of the `2^MAX_ELLIPSE_DEPTH` steps of the
-    /// quarter's parameter, and the curve's direction there, running
-    /// counter-clockwise. The ends are written exactly.
-    fn at(self, k: u32) -> (Point, Vec2) {
-        let steps = 1u32 << MAX_ELLIPSE_DEPTH;
-        if k == 0 {
-            return (Point::new(self.a, 0.0), Vec2::new(0.0, 1.0));
+/// The steps of the quarter's parameter, `2^MAX_ELLIPSE_DEPTH`: the
+/// fitter halves whole numbers of them, so every parameter it reads is a
+/// whole step and every point is computed the one way.
+const QUARTER_STEPS: f64 = 1024.0;
+
+impl SmoothCurve for EllipseQuarter {
+    /// The point at step `t` of the quarter's [`QUARTER_STEPS`], counter-
+    /// clockwise from the +X point; the ends are written exactly.
+    fn point(&self, t: f64) -> Point {
+        if t <= 0.0 {
+            return Point::new(self.a, 0.0);
         }
-        if k >= steps {
-            return (Point::new(0.0, self.b), Vec2::new(-1.0, 0.0));
+        if t >= QUARTER_STEPS {
+            return Point::new(0.0, self.b);
         }
-        let t = FRAC_PI_2 * f64::from(k) / f64::from(steps);
-        let (sin, cos) = t.sin_cos();
-        let direction = Vec2::new(-self.a * sin, self.b * cos)
-            .normalized()
-            .unwrap_or(Vec2::new(0.0, 1.0));
-        (Point::new(self.a * cos, self.b * sin), direction)
+        let (sin, cos) = (FRAC_PI_2 * t / QUARTER_STEPS).sin_cos();
+        Point::new(self.a * cos, self.b * sin)
     }
 
-    /// The arcs from step `from` to step `to`, onto `arcs`: one biarc,
-    /// or, while `depth` is left and it strays more than `tolerance_mm`,
-    /// the two halves' arcs.
-    fn fit(self, from: u32, to: u32, depth: u32, tolerance_mm: f64, arcs: &mut Vec<(Point, f64)>) {
-        let pair = self.biarc(from, to);
-        let fits = pair.is_some_and(|pair| {
-            pair.iter()
-                .all(|segment| self.strays_mm(segment) <= tolerance_mm)
-        });
-        if depth == 0 || to - from < 2 || fits {
-            match pair {
-                Some([first, second]) => {
-                    arcs.push((first.start, first.bulge));
-                    arcs.push((second.start, second.bulge));
-                }
-                None => arcs.push((self.at(from).0, 0.0)),
-            }
-            return;
+    fn direction(&self, t: f64, _ahead: bool) -> Option<Vec2> {
+        if t <= 0.0 {
+            return Some(Vec2::new(0.0, 1.0));
         }
-        let middle = from + (to - from) / 2;
-        self.fit(from, middle, depth - 1, tolerance_mm, arcs);
-        self.fit(middle, to, depth - 1, tolerance_mm, arcs);
-    }
-
-    /// The two arcs from step `from` to step `to` that leave and reach the
-    /// curve along its tangents, with equal tangent lengths `d`: the
-    /// first ends at the middle of the points `d` on from the start and
-    /// `d` back from the end, where the two meet tangent. `None` when
-    /// they do not exist (the ends together).
-    fn biarc(self, from: u32, to: u32) -> Option<[Segment; 2]> {
-        let (p0, t0) = self.at(from);
-        let (p1, t1) = self.at(to);
-        let v = p1 - p0;
-        let along = v.dot(t0) + v.dot(t1);
-        let opening = 1.0 - t0.dot(t1);
-        // `2(1 − t0·t1)d² + 2(v·(t0 + t1))d − v·v = 0`, so that the two
-        // tangent points are `2d` apart; the root above 0, written so
-        // that tangents nearly in line do not divide by nearly nothing.
-        let denominator = along + (along * along + 2.0 * opening * v.dot(v)).sqrt();
-        if denominator.is_nan() || denominator <= 0.0 {
-            return None;
+        if t >= QUARTER_STEPS {
+            return Some(Vec2::new(-1.0, 0.0));
         }
-        let d = v.dot(v) / denominator;
-        let (q0, q1) = (p0 + t0 * d, p1 + t1 * -d);
-        let join = Point::new(f64::midpoint(q0.x, q1.x), f64::midpoint(q0.y, q1.y));
-        // An arc's bulge is tan(θ/4) of its sweep θ, twice the turn from
-        // its tangent at either end to its chord.
-        let to_join = join - p0;
-        let first = (t0.cross(to_join).atan2(t0.dot(to_join)) / 2.0).tan();
-        let from_join = p1 - join;
-        let second = (from_join.cross(t1).atan2(from_join.dot(t1)) / 2.0).tan();
-        Some([
-            Segment {
-                start: p0,
-                end: join,
-                bulge: first,
-            },
-            Segment {
-                start: join,
-                end: p1,
-                bulge: second,
-            },
-        ])
-    }
-
-    /// How far `segment` strays from the curve at most, mm, measured at
-    /// [`ELLIPSE_GAP_SAMPLES`] points along it.
-    fn strays_mm(self, segment: &Segment) -> f64 {
-        let length = segment.length_mm();
-        (1..ELLIPSE_GAP_SAMPLES)
-            .filter_map(|k| {
-                let s = length * f64::from(k) / f64::from(ELLIPSE_GAP_SAMPLES);
-                segment.point_at(s).map(|(p, _)| self.gap_mm(p))
-            })
-            .fold(0.0, f64::max)
+        let (sin, cos) = (FRAC_PI_2 * t / QUARTER_STEPS).sin_cos();
+        Some(Vec2::new(-self.a * sin, self.b * cos))
     }
 
     /// How far `p`, near the first quarter, is from the curve, mm: its
     /// distance to the curve's nearest point, found by Newton's method on
     /// the parameter from where the point's own angle puts it.
-    fn gap_mm(self, p: Point) -> f64 {
+    fn gap_mm(&self, p: Point) -> Option<f64> {
         let (a, b) = (self.a, self.b);
         let mut t = (p.y / b).atan2(p.x / a);
         for _ in 0..ELLIPSE_NEWTON_STEPS {
@@ -332,7 +265,7 @@ impl EllipseQuarter {
             t -= off.dot(tangent) / slope;
         }
         let (sin, cos) = t.sin_cos();
-        p.distance_to(Point::new(a * cos, b * sin))
+        Some(p.distance_to(Point::new(a * cos, b * sin)))
     }
 }
 

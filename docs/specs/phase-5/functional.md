@@ -355,7 +355,10 @@ capability 52); what a tool holds before it commits is not project data.
     small segments making fillet / chamfer kind of useless*; it was
     straight segments within the tolerance, arc-fitted at export,
     before). So an ellipse has no corner, and a boolean keeps its arcs
-    (95). An ellipse imported from SVG or DXF is still flattened.
+    (95). An ellipse imported from SVG or DXF is arcs too (amended
+    2026-12-01, after the maintainer's request that an oval behave the
+    same however it was made; phase 1 design, "SVG import"; phase 2
+    acceptance 20).
 85b. **Polygon** (`G`; PureCutCNC's `ngon`): a click at the centre and
     one that sets the radius and where the first corner points.
     **Sides** (3 to 50, default 6) is in the tool bar and kept between
@@ -578,8 +581,9 @@ capability 52); what a tool holds before it commits is not project data.
     stock leaves the tool with the shape selected. A linked copy's
     siblings follow every edit, since the edit is the definition's. A
     parametric shape must be converted first (84), and the tool offers
-    it. An imported outline is edited the same way: it is a path of
-    many short straight segments, since curves are flattened at import.
+    it. An imported outline is edited the same way: its curves are
+    tangent arcs, fitted at import (amended 2026-12-01; they were many
+    short straight segments before).
 93. **Fillet and chamfer** (ported from PureCutCNC's
     `applyLineCornerFillet` and `applyLineCornerChamfer`). In Edit
     nodes, with one or more corner nodes selected, **Fillet** (the tool bar, or

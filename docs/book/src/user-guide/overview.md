@@ -128,8 +128,12 @@ a path's arc command (`A`) with equal radii are imported as exact arcs,
 and written as `G2`/`G3` where the post-processor allows. That holds under
 moves, rotations, uniform scaling and mirroring; a drawing stretched more
 one way than the other turns a circle into an ellipse. Every other curve
-(ellipses, Bézier curves, and circles under such a stretch) is converted
-to short straight lines within 0.01 mm of the drawing. Coordinates are
+(ellipses, elliptical arcs, Bézier curves, and circles under such a
+stretch) is imported as arcs that meet smoothly, each within 0.01 mm of
+the drawing, the way an ellipse drawn in DreamCarve is: an oval comes in
+as a few dozen arcs, not a hundred or more short lines, with no corner
+where the drawing has none and a corner wherever the drawing has one.
+Coordinates are
 rounded to 6 decimal places of a millimetre (a micrometre), in SVG and DXF
 alike; arcs keep their exact shape, and a closed shape stays closed. Text, images, clip
 paths and masks are ignored with a warning: convert text to paths before

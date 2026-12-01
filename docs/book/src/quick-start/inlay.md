@@ -525,12 +525,12 @@ G54
 G0 Z10.000
 M3 S18000
 G4 P3.000
-X89.362 Y24.099
+X89.343 Y24.099
 Z1.000
 G1 Z-5.000 F300.000
 ```
 
-The bit comes down at (89.362, 24.099), at the floor depth, Z −5, in the
+The bit comes down at (89.343, 24.099), at the floor depth, Z −5, in the
 corner of the floor between the reversed D's stem and its bottom serif,
 where the end mill's round end could not reach. It clears the corners like it, and the 3 mm
 strip of floor between the reversed C on the left and the reversed D on
@@ -542,8 +542,8 @@ end mill cut that upright in the first program, out to 8 mm beyond the
 letters and round the dips between them in curves no tighter than
 10 mm.
 
-The cut-out comes down onto the floor at the band's left edge, beside
-the reversed C, and cuts its first lap 1.75 mm below the floor, Z −6.75:
+The cut-out comes down onto the floor near the top of the band's left
+end, over the reversed C, and cuts its first lap 1.75 mm below the floor, Z −6.75:
 the Inlay's depth passes are even, so the 7 mm from the floor to the
 board's bottom is four laps of 1.75 mm, none deeper than the end mill's
 2 mm step-down, the last going on 0.2 mm into the spoilboard.
@@ -555,7 +555,7 @@ board's bottom is four laps of 1.75 mm, none deeper than the end mill's
 G0 Z10.000
 M3 S18000
 G4 P3.000
-X13.550 Y32.215
+X19.202 Y64.687
 Z1.000
 G1 Z-6.750 F300.000
 ```

@@ -26,8 +26,9 @@ The lettering is set on an arc of radius 500 mm bulging upward, the
 "gentle curve" of the functional spec's scenario, each glyph turned to
 the arc's tangent at its middle. The word runs 125.7 mm along the arc,
 with the font's own advance widths and no kerning. Glyph curves are
-written as the font's quadratic curves (`Q`), so DreamCarve flattens them
-on import as it would an Inkscape drawing.
+written as the font's quadratic curves (`Q`), so DreamCarve fits them
+with tangent arcs on import as it would an Inkscape drawing (flattened to
+short lines before 2026-12-01).
 
 **Strokes and the cone.** The face is bold, and the sign carves it with
 no flat depth with a 90° 6.35 mm V-bit, whose cone is 3.175 mm tall: any
@@ -258,3 +259,13 @@ them again:
 cargo run -p dreamcarve -- simulate tests/fixtures/plaque.dcv --out tests/fixtures/simulate/plaque.png
 ```
 
+## `coaster-bezier.svg` and `coaster-bezier-segments.dcv`
+
+The quick-start coaster drawn as four cubic Béziers with handles 0.55 × r,
+as some editors save a circle, which is not the circle's exact arc.
+DreamCarve imports it as a few tangent arcs. `coaster-bezier-segments.dcv`
+is the project `dreamcarve init coaster-bezier.svg` wrote before curves
+were imported as arcs (2026-12-01): the circle as 224 straight edges, the
+kind of outline export's arc fitting works on
+(`cli::null_arc_fit_tolerance_exports_the_unfitted_program`). Keep it as
+it is.
