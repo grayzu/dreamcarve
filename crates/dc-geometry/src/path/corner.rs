@@ -25,6 +25,7 @@ use std::f64::consts::{PI, TAU};
 
 use super::edit::{CornerError, FLAT_CORNER_RAD};
 use super::{Path, PathNode, Span};
+use crate::distance::distance_to_segment;
 use crate::point::{EPS_MM, Point, Vec2};
 use crate::polyline::Segment;
 
@@ -34,6 +35,11 @@ const MARGIN_MM: f64 = EPS_MM;
 
 /// Bisection steps for the largest fillet that fits: far below a micron.
 const LARGEST_STEPS: u32 = 60;
+
+/// How far inside a side beyond where it touches a fillet may come and
+/// still be taken to touch it, not cross it, mm: the arithmetic's own
+/// error, far below a micron.
+const CLEAR_MM: f64 = 1e-9;
 
 /// One side of a corner, read away from it.
 #[derive(Debug, Clone, Copy)]
@@ -250,32 +256,78 @@ fn meet(a: Offset, b: Offset) -> Vec<Point> {
     }
 }
 
-/// The corner at a node, its two sides read away from it.
+/// One span of a side of a corner, read away from the corner.
+#[derive(Debug, Clone, Copy)]
+struct Piece {
+    /// Its end nearer the corner.
+    near: Point,
+    /// It, read from `near`.
+    side: Side,
+    /// Its bulge as the path runs.
+    bulge: f64,
+    /// How far along the side it starts, mm.
+    start_mm: f64,
+}
+
+impl Piece {
+    /// Its length, mm.
+    fn length_mm(&self) -> f64 {
+        self.side.length_mm()
+    }
+
+    /// It as the segment it is, read from the corner.
+    fn segment(&self) -> Segment {
+        let end = self.side.point(self.near, self.length_mm());
+        let bulge = match self.side {
+            Side::Line { .. } => 0.0,
+            Side::Arc { ccw, sweep_rad, .. } => {
+                (sweep_rad / 4.0)
+                    .tan()
+                    .copysign(if ccw { 1.0 } else { -1.0 })
+            }
+        };
+        Segment {
+            start: self.near,
+            end,
+            bulge,
+        }
+    }
+}
+
+/// The corner at a node, its two sides read away from it. A side is the
+/// span that meets the corner and every span after it up to the next
+/// corner, the path going on smoothly at each node between (after the
+/// maintainer's report of 2026-11-30: a welded oval's arcs meet tangent,
+/// and a fillet that runs past where two meet is still one fillet).
 struct Sides {
     /// The corner.
     at: Point,
-    /// The span arriving at it: the node it leaves.
-    into: usize,
-    /// The arriving span's bulge, and the leaving span's, as the path
-    /// runs.
-    bulges: (f64, f64),
-    /// The side back along the arriving span.
-    back: Side,
-    /// The side on along the leaving span.
-    on: Side,
+    /// The node it is.
+    node: usize,
+    /// The side back along the arriving spans, the arriving span first.
+    back: Vec<Piece>,
+    /// The side on along the leaving spans, the leaving span first.
+    on: Vec<Piece>,
 }
 
 impl Sides {
     /// Its sides' lengths, mm: the arriving side's, then the leaving's.
     fn lengths_mm(&self) -> [f64; 2] {
-        [self.back.length_mm(), self.on.length_mm()]
+        let length = |run: &[Piece]| run.iter().map(Piece::length_mm).sum();
+        [length(&self.back), length(&self.on)]
+    }
+
+    /// The first pieces' sides.
+    fn first(&self) -> Option<(Side, Side)> {
+        Some((self.back.first()?.side, self.on.first()?.side))
     }
 
     /// The normals at the corner pointing into it, each side's, and the
     /// way the path turns there: positive to the left.
     fn inward(&self) -> Option<(Vec2, Vec2, f64)> {
-        let t1 = self.back.tangent(self.at)?;
-        let t2 = self.on.tangent(self.at)?;
+        let (back, on) = self.first()?;
+        let t1 = back.tangent(self.at)?;
+        let t2 = on.tangent(self.at)?;
         let n1 = if t1.perp().dot(t2) >= 0.0 {
             t1.perp()
         } else {
@@ -290,36 +342,63 @@ impl Sides {
     }
 }
 
-/// The corner at `node` of `path`, which must have an arc on a side:
-/// checked as `Path::fillet` checks one, a curve, an end or a flat corner
-/// refused.
+/// The side of `piece`'s normal that is the corner's inside: the side
+/// the first piece's `inward` is on, which a side going on smoothly
+/// keeps.
+fn inward_of(piece: &Piece, sign: f64) -> Option<Vec2> {
+    Some(piece.side.tangent(piece.near)?.perp() * sign)
+}
+
+/// Which way of a side's tangent's perpendicular `inward` is.
+fn sign_of(first: &Piece, inward: Vec2) -> Option<f64> {
+    let perp = first.side.tangent(first.near)?.perp();
+    Some(if perp.dot(inward) >= 0.0 { 1.0 } else { -1.0 })
+}
+
+/// The span at `span` of `path` as a piece of a side read away from the
+/// corner from `near` to `far`, `reversed` when the path runs towards
+/// the corner along it; `None` for a curve or a span of no length.
+fn piece(path: &Path, span: usize, reversed: bool, start_mm: f64) -> Option<Piece> {
+    let (start, end) = path.span_ends(span)?;
+    let bulge = match path.nodes.get(span)?.span {
+        Span::Line => 0.0,
+        Span::Arc { bulge } => bulge,
+        Span::Cubic { .. } => return None,
+    };
+    let (near, far, read) = if reversed {
+        (end, start, -bulge)
+    } else {
+        (start, end, bulge)
+    };
+    Some(Piece {
+        near,
+        side: Side::new(near, far, read)?,
+        bulge,
+        start_mm,
+    })
+}
+
+/// The corner at `node` of `path`, which must have an arc on a side or a
+/// side that goes on past a smooth node: checked as `Path::fillet`
+/// checks one, a curve, an end or a flat corner refused.
 fn sides(path: &Path, node: usize) -> Result<Sides, CornerError> {
     let (Some(into), Some(out_of)) = (path.span_into(node), path.span_out_of(node)) else {
         return Err(CornerError::End);
     };
-    let (Some(before), Some(at), Some(after)) = (
-        path.nodes.get(into),
-        path.nodes.get(node),
-        path.span_end(out_of),
-    ) else {
+    let (Some(before), Some(at)) = (path.nodes.get(into), path.nodes.get(node)) else {
         return Err(CornerError::End);
     };
-    let bulge = |span: Span| match span {
-        Span::Line => Ok(0.0),
-        Span::Arc { bulge } => Ok(bulge),
-        Span::Cubic { .. } => Err(CornerError::OnCurve),
-    };
-    let (bulge_in, bulge_out) = (bulge(before.span)?, bulge(at.span)?);
+    if before.span.is_cubic() || at.span.is_cubic() {
+        return Err(CornerError::OnCurve);
+    }
     let corner = at.point();
-    // Read from the corner, the arriving span runs backwards: its bulge
-    // turns the other way.
     let (Some(back), Some(on)) = (
-        Side::new(corner, before.point(), -bulge_in),
-        Side::new(corner, after.point(), bulge_out),
+        piece(path, into, true, 0.0),
+        piece(path, out_of, false, 0.0),
     ) else {
         return Err(CornerError::Flat);
     };
-    let (Some(t1), Some(t2)) = (back.tangent(corner), on.tangent(corner)) else {
+    let (Some(t1), Some(t2)) = (back.side.tangent(corner), on.side.tangent(corner)) else {
         return Err(CornerError::Flat);
     };
     let interior_rad = t1.dot(t2).clamp(-1.0, 1.0).acos();
@@ -329,35 +408,133 @@ fn sides(path: &Path, node: usize) -> Result<Sides, CornerError> {
     {
         return Err(CornerError::Flat);
     }
+    // Each side runs on through the nodes where the path goes on
+    // smoothly; the two never share a span, so a closed path whose every
+    // other node is smooth is shared between them.
+    let spans = path.span_count();
+    let mut back = vec![back];
+    let mut on = vec![on];
+    let mut far_back = into;
+    let mut far_on = out_of;
+    let mut grow_back = true;
+    let mut grow_on = true;
+    while (grow_back || grow_on) && back.len() + on.len() < spans {
+        if grow_back {
+            grow_back = match path.span_into(far_back) {
+                Some(span) if path.is_smooth(far_back) => {
+                    let start_mm = back.iter().map(Piece::length_mm).sum();
+                    match piece(path, span, true, start_mm) {
+                        Some(next) => {
+                            back.push(next);
+                            far_back = span;
+                            true
+                        }
+                        None => false,
+                    }
+                }
+                _ => false,
+            };
+        }
+        if grow_on && back.len() + on.len() < spans {
+            let far_node = (far_on + 1) % path.nodes.len().max(1);
+            grow_on = match path.span_out_of(far_node) {
+                Some(span) if path.is_smooth(far_node) => {
+                    let start_mm = on.iter().map(Piece::length_mm).sum();
+                    match piece(path, span, false, start_mm) {
+                        Some(next) => {
+                            on.push(next);
+                            far_on = span;
+                            true
+                        }
+                        None => false,
+                    }
+                }
+                _ => false,
+            };
+        }
+    }
     Ok(Sides {
         at: corner,
-        into,
-        bulges: (bulge_in, bulge_out),
+        node,
         back,
         on,
     })
 }
 
-/// Where a fillet of `r_mm` touches each side, and how far along it from
-/// the corner, and its centre; `None` when no fillet of that radius
-/// touches both within them.
-fn touching(sides: &Sides, r_mm: f64) -> Option<(Point, f64, Point, f64, Point)> {
+/// Where a fillet touches a side: the piece, the point, and how far
+/// along the piece from its near end, mm.
+#[derive(Debug, Clone, Copy)]
+struct Touch {
+    piece: usize,
+    point: Point,
+    s_mm: f64,
+}
+
+/// Where a fillet of `r_mm` touches each side, and its centre; `None`
+/// when no fillet of that radius touches both within them, or one would
+/// cross a side beyond where it touches.
+fn touching(sides: &Sides, r_mm: f64) -> Option<(Touch, Touch, Point)> {
     let (n1, n2, _) = sides.inward()?;
-    let at = sides.at;
-    let first = sides.back.offset(at, n1, r_mm)?;
-    let second = sides.on.offset(at, n2, r_mm)?;
-    let [len1, len2] = sides.lengths_mm();
-    let within = |s: f64, len: f64| s > MARGIN_MM && s < len - MARGIN_MM;
-    meet(first, second)
-        .into_iter()
-        .filter_map(|centre| {
-            let f1 = sides.back.foot(at, centre)?;
-            let f2 = sides.on.foot(at, centre)?;
-            let s1 = sides.back.along_mm(at, f1);
-            let s2 = sides.on.along_mm(at, f2);
-            (within(s1, len1) && within(s2, len2)).then_some((f1, s1, f2, s2, centre))
-        })
-        .min_by(|a, b| (a.1 + a.3).total_cmp(&(b.1 + b.3)))
+    let sign_back = sign_of(sides.back.first()?, n1)?;
+    let sign_on = sign_of(sides.on.first()?, n2)?;
+    let last_back = sides.back.len() - 1;
+    let last_on = sides.on.len() - 1;
+    // A side is never cut back to nothing: the fillet ends inside the
+    // span at the corner and short of the next corner.
+    let within = |s: f64, index: usize, last: usize, length: f64| {
+        let low = if index == 0 { MARGIN_MM } else { 0.0 };
+        let high = if index == last {
+            length - MARGIN_MM
+        } else {
+            length
+        };
+        s >= low && s < high && s > 0.0
+    };
+    let mut best: Option<(f64, Touch, Touch, Point)> = None;
+    for (i, p1) in sides.back.iter().enumerate() {
+        let Some(first) = inward_of(p1, sign_back).and_then(|n| p1.side.offset(p1.near, n, r_mm))
+        else {
+            continue;
+        };
+        for (j, p2) in sides.on.iter().enumerate() {
+            let Some(second) =
+                inward_of(p2, sign_on).and_then(|n| p2.side.offset(p2.near, n, r_mm))
+            else {
+                continue;
+            };
+            for centre in meet(first, second) {
+                let (Some(f1), Some(f2)) =
+                    (p1.side.foot(p1.near, centre), p2.side.foot(p2.near, centre))
+                else {
+                    continue;
+                };
+                let s1 = p1.side.along_mm(p1.near, f1);
+                let s2 = p2.side.along_mm(p2.near, f2);
+                if !within(s1, i, last_back, p1.length_mm())
+                    || !within(s2, j, last_on, p2.length_mm())
+                {
+                    continue;
+                }
+                let along = p1.start_mm + s1 + p2.start_mm + s2;
+                if best.as_ref().is_some_and(|(b, ..)| *b <= along) {
+                    continue;
+                }
+                // The sides beyond the pieces touched stay: the fillet
+                // must not cross them.
+                let clear = |run: &[Piece], from: usize| {
+                    run.iter().skip(from + 1).all(|piece| {
+                        distance_to_segment(piece.segment(), centre) >= r_mm - CLEAR_MM
+                    })
+                };
+                if !clear(&sides.back, i) || !clear(&sides.on, j) {
+                    continue;
+                }
+                let touch = |piece, point, s_mm| Touch { piece, point, s_mm };
+                best = Some((along, touch(i, f1, s1), touch(j, f2, s2), centre));
+            }
+        }
+    }
+    best.map(|(_, t1, t2, centre)| (t1, t2, centre))
 }
 
 /// The largest size that `fits` up to `from_mm`, which does not.
@@ -374,86 +551,104 @@ fn largest(from_mm: f64, fits: impl Fn(f64) -> bool) -> f64 {
     lo
 }
 
-/// `path` with the corner at `node` replaced by two nodes, `first` and
-/// `second`, joined by `join`; the arriving span is `arriving` and the
-/// leaving one `leaving`, as the path runs.
-fn replaced(
-    path: &Path,
-    node: usize,
-    sides: &Sides,
-    (first, arriving): (Point, Span),
-    join: Span,
-    (second, leaving): (Point, Span),
-) -> Path {
-    let mut nodes = path.nodes.clone();
-    if let Some(before) = nodes.get_mut(sides.into) {
-        before.span = arriving;
+/// `path` with the corner and the spans between it and `first` and
+/// `second` replaced: two nodes, `first`'s point and `second`'s, joined
+/// by `join`. The piece each touches is cut back to it, the rest of its
+/// side as it was; the nodes between are gone. The path keeps its other
+/// nodes in their order, so a closed path's start stays where it was
+/// unless it is one of the nodes gone.
+fn replaced(path: &Path, sides: &Sides, first: Touch, join: Span, second: Touch) -> Option<Path> {
+    let count = path.nodes.len();
+    let back = sides.back.get(first.piece)?;
+    let on = sides.on.get(second.piece)?;
+    // The node the touched back piece leaves, as the path runs, keeps its
+    // place and takes the cut-back span.
+    let kept_back = (sides.node + count - 1 - first.piece) % count;
+    let gone: Vec<usize> = (1..=first.piece)
+        .map(|k| (sides.node + count - k) % count)
+        .chain((1..=second.piece).map(|k| (sides.node + k) % count))
+        .collect();
+    let mut nodes = Vec::with_capacity(count + 1);
+    for (index, node) in path.nodes.iter().enumerate() {
+        if index == sides.node {
+            nodes.push(PathNode {
+                x: first.point.x,
+                y: first.point.y,
+                span: join,
+                smooth: false,
+            });
+            nodes.push(PathNode {
+                x: second.point.x,
+                y: second.point.y,
+                span: on.side.trimmed(second.s_mm, on.bulge),
+                smooth: false,
+            });
+        } else if !gone.contains(&index) {
+            let mut node = *node;
+            if index == kept_back {
+                node.span = back.side.trimmed(first.s_mm, back.bulge);
+            }
+            nodes.push(node);
+        }
     }
-    let replacement = [
-        PathNode {
-            x: first.x,
-            y: first.y,
-            span: join,
-            smooth: false,
-        },
-        PathNode {
-            x: second.x,
-            y: second.y,
-            span: leaving,
-            smooth: false,
-        },
-    ];
-    nodes.splice(node..=node, replacement);
-    Path::new(nodes, path.closed)
+    Some(Path::new(nodes, path.closed))
 }
 
-/// [`Path::fillet`] at a corner with an arc on a side.
+/// [`Path::fillet`] at a corner with an arc on a side, or a side that
+/// goes on past a smooth node.
 pub(super) fn fillet(path: &Path, node: usize, r_mm: f64) -> Result<Path, CornerError> {
     let sides = sides(path, node)?;
-    let Some((f1, s1, f2, s2, centre)) = touching(&sides, r_mm) else {
-        return Err(CornerError::TooLarge {
-            max_mm: largest(r_mm, |r| touching(&sides, r).is_some()),
-            sides_mm: sides.lengths_mm(),
-        });
+    let too_large = || CornerError::TooLarge {
+        max_mm: largest(r_mm, |r| touching(&sides, r).is_some()),
+        sides_mm: sides.lengths_mm(),
+    };
+    let Some((first, second, centre)) = touching(&sides, r_mm) else {
+        return Err(too_large());
     };
     let (_, _, turn) = sides.inward().ok_or(CornerError::Flat)?;
     // The fillet turns the way the path does at the corner.
     let ccw = turn > 0.0;
-    let (from, to) = (angle(f1 - centre), angle(f2 - centre));
+    let (from, to) = (angle(first.point - centre), angle(second.point - centre));
     let sweep = if ccw { to - from } else { from - to }.rem_euclid(TAU);
     let bulge = (sweep / 4.0).tan().copysign(turn);
-    Ok(replaced(
-        path,
-        node,
-        &sides,
-        (f1, sides.back.trimmed(s1, sides.bulges.0)),
-        Span::Arc { bulge },
-        (f2, sides.on.trimmed(s2, sides.bulges.1)),
-    ))
+    replaced(path, &sides, first, Span::Arc { bulge }, second).ok_or_else(too_large)
 }
 
-/// [`Path::chamfer`] at a corner with an arc on a side: each side cut
-/// back `d_mm` along it, an arc's length.
+/// Where `d_mm` along `run` from the corner is: the piece, the point and
+/// how far along the piece; `None` past the run's end, less a margin.
+fn along_run(run: &[Piece], d_mm: f64) -> Option<Touch> {
+    let total: f64 = run.iter().map(Piece::length_mm).sum();
+    if d_mm >= total - MARGIN_MM {
+        return None;
+    }
+    let (index, piece) = run
+        .iter()
+        .enumerate()
+        .find(|(_, piece)| d_mm < piece.start_mm + piece.length_mm())
+        .or_else(|| run.iter().enumerate().next_back())?;
+    let s_mm = d_mm - piece.start_mm;
+    Some(Touch {
+        piece: index,
+        point: piece.side.point(piece.near, s_mm),
+        s_mm,
+    })
+}
+
+/// [`Path::chamfer`] at a corner with an arc on a side, or a side that
+/// goes on past a smooth node: each side cut back `d_mm` along it, an
+/// arc's length.
 pub(super) fn chamfer(path: &Path, node: usize, d_mm: f64) -> Result<Path, CornerError> {
     let sides = sides(path, node)?;
     let lengths = sides.lengths_mm();
-    let [len1, len2] = lengths;
-    if d_mm >= len1 - MARGIN_MM || d_mm >= len2 - MARGIN_MM {
-        return Err(CornerError::TooLarge {
-            max_mm: len1.min(len2),
-            sides_mm: lengths,
-        });
-    }
-    let first = sides.back.point(sides.at, d_mm);
-    let second = sides.on.point(sides.at, d_mm);
-    Ok(replaced(
-        path,
-        node,
-        &sides,
-        (first, sides.back.trimmed(d_mm, sides.bulges.0)),
-        Span::Line,
-        (second, sides.on.trimmed(d_mm, sides.bulges.1)),
-    ))
+    let too_large = || CornerError::TooLarge {
+        max_mm: lengths[0].min(lengths[1]),
+        sides_mm: lengths,
+    };
+    let (Some(first), Some(second)) = (along_run(&sides.back, d_mm), along_run(&sides.on, d_mm))
+    else {
+        return Err(too_large());
+    };
+    replaced(path, &sides, first, Span::Line, second).ok_or_else(too_large)
 }
 
 #[cfg(test)]
@@ -742,6 +937,167 @@ mod tests {
             two.chamfer(1, 100.0),
             Err(CornerError::TooLarge { .. })
         ));
+    }
+
+    /// The arc about `centre` from `from` round `sweep_rad` (positive
+    /// counter-clockwise) in `pieces` equal arcs, as nodes: each piece's
+    /// start, with its bulge. The end is the caller's next node.
+    fn pieces(centre: Point, from: Point, sweep_rad: f64, pieces: u32) -> Vec<PathNode> {
+        let step = sweep_rad / f64::from(pieces);
+        let start = angle(from - centre);
+        let radius = from.distance_to(centre);
+        (0..pieces)
+            .map(|k| {
+                let at = start + step * f64::from(k);
+                PathNode {
+                    x: centre.x + radius * at.cos(),
+                    y: centre.y + radius * at.sin(),
+                    span: Span::Arc {
+                        bulge: (step / 4.0).tan(),
+                    },
+                    smooth: false,
+                }
+            })
+            .collect()
+    }
+
+    /// After the maintainer's report of 2026-11-30 (welded ovals): a side
+    /// runs on past a node where the path goes on smoothly, so a fillet
+    /// is not held to the span that meets the corner. `line_then_arc`'s
+    /// quarter circle in eight pieces takes the same 2 mm fillet as the
+    /// whole arc, which touches the circle 2.53 mm along it, past the
+    /// first piece's 1.96 mm: the pieces it passes are gone, the one it
+    /// touches is cut back on its circle.
+    #[test]
+    fn a_fillet_runs_on_past_smooth_nodes() {
+        let mut nodes = vec![PathNode::line(0.0, 0.0)];
+        nodes.extend(pieces(
+            Point::new(0.0, 0.0),
+            Point::new(10.0, 0.0),
+            PI / 2.0,
+            8,
+        ));
+        nodes.push(PathNode::line(0.0, 10.0));
+        let path = Path::new(nodes, false);
+        assert!(path.is_corner(1));
+        assert!((2..9).all(|node| !path.is_corner(node)));
+        let whole = line_then_arc().fillet(1, 2.0).unwrap();
+        let made = path.fillet(1, 2.0).unwrap();
+        // The line, the fillet, what is left of the second piece, six
+        // more pieces, the end.
+        assert_eq!(made.nodes().len(), 10);
+        let fillet = arc_of(&made, 1);
+        let same = arc_of(&whole, 1);
+        assert_approx_eq!(fillet.radius_mm, 2.0, TOL);
+        assert_approx_eq!(fillet.centre.distance_to(same.centre), 0.0, 1e-9);
+        assert_approx_eq!(made.nodes()[1].x, whole.nodes()[1].x, 1e-9);
+        assert_approx_eq!(made.nodes()[2].x, whole.nodes()[2].x, 1e-9);
+        assert_approx_eq!(made.nodes()[2].y, whole.nodes()[2].y, 1e-9);
+        let kept = arc_of(&made, 2);
+        assert_approx_eq!(kept.radius_mm, 10.0, TOL);
+        assert_approx_eq!(kept.centre.distance_to(Point::new(0.0, 0.0)), 0.0, 1e-9);
+        assert_smooth_at(&made, 1);
+        assert_smooth_at(&made, 2);
+        assert_smooth_at(&made, 3);
+        // A chamfer of 3 mm ends 3 mm round the circle, in the second
+        // piece too.
+        let made = path.chamfer(1, 3.0).unwrap();
+        let p = made.nodes()[2].point();
+        assert_approx_eq!(p.distance_to(Point::new(0.0, 0.0)), 10.0, 1e-9);
+        assert_approx_eq!(angle(p - Point::new(0.0, 0.0)) * 10.0, 3.0, 1e-9);
+        assert_eq!(made.nodes()[1].span, Span::Line);
+        assert_eq!(made.nodes().len(), 10);
+    }
+
+    /// A side between two lines runs on past a node in line too, and a
+    /// side stops at the next corner: there the size is held to the run,
+    /// its length said.
+    #[test]
+    fn a_side_runs_to_the_next_corner() {
+        // An L whose foot has a node in line at (5, 0); its corner at
+        // (10, 0), up to (10, 10).
+        let path = Path::new(
+            vec![
+                PathNode::line(0.0, 0.0),
+                PathNode::line(5.0, 0.0),
+                PathNode::line(10.0, 0.0),
+                PathNode::line(10.0, 10.0),
+                PathNode::line(0.0, 10.0),
+            ],
+            true,
+        );
+        assert!(!path.is_corner(1));
+        // 7 mm fits (each side cut back 7 mm), past the node in line.
+        let made = path.fillet(2, 7.0).unwrap();
+        assert_eq!(made.nodes().len(), 5);
+        assert_approx_eq!(made.nodes()[1].x, 3.0, TOL);
+        assert_approx_eq!(made.nodes()[1].y, 0.0, TOL);
+        assert_approx_eq!(made.nodes()[2].x, 10.0, TOL);
+        assert_approx_eq!(made.nodes()[2].y, 7.0, TOL);
+        assert_approx_eq!(arc_of(&made, 1).radius_mm, 7.0, TOL);
+        // 11 does not: the run is 10 long each way, up to the corners at
+        // (0, 0) and (10, 10).
+        let Err(CornerError::TooLarge { max_mm, sides_mm }) = path.fillet(2, 11.0) else {
+            panic!("an 11 mm fillet on 10 mm sides");
+        };
+        assert_approx_eq!(sides_mm[0], 10.0, TOL);
+        assert_approx_eq!(sides_mm[1], 10.0, TOL);
+        // Less the margin a side keeps.
+        assert_approx_eq!(max_mm, 10.0, 1e-5);
+    }
+
+    /// Two circles of radius 10 welded, as [`two_circles`], each circle's
+    /// arc in sixteen pieces, the top crossing the last node: its side
+    /// runs on across the path's start. A 10 mm fillet there touches each
+    /// circle 3.38 mm round, past a piece's 2.77 mm, sits 20 from both
+    /// centres, and the outline stays closed and smooth at its ends.
+    #[test]
+    fn a_fillet_runs_on_across_the_start_of_a_closed_path() {
+        let (whole, a, b) = two_circles();
+        let bottom = whole.nodes()[0].point();
+        let top = whole.nodes()[1].point();
+        let sweep =
+            |c: Point, from: Point, to: Point| (angle(to - c) - angle(from - c)).rem_euclid(TAU);
+        // From the bottom crossing round the right circle, then the top
+        // crossing round the left one, the top crossing last.
+        let mut nodes = pieces(b, bottom, sweep(b, bottom, top), 16);
+        let mut left = pieces(a, top, sweep(a, top, bottom), 16);
+        let top_node = left.remove(0);
+        // The left circle's pieces from the second on, then the top.
+        nodes.splice(0..0, left);
+        nodes.push(top_node);
+        let path = Path::new(nodes, true);
+        let last = path.nodes().len() - 1;
+        assert!(path.is_corner(last), "the top crossing");
+        assert_eq!(
+            (0..path.nodes().len())
+                .filter(|&n| path.is_corner(n))
+                .count(),
+            2
+        );
+        let made = path.fillet(last, 10.0).unwrap();
+        assert_eq!(made.nodes().len(), path.nodes().len() - 1);
+        let fillet = (0..made.nodes().len())
+            .filter_map(|span| match made.nodes()[span].span {
+                Span::Arc { bulge } => {
+                    let (start, end) = made.span_ends(span)?;
+                    Segment { start, end, bulge }.arc()
+                }
+                _ => None,
+            })
+            .find(|arc| (arc.radius_mm - 10.0).abs() < 1e-9 && arc.centre.distance_to(a) > 15.0)
+            .expect("a fillet of 10");
+        assert_approx_eq!(fillet.centre.distance_to(a), 20.0, 1e-9);
+        assert_approx_eq!(fillet.centre.distance_to(b), 20.0, 1e-9);
+        for node in 0..made.nodes().len() {
+            let corner = made.is_corner(node);
+            let bottom_node = made.nodes()[node].point().distance_to(bottom) < 1e-9;
+            assert_eq!(
+                corner, bottom_node,
+                "node {node}: only the bottom crossing is left"
+            );
+        }
+        assert!(crate::Contour::new(made.to_polyline(0.01)).is_ok());
     }
 
     /// A corner beside a curve is still refused, with its own reason.

@@ -348,9 +348,14 @@ capability 52); what a tool holds before it commits is not project data.
 85a. **Circle** (`C`): a click at the centre and one on the rim, or a
     drag. **Ellipse** (`E`): a click at the centre and one at a corner
     of its bounding box, or a drag; `Shift` makes it a circle. A circle
-    is two half-circle arcs; an ellipse is drawn within the project's
-    flatten tolerance of the true curve and reaches the program through
-    arc fitting, as an imported curve does.
+    is two half-circle arcs; an ellipse is arcs that meet tangent, pairs
+    of them each within the project's flatten tolerance of the true
+    curve, and reaches the program as arcs (amended 2026-11-30, after
+    the maintainer's report: *ovals that are merged become a bunch of
+    small segments making fillet / chamfer kind of useless*; it was
+    straight segments within the tolerance, arc-fitted at export,
+    before). So an ellipse has no corner, and a boolean keeps its arcs
+    (95). An ellipse imported from SVG or DXF is still flattened.
 85b. **Polygon** (`G`; PureCutCNC's `ngon`): a click at the centre and
     one that sets the radius and where the first corner points.
     **Sides** (3 to 50, default 6) is in the tool bar and kept between
@@ -611,6 +616,22 @@ capability 52); what a tool holds before it commits is not project data.
     to the next (a line running on into an arc, a smooth node) is no
     corner.
 
+    **A side runs on to the next corner** (amended 2026-11-30, after
+    the maintainer's report that welded ovals made fillet and chamfer
+    useless). A side is the line or arc that meets the corner and every
+    line or arc after it while the path goes on smoothly (each node
+    between tangent, within the flat limit), up to the next corner, an
+    open path's end or a curve. A fillet touches whichever of those it
+    reaches first, the spans it passes are taken away and the one it
+    touches is cut back; a chamfer's distance is measured along the
+    whole side; *too large* gives the sides' whole lengths. So the
+    corner where two welded ellipses cross, between two runs of arcs a
+    few millimetres long each, takes a fillet or chamfer of the size
+    the ovals would, not one held to the arc that meets it. Another
+    picked corner on the same outline is found where it is, since a
+    side running on across a closed outline's start removes nodes
+    before it.
+
     **Shape ▸ Fillet or Chamfer Corners…** (amended 2026-11-29, after
     the maintainer's request: *add fillet and chamfer to modify any
     corner*; it replaces **Fillet Corners…**, which rounded every
@@ -705,7 +726,10 @@ capability 52); what a tool holds before it commits is not project data.
     next, so a circle welded to another is a handful of nodes, not a
     hundred short straight segments (after the testers of
     0.6.0-alpha.1, 2026-11-28; it was straight segments within the
-    flatten tolerance before). Where an arc cannot be rebuilt safely
+    flatten tolerance before). An ellipse is arcs (85a, amended
+    2026-11-30), so two welded ellipses are a few dozen arcs meeting
+    tangent, with corners only where they cross (93), not 128 short
+    straight segments. Where an arc cannot be rebuilt safely
     (the result would touch itself, or the first shape is stretched
     unevenly, which no arc survives) the segments stay straight, within
     the tolerance, as before. A result of nothing (no overlap to intersect, a first shape wholly
@@ -1066,8 +1090,9 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
      file as the clicks.
 109. **Circle, ellipse, polygon** (85a, 85b). A Circle from (50, 50) to
      (60, 50) is two half-circle arcs of radius 10 centred there. An
-     Ellipse 40 × 20 has every outline vertex within the flatten
-     tolerance of the true ellipse and its box is 40 × 20. A Polygon of
+     Ellipse 40 × 20 is arcs meeting tangent, no corner among them,
+     every point of each within the flatten tolerance of the true
+     ellipse, and its box is 40 × 20. A Polygon of
      six sides, radius 10 to the corners, has six vertices 10 from its
      centre, the first toward the second click; to the flats, the
      middle of each side is 10 from the centre.

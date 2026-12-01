@@ -55,7 +55,7 @@ are `docs/research/purecutcnc-drawing-digest.md` and
 
 | DreamCarve module | Source | What is taken, what changes |
 | --- | --- | --- |
-| `dc-geometry::shapes` (rectangle, ellipse, polygon, slot) | `src/types/project.ts` (`rectProfile`, `ellipseProfile`, `slotProfile`, `ngonProfile`), `src/store/helpers/cannedRectProfiles.ts`, `src/cannedShapes/generators/` | The constructions and their tests (`slot.test.ts`, `ngon.test.ts`, `cannedRectProfiles.test.ts`, `shapes.test.ts`). Re-derived for Y-up: every outline is anticlockwise, where upstream's winding differs by shape (digest §10.2). Arcs are bulges, not centre and flag. The ellipse is flattened within a tolerance; upstream's is four Béziers. The polygon gains a radius to the flats. |
+| `dc-geometry::shapes` (rectangle, ellipse, polygon, slot) | `src/types/project.ts` (`rectProfile`, `ellipseProfile`, `slotProfile`, `ngonProfile`), `src/store/helpers/cannedRectProfiles.ts`, `src/cannedShapes/generators/` | The constructions and their tests (`slot.test.ts`, `ngon.test.ts`, `cannedRectProfiles.test.ts`, `shapes.test.ts`). Re-derived for Y-up: every outline is anticlockwise, where upstream's winding differs by shape (digest §10.2). Arcs are bulges, not centre and flag. The ellipse is arcs (biarcs) within a tolerance; upstream's is four Béziers. The polygon gains a radius to the flats. |
 | `dc-geometry::shapes::gear` | `src/sketch/gearProfile.ts`, `gearProfile.test.ts`, `src/cannedShapes/generators/gear.ts` | Ported whole with its validation and tests. |
 | `dc-geometry::path` (nodes, split, delete, break, fillet, chamfer, spline, arc through three points) | `src/store/helpers/profileEdit.ts`, `profileEdit.test.ts`, `splineProfile` | The edit operations and the Catmull-Rom construction, on nodes with a per-segment kind instead of upstream's segment list. Segment-kind conversion and the corner (non-colinear) node are Graphite's (`path_tool.rs`, `shape_editor.rs`), re-implemented from the digest, not transcribed. |
 | `dc-geometry::intersect` | `src/store/helpers/segmentIntersection.ts`, `segmentIntersection.test.ts` | Line–line, line–arc, arc–arc with parameters, ported with its 42 tests, on `Segment` (bulge) instead of resolved centre and sweep. |
@@ -424,15 +424,26 @@ degenerate outline, never a panic.
   side and builds the rounded one by filleting a rectangle four times.)
 - **Circle.** `Polyline::circle`: two half-circle arcs from its point on
   +X.
-- **Ellipse.** Straight segments between points of the true ellipse,
-  from its point on +X: `n = ⌈2π / (2·acos(1 − t/r))⌉` of them, `r` the
-  greater radius and `t` the tolerance, rounded up to a multiple of
-  four and held to 16–16 384. The ellipse is the circle of radius `r`
-  squeezed along one axis, which moves no chord further from its curve,
-  so every chord is within `t`. The first quadrant's points are
-  computed and the other three mirrored, so the four axis points are
-  vertices, the box is exactly the sizes and the outline is symmetric
-  to the last bit. (Upstream's ellipse is four Béziers.)
+- **Ellipse.** Arcs that meet tangent, from its point on +X (amended
+  2026-11-30, after the maintainer's report that welded ovals were a
+  run of short segments; it was straight chords before, `⌈2π /
+  (2·acos(1 − t/r))⌉` of them). The first quarter, parameter `0..π/2`
+  in 2¹⁰ steps, starts as one biarc between its ends and is halved
+  where a biarc strays more than `t` from the curve, at most ten times.
+  A biarc joins two points of the curve along its tangents `t0`, `t1`
+  there with equal tangent lengths `d`, the root above 0 of
+  `2(1 − t0·t1)d² + 2(v·(t0 + t1))d − v·v = 0` (`v` the chord), its
+  two arcs meeting tangent at the middle of `p0 + d·t0` and
+  `p1 − d·t1`; each arc's bulge is `tan(α/2)`, `α` the turn from its
+  tangent to its chord. A biarc's gap is measured at 16 points along
+  each arc, each projected onto the curve by Newton's method on the
+  parameter. A tolerance not above 0 gives one biarc a quarter; sizes
+  not above 0 the four axis points joined straight. The other three
+  quarters mirror the first (mirrored and run backwards, an arc keeps
+  its bulge), so the four axis points are vertices, the box is exactly
+  the sizes and the outline is symmetric to the last bit. 40 × 20 at
+  0.01 mm is 40 arcs where it was 100 chords; 300 × 5 is 72 where it
+  was 272. (Upstream's ellipse is four Béziers.)
 - **Polygon.** `sides` vertices at `radius · (cos, sin)(2πi/sides)`;
   measured to the flats, the corner radius is `radius / cos(π/sides)`.
 - **Slot.** Vertices (−l/2, −w/2) line to (l/2, −w/2), bulge 1 to
@@ -451,10 +462,14 @@ degenerate outline, never a panic.
 `Shape::outline_matches` is what `shape_outline_differs` asks: the same
 number of outlines, each with the same vertices in the same order
 within `EPS_MM` (bulges within 1e-9). An outline flattened from a curve
-(an ellipse, a path with curves) may have been flattened by another
-build into other vertices of the same curve, so for those it is enough
-that neither outline has a vertex further than the tolerance from the
-other.
+(a path with curves) may have been flattened by another build into
+other vertices of the same curve, so for those it is enough that
+neither outline has a vertex further than the tolerance from the
+other. An ellipse's arcs and the chords an earlier build saved for it
+(0.5.0-alpha.1 to 0.6.0-alpha.1) are each within the tolerance of the
+curve, the chords inside it and the arcs either side, so for an
+ellipse it is twice the tolerance: an old file's ellipse still matches
+its sizes, and one 0.5 mm taller does not.
 
 ### Paths (`dc_geometry::path`)
 
@@ -716,6 +731,25 @@ corners do not fit*; in All of selected `cut_corners` skips it. The
 reason is the bar's `note`, drawn where Done is, and over a hovered
 misfit its `prompt`, which the status bar repeats; the field's
 `problem` is only a typed size's.
+
+Amended 2026-11-30, after the maintainer's report that welded ovals
+made fillet and chamfer useless: a side is a run of `Piece`s, the span
+at the corner and each line or arc after it through nodes where
+`Path::is_smooth` (the spans in line within `FLAT_CORNER_RAD`), up to
+the next corner, an end or a cubic; the two runs never share a span.
+`Path::fillet` and `Path::chamfer` go to `path::corner` when a side is
+an arc or runs on (`cut_by_runs`), else to the line–line port. The
+fillet tries each pair of pieces, each offset to the corner's inside
+(the side of its tangent the first piece's inward normal is on, which
+a smooth run keeps), and takes the meeting with feet within the pieces
+(inside a margin of the corner and of the run's far end) least far
+along the two runs, refusing one whose circle comes nearer than `r`
+to a piece beyond the one it touches. The pieces passed are removed,
+the touched ones cut back, the other nodes kept in their order; a
+chamfer finds its distance along each run. `TooLarge` gives the runs'
+lengths. Since a side that runs across a closed path's start removes
+nodes before the other corners, `cut_corners` finds each picked
+corner by its point (`node_at`); a cut never moves another corner.
 `dc_app::edit` also holds what a path shape is (`paths_of`,
 `outline_of`), which the node tool reads.
 
@@ -1733,8 +1767,9 @@ three codes; `dc_geometry::path::a_polyline_round_trips_through_a_path`,
 (15), under names that say what each shows (`rounded_segment_count`,
 `slot_arcs_are_half_circles_about_the_end_centres`, …), and
 `every_outline_is_closed_and_counter_clockwise`,
-`rounded_corners_are_tangent_arcs`, `an_ellipse_stays_within_tolerance`,
-`an_ellipses_segment_count_follows_the_tolerance`, `polygon_to_the_flats`;
+`rounded_corners_are_tangent_arcs`, `an_ellipse_is_arcs_within_tolerance`,
+`an_ellipse_has_no_corner`,
+`an_ellipses_arc_count_follows_the_tolerance`, `polygon_to_the_flats`;
 `shapes::gear::` the ports of `gearProfile.test.ts` (9), and
 `each_size_out_of_range_is_named`, `the_default_gear_has_24_fold_symmetry`,
 `a_bore_is_a_clockwise_circle_after_the_teeth`; the properties
