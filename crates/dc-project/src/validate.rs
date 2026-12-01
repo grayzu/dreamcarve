@@ -35,7 +35,7 @@ use crate::model::{
     SurfaceFinishOp, SurfaceRoughOp, TabPlacement, TabSpec, Tool, ToolKind, VCarveOp,
     VCarveStrategy,
 };
-use crate::model_data::{Model, ModelError, ModelShape};
+use crate::model_data::{MAX_GAMMA, MAX_SMOOTHING_PX, MIN_GAMMA, Model, ModelError, ModelShape};
 use crate::post_processor::{
     FirstToolMode, MAX_FILE_EXTENSION_CHARS, SpindleControl, ToolChangeMode, is_safe_file_extension,
 };
@@ -5387,8 +5387,31 @@ impl Validator {
                 ] {
                     self.stock_side(&format!("{at}.{field}"), side_mm);
                 }
-                self.positive(&format!("{at}.gamma"), heightmap.gamma);
-                self.non_negative(&format!("{at}.smoothing_px"), heightmap.smoothing_px);
+                // Each within its limits: a file's smoothing is what the
+                // work of reading the model grows with.
+                let gamma = heightmap.gamma;
+                if self.finite(&format!("{at}.gamma"), gamma)
+                    && !(MIN_GAMMA..=MAX_GAMMA).contains(&gamma)
+                {
+                    self.problems.push(Problem::HeightmapGammaRange {
+                        model: model.id.clone(),
+                        name: model.name.clone(),
+                        gamma,
+                        min: MIN_GAMMA,
+                        max: MAX_GAMMA,
+                    });
+                }
+                let smoothing_px = heightmap.smoothing_px;
+                if self.finite(&format!("{at}.smoothing_px"), smoothing_px)
+                    && !(0.0..=MAX_SMOOTHING_PX).contains(&smoothing_px)
+                {
+                    self.problems.push(Problem::HeightmapSmoothingRange {
+                        model: model.id.clone(),
+                        name: model.name.clone(),
+                        smoothing_px,
+                        limit_px: MAX_SMOOTHING_PX,
+                    });
+                }
                 if let Some((low, high)) = heightmap.value_range {
                     self.finite(&format!("{at}.value_range[0]"), low);
                     self.finite(&format!("{at}.value_range[1]"), high);

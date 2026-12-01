@@ -285,8 +285,8 @@ impl MeshData {
 pub struct HeightmapModel {
     pub width_mm: f64, pub height_mm: f64,                // the footprint, definition space
     pub white_is_high: bool,
-    pub gamma: f64,                                       // 1 = linear
-    pub smoothing_px: f64,
+    pub gamma: f64,                                       // MIN_GAMMA..=MAX_GAMMA (0.1 to 10); 1 = linear
+    pub smoothing_px: f64,                                // 0..=MAX_SMOOTHING_PX (50)
     /// The values black and white stood for in a 32-bit source, for the
     /// Inspector to show; they change no height.
     pub value_range: Option<(f64, f64)>,
@@ -353,6 +353,19 @@ As built in slice 2:
   the columns, the pixels at an edge standing in for those beyond it;
   the curve, the brightness raised to `gamma`; and `1 − height` when
   `white_is_high` is false.
+- **The smoothing's work is bounded.** A `.dcv` is untrusted input, and
+  a blur costs pixels × reach. `smoothing_px` is held to
+  `MAX_SMOOTHING_PX` (50) and `gamma` to `MIN_GAMMA..=MAX_GAMMA` (0.1 to
+  10), by validation (`heightmap_smoothing_range`,
+  `heightmap_gamma_range`) and again by `local_heights`, which refuses
+  a value outside them (`ModelError::Setting`) before it decodes the
+  picture, since a model can be read without validation having run.
+  The blur stays two passes of at most 301 taps (three deviations of
+  50 pixels each way), so the largest picture costs at most 8192² × 2 ×
+  301 multiply-adds. Sizes read from a file are checked before what
+  they size: a mesh's text length against `MAX_TRIANGLES` before it is
+  decoded, a picture's header against `MAX_BITMAP_SIDE_PX` before its
+  image data is, and the buffer of heights is reserved fallibly.
 - **`local_mesh` refuses a turn that is not a finite number** itself:
   `Affine3::rotate_x` takes NaN for a quarter turn.
 - **A stored model that cannot be read is validation's
@@ -437,6 +450,10 @@ a boolean, an offset or a node edit). Warnings: `model_above_stock`,
 As built in slice 2:
 
 - **`duplicate_model_id`** is one more error, as a bitmap's is.
+- **`heightmap_smoothing_range`** (a `smoothing_px` below 0 or above
+  50) and **`heightmap_gamma_range`** (a `gamma` outside 0.1 to 10) are
+  errors; either that is not a number is `non_finite`, as every value
+  is, which also keeps it out of a saved file.
 - **`model_unreadable`** is also a mesh with no triangle or a position
   that is not finite, and a picture that is not a PNG or has a side of
   0 or above `MAX_BITMAP_SIDE_PX`. It carries which of the model's

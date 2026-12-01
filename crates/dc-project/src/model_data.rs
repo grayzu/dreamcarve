@@ -218,10 +218,12 @@ pub struct HeightmapModel {
     /// Whether white is the model's top; `false` makes black the top.
     pub white_is_high: bool,
     /// The curve: a height is the brightness, 0 to 1, raised to this
-    /// power before `white_is_high` is applied. Above 0; 1 is linear.
+    /// power before `white_is_high` is applied. From [`MIN_GAMMA`] to
+    /// [`MAX_GAMMA`]; 1 is linear.
     pub gamma: f64,
     /// The standard deviation of a Gaussian the brightness is smoothed
-    /// by on the picture's own grid, pixels, 0 or more; 0 is none.
+    /// by on the picture's own grid, pixels, from 0 to
+    /// [`MAX_SMOOTHING_PX`]; 0 is none.
     pub smoothing_px: f64,
     /// The values black and white stood for in a 32-bit source, for the
     /// Inspector to show; they change no height.
@@ -501,17 +503,34 @@ impl PictureData {
     fn brightness(&self) -> Result<(u32, u32, Vec<f64>), ModelError> {
         let header = self.header()?;
         let bytes = decode_gray(&self.png_base64, header).map_err(ModelError::Picture)?;
-        let values = if header.bit_depth == 16 {
-            // Two bytes a sample, the high one first.
-            bytes
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|pair| f64::from(u16::from_be_bytes(*pair)) / 65_535.0)
-                .collect()
+        // One `f64` a pixel, at most 8192² of them: reserved first, so a
+        // machine that cannot spare them is told so and not aborted.
+        let pixels = if header.bit_depth == 16 {
+            bytes.len() / 2
         } else {
-            bytes.iter().map(|byte| f64::from(*byte) / 255.0).collect()
+            bytes.len()
         };
+        let mut values: Vec<f64> = Vec::new();
+        values.try_reserve_exact(pixels).map_err(|_| {
+            ModelError::Picture(BitmapError::Png {
+                message: format!(
+                    "there is no memory for its {} × {} pixels",
+                    header.width_px, header.height_px
+                ),
+            })
+        })?;
+        if header.bit_depth == 16 {
+            // Two bytes a sample, the high one first.
+            values.extend(
+                bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| f64::from(u16::from_be_bytes(*pair)) / 65_535.0),
+            );
+        } else {
+            values.extend(bytes.iter().map(|byte| f64::from(*byte) / 255.0));
+        }
         Ok((header.width_px, header.height_px, values))
     }
 }
@@ -819,12 +838,20 @@ impl HeightmapModel {
         };
         setting("width_mm", self.width_mm, self.width_mm > 0.0, "above 0")?;
         setting("height_mm", self.height_mm, self.height_mm > 0.0, "above 0")?;
-        setting("gamma", self.gamma, self.gamma > 0.0, "above 0")?;
+        // Held here as validation holds them, and before the picture is
+        // decoded: this is reached by a file that was never validated
+        // too, and the smoothing's work grows with its radius.
+        setting(
+            "gamma",
+            self.gamma,
+            (MIN_GAMMA..=MAX_GAMMA).contains(&self.gamma),
+            "from 0.1 to 10",
+        )?;
         setting(
             "smoothing_px",
             self.smoothing_px,
-            self.smoothing_px >= 0.0,
-            "0 or more",
+            (0.0..=MAX_SMOOTHING_PX).contains(&self.smoothing_px),
+            "from 0 to 50",
         )?;
         let (width_px, height_px, mut values) = self.picture.brightness()?;
         if self.smoothing_px > 0.0 {
@@ -852,19 +879,27 @@ impl HeightmapModel {
 /// standard deviation `sigma_px`: along the rows and then along the
 /// columns, which is the same as over the plane. A pixel at an edge
 /// stands in for those beyond it, so a flat picture stays flat.
+///
+/// **The work is bounded.** The caller holds `sigma_px` to
+/// [`MAX_SMOOTHING_PX`], and it is clamped to that again here, so the
+/// weights reach at most `3 × 50 = 150` pixels each way: 301 taps a
+/// pixel a pass, two passes. The largest picture, 8192 × 8192, is then
+/// at most `8192² × 2 × 301`, about 4 × 10¹⁰ multiply-adds, whatever a
+/// file says, and never pixels × pixels.
 fn smoothed(values: &[f64], width_px: u32, height_px: u32, sigma_px: f64) -> Vec<f64> {
-    // A side is at most `MAX_BITMAP_SIDE_PX`, so a reach past it adds
-    // nothing; the cast is of a value within that.
-    let longest = f64::from(width_px.max(height_px));
+    let sigma_px = sigma_px.clamp(f64::MIN_POSITIVE, MAX_SMOOTHING_PX);
+    // At most 150, so the cast is of a small whole number.
     #[allow(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "clamped to 1..=the picture's longer side above"
+        reason = "clamped to 1..=150 above"
     )]
-    let reach = (SMOOTHING_REACH * sigma_px).ceil().clamp(1.0, longest) as usize;
+    let reach = (SMOOTHING_REACH * sigma_px)
+        .ceil()
+        .clamp(1.0, SMOOTHING_REACH * MAX_SMOOTHING_PX) as usize;
     let weights: Vec<f64> = (0..=reach)
         .map(|k| {
-            #[allow(clippy::cast_precision_loss, reason = "at most 8192")]
+            #[allow(clippy::cast_precision_loss, reason = "at most 150")]
             let d = k as f64 / sigma_px;
             (-0.5 * d * d).exp()
         })

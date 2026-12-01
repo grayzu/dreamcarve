@@ -95,14 +95,50 @@ spec it belongs to.
   the height of those faces, so mesh and closed form agree to rounding
   at any coarseness. A test against the smooth solid adds the chord
   error itself.
+- **`Digest` lives in `dc-geometry`** and `dc-sim` exports the same
+  type, so nothing above it changed.
 - Slice 9, the Pocket split. **The flat-cutter test stays in
   `Setup::of`**, not in `generate_pocket` as the design had it:
   `generate_pocket` and V-Carve's clearing share it, and moving it
   would change the order errors are found in. The level code tests no
   cutter, which is all rough needs. It was built in its own worktree
   beside slice 1 and rebased onto it.
-- **`Digest` lives in `dc-geometry`** and `dc-sim` exports the same
-  type, so nothing above it changed.
+- Slice 2, format 33. **A payload keeps what is worked out from it
+  once**: `MeshData` and `PictureData` have private fields and a memo
+  of their key and of whether they can be read, so validation, which
+  runs on every load, save and edit, decodes a large mesh once. They
+  are `Eq`, so two snapshots' `Arc`s of one payload compare by pointer.
+- **A model that cannot be read is a validation error
+  (`model_unreadable`), not a failure to load**, and its mesh is held
+  to `MAX_TRIANGLES` by the length of its text before it is decoded.
+- **`HeightSamples` for the design's `Heights16`**: `f64` fractions of
+  the model's height with the footprint, and `at` for a point. The
+  curve is brightness to the power `gamma`, then `1 − height` when
+  white is not high; the smoothing is a Gaussian of standard deviation
+  `smoothing_px`, clamped at the edges.
+- **`Boundary` is tagged externally**, as the Rust guidelines have an
+  enum with unit variants (`"around_model"`, `{ "shapes": … }`), and
+  **a Surface Rough has no `raster_angle_deg`**: its
+  `ClearanceStrategy::Raster` holds the angle.
+- **`model_in_shape_command` is, in a project, a model's definition
+  that holds a `shape`**; the commands of slice 7 refuse with the same
+  problem. **`duplicate_model_id`** was added.
+- **Nothing is exported for a surface operation yet**: the two
+  generators return `CamError::SurfaceNotBuilt`, the safety pass's
+  material for them is unresolved, and the app lists them by name with
+  no editor and does not offer them in the Add menu.
+- **`dc-import` gained `model: None` in its two definition literals**
+  (`svg.rs`, `dxf.rs`): a new field of `FeatureDefinition` does not
+  compile without it. Nothing else of the crate was touched.
+- **A heightmap's smoothing and curve have limits** (a security
+  review's finding, fixed in the slice): `smoothing_px` 0 to 50
+  (`MAX_SMOOTHING_PX`) and `gamma` 0.1 to 10, held by validation
+  (`heightmap_smoothing_range`, `heightmap_gamma_range`) and again by
+  `local_heights`, so the blur is at most 301 taps a pixel a pass
+  whatever a file says. Functional 132 says 0 to 50.
+- **`Affine3::rotate_x` and `rotate_y` take a turn that is not a number
+  for a quarter turn**, so `Model::local_mesh` refuses one itself.
+  Slice 1's function is as it was.
 
 ## Where it stands
 
@@ -114,7 +150,7 @@ no slice of this phase has touched.
 `cargo nextest` is not installed on this machine, so the gate's tests
 ran as `cargo test --workspace --no-fail-fast`, which includes the doc
 tests. After slice 1: 4,032 pass, with the same 50 ignored
-and the same one failing. After slice 9: 4,034.
+and the same one failing. After slice 9: 4,034. After slice 2: 4,070.
 
 ## Slices
 
@@ -122,7 +158,7 @@ and the same one failing. After slice 9: 4,034.
 | --- | --- | --- |
 | 0 | The specs: `functional.md` (capabilities 128–154, acceptance 159–194, S23–S27), `design.md` (22 slices), the survey; `NOTES.md` folded in; the roadmap's phase 7 brought up to date | done |
 | 1 | `dc-geometry`: meshes and height grids. `TriMesh`, `Box3`, `Affine3`, `HeightGrid` (conservative sampling, `mask`, `contours`), `Digest` moved from `dc-sim`, the six exact shapes behind `test-support` | done |
-| 2 | Format 33 | |
+| 2 | Format 33. `Model`, `ModelSource`, mesh and heightmap payloads behind `Arc`; `local_mesh`, `local_heights`; a definition's `model`; `SurfaceRoughOp` and `SurfaceFinishOp`, with generators that refuse until slices 10 and 11; `v32_to_v33`; sixteen new `Problem`s; the project-file chapter | done |
 | 3 | STL and OBJ | |
 | 4 | 3MF | |
 | 5 | Heightmap pictures and the outline | |

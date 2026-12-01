@@ -663,8 +663,8 @@ A heightmap's fields:
 | --- | --- |
 | `width_mm`, `height_mm` | The picture's size in millimetres, each above 0. Its top row of pixels is at the highest Y. |
 | `white_is_high` | `true`: white is the model's top and black its bottom. `false`: the reverse. The instance's `z_top_mm` and `z_bottom_mm` say where top and bottom are. |
-| `gamma` | The curve, above 0: a pixel's brightness, from 0 to 1, raised to this power. `1.0` is linear. |
-| `smoothing_px` | The radius, in pixels, the picture is smoothed by before it is read, 0 or more (the standard deviation of a Gaussian). `0.0` is none. |
+| `gamma` | The curve: a pixel's brightness, from 0 to 1, raised to this power. From 0.1 to 10 (`heightmap_gamma_range` otherwise); `1.0` is linear. |
+| `smoothing_px` | The radius, in pixels, the picture is smoothed by before it is read (the standard deviation of a Gaussian), from 0 to 50 (`heightmap_smoothing_range` otherwise). `0.0` is none. |
 | `value_range` | `null`, or `[lowest, highest]`: the values black and white stood for in a source of measured heights. For you to read; it changes no height. |
 | `picture` | `png_base64`: an 8- or 16-bit grayscale PNG (`heightmap_not_grayscale` otherwise), base64-encoded with padding, on one line. At most 8192 pixels a side (`model_unreadable`). Smoothing and the curve are applied when it is read; the stored picture is never changed. |
 
@@ -801,7 +801,7 @@ Errors stop export. Warnings do not.
 | An enabled operation that targets construction geometry, or an Inlay whose `boundary` lists it (`construction_targeted`) | |
 | A `shape` with a size that cannot be: not above 0, a corner past half the shorter side, a polygon's `sides` outside 3 to 50, a gear's `teeth` outside 6 to 200 or `pressure_angle_deg` outside 10 to 35, or gear sizes that cannot be together (teeth deeper than the gear's radius, flanks that cross below the crest, a root fillet or crest radius too large for the tooth spacing, a bore as wide as the roots) | A shape whose `profiles` are not the outline its sizes give (`shape_outline_differs`): the cut follows `profiles` |
 | A group id used twice (`duplicate_group_id`), or an instance whose `group` names no group (`dangling_group`) | |
-| A model with an id used twice, geometry that cannot be read (`model_unreadable`) or a picture that is not 8- or 16-bit grayscale (`heightmap_not_grayscale`); a definition whose `model` names none (`model_unknown`) or that has a `shape` as well (`model_in_shape_command`); an instance of a model without both `z_top_mm` and `z_bottom_mm`, the top above the bottom (`model_without_heights`) (see [`models`](#models)) | A model whose top is above the stock top (`model_above_stock`) or whose bottom is below the stock bottom (`model_below_stock`) |
+| A model with an id used twice, geometry that cannot be read (`model_unreadable`) or a picture that is not 8- or 16-bit grayscale (`heightmap_not_grayscale`); a heightmap's `smoothing_px` outside 0 to 50 or `gamma` outside 0.1 to 10 (`heightmap_smoothing_range`, `heightmap_gamma_range`); a definition whose `model` names none (`model_unknown`) or that has a `shape` as well (`model_in_shape_command`); an instance of a model without both `z_top_mm` and `z_bottom_mm`, the top above the bottom (`model_without_heights`) (see [`models`](#models)) | A model whose top is above the stock top (`model_above_stock`) or whose bottom is below the stock bottom (`model_below_stock`) |
 | An enabled Surface Rough or Surface Finish with no model (`surface_no_targets`), a target that is not a model (`surface_target_not_model`), a boundary shape with an open path (`boundary_shape_open`) or more stock left than a model is tall (`surface_leave_exceeds_model`); a Surface Finish's scallop height or slope range out of its range (`surface_scallop_out_of_range`, `surface_slope_invalid`) | |
 
 The checks in the rows from "A feed or plunge rate" down look only at
