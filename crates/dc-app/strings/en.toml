@@ -17,6 +17,8 @@
 one = "“{name}”"
 many = "{count} {count|shape|shapes}"
 pictures = "{count} {count|picture|pictures}"
+# Shapes and pictures together (capability 58b): each kind's subject.
+items = "{shapes} and {pictures}"
 
 # The undo labels (functional spec, capability 52): the Edit menu shows
 # the step it would undo.
@@ -106,6 +108,7 @@ make_arc = "Make segment of {subject} an arc"
 make_curve = "Make segment of {subject} a curve"
 offset = "Offset {subject}"
 weld = "Weld {subject}"
+repair = "Repair {subject}"
 subtract = "Subtract from {subject}"
 intersect = "Intersect {subject}"
 trim = "Trim {subject}"
@@ -149,7 +152,7 @@ height_help = "How deep the stock is, along Y, front to back: above 0 and at mos
 thickness = "Thickness"
 thickness_help = "How thick the material is: above 0 and at most 6000 mm (236 in). Measure it; every depth is checked against it. Empty is not set, and export refuses until it is."
 margin = "Margin"
-margin_help = "How far the stock reaches past the visible shapes on every side when Fit to shapes sizes it: a length, 0 or more. It is not saved with the project."
+margin_help = "How far the stock reaches past the visible shapes and pictures on every side when Fit to shapes sizes it: a length, 0 or more. It is not saved with the project."
 fit = "Fit to shapes"
 
 [project.origin]
@@ -272,6 +275,7 @@ offset = "Offset…"
 weld = "Weld"
 subtract = "Subtract"
 intersect = "Intersect"
+repair = "Repair Outline"
 join = "Join…"
 # The Tab tool, in the Shape menu since the review of 2026-11-23: it is
 # seldom wanted, a Profile mostly placing its own tabs.
@@ -1472,6 +1476,11 @@ picture_locked_help = "On, the picture cannot be moved or resized by a drag or a
 picture_proportions = "A picture keeps its proportions: the other side follows"
 picture_locked = "Locked"
 picture_one_size = "Select one picture to type its size"
+# Shapes and pictures selected together (capability 58b, 2026-11-29).
+title_items = "Properties · {shapes} {shapes|shape|shapes} and {pictures} {pictures|picture|pictures}"
+items_one_size = "A picture keeps its proportions, so shapes and pictures are not scaled together. Select only shapes to scale them, or one picture to resize it."
+items_w_help = "The width of the box round the selected shapes and pictures, along X. Read-only: a picture keeps its proportions, so shapes and pictures are not scaled together."
+items_h_help = "The height of the box round the selected shapes and pictures, along Y. Read-only: a picture keeps its proportions, so shapes and pictures are not scaled together."
 picture_carved_by = "Carved by: {names}"
 picture_not_carved = "No Photo V-Carve carves the selection"
 picture_hover = "Picture “{name}”"
@@ -1527,6 +1536,7 @@ distribute_vertical_centres = "Distribute vertically by centres"
 disabled_nothing = "Select shapes to rotate, flip or centre them"
 disabled_locked = "Every selected shape is locked: unlock one to arrange it"
 disabled_pictures = "A picture cannot be rotated or flipped"
+disabled_with_pictures = "Pictures do not turn or flip. Select only shapes to rotate or flip them."
 disabled_distribute = "Select three or more unlocked shapes to distribute them"
 locked_one = "“{name}” is locked, so it stayed where it was"
 locked_many = "{count} locked {count|shape|shapes} stayed where {count|it was|they were}: {names}"
@@ -2001,6 +2011,7 @@ not_closed = "“{name}” is not a closed outline, so it encloses no area to we
 two_shapes = "Select two or more closed shapes."
 no_overlap = "The shapes share no area, so there is nothing to keep."
 nothing_left = "Nothing is left of the first shape."
+repair_nothing = "Nothing to repair: each selected outline is closed and crosses nowhere."
 
 # The Edit nodes tool (capability 92): its bar's prompt and buttons, and
 # why an edit was refused.

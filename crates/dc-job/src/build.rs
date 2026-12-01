@@ -84,6 +84,9 @@ pub struct Finding {
     pub op: Option<OperationId>,
     /// The shape it is about, when it is about one.
     pub shape: Option<ShapeRef>,
+    /// Where on the stock it is, project millimetres, when it is at one
+    /// point: where a shape's outline crosses itself.
+    pub at_mm: Option<dc_geometry::Point>,
 }
 
 impl Finding {
@@ -97,6 +100,7 @@ impl Finding {
             tier: Tier::Error,
             op: None,
             shape: None,
+            at_mm: None,
         }
     }
 
@@ -110,6 +114,7 @@ impl Finding {
             tier: Tier::of_warning_code(code),
             op: None,
             shape: None,
+            at_mm: None,
         }
     }
 
@@ -129,6 +134,12 @@ impl Finding {
     #[must_use]
     pub fn on_shape(self, shape: Option<ShapeRef>) -> Self {
         Self { shape, ..self }
+    }
+
+    /// The finding at `at_mm` on the stock.
+    #[must_use]
+    pub fn at_point(self, at_mm: Option<dc_geometry::Point>) -> Self {
+        Self { at_mm, ..self }
     }
 }
 
@@ -385,9 +396,12 @@ fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -
             }
             out.runs.extend(runs);
         }
-        Err(e) => out
-            .findings
-            .push(Finding::error(e.to_string()).for_op(Some(id.clone()))),
+        Err(e) => out.findings.push(
+            Finding::error(e.to_string())
+                .for_op(Some(id.clone()))
+                .on_shape(e.shape().cloned())
+                .at_point(e.point()),
+        ),
     }
     out
 }

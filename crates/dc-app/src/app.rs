@@ -26,7 +26,7 @@ use crate::history::LabelledHistory;
 use crate::import::{DrawingImport, Dropped, FileKind, PictureImport, Purpose};
 use crate::prefs::Prefs;
 use crate::scene::{Scene, TargetMarks};
-use crate::selection::{ClickMode, Selection, pictures_clicked};
+use crate::selection::{ClickMode, Selection};
 use crate::strings::{StrKey, Strings};
 use crate::view::{ColourMode, View, Visibility};
 
@@ -863,8 +863,9 @@ impl App {
         &self.selection
     }
 
-    /// Selects `selection`, less anything the project does not have: one
-    /// kind of thing is selected at a time. Not an undo step. Nothing while an
+    /// Selects `selection`, less anything the project does not have:
+    /// shapes and pictures, alone or together (capability 58b), placed
+    /// tabs alone, or one operation. Not an undo step. Nothing while an
     /// operation's targets are being edited: a click there toggles a
     /// target ([`App::toggle_target`]).
     pub fn select(&mut self, selection: Selection) {
@@ -883,7 +884,8 @@ impl App {
     /// 15, #544): what the Pictures rows and the Viewport highlight, what
     /// Properties shows ([`crate::pictures::properties`]) and what *Add ▸
     /// Photo V-Carve* carves ([`crate::operations::add`]): the selection's
-    /// [`Selection::Bitmaps`]. Empty whenever shapes, tabs or an operation
+    /// [`Selection::Bitmaps`], or the pictures of a [`Selection::Mixed`]
+    /// (capability 58b). Empty whenever tabs, an operation or shapes alone
     /// are selected.
     #[must_use]
     pub fn selected_pictures(&self) -> &[BitmapId] {
@@ -900,10 +902,13 @@ impl App {
 
     /// A click on picture `id`, on its row in the Design Tree or on the
     /// Viewport ([`crate::viewport::pick::Hit::Bitmap`]): it alone, added
-    /// with Shift, or in or out with Ctrl/⌘ ([`pictures_clicked`]).
+    /// with Shift, or in or out with Ctrl/⌘, the shapes selected staying
+    /// with Shift and Ctrl/⌘ ([`Selection::clicked`]; capability 58b).
     pub fn click_picture(&mut self, id: &BitmapId, mode: ClickMode) {
-        let ids = pictures_clicked(self.selection.bitmaps(), id, mode);
-        self.select_pictures(ids);
+        let next = self
+            .selection
+            .clicked(&crate::viewport::pick::Hit::Bitmap(id.clone()), mode);
+        self.select(next);
     }
 
     /// The operation the editor shows, when one is (capability 66).

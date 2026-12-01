@@ -70,6 +70,13 @@ as G-code they can trust.
    the outer shape for inside/outside determination, so a ring cuts as a ring.
 8. Open paths in the SVG are imported but not targeted by the default Profile
    operation, and `check` reports them.
+8a. A subpath closed with `Z` whose last point is within the flatten
+   tolerance of its first ends on its first, and its spikes (the line
+   running out and straight back, no wider than the tolerance) are left
+   out (added 2026-11-29: drawing programs round a closing curve's end a
+   few micrometres off its start, and an overshooting handle doubles a
+   curve back on itself; the outline then crossed itself, and no
+   operation could cut line art that cut in other programs).
 9. Units: the `.dcv` states its display units (mm or inch); G-code is emitted
    in the post-processor's units with the correct units command.
 

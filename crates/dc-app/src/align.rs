@@ -61,7 +61,7 @@ pub enum Spacing {
 const STILL_MM: f64 = 1e-9;
 
 /// `delta`, or nothing at all when it is less than [`STILL_MM`].
-fn settled(delta: f64) -> f64 {
+pub(crate) fn settled(delta: f64) -> f64 {
     if delta.abs() > STILL_MM { delta } else { 0.0 }
 }
 
@@ -76,6 +76,37 @@ fn boxes(project: &Project, ids: &[InstanceId]) -> Vec<(InstanceId, Rect)> {
         .collect()
 }
 
+/// How far a box `bounds` moves, X then Y, so its `side` meets the same
+/// side of `reference`: nothing for one already there. A shape's box and
+/// a picture's footprint are aligned alike (capability 58b).
+pub(crate) fn shift(side: Align, bounds: Rect, reference: Rect) -> (f64, f64) {
+    let (dx, dy) = match side {
+        Align::Left => (reference.min.x - bounds.min.x, 0.0),
+        Align::Right => (reference.max.x - bounds.max.x, 0.0),
+        Align::Centre => (
+            f64::midpoint(reference.min.x, reference.max.x)
+                - f64::midpoint(bounds.min.x, bounds.max.x),
+            0.0,
+        ),
+        Align::Bottom => (0.0, reference.min.y - bounds.min.y),
+        Align::Top => (0.0, reference.max.y - bounds.max.y),
+        Align::Middle => (
+            0.0,
+            f64::midpoint(reference.min.y, reference.max.y)
+                - f64::midpoint(bounds.min.y, bounds.max.y),
+        ),
+    };
+    (settled(dx), settled(dy))
+}
+
+/// The stock as a box, from its corner at the origin.
+pub(crate) fn stock_box(project: &Project) -> Rect {
+    Rect::from_point(dc_geometry::Point::new(0.0, 0.0)).including(dc_geometry::Point::new(
+        project.stock.width_mm,
+        project.stock.height_mm,
+    ))
+}
+
 /// The moves that align `movable` by `side` to `reference`, one for
 /// each: no move at all for a shape already there.
 fn to_box(
@@ -87,23 +118,8 @@ fn to_box(
     boxes(project, movable)
         .into_iter()
         .map(|(id, bounds)| {
-            let (dx, dy) = match side {
-                Align::Left => (reference.min.x - bounds.min.x, 0.0),
-                Align::Right => (reference.max.x - bounds.max.x, 0.0),
-                Align::Centre => (
-                    f64::midpoint(reference.min.x, reference.max.x)
-                        - f64::midpoint(bounds.min.x, bounds.max.x),
-                    0.0,
-                ),
-                Align::Bottom => (0.0, reference.min.y - bounds.min.y),
-                Align::Top => (0.0, reference.max.y - bounds.max.y),
-                Align::Middle => (
-                    0.0,
-                    f64::midpoint(reference.min.y, reference.max.y)
-                        - f64::midpoint(bounds.min.y, bounds.max.y),
-                ),
-            };
-            (id, Transform::translate(settled(dx), settled(dy)))
+            let (dx, dy) = shift(side, bounds, reference);
+            (id, Transform::translate(dx, dy))
         })
         .collect()
 }
@@ -118,9 +134,7 @@ pub(crate) fn align(
     side: Align,
     to_stock: bool,
 ) -> Vec<(InstanceId, Transform)> {
-    let stock = Rect::from_point(dc_geometry::Point::new(0.0, 0.0)).including(
-        dc_geometry::Point::new(project.stock.width_mm, project.stock.height_mm),
-    );
+    let stock = stock_box(project);
     let reference = if to_stock || selected.len() < 2 {
         Some(stock)
     } else {
@@ -140,17 +154,34 @@ pub(crate) fn distribute(
     axis: Axis,
     spacing: Spacing,
 ) -> Vec<(InstanceId, Transform)> {
-    struct Entry {
-        id: InstanceId,
+    spread(boxes(project, movable), axis, spacing)
+        .into_iter()
+        .map(|(id, delta)| {
+            let moved = match axis {
+                Axis::Horizontal => Transform::translate(delta, 0.0),
+                Axis::Vertical => Transform::translate(0.0, delta),
+            };
+            (id, moved)
+        })
+        .collect()
+}
+
+/// How far each of `boxes` moves along `axis` to space them evenly
+/// between the two outermost, which stay: a shape's box or a picture's
+/// footprint alike (capability 58b). In the order the boxes are spaced
+/// in; none for fewer than three.
+pub(crate) fn spread<K>(boxes: Vec<(K, Rect)>, axis: Axis, spacing: Spacing) -> Vec<(K, f64)> {
+    struct Entry<K> {
+        id: K,
         min: f64,
         max: f64,
     }
-    impl Entry {
+    impl<K> Entry<K> {
         fn centre(&self) -> f64 {
             f64::midpoint(self.min, self.max)
         }
     }
-    let mut entries: Vec<Entry> = boxes(project, movable)
+    let mut entries: Vec<Entry<K>> = boxes
         .into_iter()
         .map(|(id, bounds)| match axis {
             Axis::Horizontal => Entry {
@@ -199,8 +230,8 @@ pub(crate) fn distribute(
         }
     }
     entries
-        .iter()
-        .zip(&targets)
+        .into_iter()
+        .zip(targets)
         .enumerate()
         .map(|(index, (entry, target))| {
             // The outermost two stay where they are.
@@ -209,11 +240,7 @@ pub(crate) fn distribute(
             } else {
                 settled(target - entry.min)
             };
-            let moved = match axis {
-                Axis::Horizontal => Transform::translate(delta, 0.0),
-                Axis::Vertical => Transform::translate(0.0, delta),
-            };
-            (entry.id.clone(), moved)
+            (entry.id, delta)
         })
         .collect()
 }

@@ -760,7 +760,7 @@ pub(crate) fn build_profiles(path: &MmPath, tolerance_mm: f64) -> Vec<Polyline> 
     for (el, arc) in path.bez.elements().iter().zip(&path.arcs) {
         match (*el, arc) {
             (PathEl::MoveTo(p), _) => {
-                out.extend(std::mem::take(&mut profile).finish(false));
+                out.extend(std::mem::take(&mut profile).finish(false, tolerance_mm));
                 profile.push(point(p), None);
                 subpath_start = p;
             }
@@ -777,12 +777,12 @@ pub(crate) fn build_profiles(path: &MmPath, tolerance_mm: f64) -> Vec<Polyline> 
                 });
             }
             (PathEl::ClosePath, _) => {
-                out.extend(std::mem::take(&mut profile).finish(true));
+                out.extend(std::mem::take(&mut profile).finish(true, tolerance_mm));
             }
         }
         current = el.end_point().unwrap_or(subpath_start);
     }
-    out.extend(profile.finish(false));
+    out.extend(profile.finish(false, tolerance_mm));
     out
 }
 
@@ -835,11 +835,24 @@ impl ProfileBuilder {
     /// The finished polyline, or `None` with fewer than two points. A
     /// closed subpath that goes once round one circle is the two
     /// half-circle arcs from its start, as `Polyline::circle` makes.
-    fn finish(mut self, closed: bool) -> Option<Polyline> {
+    ///
+    /// A closed subpath whose last point is within `tolerance_mm` of its
+    /// first ends on the first, and its spikes within `tolerance_mm` go
+    /// (`Polyline::without_spikes`). Drawing programs round: a path
+    /// closed with `Z` a curve's width from its start ends a few
+    /// micrometres off it, and a curve's overshooting handle doubles it
+    /// back on itself; either leaves the outline touching or crossing
+    /// itself, which no operation can cut, where the drawing shows
+    /// nothing wrong (the maintainer's line art, 2026-11-29). Neither
+    /// moves the
+    /// outline further than flattening its curves does.
+    fn finish(mut self, closed: bool, tolerance_mm: f64) -> Option<Polyline> {
+        let close_mm = tolerance_mm.max(EPS_MM);
         if closed {
             match (self.points.first(), self.points.last()) {
                 (Some(first), Some(last))
-                    if self.points.len() > 1 && first.distance_to(*last) <= EPS_MM =>
+                    if (self.points.len() > 2 && first.distance_to(*last) <= close_mm)
+                        || (self.points.len() == 2 && first.distance_to(*last) <= EPS_MM) =>
                 {
                     // The last segment now ends at the first point.
                     self.points.pop();
@@ -878,7 +891,12 @@ impl ProfileBuilder {
                 Vertex::new(p.x, p.y, bulge)
             })
             .collect();
-        Some(Polyline::new(vertices, closed))
+        let polyline = Polyline::new(vertices, closed);
+        Some(if closed {
+            polyline.without_spikes(close_mm)
+        } else {
+            polyline
+        })
     }
 }
 
@@ -1735,6 +1753,45 @@ mod tests {
             let result = parse(markup);
             assert_eq!(result.definitions.len(), 1, "{markup}");
         }
+    }
+
+    /// The maintainer's line art (2026-11-29): a path closed with `Z` a
+    /// few micrometres from where it began, as drawing programs round its
+    /// last curve's end, imports closed on its first point, so no edge
+    /// meets it; and a curve whose handle overshoots, doubling the line
+    /// back on itself 5 µm wide, imports without the spike. Both outlines
+    /// are contours an operation can cut; each crossed itself before.
+    #[test]
+    fn a_path_closed_a_few_micrometres_off_and_a_spike_import_as_contours() {
+        // 0.002 mm short of its start, then Z; and a curve to the start.
+        let off = parse(
+            r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100"><path d="M10,10 L60,10 L60,60 C40,70 20,40 10.002,10.0005 Z" fill="black"/></svg>"#,
+        );
+        let outline = only_profile(&off);
+        assert!(outline.is_closed());
+        let first = outline.vertices()[0].point();
+        assert!(
+            outline
+                .vertices()
+                .iter()
+                .skip(1)
+                .all(|v| v.point().distance_to(first) > 0.005),
+            "no second vertex a few micrometres from the first"
+        );
+        dc_geometry::Contour::new(outline.clone()).expect("a contour");
+
+        // A tip 0.004 mm long, then straight back 5 µm off the way out.
+        let spike = parse(
+            r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100"><path d="M0,0 L40,0 L40,40 L20.003,20.004 L20.006,20.012 L10,10.006 L0,40 Z" fill="black"/></svg>"#,
+        );
+        let outline = only_profile(&spike);
+        dc_geometry::Contour::new(outline.clone()).expect("a contour without the spike");
+        assert_eq!(
+            outline.vertices().len(),
+            6,
+            "one of the spike's two vertices is gone: {:?}",
+            outline.vertices()
+        );
     }
 
     #[test]

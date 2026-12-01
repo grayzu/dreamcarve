@@ -535,6 +535,7 @@ fn draw_row(ui: &mut Ui, state: &FrameState<'_>, row: &Row, stripe: bool, out: &
             selection: row.selection(),
             op: row.op.clone(),
             field: row.field.clone(),
+            at_mm: row.at_mm,
         });
     }
 

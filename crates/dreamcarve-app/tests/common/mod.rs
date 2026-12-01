@@ -143,7 +143,17 @@ pub fn go_to(harness: &mut Harness<'_, Shell>, name: &str) {
     harness
         .get_by_role_and_label(egui::accesskit::Role::Tab, name)
         .click();
-    harness.run();
+    run_or_settle(harness);
+}
+
+/// Draws frames until the window is still, as `run` does; but where it
+/// is still working (toolpaths generating keep the spinner repainting,
+/// which on a slow runner, Windows CI, outlasts the frames `run`
+/// allows) it waits for that work instead ([`settle`]) of failing.
+pub fn run_or_settle(harness: &mut Harness<'_, Shell>) {
+    if harness.try_run().is_err() {
+        settle(harness);
+    }
 }
 
 /// Opens operation `name` in the Inspector, from the Operations step's
@@ -154,7 +164,7 @@ pub fn open_operation(harness: &mut Harness<'_, Shell>, name: &str) {
     harness
         .get_by_role_and_label(egui::accesskit::Role::ListItem, name)
         .click();
-    harness.run();
+    run_or_settle(harness);
 }
 
 /// Draws frames until the picture the Add picture sheet waits for is
