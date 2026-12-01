@@ -51,15 +51,31 @@ impl Tip {
     /// unset or out of range, and for a drill or an engraving bit, which
     /// no surface operation cuts with.
     pub fn of(tool: &Tool) -> Result<Self, CamError> {
-        // Slice 8, tests first: not built yet.
-        Err(CamError::internal("slice 8: tips are not built yet")).or_else(|e| {
-            let _ = (
-                check_diameter(tool),
-                ToolKind::Drill,
-                SurfaceCutterProblem::NoShape,
-            );
-            Err(e)
-        })
+        check_diameter(tool)?;
+        let radius_mm = tool.diameter_mm / 2.0;
+        let refused = |problem| CamError::SurfaceCutter {
+            tool: tool.name.clone(),
+            tool_id: tool.id.clone(),
+            cutter: tool.cutter.describe(),
+            problem,
+        };
+        match tool.cutter {
+            ToolKind::EndMill => Ok(Self::Flat { radius_mm }),
+            ToolKind::BallNose => Ok(Self::Ball { radius_mm }),
+            ToolKind::VBit { included_angle_deg } => tool
+                .carve_profile()
+                .map(|profile| Self::Profile { profile, radius_mm })
+                .ok_or_else(|| CamError::VBitAngleRange {
+                    tool: tool.name.clone(),
+                    tool_id: tool.id.clone(),
+                    angle_deg: included_angle_deg,
+                }),
+            ToolKind::TaperedBallNose { .. } => tool
+                .carve_profile()
+                .map(|profile| Self::Profile { profile, radius_mm })
+                .ok_or_else(|| refused(SurfaceCutterProblem::TaperedBallNoseUnusable)),
+            ToolKind::Engraver | ToolKind::Drill => Err(refused(SurfaceCutterProblem::NoShape)),
+        }
     }
 
     /// A flat tip of `radius_mm`: what Surface Rough cuts with whatever
@@ -90,9 +106,22 @@ impl Tip {
     /// below 0 is 0.
     #[must_use]
     pub fn height_mm(&self, d_mm: f64) -> Option<f64> {
-        // Slice 8, tests first: not built yet.
-        let _ = d_mm;
-        None
+        let radius_mm = self.radius_mm();
+        if d_mm.is_nan() || d_mm > radius_mm {
+            return None;
+        }
+        let d = d_mm.max(0.0);
+        Some(match self {
+            Self::Flat { .. } => 0.0,
+            // `R − √(R² − d²)`, written to keep its digits near the axis.
+            Self::Ball { .. } => {
+                d * d / (radius_mm + ((radius_mm - d) * (radius_mm + d)).max(0.0).sqrt())
+            }
+            Self::Profile { profile, .. } => profile
+                .height_mm(d)
+                .or_else(|| profile.cap_height_mm())
+                .unwrap_or(0.0),
+        })
     }
 
     /// The radius a scallop between two passes is reckoned from, mm: a
@@ -100,8 +129,14 @@ impl Tip {
     /// and for a V-bit, which leave no such ridge.
     #[must_use]
     pub const fn scallop_radius_mm(&self) -> Option<f64> {
-        // Slice 8, tests first: not built yet.
-        None
+        match *self {
+            Self::Ball { radius_mm } => Some(radius_mm),
+            Self::Profile {
+                profile: BitProfile::TaperedBall { tip_radius_mm, .. },
+                ..
+            } => Some(tip_radius_mm),
+            Self::Flat { .. } | Self::Profile { .. } => None,
+        }
     }
 }
 

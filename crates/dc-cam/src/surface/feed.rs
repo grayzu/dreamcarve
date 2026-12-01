@@ -25,9 +25,23 @@ use dc_geometry::Point3;
 /// them.
 #[must_use]
 pub fn descent_feed_mm_min(a: Point3, b: Point3, feed_mm_min: f64, plunge_mm_min: f64) -> f64 {
-    // Slice 8, tests first: not built yet.
-    let _ = (a, b, plunge_mm_min);
-    feed_mm_min
+    let descent_mm = a.z - b.z;
+    // A descent that is not a number fails this test, and is held below
+    // to the lower of the two rates: never let through at the cutting
+    // feed.
+    if descent_mm <= 0.0 {
+        return feed_mm_min;
+    }
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let length_mm = (dx * dx + dy * dy + descent_mm * descent_mm).sqrt();
+    let limited = plunge_mm_min * length_mm / descent_mm;
+    if limited < feed_mm_min {
+        limited
+    } else if limited.is_nan() {
+        feed_mm_min.min(plunge_mm_min)
+    } else {
+        feed_mm_min
+    }
 }
 
 #[cfg(test)]

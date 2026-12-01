@@ -62,9 +62,7 @@ const MAX_COARSENINGS: u32 = 6;
 /// (upstream's `sliceDecimationTolerance`).
 #[must_use]
 pub fn slice_decimation_tolerance_mm(radius_mm: f64) -> f64 {
-    // Slice 8, tests first: not built yet.
-    let _ = radius_mm;
-    0.0
+    (radius_mm * 0.01).clamp(0.002, 0.02)
 }
 
 /// Where the models are above a level.
@@ -120,9 +118,68 @@ impl Sections<'_> {
     /// bring them within it; a mesh's own corners can only be reduced
     /// in the program that made it.
     pub fn at(&self, z_mm: f64, tolerance_mm: f64, budget: usize) -> Result<Section, CamError> {
-        // Slice 8, tests first: not built yet.
-        let _ = (z_mm, tolerance_mm, budget);
-        Err(CamError::internal("slice 8: sections are not built yet"))
+        let mut section = Section {
+            regions: Vec::new(),
+            deviation_mm: 0.0,
+            open_chains: 0,
+            warnings: Vec::new(),
+        };
+        let mut corners = 0_usize;
+        let (mut low_mm, mut high_mm) = (f64::INFINITY, f64::NEG_INFINITY);
+        for target in self.targets {
+            let Placed::Mesh { index, .. } = &target.placed else {
+                (low_mm, high_mm) = (low_mm.min(target.z_bottom_mm), high_mm.max(target.z_top_mm));
+                continue;
+            };
+            let rings = mesh_rings(index, z_mm, tolerance_mm);
+            section.deviation_mm = section.deviation_mm.max(rings.deviation_mm);
+            section.open_chains += rings.open_chains;
+            let area = if rings.rings.is_empty() && rings.open_chains > 0 {
+                // No usable section at this level: the whole outline
+                // stands in, so the model is not cut into where its
+                // skin has a hole.
+                let warning = Warning::SurfaceOpenMesh {
+                    op: self.op.clone(),
+                };
+                if !section.warnings.contains(&warning) {
+                    section.warnings.push(warning);
+                }
+                target.outline.clone()
+            } else {
+                corners += rings.corners();
+                filled(&rings.rings)
+            };
+            section.regions = joined(section.regions, area);
+        }
+        if corners > budget {
+            return Err(self.too_dense(z_mm, corners, budget));
+        }
+        if let Some(grid) = &self.grid {
+            let level_mm = z_mm + hair_mm(low_mm, high_mm);
+            let mut coarser: Option<HeightGrid> = None;
+            let mut tries = 0;
+            let rings = loop {
+                let rings = grid_rings(coarser.as_ref().unwrap_or(grid), level_mm, tolerance_mm)?;
+                if corners + rings.corners() <= budget {
+                    break rings;
+                }
+                if tries == MAX_COARSENINGS {
+                    return Err(self.too_dense(z_mm, corners + rings.corners(), budget));
+                }
+                tries += 1;
+                coarser = Some(coarsened(coarser.as_ref().unwrap_or(grid))?);
+            };
+            if let Some(used) = &coarser {
+                section.warnings.push(Warning::SurfaceSamplingReduced {
+                    op: self.op.clone(),
+                    asked_mm: self.asked_cell_mm,
+                    used_mm: used.cell_mm(),
+                });
+            }
+            section.deviation_mm = section.deviation_mm.max(rings.deviation_mm);
+            section.regions = joined(section.regions, filled(&rings.rings));
+        }
+        Ok(section)
     }
 
     /// The cell of the heightmaps' grid, mm; `None` when no target is a
@@ -175,13 +232,24 @@ impl Rings {
 /// `tolerance_mm` (upstream's `resolveClosedModelSection`). None when
 /// the level is above the mesh's top or below its bottom.
 pub(crate) fn mesh_rings(index: &SliceIndex, z_mm: f64, tolerance_mm: f64) -> Rings {
-    // Slice 8, tests first: not built yet.
-    let _ = (index, z_mm, tolerance_mm);
-    Rings {
+    let (min_mm, max_mm) = (index.min_z_mm(), index.max_z_mm());
+    let hair_mm = hair_mm(min_mm, max_mm);
+    let mut rings = Rings {
         rings: Vec::new(),
         deviation_mm: 0.0,
         open_chains: 0,
+    };
+    if !(z_mm <= max_mm - hair_mm && z_mm >= min_mm - hair_mm) {
+        return rings;
     }
+    let slice = index.slice((z_mm + hair_mm).max(min_mm + hair_mm).min(max_mm - hair_mm));
+    rings.open_chains = slice.open_chains;
+    for polygon in slice.polygons.iter().filter(|p| p.len() >= 3) {
+        let (thinned, deviation_mm) = simplify_closed_ring(polygon, tolerance_mm);
+        rings.deviation_mm = rings.deviation_mm.max(deviation_mm);
+        rings.rings.push(thinned);
+    }
+    rings
 }
 
 /// The outlines of where `grid` is at or above `level_mm`, thinned
@@ -225,8 +293,29 @@ pub(crate) fn filled(rings: &[Vec<Point>]) -> Vec<Region> {
 /// covers, so it is never below `grid`, and an outline taken from it
 /// holds every cell of `grid` that reaches the level.
 pub(crate) fn coarsened(grid: &HeightGrid) -> Result<HeightGrid, GeometryError> {
-    // Slice 8, tests first: not built yet.
-    Ok(grid.clone())
+    let (origin, cell_mm) = (grid.origin(), grid.cell_mm());
+    let (nx, ny) = (grid.nx().div_ceil(2), grid.ny().div_ceil(2));
+    let area = Rect {
+        min: origin,
+        max: Point::new(
+            origin.x + f64::from(nx) * 2.0 * cell_mm,
+            origin.y + f64::from(ny) * 2.0 * cell_mm,
+        ),
+    };
+    HeightGrid::from_fn(area, cell_mm * 2.0, |rect| {
+        // The four cells' middles are a quarter and three quarters of
+        // the way across the new cell.
+        let (width_mm, height_mm) = (rect.width_mm(), rect.height_mm());
+        [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)]
+            .into_iter()
+            .filter_map(|(across, up)| {
+                let middle =
+                    Point::new(rect.min.x + width_mm * across, rect.min.y + height_mm * up);
+                let (i, j) = grid.cell_at(middle)?;
+                grid.z_mm(i, j)
+            })
+            .reduce(f64::max)
+    })
 }
 
 /// The distance from `p` to the segment from `a` to `b`, mm.
@@ -312,9 +401,41 @@ fn doubled_area(ring: &[Point]) -> f64 {
 /// that is not above 0, and a ring whose thinning would enclose nothing
 /// come back as they were, with a deviation of 0.
 pub(crate) fn simplify_closed_ring(ring: &[Point], tolerance_mm: f64) -> (Vec<Point>, f64) {
-    // Slice 8, tests first: not built yet.
-    let _ = tolerance_mm;
-    (ring.to_vec(), f64::NAN)
+    let unchanged = || (ring.to_vec(), 0.0);
+    // A tolerance that is not a number thins nothing either.
+    if tolerance_mm.is_nan() || tolerance_mm <= 0.0 || ring.len() < 4 {
+        return unchanged();
+    }
+    let Some(&first) = ring.first() else {
+        return unchanged();
+    };
+    let mut split = 0;
+    let mut farthest_mm = 0.0;
+    for (index, p) in ring.iter().enumerate().skip(1) {
+        let d_mm = p.distance_to(first);
+        if d_mm > farthest_mm {
+            (farthest_mm, split) = (d_mm, index);
+        }
+    }
+    if split < 2 || split > ring.len() - 2 {
+        return unchanged();
+    }
+    let (Some(out), Some(back)) = (ring.get(..=split), ring.get(split..)) else {
+        return unchanged();
+    };
+    let (out, out_deviation_mm) = thinned_run(out, tolerance_mm);
+    let mut back = back.to_vec();
+    back.push(first);
+    let (back, back_deviation_mm) = thinned_run(&back, tolerance_mm);
+    // The way back starts on the split point and ends on the first,
+    // both of which the way out already holds.
+    let mut thinned = out;
+    thinned.extend(back.iter().take(back.len().saturating_sub(1)).skip(1));
+    // Exactly 0: a ring that folded flat encloses nothing.
+    if thinned.len() < 3 || doubled_area(&thinned).abs() <= 0.0 {
+        return unchanged();
+    }
+    (thinned, out_deviation_mm.max(back_deviation_mm))
 }
 
 #[cfg(test)]

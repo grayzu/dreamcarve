@@ -31,9 +31,16 @@ pub const DEFAULT_WATERLINE_STEEP_SLOPE_DEG: f64 = 30.0;
 /// radius, both finite.
 #[must_use]
 pub fn scallop_height_to_spacing_mm(radius_mm: f64, height_mm: f64) -> Option<f64> {
-    // Slice 8, tests first: not built yet.
-    let _ = (radius_mm, height_mm);
-    None
+    let usable = radius_mm.is_finite()
+        && height_mm.is_finite()
+        && radius_mm > 0.0
+        && height_mm > 0.0
+        && height_mm < radius_mm;
+    usable.then(|| {
+        2.0 * (2.0 * radius_mm * height_mm - height_mm * height_mm)
+            .max(0.0)
+            .sqrt()
+    })
 }
 
 /// The height of the ridge, mm, a ball of `radius_mm` leaves between
@@ -42,9 +49,17 @@ pub fn scallop_height_to_spacing_mm(radius_mm: f64, height_mm: f64) -> Option<f6
 /// ball's diameter, both finite.
 #[must_use]
 pub fn spacing_to_scallop_height_mm(radius_mm: f64, spacing_mm: f64) -> Option<f64> {
-    // Slice 8, tests first: not built yet.
-    let _ = (radius_mm, spacing_mm);
-    None
+    let usable = radius_mm.is_finite()
+        && spacing_mm.is_finite()
+        && radius_mm > 0.0
+        && spacing_mm >= 0.0
+        && spacing_mm < radius_mm * 2.0;
+    usable.then(|| {
+        radius_mm
+            - (radius_mm * radius_mm - spacing_mm * spacing_mm / 4.0)
+                .max(0.0)
+                .sqrt()
+    })
 }
 
 /// The spacing, mm, at which `tip` leaves a ridge `height_mm` high on a
@@ -57,9 +72,19 @@ pub fn spacing_to_scallop_height_mm(radius_mm: f64, spacing_mm: f64) -> Option<f
 /// ridge: the caller spaces by the stepover and says why.
 #[must_use]
 pub fn scallop_spacing_mm(tip: &Tip, height_mm: f64) -> Option<f64> {
-    // Slice 8, tests first: not built yet.
-    let _ = (tip, height_mm);
-    None
+    let radius_mm = tip.scallop_radius_mm()?;
+    if let Tip::Profile {
+        profile: profile @ BitProfile::TaperedBall { .. },
+        ..
+    } = tip
+    {
+        // `NaN` is refused below; a height at the tangent point is
+        // already the cone's.
+        if height_mm >= profile.tangent_height_mm() {
+            return None;
+        }
+    }
+    scallop_height_to_spacing_mm(radius_mm, height_mm)
 }
 
 /// The height between a Waterline's rings, mm, that goes with passes
@@ -69,9 +94,8 @@ pub fn scallop_spacing_mm(tip: &Tip, height_mm: f64) -> Option<f64> {
 /// least slope (upstream's `finishScallopWaterlineStepdown`).
 #[must_use]
 pub fn waterline_step_down_mm(spacing_mm: f64, slope_min_deg: Option<f64>) -> f64 {
-    // Slice 8, tests first: not built yet.
-    let _ = (spacing_mm, slope_min_deg);
-    0.0
+    let slope_deg = slope_min_deg.unwrap_or(DEFAULT_WATERLINE_STEEP_SLOPE_DEG);
+    spacing_mm * slope_deg.to_radians().sin()
 }
 
 #[cfg(test)]

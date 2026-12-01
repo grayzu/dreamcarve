@@ -169,13 +169,20 @@ impl SliceIndex {
     /// lies in the level, or touches it from one side, gives nothing.
     #[must_use]
     pub fn slice(&self, z_mm: f64) -> Slice {
-        // Slice 8, tests first: not built yet.
-        let _ = z_mm;
-        Slice {
-            polygons: Vec::new(),
-            segments: 0,
-            open_chains: 0,
+        let mut segments = Vec::new();
+        if self.buckets.is_empty() {
+            self.cut(&self.wide, z_mm, &mut segments);
+        } else {
+            let band = band_of(
+                (z_mm - self.min_z_mm) / self.bucket_step_mm,
+                self.buckets.len(),
+            );
+            if let Some(bucket) = self.buckets.get(band) {
+                self.cut(bucket, z_mm, &mut segments);
+            }
+            self.cut(&self.wide, z_mm, &mut segments);
         }
+        chain(&segments)
     }
 
     /// Adds to `segments` the piece of the level `z_mm` inside each of
