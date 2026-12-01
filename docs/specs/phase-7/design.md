@@ -625,7 +625,9 @@ pub enum SourceState { Same, Changed(SourceStamp), Missing, Unreadable(String), 
 pub enum NotFollowed { Network, Device, Outside }                                        // .reason()
 pub enum Located { File(PathBuf), NoFolder, NotFollowed(NotFollowed) }
 pub struct FileStat { pub bytes: u64, pub modified: Option<SystemTime> }
-pub fn locate(project_dir: Option<&Path>, recorded: &str) -> Located;                    // from the text alone
+pub enum Recorded<'a> { InsideProject(Vec<&'a str>), LocalAbsolute(PathBuf), NotFollowed(NotFollowed) }
+pub fn classify(recorded: &str) -> Recorded<'_>;                                         // from the text alone
+pub fn locate(project_dir: Option<&Path>, recorded: &str) -> Located;                    // the only maker of a path
 pub fn relinked(model: &Model, path: String, file: SourceStamp) -> ModelSource;
 pub fn relink(project: &Project, id: &ModelId, source: Option<&ModelSource>) -> Result<Project, JobError>;
 pub fn source_lines(project: &Project, states: &[(ModelId, SourceState)]) -> Vec<String>;  // `check`, `export`, the Export step
@@ -1113,14 +1115,29 @@ finish can meet full-depth stock.
 - **A recorded path is not trusted** (security review, slice 13). A
   `.dcv` can come from anyone, and `check`, `export`, `model list`,
   `model update` and the window's polling look at what it records with
-  no action of the user's. One rule, `dc_job::model::locate`, decides
-  from the text alone, the same on every system and before any call to
-  the file system: a path that starts with two separators (`\\host\…`,
-  `//host/…`, `\\?\…`, `\\.\…`) is `NotFollowed(Network | Device)`,
+  no action of the user's. One classifier, `dc_job::model::classify`
+  (`InsideProject(parts) | LocalAbsolute(path) | NotFollowed(why)`),
+  decides from the text alone, the same on every system and before any
+  call to the file system, and `locate` is the only code that makes a
+  path of a recorded string. Two separators at the start (`\\host\…`,
+  `//host/…`, `\\?\…`, `\\.\…`) are `NotFollowed(Network | Device)`,
   since opening one on Windows signs the machine in to a stranger's
-  host or reads a device; a relative path with a `..` part, a leading
-  separator or a drive letter is `NotFollowed(Outside)`; an absolute
-  local path and a path below the project's folder are followed.
+  host or reads a device. One `/` at the start, or a drive with a root,
+  is an absolute local path, followed where the system calls it
+  absolute. Anything else is relative, split at **both** `/` and `\`,
+  and every part must be a `plain_name`: not empty, not `.` or `..`,
+  no `:` (a drive, an alternate stream), no control character, not
+  ending in a dot or a space, and not a Windows device name (`NUL`,
+  `COM1`…, with or without an extension); otherwise
+  `NotFollowed(Outside)`. So a part that would restart the path when
+  pushed on Windows (`a/C:\x`, `a/\\host\share`) never reaches a push.
+  `locate` pushes the names one at a time and then checks the result
+  again: the folder, and one `Component::Normal` a part.
+  `source_path` records a relative path, with `/`, only when every
+  part is a plain name, and the absolute path otherwise, so nothing
+  DreamCarve records is refused later. A validation problem for a
+  recorded path that is not followed is left to slice 14, with the
+  window's *not followed* line: `dc-project` sits below the classifier.
   `dreamcarve_shell::model_source::{stat_recorded, read_recorded,
   probe}` take the recorded text, never a path, and all go through it;
   `Links::to_probe` leaves such a path out and `Links::state` reads

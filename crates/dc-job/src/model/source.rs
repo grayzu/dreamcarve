@@ -9,7 +9,7 @@
 //! hands over what it found as a [`FileStat`], a
 //! [`SourceStamp`](super::SourceStamp) and a [`SourceState`].
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
 use dc_project::{Model, ModelId, ModelSource, Project};
@@ -124,65 +124,122 @@ pub enum Recorded<'a> {
     NotFollowed(NotFollowed),
 }
 
-/// What the recorded path `recorded` is, decided from the text alone
-/// and the same on every system. The one place a recorded path is
-/// read: no other code makes a path of one.
-#[must_use]
-pub fn classify(recorded: &str) -> Recorded<'_> {
-    let _ = recorded;
-    Recorded::NotFollowed(NotFollowed::Outside)
+/// Either separator: a project written on one system is read on
+/// another, and Windows takes both.
+fn is_separator(c: char) -> bool {
+    c == '/' || c == '\\'
 }
+
+/// The names Windows gives its devices in every folder, with or without
+/// an extension: opening `sub/NUL.stl` there opens the device.
+const DEVICE_NAMES: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
 
 /// Whether `part` is a plain name: what one part of a recorded relative
 /// path must be, and what [`source_path`](super::source_path) records.
+/// Not empty, not `.` or `..`; no separator, no colon (a drive, an
+/// alternate stream) and no control character; not ending in a dot or a
+/// space, which Windows drops (so `.. ` would be `..`); and not a
+/// device name of Windows.
 #[must_use]
 pub fn plain_name(part: &str) -> bool {
-    let _ = part;
-    false
+    let stem = part.split('.').next().unwrap_or(part).trim_end_matches(' ');
+    !(part.is_empty()
+        || part == "."
+        || part == ".."
+        || part.ends_with(['.', ' '])
+        || part
+            .chars()
+            .any(|c| is_separator(c) || c == ':' || c.is_control())
+        || DEVICE_NAMES
+            .iter()
+            .any(|device| device.eq_ignore_ascii_case(stem)))
 }
 
-/// Where the recorded path `recorded` is
-/// ([`source_path`](super::source_path) made it, or anyone who wrote the
-/// project file did), decided from the text alone: nothing is looked up
-/// on disk, so the rule is the same on every system and a refused path
-/// is never touched.
+/// What the recorded path `recorded` is, decided from the text alone
+/// and the same on every system. The one place a recorded path is
+/// read: no other code makes a path of one.
 ///
-/// - A path that starts with two separators (`\\` or `//`) is a network
-///   or a device path on Windows, and is not followed on any system.
-/// - An absolute local path is itself.
-/// - A relative path is below `project_dir`, the project file's folder,
-///   and must stay there: a `..` part, a leading separator or a drive
-///   letter is not followed.
+/// - Two separators at the start: a network path, or a device
+///   (`\\?\…`, `\\.\…`). Never followed.
+/// - One `/` at the start, or a drive with a root (`C:\…`, `C:/…`): an
+///   absolute local path.
+/// - Anything else is relative, split at either separator, and every
+///   part must be a [`plain_name`]; otherwise it is not followed. So no
+///   part that would climb out (`..`), restart the path (`C:\x`,
+///   `\\host\share` after a `/`) or name a device gets any further.
 #[must_use]
-pub fn locate(project_dir: Option<&Path>, recorded: &str) -> Located {
-    let separator = |c: char| c == '/' || c == '\\';
+pub fn classify(recorded: &str) -> Recorded<'_> {
     let mut start = recorded.chars();
-    if start.next().is_some_and(separator) && start.next().is_some_and(separator) {
-        // `\\?\…` and `\\.\…` name devices; any other host is a network's.
-        let device = matches!(start.next(), Some('?' | '.')) && start.next().is_none_or(separator);
-        return Located::NotFollowed(if device {
+    let (first, second, third, fourth) = (start.next(), start.next(), start.next(), start.next());
+    if first.is_some_and(is_separator) && second.is_some_and(is_separator) {
+        let device = matches!(third, Some('?' | '.')) && fourth.is_none_or(is_separator);
+        return Recorded::NotFollowed(if device {
             NotFollowed::Device
         } else {
             NotFollowed::Network
         });
     }
-    let given = Path::new(recorded);
-    if given.is_absolute() {
-        return Located::File(given.to_path_buf());
+    let rooted_drive = first.is_some_and(|c| c.is_ascii_alphabetic())
+        && second == Some(':')
+        && third.is_some_and(is_separator);
+    if first == Some('/') || rooted_drive {
+        return Recorded::LocalAbsolute(PathBuf::from(recorded));
     }
-    // Relative, or only looking so: `C:…` and a leading separator are
-    // rooted somewhere that is not the project's folder.
-    let drive = recorded.as_bytes().get(1) == Some(&b':');
-    let leaves = recorded.split(separator).any(|part| part == "..");
-    if recorded.is_empty() || drive || recorded.starts_with(separator) || leaves {
-        return Located::NotFollowed(NotFollowed::Outside);
+    let parts: Vec<&str> = recorded.split(is_separator).collect();
+    if parts.iter().all(|part| plain_name(part)) {
+        Recorded::InsideProject(parts)
+    } else {
+        Recorded::NotFollowed(NotFollowed::Outside)
     }
+}
+
+/// Where the recorded path `recorded` is: [`classify`] says what it is,
+/// and this makes the path, the only code that does. Nothing is looked
+/// up on disk, so a refused path is never touched.
+///
+/// - A path inside the project is `project_dir`, the project file's
+///   folder, with each plain name pushed in turn; the result is then
+///   checked again to be the folder and those names and nothing else.
+/// - An absolute local path is itself where this system calls it
+///   absolute. Elsewhere (a `C:\…` read on a Mac, a `/…` on Windows) it
+///   is no path of this computer, and is not followed.
+#[must_use]
+pub fn locate(project_dir: Option<&Path>, recorded: &str) -> Located {
+    let parts = match classify(recorded) {
+        Recorded::NotFollowed(why) => return Located::NotFollowed(why),
+        Recorded::LocalAbsolute(file) => {
+            return if file.is_absolute() {
+                Located::File(file)
+            } else {
+                Located::NotFollowed(NotFollowed::Outside)
+            };
+        }
+        Recorded::InsideProject(parts) => parts,
+    };
     let Some(folder) = project_dir else {
         return Located::NoFolder;
     };
     let mut file = folder.to_path_buf();
-    file.extend(recorded.split('/'));
-    Located::File(file)
+    for part in &parts {
+        file.push(part);
+    }
+    // Belt and braces: whatever a system makes of a pushed name, the
+    // result is the folder and one plain component a part, or nothing.
+    let inside = file.strip_prefix(folder).is_ok_and(|below| {
+        below.components().count() == parts.len()
+            && below
+                .components()
+                .zip(&parts)
+                .all(|(component, part)| component == Component::Normal(part.as_ref()))
+    });
+    if inside {
+        Located::File(file)
+    } else {
+        Located::NotFollowed(NotFollowed::Outside)
+    }
 }
 
 /// What the model `model` records once it is pointed at the file

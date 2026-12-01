@@ -109,7 +109,8 @@ pub struct SourceFile {
 /// The path a project records for a model read from `model_file`
 /// (functional spec, capability 136): relative to the project's folder,
 /// with `/` between its parts, when the file is in that folder or below
-/// it; `model_file` as it is given otherwise.
+/// it and every part of the way is a plain name ([`plain_name`]: what
+/// [`locate`] will follow); `model_file` as it is given otherwise.
 ///
 /// Pure: nothing is looked up on disk. The caller makes both paths
 /// absolute first (the shells do, with the working directory), since a
@@ -129,7 +130,12 @@ pub fn source_path(project_file: &Path, model_file: &Path) -> String {
             .collect()
     });
     match parts {
-        Some(parts) if !parts.is_empty() => parts.join("/"),
+        // Only what will be followed again is recorded relative
+        // ([`plain_name`]); a name that would be refused is recorded as
+        // given, absolute.
+        Some(parts) if !parts.is_empty() && parts.iter().all(|part| plain_name(part)) => {
+            parts.join("/")
+        }
         _ => model_file.to_string_lossy().into_owned(),
     }
 }
