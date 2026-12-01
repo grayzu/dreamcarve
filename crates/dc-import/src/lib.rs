@@ -7,7 +7,9 @@
 //! Pictures ([`bitmap::import`], phase 3.5) are decoded to the 8-bit
 //! grayscale a project's bitmap stores; placing them is the caller's.
 //! Models ([`model::read_mesh`], phase 7) are STL, OBJ and 3MF meshes, read
-//! in the file's own frame: which axis is up is the model's to say.
+//! in the file's own frame: which axis is up is the model's to say; a
+//! picture of heights ([`model::read_heights`]) is a PNG, JPEG or TIFF read
+//! to 16-bit gray, and [`model::outline`] is a mesh's outline from above.
 //!
 //! Importers take bytes and return values: no file I/O, no printing.
 //! Problems that leave a usable result are [`ImportWarning`]s; anything that
@@ -279,6 +281,29 @@ pub enum ImportError {
     /// this is not expected.
     #[error("the mesh is not usable: {0}")]
     MeshGeometry(#[from] dc_geometry::GeometryError),
+    /// [`model::read_heights`] was given a mesh format, which holds
+    /// triangles and not a picture of heights.
+    #[error("a {format} file is a mesh, not a picture of heights")]
+    NotAPicture {
+        /// The format given.
+        format: model::ModelFormat,
+    },
+    /// Every value of a TIFF of 32-bit float or signed samples that is
+    /// neither no-data nor a non-finite number is the one number, so
+    /// there is no lowest and highest to spread the heights between
+    /// (acceptance 166).
+    #[error(
+        "the TIFF's values are all {value}, so it has no heights to cut; it needs a lowest and a highest value"
+    )]
+    HeightsFlat {
+        /// The one value, in the file's own units; `NaN` when the file
+        /// has no value at all that is a number and not no-data.
+        value: f64,
+    },
+    /// A mesh covers no area seen from above (every triangle stands on
+    /// edge), so it has no outline ([`model::outline`]).
+    #[error("the mesh covers no area seen from above, so it has no outline; turn it to lie flat")]
+    MeshNoOutline,
 }
 
 impl ImportError {
@@ -601,6 +626,13 @@ pub enum ImportWarning {
         /// The build item, counted from 1.
         item: usize,
     },
+    /// `cells` samples of a TIFF of 32-bit float or signed values are the
+    /// file's no-data value or not a finite number; they were read as the
+    /// lowest height (acceptance 166, `heights_no_data`).
+    HeightsNoData {
+        /// How many samples.
+        cells: usize,
+    },
 }
 
 /// The kinds of SVG content that cannot become shapes
@@ -678,6 +710,7 @@ impl ImportWarning {
             Self::MeshExtensionIgnored { .. } => "mesh_extension_ignored",
             Self::MeshMaterialsIgnored => "mesh_materials_ignored",
             Self::MeshBuildItemEmpty { .. } => "mesh_build_item_empty",
+            Self::HeightsNoData { .. } => "heights_no_data",
         }
     }
 }
@@ -946,6 +979,10 @@ impl std::fmt::Display for ImportWarning {
             Self::MeshBuildItemEmpty { item } => write!(
                 f,
                 "build item {item} of the 3MF has no mesh to cut (it is empty, or supports alone) and was left out"
+            ),
+            Self::HeightsNoData { cells } => write!(
+                f,
+                "{cells} cell(s) of the TIFF have no data (the file's no-data value, or not a number); they were read as the lowest height"
             ),
         }
     }

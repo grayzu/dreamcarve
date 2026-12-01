@@ -20,9 +20,17 @@
 //! refuses the file whole, with the line or the element at fault, rather
 //! than give back part of it. Pure: bytes in, values out.
 
+mod heights;
 mod obj;
+mod outline;
 mod stl;
 mod threemf;
+
+pub use heights::{Gray16, HeightsFile, TIFF_DECODER_LIMIT_BYTES, read_heights};
+pub use outline::{
+    OUTLINE_GRID_CELLS, OUTLINE_MESH_TRIANGLES, OUTLINE_MIN_RELATIVE_AREA, OUTLINE_TOLERANCE_MM,
+    OUTLINE_UNION_BATCH, outline, outline_of_rect,
+};
 
 pub(crate) use threemf::extension_name;
 

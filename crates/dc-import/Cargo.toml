@@ -3,7 +3,7 @@
 
 [package]
 name = "dc-import"
-description = "DreamCarve importers: SVG, DXF, PNG and JPEG pictures, STL, OBJ and 3MF meshes"
+description = "DreamCarve importers: SVG, DXF, PNG and JPEG pictures, STL, OBJ and 3MF meshes, PNG, JPEG and TIFF heightmaps"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -22,6 +22,8 @@ png.workspace = true
 # A 3MF's model part and relationships (`model::threemf`).
 roxmltree.workspace = true
 thiserror.workspace = true
+# Decodes a TIFF picture of heights (`model::heights`).
+tiff.workspace = true
 usvg.workspace = true
 # Unpacks a 3MF package (`model::threemf`).
 zip.workspace = true
