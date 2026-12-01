@@ -377,9 +377,11 @@ pub fn sniff(name: &str, head: &[u8]) -> Option<ModelFormat>;
 pub struct MeshFile { pub bodies: Vec<MeshBody>, pub units: Option<MeshUnits>, pub notes: Vec<ImportWarning> }
 pub struct MeshBody { pub name: Option<String>, pub mesh_f32: RawMesh, pub placement: Option<Affine3> }
 pub fn read_mesh(bytes: &[u8], format: ModelFormat) -> Result<MeshFile, ImportError>;
+pub struct Gray16 { pub width_px: u32, pub height_px: u32, pub samples: Vec<u16> }   // top row first
 pub struct HeightsFile { pub picture: Gray16, pub value_range: Option<(f64, f64)>, pub notes: Vec<ImportWarning> }
 pub fn read_heights(bytes: &[u8], format: ModelFormat) -> Result<HeightsFile, ImportError>;
-pub fn outline(mesh: &TriMesh, tolerance_mm: f64) -> Vec<Polyline>;
+pub fn outline(mesh: &TriMesh, tolerance_mm: f64) -> Result<Vec<Polyline>, ImportError>;   // closed, CCW, largest first
+pub fn outline_of_rect(width_mm: f64, height_mm: f64) -> Polyline;                     // a heightmap's
 ```
 
 `RawMesh` is the file's numbers as `f32`, which is what `MeshData`
@@ -401,6 +403,17 @@ are `ImportError::{MeshUnreadable, MeshLine, MeshElement, MeshTooLarge,
 MeshPackageTooLarge, MeshTooManyExtensions, NotAMesh, MeshGeometry}` and notes
 `ImportWarning::{MeshFacesSkipped, MeshTooManyBodies,
 MeshExtensionIgnored, MeshMaterialsIgnored, MeshBuildItemEmpty}`.
+
+As built (slice 5): `Gray16` is declared in `dc_import::model`, rows
+from the picture's top as `dc_project::Grayscale`'s are. `outline`
+returns a `Result`: a mesh that covers no area from above is
+`ImportError::MeshNoOutline`, not an empty list. `read_heights` adds
+`ImportError::{NotAPicture, HeightsFlat}` and
+`ImportWarning::HeightsNoData`; a picture it cannot read is the
+bitmap's `ImageTooLarge` or `ImageDecode`, and its colour and alpha
+notes are the bitmap's `ImageColourConverted` and
+`ImageAlphaFlattened`. The `tiff` crate's features are `lzw` and
+`deflate` alone.
 
 ### dc-cam
 
@@ -555,7 +568,8 @@ not shifted.
 
 - **PNG:** 8- and 16-bit gray as they are (8-bit × 257). Colour and
   palette by Rec. 601 luminance at 16 bits with
-  `ImportWarning::ImageColour`; alpha dropped. This is a 16-bit path
+  `ImportWarning::ImageColourConverted`; alpha laid on white first, as
+  a bitmap's is, with `ImageAlphaFlattened`. This is a 16-bit path
   beside `dc_import::bitmap`, which keeps the high byte only.
 - **JPEG:** `zune-jpeg`, as `bitmap` reads it, × 257.
 - **TIFF** (`tiff`, decode only; strips and tiles; uncompressed, LZW,
@@ -569,9 +583,17 @@ not shifted.
   `ImportWarning::HeightsNoData { cells }`. `value_range` is `(lo, hi)`.
   `hi == lo` is `ImportError::HeightsFlat`. Georeferencing tags are
   ignored: the footprint is the user's width. Any other sample layout
-  is refused by name.
+  is refused by name. As built: the no-data value applies to the float
+  and signed layouts alone; an 8- or 16-bit gray that says white is
+  zero is turned, and a float or signed one that says so is refused;
+  RGB is 8 or 16 bits a channel, its samples together.
 - Limits: `MAX_BITMAP_SIDE_PX` (8192) a side, as a bitmap's, checked
-  from the header before any pixel is decoded.
+  from the header before any pixel is decoded. A TIFF's first directory
+  is walked by the reader itself for that, before the `tiff` crate sees
+  the file, and an entry the decoder reads that claims over 1,048,576
+  values is refused there; the decoder then holds at most 256 MiB in a
+  buffer (8192² samples of 32 bits), which refuses 16-bit RGB over
+  about 44 megapixels.
 
 65 536 levels over a relief 50 mm deep are 0.0008 mm apart, so
 quantising float data loses nothing that can be cut.
@@ -584,6 +606,14 @@ counter-clockwise and unioned by `dc_geometry::union` in batches of
 simplified to 0.01 mm. A heightmap's is its rectangle. For a mesh over
 200 000 triangles the outline is `HeightGrid::of_mesh(…).mask()` at
 1/2048 of the longer side, grown by half a cell.
+
+As built: the tolerance is the caller's (`OUTLINE_TOLERANCE_MM` is the
+0.01). Before the simplification, vertices on a straight line between
+their neighbours (within 10⁻⁶ mm) are dropped: a union leaves one where
+a triangle's edge inside the outline ends on it, which ones depends on
+the batches, and Douglas-Peucker would keep some. The grown outlines
+of a large mesh are unioned, since two a cell apart then meet; its
+outline keeps the cells' steps, some thousands of vertices.
 
 ### Sampling: the height grid
 
