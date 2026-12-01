@@ -9,6 +9,7 @@
 //! Tests of the Pocket generator, [`generate_pocket`]: the moves it
 //! emits, the warnings beside them and the errors it refuses with.
 
+use super::rings::inset_region;
 use super::*;
 use crate::entry::{EntryKind, without_descents};
 use crate::error::CamError;

@@ -12,7 +12,8 @@
 //! stock to leave, a band of material on every wall. The ring tree is in
 //! [`rings`], the raster lines in [`raster`], rest machining's leftover in
 //! [`rest`], each pass's ramp or helix in [`crate::entry`], and the corner
-//! relief notches in the `relief` module.
+//! relief notches in the `relief` module. The clearing of one pass height
+//! is in `level`, which Surface Rough cuts its levels with too.
 //!
 //! Re-derived for Y-up (ADR-0001) rather than copied: PureCutCNC's "conventional
 //! is a no-op on Clipper output" holds because its positive-area outers are
@@ -21,20 +22,19 @@
 //! island ring is climb round an island, so conventional reverses both
 //! ([`ring_is_ccw`]).
 
+pub(crate) mod level;
 pub mod raster;
 pub mod rest;
 pub mod rings;
 
-use crate::block::CutBlock;
 use crate::context::{self, OpContext, check_diameter, check_safe_z, rates_of, tool_of};
-use crate::entry::{self, CutSide, EntryDomain, EntryPlan, EntryTool, EntryWarnings};
+use crate::entry::{self, CutSide, EntryTool, EntryWarnings};
 use crate::error::{CamError, ShapeRef, at};
 use crate::footprint::footprint_at;
 use crate::passes::pass_z_mm;
 use crate::profile::{contour_contains, crossing_error, region_outer, resolve_targets};
-use crate::relief::{self, Site};
+use crate::relief;
 use crate::sequence::{SequenceInput, clearance_z_mm, sequence};
-use crate::tabs::lap_cuts;
 use crate::toolpath::{Move, Toolpath};
 use crate::warning::{IslandNeighbour, Warning};
 use dc_geometry::{
@@ -42,11 +42,10 @@ use dc_geometry::{
     distance_mm, nest, union,
 };
 use dc_project::{
-    ClearanceStrategy, CutDirection, Entry, Operation, OperationId, PocketOp, Project, Tool,
-    WallPass,
+    ClearanceStrategy, CutDirection, Operation, OperationId, PocketOp, Project, Tool, WallPass,
 };
-use raster::RasterSettings;
-use rings::{Ring, RingKind, RingTree, WallRings, inset_region};
+use level::{Level, LevelSettings, cut_level, plan_level};
+use rings::{Ring, RingKind, RingTree, WallRings};
 
 /// Most rings one tool-centre region may have. Bounds the work a tiny
 /// step-over can cause (a 0.01 step-over of a 6 mm tool on a 1 m wide
@@ -299,12 +298,33 @@ impl<'p> Setup<'p> {
         })
     }
 
+    /// What every level of `op` is cleared with ([`plan_level`]).
+    fn level_settings<'a>(&'a self, op: &'a PocketOp) -> LevelSettings<'a> {
+        LevelSettings {
+            op: &op.id,
+            strategy: &op.strategy,
+            wall: match op.wall_pass {
+                WallPass::Last => WallRings::Last,
+                WallPass::First => WallRings::First,
+                WallPass::None => WallRings::Omitted,
+            },
+            direction: op.direction,
+            entry: &op.entry,
+            entry_tool: self.entry_tool,
+            step_over_fraction: self.step_over_fraction,
+            stepover_mm: self.stepover_mm,
+            radius_mm: self.radius_mm,
+            stock_to_leave_mm: op.stock_to_leave_mm,
+            tolerance_mm: self.tolerance_mm,
+            references: &self.references,
+            relief_sites: self.relief.is_some(),
+        }
+    }
+
     /// The toolpath of `op` on `regions`, nested from the contours of
-    /// `shapes`: design steps 2 to 12.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "steps 2 to 12 of the Pocket generator, kept in one place"
-    )]
+    /// `shapes`: design steps 2 to 12. The regions are planned once
+    /// ([`plan_level`]) and the plan cut at every pass height
+    /// ([`cut_level`]).
     fn cut(
         &self,
         op: &PocketOp,
@@ -315,13 +335,11 @@ impl<'p> Setup<'p> {
         let Self {
             ctx,
             ref pass_z,
-            step_over_fraction,
             stepover_mm,
             radius_mm,
             tolerance_mm,
             ref relief,
-            entry_tool,
-            ref references,
+            ..
         } = *self;
         let OpContext {
             tool,
@@ -330,45 +348,13 @@ impl<'p> Setup<'p> {
             safe_z_mm,
             ..
         } = ctx;
-        let invalid_step_over = || CamError::InvalidStepOver {
-            op: op.id.clone(),
-            step_over_fraction,
-        };
-        let wall = match op.wall_pass {
-            WallPass::Last => WallRings::Last,
-            WallPass::First => WallRings::First,
-            WallPass::None => WallRings::Omitted,
-        };
-        // Every ring and raster line in cut order: its shape, its path (a ring
-        // oriented and starting at its entry, a line from start to end), the
-        // tool-centre area it has cleared, and its placed entry.
-        let mut rings: Vec<(ShapeRef, Polyline, Option<Region>, Option<EntryPlan>)> = Vec::new();
-        let mut anchor: Option<Point> = None;
-        let mut root_index = 0;
-        // Every tool-centre region, for the S9 check on descents.
-        let mut centre_regions: Vec<Region> = Vec::new();
-        // The material the operation may cut, for S9: each region less the
-        // stock to leave.
-        let mut allowed: Vec<Region> = Vec::new();
-        // Whether a rest operation found anything to clear.
-        let mut rest_found = false;
-        let mut rest_had_room = false;
-        // Each region's cleared loops and tool-centre rings, for the relief.
-        let mut sites: Vec<Site> = Vec::new();
-        for region in regions {
+        // Design steps 2 to 9: every region's rings or raster lines, planned
+        // once and cut at every pass height.
+        let mut plan = plan_level(&self.level_settings(op), regions, shapes, &mut None)?;
+        for (index, region) in regions.iter().enumerate() {
             let shape = region_outer(region, shapes)?;
             warnings.extend(island_gap_warnings(op, tool, region, shapes, shape));
-            // The material this region's cuts may reach.
-            let region_allowed = if op.stock_to_leave_mm > 0.0 {
-                inset_region(region, op.stock_to_leave_mm, tolerance_mm)
-            } else {
-                vec![region.clone()]
-            };
-            allowed.extend(region_allowed.iter().cloned());
-            // Design step 2: the tool centre stays `r + stock to leave` off every
-            // wall and island.
-            let tool_centre = inset_region(region, radius_mm + op.stock_to_leave_mm, tolerance_mm);
-            if tool_centre.is_empty() {
+            if plan.no_room.binary_search(&index).is_ok() {
                 warnings.push(Warning::PocketNoRoom {
                     op: op.id.clone(),
                     shape: shape.clone(),
@@ -376,88 +362,14 @@ impl<'p> Setup<'p> {
                     tool_id: tool.id.clone(),
                     diameter_mm: tool.diameter_mm,
                 });
-                continue;
-            }
-            // Design step 3: a rest operation keeps only the tool centres that
-            // touch what its references left.
-            let (tool_centre, left) = if references.is_empty() {
-                (tool_centre, None)
-            } else {
-                rest_had_room = true;
-                let left = rest::left_by(region, op.stock_to_leave_mm, references, tolerance_mm);
-                let centre = rest::rest_centre(&tool_centre, &left, radius_mm, tolerance_mm);
-                if centre.is_empty() {
-                    continue;
-                }
-                rest_found = true;
-                (centre, Some(left))
-            };
-            // A rest operation skips the root rings that run along the
-            // leftover's edge against the cleared area, cutting only air. The
-            // tool-centre region itself is unchanged, as are the entry domain
-            // and every ring's cleared area.
-            let keep = |ring: &Ring| match &left {
-                Some(left) => {
-                    ring.node != 0 || !rest::in_air(&ring.contour, left, radius_mm, tolerance_mm)
-                }
-                None => true,
-            };
-            centre_regions.extend(tool_centre.iter().cloned());
-            if relief.is_some() {
-                sites.push(relief::pocket_site(&region_allowed, &tool_centre, shape));
-            }
-            for root in tool_centre {
-                if let ClearanceStrategy::Raster { angle_deg } = op.strategy {
-                    let settings = RasterSettings {
-                        stepover_mm,
-                        radius_mm,
-                        angle_deg,
-                        tolerance_mm,
-                        wall,
-                        direction: op.direction,
-                    };
-                    let paths =
-                        raster::region_paths(&root, root_index, &settings, &keep, &mut anchor)?
-                            .ok_or_else(invalid_step_over)?;
-                    // Raster lines reach the tool-centre region's edge at every
-                    // wall pass, so the whole root is cleared each pass.
-                    let domain = (op.entry != Entry::Plunge).then(|| {
-                        EntryDomain::new(
-                            std::slice::from_ref(&root),
-                            tool.diameter_mm,
-                            tolerance_mm,
-                        )
-                    });
-                    rings.extend(paths.into_iter().map(|(path, cleared)| {
-                        let plan = domain
-                            .as_ref()
-                            .zip(path.vertices().first())
-                            .map(|(d, v)| entry::plan(d, &op.entry, v.point(), &entry_tool));
-                        (shape.clone(), path, cleared, plan)
-                    }));
-                    root_index += 1;
-                    continue;
-                }
-                let tree = RingTree::build(root, stepover_mm, radius_mm, tolerance_mm, MAX_RINGS)
-                    .ok_or_else(invalid_step_over)?;
-                let domain = if op.entry == Entry::Plunge {
-                    None
-                } else {
-                    let regions = entry_regions(&tree, wall)?;
-                    Some(EntryDomain::new(&regions, tool.diameter_mm, tolerance_mm))
-                };
-                for ring in tree.walk_keeping(wall, &mut anchor, &keep)? {
-                    let node = at(&tree.nodes, ring.node, "a ring is of no node of its tree")?;
-                    let plan = domain
-                        .as_ref()
-                        .map(|d| entry::plan(d, &op.entry, ring.start, &entry_tool));
-                    let cleared = Some(node.region.clone());
-                    rings.push((shape.clone(), ring_path(ring, op.direction), cleared, plan));
-                }
             }
         }
 
-        if let Some(rest_of) = op.rest_of.as_ref().filter(|_| rest_had_room && !rest_found) {
+        if let Some(rest_of) = op
+            .rest_of
+            .as_ref()
+            .filter(|_| plan.rest_had_room && !plan.rest_found)
+        {
             warnings.push(Warning::RestOfClearsNothing {
                 op: op.id.clone(),
                 rest_of: rest_of.clone(),
@@ -466,7 +378,7 @@ impl<'p> Setup<'p> {
             });
         }
 
-        let mut blocks = Vec::with_capacity(rings.len() * pass_z.len());
+        let mut blocks = Vec::new();
         let mut entry_warnings = EntryWarnings::default();
         // The surface a pass starts above: the stock top, then the floor
         // of the pass before.
@@ -477,44 +389,12 @@ impl<'p> Setup<'p> {
             // (the whole tool-centre region, every pass), not at safe Z.
             let descent_from_z_mm = entry::descent_start_z_mm(above_mm, safe_z_mm);
             above_mm = z_mm;
-            for (shape, path, cleared, plan) in &rings {
-                let Some(start) = path.vertices().first().map(|v| v.point()) else {
-                    continue;
-                };
-                // A ring ends where it starts; a raster line at its far end.
-                let exit = if path.is_closed() {
-                    start
-                } else {
-                    path.vertices().last().map_or(start, |v| v.point())
-                };
-                let Some(lap) = lap_cuts(path, z_mm, None, rates) else {
-                    continue;
-                };
-                let (descent_from, descent) = match plan {
-                    Some(plan) => {
-                        let descent = plan.descend(descent_from_z_mm, z_mm);
-                        entry_warnings.record(shape, &descent);
-                        (descent.from, descent.moves)
-                    }
-                    None => (start, Vec::new()),
-                };
-                blocks.push(CutBlock {
-                    shape: shape.clone(),
-                    pass,
-                    z_mm,
-                    descent_from,
-                    descent_from_z_mm,
-                    descent,
-                    entry: start,
-                    entry_z_mm: z_mm,
-                    cuts: lap.moves,
-                    exit,
-                    // A pocket never cuts a part free.
-                    frees: false,
-                    cleared: cleared.clone(),
-                    group: pass,
-                });
-            }
+            let level = Level {
+                pass,
+                z_mm,
+                descent_from_z_mm,
+            };
+            blocks.extend(cut_level(&plan, level, rates, &mut entry_warnings));
         }
         warnings.extend(entry_warnings.into_warnings(&op.id));
         // Design step 10: each corner's
@@ -523,7 +403,7 @@ impl<'p> Setup<'p> {
         // no ring for is left for the separate pass after the main passes.
         let (inline, fallback) = match relief {
             Some(relief) => relief.inline_pocket(
-                &sites,
+                &plan.sites,
                 pass_z,
                 op.stock_to_leave_mm <= 0.0,
                 &mut blocks,
@@ -539,6 +419,9 @@ impl<'p> Setup<'p> {
             ..SequenceInput::new(&ctx, blocks)
         };
         let mut toolpath = sequence(&input)?;
+        // The material the operation may cut, for S9: each region less the
+        // stock to leave.
+        let mut allowed = std::mem::take(&mut plan.allowed);
         // Design step 10: the separate relief pass after all the passes, for
         // the corners not cut inline; S9 allows each notch the lobe its corner
         // may lose.
@@ -563,7 +446,7 @@ impl<'p> Setup<'p> {
             tolerance_mm,
             regions,
             &allowed,
-            &centre_regions,
+            &plan.centre_regions,
             shapes,
         )?;
         Ok(toolpath)
