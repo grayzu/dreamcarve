@@ -140,6 +140,25 @@ spec it belongs to.
   for a quarter turn**, so `Model::local_mesh` refuses one itself.
   Slice 1's function is as it was.
 
+- Slices 3 and 4, the readers, built in the second worktree and merged.
+  **SolidCraft's `crates/io` is MIT OR Apache-2.0**, copyright
+  "SolidCraft contributors" (its `LICENSE-MIT` and `NOTICE`; its source
+  files carry no header). **The readers are strict**: a binary STL of
+  the wrong length, a text STL that is not closed and a 3MF with no
+  start part are refused. **A 3MF's model part may be 192 MB at most**
+  (96 bytes a triangle of `MAX_TRIANGLES`), checked from the entry's
+  stated size before it is inflated; XML nested deeper than 128
+  elements or with more than 96 attributes on one is refused before it
+  is parsed, since `roxmltree` recurses without a bound and compares
+  attributes pairwise; at most 64 extension namespaces and 64 required
+  prefixes. **A required extension the reader does not know is a note,
+  not a refusal**, where the specification says to refuse: waiting for
+  the maintainer. `MeshUnits` is declared in `dc_import::model` as well
+  as in `dc-project`; slice 6 joins them. Not read yet: a file written
+  by a real modelling program (slice 14). To look at outside the
+  slices: SVG import reads through the same XML library and may
+  overflow the stack on deeply nested input the same way.
+
 ## Where it stands
 
 Baseline before the first slice, on macOS at `60026ff9`: 3,997 tests pass, 50 are
@@ -150,7 +169,8 @@ no slice of this phase has touched.
 `cargo nextest` is not installed on this machine, so the gate's tests
 ran as `cargo test --workspace --no-fail-fast`, which includes the doc
 tests. After slice 1: 4,032 pass, with the same 50 ignored
-and the same one failing. After slice 9: 4,034. After slice 2: 4,070.
+and the same one failing. After slice 9: 4,034. After slice 2: 4,070. After
+slices 3 and 4, in their worktree before the merge: 4,077. After slice 2: 4,070.
 
 ## Slices
 
@@ -159,8 +179,8 @@ and the same one failing. After slice 9: 4,034. After slice 2: 4,070.
 | 0 | The specs: `functional.md` (capabilities 128–154, acceptance 159–194, S23–S27), `design.md` (22 slices), the survey; `NOTES.md` folded in; the roadmap's phase 7 brought up to date | done |
 | 1 | `dc-geometry`: meshes and height grids. `TriMesh`, `Box3`, `Affine3`, `HeightGrid` (conservative sampling, `mask`, `contours`), `Digest` moved from `dc-sim`, the six exact shapes behind `test-support` | done |
 | 2 | Format 33. `Model`, `ModelSource`, mesh and heightmap payloads behind `Arc`; `local_mesh`, `local_heights`; a definition's `model`; `SurfaceRoughOp` and `SurfaceFinishOp`, with generators that refuse until slices 10 and 11; `v32_to_v33`; sixteen new `Problem`s; the project-file chapter | done |
-| 3 | STL and OBJ | |
-| 4 | 3MF | |
+| 3 | STL and OBJ. `dc_import::model::{read_mesh, sniff}`, `stl.rs` (from SolidCraft at `96f8d1b3`), `obj.rs` (from PureCutCNC); SolidCraft in `NOTICE` and `AGENTS.md`; its header form in check-headers | done |
+| 4 | 3MF. `threemf.rs` (from SolidCraft, checked against the core specification): units, objects, components, build items; limits on what a file may cost to read | done |
 | 5 | Heightmap pictures and the outline | |
 | 6 | Placing, and `dreamcarve model add \| list \| set` | |
 | 7 | The window, models | |
