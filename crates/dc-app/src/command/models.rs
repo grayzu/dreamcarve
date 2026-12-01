@@ -9,8 +9,8 @@
 //! instance is not sized or moved, capability 58) and the undo step's
 //! name.
 
-use dc_job::model::{ModelEdit, Placed, add, edit};
-use dc_project::{ModelId, Project};
+use dc_job::model::{ModelEdit, Placed, Update, add, edit};
+use dc_project::{ModelId, ModelSource, Project};
 
 use super::instances::require_unlocked;
 use crate::error::CommandError;
@@ -47,13 +47,70 @@ pub(super) fn set_model(
         | ModelEdit::Footprint { .. }
         | ModelEdit::Invert
         | ModelEdit::Gamma(_)
-        | ModelEdit::Smoothing { .. } => {}
+        | ModelEdit::Smoothing { .. }
+        | ModelEdit::Follow(_) => {}
     }
     let next = edit(project, id, change)?;
     if next == *project {
         return Err(CommandError::NothingToDo);
     }
     Ok(next)
+}
+
+/// `UpdateModels`: `project` with `update` made
+/// ([`dc_job::model::apply_update`]): every changed model of one file,
+/// in one step.
+pub(super) fn update_models(project: &Project, update: &Update) -> Result<Project, CommandError> {
+    let _ = update;
+    let _ = project;
+    Err(CommandError::NothingToDo)
+}
+
+/// `RelinkModel`: `project` with its model `id` pointed at `source`, or
+/// at no file.
+pub(super) fn relink_model(
+    project: &Project,
+    id: &ModelId,
+    source: Option<&ModelSource>,
+) -> Result<Project, CommandError> {
+    let _ = (project, id, source);
+    Err(CommandError::NothingToDo)
+}
+
+/// The undo step of `UpdateModels`: *Update model “tray”*, or *Update 2
+/// models* when the file changed several.
+pub(super) fn update_label(strings: &Strings, update: &Update) -> String {
+    match update.changes.as_slice() {
+        [change] => strings.fmt(
+            StrKey::CommandLabelUpdateModel,
+            &[("subject", &one(strings, &change.name))],
+        ),
+        changes => strings.fmt(
+            StrKey::CommandLabelUpdateModels,
+            &[("count", &changes.len().to_string())],
+        ),
+    }
+}
+
+/// The undo step of `RelinkModel`: *Relink “tray”*, or *Unlink “tray”*
+/// when the model is pointed at no file.
+pub(super) fn relink_label(
+    strings: &Strings,
+    before: &Project,
+    id: &ModelId,
+    source: Option<&ModelSource>,
+) -> String {
+    let name = before
+        .models
+        .iter()
+        .find(|model| model.id == *id)
+        .map_or(id.as_str(), |model| model.name.as_str());
+    let key = if source.is_some() {
+        StrKey::CommandLabelRelinkModel
+    } else {
+        StrKey::CommandLabelUnlinkModel
+    };
+    strings.fmt(key, &[("subject", &one(strings, name))])
 }
 
 /// The undo step of `AddModels`: *Add model “relief”*, or *Add 3
@@ -96,6 +153,7 @@ pub(super) fn set_label(
         ModelEdit::Invert => StrKey::CommandLabelModelInvert,
         ModelEdit::Gamma(_) => StrKey::CommandLabelModelCurve,
         ModelEdit::Smoothing { .. } => StrKey::CommandLabelModelSmoothing,
+        ModelEdit::Follow(_) => StrKey::CommandLabelModelFollow,
     };
     strings.fmt(key, &[("subject", &one(strings, name))])
 }

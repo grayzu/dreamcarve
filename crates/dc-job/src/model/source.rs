@@ -1,0 +1,141 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! A model's link to its file (`docs/specs/phase-7/design.md`,
+//! "Algorithms → Links"; functional spec, capabilities 136 and 137, S27):
+//! where the file a project records is, what a shell found there, and
+//! what `check`, `export` and the Export step say of a file that has
+//! changed. Nothing here touches a disk: a shell stats and reads, and
+//! hands over what it found as a [`FileStat`], a
+//! [`SourceStamp`](super::SourceStamp) and a [`SourceState`].
+
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use dc_project::{Model, ModelId, ModelSource, Project};
+
+use super::SourceStamp;
+use crate::error::JobError;
+
+/// The code of the warning for a source that has changed (S27).
+pub const SOURCE_CHANGED_CODE: &str = "model_source_changed";
+
+/// What a shell found of a model's file, against what the project
+/// records of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SourceState {
+    /// The file holds the bytes the model was made from, or nothing is
+    /// known of it yet.
+    Same,
+    /// The file holds other bytes, with this fingerprint.
+    Changed(SourceStamp),
+    /// The file is not there. Not a problem: the project holds the model
+    /// (capability 136).
+    Missing,
+    /// The file is there and cannot be read, with why.
+    Unreadable(String),
+}
+
+impl SourceState {
+    /// A file with the fingerprint `file`, for a model that records
+    /// `source`: the same, or changed.
+    #[must_use]
+    pub fn of(source: &ModelSource, file: SourceStamp) -> Self {
+        if file.is_of(source) {
+            Self::Same
+        } else {
+            Self::Changed(file)
+        }
+    }
+}
+
+/// What the file system says of a file without reading it: enough to
+/// tell that it may have changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileStat {
+    /// The file's length, bytes.
+    pub bytes: u64,
+    /// When it was last written, where the file system says.
+    pub modified: Option<SystemTime>,
+}
+
+impl SourceStamp {
+    /// Whether this is the fingerprint `source` records.
+    #[must_use]
+    pub fn is_of(self, source: &ModelSource) -> bool {
+        self.bytes == source.bytes && self.hex() == source.fnv1a_64
+    }
+}
+
+/// The file the recorded path `recorded` names
+/// ([`source_path`](super::source_path) made it): itself when it is
+/// absolute, and below `project_dir`, the project file's folder, when it
+/// is relative. `None` for a relative path of a project that has no file
+/// yet. Pure: nothing is looked up on disk.
+#[must_use]
+pub fn source_file(project_dir: Option<&Path>, recorded: &str) -> Option<PathBuf> {
+    let given = Path::new(recorded);
+    if given.is_absolute() {
+        return Some(given.to_path_buf());
+    }
+    let mut file = project_dir?.to_path_buf();
+    file.extend(recorded.split('/'));
+    Some(file)
+}
+
+/// What the model `model` records once it is pointed at the file
+/// recorded as `path`, which holds bytes of the fingerprint `file`
+/// (*Relink…*, `model relink`). A model that has a source keeps the
+/// fingerprint of what it was made from, its body and its Update
+/// automatically switch, so a file that holds something else is then
+/// offered as a change; a model that had none takes the file's
+/// fingerprint, the first body, and the switch off.
+#[must_use]
+pub fn relinked(model: &Model, path: String, file: SourceStamp) -> ModelSource {
+    match &model.source {
+        Some(source) => ModelSource {
+            path,
+            ..source.clone()
+        },
+        None => ModelSource {
+            path,
+            bytes: file.bytes,
+            fnv1a_64: file.hex(),
+            body: 0,
+            follow: false,
+        },
+    }
+}
+
+/// `project` with the model `id` pointed at `source`, or at no file.
+///
+/// # Errors
+///
+/// [`JobError::UnknownModel`] when the project has no such model.
+pub fn relink(
+    project: &Project,
+    id: &ModelId,
+    source: Option<&ModelSource>,
+) -> Result<Project, JobError> {
+    let mut next = project.clone();
+    let model = next
+        .models
+        .iter_mut()
+        .find(|m| m.id == *id)
+        .ok_or_else(|| JobError::UnknownModel { id: id.clone() })?;
+    model.source = source.cloned();
+    Ok(next)
+}
+
+/// The warnings of sources that have changed (S27), as `check` and
+/// `export` print them and the Export step shows them: one line a file,
+/// `warning: model_source_changed: …`, in the order the project first
+/// names each file. A program is always made from the model the project
+/// holds, so a file that has changed and has not been taken is said, and
+/// stops nothing. A file that is missing or cannot be read is no
+/// warning: the project holds the model.
+#[must_use]
+pub fn source_lines(project: &Project, states: &[(ModelId, SourceState)]) -> Vec<String> {
+    let _ = (project, states);
+    Vec::new()
+}

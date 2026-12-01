@@ -9,9 +9,13 @@
 //! instances that place them; [`add`] appends them to a project;
 //! [`edit`] changes one afterwards (its size, its Top, how it stands,
 //! what a heightmap's brightness means); [`keep_tops`] is what a change
-//! of the stock's thickness does to them. `dreamcarve model` and the
-//! app's `Command::AddModels` and `Command::SetModel` are these
-//! functions, so both shells write the same project.
+//! of the stock's thickness does to them; [`update`] and
+//! [`apply_update`] take a file that has changed (capability 138), and
+//! [`source_lines`] warns of one that has not been taken (S27).
+//! `dreamcarve model` and the app's `Command::AddModels`,
+//! `Command::SetModel`, `Command::UpdateModels` and
+//! `Command::RelinkModel` are these functions, so both shells write the
+//! same project.
 //!
 //! A model stands in definition space as [`Model::local_mesh`] and
 //! [`Model::local_heights`] give it. Its instance's transform places and
@@ -25,8 +29,10 @@
 //! ([`source_path`]).
 
 mod edit;
+mod source;
 #[cfg(test)]
 mod tests;
+mod update;
 
 use std::path::{Component, Path};
 use std::sync::Arc;
@@ -45,6 +51,12 @@ use crate::error::JobError;
 use crate::import::next_free;
 
 pub use edit::{ModelEdit, SizeAxis, SizeLock, edit, keep_tops};
+pub use source::{
+    FileStat, SOURCE_CHANGED_CODE, SourceState, relink, relinked, source_file, source_lines,
+};
+pub use update::{
+    AddedBody, InstanceHeights, ModelChange, Reread, Update, apply_update, place_added, update,
+};
 
 /// Millimetres in an inch.
 const MM_PER_INCH: f64 = 25.4;

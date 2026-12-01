@@ -1,10 +1,11 @@
 // Copyright 2026 The DreamCarve Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! Models (phase 7, slice 6; functional spec, capabilities 128 to 132,
-//! 136 and 153, acceptance 162, 169 and 193;
-//! `docs/specs/phase-7/design.md`, "Slices → 6"): `model add`, `model
-//! list`, `model set`, and `init` on a model. The library halves are
+//! Models (phase 7, slices 6 and 13; functional spec, capabilities 128
+//! to 132, 136 to 139 and 153, acceptance 162, 169 to 171 and 193, S27;
+//! `docs/specs/phase-7/design.md`, "Slices → 6" and "Slices → 13"):
+//! `model add`, `model list`, `model set`, `model update`, `model
+//! relink`, and `init` on a model. The library halves are
 //! `dc_job::model`'s tests; here the binary is run, its output is held
 //! to the text below, and the project it saves is held to the one the
 //! app's commands make of the same change.
@@ -14,10 +15,11 @@ use super::*;
 use dc_app::Command as AppCommand;
 use dc_import::model::{ModelFormat, read_heights, read_mesh};
 use dc_job::model::{
-    HeightmapChoice, MeshChoice, ModelEdit, SizeAxis, SizeLock, SourceFile, SourceStamp,
-    place_heightmap, place_mesh,
+    HeightmapChoice, MeshChoice, ModelEdit, Reread, SizeAxis, SizeLock, SourceFile, SourceStamp,
+    Update, place_added, place_heightmap, place_mesh, relinked, update,
 };
-use dc_project::{InstanceId, MeshUnits, ModelId, ModelShape, UpAxis};
+use dc_project::test_support::{sample_surface_finish, sample_surface_rough, tool_ball_3_175};
+use dc_project::{InstanceId, MeshUnits, ModelId, ModelShape, OperationId, ToolId, UpAxis};
 
 /// Copies `tests/fixtures/models/<name>` into `dir` as `as_name`.
 fn copy_model(dir: &Path, name: &str, as_name: &str) -> PathBuf {
@@ -184,9 +186,9 @@ fn add_list_set() {
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     assert_eq!(
         stdout(&out),
-        "ID  NAME  KIND       SIZE_MM               TOP_MM  SOURCE\n\
-         m1  cube  mesh       10.000x10.000x10.000  0.000   cube.stl\n\
-         m2  ramp  heightmap  40.000x10.000x3.000   0.000   models/gradient.png\n"
+        "ID  NAME  KIND       SIZE_MM               TOP_MM  SOURCE               STATE\n\
+         m1  cube  mesh       10.000x10.000x10.000  0.000   cube.stl             same\n\
+         m2  ramp  heightmap  40.000x10.000x3.000   0.000   models/gradient.png  same\n"
     );
 
     // `model set`: a height alone, and a Top.
@@ -482,4 +484,582 @@ fn init_on_a_model_sizes_the_stock_and_takes_its_thickness() {
     let out = run(&dir, &["init", "coaster.svg", "--up", "y"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stderr(&out).contains("models only"), "{}", stderr(&out));
+}
+
+/// A text STL of `boxes`, each `[x0, y0, z0, x1, y1, z1]`: twelve
+/// triangles a box, wound counter-clockwise from outside, one after
+/// another, so each box is a body in the order given.
+fn boxes_stl(boxes: &[[f64; 6]]) -> String {
+    const FACES: [[usize; 3]; 12] = [
+        [0, 2, 1],
+        [0, 3, 2],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [2, 3, 7],
+        [2, 7, 6],
+        [0, 4, 7],
+        [0, 7, 3],
+        [1, 2, 6],
+        [1, 6, 5],
+    ];
+    let mut text = String::from("solid boxes\n");
+    for &[x0, y0, z0, x1, y1, z1] in boxes {
+        let corners = [
+            [x0, y0, z0],
+            [x1, y0, z0],
+            [x1, y1, z0],
+            [x0, y1, z0],
+            [x0, y0, z1],
+            [x1, y0, z1],
+            [x1, y1, z1],
+            [x0, y1, z1],
+        ];
+        for face in FACES {
+            text.push_str("  facet normal 0 0 0\n    outer loop\n");
+            for corner in face {
+                let [x, y, z] = corners[corner];
+                text.push_str(&format!("      vertex {x} {y} {z}\n"));
+            }
+            text.push_str("    endloop\n  endfacet\n");
+        }
+    }
+    text.push_str("endsolid boxes\n");
+    text
+}
+
+/// What the file `path`, recorded as `recorded`, changes in `project`
+/// when it is read again: `dc_job::model::update` on its bytes, as the
+/// app works it out.
+fn reread(project: &Project, path: &Path, recorded: &str) -> Update {
+    let bytes = std::fs::read(path).expect("model readable");
+    let file = read_mesh(&bytes, ModelFormat::Stl).expect("the mesh reads");
+    update(
+        project,
+        recorded,
+        &Reread::Mesh(file),
+        SourceStamp::of(&bytes),
+    )
+    .expect("the update is worked out")
+}
+
+/// The coaster with a stock `thickness_mm` thick.
+fn thick_coaster(dir: &Path, thickness_mm: f64) -> PathBuf {
+    let dcv = init_coaster(dir);
+    let mut project = load_file(&dcv).project;
+    project.stock.thickness_mm = Some(thickness_mm);
+    std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
+    dcv
+}
+
+/// The STATE column of `model list`, a row for each model.
+fn states(dir: &Path) -> Vec<String> {
+    let out = run(dir, &["model", "list", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let text = stdout(&out);
+    let header = text.lines().next().expect("a header");
+    let column = header.find("STATE").expect("a STATE column");
+    text.lines()
+        .skip(1)
+        .map(|line| line.get(column..).unwrap_or("").trim().to_owned())
+        .collect()
+}
+
+/// The lines of `check` that warn of a changed source.
+fn source_warnings(dir: &Path) -> Vec<String> {
+    let out = run(dir, &["check", "coaster.dcv"]);
+    stdout(&out)
+        .lines()
+        .filter(|line| line.contains("model_source_changed"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Acceptance 169, 170 and 193, capabilities 137, 138 and 153: Sam's
+/// script. A 30 × 20 × 4 tray is added from `tray.stl`, stood on its
+/// long edge, squashed to half its height, moved and turned in plan, and
+/// named by a Surface Rough and a Surface Finish.
+///
+/// - With the file as it was, `model list` says `same`, `check` does
+///   not warn, and `model update` says there is nothing to update and
+///   leaves the project file's bytes alone.
+/// - The tray is made 8 mm deeper in the file: `model list` says
+///   `changed` and `check` warns. `model update` says what changed and
+///   saves the project the app's `UpdateModels` makes of the same file:
+///   placement, turn, scale and both operations as they were, the
+///   height following the file. After it nothing is changed any more.
+/// - With the file deleted the model is `not found`, which is no
+///   warning; `model update` leaves everything alone and says so, and
+///   asked for that model by name it fails.
+#[test]
+fn update_equals_the_apps_update() {
+    let dir = work_dir("model_update_equals_the_apps_update");
+    let dcv = thick_coaster(&dir, 20.0);
+    let tray = dir.join("tray.stl");
+    std::fs::write(&tray, boxes_stl(&[[0.0, 0.0, 0.0, 30.0, 20.0, 4.0]])).expect("written");
+    let out = run(
+        &dir,
+        &["model", "add", "coaster.dcv", "tray.stl", "--units", "mm"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let out = run(
+        &dir,
+        &[
+            "model",
+            "set",
+            "coaster.dcv",
+            "tray",
+            "--turn-x",
+            "90",
+            "--size-z",
+            "10",
+            "--unlock",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    // Moved and turned in plan, and cut by a rough and a finish.
+    let mut project = load_file(&dcv).project;
+    let placing = project.instances.last().expect("the tray").id.clone();
+    project.instances.last_mut().expect("the tray").transform =
+        Transform::rotate(0.5).then(Transform::translate(40.0, 25.0));
+    let mut ball = tool_ball_3_175();
+    ball.id = ToolId::new("t9");
+    let mut rough = sample_surface_rough();
+    rough.id = OperationId::new("o8");
+    rough.targets = vec![placing.clone()];
+    rough.tool = project.tools[0].id.clone();
+    let mut finish = sample_surface_finish();
+    finish.id = OperationId::new("o9");
+    finish.targets = vec![placing.clone()];
+    finish.tool = ball.id.clone();
+    project.tools.push(ball);
+    project.operations.push(Operation::SurfaceRough(rough));
+    project.operations.push(Operation::SurfaceFinish(finish));
+    std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
+
+    // The file as it was.
+    let untouched = std::fs::read(&dcv).expect("dcv readable");
+    assert_eq!(states(&dir), ["same"]);
+    assert_eq!(source_warnings(&dir), [""; 0]);
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Nothing to update: no model's file has changed.\n"
+    );
+    assert_eq!(std::fs::read(&dcv).expect("dcv readable"), untouched);
+
+    // The tray, 8 mm deeper.
+    std::fs::write(&tray, boxes_stl(&[[0.0, 0.0, 0.0, 30.0, 28.0, 4.0]])).expect("written");
+    assert_eq!(states(&dir), ["changed"]);
+    assert_eq!(
+        source_warnings(&dir),
+        [
+            "warning: model_source_changed: tray.stl has changed since `tray` was read from it. \
+             The program is made from the model in the project, not from the file: run \
+             `dreamcarve model update` to take the file's."
+        ]
+    );
+    assert_eq!(
+        std::fs::read(&dcv).expect("dcv readable"),
+        untouched,
+        "looking changes nothing"
+    );
+
+    let before = as_saved(&dcv);
+    let found = reread(&before, &tray, "tray.stl");
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        format!(
+            "Updated model m1 `tray` in coaster.dcv from tray.stl: {}.\n",
+            found.changes[0].line()
+        )
+    );
+    assert!(
+        found.changes[0].line().starts_with("Z 10.000 → 14.000 mm"),
+        "{}",
+        found.changes[0].line()
+    );
+    let app = AppCommand::UpdateModels(found)
+        .apply(&before)
+        .expect("the app takes the file");
+    let after = load_file(&dcv).project;
+    assert_eq!(after, app, "the CLI's project is the app's");
+    let placed = |project: &Project| {
+        project
+            .instances
+            .iter()
+            .find(|i| i.id == placing)
+            .expect("the tray")
+            .clone()
+    };
+    let (was, is) = (placed(&before), placed(&after));
+    assert_eq!(is.transform, was.transform);
+    assert_eq!(is.z_top_mm, was.z_top_mm);
+    assert_approx_eq!(
+        is.z_top_mm.expect("a top") - is.z_bottom_mm.expect("a bottom"),
+        14.0,
+        1e-9
+    );
+    assert_eq!(after.operations, before.operations);
+    let (ModelShape::Mesh(old), ModelShape::Mesh(new)) =
+        (&before.models[0].shape, &after.models[0].shape)
+    else {
+        panic!("meshes");
+    };
+    assert_eq!(new.turn_x_deg.to_bits(), old.turn_x_deg.to_bits());
+    assert_ne!(new.data, old.data);
+
+    assert_eq!(states(&dir), ["same"]);
+    assert_eq!(source_warnings(&dir), [""; 0]);
+    let updated = std::fs::read(&dcv).expect("dcv readable");
+    let out = run(&dir, &["model", "update", "coaster.dcv", "tray"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Nothing to update: no model's file has changed.\n"
+    );
+    assert_eq!(std::fs::read(&dcv).expect("dcv readable"), updated);
+
+    // The file is deleted.
+    std::fs::remove_file(&tray).expect("removed");
+    assert_eq!(states(&dir), ["not found"]);
+    assert_eq!(source_warnings(&dir), [""; 0]);
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stderr(&out),
+        "note: tray.stl was not found: model m1 `tray` is left as it is\n"
+    );
+    assert_eq!(
+        stdout(&out),
+        "Nothing to update: no model's file has changed.\n"
+    );
+    assert_eq!(std::fs::read(&dcv).expect("dcv readable"), updated);
+    let out = run(&dir, &["model", "update", "coaster.dcv", "tray"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("tray.stl was not found"),
+        "{}",
+        stderr(&out)
+    );
+    let out = run(&dir, &["model", "update", "coaster.dcv", "lid"]);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert_eq!(std::fs::read(&dcv).expect("dcv readable"), updated);
+}
+
+/// S27, capability 137: *an update is never silent in a program*. The
+/// quick start's coaster with the cube added exports. The cube's file
+/// is then written again as text, the same cube in other bytes:
+///
+/// - `check` prints the warning and counts it, and still exits 0;
+/// - `export` prints it and writes the very program it wrote before:
+///   the program is the project's model, not the file's;
+/// - `model update` finds the same model in the file, brings the
+///   fingerprint up to date and changes nothing else, and the warning
+///   is gone.
+///
+/// A file that no longer reads as a model, and one that is now a
+/// picture, fail the update and leave the project alone.
+#[test]
+fn check_warns_of_a_changed_source() {
+    let dir = work_dir("model_check_warns_of_a_changed_source");
+    let dcv = init_coaster(&dir);
+    fill_in(&dcv, 1000.0, 300.0, 18_000);
+    let cube = copy_model(&dir, "cube.stl", "cube.stl");
+    let out = run(
+        &dir,
+        &["model", "add", "coaster.dcv", "cube.stl", "--units", "mm"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let export = ["export", "coaster.dcv", "--date", "2026-12-01"];
+    let out = run(&dir, &export);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(
+        !stderr(&out).contains("model_source_changed"),
+        "{}",
+        stderr(&out)
+    );
+    let program = std::fs::read(dir.join("coaster.nc")).expect("the program");
+    let out = run(&dir, &["check", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stdout(&out));
+    let quiet = stdout(&out);
+    let count_of = |text: &str| -> usize {
+        let line = text.lines().last().expect("a count line");
+        let warnings = line.split(", ").nth(1).expect("the warnings");
+        warnings
+            .split(' ')
+            .next()
+            .and_then(|n| n.parse().ok())
+            .expect("a number")
+    };
+
+    copy_model(&dir, "cube-ascii.stl", "cube.stl");
+    let warning = "warning: model_source_changed: cube.stl has changed since `cube` was read \
+                   from it. The program is made from the model in the project, not from the \
+                   file: run `dreamcarve model update` to take the file's.";
+    let out = run(&dir, &["check", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "a warning, never an error");
+    let loud = stdout(&out);
+    assert!(loud.lines().any(|line| line == warning), "{loud}");
+    assert_eq!(count_of(&loud), count_of(&quiet) + 1, "{loud}");
+    std::fs::remove_file(dir.join("coaster.nc")).expect("removed");
+    let out = run(&dir, &export);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(
+        stderr(&out).lines().any(|line| line == warning),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(
+        std::fs::read(dir.join("coaster.nc")).expect("the program"),
+        program,
+        "the program is the project's model"
+    );
+
+    // Not a model any more, then a picture: refused, nothing written.
+    let untouched = std::fs::read(&dcv).expect("dcv readable");
+    std::fs::write(&cube, "solid cube\n  facet normal 0 0 0\n").expect("written");
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(stderr(&out).contains("cube.stl"), "{}", stderr(&out));
+    copy_model(&dir, "gradient.png", "cube.stl");
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("is now a picture"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(std::fs::read(&dcv).expect("dcv readable"), untouched);
+
+    // The same cube in other bytes.
+    copy_model(&dir, "cube-ascii.stl", "cube.stl");
+    let before = as_saved(&dcv);
+    let found = reread(&before, &cube, "cube.stl");
+    assert!(found.changes.is_empty());
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Model m1 `cube` in coaster.dcv is the same in cube.stl.\n"
+    );
+    let after = load_file(&dcv).project;
+    assert_eq!(
+        after,
+        AppCommand::UpdateModels(found)
+            .apply(&before)
+            .expect("the app takes the file")
+    );
+    assert_eq!(after.models[0].shape, before.models[0].shape);
+    let out = run(&dir, &["check", "coaster.dcv"]);
+    assert_eq!(stdout(&out), quiet);
+}
+
+/// Acceptance 171 and 193, capabilities 136, 138, 139 and 153, on an
+/// STL of two boxes, which is two bodies in the order they are written.
+///
+/// - The second box grows: `model update` updates the second model and
+///   says the first is the same.
+/// - A third box appears: it is offered and not added; `--add-new` adds
+///   it as the app's `AddModels` of `place_added` does.
+/// - The second box goes: its model is listed, left as it is, and still
+///   reported as changed.
+/// - `model set --follow on` is the app's Update automatically switch.
+/// - `model relink` points a model at another file and keeps what it
+///   was made from, so a file that holds something else is `changed`;
+///   `--none` forgets the file. Neither a file nor `--none`, a file
+///   that is not there, and following no file are refused.
+#[test]
+fn update_with_several_bodies_and_relink() {
+    let dir = work_dir("model_update_with_several_bodies_and_relink");
+    let dcv = thick_coaster(&dir, 20.0);
+    let pair = dir.join("pair.stl");
+    let first = [0.0, 0.0, 0.0, 10.0, 10.0, 10.0];
+    let second = [20.0, 0.0, 0.0, 25.0, 5.0, 4.0];
+    std::fs::write(&pair, boxes_stl(&[first, second])).expect("written");
+    let out = run(
+        &dir,
+        &["model", "add", "coaster.dcv", "pair.stl", "--units", "mm"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(states(&dir), ["same", "same"]);
+
+    // The second body changes.
+    let grown = [20.0, 0.0, 0.0, 25.0, 5.0, 6.0];
+    std::fs::write(&pair, boxes_stl(&[first, grown])).expect("written");
+    assert_eq!(states(&dir), ["changed", "changed"]);
+    let before = as_saved(&dcv);
+    let found = reread(&before, &pair, "pair.stl");
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Model m1 `pair 1` in coaster.dcv is the same in pair.stl.\n\
+         Updated model m2 `pair 2` in coaster.dcv from pair.stl: Z 4.000 → 6.000 mm.\n"
+    );
+    let after = load_file(&dcv).project;
+    assert_eq!(
+        after,
+        AppCommand::UpdateModels(found)
+            .apply(&before)
+            .expect("the app takes the file")
+    );
+    assert_eq!(after.models[0].shape, before.models[0].shape);
+
+    // A third body is offered, then added.
+    let third = [0.0, 30.0, 0.0, 8.0, 38.0, 3.0];
+    std::fs::write(&pair, boxes_stl(&[first, grown, third])).expect("written");
+    let before = as_saved(&dcv);
+    let found = reread(&before, &pair, "pair.stl");
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Model m1 `pair 1` in coaster.dcv is the same in pair.stl.\n\
+         Model m2 `pair 2` in coaster.dcv is the same in pair.stl.\n\
+         pair.stl has a new body (3): `--add-new` adds it as a model.\n"
+    );
+    let offered = AppCommand::UpdateModels(found.clone())
+        .apply(&before)
+        .expect("the app takes the file");
+    assert_eq!(load_file(&dcv).project, offered);
+    assert_eq!(offered.models.len(), 2, "nothing is added unasked");
+    // The update is taken already; the new body is still the file's.
+    let before = as_saved(&dcv);
+    let found = reread(&before, &pair, "pair.stl");
+    let out = run(&dir, &["model", "update", "coaster.dcv", "--add-new"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Added model m3 `pair 3` to coaster.dcv: mesh, 8.000 × 8.000 × 3.000 mm, top 0.000 mm \
+         below the stock top, from pair.stl.\n"
+    );
+    let placed = place_added(&before, &found).expect("the new body is placed");
+    let mut written = load_file(&dcv).project;
+    assert_eq!(
+        written,
+        AppCommand::AddModels(placed)
+            .apply(&before)
+            .expect("the app adds it")
+    );
+    assert_eq!(written.models.len(), 3);
+    assert_eq!(states(&dir), ["same", "same", "same"]);
+
+    // The second body goes: the third is now the second in the file.
+    std::fs::write(&pair, boxes_stl(&[first, third])).expect("written");
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Model m1 `pair 1` in coaster.dcv is the same in pair.stl.\n\
+         Updated model m2 `pair 2` in coaster.dcv from pair.stl: Z 6.000 → 3.000 mm · outline \
+         changed.\n\
+         Body 3 of pair.stl is gone: model m3 `pair 3` is left as it is.\n"
+    );
+    assert_eq!(states(&dir), ["same", "same", "changed"]);
+    let settled = std::fs::read(&dcv).expect("dcv readable");
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Body 3 of pair.stl is gone: model m3 `pair 3` is left as it is.\n\
+         Nothing to update: no model's file has changed.\n"
+    );
+    assert_eq!(std::fs::read(&dcv).expect("dcv readable"), settled);
+
+    // Update automatically.
+    let before = as_saved(&dcv);
+    let out = run(
+        &dir,
+        &["model", "set", "coaster.dcv", "m1", "--follow", "on"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let follow = |on| AppCommand::SetModel {
+        id: ModelId::new("m1"),
+        edit: ModelEdit::Follow(on),
+    };
+    written = load_file(&dcv).project;
+    assert_eq!(written, follow(true).apply(&before).expect("switched on"));
+    assert!(written.models[0].source.as_ref().expect("a source").follow);
+
+    // Relink: the same body elsewhere, then another.
+    std::fs::create_dir(dir.join("v2")).expect("a folder");
+    let moved = dir.join("v2").join("one.stl");
+    std::fs::write(&moved, boxes_stl(&[[0.0, 0.0, 0.0, 10.0, 10.0, 12.0]])).expect("written");
+    let before = as_saved(&dcv);
+    let out = run(
+        &dir,
+        &["model", "relink", "coaster.dcv", "pair 1", "v2/one.stl"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Model m1 `pair 1` in coaster.dcv is linked to v2/one.stl. The file is not what the \
+         model was made from: `dreamcarve model update` takes it.\n"
+    );
+    let source = relinked(
+        &before.models[0],
+        "v2/one.stl".into(),
+        SourceStamp::of(&std::fs::read(&moved).expect("readable")),
+    );
+    assert!(source.follow, "the switch stays");
+    let relink = AppCommand::RelinkModel {
+        id: ModelId::new("m1"),
+        source: Some(source),
+    };
+    assert_eq!(
+        load_file(&dcv).project,
+        relink.apply(&before).expect("the app relinks")
+    );
+    assert_eq!(states(&dir), ["changed", "same", "changed"]);
+    let out = run(&dir, &["model", "update", "coaster.dcv", "m1"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Updated model m1 `pair 1` in coaster.dcv from v2/one.stl: Z 10.000 → 12.000 mm.\n"
+    );
+    assert_eq!(states(&dir), ["same", "same", "changed"]);
+
+    let untouched = std::fs::read(&dcv).expect("dcv readable");
+    for (args, code) in [
+        (vec!["model", "relink", "coaster.dcv", "m1"], 2),
+        (
+            vec!["model", "relink", "coaster.dcv", "m1", "v2/none.stl"],
+            1,
+        ),
+        (
+            vec!["model", "relink", "coaster.dcv", "lid", "v2/one.stl"],
+            2,
+        ),
+    ] {
+        let out = run(&dir, &args);
+        assert_eq!(out.status.code(), Some(code), "{args:?}: {}", stderr(&out));
+        assert_eq!(std::fs::read(&dcv).expect("dcv readable"), untouched);
+    }
+    let before = as_saved(&dcv);
+    let out = run(&dir, &["model", "relink", "coaster.dcv", "m3", "--none"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Model m3 `pair 3` in coaster.dcv is no longer linked to a file.\n"
+    );
+    let unlink = AppCommand::RelinkModel {
+        id: ModelId::new("m3"),
+        source: None,
+    };
+    assert_eq!(
+        load_file(&dcv).project,
+        unlink.apply(&before).expect("the app unlinks")
+    );
+    assert_eq!(states(&dir), ["same", "same", "-"]);
+    let out = run(
+        &dir,
+        &["model", "set", "coaster.dcv", "m3", "--follow", "on"],
+    );
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert!(stderr(&out).contains("no source file"), "{}", stderr(&out));
 }

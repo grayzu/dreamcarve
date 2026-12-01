@@ -19,6 +19,7 @@ pub mod generation;
 pub mod history;
 pub mod import;
 pub mod library;
+pub mod links;
 pub mod mixed;
 pub mod onboarding;
 pub mod operations;

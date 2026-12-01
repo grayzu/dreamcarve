@@ -116,6 +116,10 @@ pub enum ModelEdit {
         /// The radius.
         smoothing_px: f64,
     },
+    /// The model's Update automatically switch (capability 139): whether
+    /// a change of its file is taken without asking while the project is
+    /// open in the app.
+    Follow(bool),
 }
 
 /// `project` with `change` made to its model `id`.
@@ -126,7 +130,9 @@ pub enum ModelEdit {
 /// [`JobError::NotAnInstanceOf`] when a change names an instance that
 /// does not place it; [`JobError::ModelKind`] for a mesh's setting on a
 /// heightmap or the reverse; [`JobError::ModelSetting`] for a value that
-/// cannot be used; [`JobError::ModelNeedsThickness`] for a depth below a
+/// cannot be used; [`JobError::ModelWithoutSource`] for Update
+/// automatically on a model with no file;
+/// [`JobError::ModelNeedsThickness`] for a depth below a
 /// stock top that is not known; [`JobError::ModelOutOfRange`] and
 /// [`JobError::ModelFlat`] when the result reaches past the coordinate
 /// limit or has no height; and whatever reading the model or making its
@@ -224,6 +230,15 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
         ModelEdit::Smoothing { smoothing_px } => {
             check_smoothing(*smoothing_px)?;
             heightmap_mut(&mut next, id)?.smoothing_px = *smoothing_px;
+        }
+        ModelEdit::Follow(follow) => {
+            let model = model_mut(&mut next, id)?;
+            let Some(source) = &mut model.source else {
+                return Err(JobError::ModelWithoutSource {
+                    name: model.name.clone(),
+                });
+            };
+            source.follow = *follow;
         }
     }
     Ok(next)
@@ -400,7 +415,7 @@ fn resize(
 /// outline made again and stored on every definition that names it, and
 /// each of its instances keeping its transform, its top and its Z scale
 /// (the height it has for each millimetre of the model's own).
-fn restand(
+pub(super) fn restand(
     project: &mut Project,
     id: &ModelId,
     change: impl FnOnce(&mut MeshModel),

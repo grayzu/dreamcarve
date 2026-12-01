@@ -680,3 +680,39 @@ fn stop_clears_pending() {
         assert!(!harness.app.generation().is_stale(operation.id()));
     }
 }
+
+/// Phase 7, capability 138: a model is a generator's input. Changing
+/// what a model is (here how it stands, which leaves its definition and
+/// its instance as they were) changes the digest of each operation that
+/// cuts an instance of it and of no other, so an updated model's
+/// toolpaths are made again and a Profile round a drawn shape is not.
+#[test]
+fn a_models_own_change_regenerates_what_cuts_it() {
+    let before = dc_project::test_support::relief_project();
+    let mut after = before.clone();
+    let dc_project::ModelShape::Mesh(mesh) = &mut after.models[0].shape else {
+        panic!("m1 is a mesh");
+    };
+    mesh.turn_x_deg = 180.0;
+    assert_eq!(after.definitions, before.definitions);
+    assert_eq!(after.instances, before.instances);
+    for id in ["o2", "o3"] {
+        assert_ne!(
+            generation::digest(&after, &op(id)),
+            generation::digest(&before, &op(id)),
+            "{id} cuts the model"
+        );
+    }
+    assert_eq!(
+        generation::digest(&after, &op("o1")),
+        generation::digest(&before, &op("o1")),
+        "the Profile cuts no model"
+    );
+    // What a model records of its file is not what it is.
+    let mut relinked = before.clone();
+    relinked.models[0].source = None;
+    assert_eq!(
+        generation::digest(&relinked, &op("o2")),
+        generation::digest(&before, &op("o2"))
+    );
+}

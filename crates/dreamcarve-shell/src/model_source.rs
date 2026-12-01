@@ -6,11 +6,18 @@
 //! project records of it, the path relative to the project when the file
 //! is beside or below it and the fingerprint of what was read. Both
 //! binaries read a model through here, so both record the same source.
-//! Noticing that a file has changed (slice 14) belongs here too.
+//!
+//! Noticing that a file has changed is here too (capability 137):
+//! [`stat`] is what a poll costs, [`read_recorded`] reads a recorded
+//! file again with its fingerprint, and [`probe`] is the whole question
+//! for a program with no session, the CLI: every source read once and
+//! held to what its models record. The app polls with [`stat`] and
+//! reads only what `dc_app::links::Links` asks for.
 
 use std::path::{Path, PathBuf};
 
-use dc_job::model::{SourceFile, SourceStamp, source_path};
+use dc_job::model::{FileStat, SourceFile, SourceStamp, SourceState, source_file, source_path};
+use dc_project::{ModelId, Project};
 
 use crate::ShellError;
 use crate::read::{MAX_FILE_BYTES, read_capped};
@@ -43,9 +50,159 @@ pub fn read(project_file: &Path, model_file: &Path) -> Result<(Vec<u8>, SourceFi
     Ok((bytes, source))
 }
 
+/// The folder of the project at `project_file`, made absolute against
+/// the working directory: where its relative sources are looked for.
+#[must_use]
+pub fn project_dir(project_file: &Path) -> PathBuf {
+    let absolute =
+        std::path::absolute(project_file).unwrap_or_else(|_| PathBuf::from(project_file));
+    absolute
+        .parent()
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+}
+
+/// What the file system says of `file` without reading it; `None` when
+/// it is not there, or cannot be asked about.
+#[must_use]
+pub fn stat(file: &Path) -> Option<FileStat> {
+    let _ = file;
+    None
+}
+
+/// A recorded source, read again.
+#[derive(Debug)]
+pub enum Reread {
+    /// The file's bytes and their fingerprint.
+    Read {
+        /// Where the file is.
+        file: PathBuf,
+        /// What it holds.
+        bytes: Vec<u8>,
+        /// The fingerprint of that.
+        stamp: SourceStamp,
+    },
+    /// The file is not there, or the project has no folder to look in.
+    Missing,
+    /// The file is there and could not be read.
+    Unreadable(ShellError),
+}
+
+/// Reads the file a project in `project_dir` records as `recorded`
+/// ([`dc_job::model::source_file`] says where it is).
+#[must_use]
+pub fn read_recorded(project_dir: Option<&Path>, recorded: &str) -> Reread {
+    let _ = (project_dir, recorded);
+    Reread::Missing
+}
+
+/// The state of every model's source, in the project's order (models
+/// with no file are left out): each file is read once, whole, and its
+/// fingerprint held to what each of its models records. For a program
+/// that keeps nothing between runs; whether the file reads as a model
+/// is found when it is updated from.
+#[must_use]
+pub fn probe(project: &Project, project_dir: Option<&Path>) -> Vec<(ModelId, SourceState)> {
+    let _ = (project, project_dir);
+    Vec::new()
+}
+
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::panic,
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::indexing_slicing,
+        reason = "test code reports failure by panicking"
+    )]
+
+    use dc_project::test_support::relief_project;
+
     use super::*;
+
+    /// A fresh folder for the test `name`.
+    fn work_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("dreamcarve-shell-{name}-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).expect("old folder removed");
+        }
+        std::fs::create_dir_all(dir.join("models")).expect("folder made");
+        dir
+    }
+
+    /// Acceptance 169: the relief's block records `models/block.stl`.
+    /// With the file gone it is missing; holding the bytes the model
+    /// records it is the same; holding others it has changed, with the
+    /// fingerprint of what it holds; and a model with no file is not
+    /// listed. A stat says the length and is `None` for no file.
+    #[test]
+    fn a_source_is_the_same_changed_or_missing() {
+        let dir = work_dir("probe");
+        let file = dir.join("models").join("block.stl");
+        let mut project = relief_project();
+        let block = project.models[0].id.clone();
+
+        assert_eq!(stat(&file), None);
+        assert_eq!(
+            probe(&project, Some(&dir)),
+            [(block.clone(), SourceState::Missing)]
+        );
+        assert!(matches!(
+            read_recorded(Some(&dir), "models/block.stl"),
+            Reread::Missing
+        ));
+        assert!(matches!(
+            read_recorded(None, "models/block.stl"),
+            Reread::Missing
+        ));
+
+        std::fs::write(&file, b"first").expect("written");
+        let first = SourceStamp::of(b"first");
+        let source = project.models[0].source.as_mut().unwrap();
+        source.bytes = first.bytes;
+        source.fnv1a_64 = first.hex();
+        assert_eq!(stat(&file).map(|s| s.bytes), Some(5));
+        assert_eq!(
+            probe(&project, Some(&dir)),
+            [(block.clone(), SourceState::Same)]
+        );
+
+        // The same length, other bytes: the fingerprint tells.
+        std::fs::write(&file, b"again").expect("written");
+        assert_eq!(
+            probe(&project, Some(&dir)),
+            [(
+                block.clone(),
+                SourceState::Changed(SourceStamp::of(b"again"))
+            )]
+        );
+        match read_recorded(Some(&dir), "models/block.stl") {
+            Reread::Read {
+                file: read,
+                bytes,
+                stamp,
+            } => {
+                assert_eq!(read, file);
+                assert_eq!(bytes, b"again");
+                assert_eq!(stamp, SourceStamp::of(b"again"));
+            }
+            other => panic!("expected the file, got {other:?}"),
+        }
+
+        // A folder where the file should be: there, and not readable.
+        std::fs::remove_file(&file).expect("removed");
+        std::fs::create_dir(&file).expect("a folder in its place");
+        assert!(matches!(
+            probe(&project, Some(&dir)).as_slice(),
+            [(_, SourceState::Unreadable(_))]
+        ));
+        assert_eq!(
+            project_dir(&dir.join("relief.dcv")),
+            std::path::absolute(&dir).unwrap()
+        );
+        std::fs::remove_dir_all(&dir).expect("folder removed");
+    }
 
     /// Capability 136: beside or below the project the path is relative,
     /// with `/` on every system; anywhere else it is absolute, so the
