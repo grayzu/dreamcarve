@@ -6,6 +6,8 @@
 //! ([`import_dxf`], phase 2) is already Y-up and only scales to millimetres.
 //! Pictures ([`bitmap::import`], phase 3.5) are decoded to the 8-bit
 //! grayscale a project's bitmap stores; placing them is the caller's.
+//! Models ([`model::read_mesh`], phase 7) are STL, OBJ and 3MF meshes, read
+//! in the file's own frame: which axis is up is the model's to say.
 //!
 //! Importers take bytes and return values: no file I/O, no printing.
 //! Problems that leave a usable result are [`ImportWarning`]s; anything that
@@ -13,6 +15,7 @@
 
 pub mod bitmap;
 pub mod dxf;
+pub mod model;
 pub mod prep;
 mod round;
 pub mod svg;
@@ -197,6 +200,50 @@ pub enum ImportError {
         /// The format the signature shows.
         found: ImageFormat,
     },
+    /// A mesh file could not be read, for a reason that is not on one
+    /// line of it: a binary STL whose length is not the one its count
+    /// gives, a file with no triangles ([`model::read_mesh`]).
+    #[error("the {format} file could not be read: {reason}")]
+    MeshUnreadable {
+        /// The format it was read as.
+        format: model::ModelFormat,
+        /// What was found.
+        reason: String,
+    },
+    /// A line of a text STL or an OBJ could not be read (functional 128:
+    /// a file is refused whole, with the line and the reason).
+    #[error("the {format} file could not be read: line {line}: {reason}")]
+    MeshLine {
+        /// The format it was read as.
+        format: model::ModelFormat,
+        /// The line, counted from 1; for an OBJ line continued with `\`,
+        /// the line it began on.
+        line: usize,
+        /// What was found there.
+        reason: String,
+    },
+    /// The file has more triangles than [`dc_geometry::MAX_TRIANGLES`];
+    /// refused from the count, before they are read, where the format
+    /// states one.
+    #[error(
+        "the mesh has more than {limit} triangles; reduce it (decimate or simplify) in the program that made it and add it again"
+    )]
+    MeshTooLarge {
+        /// [`dc_geometry::MAX_TRIANGLES`].
+        limit: usize,
+    },
+    /// [`model::read_mesh`] was given a picture format, which holds
+    /// heights and not a mesh.
+    #[error("a {format} file is a picture of heights, not a mesh")]
+    NotAMesh {
+        /// The format given.
+        format: model::ModelFormat,
+    },
+    /// The triangles read do not make a mesh. The readers check what
+    /// [`dc_geometry::TriMesh::new`] checks before they build one, so
+    /// this is not expected.
+    #[error("the mesh is not usable: {0}")]
+    MeshGeometry(#[from] dc_geometry::GeometryError),
 }
 
 impl ImportError {
@@ -480,6 +527,23 @@ pub enum ImportWarning {
     /// converted to grayscale by Rec. 601 luminance (capability 48,
     /// `image_colour_converted`).
     ImageColourConverted,
+    /// `count` faces of an OBJ were left out: each has fewer than three
+    /// corners or names a vertex that is not there (acceptance 160,
+    /// `mesh_faces_skipped`).
+    MeshFacesSkipped {
+        /// How many faces were left out.
+        count: usize,
+        /// The line of the first, counted from 1.
+        first_line: usize,
+    },
+    /// The mesh has more separate pieces than a file is split into, so
+    /// it was kept as one body (functional 130, `mesh_too_many_bodies`).
+    MeshTooManyBodies {
+        /// How many separate pieces the mesh has.
+        bodies: usize,
+        /// [`dc_geometry::MAX_BODIES`].
+        limit: usize,
+    },
 }
 
 /// The kinds of SVG content that cannot become shapes
@@ -552,6 +616,8 @@ impl ImportWarning {
             Self::Image16Bit => "image_16_bit",
             Self::ImageAlphaFlattened => "image_alpha_flattened",
             Self::ImageColourConverted => "image_colour_converted",
+            Self::MeshFacesSkipped { .. } => "mesh_faces_skipped",
+            Self::MeshTooManyBodies { .. } => "mesh_too_many_bodies",
         }
     }
 }
@@ -788,6 +854,14 @@ impl std::fmt::Display for ImportWarning {
             ),
             Self::ImageColourConverted => f.write_str(
                 "the picture is in colour; it was converted to grayscale by luminance (0.299 R + 0.587 G + 0.114 B)",
+            ),
+            Self::MeshFacesSkipped { count, first_line } => write!(
+                f,
+                "{count} face(s) of the OBJ were left out, the first on line {first_line}: each has fewer than three corners or names a vertex that is not there"
+            ),
+            Self::MeshTooManyBodies { bodies, limit } => write!(
+                f,
+                "the mesh has {bodies} separate pieces, more than the {limit} a file is split into, so it was added as one model"
             ),
         }
     }
