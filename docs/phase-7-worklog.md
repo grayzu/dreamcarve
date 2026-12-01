@@ -95,6 +95,12 @@ spec it belongs to.
   the height of those faces, so mesh and closed form agree to rounding
   at any coarseness. A test against the smooth solid adds the chord
   error itself.
+- Slice 9, the Pocket split. **The flat-cutter test stays in
+  `Setup::of`**, not in `generate_pocket` as the design had it:
+  `generate_pocket` and V-Carve's clearing share it, and moving it
+  would change the order errors are found in. The level code tests no
+  cutter, which is all rough needs. It was built in its own worktree
+  beside slice 1 and rebased onto it.
 - **`Digest` lives in `dc-geometry`** and `dc-sim` exports the same
   type, so nothing above it changed.
 
@@ -108,7 +114,7 @@ no slice of this phase has touched.
 `cargo nextest` is not installed on this machine, so the gate's tests
 ran as `cargo test --workspace --no-fail-fast`, which includes the doc
 tests. After slice 1: 4,032 pass, with the same 50 ignored
-and the same one failing.
+and the same one failing. After slice 9: 4,034.
 
 ## Slices
 
@@ -123,7 +129,7 @@ and the same one failing.
 | 6 | Placing, and `dreamcarve model add \| list \| set` | |
 | 7 | The window, models | |
 | 8 | The surface | |
-| 9 | Pocket, a level at a time | |
+| 9 | Pocket, a level at a time. `pocket::level::{plan_level, cut_level}`; Pocket and V-Carve's clearing call them a pass at a time; the 29 golden cases unchanged | done |
 | 10 | Surface Rough | |
 | 11 | Surface Finish, Parallel | |
 | 12 | The safety pass and export | |

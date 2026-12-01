@@ -679,12 +679,18 @@ operation's toolpath.
    (`surface_floor_collapsed` for a flat's).
 3. Each level's regions go to the Pocket code. `pocket::Setup::cut`
    today builds a region's rings or raster lines once and replays them
-   at every pass height; slice 9 splits that into `plan_level(regions) →
-   LevelPlan` and `cut_level(plan, z, from)`, which Pocket calls in its
-   loop and rough calls once a level. Entry is `entry::plan` against
-   the level's own regions, always from safe Z [H]. The flat-cutter test
-   moves from the shared code to `generate_pocket`; rough accepts an end
-   mill or a ball nose.
+   at every pass height; slice 9 split that into
+   `pocket::level::plan_level(settings, regions, shapes, anchor) →
+   LevelPlan` and `cut_level(plan, Level { pass, z_mm,
+   descent_from_z_mm }, rates, entry_warnings) → Vec<CutBlock>`, which
+   Pocket calls in its loop and rough calls once a level, with safe Z as
+   `descent_from_z_mm`, no rest references and no relief. Entry is
+   `entry::plan` against the level's own regions, always from safe Z
+   [H]. The level code tests no cutter: the flat-cutter test stays in
+   `Setup::of`, which `generate_pocket` and V-Carve's clearing share,
+   so rough accepts an end mill or a ball nose. `sequence` wants a
+   shape's passes numbered from 0 without a gap, so rough numbers
+   passes a shape, not a level.
 4. Order: *By level* runs every region of a level before the next. *By
    area* generates each target apart and joins the blocks nearest
    first, when there are several targets.
