@@ -7,7 +7,8 @@
 
 use dc_geometry::{GeometryError, Point3};
 use dc_project::{
-    BitmapError, BitmapId, CuttingLimit, DefinitionId, InstanceId, OperationId, ToolId,
+    BitmapError, BitmapId, CuttingLimit, DefinitionId, InstanceId, ModelError, ModelId,
+    OperationId, ToolId,
 };
 use std::fmt;
 
@@ -187,6 +188,72 @@ impl fmt::Display for BlockProblem {
                 )
             }
         }
+    }
+}
+
+/// Why a tool cannot cut a surface ([`CamError::SurfaceCutter`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SurfaceCutterProblem {
+    /// A drill or an engraving bit: the first has no shape a surface
+    /// could be followed with, and the second records none.
+    NoShape,
+    /// A tapered ball nose with its tip diameter, taper or flute length
+    /// unset or out of range, or a cutting diameter not above its tip.
+    TaperedBallNoseUnusable,
+}
+
+/// What is wrong with a surface operation's target
+/// ([`CamError::SurfaceTarget`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SurfaceTargetProblem {
+    /// The instance's definition names no model: it is a shape.
+    NotModel,
+    /// The definition names a model the project does not have.
+    ModelMissing {
+        /// The model named.
+        model: ModelId,
+    },
+    /// The instance lacks its top or its bottom, or its top is not above
+    /// its bottom, so the model has no height on the stock.
+    NoHeights,
+    /// The model itself has no height: every point of it is at one
+    /// level, and it cannot be stretched between a bottom and a top.
+    Flat,
+    /// The instance's transform cannot be undone, so no point of the
+    /// stock can be found in the model.
+    NotPlaceable,
+    /// The model's stored geometry cannot be read.
+    Unreadable(ModelError),
+}
+
+impl fmt::Display for SurfaceTargetProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotModel => f.write_str("which is a shape and not a model"),
+            Self::ModelMissing { model } => {
+                write!(f, "whose model `{model}` is not in the project")
+            }
+            Self::NoHeights => f.write_str(
+                "which needs its top and its bottom set, the top above the bottom (z_top_mm, z_bottom_mm)",
+            ),
+            Self::Flat => f.write_str("whose model has no height"),
+            Self::NotPlaceable => {
+                f.write_str("whose transform squashes it flat, so it cannot be placed")
+            }
+            Self::Unreadable(reason) => write!(f, "whose model cannot be read: {reason}"),
+        }
+    }
+}
+
+/// The message of [`CamError::SurfaceCutter`].
+fn surface_cutter_message(tool: &str, cutter: &str, problem: SurfaceCutterProblem) -> String {
+    match problem {
+        SurfaceCutterProblem::NoShape => format!(
+            "tool `{tool}` is {cutter}, which no surface operation cuts with; use an end mill, a ball nose, a V-bit or a tapered ball nose"
+        ),
+        SurfaceCutterProblem::TaperedBallNoseUnusable => format!(
+            "tool `{tool}` is {cutter} with a value unset or out of range; set its tip diameter, taper per side and flute length, and a cutting diameter above its tip"
+        ),
     }
 }
 
@@ -1130,6 +1197,96 @@ pub enum CamError {
         bitmap: BitmapId,
         /// Why.
         reason: BitmapError,
+    },
+    /// A surface operation's tool is not one a surface is cut with
+    /// (phase 7): a drill, an engraving bit, or a tapered ball nose
+    /// whose shape is not fully set. Its shape is what decides how deep
+    /// it may go, so it is never guessed.
+    #[error("{}", surface_cutter_message(tool, cutter, *problem))]
+    SurfaceCutter {
+        /// The tool's name.
+        tool: String,
+        /// The tool's id: names need not be unique.
+        tool_id: ToolId,
+        /// The cutter in words, such as `a drill`.
+        cutter: &'static str,
+        /// What is wrong with it.
+        problem: SurfaceCutterProblem,
+    },
+    /// A Surface Rough's tool is neither an end mill nor a ball nose:
+    /// it clears each level as a Pocket does, with a flat cutter's
+    /// footprint, which a ball nose is inside and a V-bit or a tapered
+    /// ball nose is not a fair picture of.
+    #[error(
+        "operation `{op}` roughs with tool `{tool}`, {cutter}; a Surface Rough needs an end mill or a ball nose"
+    )]
+    SurfaceRoughCutter {
+        /// The operation.
+        op: OperationId,
+        /// The tool's name.
+        tool: String,
+        /// The tool's id.
+        tool_id: ToolId,
+        /// The cutter in words.
+        cutter: &'static str,
+    },
+    /// A surface operation names no model (`surface_no_targets`).
+    /// Validation reports this first.
+    #[error("operation `{op}` names no model to cut")]
+    SurfaceNoTargets {
+        /// The operation.
+        op: OperationId,
+    },
+    /// A surface operation's target cannot be cut as a model
+    /// (`surface_target_not_model`, `model_unknown`,
+    /// `model_without_heights`, `model_unreadable`). Validation reports
+    /// each first.
+    #[error("operation `{op}` targets instance `{instance}`, {problem}")]
+    SurfaceTarget {
+        /// The operation.
+        op: OperationId,
+        /// The target.
+        instance: InstanceId,
+        /// What is wrong with it.
+        problem: SurfaceTargetProblem,
+    },
+    /// A surface operation's leave is negative or not a number. A
+    /// negative leave would cut into the model.
+    #[error("operation `{op}` has {field} {leave_mm}; it must be 0 or more")]
+    SurfaceLeave {
+        /// The operation.
+        op: OperationId,
+        /// The field: `leave_radial_mm`, `leave_axial_mm` or `leave_mm`.
+        field: &'static str,
+        /// The value given, mm.
+        leave_mm: f64,
+    },
+    /// A surface operation's boundary leaves the cutter nowhere to go
+    /// (phase 7 functional spec, capability 148): the shapes to cut
+    /// within are narrower than the tool, or the shapes and models to
+    /// keep out of cover everything.
+    #[error(
+        "operation `{op}` has nowhere to cut: its boundary, less what it keeps out of, leaves no room for its tool; widen the boundary or use a smaller tool"
+    )]
+    SurfaceEmptyBoundary {
+        /// The operation.
+        op: OperationId,
+    },
+    /// A model's section at one level has more corners than can be
+    /// worked with (capability 148): the mesh is too finely divided to
+    /// cut at that level. Upstream's `surface3dMeshTooDense`.
+    #[error(
+        "operation `{op}` cannot cut at Z {z_mm:.3} mm: its model's outline there has {vertices} corners, over the limit of {budget}; reduce the mesh in the program that made it, or cut a smaller part of it"
+    )]
+    SurfaceTooDense {
+        /// The operation.
+        op: OperationId,
+        /// The level, mm above the stock bottom.
+        z_mm: f64,
+        /// How many corners the level's outlines have.
+        vertices: usize,
+        /// The most allowed.
+        budget: usize,
     },
     /// The containment pairs given to the sequencer form a cycle, so no
     /// shape can be cut first. `nest` never produces one.

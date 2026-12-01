@@ -260,6 +260,17 @@ pub enum WarningCode {
     /// bit's tangent height: the plug's wall near the surface is
     /// the ball's. Validation reports it too.
     InlayPlugDepthBelowBall,
+    /// A model's mesh has holes in its skin: at some level its section
+    /// has no closed outline, only open pieces, so the model's whole
+    /// outline was kept out of at that level (phase 7 functional spec,
+    /// capability 148).
+    SurfaceOpenMesh,
+    /// The model was sampled more coarsely than the tool asks, to stay
+    /// within the limit on a surface's size (capability 149).
+    SurfaceSamplingReduced,
+    /// The operation's floor is at or above the top of its models, so
+    /// there is nothing between them to cut (capability 148).
+    SurfaceNoDepth,
 }
 
 impl WarningCode {
@@ -329,6 +340,9 @@ impl WarningCode {
             Self::InlayRoundedForBit => "inlay_rounded_for_bit",
             Self::InlayGlueGapBelowBall => "inlay_glue_gap_below_ball",
             Self::InlayPlugDepthBelowBall => "inlay_plug_depth_below_ball",
+            Self::SurfaceOpenMesh => "surface_open_mesh",
+            Self::SurfaceSamplingReduced => "surface_sampling_reduced",
+            Self::SurfaceNoDepth => "surface_no_depth",
         }
     }
 }
@@ -1147,6 +1161,29 @@ pub enum Warning {
         /// The widest gap at the plug's wall, mm.
         wall_gap_mm: f64,
     },
+    /// [`WarningCode::SurfaceOpenMesh`].
+    SurfaceOpenMesh {
+        /// The surface operation.
+        op: OperationId,
+    },
+    /// [`WarningCode::SurfaceSamplingReduced`].
+    SurfaceSamplingReduced {
+        /// The surface operation.
+        op: OperationId,
+        /// The cell the tool and its spacing ask for, mm.
+        asked_mm: f64,
+        /// The cell the model was sampled with, mm.
+        used_mm: f64,
+    },
+    /// [`WarningCode::SurfaceNoDepth`].
+    SurfaceNoDepth {
+        /// The surface operation.
+        op: OperationId,
+        /// The operation's floor, mm above the stock bottom.
+        floor_z_mm: f64,
+        /// The top of its models, mm above the stock bottom.
+        top_z_mm: f64,
+    },
 }
 
 impl Warning {
@@ -1245,6 +1282,9 @@ impl Warning {
             Self::InlayRoundedForBit { .. } => WarningCode::InlayRoundedForBit,
             Self::InlayGlueGapBelowBall { .. } => WarningCode::InlayGlueGapBelowBall,
             Self::InlayPlugDepthBelowBall { .. } => WarningCode::InlayPlugDepthBelowBall,
+            Self::SurfaceOpenMesh { .. } => WarningCode::SurfaceOpenMesh,
+            Self::SurfaceSamplingReduced { .. } => WarningCode::SurfaceSamplingReduced,
+            Self::SurfaceNoDepth { .. } => WarningCode::SurfaceNoDepth,
         }
     }
 
@@ -1305,6 +1345,9 @@ impl Warning {
             | Self::InlayRoundedForBit { op, .. }
             | Self::InlayGlueGapBelowBall { op, .. }
             | Self::InlayPlugDepthBelowBall { op, .. }
+            | Self::SurfaceOpenMesh { op }
+            | Self::SurfaceSamplingReduced { op, .. }
+            | Self::SurfaceNoDepth { op, .. }
             | Self::InlayMaleBoardUnset { op } => Some(op),
             Self::OpenPathSkipped { .. }
             | Self::SideNeedsOpenPath { .. }
@@ -1383,6 +1426,9 @@ impl Warning {
             | Self::InlayRoundedForBit { .. }
             | Self::InlayGlueGapBelowBall { .. }
             | Self::InlayPlugDepthBelowBall { .. }
+            | Self::SurfaceOpenMesh { .. }
+            | Self::SurfaceSamplingReduced { .. }
+            | Self::SurfaceNoDepth { .. }
             | Self::InlayMaleBoardUnset { .. } => None,
         }
     }
@@ -2263,6 +2309,27 @@ impl fmt::Display for Warning {
                 rounded(*tangent_height_mm, 3),
                 rounded(*wall_gap_mm, 3),
                 rounded(*tangent_height_mm, 3)
+            ),
+            Self::SurfaceOpenMesh { .. } => f.write_str(
+                "its model has holes in its skin, so at some levels its section does not close; the model's whole outline is kept out of there, which leaves more material than a sound mesh would. Repair the mesh in the program that made it",
+            ),
+            Self::SurfaceSamplingReduced {
+                asked_mm, used_mm, ..
+            } => write!(
+                f,
+                "its model is sampled every {} mm where its tool asks for {} mm, to stay within the limit on a surface's size; detail finer than that is cut as the highest point near it. Cut a smaller area with a boundary to sample it finer",
+                rounded(*used_mm, 3),
+                rounded(*asked_mm, 3)
+            ),
+            Self::SurfaceNoDepth {
+                floor_z_mm,
+                top_z_mm,
+                ..
+            } => write!(
+                f,
+                "its floor is {} mm above the stock bottom, at or above the top of its models at {} mm, so there is nothing to cut; lower the Pocket round the models, raise the models, or leave less",
+                rounded(*floor_z_mm, 3),
+                rounded(*top_z_mm, 3)
             ),
             Self::InlayMarginIgnored { field, .. } => write!(
                 f,
