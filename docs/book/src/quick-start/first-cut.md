@@ -340,8 +340,9 @@ G2 X6.825 Y55.000 I-48.175 J0.000
 The drawing's `<circle>` is imported as the circle it is, two half-circle
 arcs, so each lap is two `G2` moves on the exact circle the bit's centre
 follows. Curves that are not circles, such as ellipses and most Bézier
-curves, are imported as short straight edges instead, and `export` turns
-runs of those back into arcs where it can
+curves, are imported as arcs too, a few dozen that meet smoothly, each
+within 0.01 mm of the curve; `export` turns runs of short straight lines,
+where a drawing has them, into arcs where it can
 ([Arc fitting](../user-guide/project-file.md#arc-fitting)).
 
 The circle is cut in three passes: Z −3.933, −7.867 and −12, each

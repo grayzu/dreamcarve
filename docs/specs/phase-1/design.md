@@ -752,7 +752,17 @@ can reach.
    polylines; open stay open. Zero-area closed polylines are dropped with a
    warning. (Changed in phase 2, #70: the cubics usvg makes of circular
    arcs are recognised exactly and kept as bulges, and only other curves
-   are flattened; see `crates/dc-import/src/svg/arc.rs`.)
+   are flattened; see `crates/dc-import/src/svg/arc.rs`. Changed again
+   2026-12-01, after the maintainer's request that an oval behave the
+   same however it was made: every other curve, an ellipse, an elliptical
+   `A` arc or a free Bézier, a quadratic raised to its cubic, is fitted
+   with tangent arcs within the tolerance, `dc_geometry::biarc::cubic_arcs`,
+   not flattened: each cubic split where it stops (a cusp, which stays a
+   corner) and where it changes the way it turns, then biarcs halved
+   until within the tolerance, so the arcs meet tangent where the
+   drawing is smooth and at an angle where it has a corner. A straight
+   cubic is one line. The vertex limit is still charged at what
+   flattening would take, before the fit.)
 4. Each definition gets one instance with identity transform and
    `z_top_mm`, `z_bottom_mm` unset (`None`, #99).
 

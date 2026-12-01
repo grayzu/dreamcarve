@@ -10,8 +10,10 @@ Select a path and press **N**, or double-click the path.
 
 A rectangle, circle, slot or other shape that keeps its sizes is not a
 path. Asked to edit one, the tool offers **Convert to Path** first. An
-imported outline is a path already. Its curves were turned into short
-straight pieces when it was imported, so a curve has many nodes.
+imported outline is a path already. Its curves came in as arcs that
+meet smoothly, a few dozen for an oval, so a curve has a node where each
+arc meets the next. A project saved before 2026-12-01 has its imported
+curves as short straight pieces, with many more nodes.
 
 **Escape**, **Enter**, **V** or a double-click on empty stock leaves the
 tool, with the shape selected.

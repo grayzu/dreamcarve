@@ -136,11 +136,12 @@ A 100 × 50 mm rectangle cut outside with a 6.35 mm bit gives a tool path
 
 Offsetting a corner outward rounds it, so an outside path has a small arc at
 each corner of the outline. A circle or circular arc in the drawing stays
-an arc, and its path is the arc offset by the bit's radius, as is an
-ellipse drawn in the app, which is made of arcs. Other curves, such as
-imported ellipses and Bézier curves, reach DreamCarve as many short straight
-lines, so an outside cut of one is many short lines joined by tiny arcs
-(`G1` and `G2` moves in turn) until
+an arc, and its path is the arc offset by the bit's radius. Other curves,
+such as ellipses and Bézier curves, drawn in the app or imported, are
+made of arcs that meet smoothly, so their paths are arcs too. A curve
+saved as many short straight lines (a project made before 2026-12-01, or
+a drawing that is lines itself) is cut as many short lines joined by tiny
+arcs (`G1` and `G2` moves in turn) until
 [arc fitting](project-file.md#arc-fitting) writes runs of them as arcs.
 
 ## Depth and passes
@@ -735,8 +736,9 @@ no further than the smallest hole the last pass cuts needs,
 corner rounded to less than the bit's radius plus the stock to leave (a 3.5 mm
 corner radius with a 6.35 mm bit at 0.5 mm) needs more, so there the
 edge moves faster than the feed, and `last_pass_edge_faster` says so.
-Only true arcs are slowed: a curve drawn as many short lines (an ellipse
-or spline from a DXF, an SVG curve that is not a circle) runs at the feed.
+Only true arcs are slowed: a curve drawn as many short lines (in a
+project saved before curves were imported as arcs, or a drawing that is
+short lines itself) runs at the feed.
 Where such a curve bends so tightly that the cutting edge moves more than
 1.5 times the feed, the operation warns `last_pass_flattened_curve`,
 naming the shape and about where: in a 12 × 8 mm ellipse cut Inside with

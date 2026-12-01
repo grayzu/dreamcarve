@@ -150,9 +150,11 @@ The fields, in the order DreamCarve writes them:
 
 Circles and circular arcs in an SVG or DXF are imported as arcs and cut
 as arcs ([Overview](overview.md#dreamcarve-init-svgdxf)). Other curves,
-such as ellipses, Bézier curves and DXF splines, are imported as short
-straight edges, within `flatten_tolerance_mm` of the curve, so a curve
-becomes many `G1` moves. With `arc_fit_tolerance_mm` set, `export` looks
+such as ellipses, Bézier curves and DXF splines, are imported as arcs
+too, within `flatten_tolerance_mm` of the curve. Outlines that are many
+short straight edges (a project saved before 2026-12-01, when such curves
+were imported as straight edges, or a drawing made of short lines)
+become many `G1` moves. With `arc_fit_tolerance_mm` set, `export` looks
 for runs of straight cutting moves, at one depth and one feed, whose
 corners all lie on one circle within that distance, and writes each run
 as `G2`/`G3` arcs instead: a 90 mm circle drawn as Bézier curves, 160

@@ -3709,12 +3709,16 @@ fn printed_range(summary: &str, label: char) -> (f64, f64) {
     )
 }
 
-/// Functional acceptance 37, through `init`: with
-/// `arc_fit_tolerance_mm: null` nothing is fitted. Since #70 the
-/// quick-start coaster's `<circle>` imports as two exact arcs, leaving
-/// nothing to fit, so this uses the coaster drawn as four Béziers that are
-/// not the circle's exact arc (`tests/fixtures/coaster-bezier.svg`), which
-/// is flattened as phase 1 flattened every circle.
+/// Functional acceptance 37: with `arc_fit_tolerance_mm: null` nothing is
+/// fitted. Since #70 the quick-start coaster's `<circle>` imports as two
+/// exact arcs, and since 2026-12-01 (the maintainer's request that an
+/// oval behave the same however it was made) every other curve imports
+/// as tangent arcs too, leaving nothing to fit: `init` makes the coaster
+/// drawn as four Béziers that are not the circle's exact arc
+/// (`tests/fixtures/coaster-bezier.svg`) a few arcs. Arc fitting is for
+/// what is still straight moves, such as a project saved before, so this
+/// takes the coaster as `init` saved it then, 224 straight edges
+/// (`tests/fixtures/coaster-bezier-segments.dcv`).
 /// `tests/expected/coaster-bezier-grblhal-unfitted.nc` is its program with
 /// every lap its straight moves; with `init`'s 0.01 mm the fitted program
 /// is a fraction of the length. (It ramps into each pass, as `init`
@@ -3723,9 +3727,22 @@ fn printed_range(summary: &str, label: char) -> (f64, f64) {
 #[test]
 fn null_arc_fit_tolerance_exports_the_unfitted_program() {
     let dir = work_dir("null_arc_fit_tolerance");
-    copy_fixture(&dir, "coaster-bezier.svg", "coaster.svg");
-    let out = run(&dir, &["init", "coaster.svg"]);
+    copy_fixture(&dir, "coaster-bezier.svg", "drawn.svg");
+    let out = run(&dir, &["init", "drawn.svg"]);
     assert_eq!(out.status.code(), Some(0), "init: {}", stderr(&out));
+    let drawn = load_file(&dir.join("drawn.dcv")).project;
+    let arcs = &drawn
+        .definitions
+        .values()
+        .next()
+        .expect("a definition")
+        .profiles[0];
+    assert!(
+        arcs.vertices().len() <= 40 && arcs.segments().all(|s| s.arc().is_some()),
+        "the Bézier circle imports as arcs: {:?}",
+        arcs.vertices()
+    );
+    copy_fixture(&dir, "coaster-bezier-segments.dcv", "coaster.dcv");
     let dcv = dir.join("coaster.dcv");
     fill_in(&dcv, 1500.0, 500.0, 18000);
     let mut project = load_file(&dcv).project;
@@ -3738,7 +3755,7 @@ fn null_arc_fit_tolerance_exports_the_unfitted_program() {
         .profiles[0]
         .vertices()
         .len();
-    assert!(facets > 100, "the Bézier circle is flattened: {facets}");
+    assert!(facets > 100, "the Bézier circle as saved before: {facets}");
     project.arc_fit_tolerance_mm = None;
     std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
     assert_exports_match(
@@ -7782,6 +7799,9 @@ fn before_format_29(text: &str) -> String {
 /// `tests/fixtures/inlay-migration/`, each one side of a pair as format 24
 /// wrote it, and the programs the build before #498 exported from them,
 /// renamed as `export` names them now (`tests/expected/inlay-migration/`).
+/// Beside them, `dc.dcv` is the pair as one project, `tests/fixtures/dc.dcv`
+/// as the Inlay chapter made it before curves were imported as arcs
+/// (2026-12-01): the same letters as the pair's, so the same programs.
 fn inlay_migration_fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/inlay-migration")
@@ -8841,8 +8861,11 @@ mod export {
     #[test]
     fn programs_are_grouped_by_board() {
         let dir = work_dir("export_programs_are_grouped_by_board");
-        // As the pair was cut before format 32's even passes.
-        cut_in_full_steps(&copy_fixture(&dir, "dc.dcv", "dc.dcv"));
+        // As the pair was cut before format 32's even passes, its drawing
+        // imported before curves were arcs (2026-12-01), as the pair's was.
+        let dcv = dir.join("dc.dcv");
+        std::fs::copy(inlay_migration_fixture("dc.dcv"), &dcv).expect("fixture copied");
+        cut_in_full_steps(&dcv);
         let out = run(&dir, &["export", "dc.dcv", "--date", FIXED_DATE]);
         let report = format!("{}{}", stdout(&out), stderr(&out));
         assert_eq!(out.status.code(), Some(0), "{report}");
@@ -8912,8 +8935,11 @@ mod export {
     #[test]
     fn board_flag_exports_one_board() {
         let dir = work_dir("export_board_flag_exports_one_board");
-        // As the pair was cut before format 32's even passes.
-        cut_in_full_steps(&copy_fixture(&dir, "dc.dcv", "dc.dcv"));
+        // As the pair was cut before format 32's even passes, its drawing
+        // imported before curves were arcs (2026-12-01), as the pair's was.
+        let dcv = dir.join("dc.dcv");
+        std::fs::copy(inlay_migration_fixture("dc.dcv"), &dcv).expect("fixture copied");
+        cut_in_full_steps(&dcv);
         let before = std::fs::read(dir.join("dc.dcv")).expect("dcv readable");
         let out = run(
             &dir,

@@ -409,9 +409,12 @@ the file. `--one-program` on a post-processor without `M6` is an error.
 ### Input
 
 20. **DXF import.** `dreamcarve init part.dxf` reads LINE, ARC, CIRCLE,
-LWPOLYLINE and POLYLINE (with bulges), SPLINE and ELLIPSE (flattened to
-the project tolerance), and INSERT (blocks, expanded with their
-transform). Arcs stay arcs. Units come from the file's `$INSUNITS`;
+LWPOLYLINE and POLYLINE (with bulges), SPLINE and ELLIPSE (as arcs that
+meet tangent, within the project tolerance; amended 2026-12-01, after the
+maintainer's request that an oval behave the same however it was made:
+they were flattened to short lines before), and INSERT (blocks, expanded
+with their transform). Arcs stay arcs; an arc under an INSERT's uneven
+scale is the elliptic arc it becomes, as arcs. Units come from the file's `$INSUNITS`;
 when the file has none, `--units` is required and `init` says so.
 Layer names become shape names; `--layer` restricts the import to
 named layers. Open segments whose ends meet within `--join-tolerance`

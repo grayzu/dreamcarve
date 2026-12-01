@@ -613,6 +613,23 @@ before that; its changes are those under Unreleased.
   bar's choice is as wide as its labels, so neither is cut. Nothing in
   the project file changes
   ([Drawing shapes](docs/book/src/user-guide/drawing-shapes.md#shapes-that-keep-their-sizes)).
+- **Imported curves are arcs.** An oval, an elliptical arc or any other
+  curve in an SVG or DXF came in as many short straight lines, while an
+  ellipse drawn in DreamCarve is arcs, so the same oval behaved
+  differently depending on how it was made. Every curve that is not a
+  circle (an SVG `<ellipse>`, an `A` arc, a Bézier; a DXF `ELLIPSE` or
+  `SPLINE`, or an arc stretched by an uneven block scale) now comes in as
+  arcs that meet smoothly, each within the project's flatten tolerance of
+  the curve: a 60 × 30 mm SVG ellipse is 48 arcs instead of 156 lines, a
+  40 × 20 mm DXF ellipse 40 instead of 128, an S-curve 48 instead of 144.
+  Where the drawing has a corner, such as a cusp or two curves meeting at
+  an angle, the corner stays. So an imported oval can be welded and
+  filleted like a drawn one, has no stray corners for **Fillet or Chamfer
+  Corners…**, is easy to edit in **Edit nodes**, and is cut with arcs
+  (G2/G3) that the last pass slows for. Circles are still recognised
+  exactly. Projects already saved keep their lines
+  ([Importing a drawing](docs/book/src/user-guide/importing.md),
+  [Importing DXF](docs/book/src/user-guide/importing-dxf.md)).
 - **An ellipse is arcs, so welded ovals can be filleted.** An ellipse
   was a hundred or so short straight segments, so two welded ovals came
   back as 128 of them: every node offered itself to **Fillet or Chamfer

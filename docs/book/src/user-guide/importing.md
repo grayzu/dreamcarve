@@ -86,7 +86,11 @@ how units and layers are handled, and how loose ends are stitched.
 Each closed shape and each open path becomes a row on the Design step,
 named from the file: a DXF's layer names (`holes-1`, `holes-2` for
 several on one layer), an SVG's ids. A circle is imported as a true
-circle, which is what lets Drill and Bore take it.
+circle, which is what lets Drill and Bore take it. Every other curve, an
+oval, a spline, a Bézier, is imported as arcs that meet smoothly, each
+within 0.01 mm of the drawing, as an ellipse drawn in DreamCarve is: it
+can be welded, filleted and edited like one, has corners only where the
+drawing has them, and is cut with arcs.
 
 Anything the importer has to tell you (entities it did not read,
 duplicate shapes it dropped, an SVG object that will not cut as drawn) is

@@ -1007,7 +1007,7 @@ mod tests {
 
         let spline = only(&result, "spline");
         assert!(!spline.is_closed());
-        assert_tangent_arcs(spline, 30);
+        assert_tangent_arcs(spline, 48);
         let first = spline.vertices()[0].point();
         let last = spline.vertices().last().unwrap().point();
         assert_approx_eq!(first.x, 0.0, TOL_MM);
@@ -1200,10 +1200,11 @@ mod tests {
         );
         let first = part.vertices()[0].point();
         let last = part.vertices().last().unwrap().point();
-        assert_approx_eq!(first.x, 50.0 + 20.0 * 0.3f64.cos(), 1e-9);
-        assert_approx_eq!(first.y, 50.0 + 10.0 * 0.3f64.sin(), 1e-9);
-        assert_approx_eq!(last.x, 50.0 + 20.0 * 2.5f64.cos(), 1e-9);
-        assert_approx_eq!(last.y, 50.0 + 10.0 * 2.5f64.sin(), 1e-9);
+        // Coordinates are rounded to 1e-5 mm on import.
+        assert_approx_eq!(first.x, 50.0 + 20.0 * 0.3f64.cos(), 1e-5);
+        assert_approx_eq!(first.y, 50.0 + 10.0 * 0.3f64.sin(), 1e-5);
+        assert_approx_eq!(last.x, 50.0 + 20.0 * 2.5f64.cos(), 1e-5);
+        assert_approx_eq!(last.y, 50.0 + 10.0 * 2.5f64.sin(), 1e-5);
     }
 
     // ── inserts ──────────────────────────────────────────────────────────
@@ -1260,16 +1261,21 @@ mod tests {
     }
 
     /// Under X scale 2, Y scale 1 the quarter circle becomes a quarter
-    /// ellipse, which no bulge can hold: it is flattened to lines within the
-    /// tolerance of the ellipse (x/2)² + y² = 100.
+    /// ellipse, which no single bulge can hold: it is tangent arcs within
+    /// the tolerance of the ellipse (x/2)² + y² = 100 (after the
+    /// maintainer's request of 2026-12-01; flattened to lines before).
     #[test]
-    fn non_uniform_scaled_arc_is_flattened() {
+    fn non_uniform_scaled_arc_is_tangent_arcs() {
         let options = DxfImportOptions::new();
         let tolerance = options.flatten_tolerance_mm;
         let (result, _) = import_with(fixture!("insert_mirror.dxf"), options);
         let stretched = only(&result, "stretched");
-        assert!(stretched.segments().all(|s| s.is_line()));
-        assert!(stretched.vertices().len() > 4);
+        assert!(stretched.segments().any(|s| s.arc().is_some()));
+        assert!(
+            stretched.vertices().len() < 16,
+            "{}",
+            stretched.vertices().len()
+        );
         assert_rect(
             stretched.bounds().unwrap(),
             (0.0, 0.0),
@@ -2631,8 +2637,13 @@ mod tests {
             (25.0, 12.5),
             tolerance,
         );
+        // The two circular arcs stay arcs of their circles; the ellipse
+        // and the spline are tangent arcs too.
         let arcs: Vec<_> = shape.segments().filter_map(|s| s.arc()).collect();
-        assert_eq!(arcs.len(), 2, "the two circular arcs stay arcs: {arcs:?}");
+        assert!(
+            shape.segments().filter(|s| s.is_line()).count() <= 2,
+            "the line, and the stretch ending it"
+        );
         let right = arcs
             .iter()
             .find(|a| a.centre.distance_to(Point::new(20.0, 5.0)) <= TOL_MM)
@@ -2651,7 +2662,7 @@ mod tests {
             .map(|p| p.y)
             .fold(f64::INFINITY, f64::min);
         assert_approx_eq!(dip, 5.0, 0.01);
-        // The ellipse and the spline are flattened within the tolerance.
+        // The ellipse and the spline are within the tolerance.
         for p in sample(shape) {
             if p.y > 10.0 + TOL_MM {
                 let err = (((p.x - 5.0) / 5.0).powi(2) + ((p.y - 10.0) / 2.5).powi(2)).sqrt() - 1.0;
