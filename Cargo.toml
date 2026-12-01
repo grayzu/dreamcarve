@@ -85,6 +85,11 @@ delaunator = { version = "1.1", default-features = false, features = ["std"] }
 # features are off: they add text shaping, system font loading (file I/O),
 # svgz, and the writer, none of which an importer needs.
 usvg = { version = "0.48", default-features = false }
+# Reads a 3MF's model part and its package relationships (phase 7 design,
+# "Reading a mesh"). Already in the tree under `usvg`, at this version;
+# listed so `dc-import` may name it. Default features are off: `positions`
+# is not used, since a refusal names the element, not the line.
+roxmltree = { version = "0.21", default-features = false, features = ["std"] }
 # `config.toml` parsing (phase 2 design, "User config (CLI only)"). Default
 # features are off: `parse` and `serde` deserialize the file into a struct;
 # `dreamcarve-shell` adds `display` (the writer) for `gui.toml` alone.

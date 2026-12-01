@@ -19,8 +19,12 @@ dc-project.workspace = true
 kurbo.workspace = true
 # Decodes a PNG picture and encodes the one a bitmap stores (`bitmap`).
 png.workspace = true
+# A 3MF's model part and relationships (`model::threemf`).
+roxmltree.workspace = true
 thiserror.workspace = true
 usvg.workspace = true
+# Unpacks a 3MF package (`model::threemf`).
+zip.workspace = true
 # Decodes a JPEG picture (`bitmap`).
 zune-jpeg.workspace = true
 

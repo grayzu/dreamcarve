@@ -25,6 +25,15 @@ DC_BLESS=1 cargo test -p dc-import model::
 | `cube-ascii.stl` | Text STL: the same 12 triangles, one `solid cube` | the same test |
 | `quads.obj` | OBJ: the same cube as eight vertices and six four-cornered faces, two with `v//vn` corners and one with negative indices | `model::obj::tests::a_cube_of_quads_is_twelve_triangles` |
 
+| `two-items-inch.3mf` | 3MF, `unit="inch"`: one 1 × 2 × 3 block named `block`, placed by two build items, the second turned a quarter turn about Z and moved 5 inches along X (`transform="0 1 0 -1 0 0 0 0 1 5 0 0"`) | `model::threemf::tests::units_and_build_items_place_two_bodies` |
+| `extension.3mf` | 3MF in millimetres: a 10 mm cube in a file that requires the production extension, uses the materials extension and a made-up one (`https://dreamcarve.example/3mf/test-extension`), and has a base material | `model::threemf::tests::an_extension_is_noted_and_the_mesh_read` |
+
+A 3MF is a zip, and a zip's bytes depend on the version of the library
+that writes it, so the two 3MF files are held to what their builders
+read as, not to their bytes. Each holds `[Content_Types].xml`,
+`_rels/.rels` and `3D/3dmodel.model`, deflated; `unzip -p <file>
+3D/3dmodel.model` shows the model.
+
 An STL and an OBJ state no unit; the numbers above are millimetres only
 once the user says so.
 

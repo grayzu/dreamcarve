@@ -6,7 +6,7 @@
 //! "Algorithms → Reading a mesh"; functional 128 to 130).
 //!
 //! [`sniff`] says what a file is, and [`read_mesh`] reads an STL
-//! (`stl`), an OBJ (`obj`) or a 3MF (`threemf`) to a [`MeshFile`]: the
+//! (`stl.rs`), an OBJ (`obj.rs`) or a 3MF (`threemf.rs`) to a [`MeshFile`]: the
 //! file's numbers as `f32`, in the file's own frame. Nothing is turned,
 //! mirrored or moved here: which axis is up and what the units are is
 //! the user's to say for an STL or an OBJ, and belongs to the model
@@ -22,6 +22,9 @@
 
 mod obj;
 mod stl;
+mod threemf;
+
+pub(crate) use threemf::extension_name;
 
 use dc_geometry::{Affine3, GeometryError, MAX_BODIES, MAX_TRIANGLES, Point3, TriMesh};
 
@@ -237,20 +240,17 @@ pub struct MeshFile {
 ///
 /// Fails with [`ImportError::NotAMesh`] for a picture format, and for a
 /// file that cannot be read with [`ImportError::MeshUnreadable`],
-/// [`ImportError::MeshLine`] (text STL and OBJ: the line at fault) or
-/// [`ImportError::MeshTooLarge`] (more than [`MAX_TRIANGLES`] triangles).
-/// A refused file gives nothing: there is no partial mesh.
+/// [`ImportError::MeshLine`] (text STL and OBJ: the line at fault),
+/// [`ImportError::MeshElement`] (3MF: the element at fault),
+/// [`ImportError::MeshPackageTooLarge`] (a 3MF that unpacks to more than
+/// 512 MB) or [`ImportError::MeshTooLarge`] (more than [`MAX_TRIANGLES`]
+/// triangles). A refused file gives nothing: there is no partial mesh.
 pub fn read_mesh(bytes: &[u8], format: ModelFormat) -> Result<MeshFile, ImportError> {
     let mut notes = Vec::new();
     let (positions, triangles) = match format {
         ModelFormat::Stl => stl::read(bytes)?,
         ModelFormat::Obj => obj::read(bytes, &mut notes)?,
-        ModelFormat::ThreeMf => {
-            return Err(ImportError::MeshUnreadable {
-                format,
-                reason: "3MF is not read yet".to_owned(),
-            });
-        }
+        ModelFormat::ThreeMf => return threemf::read(bytes),
         ModelFormat::Png | ModelFormat::Jpeg | ModelFormat::Tiff => {
             return Err(ImportError::NotAMesh { format });
         }
@@ -426,6 +426,26 @@ pub(crate) mod test_support {
             }
         }
         (low, high)
+    }
+
+    /// Holds a committed fixture of `tests/fixtures/models/` to what its
+    /// builder makes, by what the two read as: a zip's bytes depend on
+    /// the version of the library that wrote it. With `DC_BLESS=1` writes
+    /// the fixture instead.
+    pub(crate) fn assert_fixture_reads_alike(name: &str, built: &[u8], format: ModelFormat) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/models")
+            .join(name);
+        if std::env::var_os("DC_BLESS").is_some() {
+            std::fs::write(&path, built).expect("the fixture is written");
+        }
+        let committed = std::fs::read(&path)
+            .unwrap_or_else(|e| panic!("{name} cannot be read ({e}); run with DC_BLESS=1"));
+        assert_eq!(
+            read_mesh(&committed, format).expect("the fixture reads"),
+            read_mesh(built, format).expect("what the test builds reads"),
+            "tests/fixtures/models/{name} is not what its test builds; run with DC_BLESS=1"
+        );
     }
 
     /// Holds a committed fixture of `tests/fixtures/models/` to the bytes

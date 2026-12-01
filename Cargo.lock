@@ -938,8 +938,10 @@ dependencies = [
  "dc-project",
  "kurbo",
  "png",
+ "roxmltree",
  "thiserror 2.0.21",
  "usvg",
+ "zip",
  "zune-jpeg",
 ]
 

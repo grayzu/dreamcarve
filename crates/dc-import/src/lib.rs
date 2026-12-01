@@ -232,6 +232,30 @@ pub enum ImportError {
         /// [`dc_geometry::MAX_TRIANGLES`].
         limit: usize,
     },
+    /// An element of a 3MF's model part, or a part of its package, could
+    /// not be read (functional 128: a file is refused whole, with the
+    /// reason).
+    #[error("the 3MF file could not be read: {element}: {reason}")]
+    MeshElement {
+        /// The element at fault, as `vertex 3 of object 1`, `build item
+        /// 2` or `model`.
+        element: String,
+        /// What was found there.
+        reason: String,
+    },
+    /// A part of a 3MF package unpacks to more than the reader allows
+    /// (512 MB for the package), by the size its entry states or by what
+    /// it inflates to: a zip bomb, or a model far over
+    /// [`dc_geometry::MAX_TRIANGLES`].
+    #[error(
+        "the 3MF package's part `{part}` unpacks to more than {limit_bytes} bytes; reduce the mesh in the program that made it"
+    )]
+    MeshPackageTooLarge {
+        /// The part's name in the package.
+        part: String,
+        /// What was left of the package's allowance, bytes.
+        limit_bytes: u64,
+    },
     /// [`model::read_mesh`] was given a picture format, which holds
     /// heights and not a mesh.
     #[error("a {format} file is a picture of heights, not a mesh")]
@@ -544,6 +568,28 @@ pub enum ImportWarning {
         /// [`dc_geometry::MAX_BODIES`].
         limit: usize,
     },
+    /// A 3MF declares an extension, which is not read: the core mesh
+    /// is, and what the extension adds (slices, beam lattices, colours,
+    /// parts in other files of the package) is left out (functional 128,
+    /// `mesh_extension_ignored`).
+    MeshExtensionIgnored {
+        /// The extension's XML namespace, or its prefix when the file
+        /// requires a prefix it never declares.
+        namespace: String,
+        /// Whether the file lists it in `requiredextensions`: its writer
+        /// says the model loses key meaning without it.
+        required: bool,
+    },
+    /// A 3MF has base materials, which are not read (functional 128,
+    /// `mesh_materials_ignored`).
+    MeshMaterialsIgnored,
+    /// A build item of a 3MF places no triangles of a `model` object (an
+    /// empty object, or supports alone), so it made no body
+    /// (`mesh_build_item_empty`).
+    MeshBuildItemEmpty {
+        /// The build item, counted from 1.
+        item: usize,
+    },
 }
 
 /// The kinds of SVG content that cannot become shapes
@@ -618,6 +664,9 @@ impl ImportWarning {
             Self::ImageColourConverted => "image_colour_converted",
             Self::MeshFacesSkipped { .. } => "mesh_faces_skipped",
             Self::MeshTooManyBodies { .. } => "mesh_too_many_bodies",
+            Self::MeshExtensionIgnored { .. } => "mesh_extension_ignored",
+            Self::MeshMaterialsIgnored => "mesh_materials_ignored",
+            Self::MeshBuildItemEmpty { .. } => "mesh_build_item_empty",
         }
     }
 }
@@ -862,6 +911,30 @@ impl std::fmt::Display for ImportWarning {
             Self::MeshTooManyBodies { bodies, limit } => write!(
                 f,
                 "the mesh has {bodies} separate pieces, more than the {limit} a file is split into, so it was added as one model"
+            ),
+            Self::MeshExtensionIgnored {
+                namespace,
+                required,
+            } => {
+                let name = model::extension_name(namespace);
+                if *required {
+                    write!(
+                        f,
+                        "the 3MF requires the {name}, which is not read: the plain mesh was read, and the model may be missing what the extension adds"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "the 3MF uses the {name}, which is not read; the plain mesh was read"
+                    )
+                }
+            }
+            Self::MeshMaterialsIgnored => {
+                f.write_str("the 3MF has materials or colours, which are not read")
+            }
+            Self::MeshBuildItemEmpty { item } => write!(
+                f,
+                "build item {item} of the 3MF has no mesh to cut (it is empty, or supports alone) and was left out"
             ),
         }
     }
