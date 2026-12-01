@@ -300,9 +300,15 @@ fn levels_step_down_and_end_on_the_floor() {
     assert_eq!(levels_of(5.0, 5.0, 1.0, &[]).unwrap(), []);
     assert_eq!(levels_of(5.0, 7.0, 1.0, &[]).unwrap(), []);
     // A step that is not a size, or too many levels, is refused.
-    assert_eq!(levels_of(20.0, 5.0, 0.0, &[]), None);
-    assert_eq!(levels_of(20.0, 5.0, f64::NAN, &[]), None);
-    assert_eq!(levels_of(20.0, 0.0, 1e-6, &[]), None);
+    assert_eq!(levels_of(20.0, 5.0, 0.0, &[]), Err(LevelsRefused::Step));
+    assert_eq!(
+        levels_of(20.0, 5.0, f64::NAN, &[]),
+        Err(LevelsRefused::Step)
+    );
+    assert_eq!(
+        levels_of(20.0, 0.0, 1e-6, &[]),
+        Err(LevelsRefused::TooMany(20_000_000))
+    );
     // Flats: between the steps, marked; one a step lands on is that
     // step, marked; one at the top or under the floor is not a level.
     let levels = levels_of(20.0, 5.0, 4.0, &[9.0, 12.000_000_4, 20.0, 3.0, 5.0]).unwrap();
@@ -321,6 +327,79 @@ fn levels_step_down_and_end_on_the_floor() {
         levels_cut(&toolpath),
         [18.0, 16.0, 14.0, 12.0, 10.0, 8.0, 6.0, 5.0]
     );
+}
+
+/// A security review's finding: the limit on levels holds for the
+/// levels a model's flats ask for with the step-downs', counted after
+/// they are merged, and a model over it is refused with the count and
+/// the limit, never cut with levels left out.
+#[test]
+fn too_many_levels_are_refused() {
+    // Flats every 0.001 mm above a 10 mm step's level: with the two
+    // step levels (10 and 0), `count` flats make `count + 2` levels.
+    let flats = |count: usize| -> Vec<f64> {
+        (1..=count)
+            .map(|k| 10.0 + 0.001 * f64::from(u32::try_from(k).unwrap()))
+            .collect()
+    };
+    let at_limit = levels_of(20.0, 0.0, 10.0, &flats(MAX_LEVELS - 2)).unwrap();
+    assert_eq!(at_limit.len(), MAX_LEVELS);
+    assert_eq!(
+        levels_of(20.0, 0.0, 10.0, &flats(MAX_LEVELS - 1)),
+        Err(LevelsRefused::TooMany(MAX_LEVELS + 1))
+    );
+    // Flats that are one level with a step or with each other are not
+    // counted twice.
+    let same = vec![10.0; MAX_LEVELS * 2];
+    assert_eq!(levels_of(20.0, 0.0, 10.0, &same).unwrap().len(), 2);
+
+    // A mesh of flats, each a 6 mm square (36 mm², over the cutter's
+    // disc) at a height of its own, 0.0015 mm apart from 1 mm up.
+    let staircase = |count: u32| {
+        let mut positions = Vec::new();
+        let mut triangles = Vec::new();
+        for k in 0..count {
+            let z = 1.0 + 0.0015 * f64::from(k);
+            let base = u32::try_from(positions.len()).unwrap();
+            for (x, y) in [(0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (0.0, 6.0)] {
+                positions.push(Point3::new(x, y, z));
+            }
+            triangles.push([base, base + 1, base + 2]);
+            triangles.push([base, base + 2, base + 3]);
+        }
+        let mesh = TriMesh::new(positions, triangles).unwrap();
+        let mut project = bare_project(100.0, 80.0, 20.0);
+        project.models.push(mesh_model("m1", &mesh));
+        let top_mm = mesh.bounds().height_mm();
+        place(
+            &mut project,
+            "s",
+            Some("m1"),
+            vec![rect(6.0, 6.0)],
+            Transform::translate(40.0, 30.0),
+            Some((1.0, 1.0 + top_mm)),
+        );
+        project
+    };
+    let limit = u32::try_from(MAX_LEVELS).unwrap();
+    let error = generate(&staircase(limit + 50), &rough()).unwrap_err();
+    let CamError::SurfaceTooManyLevels { op, levels, limit } = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(op.as_str(), "o2");
+    assert_eq!(*limit, MAX_LEVELS);
+    assert!(*levels > MAX_LEVELS, "{levels}");
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "operation `o2` would cut at {levels} levels, over the limit of 10000; use a larger step-down, or a model with fewer flat steps"
+        )
+    );
+    // A model with a few flats of its own is not refused for them: its
+    // surface is found and its levels counted (the open staircase then
+    // has no section, which is its own warning).
+    let few = Surface::of_rough(&staircase(40), &rough()).unwrap();
+    assert_eq!(flats_mm(&few, R).len(), 40);
 }
 
 /// Acceptance 176 on the stepped mesa, and upstream's

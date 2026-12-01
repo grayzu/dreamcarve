@@ -1299,6 +1299,22 @@ pub enum CamError {
         /// The operation.
         op: OperationId,
     },
+    /// A Surface Rough would cut at more levels than one operation may
+    /// have: its step-down is tiny for the depth, or its model has that
+    /// many flats at heights of their own, each of which asks for a
+    /// level. Refused, not cut short: a level left out is material the
+    /// user expects gone.
+    #[error(
+        "operation `{op}` would cut at {levels} levels, over the limit of {limit}; use a larger step-down, or a model with fewer flat steps"
+    )]
+    SurfaceTooManyLevels {
+        /// The operation.
+        op: OperationId,
+        /// How many levels it would have.
+        levels: usize,
+        /// The most allowed.
+        limit: usize,
+    },
     /// A Surface Rough leaves more above its model than the model is
     /// high (`surface_leave_exceeds_model`). Validation reports this
     /// first.

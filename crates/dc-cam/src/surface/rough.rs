@@ -84,9 +84,20 @@ const SOLID_FLOOR_FRACTION: f64 = 0.95;
 /// `maxLinkDistance`).
 const LINK_STEPOVERS: f64 = 1.5;
 
-/// Most levels one operation may have. Bounds the work a tiny step-down
-/// can cause.
-const MAX_LEVELS: usize = 10_000;
+/// Most levels one operation may have, its step-downs and its flats'
+/// together. Bounds the work a tiny step-down, or a model with a great
+/// many flats at heights of their own, can cause: every level costs a
+/// section, an area and a clearing plan.
+pub(super) const MAX_LEVELS: usize = 10_000;
+
+/// Why [`levels_of`] gives no levels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LevelsRefused {
+    /// The step-down is not a positive size.
+    Step,
+    /// There would be this many levels, more than [`MAX_LEVELS`].
+    TooMany(usize),
+}
 
 /// A height a Surface Rough clears at.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -103,25 +114,38 @@ pub(super) struct RoughLevel {
 /// a level and the floor always is, so the last step may be thin; and
 /// each of `flats_mm`, the heights the model's flats ask for, that lies
 /// below the top and not below the floor. Levels within
-/// [`Z_TOLERANCE_MM`] are one, the lower. `None` when the step is not a
-/// positive size or there would be more than [`MAX_LEVELS`]; no level
-/// when the floor is not below the top.
+/// [`Z_TOLERANCE_MM`] are one, the lower; no level when the floor is not
+/// below the top.
+///
+/// # Errors
+///
+/// [`LevelsRefused::Step`] when the step is not a positive size, and
+/// [`LevelsRefused::TooMany`] when the levels, the flats' with the
+/// steps', would be more than [`MAX_LEVELS`]. Nothing is left out to
+/// come under the limit: a level not cut is material left standing.
 pub(super) fn levels_of(
     top_mm: f64,
     floor_mm: f64,
     step_down_mm: f64,
     flats_mm: &[f64],
-) -> Option<Vec<RoughLevel>> {
+) -> Result<Vec<RoughLevel>, LevelsRefused> {
     if !(step_down_mm.is_finite() && step_down_mm > 0.0) {
-        return None;
+        return Err(LevelsRefused::Step);
     }
     if !(top_mm.is_finite() && floor_mm.is_finite()) || floor_mm >= top_mm - Z_TOLERANCE_MM {
-        return Some(Vec::new());
+        return Ok(Vec::new());
     }
-    let steps = (top_mm - floor_mm) / step_down_mm;
+    // Before a level is made: a step of a millionth of the depth is
+    // counted, not walked.
+    let steps = ((top_mm - floor_mm) / step_down_mm).ceil();
     #[allow(clippy::cast_precision_loss, reason = "a small constant")]
     if steps > MAX_LEVELS as f64 {
-        return None;
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "positive, and a count too large to hold is said as the largest"
+        )]
+        return Err(LevelsRefused::TooMany(steps.min(usize::MAX as f64) as usize));
     }
     let mut levels: Vec<RoughLevel> = Vec::new();
     let mut k = 1.0_f64;
@@ -156,7 +180,7 @@ pub(super) fn levels_of(
             }),
         }
     }
-    Some(merged)
+    Ok(merged)
 }
 
 /// The heights of the flats of `surface`'s meshes that could hold a
@@ -610,9 +634,16 @@ fn cut_part(
         setup.step_down_mm,
         &flats,
     )
-    .ok_or_else(|| CamError::InvalidStepDown {
-        op: part.id.clone(),
-        step_down_mm: setup.step_down_mm,
+    .map_err(|refused| match refused {
+        LevelsRefused::Step => CamError::InvalidStepDown {
+            op: part.id.clone(),
+            step_down_mm: setup.step_down_mm,
+        },
+        LevelsRefused::TooMany(levels) => CamError::SurfaceTooManyLevels {
+            op: part.id.clone(),
+            levels,
+            limit: MAX_LEVELS,
+        },
     })?;
 
     let thinning_mm = slice_decimation_tolerance_mm(radius_mm);
