@@ -4841,8 +4841,11 @@ fn version_31_m6_project_exports_byte_identical_program() {
             "\"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\"\n",
             "\"use_canned_cycles\": false\n",
             1,
-        );
+        )
+        // And format 33's empty list of models.
+        .replacen("  \"models\": [],\n", "", 1);
     assert!(!v31.contains("first_tool"), "{v31}");
+    assert!(!v31.contains("\"models\""), "{v31}");
     std::fs::write(&dcv, &v31).expect("dcv written");
     assert_exports_match(
         &dir,
@@ -7568,6 +7571,8 @@ fn before_format_29(text: &str) -> String {
         // And what formats 30 and 31 added after it, to an Engrave.
         "\"enter\": \"auto\",",
         "\"leave\": \"auto\",",
+        // And format 33's empty list of models.
+        "\"models\": [],",
     ];
     let kept: Vec<&str> = text
         .lines()

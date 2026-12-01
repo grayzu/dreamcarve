@@ -874,8 +874,22 @@ fn v31_to_v32(mut root: Map<String, Value>) -> Result<Map<String, Value>, String
 /// a definition already names a `model`, or an operation is a
 /// `surface_rough` or a `surface_finish`: they arrive together in 33, so
 /// that is not a version 32 file.
-fn v32_to_v33(root: Map<String, Value>) -> Result<Map<String, Value>, String> {
-    // Stub: the tests come first; the commit after this one builds it.
+fn v32_to_v33(mut root: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    let none = Value::Array(Vec::new());
+    add_field(32, &mut root, Some("bitmaps"), "models", none, "")?;
+    if let Some(definitions) = root.get("definitions").and_then(Value::as_object) {
+        for (key, definition) in definitions {
+            if definition.get("model").is_some() {
+                return Err(already_has(32, &format!("definitions[{key}]."), "model"));
+            }
+        }
+    }
+    each_operation(&mut root, &["surface_rough", "surface_finish"], |i, op| {
+        let kind = op.get("kind").and_then(Value::as_str).unwrap_or_default();
+        Err(format!(
+            "`operations[{i}]` is a {kind}, which a version 32 file cannot hold"
+        ))
+    })?;
     Ok(root)
 }
 

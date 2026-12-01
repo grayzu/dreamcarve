@@ -129,7 +129,7 @@ The fields, in the order DreamCarve writes them:
 
 | Field | Meaning |
 | --- | --- |
-| `version` | Format version. This build writes `32`. |
+| `version` | Format version. This build writes `33`. |
 | `name` | The project name, written at the top of the program. `init` uses the drawing's file name. |
 | `display_units` | `"mm"` or `"inch"`: the units of the G-code (`G21` or `G20`), and of the depths `export` prints. A bare number in this file stays in millimetres either way; write `"0.5 in"` to give a value in inches ([Values with units](#values-with-units)). |
 | `flatten_tolerance_mm` | How far, at most, short straight moves may stray from a curve: more than 0 and at most 0.1. Default 0.01. `init` uses it when it imports the drawing; export uses it for the ramps of smooth tabs on curves. |
@@ -143,6 +143,7 @@ The fields, in the order DreamCarve writes them:
 | `groups` | The Shapes list's groups (from format version 29). `[]` until you make one in the app. See [`groups`](#groups). |
 | `instances` | Placed copies of the shapes. |
 | `bitmaps` | Pictures placed on the stock, each stored in the file, for a Photo V-Carve to carve (from format version 27). `[]` in a project made from a drawing. See [`bitmaps`](#bitmaps). |
+| `models` | The models, each stored in the file: meshes and heightmaps (from format version 33). `[]` until you add one. See [`models`](#models). |
 | `post_processor` | Which bundled post-processor and version, and your settings for it. See [`post_processor`](#post_processor). |
 | `definitions` | The shapes, keyed by id. Last, because it is most of the file. |
 
@@ -320,6 +321,14 @@ from it whenever a size changes. If you edit one by hand and not the
 other, the cut follows `profiles`. A size that cannot be (a width of 0, a
 polygon of two sides) is an error at that field.
 
+A definition that places a model has a `model`, the model's id (`"m1"`;
+from format version 33), after its `profiles`, which are then the model's
+outline seen from above. A shape's definition has no `model` at all: it
+is the one field DreamCarve leaves out instead of writing `null`. A
+`model` that names no model is the error `model_unknown`, and a model's
+definition with a `shape` the error `model_in_shape_command`: a model's
+outline is made from the model. See [`models`](#models).
+
 | Instance field | Meaning |
 | --- | --- |
 | `id` | The id operations use to target it. |
@@ -329,7 +338,7 @@ polygon of two sides) is an error at that field.
 | `visible`, `locked` | For the app: whether the shape is drawn, and whether it can be moved ([Placing shapes](placing-shapes.md#hiding-and-locking)). Neither changes a cut. |
 | `construction` | `true` for construction geometry: a shape drawn to snap to and measure from, never cut (from format version 29). An enabled operation that targets one is the error `construction_targeted`, and nothing is exported. `false` for every shape `init` makes. |
 | `group` | The id of the group the shape is in, or `null` (from format version 29). See [`groups`](#groups). |
-| `z_top_mm`, `z_bottom_mm` | The feature's top and bottom, mm above the material bottom, for future operations. `null` means not set, which is how `init` writes them. This build does not use them, but when both are set, `z_bottom_mm` above `z_top_mm` is an error. |
+| `z_top_mm`, `z_bottom_mm` | The top and bottom, mm above the material bottom. On a shape nothing uses them: `null` means not set, which is how `init` writes them, and when both are set, `z_bottom_mm` above `z_top_mm` is an error. An instance of a [model](#models) needs both, the top above the bottom (`model_without_heights`): they are where the model's highest and lowest points are in the stock. A top above the stock top or a bottom below the stock bottom is a warning (`model_above_stock`, `model_below_stock`). |
 
 To move a shape on the stock, change `e` and `f`. In the app, drag it or
 type its **X** and **Y** ([Placing shapes](placing-shapes.md)).
@@ -385,7 +394,8 @@ uses; see [Values that look wrong](profile.md#values-that-look-wrong).
 A list of operations, cut in order. `kind` says which: `"profile"`,
 `"pocket"`, `"drill"`, `"bore"` (from format version 18), `"engrave"`,
 `"v_carve"` (from format version 20), `"inlay"` (from format version
-22) or `"photo_v_carve"` (from format version 27). `init` on a drawing
+22), `"photo_v_carve"` (from format version 27), or `"surface_rough"` or
+`"surface_finish"` (from format version 33). `init` on a drawing
 writes one Profile, and `init` on a picture one Photo V-Carve:
 
 ```json
@@ -473,6 +483,21 @@ so it has `kind`, `id`, `name`, `enabled`, `tool`,
 | Kind | Own fields |
 | --- | --- |
 | `"photo_v_carve"` | `image`, the id of the bitmap it carves (after `enabled`); `max_depth_mm`, how deep black is carved below the start plane (greater than 0, within the bit's cone height; `null` until set, and never defaulted); `start_depth_mm` (0 or more) and `start_plane_cleared_externally` (`true` or `false`), as a V-Carve's; `line_angle_deg`, the grooves' direction (0 or more, less than 180); `line_spacing_fraction`, their spacing as a fraction of a groove's width at `max_depth_mm` (greater than 0; below 1 warns `photo_lines_overlap`); `strategy`: `"raster"` or `"hatch"`; `invert` (`true` carves white deepest); `sample_mm`, the step along a groove at which the picture is read (greater than 0); `stepover_retract_mm`, the lift above the start plane between grooves (greater than 0). The tool must be a V-bit. From format version 27. See [Photo V-Carve](photo-v-carve.md). |
+| `"surface_rough"` | Clears the stock above models in level steps. `targets` are instances of [models](#models). No `depth_mm` and no `through_cut_allowance_mm`: it cuts down to its models and never below the stock bottom. `step_down_mm` and `step_over_fraction` (`null` for the tool's); `clearance`: `"offset"` or `{ "raster": { "angle_deg": 45.0 } }`, as a Pocket's `strategy`; `direction`; `order`: `"by_area"` or `"by_level"`; `leave_radial_mm` and `leave_axial_mm` (0 or more), the skin left on the models' sides and above them for the finish; `entry`, as a Pocket's; `boundary` (below). |
+| `"surface_finish"` | Follows the models' surface with the tool's own shape. `targets`, and no depth, as a Surface Rough. `strategy`: `"parallel"`, `"waterline"` or `"constant_scallop"`; `scallop_height_mm`, the ridge a ball leaves between passes (`null`, or above 0 and below the ball's radius; `surface_scallop_out_of_range` otherwise); `step_over_fraction` and `step_down_mm` (`null` for the tool's); `angle_deg`, the direction of Parallel passes, counter-clockwise from +X; `direction`: `"conventional"`, `"climb"` or `"both_ways"`; `leave_mm` (0 or more); `slope_min_deg` and `slope_max_deg`, each `null` or from 0 (flat) to 90 (vertical), the least no greater than the greatest (`surface_slope_invalid`); `adaptive`, `true` or `false`; `cleanup`: `null` or `{ "walls": true, "floors": true }`; `boundary`. |
+
+A surface operation's `boundary` is where it cuts: `"around_model"`, the
+models' outline and a margin for the tool; `"whole_stock"`; or `{ "shapes":
+{ "within": ["i3"], "keep_out": [] } }`, inside the closed shapes of
+`within` and out of those of `keep_out` (`boundary_shape_open` for a
+shape with an open path). Enabled, a surface operation must name a model
+(`surface_no_targets`), every target must be a model's instance
+(`surface_target_not_model`), and its `leave_axial_mm` or `leave_mm` may
+not be more than a target is tall (`surface_leave_exceeds_model`).
+
+This build stores and checks the two surface operations and does not cut
+them yet: `export` and the app refuse a project while one is enabled, and
+write no program for it.
 
 Each kind has a chapter of its own: [Pocket](pocket.md), [Drill](drill.md),
 [Bore](bore.md), [Engrave](engrave.md), [V-Carve](v-carve.md),
@@ -556,6 +581,92 @@ picture's pixels are in the file, so the project stays one file:
 a picture is read](images.md#how-a-picture-is-read)), so a bitmap they
 wrote passes every check; the codes above come from a hand edit, or a
 file damaged in transit.
+
+## `models`
+
+The models a project holds (from format version 33): meshes and
+heightmaps, each stored in the file, so a project opens and cuts on a
+computer that has never seen the file a model came from. A model is
+placed like a shape, by an instance of the definition whose `model`
+names it; the instance's `transform` places and scales it in plan, and
+its `z_top_mm` and `z_bottom_mm` in height.
+
+```json
+"models": [
+  {
+    "id": "m1",
+    "name": "Block",
+    "source": {
+      "path": "models/block.stl",
+      "bytes": 684,
+      "fnv1a_64": "0123456789abcdef",
+      "body": 0,
+      "follow": false
+    },
+    "shape": {
+      "kind": "mesh",
+      "units": "mm",
+      "up": "z",
+      "flipped": false,
+      "turn_x_deg": 0.0,
+      "turn_y_deg": 0.0,
+      "data": {
+        "vertices_base64": "AAAAAAAAAAAAAAAAAACgQQAA…",
+        "triangles_base64": "AAAAAAIAAAABAAAAAAAA…"
+      }
+    }
+  },
+  {
+    "id": "m2",
+    "name": "Terrain",
+    "source": null,
+    "shape": {
+      "kind": "heightmap",
+      "width_mm": 20.0,
+      "height_mm": 20.0,
+      "white_is_high": true,
+      "gamma": 1.0,
+      "smoothing_px": 0.0,
+      "value_range": null,
+      "picture": {
+        "png_base64": "iVBORw0KGgo…"
+      }
+    }
+  }
+]
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | `"m1"`, `"m2"`, …, unique among the models (`duplicate_model_id`). A definition's `model` names it. |
+| `name` | Your name for it. |
+| `source` | Where the model came from, or `null`: the file's `path` (relative to the project file, with `/`, when the file is beside or below it; absolute otherwise), its length in `bytes`, the FNV-1a hash of its contents as 16 hex digits (`fnv1a_64`), which `body` of the file the model is, and `follow`, whether the model is updated without asking when the file changes. Nothing that is cut reads it. |
+| `shape` | What the model is: `kind` is `"mesh"` or `"heightmap"`, with the fields below. |
+
+A mesh's fields:
+
+| Field | Meaning |
+| --- | --- |
+| `units` | `"mm"` or `"inch"`: what the stored numbers are. Inches are multiplied by 25.4. |
+| `up` | Which of the file's axes points out of the stock: `"z"`, `"y"` or `"x"`. |
+| `flipped` | `true` turns the model upside down. |
+| `turn_x_deg`, `turn_y_deg` | A turn about X and then about Y, in degrees, through the middle of the model's box. A positive turn about X carries +Y towards +Z, and one about Y carries +Z towards +X. |
+| `data` | The file's own vertices and triangles: `vertices_base64` holds three little-endian 32-bit floats a vertex, and `triangles_base64` three little-endian 32-bit unsigned integers a triangle, each an index into the vertices; both base64-encoded with padding, each on one line however long. At most 2,000,000 triangles. Buffers that do not decode, an index past the vertices or a number that is not finite is the error `model_unreadable`. |
+
+The units, Up, the flip and the turns are applied whenever the model is
+read, in that order, and the model is then rested with its lowest point
+at height 0; the stored numbers are never rewritten.
+
+A heightmap's fields:
+
+| Field | Meaning |
+| --- | --- |
+| `width_mm`, `height_mm` | The picture's size in millimetres, each above 0. Its top row of pixels is at the highest Y. |
+| `white_is_high` | `true`: white is the model's top and black its bottom. `false`: the reverse. The instance's `z_top_mm` and `z_bottom_mm` say where top and bottom are. |
+| `gamma` | The curve, above 0: a pixel's brightness, from 0 to 1, raised to this power. `1.0` is linear. |
+| `smoothing_px` | The radius, in pixels, the picture is smoothed by before it is read, 0 or more (the standard deviation of a Gaussian). `0.0` is none. |
+| `value_range` | `null`, or `[lowest, highest]`: the values black and white stood for in a source of measured heights. For you to read; it changes no height. |
+| `picture` | `png_base64`: an 8- or 16-bit grayscale PNG (`heightmap_not_grayscale` otherwise), base64-encoded with padding, on one line. At most 8192 pixels a side (`model_unreadable`). Smoothing and the curve are applied when it is read; the stored picture is never changed. |
 
 ## `groups`
 
@@ -648,6 +759,7 @@ that changes the project). A file from a newer DreamCarve is refused.
 | 30 | Adds where an Engrave's bit enters and leaves each path: `enter_fraction` and `leave_fraction`, after its `alternate_direction`, both `null` on upgrade, an end of the path as every older Engrave was cut ([Engrave](engrave.md#where-the-bit-enters-and-leaves)). A project with no Engrave gains only the version. |
 | 31 | Replaces an Engrave's `enter_fraction` and `leave_fraction` with `enter` and `leave`, in their place, which also take a distance from either end of the path or a point near which ([Engrave](engrave.md#where-the-bit-enters-and-leaves)). On upgrade `null` becomes `"auto"` and a number `f` becomes `{ "fraction": { "length_fraction": f } }`, so a version 30 file exports the same programs, byte for byte; an older DreamCarve refuses a version 31 file rather than drop where an Engrave enters. A version 30 file that already holds `enter` or `leave` is refused. |
 | 32 | Adds `post_processor.first_tool`, last in the block, set to `"set_current"` on upgrade: a program that changes tools starts with `M61 Q<n>`, as every older one did, so a version 31 file exports the same programs, byte for byte. `"tool_change"` starts it with a `T<n> M6` stop instead ([Post-processors](post-processors.md#the-first-tool)). A version 31 file that already holds `first_tool` is refused. |
+| 33 | Adds `models`, after `bitmaps`, `[]` on upgrade: the meshes and heightmaps a project holds ([`models`](#models)), and with them a definition's `model` and the `"surface_rough"` and `"surface_finish"` operation kinds. An older file holds none of them, so the upgrade adds the empty list and changes nothing else; an older DreamCarve refuses a version 33 file as newer. |
 
 ## What `check` reports
 
@@ -689,6 +801,8 @@ Errors stop export. Warnings do not.
 | An enabled operation that targets construction geometry, or an Inlay whose `boundary` lists it (`construction_targeted`) | |
 | A `shape` with a size that cannot be: not above 0, a corner past half the shorter side, a polygon's `sides` outside 3 to 50, a gear's `teeth` outside 6 to 200 or `pressure_angle_deg` outside 10 to 35, or gear sizes that cannot be together (teeth deeper than the gear's radius, flanks that cross below the crest, a root fillet or crest radius too large for the tooth spacing, a bore as wide as the roots) | A shape whose `profiles` are not the outline its sizes give (`shape_outline_differs`): the cut follows `profiles` |
 | A group id used twice (`duplicate_group_id`), or an instance whose `group` names no group (`dangling_group`) | |
+| A model with an id used twice, geometry that cannot be read (`model_unreadable`) or a picture that is not 8- or 16-bit grayscale (`heightmap_not_grayscale`); a definition whose `model` names none (`model_unknown`) or that has a `shape` as well (`model_in_shape_command`); an instance of a model without both `z_top_mm` and `z_bottom_mm`, the top above the bottom (`model_without_heights`) (see [`models`](#models)) | A model whose top is above the stock top (`model_above_stock`) or whose bottom is below the stock bottom (`model_below_stock`) |
+| An enabled Surface Rough or Surface Finish with no model (`surface_no_targets`), a target that is not a model (`surface_target_not_model`), a boundary shape with an open path (`boundary_shape_open`) or more stock left than a model is tall (`surface_leave_exceeds_model`); a Surface Finish's scallop height or slope range out of its range (`surface_scallop_out_of_range`, `surface_slope_invalid`) | |
 
 The checks in the rows from "A feed or plunge rate" down look only at
 enabled operations and the tools they use. See [Values that look

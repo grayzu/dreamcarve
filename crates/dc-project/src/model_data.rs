@@ -582,9 +582,21 @@ impl HeightSamples {
     /// outside the footprint.
     #[must_use]
     pub fn at(&self, p: Point) -> Option<f64> {
-        // Stub: the tests come first; the commit after this one builds it.
-        let _ = p;
-        None
+        let inside = |v: f64, side_mm: f64| v >= -EPS_MM && v <= side_mm + EPS_MM;
+        if !inside(p.x, self.width_mm) || !inside(p.y, self.height_mm) {
+            return None;
+        }
+        let last_column = self.width_px.checked_sub(1)?;
+        let last_row = self.height_px.checked_sub(1)?;
+        // In pixels from the middle of the first column and of the top
+        // row.
+        let u = p.x / self.width_mm * f64::from(self.width_px) - 0.5;
+        let v = (self.height_mm - p.y) / self.height_mm * f64::from(self.height_px) - 0.5;
+        let (i0, i1, s) = between(u, last_column);
+        let (j0, j1, t) = between(v, last_row);
+        let top = self.sample(i0, j0)? * (1.0 - s) + self.sample(i1, j0)? * s;
+        let bottom = self.sample(i0, j1)? * (1.0 - s) + self.sample(i1, j1)? * s;
+        Some(top * (1.0 - t) + bottom * t)
     }
 
     /// The height of the pixel of column `i`, row `j` from the top.
@@ -633,8 +645,12 @@ impl Model {
     /// Fails with [`LoadError::Model`] when the stored buffers are not a
     /// mesh ([`MeshData::counts`]) or a turn is not a finite number.
     pub fn local_mesh(&self) -> Result<Option<TriMesh>, LoadError> {
-        // Stub: the tests come first; the commit after this one builds it.
-        Ok(None)
+        let ModelShape::Mesh(mesh) = &self.shape else {
+            return Ok(None);
+        };
+        mesh.local_mesh()
+            .map(Some)
+            .map_err(|reason| self.load_error(reason))
     }
 
     /// The model as heights over its footprint. `None` for a mesh.
@@ -650,8 +666,13 @@ impl Model {
     /// ([`PictureData::header`]), or `gamma`, `smoothing_px` or a side
     /// of the footprint is not a number the heights can be made from.
     pub fn local_heights(&self) -> Result<Option<HeightSamples>, LoadError> {
-        // Stub: the tests come first; the commit after this one builds it.
-        Ok(None)
+        let ModelShape::Heightmap(heightmap) = &self.shape else {
+            return Ok(None);
+        };
+        heightmap
+            .local_heights()
+            .map(Some)
+            .map_err(|reason| self.load_error(reason))
     }
 
     /// The model's own height, millimetres: a mesh's extent in Z once it
@@ -659,8 +680,13 @@ impl Model {
     /// whose heights are fractions. An instance whose `z_top_mm −
     /// z_bottom_mm` is this cuts the model at its own size in Z.
     pub fn natural_height_mm(&self) -> Result<f64, LoadError> {
-        // Stub: the tests come first; the commit after this one builds it.
-        Ok(0.0)
+        match &self.shape {
+            ModelShape::Mesh(mesh) => mesh
+                .local_mesh()
+                .map(|mesh| mesh.bounds().height_mm())
+                .map_err(|reason| self.load_error(reason)),
+            ModelShape::Heightmap(_) => Ok(1.0),
+        }
     }
 
     /// A hash of everything [`Self::local_mesh`] and
@@ -670,8 +696,35 @@ impl Model {
     /// the source, which change no geometry.
     #[must_use]
     pub fn key(&self) -> u64 {
-        // Stub: the tests come first; the commit after this one builds it.
-        0
+        let mut digest = Digest::new();
+        match &self.shape {
+            ModelShape::Mesh(mesh) => {
+                digest.bytes(b"mesh");
+                digest.u64(mesh.data.key());
+                digest.u64(match mesh.units {
+                    MeshUnits::Mm => 0,
+                    MeshUnits::Inch => 1,
+                });
+                digest.u64(match mesh.up {
+                    UpAxis::Z => 0,
+                    UpAxis::Y => 1,
+                    UpAxis::X => 2,
+                });
+                digest.u64(u64::from(mesh.flipped));
+                digest.f64(mesh.turn_x_deg);
+                digest.f64(mesh.turn_y_deg);
+            }
+            ModelShape::Heightmap(heightmap) => {
+                digest.bytes(b"heightmap");
+                digest.u64(heightmap.picture.key());
+                digest.f64(heightmap.width_mm);
+                digest.f64(heightmap.height_mm);
+                digest.u64(u64::from(heightmap.white_is_high));
+                digest.f64(heightmap.gamma);
+                digest.f64(heightmap.smoothing_px);
+            }
+        }
+        digest.finish()
     }
 
     /// `reason` as this model's [`LoadError`].

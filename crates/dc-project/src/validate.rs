@@ -5261,7 +5261,23 @@ impl Validator {
     /// exists, and the definition holds no `shape`, since a model's
     /// outline is made from the model.
     fn definition_model(&mut self, p: &Project, def: &crate::model::FeatureDefinition) {
-        // Stub: the tests come first; the commit after this one builds it.
+        let Some(model) = &def.model else {
+            return;
+        };
+        if !p.models.iter().any(|m| &m.id == model) {
+            self.problems.push(Problem::ModelUnknown {
+                definition: def.id.clone(),
+                name: def.name.clone(),
+                model: model.clone(),
+            });
+        }
+        if def.shape.is_some() {
+            self.problems.push(Problem::ModelInShapeCommand {
+                definition: def.id.clone(),
+                name: def.name.clone(),
+                command: "hold a shape's sizes; set `shape` to null",
+            });
+        }
     }
 
     /// The heights of `inst`, an instance of a model, both finite where
@@ -5269,7 +5285,41 @@ impl Validator {
     /// an error otherwise; and the model is within the stock, a warning
     /// each way otherwise.
     fn model_heights(&mut self, p: &Project, inst: &FeatureInstance) {
-        // Stub: the tests come first; the commit after this one builds it.
+        let (Some(z_top_mm), Some(z_bottom_mm)) = (inst.z_top_mm, inst.z_bottom_mm) else {
+            self.problems.push(Problem::ModelWithoutHeights {
+                instance: inst.id.clone(),
+                name: inst.name.clone(),
+                z_top_mm: inst.z_top_mm,
+                z_bottom_mm: inst.z_bottom_mm,
+            });
+            return;
+        };
+        if z_top_mm <= z_bottom_mm {
+            self.problems.push(Problem::ModelWithoutHeights {
+                instance: inst.id.clone(),
+                name: inst.name.clone(),
+                z_top_mm: Some(z_top_mm),
+                z_bottom_mm: Some(z_bottom_mm),
+            });
+            return;
+        }
+        if let Some(thickness_mm) = p.stock.thickness_mm.filter(|t| t.is_finite())
+            && z_top_mm > thickness_mm + EPS_MM
+        {
+            self.problems.push(Problem::ModelAboveStock {
+                instance: inst.id.clone(),
+                name: inst.name.clone(),
+                z_top_mm,
+                thickness_mm,
+            });
+        }
+        if z_bottom_mm < -EPS_MM {
+            self.problems.push(Problem::ModelBelowStock {
+                instance: inst.id.clone(),
+                name: inst.name.clone(),
+                z_bottom_mm,
+            });
+        }
     }
 
     /// A model's settings, in file order, and its stored geometry
@@ -5277,18 +5327,152 @@ impl Validator {
     /// often a project that holds it is validated
     /// ([`crate::MeshData::counts`], [`crate::PictureData::header`]).
     fn model(&mut self, model: &Model) {
-        // Stub: the tests come first; the commit after this one builds it.
+        let at = format!("models[{}].shape", model.id);
+        let unreadable = |field, reason| Problem::ModelUnreadable {
+            model: model.id.clone(),
+            name: model.name.clone(),
+            field,
+            reason,
+        };
+        match &model.shape {
+            ModelShape::Mesh(mesh) => {
+                self.finite(&format!("{at}.turn_x_deg"), mesh.turn_x_deg);
+                self.finite(&format!("{at}.turn_y_deg"), mesh.turn_y_deg);
+                if let Err(reason) = mesh.data.counts() {
+                    self.problems.push(unreadable("data", reason));
+                }
+            }
+            ModelShape::Heightmap(heightmap) => {
+                for (field, side_mm) in [
+                    ("width_mm", heightmap.width_mm),
+                    ("height_mm", heightmap.height_mm),
+                ] {
+                    self.stock_side(&format!("{at}.{field}"), side_mm);
+                }
+                self.positive(&format!("{at}.gamma"), heightmap.gamma);
+                self.non_negative(&format!("{at}.smoothing_px"), heightmap.smoothing_px);
+                if let Some((low, high)) = heightmap.value_range {
+                    self.finite(&format!("{at}.value_range[0]"), low);
+                    self.finite(&format!("{at}.value_range[1]"), high);
+                }
+                match heightmap.picture.header() {
+                    Ok(_) => {}
+                    Err(ModelError::NotGrayscale { colour, bit_depth }) => {
+                        self.problems.push(Problem::HeightmapNotGrayscale {
+                            model: model.id.clone(),
+                            name: model.name.clone(),
+                            colour,
+                            bit_depth,
+                        });
+                    }
+                    Err(reason) => self.problems.push(unreadable("picture", reason)),
+                }
+            }
+        }
     }
 
     /// A Surface Rough's own fields, in file order (format 33).
     fn surface_rough(&mut self, p: &Project, op: &SurfaceRoughOp, at: &str) {
-        // Stub: the tests come first; the commit after this one builds it.
+        if let Some(step) = op.step_down_mm {
+            self.positive(&format!("{at}.step_down_mm"), step);
+        }
+        self.step_over(at, op.step_over_fraction);
+        if let ClearanceStrategy::Raster { angle_deg } = op.clearance {
+            let field = format!("{at}.clearance.raster.angle_deg");
+            if self.finite(&field, angle_deg) && !(0.0..180.0).contains(&angle_deg) {
+                self.out_of_range(field, angle_deg, RASTER_ANGLE);
+            }
+        }
+        self.non_negative(&format!("{at}.leave_radial_mm"), op.leave_radial_mm);
+        self.non_negative(&format!("{at}.leave_axial_mm"), op.leave_axial_mm);
+        self.entry(&op.entry, at);
+        self.surface(
+            p,
+            (&op.id, &op.name, op.enabled),
+            &op.targets,
+            &op.boundary,
+            ("leave_axial_mm", op.leave_axial_mm),
+        );
+        self.positive(&format!("{at}.safe_z_mm"), op.safe_z_mm);
     }
 
     /// A Surface Finish's own fields, in file order (format 33), with
     /// its scallop height against `tool`'s ball when it has one.
     fn surface_finish(&mut self, p: &Project, op: &SurfaceFinishOp, tool: Option<&Tool>, at: &str) {
-        // Stub: the tests come first; the commit after this one builds it.
+        if let Some(scallop_height_mm) = op.scallop_height_mm
+            && self.finite(&format!("{at}.scallop_height_mm"), scallop_height_mm)
+        {
+            // The ball a scallop is left by: a ball nose's, or a tapered
+            // ball nose's tip.
+            let ball_radius_mm = tool
+                .and_then(|tool| match tool.cutter {
+                    ToolKind::BallNose => Some(tool.diameter_mm / 2.0),
+                    ToolKind::TaperedBallNose { .. } => tool.tip_radius_mm(),
+                    ToolKind::EndMill
+                    | ToolKind::VBit { .. }
+                    | ToolKind::Engraver
+                    | ToolKind::Drill => None,
+                })
+                .filter(|radius_mm| radius_mm.is_finite() && *radius_mm > 0.0);
+            let not_below_ball = ball_radius_mm.filter(|radius_mm| scallop_height_mm >= *radius_mm);
+            if scallop_height_mm <= 0.0 || not_below_ball.is_some() {
+                self.problems.push(Problem::SurfaceScallopOutOfRange {
+                    operation: op.id.clone(),
+                    name: op.name.clone(),
+                    scallop_height_mm,
+                    ball_radius_mm: not_below_ball.filter(|_| scallop_height_mm > 0.0),
+                });
+            }
+        }
+        self.step_over(at, op.step_over_fraction);
+        if let Some(step) = op.step_down_mm {
+            self.positive(&format!("{at}.step_down_mm"), step);
+        }
+        self.finite(&format!("{at}.angle_deg"), op.angle_deg);
+        self.non_negative(&format!("{at}.leave_mm"), op.leave_mm);
+        let mut slopes_ok = true;
+        for (field, slope_deg) in [
+            ("slope_min_deg", op.slope_min_deg),
+            ("slope_max_deg", op.slope_max_deg),
+        ] {
+            if let Some(slope_deg) = slope_deg {
+                slopes_ok &= self.finite(&format!("{at}.{field}"), slope_deg);
+            }
+        }
+        if slopes_ok {
+            let outside =
+                |slope_deg: Option<f64>| slope_deg.is_some_and(|deg| !(0.0..=90.0).contains(&deg));
+            let upside_down = matches!(
+                (op.slope_min_deg, op.slope_max_deg),
+                (Some(least), Some(greatest)) if least > greatest
+            );
+            // At the end that is out of range, the least when it is the
+            // order that is wrong.
+            let field = if outside(op.slope_min_deg) || upside_down {
+                Some("slope_min_deg")
+            } else if outside(op.slope_max_deg) {
+                Some("slope_max_deg")
+            } else {
+                None
+            };
+            if let Some(field) = field {
+                self.problems.push(Problem::SurfaceSlopeInvalid {
+                    operation: op.id.clone(),
+                    name: op.name.clone(),
+                    field,
+                    slope_min_deg: op.slope_min_deg,
+                    slope_max_deg: op.slope_max_deg,
+                });
+            }
+        }
+        self.surface(
+            p,
+            (&op.id, &op.name, op.enabled),
+            &op.targets,
+            &op.boundary,
+            ("leave_mm", op.leave_mm),
+        );
+        self.positive(&format!("{at}.safe_z_mm"), op.safe_z_mm);
     }
 
     /// A stepover of an operation at `at`, when it sets one: a fraction
@@ -5316,7 +5500,82 @@ impl Validator {
         boundary: &Boundary,
         (leave_field, leave_mm): (&'static str, f64),
     ) {
-        // Stub: the tests come first; the commit after this one builds it.
+        let instance = |id: &InstanceId| p.instances.iter().find(|i| &i.id == id);
+        for (shape, _) in boundary.shapes() {
+            if instance(shape).is_none() {
+                self.problems.push(Problem::DanglingInstance {
+                    operation: id.clone(),
+                    instance: shape.clone(),
+                });
+            }
+        }
+        if !enabled {
+            return;
+        }
+        if targets.is_empty() {
+            self.problems.push(Problem::SurfaceNoTargets {
+                operation: id.clone(),
+                name: name.to_owned(),
+            });
+        }
+        let mut leave_reported = false;
+        for target in targets {
+            // A target that does not exist is reported with the others'.
+            let Some(inst) = instance(target) else {
+                continue;
+            };
+            let Some(def) = p.definitions.get(&inst.definition) else {
+                continue;
+            };
+            if def.model.is_none() {
+                self.problems.push(Problem::SurfaceTargetNotModel {
+                    operation: id.clone(),
+                    name: name.to_owned(),
+                    instance: inst.id.clone(),
+                    instance_name: inst.name.clone(),
+                });
+                continue;
+            }
+            if let (false, Some(z_top_mm), Some(z_bottom_mm)) =
+                (leave_reported, inst.z_top_mm, inst.z_bottom_mm)
+            {
+                let model_height_mm = z_top_mm - z_bottom_mm;
+                if model_height_mm.is_finite()
+                    && model_height_mm > 0.0
+                    && leave_mm.is_finite()
+                    && leave_mm > model_height_mm
+                {
+                    leave_reported = true;
+                    self.problems.push(Problem::SurfaceLeaveExceedsModel {
+                        operation: id.clone(),
+                        name: name.to_owned(),
+                        field: leave_field,
+                        leave_mm,
+                        instance: inst.id.clone(),
+                        instance_name: inst.name.clone(),
+                        model_height_mm,
+                    });
+                }
+            }
+        }
+        for (shape, keep_out) in boundary.shapes() {
+            let Some(inst) = instance(shape) else {
+                continue;
+            };
+            let open = p
+                .definitions
+                .get(&inst.definition)
+                .is_some_and(|def| def.profiles.iter().any(|profile| !profile.is_closed()));
+            if open {
+                self.problems.push(Problem::BoundaryShapeOpen {
+                    operation: id.clone(),
+                    name: name.to_owned(),
+                    instance: inst.id.clone(),
+                    instance_name: inst.name.clone(),
+                    keep_out,
+                });
+            }
+        }
     }
 
     fn out_of_range(&mut self, field: String, value: f64, expected: &'static str) {

@@ -271,7 +271,16 @@ pub struct MeshModel {
     /// `flipped` and the turns are applied when the mesh is loaded.
     pub data: Arc<MeshData>,
 }
-pub struct MeshData { pub vertices_base64: String, pub triangles_base64: String }
+pub struct MeshData { /* vertices_base64, triangles_base64, a memo */ }
+impl MeshData {
+    pub fn new(vertices_base64: String, triangles_base64: String) -> Self;
+    pub fn from_buffers(positions: &[[f32; 3]], triangles: &[[u32; 3]]) -> Self;
+    pub fn vertices_base64(&self) -> &str;
+    pub fn triangles_base64(&self) -> &str;
+    pub fn buffers(&self) -> Result<MeshBuffers, ModelError>;     // (Vec<[f32; 3]>, Vec<[u32; 3]>)
+    pub fn counts(&self) -> Result<MeshCounts, ModelError>;       // checked once a payload
+    pub fn key(&self) -> u64;                                     // once a payload
+}
 
 pub struct HeightmapModel {
     pub width_mm: f64, pub height_mm: f64,                // the footprint, definition space
@@ -285,14 +294,28 @@ pub struct HeightmapModel {
     /// Whatever the source's format, this is what is kept.
     pub picture: Arc<PictureData>,
 }
+pub struct PictureData { /* png_base64, a memo */ }
+impl PictureData {
+    pub fn new(png_base64: String) -> Self;
+    pub fn png_base64(&self) -> &str;
+    pub fn header(&self) -> Result<BitmapHeader, ModelError>;     // checked once a payload
+    pub fn key(&self) -> u64;
+}
 
 impl Model {
     /// The model in definition space: millimetres, Y-up, Z from 0 at its
     /// lowest point. A mesh keeps the file's X and Y origin.
     pub fn local_mesh(&self) -> Result<Option<TriMesh>, LoadError>;
-    pub fn local_heights(&self) -> Result<Option<Heights16>, LoadError>;   // smoothed, curve applied, 0..=1
+    pub fn local_heights(&self) -> Result<Option<HeightSamples>, LoadError>; // smoothed, curve applied, 0..=1
     pub fn natural_height_mm(&self) -> Result<f64, LoadError>;             // a heightmap's is 1
     pub fn key(&self) -> u64;                             // what generation digests
+}
+/// A heightmap's heights over its footprint, top row first.
+pub struct HeightSamples { pub width_px: u32, pub height_px: u32, pub width_mm: f64, pub height_mm: f64,
+                           pub height_fractions: Vec<f64> }
+impl HeightSamples {
+    pub fn at(&self, p: Point) -> Option<f64>;            // bilinear between pixel middles; None outside
+    pub fn sample(&self, i: u32, j: u32) -> Option<f64>;
 }
 
 pub struct FeatureDefinition { /* … */ pub model: Option<ModelId> }   // its `profiles` are the outline
@@ -305,6 +328,40 @@ pub struct FeatureDefinition { /* … */ pub model: Option<ModelId> }   // its `
   is 48 MB of text. The payloads are shared between snapshots, and
   serde's `rc` feature writes them in place. `Model::key` is computed
   once per payload and cached beside it.
+
+As built in slice 2:
+
+- **The payloads' fields are private**, with `new`, `from_buffers` and
+  readers, because each carries a memo (a `OnceLock`, not saved and no
+  part of its equality) of two things worked out from it once: its key,
+  a hash of the stored text, and whether it can be read
+  (`MeshData::counts`, `PictureData::header`). Validation asks the
+  second on every load, save and edit, and a 2-million-triangle mesh is
+  decoded for it once. A payload is `Eq`, so two `Arc`s of one compare
+  by pointer. `Model::key` digests the payload's key with the settings
+  beside it, and not the id, the name or the source.
+- **`HeightSamples`, where the draft had `Heights16`.** The heights are
+  `f64` fractions of the model's height, because a curve and a
+  smoothing applied to 16-bit samples and rounded back would lose
+  levels. It carries the footprint, and `at` answers a point of
+  definition space: a pixel's own height at its middle, the blend of
+  the four round it between middles, the nearest middles within half a
+  pixel of the edge.
+- **What `local_heights` applies**, in order, to the brightness (0
+  black, 1 white): the smoothing, a Gaussian whose standard deviation
+  is `smoothing_px`, summed to three deviations along the rows and then
+  the columns, the pixels at an edge standing in for those beyond it;
+  the curve, the brightness raised to `gamma`; and `1 − height` when
+  `white_is_high` is false.
+- **`local_mesh` refuses a turn that is not a finite number** itself:
+  `Affine3::rotate_x` takes NaN for a quarter turn.
+- **A stored model that cannot be read is validation's
+  `model_unreadable`, not a failure to load**, so `check` names it
+  beside everything else. `LoadError::Model { id, reason: ModelError }`
+  is what `local_mesh`, `local_heights` and `natural_height_mm` fail
+  with. A mesh is held to `MAX_TRIANGLES` by the length of its text
+  before any of it is decoded, and a picture to `MAX_BITMAP_SIDE_PX`
+  and to 8- or 16-bit grayscale by its header.
 - **Placement.** The instance's `Transform` places and scales the model
   in plan. `z_top_mm` and `z_bottom_mm` (heights from the stock's
   bottom, both required on an instance of a model) place and scale it
@@ -323,17 +380,19 @@ pub struct FeatureDefinition { /* … */ pub model: Option<ModelId> }   // its `
 pub enum Operation { /* … */ SurfaceRough(SurfaceRoughOp), SurfaceFinish(SurfaceFinishOp) }
 
 pub struct SurfaceRoughOp {
-    pub id: OperationId, pub name: String, pub enabled: bool, pub tool: ToolId, pub safe_z_mm: f64,
+    pub id: OperationId, pub name: String, pub enabled: bool,
     pub targets: Vec<InstanceId>,                         // instances of models
+    pub tool: ToolId,
     pub step_down_mm: Option<f64>, pub step_over_fraction: Option<f64>,     // None: the tool's
-    pub clearance: ClearanceStrategy, pub raster_angle_deg: f64,
+    pub clearance: ClearanceStrategy,                     // a raster's angle is in it
     pub direction: CutDirection, pub order: SurfaceOrder,                   // ByArea | ByLevel
     pub leave_radial_mm: f64, pub leave_axial_mm: f64,
     pub entry: Entry,
     pub boundary: Boundary,
+    pub safe_z_mm: f64,
 }
 pub struct SurfaceFinishOp {
-    /* id, name, enabled, tool, safe_z_mm, targets as above */
+    /* id, name, enabled, targets, tool as above; safe_z_mm last */
     pub strategy: FinishStrategy,                         // Parallel | Waterline | ConstantScallop
     pub scallop_height_mm: Option<f64>,
     pub step_over_fraction: Option<f64>, pub step_down_mm: Option<f64>,
@@ -345,12 +404,19 @@ pub struct SurfaceFinishOp {
     pub cleanup: Option<Cleanup>,                         // { walls: bool, floors: bool }
     pub boundary: Boundary,
 }
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]                       // "around_model", { "shapes": { … } }
 pub enum Boundary { AroundModel, WholeStock, Shapes { within: Vec<InstanceId>, keep_out: Vec<InstanceId> } }
 ```
 
-Neither kind has `through_cut_allowance_mm` or a depth: `each_kind!`'s
-`depth_mm` and `cut_depth_mm` answer `None` for them.
+Neither kind has `through_cut_allowance_mm` or a depth:
+`Operation::depth_mm` and `cut_depth_mm` answer `None` for them, and
+`through_cut_allowance_mm` 0, since neither cuts below the stock bottom.
+As built in slice 2: a Surface Rough has no `raster_angle_deg`, because
+`ClearanceStrategy::Raster` holds the angle and two would disagree; both
+structs keep the other operations' field order (targets, tool, the
+settings, `safe_z_mm` last); and `Boundary` is tagged externally, as
+`docs/rust-guidelines.md` has every enum with a unit variant, where the
+draft tagged it by `kind`.
 
 **Migration.** `v32_to_v33` adds `models: []` after `bitmaps` and
 nothing else: `model` on a definition is absent when `None`. Fixture
@@ -367,6 +433,47 @@ bottom), `heightmap_not_grayscale`, `surface_target_not_model`,
 `boundary_shape_open`, `model_in_shape_command` (a model's definition in
 a boolean, an offset or a node edit). Warnings: `model_above_stock`,
 `model_below_stock`.
+
+As built in slice 2:
+
+- **`duplicate_model_id`** is one more error, as a bitmap's is.
+- **`model_unreadable`** is also a mesh with no triangle or a position
+  that is not finite, and a picture that is not a PNG or has a side of
+  0 or above `MAX_BITMAP_SIDE_PX`. It carries which of the model's
+  fields holds the geometry, `data` or `picture`.
+- **`model_without_heights`** takes the place, for an instance of a
+  model, of the range error a shape's top below its bottom is.
+- **`model_in_shape_command` is found in a project as a model's
+  definition that holds a `shape`**, which is what any of those
+  commands would leave. It carries what was asked in words (`command`),
+  so that the commands of slice 7 refuse with the same problem.
+- **The surface operations' checks that depend on what they cut wait
+  until the operation is enabled**, as every other kind's do: no
+  model, a target that is not a model, a leave above the model, an open
+  boundary shape. A boundary shape that does not exist is
+  `dangling_instance` whether enabled or not, and one that is
+  construction geometry `construction_targeted`.
+- **`surface_leave_exceeds_model`** compares a Surface Rough's
+  `leave_axial_mm` and a Surface Finish's `leave_mm` with each target's
+  height as placed, `z_top_mm − z_bottom_mm`, and names the first it is
+  more than. Equal is allowed.
+- **`surface_scallop_out_of_range`** knows the ball of a ball nose
+  (half its diameter) and of a tapered ball nose (its tip). On any
+  other cutter only a height of 0 or less is refused; slice 11 says
+  what a scallop height means for one.
+- **`surface_slope_invalid`** is either end outside 0 to 90, or the
+  least above the greatest. Equal ends are a range.
+- **A Surface Rough with no step-down takes its tool's**, which is then
+  required; a Surface Finish only when it is a Waterline.
+
+**Until their generators are built**, `dc_cam::generate_surface_rough`
+and `generate_surface_finish` return `CamError::SurfaceNotBuilt`, which
+`dc_job::build` reports on the operation like any generation error, so
+a project with an enabled surface operation exports nothing. The safety
+pass's material for either kind is `Unresolved` (slice 12), the
+simulation's design asks nothing of them (slice 19), and `dc-app` knows
+them as two `Kind`s that are listed by name, have no editor rows and are
+not in `Kind::ALL`, the Add menu's list (slices 10 and 11).
 
 ### dc-import
 

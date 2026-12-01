@@ -1,5 +1,5 @@
 {
-  "version": 32,
+  "version": 33,
   "name": "tbn-coupon",
   "display_units": "mm",
   "flatten_tolerance_mm": 0.01,
@@ -139,6 +139,7 @@
     }
   ],
   "bitmaps": [],
+  "models": [],
   "post_processor": {
     "id": "grblhal",
     "definition_version": 4,
