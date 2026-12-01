@@ -26,6 +26,15 @@
 //! [`dc_job::project_from::picture`] builds: the picture as bitmap `b1`
 //! with the drawing's margin round it, a 60° V-bit and one Photo V-Carve,
 //! the thickness, the maximum depth and the feeds unset.
+//!
+//! On a model (phase 7 functional spec, capabilities 128 and 153): a mesh
+//! (`.stl`, `.obj`, `.3mf`), a TIFF of heights, or a PNG or JPEG given
+//! `--white-at` and `--black-at`, `init` writes the project
+//! [`dc_job::project_from::mesh`] or [`dc_job::project_from::heightmap`]
+//! builds, as the app's *New from model…* does: the stock sized round the
+//! model with the drawing's margin, its thickness taken from the model,
+//! no tool and no operation. For an STL or an OBJ `--units` is required:
+//! neither says what its numbers are.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -33,7 +42,9 @@ use std::process::ExitCode;
 use crate::cli::{Failure, InitArgs, UnitsArg, lookup_post, output_exists, read_file, write_new};
 use crate::config;
 use crate::image::{import_picture, picture_format, picture_name, picture_size, placement_failure};
+use crate::model::{self, ModelFile};
 use crate::output::{errln, outln};
+use dc_import::model::ModelFormat;
 use dc_import::{
     DxfImportOptions, DxfUnits, ImportError, ImportWarning, JOIN_TOLERANCE_DEFAULT_MM,
     SvgImportOptions, import_dxf, import_svg,
@@ -57,6 +68,23 @@ pub fn run(args: &InitArgs) -> Result<ExitCode, Failure> {
     if !is_dxf && (args.join_tolerance.is_some() || !args.layers.is_empty()) {
         return Err(Failure::usage(
             "--join-tolerance and --layer apply to DXF drawings only",
+        ));
+    }
+    if is_model(args) {
+        return init_model(args, post);
+    }
+    let options = &args.model;
+    if options.up.is_some()
+        || options.flip
+        || options.white_at.is_some()
+        || options.black_at.is_some()
+        || options.invert
+        || options.gamma.is_some()
+        || options.smoothing.is_some()
+    {
+        return Err(Failure::usage(
+            "--up, --flip, --white-at, --black-at, --invert, --gamma and --smoothing apply to \
+             models only: a mesh (.stl, .obj, .3mf) or a picture of heights",
         ));
     }
     let picture = picture_format(&args.drawing);
@@ -157,6 +185,77 @@ pub fn run(args: &InitArgs) -> Result<ExitCode, Failure> {
     write_new(&output, text.as_bytes())?;
 
     report(&project, &output, &text)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Whether `init` reads the file as a model, and not as a drawing or a
+/// picture to Photo V-Carve: a mesh and a TIFF are always a model; a PNG
+/// or a JPEG is one when `--white-at` or `--black-at` says its
+/// brightness is height.
+fn is_model(args: &InitArgs) -> bool {
+    let heights_asked = args.model.white_at.is_some() || args.model.black_at.is_some();
+    model::format_by_name(&args.drawing)
+        .is_some_and(|format| format.is_mesh() || format == ModelFormat::Tiff || heights_asked)
+}
+
+/// `init` on a model: the project *New from model…* starts.
+fn init_model(args: &InitArgs, post: dc_project::PostProcessorRef) -> Result<ExitCode, Failure> {
+    if args.join_tolerance.is_some() || !args.layers.is_empty() {
+        return Err(Failure::usage(
+            "--join-tolerance and --layer apply to DXF drawings only",
+        ));
+    }
+    let output = args
+        .output
+        .clone()
+        .unwrap_or_else(|| args.drawing.with_extension("dcv"));
+    if output.exists() {
+        return Err(output_exists(&output));
+    }
+    let (bytes, source) = dreamcarve_shell::model_source::read(&output, &args.drawing)?;
+    let file = model::read_model(&args.drawing, &bytes)?;
+    let name = model::model_name(&args.drawing);
+    let refused = |error| model::placement_failure(&args.drawing, error);
+    let project = match &file {
+        ModelFile::Mesh(mesh) => {
+            let sized = args.width.is_some() || args.height.is_some();
+            let choice = model::mesh_choice(name, args.units, sized, &args.model)?;
+            // `--units` when given; else millimetres, which a 3MF is read
+            // in.
+            let display_units = args.units.map_or(dc_project::Units::Mm, Into::into);
+            project_from::mesh(mesh, &choice, Some(&source), post, display_units)
+                .map_err(refused)?
+        }
+        ModelFile::Heights(heights) => {
+            let choice = model::heightmap_choice(name, args.width, args.height, &args.model)?;
+            let display_units = args.units.map_or(dc_project::Units::Mm, Into::into);
+            project_from::heightmap(heights, &choice, Some(&source), post, display_units)
+                .map_err(refused)?
+        }
+    };
+    let text = dc_project::save(&project).map_err(Failure::error)?;
+    write_new(&output, text.as_bytes())?;
+    outln!(
+        "Wrote {}: stock {:.2} × {:.2} × {:.2} mm, post-processor {}, {} model(s) from {}.",
+        output.display(),
+        project.stock.width_mm,
+        project.stock.height_mm,
+        project.stock.thickness_mm.unwrap_or(0.0),
+        project.post_processor.id,
+        project.models.len(),
+        source.path,
+    )?;
+    model::report_added(
+        &project,
+        &project.models,
+        project.groups.first(),
+        &output,
+        &source,
+    )?;
+    outln!(
+        "Next: add a tool and the operations that cut the model, then run `dreamcarve check {}`.",
+        output.display()
+    )?;
     Ok(ExitCode::SUCCESS)
 }
 

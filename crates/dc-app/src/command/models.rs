@@ -1,0 +1,106 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The commands on a project's models (phase 7 functional spec,
+//! capabilities 128 to 132 and 154): models added as `dreamcarve model
+//! add` adds them, and one changed as `model set` changes it. Both are
+//! `dc_job::model`'s functions, so the window and the CLI write the
+//! same project; what is the app's own is the padlock (a locked
+//! instance is not sized or moved, capability 58) and the undo step's
+//! name.
+
+use dc_job::model::{ModelEdit, Placed, add, edit};
+use dc_project::{ModelId, Project};
+
+use super::instances::require_unlocked;
+use crate::error::CommandError;
+use crate::strings::{StrKey, Strings};
+
+/// `AddModels`: `project` with the models, definitions, instances and
+/// group of `placed`.
+pub(super) fn add_models(project: &Project, placed: &Placed) -> Result<Project, CommandError> {
+    if placed.models.is_empty() {
+        return Err(CommandError::NothingToDo);
+    }
+    Ok(add(project, placed)?)
+}
+
+/// `SetModel`: `project` with `change` made to its model `id`. A change
+/// to one instance's placing is refused while that instance is locked,
+/// and a change that changes nothing is nothing to do.
+pub(super) fn set_model(
+    project: &Project,
+    id: &ModelId,
+    change: &ModelEdit,
+) -> Result<Project, CommandError> {
+    match change {
+        ModelEdit::Size { instance, .. }
+        | ModelEdit::Top { instance, .. }
+        | ModelEdit::Depths { instance, .. } => {
+            require_unlocked(project, std::slice::from_ref(instance))?;
+        }
+        ModelEdit::Rename { .. }
+        | ModelEdit::Units(_)
+        | ModelEdit::Up(_)
+        | ModelEdit::Flipped(_)
+        | ModelEdit::Turn { .. }
+        | ModelEdit::Footprint { .. }
+        | ModelEdit::Invert
+        | ModelEdit::Gamma(_)
+        | ModelEdit::Smoothing { .. } => {}
+    }
+    let next = edit(project, id, change)?;
+    if next == *project {
+        return Err(CommandError::NothingToDo);
+    }
+    Ok(next)
+}
+
+/// The undo step of `AddModels`: *Add model “relief”*, or *Add 3
+/// models* for a file of several bodies.
+pub(super) fn add_label(strings: &Strings, placed: &Placed) -> String {
+    match placed.models.as_slice() {
+        [model] => strings.fmt(
+            StrKey::CommandLabelAddModel,
+            &[("subject", &one(strings, &model.name))],
+        ),
+        models => strings.fmt(
+            StrKey::CommandLabelAddModels,
+            &[("count", &models.len().to_string())],
+        ),
+    }
+}
+
+/// The undo step of `SetModel`, named for what changed and for the
+/// model as `before` names it.
+pub(super) fn set_label(
+    strings: &Strings,
+    before: &Project,
+    id: &ModelId,
+    change: &ModelEdit,
+) -> String {
+    let name = before
+        .models
+        .iter()
+        .find(|model| model.id == *id)
+        .map_or(id.as_str(), |model| model.name.as_str());
+    let key = match change {
+        ModelEdit::Rename { .. } => StrKey::CommandLabelRename,
+        ModelEdit::Size { .. } | ModelEdit::Footprint { .. } => StrKey::CommandLabelResize,
+        ModelEdit::Top { .. } => StrKey::CommandLabelModelTop,
+        ModelEdit::Units(_) => StrKey::CommandLabelModelUnits,
+        ModelEdit::Up(_) => StrKey::CommandLabelModelUp,
+        ModelEdit::Flipped(_) => StrKey::CommandLabelModelFlip,
+        ModelEdit::Turn { .. } => StrKey::CommandLabelModelTurn,
+        ModelEdit::Depths { .. } => StrKey::CommandLabelModelDepths,
+        ModelEdit::Invert => StrKey::CommandLabelModelInvert,
+        ModelEdit::Gamma(_) => StrKey::CommandLabelModelCurve,
+        ModelEdit::Smoothing { .. } => StrKey::CommandLabelModelSmoothing,
+    };
+    strings.fmt(key, &[("subject", &one(strings, name))])
+}
+
+/// `“{name}”`, one named thing as a label's subject.
+fn one(strings: &Strings, name: &str) -> String {
+    strings.fmt(StrKey::CommandSubjectOne, &[("name", name)])
+}

@@ -117,6 +117,14 @@ base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 # features are off: `x86` and `neon` add SIMD paths in `unsafe` code and
 # `std` only the `Error` impl; the decoder runs on its safe scalar path.
 zune-jpeg = { version = "0.5", default-features = false }
+# Decodes a TIFF picture of heights for `dc-import::model::heights` (phase 7
+# design, "Reading a picture"; open question 11): strips and tiles, 8- and
+# 16-bit gray, RGB, and the 32-bit float and signed samples elevation data
+# is published in. MIT. Decode only: nothing here calls its encoder.
+# Default features are off: `jpeg` and `fax` are codecs a heightmap does
+# not come in. `lzw` (weezl) and `deflate` (flate2, already in the tree)
+# are the two compressions beside none and PackBits, which need no feature.
+tiff = { version = "0.11", default-features = false, features = ["deflate", "lzw"] }
 # Property tests (dev-dependency only, issue #72; `docs/rust-guidelines.md`,
 # "Tests"). Default features are off: `fork` and `timeout` run each case in
 # a child process (rusty-fork, tempfile), and `bit-set` serves collection

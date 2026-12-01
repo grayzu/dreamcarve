@@ -58,7 +58,7 @@ pub(super) fn require_all(project: &Project, ids: &[InstanceId]) -> Result<(), C
 }
 
 /// None of `ids` is locked (capability 58), else the locked ones' names.
-fn require_unlocked(project: &Project, ids: &[InstanceId]) -> Result<(), CommandError> {
+pub(super) fn require_unlocked(project: &Project, ids: &[InstanceId]) -> Result<(), CommandError> {
     let names: Vec<String> = ids
         .iter()
         .filter_map(|id| find(project, id).ok())

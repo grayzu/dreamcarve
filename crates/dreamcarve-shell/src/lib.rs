@@ -25,6 +25,7 @@ mod error;
 pub mod fonts;
 pub mod gui_prefs;
 pub mod library;
+pub mod model_source;
 pub mod read;
 pub mod staged;
 

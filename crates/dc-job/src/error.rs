@@ -7,7 +7,7 @@
 //! project is reported at once.
 
 use dc_cam::CamError;
-use dc_project::OperationId;
+use dc_project::{InstanceId, ModelId, OperationId};
 
 /// Why a job step could not produce its result.
 #[derive(Debug, thiserror::Error)]
@@ -69,6 +69,106 @@ pub enum JobError {
     /// stores.
     #[error(transparent)]
     Picture(#[from] dc_import::ImportError),
+    /// A mesh file states no units and none was chosen (phase 7
+    /// functional spec, capability 129): an STL or an OBJ.
+    #[error(
+        "the file does not say what its units are: choose millimetres or inches \
+         (DreamCarve does not guess a size)"
+    )]
+    ModelUnits,
+    /// A model was added to a stock with no thickness: its top goes at
+    /// the stock top, and a depth is measured from it.
+    #[error(
+        "the stock has no thickness, so there is no stock top to place a model under: \
+         set the stock's thickness first"
+    )]
+    ModelNeedsThickness,
+    /// A model, in millimetres and as placed, reaches past the
+    /// coordinate limit.
+    #[error(
+        "model `{name}` reaches beyond {limit_mm} mm from the origin: check its units, \
+         or make it smaller"
+    )]
+    ModelOutOfRange {
+        /// The model's name.
+        name: String,
+        /// The limit, mm.
+        limit_mm: f64,
+    },
+    /// A model has no height as it stands, or was given none.
+    #[error("model `{name}` would have no height: its top must be above its bottom")]
+    ModelFlat {
+        /// The model's name.
+        name: String,
+    },
+    /// A setting of a model cannot be used.
+    #[error("a model's `{field}` cannot be {value}: it must be {expected}")]
+    ModelSetting {
+        /// The setting, as the file names it.
+        field: &'static str,
+        /// The value given.
+        value: f64,
+        /// What it must be.
+        expected: &'static str,
+    },
+    /// A mesh's setting was asked of a heightmap, or a heightmap's of a
+    /// mesh.
+    #[error("model `{name}` is not a {wanted}")]
+    ModelKind {
+        /// The model's name.
+        name: String,
+        /// What the setting belongs to: `mesh` or `heightmap`.
+        wanted: &'static str,
+    },
+    /// The project has no model with this id.
+    #[error("the project has no model `{id}`")]
+    UnknownModel {
+        /// The id that was named.
+        id: ModelId,
+    },
+    /// No model has this name or id.
+    #[error("the project has no model named `{name}`")]
+    NoModelNamed {
+        /// The name that was given.
+        name: String,
+    },
+    /// Several models have this name.
+    #[error("{} models are named `{name}`: name one by its id ({})", ids.len(), ids.join(", "))]
+    ModelNameShared {
+        /// The name that was given.
+        name: String,
+        /// The ids of the models that have it.
+        ids: Vec<String>,
+    },
+    /// An instance that places no model was named as one that does.
+    #[error("`{id}` is not an instance of a model")]
+    NotAModel {
+        /// The instance.
+        id: InstanceId,
+    },
+    /// An instance was named with a model it does not place.
+    #[error("`{instance}` is not an instance of model `{model}`")]
+    NotAnInstanceOf {
+        /// The instance.
+        instance: InstanceId,
+        /// The model.
+        model: ModelId,
+    },
+    /// An instance of a model lacks one of its two heights.
+    #[error("instance `{id}` of a model has no top or no bottom")]
+    ModelWithoutHeights {
+        /// The instance.
+        id: InstanceId,
+    },
+    /// Models were placed for a project that has since taken their ids.
+    #[error("the project already has `{id}`: place the model again")]
+    ModelIdTaken {
+        /// The id.
+        id: String,
+    },
+    /// A stored model cannot be read.
+    #[error(transparent)]
+    Model(#[from] dc_project::LoadError),
     /// Tabs were asked for a Profile that holds no tab request
     /// ([`crate::tabs::place_request`]).
     #[error("operation `{op}` has no tab request to place")]

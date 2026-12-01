@@ -188,7 +188,7 @@ pub fn stored(pixels: &Grayscale) -> Result<String, ImportError> {
 
 /// Refuses a picture with a side above [`MAX_BITMAP_SIDE_PX`] or of 0,
 /// from its header's numbers.
-fn check_size(width_px: u32, height_px: u32) -> Result<(), ImportError> {
+pub(crate) fn check_size(width_px: u32, height_px: u32) -> Result<(), ImportError> {
     if width_px > MAX_BITMAP_SIDE_PX || height_px > MAX_BITMAP_SIDE_PX {
         return Err(ImportError::ImageTooLarge {
             width_px,

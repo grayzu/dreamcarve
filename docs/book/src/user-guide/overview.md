@@ -315,6 +315,44 @@ the project as a bitmap a Photo V-Carve can carve, and `image list <dcv>`
 shows each bitmap's id, name, size in pixels and on the stock, position,
 and the Photo V-Carves that carve it. `add` saves the project.
 
+### `dreamcarve model`
+
+Adds models to a project, lists them and changes them
+([`models` in the project file](project-file.md#models)). A model is a
+mesh (STL, OBJ or 3MF) or a picture of heights (PNG, JPEG or TIFF, a
+32-bit TIFF of measured heights included). The project keeps its own
+copy and records where the file is, relative to the project when the
+file is beside or below it.
+
+- `model add <dcv> <file>` puts the model on the stock with the file's
+  origin at the stock's bottom-left corner and its highest point at the
+  stock top, so the stock needs a thickness first. A mesh takes `--units
+  mm|inch`, `--up z|y|x` (which of the file's axes points out of the
+  stock) and `--flip`. An STL or an OBJ does not say what its units are,
+  and DreamCarve does not guess a size: without `--units` it is refused.
+  A 3MF states its own. A file of several bodies becomes a group with
+  one model a body. A picture of heights takes `--width <MM>` (and
+  `--height <MM>` to stretch it), `--white-at <MM>` and `--black-at
+  <MM>`, the depth below the stock top of its brightest and its darkest
+  pixel, either of which may be the deeper, and optionally `--invert`,
+  `--gamma <G>` and `--smoothing <PX>`. `--name <NAME>` names the model.
+- `model list <dcv>` shows each model's id, name, kind, size as placed,
+  depth of its top below the stock top, and source file.
+- `model set <dcv> <model> …` changes one, named by its id or its name:
+  `--size-x`, `--size-y` and `--size-z <MM>` scale the whole model, and
+  with `--unlock` `--size-z` changes the height alone, which is how a
+  relief is made shallower; `--top <MM>` is how far its highest point is
+  below the stock top; `--units`, `--up`, `--flip true|false`, `--turn-x`
+  and `--turn-y <DEG>` stand a mesh another way; `--width`, `--height`,
+  `--white-at`, `--black-at`, `--invert`, `--gamma` and `--smoothing`
+  are a heightmap's; `--name` renames it.
+
+`add` and `set` save the project. `dreamcarve init <file>` on a mesh or
+a TIFF, or on a PNG or JPEG given `--white-at` and `--black-at`, starts a
+project from the model instead: the stock is sized round it with the
+10 mm margin a drawing gets, and is as thick as the model is tall. The
+operations that carve a model are not in this build yet.
+
 ### `dreamcarve image-prep <svg|dxf>`
 
 Makes a drawing easy to inlay before `init`, and changes nothing else

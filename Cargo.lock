@@ -941,6 +941,7 @@ dependencies = [
  "png",
  "roxmltree",
  "thiserror 2.0.21",
+ "tiff",
  "usvg",
  "zip",
  "zune-jpeg",

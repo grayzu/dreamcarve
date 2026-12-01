@@ -168,7 +168,26 @@ fn kind(command: &Command) -> &'static str {
         Command::DeleteGroup(_) => "DeleteGroup",
         Command::Ungroup(_) => "Ungroup",
         Command::MoveRows { .. } => "MoveRows",
+        Command::AddModels(_) => "AddModels",
+        Command::SetModel { .. } => "SetModel",
     }
+}
+
+/// `tests/fixtures/models/cube.stl`, in millimetres, placed for
+/// `project`: an `AddModels`.
+fn add_cube(project: &Project) -> Command {
+    let bytes = common::read(&common::fixture("models/cube.stl"));
+    let file = dc_import::model::read_mesh(&bytes, dc_import::model::ModelFormat::Stl)
+        .expect("the cube reads");
+    let choice = dc_job::model::MeshChoice {
+        name: "cube".into(),
+        units: Some(dc_project::MeshUnits::Mm),
+        up: dc_project::UpAxis::Z,
+        flipped: false,
+    };
+    Command::AddModels(
+        dc_job::model::place_mesh(project, &file, &choice, None).expect("the cube is placed"),
+    )
 }
 
 /// A slot 40 × 12 mm, turned 30° and placed at (60, 40): a parametric
@@ -207,6 +226,7 @@ fn wider_slot() -> Command {
 /// One command of every variant, each with the project it applies to.
 fn every_command() -> Vec<(Project, Command)> {
     let drawing = dc_project::test_support::drawing_project();
+    let relief = dc_project::test_support::relief_project();
     let plaque = plaque();
     let with_tabs = plaque_with_tabs();
     let with_picture = plaque_with_picture();
@@ -532,6 +552,17 @@ fn every_command() -> Vec<(Project, Command)> {
                 add: vec![new_slot("Slot 1"), new_slot("Slot 1 (2)")],
                 inherit: vec![(instance("i9"), 0)],
                 what: dc_app::command::Edit::Break,
+            },
+        ),
+        (relief.clone(), add_cube(&relief)),
+        (
+            relief,
+            Command::SetModel {
+                id: dc_project::ModelId::new("m1"),
+                edit: dc_job::model::ModelEdit::Top {
+                    instance: instance("i2"),
+                    top_mm: 1.0,
+                },
             },
         ),
     ]
