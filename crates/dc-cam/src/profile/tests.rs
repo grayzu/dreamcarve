@@ -242,6 +242,34 @@ fn outside_rect_offsets_outward() {
     }
 }
 
+/// A drawn ellipse is arcs (the maintainer's feedback, 2026-11-30: welded
+/// ovals as short segments could not be filleted), so its profile is cut
+/// with arcs (G2/G3): every lap's cutting moves are arcs, the lap is the
+/// ellipse widened by the tool's radius all round, and the whole run is
+/// safe (safe Z, plunge rate, nothing below the stock's bottom).
+#[test]
+fn a_drawn_ellipse_is_cut_with_arcs() {
+    let ellipse = dc_geometry::shapes::ellipse(40.0, 20.0, 0.01);
+    let p = project(vec![ellipse], &[("i1", Transform::translate(60.0, 60.0))]);
+    let (tp, warnings) = generate(&p, &profile_op(&p, Side::Outside, CutDirection::Climb));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let laps = laps(&tp);
+    assert_eq!(laps.len(), PASS_Z_MM.len());
+    for (lap, z) in laps.iter().zip(PASS_Z_MM) {
+        assert_approx_eq!(lap.z_mm, z, TOL);
+        assert!(
+            lap.moves
+                .iter()
+                .all(|m| matches!(m.kind, MoveKind::ArcCw { .. } | MoveKind::ArcCcw { .. })),
+            "every cutting move at Z {z} is an arc"
+        );
+        // The ellipse's box widened by the tool (6.35), within the
+        // flatten tolerance the arcs keep to.
+        assert_approx_eq!(lap.x_extent_mm(), 40.0 + 6.35, 0.02);
+        assert_approx_eq!(lap.y_extent_mm(), 20.0 + 6.35, 0.02);
+    }
+}
+
 /// #227, S2: with `entry: plunge` the tool rapids straight down from
 /// safe Z to 1 mm above the stock top and plunges at the plunge rate
 /// from there, not from safe Z through the air. A later pass after a

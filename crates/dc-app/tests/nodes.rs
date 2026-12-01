@@ -913,10 +913,12 @@ fn fillet_and_chamfer_a_corner() {
     let before = steps(&app);
     let reply = app.tool_event(Event::Node(NodeAction::Chamfer));
     assert_eq!(reply.ran, None);
-    // The shorter side at this corner is 22 long, to the chamfer.
+    // The shorter side at this corner is 22 long, to the chamfer. The
+    // other runs on past the fillet, which meets it smoothly, to the
+    // next corner: 35 along the bottom, 7.85 round the fillet and 25 up.
     assert_eq!(
         reply.refused.as_deref(),
-        Some("A 40 mm chamfer is too large for this corner: its sides are 22 mm and 35 mm long")
+        Some("A 40 mm chamfer is too large for this corner: its sides are 22 mm and 67.85 mm long")
     );
     assert_eq!(steps(&app), before);
 
