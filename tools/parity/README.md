@@ -61,6 +61,56 @@ Writes `tests/fixtures/vcarve/{rag,g,ga-small,ga-large}.json` and
 `node_modules/.bin/tsx` runs it too, when this directory has no
 `node_modules`.
 
+## Model meshes for the surface cases
+
+`mesh-export.ts` writes the model of a PureCutCNC project as a binary STL
+in DreamCarve's frame, for the surface parity cases (phase 7, slices 10
+and 11): a Surface Rough or Surface Finish case needs the same model in
+both programs, and the model is not something a `.dcv` can be typed out
+with.
+
+```sh
+cd tools/parity
+npx tsx mesh-export.ts --purecutcnc ../../../purecutcnc \
+  --project ../../../purecutcnc/src/engine/test-fixtures/3d-imported-block-test3.camj \
+  --out ../../tests/fixtures/models/block-test3.stl
+```
+
+It asks PureCutCNC for the mesh its own generators cut
+(`loadSTLTransformedGeometry`: the model as its feature places it, with
+its orientation, scale, instance transform and the fit to the feature's Z
+range) and writes each corner as
+
+```
+x_mm = (x − origin.x) · scale
+y_mm = (origin.y − y) · scale
+z_mm = z · scale
+```
+
+with `scale` 25.4 for an inch project and 1 for a millimetre one.
+PureCutCNC's project frame is Y-down and its post-processor writes
+`origin.y − y`, so this is its machine frame in plan: Y-up, with the work
+origin at (0, 0). Z stays measured from the stock's bottom, as DreamCarve
+measures it, whatever the origin's Z. For a fixture whose origin is a
+corner of its stock (the three with models are: origin (0, 3) on 4 × 3 in
+stock) that is DreamCarve's project space, and the model imports with its
+plan transform the identity, Z up, millimetres, its bottom and top at the
+mesh's lowest and highest Z.
+
+Negating Y mirrors the mesh, so the script exchanges two corners of every
+triangle and the faces stay counter-clockwise seen from outside (the
+survey's M16, `docs/research/purecutcnc-surface-digest.md`). The same
+flip applies to everything else of the case that is typed into the
+`.dcv` by hand: shapes, the stock and the angle of a raster, which is
+negated (M11).
+
+`--feature <id>` writes one model; without it every model of the project
+goes into the one file, in the project's order. The output is
+byte-identical run to run. The file's 80-byte header names the project
+and the PureCutCNC commit. It needs the checkout's dependencies
+(three.js, which PureCutCNC's mesh code imports); PureCutCNC's own
+`node_modules/.bin/tsx` runs it when this directory has no `node_modules`.
+
 ## The sign fixture
 
 `sign-fixture.ts` writes `tests/fixtures/sign.svg`, the phase 3 sign test
