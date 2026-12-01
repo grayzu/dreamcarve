@@ -18,6 +18,7 @@ mod bitmaps;
 mod copies;
 mod groups;
 mod instances;
+mod models;
 mod operations;
 mod shapes;
 
@@ -36,10 +37,12 @@ use std::sync::Arc;
 
 use dc_geometry::{Polyline, Transform, approx_eq};
 use dc_job::Drawing;
+use dc_job::model::{ModelEdit, Placed};
 use dc_job::picture::PictureSize;
 use dc_project::{
-    BitmapId, Grayscale, GroupId, Heights, InstanceId, MachineOrigin, Operation, OperationId,
-    PlacedTab, PostProcessorRef, Project, Shape, Stock, TabId, Tool, ToolId, Units, switch_post,
+    BitmapId, Grayscale, GroupId, Heights, InstanceId, MachineOrigin, ModelId, Operation,
+    OperationId, PlacedTab, PostProcessorRef, Project, Shape, Stock, TabId, Tool, ToolId, Units,
+    switch_post,
 };
 
 use crate::arrange::Flip;
@@ -419,6 +422,20 @@ pub enum Command {
         /// What was done, for the undo step's name.
         what: Edit,
     },
+    /// Add the models of one file (phase 7 functional spec, capabilities
+    /// 128 to 132): what `dc_job::model::place_mesh` or
+    /// `place_heightmap` made of it for this project, as `dreamcarve
+    /// model add` adds it. The new instances become the selection.
+    AddModels(Placed),
+    /// Change one model (capabilities 131 and 132): its size, its Top,
+    /// how it stands, what a heightmap's brightness means, its name.
+    /// Refused for a size, a Top or depths on a locked instance.
+    SetModel {
+        /// The model.
+        id: ModelId,
+        /// What to change.
+        edit: ModelEdit,
+    },
 }
 
 impl Command {
@@ -437,6 +454,9 @@ impl Command {
                 finite("stock.height_mm", stock.height_mm)?;
                 finite_opt("stock.thickness_mm", stock.thickness_mm)?;
                 next.stock = stock.clone();
+                // A model's Top is measured from the stock top, so its
+                // instances follow a change of the thickness.
+                next = dc_job::model::keep_tops(&next, project.stock.thickness_mm);
             }
             Self::SetOrigin(origin) => {
                 if let dc_project::OriginXy::Custom { x_mm, y_mm } = origin.xy {
@@ -700,6 +720,8 @@ impl Command {
             Self::MoveRows { ids, before, group } => {
                 next = groups::move_rows(project, ids, before.as_ref(), group.as_ref())?
             }
+            Self::AddModels(placed) => next = models::add_models(project, placed)?,
+            Self::SetModel { id, edit } => next = models::set_model(project, id, edit)?,
         }
         // A copy is filed beside its group's other rows, and a group
         // whose shapes are gone goes with them.
@@ -1029,6 +1051,8 @@ impl Command {
                     None => with_subject(StrKey::CommandLabelReorderRows, &subject_of(ids)),
                 }
             }
+            Self::AddModels(placed) => models::add_label(strings, placed),
+            Self::SetModel { id, edit } => models::set_label(strings, before, id, edit),
             Self::ConvertToPath(ids) => match shapes::sized(before, ids).as_slice() {
                 [id] => with_subject(
                     StrKey::CommandLabelConvertToPath,
