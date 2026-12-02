@@ -368,26 +368,42 @@ fn a_surface_rough_shows_its_settings_by_choice() {
 
 /// The rows a Surface Finish shows for each strategy this build cuts,
 /// besides Targets, Tool, Strategy, Boundary and Safe Z, which every
-/// strategy has. The slices that build Waterline (16) and Constant
-/// scallop (17) add their rows here.
-const ROWS_BY_STRATEGY: [(&str, &[&str]); 1] = [(
-    "Parallel",
-    &[
-        "Stock to leave",
-        "Stepover",
-        "Angle",
-        "Slope from",
-        "Slope to",
-    ],
-)];
+/// strategy has, and the rows it does not show. The slice that builds
+/// Constant scallop (17) adds its rows here.
+const ROWS_BY_STRATEGY: [(&str, &[&str], &[&str]); 2] = [
+    (
+        "Parallel",
+        &[
+            "Stock to leave",
+            "Stepover",
+            "Angle",
+            "Slope from",
+            "Slope to",
+        ],
+        &["Step-down", "Adaptive"],
+    ),
+    (
+        "Waterline",
+        &[
+            "Stock to leave",
+            "Step-down",
+            "Stepover",
+            "Adaptive",
+            "Slope from",
+            "Slope to",
+        ],
+        &["Angle"],
+    ),
+];
 
-/// The rows of what is not built, which no strategy shows yet:
-/// Waterline's (slice 16) and the cleanup (18).
-const ROWS_NOT_BUILT: [&str; 3] = ["Step-down", "Adaptive", "After roughing"];
+/// The rows of what is not built, which no strategy shows yet: the
+/// cleanup (slice 18).
+const ROWS_NOT_BUILT: [&str; 1] = ["After roughing"];
 
 /// Acceptance 194: a Surface Finish's rows by strategy and by tool.
-/// Strategy is three cards; Waterline and Constant scallop say they are
-/// not available yet and cannot be chosen, by a click or by the model.
+/// Strategy is three cards; Constant scallop says it is not available
+/// yet and cannot be chosen, by a click or by the model. A Waterline's
+/// Direction is Conventional or Climb, with no Both ways.
 /// Scallop height is there for a tool with a ball alone, and while it
 /// is set the Stepover is not, and the spacing it comes to is read
 /// back.
@@ -399,7 +415,13 @@ fn a_surface_finish_shows_its_settings_by_strategy_and_tool() {
     // The three strategies; one can be chosen.
     let parallel = h.get_by_role_and_label(Role::RadioButton, "Parallel");
     assert!(!parallel.accesskit_node().is_disabled());
-    for name in ["Waterline", "Constant scallop"] {
+    assert!(
+        !h.get_by_role_and_label(Role::RadioButton, "Waterline")
+            .accesskit_node()
+            .is_disabled()
+    );
+    {
+        let name = "Constant scallop";
         assert!(
             h.query_by_role_and_label(Role::RadioButton, name).is_none(),
             "{name} is not offered as a choice"
@@ -446,17 +468,40 @@ fn a_surface_finish_shows_its_settings_by_strategy_and_tool() {
     settle(&mut h);
 
     // Parallel's rows, and none of what is not built.
-    for (strategy, rows) in ROWS_BY_STRATEGY {
+    for (strategy, rows, absent) in ROWS_BY_STRATEGY {
         h.get_by_role_and_label(Role::RadioButton, strategy).click();
         h.run();
         for row in rows {
-            assert!(has_field(&h, row), "{strategy}: {row}");
+            // Adaptive is a switch; the rest are typed in.
+            assert!(has_field(&h, row) || has(&h, row), "{strategy}: {row}");
         }
         assert!(has(&h, "Direction"), "{strategy}");
-        for row in ROWS_NOT_BUILT {
+        for row in ROWS_NOT_BUILT.iter().chain(absent) {
             assert!(!has(&h, row), "{strategy}: {row}");
         }
     }
+    // A Waterline's two directions; the Adaptive switch is on for a new
+    // finish.
+    let Operation::SurfaceFinish(op) = operation(&h, &id) else {
+        panic!("a finish");
+    };
+    assert_eq!(op.strategy, FinishStrategy::Waterline);
+    assert!(op.adaptive);
+    // Two choices may be drawn as a pill and not a dropdown.
+    if let Some(dropdown) = h.query_by_role_and_label(Role::ComboBox, "Direction") {
+        dropdown.click();
+        h.run();
+    }
+    assert!(h.query_by_label("Both ways").is_none());
+    h.get_by_label("Climb").click();
+    h.run();
+    let Operation::SurfaceFinish(op) = operation(&h, &id) else {
+        panic!("a finish");
+    };
+    assert_eq!(op.direction, dc_project::FinishDirection::Climb);
+    h.get_by_role_and_label(Role::RadioButton, "Parallel")
+        .click();
+    h.run();
     // The three directions.
     h.get_by_role_and_label(Role::ComboBox, "Direction").click();
     h.run();

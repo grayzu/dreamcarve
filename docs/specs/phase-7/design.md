@@ -1674,6 +1674,41 @@ Ports of [E] and [F] on `Surface::section` and the grid, with:
 - Constant scallop's piece order sorts by `(level, min y, min x)` in
   Y-up; it differs from upstream's only in which edge is first [M13].
 
+As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
+
+- **Every ring is on the cutter's contact height**, whatever the stock
+  to leave: `z = max(drop + leave, level − h(R), floor)`, the drop read
+  over each 0.03 mm step as a Parallel pass is (`Refined`). A ring
+  never dips below where its rim is at its level, so a flat cutter's
+  ring beside a wall is at its level, and a ball's comes down onto a
+  slope by up to its radius (upstream's limit for a ball, every
+  cutter's here). Upstream projects only with nothing left and cuts at
+  the level otherwise.
+- **The ring stands off the section** by `R + leave` and by what the
+  fine cells may overstate a wall in plan (`√2 · fine cell`), the
+  thinning (0.005 mm), the flattening (0.005 mm) and 0.003 mm: about
+  0.07 mm. Without it a ring beside a vertical wall is held up by the
+  wall's top. *Around the model* reaches that much further for a
+  Waterline. Round joins, not upstream's mitres.
+- **Added rings, one scheme**: a level's area less the areas of the
+  level above inside it is a band, filled from its outer ring inwards a
+  spacing apart until nothing is left; a top or a flat, with nothing
+  above, is filled to its middle and touched there. No tip stacks, no
+  terminal caps, no coarse ring suppressed. The heights are the drop's,
+  not interpolated between levels. Stays on with *Inside shapes*.
+- **Order**: the areas form a tree by containment, cut depth first, one
+  boss from its top to where it joins the next, the added rings of an
+  area innermost first and then its own ring; links are Parallel's.
+- **Limits**: 10 000 levels (`SurfaceTooManyLevels`), 2 000 rings a
+  level and 40 million heights along the levels' rings
+  (`SurfaceTooFine`), 12 000 corners a level (`SurfaceTooDense`); the
+  added rings are spaced wider to fit the heights the levels leave
+  (`surface_refinement_coarsened`) and stop at 20 000
+  (`surface_refinement_truncated`).
+- **Both ways is refused** (`SurfaceRingDirection`) and not offered by
+  the panel for a Waterline; a ball nose with a scallop height takes
+  its step-down from it (`spacing · sin(slope from, or 30°)`).
+
 ### Cleanup
 
 When `cleanup` is set, the finish's toolpath begins with [I]'s walls

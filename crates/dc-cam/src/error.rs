@@ -1417,6 +1417,16 @@ pub enum CamError {
         /// The angle given, degrees.
         angle_deg: f64,
     },
+    /// A Waterline Surface Finish is set to cut both ways (capability
+    /// 144): a ring round a model is cut one way, Conventional or Climb,
+    /// and only a Parallel finish's passes can alternate.
+    #[error(
+        "operation `{op}` is a Waterline set to cut both ways, which only a Parallel finish can: its rings are cut one way round the model; set direction to conventional or climb"
+    )]
+    SurfaceRingDirection {
+        /// The operation.
+        op: OperationId,
+    },
     /// A Surface Finish would take more work than one operation may:
     /// its passes are too close for the area it cuts, or its tool too
     /// large for how finely the surface is sampled. Refused before the

@@ -20,8 +20,9 @@
 //! Surface Rough is cut by the `rough` module, and Surface Finish's
 //! Parallel strategy by `parallel`, every move of it held above what
 //! [`Refined`] finds along it, and only where its slope range lets it
-//! cut when it sets one ([`SlopeDomain`]). The Waterline and Constant
-//! scallop strategies and the cleanup are not built yet:
+//! cut when it sets one ([`SlopeDomain`]); its Waterline strategy by
+//! `waterline`, rings at levels held to the same surface. The Constant
+//! scallop strategy and the cleanup are not built yet:
 //! [`generate_surface_finish`] refuses each by name.
 //!
 //! Frames: project space, Y-up, Z-up, millimetres, Z = 0 at the stock's
@@ -42,6 +43,7 @@ mod section;
 mod slice;
 mod slope;
 mod tip;
+mod waterline;
 
 pub use drop::{
     MAX_SURFACE_CELLS, MIN_SURFACE_CELL_MM, asked_cell_mm, drop_tip_mm, limited_cell_mm,
@@ -107,7 +109,10 @@ pub fn generate_surface_rough(
 /// `op.angle_deg`, counter-clockwise from +X, a spacing apart, each
 /// following the models with the tool's own shape and what the
 /// operation leaves on them (`docs/specs/phase-7/design.md`, "Surface
-/// Finish: Parallel"). With a slope range (`slope_min_deg`,
+/// Finish: Parallel"); with the Waterline strategy, rings round the
+/// models at levels a step-down apart, at their flats and top, with
+/// rings added where the surface is shallow when `adaptive` is set
+/// (`waterline.rs` says how). With a slope range (`slope_min_deg`,
 /// `slope_max_deg`) a pass is cut only where the cutter's path over the
 /// surface is that steep, and a range no surface is in cuts nothing,
 /// with [`Warning::SurfaceSlopeEmpty`]. No cutting point is below the
@@ -119,10 +124,12 @@ pub fn generate_surface_rough(
 /// # Errors
 ///
 /// No toolpath is returned when:
-/// - its strategy is Waterline or Constant scallop
-///   ([`CamError::SurfaceNotBuilt`]), or it sets the cleanup after
-///   roughing ([`CamError::SurfaceOptionNotBuilt`]): none of those is
-///   built yet, and none is passed over;
+/// - its strategy is Constant scallop ([`CamError::SurfaceNotBuilt`]),
+///   or it sets the cleanup after roughing
+///   ([`CamError::SurfaceOptionNotBuilt`]): neither is built yet, and
+///   neither is passed over; a Waterline is set to cut both ways
+///   ([`CamError::SurfaceRingDirection`]), or has no step-down where its
+///   scallop height does not set one;
 /// - its slope range is not one ([`CamError::SurfaceSlopeInvalid`]), or
 ///   picks out too many separate patches
 ///   ([`CamError::SurfaceSlopeTooComplex`]);
@@ -141,13 +148,18 @@ pub fn generate_surface_rough(
 /// - the boundary leaves nowhere to cut on the stock
 ///   ([`CamError::SurfaceEmptyBoundary`]);
 /// - it would take more passes, points or samples than one operation
-///   may ([`CamError::SurfaceTooFine`]).
+///   may ([`CamError::SurfaceTooFine`]), or a Waterline more levels
+///   ([`CamError::SurfaceTooManyLevels`]) or a level with more corners
+///   ([`CamError::SurfaceTooDense`]).
 #[must_use = "the toolpath is the whole point"]
 pub fn generate_surface_finish(
     project: &Project,
     op: &SurfaceFinishOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    parallel::generate(project, op)
+    match op.strategy {
+        dc_project::FinishStrategy::Waterline => waterline::generate(project, op),
+        _ => parallel::generate(project, op),
+    }
 }
 
 /// How far apart, at most, the points are that a Parallel finish reads
@@ -169,7 +181,10 @@ pub const FINISH_STEP_MM: f64 = parallel::FOLLOW_STEP_MM;
 /// with no shape or no rates, a scallop height or a stepover out of
 /// range.
 pub fn surface_finish_cell_mm(project: &Project, op: &SurfaceFinishOp) -> Result<f64, CamError> {
-    parallel::asked_cell_of(project, op)
+    match op.strategy {
+        dc_project::FinishStrategy::Waterline => waterline::asked_cell_of(project, op),
+        _ => parallel::asked_cell_of(project, op),
+    }
 }
 
 /// The most slack [`Surface::domain_holds`] gives, mm.
@@ -237,6 +252,10 @@ struct Asked<'a> {
     leave_beside_mm: f64,
     /// What the floor is raised by, mm.
     leave_above_floor_mm: f64,
+    /// How far past the cutter's radius round the models a finish
+    /// *Around the model* reaches, mm: a Waterline's rings stand off the
+    /// models' walls ([`waterline::beyond_mm`]).
+    beyond_mm: f64,
 }
 
 /// Checks that `leave_mm`, the `field` of operation `op`, is 0 or more.
@@ -288,6 +307,7 @@ impl Surface {
                 tip: Tip::flat(tool.diameter_mm / 2.0),
                 leave_beside_mm: op.leave_radial_mm,
                 leave_above_floor_mm: op.leave_axial_mm,
+                beyond_mm: 0.0,
             },
         )
         .map_err(|e| e.for_op(&op.id))
@@ -325,6 +345,7 @@ impl Surface {
                 tip,
                 leave_beside_mm: op.leave_mm,
                 leave_above_floor_mm: 0.0,
+                beyond_mm: waterline::beyond_mm(op),
             },
         )
         .map_err(|e| e.for_op(&op.id))
@@ -356,6 +377,7 @@ impl Surface {
             asked.cut,
             radius_mm,
             asked.leave_beside_mm,
+            asked.beyond_mm,
             &outline,
             &neighbours,
         )?;

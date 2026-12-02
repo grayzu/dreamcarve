@@ -79,3 +79,54 @@ fn a_slope_limited_finish_passes_on_six_posts() {
         }
     }
 }
+
+/// `project` with its Surface Finish a Waterline: levels 1 mm apart,
+/// rings added where the surface is shallow. The parent module's
+/// fixtures hold one of each shape so, and every test there that goes
+/// through every fixture, the six post-processors among them, holds it.
+pub(super) fn waterline(mut project: Project) -> Project {
+    for op in &mut project.operations {
+        if let Operation::SurfaceFinish(finish) = op {
+            finish.strategy = dc_project::FinishStrategy::Waterline;
+            finish.step_down_mm = Some(1.0);
+            finish.adaptive = true;
+        }
+    }
+    project
+}
+
+/// S24 on a Waterline's program: a point of a ring on the wedge's
+/// slope lowered 0.05 mm is in the model, and is refused as inside the
+/// model with the operation and the line; raised by as much it passes.
+/// The ring was written at or above the drop, so the pass holds it to
+/// the surface the generator used, with no slack but the rounding.
+#[test]
+fn a_waterline_point_lowered_into_the_slope_is_refused() {
+    for units in [Units::Mm, Units::Inch] {
+        let written = Written::of("wedge waterline", "finish", "grblhal", units);
+        // A ring's move across the slope, at one height from one side
+        // of the wedge to the other, half way up; its end is over the
+        // wedge's top, inside its side.
+        let (line, _, to) = written.pick(|from, to| {
+            ((from.y - to.y).abs() > 15.0
+                && (from.z - to.z).abs() < 0.01
+                && to.x > 25.0
+                && to.x < 45.0
+                && to.y > 20.0
+                && to.y < 40.0)
+                .then(|| (to.z - 7.0).abs())
+        });
+        let low = Point3::new(to.x, to.y, to.z - 0.05);
+        let result = written.held(&written.with_end(line, low));
+        assert!(
+            matches!(
+                &result,
+                Err(ExportError::InsideModel { op, line: at, by_mm: Some(by), .. })
+                    if op.as_str() == "finish" && *at == line && *by > 0.0005 && *by < 0.051
+            ),
+            "in {units:?}, line {line} at {to:?}: {result:?}"
+        );
+        let high = Point3::new(to.x, to.y, to.z + 0.05);
+        written.held(&written.with_end(line, high)).unwrap();
+    }
+}

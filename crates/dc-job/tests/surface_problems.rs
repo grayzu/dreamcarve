@@ -460,28 +460,34 @@ fn cases() -> Vec<(&'static str, Raised, Project)> {
 /// The items of functional 148 that no project can raise yet, because
 /// the strategy that raises them is not built. The slice that builds it
 /// moves its rows to [`cases`].
-const NOT_RAISED_YET: [(&str, &str); 3] = [
-    (
-        "a constant scallop spacing finer than the surface can be sampled",
-        "slice 17, Constant scallop: CamError::ScallopSpacingTooFine",
-    ),
-    (
-        "a Waterline's added rings were spaced wider",
-        "slice 16, Waterline: surface_refinement_coarsened",
-    ),
-    (
-        "a Waterline's added rings stopped early",
-        "slice 16, Waterline: surface_refinement_truncated",
-    ),
-];
+const NOT_RAISED_YET: [(&str, &str); 1] = [(
+    "a constant scallop spacing finer than the surface can be sampled",
+    "slice 17, Constant scallop: CamError::ScallopSpacingTooFine",
+)];
 
 /// The items of functional 148 that no small project raises, and the
 /// test that holds each instead.
-const NO_SMALL_PROJECT: [(&str, &str); 1] = [(
-    "a slope range that picks out too many separate patches",
-    "over 50 000 patches of a surface need some hundred thousand cells of it: \
-     dc-cam's `surface::slope::tests::a_mask_of_too_many_pieces_is_refused`",
-)];
+const NO_SMALL_PROJECT: [(&str, &str); 3] = [
+    (
+        "a slope range that picks out too many separate patches",
+        "over 50 000 patches of a surface need some hundred thousand cells of it: \
+         dc-cam's `surface::slope::tests::a_mask_of_too_many_pieces_is_refused`",
+    ),
+    (
+        "a Waterline's added rings were spaced wider",
+        "surface_refinement_coarsened binds when following the rings would read over 40 \
+         million heights, and the coarser rings then take that many, minutes of work: \
+         dc-cam's `surface::waterline::tests::added_rings_are_held_to_their_limits`, \
+         with the limit lowered",
+    ),
+    (
+        "a Waterline's added rings stopped early",
+        "surface_refinement_truncated binds at 20 000 added rings, and a project with that \
+         many is coarsened first: dc-cam's \
+         `surface::waterline::tests::added_rings_are_held_to_their_limits`, with the limit \
+         lowered",
+    ),
+];
 
 /// The findings of `built` that are a surface operation's: the warnings
 /// coded `surface_…`, and the errors that name a surface operation's
@@ -551,8 +557,8 @@ fn each_surface_problem_has_its_smallest_project() {
             );
         }
     }
-    assert_eq!(NOT_RAISED_YET.len(), 3, "the rows later slices add");
-    assert_eq!(NO_SMALL_PROJECT.len(), 1, "held by a test of their own");
+    assert_eq!(NOT_RAISED_YET.len(), 1, "the rows later slices add");
+    assert_eq!(NO_SMALL_PROJECT.len(), 3, "held by a test of their own");
 
     // The phase's fixtures raise none.
     let root = repo_root();

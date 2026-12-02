@@ -1985,7 +1985,7 @@ fn is_parallel(record: &Value) -> bool {
 
 /// Whether a Surface Finish's record is a Waterline's, once Waterline
 /// is built ([`super::surface::BUILT`]).
-fn is_built_waterline(record: &Value) -> bool {
+pub(super) fn is_built_waterline(record: &Value) -> bool {
     super::surface::BUILT.waterline && record["strategy"] == "waterline"
 }
 

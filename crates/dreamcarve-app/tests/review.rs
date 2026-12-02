@@ -2649,7 +2649,7 @@ fn phase7_surface(shots: &Shots) {
     shots.take(&mut h, "h8-surface-finish-ball-nose-scallop");
     // What an unavailable strategy says when pointed at.
     let at = h
-        .get_by_role_and_label(Role::RadioButton, "Waterline: not available yet")
+        .get_by_role_and_label(Role::RadioButton, "Constant scallop: not available yet")
         .rect()
         .center();
     h.hover_at(at);

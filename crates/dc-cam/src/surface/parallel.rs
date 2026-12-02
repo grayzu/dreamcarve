@@ -142,7 +142,7 @@ const MAX_LINK_STEPS: f64 = 256.0;
 /// How far outside the domain a link that stays down may pass, mm: the
 /// chords of the domain's own edge. Half of what the safety pass allows
 /// a cutting point.
-const DOMAIN_SLACK_MM: f64 = 0.005;
+pub(super) const DOMAIN_SLACK_MM: f64 = 0.005;
 
 /// How far apart the points of a pass are when it is followed, mm, at
 /// most ([`Probe::follow`]). Each point is as high as the cutter must
@@ -236,27 +236,27 @@ fn refuse_unbuilt(op: &SurfaceFinishOp) -> Result<(), CamError> {
 
 /// What every pass of an operation is cut with, checked before its
 /// models are read.
-struct Setup<'p> {
-    tool: &'p Tool,
-    rates: LapRates,
-    tip: Tip,
+pub(super) struct Setup<'p> {
+    pub(super) tool: &'p Tool,
+    pub(super) rates: LapRates,
+    pub(super) tip: Tip,
     /// The spacing between passes, mm.
-    spacing_mm: f64,
-    thickness_mm: f64,
+    pub(super) spacing_mm: f64,
+    pub(super) thickness_mm: f64,
     /// What the user should know of how the spacing was found.
-    hints: Vec<Warning>,
+    pub(super) hints: Vec<Warning>,
 }
 
 impl<'p> Setup<'p> {
     /// The cell the operation asks its surface for, mm.
-    fn asked_cell_mm(&self) -> f64 {
+    pub(super) fn asked_cell_mm(&self) -> f64 {
         asked_cell_mm(self.tip.radius_mm(), self.spacing_mm)
     }
 
     /// Checks `op` in `project`, in upstream's order where it has one:
     /// the targets, the tool, its rates and shape, the scallop height,
     /// the stepover, the leave, then the rest.
-    fn of(project: &'p Project, op: &SurfaceFinishOp) -> Result<Self, CamError> {
+    pub(super) fn of(project: &'p Project, op: &SurfaceFinishOp) -> Result<Self, CamError> {
         if op.targets.is_empty() {
             return Err(CamError::SurfaceNoTargets { op: op.id.clone() });
         }
@@ -578,19 +578,19 @@ struct Sample {
 }
 
 /// What answers for heights, and counts what they cost.
-struct Probe<'s> {
-    surface: &'s Surface,
+pub(super) struct Probe<'s> {
+    pub(super) surface: &'s Surface,
     /// What the cutter is dropped on: the models, the floor and the
     /// tabs, up to the stock top, as finely as the cut is held.
-    fine: Refined<'s>,
+    pub(super) fine: Refined<'s>,
     /// The models alone, when the floor is above their own bottom: what
     /// tells a surface the cutter can reach from one under a floor.
-    models: Option<HeightGrid>,
-    leave_mm: f64,
+    pub(super) models: Option<HeightGrid>,
+    pub(super) leave_mm: f64,
     /// How many cells a height read from `models` reads.
-    cells_a_read: u64,
+    pub(super) cells_a_read: u64,
     /// How many cells may still be read.
-    cells_left: u64,
+    pub(super) cells_left: u64,
 }
 
 impl Probe<'_> {
@@ -613,7 +613,7 @@ impl Probe<'_> {
     /// The cutter-location height over the stretch from `a` to `b`,
     /// mm: the drop along it plus the stock to leave. `None` off the
     /// grid.
-    fn lifted_over_mm(&mut self, a: Point, b: Point) -> Result<Option<f64>, CamError> {
+    pub(super) fn lifted_over_mm(&mut self, a: Point, b: Point) -> Result<Option<f64>, CamError> {
         let before = self.fine.weighed();
         let dropped = self.fine.drop_over_mm(self.surface.tip(), a, b)?;
         self.charge(self.fine.weighed().saturating_sub(before))?;
@@ -628,7 +628,7 @@ impl Probe<'_> {
 
     /// The height a point of a pass has at `p`, mm, with every clamp:
     /// [`Self::lifted_mm`], and the floor.
-    fn required_mm(&mut self, p: Point) -> Result<Option<f64>, CamError> {
+    pub(super) fn required_mm(&mut self, p: Point) -> Result<Option<f64>, CamError> {
         Ok(self.lifted_mm(p)?.map(|z| z.max(self.surface.floor_at(p))))
     }
 
@@ -644,7 +644,7 @@ impl Probe<'_> {
     /// both points are at or above, and so is the straight move between
     /// them. A wall is crossed in one step: nothing is assumed of the
     /// surface between two heights.
-    fn follow(&mut self, from: Point, to: Point) -> Result<Vec<Point3>, CamError> {
+    pub(super) fn follow(&mut self, from: Point, to: Point) -> Result<Vec<Point3>, CamError> {
         let steps = (from.distance_to(to) / FOLLOW_STEP_MM).ceil().max(1.0);
         let at = |step: f64| {
             let t = step / steps;
@@ -697,7 +697,7 @@ impl Probe<'_> {
 }
 
 /// `value` as a count, saturating.
-fn count_of(value: f64) -> u64 {
+pub(super) fn count_of(value: f64) -> u64 {
     #[allow(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -775,28 +775,28 @@ impl Layout<'_> {
 }
 
 /// The moves as they are made.
-struct Cut<'s> {
-    probe: Probe<'s>,
-    rates: LapRates,
-    safe_z_mm: f64,
+pub(super) struct Cut<'s> {
+    pub(super) probe: Probe<'s>,
+    pub(super) rates: LapRates,
+    pub(super) safe_z_mm: f64,
     /// The cell of the surface's own grid, mm: what a link's test is
     /// stepped by, as upstream steps it.
-    cell_mm: f64,
-    spacing_mm: f64,
-    frame: Frame,
+    pub(super) cell_mm: f64,
+    /// The spacing a link's reach is reckoned from, mm.
+    pub(super) spacing_mm: f64,
     /// What the slope range lets the cutter cut, when one is set.
-    slope: Option<&'s SlopeDomain>,
-    moves: Vec<Move>,
+    pub(super) slope: Option<&'s SlopeDomain>,
+    pub(super) moves: Vec<Move>,
     /// Where the tool is; `None` before the first move.
-    at: Option<Point3>,
+    pub(super) at: Option<Point3>,
     /// The lowest a cutting move has ended, mm.
-    lowest_mm: f64,
+    pub(super) lowest_mm: f64,
 }
 
 impl Cut<'_> {
     /// A cutting move to `to`, fed so it falls no faster than the plunge
     /// rate (S26).
-    fn cut_to(&mut self, to: Point3) {
+    pub(super) fn cut_to(&mut self, to: Point3) {
         let feed_mm_min = match self.at {
             Some(from) => {
                 descent_feed_mm_min(from, to, self.rates.feed_mm_min, self.rates.plunge_mm_min)
@@ -815,7 +815,7 @@ impl Cut<'_> {
     }
 
     /// Straight up to safe Z, when the tool is below it.
-    fn retract(&mut self) {
+    pub(super) fn retract(&mut self) {
         if let Some(at) = self.at
             && at.z < self.safe_z_mm
         {
@@ -833,7 +833,7 @@ impl Cut<'_> {
     /// surface wherever its line would run under it, as a pass does.
     fn link(
         &mut self,
-        sweep: &Sweep,
+        inside: &dyn Fn(Point) -> bool,
         from: Point3,
         to: Point3,
     ) -> Result<Option<Vec<Point3>>, CamError> {
@@ -860,8 +860,7 @@ impl Cut<'_> {
             let t = step / steps;
             step += 1.0;
             let p = Point::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
-            let (u, v) = self.frame.uv(p);
-            if !sweep.holds(u, v, DOMAIN_SLACK_MM) {
+            if !inside(p) {
                 return Ok(None);
             }
             let Some(required_mm) = self.probe.required_mm(p)? else {
@@ -897,12 +896,17 @@ impl Cut<'_> {
 
     /// Brings the tool to `to`, the start of a run: by a link that stays
     /// down when one may, else up to safe Z, across and down (upstream's
-    /// `transitionToCutEntry`).
-    fn enter(&mut self, sweep: &Sweep, to: Point3) -> Result<(), CamError> {
+    /// `transitionToCutEntry`). `inside` says whether a point is where
+    /// the cutter's centre may be, with the slack a link is given.
+    pub(super) fn enter(
+        &mut self,
+        inside: &dyn Fn(Point) -> bool,
+        to: Point3,
+    ) -> Result<(), CamError> {
         if let Some(from) = self.at
             && from.z < self.safe_z_mm
         {
-            if let Some(link) = self.link(sweep, from, to)? {
+            if let Some(link) = self.link(inside, from, to)? {
                 for p in link {
                     self.cut_to(p);
                 }
@@ -917,7 +921,11 @@ impl Cut<'_> {
 
     /// Cuts `chunk`, a stretch of a pass over one floor, in the order
     /// its samples are given: steps 3 to 6 of the chain, then the moves.
-    fn cut_chunk(&mut self, sweep: &Sweep, chunk: &[Sample]) -> Result<(), CamError> {
+    fn cut_chunk(&mut self, frame: Frame, sweep: &Sweep, chunk: &[Sample]) -> Result<(), CamError> {
+        let inside = |p: Point| {
+            let (u, v) = frame.uv(p);
+            sweep.holds(u, v, DOMAIN_SLACK_MM)
+        };
         // 3 and 4: lifted, and broken where there is nothing to cut.
         let mut runs: Vec<Vec<Point3>> = Vec::new();
         let mut current: Vec<Point3> = Vec::new();
@@ -977,7 +985,7 @@ impl Cut<'_> {
                 if rest.is_empty() {
                     continue;
                 }
-                self.enter(sweep, first)?;
+                self.enter(&inside, first)?;
                 for &p in rest {
                     self.cut_to(p);
                 }
@@ -1016,7 +1024,7 @@ impl Cut<'_> {
 /// anywhere than the highest of `points`: a point is passed over by no
 /// more than it is under that, so a pass over a flat top that nothing
 /// stands above is cut at the top's height exactly.
-fn merged(points: &[Point3]) -> Vec<Point3> {
+pub(super) fn merged(points: &[Point3]) -> Vec<Point3> {
     let Some(&first) = points.first() else {
         return Vec::new();
     };
@@ -1296,7 +1304,6 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
         safe_z_mm,
         cell_mm,
         spacing_mm,
-        frame,
         slope: layout.slope,
         moves: Vec::new(),
         at: None,
@@ -1342,7 +1349,7 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
             if backwards {
                 chunk.reverse();
             }
-            cut.cut_chunk(&sweep, &chunk)?;
+            cut.cut_chunk(frame, &sweep, &chunk)?;
         }
     }
     cut.retract();
@@ -1387,4 +1394,4 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
