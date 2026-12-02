@@ -996,6 +996,42 @@ mod tests {
         import_svg(bytes, &SvgImportOptions::new()).expect("import succeeds")
     }
 
+    /// `inspect_root` parses the bytes itself, so it runs the same scan
+    /// as the importer before it does, whoever calls it: a file too deep,
+    /// too wide, with markup in an entity or compressed is refused there
+    /// too, before any parse. (Deep enough to pass the limit and not so
+    /// deep that a parse would overflow this test binary's stack; the
+    /// deep files are `tests/svg_limits.rs`'s, in a child process.)
+    #[test]
+    fn inspect_root_scans_before_it_parses() {
+        let deep = format!(
+            r#"<svg xmlns="{SVG_NS}" width="1mm" height="1mm">{}{}</svg>"#,
+            "<g>".repeat(MAX_SVG_DEPTH),
+            "</g>".repeat(MAX_SVG_DEPTH)
+        );
+        let err = inspect_root(deep.as_bytes()).err();
+        assert!(
+            matches!(err, Some(ImportError::SvgTooDeep { .. })),
+            "{err:?}"
+        );
+        let wide = format!(
+            r#"<svg xmlns="{SVG_NS}" width="1mm" height="1mm"{}/>"#,
+            (0..MAX_SVG_ATTRIBUTES)
+                .map(|i| format!(" a{i}='1'"))
+                .collect::<String>()
+        );
+        let err = inspect_root(wide.as_bytes()).err();
+        assert!(
+            matches!(err, Some(ImportError::SvgTooManyAttributes { .. })),
+            "{err:?}"
+        );
+        let entity = br#"<!DOCTYPE svg [<!ENTITY g "<g/>">]><svg xmlns="http://www.w3.org/2000/svg">&g;</svg>"#;
+        let err = inspect_root(entity).err();
+        assert!(matches!(err, Some(ImportError::SvgEntityMarkup)), "{err:?}");
+        let err = inspect_root(&[0x1f, 0x8b, 8, 0]).err();
+        assert!(matches!(err, Some(ImportError::SvgCompressed)), "{err:?}");
+    }
+
     fn def<'a>(result: &'a SvgImport, name: &str) -> &'a FeatureDefinition {
         result
             .definitions

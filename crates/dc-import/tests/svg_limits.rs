@@ -156,3 +156,120 @@ fn an_element_with_thousands_of_attributes_is_refused() {
         "{err:?}"
     );
 }
+
+/// An SVG whose internal DTD declares ten entities, each holding fifty
+/// groups and a reference to the next: the text is never more than 51
+/// elements deep, and expanded it is 500.
+fn entity_nested() -> Vec<u8> {
+    let mut subset = String::new();
+    for i in 1..10 {
+        subset.push_str(&format!(
+            "<!ENTITY e{i} \"{}&e{};{}\">",
+            "<g>".repeat(50),
+            i + 1,
+            "</g>".repeat(50)
+        ));
+    }
+    subset.push_str(r#"<!ENTITY e10 "<rect width='5' height='5'/>">"#);
+    format!(
+        r#"<?xml version="1.0"?><!DOCTYPE svg [{subset}]><svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10">&e1;</svg>"#
+    )
+    .into_bytes()
+}
+
+/// `roxmltree` expands an entity's markup into the tree, up to ten
+/// references deep, so an internal DTD can make a file far deeper than
+/// its text. An entity whose value holds markup (a `<`, or a character
+/// reference that could be one) is refused before parsing, by the
+/// importer and by image prep's walk; in a child process, as a parse
+/// that went deep could overflow the stack.
+#[test]
+fn an_entity_holding_markup_is_refused() {
+    if !in_child("an_entity_holding_markup_is_refused") {
+        return;
+    }
+    for bytes in [
+        entity_nested(),
+        br#"<!DOCTYPE svg [<!ENTITY r "&#60;rect width='5' height='5'/&#62;">]><svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm">&r;</svg>"#.to_vec(),
+        br#"<!DOCTYPE svg [<!ENTITY % p "<!ENTITY r '<g/>'>"> %p;]><svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm"/>"#.to_vec(),
+    ] {
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let err = import_svg(&bytes, &SvgImportOptions::new()).expect_err("markup in an entity");
+        assert!(
+            matches!(err, ImportError::SvgEntityMarkup),
+            "{text}: {err:?}"
+        );
+        let err = walk(&bytes).expect_err("markup in an entity");
+        assert!(matches!(err, ImportError::SvgEntityMarkup), "{text}: {err:?}");
+    }
+}
+
+/// An entity that is text, as Illustrator declares its namespaces, still
+/// imports; so do a DOCTYPE with a comment and a processing instruction
+/// in its subset, a comment and CDATA that look like deep markup, and
+/// self-closing elements, none of which open a level.
+#[test]
+fn text_entities_comments_and_cdata_still_import() {
+    let illustrator = br#"<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
+	<!ENTITY ns_svg "http://www.w3.org/2000/svg">
+	<!-- <g><g><g> a comment in the subset -->
+	<?pi <g><g>?>
+	<!ENTITY ns_xlink "http://www.w3.org/1999/xlink">
+]>
+<svg xmlns="&ns_svg;" xmlns:xlink="&ns_xlink;" width="10mm" height="10mm" viewBox="0 0 10 10">
+<!-- <g><g><g><g> -->
+<style><![CDATA[ <g><g><g> ]]></style>
+<g/><g/><rect width="5" height="5"/>
+</svg>"#;
+    let (import, _) = import_svg(illustrator, &SvgImportOptions::new()).expect("imports");
+    assert_eq!(import.definitions.len(), 1);
+    walk(illustrator).expect("walks");
+}
+
+/// The CRC-32 of `bytes` (ISO 3309), for the gzip member below.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for &b in bytes {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+/// `bytes` as a gzip member (RFC 1952) of one stored deflate block.
+fn gzip(bytes: &[u8]) -> Vec<u8> {
+    let len = u16::try_from(bytes.len()).expect("a short file");
+    let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 1];
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&(!len).to_le_bytes());
+    out.extend_from_slice(bytes);
+    out.extend_from_slice(&crc32(bytes).to_le_bytes());
+    out.extend_from_slice(&u32::try_from(bytes.len()).unwrap().to_le_bytes());
+    out
+}
+
+/// A compressed SVG (SVGZ) was never imported (the importer read its
+/// root as UTF-8 after usvg had inflated and parsed it), so it is now
+/// refused by name before anything inflates it, where usvg would inflate
+/// it and parse what came out unscanned. A small one, so that what is
+/// refused is the compression, not the content; and a deep one in a
+/// child process.
+#[test]
+fn a_compressed_svg_is_refused_before_it_is_inflated() {
+    if !in_child("a_compressed_svg_is_refused_before_it_is_inflated") {
+        return;
+    }
+    for bytes in [gzip(&wide(0)), gzip(&nested(10_000))] {
+        let err = import_svg(&bytes, &SvgImportOptions::new()).expect_err("compressed");
+        assert!(matches!(err, ImportError::SvgCompressed), "{err:?}");
+        let err = walk(&bytes).expect_err("compressed");
+        assert!(matches!(err, ImportError::SvgCompressed), "{err:?}");
+    }
+}

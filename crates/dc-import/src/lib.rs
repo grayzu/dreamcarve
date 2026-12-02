@@ -58,6 +58,21 @@ pub enum ImportError {
         /// The most attributes an element may carry.
         limit: usize,
     },
+    /// The SVG's document type declaration declares an entity whose
+    /// value holds markup (a `<`, or a character reference that could
+    /// be one). The parser expands such an entity into elements, so the
+    /// file could be far deeper than its text; it is refused before it is
+    /// parsed. An entity of plain text, as Illustrator declares its
+    /// namespaces, is read.
+    #[error(
+        "SVG could not be read: its document type declares an entity that holds markup; save it again without the DTD"
+    )]
+    SvgEntityMarkup,
+    /// The SVG is compressed (SVGZ, a gzip stream). DreamCarve reads
+    /// uncompressed SVG only, and refuses compressed bytes before
+    /// anything inflates them.
+    #[error("SVG could not be read: it is compressed (SVGZ); save it as plain SVG")]
+    SvgCompressed,
     /// The bytes are not a readable DXF document (a group code or value
     /// that does not parse, or a truncated file).
     #[error("DXF could not be read: {0}")]
