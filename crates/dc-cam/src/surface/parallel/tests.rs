@@ -266,26 +266,17 @@ struct Swept {
     /// The nearest the cutter comes to the ground anywhere, mm: below 0
     /// when it is under it.
     nearest_mm: f64,
-    /// The most the cutter stands clear of the ground at a place its
-    /// axis is over the model, mm: 0 where it touches.
-    highest_ride_mm: f64,
 }
 
-/// S24 and acceptance 178 on `toolpath`: `tip`, with its true shape,
-/// put down at every one of [`positions`], against `ground_mm`, what
-/// must not be cut, at every one of [`probes`].
-fn swept(
-    toolpath: &Toolpath,
-    tip: &Tip,
-    ground_mm: &dyn Fn(Point) -> f64,
-    over_model: &dyn Fn(Point) -> bool,
-) -> Swept {
+/// S24 on `toolpath`: `tip`, with its true shape, put down at every one
+/// of [`positions`], against `ground_mm`, what must not be cut, at every
+/// one of [`probes`].
+fn swept(toolpath: &Toolpath, tip: &Tip, ground_mm: &dyn Fn(Point) -> f64) -> Swept {
     let probes = probes(tip);
     let mut found = Swept {
         deepest_mm: 0.0,
         at: Point3::default(),
         nearest_mm: f64::INFINITY,
-        highest_ride_mm: 0.0,
     };
     for at in positions(toolpath) {
         let mut clear_mm = f64::INFINITY;
@@ -297,9 +288,6 @@ fn swept(
         if -clear_mm > found.deepest_mm {
             found.deepest_mm = -clear_mm;
             found.at = at;
-        }
-        if over_model(at.xy()) {
-            found.highest_ride_mm = found.highest_ride_mm.max(clear_mm);
         }
     }
     found
@@ -326,33 +314,168 @@ const FOUR_TOOLS: [(&str, &str, f64); 4] = [
     ("tapered", "t4", 0.25),
 ];
 
+/// How near the true cutter is to a shape at one place, and how.
+#[derive(Debug, Clone, Copy, Default)]
+struct Ride {
+    /// The least height of the cutter's underside above the ground
+    /// straight below it, mm: how far the cutter could still come down.
+    up_mm: f64,
+    /// The least distance from the ground to the cutter, mm, in space:
+    /// what is left on the surface, measured along its normal.
+    normal_mm: f64,
+    /// How steeply the ground climbs where the cutter is nearest it
+    /// straight down, mm a mm.
+    slope: f64,
+}
+
+/// The distance from a point `d_mm` from a cutter's axis and `up_mm`
+/// above its tip, outside the cutter, to the cutter: to its underside
+/// taken as 256 chords, which are in the cutter, and to its side above
+/// them. Never less than the true distance.
+fn distance_to_cutter_mm(profile: &[(f64, f64)], d_mm: f64, up_mm: f64) -> f64 {
+    let mut nearest = f64::INFINITY;
+    for w in profile.windows(2) {
+        let ((r0, h0), (r1, h1)) = (w[0], w[1]);
+        let (er, eh) = (r1 - r0, h1 - h0);
+        let length_sq = er * er + eh * eh;
+        let t = if length_sq > 0.0 {
+            (((d_mm - r0) * er + (up_mm - h0) * eh) / length_sq).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        nearest = nearest.min((d_mm - r0 - er * t).hypot(up_mm - h0 - eh * t));
+    }
+    if let Some(&(radius_mm, rim_mm)) = profile.last() {
+        nearest = nearest.min((d_mm - radius_mm).hypot((rim_mm - up_mm).max(0.0)));
+    }
+    nearest
+}
+
+/// The lowest `value` is found to be near `start`: the best of a 5 × 5
+/// square of points round the best so far, six times, each a third the
+/// size of the one before, from 0.45 mm across. What it gives is a value
+/// at a real point, so it is never under the least there is.
+fn least_near(start: Point, value: &dyn Fn(Point) -> f64) -> (Point, f64) {
+    let mut best = (start, value(start));
+    let mut step_mm = 0.225;
+    for _ in 0..6 {
+        let centre = best.0;
+        for a in -2..=2 {
+            for b in -2..=2 {
+                let q = Point::new(
+                    centre.x + f64::from(a) * step_mm,
+                    centre.y + f64::from(b) * step_mm,
+                );
+                let v = value(q);
+                if v < best.1 {
+                    best = (q, v);
+                }
+            }
+        }
+        step_mm /= 3.0;
+    }
+    best
+}
+
+/// [`Ride`] of `tip` with its tip at `at` over `ground_mm`: the cutter's
+/// true shape against the ground's closed form. Each number is the
+/// least found by looking closely round the nearest of [`probes`], so
+/// it is at or above the true one: a bound on it holds the true one.
+fn ride(
+    tip: &Tip,
+    probes: &[(f64, f64, f64)],
+    profile: &[(f64, f64)],
+    at: Point3,
+    ground_mm: &dyn Fn(Point) -> f64,
+) -> Ride {
+    let reach_mm = tip.radius_mm() - RIM_SLACK_MM;
+    let axis = at.xy();
+    let above = |q: Point| {
+        let d_mm = q.distance_to(axis);
+        if d_mm > reach_mm {
+            return f64::INFINITY;
+        }
+        at.z + tip.height_mm(d_mm).unwrap() - ground_mm(q)
+    };
+    let mut starts: Vec<(f64, Point)> = probes
+        .iter()
+        .map(|&(dx, dy, _)| Point::new(at.x + dx, at.y + dy))
+        .map(|q| (above(q), q))
+        .collect();
+    starts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut found = (axis, f64::INFINITY);
+    for &(_, start) in starts.iter().take(3) {
+        let here = least_near(start, &above);
+        if here.1 < found.1 {
+            found = here;
+        }
+    }
+    let (under, up_mm) = found;
+    let apart = |q: Point| distance_to_cutter_mm(profile, q.distance_to(axis), ground_mm(q) - at.z);
+    let (_, normal_mm) = least_near(under, &apart);
+    let e = 0.02;
+    let slope = ((ground_mm(Point::new(under.x + e, under.y))
+        - ground_mm(Point::new(under.x - e, under.y)))
+        / (2.0 * e))
+        .hypot(
+            (ground_mm(Point::new(under.x, under.y + e))
+                - ground_mm(Point::new(under.x, under.y - e)))
+                / (2.0 * e),
+        );
+    Ride {
+        up_mm,
+        normal_mm: normal_mm.min(up_mm),
+        slope,
+    }
+}
+
+/// A cutter's underside as (distance from the axis, height above the
+/// tip), from the axis to the rim in 256 steps.
+fn profile_of(tip: &Tip) -> Vec<(f64, f64)> {
+    (0..=256)
+        .map(|k| {
+            let d_mm = tip.radius_mm() * f64::from(k) / 256.0;
+            (d_mm, tip.height_mm(d_mm.min(tip.radius_mm())).unwrap())
+        })
+        .collect()
+}
+
+/// What the sweep allows the cutter under a shape, mm: nothing, but for
+/// the rounding of the arithmetic and of a model's single precision.
+const NEVER_UNDER_MM: f64 = 1e-6;
+
+/// How far the cutter may stand off a shape, mm: along the surface's
+/// normal anywhere, and straight up over a slope of 45° or less. A
+/// third of what the phase's bench part may be out by.
+const RIDE_MM: f64 = 0.10;
+
 /// S24 and acceptance 178: on the dome, the cone and the wedge, with
-/// each of the four cutters, no point of the cutter's true shape is
-/// more than 0.01 mm under the shape's closed form, raised by the stock
-/// to leave, anywhere along any cutting move, link or plunge; and
-/// wherever its axis is over the shape the cutter is within the
-/// sampling bound of touching it.
+/// each of the four cutters, at pass angles of 0°, 30° and 90°, no
+/// point of the cutter's true shape is under the shape's closed form,
+/// raised by the stock to leave, anywhere along any cutting move, link
+/// or plunge; and wherever its axis is over the shape the cutter is
+/// within 0.10 mm of touching it, measured along the surface's normal,
+/// and within 0.10 mm straight up where the surface it is nearest
+/// climbs at 45° or less.
 ///
 /// The cutter is put down every 0.2 mm along every move and measured at
-/// 289 points of its underside. The ground is the shape's own closed
-/// form over the shape and the floor beside it.
+/// 289 points of its underside for being under the shape; how near it
+/// is, at every place 0.1 mm or more from the last, by looking closely
+/// round the nearest of those points ([`ride`]). The ground is the
+/// shape's own closed form over the shape and the floor beside it.
 ///
-/// The bound on how high the cutter rides is the drop's, a cell's
-/// diagonal of rise, `m·√2·cell`; a sixteenth of a cell's more where a
-/// cliff was squared; what the 24 spokes of the probes can miss of a
-/// rim's lowest point, `m·R/100`; and 0.02 mm for the tolerances. `m`
-/// is the shape's steepest slope away from its walls: a third for the
-/// wedge, 0.84 for the cone, and 10 for the dome, whose lowest band is
-/// nearly upright, so that for the dome the bound says little.
-/// Measured, with the 6.35 mm end mill, the V and the tapered ball nose
-/// on a 0.397 mm cell and the 3.175 mm ball on 0.198 mm: nothing under
-/// the shape at all, and at most 0.14 mm clear on the wedge, 0.53 on
-/// the cone and 1.08 on the dome (0.07, 0.25 and 0.55 with the ball).
+/// Straight up over a steep face says little of what is left on it: on
+/// the dome's lowest band, which climbs 10 mm a millimetre, a cutter
+/// 0.05 mm off the face is 0.5 mm above the point under its edge. That
+/// is why the normal is the measure, and both are printed.
 #[test]
 fn the_cutter_never_enters_an_exact_shape() {
+    let mut failed: Vec<String> = Vec::new();
     for stood in three_shapes() {
         for (name, tool, step_over) in FOUR_TOOLS {
-            for leave_mm in [0.0, 0.5] {
+            let (mut worst_normal_mm, mut worst_gentle_mm, mut worst_up_mm) =
+                (0.0_f64, 0.0_f64, 0.0_f64);
+            for (angle_deg, leave_mm) in [(0.0, 0.0), (30.0, 0.0), (90.0, 0.0), (0.0, 0.5)] {
                 // The leave is tried with the ball alone: it is one
                 // number added after the drop, whatever the cutter.
                 if leave_mm > 0.0 && name != "ball" {
@@ -360,6 +483,7 @@ fn the_cutter_never_enters_an_exact_shape() {
                 }
                 let op = SurfaceFinishOp {
                     leave_mm,
+                    angle_deg,
                     ..finish("s", tool, step_over)
                 };
                 let (toolpath, warnings) = cut(&stood.project, &op);
@@ -369,38 +493,59 @@ fn the_cutter_never_enters_an_exact_shape() {
                 let floor_mm = surface.floor_z_mm();
                 let ground =
                     |q: Point| stood.top_mm(q).map_or(floor_mm, |z| z.max(floor_mm)) + leave_mm;
-                let found = swept(&toolpath, &tip, &ground, &|p| stood.top_mm(p).is_some());
-                let cell_mm = asked_cell_mm(
-                    tip.radius_mm(),
-                    op.step_over_fraction.unwrap() * 2.0 * tip.radius_mm(),
-                );
-                let slope = stood.shape.steepest_slope();
-                let bound_mm = slope
-                    * ((std::f64::consts::SQRT_2 + 1.0 / 16.0) * cell_mm + tip.radius_mm() / 100.0)
-                    + 0.02;
+                let found = swept(&toolpath, &tip, &ground);
+                if found.deepest_mm > NEVER_UNDER_MM {
+                    failed.push(format!(
+                        "{} with the {name} at {angle_deg}°: {:.7} mm into the shape at {:?}",
+                        stood.shape.name(),
+                        found.deepest_mm,
+                        found.at
+                    ));
+                }
+                let (probes, profile) = (probes(&tip), profile_of(&tip));
+                let mut last = Point::new(f64::INFINITY, f64::INFINITY);
+                let (mut normal, mut up, mut up_gentle) = (Ride::default(), 0.0_f64, 0.0_f64);
+                for at in positions(&toolpath) {
+                    if stood.top_mm(at.xy()).is_none() || at.xy().distance_to(last) < 0.1 {
+                        continue;
+                    }
+                    last = at.xy();
+                    let here = ride(&tip, &probes, &profile, at, &ground);
+                    if here.normal_mm > normal.normal_mm {
+                        normal = here;
+                    }
+                    up = up.max(here.up_mm);
+                    if here.slope <= 1.0 {
+                        up_gentle = up_gentle.max(here.up_mm);
+                    }
+                }
+                if normal.normal_mm > RIDE_MM || up_gentle > RIDE_MM {
+                    failed.push(format!(
+                        "{} with the {name} at {angle_deg}°: {:.4} mm off the shape along the normal, {up_gentle:.4} mm straight up over 45° or less",
+                        stood.shape.name(),
+                        normal.normal_mm
+                    ));
+                }
                 eprintln!(
-                    "S24 {} {name} leave {leave_mm}: nearest {:+.5} mm, deepest {:.5} mm; rides at most {:.4} mm clear (bound {bound_mm:.3}, cell {cell_mm:.3}, slope {slope:.2})",
-                    stood.shape.name(),
-                    found.nearest_mm,
-                    found.deepest_mm,
-                    found.highest_ride_mm,
-                );
-                assert!(
-                    found.deepest_mm <= S24_MM,
-                    "{} with the {name}: {:.4} mm into the shape at {:?}",
+                    "S24 {} {name} {angle_deg}° leave {leave_mm}: deepest {:.7}; off the shape {:.4} along the normal (slope {:.2}), {:.4} straight up at 45° or less, {:.4} straight up anywhere",
                     stood.shape.name(),
                     found.deepest_mm,
-                    found.at
+                    normal.normal_mm,
+                    normal.slope,
+                    up_gentle,
+                    up,
                 );
-                assert!(
-                    found.highest_ride_mm <= bound_mm,
-                    "{} with the {name}: the cutter rides {:.4} mm clear, over {bound_mm:.4}",
-                    stood.shape.name(),
-                    found.highest_ride_mm
-                );
+                worst_normal_mm = worst_normal_mm.max(normal.normal_mm);
+                worst_gentle_mm = worst_gentle_mm.max(up_gentle);
+                worst_up_mm = worst_up_mm.max(up);
             }
+            eprintln!(
+                "S24 TABLE {} {name}: normal {worst_normal_mm:.3}, up at 45° or less {worst_gentle_mm:.3}, up anywhere {worst_up_mm:.3}",
+                stood.shape.name(),
+            );
         }
     }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 // ── Layout ──────────────────────────────────────────────────────────
@@ -791,7 +936,7 @@ fn a_link_stays_down_only_over_cut_surface() {
             5.0
         }
     };
-    let found = swept(&toolpath, &Tip::flat(FLAT), &ground, &|_| false);
+    let found = swept(&toolpath, &Tip::flat(FLAT), &ground);
     assert!(found.deepest_mm <= S24_MM, "{found:?}");
     // And the links that stay down are level: over the low box at 9,
     // over the high one at 15.
@@ -1017,7 +1162,7 @@ fn a_tab_is_ridden_over() {
         let on_tab = q.x >= 32.0 && q.x <= 38.0 && q.y >= 30.0 - 6.35 && q.y <= 30.0;
         if on_tab { 9.0 } else { 0.0 }
     };
-    let found = swept(&toolpath, &tip, &ground, &|_| false);
+    let found = swept(&toolpath, &tip, &ground);
     assert!(found.deepest_mm <= S24_MM, "{found:?}");
 
     // A tab under the floor is no tab to the finish.
@@ -2147,5 +2292,189 @@ fn the_relief_is_cut() {
     );
     for (a, b, _) in &all {
         assert!(a.z.min(b.z) >= 2.0 - 1e-9, "below the floor: {a:?} {b:?}");
+    }
+}
+
+// ── Where the ride comes from ───────────────────────────────────────
+
+/// The height of polyline `points`, which lies over one line in plan,
+/// where it is `along_mm` from its first point, nearest `near_mm` where
+/// it stands upright there.
+fn height_along(points: &[Point3], along_mm: f64, near_mm: f64) -> f64 {
+    let first = points[0];
+    let at = |p: Point3| (p.x - first.x).hypot(p.y - first.y);
+    let mut best = f64::NAN;
+    for w in points.windows(2) {
+        let (a, b) = (at(w[0]), at(w[1]));
+        if along_mm < a.min(b) - 1e-9 || along_mm > a.max(b) + 1e-9 {
+            continue;
+        }
+        let z = if (b - a).abs() < 1e-12 {
+            near_mm.clamp(w[0].z.min(w[1].z), w[0].z.max(w[1].z))
+        } else {
+            w[0].z + (w[1].z - w[0].z) * ((along_mm - a) / (b - a)).clamp(0.0, 1.0)
+        };
+        if best.is_nan() || (z - near_mm).abs() < (best - near_mm).abs() {
+            best = z;
+        }
+    }
+    best
+}
+
+/// A diagnostic, not a test: for a shape and a cutter, the place the
+/// cutter rides highest above the shape along the emitted moves, and
+/// what of that ride each step of the chain adds there, each measured
+/// against the shape's closed form.
+#[test]
+#[ignore = "a diagnostic: prints where the cutter's ride above a shape comes from"]
+fn where_the_ride_comes_from() {
+    let shapes = three_shapes();
+    for (what, shape, tool, step_over) in [
+        ("flat on the cone", 1, "t1", 0.4),
+        ("flat on the cone, 0.1 mm cell", 1, "t1", 0.4 / 6.35),
+        ("ball on the dome", 0, "t2", 0.5),
+        ("ball on the dome, 0.1 mm cell", 0, "t2", 0.4 / 3.175),
+    ] {
+        let stood = &shapes[shape];
+        let op = finish("s", tool, step_over);
+        let (toolpath, _) = cut(&stood.project, &op);
+        let surface = Surface::of_finish(&stood.project, &op).unwrap();
+        let tip = *surface.tip();
+        let radius_mm = tip.radius_mm();
+        let spacing_mm = step_over * 2.0 * radius_mm;
+        let asked_mm = asked_cell_mm(radius_mm, spacing_mm);
+        let (grid, _) = surface.grid(asked_mm).unwrap();
+        let cell_mm = grid.cell_mm();
+        let floor_mm = surface.floor_z_mm();
+        let ground = |q: Point| stood.top_mm(q).map_or(floor_mm, |z| z.max(floor_mm));
+
+        // The worst place, as the sweep measures it.
+        let probes = probes(&tip);
+        let mut worst = (0.0_f64, Point3::default());
+        for at in positions(&toolpath) {
+            if stood.top_mm(at.xy()).is_none() {
+                continue;
+            }
+            let clear_mm = probes
+                .iter()
+                .map(|&(dx, dy, under)| at.z + under - ground(Point::new(at.x + dx, at.y + dy)))
+                .fold(f64::INFINITY, f64::min);
+            if clear_mm > worst.0 {
+                worst = (clear_mm, at);
+            }
+        }
+        let (measured_mm, at) = worst;
+        let p = at.xy();
+
+        // The contact height on the closed form, densely.
+        let mut contact_mm = ground(p);
+        for ring in 1..=600 {
+            let d_mm = radius_mm * f64::from(ring) / 600.0;
+            let under_mm = tip.height_mm(d_mm.min(radius_mm)).unwrap();
+            for spoke in 0..2880 {
+                let a = f64::from(spoke) * std::f64::consts::TAU / 2880.0;
+                let q = Point::new(p.x + d_mm * a.cos(), p.y + d_mm * a.sin());
+                contact_mm = contact_mm.max(ground(q) - under_mm);
+            }
+        }
+        // The grid's cells with the cutter measured to their middles,
+        // and to their nearest points: the kernel.
+        let mut to_middles_mm = f64::NEG_INFINITY;
+        for j in 0..grid.ny() {
+            for i in 0..grid.nx() {
+                let cell = grid.cell_rect(i, j);
+                let middle = Point::new(
+                    f64::midpoint(cell.min.x, cell.max.x),
+                    f64::midpoint(cell.min.y, cell.max.y),
+                );
+                if let (Some(z), Some(under)) =
+                    (grid.z_mm(i, j), tip.height_mm(middle.distance_to(p)))
+                {
+                    to_middles_mm = to_middles_mm.max(z - under);
+                }
+            }
+        }
+        let kernel_mm = drop_tip_mm(&grid, &tip, p).unwrap();
+
+        // The pass through the place, made again step by step.
+        let on_pass: Vec<(Point3, Point3, f64)> = cuts(&toolpath)
+            .into_iter()
+            .filter(|(a, b, _)| (a.y - p.y).abs() < 1e-7 && (b.y - p.y).abs() < 1e-7)
+            .collect();
+        let from = on_pass
+            .iter()
+            .map(|c| c.0.x.min(c.1.x))
+            .fold(f64::INFINITY, f64::min);
+        let to = on_pass
+            .iter()
+            .map(|c| c.0.x.max(c.1.x))
+            .fold(f64::NEG_INFINITY, f64::max);
+        let sample_mm = cell_mm.max(spacing_mm.min(radius_mm / 2.0));
+        let steps = ((to - from) / sample_mm).ceil().max(1.0);
+        let required = |q: Point| {
+            drop_tip_mm(&grid, &tip, q).map(|z| (z + op.leave_mm).max(surface.floor_at(q)))
+        };
+        let run: Vec<Point3> = (0..=steps as u32)
+            .map(|k| {
+                let x = from + (to - from) * f64::from(k) / steps;
+                Point3::new(x, p.y, required(Point::new(x, p.y)).unwrap())
+            })
+            .collect();
+        let half = cell_mm / 2.0;
+        let lattice: Vec<Point3> = (0..=((to - from) / half).ceil() as u32)
+            .map(|k| {
+                let x = (from + half * f64::from(k)).min(to);
+                Point3::new(x, p.y, required(Point::new(x, p.y)).unwrap())
+            })
+            .collect();
+        let refined = refine_at_cliffs(&run, &mut |q| Ok(required(q)), cell_mm).unwrap();
+        let merged_points = merged(&refined);
+        let along_mm = p.x - from;
+        let lattice_mm = height_along(&lattice, along_mm, at.z);
+        let refined_mm = height_along(&refined, along_mm, at.z);
+        let merged_mm = height_along(&merged_points, along_mm, at.z);
+        // The largest step between two heights next to each other in
+        // the refined pass near the place: what a squared cliff adds.
+        let step_mm = refined
+            .windows(2)
+            .filter(|w| (w[0].x - p.x).abs() < cell_mm && (w[1].x - w[0].x).abs() < 1e-9)
+            .map(|w| (w[1].z - w[0].z).abs())
+            .fold(0.0, f64::max);
+        let slope = {
+            let e = 0.01;
+            let dx =
+                (ground(Point::new(p.x + e, p.y)) - ground(Point::new(p.x - e, p.y))) / (2.0 * e);
+            let dy =
+                (ground(Point::new(p.x, p.y + e)) - ground(Point::new(p.x, p.y - e))) / (2.0 * e);
+            dx.hypot(dy)
+        };
+        eprintln!(
+            "\n{what}: cell {cell_mm:.4}, sample {sample_mm:.3}, R {radius_mm}; worst at ({:.4}, {:.4}, {:.4}), slope under the axis {slope:.2}\n\
+             \x20 measured by the sweep's probes     {measured_mm:.4}\n\
+             \x20 true ride (z - contact height)     {:.4}   [contact {contact_mm:.4}]\n\
+             \x20 (f) the probes' own error          {:+.4}\n\
+             \x20 (a) cell maxima, to cell middles   {:+.4}\n\
+             \x20 (b) nearest point, not middle      {:+.4}\n\
+             \x20     kernel - contact (a + b)       {:+.4}   bound m*sqrt2*cell = {:.4}\n\
+             \x20 (c1) straight between half cells   {:+.4}\n\
+             \x20 (c2) halving and squaring          {:+.4}   largest upright step within a cell: {step_mm:.4}\n\
+             \x20 (d) merging                        {:+.4}\n\
+             \x20 (e) leave, floor                   {:+.4}\n\
+             \x20 emitted - merged again (should be 0) {:+.5}",
+            at.x,
+            at.y,
+            at.z,
+            at.z - contact_mm,
+            measured_mm - (at.z - contact_mm),
+            to_middles_mm - contact_mm,
+            kernel_mm - to_middles_mm,
+            kernel_mm - contact_mm,
+            stood.shape.steepest_slope() * std::f64::consts::SQRT_2 * cell_mm,
+            lattice_mm - required(p).unwrap(),
+            refined_mm - lattice_mm,
+            merged_mm - refined_mm,
+            required(p).unwrap() - kernel_mm,
+            at.z - merged_mm,
+        );
     }
 }
