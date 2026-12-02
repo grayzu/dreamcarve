@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-10-14
+amended: 2026-12-02
 ---
 
 # The 3D view is a heightfield simulation; there is no CSG model preview
@@ -25,3 +26,37 @@ work never produces.
   CSG crate then and amend this ADR rather than working around it.
 - Simulation resolution is a user-visible setting with a memory budget, since
   fine V-carve detail on a large sheet needs a dense grid.
+
+## Amendment, 2026-12-02: phase 7 re-examined it and kept it
+
+Phase 7 (mesh machining) looked at whether material kept around an
+imported model needs true solid booleans, as the consequence above asked.
+It does not.
+
+- **Kept material is outlines and heights.** A surface operation keeps
+  everything outside its boundary, the closed shapes it keeps out of (at
+  the stock top, with vertical sides), the models it does not name (by
+  their outline), the walls of a Pocket's recess and a Profile's tabs.
+  Each is a 2D region with a height, checked against the cutter's shape
+  by distance. PureCutCNC computes it the same way, from outlines in
+  height bands; its solid-modelling library is used only for a model's
+  silhouette, its model preview and mesh export, none of which DreamCarve
+  needs as solids. A model's outline here comes from the mesh or the
+  height grid, and a Surface Rough's levels from slicing the mesh.
+- **No CSG crate was added.** The phase built its slicing, outlines,
+  height grids and the gouge check in `dc-geometry` and `dc-cam`, and the
+  safety pass checks the written program against the same outlines and
+  heights.
+- **SolidCore** (`tangency-labs/solidcore`, Apache-2.0), named in
+  `docs/plan.md` as one to look at, was surveyed on 2026-12-01 and is not
+  a dependency. It is a B-rep and NURBS kernel: it has no STL, OBJ or 3MF
+  reader, no mesh slicing, no outline of a mesh, no height grid and no
+  CAM, and its README calls its API experimental. It remains a candidate
+  for reading STEP after 1.0.
+
+So the decision stands: the 3D view is the heightfield simulation, and a
+model is what can be seen from above (an overhang is cut as a wall). With
+a model in the project the Simulate step can show the model itself
+(Layers ▸ Model) and compare the cut stock with it (gouges, uncut
+material), still as heights. A later phase that needs undercuts, a fourth
+axis or STEP solids amends this ADR again.

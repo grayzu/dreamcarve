@@ -2021,6 +2021,21 @@ fn context_terms_are_defined() {
         "Step Panel",
         "Inspector",
         "Start Screen",
+        // Phase 7: its functional spec's "Documentation deliverables".
+        "Model",
+        "Heightmap",
+        "Outline",
+        "Source",
+        "Linked Model",
+        "Update",
+        "Surface Rough",
+        "Surface Finish",
+        "Scallop Height",
+        "Floor",
+        "Kept Material",
+        "Gouge",
+        "Design Surface",
+        "Uncut Material",
     ];
     let missing: Vec<&str> = terms
         .into_iter()

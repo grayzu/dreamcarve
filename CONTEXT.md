@@ -119,16 +119,62 @@ _Avoid_: Reference image, underlay, tracing image (in the data model)
 _PureCutCNC_: BackdropImage
 
 **Model**:
-Imported 3D surface geometry that surface operations machine: a mesh (STL,
-OBJ) or a heightmap. Positioned by a feature instance like any other shape.
-_Avoid_: STL, mesh (when the source may be a heightmap), relief, 3D object
+A 3D shape in the project that surface operations machine (format 33,
+`models`): a mesh (STL, OBJ or 3MF, one model a body) or a heightmap,
+stored in the project with its source. Placed by a feature instance like
+a shape, in plan by its transform and in height by `z_top_mm` and
+`z_bottom_mm`; its size, Top, turns, units, Up and flip are in its
+Properties. Seen from above only: an overhang is cut as a wall. Not a
+shape: its outline is made from it, so the commands that change an
+outline do not apply.
+_Avoid_: STL, mesh (when the model may be a heightmap), relief, 3D object,
+part, design surface (worked out from the operations)
 _PureCutCNC_: `stl` feature kind, "imported model"
 
 **Heightmap**:
-A model defined by a grayscale image: each pixel's brightness is a height
-between a user-set top and bottom over a user-set footprint. Not a mesh.
+A model defined by a grayscale picture (PNG, JPEG, or TIFF of 8 or 16
+bits, or of 32-bit float or signed heights): each pixel's brightness is a
+height. Its settings are Width and Height on the stock, White at and Black
+at (how far below the stock top the brightest and the darkest pixel are,
+either the deeper), Invert, Curve (a gamma) and Smoothing (a blur in
+pixels). Stored as a 16-bit gray PNG with the value range a float TIFF
+stood for. Not a mesh, and not a bitmap.
 _Avoid_: Depth map, grayscale relief, bump map, height field (that is the
-simulation's internal grid)
+simulation's internal grid), bitmap (a picture a Photo V-Carve carves)
+
+**Outline**:
+A model's outline: what it covers seen from straight above, worked out
+from the model and stored as its definition's profiles. What the Viewport
+draws and the handles hold, what a Profile cuts round, and what *Around
+the model* is grown from. Never edited by hand.
+_Avoid_: Silhouette, footprint (a heightmap's footprint is its picture's
+rectangle, which is its outline), contour (one level's section)
+
+**Source**:
+The file a model was read from, as the project records it: its path
+(relative to the project when beside or below it), its length and a hash
+of its contents, which body of the file it is, and whether it follows the
+file (*Update automatically*). Never read to cut. A network path, a device
+path and a relative path that leaves the project's folder are never
+followed unasked (`model_source_not_followed`).
+_Avoid_: Link (that is a move between cuts), original, import path
+
+**Linked Model**:
+A model whose source is a file you go on editing in a modelling program:
+when the file changes, DreamCarve offers an update. The file is the only
+link; DreamCarve does not talk to the program.
+_Avoid_: Linked copy (instances of one definition), live link, reference
+model
+
+**Update**:
+Taking a changed source into its models: the geometry is replaced and the
+placement, Top, turns, scale, a heightmap's settings and the operations
+that cut the model are kept. One undo step in the app (**Update** on the
+change line, or automatically), `dreamcarve model update` on the command
+line; `check` and `export` warn of a change not taken
+(`model_source_changed`), and never take it themselves (S27).
+_Avoid_: Reload, refresh, re-import (which would lose the placement),
+sync
 
 **Bitmap**:
 A picture placed on the stock (format 27), `bitmaps`: an 8-bit grayscale
@@ -371,7 +417,12 @@ several open paths, they share the request (#710).
 _Avoid_: Plug cutout, profile (it is part of the Inlay, not an operation)
 
 **Boundary**:
-The closed shapes an Inlay's `boundary` lists (format 26): instances, drawn
+Two uses, both naming shapes the user draws. A surface operation's
+`boundary` (format 33) is where it cuts: *Around the model* (the models'
+outline and a margin for the tool), *The whole stock*, or *Inside shapes*,
+within the closed shapes of **Cut within** and out of those of **Keep out
+of**. An Inlay's is the edge of its male band:
+the closed shapes an Inlay's `boundary` lists (format 26): instances, drawn
 by the user round the design, whose union is the outer edge of the male's
 band in place of the computed edge (`margin_mm` and `outline_rounding_mm`,
 which it replaces). Mirrored with the design on the male board, ignored by the
@@ -392,6 +443,48 @@ lifted `stepover_retract_mm` above the start plane between grooves. VCarve's
 _Avoid_: Photo carve, raster carve, engraving (Engrave is its own
 operation), heightmap carve
 _PureCutCNC_: none
+
+**Surface Rough**:
+An operation on models (format 33) that clears the stock above them in
+level steps, each level cleared as a Pocket's floor is, with a level added
+at every flat wide enough for the tool, leaving a skin (`leave_radial_mm`,
+`leave_axial_mm`) for a Surface Finish. An end mill or a ball nose. No
+depth: it cuts to its floor.
+_Avoid_: Roughing (in general), 3D rough, waterline rough, adaptive
+clearing
+_PureCutCNC_: surface roughing
+
+**Surface Finish**:
+An operation on models (format 33) that follows their surface with the
+tool's own shape (ball, flat, V or tapered ball), so the tool touches the
+surface and never enters it. Strategies: Parallel (straight passes at an
+angle, the one this build cuts), Waterline and Constant scallop (coming).
+_Avoid_: 3D finish, raster finish (Parallel is the strategy), profile (a
+2D operation)
+_PureCutCNC_: surface finishing
+
+**Scallop Height**:
+The height of the ridge a ball leaves between two passes of a Surface
+Finish on a flat. Set, it sets the passes' spacing, `2·√(2·R·h − h²)` for
+a ball of radius `R`; only for a tool with a ball, and below the ball's
+radius.
+_Avoid_: Cusp height, stepover (the spacing itself), surface finish
+(the quality)
+
+**Floor**:
+The lowest a surface operation cuts: its models' bottom, never below the
+stock's bottom, raised to the floor of a Pocket whose area holds the
+models (a relief in a recess), by a Surface Rough's `leave_axial_mm`, and
+over a tab to the tab's top.
+_Avoid_: Bottom (of the stock or a model), depth, base
+
+**Kept Material**:
+What a surface operation leaves standing: everything outside its
+boundary, the shapes it keeps out of (at the stock top, vertical sides,
+the tool's whole body kept out), the models it does not name (by their
+outline), a recess's walls, and a Profile's tabs. Outlines and heights,
+no solid modelling (ADR-0003).
+_Avoid_: Protected area, mask, keep-out zone, island (a Pocket's)
 
 **Engrave**:
 An operation that follows an open or closed path with the tool centre on the

@@ -366,11 +366,11 @@ terrain tile carves without a 3D model; Surface Rough and Surface Finish
 passes, driven by either source; retained
 2.5D material around a model; gouge highlighting in the Simulate step,
 against the model (moved from phase 6, which has no model to compare
-with). Re-examine ADR-0003 here: if retained-material
-math needs CSG, add a crate and amend the ADR; SolidCore
-(`tangency-labs/solidcore`, Apache-2.0, a Rust port of NVIDIA's SMLib,
-experimental when phase 6 was planned) is one to look at. The phase 7
-specs found that it does not: kept material is outlines and heights.
+with). ADR-0003 was re-examined here and kept (amended 2026-12-02):
+retained-material math needs no CSG, since kept material is outlines and
+heights; SolidCore (`tangency-labs/solidcore`, Apache-2.0, a Rust port
+of NVIDIA's SMLib) was surveyed and is not a dependency, and stays a
+candidate for STEP after 1.0.
 
 **Out:** STEP; any modeller integration beyond the linked file (a send-to
 hand-over, converting a modeller's design file, a live connection).
