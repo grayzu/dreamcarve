@@ -30,7 +30,6 @@ before that; its changes are those under Unreleased.
   that already differ stay so until one of them is changed. Nothing in
   the project file is new
   ([Copies, arrays and alignment](docs/book/src/user-guide/copies-and-arrays.md#linked-copies)).
-
 - **Stock opacity in the simulation.** The Simulate step's **Display**
   section has a **Stock opacity** slider, 10 % to 100 % in steps of
   5 %, 100 % at first. Below 100 % the stock is a veil over the bed, the
