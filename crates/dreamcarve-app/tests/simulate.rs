@@ -7,11 +7,13 @@
 //! operations in cut order, that Play advances the time and Pause holds
 //! it, that a row's click shows the stock as its operation leaves it and
 //! dims the rows after, that Quality, Colour and Layers are preferences,
-//! that the male board is offered only with an Inlay, and that a line of
-//! uncut material frames its places; and, rendered through wgpu where
+//! that the male board is offered only with an Inlay, that a line of
+//! uncut material frames its places, and that Stock opacity is a slider
+//! and a preference (acceptance 157a); and, rendered through wgpu where
 //! the machine has an adapter, that a frame of the plaque is not blank
-//! and differs between the start and the end of the job. The keys are
-//! `kittest::keyboard_shortcuts_reach_their_commands`'s.
+//! and differs between the start and the end of the job, and that a
+//! toolpath under uncut stock shows through it below 100 % opacity. The
+//! keys are `kittest::keyboard_shortcuts_reach_their_commands`'s.
 
 #![allow(
     clippy::panic,
@@ -400,6 +402,170 @@ fn a_frame_of_the_plaque_is_not_blank_and_changes() {
         changed * 50 > end.len(),
         "the cut stock differs from the uncut: {changed} of {}",
         end.len()
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capabilities 117a and 124 (acceptance 157a): Display's Stock opacity
+/// is a slider between Colour and Layers, at 100 % with its value beside
+/// it. A click at its middle sets 55 %, the step halfway from 10 to 100;
+/// with the keyboard on it the arrow keys step it by 5 %, and it stops at
+/// 10 %. The value is written to `gui.toml`, and the next window, on the
+/// same configuration, opens with it.
+#[test]
+fn stock_opacity_is_a_preference_set_by_click_and_keys() {
+    let dir = scratch("simulate-opacity");
+    let plaque = copy_fixture("plaque.dcv", &dir);
+    let opacity = |h: &H| h.state().app().prefs().sim.stock_opacity_percent;
+    let slider_value = |h: &H| {
+        h.get_by_role_and_label(Role::Slider, "Stock opacity")
+            .accesskit_node()
+            .numeric_value()
+    };
+    // Tall, so the Display section is in view under the rows.
+    let mut h = simulated_at(plaque.clone(), &dir, 1500.0);
+    assert_eq!(opacity(&h), 100, "solid until changed");
+    assert_eq!(slider_value(&h), Some(100.0));
+    assert!(h.query_by_label("100 %").is_some(), "the value beside it");
+
+    // Between Colour, in the panel at the window's left, and Layers.
+    let slider_y = h
+        .get_by_role_and_label(Role::Slider, "Stock opacity")
+        .rect()
+        .center()
+        .y;
+    let colour_y = h
+        .query_all_by_role_and_label(Role::RadioButton, "By depth")
+        .map(|node| node.rect())
+        .min_by(|a, b| a.left().total_cmp(&b.left()))
+        .expect("Colour in the panel")
+        .center()
+        .y;
+    let layers_y = h
+        .get_by_role_and_label(Role::CheckBox, "Rapids")
+        .rect()
+        .center()
+        .y;
+    assert!(
+        colour_y < slider_y && slider_y < layers_y,
+        "Colour at {colour_y}, the slider at {slider_y}, Layers at {layers_y}"
+    );
+
+    h.get_by_role_and_label(Role::Slider, "Stock opacity")
+        .click();
+    h.run();
+    assert_eq!(opacity(&h), 55, "the middle of 10 to 100");
+    h.key_press(egui::Key::ArrowLeft);
+    h.run();
+    assert_eq!(opacity(&h), 50);
+    assert_eq!(slider_value(&h), Some(50.0));
+    assert!(h.query_by_label("50 %").is_some(), "the value beside it");
+    for _ in 0..12 {
+        h.key_press(egui::Key::ArrowLeft);
+        h.run();
+    }
+    assert_eq!(opacity(&h), 10, "never under 10 %");
+    for _ in 0..8 {
+        h.key_press(egui::Key::ArrowRight);
+        h.run();
+    }
+    assert_eq!(opacity(&h), 50);
+
+    let written = std::fs::read_to_string(dir.join("config").join("gui.toml")).unwrap();
+    assert!(
+        written.contains("stock_opacity_percent = 50"),
+        "in:\n{written}"
+    );
+    drop(h);
+    let h = simulated_at(plaque, &dir, 1500.0);
+    assert_eq!(opacity(&h), 50, "read back by the next window");
+    assert_eq!(slider_value(&h), Some(50.0));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capability 117a (acceptance 157a), through wgpu: with the plaque at
+/// the start of its job and Toolpath on, the first operation's path lies
+/// under uncut stock. At 100 % it changes few pixels of the stock's
+/// picture, against the same picture without it; at 20 % it changes many
+/// times more, since the stock's surface is a veil over it. The picture's
+/// alpha is 1 everywhere, as egui would otherwise show the card through
+/// it, and back at 100 % the picture is byte for byte the one drawn
+/// before the opacity changed.
+#[test]
+fn a_toolpath_under_the_stock_shows_through_a_veil() {
+    let dir = scratch("simulate-veil");
+    let plaque = copy_fixture("plaque.dcv", &dir);
+    let dialogs = QueuedDialogs::default();
+    let Some(mut h) = wgpu_harness(
+        "a_toolpath_under_the_stock_shows_through_a_veil",
+        options(&dir.join("config"), Some(plaque), &dialogs),
+        1280.0,
+        800.0,
+    ) else {
+        std::fs::remove_dir_all(&dir).ok();
+        return;
+    };
+    settle(&mut h);
+    command_key(&h, egui::Key::Num5);
+    h.run();
+    settle(&mut h);
+    for _ in 0..6 {
+        h.key_press(egui::Key::OpenBracket);
+        h.run();
+    }
+    assert!(h.state().sim_time_s().0 <= 0.0, "at the start");
+    let mut picture = |toolpath: bool, percent: u32| {
+        let sim = &mut h.state_mut().app_mut().prefs_mut().sim;
+        sim.layers.toolpath = toolpath;
+        sim.stock_opacity_percent = percent;
+        h.run();
+        h.state().sim_picture().expect("a picture of the stock")
+    };
+    let solid_path = picture(true, 100);
+    let solid = picture(false, 100);
+    let veil_path = picture(true, 20);
+    let veil = picture(false, 20);
+    let solid_again = picture(true, 100);
+
+    let far = |a: &egui::Color32, b: &egui::Color32| {
+        a.to_array()
+            .iter()
+            .zip(b.to_array())
+            .take(3)
+            .any(|(a, b)| a.abs_diff(b) > 12)
+    };
+    let changed = |a: &egui::ColorImage, b: &egui::ColorImage| {
+        assert_eq!(a.size, b.size);
+        a.pixels
+            .iter()
+            .zip(&b.pixels)
+            .filter(|(p, q)| far(p, q))
+            .count()
+    };
+    let hidden = changed(&solid_path, &solid);
+    let shown = changed(&veil_path, &veil);
+    assert!(
+        shown > 500 && shown > 5 * hidden,
+        "the path changes {hidden} pixels at 100 % and {shown} at 20 %"
+    );
+    assert!(
+        changed(&veil, &solid) * 4 > veil.pixels.len(),
+        "the stock is a veil at 20 %: {} of {} pixels differ",
+        changed(&veil, &solid),
+        veil.pixels.len()
+    );
+    for (name, image) in [
+        ("solid", &solid),
+        ("solid with its path", &solid_path),
+        ("veil", &veil),
+        ("veil with its path", &veil_path),
+    ] {
+        let translucent = image.pixels.iter().filter(|p| p.a() != 255).count();
+        assert_eq!(translucent, 0, "{name}: pixels with an alpha under 1");
+    }
+    assert!(
+        solid_again.pixels == solid_path.pixels,
+        "back at 100 %, the picture is the one before"
     );
     std::fs::remove_dir_all(&dir).ok();
 }

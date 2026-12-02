@@ -285,6 +285,7 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
                     .simulation
                     .speed
                     .and_then(dc_app::sim::Speed::of_multiple),
+                stock_opacity_percent: defaults.stock_opacity_percent,
             }
         },
         machine: file.machine.clone(),
@@ -422,6 +423,7 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
             uncut: prefs.sim.uncut_shown,
             uncut_mm: prefs.sim.uncut_mm(),
             speed: prefs.sim.speed.map(dc_app::sim::Speed::multiple),
+            stock_opacity_percent: 100,
         },
         machine: prefs.machine.clone(),
     }
@@ -535,6 +537,7 @@ mod tests {
             uncut_shown: true,
             uncut_mm: 0.5,
             speed: Some(dc_app::sim::Speed::X100),
+            stock_opacity_percent: 40,
         };
         assert_eq!(prefs_from_file(&prefs_to_file(&prefs)), prefs);
         assert_eq!(prefs_from_file(&GuiPrefs::default()), Prefs::default());
@@ -542,7 +545,8 @@ mod tests {
 
     /// Phase 6, capability 124: a quality, a colour or a speed this
     /// build does not know is the default, and a threshold that is no
-    /// length is the default's.
+    /// length is the default's. An opacity outside 10 to 100 % (117a)
+    /// is held to that range, read or written.
     #[test]
     fn simulation_from_a_file_is_held_to_what_the_app_can_use() {
         let mut file = GuiPrefs::default();
@@ -566,6 +570,18 @@ mod tests {
         let mut wide = Prefs::default();
         wide.sim.uncut_mm = 99.0;
         assert!((prefs_to_file(&wide).simulation.uncut_mm - 5.0).abs() < 1e-9);
+        for (written, read) in [(0, 10), (3, 10), (65, 65), (250, 100)] {
+            file.simulation.stock_opacity_percent = written;
+            assert_eq!(
+                prefs_from_file(&file).sim.stock_opacity_percent,
+                read,
+                "{written} % in the file"
+            );
+        }
+        wide.sim.stock_opacity_percent = 250;
+        assert_eq!(prefs_to_file(&wide).simulation.stock_opacity_percent, 100);
+        wide.sim.stock_opacity_percent = 1;
+        assert_eq!(prefs_to_file(&wide).simulation.stock_opacity_percent, 10);
     }
 
     /// What `gui.toml` holds for snapping and drawing is held to what the

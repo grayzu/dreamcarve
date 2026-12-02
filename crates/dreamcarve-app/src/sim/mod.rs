@@ -643,6 +643,7 @@ impl SimView {
             uncut: (prefs.uncut_shown && finished && shown.built.is_some())
                 .then_some(palette.status_warning.stroke),
             tool: (palette.sim_tool, palette.sim_tool_shank),
+            stock_opacity_percent: 100,
         };
         // The bed reaches past the board: the far plane must hold it.
         let margin = (grid.width_mm().max(grid.height_mm()) * 0.05).max(10.0);

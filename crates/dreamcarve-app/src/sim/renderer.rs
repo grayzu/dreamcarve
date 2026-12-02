@@ -84,6 +84,62 @@ pub struct Look {
     pub uncut: Option<Color32>,
     /// The tool's cutting part and its shank.
     pub tool: (Color32, Color32),
+    /// How opaque the stock is, percent, 10 to 100 (capability 117a).
+    pub stock_opacity_percent: u32,
+}
+
+/// How a pass draws the stock's tops and walls (`design.md`, "The
+/// renderer", Stock opacity).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StockPass {
+    /// Solid, as at 100 %: colour and depth written, `Less`.
+    Opaque,
+    /// The veil's first pass: depth alone, `Less`.
+    Depth,
+    /// The veil's second pass: the nearest surface, `Equal`, blended by
+    /// the opacity.
+    Veil,
+}
+
+/// One draw of a picture, in the order [`plan`] gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Draw {
+    /// The bed under the stock.
+    Bed,
+    /// The stock's tops and walls.
+    Stock(StockPass),
+    /// The toolpath, its rapids and the origin's axes.
+    Lines,
+    /// The tool.
+    Tool,
+}
+
+/// The draws of a picture with `look`, in order.
+fn plan(look: &Look) -> Vec<Draw> {
+    let mut draws = Vec::with_capacity(5);
+    if look.bed.is_some() {
+        draws.push(Draw::Bed);
+    }
+    draws.extend([Draw::Stock(StockPass::Opaque), Draw::Lines, Draw::Tool]);
+    draws
+}
+
+/// The clip position as `stock.wgsl` declares it.
+const CLIP: &str = "@builtin(position) clip: vec4<f32>,";
+
+/// `stock.wgsl` for the veil's two passes, its clip position
+/// `@invariant`.
+fn veil_source() -> String {
+    include_str!("stock.wgsl").to_owned()
+}
+
+/// The veil's blend.
+const VEIL_BLEND: wgpu::BlendState = wgpu::BlendState::REPLACE;
+
+/// The blend constant of `look`'s opacity.
+fn veil_constant(look: &Look) -> wgpu::Color {
+    let _ = look;
+    wgpu::Color::WHITE
 }
 
 /// One line in the world, drawn over the stock.
@@ -1112,6 +1168,82 @@ mod tests {
             ramp: palette.depth_ramp,
             uncut: Some(palette.status_warning.stroke),
             tool: (palette.sim_tool, palette.sim_tool_shank),
+            stock_opacity_percent: 100,
+        }
+    }
+
+    /// Capability 117a and `design.md`, "The renderer", Stock opacity: at
+    /// 100 % the draws are the ones the stock always had, in their
+    /// order (the bed, the stock solid, the lines, the tool), so the
+    /// picture is the one it was; below it, the bed, the lines and the
+    /// tool come first, opaque, and then the stock twice, its depth and
+    /// then its nearest surface blended over them.
+    #[test]
+    fn an_opaque_stock_is_drawn_as_before_and_a_veil_last() {
+        use Draw::{Bed, Lines, Stock, Tool};
+        let mut look = look();
+        assert_eq!(
+            plan(&look),
+            [Bed, Stock(StockPass::Opaque), Lines, Tool],
+            "as before at 100 %"
+        );
+        look.bed = None;
+        assert_eq!(plan(&look), [Stock(StockPass::Opaque), Lines, Tool]);
+        look.bed = Some(crate::theme::DARK.sim_bed);
+        for percent in [10, 40, 95, 99] {
+            look.stock_opacity_percent = percent;
+            assert_eq!(
+                plan(&look),
+                [
+                    Bed,
+                    Lines,
+                    Tool,
+                    Stock(StockPass::Depth),
+                    Stock(StockPass::Veil)
+                ],
+                "at {percent} %"
+            );
+        }
+    }
+
+    /// `design.md`, "The renderer", Stock opacity: the veil's two passes
+    /// share a module whose clip position is `@invariant`, so `Equal`
+    /// finds the depth the first pass wrote, and it differs from
+    /// `stock.wgsl`, which the solid stock keeps, by that word alone. The
+    /// colour is blended by the opacity, `Constant` over
+    /// `OneMinusConstant`, and the alpha keeps the target's 1, since egui
+    /// would show the card through less.
+    #[test]
+    fn the_veil_has_an_invariant_position_and_keeps_alpha() {
+        let stock = include_str!("stock.wgsl");
+        assert_eq!(stock.matches(CLIP).count(), 1);
+        assert!(!stock.contains("@invariant"));
+        let veil = veil_source();
+        assert_eq!(veil.matches("@invariant").count(), 1, "{veil}");
+        assert!(veil.contains(&format!("@invariant {CLIP}")));
+        assert_eq!(veil.replacen("@invariant ", "", 1), stock);
+
+        assert_eq!(
+            VEIL_BLEND.color,
+            wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::Constant,
+                dst_factor: wgpu::BlendFactor::OneMinusConstant,
+                operation: wgpu::BlendOperation::Add,
+            }
+        );
+        assert_eq!(
+            VEIL_BLEND.alpha,
+            wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::Zero,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            }
+        );
+        let mut look = look();
+        look.stock_opacity_percent = 40;
+        let constant = veil_constant(&look);
+        for channel in [constant.r, constant.g, constant.b, constant.a] {
+            assert!((channel - 0.4).abs() < 1e-9, "{constant:?}");
         }
     }
 
