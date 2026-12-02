@@ -1509,7 +1509,19 @@ fn frame(
     );
     // The models, over the pictures and under the shapes: each its
     // picture from above, where its instance places it.
-    picture_quads.extend(models::quads(scene.models(), &view.model_views, palette));
+    // A drag in progress draws them where the release will put them, as
+    // it draws the outlines.
+    let dragged = view.preview.as_ref().map(|preview| models::Dragged {
+        ids: &preview.ids,
+        placed: preview.placed,
+        copying: preview.copying,
+    });
+    picture_quads.extend(models::quads(
+        scene.models(),
+        &view.model_views,
+        palette,
+        dragged.as_ref(),
+    ));
     let derived = view.derived(app);
     let toolpaths = toolpath_layers(state, view, band, &derived);
     let arrows_layer = arrow_layer(state, view, camera, band);

@@ -25,8 +25,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use dc_app::scene::SceneModel;
+use dc_geometry::Transform;
 use dc_job::model::{TOP_VIEW_MAX_PX, TopView, top_view};
-use dc_project::Grayscale;
+use dc_project::{Grayscale, InstanceId};
 
 use super::renderer::{self, MipLevel, PictureQuad, PictureTint};
 use crate::shell::theme::Palette;
@@ -157,35 +158,99 @@ const fn heights_key(key: u64) -> u64 {
     key ^ 0x9e37_79b9_7f4a_7c15
 }
 
+/// The shapes a drag in progress moves, and how: what the release will
+/// do, which the pictures show as the outlines do.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Dragged<'a> {
+    /// The instances dragged.
+    pub ids: &'a [InstanceId],
+    /// Applied after each instance's own transform.
+    pub placed: Transform,
+    /// Whether the release leaves copies and the originals stay.
+    pub copying: bool,
+}
+
+/// Where the picture of `instance`, placed by `transform`, is drawn:
+/// where the snapshot has it, or where the drag in progress will put
+/// it; both while the drag is one that leaves a copy.
+fn places(
+    instance: &InstanceId,
+    transform: Transform,
+    dragged: Option<&Dragged<'_>>,
+) -> Vec<Transform> {
+    match dragged.filter(|dragged| dragged.ids.contains(instance)) {
+        None => vec![transform],
+        Some(dragged) if dragged.copying => vec![transform, transform.then(dragged.placed)],
+        Some(dragged) => vec![transform.then(dragged.placed)],
+    }
+}
+
 /// The frame's model quads, bottom first: every visible instance of a
 /// model whose picture is made, over the picture's rectangle of
-/// definition space, placed by the instance's transform.
-pub(super) fn quads(models: &[SceneModel], views: &Views, palette: &Palette) -> Vec<PictureQuad> {
+/// definition space, placed by the instance's transform, and by
+/// `dragged` after it while the instance is being dragged.
+pub(super) fn quads(
+    models: &[SceneModel],
+    views: &Views,
+    palette: &Palette,
+    dragged: Option<&Dragged<'_>>,
+) -> Vec<PictureQuad> {
     models
         .iter()
         .filter(|model| model.visible)
-        .filter_map(|model| {
-            let made = views.of(model.key)?;
+        .filter_map(|model| Some((model, views.of(model.key)?)))
+        .flat_map(|(model, made)| {
             let plan = made.plan;
-            Some(PictureQuad {
-                key: model.key,
-                pixels: Arc::clone(&made.shade),
-                mips: Some(Arc::clone(&made.mips)),
-                rect_mm: [
-                    renderer::gpu_f32(plan.min.x),
-                    renderer::gpu_f32(plan.min.y),
-                    renderer::gpu_f32(plan.max.x),
-                    renderer::gpu_f32(plan.max.y),
-                ],
-                opacity: 1.0,
-                placement: model.transform.coeffs().map(renderer::gpu_f32),
-                tint: made.heights.as_ref().map(|heights| PictureTint {
-                    key: heights_key(model.key),
-                    heights: Arc::clone(heights),
-                    low: rgb(palette.model_tint_low),
-                    high: rgb(palette.model_tint_high),
-                }),
-            })
+            places(&model.instance, model.transform, dragged)
+                .into_iter()
+                .map(move |placement| PictureQuad {
+                    key: model.key,
+                    pixels: Arc::clone(&made.shade),
+                    mips: Some(Arc::clone(&made.mips)),
+                    rect_mm: [
+                        renderer::gpu_f32(plan.min.x),
+                        renderer::gpu_f32(plan.min.y),
+                        renderer::gpu_f32(plan.max.x),
+                        renderer::gpu_f32(plan.max.y),
+                    ],
+                    opacity: 1.0,
+                    placement: placement.coeffs().map(renderer::gpu_f32),
+                    tint: made.heights.as_ref().map(|heights| PictureTint {
+                        key: heights_key(model.key),
+                        heights: Arc::clone(heights),
+                        low: rgb(palette.model_tint_low),
+                        high: rgb(palette.model_tint_high),
+                    }),
+                })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A model's picture follows a drag: the dragged instance is drawn
+    /// where the release will put it, one that is not dragged where it
+    /// is, and a drag that leaves a copy draws both.
+    #[test]
+    fn a_dragged_models_picture_is_where_the_release_puts_it() {
+        let (block, other) = (InstanceId::new("i2"), InstanceId::new("i3"));
+        let own = Transform::translate(10.0, 50.0);
+        let by = Transform::translate(5.0, -2.0);
+        let ids = [block.clone()];
+        let moving = Dragged {
+            ids: &ids,
+            placed: by,
+            copying: false,
+        };
+        assert_eq!(places(&block, own, None), [own]);
+        assert_eq!(places(&block, own, Some(&moving)), [own.then(by)]);
+        assert_eq!(places(&other, own, Some(&moving)), [own]);
+        let copying = Dragged {
+            copying: true,
+            ..moving
+        };
+        assert_eq!(places(&block, own, Some(&copying)), [own, own.then(by)]);
+    }
 }
