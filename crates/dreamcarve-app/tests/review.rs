@@ -2687,3 +2687,1350 @@ fn phase7_links(shots: &Shots) {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Where the smoke-test pictures are committed.
+fn smoke_dir() -> PathBuf {
+    common::repo_root().join("docs/specs/phase-4/review/smoke")
+}
+
+/// A press at `from`, the pointer moved to `to` a frame at a time, and
+/// the release there.
+fn drag(h: &mut H, from: egui::Pos2, to: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(from));
+    h.event(egui::Event::PointerButton {
+        pos: from,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run();
+    for k in 1..=4_u8 {
+        let t = f32::from(k) / 4.0;
+        h.event(egui::Event::PointerMoved(from + (to - from) * t));
+        h.run();
+    }
+    h.event(egui::Event::PointerButton {
+        pos: to,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run();
+}
+
+/// What the fixes to the maintainer's smoke test of the alpha look like
+/// (2026-11-20), written into `docs/specs/phase-4/review/smoke/`, dark at
+/// 1×: the Stock step with a field showing its help; the Tool Library
+/// dragged larger with a column made narrower for the names; the tool
+/// editor with the stepover's distance; the Inlay's editor with a
+/// boundary chosen and the Male board group open; the Export step ready
+/// and blocked, its button at its foot; and the export's result sheet.
+///
+/// ```sh
+/// cargo test -p dreamcarve-app --test review redesign_smoke -- --ignored
+/// ```
+#[test]
+#[ignore = "writes the committed smoke-test pictures; run by hand"]
+fn redesign_smoke() {
+    let out = smoke_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    let looks = [dc_app::Theme::Dark];
+    SCALE.set(1.0);
+    let dir = scratch("review-smoke");
+
+    // 01: the Stock step, the thickness being typed, its help at the foot.
+    let Some(mut h) = window(&dir, Some(fixture("plaque.dcv")), 1280.0, 800.0) else {
+        return;
+    };
+    go_to(&mut h, "Stock");
+    h.get_by_role_and_label(Role::TextInput, "Thickness")
+        .focus();
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "01-stock-field-help", &looks);
+
+    // 02: the tool editor, the stepover's distance under its field, and
+    // a warning under the plunge it is about.
+    let mut fast = h.state().app().project().tools[1].clone();
+    fast.plunge_mm_min = Some(5000.0);
+    fast.feed_mm_min = Some(1000.0);
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::UpdateTool(fast))
+        .unwrap();
+    settle(&mut h);
+    go_to(&mut h, "Tools");
+    h.get_by_role_and_label(Role::ListItem, "1/4 end mill")
+        .click();
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, "Stepover").focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run();
+    h.event(egui::Event::Text("8".to_owned()));
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "02-tool-stepover-distance", &looks);
+    drop(h);
+
+    // 03: the Tool Library, dragged larger, Type made narrower.
+    write_library(&dir);
+    let mut h = window(&dir, Some(fixture("plaque.dcv")), 1440.0, 900.0).unwrap();
+    click(&mut h, "Project");
+    click(&mut h, "Tool Library…");
+    let grip = h
+        .get_by_role_and_label(Role::Splitter, "Resize the Tool Library")
+        .rect()
+        .center();
+    drag(&mut h, grip, grip + egui::vec2(120.0, 90.0));
+    let divider = h
+        .get_by_role_and_label(Role::Splitter, "Resize Type")
+        .rect()
+        .center();
+    drag(&mut h, divider, divider + egui::vec2(-60.0, 0.0));
+    let divider = h
+        .get_by_role_and_label(Role::Splitter, "Resize Product")
+        .rect()
+        .center();
+    drag(&mut h, divider, divider + egui::vec2(-40.0, 0.0));
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::ListItem, "Ultra-High Detail")
+        .click();
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "03-library-resized-columns", &looks);
+    drop(h);
+
+    // 04: the Inlay, a boundary chosen: Band margin and Outline rounding
+    // off, Male board open with Board thickness first.
+    let mut h = window(&dir, Some(fixture("dc.dcv")), 1280.0, 1000.0).unwrap();
+    open_operation(&mut h, "DC");
+    for group in ["Depth", "Male board"] {
+        h.query_all_by_role_and_label(Role::Button, group)
+            .max_by(|a, b| a.rect().min.x.total_cmp(&b.rect().min.x))
+            .unwrap()
+            .click();
+        h.run();
+    }
+    h.get_by_role_and_label(Role::ComboBox, "Boundary").click();
+    h.run();
+    click(&mut h, "frame");
+    settle(&mut h);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "04-inlay-boundary-and-male-board", &looks);
+    drop(h);
+
+    // 05 to 07: the Export step ready, its result's sheet, and blocked.
+    let work = scratch("review-smoke-export");
+    let plaque = copy_fixture("plaque.dcv", &work);
+    let mut h = window(&work, Some(plaque), 1280.0, 800.0).unwrap();
+    go_to(&mut h, "Export");
+    settle(&mut h);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "05-export-ready", &looks);
+    h.get_by_role_and_label(Role::Button, "Export G-code")
+        .click();
+    h.run();
+    click(&mut h, "Run instructions");
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "06-export-result-sheet", &looks);
+    click(&mut h, "Done");
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "07-export-after", &looks);
+    delete_a_feed(&mut h);
+    settle(&mut h);
+    go_to(&mut h, "Export");
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "08-export-blocked", &looks);
+}
+
+/// Where the field-problem pictures are committed.
+fn problems_dir() -> PathBuf {
+    common::repo_root().join("docs/specs/phase-4/review/field-problems")
+}
+
+/// Types `text` over what the text field `label` holds and leaves it
+/// with Tab.
+fn type_over(h: &mut H, label: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, label).focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run();
+    h.event(egui::Event::Text(text.to_owned()));
+    h.run();
+    h.key_press(egui::Key::Tab);
+    h.run();
+    settle(h);
+}
+
+/// Rests the pointer at `at` until a tooltip there has had time to show.
+fn rest_at(h: &mut H, at: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(at));
+    for _ in 0..10 {
+        h.step();
+    }
+    h.run();
+}
+
+/// The centre of the problem glyph whose name starts with `start`.
+fn glyph_named(h: &H, start: &str) -> egui::Pos2 {
+    h.query_all(egui_kittest::kittest::by().predicate(|node| {
+        node.label().is_some_and(|name| name.starts_with(start))
+            && matches!(node.role(), Role::Button | Role::Image)
+    }))
+    .next()
+    .unwrap_or_else(|| panic!("no glyph named {start}…"))
+    .rect()
+    .center()
+}
+
+/// What a field's problem looks like now that it takes no line (the
+/// maintainer's review, 2026-11-20; `experience.md`, section 7, "Field
+/// problem"), written into `docs/specs/phase-4/review/field-problems/`,
+/// dark and light at 1×: an error field and a warning field in one
+/// panel; a hint on a dropdown beside an error; the tooltip open on an
+/// error's glyph; a field with two problems, its tooltip open; a refused
+/// entry with its tooltip; the help line showing the focused field's
+/// problem; the drawer opened from a glyph, its row selected; a tool
+/// picker and a Targets row marked; the Tool Library's editing pane; an
+/// import sheet with a problem field; and the import sheet dragged
+/// larger.
+///
+/// ```sh
+/// cargo test -p dreamcarve-app --test review field_problems -- --ignored
+/// ```
+#[test]
+#[ignore = "writes the committed field-problem pictures; run by hand"]
+fn field_problems_review() {
+    let out = problems_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    let looks = [dc_app::Theme::Dark, dc_app::Theme::Light];
+    SCALE.set(1.0);
+    let dir = scratch("review-field-problems");
+
+    // 01: the tool editor with an error field (the RPM an operation
+    // needs, unset) and a warning field (a plunge above the feed).
+    let Some(mut h) = window(&dir, Some(fixture("plaque.dcv")), 1280.0, 800.0) else {
+        return;
+    };
+    let mut tool = h.state().app().project().tools[1].clone();
+    tool.plunge_mm_min = Some(5000.0);
+    tool.feed_mm_min = Some(1000.0);
+    tool.rpm = None;
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::UpdateTool(tool))
+        .unwrap();
+    settle(&mut h);
+    go_to(&mut h, "Tools");
+    h.get_by_role_and_label(Role::ListItem, "1/4 end mill")
+        .click();
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "01-error-and-warning-fields", &looks);
+
+    // 02: the tooltip open on the error's glyph.
+    let glyph = glyph_named(&h, "error: ");
+    rest_at(&mut h, glyph);
+    shoot_in(&mut h, &out, "02-error-glyph-tooltip", &looks);
+
+    // 03: the help line, the Plunge field having the keyboard.
+    park_pointer(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Plunge").focus();
+    h.run();
+    shoot_in(&mut h, &out, "03-help-line-shows-the-problem", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 04: the drawer opened from the warning's glyph, its row selected.
+    let glyph = glyph_named(&h, "warning: plunge_above_feed");
+    common::click_at(&mut h, glyph, egui::Modifiers::NONE);
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "04-drawer-opened-from-a-glyph", &looks);
+    click(&mut h, "Close the Warnings drawer");
+
+    // 05: a field with two problems, its tooltip open: a count of 0 the
+    // file holds, typed over with what is no count.
+    open_operation(&mut h, "Cut out");
+    type_over(&mut h, "Count", "0");
+    type_over(&mut h, "Count", "a few");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    let glyph = h
+        .query_all(egui_kittest::kittest::by().predicate(|node| {
+            node.label().is_some_and(|name| name.contains('\n')) && node.role() == Role::Button
+        }))
+        .next()
+        .expect("the count's glyph names both")
+        .rect()
+        .center();
+    rest_at(&mut h, glyph);
+    shoot_in(&mut h, &out, "05-two-problems-tooltip", &looks);
+
+    // 06: a tool picker and a Targets row marked: a Bore with no tool
+    // chosen and no target.
+    park_pointer(&mut h);
+    let dc_project::Operation::Bore(mut bore) = h
+        .state()
+        .app()
+        .project()
+        .operations
+        .iter()
+        .find(|op| op.name() == "Screw holes")
+        .unwrap()
+        .clone()
+    else {
+        panic!("Screw holes is a Bore");
+    };
+    bore.targets.clear();
+    bore.tool = dc_project::ToolId::new("gone");
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::UpdateOperation(
+            dc_project::Operation::Bore(bore),
+        ))
+        .unwrap();
+    settle(&mut h);
+    open_operation(&mut h, "Screw holes");
+    open_every_group(&mut h);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "06-operation-rows-marked", &looks);
+
+    // 07: a refused entry and its tooltip, on the Stock step.
+    go_to(&mut h, "Stock");
+    type_over(&mut h, "Width", "wide");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    let glyph = glyph_named(&h, "error: ");
+    rest_at(&mut h, glyph);
+    shoot_in(&mut h, &out, "07-refused-entry-tooltip", &looks);
+    drop(h);
+
+    // 08: a hint on a dropdown beside an error: a project on an older
+    // version of its post-processor, and a file name no file can have.
+    let work = scratch("review-field-problems-older");
+    let older = copy_fixture("plaque.dcv", &work);
+    let text = std::fs::read_to_string(&older).unwrap();
+    std::fs::write(
+        &older,
+        text.replace("\"definition_version\": 4", "\"definition_version\": 3"),
+    )
+    .unwrap();
+    let mut h = window(&work, Some(older), 1280.0, 800.0).unwrap();
+    go_to(&mut h, "Export");
+    settle(&mut h);
+    h.get_by_role_and_label(Role::Button, "Post-processor")
+        .click();
+    h.run();
+    type_over(&mut h, "File name", " ");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "08-hint-dropdown-and-error", &looks);
+    let glyph = glyph_named(&h, "hint: ");
+    rest_at(&mut h, glyph);
+    shoot_in(&mut h, &out, "09-hint-glyph-tooltip", &looks);
+    drop(h);
+
+    // 10: the Tool Library's editing pane, a tool that still needs its
+    // values: each field marked, no line under any.
+    write_library(&dir);
+    let mut h = window(&dir, Some(fixture("plaque.dcv")), 1280.0, 800.0).unwrap();
+    click(&mut h, "Project");
+    click(&mut h, "Tool Library…");
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::ListItem, "Fine Detail")
+        .scroll_to_me();
+    h.run();
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::ListItem, "Fine Detail")
+        .click();
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "10-library-editing-pane", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 11: the Import drawing sheet, a DXF that declares no units: the
+    // Units dropdown in the error state, and a join tolerance refused.
+    go_to(&mut h, "Design");
+    h.input_mut()
+        .dropped_files
+        .push(std::sync::Arc::new(Dropped(fixture("dxf/no_units.dxf"))));
+    h.run();
+    type_over(&mut h, "Join tolerance", "tight");
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "11-import-sheet-problem-fields", &looks);
+    let glyph = glyph_named(&h, "error: ");
+    rest_at(&mut h, glyph);
+    shoot_in(&mut h, &out, "12-import-sheet-tooltip", &looks);
+
+    // 13: the Import drawing sheet dragged larger by its grip (the smoke
+    // test's leftover): the preview is larger with it.
+    park_pointer(&mut h);
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.input_mut()
+        .dropped_files
+        .push(std::sync::Arc::new(Dropped(fixture("dxf/layers.dxf"))));
+    h.run();
+    let grip = h
+        .get_by_role_and_label(Role::Splitter, "Resize the sheet")
+        .rect()
+        .center();
+    drag(&mut h, grip, grip + egui::vec2(110.0, 60.0));
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "13-import-sheet-resized", &looks);
+}
+
+/// Where the artwork-check pictures are committed.
+fn import_checks_dir() -> PathBuf {
+    common::repo_root().join("docs/specs/phase-4/review/import-checks")
+}
+
+/// The artwork checks in the window (functional spec, capabilities 55
+/// and 76, acceptance 106), written into
+/// `docs/specs/phase-4/review/import-checks/`, dark at 1×:
+///
+/// - `01`: the Import drawing sheet on the messy SVG
+///   (`tests/fixtures/prep/messy.svg`): the first of its eight checks
+///   under the preview, each with its code and its message whole.
+/// - `02`: the same sheet scrolled to its end: the last checks, the line
+///   that names `dreamcarve image-prep` with the link to *Preparing
+///   artwork*, and the button still at the sheet's foot.
+/// - `03`: the sheet on the tray's DXF (`tests/fixtures/prep/tool-tray.dxf`),
+///   as it opens: at its top, its options and layers, the preview, and
+///   the list starting at its foot.
+/// - `04`: the same sheet scrolled to its end: the overlap of its two
+///   pockets and its speck, read from the shapes of the layers ticked.
+/// - `05`: the tray imported, the Warnings drawer open and the overlap's
+///   row clicked (the pointer still on it): the Design step, the two
+///   pockets selected on the Viewport and in the list.
+/// - `06`: the same project on the Stock step: the rail's Design button
+///   carries the warning mark.
+///
+/// ```sh
+/// cargo test -p dreamcarve-app --test review import_checks -- --ignored
+/// ```
+#[test]
+#[ignore = "writes the committed artwork-check pictures; run by hand"]
+fn import_checks_review() {
+    let out = import_checks_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    let looks = [dc_app::Theme::Dark];
+    SCALE.set(1.0);
+    let dir = scratch("review-import-checks");
+
+    let Some(mut h) = window(&dir, None, 1280.0, 800.0) else {
+        return;
+    };
+    // 01, 02: an SVG with one of every check.
+    h.input_mut()
+        .dropped_files
+        .push(std::sync::Arc::new(Dropped(fixture("prep/messy.svg"))));
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "01-sheet-svg-checks", &looks);
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Preparing artwork")
+        .scroll_to_me();
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "02-sheet-svg-checks-end", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 03, 04: a DXF whose pockets overlap.
+    h.input_mut()
+        .dropped_files
+        .push(std::sync::Arc::new(Dropped(fixture("prep/tool-tray.dxf"))));
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "03-sheet-dxf", &looks);
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Preparing artwork")
+        .scroll_to_me();
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "04-sheet-dxf-overlap", &looks);
+
+    // 05: imported; the overlap's row in the drawer, clicked.
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Add 6 shapes")
+        .click();
+    h.run();
+    settle(&mut h);
+    go_to(&mut h, "Stock");
+    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.run();
+    open_drawer(&mut h);
+    let row = dc_app::warnings::panel(h.state().app())
+        .into_iter()
+        .flat_map(|group| group.rows)
+        .find(|row| row.code.as_deref() == Some("shapes_overlap"))
+        .expect("the overlap's row")
+        .name;
+    h.get_by_label(&row).click();
+    h.run();
+    assert_eq!(h.state().step(), dc_app::steps::Step::Design);
+    assert_eq!(h.state().app().selection().instances().len(), 2);
+    shoot_in(
+        &mut h,
+        &out,
+        "05-drawer-overlap-row-selects-the-shapes",
+        &looks,
+    );
+
+    // 06: the rail's mark on Design, seen from another step.
+    click(&mut h, "Close the Warnings drawer");
+    go_to(&mut h, "Stock");
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "06-rail-design-marked", &looks);
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Where the phase 5 drawing pictures are committed.
+fn p5_drawing_dir() -> PathBuf {
+    std::env::var_os("DC_REVIEW_DIR").map_or_else(
+        || common::repo_root().join("docs/specs/phase-5/review/drawing"),
+        PathBuf::from,
+    )
+}
+
+/// Moves the pointer to project point `(x, y)`, with Ctrl/⌘ held when
+/// `free`, so the point is not snapped.
+fn point_at(h: &mut H, x: f64, y: f64, free: bool) -> egui::Pos2 {
+    let at = common::on_screen(h, dc_geometry::Point::new(x, y));
+    let modifiers = if free {
+        egui::Modifiers::COMMAND
+    } else {
+        egui::Modifiers::NONE
+    };
+    h.event(egui::Event::ModifiersChanged(modifiers));
+    h.event(egui::Event::PointerMoved(at));
+    h.run();
+    at
+}
+
+/// A click at project point `(x, y)`, snapped as the preferences say.
+fn click_mm(h: &mut H, x: f64, y: f64) {
+    let at = point_at(h, x, y, false);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    h.run();
+}
+
+/// The phase 5 drawing set (`docs/phase-5-worklog.md`, slice 9): the
+/// start screen with *Draw from scratch*; the Draw popover; a rectangle
+/// being drawn, with the tool bar, the snap marker and the size label; a
+/// path of a line and an arc; the Gear tool's sizes; and a drawn shape's
+/// Shape section in Properties. Dark and light at 1×, written to
+/// `docs/specs/phase-5/review/drawing/`, where they are committed.
+///
+/// ```sh
+/// cargo test -p dreamcarve-app --test review phase5_drawing -- --ignored
+/// ```
+#[test]
+#[ignore = "writes the committed phase 5 drawing review pictures; run by hand"]
+fn phase5_drawing_screenshots() {
+    let out = p5_drawing_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    let looks = [dc_app::Theme::Dark, dc_app::Theme::Light];
+    SCALE.set(1.0);
+    let dir = scratch("review-p5-drawing");
+
+    // 01: the start screen offers Draw from scratch.
+    let Some(mut h) = window(&dir, None, 1280.0, 800.0) else {
+        return;
+    };
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "01-start-screen-draw-from-scratch", &looks);
+
+    // 02: the Draw popover, on the empty stock.
+    click(&mut h, "Draw from scratch");
+    h.get_by_role_and_label(Role::Button, "Shape tools").click();
+    h.run_steps(8);
+    shoot_in(&mut h, &out, "02-draw-popover", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 03: a rectangle being drawn: the bar, the preview, its size.
+    click_mm(&mut h, 20.0, 20.0);
+    point_at(&mut h, 80.0, 60.0, false);
+    shoot_in(&mut h, &out, "03-rectangle-being-drawn", &looks);
+    click_mm(&mut h, 80.0, 60.0);
+
+    // 04: a circle snapping to the rectangle's corner.
+    h.key_press(egui::Key::C);
+    h.run();
+    click_mm(&mut h, 90.0, 80.0);
+    point_at(&mut h, 80.5, 59.5, false);
+    shoot_in(&mut h, &out, "04-circle-snapping-to-a-corner", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 05: a path: two lines, then an arc waiting for its through point.
+    h.key_press(egui::Key::P);
+    h.run();
+    click_mm(&mut h, 10.0, 70.0);
+    click_mm(&mut h, 40.0, 70.0);
+    click_mm(&mut h, 40.0, 84.0);
+    h.key_press(egui::Key::A);
+    h.run();
+    click_mm(&mut h, 80.0, 84.0);
+    point_at(&mut h, 60.0, 76.0, true);
+    shoot_in(&mut h, &out, "05-path-with-an-arc", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 06: the Gear tool's sizes. Nothing is selected, so no Inspector
+    // lies over the stock.
+    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.state_mut()
+        .app_mut()
+        .arm(dc_app::Tool::Draw(dc_app::Drawing::Gear));
+    h.run();
+    click_mm(&mut h, 30.0, 78.0);
+    click_mm(&mut h, 42.0, 78.0);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "06-gear-sizes", &looks);
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.key_press(egui::Key::V);
+    h.run();
+
+    // 07: the drawn rectangle selected, its corners rounded: the Shape
+    // section in Properties.
+    let rectangle = h.state().app().project().instances[0].id.clone();
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![rectangle]));
+    h.run();
+    h.get_by_role_and_label(Role::RadioButton, "Rounded")
+        .click();
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "07-shape-section", &looks);
+
+    // 08: View ▸ Snap To.
+    click(&mut h, "View");
+    h.get_by_role_and_label(Role::Button, "Snap To").click();
+    h.run();
+    shoot_in(&mut h, &out, "08-view-snap-to", &looks);
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Where the phase 5 editing pictures are committed.
+fn p5_editing_dir() -> PathBuf {
+    std::env::var_os("DC_REVIEW_DIR").map_or_else(
+        || common::repo_root().join("docs/specs/phase-5/review/editing"),
+        PathBuf::from,
+    )
+}
+
+/// The phase 5 editing set (`docs/phase-5-worklog.md`, slice 17): a path
+/// in the Edit nodes tool with a corner selected and the bar's buttons;
+/// the corner filleted; the Shape menu; Offset… in the tool bar with its
+/// preview; the Trim tool over the piece a click would take out;
+/// (slice 18) the Viewport's context menu and the Edit menu; (slice 20)
+/// Align and Distribute in Properties; (slice 21) two groups
+/// in the Design Tree; (slice 19) a grid and a circular array in
+/// the tool bar; and (slice 22) construction geometry. Dark
+/// and light at 1×, written to `docs/specs/phase-5/review/editing/`,
+/// where they are committed.
+///
+/// ```sh
+/// cargo test -p dreamcarve-app --test review phase5_editing -- --ignored
+/// ```
+#[test]
+#[ignore = "writes the committed phase 5 editing review pictures; run by hand"]
+fn phase5_editing_screenshots() {
+    let out = p5_editing_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    let looks = [dc_app::Theme::Dark, dc_app::Theme::Light];
+    SCALE.set(1.0);
+    let dir = scratch("review-p5-editing");
+    let Some(mut h) = window(&dir, None, 1280.0, 800.0) else {
+        return;
+    };
+    click(&mut h, "Draw from scratch");
+
+    // A closed path of five corners, drawn with the Line tool.
+    h.key_press(egui::Key::P);
+    h.run();
+    for (x, y) in [
+        (20.0, 20.0),
+        (80.0, 20.0),
+        (80.0, 60.0),
+        (50.0, 78.0),
+        (20.0, 60.0),
+        (20.0, 20.0),
+    ] {
+        click_mm(&mut h, x, y);
+    }
+    assert_eq!(h.state().app().project().instances.len(), 1);
+
+    // 01: its nodes, the top corner selected.
+    h.key_press(egui::Key::N);
+    h.run();
+    click_mm(&mut h, 50.0, 78.0);
+    park_pointer(&mut h);
+    h.run_steps(8);
+    shoot_in(&mut h, &out, "01-edit-nodes-corner-selected", &looks);
+
+    // 02: that corner filleted.
+    h.get_by_role_and_label(Role::Button, "Fillet").click();
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "02-corner-filleted", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 03: the Shape menu.
+    click(&mut h, "Shape");
+    shoot_in(&mut h, &out, "03-shape-menu", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 04: Offset… in the tool bar, its preview on the stock.
+    h.state_mut()
+        .app_mut()
+        .arm(dc_app::Tool::Adjust(dc_app::tool::Adjust::Offset));
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "04-offset-in-the-tool-bar", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 05: Trim over the piece of a line that lies inside the shape.
+    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.key_press(egui::Key::P);
+    h.run();
+    for (x, y) in [(6.0, 40.0), (94.0, 40.0)] {
+        let at = point_at(&mut h, x, y, true);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::COMMAND,
+            });
+        }
+        h.run();
+    }
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.state_mut().app_mut().arm(dc_app::Tool::Trim);
+    h.run_steps(8);
+    point_at(&mut h, 50.0, 40.0, false);
+    shoot_in(&mut h, &out, "05-trim-the-piece-inside", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 06: the Viewport's context menu on a shape, something copied.
+    let shape = h.state().app().project().instances[0].id.clone();
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![shape]));
+    h.state_mut().app_mut().copy_selection();
+    h.run();
+    let at = point_at(&mut h, 80.0, 30.0, false);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    h.run_steps(8);
+    shoot_in(&mut h, &out, "06-context-menu-on-a-shape", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 07: the Edit menu, with Cut, Copy and Paste.
+    click(&mut h, "Edit");
+    shoot_in(&mut h, &out, "07-edit-menu", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // 08: three shapes selected: Align and Distribute in Properties
+    // (slice 20).
+    let first = h.state().app().project().instances[0].id.clone();
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::DuplicateInstances(vec![first]))
+        .unwrap();
+    let all: Vec<_> = h
+        .state()
+        .app()
+        .project()
+        .instances
+        .iter()
+        .map(|i| i.id.clone())
+        .collect();
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(all));
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "08-align-and-distribute", &looks);
+
+    // 09: two groups in the Design Tree, one selected together and one
+    // not (slice 21).
+    let ids: Vec<_> = h
+        .state()
+        .app()
+        .project()
+        .instances
+        .iter()
+        .map(|i| i.id.clone())
+        .collect();
+    let app = h.state_mut().app_mut();
+    app.run(dc_app::Command::NewGroup {
+        name: "Group 1".to_owned(),
+        ids: vec![ids[0].clone(), ids[2].clone()],
+        together: true,
+    })
+    .unwrap();
+    app.run(dc_app::Command::NewGroup {
+        name: "Guides".to_owned(),
+        ids: vec![ids[1].clone()],
+        together: false,
+    })
+    .unwrap();
+    app.select(dc_app::Selection::Instances(vec![
+        ids[0].clone(),
+        ids[2].clone(),
+    ]));
+    h.run();
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "09-groups", &looks);
+    drop(h);
+
+    // 10 and 11: Array… in the tool bar (slice 19): a grid of a small
+    // rectangle, then a circular array of it, each previewed.
+    let Some(mut h) = window(&dir, None, 1280.0, 800.0) else {
+        return;
+    };
+    click(&mut h, "Draw from scratch");
+    // The Rectangle tool, whichever the last window left armed.
+    h.key_press(egui::Key::M);
+    h.run();
+    click_mm(&mut h, 12.0, 14.0);
+    click_mm(&mut h, 24.0, 22.0);
+    h.key_press(egui::Key::V);
+    h.run();
+    assert_eq!(h.state().app().project().instances.len(), 1);
+    {
+        let app = h.state_mut().app_mut();
+        let array = &mut app.prefs_mut().adjust.array;
+        array.columns = 4;
+        array.rows = 3;
+        array.x_mm = Some(8.0);
+        array.y_mm = Some(10.0);
+        app.arm(dc_app::Tool::Adjust(dc_app::tool::Adjust::Array));
+    }
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "10-array-grid", &looks);
+    h.get_by_role_and_label(Role::RadioButton, "Circular")
+        .click();
+    h.run_steps(8);
+    {
+        let app = h.state_mut().app_mut();
+        app.prefs_mut().adjust.array.count = 8;
+    }
+    click_mm(&mut h, 50.0, 50.0);
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "11-array-circular", &looks);
+
+    // 12: construction geometry (slice 22): the array made, its source
+    // and three of its copies marked Construction, one of them selected.
+    h.get_by_role_and_label(Role::Button, "Done").click();
+    h.run_steps(8);
+    let ids: Vec<_> = h
+        .state()
+        .app()
+        .project()
+        .instances
+        .iter()
+        .map(|i| i.id.clone())
+        .collect();
+    {
+        let app = h.state_mut().app_mut();
+        app.run(dc_app::Command::SetConstruction {
+            ids: ids.iter().take(4).cloned().collect(),
+            construction: true,
+        })
+        .unwrap();
+        app.select(dc_app::Selection::Instances(vec![ids[1].clone()]));
+    }
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "12-construction-geometry", &looks);
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Where the phase 5 text pictures are committed.
+fn p5_text_dir() -> PathBuf {
+    std::env::var_os("DC_REVIEW_DIR").map_or_else(
+        || common::repo_root().join("docs/specs/phase-5/review/text"),
+        PathBuf::from,
+    )
+}
+
+/// The phase 5 text set (`docs/phase-5-worklog.md`, slice 24): the Text
+/// tool with words typed and previewed; the Font list; two lines centred
+/// in a script; the single-line font; a text's Properties; and a text
+/// whose font is not on this computer. Dark and light at 1×, written to
+/// `docs/specs/phase-5/review/text/`, where they are committed.
+///
+/// ```sh
+/// cargo test -p dreamcarve-app --test review phase5_text -- --ignored
+/// ```
+#[test]
+#[ignore = "writes the committed phase 5 text review pictures; run by hand"]
+fn phase5_text_screenshots() {
+    let out = p5_text_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    let looks = [dc_app::Theme::Dark, dc_app::Theme::Light];
+    SCALE.set(1.0);
+    let dir = scratch("review-p5-text");
+    let Some(mut h) = window(&dir, None, 1280.0, 800.0) else {
+        return;
+    };
+    click(&mut h, "Draw from scratch");
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::T);
+    h.run_steps(8);
+
+    // 01: the words typed, previewed where the click put them.
+    click_mm(&mut h, 10.0, 70.0);
+    h.run_steps(8);
+    h.get_by_role_and_label(Role::MultilineTextInput, "Words")
+        .type_text("Hook plate");
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "01-text-typed-and-previewed", &looks);
+
+    // 02: the Font list, with Add font… last.
+    h.get_by_role_and_label(Role::ComboBox, "Font").click();
+    h.run_steps(8);
+    shoot_in(&mut h, &out, "02-font-list", &looks);
+    h.get_by_label("Pacifico").click();
+    h.run_steps(8);
+
+    // 03: two lines, centred, in the script.
+    h.state_mut()
+        .app_mut()
+        .tool_event(dc_app::tool::Event::Text("Hook\nplate".to_owned()));
+    h.get_by_role_and_label(Role::RadioButton, "Centre").click();
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "03-two-lines-centred-script", &looks);
+    h.get_by_role_and_label(Role::Button, "Done").click();
+    h.run_steps(8);
+
+    // 04: the single-line font, for Engrave.
+    {
+        let app = h.state_mut().app_mut();
+        app.tool_event(dc_app::tool::Event::Option(dc_app::tool::ToolOption::Font(
+            dc_project::FontRef {
+                family: "Simple Stroke".to_owned(),
+                style: "Regular".to_owned(),
+            },
+        )));
+        app.tool_event(dc_app::tool::Event::Option(
+            dc_app::tool::ToolOption::TextAlign(dc_project::Align::Left),
+        ));
+    }
+    click_mm(&mut h, 10.0, 20.0);
+    h.run_steps(8);
+    h.get_by_role_and_label(Role::MultilineTextInput, "Words")
+        .type_text("NO. 7");
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "04-single-line-font", &looks);
+    h.get_by_role_and_label(Role::Button, "Done").click();
+    h.run_steps(8);
+
+    // 05: a text's Properties.
+    h.key_press(egui::Key::Escape);
+    h.run();
+    let first = h.state().app().project().instances[0].id.clone();
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![first.clone()]));
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "05-text-properties", &looks);
+
+    // 06: the same text on a computer without its font: the file names
+    // a font that is not on hand.
+    let mut project = h.state().app().project().clone();
+    for definition in project.definitions.values_mut() {
+        if let Some(dc_project::Shape::Text { font, .. }) = &mut definition.shape
+            && font.family == "Pacifico"
+        {
+            font.family = "Brush Script Std".to_owned();
+        }
+    }
+    let saved = dir.join("elsewhere.dcv");
+    std::fs::write(&saved, dc_project::save(&project).unwrap()).unwrap();
+    drop(h);
+    let Some(mut h) = window(&dir, Some(saved), 1280.0, 800.0) else {
+        return;
+    };
+    go_to(&mut h, "Design");
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![first]));
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "06-font-not-on-this-computer", &looks);
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Where the phase 5 backdrop review pictures go.
+fn p5_backdrop_dir() -> PathBuf {
+    std::env::var_os("DC_REVIEW_DIR").map_or_else(
+        || common::repo_root().join("docs/specs/phase-5/review/backdrop"),
+        PathBuf::from,
+    )
+}
+
+/// The phase 5 backdrop set (`docs/phase-5-worklog.md`, slice 25): a
+/// picture's Properties with Opacity and *Set scale…*; the picture faded
+/// to 40 % with a shape drawn over it; *Set scale…* with its two points
+/// clicked and the distance to type; and the picture after, locked.
+///
+/// ```sh
+/// cargo test -p dreamcarve-app --test review phase5_backdrop -- --ignored
+/// ```
+#[test]
+#[ignore = "writes the committed phase 5 backdrop review pictures; run by hand"]
+fn phase5_backdrop_screenshots() {
+    let out = p5_backdrop_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    let looks = [dc_app::Theme::Dark, dc_app::Theme::Light];
+    SCALE.set(1.0);
+    let dir = scratch("review-p5-backdrop");
+    let Some(mut h) = window(&dir, None, 1280.0, 800.0) else {
+        return;
+    };
+    click(&mut h, "Draw from scratch");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(8);
+    let picture = common::write_colour_png(&dir, "sketch.png", &common::landscape(480, 320));
+    let mut sheet = dc_app::import::PictureImport::open(
+        dc_import::ImageFormat::Png,
+        "sketch.png",
+        &std::fs::read(&picture).unwrap(),
+        dc_app::import::Purpose::Import,
+    );
+    sheet.set_width_mm(120.0);
+    h.state_mut().app_mut().import_picture(&sheet).unwrap();
+    let id = h.state().app().project().bitmaps[0].id.clone();
+    let select = |h: &mut H| {
+        h.state_mut()
+            .app_mut()
+            .select(dc_app::Selection::Bitmaps(vec![id.clone()]));
+        h.run_steps(8);
+    };
+
+    // 01: the picture's Properties: Opacity and Set scale….
+    select(&mut h);
+    h.key_press(egui::Key::F);
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "01-picture-properties", &looks);
+
+    // 02: faded to 40 %, and a shape drawn over it.
+    {
+        let app = h.state_mut().app_mut();
+        app.run(dc_app::Command::SetBitmapOpacity {
+            ids: vec![id.clone()],
+            opacity_fraction: 0.4,
+        })
+        .unwrap();
+        app.arm(dc_app::Tool::Draw(dc_app::Drawing::Rectangle));
+    }
+    h.run_steps(8);
+    click_mm(&mut h, 30.0, 20.0);
+    h.run_steps(30);
+    click_mm(&mut h, 90.0, 60.0);
+    h.run_steps(8);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(8);
+    select(&mut h);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "02-faded-with-a-shape-drawn-over", &looks);
+
+    // 03: Set scale…, its two points clicked.
+    h.get_by_role_and_label(Role::Button, "Set scale…").click();
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "03-set-scale-first-point", &looks);
+    click_mm(&mut h, 20.0, 15.0);
+    h.run_steps(30);
+    click_mm(&mut h, 100.0, 15.0);
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "04-set-scale-distance", &looks);
+
+    // 05: scaled, then locked: a backdrop.
+    h.state_mut()
+        .app_mut()
+        .tool_event(dc_app::tool::Event::Field {
+            field: dc_app::tool::SizeField::Distance,
+            text: "100".to_owned(),
+        });
+    h.run_steps(8);
+    h.get_by_role_and_label(Role::Button, "Done").click();
+    h.run_steps(8);
+    let lock =
+        dc_app::tree::toggle_bitmap_locked(h.state().app().project(), std::slice::from_ref(&id))
+            .unwrap();
+    h.state_mut().app_mut().run(lock).unwrap();
+    select(&mut h);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "05-scaled-and-locked", &looks);
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Where the phase 5 Measure review pictures go.
+fn p5_measure_dir() -> PathBuf {
+    std::env::var_os("DC_REVIEW_DIR").map_or_else(
+        || common::repo_root().join("docs/specs/phase-5/review/measure"),
+        PathBuf::from,
+    )
+}
+
+/// The phase 5 Measure set (`docs/phase-5-worklog.md`, slice 26): the
+/// Draw popover with *Measure*; a tape between two corners with its
+/// readings; a shape's length and area; and a selection reading its size
+/// while it is moved and while it is resized.
+///
+/// ```sh
+/// cargo test -p dreamcarve-app --test review phase5_measure -- --ignored
+/// ```
+#[test]
+#[ignore = "writes the committed phase 5 Measure review pictures; run by hand"]
+fn phase5_measure_screenshots() {
+    let out = p5_measure_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    let looks = [dc_app::Theme::Dark, dc_app::Theme::Light];
+    SCALE.set(1.0);
+    let dir = scratch("review-p5-measure");
+    let Some(mut h) = window(&dir, None, 1280.0, 800.0) else {
+        return;
+    };
+    click(&mut h, "Draw from scratch");
+    // A plate of 80 × 50 and a hole in it.
+    h.key_press(egui::Key::M);
+    h.run();
+    click_mm(&mut h, 20.0, 20.0);
+    h.run_steps(30);
+    click_mm(&mut h, 100.0, 70.0);
+    h.run_steps(30);
+    h.key_press(egui::Key::C);
+    h.run();
+    click_mm(&mut h, 40.0, 45.0);
+    h.run_steps(30);
+    click_mm(&mut h, 50.0, 45.0);
+    h.run_steps(30);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(8);
+    assert_eq!(h.state().app().project().instances.len(), 2);
+    let plate = h.state().app().project().instances[0].id.clone();
+    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.run_steps(8);
+
+    // 01: the tool strip, with Trim and Measure in its third segment.
+    shoot_in(&mut h, &out, "01-draw-popover-with-measure", &looks);
+    h.get_by_role_and_label(Role::Button, "Measure").click();
+    h.run_steps(8);
+
+    // The pointer moved to a project point; the bar takes some frames
+    // to settle when its readings appear.
+    let move_to = |h: &mut H, x: f64, y: f64| {
+        let at = common::on_screen(h, dc_geometry::Point::new(x, y));
+        h.event(egui::Event::PointerMoved(at));
+        h.run_steps(12);
+        at
+    };
+    let press = |h: &mut H, at: egui::Pos2, pressed: bool| {
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(12);
+    };
+
+    // 02: the first point taken, the tape following the pointer.
+    click_mm(&mut h, 20.0, 20.0);
+    h.run_steps(30);
+    move_to(&mut h, 70.0, 45.0);
+    shoot_in(&mut h, &out, "02-tape-following-the-pointer", &looks);
+
+    // 03: a tape laid corner to corner.
+    let at = move_to(&mut h, 100.0, 70.0);
+    press(&mut h, at, true);
+    press(&mut h, at, false);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "03-tape-corner-to-corner", &looks);
+
+    // 04: with a shape selected, its length and area.
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![plate.clone()]));
+    h.run_steps(8);
+    shoot_in(&mut h, &out, "04-shape-length-and-area", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(8);
+
+    // 05: the plate dragged, its size under it.
+    let from = move_to(&mut h, 60.0, 20.0);
+    press(&mut h, from, true);
+    let to = move_to(&mut h, 75.0, 32.0);
+    shoot_in(&mut h, &out, "05-moved-reading-its-size", &looks);
+    press(&mut h, to, false);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(8);
+
+    // 06: resized from a corner.
+    let from = move_to(&mut h, 100.0, 70.0);
+    press(&mut h, from, true);
+    let to = move_to(&mut h, 112.0, 77.5);
+    shoot_in(&mut h, &out, "06-resized-reading-its-size", &looks);
+    press(&mut h, to, false);
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Where the pictures of the 2026-11-23 review feedback go.
+fn p5_feedback_dir() -> PathBuf {
+    std::env::var_os("DC_REVIEW_DIR").map_or_else(
+        || common::repo_root().join("docs/specs/phase-5/review/feedback"),
+        PathBuf::from,
+    )
+}
+
+/// The review feedback of 2026-11-23, as built: an operation that cuts
+/// nothing, in its row and its editor; and a selected shape's handles,
+/// with one at the middle of each side.
+///
+/// ```sh
+/// cargo test -p dreamcarve-app --test review phase5_feedback -- --ignored
+/// ```
+#[test]
+#[ignore = "writes the committed phase 5 feedback review pictures; run by hand"]
+fn phase5_feedback_screenshots() {
+    let out = p5_feedback_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    let looks = [dc_app::Theme::Dark, dc_app::Theme::Light];
+    SCALE.set(1.0);
+    let dir = scratch("review-p5-feedback");
+    let plaque = common::copy_fixture("plaque.dcv", &dir);
+    let Some(mut h) = window(&dir, Some(plaque), 1280.0, 800.0) else {
+        return;
+    };
+    // 01: a shape's handles, corners and sides.
+    go_to(&mut h, "Design");
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![
+            dc_project::InstanceId::new("i4"),
+        ]));
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F);
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "01-side-handles", &looks);
+
+    // 05: the Origin chooser in Properties, the bottom-left corner
+    // chosen, and its mark on the selection.
+    h.get_by_role_and_label(Role::RadioButton, "Origin: Bottom left")
+        .click();
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "05-origin", &looks);
+    h.get_by_role_and_label(Role::RadioButton, "Origin: Centre")
+        .click();
+    h.run_steps(8);
+
+    // 03: the tool strip, with the shapes' list open beside its button.
+    h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+    h.key_press(egui::Key::F);
+    h.run_steps(8);
+    h.get_by_role_and_label(Role::Button, "Shape tools").click();
+    h.run_steps(8);
+    shoot_in(&mut h, &out, "03-tool-strip-shapes", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(8);
+    h.key_press(egui::Key::V);
+    h.run_steps(8);
+    // 04: the snapping button's list.
+    h.get_by_role_and_label(Role::Button, "Snapping").click();
+    h.run_steps(8);
+    shoot_in(&mut h, &out, "04-snapping-list", &looks);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(8);
+
+    // 02: an operation its tool leaves with nothing to cut.
+    {
+        let app = h.state_mut().app_mut();
+        let project = app.project();
+        let op = project
+            .operations
+            .iter()
+            .find(|op| op.name() == "Square recess")
+            .unwrap();
+        let tool = project.tools.iter().find(|t| t.id == *op.tool()).unwrap();
+        let wide = dc_project::Tool {
+            id: dc_project::ToolId::new("t9"),
+            name: "40 mm surfacing bit".to_owned(),
+            number: Some(9),
+            diameter_mm: 40.0,
+            ..tool.clone()
+        };
+        let dc_project::Operation::Pocket(pocket) = op else {
+            panic!("a pocket");
+        };
+        let mut pocket = pocket.clone();
+        pocket.tool = wide.id.clone();
+        app.run(dc_app::Command::AddTools(vec![wide])).unwrap();
+        app.run(dc_app::Command::UpdateOperation(
+            dc_project::Operation::Pocket(pocket),
+        ))
+        .unwrap();
+        app.select(dc_app::Selection::Nothing);
+    }
+    common::settle(&mut h);
+    go_to(&mut h, "Operations");
+    common::open_operation(&mut h, "Square recess");
+    h.key_press(egui::Key::F);
+    h.run_steps(8);
+    park_pointer(&mut h);
+    shoot_in(&mut h, &out, "02-operation-cuts-nothing", &looks);
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
