@@ -283,3 +283,21 @@ them again:
 cargo run -p dreamcarve -- simulate tests/fixtures/plaque.dcv --out tests/fixtures/simulate/plaque.png
 ```
 
+
+`wedge-pocket.txt` is the report of `wedge-pocket.dcv` at the Standard
+quality, with no picture (phase 7 functional spec, acceptance 193): it
+ends with the gouges of a project that has a model.
+
+## `wedge-pocket.dcv`
+
+A model with a gouge in it, for `simulate --gouge-over` (phase 7
+functional spec, capability 153). On a 60 × 50 × 12 mm stock stands a
+wedge, the exact shape of `dc_geometry::mesh::shapes::wedge(40, 30,
+10)`: 40 mm along X from (10, 10), 30 mm wide, rising from 2 mm above
+the stock's bottom to the stock's top, where it ends in a wall. A
+Pocket, `Across` (`o1`), 1.5 mm deep with the sample 6.35 mm end mill,
+is drawn over a 50 × 30 mm rectangle that covers the wedge, so it cuts
+into the ramp wherever the ramp is higher than its floor: 6 mm of it,
+up to 1.5 mm deep. `simulate` lists that as a gouge by the Pocket, less
+of it as `--gouge-over` rises, and none at 2 mm. It is DreamCarve's own
+work, sized to nothing but itself.

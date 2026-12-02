@@ -4,14 +4,18 @@
 //! The Simulate step's panel as text (phase 6 functional spec,
 //! capabilities 107, 108, 114, 120 and 122): the summary line, a row an
 //! operation in cut order with its runs and how far the playback is
-//! through it, and the Result section's lines. The window draws these;
-//! the tests read them without one.
+//! through it, and the Result section's lines, with the gouges of a
+//! project that has a model (phase 7, capability 152). The window draws
+//! these; the tests read them without one.
 
 use std::ops::Range;
 
 use dc_job::RunLabel;
 use dc_job::sim::Timeline;
-use dc_job::simulate::{describe, describe_area, describe_duration, describe_uncut};
+use dc_job::simulate::{
+    describe, describe_area, describe_duration, describe_gouges, describe_uncut,
+    gouges_by_operation,
+};
 use dc_project::{OperationId, OriginZ, Project, Stock, ToolId};
 
 use super::camera::Box3;
@@ -384,6 +388,115 @@ pub fn uncut_bounds(built: &Built, op_index: Option<u16>) -> Option<Box3> {
     Some(Box3 {
         min: dc_geometry::Point3::new(x0, y0, 0.0),
         max: dc_geometry::Point3::new(x1, y1, built.finished.top_z_mm()),
+    })
+}
+
+/// Whether `built` checks for gouges (phase 7, capability 152): its
+/// design keeps something, which is every project with a visible model.
+/// The Gouges list and its *No gouges* are shown only then.
+#[must_use]
+pub fn checks_gouges(built: &Built) -> bool {
+    !built.design.kept().is_empty()
+}
+
+/// The Result section's gouges as the CLI report's lines; none for a
+/// simulation that checks for none ([`checks_gouges`]).
+#[must_use]
+pub fn gouge_lines(project: &Project, built: &Built) -> Vec<String> {
+    if !checks_gouges(built) {
+        return Vec::new();
+    }
+    describe_gouges(
+        project,
+        &built.plan,
+        &built.comparison,
+        built.settings.gouges_mm,
+    )
+}
+
+/// One operation's gouges (phase 7, capability 152).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GougeRow {
+    /// The operation that cut them; `None` when no one run of the plan
+    /// did.
+    pub op: Option<OperationId>,
+    /// *Surface Rough · 2 places · 14.0 mm² · up to 0.8 mm*.
+    pub text: String,
+    /// The box round its places, from the bed to the stock's top: what
+    /// a click on its line frames.
+    pub bounds: Box3,
+}
+
+/// The gouges of `built` by the operation that cut them, in the
+/// project's order of operations: their number, their area together
+/// and the greatest depth below what must stay. Empty when there is
+/// none, and when the simulation checks for none.
+#[must_use]
+pub fn gouge_rows(project: &Project, strings: &Strings, built: &Built) -> Vec<GougeRow> {
+    gouges_by_operation(&built.plan, &built.comparison)
+        .into_iter()
+        .map(|group| {
+            // The plan's operation, by its id in the project as it is
+            // now.
+            let op = group.op_index.and_then(|index| {
+                built
+                    .plan
+                    .runs
+                    .iter()
+                    .find(|run| run.op_index == index)
+                    .map(|run| run.op.clone())
+            });
+            let name = op
+                .as_ref()
+                .and_then(|id| project.operations.iter().find(|op| op.id() == id))
+                .map_or_else(
+                    || strings.get(StrKey::SimGougesNoOperation).to_owned(),
+                    |op| op.name().to_owned(),
+                );
+            GougeRow {
+                op,
+                text: strings.fmt(
+                    StrKey::SimGougesRow,
+                    &[
+                        ("name", &name),
+                        ("count", &group.places.to_string()),
+                        ("area", &describe_area(project, group.area_mm2)),
+                        (
+                            "depth",
+                            &format!(
+                                "{} {}",
+                                crate::units::summary_text(group.depth_mm, project.display_units),
+                                crate::units::suffix(project.display_units)
+                            ),
+                        ),
+                    ],
+                ),
+                bounds: Box3 {
+                    min: dc_geometry::Point3::new(group.bounds.min.x, group.bounds.min.y, 0.0),
+                    max: dc_geometry::Point3::new(
+                        group.bounds.max.x,
+                        group.bounds.max.y,
+                        built.finished.top_z_mm(),
+                    ),
+                },
+            }
+        })
+        .collect()
+}
+
+/// What the step's summary line says of `built`'s gouges (phase 7,
+/// capability 152, open question 5): *2 gouges*, the number of places,
+/// or *No gouges.*; `None` for a simulation that checks for none.
+#[must_use]
+pub fn gouge_summary(strings: &Strings, built: &Built) -> Option<String> {
+    if !checks_gouges(built) {
+        return None;
+    }
+    let count = built.comparison.gouges.len();
+    Some(if count == 0 {
+        strings.get(StrKey::SimGougesNone).to_owned()
+    } else {
+        strings.fmt(StrKey::SimGougesSummary, &[("count", &count.to_string())])
     })
 }
 

@@ -43,11 +43,12 @@ mod timeline;
 pub use build::{CHUNK_CELLS, Outcome, Progress, SimRun, build};
 pub use checkpoints::{CHECKPOINT_BYTES, Checkpoints};
 pub use compare::{
-    Comparison, MIN_PLACE_CELLS, Place, UNCUT_FLAG, UNCUT_MM, UNCUT_RANGE_MM, compare,
+    Comparison, GOUGE_FLAG, GOUGE_MM, GOUGE_RANGE_MM, MIN_PLACE_CELLS, Place, UNCUT_FLAG, UNCUT_MM,
+    UNCUT_RANGE_MM, compare,
 };
 pub use cut::{CHORD_MM, Motion, SimArc, SimMove, Stamp, Turn};
 pub use cutter::{Cutter, CutterShape};
-pub use design::{BandSide, Design};
+pub use design::{BandSide, Design, KEPT_SHAPE};
 pub use digest::Digest;
 pub use facts::{Facts, facts};
 pub use field::{Heightfield, UNCUT};

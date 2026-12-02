@@ -1181,6 +1181,11 @@ fn written_with(
 /// writes (or its refusal to write them) and the project it saves are
 /// byte for byte the same; the project is not marked changed, no warning
 /// comes or goes, and the saved file has nothing of a simulation in it.
+///
+/// Phase 7 (S22 with models; capabilities 151 and 152): the same holds
+/// of a project with a model, whose simulation also keeps the model and
+/// looks for gouges: the relief, and the wedge with a Pocket across it,
+/// which has one. The generated toolpaths are the same too, run for run.
 #[test]
 fn simulating_changes_no_program() {
     use dc_app::sim::{self, SimResult, SimState};
@@ -1205,7 +1210,15 @@ fn simulating_changes_no_program() {
             .collect::<Vec<_>>()
     };
     let mut written = 0;
-    for name in ["plaque.dcv", "sign.dcv", "dc.dcv"] {
+    let mut gouges = 0;
+    for name in [
+        "plaque.dcv",
+        "sign.dcv",
+        "dc.dcv",
+        "relief.dcv",
+        "wedge-pocket.dcv",
+    ] {
+        let with_model = matches!(name, "relief.dcv" | "wedge-pocket.dcv");
         let bytes = std::fs::read(repo_root().join("tests/fixtures").join(name)).unwrap();
         let stem = name.trim_end_matches(".dcv");
         for post in POSTS {
@@ -1239,8 +1252,20 @@ fn simulating_changes_no_program() {
                 assert!(built.app.accept_sim(result));
                 assert_eq!(built.app.sim_state(), SimState::Current);
                 made += 1;
+                // A model is kept and checked for gouges; nothing is
+                // kept of a project with none.
+                let shown = built.app.sim_built().expect("built");
+                if board == Board::Female {
+                    assert_eq!(sim::checks_gouges(shown), with_model, "{case}");
+                    gouges += shown.comparison.gouges.len();
+                }
             }
             assert!(made >= 1, "{case}: the stock is simulated");
+            assert_eq!(
+                built.app.generation().current_runs(),
+                never.app.generation().current_runs(),
+                "{case}: the toolpaths"
+            );
             assert_eq!(every_split(&built, stem), programs, "{case}: built");
             assert_eq!(built.save().unwrap(), saved, "{case}: built");
             assert_eq!(
@@ -1263,9 +1288,127 @@ fn simulating_changes_no_program() {
         }
     }
     assert!(
-        written >= 3 * POSTS.len(),
+        written >= 5 * POSTS.len(),
         "programs were compared: {written}"
     );
+    assert_eq!(gouges, POSTS.len(), "the wedge's gouge was found each time");
+}
+
+/// `dc_project::test_support::relief_project`, with a Surface Rough and
+/// a Surface Finish of its two models, simulated or not: `never` opened
+/// the step, `built` holds its simulation, `stopped` stopped one.
+fn surface_project_simulated() -> [Harness; 3] {
+    use dc_app::sim::{self, SimResult, SimState};
+    let opened = || {
+        let mut harness = Harness::from_project(dc_project::test_support::relief_project());
+        harness.app.prefs_mut().sim.quality = dc_job::sim::Quality::Draft;
+        harness.generate();
+        harness
+    };
+    let never = opened();
+    let mut built = opened();
+    let (job, runs) = built.app.next_sim_job().expect("a job is due");
+    let result = sim::execute(
+        built.app.project(),
+        &runs,
+        &job,
+        &dc_job::EstimateConfig::default(),
+        &mut |_| true,
+    );
+    assert!(matches!(result, SimResult::Built(_)));
+    assert!(built.app.accept_sim(result));
+    assert_eq!(built.app.sim_state(), SimState::Current);
+    let mut stopped = opened();
+    let (job, _) = stopped.app.next_sim_job().expect("a job is due");
+    stopped.app.stop_sim();
+    stopped.app.accept_sim(SimResult::Stopped {
+        snapshot: job.snapshot,
+    });
+    assert_eq!(stopped.app.sim_state(), SimState::Stopped);
+    [never, built, stopped]
+}
+
+/// S22 with surface operations (phase 7 functional spec, capabilities
+/// 151 and 152): with a Surface Rough and a Surface Finish in the
+/// project, whose simulation rebuilds the finish's surface for its
+/// design and keeps the models, every generated toolpath is the same,
+/// move for move, with the simulation built, stopped or never opened;
+/// so are the saved project, the warnings and what Export says. Until
+/// slice 12 gives the safety pass a surface operation's material, what
+/// Export says is its refusal, and it is the same refusal;
+/// `simulating_changes_no_program_of_a_surface_operation` holds the
+/// programs themselves.
+#[test]
+fn simulating_changes_no_toolpath_of_a_surface_operation() {
+    use dc_project::Operation;
+    let [never, built, stopped] = surface_project_simulated();
+    let runs = never.app.generation().current_runs().expect("generated");
+    for wanted in ["o2", "o3"] {
+        let run = runs
+            .iter()
+            .find(|run| run.op.id().as_str() == wanted)
+            .unwrap_or_else(|| panic!("{wanted} has a run"));
+        assert!(matches!(
+            run.op,
+            Operation::SurfaceRough(_) | Operation::SurfaceFinish(_)
+        ));
+        assert!(run.toolpath.moves.len() > 10, "{wanted} cuts");
+    }
+    // The simulation that was built is one of a model: the finish asked
+    // for its surface and the models are kept.
+    let shown = built.app.sim_built().expect("built");
+    assert!(dc_app::sim::checks_gouges(shown));
+    assert!(
+        shown
+            .design
+            .heights()
+            .iter()
+            .any(|z| *z < shown.finished.top_z_mm()),
+        "the finish asks for its surface"
+    );
+    let saved = never.save().unwrap();
+    assert!(!saved.contains("simul") && !saved.contains("gouge"));
+    for (what, other) in [("built", &built), ("stopped", &stopped)] {
+        assert_eq!(
+            other.app.generation().current_runs().as_ref(),
+            Some(&runs),
+            "{what}: the toolpaths"
+        );
+        assert_eq!(other.save().unwrap(), saved, "{what}: the project");
+        assert_eq!(other.app.is_dirty(), never.app.is_dirty(), "{what}");
+        assert_eq!(other.warnings(), never.warnings(), "{what}: the warnings");
+        for (split, _) in SPLITS {
+            assert_eq!(
+                written_with(other, "relief", split),
+                written_with(&never, "relief", split),
+                "{what}: what Export says"
+            );
+        }
+    }
+}
+
+/// Acceptance 190 with S22 (phase 7 functional spec): the programs of a
+/// project with surface operations are byte for byte the same with the
+/// simulation built, stopped or never opened.
+#[test]
+#[ignore = "phase 7 slice 12: a surface operation is not exported until the safety pass has its material (S23 to S26); until then Export refuses, which `simulating_changes_no_toolpath_of_a_surface_operation` holds"]
+fn simulating_changes_no_program_of_a_surface_operation() {
+    let [never, built, stopped] = surface_project_simulated();
+    let mut written = 0;
+    for (split, _) in SPLITS {
+        let programs = written_with(&never, "relief", split).expect("the programs are written");
+        assert!(!programs.is_empty());
+        written += programs.len();
+        assert_eq!(
+            written_with(&built, "relief", split).as_ref(),
+            Ok(&programs)
+        );
+        assert_eq!(
+            written_with(&stopped, "relief", split).as_ref(),
+            Ok(&programs)
+        );
+    }
+    assert!(written >= SPLITS.len());
 }
 
 /// The first line, from 1, at which programs `a` and `b` differ by more

@@ -110,6 +110,9 @@ pub struct Simulation {
     /// How far above the shapes' depths the stock stands before it is
     /// uncut material, mm.
     pub uncut_mm: f64,
+    /// How far below what must stay (a model) the stock is cut before
+    /// it is a gouge, mm (phase 7).
+    pub gouges_mm: f64,
     /// The playback speed last chosen, as its multiple of the feed: 1,
     /// 5, 25, 100 or 500. Missing until one is chosen: a job then opens
     /// at the speed that plays it in about half a minute.
@@ -129,6 +132,7 @@ impl Default for Simulation {
             model: false,
             uncut: false,
             uncut_mm: 0.3,
+            gouges_mm: 0.1,
             speed: None,
         }
     }
@@ -601,8 +605,18 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "align",
     ];
     const SIMULATION: &[&str] = &[
-        "quality", "colour", "tool", "toolpath", "rapids", "bed", "origin", "model", "uncut",
-        "uncut_mm", "speed",
+        "quality",
+        "colour",
+        "tool",
+        "toolpath",
+        "rapids",
+        "bed",
+        "origin",
+        "model",
+        "uncut",
+        "uncut_mm",
+        "gouges_mm",
+        "speed",
     ];
     let mut unknown = Vec::new();
     for (key, value) in table {
@@ -774,6 +788,7 @@ mod tests {
                 model: true,
                 uncut: true,
                 uncut_mm: 0.5,
+                gouges_mm: 0.25,
                 speed: Some(100),
             },
             machine: Some({
@@ -866,6 +881,7 @@ mod tests {
         assert!(!simulation.toolpath && !simulation.rapids && !simulation.uncut);
         assert!(!simulation.model, "the Model layer is off until chosen");
         assert!((simulation.uncut_mm - 0.3).abs() < 1e-9);
+        assert!((simulation.gouges_mm - 0.1).abs() < 1e-9);
         assert_eq!(simulation.speed, None);
         let text = to_toml(&GuiPrefs::default());
         assert!(text.contains("[simulation]"), "{text}");

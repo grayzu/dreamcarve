@@ -38,6 +38,9 @@ pub struct SimSettings {
     pub spec: CellSpec,
     /// How far above the design the stock stands before it is uncut, mm.
     pub uncut_mm: f64,
+    /// How far below what must stay the stock is before it is gouged,
+    /// mm (phase 7, capability 152).
+    pub gouges_mm: f64,
 }
 
 /// One simulation to make.
@@ -70,7 +73,9 @@ pub struct Built {
     pub facts: Facts,
     /// What the operations' shapes ask for.
     pub design: Arc<Design>,
-    /// Where the finished stock stands above it.
+    /// Where the finished stock stands above it, and where it is cut
+    /// below what the design asks to stay: the uncut material and the
+    /// gouges.
     pub comparison: Arc<Comparison>,
     /// How many of the runs were cut for this build; the rest were
     /// taken from the last one.
@@ -202,7 +207,12 @@ pub fn execute(
 
     let found = facts(&finished, &runs);
     let asked = design(project, board, generated, grid);
-    let uncut = compare(&finished, &asked, job.settings.uncut_mm);
+    let compared = compare(
+        &finished,
+        &asked,
+        job.settings.uncut_mm,
+        job.settings.gouges_mm,
+    );
     SimResult::Built(Arc::new(Built {
         snapshot,
         settings: job.settings,
@@ -213,7 +223,7 @@ pub fn execute(
         finished,
         facts: found,
         design: Arc::new(asked),
-        comparison: Arc::new(uncut),
+        comparison: Arc::new(compared),
     }))
 }
 

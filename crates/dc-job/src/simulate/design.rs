@@ -20,18 +20,30 @@
 //! | Profile | A trench its tool's width wide beside its outlines (Inside, Outside), or what its tool sweeps along them (On line, Left, Right), at its depth, less its tabs |
 //! | Bore | Its circles at its depth |
 //! | V-Carve | In its regions, as deep as a sharp V of its bit's angle reaches from the nearest edge, no deeper than its flat depth |
-//! | Drill, Engrave, Inlay, Photo V-Carve | Nothing |
+//! | Surface Finish | Its models' surface where its cutter's centre may be, raised by what it leaves, and its floor beside them |
+//! | Drill, Engrave, Inlay, Photo V-Carve, Surface Rough | Nothing |
+//!
+//! A Surface Finish's surface is the one its generator follows
+//! ([`dc_cam::surface::Surface::of_finish`], made again from the
+//! project: nothing is read from its toolpath), sampled in the
+//! simulation's own cell size. A Surface Rough leaves a skin on purpose
+//! and asks for nothing (phase 7 functional spec, capability 151).
 //!
 //! Every visible model is material that must stay (phase 7 functional
-//! spec, capabilities 133 and 151; `docs/specs/phase-7/design.md`,
+//! spec, capabilities 133, 151 and 152; `docs/specs/phase-7/design.md`,
 //! "Gouges" and "Seeing a model"): its heights where the project puts
 //! it, on the simulation's own cells, kept in the design whether or not
-//! an operation names it ([`dc_sim::Design::keep`]). A project with no
-//! model keeps nothing, and its design is what it was before models.
+//! an operation names it ([`dc_sim::Design::keep`]). A hidden model is
+//! not kept, even when an operation cuts it: the kept surface is what
+//! the Model layer shows, and what is hidden is not shown. The shapes an
+//! enabled surface operation keeps out of stay at the stock's top
+//! ([`dc_sim::Design::keep_regions`]). A project with no model keeps
+//! nothing, and its design is what it was before models.
 
+use dc_cam::surface::Surface;
 use dc_geometry::{Contour, Point, Polyline, Rect, Region, as_circle, nest, offset_open};
-use dc_project::{Board, InstanceId, Operation, Project, Side, Tool};
-use dc_sim::{BandSide, Design, Grid};
+use dc_project::{Board, Boundary, InstanceId, Operation, Project, Side, Tool};
+use dc_sim::{BandSide, Design, Grid, KEPT_SHAPE};
 
 use super::BoardPlan;
 use crate::EmitOp;
@@ -141,19 +153,41 @@ pub fn design(project: &Project, board: &BoardPlan, generated: &[EmitOp], grid: 
                     );
                 }
             }
-            // A surface operation asks nothing yet (format 33): phase 7's
-            // slice 19 lowers the design to its models' surface and
-            // keeps what must stay.
+            Operation::SurfaceFinish(finish) => {
+                // The surface the generator follows, made again from
+                // the project. One that cannot be made asks nothing:
+                // the operation's own error says why.
+                if let Ok(surface) = Surface::of_finish(project, finish)
+                    && let Ok((heights, _)) = surface.grid(grid.cell_mm())
+                {
+                    design.lower_to(&heights, finish.leave_mm, surface.domain(), number);
+                }
+                keep_shapes(project, &finish.boundary, &mut design);
+            }
+            // A rough leaves a skin on purpose: it asks for nothing.
+            Operation::SurfaceRough(rough) => {
+                keep_shapes(project, &rough.boundary, &mut design);
+            }
             Operation::Drill(_)
             | Operation::Engrave(_)
             | Operation::Inlay(_)
-            | Operation::PhotoVCarve(_)
-            | Operation::SurfaceRough(_)
-            | Operation::SurfaceFinish(_) => {}
+            | Operation::PhotoVCarve(_) => {}
         }
     }
     keep_models(project, board, &mut design);
     design
+}
+
+/// Keeps at the stock's top the shapes a surface operation's `boundary`
+/// keeps out of (phase 7 functional spec, capabilities 147 and 152).
+fn keep_shapes(project: &Project, boundary: &Boundary, design: &mut Design) {
+    if let Boundary::Shapes { keep_out, .. } = boundary
+        && !keep_out.is_empty()
+        && let Some(regions) = regions_of(project, keep_out)
+        && !regions.is_empty()
+    {
+        design.keep_regions(&regions, f64::INFINITY, KEPT_SHAPE);
+    }
 }
 
 /// Keeps every visible model's heights in `design`, each as the model's

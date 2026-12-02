@@ -31,8 +31,8 @@ pub use mat::{Mat4, Vec3};
 pub use prefs::{Colouring, Layers, SimPrefs, quality_name, quality_named};
 pub use probe::{Hit, probe};
 pub use rows::{
-    Reached, Row, Rows, RunRow, UncutRow, clock, facts_lines, readout, rows, summary, uncut_bounds,
-    uncut_lines, uncut_rows,
+    GougeRow, Reached, Row, Rows, RunRow, UncutRow, checks_gouges, clock, facts_lines, gouge_lines,
+    gouge_rows, gouge_summary, readout, rows, summary, uncut_bounds, uncut_lines, uncut_rows,
 };
 pub use session::{Blocked, SimSession};
 pub use shade::{

@@ -1,0 +1,10 @@
+Simulated the stock, 60.000 mm × 50.000 mm × 12.000 mm, as 1024 × 854 cells of 0.059 mm.
+1 operation in 1 tool run, 30 s of moves.
+Deepest cut: 1.500 mm by `Across` (o1).
+Not cut through anywhere.
+Removed: 2.24 cm³.
+Uncut material, more than 0.300 mm above what the shapes ask for:
+  `Across` (o1): 4 places, 7.6 mm², up to 1.500 mm
+A place narrower than about two cells (0.117 mm) is not found.
+Gouges, more than 0.100 mm below what must stay:
+  `Across` (o1): 1 place, 166.7 mm², up to 1.480 mm

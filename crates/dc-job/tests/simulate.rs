@@ -17,8 +17,8 @@ mod common;
 
 use dc_geometry::{Point, Point3, Rect, assert_approx_eq};
 use dc_job::sim::{
-    CellSpec, Comparison, Cutter, Design, Grid, Heightfield, Motion, Outcome, Quality, SimMove,
-    UNCUT_MM, build, compare, facts,
+    CellSpec, Comparison, Cutter, Design, GOUGE_MM, GOUGE_RANGE_MM, Grid, Heightfield, Motion,
+    Outcome, Quality, SimMove, UNCUT_MM, build, compare, facts,
 };
 use dc_job::simulate::{BoardPlan, Plan, design, heightmap_png, is_heightmap, plan, sim_moves};
 use dc_job::{EmitOp, EstimateConfig, Move, ProgramSplit, Toolpath};
@@ -459,7 +459,7 @@ fn checked(project: &Project, quality: Quality) -> (Heightfield, Design, Compari
     let board = plan.board(Board::Female).unwrap();
     let field = cut(board, CellSpec::Quality(quality));
     let asked = design(project, board, &runs, *field.grid());
-    let found = compare(&field, &asked, UNCUT_MM);
+    let found = compare(&field, &asked, UNCUT_MM, GOUGE_MM);
     (field, asked, found)
 }
 
@@ -795,7 +795,7 @@ fn the_cost_of_each_part_at_each_quality() {
                 let built = started.elapsed();
                 let started = std::time::Instant::now();
                 let asked = design(&project, board, &runs, grid);
-                let found = compare(&field, &asked, UNCUT_MM);
+                let found = compare(&field, &asked, UNCUT_MM, GOUGE_MM);
                 let checked = started.elapsed();
                 println!(
                     "| {name} ({}) | {quality:?} | {} × {} | {moves} | {:.1} M | {:.0} ms | {:.0} ms ({} places) |",
@@ -974,4 +974,485 @@ fn a_project_with_no_model_simulates_as_before() {
     // The model is the only difference, and it is kept.
     assert!(!asked_too.kept().is_empty());
     assert_ne!(asked, asked_too);
+}
+
+/// A mesh as a file with one body holds it.
+fn mesh_file(mesh: &dc_geometry::TriMesh) -> dc_import::model::MeshFile {
+    let positions = mesh
+        .positions()
+        .iter()
+        .map(|p| {
+            #[allow(clippy::cast_possible_truncation, reason = "a file's f32")]
+            let narrowed = [p.x as f32, p.y as f32, p.z as f32];
+            narrowed
+        })
+        .collect();
+    dc_import::model::MeshFile {
+        bodies: vec![dc_import::model::MeshBody {
+            name: None,
+            mesh_f32: dc_import::model::RawMesh::new(positions, mesh.triangles().to_vec()).unwrap(),
+            placement: None,
+        }],
+        units: None,
+        notes: Vec::new(),
+    }
+}
+
+/// The sample project with no operation, a stock of `stock` (width,
+/// height, thickness) and `mesh` on it, its file's origin at `at` and
+/// its top at the stock's top. Its tools are the sample end mill, `t1`,
+/// and a ball nose `ball_mm` across, `t2`; its one shape is the sample
+/// rectangle `i1`, 50 × 30 mm at (10, 10).
+fn model_project(
+    stock: (f64, f64, f64),
+    mesh: &dc_geometry::TriMesh,
+    at: Point,
+    ball_mm: f64,
+) -> (Project, dc_project::InstanceId) {
+    let mut project = dc_project::test_support::sample_project();
+    project.operations.clear();
+    project.stock = dc_project::Stock {
+        width_mm: stock.0,
+        height_mm: stock.1,
+        thickness_mm: Some(stock.2),
+    };
+    project.tools.push(dc_project::Tool {
+        diameter_mm: ball_mm,
+        ..dc_project::test_support::tool_ball_3_175()
+    });
+    with_model(&project, &mesh_file(mesh), at)
+}
+
+/// A Surface Finish of `target` with the ball nose, id `finish`:
+/// Parallel along X, nothing left, round the model.
+fn finish_of(target: &dc_project::InstanceId) -> dc_project::SurfaceFinishOp {
+    dc_project::SurfaceFinishOp {
+        id: dc_project::OperationId::new("finish"),
+        targets: vec![target.clone()],
+        ..dc_project::test_support::sample_surface_finish()
+    }
+}
+
+/// A Surface Rough of `target` with the end mill, id `rough`, that
+/// leaves nothing on the model.
+fn rough_of(target: &dc_project::InstanceId) -> dc_project::SurfaceRoughOp {
+    dc_project::SurfaceRoughOp {
+        id: dc_project::OperationId::new("rough"),
+        targets: vec![target.clone()],
+        leave_radial_mm: 0.0,
+        leave_axial_mm: 0.0,
+        ..dc_project::test_support::sample_surface_rough()
+    }
+}
+
+/// The runs of every enabled operation of `project`, in its order, by
+/// the generators alone: a surface operation is generated and not yet
+/// exported (slice 12), so [`generated`], which builds the programs,
+/// refuses it.
+fn generated_alone(project: &Project) -> Vec<EmitOp> {
+    let findings = dc_job::validation(project);
+    assert!(!findings.has_errors(), "{findings:?}");
+    let mut runs = Vec::new();
+    for op in project.operations.iter().filter(|op| op.enabled()) {
+        let made = dc_job::generate_operation(project, op.id());
+        assert!(!made.findings.has_errors(), "{:?}", made.findings);
+        assert!(!made.runs.is_empty(), "{} has a run", op.id());
+        runs.extend(made.runs);
+    }
+    runs
+}
+
+/// What a project with a model comes to at Standard quality.
+struct Checked {
+    board: BoardPlan,
+    field: Heightfield,
+    asked: Design,
+}
+
+impl Checked {
+    fn of(project: &Project) -> Self {
+        let runs = generated_alone(project);
+        let plan = plan(project, &runs, &EstimateConfig::default()).unwrap();
+        let board = plan.board(Board::Female).unwrap().clone();
+        let field = cut(&board, CellSpec::Quality(Quality::Standard));
+        let asked = design(project, &board, &runs, *field.grid());
+        Self {
+            board,
+            field,
+            asked,
+        }
+    }
+
+    fn compared(&self, gouge_mm: f64) -> Comparison {
+        compare(&self.field, &self.asked, UNCUT_MM, gouge_mm)
+    }
+
+    /// The most any cell is below the lowest that is kept within `reach`
+    /// cells of it, mm: with a reach of 1, the comparison's own rule
+    /// and what a gouge threshold is compared with; with 0, below the
+    /// cell's own kept height. 0 when no cell is below.
+    fn deepest_under_mm(&self, reach: u32) -> f64 {
+        let grid = *self.field.grid();
+        let mut deepest_mm = 0.0_f64;
+        for j in 0..grid.ny() {
+            for i in 0..grid.nx() {
+                if !grid.on_board(i, j) || self.asked.kept_mm(i, j).is_none() {
+                    continue;
+                }
+                let mut lowest_mm = f64::INFINITY;
+                for b in j.saturating_sub(reach)..(j + reach + 1).min(grid.ny()) {
+                    for a in i.saturating_sub(reach)..(i + reach + 1).min(grid.nx()) {
+                        lowest_mm =
+                            lowest_mm.min(self.asked.kept_mm(a, b).unwrap_or(f64::NEG_INFINITY));
+                    }
+                }
+                deepest_mm = deepest_mm.max(lowest_mm - self.field.z_mm(i, j).unwrap());
+            }
+        }
+        deepest_mm
+    }
+}
+
+/// Acceptance 192 (capability 152): a Surface Finish that follows a
+/// hemisphere with a ball nose gouges nothing at Standard quality and
+/// the threshold the app starts with, nor at the least a threshold may
+/// be. Measured at Standard (cells of 0.049 mm): no cell is below the
+/// lowest the model is within a cell of it at all, so the margin is the
+/// whole threshold. Against a cell's own height alone, without the
+/// neighbourhood, the stock is 0.0003 mm lower at the most.
+#[test]
+fn a_finish_on_a_hemisphere_has_no_gouge() {
+    use dc_geometry::mesh::shapes;
+    let dome = shapes::hemisphere(15.0, 96, 24);
+    let (mut project, id) = model_project(
+        (50.0, 50.0, 20.0),
+        dome.mesh(),
+        Point::new(25.0, 25.0),
+        3.175,
+    );
+    project
+        .operations
+        .push(Operation::SurfaceFinish(finish_of(&id)));
+    let checked = Checked::of(&project);
+    // The dome is cut: the stock is at the floor beside it, 15 mm down.
+    let found = facts(&checked.field, &checked.board.sim_runs());
+    assert_approx_eq!(found.deepest_mm, 15.0, 0.01);
+    // The model is kept, by the project's first model.
+    let (i, j) = checked
+        .asked
+        .grid()
+        .cell_at(Point::new(25.0, 25.0))
+        .unwrap();
+    assert_approx_eq!(checked.asked.kept_mm(i, j).unwrap(), 20.0, 0.01);
+    assert_eq!(checked.asked.kept_by(i, j), Some(0));
+
+    let deepest_mm = checked.deepest_under_mm(1);
+    for gouge_mm in [GOUGE_MM, GOUGE_RANGE_MM.0] {
+        let compared = checked.compared(gouge_mm);
+        assert!(
+            compared.gouges.is_empty(),
+            "at {gouge_mm} mm: {:?}; deepest {deepest_mm} mm",
+            compared.gouges
+        );
+        assert!(
+            compared
+                .flags
+                .iter()
+                .all(|f| f & dc_job::sim::GOUGE_FLAG == 0)
+        );
+    }
+    assert!(
+        deepest_mm < GOUGE_MM / 10.0,
+        "the finish is {deepest_mm} mm under the model: little margin under {GOUGE_MM}"
+    );
+    // Without the neighbourhood: under a cell's own height, the highest
+    // the model is over it, by rounding and no more.
+    let own_mm = checked.deepest_under_mm(0);
+    assert!(own_mm < 0.001, "{own_mm} mm under a cell's own height");
+}
+
+/// Acceptance 192 (capability 152), on the wedge. A Surface Rough that
+/// leaves nothing does not gouge it: each level is cleared outside the
+/// model's own section at that level with a flat cutter's footprint, so
+/// its steps touch the ramp and never enter it, and no threshold in the
+/// range finds one. (The functional spec's draft expected the steps to
+/// cut into the slope; they do not, and 152 and 192 say so now.)
+///
+/// What does gouge the wedge is a Pocket drawn across it: 1.5 mm deep
+/// from the stock's top, it is under the ramp wherever the ramp is
+/// higher than its floor, by up to 1.5 mm at the ramp's high end. It is
+/// reported where it passes the threshold, by the Pocket, with its
+/// depth, over less of the ramp as the threshold rises, and not at all
+/// at a threshold above its depth.
+#[test]
+fn a_rough_with_no_leave_does_not_gouge_a_wedge_and_a_pocket_does() {
+    use dc_geometry::mesh::shapes;
+    // 40 mm long, rising 10 mm: from 2 mm at X = 10 to the stock's top
+    // at X = 50, where its wall is.
+    let wedge = shapes::wedge(40.0, 30.0, 10.0);
+    let (mut project, id) = model_project(
+        (60.0, 50.0, 12.0),
+        wedge.mesh(),
+        Point::new(10.0, 10.0),
+        3.175,
+    );
+    project
+        .operations
+        .push(Operation::SurfaceRough(rough_of(&id)));
+    let roughed = Checked::of(&project);
+    // It cut: five levels of 2 mm and the floor.
+    let found = facts(&roughed.field, &roughed.board.sim_runs());
+    assert_approx_eq!(found.deepest_mm, 10.0, 1e-6);
+    assert!(found.removed_mm3 > 5000.0, "{} mm³", found.removed_mm3);
+    let deepest_mm = roughed.deepest_under_mm(1);
+    assert!(deepest_mm <= 1e-9, "the rough is {deepest_mm} mm under");
+    for gouge_mm in [GOUGE_RANGE_MM.0, GOUGE_MM, GOUGE_RANGE_MM.1] {
+        let compared = roughed.compared(gouge_mm);
+        assert!(compared.gouges.is_empty(), "{:?}", compared.gouges);
+        // A rough asks for nothing: nothing is uncut either.
+        assert!(compared.places.is_empty(), "{:?}", compared.places);
+    }
+
+    // The Pocket over the sample rectangle, from (10, 10) to (60, 40):
+    // across the whole wedge, 1.5 mm deep.
+    project.operations.clear();
+    project
+        .operations
+        .push(Operation::Pocket(dc_project::PocketOp {
+            id: dc_project::OperationId::new("pocket"),
+            name: "Across".into(),
+            depth_mm: Some(1.5),
+            ..dc_project::test_support::sample_pocket()
+        }));
+    let pocketed = Checked::of(&project);
+    let deepest_mm = pocketed.deepest_under_mm(1);
+    // The ramp is 0.25 mm higher a millimetre along: a cell's rise is
+    // what the neighbourhood takes off the 1.5 mm.
+    let cell_mm = pocketed.field.grid().cell_mm();
+    assert_approx_eq!(deepest_mm, 1.5, 2.0 * 0.25 * cell_mm + 1e-9);
+    let mut last_mm2 = f64::INFINITY;
+    for gouge_mm in [GOUGE_MM, 0.5, 1.0] {
+        let compared = pocketed.compared(gouge_mm);
+        let [gouge] = &compared.gouges[..] else {
+            panic!("at {gouge_mm} mm: {:?}", compared.gouges);
+        };
+        let run = usize::from(gouge.op.expect("a run cut it"));
+        assert_eq!(pocketed.board.runs[run].op.as_str(), "pocket");
+        assert_approx_eq!(gouge.height_mm, deepest_mm, 1e-12);
+        // From where the ramp is the threshold above the Pocket's
+        // floor, 4 mm along for each millimetre, to its high end; as
+        // wide as the wedge, less what the tool's round corners and the
+        // cell at each edge leave.
+        let from_x = 50.0 - (1.5 - gouge_mm) * 4.0;
+        assert_approx_eq!(gouge.bounds.min.x, from_x, 3.0 * cell_mm);
+        assert_approx_eq!(gouge.bounds.max.x, 50.0, 2.0 * cell_mm);
+        let most_mm2 = (50.0 - from_x) * 30.0;
+        assert!(
+            gouge.area_mm2 < most_mm2 && gouge.area_mm2 > 0.9 * most_mm2,
+            "at {gouge_mm} mm: {} mm² of {most_mm2}",
+            gouge.area_mm2
+        );
+        assert!(gouge.area_mm2 < last_mm2, "less as the threshold rises");
+        last_mm2 = gouge.area_mm2;
+        // The report names the Pocket.
+        let lines =
+            dc_job::simulate::describe_gouges(&project, &pocketed.board, &compared, gouge_mm);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[1].starts_with("  `Across` (pocket): 1 place, "),
+            "{lines:?}"
+        );
+    }
+    // A threshold above its depth finds none.
+    let above = pocketed.compared(GOUGE_RANGE_MM.1);
+    assert!(above.gouges.is_empty(), "{:?}", above.gouges);
+    assert_eq!(
+        dc_job::simulate::describe_gouges(&project, &pocketed.board, &above, GOUGE_RANGE_MM.1),
+        ["No gouges: nowhere is the stock more than 2.000 mm below what must stay."]
+    );
+}
+
+/// A block 60 × 40 × 10 mm with a groove 2 mm wide and 4 mm deep along
+/// Y in its middle, from X = 29 to 31: three boxes side by side.
+fn grooved_block() -> dc_geometry::TriMesh {
+    use dc_geometry::mesh::shapes::block;
+    let parts = [
+        block(Point3::new(0.0, 0.0, 0.0), Point3::new(29.0, 40.0, 10.0)),
+        block(Point3::new(29.0, 0.0, 0.0), Point3::new(31.0, 40.0, 6.0)),
+        block(Point3::new(31.0, 0.0, 0.0), Point3::new(60.0, 40.0, 10.0)),
+    ];
+    let (mut positions, mut triangles) = (Vec::new(), Vec::new());
+    for part in &parts {
+        let base = u32::try_from(positions.len()).unwrap();
+        positions.extend_from_slice(part.positions());
+        triangles.extend(
+            part.triangles()
+                .iter()
+                .map(|t| t.map(|corner| corner + base)),
+        );
+    }
+    dc_geometry::TriMesh::new(positions, triangles).unwrap()
+}
+
+/// Acceptance 191 (capability 151): the model is the design surface.
+/// A Surface Finish with a 6 mm ball nose over a block with a groove
+/// 2 mm wide and 4 mm deep, inside a rectangle on the block's top: the
+/// ball cannot enter the groove, and the stock left standing in it is
+/// uncut material, one place, by the finish, nearly the groove's whole
+/// depth high (the ball sinks 0.17 mm between its edges); nothing on
+/// the open top is. Nothing is gouged. A Surface Rough alone asks for
+/// nothing, so nothing it leaves is uncut.
+#[test]
+fn a_groove_too_narrow_is_uncut() {
+    // The block from (15, 15) to (75, 55), its top at the stock's top;
+    // the groove from X = 44 to 46.
+    let (mut project, id) = model_project(
+        (90.0, 70.0, 12.0),
+        &grooved_block(),
+        Point::new(15.0, 15.0),
+        6.0,
+    );
+    // The rectangle from (20, 20) to (70, 50), on the block's top.
+    project.instances[0].transform = dc_geometry::Transform::translate(20.0, 20.0);
+    let finish = dc_project::SurfaceFinishOp {
+        boundary: dc_project::Boundary::Shapes {
+            within: vec![dc_project::InstanceId::new("i1")],
+            keep_out: Vec::new(),
+        },
+        ..finish_of(&id)
+    };
+    project.operations.push(Operation::SurfaceFinish(finish));
+    let checked = Checked::of(&project);
+    let compared = checked.compared(GOUGE_MM);
+    let [place] = &compared.places[..] else {
+        panic!("{:?}", compared.places);
+    };
+    assert_eq!(place.op, Some(op_number(&project, "finish")));
+    let cell_mm = checked.field.grid().cell_mm();
+    // In the groove: its walls' cells are the grid's tolerance.
+    assert!(
+        place.bounds.min.x >= 44.0 && place.bounds.max.x <= 46.0,
+        "{:?}",
+        place.bounds
+    );
+    assert!(place.bounds.max.x - place.bounds.min.x > 2.0 - 4.0 * cell_mm);
+    // Along it where the ball's centre may be: the rectangle less the
+    // ball's radius at each end.
+    assert_approx_eq!(place.bounds.min.y, 23.0, 2.0 * cell_mm);
+    assert_approx_eq!(place.bounds.max.y, 47.0, 2.0 * cell_mm);
+    // 4 mm deep, less what the ball sinks between the groove's edges:
+    // 3 − √(3² − 1²) = 0.17 mm at its middle, less beside its walls.
+    assert!(
+        place.height_mm > 4.0 - 0.172 && place.height_mm < 4.0,
+        "{} mm",
+        place.height_mm
+    );
+    assert!(
+        compared.gouges.is_empty(),
+        "{:?}; deepest {} mm",
+        compared.gouges,
+        checked.deepest_under_mm(1)
+    );
+    // The design asks for the groove's floor in it and the top beside.
+    assert_approx_eq!(
+        asked_at(&checked.asked, Point::new(45.0, 35.0)).0,
+        8.0,
+        1e-9
+    );
+    assert_eq!(
+        asked_at(&checked.asked, Point::new(30.0, 35.0)),
+        (12.0, None)
+    );
+
+    // The rough alone, round the model: nothing is asked, nothing uncut.
+    project.operations.clear();
+    project
+        .operations
+        .push(Operation::SurfaceRough(rough_of(&id)));
+    let roughed = Checked::of(&project);
+    assert!(
+        roughed
+            .asked
+            .heights()
+            .iter()
+            .all(|z| (*z - 12.0).abs() <= 0.0),
+        "a rough asks for nothing"
+    );
+    let compared = roughed.compared(GOUGE_MM);
+    assert!(compared.places.is_empty(), "{:?}", compared.places);
+    assert!(compared.gouges.is_empty(), "{:?}", compared.gouges);
+    let found = facts(&roughed.field, &roughed.board.sim_runs());
+    assert!(found.removed_mm3 > 1000.0, "the rough cut: {found:?}");
+}
+
+/// Capabilities 147 and 152: the shapes an enabled surface operation
+/// keeps out of stay at the stock's top, and are no model's; a disabled
+/// operation keeps nothing, and a hidden model is not kept, though the
+/// shapes still are.
+#[test]
+fn a_shape_kept_out_of_stays_at_the_stock_top() {
+    use dc_job::sim::KEPT_SHAPE;
+    // The grooved block from (15, 15) to (75, 55), 2 mm under the
+    // stock's top; the rectangle from (2, 2) to (52, 32) across its
+    // corner.
+    let (mut project, id) = model_project(
+        (90.0, 70.0, 12.0),
+        &grooved_block(),
+        Point::new(15.0, 15.0),
+        6.0,
+    );
+    project.instances[0].transform = dc_geometry::Transform::translate(2.0, 2.0);
+    let model = project.instances.iter_mut().find(|i| i.id == id).unwrap();
+    model.z_top_mm = Some(10.0);
+    model.z_bottom_mm = Some(0.0);
+    project
+        .operations
+        .push(Operation::SurfaceRough(dc_project::SurfaceRoughOp {
+            boundary: dc_project::Boundary::Shapes {
+                within: Vec::new(),
+                keep_out: vec![dc_project::InstanceId::new("i1")],
+            },
+            ..rough_of(&id)
+        }));
+    let plan = plan(&project, &[], &EstimateConfig::default()).unwrap();
+    let board = plan.board(Board::Female).unwrap();
+    let grid = Grid::of(90.0, 70.0, CellSpec::Quality(Quality::Draft)).unwrap();
+    let kept_at = |project: &Project, x: f64, y: f64| {
+        let asked = design(project, board, &[], grid);
+        let (i, j) = grid.cell_at(Point::new(x, y)).unwrap();
+        (asked.kept_mm(i, j), asked.kept_by(i, j))
+    };
+    // In the shape, off the model and on it: the stock's top.
+    assert_eq!(kept_at(&project, 8.0, 8.0), (Some(12.0), Some(KEPT_SHAPE)));
+    assert_eq!(
+        kept_at(&project, 30.0, 25.0),
+        (Some(12.0), Some(KEPT_SHAPE))
+    );
+    // On the model beyond the shape: the model's own height.
+    let (z_mm, owner) = kept_at(&project, 65.0, 45.0);
+    assert_approx_eq!(z_mm.unwrap(), 10.0, 1e-6);
+    assert_eq!(owner, Some(0));
+    assert_eq!(kept_at(&project, 85.0, 65.0), (None, None));
+
+    // The model hidden: the shape is kept, the model is not.
+    let mut hidden = project.clone();
+    hidden
+        .instances
+        .iter_mut()
+        .find(|i| i.id == id)
+        .unwrap()
+        .visible = false;
+    assert_eq!(kept_at(&hidden, 8.0, 8.0), (Some(12.0), Some(KEPT_SHAPE)));
+    assert_eq!(kept_at(&hidden, 65.0, 45.0), (None, None));
+
+    // The operation disabled: only the model.
+    let mut disabled = project.clone();
+    let Operation::SurfaceRough(rough) = &mut disabled.operations[0] else {
+        panic!("the rough");
+    };
+    rough.enabled = false;
+    assert_eq!(kept_at(&disabled, 8.0, 8.0), (None, None));
+    let (z_mm, owner) = kept_at(&disabled, 30.0, 25.0);
+    assert_approx_eq!(z_mm.unwrap(), 10.0, 1e-6);
+    assert_eq!(owner, Some(0));
 }

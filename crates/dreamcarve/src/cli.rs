@@ -690,6 +690,11 @@ pub struct SimulateArgs {
     /// [default: 0.3].
     #[arg(long, value_name = "MM")]
     pub uncut_over: Option<f64>,
+    /// How far below what must stay (a model, a shape a surface
+    /// operation keeps out of) the stock must be cut to be listed as a
+    /// gouge, in millimetres, from 0.02 to 2 [default: 0.1].
+    #[arg(long, value_name = "MM")]
+    pub gouge_over: Option<f64>,
 }
 
 /// `--quality` values.

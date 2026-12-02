@@ -2307,6 +2307,15 @@ no_operation = "No one operation"
 frame_help = "Show these places from the top"
 narrow = "A place narrower than about {width} (two cells) is not found."
 
+# Gouges (phase 7, capability 152): where the finished stock is cut
+# below what a model asks to stay. The step's summary line says how
+# many, and the Result section lists them by the operation that cut.
+[sim.gouges]
+summary = "{count} {count|gouge|gouges}"
+none = "No gouges."
+row = "{name} · {count} {count|place|places} · {area} · up to {depth}"
+no_operation = "No one operation"
+
 [sim.display]
 title = "Display"
 

@@ -243,6 +243,9 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
                 uncut_mm: Some(file.simulation.uncut_mm)
                     .filter(|mm| mm.is_finite() && *mm > 0.0)
                     .unwrap_or(defaults.uncut_mm),
+                gouges_mm: Some(file.simulation.gouges_mm)
+                    .filter(|mm| mm.is_finite() && *mm > 0.0)
+                    .unwrap_or(defaults.gouges_mm),
                 speed: file
                     .simulation
                     .speed
@@ -359,6 +362,7 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
             model: prefs.sim.layers.model,
             uncut: prefs.sim.uncut_shown,
             uncut_mm: prefs.sim.uncut_mm(),
+            gouges_mm: prefs.sim.gouges_mm(),
             speed: prefs.sim.speed.map(dc_app::sim::Speed::multiple),
         },
         machine: prefs.machine.clone(),
@@ -461,6 +465,7 @@ mod tests {
             },
             uncut_shown: true,
             uncut_mm: 0.5,
+            gouges_mm: 0.25,
             speed: Some(dc_app::sim::Speed::X100),
         };
         assert_eq!(prefs_from_file(&prefs_to_file(&prefs)), prefs);
@@ -492,7 +497,13 @@ mod tests {
         // A threshold out of the check's range is written held to it.
         let mut wide = Prefs::default();
         wide.sim.uncut_mm = 99.0;
+        wide.sim.gouges_mm = 99.0;
         assert!((prefs_to_file(&wide).simulation.uncut_mm - 5.0).abs() < 1e-9);
+        assert!((prefs_to_file(&wide).simulation.gouges_mm - 2.0).abs() < 1e-9);
+        // A gouge threshold that is no length is the default's.
+        let mut bad = GuiPrefs::default();
+        bad.simulation.gouges_mm = f64::NAN;
+        assert!((prefs_from_file(&bad).sim.gouges_mm - 0.1).abs() < 1e-9);
     }
 
     /// What `gui.toml` holds for snapping and drawing is held to what the

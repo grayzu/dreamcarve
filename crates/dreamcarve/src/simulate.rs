@@ -3,8 +3,9 @@
 
 //! `dreamcarve simulate <dcv>` (phase 6 functional spec, capability 125):
 //! cuts the project's runs into its stock as the app's Simulate step
-//! does, prints what the stock is like then, and with `--out` writes it
-//! as a 16-bit grayscale PNG.
+//! does, prints what the stock is like then, with its uncut material
+//! and, for a project with a model, its gouges (phase 7, capability
+//! 153), and with `--out` writes it as a 16-bit grayscale PNG.
 //!
 //! It reads the runs `export` writes ([`dc_job::build()`], then
 //! [`dc_job::simulate::plan`]) and changes nothing (S22). A project
@@ -16,9 +17,12 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use dc_job::sim::{
-    CellSpec, Grid, Heightfield, Outcome, Quality, UNCUT_MM, UNCUT_RANGE_MM, build, compare, facts,
+    CellSpec, GOUGE_MM, GOUGE_RANGE_MM, Grid, Heightfield, Outcome, Quality, UNCUT_MM,
+    UNCUT_RANGE_MM, build, compare, facts,
 };
-use dc_job::simulate::{describe, describe_uncut, design, heightmap_png, is_heightmap, plan};
+use dc_job::simulate::{
+    describe, describe_gouges, describe_uncut, design, heightmap_png, is_heightmap, plan,
+};
 use dc_job::{Built, ProgramSplit};
 use dc_project::Board;
 use dreamcarve_shell::StagedFile;
@@ -89,6 +93,16 @@ pub fn run(args: &SimulateArgs) -> Result<ExitCode, Failure> {
             )));
         }
     };
+    let gouge_mm = match args.gouge_over {
+        None => GOUGE_MM,
+        Some(mm) if (GOUGE_RANGE_MM.0..=GOUGE_RANGE_MM.1).contains(&mm) => mm,
+        Some(mm) => {
+            return Err(Failure::error(format!(
+                "--gouge-over must be from {} to {} mm, not {mm}",
+                GOUGE_RANGE_MM.0, GOUGE_RANGE_MM.1
+            )));
+        }
+    };
     let spec = match (args.cell, args.quality) {
         (Some(cell_mm), _) => CellSpec::CellMm(cell_mm),
         (None, quality) => CellSpec::Quality(quality.map_or(Quality::Standard, Quality::from)),
@@ -111,9 +125,17 @@ pub fn run(args: &SimulateArgs) -> Result<ExitCode, Failure> {
     // anything: part-way, every later operation's shape would be uncut.
     if runs_cut == board.runs.len() && board.board == Board::Female {
         let asked = design(&project, board, &generated, grid);
-        let uncut = compare(&field, &asked, uncut_mm);
-        for line in describe_uncut(&project, &uncut, uncut_mm, grid.cell_mm()) {
+        let found = compare(&field, &asked, uncut_mm, gouge_mm);
+        for line in describe_uncut(&project, &found, uncut_mm, grid.cell_mm()) {
             outln!("{line}")?;
+        }
+        // Phase 7, capability 152: what was cut that must stay. Said
+        // only of a project that keeps something, a model, so a project
+        // with none reads as it did before there were models.
+        if !asked.kept().is_empty() {
+            for line in describe_gouges(&project, board, &found, gouge_mm) {
+                outln!("{line}")?;
+            }
         }
     }
     if let Some(out) = &args.out {

@@ -81,6 +81,7 @@ impl App {
             board: self.sim_board(),
             spec: CellSpec::Quality(prefs.quality),
             uncut_mm: prefs.uncut_mm(),
+            gouges_mm: prefs.gouges_mm(),
         }
     }
 

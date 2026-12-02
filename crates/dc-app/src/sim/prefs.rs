@@ -7,7 +7,7 @@
 //! under `[simulation]` in `gui.toml`; the project file holds nothing of
 //! the simulation.
 
-use dc_job::sim::{Quality, UNCUT_MM, UNCUT_RANGE_MM};
+use dc_job::sim::{GOUGE_MM, GOUGE_RANGE_MM, Quality, UNCUT_MM, UNCUT_RANGE_MM};
 
 use super::transport::Speed;
 
@@ -92,6 +92,9 @@ pub struct SimPrefs {
     pub uncut_shown: bool,
     /// How far above the design the stock stands before it is uncut, mm.
     pub uncut_mm: f64,
+    /// How far below what must stay the stock is before it is gouged,
+    /// mm (phase 7, capability 152).
+    pub gouges_mm: f64,
     /// The last Speed chosen; `None` until one is, and then a job opens
     /// at [`Speed::opening`].
     pub speed: Option<Speed>,
@@ -105,6 +108,7 @@ impl Default for SimPrefs {
             layers: Layers::default(),
             uncut_shown: false,
             uncut_mm: UNCUT_MM,
+            gouges_mm: GOUGE_MM,
             speed: None,
         }
     }
@@ -119,6 +123,17 @@ impl SimPrefs {
             UNCUT_MM
         } else {
             self.uncut_mm.clamp(least, most)
+        }
+    }
+
+    /// The gouge threshold, held to the range the check takes.
+    #[must_use]
+    pub fn gouges_mm(&self) -> f64 {
+        let (least, most) = GOUGE_RANGE_MM;
+        if self.gouges_mm.is_nan() {
+            GOUGE_MM
+        } else {
+            self.gouges_mm.clamp(least, most)
         }
     }
 }
@@ -164,6 +179,8 @@ mod tests {
         assert!(!prefs.layers.toolpath && !prefs.layers.rapids);
         assert!(!prefs.uncut_shown);
         assert_approx_eq!(prefs.uncut_mm(), 0.3, 1e-9);
+        // Phase 7, capability 152: a gouge is 0.1 mm or more.
+        assert_approx_eq!(prefs.gouges_mm(), 0.1, 1e-9);
         assert_eq!(prefs.speed, None);
     }
 
@@ -185,6 +202,10 @@ mod tests {
         for (set, want) in [(0.001, 0.05), (99.0, 5.0), (f64::NAN, 0.3), (1.25, 1.25)] {
             prefs.uncut_mm = set;
             assert_approx_eq!(prefs.uncut_mm(), want, 1e-9);
+        }
+        for (set, want) in [(0.001, 0.02), (99.0, 2.0), (f64::NAN, 0.1), (0.5, 0.5)] {
+            prefs.gouges_mm = set;
+            assert_approx_eq!(prefs.gouges_mm(), want, 1e-9);
         }
     }
 }

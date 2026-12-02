@@ -27,7 +27,10 @@ mod report;
 
 pub use design::design;
 pub use picture::{PICTURE_SOFTWARE, heightmap_png, is_heightmap};
-pub use report::{describe, describe_area, describe_duration, describe_uncut};
+pub use report::{
+    GougeGroup, describe, describe_area, describe_duration, describe_gouges, describe_uncut,
+    gouges_by_operation,
+};
 
 use dc_geometry::Point3;
 use dc_project::{Board, Operation, OperationId, Project, Stock, ToolId};
