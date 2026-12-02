@@ -14,8 +14,17 @@ before that; its changes are those under Unreleased.
   Rough clears the stock above one or more models in levels, adding a
   level at every flat, and leaves a skin for the finish; a Surface
   Finish follows the surface with the bit's own shape (ball nose,
-  tapered ball nose, end mill or V-bit) in Parallel passes, spaced by a
-  scallop height or a stepover. Both take a boundary (*Around the
+  tapered ball nose, end mill or V-bit), spaced by a scallop height or a
+  stepover, in one of three strategies: **Parallel**, straight passes at
+  an angle; **Waterline**, level rings round the model for steep sides,
+  with flats and tops filled and *Adaptive* rings on shallow slopes; and
+  **Constant scallop**, passes spaced along the surface so the ridges
+  are about as high on steep parts as on shallow ones. **Slope from**
+  and **Slope to** limit a finish to the steep or the shallow parts, so
+  a Waterline and a Parallel can share a model with no gap and no
+  overlap, and **After roughing** begins a finish with a pass along the
+  walls and over the floors of the rough's terraces (walls with an end
+  mill or a ball nose, floors with an end mill). Both take a boundary (*Around the
   model*, *The whole stock*, *Inside shapes* with shapes to keep out
   of), keep other models, a recess's walls and a cut-out's tabs, and
   export on all six post-processors with no arcs fitted. The safety pass
@@ -23,9 +32,8 @@ before that; its changes are those under Unreleased.
   floor, never into the model, never into kept material, and no move
   going down faster than the plunge rate (S23 to S26). A finish that
   reaches past what the roughs before it clear is warned of
-  (`surface_finish_outside_rough`). Waterline, Constant scallop, the
-  slope range and the cleanup passes are refused by name until they are
-  built ([Surface Rough](docs/book/src/user-guide/surface-rough.md),
+  (`surface_finish_outside_rough`)
+  ([Surface Rough](docs/book/src/user-guide/surface-rough.md),
   [Surface Finish](docs/book/src/user-guide/surface-finish.md)).
 - **Gouges in the Simulate step.** In a project with a model, Result ▸
   **Gouges** tints and lists every place the finished stock is cut more
@@ -42,6 +50,24 @@ before that; its changes are those under Unreleased.
   Rough and Surface Finish; a 3D section in Safety. The modeller recipes
   have not yet been run with the programs they name.
 
+- **Models in the app.** **New from model…** on the start screen,
+  **Add model** on the Design step, the File menu's two model items and
+  a dropped STL, OBJ, 3MF or TIFF open the **model sheet**: the file's
+  facts, the model in 3D as it will stand (drag to turn it), and what
+  the file does not say: units for an STL or OBJ (never guessed), which
+  axis is up and a flip, and for a picture of heights its width, White
+  at, Black at, Invert, Curve and Smoothing. A PNG or JPEG is a model
+  only when asked (*Add as a model instead…*). A file of several bodies
+  adds one model a body, as a group. A model's Properties hold its size
+  (locked or Z alone), its Top, turns about X and Y, and a heightmap's
+  settings; the Viewport draws it shaded and tinted by height, and the
+  Simulate step's **Layers ▸ Model** shows it in 3D before any
+  operation. A heightmap's surface continues flat at its picture's edge
+  height outside its rectangle, so a finish *Around the model* leaves
+  the margin at the shore's height. A 3MF that requires an extension
+  DreamCarve does not read is refused, naming it, as the 3MF
+  specification says; one that only uses one is read, with a note
+  ([Models](docs/book/src/user-guide/models.md)).
 - **The app notices when a model's file changes.** While a project is
   open the app looks at each model's file when the window gains the
   focus and every two seconds while it has it. A file that has changed
@@ -86,16 +112,12 @@ before that; its changes are those under Unreleased.
   units are, and DreamCarve does not guess a size: `--units mm|inch` is
   required for one. `dreamcarve init` on a model starts a project with
   the stock sized round it and as thick as the model is tall. A Profile
-  can cut round a model's outline, with tabs, as round any shape. The
-  operations that carve a model come later in phase 7
+  can cut round a model's outline, with tabs, as round any shape
   ([Command reference](docs/book/src/user-guide/overview.md#dreamcarve-model)).
 - **Models in the project file (phase 7, project format 33).** A
   project can hold models, meshes and heightmaps, each stored in the
   file with where it came from, and two operations that name them,
-  Surface Rough and Surface Finish. This build reads, checks and saves
-  them; adding a model and cutting one come with the rest of phase 7,
-  and until then nothing is exported while a surface operation is
-  enabled. A format 32 project opens unchanged and saves with an empty
+  Surface Rough and Surface Finish. A format 32 project opens unchanged and saves with an empty
   list of models and nothing else new
   ([The project file](docs/book/src/user-guide/project-file.md#models)).
 - **First tool: a tool change instead of `M61`.** One program for all
