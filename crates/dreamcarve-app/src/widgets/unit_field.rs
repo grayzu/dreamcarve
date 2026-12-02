@@ -407,8 +407,8 @@ pub(crate) fn field(ui: &mut Ui, spec: UnitField<'_>) -> FieldOutput {
             ui.data_mut(|d| d.insert_temp(reveal_id, true));
         }
     }
-    // The tooltips: what is wrong, then why the field is disabled or what
-    // it is, each a tooltip of its own; the same words describe the field
+    // The one tooltip: what is wrong while anything is, else why the
+    // field is disabled or what it is; all of them describe the field
     // for assistive tools.
     let none = Problems::none();
     let problems = problems.unwrap_or(&none);
@@ -421,12 +421,10 @@ pub(crate) fn field(ui: &mut Ui, spec: UnitField<'_>) -> FieldOutput {
     let response = if spec.enabled {
         crate::widgets::problem::hover(response, problems, said)
     } else {
-        let response = if problems.is_empty() {
-            response
-        } else {
-            response.on_disabled_hover_ui(|ui| crate::widgets::problem::tooltip(ui, problems))
-        };
         match said {
+            _ if !problems.is_empty() => {
+                response.on_disabled_hover_ui(|ui| crate::widgets::problem::tooltip(ui, problems))
+            }
             Some(reason) => response.on_disabled_hover_text(reason),
             None => response,
         }

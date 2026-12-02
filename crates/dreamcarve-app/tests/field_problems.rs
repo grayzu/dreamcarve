@@ -821,3 +821,56 @@ fn a_refused_shape_list_says_the_reason_alone() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// The phase 7 review (`g5`, `h7`): one tooltip on a field. While the
+/// field is marked, hovering it shows what is wrong and not its help as
+/// a second tooltip under it; the help stays on the label's hover and
+/// the help line. With nothing wrong, hovering it shows the help.
+#[test]
+fn a_marked_field_shows_one_tooltip() {
+    let help_of = |key: dc_app::StrKey| dc_app::Strings::english().get(key).to_owned();
+    // A typed field, the Stock step's Width.
+    let (mut h, dir) = plaque("problem-one-tooltip");
+    go_to(&mut h, "Stock");
+    let help = help_of(dc_app::StrKey::ProjectStockWidthHelp);
+    type_in(&mut h, "Width", "wide");
+    let reason = dc_app::units::parse_length_mm("wide", dc_project::Units::Mm)
+        .unwrap_err()
+        .to_string();
+    h.get_by_role_and_label(Role::TextInput, "Width").hover();
+    wait_for_tooltip(&mut h);
+    assert!(h.query_by_label(&reason).is_some(), "the reason shows");
+    assert!(
+        h.query_by_label(&help).is_none(),
+        "the help is no second tooltip"
+    );
+    type_in(&mut h, "Width", "200");
+    h.get_by_role_and_label(Role::TextInput, "Width").hover();
+    wait_for_tooltip(&mut h);
+    assert!(
+        h.query_by_label(&help).is_some(),
+        "unmarked, the help shows"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    // A dropdown, a surface operation's Keep out of.
+    let (mut h, dir) = keep_out_refused("problem-one-tooltip-list");
+    let help = help_of(dc_app::StrKey::EditorFieldBoundaryKeepOutHelp);
+    let at = h
+        .get_by_role_and_label(Role::ComboBox, "Keep out of")
+        .rect()
+        .center();
+    h.hover_at(at);
+    wait_for_tooltip(&mut h);
+    assert!(
+        h.query_all_by_label_contains("“scratch” has an open path")
+            .next()
+            .is_some(),
+        "the reason shows"
+    );
+    assert!(
+        h.query_by_label(&help).is_none(),
+        "the help is no second tooltip"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}

@@ -151,16 +151,20 @@ pub(crate) fn set_description(ui: &Ui, id: Id, problems: &Problems, help: Option
         .accesskit_node_builder(id, |node| node.set_description(text));
 }
 
-/// Gives `response` its tooltips: `problems` first, then `help`, each a
-/// tooltip of its own; a disabled control shows the problems too.
+/// Gives `response` its one tooltip: `problems` while it has any, which
+/// a disabled control shows too, and `help` otherwise. The help is not a
+/// second tooltip under the problems (the phase 7 review, `g5` and `h7`:
+/// two stacked over the row below crowd it); it stays on the label's
+/// hover, on the help line while the control has the keyboard, and in
+/// the accessible description after the problems ([`set_description`]).
 pub(crate) fn hover(response: Response, problems: &Problems, help: Option<&str>) -> Response {
-    let response = if problems.is_empty() {
-        response
-    } else if response.enabled() {
-        response.on_hover_ui(|ui| tooltip(ui, problems))
-    } else {
-        response.on_disabled_hover_ui(|ui| tooltip(ui, problems))
-    };
+    if !problems.is_empty() {
+        return if response.enabled() {
+            response.on_hover_ui(|ui| tooltip(ui, problems))
+        } else {
+            response.on_disabled_hover_ui(|ui| tooltip(ui, problems))
+        };
+    }
     match help {
         Some(help) if !help.is_empty() => response.on_hover_text(help),
         _ => response,
@@ -287,7 +291,7 @@ pub(crate) fn with_room<R>(ui: &mut Ui, problems: &Problems, add: impl FnOnce(&m
 /// as [`crate::widgets::help::control`] gives it), and, while `problems`
 /// has any, the mark: the outline `shape` (the control's frame and its
 /// corner radius) in the worst tier's stroke, the glyph at `place`, the
-/// problems as the control's first tooltip and at the head of its
+/// problems as the control's tooltip in place of the help and at the head of its
 /// accessible description, and on the help line before the help.
 pub(crate) fn mark(
     ui: &Ui,
@@ -343,8 +347,8 @@ pub(crate) fn mark(
     if focused {
         let _ = crate::widgets::help::problems(ui, name, problems);
     }
-    // The help's tooltip names the control where it has no name yet, and
-    // would describe it: the problems' words go first.
+    // The problems' words are the tooltip, and go first in the
+    // description, before the help.
     let response = hover(response, problems, help.as_deref());
     set_description(ui, response.id, problems, help.as_deref());
     response

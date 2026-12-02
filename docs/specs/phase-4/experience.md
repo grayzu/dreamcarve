@@ -797,8 +797,10 @@ Controls:
   for each problem a 12-px line of its glyph and its severity's word
   (*error*, *warning*, *hint*) in the status's text colour, its message
   in 13 px as the drawer words it, and its code in JetBrains Mono in
-  text.secondary where it has one; the field's help follows as a second
-  tooltip. The same words, a line a problem, lead the field's
+  text.secondary where it has one. The field's help is not a second
+  tooltip under them (phase 7 review: two stacked crowd the row below);
+  it stays on the label's hover and the help line. The same words, a
+  line a problem, lead the field's
   accessible description and name the glyph. While the field has the
   keyboard they are on the help line (below). A glyph whose field has a
   finding of the project is a button: it shows its status tint and the
@@ -820,8 +822,8 @@ Controls:
   tooltip, with the `.dcv` field name in JetBrains Mono on a second
   line; the label's underline (1 px dotted, text.disabled) appears on
   hover to say it has help; hovering the *field* shows the same help (a
-  field with a problem shows the problem first, with the help as a
-  second tooltip under it). And while a field has the keyboard, its help
+  field with a problem shows the problem instead: one tooltip, never
+  two). And while a field has the keyboard, its help
   is the **help line** at the foot of the panel that holds it, the step
   panel's, the Inspector's or a sheet's: a hairline, then `info` 16 px
   in text.secondary, the field's label in 13-px Medium and the help in
@@ -1388,8 +1390,8 @@ is a bug).
 - **Tooltips.** `response.on_hover_text` with `interaction.tooltip_delay
   0.5` and `tooltip_grace_time 0.2`; the field help tooltip is a
   `on_hover_ui` with two labels (Body, then Monospace), and a field's
-  problem tooltip an `on_hover_ui` called before it, so it stacks above
-  the help. `on_hover_ui` does not describe a widget for assistive
+  problem tooltip an `on_hover_ui` called in its place while the field
+  has a problem. `on_hover_ui` does not describe a widget for assistive
   tools, so the problem's words are set as the node's description.
 - **Animation.** `style.animation_time 0.15`; disclosure uses
   `CollapsingState`'s built-in `animate_bool`; washes use

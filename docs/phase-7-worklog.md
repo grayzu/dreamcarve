@@ -600,6 +600,11 @@ spec it belongs to.
   with each program, none being installed. One generator,
   `book::models_screenshots`, writes the eleven pictures, and is
   ignored as the other generators are (55 ignored).
+- Review fixes. **A marked control has one tooltip**: its problems,
+  with no help stacked under them (`g5`, `h7`); the help stays on the
+  label's hover, the help line and the description. `experience.md`
+  said to stack them and is amended; every field changes, the Stock
+  step's included, since all draw `widgets::problem::hover`.
 
 ## Where it stands
 

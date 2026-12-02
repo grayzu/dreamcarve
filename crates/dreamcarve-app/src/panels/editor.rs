@@ -1009,14 +1009,20 @@ fn checkbox(
         Some(shape),
         Place::Beside,
     );
-    let response = response.on_hover_ui(|ui| {
-        ui.label(egui::RichText::new(help).text_style(TextStyle::Body));
-        ui.label(
-            egui::RichText::new(slot.key())
-                .text_style(TextStyle::Monospace)
-                .color(palette.text_secondary),
-        );
-    });
+    // The box is its own label: its help, with the file's name, is its
+    // tooltip while nothing is wrong at it, and the problems are then.
+    let response = if problems.is_empty() {
+        response.on_hover_ui(|ui| {
+            ui.label(egui::RichText::new(help).text_style(TextStyle::Body));
+            ui.label(
+                egui::RichText::new(slot.key())
+                    .text_style(TextStyle::Monospace)
+                    .color(palette.text_secondary),
+            );
+        })
+    } else {
+        response
+    };
     if response.changed() {
         commit(
             ui,
