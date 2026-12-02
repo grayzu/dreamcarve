@@ -76,9 +76,9 @@
 - DreamCarve's toolpath has fewer points: about 30 a pass where
   PureCutCNC has up to 190, one a sample, since points in a line are
   merged.
-- **Compared at the toolpath, not the program.** DreamCarve writes no
-  program for a surface operation until phase 7's slice 12 gives the
-  safety pass its material. A finish's program cannot match
-  PureCutCNC's text in any case, since its heights differ within the
+- **Compared at the toolpath, not the program.** A finish's program
+  cannot match PureCutCNC's text, since its heights differ within the
   bound above; `program.nc` is kept as the record of what PureCutCNC
-  wrote.
+  wrote. DreamCarve's own program for the case is written through the
+  whole safety pass (S23 to S25 among its rules) by
+  `crates/dc-gcode/tests/golden.rs`, `surface_cases_are_written`.

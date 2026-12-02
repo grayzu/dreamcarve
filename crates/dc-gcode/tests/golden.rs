@@ -624,19 +624,103 @@ const PHOTO_CASES: [&str; 2] = ["photo-raster-inch", "photo-raster-metric"];
 
 /// The surface cases: Surface Rough's (phase 7, slice 10; acceptance
 /// 177) and Surface Finish's with the Parallel strategy (slice 11;
-/// acceptance 183). They are not compared here yet: no program is
-/// written for a surface operation until slice 12 gives the safety pass
-/// its material, so `crates/dc-cam/tests/surface_golden.rs` compares
-/// each case's `toolpath.json` with the generator's toolpath. Slice 12
-/// gives each rough case a test here on `program.nc`; a finish's heights
-/// differ from PureCutCNC's within each case's stated bound, so its
-/// comparison stays one of toolpaths.
+/// acceptance 183). Since slice 12 gave the safety pass a surface
+/// operation's material each is written here, through the whole pass
+/// ([`surface_cases_are_written`]), and each rough's program is held to
+/// PureCutCNC's `program.nc` in what the two programs share exactly:
+/// the levels it cuts at ([`surface_rough_cases_cut_at_the_golden_levels`]).
+/// Where the rings run is compared at the toolpath, with what is and is
+/// not matched, in `crates/dc-cam/tests/surface_golden.rs`; a finish's
+/// heights differ from PureCutCNC's within each case's stated bound, so
+/// its comparison stays there too.
 const SURFACE_CASES: [&str; 4] = [
     "surface-block-rough",
     "surface-model-in-pocket-rough",
     "surface-block-parallel",
     "surface-cone-parallel",
 ];
+
+/// True for the two surface operations.
+fn is_surface(op: &Operation) -> bool {
+    matches!(op, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_))
+}
+
+/// The heights, machine Z in mm, highest first, of the cutting moves of
+/// `text` that move across at one height below `below`: a program's
+/// levels.
+fn levels_of(text: &str, below: f64) -> Vec<f64> {
+    let mut levels: Vec<f64> = dc_gcode::parse_motion(text)
+        .expect("the program parses")
+        .iter()
+        .filter(|mv| !matches!(mv.kind, dc_gcode::parse::MotionKind::Rapid))
+        .filter_map(|mv| {
+            let (fx, fy, fz) = (mv.from.x?, mv.from.y?, mv.from.z?);
+            let (tx, ty, tz) = (mv.to.x?, mv.to.y?, mv.to.z?);
+            ((fz - tz).abs() < 1e-9 && (fx - tx).hypot(fy - ty) > 1e-6 && tz < below).then_some(tz)
+        })
+        .collect();
+    levels.sort_by(|a, b| b.total_cmp(a));
+    levels.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    levels
+}
+
+/// Acceptance 177 on `program.nc`: each rough case's program, written by
+/// DreamCarve through the safety pass, cuts at exactly the levels of
+/// PureCutCNC's, to the thousandth of a millimetre both are written to.
+/// In the model-in-pocket case the Pocket is in the project for the
+/// floor it gives and is not written: PureCutCNC's program holds the
+/// rough alone.
+#[test]
+fn surface_rough_cases_cut_at_the_golden_levels() {
+    for (name, below) in [
+        ("surface-block-rough", 0.0),
+        ("surface-model-in-pocket-rough", 0.0),
+    ] {
+        let project = harness::load(name);
+        let ours = harness::emit_program_with_warnings(name, &project, &is_surface).0;
+        let golden = std::fs::read_to_string(harness::golden_dir(name).join("program.nc"))
+            .unwrap_or_else(|e| panic!("{name}: program.nc: {e}"));
+        let (ours, golden) = (levels_of(&ours, below), levels_of(&golden, below));
+        assert!(golden.len() >= 4, "{name}: {} golden levels", golden.len());
+        assert_eq!(ours.len(), golden.len(), "{name}: {ours:?} for {golden:?}");
+        for (a, b) in ours.iter().zip(&golden) {
+            assert!(
+                (a - b).abs() <= 0.001 + 1e-9,
+                "{name}: {ours:?} for {golden:?}"
+            );
+        }
+    }
+}
+
+/// Phase 7, slice 12: every surface case's project is written, a rough
+/// and a finish alike, and the program has passed the whole safety
+/// pass, S23 to S25 among its rules; no arc is fitted to it.
+#[test]
+fn surface_cases_are_written() {
+    for name in SURFACE_CASES {
+        let project = harness::load(name);
+        let text = harness::emit_program_with_warnings(name, &project, &is_surface).0;
+        let cuts = dc_gcode::parse_motion(&text)
+            .expect("the program parses")
+            .iter()
+            .filter(|mv| !matches!(mv.kind, dc_gcode::parse::MotionKind::Rapid))
+            .count();
+        assert!(cuts > 100, "{name}: {cuts} cutting moves");
+        if name.ends_with("-parallel") {
+            let arcs = dc_gcode::parse_motion(&text)
+                .expect("the program parses")
+                .iter()
+                .filter(|mv| {
+                    matches!(
+                        mv.kind,
+                        dc_gcode::parse::MotionKind::ArcCw | dc_gcode::parse::MotionKind::ArcCcw
+                    )
+                })
+                .count();
+            assert_eq!(arcs, 0, "{name}: an arc in a finish");
+        }
+    }
+}
 
 /// The V-Carve cases (phase 3, slice 10, #410), which their own tests
 /// compare.
@@ -680,7 +764,7 @@ const CASES: [(&str, fn()); 18] = [
 /// except `smoke` (a capture check only, its README says) and the
 /// `post-<id>-coaster` cases, which `dreamcarve`'s CLI tests compare byte
 /// for byte. The [`VCARVE_CASES`] and [`PHOTO_CASES`] have their own
-/// tests, and the [`SURFACE_CASES`] theirs in `dc-cam` for now. A case added
+/// tests, and the [`SURFACE_CASES`] theirs above and in `dc-cam`. A case added
 /// without a test fails this.
 #[test]
 fn phase_1_and_2_cases_are_unchanged() {

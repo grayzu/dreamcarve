@@ -368,9 +368,8 @@ fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -
         // summaries, the estimate and the simulation. A Surface Finish
         // cuts with the Parallel strategy; its other strategies and
         // options are refused by name until their slices build them.
-        // Neither kind is exported until phase 7's slice 12 gives the
-        // safety pass a surface operation's material: it refuses the
-        // first cutting move.
+        // Both kinds are exported: the safety pass holds their programs
+        // to the surface it makes again from the project (S23 to S25).
         Operation::SurfaceRough(op) => {
             generate_surface_rough(project, op).map(|(t, w)| (plain(t), w))
         }

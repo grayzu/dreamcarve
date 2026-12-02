@@ -215,17 +215,17 @@ fn findings_carry_tier_op_and_shape() {
     );
 }
 
-/// Phase 7, slice 10 (`docs/specs/phase-7/design.md`, "Slices"): a
-/// Surface Rough is generated like any operation, one tool run with its
-/// tool, which the preview and the simulation read
-/// ([`Built::generated`]). No program is written for it yet: the safety
-/// pass has no material for a surface operation until slice 12, so it
-/// refuses the first move that cuts, and nothing is exported.
+/// Phase 7, slices 10 and 12 (`docs/specs/phase-7/design.md`,
+/// "Slices"): a Surface Rough is generated like any operation, one tool
+/// run with its tool, which the preview and the simulation read
+/// ([`Built::generated`]), and it is exported: its program is written
+/// once the safety pass has held it to the surface it makes again from
+/// the project (S23 to S25).
 #[test]
-fn a_surface_rough_is_generated_and_not_yet_exported() {
+fn a_surface_rough_is_generated_and_exported() {
     let mut project = relief_project();
-    // The rough alone: the finish is refused at the same place
-    // (`a_surface_finish_is_generated_and_not_yet_exported`).
+    // The rough alone: the finish has its own test
+    // (`a_surface_finish_is_generated_and_exported`).
     project
         .operations
         .retain(|op| !matches!(op, Operation::SurfaceFinish(_)));
@@ -235,33 +235,26 @@ fn a_surface_rough_is_generated_and_not_yet_exported() {
     assert_eq!(generated.runs.len(), 1);
 
     let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
     let runs = built.generated.expect("every operation generates");
     assert!(runs.iter().any(|run| run.op.id() == &rough));
-    assert!(built.programs.is_empty(), "nothing is exported yet");
-    // One error, the safety pass's, at the rough's first cutting line.
-    let [error] = &built.findings.errors[..] else {
-        panic!("{:?}", built.findings.errors);
-    };
-    assert!(
-        error.message.starts_with("emitted line ")
-            && error
-                .message
-                .ends_with(" takes operation `o2`'s tool outside the material it may cut"),
-        "{}",
-        error.message
-    );
+    assert!(!built.programs.is_empty(), "the rough is exported");
+    let text: String = built.programs.iter().map(|p| p.text.as_str()).collect();
+    assert!(text.lines().filter(|l| l.starts_with("G1")).count() > 20);
 }
 
-/// Phase 7, slice 11 (`docs/specs/phase-7/design.md`, "Slices"): a
-/// Surface Finish with the Parallel strategy is generated like any
-/// operation, one tool run with its tool, which the preview, the
-/// summaries and the estimate read ([`Built::generated`]). No program is
-/// written for it yet: the safety pass has no material for a surface
-/// operation until slice 12, so it refuses the first move that cuts, and
-/// nothing is exported. What the user sees is that one error, on the
-/// operation.
+/// Phase 7, slices 11 and 12 (`docs/specs/phase-7/design.md`,
+/// "Slices"): a Surface Finish with the Parallel strategy is generated
+/// like any operation, one tool run with its tool, which the preview,
+/// the summaries and the estimate read ([`Built::generated`]), and it is
+/// exported, with the rough before it, in the programs the project's
+/// post-processor splits them into; the estimate counts its time.
 #[test]
-fn a_surface_finish_is_generated_and_not_yet_exported() {
+fn a_surface_finish_is_generated_and_exported() {
     let mut project = relief_project();
     project
         .operations
@@ -281,20 +274,31 @@ fn a_surface_finish_is_generated_and_not_yet_exported() {
     assert_eq!(run.tool.id, ToolId::new("t2"));
 
     let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
     let runs = built.generated.expect("every operation generates");
     assert!(runs.iter().any(|run| run.op.id() == &finish));
-    assert!(built.programs.is_empty(), "nothing is exported yet");
-    let [error] = &built.findings.errors[..] else {
-        panic!("{:?}", built.findings.errors);
-    };
-    assert!(
-        error.message.starts_with("emitted line ")
-            && error
-                .message
-                .ends_with(" takes operation `o3`'s tool outside the material it may cut"),
-        "{}",
-        error.message
-    );
+    assert!(!built.programs.is_empty(), "the finish is exported");
+    // With its rough and the cut-out, in every split the post-processor
+    // writes: three tools are three programs, each through the safety
+    // pass.
+    let whole = relief_project();
+    for split in [ProgramSplit::ProjectDefault, ProgramSplit::ProgramPerTool] {
+        let built = dc_job::build(&whole, split, DATE);
+        assert!(
+            built.findings.errors.is_empty(),
+            "{split:?}: {:?}",
+            built.findings.errors
+        );
+        assert!(
+            built.programs.len() >= 2,
+            "{} programs",
+            built.programs.len()
+        );
+    }
 
     // The strategies and options that are not built are an error on the
     // operation, by name, and nothing is generated for them.
@@ -317,27 +321,36 @@ fn a_surface_finish_is_generated_and_not_yet_exported() {
     );
 }
 
-/// A Surface Finish whose tool lacks its feed, its plunge rate or its
-/// spindle speed fails as every operation's does, at validation, which
+/// A Surface Rough or a Surface Finish whose tool lacks its feed, its
+/// plunge rate or its spindle speed fails as every operation's does, at
+/// validation, which
 /// names the tool's field: no rate and no speed is invented, and no
 /// program is written. (The generator refuses a missing rate itself,
 /// whoever calls it: `dc-cam`'s `a_tool_without_a_rate_is_refused`.)
 #[test]
-fn a_surface_finish_needs_its_tools_rates_and_speed() {
-    for (field, said) in [
-        ("feed", "tools[t2].feed_mm_min is not set"),
-        ("plunge", "tools[t2].plunge_mm_min is not set"),
-        ("rpm", "tools[t2].rpm is not set"),
+fn a_surface_operation_needs_its_tools_rates_and_speed() {
+    for (rough, field, said) in [
+        (false, "feed", "tools[t2].feed_mm_min is not set"),
+        (false, "plunge", "tools[t2].plunge_mm_min is not set"),
+        (false, "rpm", "tools[t2].rpm is not set"),
+        (true, "feed", "tools[t1].feed_mm_min is not set"),
+        (true, "plunge", "tools[t1].plunge_mm_min is not set"),
+        (true, "rpm", "tools[t1].rpm is not set"),
     ] {
         let mut project = relief_project();
-        project
-            .operations
-            .retain(|op| matches!(op, Operation::SurfaceFinish(_)));
+        project.operations.retain(|op| {
+            if rough {
+                matches!(op, Operation::SurfaceRough(_))
+            } else {
+                matches!(op, Operation::SurfaceFinish(_))
+            }
+        });
+        let id = if rough { "t1" } else { "t2" };
         let tool = project
             .tools
             .iter_mut()
-            .find(|t| t.id == ToolId::new("t2"))
-            .expect("the relief's ball nose");
+            .find(|t| t.id == ToolId::new(id))
+            .expect("the operation's tool");
         match field {
             "feed" => tool.feed_mm_min = None,
             "plunge" => tool.plunge_mm_min = None,

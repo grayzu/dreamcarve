@@ -55,13 +55,14 @@ Captured from PureCutCNC commit `2ebab10e5e17c48281ff96805d5e936af135cb58` with
 - Frame of `toolpath.json`: PureCutCNC's internal one, millimetres,
   Y-down with the origin's Y at 76.2 mm. A point maps to DreamCarve's
   project space as `x`, `76.2 − y`, `z`.
-- **Compared at the toolpath, not the program.** DreamCarve writes no
-  program for a surface operation until phase 7's slice 12 gives the
-  safety pass its material, so `crates/dc-cam/tests/surface_golden.rs`
-  compares `toolpath.json` with `dc_cam::generate_surface_rough`'s
-  toolpath. Slice 12 switches the case to `program.nc` in
-  `crates/dc-gcode/tests/golden.rs`, where it is listed in
-  `SURFACE_CASES`.
+- **Compared at the toolpath, and the levels at the program.**
+  `crates/dc-cam/tests/surface_golden.rs` compares `toolpath.json` with
+  `dc_cam::generate_surface_rough`'s toolpath, with what is and is not
+  matched above. `crates/dc-gcode/tests/golden.rs` writes DreamCarve's
+  own program for the case through the whole safety pass (S23 to S25
+  among its rules) and holds it to `program.nc` in what the two share
+  exactly, the levels cut at
+  (`surface_rough_cases_cut_at_the_golden_levels`).
 
 Files: `program.nc` is the emitted G-code; `toolpath.json` is the
 key-sorted toolpath per operation in PureCutCNC's internal (Y-down) frame.

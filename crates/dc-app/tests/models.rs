@@ -408,8 +408,6 @@ fn updating_a_model_is_one_undo_step_that_keeps_the_work() {
 /// project built afresh with the new mesh, and one undo restores the
 /// old ones.
 #[test]
-#[ignore = "acceptance 170 (toolpaths): the surface generators only refuse until slices 10 and \
-            11; slice 12 un-ignores this"]
 fn updated_toolpaths_are_a_fresh_projects() {
     let mut harness = worked_relief();
     harness.generate();

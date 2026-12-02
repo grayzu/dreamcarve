@@ -429,8 +429,29 @@ fn emit_program(name: &str, project: &Project) -> String {
 
 /// [`emit_program`] for the project as it is.
 fn emit_program_as_is(name: &str, project: &Project) -> String {
+    let (text, warnings) = emit_program_with_warnings(name, project, &|_| true);
+    assert!(
+        warnings.is_empty(),
+        "{name}: the program emits without warnings: {warnings:?}"
+    );
+    text
+}
+
+/// The one program of the project's enabled operations that `written`
+/// picks, and what the emitter warns of: a surface case's, whose rough
+/// may have corners too small to write as arcs, and whose Pocket, there
+/// for the floor it gives, is not in PureCutCNC's program.
+pub fn emit_program_with_warnings(
+    name: &str,
+    project: &Project,
+    written: &dyn Fn(&Operation) -> bool,
+) -> (String, Vec<dc_gcode::ExportWarning>) {
     let mut ops = Vec::new();
-    for op in project.operations.iter().filter(|op| op.enabled()) {
+    for op in project
+        .operations
+        .iter()
+        .filter(|op| op.enabled() && written(op))
+    {
         let tool = tool_of(project, op).clone();
         let (emit_op, warnings) = match op {
             Operation::Profile(p) => {
@@ -452,10 +473,19 @@ fn emit_program_as_is(name: &str, project: &Project) -> String {
                 let (t, w) = generate_engrave(project, p).expect("the engrave generates");
                 (EmitOp::from((op.clone(), tool, t)), w)
             }
-            // Format 33: no golden case holds a surface operation before
-            // its generator and its goldens (phase 7, slices 10 and 11).
-            Operation::SurfaceRough(_) | Operation::SurfaceFinish(_) => {
-                panic!("{name}: no golden case holds a surface operation yet")
+            // Format 33 (phase 7, slice 12): a surface case's program
+            // is written like any, through the whole safety pass. What
+            // its generator warns of is the case's own tests' business
+            // (`crates/dc-cam/tests/surface_golden.rs`).
+            Operation::SurfaceRough(p) => {
+                let (t, _) =
+                    dc_cam::generate_surface_rough(project, p).expect("the rough generates");
+                (EmitOp::from((op.clone(), tool, t)), Vec::new())
+            }
+            Operation::SurfaceFinish(p) => {
+                let (t, _) =
+                    dc_cam::generate_surface_finish(project, p).expect("the finish generates");
+                (EmitOp::from((op.clone(), tool, t)), Vec::new())
             }
             Operation::Drill(p) => {
                 let (d, w) = generate_drill(project, p).expect("the drill generates");
@@ -533,14 +563,10 @@ fn emit_program_as_is(name: &str, project: &Project) -> String {
     }
     let (programs, warnings) = emit_programs(project, &ops, ProgramSplit::OneProgram, DATE)
         .unwrap_or_else(|e| panic!("{name}: the program emits: {e}"));
-    assert!(
-        warnings.is_empty(),
-        "{name}: the program emits without warnings: {warnings:?}"
-    );
     let [program] = programs.as_slice() else {
         panic!("{name}: one program, not {}", programs.len());
     };
-    program.text.clone()
+    (program.text.clone(), warnings)
 }
 
 /// The stock thickness; every case sets it.
