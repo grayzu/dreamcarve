@@ -151,7 +151,11 @@ fn points_of(toolpath: &Toolpath, piece: &Piece) -> Vec<Point3> {
 /// (S24), at or above the floor (S23), where the cutter's centre may be
 /// and clear of kept material (S25); and the move is fed so it falls no
 /// faster than the plunge rate (S26).
-fn hold_contract(project: &Project, op: &SurfaceFinishOp, toolpath: &Toolpath) {
+pub(in crate::surface) fn hold_contract(
+    project: &Project,
+    op: &SurfaceFinishOp,
+    toolpath: &Toolpath,
+) {
     let surface = Surface::of_finish(project, op).unwrap();
     let cell_mm = surface_finish_cell_mm(project, op).unwrap();
     let (mut fine, _) = surface.refined(cell_mm).unwrap();
@@ -192,7 +196,7 @@ fn hold_contract(project: &Project, op: &SurfaceFinishOp, toolpath: &Toolpath) {
 /// 0.4 mm outside its rim (a wall beside it is the ground just inside
 /// the wall), 0.1 mm apart, looked at closely round the nearest six. At or above
 /// the true distance.
-fn off_the_ground_mm(
+pub(in crate::surface) fn off_the_ground_mm(
     tip: &Tip,
     profile: &[(f64, f64)],
     at: Point3,

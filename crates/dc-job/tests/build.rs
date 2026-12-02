@@ -300,8 +300,8 @@ fn a_surface_finish_is_generated_and_exported() {
         );
     }
 
-    // The strategies and options that are not built are an error on the
-    // operation, by name, and nothing is generated for them.
+    // Every strategy is built (slice 17): a Constant scallop is generated
+    // and exported as the Parallel finish is.
     let Some(Operation::SurfaceFinish(op)) = project
         .operations
         .iter_mut()
@@ -310,6 +310,33 @@ fn a_surface_finish_is_generated_and_exported() {
         panic!("the relief has a Surface Finish");
     };
     op.strategy = dc_project::FinishStrategy::ConstantScallop;
+    let scallop = dc_job::generate_operation(&project, &OperationId::new("o3"));
+    assert!(!scallop.findings.has_errors(), "{:?}", scallop.findings);
+    assert_eq!(scallop.runs.len(), 1);
+    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
+    assert!(
+        !built.programs.is_empty(),
+        "the Constant scallop is exported"
+    );
+
+    // The option that is not built is an error on the operation, by
+    // name, and nothing is generated for it.
+    let Some(Operation::SurfaceFinish(op)) = project
+        .operations
+        .iter_mut()
+        .find(|op| op.id() == &OperationId::new("o3"))
+    else {
+        panic!("the relief has a Surface Finish");
+    };
+    op.cleanup = Some(dc_project::Cleanup {
+        walls: true,
+        floors: true,
+    });
     let refused = dc_job::generate_operation(&project, &OperationId::new("o3"));
     assert!(refused.runs.is_empty());
     let [error] = &refused.findings.errors[..] else {
@@ -317,7 +344,7 @@ fn a_surface_finish_is_generated_and_exported() {
     };
     assert_eq!(
         error.message,
-        "operation `Finish` (`o3`) is a Surface Finish with the Constant scallop strategy, which this build of DreamCarve cannot cut yet; nothing is exported while it is enabled"
+        "operation `Finish` (`o3`) sets the cleanup after roughing (cleanup), which this build of DreamCarve cannot cut yet; clear it to cut the operation without it"
     );
 }
 

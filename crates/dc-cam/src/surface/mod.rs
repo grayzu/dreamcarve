@@ -31,8 +31,10 @@
 //! not change.
 
 mod boundary;
+mod constant_scallop;
 mod drop;
 mod feed;
+mod field;
 mod heights;
 mod kept;
 mod parallel;
@@ -158,7 +160,8 @@ pub fn generate_surface_finish(
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
     match op.strategy {
         dc_project::FinishStrategy::Waterline => waterline::generate(project, op),
-        _ => parallel::generate(project, op),
+        dc_project::FinishStrategy::ConstantScallop => constant_scallop::generate(project, op),
+        dc_project::FinishStrategy::Parallel => parallel::generate(project, op),
     }
 }
 
@@ -183,7 +186,8 @@ pub const FINISH_STEP_MM: f64 = parallel::FOLLOW_STEP_MM;
 pub fn surface_finish_cell_mm(project: &Project, op: &SurfaceFinishOp) -> Result<f64, CamError> {
     match op.strategy {
         dc_project::FinishStrategy::Waterline => waterline::asked_cell_of(project, op),
-        _ => parallel::asked_cell_of(project, op),
+        dc_project::FinishStrategy::ConstantScallop => constant_scallop::asked_cell_of(project, op),
+        dc_project::FinishStrategy::Parallel => parallel::asked_cell_of(project, op),
     }
 }
 

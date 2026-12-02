@@ -366,6 +366,18 @@ fn fixtures() -> Vec<(&'static str, Project)> {
         ("wedge waterline", strategies::waterline(wedge_project())),
         ("dome waterline", strategies::waterline(dome_project())),
         ("relief waterline", strategies::waterline(relief(0.0))),
+        (
+            "wedge constant scallop",
+            strategies::constant_scallop(wedge_project()),
+        ),
+        (
+            "dome constant scallop",
+            strategies::constant_scallop(dome_project()),
+        ),
+        (
+            "relief constant scallop",
+            strategies::constant_scallop(relief(0.0)),
+        ),
     ]
 }
 

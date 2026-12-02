@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The safety pass on what the later strategies of Surface Finish
-//! write (phase 7, slices 15 and 16; `docs/specs/phase-7/design.md`,
-//! "The safety pass"): a Parallel finish with a slope range, and a
-//! Waterline. The pass knows no strategy. It holds any finish to the
+//! write (phase 7, slices 15 to 17; `docs/specs/phase-7/design.md`,
+//! "The safety pass"): a Parallel finish with a slope range, a
+//! Waterline and a Constant scallop. The pass knows no strategy. It holds any finish to the
 //! surface its generator dropped its cutter on, to
 //! [`Surface::domain`](dc_cam::surface::Surface::domain) and to the
 //! kept material, so a slope range, which only ever takes cuts away
@@ -114,6 +114,51 @@ fn a_waterline_point_lowered_into_the_slope_is_refused() {
                 && to.x < 45.0
                 && to.y > 20.0
                 && to.y < 40.0)
+                .then(|| (to.z - 7.0).abs())
+        });
+        let low = Point3::new(to.x, to.y, to.z - 0.05);
+        let result = written.held(&written.with_end(line, low));
+        assert!(
+            matches!(
+                &result,
+                Err(ExportError::InsideModel { op, line: at, by_mm: Some(by), .. })
+                    if op.as_str() == "finish" && *at == line && *by > 0.0005 && *by < 0.051
+            ),
+            "in {units:?}, line {line} at {to:?}: {result:?}"
+        );
+        let high = Point3::new(to.x, to.y, to.z + 0.05);
+        written.held(&written.with_end(line, high)).unwrap();
+    }
+}
+
+/// `project` with its Surface Finish a Constant scallop. The parent
+/// module's fixtures hold one of each shape so, and every test there
+/// that goes through every fixture, the six post-processors among them,
+/// holds it.
+pub(super) fn constant_scallop(mut project: Project) -> Project {
+    for op in &mut project.operations {
+        if let Operation::SurfaceFinish(finish) = op {
+            finish.strategy = dc_project::FinishStrategy::ConstantScallop;
+        }
+    }
+    project
+}
+
+/// S24 on a Constant scallop's program: a point of a pass on the
+/// wedge's slope lowered 0.05 mm is in the model, and is refused as
+/// inside the model with the operation and the line; raised by as much
+/// it passes. The move picked ends inside the wedge's slope, half way
+/// up, and moves at least half a millimetre.
+#[test]
+fn a_constant_scallop_point_lowered_into_the_slope_is_refused() {
+    for units in [Units::Mm, Units::Inch] {
+        let written = Written::of("wedge constant scallop", "finish", "grblhal", units);
+        let (line, _, to) = written.pick(|from, to| {
+            (from.xy().distance_to(to.xy()) > 0.5
+                && to.x > 25.0
+                && to.x < 45.0
+                && to.y > 23.0
+                && to.y < 37.0)
                 .then(|| (to.z - 7.0).abs())
         });
         let low = Point3::new(to.x, to.y, to.z - 0.05);
