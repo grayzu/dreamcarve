@@ -47,15 +47,23 @@ fn row(op: &Operation, key: &str) -> &'static fields::Row {
 /// direction, Conventional, the documented default, in the same command
 /// and undo step: before, it left Direction with nothing chosen and the
 /// generator refused the operation (`SurfaceRingDirection`). A Climb
-/// Parallel stays Climb.
+/// Parallel stays Climb. A Constant scallop is cut one way too
+/// (`SurfaceScallopDirection`, slice 17) and is switched to the same
+/// way.
 #[test]
 fn switching_both_ways_to_waterline_leaves_conventional() {
     let mut project = cone();
-    for (from, to) in [
-        (FinishDirection::BothWays, FinishDirection::Conventional),
-        (FinishDirection::Climb, FinishDirection::Climb),
-        (FinishDirection::Conventional, FinishDirection::Conventional),
-    ] {
+    for (strategy_to, (from, to)) in [FinishStrategy::Waterline, FinishStrategy::ConstantScallop]
+        .into_iter()
+        .flat_map(|s| {
+            [
+                (FinishDirection::BothWays, FinishDirection::Conventional),
+                (FinishDirection::Climb, FinishDirection::Climb),
+                (FinishDirection::Conventional, FinishDirection::Conventional),
+            ]
+            .map(|pair| (s, pair))
+        })
+    {
         let parallel = Operation::SurfaceFinish(SurfaceFinishOp {
             strategy: FinishStrategy::Parallel,
             direction: from,
@@ -65,22 +73,22 @@ fn switching_both_ways_to_waterline_leaves_conventional() {
         let strategy = row(&parallel, "strategy");
         let index = editor::surface::STRATEGIES
             .iter()
-            .position(|s| *s == FinishStrategy::Waterline)
+            .position(|s| *s == strategy_to)
             .unwrap();
         let Some(Command::UpdateOperation(Operation::SurfaceFinish(next))) =
             editor::choose(&project, &parallel, strategy, index).unwrap()
         else {
             panic!("one UpdateOperation");
         };
-        assert_eq!(next.strategy, FinishStrategy::Waterline);
-        assert_eq!(next.direction, to, "{from:?}");
+        assert_eq!(next.strategy, strategy_to);
+        assert_eq!(next.direction, to, "{strategy_to:?} from {from:?}");
         // The Direction row has a choice, and one it offers.
         let next = Operation::SurfaceFinish(next);
         let direction = row(&next, "direction");
         let chosen = editor::choice(&next, direction).expect("a direction chosen");
         assert!(
             editor::surface::offered(direction, &next).contains(&chosen),
-            "{from:?}"
+            "{strategy_to:?} from {from:?}"
         );
     }
 }
@@ -154,3 +162,4 @@ fn finish_of(op: &Operation) -> SurfaceFinishOp {
         other => panic!("a Surface Finish: {other:?}"),
     }
 }
+
