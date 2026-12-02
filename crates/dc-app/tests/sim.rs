@@ -402,3 +402,96 @@ fn an_operation_with_an_error_is_left_out() {
         )
     );
 }
+
+/// Phase 7, capability 152 (design, "Gouges"): the Result section's
+/// gouges as data, for the window to draw. The wedge with a Pocket
+/// across it has one, by the Pocket: a row with its places, area and
+/// depth and the box a click frames, the report's lines, and *1 gouge*
+/// for the summary line. The threshold is part of what a simulation is
+/// made with; above the Pocket's depth there is none, and the summary
+/// says so. A project with no model checks for none and says nothing.
+#[test]
+fn the_gouges_of_a_model_are_rows_with_bounds() {
+    let mut harness = Harness::from_project(common::load_dcv(&common::fixture("wedge-pocket.dcv")));
+    harness.generate();
+    let built = simulate(&mut harness);
+    let (project, strings) = (harness.app.project(), harness.app.strings());
+    assert!(sim::checks_gouges(&built));
+    assert_eq!(built.comparison.gouges.len(), 1);
+    let rows = sim::gouge_rows(project, strings, &built);
+    let [row] = &rows[..] else {
+        panic!("{rows:?}");
+    };
+    assert_eq!(row.op, Some(OperationId::new("o1")));
+    assert_eq!(row.text, "Across · 1 place · 166.7 mm² · up to 1.48 mm");
+    // The ramp's last 5.6 mm before its wall at X = 50, across the
+    // wedge, from the bed to the stock's top.
+    let cell_mm = built.finished.grid().cell_mm();
+    assert!((row.bounds.min.x - 44.4).abs() < 2.0 * cell_mm, "{row:?}");
+    assert!((row.bounds.max.x - 50.0).abs() < 2.0 * cell_mm, "{row:?}");
+    assert!((row.bounds.min.y - 10.0).abs() < 2.0 * cell_mm, "{row:?}");
+    assert!((row.bounds.max.y - 40.0).abs() < 2.0 * cell_mm, "{row:?}");
+    assert!(row.bounds.min.z.abs() <= 0.0 && (row.bounds.max.z - 12.0).abs() <= 0.0);
+    assert_eq!(
+        sim::gouge_lines(project, &built),
+        [
+            "Gouges, more than 0.100 mm below what must stay:",
+            "  `Across` (o1): 1 place, 166.7 mm², up to 1.480 mm"
+        ]
+    );
+    assert_eq!(
+        sim::gouge_summary(strings, &built).as_deref(),
+        Some("1 gouge")
+    );
+    // The step's line ends with it, and says which part that is.
+    let line = steps::summary(&harness.app, &Session::default(), Step::Simulate);
+    assert!(
+        line.starts_with("1 operation · ") && line.ends_with(" · 1 gouge"),
+        "{line}"
+    );
+    assert_eq!(
+        sim::summary_gouges(strings, &SimState::Current, None, Some(&built)).as_deref(),
+        Some("1 gouge")
+    );
+    assert_eq!(
+        sim::summary_gouges(strings, &SimState::Stopped, None, Some(&built)),
+        None,
+        "a line that says the simulation stopped says nothing of gouges"
+    );
+
+    // Another threshold is another simulation, of the same cut.
+    harness.app.prefs_mut().sim.gouges_mm = 2.0;
+    assert_eq!(harness.app.sim_state(), SimState::Stale);
+    let looser = simulate(&mut harness);
+    assert_eq!(looser.runs_cut, 0);
+    assert_eq!(looser.finished, built.finished);
+    let (project, strings) = (harness.app.project(), harness.app.strings());
+    assert!(sim::gouge_rows(project, strings, &looser).is_empty());
+    assert_eq!(
+        sim::gouge_summary(strings, &looser).as_deref(),
+        Some("No gouges.")
+    );
+    // A clean job's line is what it was before there were gouges.
+    let line = steps::summary(&harness.app, &Session::default(), Step::Simulate);
+    assert!(
+        line.starts_with("1 operation · ") && !line.contains("gouge"),
+        "{line}"
+    );
+    assert_eq!(
+        sim::summary_gouges(strings, &SimState::Current, None, Some(&looser)),
+        None
+    );
+    assert_eq!(
+        sim::gouge_lines(project, &looser),
+        ["No gouges: nowhere is the stock more than 2.000 mm below what must stay."]
+    );
+
+    // The plaque has no model: nothing is checked, nothing is said.
+    let mut plain = generated();
+    let built = simulate(&mut plain);
+    assert!(!sim::checks_gouges(&built));
+    assert!(built.comparison.gouges.is_empty());
+    assert!(sim::gouge_rows(plain.app.project(), plain.app.strings(), &built).is_empty());
+    assert!(sim::gouge_lines(plain.app.project(), &built).is_empty());
+    assert_eq!(sim::gouge_summary(plain.app.strings(), &built), None);
+}

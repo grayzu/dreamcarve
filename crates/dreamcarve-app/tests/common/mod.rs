@@ -647,3 +647,139 @@ pub fn with_model(
     let placed = dc_job::model::place_mesh(project, &mesh, &choice, Some(&source)).expect("placed");
     dc_job::model::add(project, &placed).expect("added")
 }
+
+/// The plaque with a block standing across the left half of its square
+/// recess, the recess cut with square corners, and a shallow *Skim* of a
+/// square a fifth larger round it. The recess and the skim cut into the
+/// block (gouges); the recess's corners are left standing (uncut
+/// material); and in its two corners over the block the skim has cut
+/// below the block's top where the recess asks for its floor: gouged
+/// and uncut at once.
+pub fn gouged_plaque(dir: &Path) -> PathBuf {
+    use dc_project::{CornerRelief, Operation};
+
+    let bytes = std::fs::read(fixture("plaque.dcv")).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    let mut skim = None;
+    for operation in &mut project.operations {
+        if let Operation::Pocket(pocket) = operation
+            && pocket.corner_relief == CornerRelief::Dogbone
+        {
+            pocket.corner_relief = CornerRelief::None;
+            let mut shallow = pocket.clone();
+            shallow.id = dc_project::OperationId::new("skim");
+            shallow.name = "Skim".to_owned();
+            shallow.targets = vec![dc_project::InstanceId::new("skim")];
+            shallow.depth_mm = Some(1.0);
+            skim = Some(shallow);
+        }
+    }
+    let skim = skim.expect("the square recess");
+    // The square is X 70 to 100, Y 18 to 48; the skim's, about the same
+    // middle, X 67 to 103, Y 15 to 51.
+    let mut wider = project
+        .instances
+        .iter()
+        .find(|instance| instance.name == "square")
+        .expect("the square")
+        .clone();
+    wider.id = dc_project::InstanceId::new("skim");
+    wider.name = "skim".to_owned();
+    wider.transform =
+        dc_geometry::Transform::scale(1.2, 1.2).then(dc_geometry::Transform::translate(-5.0, 5.4));
+    project.instances.push(wider);
+    project.operations.push(Operation::Pocket(skim));
+    let thickness = project.stock.thickness_mm.expect("a thickness");
+    #[allow(clippy::cast_possible_truncation, reason = "an STL's f32")]
+    std::fs::write(dir.join("block.stl"), box_stl(23.0, 36.0, thickness as f32)).unwrap();
+    let mut project = with_model(&project, &dir.join("block.stl"), "block", "block.stl");
+    // The block covers the square's left half and stands past it, and
+    // past the skim, on three sides.
+    let block = project.instances.last_mut().expect("the block");
+    block.transform = block
+        .transform
+        .then(dc_geometry::Transform::translate(62.0, 14.0));
+    let path = dir.join("plaque-block.dcv");
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    path
+}
+
+/// A project for the surface operations' window tests and review
+/// pictures (phase 7, slice 12), written into `dir`: the relief example
+/// (an 80 × 80 × 8 mm stock, the model `relief` on
+/// it, the 1/4 in end mill `t1`) with no operation, and added to it: a
+/// 3 mm ball nose `t2`, a 60° V-bit `t3`, a 3 mm drill `t4`; a closed
+/// `frame` round the model, a closed `island` on it, and an open
+/// `scratch`.
+pub fn surface_job(dir: &Path) -> PathBuf {
+    use dc_geometry::{Point, Polyline, Transform, Vertex};
+    use dc_project::{FeatureDefinition, FeatureInstance, InstanceId, ToolId, ToolKind};
+    let bytes = std::fs::read(fixture("relief.dcv")).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    project.operations.clear();
+    // The example's tabs hold its cut-out, which is gone.
+    project.tabs.clear();
+    let mill = project.tools[0].clone();
+    for (id, name, cutter, diameter_mm) in [
+        ("t2", "3 mm ball nose", ToolKind::BallNose, 3.0),
+        (
+            "t3",
+            "60° V-bit",
+            ToolKind::VBit {
+                included_angle_deg: 60.0,
+            },
+            6.35,
+        ),
+        ("t4", "3 mm drill", ToolKind::Drill, 3.0),
+    ] {
+        let mut tool = mill.clone();
+        tool.id = ToolId::new(id);
+        tool.name = name.to_owned();
+        tool.cutter = cutter;
+        tool.diameter_mm = diameter_mm;
+        tool.number = None;
+        tool.step_down_mm = Some(1.0);
+        tool.step_over_fraction = Some(0.1);
+        project.tools.push(tool);
+    }
+    let open = Polyline::new(vec![Vertex::line(0.0, 0.0), Vertex::line(20.0, 5.0)], false);
+    for (id, profile, at) in [
+        (
+            "frame",
+            Polyline::rect(Point::new(0.0, 0.0), 76.0, 76.0),
+            (2.0, 2.0),
+        ),
+        (
+            "island",
+            Polyline::rect(Point::new(0.0, 0.0), 10.0, 10.0),
+            (35.0, 35.0),
+        ),
+        ("scratch", open, (5.0, 74.0)),
+    ] {
+        let definition = FeatureDefinition {
+            id: dc_project::DefinitionId::new(format!("d-{id}")),
+            name: id.to_owned(),
+            shape: None,
+            profiles: vec![profile],
+            model: None,
+        };
+        project.instances.push(FeatureInstance {
+            id: InstanceId::new(id),
+            definition: definition.id.clone(),
+            transform: Transform::translate(at.0, at.1),
+            name: id.to_owned(),
+            visible: true,
+            locked: false,
+            construction: false,
+            group: None,
+            z_top_mm: None,
+            z_bottom_mm: None,
+        });
+        project
+            .definitions
+            .insert(definition.id.clone(), definition);
+    }
+    let path = dir.join("surface.dcv");
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    path
+}

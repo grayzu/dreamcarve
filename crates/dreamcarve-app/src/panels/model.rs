@@ -566,6 +566,7 @@ fn turning(
         runs: Vec::new(),
         ramp: palette.depth_ramp,
         uncut: None,
+        gouge: None,
         tool: (palette.sim_tool, palette.sim_tool_shank),
     };
     // The renderer's edge: lengths are narrowed here.

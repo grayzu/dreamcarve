@@ -35,7 +35,7 @@
 
 use dc_app::sim::{Colouring, Shading, ToolMesh, ToolPart};
 use dc_app::view::DEPTH_STEPS;
-use dc_job::sim::{CellRect, Heightfield, UNCUT_FLAG};
+use dc_job::sim::{CellRect, GOUGE_FLAG, Heightfield, UNCUT_FLAG};
 use eframe::egui::{self, Color32};
 use eframe::egui_wgpu::{self, wgpu};
 
@@ -47,11 +47,13 @@ const SAMPLES: u32 = 4;
 /// textures are.
 const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-/// `Globals` of `stock.wgsl`: a matrix, then seven rows of four.
-const GLOBALS_BYTES: usize = 64 + 7 * 16;
+/// `Globals` of `stock.wgsl`: a matrix, then eight rows of four.
+const GLOBALS_BYTES: usize = 64 + 8 * 16;
 /// The classes texture's bit for a cell of uncut material; the two below
 /// it are `dc_app::sim::shade`'s.
 const UNCUT_BIT: u8 = 4;
+/// Its bit for a gouged cell (phase 7, capability 152).
+const GOUGE_BIT: u8 = 8;
 /// The fewest run colours the table holds.
 const MIN_RUN_COLOURS: usize = 64;
 /// `Overlay` of `overlay.wgsl`: a matrix, then five rows of four.
@@ -82,6 +84,9 @@ pub struct Look {
     pub ramp: [Color32; 5],
     /// The tint of uncut material; `None` while it is not shown.
     pub uncut: Option<Color32>,
+    /// The tint of a gouge, its alpha how much of it is mixed over the
+    /// cell; `None` while gouges are not shown.
+    pub gouge: Option<Color32>,
     /// The tool's cutting part and its shank.
     pub tool: (Color32, Color32),
 }
@@ -225,12 +230,10 @@ impl Patch {
             let class = shading.classes.get(row.clone()).unwrap_or(&[]);
             let flag = flags.and_then(|f| f.get(row.clone()));
             for (k, class) in class.iter().enumerate() {
-                let uncut = flag
-                    .and_then(|f| f.get(k))
-                    .is_some_and(|f| f & UNCUT_FLAG != 0);
-                patch
-                    .classes
-                    .push(class | if uncut { UNCUT_BIT } else { 0 });
+                let flag = flag.and_then(|f| f.get(k)).copied().unwrap_or(0);
+                let uncut = if flag & UNCUT_FLAG != 0 { UNCUT_BIT } else { 0 };
+                let gouge = if flag & GOUGE_FLAG != 0 { GOUGE_BIT } else { 0 };
+                patch.classes.push(class | uncut | gouge);
             }
             for [dx, dy] in shading.gradients.get(row).unwrap_or(&[]) {
                 patch.gradients.extend_from_slice(&dx.to_ne_bytes());
@@ -317,6 +320,13 @@ fn count(n: usize) -> u32 {
 fn encoded(colour: Color32) -> [f32; 4] {
     let [r, g, b, _] = colour.to_normalized_gamma_f32();
     [r, g, b, 1.0]
+}
+
+/// A tint as the shader mixes it: its own colour, not multiplied by its
+/// alpha, and the alpha as the share of it in the mix.
+fn tint(colour: Color32) -> [f32; 4] {
+    let [r, g, b, a] = colour.to_srgba_unmultiplied();
+    [r, g, b, a].map(|channel| f32::from(channel) / 255.0)
 }
 
 impl StockRenderer {
@@ -899,6 +909,7 @@ impl StockRenderer {
             bytes.extend_from_slice(&v.to_ne_bytes());
         }
         let uncut = look.uncut.unwrap_or(crate::theme::NONE);
+        let gouge = look.gouge.map_or([0.0; 4], tint);
         let bed = look.bed.unwrap_or(look.background);
         let size = [
             extent.cell_mm,
@@ -913,6 +924,7 @@ impl StockRenderer {
             encoded(look.stock),
             encoded(bed),
             encoded(uncut),
+            gouge,
         ]
         .iter()
         .flatten()
@@ -924,7 +936,12 @@ impl StockRenderer {
             Colouring::Operation => 1,
             Colouring::Depth => 2,
         };
-        for v in [colouring, u32::from(look.uncut.is_some()), 0, 0] {
+        for v in [
+            colouring,
+            u32::from(look.uncut.is_some()),
+            u32::from(look.gouge.is_some()),
+            0,
+        ] {
             bytes.extend_from_slice(&v.to_ne_bytes());
         }
         bytes
@@ -1111,6 +1128,7 @@ mod tests {
             runs: vec![palette.operation(0)],
             ramp: palette.depth_ramp,
             uncut: Some(palette.status_warning.stroke),
+            gouge: Some(palette.status_gouge),
             tool: (palette.sim_tool, palette.sim_tool_shank),
         }
     }
@@ -1155,9 +1173,30 @@ mod tests {
         assert_eq!(u32::from_ne_bytes(word(68)), 723);
         assert!((f32::from_ne_bytes(word(84)) - 11.8).abs() < 1e-6);
         assert!((f32::from_ne_bytes(word(96)) - 11.8).abs() < 1e-6);
-        // By operation, with uncut material shown.
-        assert_eq!(u32::from_ne_bytes(word(160)), 1);
-        assert_eq!(u32::from_ne_bytes(word(164)), 1);
+        // The gouge's tint: the error colour, 60 % of it mixed in.
+        let error = crate::theme::DARK.status_error.stroke.to_array();
+        for (k, want) in error.iter().take(3).enumerate() {
+            let got = f32::from_ne_bytes(word(160 + 4 * k));
+            assert!((got - f32::from(*want) / 255.0).abs() < 0.01, "{k}: {got}");
+        }
+        assert!((f32::from_ne_bytes(word(172)) - 0.6).abs() < 1e-3);
+        // By operation, with uncut material and gouges shown.
+        assert_eq!(u32::from_ne_bytes(word(176)), 1);
+        assert_eq!(u32::from_ne_bytes(word(180)), 1);
+        assert_eq!(u32::from_ne_bytes(word(184)), 1);
+        // Neither shown: no tint, and the mode says so.
+        let plain = Look {
+            uncut: None,
+            gouge: None,
+            ..look()
+        };
+        let bytes = StockRenderer::globals_bytes(&shot, &plain, [1024, 723], extent);
+        let word = |at: usize| {
+            let mut four = [0u8; 4];
+            four.copy_from_slice(&bytes[at..at + 4]);
+            u32::from_ne_bytes(four)
+        };
+        assert_eq!((word(180), word(184)), (0, 0));
 
         let source = include_str!("stock.wgsl");
         let fields: Vec<&str> = source
@@ -1181,6 +1220,7 @@ mod tests {
                 "stock: vec4<f32>,",
                 "bed: vec4<f32>,",
                 "uncut: vec4<f32>,",
+                "gouge: vec4<f32>,",
                 "mode: vec4<u32>,",
             ]
         );
@@ -1231,6 +1271,9 @@ mod tests {
         let shading = Shading::of(&field);
         let mut flags = vec![0_u8; grid.len()];
         flags[2 * 8 + 3] = UNCUT_FLAG;
+        // A gouge beside it, and a cell that is both.
+        flags[2 * 8 + 4] = GOUGE_FLAG;
+        flags[8 + 2] = UNCUT_FLAG | GOUGE_FLAG;
         let rect = CellRect {
             i0: 2,
             i1: 5,
@@ -1262,7 +1305,11 @@ mod tests {
         }
         // The flagged cell is (3, 2): the second of the patch's row 2.
         let flagged: Vec<bool> = patch.classes.iter().map(|c| c & UNCUT_BIT != 0).collect();
-        assert_eq!(flagged, [false, false, false, false, true, false]);
+        assert_eq!(flagged, [true, false, false, false, true, false]);
+        // The gouges are (4, 2), the patch's last cell, and (2, 1), its
+        // first, which carries both bits for the shader to choose by.
+        let gouged: Vec<bool> = patch.classes.iter().map(|c| c & GOUGE_BIT != 0).collect();
+        assert_eq!(gouged, [true, false, false, false, false, true]);
 
         // Nothing for an empty rectangle, or a shading of another grid.
         let empty = CellRect {
@@ -1283,6 +1330,7 @@ mod tests {
             ("EAST_STEP", dc_app::sim::EAST_STEP),
             ("NORTH_STEP", dc_app::sim::NORTH_STEP),
             ("UNCUT", UNCUT_BIT),
+            ("GOUGE", GOUGE_BIT),
         ] {
             assert!(
                 source.contains(&format!("const {name}: u32 = {bit}u;")),
@@ -1290,5 +1338,12 @@ mod tests {
             );
         }
         assert!(source.contains("const NO_OWNER: u32 = 65535u;"));
+        // Where a cell is both, the gouge is what is drawn: its test
+        // comes first, and uncut material's is its `else`.
+        let gouge = source.find("(flagged & GOUGE) != 0u").expect("the gouge");
+        let uncut = source
+            .find("} else if globals.mode.y != 0u && (flagged & UNCUT) != 0u")
+            .expect("uncut material, where there is no gouge");
+        assert!(gouge < uncut);
     }
 }

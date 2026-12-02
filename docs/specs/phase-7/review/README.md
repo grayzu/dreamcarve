@@ -2,7 +2,7 @@
 Copyright 2026 The DreamCarve Contributors
 SPDX-License-Identifier: Apache-2.0
 -->
-# Phase 7's review pictures (slices 7 and 14: the window, models and links)
+# Phase 7's review pictures (slices 7, 12, 14 and 20: the window, models, surface operations, links and gouges)
 
 The window with a model in it, as the build draws it. The pictures are
 written by the app, through wgpu, not drawn:
@@ -11,9 +11,11 @@ written by the app, through wgpu, not drawn:
 cargo test -p dreamcarve-app --test review phase7_review -- --ignored
 ```
 
-34 scenes, each twice (`-dark-1x.png`, `-light-1x.png`), in a
-1440 × 900 window (`a` to `e`) or a 1440 × 1100 one (`f`, so the whole
-of a model's Properties shows). The mesh in them is the start screen's relief
+56 scenes, each twice (`-dark-1x.png`, `-light-1x.png`), in a
+1440 × 900 window (`a` to `e`, `g`, `h1`), a 1440 × 1100 one (`f`, so
+the whole of a model's Properties shows) or a 1440 × 1250 one (`h2` to
+`h15`, so the whole of an operation's editor shows with every group
+open). The mesh in them is the start screen's relief
 (`tests/fixtures/relief.dcv`), written out as an STL for the sheet to
 read; the picture of heights is `tests/fixtures/photo/radial.png`.
 
@@ -37,6 +39,19 @@ read; the picture of heights is `tests/fixtures/photo/radial.png`.
 | `f4` to `f7` | Source in each state: *Up to date*; *Not found* (nothing to show or open); *Not followed*, a network path, with the reason, *Update from file…* and the switch off; and a model with no file, with *Relink…* alone |
 | `f10` | A project that records a program (`tray.command`) as a model's file: *Cannot be read*, **Open** off, *Show in folder* on |
 | `f8`, `f9` | *Update automatically* waiting: the Export step's warning that the file has changed and is taken when the step is left, and the same warning's row in the Warnings drawer |
+| `g1` | Gouges (slice 20). The plaque with a block standing across half of its square recess, which a Pocket cuts into: Result ▸ **Gouges** with its threshold and the row *Square recess · 1 place · 648.8 mm² · up to 6 mm*, the tint on the stock from Home, and *· 1 gouge* at the end of the step's summary line, in the error colour |
+| `g2`, `g3` | The row clicked: its places framed from the Top; and with Uncut material on beside it, the recess's corners off the block in the warning colour and the two over the block, which are both, as gouges |
+| `g4` | Layers ▸ Model on: the block as it was to stay, with no tint; the list and the count stay |
+| `g5` | The threshold refusing 5 mm: the field keeps 0.1, outlined in `status.error` with its glyph, and the reason is its tooltip |
+| `g6`, `g7` | The wedge with a Pocket across it: its gouge, and at a threshold of 2 mm *No gouges.* and a summary line that says nothing of them |
+| `h1`, `h2` | Surface operations (slice 12). The Operations step's *Add* menu: in a project with no model, *Surface Rough* and *Surface Finish* listed, off, each with *needs a model* under it; with a model, both at the head of the menu |
+| `h3`, `h4` | A new Surface Rough: no tool yet, the Tool row outlined as required; and its picker open, listing the end mill and the ball nose and saying why the others are not there |
+| `h5` to `h7` | The Boundary: *Cut within*'s list open, with a tick on *frame*; the rough with every row a choice can show (Raster and its angle, a ramp and its angle, *Inside shapes* and its two lists); and an open shape taken from the selection, refused at the row, with the reason in its tooltip |
+| `h8` to `h10` | A Surface Finish: the Strategy control, *Parallel* chosen, *Waterline* and *Constant scallop* saying *Not available yet*; with a ball nose a Scallop height, the spacing it comes to read back under it, and no Stepover; the pointer on *Waterline*; and with an end mill no Scallop height, and the Stepover |
+| `h11` | The rough's stock-to-leave offer once a finish follows it: *“Surface Finish 1” follows with 3 mm ball nose…* with **Leave 0.3 mm**, under *Leave down* |
+| `h12` | Target editing on the rough: a click on *frame*, which is no model, changes nothing and the bar says why |
+| `h13`, `h14` | The finish set to *The whole stock*, past what the rough clears: the warning's count on its row and in its editor's header, and `surface_finish_outside_rough` in the Warnings drawer, on the finish |
+| `h15` | The Export step with the two operations enabled: *Ready to export*, the finish-past-rough warning among its three, an estimated time, and the two programs it writes, one a tool |
 
 ## What was looked at
 
@@ -90,7 +105,101 @@ In those seven:
 - **The Export step's warning** is the warning banner between the
   readiness card and what blocks export. `f9`.
 
+### Slice 20
+
+Slice 20 was built by an agent as well. It read every `g` picture in
+one theme at least (`g1`, `g3`, `g4`, `g5` and `g7` dark; `g2`, `g5` and
+`g6` light) and `e1` dark, `e3` and `e5` light, which changed with it,
+and checked the behaviour through the accessibility tree and a rendered
+frame (`tests/models.rs`: `the_model_layer_and_the_gouge_list`,
+`a_frame_tints_a_gouge_and_the_gouge_wins`). In those:
+
+- **The count is the one coloured thing in the panel's head**, after
+  the time, in `status.error`'s text colour; the step's mark on the
+  rail is still its tick. `g1`, `g6`.
+- **Gouges sits between the facts and Uncut material**: a small
+  caption, *Deeper than* with its field, the rows, the note. A row
+  wraps to two lines at the panel's least width. `g1`.
+- **The tint reads as the error colour on the grey-blue stock in both
+  themes**, on floors and on the walls beside them, and is told from
+  uncut material's amber where the two meet. `g2`, `g3`.
+- **The earlier scenes now say what the check finds**: the plaque with
+  the relief standing in its Panel has *Panel · 1 place · 292.3 mm² ·
+  up to 3.99 mm* and *· 1 gouge* (`e3`); the relief example has *No
+  gouges.* (`e5`, and the same from `dreamcarve simulate` down to a
+  threshold of 0.02 mm); the model with no operation has *No gouges.*
+  too, nothing being cut (`e1`).
+
+Only the `e` pictures and the new `g` ones were written by this slice:
+the run also rewrote 28 of the other pictures (`b`, `c`, `d`, `f`) with
+different bytes,
+and those were put back as they were committed.
+
+### Slice 12
+
+The window half of slice 12 was built by an agent as well. It read
+every `h` picture in one theme at least (`h1`, `h3`, `h4`, `h5`, `h7`,
+`h9` to `h12` and `h15` dark; `h2`, `h6`, `h8`, `h13` and `h14`
+light), as crops of the panel each is about and not as whole windows,
+and checked the behaviour through the accessibility tree
+(`tests/surface_ops.rs`). In those:
+
+- **Both editors are the existing Inspector**: Setup, then Depth,
+  Strategy, Boundary (a group of its own, new with this slice), Entry
+  and leads, Order and Heights, each closed with its summary until
+  opened. Nothing in them is a dialog. `h6`, `h8`.
+- **A row a choice does not use is not there**: no Raster angle for
+  Offset, no ramp or helix values for a plunge, no lists for *Around
+  the model*, no Scallop height for an end mill, no Stepover under a
+  scallop height. `h3`, `h6`, `h8`, `h10`.
+- **Strategy is three cards under its row**, each a diagram over its
+  name: lines inside an outline, a map's contours crowded to one side,
+  an outline repeated at one spacing. The two that are not built are in
+  the disabled colours, say so under their names, and take no click.
+  `h8`, `h9`.
+- **The offer is the `status.info` strip** the change line uses, under
+  the second of the two fields it would set, with one button that
+  names the value. `h11`.
+- **Surface operations are exported**: with both enabled the Export
+  step reads *Ready to export* and names its two programs, and the
+  finish's warning is counted on its card, not an error (`h15`). This
+  picture was made again when the slice's two halves were joined and
+  the safety pass knew a surface operation's material; until then the
+  step said, as one error of the project's, that this build did not
+  export surface operations, and its picture
+  (`h15-export-surface-not-exported`) is gone with the message. The
+  joining agent read the new one in the dark theme, whole.
+
+Only the `h` pictures were written by this slice, and only `h15` by
+the join; the pictures of the other scenes that the run rewrote with
+different bytes were put back as they were committed.
+
 ## What a person still has to look at
+
+- **Slice 12.** Whether the three diagrams read as their strategies at
+  40 px, the Waterline's most of all (`h8`). Whether *Not available
+  yet* under two of three cards is too loud for a control whose other
+  choices arrive within the phase. The Add menu with a model shows
+  *Select shapes to add an operation* above two kinds that need no
+  shape selected (`h2`): true of the kinds below the divider, odd above
+  the two it does not apply to. The refusal's tooltip names the file's
+  field (`boundary.shapes.keep_out cannot be set: …`) before the
+  reason, as every refused field's does (`h7`). The target-editing bar's
+  refusal replaces its instruction until the next click (`h12`):
+  whether both should show. A drag-marquee in target editing, the
+  picker's hover states and the lists' keyboard use are not in a still.
+
+- **Slice 20.** Whether the tint is strong enough on a shallow gouge
+  seen from Home in the light theme (`g6`), and whether a red patch on
+  a wall reads as a gouge of the wall or of the floor beside it (`g2`).
+  The threshold's two tooltips, the reason and the label's help, stand
+  one under the other over the row below (`g5`): right in content,
+  crowded to the eye. *No gouges.* and the note stand in the field's
+  column under the threshold, as uncut material's do (`g7`, `e5`):
+  whether the pair should start at the panel's left edge instead.
+  Whether a model with no operation should show the Gouges group at
+  all (`e1`). A click on a row (the frame eases in the app; the still
+  is its end), and the hover on a row, are not in a still.
 
 - The other 34 pictures, and every one of them against
   `experience.md`'s review checklist: the agent read pictures, it did

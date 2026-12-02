@@ -164,10 +164,14 @@ A place narrower than about two cells is not found. The sliver a 1/8 in
 bit leaves in the corner of a hexagon is a quarter of a millimetre wide,
 and no quality shows it on a large stock.
 
-DreamCarve does not report **gouges**, cuts into material that was meant
-to stay. With no model of the finished part there is little to find:
-the checks that run before export already refuse an operation that cuts
-outside its own material.
+A **gouge** is the opposite: a cut into material that was meant to
+stay. It is looked for only in a project with a model, where there is
+a surface to cut into: `dreamcarve simulate` lists every place the
+finished stock is more than 0.1 mm below a model, by the operation that
+cut it (see [`dreamcarve simulate`](overview.md#dreamcarve-simulate-dcv)).
+A project with no model has nothing to gouge, and the checks that run
+before export already refuse an operation that cuts outside its own
+material.
 
 ## Display
 

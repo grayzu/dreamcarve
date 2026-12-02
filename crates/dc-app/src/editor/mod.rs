@@ -40,6 +40,7 @@ pub mod clearing;
 pub mod fields;
 mod set;
 pub mod summary;
+pub mod surface;
 pub mod targets;
 
 use std::borrow::Cow;
@@ -300,9 +301,7 @@ impl<'r> Slot<'r> {
     /// [`choice`].
     #[must_use]
     pub fn choice(&self, op: &Operation) -> Option<usize> {
-        let FieldKind::Choice(options) = self.row.kind else {
-            return None;
-        };
+        let options = self.row.kind.options()?;
         let value = self.value(op)?;
         let tag = fields::tag_of(&value)?;
         options.iter().position(|o| o.tag == tag)
@@ -319,7 +318,7 @@ impl<'r> Slot<'r> {
         op: &Operation,
         index: usize,
     ) -> Result<Option<Command>, CommandError> {
-        let FieldKind::Choice(options) = self.row.kind else {
+        let Some(options) = self.row.kind.options() else {
             return Err(CommandError::FieldRefused {
                 field: self.key.to_string(),
                 reason: "it is not a choice".to_owned(),
@@ -333,6 +332,13 @@ impl<'r> Slot<'r> {
             })?;
         if self.choice(op) == Some(index) {
             return Ok(None);
+        }
+        // A strategy the generator does not cut yet is never written.
+        if surface::unavailable(self.row, index).is_some() {
+            return Err(CommandError::FieldRefused {
+                field: self.key.to_string(),
+                reason: format!("`{}` is not available yet", option.tag),
+            });
         }
         self.update(op, option.value(project))
     }
@@ -611,7 +617,13 @@ pub fn set_tool(op: &Operation, row: &Row, tool: &ToolId) -> Result<Option<Comma
 #[must_use]
 pub fn offered_tools<'p>(project: &'p Project, op: &Operation) -> Vec<&'p Tool> {
     let Some(mut probe) = CarvingProbe::of(project, op) else {
-        return project.tools.iter().collect();
+        // A surface operation is offered the cutters it cuts with
+        // (phase 7, capabilities 143 and 144); every other kind, all.
+        return project
+            .tools
+            .iter()
+            .filter(|tool| surface::cuts_with(op, &tool.cutter))
+            .collect();
     };
     project
         .tools
@@ -844,6 +856,13 @@ pub fn notes(project: &Project, strings: &Strings, op: &Operation, slot: &Slot<'
                 None => Vec::new(),
             }
         }
+        // The spacing a scallop height comes to, read back.
+        (FieldKind::Length, Operation::SurfaceFinish(_)) if slot.key() == "scallop_height_mm" => {
+            surface::scallop_note(project, strings, op)
+                .map(Note::hint)
+                .into_iter()
+                .collect()
+        }
         (FieldKind::Length, Operation::Inlay(_)) if slot.key() == "male_board.thickness_mm" => {
             male_base_mm(op).map_or_else(Vec::new, |base_mm| {
                 vec![Note {
@@ -940,6 +959,26 @@ pub fn offered_for<'p>(project: &'p Project, op: &Operation, row: &Row) -> Vec<&
     } else {
         offered_tools(project, op)
     }
+}
+
+/// The groups the editor draws for `op` in `project`, each with its
+/// rows: [`fields::groups`], less the rows the operation's tool makes
+/// absent ([`surface::absent`]: a Surface Finish's scallop height
+/// without a ball, its stepover under a scallop height), and less a
+/// group left with none.
+#[must_use]
+pub fn groups_shown(project: &Project, op: &Operation) -> Vec<(Group, Vec<&'static Row>)> {
+    fields::groups(op)
+        .into_iter()
+        .map(|(group, rows)| {
+            let rows: Vec<&'static Row> = rows
+                .into_iter()
+                .filter(|row| !surface::absent(project, op, row))
+                .collect();
+            (group, rows)
+        })
+        .filter(|(_, rows)| !rows.is_empty())
+        .collect()
 }
 
 /// The ⟲ button's tooltip on `row`: the tool's value, or the stock's size.
@@ -1219,7 +1258,13 @@ pub fn step_over_note(
     row: &Row,
     typed: &str,
 ) -> Option<String> {
-    if !matches!(op, Operation::Pocket(_)) || row.tool_default != Some(ToolDefault::StepOver) {
+    // A Pocket's, a Surface Rough's and a Surface Finish's stepover are
+    // shares of the tool's diameter.
+    if !matches!(
+        op,
+        Operation::Pocket(_) | Operation::SurfaceRough(_) | Operation::SurfaceFinish(_)
+    ) || row.tool_default != Some(ToolDefault::StepOver)
+    {
         return None;
     }
     let tool = project.tools.iter().find(|t| t.id == *op.tool())?;

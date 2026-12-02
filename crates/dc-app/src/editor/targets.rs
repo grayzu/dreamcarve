@@ -71,17 +71,29 @@ pub fn row_summary(app: &App, op: &Operation) -> RowSummary {
         .filter(|editing| editing.op() == op.id())
         .map_or_else(|| op.targets(), Editing::targets);
     let names = named(project, ids).join(", ");
-    let text = match ids.len() {
-        0 => strings.get(StrKey::EditorTargetsNone).to_owned(),
-        1 => strings.fmt(StrKey::EditorTargetsOne, &[("names", &names)]),
-        n => strings.fmt(
+    // A surface operation cuts models, and its row says so.
+    let models = matches!(op, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_));
+    let (none, many, count) = if models {
+        (
+            StrKey::EditorTargetsNoModels,
+            StrKey::EditorTargetsManyModels,
+            StrKey::EditorTargetsCountModels,
+        )
+    } else {
+        (
+            StrKey::EditorTargetsNone,
             StrKey::EditorTargetsMany,
-            &[("count", &n.to_string()), ("names", &names)],
-        ),
+            StrKey::EditorTargetsCount,
+        )
+    };
+    let text = match ids.len() {
+        0 => strings.get(none).to_owned(),
+        1 => strings.fmt(StrKey::EditorTargetsOne, &[("names", &names)]),
+        n => strings.fmt(many, &[("count", &n.to_string()), ("names", &names)]),
     };
     let short = match ids.len() {
         0 | 1 => text.clone(),
-        n => strings.fmt(StrKey::EditorTargetsCount, &[("count", &n.to_string())]),
+        n => strings.fmt(count, &[("count", &n.to_string())]),
     };
     let warning = fields::rows(op)
         .into_iter()
@@ -161,6 +173,8 @@ pub fn remove(op: &Operation, ids: &[InstanceId]) -> Result<Option<Command>, Com
 pub struct Editing {
     op: OperationId,
     targets: Vec<InstanceId>,
+    /// Why the last click changed nothing, when it was refused.
+    refused: Option<String>,
 }
 
 impl Editing {
@@ -170,6 +184,7 @@ impl Editing {
         Self {
             op: op.id().clone(),
             targets: op.targets().to_vec(),
+            refused: None,
         }
     }
 
@@ -185,9 +200,24 @@ impl Editing {
         &self.targets
     }
 
+    /// What the last click was refused for, in words (a shape that is no
+    /// model, clicked while a surface operation's targets are edited);
+    /// `None` once a click is taken.
+    #[must_use]
+    pub fn refused(&self) -> Option<&str> {
+        self.refused.as_deref()
+    }
+
+    /// Refuses a click, with `reason`: the draft stays as it was, and
+    /// the target-editing bar says why until the next click.
+    pub fn refuse(&mut self, reason: String) {
+        self.refused = Some(reason);
+    }
+
     /// A click on shape `id` (on the Viewport or its Design Tree row): in
     /// when it was out, at the end; out when it was in.
     pub fn toggle(&mut self, id: &InstanceId) {
+        self.refused = None;
         if self.targets.contains(id) {
             self.targets.retain(|t| t != id);
         } else {
@@ -198,6 +228,7 @@ impl Editing {
     /// A marquee over `ids`: each added once, after the targets there
     /// are; with Alt held (`remove`), each taken out.
     pub fn boxed(&mut self, ids: &[InstanceId], remove: bool) {
+        self.refused = None;
         if remove {
             self.targets.retain(|t| !ids.contains(t));
         } else {

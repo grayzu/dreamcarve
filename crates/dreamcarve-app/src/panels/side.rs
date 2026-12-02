@@ -247,18 +247,40 @@ fn title(ui: &mut Ui, state: &FrameState<'_>, step: Step) {
     );
     ui.add_space(2.0 - spacing);
     let summary = dc_app::steps::summary(state.app, &state.session, step);
+    // The Simulate step's gouges (phase 7, capability 152, open question
+    // 5): the end of its line, in the error colour, where they cannot
+    // be missed. The step's mark stays as it is: a gouge is no warning.
+    let gouges = (step == Step::Simulate)
+        .then(|| {
+            dc_app::sim::summary_gouges(
+                strings,
+                &state.app.sim_state(),
+                state.app.sim_blocked().as_ref(),
+                state.app.sim_built().map(|built| &**built),
+            )
+        })
+        .flatten();
+    let small = TextStyle::Small.resolve(ui.style());
+    let mut line = egui::text::LayoutJob::default();
+    let part = |colour| egui::TextFormat {
+        font_id: small.clone(),
+        color: colour,
+        ..egui::TextFormat::default()
+    };
+    match gouges
+        .as_deref()
+        .and_then(|gouges| Some((summary.strip_suffix(gouges)?, gouges)))
+    {
+        Some((held, gouges)) => {
+            line.append(held, 0.0, part(palette.text_secondary));
+            line.append(gouges, 0.0, part(palette.status_error.text));
+        }
+        None => line.append(&summary, 0.0, part(palette.text_secondary)),
+    }
     egui::Frame::NONE
         .inner_margin(egui::Margin::symmetric(16, 0))
         .show(ui, |ui| {
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(summary)
-                        .text_style(TextStyle::Small)
-                        .color(palette.text_secondary),
-                )
-                .wrap()
-                .selectable(false),
-            );
+            ui.add(egui::Label::new(line).wrap().selectable(false));
         });
     ui.add_space(12.0 - spacing);
 }

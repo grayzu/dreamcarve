@@ -5,6 +5,9 @@
 //! 112, 114, 116 to 118, 120 and 122), under its title and summary: the
 //! board choice when the project has an Inlay, the operations in cut
 //! order, **Result** and **Display**. The step has no Inspector.
+//! With a model in the project, Result holds **Gouges** (phase 7,
+//! capability 152): the threshold, and the places by the operation that
+//! cut them, on without a switch.
 //!
 //! A row is an operation as the simulation cut it: a click shows the
 //! stock as that operation leaves it, and the rows the playback has not
@@ -13,8 +16,9 @@
 //! action: the playback itself is the Viewport's.
 
 use dc_app::StrKey;
+use dc_app::problems::Problems;
 use dc_app::sim::{self, Blocked, Colouring, Layers, Reached, Row, SimPrefs, SimState};
-use dc_job::sim::{CellSpec, Grid, Quality, UNCUT_RANGE_MM};
+use dc_job::sim::{CellSpec, GOUGE_RANGE_MM, Grid, Quality, UNCUT_RANGE_MM};
 use dc_project::Board;
 use eframe::egui::{self, Id, Rect, Sense, TextStyle, Ui};
 
@@ -74,8 +78,8 @@ fn caption(ui: &mut Ui, text: &str) {
         .galley(rect.min, galley, palette.text_secondary);
 }
 
-/// One operation's uncut material: its line, wrapped to the panel's
-/// width, as a row to click. Whether it was clicked.
+/// One operation's uncut material, or its gouges: the line, wrapped to
+/// the panel's width, as a row to click. Whether it was clicked.
 fn uncut_row(ui: &mut Ui, text: &str, help: &str) -> bool {
     const PAD: egui::Vec2 = egui::vec2(8.0, 6.0);
     let palette = Palette::current(ui);
@@ -319,8 +323,93 @@ fn open(state: &FrameState<'_>, name: &str) -> bool {
     state.prefs.sections.get(name).copied().unwrap_or(true)
 }
 
-/// **Result**: the facts of the finished stock, then Uncut material
-/// (capabilities 120 and 122).
+/// Result ▸ **Gouges** (phase 7, capability 152), for a simulation
+/// that checks for them (a project with a model that is not hidden):
+/// the threshold, then the places by the operation that cut them, or
+/// *No gouges.* There is no switch: a gouge is shown whenever it is
+/// looked for. A click on a row frames its places from the Top.
+///
+/// The threshold refuses what it cannot take (not a length, or outside
+/// 0.02 to 2 mm) in the field, which keeps its value: the outline and
+/// the glyph say so, and the reason is the field's tooltip.
+fn gouges(ui: &mut Ui, state: &FrameState<'_>, built: &sim::Built, out: &mut Vec<Action>) {
+    if !sim::checks_gouges(built) {
+        return;
+    }
+    let app = state.app;
+    let strings = app.strings();
+    let prefs = state.prefs.sim;
+    ui.add_space(8.0);
+    caption(ui, strings.get(StrKey::SimGougesTitle));
+    // The threshold, in the project's units, as it was typed: in inches
+    // its least value is under a thou.
+    let units = app.project().display_units;
+    let value = dc_app::units::field_text(prefs.gouges_mm(), units);
+    let label = strings.get(StrKey::SimGougesOver);
+    let id = Id::unique("dc.sim.gouges.over");
+    let refused_id = id.with("refused");
+    let refused: Option<String> = ui.data(|d| d.get_temp(refused_id));
+    let problems = refused
+        .as_deref()
+        .map_or_else(Problems::none, |reason| Problems::refused(strings, reason));
+    ui.horizontal(|ui| {
+        row::label(ui, label, strings.get(StrKey::SimGougesOverHelp), None);
+        let typed = unit_field(
+            ui,
+            UnitField {
+                problems: Some(&problems),
+                ..UnitField::new(id, label, &value, dc_app::units::suffix(units))
+            },
+        );
+        let Some(text) = typed.committed else {
+            return;
+        };
+        let (least, most) = GOUGE_RANGE_MM;
+        match dc_app::units::parse_length_mm(&text, units) {
+            Ok(mm) if (least..=most).contains(&mm) => {
+                ui.data_mut(|d| d.remove::<String>(refused_id));
+                out.push(Action::SetSimPrefs(SimPrefs {
+                    gouges_mm: mm,
+                    ..prefs
+                }));
+            }
+            Ok(_) => {
+                let length = |mm: f64| {
+                    format!(
+                        "{} {}",
+                        dc_app::units::field_text(mm, units),
+                        dc_app::units::suffix(units)
+                    )
+                };
+                let reason = strings.fmt(
+                    StrKey::SimGougesOutOfRange,
+                    &[("least", &length(least)), ("most", &length(most))],
+                );
+                ui.data_mut(|d| d.insert_temp(refused_id, reason));
+            }
+            Err(e) => {
+                ui.data_mut(|d| d.insert_temp(refused_id, e.to_string()));
+            }
+        }
+    });
+    let found = sim::gouge_rows(app.project(), strings, built);
+    if found.is_empty() {
+        row::hint(ui, strings.get(StrKey::SimGougesNone));
+    }
+    for found in &found {
+        if uncut_row(ui, &found.text, strings.get(StrKey::SimGougesFrameHelp)) {
+            out.push(Action::Sim(SimAct::View(sim::View3::Top)));
+            out.push(Action::Sim(SimAct::Frame(found.bounds)));
+        }
+    }
+    // What the check cannot find, with the cell that sets it.
+    let cell = dc_job::summary::describe_length(app.project(), built.finished.grid().cell_mm());
+    row::hint(ui, &strings.fmt(StrKey::SimGougesEdge, &[("cell", &cell)]));
+}
+
+/// **Result**: the facts of the finished stock, Gouges with a model in
+/// the project, then Uncut material (capabilities 120 and 122; phase 7,
+/// capability 152).
 fn result(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let app = state.app;
     let strings = app.strings();
@@ -341,6 +430,7 @@ fn result(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             for line in sim::facts_lines(app.project(), built) {
                 row::line(ui, false, &line.replace('`', ""));
             }
+            gouges(ui, state, built, out);
             ui.add_space(8.0);
             let mut shown = prefs.uncut_shown;
             if checkbox(

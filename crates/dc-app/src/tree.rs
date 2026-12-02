@@ -682,8 +682,9 @@ pub fn menu(
     });
     items.extend([MenuItem::ZoomTo, MenuItem::AddOperation]);
     if let Some(op) = op {
-        // Construction geometry is no target.
-        if crate::operations::cuttable(project, ids)
+        // Construction geometry is no target, nor is a drawn shape a
+        // surface operation's.
+        if targetable(project, op, ids)
             .iter()
             .any(|id| !op.targets().contains(id))
         {
@@ -694,6 +695,18 @@ pub fn menu(
         }
     }
     items
+}
+
+/// Those of `ids` operation `op` may target: the ones an operation can
+/// cut ([`crate::operations::cuttable`]), and for a Surface Rough or a
+/// Surface Finish, which cut models (phase 7, capability 148), the
+/// models among them.
+fn targetable(project: &Project, op: &Operation, ids: &[InstanceId]) -> Vec<InstanceId> {
+    let mut ids = crate::operations::cuttable(project, ids);
+    if matches!(op, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_)) {
+        ids.retain(|id| crate::editor::surface::is_model(project, id));
+    }
+    ids
 }
 
 /// The command *Add to* or *Remove from* runs on `ids` for the selected
@@ -710,8 +723,9 @@ pub fn target_command(
     ids: &[InstanceId],
 ) -> Result<Option<Command>, CommandError> {
     match item {
-        // Construction geometry among `ids` is passed by.
-        MenuItem::AddTo => targets::add(op, &crate::operations::cuttable(project, ids)),
+        // Construction geometry among `ids` is passed by, and for a
+        // surface operation everything that is no model.
+        MenuItem::AddTo => targets::add(op, &targetable(project, op, ids)),
         MenuItem::RemoveFrom => targets::remove(op, ids),
         _ => Ok(None),
     }

@@ -18,9 +18,11 @@
 //! (phase 7 functional spec, capabilities 133 and 151;
 //! `docs/specs/phase-7/design.md`, "Gouges" and "Seeing a model"): the
 //! heights of the project's models, a second surface that nothing
-//! lowers ([`Design::keep`], [`Design::kept`]). It is what the Simulate
-//! step's Model layer draws; the comparison that finds a gouge against
-//! it is slice 19's.
+//! lowers ([`Design::keep`], [`Design::keep_regions`],
+//! [`Design::kept`]). It is what the Simulate step's Model layer draws,
+//! and what [`crate::compare()`] finds a gouge against. A Surface Finish
+//! asks for its models' own surface, a height a cell
+//! ([`Design::lower_to`]).
 
 #![allow(
     clippy::indexing_slicing,
@@ -34,6 +36,11 @@ use crate::grid::Grid;
 
 /// The owner of a cell no operation asks to cut.
 const NO_OP: u16 = u16::MAX;
+
+/// The owner of kept material that is no model's ([`Design::kept_by`]):
+/// a shape a surface operation keeps out of, which stays at the stock's
+/// top. No project has this many models.
+pub const KEPT_SHAPE: u16 = u16::MAX - 1;
 
 /// Arcs are flattened to within this part of a cell before a shape is
 /// laid on the grid: far inside the cell tolerance.
@@ -195,6 +202,75 @@ impl Design {
     pub fn kept_by(&self, i: u32, j: u32) -> Option<u16> {
         let owner = *self.kept_by.get(self.grid.index(i, j)?)?;
         (owner != NO_OP).then_some(owner)
+    }
+
+    /// Material that must stay over `regions`, up to `z_mm`, for
+    /// `owner`: the shapes a surface operation keeps out of, which stay
+    /// at the stock's top ([`KEPT_SHAPE`]). A cell is in a region when
+    /// its centre is. As [`Design::keep`]: the higher stays, and the
+    /// height is held to the board.
+    pub fn keep_regions(&mut self, regions: &[Region], z_mm: f64, owner: u16) {
+        if z_mm.is_nan() {
+            return;
+        }
+        let mask = self.mask(regions);
+        if !mask.contains(&true) {
+            return;
+        }
+        if self.kept_mm.is_empty() {
+            self.kept_mm = vec![f64::NAN; self.grid.len()];
+            self.kept_by = vec![NO_OP; self.grid.len()];
+        }
+        let z_mm = z_mm.clamp(0.0, self.top_z_mm);
+        for (k, inside) in mask.into_iter().enumerate() {
+            if inside && (self.kept_mm[k].is_nan() || self.kept_mm[k] < z_mm) {
+                self.kept_mm[k] = z_mm;
+                self.kept_by[k] = owner;
+            }
+        }
+    }
+
+    /// Lowers the surface to `heights`, each raised by `lift_mm`, where
+    /// that is below what is asked already, inside `within`, for
+    /// operation `op` (phase 7, capability 151): what a Surface Finish
+    /// asks for, its models' surface inside where it cuts, raised by
+    /// what it leaves. `heights` is in the board's own plan, millimetres
+    /// from the board's bottom; its cells need not be this design's. A
+    /// cell of this design takes the height of the cell of `heights` its
+    /// centre is over, and is left alone where `heights` has no surface,
+    /// where its centre is in none of `within`, and where the height is
+    /// not below what is asked of it. What is kept is never touched.
+    pub fn lower_to(&mut self, heights: &HeightGrid, lift_mm: f64, within: &[Region], op: u16) {
+        if lift_mm.is_nan() {
+            return;
+        }
+        let grid = self.grid;
+        let mask = self.mask(within);
+        // The cells of this design that the grid of heights reaches.
+        let origin = heights.origin();
+        let (reach_x, reach_y) = (
+            f64::from(heights.nx()) * heights.cell_mm(),
+            f64::from(heights.ny()) * heights.cell_mm(),
+        );
+        let (i0, i1) = grid.span(origin.x, origin.x + reach_x, grid.nx());
+        let (j0, j1) = grid.span(origin.y, origin.y + reach_y, grid.ny());
+        for j in j0..j1 {
+            for i in i0..i1 {
+                let Some(k) = grid.index(i, j) else {
+                    continue;
+                };
+                if !mask[k] {
+                    continue;
+                }
+                if let Some(z_mm) = heights
+                    .cell_at(grid.centre(i, j))
+                    .and_then(|(a, b)| heights.z_mm(a, b))
+                    && !z_mm.is_nan()
+                {
+                    self.lower(k, z_mm + lift_mm, op);
+                }
+            }
+        }
     }
 
     /// Lowers the surface to `z_mm` over `regions`, for operation `op`:
@@ -474,6 +550,118 @@ mod tests {
         assert_eq!(kept_at(&design, 1.0, 1.0), (Some(TOP_MM), Some(4)));
         design.keep(&slab(Point::new(36.0, 0.0), 4, 4, 1.0, -2.0), 5);
         assert_eq!(kept_at(&design, 38.0, 1.0), (Some(0.0), Some(5)));
+        // A Surface Finish's own surface, lower than the model, lowers
+        // what is asked to be cut and not what is asked to stay.
+        let everywhere = regions(vec![Polyline::rect(Point::new(0.0, 0.0), 40.0, 40.0)]);
+        let before = design.kept().to_vec();
+        design.lower_to(
+            &slab(Point::new(0.0, 0.0), 40, 40, 1.0, 1.0),
+            0.0,
+            &everywhere,
+            6,
+        );
+        assert_eq!(at(&design, 15.0, 15.0), (1.0, Some(6)));
+        assert_eq!(kept_at(&design, 15.0, 15.0), (Some(8.0), Some(1)));
+        let bits = |kept: &[f64]| -> Vec<u64> { kept.iter().map(|z| z.to_bits()).collect() };
+        assert_eq!(bits(design.kept()), bits(&before));
+        // A shape kept out of stays at the height it is given, where it
+        // is higher than what is kept already, and names no model.
+        let shape = regions(vec![Polyline::rect(Point::new(12.0, 12.0), 10.0, 10.0)]);
+        design.keep_regions(&shape, TOP_MM + 5.0, KEPT_SHAPE);
+        assert_eq!(
+            kept_at(&design, 15.0, 15.0),
+            (Some(TOP_MM), Some(KEPT_SHAPE))
+        );
+        assert_eq!(kept_at(&design, 11.0, 11.0), (Some(8.0), Some(1)));
+        design.keep_regions(&shape, 3.0, 9);
+        assert_eq!(
+            kept_at(&design, 15.0, 15.0),
+            (Some(TOP_MM), Some(KEPT_SHAPE))
+        );
+        // Kept shapes alone make the kept surface, NaN off them.
+        let mut alone = super::tests::design(40.0, 40.0, 0.5);
+        alone.keep_regions(&shape, TOP_MM, KEPT_SHAPE);
+        assert_eq!(alone.kept().len(), alone.grid().len());
+        assert_eq!(
+            kept_at(&alone, 15.0, 15.0),
+            (Some(TOP_MM), Some(KEPT_SHAPE))
+        );
+        assert_eq!(kept_at(&alone, 30.0, 30.0), (None, None));
+    }
+
+    /// Phase 7, capability 151: a Surface Finish asks for its models'
+    /// surface. `lower_to` lowers a cell to the height over its centre,
+    /// raised by the lift, only where that is lower than is asked
+    /// already, only inside the regions and only where the heights have
+    /// a surface; it names its operation, and stays in the board.
+    #[test]
+    fn lower_to_only_lowers() {
+        let mut design = design(40.0, 40.0, 0.5);
+        // A Pocket asked first, to 4 mm, over the left half.
+        let pocket = regions(vec![Polyline::rect(Point::new(0.0, 0.0), 20.0, 40.0)]);
+        design.lower_regions(&pocket, 4.0, 0);
+        // A ramp along X from 2 mm at X = 5 to 9 mm at X = 35, in cells
+        // of 1 mm, with no surface in a strip from Y = 30 up.
+        let area = dc_geometry::Rect {
+            min: Point::new(5.0, 5.0),
+            max: Point::new(35.0, 35.0),
+        };
+        let ramp_at = |x: f64| 2.0 + (x - 5.0) / 30.0 * 7.0;
+        let ramp = HeightGrid::from_fn(area, 1.0, |cell| {
+            (cell.max.y <= 30.0).then(|| ramp_at(f64::midpoint(cell.min.x, cell.max.x)))
+        })
+        .unwrap();
+        // Where it cuts: a rectangle from (8, 8) to (32, 32).
+        let within = regions(vec![Polyline::rect(Point::new(8.0, 8.0), 24.0, 24.0)]);
+        let before = design.clone();
+        design.lower_to(&ramp, 0.5, &within, 3);
+        let grid = *design.grid();
+        let (mut lowered, mut left) = (0_u32, 0_u32);
+        for j in 0..grid.ny() {
+            for i in 0..grid.nx() {
+                let c = grid.centre(i, j);
+                let was = before.z_mm(i, j).unwrap();
+                let now = design.z_mm(i, j).unwrap();
+                assert!(now <= was, "cell {i}, {j} was raised from {was} to {now}");
+                let inside = c.x > 8.0 && c.x < 32.0 && c.y > 8.0 && c.y < 30.0;
+                // The height of the 1 mm cell the centre is over.
+                let asked = ramp_at(c.x.floor() + 0.5) + 0.5;
+                if inside && asked < was {
+                    assert_approx_eq!(now, asked, 1e-12);
+                    assert_eq!(design.asked_by(i, j), Some(3));
+                    lowered += 1;
+                } else {
+                    assert_eq!(now.to_bits(), was.to_bits(), "cell {i}, {j} at {c:?}");
+                    assert_eq!(design.asked_by(i, j), before.asked_by(i, j));
+                    left += 1;
+                }
+            }
+        }
+        assert!(
+            lowered > 500 && left > 500,
+            "{lowered} lowered, {left} left"
+        );
+        // In the Pocket the ramp is lower up to X = 11.4 (2 + 0.5 +
+        // 7·(x − 5)/30 < 4), and the Pocket's floor stays beyond.
+        assert_eq!(at(&design, 9.75, 20.0).1, Some(3));
+        assert_eq!(at(&design, 15.25, 20.0), (4.0, Some(0)));
+        // Never below the board, never above its top; nothing is kept.
+        let deep = slab(Point::new(0.0, 0.0), 40, 40, 1.0, -3.0);
+        design.lower_to(&deep, 0.0, &within, 5);
+        assert_eq!(at(&design, 20.25, 20.25), (0.0, Some(5)));
+        let mut high = super::tests::design(40.0, 40.0, 0.5);
+        high.lower_to(
+            &slab(Point::new(0.0, 0.0), 40, 40, 1.0, TOP_MM),
+            2.0,
+            &within,
+            5,
+        );
+        assert_eq!(at(&high, 20.25, 20.25), (TOP_MM, None));
+        assert!(design.kept().is_empty() && high.kept().is_empty());
+        // No region, nothing asked.
+        let mut nowhere = super::tests::design(40.0, 40.0, 0.5);
+        nowhere.lower_to(&deep, 0.0, &[], 5);
+        assert_eq!(nowhere, super::tests::design(40.0, 40.0, 0.5));
     }
 
     /// Where no model stands nothing is asked to stay: NaN, cell for

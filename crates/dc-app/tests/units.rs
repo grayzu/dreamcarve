@@ -344,7 +344,12 @@ fn every_length_and_rate_field_accepts_unit_strings() {
                     row.kind,
                     dc_app::editor::fields::FieldKind::CountersinkDepth
                 );
-            if typed && !checked.contains(&format!("{kind:?} {}", row.key)) {
+            // A Waterline's Step-down is in the table behind its flag
+            // (`editor::surface::BUILT`), and reached once it is built.
+            let not_built = kind == Kind::SurfaceFinish
+                && row.key == "step_down_mm"
+                && !dc_app::editor::surface::BUILT.waterline;
+            if typed && !not_built && !checked.contains(&format!("{kind:?} {}", row.key)) {
                 unreached.push(format!("{kind:?} {}", row.key));
             }
         }

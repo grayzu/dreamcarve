@@ -79,6 +79,8 @@ pub enum Group {
     MaleBoard,
     /// How the cut covers its shapes.
     Strategy,
+    /// Where a surface operation cuts (phase 7, capability 145).
+    Boundary,
     /// How the bit enters and leaves.
     EntryAndLeads,
     /// Corner relief and tabs.
@@ -95,11 +97,12 @@ impl Group {
     /// The groups in capability 66's order, the only order they render in,
     /// with an Inlay's Male board after Depth and its Cut-out before Order
     /// (capability 68's Inlay line, mock-up 06).
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Setup,
         Self::Depth,
         Self::MaleBoard,
         Self::Strategy,
+        Self::Boundary,
         Self::EntryAndLeads,
         Self::CornersAndTabs,
         Self::CutOut,
@@ -115,6 +118,7 @@ impl Group {
             Self::Depth => StrKey::EditorGroupDepth,
             Self::MaleBoard => StrKey::EditorGroupMaleBoard,
             Self::Strategy => StrKey::EditorGroupStrategy,
+            Self::Boundary => StrKey::EditorGroupBoundary,
             Self::EntryAndLeads => StrKey::EditorGroupEntryAndLeads,
             Self::CornersAndTabs => StrKey::EditorGroupCornersAndTabs,
             Self::CutOut => StrKey::EditorGroupCutOut,
@@ -134,6 +138,7 @@ impl Group {
             Self::Depth => "depth",
             Self::MaleBoard => "male_board",
             Self::Strategy => "strategy",
+            Self::Boundary => "boundary",
             Self::EntryAndLeads => "entry",
             Self::CornersAndTabs => "corners",
             Self::CutOut => "cut_out",
@@ -306,6 +311,18 @@ pub enum FieldKind {
     /// One of a few options: segmented for two to four short ones, a
     /// dropdown otherwise.
     Choice(&'static [ChoiceOption]),
+    /// One of a few ways to cut, each drawn with a small diagram of
+    /// itself (a Surface Finish's strategy; phase 7 design spec, "Visual
+    /// design"): a choice whose options are cards. An option whose
+    /// cutting is not built ([`super::surface::unavailable`]) is shown,
+    /// says so, and cannot be chosen.
+    Strategy(&'static [ChoiceOption]),
+    /// Closed shapes of the Design step, by instance id (a surface
+    /// operation's `boundary.shapes.within` and `.keep_out`; phase 7,
+    /// capability 145): a list ticked from [`super::surface::offered_shapes`]
+    /// or taken from the selection, written by
+    /// [`super::surface::set_shapes`], which refuses an open shape.
+    ShapeList,
     /// A yes or no.
     Checkbox,
     /// A feature that is `null` when off and the template's object when
@@ -359,6 +376,16 @@ impl FieldKind {
     #[must_use]
     pub const fn is_block(self) -> bool {
         matches!(self, Self::ClearingList)
+    }
+
+    /// The options of a choice, however it is drawn: a
+    /// [`FieldKind::Choice`]'s or a [`FieldKind::Strategy`]'s.
+    #[must_use]
+    pub const fn options(self) -> Option<&'static [ChoiceOption]> {
+        match self {
+            Self::Choice(options) | Self::Strategy(options) => Some(options),
+            _ => None,
+        }
     }
 
     /// What turning the row's switch on writes, for a switch: a feature
@@ -1885,6 +1912,271 @@ const PHOTO_V_CARVE: &[Row] = &[
     .summarised(StrKey::EditorSummaryRetract),
 ];
 
+// ── The surface operations (phase 7, slice 12). ────────────────────────
+
+/// No shape yet: *Inside shapes* is chosen first, and its shapes then.
+fn boundary_shapes_template(_: &Project) -> Value {
+    json!({ "within": [], "keep_out": [] })
+}
+
+/// Both passes of a cleanup after roughing (capability 146).
+fn cleanup_template(_: &Project) -> Value {
+    json!({ "walls": true, "floors": true })
+}
+
+/// Where a surface operation cuts (capability 145).
+const BOUNDARIES: &[ChoiceOption] = &[
+    tag(StrKey::EditorChoiceAroundModel, "around_model"),
+    tag(StrKey::EditorChoiceWholeStock, "whole_stock"),
+    variant(
+        StrKey::EditorChoiceInsideShapes,
+        "shapes",
+        boundary_shapes_template,
+    ),
+];
+/// The order a Surface Rough clears in (capability 143).
+const SURFACE_ORDERS: &[ChoiceOption] = &[
+    tag(StrKey::EditorChoiceByArea, "by_area"),
+    tag(StrKey::EditorChoiceByLevel, "by_level"),
+];
+/// How a Surface Finish lays its passes (capability 144), in
+/// [`super::surface::STRATEGIES`]' order.
+pub const FINISH_STRATEGIES: &[ChoiceOption] = &[
+    tag(StrKey::EditorChoiceParallel, "parallel"),
+    tag(StrKey::EditorChoiceWaterline, "waterline"),
+    tag(StrKey::EditorChoiceConstantScallop, "constant_scallop"),
+];
+/// Which way a Surface Finish's passes run (capability 144).
+const FINISH_DIRECTIONS: &[ChoiceOption] = &[
+    tag(StrKey::EditorChoiceConventional, "conventional"),
+    tag(StrKey::EditorChoiceClimb, "climb"),
+    tag(StrKey::EditorChoiceBothWays, "both_ways"),
+];
+
+/// The three Boundary rows both surface kinds have.
+const BOUNDARY: Row = row(
+    Group::Boundary,
+    "boundary",
+    FieldKind::Choice(BOUNDARIES),
+    StrKey::EditorFieldSurfaceBoundary,
+    StrKey::EditorFieldSurfaceBoundaryHelp,
+);
+const BOUNDARY_WITHIN: Row = row(
+    Group::Boundary,
+    "boundary.shapes.within",
+    FieldKind::ShapeList,
+    StrKey::EditorFieldBoundaryWithin,
+    StrKey::EditorFieldBoundaryWithinHelp,
+)
+.summarised(StrKey::EditorSummaryWithin);
+const BOUNDARY_KEEP_OUT: Row = row(
+    Group::Boundary,
+    "boundary.shapes.keep_out",
+    FieldKind::ShapeList,
+    StrKey::EditorFieldBoundaryKeepOut,
+    StrKey::EditorFieldBoundaryKeepOutHelp,
+)
+.summarised(StrKey::EditorSummaryKeepOut);
+
+/// Whether a Surface Finish's record is a Parallel's.
+fn is_parallel(record: &Value) -> bool {
+    record["strategy"] == "parallel"
+}
+
+/// Whether a Surface Finish's record is a Waterline's, once Waterline
+/// is built ([`super::surface::BUILT`]).
+fn is_built_waterline(record: &Value) -> bool {
+    super::surface::BUILT.waterline && record["strategy"] == "waterline"
+}
+
+/// Whether the slope range is built ([`super::surface::BUILT`]).
+fn slope_range_built(_: &Value) -> bool {
+    super::surface::BUILT.slope_range
+}
+
+/// Whether the cleanup after roughing is built
+/// ([`super::surface::BUILT`]).
+fn cleanup_built(_: &Value) -> bool {
+    super::surface::BUILT.cleanup
+}
+
+/// Capability 143's table, every setting (phase 7, slice 12).
+const SURFACE_ROUGH: &[Row] = &[
+    TARGETS,
+    TOOL,
+    STEP_DOWN,
+    row(
+        Group::Depth,
+        "leave_radial_mm",
+        FieldKind::Length,
+        StrKey::EditorFieldLeaveRadial,
+        StrKey::EditorFieldLeaveRadialHelp,
+    ),
+    row(
+        Group::Depth,
+        "leave_axial_mm",
+        FieldKind::Length,
+        StrKey::EditorFieldLeaveAxial,
+        StrKey::EditorFieldLeaveAxialHelp,
+    ),
+    row(
+        Group::Strategy,
+        "clearance",
+        FieldKind::Choice(CLEARANCE_STRATEGIES),
+        StrKey::EditorFieldSurfaceClearance,
+        StrKey::EditorFieldSurfaceClearanceHelp,
+    ),
+    row(
+        Group::Strategy,
+        "clearance.raster.angle_deg",
+        FieldKind::Angle,
+        StrKey::EditorFieldRasterAngle,
+        StrKey::EditorFieldRasterAngleHelp,
+    ),
+    DIRECTION,
+    tool_row(
+        Group::Strategy,
+        "step_over_fraction",
+        FieldKind::Percentage,
+        StrKey::EditorFieldStepOver,
+        StrKey::EditorFieldSurfaceRoughStepOverHelp,
+        ToolDefault::StepOver,
+    ),
+    BOUNDARY,
+    BOUNDARY_WITHIN,
+    BOUNDARY_KEEP_OUT,
+    ENTRY,
+    ENTRY_RAMP_ANGLE,
+    ENTRY_HELIX_DIAMETER,
+    ENTRY_HELIX_ANGLE,
+    row(
+        Group::Order,
+        "order",
+        FieldKind::Choice(SURFACE_ORDERS),
+        StrKey::EditorFieldSurfaceOrder,
+        StrKey::EditorFieldSurfaceOrderHelp,
+    ),
+    SAFE_Z,
+];
+
+/// Capability 144's table (phase 7, slice 12). The rows of what is not
+/// built yet are here, behind [`super::surface::BUILT`]: Waterline's
+/// Step-down and Adaptive, the slope range, and the cleanup after
+/// roughing. Each shows when its flag is set, with nothing else to do
+/// here.
+const SURFACE_FINISH: &[Row] = &[
+    TARGETS,
+    TOOL,
+    row(
+        Group::Setup,
+        "strategy",
+        FieldKind::Strategy(FINISH_STRATEGIES),
+        StrKey::EditorFieldStrategy,
+        StrKey::EditorFieldFinishStrategyHelp,
+    ),
+    Row {
+        applies: Some(is_built_waterline),
+        ..tool_row(
+            Group::Depth,
+            "step_down_mm",
+            FieldKind::Length,
+            StrKey::EditorFieldStepDown,
+            StrKey::EditorFieldWaterlineStepDownHelp,
+            ToolDefault::StepDown,
+        )
+    },
+    row(
+        Group::Depth,
+        "leave_mm",
+        FieldKind::Length,
+        StrKey::EditorFieldStockToLeave,
+        StrKey::EditorFieldFinishLeaveHelp,
+    ),
+    row(
+        Group::Strategy,
+        "scallop_height_mm",
+        FieldKind::Length,
+        StrKey::EditorFieldScallopHeight,
+        StrKey::EditorFieldScallopHeightHelp,
+    )
+    .summarised(StrKey::EditorSummaryScallop),
+    tool_row(
+        Group::Strategy,
+        "step_over_fraction",
+        FieldKind::Percentage,
+        StrKey::EditorFieldStepOver,
+        StrKey::EditorFieldFinishStepOverHelp,
+        ToolDefault::StepOver,
+    ),
+    ruled(
+        Group::Strategy,
+        "angle_deg",
+        FieldKind::Angle,
+        StrKey::EditorFieldFinishAngle,
+        StrKey::EditorFieldFinishAngleHelp,
+        is_parallel,
+    ),
+    row(
+        Group::Strategy,
+        "direction",
+        FieldKind::Choice(FINISH_DIRECTIONS),
+        StrKey::EditorFieldDirection,
+        StrKey::EditorFieldFinishDirectionHelp,
+    ),
+    ruled(
+        Group::Strategy,
+        "adaptive",
+        FieldKind::Checkbox,
+        StrKey::EditorFieldAdaptive,
+        StrKey::EditorFieldAdaptiveHelp,
+        is_built_waterline,
+    ),
+    ruled(
+        Group::Strategy,
+        "slope_min_deg",
+        FieldKind::Angle,
+        StrKey::EditorFieldSlopeFrom,
+        StrKey::EditorFieldSlopeFromHelp,
+        slope_range_built,
+    ),
+    ruled(
+        Group::Strategy,
+        "slope_max_deg",
+        FieldKind::Angle,
+        StrKey::EditorFieldSlopeTo,
+        StrKey::EditorFieldSlopeToHelp,
+        slope_range_built,
+    ),
+    ruled(
+        Group::Strategy,
+        "cleanup",
+        FieldKind::Toggle(cleanup_template),
+        StrKey::EditorFieldCleanup,
+        StrKey::EditorFieldCleanupHelp,
+        cleanup_built,
+    ),
+    ruled(
+        Group::Strategy,
+        "cleanup.walls",
+        FieldKind::Checkbox,
+        StrKey::EditorFieldCleanupWalls,
+        StrKey::EditorFieldCleanupWallsHelp,
+        cleanup_built,
+    ),
+    ruled(
+        Group::Strategy,
+        "cleanup.floors",
+        FieldKind::Checkbox,
+        StrKey::EditorFieldCleanupFloors,
+        StrKey::EditorFieldCleanupFloorsHelp,
+        cleanup_built,
+    ),
+    BOUNDARY,
+    BOUNDARY_WITHIN,
+    BOUNDARY_KEEP_OUT,
+    SAFE_Z,
+];
+
 /// Every row of `kind`, in render order (capability 68).
 #[must_use]
 pub const fn table(kind: Kind) -> &'static [Row] {
@@ -1897,9 +2189,8 @@ pub const fn table(kind: Kind) -> &'static [Row] {
         Kind::VCarve => V_CARVE,
         Kind::Inlay => INLAY,
         Kind::PhotoVCarve => PHOTO_V_CARVE,
-        // No editor yet (format 33): phase 7's slices 10 and 11 give the
-        // surface operations their rows.
-        Kind::SurfaceRough | Kind::SurfaceFinish => &[],
+        Kind::SurfaceRough => SURFACE_ROUGH,
+        Kind::SurfaceFinish => SURFACE_FINISH,
     }
 }
 

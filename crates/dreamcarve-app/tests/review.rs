@@ -2313,6 +2313,8 @@ fn type_in_field(h: &mut H, label: &str, text: &str) {
 ///   and the plaque with a model in it, the Model layer off and on.
 /// - `f`: links ([`phase7_links`]): the change line, what an update
 ///   changed, Source in each state, and the Export step's warning.
+/// - `g`: gouges ([`phase7_gouges`]): the list, the tint, the summary
+///   line, the threshold refused, and a clean job.
 ///
 /// ```sh
 /// cargo test -p dreamcarve-app --test review phase7_review -- --ignored
@@ -2516,6 +2518,275 @@ fn phase7_review() {
     }
     std::fs::remove_dir_all(&dir).ok();
     phase7_links(&shots);
+    phase7_gouges(&shots);
+    phase7_surface(&shots);
+}
+
+/// Scenes `h` of [`phase7_review`] (slice 12): the two surface
+/// operations on the Operations step ([`common::surface_job`]). The Add
+/// menu with a model and without; a Surface Rough's editor, its
+/// stock-to-leave offer, and its tool picker saying what it lists; a
+/// Surface Finish's editor with the Strategy control, with a ball nose
+/// (a scallop height, its spacing read back) and with an end mill (no
+/// scallop height); the boundary's list open, and an open shape
+/// refused; a shape that is no model refused in target editing; a row
+/// carrying a `surface_…` warning, and the finish-past-rough warning in
+/// the Warnings drawer; and the Export step with both enabled, ready
+/// but for that warning.
+fn phase7_surface(shots: &Shots) {
+    use dc_app::editor::Group;
+    use dc_app::operations::Kind;
+    use dc_project::{InstanceId, Operation};
+    let dir = scratch("phase7-review-surface");
+
+    // Without a model: both kinds listed, off, with the reason.
+    let plaque = copy_fixture("plaque.dcv", &dir);
+    if let Some(mut h) = window(&dir, Some(plaque), 1440.0, 900.0) {
+        go_to(&mut h, "Operations");
+        press_first(&h, "Add");
+        h.run();
+        shots.take(&mut h, "h1-add-menu-without-a-model");
+    }
+
+    let job = common::surface_job(&dir);
+    let Some(mut h) = window(&dir, Some(job), 1440.0, 1250.0) else {
+        return;
+    };
+    go_to(&mut h, "Operations");
+    press_first(&h, "Add");
+    h.run();
+    shots.take(&mut h, "h2-add-menu-with-a-model");
+    let add = |h: &mut H, kind: &str| {
+        if h.query_by_role_and_label(Role::MenuItem, kind).is_none() {
+            press_first(h, "Add");
+            h.run();
+        }
+        h.get_by_role_and_label(Role::MenuItem, kind).click();
+        h.run();
+        for kind in [Kind::SurfaceRough, Kind::SurfaceFinish] {
+            let sections = &mut h.state_mut().app_mut().prefs_mut().sections;
+            for group in Group::ALL {
+                sections.insert(group.section(kind), true);
+            }
+        }
+        h.run();
+        common::settle(h);
+    };
+    let pick_tool = |h: &mut H, name: &str| {
+        h.get_by_role_and_label(Role::ComboBox, "Tool").click();
+        h.run();
+        press_first(h, name);
+        h.run();
+        common::settle(h);
+    };
+    let choose = |h: &mut H, row: &str, option: &str| {
+        h.get_by_role_and_label(Role::ComboBox, row).click();
+        h.run();
+        h.get_by_label(option).click();
+        h.run();
+        common::settle(h);
+    };
+
+    // A Surface Rough: new, with no tool yet; then its tool picker.
+    add(&mut h, "Surface Rough");
+    shots.take(&mut h, "h3-surface-rough-new-no-tool");
+    h.get_by_role_and_label(Role::ComboBox, "Tool").click();
+    h.run();
+    shots.take(&mut h, "h4-surface-rough-tool-picker");
+    press_first(&h, "1/4 end mill (T1)");
+    h.run();
+    common::settle(&mut h);
+    // Raster, a ramp, inside shapes: every row a choice can show.
+    h.get_by_role_and_label(Role::RadioButton, "Raster").click();
+    h.run();
+    h.get_by_role_and_label(Role::RadioButton, "Ramp").click();
+    h.run();
+    choose(&mut h, "Boundary", "Inside shapes");
+    h.get_by_role_and_label(Role::ComboBox, "Cut within")
+        .click();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "frame").click();
+    h.run();
+    shots.take(&mut h, "h5-boundary-list-open");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    common::settle(&mut h);
+    shots.take(&mut h, "h6-surface-rough-every-row");
+    // An open shape, taken from the selection, is refused at the row.
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![InstanceId::new(
+            "scratch",
+        )]));
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Keep out of")
+        .click();
+    h.run();
+    press_first(&h, "Use the selected shapes (1)");
+    h.run();
+    let at = h
+        .get_by_role_and_label(Role::ComboBox, "Keep out of")
+        .rect()
+        .center();
+    h.hover_at(at);
+    h.run();
+    for _ in 0..40 {
+        h.step();
+    }
+    shots.take_as_is(&mut h, "h7-boundary-open-shape-refused");
+    let rough = h.state().app().project().operations[0].id().clone();
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Operation(rough));
+    choose(&mut h, "Boundary", "Around the model");
+
+    // A Surface Finish with a ball nose: the Strategy control, a
+    // scallop height and its spacing.
+    add(&mut h, "Surface Finish");
+    pick_tool(&mut h, "3 mm ball nose (T2)");
+    type_in_field(&mut h, "Scallop height", "0.05");
+    common::settle(&mut h);
+    shots.take(&mut h, "h8-surface-finish-ball-nose-scallop");
+    // What an unavailable strategy says when pointed at.
+    let at = h
+        .get_by_role_and_label(Role::RadioButton, "Waterline: not available yet")
+        .rect()
+        .center();
+    h.hover_at(at);
+    h.run();
+    for _ in 0..40 {
+        h.step();
+    }
+    shots.take_as_is(&mut h, "h9-strategy-not-available-yet");
+    // With an end mill: no scallop height, the stepover.
+    let finish = h.state().app().project().operations[1].clone();
+    if let Operation::SurfaceFinish(mut op) = finish {
+        op.scallop_height_mm = None;
+        op.tool = dc_project::ToolId::new("t1");
+        h.state_mut()
+            .app_mut()
+            .run(dc_app::Command::UpdateOperation(Operation::SurfaceFinish(
+                op,
+            )))
+            .unwrap();
+    }
+    h.run();
+    common::settle(&mut h);
+    shots.take(&mut h, "h10-surface-finish-end-mill");
+    pick_tool(&mut h, "3 mm ball nose (T2)");
+
+    // The rough's offer, now that a finish follows it.
+    common::open_operation(&mut h, "Surface Rough 1");
+    common::settle(&mut h);
+    shots.take(&mut h, "h11-surface-rough-leave-offer");
+
+    // Target editing: a shape that is no model is refused in the bar.
+    press_first(&h, "Edit targets");
+    h.run();
+    h.state_mut()
+        .app_mut()
+        .toggle_target(&InstanceId::new("frame"));
+    h.run();
+    shots.take(&mut h, "h12-target-editing-shape-refused");
+    press_first(&h, "Cancel");
+    h.run();
+
+    // The finish over the whole stock reaches past the rough: the
+    // warning on its row, and in the drawer.
+    common::open_operation(&mut h, "Surface Finish 1");
+    choose(&mut h, "Boundary", "The whole stock");
+    shots.take(&mut h, "h13-row-with-a-surface-warning");
+    h.get_by_role_and_label(Role::Button, "Warnings").click();
+    h.run();
+    // The finish's group is under the project's rows: scrolled to.
+    let drawer = h.get_by_label_contains("Warnings · ").rect().center();
+    h.hover_at(drawer + egui::vec2(430.0, 120.0));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -420.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Trackpad,
+        modifiers: egui::Modifiers::NONE,
+    });
+    // The scroll eases to its place over a few frames.
+    for _ in 0..30 {
+        h.step();
+    }
+    shots.take_as_is(&mut h, "h14-warnings-drawer-finish-past-rough");
+    h.get_by_role_and_label(Role::Button, "Warnings").click();
+    h.run();
+
+    // Export: both are exported, and the step says so.
+    go_to(&mut h, "Export");
+    common::settle(&mut h);
+    shots.take(&mut h, "h15-export-surface-operations");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Scenes `g` of [`phase7_review`] (slice 20): the gouge check on the
+/// Simulate step. The plaque with a block standing across half of its
+/// square recess ([`common::gouged_plaque`]): the list by operation and
+/// the summary line's count, the tint from Home and from the Top, with
+/// uncut material beside it, the threshold refusing a value, and the
+/// Model layer; then the wedge with its Pocket, at a threshold over the
+/// Pocket's depth: *No gouges.*
+fn phase7_gouges(shots: &Shots) {
+    let dir = scratch("phase7-gouges");
+    let job = common::gouged_plaque(&dir);
+    if let Some(mut h) = window(&dir, Some(job), 1440.0, 900.0) {
+        common::settle(&mut h);
+        command_key(&h, egui::Key::Num5);
+        h.run();
+        common::settle(&mut h);
+        shots.take(&mut h, "g1-gouges-pocket-across-a-model");
+        // A row's click frames its places from the Top.
+        h.get_by_label_contains("Square recess · ").click();
+        h.run();
+        shots.take(&mut h, "g2-gouges-framed-from-the-top");
+        h.state_mut().app_mut().prefs_mut().sim.uncut_shown = true;
+        h.run();
+        shots.take(&mut h, "g3-gouges-beside-uncut-material");
+        h.state_mut().app_mut().prefs_mut().sim.uncut_shown = false;
+        h.state_mut().app_mut().prefs_mut().sim.layers.model = true;
+        h.run();
+        shots.take(&mut h, "g4-gouges-model-layer");
+        h.state_mut().app_mut().prefs_mut().sim.layers.model = false;
+        h.key_press(egui::Key::Num6);
+        h.run();
+        // 5 mm is outside the threshold's range: refused in the field.
+        h.get_by_role_and_label(Role::TextInput, "Deeper than")
+            .focus();
+        h.run();
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run();
+        h.event(egui::Event::Text("5".to_owned()));
+        h.run();
+        h.key_press(egui::Key::Tab);
+        h.run();
+        let field = h
+            .get_by_role_and_label(Role::TextInput, "Deeper than")
+            .rect()
+            .center();
+        h.hover_at(field);
+        h.run();
+        for _ in 0..40 {
+            h.step();
+        }
+        shots.take_as_is(&mut h, "g5-gouges-threshold-refused");
+    }
+    let wedge = copy_fixture("wedge-pocket.dcv", &dir);
+    if let Some(mut h) = window(&dir, Some(wedge), 1440.0, 900.0) {
+        common::settle(&mut h);
+        command_key(&h, egui::Key::Num5);
+        h.run();
+        common::settle(&mut h);
+        shots.take(&mut h, "g6-gouges-wedge-pocket");
+        h.state_mut().app_mut().prefs_mut().sim.gouges_mm = 2.0;
+        h.run();
+        common::settle(&mut h);
+        shots.take(&mut h, "g7-no-gouges");
+    }
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// The window loses the focus and gains it again, twice: two looks at

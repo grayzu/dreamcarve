@@ -682,17 +682,36 @@ and scrubs it.
 _Avoid_: Animation, replay
 
 **Design Surface**:
-What the operations' shapes and depths ask the finished stock to be: for
-each cell, the lowest height any enabled operation's shape asks for there,
-with tabs raised. Built from the project, never saved, and used only to
-find uncut material.
-_Avoid_: Model, part (there is no model of the part before phase 7),
-target surface
+What the operations ask the finished stock to be: for each cell, the
+lowest height any enabled operation asks for there, with tabs raised. A
+2.5D operation asks for its shapes at its depth; a Surface Finish asks
+for its models' surface where it cuts, raised by its stock to leave; a
+Surface Rough asks for nothing, since it leaves a skin on purpose (phase
+7). Beside it the design holds what must stay: the height of every
+visible model, and the stock top over the shapes a surface operation
+keeps out of. Built from the project, never saved, and used only to find
+uncut material and gouges.
+_Avoid_: Model (a model is what the user imports; the design surface is
+worked out from the operations), part, target surface
 
 **Uncut Material**:
 A place where the finished stock stands above the design surface by more
 than a threshold: the corners a round bit leaves in a square pocket, a
-pocket too narrow for its tool. Reported, never a warning.
+pocket too narrow for its tool, and after a Surface Finish the foot of a
+steep wall its ball could not enter or a groove narrower than its tool.
+Reported, never a warning.
 _Avoid_: Rest material (that names what a later tool is meant to remove),
-leftover, excess; gouge (the opposite: a cut into material meant to stay,
-which waits for phase 7)
+leftover, excess; gouge (the opposite)
+
+**Gouge**:
+A place where the finished stock is lower than what must stay, a model's
+surface or a shape a surface operation keeps out of, by more than a
+threshold (0.1 mm unless changed): a Pocket drawn across a model, a later
+operation cutting what a finish left. Named by the operation that cut it.
+A model's height is taken as the lowest within one cell, so a wall true
+to within a cell is not one. Found only when the simulation is built;
+reported in the Simulate step and by `simulate`, never a warning and
+never a gate on export (S22).
+_Avoid_: Overcut (a through-cut allowance cuts past the stock on
+purpose), collision (that is the tool's body or holder, which nothing
+models), dig-in, uncut material (the opposite)

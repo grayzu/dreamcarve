@@ -706,6 +706,8 @@ impl Design {
     pub fn lower_to(&mut self, heights: &HeightGrid, lift_mm: f64, within: &[Region], op: u16);
     /// Material that must stay: a cell's height, by its model. Never lowered.
     pub fn keep(&mut self, heights: &HeightGrid, owner: u16);
+    /// Shapes kept at a height: a surface operation's keep-out shapes, owner `KEPT_SHAPE`.
+    pub fn keep_regions(&mut self, regions: &[Region], z_mm: f64, owner: u16);
     pub fn kept(&self) -> &[f64];                         // NaN: nothing is asked to stay
 }
 pub const GOUGE_MM: f64 = 0.1;
@@ -1742,6 +1744,64 @@ by the union of the domains, grown by their tools' radii, of the
 enabled Surface Roughs before it that share its targets. Without it a
 finish can meet full-depth stock.
 
+As built in slice 12 (the window half; `dc_job::build::surface`):
+
+- **It is `dc-job`'s warning, not a `dc_cam::Warning`**: it is raised
+  in `dc_job::project_checks`, which `build`, `finish` and the app's
+  failed-operation path all run, as a `Finding` coded
+  `dc_job::FINISH_OUTSIDE_ROUGH_CODE`, from the typed
+  `dc_job::finish_outside_rough(project) -> Vec<FinishOutsideRough>`
+  (the finish, the roughs counted, how far past, how deep). It needs
+  nothing of `dc-cam` but `Surface::of_finish`, `domain`, `tip`,
+  `floor_z_mm`, `stock_top_z_mm` and `warnings`, and
+  `surface_rough_areas`.
+- **What the finish needs** is its domain grown by its tool's radius,
+  on the stock.
+- **What a rough clears** is read from `surface_rough_areas`, the
+  areas its levels are cut from and its program is held to, and not
+  from its `Surface::domain`, which is wider than anything a rough
+  cuts. A point of the stock is cleared by a rough when, at one of its
+  levels at or above the finish's floor, the rough's cutter (a disc of
+  its radius) can be over the point with the whole of itself inside
+  that level's `bounds`: the rough's boundary at the level, less the
+  models it does not name, and in a recess only the Pockets whose
+  floor the level is at or above. So: the radial leave is not counted
+  against the rough (it is what the finish takes); the models it names
+  are not a bound (where it stops for a model, over it or in a corner
+  of it, what is left is its own skin, and uncut material after a
+  finish is the gouge check's to show); the stock's own edge is not a
+  bound (the corners a round cutter leaves at the stock's corners are
+  not counted, which no boundary could be widened to reach); every
+  other edge is, and its inside corners are left round by the rough's
+  radius. A rough with no level that clears anything at or above the
+  finish's floor clears nothing.
+- **A rough counts** when it is enabled, before the finish in cut
+  order, and shares at least one target with it; several are united. A
+  rough whose surface cannot be made clears nothing.
+- **A Pocket counts too**, down to its floor: enabled, before the
+  finish, no rest Pocket, with a depth, and its floor (`thickness −
+  depth`) at or below the finish's `floor_z_mm`, so the finish never
+  goes lower than the Pocket went. Its cleared area is its targets'
+  closed outlines nested, inset by its tool's radius and its stock to
+  leave and grown back by the radius: what its own cutter reached. A
+  finish *Around the model* in a recess keeps the recess's walls
+  (functional 145), so it is not warned of for passing them, which it
+  does not; with a cutter smaller than the Pocket's it is told of the
+  recess's corners the Pocket left round, and with no rough at all it
+  is not warned of in a recess its cutter has room in.
+- **Tolerance.** A finish is warned of when it reaches more than
+  0.05 mm (`REACH_TOLERANCE_MM`) past the union: the booleans' and the
+  offsets' chords, and the thousandth a rough's ring is wider than a
+  finish of its own tool needs. A finish with a smaller tool inside the
+  rough's own shapes reaches into the corners the rough left round, by
+  `(R_rough − R_finish)·(√2 − 1)`, and is told: the stock is there.
+- **Not raised** for a finish that is off, whose surface cannot be
+  made, or whose floor leaves it nothing (`surface_no_depth`).
+- **Export is open.** While the slice's two halves were built apart
+  `dc_job::build` said, as one error of the project's, that no program
+  was written for a surface operation; that went when they were
+  joined, with `Material::Surface`.
+
 ### Links
 
 - **Fingerprint.** `SourceStamp { bytes, fnv1a_64 }` of the file's
@@ -1901,6 +1961,98 @@ place is not a gouge. Places are grouped and filtered as uncut places
 are; a gouge's operation is the run that last cut its deepest cell
 (`cut_by`), which is what names the Pocket that crossed a model.
 
+As built in slice 19 (`dc_sim::{design, compare}`,
+`dc_job::simulate::{design, report}`, `dc_app::sim::{job, prefs,
+rows}`, `dreamcarve simulate`):
+
+- **`lower_to` is given the finish's surface in the simulation's own
+  cell size**, `Surface::of_finish(project, op)?.grid(grid.cell_mm())`,
+  not the grid the generator sampled resampled: the generator's cell
+  comes from its spacing, which `dc-cam` keeps to itself, and the
+  surface, its floor and its domain are the same object either way. A
+  cell of the design takes the height of the cell of that grid its
+  centre is over (the highest the surface is over it), plus the leave,
+  where its centre is in the domain. Beside the models the surface is
+  the operation's floor, so a foot the ball could not reach is uncut
+  material (functional 151). A surface that cannot be made asks
+  nothing.
+- **A neighbour where nothing is kept excuses the cell.** The 3 × 3
+  minimum is −∞ when any cell of the neighbourhood has nothing kept, so
+  the one cell along a model's own edge is never a gouge: a model's
+  heights cover every cell it reaches into, and a cutter that passes
+  its wall truly lowers some of them. Only cells where something is
+  kept are checked, and `kept()` empty (no visible model) checks
+  nothing and reports nothing.
+- **`Design::keep_regions(regions, z_mm, owner)`** keeps the shapes a
+  surface operation keeps out of at the stock top, for the owner
+  `KEPT_SHAPE` (`u16::MAX − 1`): they are no model's. Both surface
+  kinds' keep-out shapes are kept, enabled operations only.
+- **A hidden model is not kept**, even when an enabled operation cuts
+  it: the kept surface is what the Model layer shows. Its finish still
+  asks for its surface, so uncut material is still found on it.
+- **A gouge's `Place::op` is a tool run** of the board's plan, where an
+  uncut place's is the operation's place in the project's list; a
+  `Place`'s `height_mm` is a gouge's greatest depth below what is
+  kept. `dc_job::simulate::gouges_by_operation(board, comparison) →
+  Vec<GougeGroup>` joins an operation's runs (`op_index`, places, area,
+  depth, bounds); `describe_gouges(project, board, comparison,
+  gouge_mm)` writes them as `describe_uncut` writes its lines.
+- **A Surface Rough does not gouge**, with no leave either: measured on
+  the wedge, no cell is under the lowest kept within a cell of it, at
+  any threshold. The test is
+  `a_rough_with_no_leave_does_not_gouge_a_wedge_and_a_pocket_does`,
+  which holds acceptance 192's threshold behaviour with a Pocket across
+  the wedge instead. The finish on the hemisphere is likewise 0 mm
+  under by the rule, and 0.0003 mm under a cell's own height.
+- **`simulate` prints the gouge lines when the design keeps
+  something**, after the uncut material's, and not with `--until`,
+  which leaves both checks out. `--gouge-over` outside
+  `GOUGE_RANGE_MM` is refused, as `--uncut-over` is.
+- **`dc-app`** has no `ResultView` type (phase 6 built the Result
+  section as functions of `Built`): `SimSettings` gains `gouges_mm`
+  beside `uncut_mm`, so another threshold is another simulation of the
+  same cut; `sim::{checks_gouges, gouge_rows → Vec<GougeRow { op, text,
+  bounds }>, gouge_lines, gouge_summary}` are what slice 20 draws, with
+  the strings `sim.gouges.{summary, none, row, no_operation}`.
+  `gui.toml`'s `[simulation]` gains `gouges_mm`. The renderer reads
+  `UNCUT_FLAG` by its bit, so `GOUGE_FLAG` in `Comparison::flags`
+  draws nothing until slice 20 gives it a tint.
+
+As built in slice 20 (`dreamcarve_app::{sim, panels::simulate,
+panels::side}`, `dc_app::sim::rows`):
+
+- **The tint** goes the way uncut material's does: `GOUGE_FLAG` is a
+  fourth bit of the classes texture (8, beside the two step bits and
+  uncut's 4), sent with the changed rectangle; `stock.wgsl`'s globals
+  gain `gouge`, the `status.gouge` colour with its 60 % in the alpha,
+  and `mode.z`, whether gouges are shown. A cell that is both gouged
+  and uncut is drawn as a gouge, with none of uncut's tint under it.
+- **There is no switch.** The tint and the list are there whenever
+  `checks_gouges` holds; the tint, like uncut's, only on the finished
+  stock, since the comparison is of that.
+- **With Layers ▸ Model on, the tint is not drawn**: the picture is then
+  what was to stay, not what was cut, and a red patch on it would say
+  the model is wrong. The list, the threshold and the summary line
+  stay, a row's click still frames its places, and turning the layer
+  off brings the stock back with its tints. Uncut material's tint has
+  been hidden the same way since slice 7.
+- **Result ▸ Gouges** is between the facts and Uncut material: a
+  caption, the threshold (*Deeper than*), the rows or *No gouges.*, and
+  a note of what is not found (*Within one cell (0.17 mm) of a model's
+  edge or of a steep wall, a gouge is not found.*), as uncut material
+  says how narrow a place it misses.
+- **The threshold refuses** what is not a length or is outside
+  `GOUGE_RANGE_MM`, in the field: the error outline and glyph, the
+  reason in its tooltip and description, the value kept
+  (`experience.md`, "Field problem"). Uncut material's field, phase
+  6's, still holds a value to its range without saying so.
+- **The summary line**: `sim::summary` ends with *· 2 gouges* (the
+  number of places) when the simulation shown found some, through
+  `sim.gouges.joined`; `sim::summary_gouges` gives that part alone, and
+  the step's title draws it in `status.error`'s text colour. A clean
+  job's line is unchanged. The step's mark, the Warnings drawer and
+  Export read nothing of it.
+
 ### Seeing a model
 
 - **2D.** `dc_job::model::top_view`: a `HeightGrid` of the local model
@@ -1933,7 +2085,7 @@ crates/dc-cam/src/pocket.rs — plan_level / cut_level split out of Setup::cut
 crates/dc-gcode/src/material/surface.rs; error.rs
 crates/dc-sim/src/{design.rs (lower_to, keep), field.rs (standing), compare.rs (gouges)}
 crates/dc-job/src/{model.rs, model/view.rs (port: top_view; world_heights), build.rs (the two kinds, surface_finish_outside_rough), simulate/design.rs, simulate/report.rs}
-crates/dc-app/src/{command/models.rs, links.rs, import.rs (ModelImport: the sheet's state), models.rs (Properties of a model), scene.rs (SceneModel: a model's key, box and placement), sim/ (the Model layer, gouges in ResultView), strings/en.toml}
+crates/dc-app/src/{command/models.rs, links.rs, import.rs (ModelImport: the sheet's state), models.rs (Properties of a model), scene.rs (SceneModel: a model's key, box and placement), sim/ (the Model layer, gouges as rows and in the summary line), strings/en.toml}
 crates/dreamcarve-app/src/{panels/model.rs (the sheet), panels/model_properties.rs (Size, Top, Turn; Source in slice 14), viewport/models.rs (the pictures), panels/operations (the two kinds), shell/links.rs (polling, the change line), sim/}
 crates/dreamcarve-shell/src/model_source.rs
 crates/dreamcarve/src/model.rs; cli.rs (Command::Model)
@@ -1995,8 +2147,31 @@ them:
   kinds use the existing Inspector sections;
   Strategy is a three-way control with a small diagram of each, and
   fields a strategy does not use are absent, not disabled.
+  As built in slice 12: the rows are `dc_app::editor::fields`' tables,
+  as every kind's are, with one group more, **Boundary** (the choice,
+  and for *Inside shapes* the lists *Cut within* and *Keep out of*,
+  ticked from the project's closed shapes or taken from the selection;
+  an open shape or a model is refused at the row). Strategy's three
+  cards stand under its row. **`dc_app::editor::surface::BUILT` is the
+  one place that says what of a Surface Finish is cut**: a strategy
+  whose flag is off is drawn disabled, says *Not available yet*, takes
+  no click and is refused by `editor::choose`; the rows of Waterline
+  (Step-down, Adaptive), of the slope range and of *After roughing* are
+  in the table behind the same flags, and absent while they are off.
+  Scallop height is absent for a tool with no ball (unless a file
+  holds one, to be cleared), and Stepover while a scallop height sets
+  the spacing, which is read back under it. The offer is the
+  `status.info` strip with one button, *Leave 0.3 mm*, which sets both
+  leaves as one undo step. A new surface operation targets the selected
+  models, or the project's only one, and has **no tool**: the user
+  picks it, from the cutters the kind cuts with. A shape that is no
+  model is refused as a target, at the row and in the target-editing
+  bar.
 - **Tokens:** `sim.model`, `status.gouge` (the error colour at 60 %),
   `model.tint.low` and `model.tint.high` for the 2D picture.
+  `status.gouge` is `status.error`'s stroke with the 60 % as its alpha
+  (`#C62E2799`, `#F2726A99`): the alpha is the share of it mixed over
+  a cell, as uncut material's `status.warning` is mixed at 60 %.
 
 ## Test plan
 
@@ -2151,7 +2326,7 @@ cases, against their triangles); the sweep of acceptance 178,
 along the surface's normal and straight up; two diagnostics that are
 ignored and print, `where_the_ride_comes_from` and
 `how_long_a_finish_takes`; `dc_job` `tests/build.rs`:
-`a_surface_finish_is_generated_and_not_yet_exported`,
+`a_surface_finish_is_generated_and_exported`,
 `a_surface_finish_needs_its_tools_rates_and_speed`. The ridges of acc
 179 through the simulation wait for slice 19, which gives the
 simulation the model.
@@ -2164,7 +2339,13 @@ block of a good program; `every_surface_fixture_passes_on_six_posts`
 (acc 190), `a_relief_above_and_through_the_stock_is_cut_only_in_it`
 (S23, acc 190); `descents_are_fed_as_plunges_in_the_written_program`
 (S26), `no_arc_is_fitted_to_a_surface_pass` (functional 150);
-`dc_job::build::` `a_finish_past_its_rough_is_warned`; `dc_job`
+`dc_job::build::` `a_finish_past_its_rough_is_warned` (in
+`dc_job`'s `tests/build.rs`, with
+`a_finish_with_no_rough_before_it_is_warned`,
+`a_finish_inside_its_rough_is_not_warned` and
+`a_finish_in_a_tight_pocket_is_warned`); the Operations panel through
+the accessibility tree in `dreamcarve-app`'s `tests/surface_ops.rs`;
+`dc_job`
 `tests/surface_problems.rs`:
 `each_surface_problem_has_its_smallest_project` (acc 187: one project
 an error or warning of functional 148, and the phase's fixtures raising
@@ -2211,9 +2392,19 @@ person's to export, by `tests/fixtures/modellers/README.md`.
 `a_pocket_across_a_model_is_a_gouge_by_that_pocket`,
 `gouges_follow_the_threshold`; `dc_job` `tests/simulate.rs`:
 `a_finish_on_a_hemisphere_has_no_gouge`,
-`a_rough_with_no_leave_gouges_a_wedge` (acc 192),
+`a_rough_with_no_leave_does_not_gouge_a_wedge_and_a_pocket_does` (acc
+192; drafted as `a_rough_with_no_leave_gouges_a_wedge`, which is not
+what a rough does),
 `a_groove_too_narrow_is_uncut` (acc 191); `tests/cli/simulate.rs`:
-`gouge_over_changes_the_report_and_not_the_picture` (acc 193).
+`gouge_over_changes_the_report_and_not_the_picture` (acc 193, on
+`tests/fixtures/wedge-pocket.dcv`) and
+`gouges_are_reported_only_of_a_project_with_a_model`; `dc_app`
+`tests/sim.rs`: `the_gouges_of_a_model_are_rows_with_bounds`; S22 with
+a model: `dreamcarve` `tests/gui_equality.rs`
+`simulating_changes_no_program` (the relief and the wedge beside the
+phase 6 projects), `simulating_changes_no_toolpath_of_a_surface_operation`
+and, ignored until slice 12 exports a surface operation,
+`simulating_changes_no_program_of_a_surface_operation`.
 
 **The window (slices 7, 14, 20)** `dreamcarve_app` `tests/models.rs`:
 `the_sheet_waits_for_units`, `properties_show_size_top_turn_and_source`
@@ -2221,8 +2412,12 @@ person's to export, by `tests/fixtures/modellers/README.md`.
 Source),
 `the_change_line_updates_and_ignores`,
 `a_strategy_shows_only_its_fields`,
-`the_model_layer_and_the_gouge_list` (acc 194); the review pictures are
-`tests/review.rs`'s `phase7_review`.
+`the_model_layer_and_the_gouge_list` (acc 194; with S22 in the window:
+the program exported with a gouge found is the one a window that never
+opened Simulate writes), `a_frame_tints_a_gouge_and_the_gouge_wins`
+(skipped with no wgpu adapter); `tests/theme.rs`
+`the_gouge_tint_is_the_error_colour_at_60_percent`; the review pictures
+are `tests/review.rs`'s `phase7_review`.
 
 **Size (slice 21)** `dc_job` `tests/surface_bench.rs` (ignored by
 default, run in the release slice):

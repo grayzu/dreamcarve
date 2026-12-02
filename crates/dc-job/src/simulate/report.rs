@@ -5,8 +5,10 @@
 //! functional spec, capabilities 122 and 125): the board and its cells,
 //! what was cut and how long the moves take, the deepest cut and its
 //! operation, where the stock is cut through, the volume removed, and the
-//! tools shown as plain cylinders.
+//! tools shown as plain cylinders; then the uncut material, and, for a
+//! project with a model, the gouges (phase 7, capability 152).
 
+use dc_geometry::{Point, Rect};
 use dc_project::{Project, Units};
 use dc_sim::{Comparison, Facts, Heightfield, Timeline};
 
@@ -176,6 +178,107 @@ pub fn describe_uncut(
         describe_length(project, 2.0 * cell_mm)
     ));
     lines
+}
+
+/// The gouges of a simulation as `simulate` lists them (phase 7
+/// functional spec, capability 152): for each operation that cut into
+/// material that must stay, how many places, their area and the deepest
+/// it went, or one line saying there is none. `board` is the plan the
+/// stock was cut by, whose runs the comparison names its gouges by, and
+/// `gouge_mm` the threshold the comparison was made with.
+#[must_use]
+pub fn describe_gouges(
+    project: &Project,
+    board: &BoardPlan,
+    comparison: &Comparison,
+    gouge_mm: f64,
+) -> Vec<String> {
+    let under = describe_length(project, gouge_mm);
+    if comparison.gouges.is_empty() {
+        return vec![format!(
+            "No gouges: nowhere is the stock more than {under} below what must stay."
+        )];
+    }
+    let mut lines = vec![format!("Gouges, more than {under} below what must stay:")];
+    for group in gouges_by_operation(board, comparison) {
+        let name = group
+            .op_index
+            .and_then(|index| project.operations.get(index))
+            .map_or_else(
+                || "an operation".to_owned(),
+                |op| {
+                    if op.name().is_empty() {
+                        format!("{}", op.id())
+                    } else {
+                        format!("`{}` ({})", op.name(), op.id())
+                    }
+                },
+            );
+        lines.push(format!(
+            "  {name}: {}, {}, up to {}",
+            count(group.places, "place"),
+            describe_area(project, group.area_mm2),
+            describe_length(project, group.depth_mm)
+        ));
+    }
+    lines
+}
+
+/// The gouges one operation cut.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GougeGroup {
+    /// The operation's place in the project's list when the plan was
+    /// made; `None` for gouges no run of the plan cut.
+    pub op_index: Option<usize>,
+    /// How many places.
+    pub places: usize,
+    /// Their area together, mm².
+    pub area_mm2: f64,
+    /// The deepest any is below what must stay, mm.
+    pub depth_mm: f64,
+    /// The box round them, mm, on the board.
+    pub bounds: Rect,
+}
+
+/// The gouges of `comparison` by the operation that cut them, in the
+/// project's order of operations: a gouge names a tool run of `board`,
+/// and an operation's runs are one group.
+#[must_use]
+pub fn gouges_by_operation(board: &BoardPlan, comparison: &Comparison) -> Vec<GougeGroup> {
+    let mut groups: Vec<GougeGroup> = Vec::new();
+    for place in &comparison.gouges {
+        let op_index = place
+            .op
+            .and_then(|run| board.runs.get(usize::from(run)))
+            .map(|run| run.op_index);
+        match groups.iter_mut().find(|g| g.op_index == op_index) {
+            Some(group) => {
+                group.places += 1;
+                group.area_mm2 += place.area_mm2;
+                group.depth_mm = group.depth_mm.max(place.height_mm);
+                group.bounds = Rect {
+                    min: Point::new(
+                        group.bounds.min.x.min(place.bounds.min.x),
+                        group.bounds.min.y.min(place.bounds.min.y),
+                    ),
+                    max: Point::new(
+                        group.bounds.max.x.max(place.bounds.max.x),
+                        group.bounds.max.y.max(place.bounds.max.y),
+                    ),
+                };
+            }
+            None => groups.push(GougeGroup {
+                op_index,
+                places: 1,
+                area_mm2: place.area_mm2,
+                depth_mm: place.height_mm,
+                bounds: place.bounds,
+            }),
+        }
+    }
+    // By operation; gouges no run cut come last.
+    groups.sort_by_key(|g| g.op_index.unwrap_or(usize::MAX));
+    groups
 }
 
 /// A run's operation as a message names it: its name and its id.

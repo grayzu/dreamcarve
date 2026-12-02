@@ -4,7 +4,9 @@
 //! `dreamcarve simulate` (phase 6 functional spec, capability 125;
 //! acceptance 131, 153): the report and the picture of the committed
 //! projects, the files it will and will not write over, what it refuses,
-//! `--until`, `--board` and `--cell`.
+//! `--until`, `--board` and `--cell`; and, for a project with a model,
+//! its gouges and `--gouge-over` (phase 7 functional spec, capability
+//! 153; acceptance 193).
 
 use super::*;
 
@@ -379,5 +381,134 @@ fn uncut_material_is_listed_by_operation() {
     assert!(
         report.contains("A place narrower than about two cells (0.332 mm) is not found."),
         "{report}"
+    );
+}
+
+/// Acceptance 193 (phase 7, capabilities 152 and 153): `--gouge-over`
+/// changes the report and not the picture. `wedge-pocket.dcv` has a
+/// wedge and a Pocket 1.5 mm deep drawn across it: at the 0.1 mm the
+/// check starts with the report is the committed text, which lists the
+/// gouge under the Pocket; at 1 mm it lists less of it, and at 2 mm,
+/// above the Pocket's depth, none. Whatever it finds the command exits
+/// 0, the lines before the gouges are the same, and the picture is the
+/// same file byte for byte. A threshold out of range is refused.
+#[test]
+fn gouge_over_changes_the_report_and_not_the_picture() {
+    let dir = work_dir("simulate_gouge_over");
+    let dcv = project("wedge-pocket.dcv");
+    let dcv = dcv.to_string_lossy();
+    let simulate = |name: &str, extra: &[&str]| {
+        let mut args = vec!["simulate", &*dcv, "--out", name];
+        args.extend_from_slice(extra);
+        let out = run(&dir, &args);
+        assert_eq!(out.status.code(), Some(0), "{name}: {}", stderr(&out));
+        let (report, wrote) = split_report(&out);
+        assert!(wrote.is_some(), "{name}: no picture line");
+        let picture = std::fs::read(dir.join(name)).expect("the picture");
+        (report, picture)
+    };
+    let (report, picture) = simulate("default.png", &[]);
+    let (want, _) = expected("wedge-pocket");
+    assert_eq!(report, want);
+    assert!(
+        report.contains(
+            "Gouges, more than 0.100 mm below what must stay:\n  `Across` (o1): 1 place, 166.7 mm², up to 1.480 mm\n"
+        ),
+        "{report}"
+    );
+    // The same threshold named is the same report.
+    assert_eq!(simulate("named.png", &["--gouge-over", "0.1"]).0, report);
+
+    let before_gouges = |report: &str| -> String {
+        report
+            .lines()
+            .take_while(|l| !l.starts_with("Gouges") && !l.starts_with("No gouges"))
+            .map(|l| format!("{l}\n"))
+            .collect()
+    };
+    let (looser, looser_picture) = simulate("looser.png", &["--gouge-over", "1"]);
+    assert_ne!(looser, report);
+    assert_eq!(before_gouges(&looser), before_gouges(&report));
+    assert!(
+        looser.ends_with(
+            "Gouges, more than 1.000 mm below what must stay:\n  `Across` (o1): 1 place, 57.9 mm², up to 1.480 mm\n"
+        ),
+        "{looser}"
+    );
+    let (none, none_picture) = simulate("none.png", &["--gouge-over", "2"]);
+    assert_eq!(before_gouges(&none), before_gouges(&report));
+    assert!(
+        none.ends_with(
+            "No gouges: nowhere is the stock more than 2.000 mm below what must stay.\n"
+        ),
+        "{none}"
+    );
+    assert_eq!(looser_picture, picture, "the picture at 1 mm");
+    assert_eq!(none_picture, picture, "the picture at 2 mm");
+    // The threshold for uncut material is its own: the gouges' lines
+    // are the same with it changed.
+    let (uncut, uncut_picture) = simulate("uncut.png", &["--uncut-over", "2"]);
+    assert!(
+        uncut.contains("No uncut material: nowhere is the stock more than 2.000 mm"),
+        "{uncut}"
+    );
+    assert!(uncut.ends_with("up to 1.480 mm\n"), "{uncut}");
+    assert_eq!(uncut_picture, picture);
+
+    for bad in ["0.01", "2.5", "-1", "nan"] {
+        let out = run(&dir, &["simulate", &*dcv, &format!("--gouge-over={bad}")]);
+        assert_eq!(out.status.code(), Some(1), "{bad}");
+        assert!(
+            stderr(&out).contains("--gouge-over must be from 0.02 to 2 mm"),
+            "{bad}: {}",
+            stderr(&out)
+        );
+        assert_eq!(stdout(&out), "", "{bad}: nothing is reported");
+    }
+}
+
+/// A project with no model is reported as it was before there were
+/// models (phase 7, S22): no line about gouges, with or without
+/// `--gouge-over`; the committed reports of the phase 6 fixtures, which
+/// `the_report_and_the_picture_of_each_fixture` holds byte for byte,
+/// have none. A model that nothing cuts into is *No gouges*.
+#[test]
+fn gouges_are_reported_only_of_a_project_with_a_model() {
+    let dir = work_dir("simulate_gouges_only_with_a_model");
+    for name in ["plaque", "sign", "dc-male"] {
+        let (want, _) = expected(name);
+        assert!(!want.to_lowercase().contains("gouge"), "{name}: {want}");
+    }
+    let plaque = project("plaque.dcv");
+    let plaque = plaque.to_string_lossy();
+    let plain = run(&dir, &["simulate", &*plaque, "--quality", "draft"]);
+    let fussy = run(
+        &dir,
+        &[
+            "simulate",
+            &*plaque,
+            "--quality",
+            "draft",
+            "--gouge-over",
+            "0.02",
+        ],
+    );
+    assert_eq!(plain.status.code(), Some(0), "{}", stderr(&plain));
+    assert_eq!(stdout(&fussy), stdout(&plain));
+    assert!(!stdout(&plain).to_lowercase().contains("gouge"));
+
+    // The relief: a model with an Outside Profile round it.
+    let relief = project("relief.dcv");
+    let out = run(
+        &dir,
+        &["simulate", &relief.to_string_lossy(), "--quality", "draft"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(
+        stdout(&out).ends_with(
+            "No gouges: nowhere is the stock more than 0.100 mm below what must stay.\n"
+        ),
+        "{}",
+        stdout(&out)
     );
 }
