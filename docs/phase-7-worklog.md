@@ -804,6 +804,73 @@ spec it belongs to.
   the finish-past-rough message reads 46.47 mm, from 46.5; the
   heightmap-cell property test holds an off-footprint cell to the
   continued surface.
+- Slice 17, Constant scallop, built in the second worktree and merged
+  (recorded here by the merger; the slice's agent was told to leave the
+  worklog alone). `surface/{field.rs, constant_scallop.rs}`. **A
+  geodesic field on the surface's grid**, at `min(R/8, spacing/2)`, its
+  curves a spacing apart lifted to the fine cells. Acceptance 181's
+  ratios: wedge 1.08 (Parallel 4.09), hemisphere 0.88 (Parallel 2.42);
+  never below any shape, at most 0.066 mm off. The block's Waterline
+  parity was captured with it (`tests/golden/surface-block-waterline`,
+  the case in mm): 15 levels exact, rings 0.0646–0.0693 mm outside
+  upstream's away from corners. *Both ways* is refused
+  (`SurfaceScallopDirection`), a spacing finer than the cell is
+  `ScallopSpacingTooFine`; open passes keep their direction; a slope
+  range's own edge is not cut. Named limits: 4 M field cells, 100,000
+  curves, 10 M points, 40 M heights, 10 M moves. 5.0 s and 200,716
+  moves on the 150 × 100 relief, against Parallel's 3.9 s and 64,478.
+  Point merging moved from `waterline.rs` to a shared function.
+- Slice 18, the cleanup after roughing, built in the second worktree
+  and merged (recorded here by the merger). `surface/cleanup.rs`.
+  **The levels are the nearest enabled rough's before the finish that
+  shares a target**, else the finish's own step-down. Walls are one
+  pass at `R + leave` from the section grown from the rough's protected
+  area (the walls of a recess and of the boundary are not cleaned);
+  floors are concentric rings it lays itself, not a Pocket's (a Pocket
+  writes arcs, which a finish may not). An end mill cleans walls and
+  floors, a ball nose walls only, other cutters are refused
+  (`SurfaceCleanupCutter`). Acceptance 185 holds on the mesa; every
+  cleanup point passes the safety pass's finish check; a floor lowered
+  0.05 mm is refused. It reuses five helpers of `waterline.rs`
+  (`stand_off_mm`, `clipped`, `spaced`, `leaf_points`,
+  `entered_nearest`), and its domain's formula is
+  `waterline::beyond_mm`'s exactly (a test holds them equal): a finish
+  with a cleanup reaches as far past its model as a Waterline. *Both
+  ways* cuts the cleanup conventional. The tapered ball nose's scallop
+  rule was found already applied in Parallel and Constant scallop, and
+  held there by a test.
+- The merge of slices 17 and 18 with the 2026-12-02 decisions
+  (`5831ea06`, textually clean). **It did not compile**: slice 18's
+  `rough::terraces` called `level_areas` without the by-area fix's
+  fourth argument; it now passes `whole_of`'s surface, as the rough
+  and `surface_rough_areas` do, so a cleanup cleans the terraces a
+  by-area rough really leaves. **Semantic interactions checked**:
+  choosing Constant scallop for a *Both ways* finish left no Direction
+  (the decisions' switch to Conventional knew only Waterline); now
+  every strategy but Parallel gets it. `leaf_points`, which Cleanup and
+  Constant scallop share, lifts every point to `Surface::floor_at`,
+  which since the heightmap decision rises to the continued edge
+  height off a picture's rectangle, so both keep above it; Constant
+  scallop's field reads the same grid and `Surface::of_finish`'s
+  domain, which with a cleanup includes `cleanup::beyond_mm`, and the
+  simulation keeps the continued surface over that same domain. The
+  Waterline flats-and-tops change is inside `waterline::finish` and
+  touches none of the helpers Cleanup uses; after a rough, a
+  Waterline's filled flat and the cleanup's floor rings both cut a
+  flat, once each. The Step-down field's scallop value is Waterline's
+  only (Constant scallop has no Step-down row); a cleanup with no rough
+  before it takes the typed or the tool's step-down, not that value
+  (left as slice 18 built it). The safety pass builds the same
+  `Surface` and passed every surface test unchanged. Follow-ups done
+  with the merge: a tapered ball nose's scallop height sets a
+  Waterline's step-down while the ridge is inside the ball, else the
+  field's with `surface_scallop_not_used`; Waterline's unreachable
+  refusal of the cleanup removed (`SurfaceOptionNotBuilt` stays,
+  unused); the Direction help is each strategy's own
+  (`editor::surface::help_of`); Adaptive's help no longer claims the
+  flats and tops; the Step-down placeholder reads `scallop's: 0.3552
+  mm`, which fits the field where `scallop height's:` was cut to
+  `0.355…`.
 
 ## Where it stands
 
@@ -849,6 +916,10 @@ generator, `book::models_screenshots`), the same one failing.
 After the maintainer's three decisions of 2026-12-02 and the four
 Waterline fixes: 4,526 pass, 0 fail, 55 ignored.
 
+With slices 17 and 18 merged on them, and the merge's follow-ups:
+4,587 pass, 0 fail, 55 ignored (`cargo test --workspace
+--no-fail-fast`, the doc tests among them).
+
 ## Slices
 
 | # | Slice | State |
@@ -870,8 +941,8 @@ Waterline fixes: 4,526 pass, 0 fail, 55 ignored.
 | 14 | The window, links | |
 | 15 | The slope range. `surface/slope.rs`: the slope of the cutter-location surface on the operation's grid, the mask, `SlopeDomain`; Parallel cut only inside it, links kept inside it; the panel's Slope fields | done |
 | 16 | Waterline. `surface/waterline.rs`: levels and flats, rings from cumulative sections held at contact, adaptive bands and filled tops; cone parity (the block's was captured in slice 17); the panel | done |
-| 17 | Constant scallop | |
-| 18 | Cleanup, and the tapered ball nose's scallop rule | |
+| 17 | Constant scallop. `surface/{field.rs, constant_scallop.rs}`: a geodesic field on the surface's grid, passes a spacing apart held to the fine cells; the block's Waterline parity captured (built in the second worktree) | done |
+| 18 | Cleanup, and the tapered ball nose's scallop rule. `surface/cleanup.rs`: walls and floors of the nearest rough's terraces before the passes; the rule held in all three strategies (built in the second worktree; Waterline's step-down at the merge) | done |
 | 19 | Gouges. Found against the model, and uncut material after a finish (built in the second worktree) | done |
 | 20 | The window, the check. Gouges on the Simulate step: the tint, the list, the count (built in the second worktree) | done |
 | 21 | Size and speed | |
