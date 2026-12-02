@@ -18,7 +18,7 @@ read; the picture of heights is `tests/fixtures/photo/radial.png`.
 
 | Scenes | Show |
 | --- | --- |
-| `a1` | The start screen: *New from model…* in the first row of buttons, *Draw from scratch* and *Open…* in a second, and the Relief example as a fourth card |
+| `a1` | The start screen: *New from model…* in a row of its own under the four buttons of phase 5, and the Relief example as a fourth card |
 | `b1` to `b3` | The model sheet on an STL: before its units are chosen (Units outlined, the reason under it, *Add 1 model* off), after, and standing with Y up and flipped |
 | `b4`, `b5` | A 3MF of two build items (*Add 2 models*, units from the file), and one whose extensions were ignored, with its notes |
 | `b6` | A file that cannot be read: the reader's message |
@@ -53,7 +53,10 @@ ten:
   turns with their quarter-turn buttons, Reset, and how the mesh
   stands, above the placement fields. `c1`, `c3`.
 - **The start screen holds five buttons and four cards** inside the
-  Viewport's card, in two rows of buttons. `a1`.
+  Viewport's card. The first row is as it was: a size typed after
+  *Draw from scratch* is laid towards the pointer, which rests on that
+  button, and moving the button turned the book's first rectangle
+  round. *New from model…* is under it. `a1`.
 - **The Model layer** shows the model alone, pale, on the bed. `e4`,
   `e6`.
 

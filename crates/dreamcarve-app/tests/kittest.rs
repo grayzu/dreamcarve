@@ -8684,9 +8684,9 @@ fn button_named<'h>(
 /// Slice 34 (#626), capability 79 and acceptance 103 (`redesign.md`,
 /// "The start screen"): a project with nothing in it shows the start
 /// screen in the Viewport's card: a heading and one sentence; *New from
-/// drawing…*, *New from picture…* and *New from model…* (phase 7) in a
-/// row, *Draw from scratch* and *Open…* in a row under them; the four
-/// examples as cards in a row, each with its line and a thumbnail of the
+/// drawing…*, *New from picture…*, *Draw from scratch* and *Open…* in a
+/// row, *New from model…* (phase 7) under them; the four examples as
+/// cards in a row, each with its line and a thumbnail of the
 /// example's own shapes; and the recent files. The copy is short and says
 /// nothing about phases or unsaved copies. The step panel shows the
 /// Design step's empty sentence, and another step shows the stock.
@@ -8719,25 +8719,25 @@ fn start_screen_offers_a_drawing_the_examples_and_recent_files() {
         "the Design step's empty sentence"
     );
 
-    // The ways in from a file, in one row, left to right: a drawing, a
-    // picture and a model (phase 7).
-    let actions: Vec<egui::Rect> = ["New from drawing…", "New from picture…", "New from model…"]
-        .into_iter()
-        .map(|label| button_named(&h, label).rect())
-        .collect();
+    // The ways in, in one row, left to right, as before phase 7; and
+    // *New from model…* in a row of its own under them.
+    let actions: Vec<egui::Rect> = [
+        "New from drawing…",
+        "New from picture…",
+        "Draw from scratch",
+        "Open…",
+    ]
+    .into_iter()
+    .map(|label| button_named(&h, label).rect())
+    .collect();
     for pair in actions.windows(2) {
         assert!(pair[0].right() <= pair[1].left(), "{actions:?}");
         assert_eq!(pair[0].center().y, pair[1].center().y, "one row");
     }
     assert!(heading.bottom() <= actions[0].top());
-    // Drawing from scratch and opening a project, in a row under them.
-    let second: Vec<egui::Rect> = ["Draw from scratch", "Open…"]
-        .into_iter()
-        .map(|label| button_named(&h, label).rect())
-        .collect();
+    let second = [button_named(&h, "New from model…").rect()];
     assert!(actions[0].bottom() <= second[0].top(), "{second:?}");
-    assert_eq!(second[0].center().y, second[1].center().y, "one row");
-    assert!(second[0].right() <= second[1].left());
+    assert_eq!(second[0].left(), actions[0].left(), "under the first");
     for button in actions.iter().chain(&second) {
         assert!(
             viewport.contains_rect(*button),
