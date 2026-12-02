@@ -379,8 +379,9 @@ fn least_near(start: Point, value: &dyn Fn(Point) -> f64) -> (Point, f64) {
 
 /// [`Ride`] of `tip` with its tip at `at` over `ground_mm`: the cutter's
 /// true shape against the ground's closed form. Each number is the
-/// least found by looking closely round the nearest of [`probes`], so
-/// it is at or above the true one: a bound on it holds the true one.
+/// least found by looking closely round the nearest of [`probes`] and
+/// along the rim beside it, so it is at or above the true one: a bound
+/// on it holds the true one.
 fn ride(
     tip: &Tip,
     probes: &[(f64, f64, f64)],
@@ -408,6 +409,17 @@ fn ride(
         let here = least_near(start, &above);
         if here.1 < found.1 {
             found = here;
+        }
+    }
+    // A flat's nearest point is on its rim, which a square of points
+    // does not follow: the rim 15° either side of the nearest found.
+    let towards = (found.0.y - at.y).atan2(found.0.x - at.x);
+    for k in -30..=30 {
+        let a = towards + f64::from(k).to_radians() / 2.0;
+        let q = Point::new(at.x + reach_mm * a.cos(), at.y + reach_mm * a.sin());
+        let v = above(q);
+        if v < found.1 {
+            found = (q, v);
         }
     }
     let (under, up_mm) = found;
@@ -1009,11 +1021,23 @@ fn the_floor_breaks_a_pass() {
         .map(|c| c.1.z)
         .fold(f64::INFINITY, f64::min);
     assert_approx_eq!(lowest, 5.0, 1e-9);
+    // How much of the cutting is below 7.9 mm, in plan: the part of
+    // each move that is, since a ramp is one move from its foot to its
+    // top.
     let below = |toolpath: &Toolpath| -> f64 {
         cuts(toolpath)
             .iter()
-            .filter(|(a, b, _)| a.z < 7.9 && b.z < 7.9)
-            .map(|(a, b, _)| a.xy().distance_to(b.xy()))
+            .map(|(a, b, _)| {
+                let (low, high) = (a.z.min(b.z), a.z.max(b.z));
+                let part = if high < 7.9 {
+                    1.0
+                } else if low >= 7.9 {
+                    0.0
+                } else {
+                    (7.9 - low) / (high - low)
+                };
+                a.xy().distance_to(b.xy()) * part
+            })
             .sum()
     };
     assert!(below(&open) > 50.0, "{}", below(&open));
@@ -1790,8 +1814,8 @@ fn too_much_work_is_refused_before_it_is_done() {
     });
     for (tool, fraction, what, limit) in [
         ("t2", 1e-4, "passes", MAX_PASSES),
-        ("t2", 0.09, "toolpath points", MAX_POINTS),
-        ("t7", 0.01, "surface samples", MAX_CELL_READS),
+        ("t2", 0.09, "heights along its passes", MAX_HEIGHTS),
+        ("t7", 0.02, "surface samples", MAX_CELL_READS),
     ] {
         let op = SurfaceFinishOp {
             boundary: Boundary::WholeStock,
@@ -2348,23 +2372,24 @@ fn where_the_ride_comes_from() {
         let floor_mm = surface.floor_z_mm();
         let ground = |q: Point| stood.top_mm(q).map_or(floor_mm, |z| z.max(floor_mm));
 
-        // The worst place, as the sweep measures it.
-        let probes = probes(&tip);
-        let mut worst = (0.0_f64, Point3::default());
+        // The worst place, as the sweep measures it: straight up.
+        let (probes, profile) = (probes(&tip), profile_of(&tip));
+        let mut worst = (Ride::default(), Point3::default());
         for at in positions(&toolpath) {
             if stood.top_mm(at.xy()).is_none() {
                 continue;
             }
-            let clear_mm = probes
-                .iter()
-                .map(|&(dx, dy, under)| at.z + under - ground(Point::new(at.x + dx, at.y + dy)))
-                .fold(f64::INFINITY, f64::min);
-            if clear_mm > worst.0 {
-                worst = (clear_mm, at);
+            let here = ride(&tip, &probes, &profile, at, &ground);
+            if here.up_mm > worst.0.up_mm {
+                worst = (here, at);
             }
         }
-        let (measured_mm, at) = worst;
+        let (measured, at) = worst;
         let p = at.xy();
+        let by_probes_mm = probes
+            .iter()
+            .map(|&(dx, dy, under)| at.z + under - ground(Point::new(at.x + dx, at.y + dy)))
+            .fold(f64::INFINITY, f64::min);
 
         // The contact height on the closed form, densely.
         let mut contact_mm = ground(p);
@@ -2377,26 +2402,21 @@ fn where_the_ride_comes_from() {
                 contact_mm = contact_mm.max(ground(q) - under_mm);
             }
         }
-        // The grid's cells with the cutter measured to their middles,
-        // and to their nearest points: the kernel.
-        let mut to_middles_mm = f64::NEG_INFINITY;
-        for j in 0..grid.ny() {
-            for i in 0..grid.nx() {
-                let cell = grid.cell_rect(i, j);
-                let middle = Point::new(
-                    f64::midpoint(cell.min.x, cell.max.x),
-                    f64::midpoint(cell.min.y, cell.max.y),
-                );
-                if let (Some(z), Some(under)) =
-                    (grid.z_mm(i, j), tip.height_mm(middle.distance_to(p)))
-                {
-                    to_middles_mm = to_middles_mm.max(z - under);
-                }
-            }
-        }
-        let kernel_mm = drop_tip_mm(&grid, &tip, p).unwrap();
-
-        // The pass through the place, made again step by step.
+        // The surface's own grid, with the cutter measured to its
+        // cells' nearest points: what a finish was dropped on before.
+        let coarse_mm = drop_tip_mm(&grid, &tip, p).unwrap();
+        // The fine cells, at the place and over the pass through it.
+        let (fine, _) = surface.refined(asked_mm).unwrap();
+        let fine_cell_mm = fine.fine_cell_mm();
+        let mut probe = Probe {
+            surface: &surface,
+            fine,
+            models: None,
+            leave_mm: op.leave_mm,
+            cells_a_read: 1,
+            cells_left: u64::MAX,
+        };
+        let fine_mm = probe.required_mm(p).unwrap().unwrap();
         let on_pass: Vec<(Point3, Point3, f64)> = cuts(&toolpath)
             .into_iter()
             .filter(|(a, b, _)| (a.y - p.y).abs() < 1e-7 && (b.y - p.y).abs() < 1e-7)
@@ -2409,37 +2429,14 @@ fn where_the_ride_comes_from() {
             .iter()
             .map(|c| c.0.x.max(c.1.x))
             .fold(f64::NEG_INFINITY, f64::max);
-        let sample_mm = cell_mm.max(spacing_mm.min(radius_mm / 2.0));
-        let steps = ((to - from) / sample_mm).ceil().max(1.0);
-        let required = |q: Point| {
-            drop_tip_mm(&grid, &tip, q).map(|z| (z + op.leave_mm).max(surface.floor_at(q)))
-        };
-        let run: Vec<Point3> = (0..=steps as u32)
-            .map(|k| {
-                let x = from + (to - from) * f64::from(k) / steps;
-                Point3::new(x, p.y, required(Point::new(x, p.y)).unwrap())
-            })
-            .collect();
-        let half = cell_mm / 2.0;
-        let lattice: Vec<Point3> = (0..=((to - from) / half).ceil() as u32)
-            .map(|k| {
-                let x = (from + half * f64::from(k)).min(to);
-                Point3::new(x, p.y, required(Point::new(x, p.y)).unwrap())
-            })
-            .collect();
-        let refined = refine_at_cliffs(&run, &mut |q| Ok(required(q)), cell_mm).unwrap();
-        let merged_points = merged(&refined);
+        let followed = probe
+            .follow(Point::new(from, p.y), Point::new(to, p.y))
+            .unwrap();
+        let weighed = probe.fine.weighed() / followed.len() as u64;
+        let merged_points = merged(&followed);
         let along_mm = p.x - from;
-        let lattice_mm = height_along(&lattice, along_mm, at.z);
-        let refined_mm = height_along(&refined, along_mm, at.z);
+        let followed_mm = height_along(&followed, along_mm, at.z);
         let merged_mm = height_along(&merged_points, along_mm, at.z);
-        // The largest step between two heights next to each other in
-        // the refined pass near the place: what a squared cliff adds.
-        let step_mm = refined
-            .windows(2)
-            .filter(|w| (w[0].x - p.x).abs() < cell_mm && (w[1].x - w[0].x).abs() < 1e-9)
-            .map(|w| (w[1].z - w[0].z).abs())
-            .fold(0.0, f64::max);
         let slope = {
             let e = 0.01;
             let dx =
@@ -2449,32 +2446,229 @@ fn where_the_ride_comes_from() {
             dx.hypot(dy)
         };
         eprintln!(
-            "\n{what}: cell {cell_mm:.4}, sample {sample_mm:.3}, R {radius_mm}; worst at ({:.4}, {:.4}, {:.4}), slope under the axis {slope:.2}\n\
-             \x20 measured by the sweep's probes     {measured_mm:.4}\n\
-             \x20 true ride (z - contact height)     {:.4}   [contact {contact_mm:.4}]\n\
-             \x20 (f) the probes' own error          {:+.4}\n\
-             \x20 (a) cell maxima, to cell middles   {:+.4}\n\
-             \x20 (b) nearest point, not middle      {:+.4}\n\
-             \x20     kernel - contact (a + b)       {:+.4}   bound m*sqrt2*cell = {:.4}\n\
-             \x20 (c1) straight between half cells   {:+.4}\n\
-             \x20 (c2) halving and squaring          {:+.4}   largest upright step within a cell: {step_mm:.4}\n\
-             \x20 (d) merging                        {:+.4}\n\
-             \x20 (e) leave, floor                   {:+.4}\n\
-             \x20 emitted - merged again (should be 0) {:+.5}",
+            "\n{what}: cell {cell_mm:.4}, fine cell {fine_cell_mm:.4}, step {FOLLOW_STEP_MM}, R {radius_mm}; worst at ({:.4}, {:.4}, {:.4}), slope under the axis {slope:.2}\n\
+             \x20 measured by the sweep                {:.4} straight up, {:.4} along the normal (slope there {:.2})\n\
+             \x20 true ride (z - contact height)       {:.4}   [contact {contact_mm:.4}]\n\
+             \x20 (f) the sweep's own error            {:+.4}   [slice 11's 289 probes alone: {:+.4}]\n\
+             \x20     the surface's own grid - contact {:+.4}   bound m*sqrt2*cell = {:.4}\n\
+             \x20 (a, b) the fine cells - contact      {:+.4}   bound m*sqrt2*fine = {:.4}\n\
+             \x20 (c) the steps either side            {:+.4}   bound m*step = {:.4}\n\
+             \x20 (d) merging                          {:+.4}\n\
+             \x20 (e) leave, floor                     {:+.4}\n\
+             \x20 emitted - merged again (should be 0) {:+.5}\n\
+             \x20 cells weighed a height along the pass: {weighed}; points {} of {}",
             at.x,
             at.y,
             at.z,
+            measured.up_mm,
+            measured.normal_mm,
+            measured.slope,
             at.z - contact_mm,
-            measured_mm - (at.z - contact_mm),
-            to_middles_mm - contact_mm,
-            kernel_mm - to_middles_mm,
-            kernel_mm - contact_mm,
+            measured.up_mm - (at.z - contact_mm),
+            by_probes_mm - (at.z - contact_mm),
+            coarse_mm - contact_mm,
             stood.shape.steepest_slope() * std::f64::consts::SQRT_2 * cell_mm,
-            lattice_mm - required(p).unwrap(),
-            refined_mm - lattice_mm,
-            merged_mm - refined_mm,
-            required(p).unwrap() - kernel_mm,
+            probe.fine.drop_mm(&tip, p).unwrap().unwrap() - contact_mm,
+            stood.shape.steepest_slope() * std::f64::consts::SQRT_2 * fine_cell_mm,
+            followed_mm - fine_mm,
+            stood.shape.steepest_slope() * FOLLOW_STEP_MM,
+            merged_mm - followed_mm,
+            fine_mm - probe.fine.drop_mm(&tip, p).unwrap().unwrap(),
             at.z - merged_mm,
+            merged_points.len(),
+            followed.len(),
         );
+    }
+}
+
+// ── The golden models, against their own triangles ──────────────────
+
+/// The highest `mesh` reaches over `q`, mm: every triangle `q` is over
+/// in plan, at `q`.
+fn mesh_top_mm(mesh: &TriMesh, q: Point) -> Option<f64> {
+    let mut top: Option<f64> = None;
+    for [a, b, c] in mesh.corners() {
+        let cross = |p: Point3, r: Point3| (r.x - p.x) * (q.y - p.y) - (r.y - p.y) * (q.x - p.x);
+        let (wa, wb, wc) = (cross(b, c), cross(c, a), cross(a, b));
+        let area = wa + wb + wc;
+        if area.abs() < 1e-12 || [wa, wb, wc].iter().any(|w| w * area.signum() < -1e-9) {
+            continue;
+        }
+        let z = (wa * a.z + wb * b.z + wc * c.z) / area;
+        top = Some(top.map_or(z, |t: f64| t.max(z)));
+    }
+    top
+}
+
+/// S24 on the two PureCutCNC finish cases (`tests/golden/surface-block-
+/// parallel`, `surface-cone-parallel`), against each model's own
+/// triangles and no grid: the cutter's true shape, put down every
+/// `step_mm` along every cutting move, is under the model at none of 97
+/// points of its underside.
+///
+/// The block is flats and upright walls, with a boss and two recesses a
+/// pass grazes: where the end mill drops into a recess, the recess is
+/// wide enough for it. The cone is where DreamCarve's heights are
+/// compared with PureCutCNC's, which reads its cells' centres and can
+/// be under the cone: this is what says DreamCarve is not.
+#[test]
+fn the_golden_models_are_never_cut_into() {
+    for (name, step_mm) in [
+        ("surface-block-parallel", 0.25),
+        ("surface-cone-parallel", 1.0),
+    ] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/golden")
+            .join(name)
+            .join("dreamcarve.dcv");
+        let loaded = dc_project::load(&std::fs::read(path).unwrap()).unwrap();
+        let project = loaded.project;
+        let op = project
+            .operations
+            .iter()
+            .find_map(|op| match op {
+                Operation::SurfaceFinish(finish) => Some(finish.clone()),
+                _ => None,
+            })
+            .unwrap();
+        let (toolpath, _) = generate(&project, &op).unwrap();
+        let surface = Surface::of_finish(&project, &op).unwrap();
+        let mesh = surface.mesh.clone().unwrap();
+        let tip = *surface.tip();
+        let (radius_mm, floor_mm) = (tip.radius_mm(), surface.floor_z_mm());
+        let mut under: Vec<(f64, f64, f64)> = vec![(0.0, 0.0, 0.0)];
+        for ring in 1..=6 {
+            let d = (radius_mm - RIM_SLACK_MM) * f64::from(ring) / 6.0;
+            for spoke in 0..16 {
+                let a = f64::from(spoke) * std::f64::consts::TAU / 16.0;
+                under.push((d * a.cos(), d * a.sin(), tip.height_mm(d).unwrap()));
+            }
+        }
+        let (mut deepest, mut lowest) = (0.0_f64, f64::INFINITY);
+        for (a, b, _) in cuts(&toolpath) {
+            let steps = (a.xy().distance_to(b.xy()) / step_mm).ceil().max(1.0) as u32;
+            for k in 0..=steps {
+                let t = f64::from(k) / f64::from(steps);
+                let at = Point3::new(
+                    a.x + (b.x - a.x) * t,
+                    a.y + (b.y - a.y) * t,
+                    a.z + (b.z - a.z) * t,
+                );
+                lowest = lowest.min(at.z);
+                for &(dx, dy, up_mm) in &under {
+                    let q = Point::new(at.x + dx, at.y + dy);
+                    let ground = mesh_top_mm(&mesh, q).map_or(floor_mm, |z| z.max(floor_mm));
+                    deepest = deepest.max(ground.min(surface.stock_top_z_mm()) - at.z - up_mm);
+                }
+            }
+        }
+        eprintln!("{name}: deepest {deepest:.7} mm into the model, lowest cut {lowest:.4} mm");
+        assert!(
+            deepest <= NEVER_UNDER_MM,
+            "{name}: {deepest} mm into the model"
+        );
+    }
+}
+
+// ── How long a finish takes ─────────────────────────────────────────
+
+/// A relief of `width_mm` × `depth_mm` as a mesh of `step_mm` squares:
+/// rolling ground from 1 to 10 mm, its slopes up to about 45°.
+fn rolling_relief(width_mm: f64, depth_mm: f64, step_mm: f64) -> TriMesh {
+    let (nx, ny) = (
+        (width_mm / step_mm).round() as u32,
+        (depth_mm / step_mm).round() as u32,
+    );
+    let height = |x: f64, y: f64| {
+        5.5 + 3.0 * (x / 7.0).sin() * (y / 9.0).cos() + 1.5 * (x / 2.9 + y / 3.7).sin()
+    };
+    let mut positions = Vec::new();
+    for j in 0..=ny {
+        for i in 0..=nx {
+            let (x, y) = (f64::from(i) * step_mm, f64::from(j) * step_mm);
+            positions.push(Point3::new(x, y, height(x, y)));
+        }
+    }
+    let mut triangles = Vec::new();
+    for j in 0..ny {
+        for i in 0..nx {
+            let a = j * (nx + 1) + i;
+            let (b, c, d) = (a + 1, a + nx + 1, a + nx + 2);
+            triangles.push([a, b, d]);
+            triangles.push([a, d, c]);
+        }
+    }
+    TriMesh::new(positions, triangles).unwrap()
+}
+
+/// A diagnostic, not a test: how long the two golden finishes and two
+/// reliefs take to generate, and how many moves they make.
+#[test]
+#[ignore = "a diagnostic: prints how long finishes take to generate"]
+fn how_long_a_finish_takes() {
+    let timed = |what: &str, project: &Project, op: &SurfaceFinishOp| {
+        let started = std::time::Instant::now();
+        let (toolpath, warnings) = generate(project, op).unwrap();
+        let cutting = toolpath.moves.iter().filter(|m| m.is_cut()).count();
+        eprintln!(
+            "TIME {what}: {:.2} s, {cutting} cutting moves, warnings {:?}",
+            started.elapsed().as_secs_f64(),
+            warnings.iter().map(Warning::code).collect::<Vec<_>>()
+        );
+    };
+    for name in ["surface-cone-parallel", "surface-block-parallel"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/golden")
+            .join(name)
+            .join("dreamcarve.dcv");
+        let project = dc_project::load(&std::fs::read(path).unwrap())
+            .unwrap()
+            .project;
+        let op = project
+            .operations
+            .iter()
+            .find_map(|op| match op {
+                Operation::SurfaceFinish(finish) => Some(finish.clone()),
+                _ => None,
+            })
+            .unwrap();
+        timed(name, &project, &op);
+    }
+    // The relief test part's size: 150 × 100 mm, a 3.175 mm ball at a
+    // scallop of 0.05 mm. Then 300 × 200 mm at a spacing that asks a
+    // grid of four million cells.
+    for (what, width_mm, depth_mm, scallop_mm, step_over) in [
+        (
+            "relief 150 x 100, scallop 0.05",
+            150.0,
+            100.0,
+            Some(0.05),
+            0.5,
+        ),
+        (
+            "relief 300 x 200, four million cells",
+            300.0,
+            200.0,
+            None,
+            0.154,
+        ),
+    ] {
+        let mut project = bare_project(width_mm + 20.0, depth_mm + 20.0, 12.0);
+        let mesh = rolling_relief(width_mm, depth_mm, 0.5);
+        project.models.push(mesh_model("m1", &mesh));
+        place(
+            &mut project,
+            "r",
+            Some("m1"),
+            vec![rect(width_mm, depth_mm)],
+            Transform::translate(10.0, 10.0),
+            Some((1.0, 11.0)),
+        );
+        let op = SurfaceFinishOp {
+            scallop_height_mm: scallop_mm,
+            boundary: inside(&["r"], &[]),
+            ..finish("r", "t2", step_over)
+        };
+        timed(what, &project, &op);
     }
 }

@@ -4,7 +4,8 @@
 //! The surface: what the two surface operations cut, and the two
 //! questions every strategy asks of it (`docs/specs/phase-7/design.md`,
 //! "Data model → dc-cam" and "Algorithms"): the height grid under a
-//! cutter ([`Surface::grid`], [`drop_tip_mm`]) and the models' section
+//! cutter ([`Surface::grid`], [`drop_tip_mm`]; for a finish, as finely
+//! as its cut is held, [`Surface::refined`]) and the models' section
 //! at a level ([`Surface::sections`]). With them come where the cutter
 //! may go ([`Surface::domain`]), how low ([`Surface::floor_at`]), what
 //! it must leave standing ([`Kept`]), and the feed of a move that goes
@@ -17,8 +18,8 @@
 //! project alone, never from another operation's toolpath.
 //!
 //! Surface Rough is cut by the `rough` module, and Surface Finish's
-//! Parallel strategy by `parallel`, with `cliffs` keeping its straight
-//! moves out of the surface. The Waterline and Constant scallop
+//! Parallel strategy by `parallel`, every move of it held above what
+//! [`Refined`] finds along it. The Waterline and Constant scallop
 //! strategies, the slope range and the cleanup are not built yet:
 //! [`generate_surface_finish`] refuses each by name.
 //!
@@ -28,12 +29,12 @@
 //! not change.
 
 mod boundary;
-mod cliffs;
 mod drop;
 mod feed;
 mod heights;
 mod kept;
 mod parallel;
+mod refined;
 mod rough;
 pub mod scallop;
 mod section;
@@ -45,6 +46,7 @@ pub use drop::{
 };
 pub use feed::descent_feed_mm_min;
 pub use kept::{KEPT_CONTACT_TOLERANCE_MM, Kept, KeptRun};
+pub use refined::{FINE_CELL_MM, MAX_TILES_HELD, Refined};
 pub use section::{
     ROUGH_SECTION_BUDGET, Section, Sections, WATERLINE_SECTION_BUDGET,
     slice_decimation_tolerance_mm,
@@ -494,6 +496,17 @@ impl Surface {
     /// The models alone over `area` in cells of `cell_mm`: each cell the
     /// highest any model reaches over it, and none where no model is.
     fn models_over(&self, area: Rect, cell_mm: f64) -> Result<HeightGrid, CamError> {
+        self.models_from(self.mesh.as_ref(), area, cell_mm)
+    }
+
+    /// [`Surface::models_over`] with `mesh` standing for the mesh
+    /// targets: the whole of them, or the triangles that reach `area`.
+    fn models_from(
+        &self,
+        mesh: Option<&TriMesh>,
+        area: Rect,
+        cell_mm: f64,
+    ) -> Result<HeightGrid, CamError> {
         let pictures: Vec<&heights::Picture> = self
             .targets
             .iter()
@@ -502,7 +515,7 @@ impl Surface {
                 Placed::Mesh { .. } => None,
             })
             .collect();
-        let of_mesh = match &self.mesh {
+        let of_mesh = match mesh {
             Some(mesh) => Some(HeightGrid::of_mesh(mesh, area, cell_mm)?),
             None => None,
         };
@@ -555,18 +568,51 @@ impl Surface {
     /// As [`Surface::model_grid`].
     pub fn grid(&self, asked_cell_mm: f64) -> Result<(HeightGrid, Option<Warning>), CamError> {
         let (models, warning) = self.model_grid(asked_cell_mm)?;
+        Ok((self.seen(&models, self.area)?, warning))
+    }
+
+    /// What a strategy sees over `area`, the area `models` was made
+    /// over: in every cell the higher of `models` and the floor, and
+    /// never above the stock top.
+    fn seen(&self, models: &HeightGrid, area: Rect) -> Result<HeightGrid, CamError> {
         let half_diagonal_mm = models.cell_mm() * std::f64::consts::FRAC_1_SQRT_2;
-        let seen = HeightGrid::from_fn(self.area, models.cell_mm(), |cell| {
+        Ok(HeightGrid::from_fn(area, models.cell_mm(), |cell| {
             let middle = Point::new(
                 (cell.min.x + cell.max.x) / 2.0,
                 (cell.min.y + cell.max.y) / 2.0,
             );
             // The highest the floor is anywhere over the cell.
             let floor_mm = self.floor_within(middle, half_diagonal_mm);
-            let z_mm = height_in(&models, cell).map_or(floor_mm, |model_mm| model_mm.max(floor_mm));
+            let z_mm = height_in(models, cell).map_or(floor_mm, |model_mm| model_mm.max(floor_mm));
             Some(z_mm.min(self.stock_top_z_mm))
-        })?;
-        Ok((seen, warning))
+        })?)
+    }
+
+    /// [`Surface::grid`] over `area` alone in cells of `cell_mm`, with
+    /// `mesh` standing for the mesh targets: the triangles that reach
+    /// `area`, or `None` when none does. What [`Refined`] makes a tile
+    /// from.
+    fn seen_over(
+        &self,
+        area: Rect,
+        cell_mm: f64,
+        mesh: Option<&TriMesh>,
+    ) -> Result<HeightGrid, CamError> {
+        let models = self.models_from(mesh, area, cell_mm)?;
+        self.seen(&models, area)
+    }
+
+    /// The surface a finish's cutter is dropped on: [`Surface::grid`]
+    /// for `asked_cell_mm`, made finer wherever a cutter comes near
+    /// touching it, in cells of [`FINE_CELL_MM`] or less
+    /// ([`Refined`]). The warning is [`Surface::grid`]'s.
+    ///
+    /// # Errors
+    ///
+    /// As [`Surface::model_grid`].
+    pub fn refined(&self, asked_cell_mm: f64) -> Result<(Refined<'_>, Option<Warning>), CamError> {
+        let (grid, warning) = self.grid(asked_cell_mm)?;
+        Ok((Refined::new(self, &grid), warning))
     }
 
     /// What answers for the models' sections ([`Sections::at`]), with

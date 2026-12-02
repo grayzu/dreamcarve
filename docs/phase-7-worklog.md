@@ -349,6 +349,66 @@ spec it belongs to.
   sweep's own bound for a 0.1 mm cell is 0.171, so something other
   than the cell holds it up there; two more of slice 11's tests moved.
   It waits on that being found.
+- Slice 11, accuracy (after the sweep's 0.14 to 1.08 mm).
+  **What held the cutter up was found before anything was changed**
+  (`where_the_ride_comes_from`, a diagnostic in the strategy's tests).
+  At the worst place of a 6.35 mm end mill on the cone, 0.47 mm
+  straight up: 0.27 from the grid's 0.397 mm cell (0.16 a cell holding
+  its highest, 0.11 measuring to its nearest point), 0.09 from straight
+  moves between heights half a cell apart on a surface that is steps,
+  0.11 from squaring those steps, nothing from merging, the leave or
+  the floor; a 3.175 mm ball on the dome, 0.52, all of it the cell. And
+  the sweep itself: its 289 probes miss a cone's apex under a flat
+  cutter by 0.30 mm, which is what put the 0.1 mm trial at 0.326
+  against a bound of 0.171; the generator was at 0.06 there. **A finish
+  now drops its cutter on fine cells of 0.04 mm or less, made only
+  where a cutter comes near touching** (`surface::refined`, tiles of
+  64 × 64 cells under the highest of every four, at most 2 048 held),
+  **and asks the drop over each 0.03 mm step of a pass, not at its
+  points**: a point is as high as its two steps ask, so no move is
+  under the surface anywhere along it, with no rule for a cliff
+  (`cliffs.rs` is gone) and nothing assumed between two heights. One
+  code path for meshes and heightmaps; exact triangle drops were
+  weighed and left, since four cutters' contact with an edge is four
+  derivations and a heightmap would still need the grid. **Merging no
+  longer lets a move under a point** (it allowed 0.002 mm): moves pass
+  at most 0.004 mm over, end on a point where one holds them up and
+  over the last point otherwise, and never above the pass's highest
+  point. **The sweep measures along the surface's normal** and
+  straight up, at 0°, 30° and 90°: under the shape nowhere (10⁻⁶ mm
+  allowed, where it was 0.01); off it, normal and straight up at 45°
+  or less, mm: dome flat 0.069 and 0.072, ball 0.073 and 0.071, V
+  0.065 and 0.068, tapered 0.074 and 0.072; cone 0.056 and 0.073,
+  0.055 and 0.072, 0.053 and 0.069, 0.056 and 0.073; wedge 0.024 to
+  0.026 and 0.025 to 0.028 (0.10 allowed; before: up to 0.49 and
+  0.49). Straight up over the dome's lowest band, 10 mm a millimetre,
+  is up to 0.16 mm and is not a measure of what is left. A wedge as a
+  mesh and as a 16-bit picture: 0.0054 mm apart at most (0.01
+  allowed; 0.009 before). **Parity:** both layouts exact as before.
+  The cone is never below PureCutCNC and at most 0.075 mm above (bound
+  0.08, from 0.09), now by the apex, where PureCutCNC's cell centres
+  are under the cone; the block's walls within 0.745 mm (bound 0.8,
+  from 1.3), and on the grazing pass DreamCarve now drops into the
+  recess as PureCutCNC does, the recess being wide enough, and still
+  climbs the boss PureCutCNC cuts 0.06 mm into: 5.08 mm apart, from
+  6.35, its strict test still ignored. Both cases are swept against
+  their own triangles. **Time**, in the tests' build, before and
+  after: the cone case 5.6 and 3.5 s, the block 0.07 and 0.16 s, a
+  150 × 100 mm relief with the 3.175 mm ball at a scallop of 0.05 mm
+  0.8 and 3.7 s (39 s unoptimised), 300 × 200 mm at four million cells
+  12.7 and 24 s; moves 4 386 and 5 537, 248 and 252, 74 720 and
+  64 478, 365 906 and 425 889. Heights along the passes are now
+  bounded at 40 million (`MAX_HEIGHTS`), moves still at 10 million.
+  Changed in tests that are not S23 to S26: the work-bound case's
+  third fraction and second name, `merged`'s last point, and how the
+  floor test adds up what is under 7.9 mm (a ramp is now one move).
+  For slice 12: the safety pass holds a finish to `Refined::drop_mm +
+  leave − 0.001`, on `Surface::refined`, not to `drop_tip_mm` on the
+  grid, which is above the generator's heights. For slice 21: an
+  unoptimised build is ten times slower, so `dc-cam` wants the
+  optimised dev profile `cavalier_contours` has; a heightmap's fine
+  cell is `highest_over`, exact and not quick; the points on a steep
+  slope are 0.03 mm apart where the fine cells' steps do not merge.
 
 ## Where it stands
 
@@ -386,7 +446,7 @@ longer ignored; the block's inside-the-envelope one is).
 | 8 | The surface. `dc_cam::surface`: `Tip` for the four cutters, `slice`, `section` (meshes and heightmaps, the budgets), `drop_tip_mm` with its two bounds and the cell rule, `Surface::of_rough` and `of_finish` (targets placed, domain, floor, tabs), `Kept`, `descent_feed_mm_min`, `scallop`; three warnings, seven errors; `tools/parity/mesh-export.ts` | done |
 | 9 | Pocket, a level at a time. `pocket::level::{plan_level, cut_level}`; Pocket and V-Carve's clearing call them a pass at a time; the 29 golden cases unchanged | done |
 | 10 | Surface Rough. `dc_cam::surface::rough`: levels with flats, each level's area cleared by `pocket::level`, both strategies, directions and orders, entries from safe Z; `surface_floor_collapsed`, `surface_below_stock`, three errors; generated by `dc-job` and not exported until slice 12; the two PureCutCNC rough cases, in millimetres, compared at the toolpath: levels exactly, wall rings within 0.01 mm outside corners, the ring in a recess within 0.02 mm; the envelope under a Pocket from the model at the floor | done |
-| 11 | Surface Finish, Parallel. `dc_cam::surface::{parallel, cliffs}`: passes at an angle laid out as PureCutCNC's, each following the surface with the tool's own shape for all four cutters, the three directions, links that stay down only where they clear, the floor, tabs and kept material; `surface_beyond_flute`, `surface_scallop_not_used`, four errors and three bounds on the work; Waterline, Constant scallop, the slope range and cleanup refused by name; generated by `dc-job` and not exported until slice 12; the two PureCutCNC parallel cases, compared at the toolpath | done |
+| 11 | Surface Finish, Parallel. `dc_cam::surface::{parallel, refined}`: passes at an angle laid out as PureCutCNC's, each following the surface within 0.1 mm with the tool's own shape for all four cutters, the three directions, links that stay down only where they clear, the floor, tabs and kept material; `surface_beyond_flute`, `surface_scallop_not_used`, four errors and three bounds on the work; Waterline, Constant scallop, the slope range and cleanup refused by name; generated by `dc-job` and not exported until slice 12; the two PureCutCNC parallel cases, compared at the toolpath | done |
 | 12 | The safety pass and export | |
 | 13 | Update. `dc_job::model::update` and `apply_update`, `UpdateModels` and `RelinkModel` as undo steps, `dc_app::links`, `dreamcarve model update \| relink`, the changed-source warning of `check` and `export` (S27); a recorded source path classified part by part before any file is touched | done |
 | 14 | The window, links | |

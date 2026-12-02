@@ -521,6 +521,15 @@ mod parallel {
     /// 0.05 mm along each. Where a profile goes straight up it has two
     /// heights over one X; the nearer pair is compared.
     pub(super) fn heights(golden: &[Pass], ours: &[Pass]) -> Heights {
+        heights_where(golden, ours, &|_, _| true)
+    }
+
+    /// [`heights`] over the points (X, Y) that `counts` is true of.
+    pub(super) fn heights_where(
+        golden: &[Pass],
+        ours: &[Pass],
+        counts: &dyn Fn(f64, f64) -> bool,
+    ) -> Heights {
         let mut found = Heights::default();
         for (g, o) in golden.iter().zip(ours) {
             let (theirs, mine) = (rising(g), rising(o));
@@ -536,6 +545,9 @@ mod parallel {
             let steps = ((to - from) / 0.05).ceil().max(1.0) as u32;
             for k in 0..=steps {
                 let x = from + (to - from) * f64::from(k) / f64::from(steps);
+                if !counts(x, g.y) {
+                    continue;
+                }
                 let (Some((their_low, their_high)), Some((my_low, my_high))) =
                     (z_at(&theirs, x), z_at(&mine, x))
                 else {
@@ -569,19 +581,17 @@ mod parallel {
 /// How far apart the block's two profiles may be at a wall, as curves
 /// in the pass's upright plane, mm (the case's README). PureCutCNC
 /// places a wall to within its cell, 0.508 mm, and crosses it on a
-/// slanted move; DreamCarve places it to within its own cell's diagonal,
-/// 0.28 mm, on the safe side, and goes straight up. Across a wall met
-/// square on that is 0.79 mm at most; a round wall met at 30° or more
-/// is moved along the pass by up to twice what it is moved across it,
-/// 1.02 mm, and DreamCarve's 0.28 with it.
-const BLOCK_PARALLEL_APART_MM: f64 = 1.3;
+/// slanted move; DreamCarve places it within 0.083 mm, on the safe
+/// side (a fine cell's diagonal and a step of the pass). Measured:
+/// 0.745 mm at the most. It was 1.3 mm, 1.244 measured, while
+/// DreamCarve placed a wall to within 0.28 mm.
+const BLOCK_PARALLEL_APART_MM: f64 = 0.8;
 
 /// The one pass of the block the bound does not hold on, mm: at
-/// Y = 1.69 in the 3.175 mm cutter's edge is 0.06 mm inside the boss
-/// and 1.5 mm wider than the recess is there. DreamCarve climbs the
-/// boss and stays out of the recess; PureCutCNC, which reads its cells'
-/// centres, passes the boss at the plate's level and drops 6.35 mm into
-/// the recess.
+/// Y = 1.69 in the 3.175 mm cutter's edge is 0.06 mm inside the boss.
+/// DreamCarve climbs the boss, 5.08 mm; PureCutCNC, which reads its
+/// cells' centres, passes it at the plate's level, 0.06 mm into it.
+/// Both drop into the round recess, which is just wide enough there.
 const BLOCK_PARALLEL_GRAZING_Y_MM: f64 = 42.926;
 
 /// The block's two programs, and how far apart their profiles are on
@@ -608,12 +618,11 @@ fn block_parallel() -> Vec<(f64, f64)> {
 ///
 /// In Z the two are the same on the 19 passes that cross no wall. On 24
 /// of the 25 that do, their profiles are within
-/// [`BLOCK_PARALLEL_APART_MM`] of each other as curves (1.244 mm at
-/// most, measured): each program places a wall to within its own cell.
-/// On one,
-/// [`BLOCK_PARALLEL_GRAZING_Y_MM`], they differ by the recess's whole
-/// depth, which `surface_block_parallel_strict` holds the case to and
-/// is ignored for.
+/// [`BLOCK_PARALLEL_APART_MM`] of each other as curves (0.745 mm at
+/// most, measured): PureCutCNC places a wall to within its cell. On
+/// one, [`BLOCK_PARALLEL_GRAZING_Y_MM`], they differ by the boss's
+/// whole height, which `surface_block_parallel_strict` holds the case
+/// to and is ignored for.
 #[test]
 fn surface_block_parallel() {
     let passes = block_parallel();
@@ -622,7 +631,7 @@ fn surface_block_parallel() {
     let mut worst = 0.0_f64;
     for (y, apart) in &passes {
         if (y - BLOCK_PARALLEL_GRAZING_Y_MM).abs() < 1e-3 {
-            assert!((apart - 6.35).abs() < 0.01, "the grazing pass: {apart}");
+            assert!((apart - 5.08).abs() < 0.01, "the grazing pass: {apart}");
             continue;
         }
         worst = worst.max(*apart);
@@ -637,7 +646,7 @@ fn surface_block_parallel() {
 /// What the design's open question 2 asks of the block in Z, on every
 /// pass.
 #[test]
-#[ignore = "on the pass at Y 42.926 mm the cutter's edge is 0.06 mm inside the boss and wider than the recess: DreamCarve climbs the one and stays out of the other, PureCutCNC does the reverse, 6.35 mm apart (tests/golden/surface-block-parallel/README.md); the maintainer's to settle"]
+#[ignore = "on the pass at Y 42.926 mm the cutter's edge is 0.06 mm inside the boss: DreamCarve climbs it, PureCutCNC passes it at the plate's level and cuts into it, 5.08 mm apart (tests/golden/surface-block-parallel/README.md); the maintainer's to settle"]
 fn surface_block_parallel_strict() {
     for (y, apart) in block_parallel() {
         assert!(
@@ -648,13 +657,20 @@ fn surface_block_parallel_strict() {
 }
 
 /// How far above PureCutCNC DreamCarve may ride on the cone, mm, and
-/// how far below (the case's README). Above: a cell's diagonal of rise
-/// on the cone's faces, `0.506 × √2 × 0.1005 = 0.072`, with 0.004 for
-/// the merging of points and 0.005 for PureCutCNC, which reads its
-/// cells' centres and so sits a hair under the true contact; rounded up
-/// to 0.09. Below: what S24 allows a cutter in the model.
-const CONE_PARALLEL_ABOVE_MM: f64 = 0.09;
-const CONE_PARALLEL_BELOW_MM: f64 = 0.01;
+/// how far below (the case's README). Above, measured: 0.075 mm, by
+/// the apex. DreamCarve is within 0.047 mm of the true contact height
+/// on the cone's faces and never under it (`0.506 × (√2 × 0.0393 +
+/// 0.03)`, a fine cell's diagonal and a step of the pass, and 0.004 for
+/// the merging of points); the rest is PureCutCNC, which reads its
+/// cells' centres and is under the cone where the cone comes to a
+/// point. It was 0.09, 0.079 measured, on the cone's side. Below:
+/// nothing, which is what is measured.
+const CONE_PARALLEL_ABOVE_MM: f64 = 0.08;
+const CONE_PARALLEL_BELOW_MM: f64 = 1e-6;
+
+/// The same a millimetre and more from the cone's apex, mm: 0.066
+/// measured.
+const CONE_PARALLEL_OFF_APEX_MM: f64 = 0.07;
 
 /// The cone's parallel finish (acceptance 183): a cylinder with a cone
 /// on it, cut with a 6 mm ball in 189 passes 0.402 mm apart. The layout
@@ -662,7 +678,11 @@ const CONE_PARALLEL_BELOW_MM: f64 = 0.01;
 /// and which of the 188 links stay down (162) and which lift (26).
 ///
 /// In Z DreamCarve is never below PureCutCNC, measured, and at most
-/// 0.079 mm above it, inside [`CONE_PARALLEL_ABOVE_MM`].
+/// 0.075 mm above it, inside [`CONE_PARALLEL_ABOVE_MM`]; a millimetre
+/// and more from the apex, at most 0.066 mm, inside
+/// [`CONE_PARALLEL_OFF_APEX_MM`]. That it is never in the cone itself
+/// is `the_golden_models_are_never_cut_into` in `dc-cam`'s own tests,
+/// against the model's triangles.
 #[test]
 fn surface_cone_parallel() {
     let name = "surface-cone-parallel";
@@ -675,6 +695,13 @@ fn surface_cone_parallel() {
     eprintln!("{name}: {heights:?}");
     assert!(heights.above_mm <= CONE_PARALLEL_ABOVE_MM, "{heights:?}");
     assert!(heights.below_mm <= CONE_PARALLEL_BELOW_MM, "{heights:?}");
+    let off_apex =
+        parallel::heights_where(&golden, &ours, &|x, y| (x - 50.8).hypot(y - 46.1) >= 1.0);
+    eprintln!("{name}, 1 mm and more from the apex: {off_apex:?}");
+    assert!(
+        off_apex.above_mm <= CONE_PARALLEL_OFF_APEX_MM,
+        "{off_apex:?}"
+    );
 }
 
 /// The corners of `golden`'s cuts, each with the radius of its

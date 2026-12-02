@@ -22,16 +22,15 @@
 //!
 //! 1. the pass is split where the floor under it changes (a tab);
 //! 2. its pieces are put in cutting order;
-//! 3. each point is lifted to the lowest the cutter may be there
-//!    ([`drop_tip_mm`]) plus the stock to leave;
+//! 3. each point is asked the lowest the cutter may be there
+//!    ([`Refined::drop_mm`]) plus the stock to leave;
 //! 4. the pass is broken where the models' surface is under a floor
 //!    that is not their own: a Pocket's, or the stock's bottom. It is
 //!    not ridden along such a floor, which cuts nothing;
-//! 5. each point is held at or above the floor;
-//! 6. the heights between its points are read, every half cell and
-//!    closer where the surface bends, and a cliff is squared
-//!    ([`refine_at_cliffs`]);
-//! 7. the pass is broken where the cutter's body would be in material
+//! 5. what is left of it is followed ([`Probe::follow`]): a point every
+//!    [`FOLLOW_STEP_MM`], each as high as the cutter must be anywhere
+//!    on the two steps it joins, and at or above the floor;
+//! 6. the pass is broken where the cutter's body would be in material
 //!    it must keep ([`super::Kept`]). It is never lifted over it.
 //!
 //! Then the points a straight move can stand in for are merged
@@ -41,13 +40,14 @@
 //!
 //! Changed from upstream:
 //!
-//! - *The grid is conservative and finer* ([`Surface::grid`]), holds the
-//!   floor where no model is, and has the tabs in it; the drop measures
-//!   to a cell's nearest point and knows the tapered ball nose.
-//! - *A straight move runs at most 0.002 mm under the heights read
-//!   along it*, and those are read every half cell
-//!   ([`super::cliffs`]). Upstream reads them at its samples and adds a
-//!   point between only where a move runs a quarter of a cell under.
+//! - *The grid is conservative and finer* ([`Surface::refined`]), holds
+//!   the floor where no model is, and has the tabs in it; the drop
+//!   knows the tapered ball nose.
+//! - *No move is under the surface anywhere along it.* A drop is asked
+//!   over each step of a pass, not at its points, and a point is as
+//!   high as both its steps ask ([`Probe::follow`]). Upstream reads
+//!   heights at its samples and adds a point between only where a move
+//!   runs a quarter of a cell under.
 //! - *A link that stays down follows the surface* where its straight
 //!   line would run under it, as a pass does. Whether it stays down is
 //!   upstream's test, with the stock to leave in it, which upstream
@@ -88,8 +88,9 @@
 //!   says the same: climb is clockwise round a part, where the part is
 //!   on the tool's right.
 
-use super::cliffs::refine_at_cliffs;
-use super::{Surface, Tip, asked_cell_mm, check_leave, descent_feed_mm_min, drop_tip_mm, scallop};
+use super::{
+    Refined, Surface, Tip, asked_cell_mm, check_leave, descent_feed_mm_min, drop_tip_mm, scallop,
+};
 use crate::context::{OpContext, check_safe_z, rates_of, thickness_mm, tool_of};
 use crate::error::CamError;
 use crate::tabs::LapRates;
@@ -102,16 +103,22 @@ use dc_project::{FinishDirection, FinishStrategy, Project, SurfaceFinishOp, Tool
 /// or scallop height can cause.
 pub(super) const MAX_PASSES: u64 = 100_000;
 
-/// Most heights one operation may read along its passes, at their
-/// samples and every half cell between, each of which may become a
-/// point of the toolpath; and most moves it may then make. What bounds
-/// the memory a toolpath takes.
+/// Most moves one operation may make. What bounds the memory a
+/// toolpath takes.
 pub(super) const MAX_POINTS: u64 = 10_000_000;
 
-/// Most cells of the grid one operation may read. A height asked at a
-/// point reads every cell under the cutter there, so a large cutter on a
-/// fine grid costs thousands a point; this bounds the time, whatever the
-/// tool and the spacing.
+/// Most heights one operation may read along its passes, at their
+/// samples and every [`FOLLOW_STEP_MM`] between: 1 200 m of passes.
+/// Most of them are merged into the moves either side, so this is
+/// above [`MAX_POINTS`]; it bounds the work of reading them.
+pub(super) const MAX_HEIGHTS: u64 = 40_000_000;
+
+/// Most cells of the grid one operation may weigh. A height weighs the
+/// cells the cutter may touch, hundreds to thousands for a large cutter
+/// on a slope; this bounds the time, whatever the tool and the spacing.
+/// It is reckoned before the passes are cut, as every cell of the
+/// surface's own grid under the cutter at every height, and counted
+/// again as they are.
 pub(super) const MAX_CELL_READS: u64 = 100_000_000_000;
 
 /// How long a link that stays down may be, in spacings (upstream's
@@ -128,13 +135,23 @@ const MAX_LINK_STEPS: f64 = 256.0;
 /// a cutting point.
 const DOMAIN_SLACK_MM: f64 = 0.005;
 
-/// How far under a point it stands in for a straight move may run, and
-/// how far over it, mm, measured straight up and down ([`merged`]).
-/// With the step [`super::cliffs`] may not see between two heights it
-/// reads, 0.004 mm, a cutting move is at most 0.006 mm under the
-/// heights asked along it: inside the 0.01 mm S24 allows.
-const MERGE_BELOW_MM: f64 = 0.002;
+/// How far apart the points of a pass are when it is followed, mm, at
+/// most ([`Probe::follow`]). Each point is as high as the cutter must
+/// be anywhere within a step of it, so this is how far a cutter stands
+/// off a wall it is cut towards, and with the slope how far above a
+/// slope it rides, beyond what the fine cell adds
+/// ([`super::FINE_CELL_MM`]): together under a tenth of a millimetre.
+pub(super) const FOLLOW_STEP_MM: f64 = 0.03;
+
+/// How far over a point it stands in for a straight move may run, mm,
+/// measured straight up ([`merged`]); and how far under, which is the
+/// rounding of the arithmetic and no more: every point is as low as its
+/// steps allow.
 const MERGE_ABOVE_MM: f64 = 0.004;
+const MERGE_BELOW_MM: f64 = 1e-9;
+
+/// Two points over one place nearer in height than this are one, mm.
+const SAME_POINT_MM: f64 = 1e-9;
 
 /// Floors that differ by more than this are two floors, mm (upstream's
 /// `splitSurfaceSegmentOnFloorChange`).
@@ -542,22 +559,22 @@ struct Sample {
 struct Probe<'s> {
     surface: &'s Surface,
     /// What the cutter is dropped on: the models, the floor and the
-    /// tabs, up to the stock top.
-    grid: HeightGrid,
+    /// tabs, up to the stock top, as finely as the cut is held.
+    fine: Refined<'s>,
     /// The models alone, when the floor is above their own bottom: what
     /// tells a surface the cutter can reach from one under a floor.
     models: Option<HeightGrid>,
     leave_mm: f64,
-    /// How many cells one height reads.
+    /// How many cells a height read from `models` reads.
     cells_a_read: u64,
     /// How many cells may still be read.
     cells_left: u64,
 }
 
 impl Probe<'_> {
-    /// Counts one height against the budget.
-    fn charge(&mut self) -> Result<(), CamError> {
-        match self.cells_left.checked_sub(self.cells_a_read) {
+    /// Counts `cells` against the budget.
+    fn charge(&mut self, cells: u64) -> Result<(), CamError> {
+        match self.cells_left.checked_sub(cells) {
             Some(left) => {
                 self.cells_left = left;
                 Ok(())
@@ -565,23 +582,77 @@ impl Probe<'_> {
             None => Err(CamError::SurfaceTooFine {
                 op: self.surface.op().clone(),
                 what: "surface samples",
-                count: MAX_CELL_READS.saturating_add(self.cells_a_read),
+                count: MAX_CELL_READS.saturating_add(cells),
                 limit: MAX_CELL_READS,
             }),
         }
     }
 
+    /// The cutter-location height over the stretch from `a` to `b`,
+    /// mm: the drop along it plus the stock to leave. `None` off the
+    /// grid.
+    fn lifted_over_mm(&mut self, a: Point, b: Point) -> Result<Option<f64>, CamError> {
+        let before = self.fine.weighed();
+        let dropped = self.fine.drop_over_mm(self.surface.tip(), a, b)?;
+        self.charge(self.fine.weighed().saturating_sub(before))?;
+        Ok(dropped.map(|z| z + self.leave_mm))
+    }
+
     /// The cutter-location height at `p`, mm: the drop plus the stock
     /// to leave. `None` off the grid.
     fn lifted_mm(&mut self, p: Point) -> Result<Option<f64>, CamError> {
-        self.charge()?;
-        Ok(drop_tip_mm(&self.grid, self.surface.tip(), p).map(|z| z + self.leave_mm))
+        self.lifted_over_mm(p, p)
     }
 
     /// The height a point of a pass has at `p`, mm, with every clamp:
     /// [`Self::lifted_mm`], and the floor.
     fn required_mm(&mut self, p: Point) -> Result<Option<f64>, CamError> {
         Ok(self.lifted_mm(p)?.map(|z| z.max(self.surface.floor_at(p))))
+    }
+
+    /// The pass over the straight line from `from` to `to`, on the
+    /// surface: a point every [`FOLLOW_STEP_MM`] or less, the two ends
+    /// among them, each as high as the cutter must be anywhere on the
+    /// steps either side of it, with the stock to leave, and at or
+    /// above the floor there.
+    ///
+    /// No point of the cutter is under the surface anywhere along the
+    /// pass. On the step between two points the cutter must be no
+    /// higher than [`Refined::drop_over_mm`] gives for that step, which
+    /// both points are at or above, and so is the straight move between
+    /// them. A wall is crossed in one step: nothing is assumed of the
+    /// surface between two heights.
+    fn follow(&mut self, from: Point, to: Point) -> Result<Vec<Point3>, CamError> {
+        let steps = (from.distance_to(to) / FOLLOW_STEP_MM).ceil().max(1.0);
+        let at = |step: f64| {
+            let t = step / steps;
+            Point::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)
+        };
+        let mut out = Vec::new();
+        // What the step before asks, and where it ended.
+        let mut before: Option<f64> = None;
+        let mut p = from;
+        let mut step = 0.0;
+        // Bounded by the count made before the passes were cut, and by
+        // the budget every height is charged to.
+        while step < steps {
+            step += 1.0;
+            let q = if step < steps { at(step) } else { to };
+            let over = self.lifted_over_mm(p, q)?;
+            let here = match (before, over) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (a, b) => a.or(b),
+            };
+            if let Some(z_mm) = here {
+                out.push(Point3::new(p.x, p.y, z_mm.max(self.surface.floor_at(p))));
+            }
+            before = over;
+            p = q;
+        }
+        if let Some(z_mm) = before {
+            out.push(Point3::new(to.x, to.y, z_mm.max(self.surface.floor_at(to))));
+        }
+        Ok(out)
     }
 
     /// Whether there is anything for a pass to cut at `sample`
@@ -595,7 +666,7 @@ impl Probe<'_> {
         if self.models.is_none() || sample.floor_mm > floor_mm + FLOOR_CHANGE_MM {
             return Ok(true);
         }
-        self.charge()?;
+        self.charge(self.cells_a_read)?;
         Ok(self.models.as_ref().is_some_and(|models| {
             drop_tip_mm(models, self.surface.tip(), sample.at)
                 .is_some_and(|z| z + self.leave_mm >= floor_mm - UNMACHINABLE_MM)
@@ -663,6 +734,8 @@ struct Cut<'s> {
     probe: Probe<'s>,
     rates: LapRates,
     safe_z_mm: f64,
+    /// The cell of the surface's own grid, mm: what a link's test is
+    /// stepped by, as upstream steps it.
     cell_mm: f64,
     spacing_mm: f64,
     frame: Frame,
@@ -746,23 +819,20 @@ impl Cut<'_> {
         if !self.probe.surface.kept().segment_is_clear(from, to) {
             return Ok(None);
         }
-        let cell_mm = self.cell_mm;
-        let probe = &mut self.probe;
+        if length_mm <= MIN_INTERVAL_MM {
+            return Ok(Some(vec![to]));
+        }
         // Never below its own straight line, which the kept material
         // was tested against, and never below the surface.
-        let bent = refine_at_cliffs(
-            &[from, to],
-            &mut |p| {
-                let along = if length_mm > 0.0 {
-                    ((p.x - from.x).hypot(p.y - from.y) / length_mm).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let line_mm = from.z + (to.z - from.z) * along;
-                Ok(probe.required_mm(p)?.map(|z_mm| z_mm.max(line_mm)))
-            },
-            cell_mm,
-        )?;
+        let mut bent = vec![from];
+        for p in self.probe.follow(from.xy(), to.xy())? {
+            let along = ((p.x - from.x).hypot(p.y - from.y) / length_mm).clamp(0.0, 1.0);
+            let line_mm = from.z + (to.z - from.z) * along;
+            bent.push(Point3::new(p.x, p.y, p.z.max(line_mm)));
+        }
+        // The link ends on the pass it joins: straight down to it where
+        // the link's last step asks more than the pass's first.
+        bent.push(to);
         let mut points = merged(&bent);
         if !points.is_empty() {
             points.remove(0);
@@ -791,7 +861,7 @@ impl Cut<'_> {
     }
 
     /// Cuts `chunk`, a stretch of a pass over one floor, in the order
-    /// its samples are given: steps 3 to 7 of the chain, then the moves.
+    /// its samples are given: steps 3 to 6 of the chain, then the moves.
     fn cut_chunk(&mut self, sweep: &Sweep, chunk: &[Sample]) -> Result<(), CamError> {
         // 3 and 4: lifted, and broken where there is nothing to cut.
         let mut runs: Vec<Vec<Point3>> = Vec::new();
@@ -802,7 +872,6 @@ impl Cut<'_> {
                 _ => None,
             };
             match lifted {
-                // 5: held at or above the floor.
                 Some(z_mm) => current.push(Point3::new(
                     sample.at.x,
                     sample.at.y,
@@ -820,11 +889,26 @@ impl Cut<'_> {
             runs.push(current);
         }
         for run in runs {
-            // 6: no straight move under the surface.
-            let cell_mm = self.cell_mm;
-            let probe = &mut self.probe;
-            let refined = refine_at_cliffs(&run, &mut |p| probe.required_mm(p), cell_mm)?;
-            // 7: broken at kept material.
+            // 5: followed, no move of it under the surface.
+            let (Some(first), Some(last)) = (run.first(), run.last()) else {
+                continue;
+            };
+            let mut refined = self.probe.follow(first.xy(), last.xy())?;
+            if self.probe.models.is_some() {
+                // The samples were judged on the surface's own grid,
+                // which is above the fine cells by up to its cell's
+                // rise: what of the run's ends the fine cells put on a
+                // floor that is not the models' own is not cut.
+                let floor_mm = self.probe.surface.floor_z_mm() + UNMACHINABLE_MM;
+                let above = |p: &Point3| p.z > floor_mm;
+                let Some(from) = refined.iter().position(above) else {
+                    continue;
+                };
+                let to = refined.iter().rposition(above).unwrap_or(from);
+                refined.truncate((to + 2).min(refined.len()));
+                refined.drain(..from.saturating_sub(1));
+            }
+            // 6: broken at kept material.
             let kept = self
                 .probe
                 .surface
@@ -844,8 +928,7 @@ impl Cut<'_> {
                 }
             }
             // The count made before the passes were cut is of the
-            // heights read at half a cell; where the surface bends more
-            // are read, and this holds the moves to the same limit.
+            // heights read; this holds the moves to the same limit.
             let moves = u64::try_from(self.moves.len()).unwrap_or(u64::MAX);
             if moves > MAX_POINTS {
                 return Err(CamError::SurfaceTooFine {
@@ -861,58 +944,95 @@ impl Cut<'_> {
 }
 
 /// `points`, which lie over one straight line in plan and go one way
-/// along it, without those a straight move can stand in for: a point is
-/// dropped when the move between the points kept either side of it
-/// passes no more than [`MERGE_BELOW_MM`] under it and no more than
-/// [`MERGE_ABOVE_MM`] over it, measured straight up and down. So a flat
-/// is its two ends, a slope its two ends, and a move straight up or
-/// down, where a cliff was squared, keeps both its ends. Every point
-/// dropped is within those of the move that replaces it, however many
-/// are dropped in a row.
+/// along it, as few straight moves that pass over every one of them by
+/// no more than [`MERGE_ABOVE_MM`] and under none (but for
+/// [`MERGE_BELOW_MM`], the arithmetic's rounding), measured straight up
+/// and down. So a flat is its two ends, a slope its two ends, and a
+/// move straight up or down keeps both its ends. The first point and
+/// the last are always kept as they are.
+///
+/// From each point kept, the longest move is found that a single slope
+/// allows. It ends on one of `points` wherever one at least half as far
+/// along holds it up, so a slope ends at the corner of the flat it
+/// meets and not over it. Over a rounded top every point is under the
+/// chord between its neighbours, and the move ends above the last
+/// point it stands in for: the moves then run along a line laid over
+/// the points, within the tolerance of them. No move is higher
+/// anywhere than the highest of `points`: a point is passed over by no
+/// more than it is under that, so a pass over a flat top that nothing
+/// stands above is cut at the top's height exactly.
 fn merged(points: &[Point3]) -> Vec<Point3> {
-    let Some((&first, rest)) = points.split_first() else {
+    let Some(&first) = points.first() else {
         return Vec::new();
+    };
+    let highest_mm = points.iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
+    let slopes = |from: Point3, to: Point3| {
+        slopes(from, to, MERGE_ABOVE_MM.min((highest_mm - to.z).max(0.0)))
     };
     let mut out = Vec::with_capacity(points.len().min(64));
     out.push(first);
     let mut anchor = first;
-    // The last point taken and not yet written, with the slopes from
-    // the anchor of the moves that pass within the tolerances of it and
-    // of every point dropped since the anchor.
-    let mut held: Option<(Point3, f64, f64)> = None;
-    for &p in rest {
-        if let Some((last, low, high)) = held {
-            if let Some((slope, low_p, high_p)) = slopes(anchor, p)
-                && slope >= low
-                && slope <= high
-            {
-                held = Some((p, low.max(low_p), high.min(high_p)));
-                continue;
-            }
-            out.push(last);
-            anchor = last;
-        }
-        held = match slopes(anchor, p) {
-            Some((_, low, high)) => Some((p, low, high)),
+    let mut next = 1;
+    // Every turn takes at least one point.
+    while let Some(&start) = points.get(next) {
+        let Some((_, mut low, mut high)) = slopes(anchor, start) else {
             // Straight up or down from the anchor: both ends are kept.
-            None => {
-                out.push(p);
-                anchor = p;
-                None
+            // The anchor over again is no move.
+            if (start.z - anchor.z).abs() > SAME_POINT_MM {
+                out.push(start);
+                anchor = start;
             }
+            next += 1;
+            continue;
         };
-    }
-    if let Some((last, ..)) = held {
-        out.push(last);
+        // The last point one move from the anchor can stand in for,
+        // and the last of them the move can end on.
+        let (mut last, mut on) = (next, next);
+        for (index, &p) in points.iter().enumerate().skip(next + 1) {
+            let Some((slope, low_p, high_p)) = slopes(anchor, p) else {
+                break;
+            };
+            if low.max(low_p) > high.min(high_p) {
+                break;
+            }
+            (low, high) = (low.max(low_p), high.min(high_p));
+            last = index;
+            if slope >= low && slope <= high {
+                on = index;
+            }
+        }
+        let reach = |index: usize| {
+            points
+                .get(index)
+                .map_or(0.0, |p| (p.x - anchor.x).hypot(p.y - anchor.y))
+        };
+        let over = |index: usize| {
+            points
+                .get(index)
+                .map(|p| Point3::new(p.x, p.y, anchor.z + low * reach(index)))
+        };
+        let (end, taken) = if on == last || 2.0 * reach(on) >= reach(last) {
+            (points.get(on).copied(), on)
+        } else if last + 1 == points.len() {
+            // The pass ends on its last point: the move stops over the
+            // point before it.
+            (over(last - 1), last - 1)
+        } else {
+            (over(last), last)
+        };
+        let Some(end) = end else { break };
+        out.push(end);
+        anchor = end;
+        next = taken + 1;
     }
     out
 }
 
 /// The slope of the move from `from` to `to`, mm up a mm along, and the
 /// least and greatest slope of a move from `from` that passes `to`
-/// within [`MERGE_BELOW_MM`] under and [`MERGE_ABOVE_MM`] over; `None`
-/// when `to` is straight above or below `from`.
-fn slopes(from: Point3, to: Point3) -> Option<(f64, f64, f64)> {
+/// within [`MERGE_BELOW_MM`] under and `above_mm` over; `None` when
+/// `to` is straight above or below `from`.
+fn slopes(from: Point3, to: Point3, above_mm: f64) -> Option<(f64, f64, f64)> {
     let along_mm = (to.x - from.x).hypot(to.y - from.y);
     if along_mm.is_nan() || along_mm <= 1e-12 {
         return None;
@@ -921,7 +1041,7 @@ fn slopes(from: Point3, to: Point3) -> Option<(f64, f64, f64)> {
     Some((
         up_mm / along_mm,
         (up_mm - MERGE_BELOW_MM) / along_mm,
-        (up_mm + MERGE_ABOVE_MM) / along_mm,
+        (up_mm + above_mm) / along_mm,
     ))
 }
 
@@ -991,7 +1111,7 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
         count,
         limit: match what {
             "passes" => MAX_PASSES,
-            "toolpath points" => MAX_POINTS,
+            "heights along its passes" => MAX_HEIGHTS,
             _ => MAX_CELL_READS,
         },
     };
@@ -1037,8 +1157,7 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
     };
 
     // What the passes will cost, before any of it is spent: the heights
-    // read along them, at their samples and every half cell between,
-    // each of which may become a point of the toolpath.
+    // read along them, at their samples and every step between.
     let cells_a_read = count_of((2.0 * (radius_mm + cell_mm) / cell_mm).ceil() + 1.0)
         .saturating_pow(2)
         .max(1);
@@ -1050,10 +1169,10 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
         for (from, to) in layout.stretches(&ahead, v) {
             reads = reads
                 .saturating_add(count_of(layout.steps(from, to)) + 1)
-                .saturating_add(count_of(((to - from) / (cell_mm / 2.0)).ceil()));
+                .saturating_add(count_of(((to - from) / FOLLOW_STEP_MM).ceil()));
         }
-        if reads > MAX_POINTS {
-            return Err(too_fine("toolpath points", reads));
+        if reads > MAX_HEIGHTS {
+            return Err(too_fine("heights along its passes", reads));
         }
     }
     if reads == 0 {
@@ -1064,7 +1183,7 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
         return Err(too_fine("surface samples", cells));
     }
 
-    let (grid, reduced) = surface.grid(asked_mm)?;
+    let (fine, reduced) = surface.refined(asked_mm)?;
     warnings.extend(reduced);
     // The floor is above the models' own bottom: a Pocket's, or the
     // stock's. A pass is then broken where the models are under it.
@@ -1077,7 +1196,7 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
     let mut cut = Cut {
         probe: Probe {
             surface: &surface,
-            grid,
+            fine,
             models,
             leave_mm: op.leave_mm,
             cells_a_read,
