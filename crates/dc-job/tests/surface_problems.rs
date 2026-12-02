@@ -439,6 +439,12 @@ fn cases() -> Vec<(&'static str, Raised, Project)> {
         },
     );
     case(
+        "no surface falls in the slope range",
+        Raised::Warning("surface_slope_empty"),
+        // Nothing a ball can stand on is steeper than 89.5°.
+        &|p| finish(p).slope_min_deg = Some(89.5),
+    );
+    case(
         "a finish that reaches past its rough",
         Raised::Warning(FINISH_OUTSIDE_ROUGH_CODE),
         &|p| finish(p).boundary = Boundary::WholeStock,
@@ -454,14 +460,10 @@ fn cases() -> Vec<(&'static str, Raised, Project)> {
 /// The items of functional 148 that no project can raise yet, because
 /// the strategy that raises them is not built. The slice that builds it
 /// moves its rows to [`cases`].
-const NOT_RAISED_YET: [(&str, &str); 4] = [
+const NOT_RAISED_YET: [(&str, &str); 3] = [
     (
         "a constant scallop spacing finer than the surface can be sampled",
         "slice 17, Constant scallop: CamError::ScallopSpacingTooFine",
-    ),
-    (
-        "no surface falls in the slope range",
-        "slice 15, the slope range: surface_slope_empty",
     ),
     (
         "a Waterline's added rings were spaced wider",
@@ -544,7 +546,7 @@ fn each_surface_problem_has_its_smallest_project() {
             );
         }
     }
-    assert_eq!(NOT_RAISED_YET.len(), 4, "the rows later slices add");
+    assert_eq!(NOT_RAISED_YET.len(), 3, "the rows later slices add");
 
     // The phase's fixtures raise none.
     let root = repo_root();

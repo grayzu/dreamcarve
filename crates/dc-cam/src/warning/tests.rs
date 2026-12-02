@@ -968,6 +968,14 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
             },
             "its scallop_height_mm 0.05 mm does nothing: a scallop height is the ridge a ball leaves, and its tool has no ball; its passes are spaced by the stepover, 2.54 mm apart. Clear the scallop height, or use a ball nose or a tapered ball nose",
         ),
+        (
+            Warning::SurfaceSlopeEmpty {
+                op: op(),
+                slope_min_deg: 89.5,
+                slope_max_deg: 90.0,
+            },
+            "none of the surface it may cut is from 89.5° to 90° steep, its slope range, so it cuts nothing; widen slope_min_deg and slope_max_deg, or clear them to cut the whole surface",
+        ),
     ]
 }
 
@@ -1051,7 +1059,8 @@ const fn next_code(code: WarningCode) -> Option<WarningCode> {
         C::SurfaceFloorCollapsed => C::SurfaceBelowStock,
         C::SurfaceBelowStock => C::SurfaceBeyondFlute,
         C::SurfaceBeyondFlute => C::SurfaceScallopNotUsed,
-        C::SurfaceScallopNotUsed => return None,
+        C::SurfaceScallopNotUsed => C::SurfaceSlopeEmpty,
+        C::SurfaceSlopeEmpty => return None,
     })
 }
 
@@ -1088,7 +1097,7 @@ fn every_warning_code_has_a_variant() {
         count += 1;
         code = next_code(c);
     }
-    assert_eq!(count, 69);
+    assert_eq!(count, 70);
 }
 
 #[test]

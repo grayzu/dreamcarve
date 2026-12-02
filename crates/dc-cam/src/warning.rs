@@ -287,6 +287,9 @@ pub enum WarningCode {
     /// ridge a scallop height describes, or the ridge would be higher
     /// than a tapered ball nose's ball (capability 144).
     SurfaceScallopNotUsed,
+    /// None of the surface a Surface Finish may cut is as steep as its
+    /// slope range asks, so it cuts nothing (capabilities 144 and 148).
+    SurfaceSlopeEmpty,
 }
 
 impl WarningCode {
@@ -363,6 +366,7 @@ impl WarningCode {
             Self::SurfaceBelowStock => "surface_below_stock",
             Self::SurfaceBeyondFlute => "surface_beyond_flute",
             Self::SurfaceScallopNotUsed => "surface_scallop_not_used",
+            Self::SurfaceSlopeEmpty => "surface_slope_empty",
         }
     }
 }
@@ -1240,6 +1244,17 @@ pub enum Warning {
         /// The spacing used, mm: the stepover's.
         spacing_mm: f64,
     },
+    /// [`WarningCode::SurfaceSlopeEmpty`].
+    SurfaceSlopeEmpty {
+        /// The surface operation.
+        op: OperationId,
+        /// The least slope it cuts, degrees from horizontal: 0 when
+        /// `slope_min_deg` is unset.
+        slope_min_deg: f64,
+        /// The greatest slope it cuts, degrees: 90 when
+        /// `slope_max_deg` is unset.
+        slope_max_deg: f64,
+    },
 }
 
 impl Warning {
@@ -1345,6 +1360,7 @@ impl Warning {
             Self::SurfaceBelowStock { .. } => WarningCode::SurfaceBelowStock,
             Self::SurfaceBeyondFlute { .. } => WarningCode::SurfaceBeyondFlute,
             Self::SurfaceScallopNotUsed { .. } => WarningCode::SurfaceScallopNotUsed,
+            Self::SurfaceSlopeEmpty { .. } => WarningCode::SurfaceSlopeEmpty,
         }
     }
 
@@ -1412,6 +1428,7 @@ impl Warning {
             | Self::SurfaceBelowStock { op, .. }
             | Self::SurfaceBeyondFlute { op, .. }
             | Self::SurfaceScallopNotUsed { op, .. }
+            | Self::SurfaceSlopeEmpty { op, .. }
             | Self::InlayMaleBoardUnset { op } => Some(op),
             Self::OpenPathSkipped { .. }
             | Self::SideNeedsOpenPath { .. }
@@ -1497,6 +1514,7 @@ impl Warning {
             | Self::SurfaceBelowStock { .. }
             | Self::SurfaceBeyondFlute { .. }
             | Self::SurfaceScallopNotUsed { .. }
+            | Self::SurfaceSlopeEmpty { .. }
             | Self::InlayMaleBoardUnset { .. } => None,
         }
     }
@@ -2442,6 +2460,16 @@ impl fmt::Display for Warning {
                 "its scallop_height_mm {} mm does nothing: a scallop height is the ridge a ball leaves, and its tool has no ball; its passes are spaced by the stepover, {} mm apart. Clear the scallop height, or use a ball nose or a tapered ball nose",
                 rounded(*scallop_height_mm, 3),
                 rounded(*spacing_mm, 3)
+            ),
+            Self::SurfaceSlopeEmpty {
+                slope_min_deg,
+                slope_max_deg,
+                ..
+            } => write!(
+                f,
+                "none of the surface it may cut is from {}° to {}° steep, its slope range, so it cuts nothing; widen slope_min_deg and slope_max_deg, or clear them to cut the whole surface",
+                rounded(*slope_min_deg, 2),
+                rounded(*slope_max_deg, 2)
             ),
             Self::InlayMarginIgnored { field, .. } => write!(
                 f,

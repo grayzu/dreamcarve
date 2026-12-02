@@ -66,6 +66,9 @@ use dc_project::{
     Boundary, Cleanup, InstanceId, Operation, OperationId, PocketOp, ProfileOp, Side, ToolId,
 };
 
+/// The same finish with a slope range set (phase 7, slice 15).
+mod slope;
+
 /// The 6.35 mm end mill's radius, and the 3.175 mm ball nose's.
 const FLAT: f64 = 3.175;
 const BALL: f64 = 1.5875;

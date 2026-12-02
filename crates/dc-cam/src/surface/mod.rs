@@ -39,6 +39,7 @@ mod rough;
 pub mod scallop;
 mod section;
 mod slice;
+mod slope;
 mod tip;
 
 pub use drop::{
@@ -52,6 +53,7 @@ pub use section::{
     slice_decimation_tolerance_mm,
 };
 pub use slice::{MAX_STITCHED_CHAINS, Slice, SliceIndex};
+pub use slope::{MAX_SLOPE_RECTANGLES, SlopeDomain, SlopeRange};
 pub use tip::Tip;
 
 use crate::context::{check_diameter, thickness_mm, tool_of};

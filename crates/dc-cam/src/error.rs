@@ -245,6 +245,12 @@ impl fmt::Display for SurfaceTargetProblem {
     }
 }
 
+/// One end of a slope range as [`CamError::SurfaceSlopeInvalid`] says
+/// it.
+fn slope_end(slope_deg: Option<f64>) -> String {
+    slope_deg.map_or_else(|| "unset".to_owned(), |deg| format!("{deg}°"))
+}
+
 /// The rest of [`CamError::SurfaceScallopOutOfRange`]'s rule, when the
 /// tool's ball is what the height is not below.
 fn below_ball(ball_radius_mm: Option<f64>) -> String {
@@ -1340,9 +1346,9 @@ pub enum CamError {
         height_mm: f64,
     },
     /// A Surface Finish sets an option whose cutting is not built yet
-    /// (phase 7, slices 15 and 18): a slope range, or the cleanup after
-    /// roughing. Refused, never passed over: a toolpath that ignored a
-    /// slope range would cut where the user said not to.
+    /// (phase 7, slice 18): the cleanup after roughing. Refused, never
+    /// passed over: a toolpath that ignored it would not be the one
+    /// asked for.
     #[error(
         "operation `{name}` (`{op}`) sets {option}, which this build of DreamCarve cannot cut yet; clear it to cut the operation without it"
     )]
@@ -1370,6 +1376,38 @@ pub enum CamError {
         /// The radius of the tool's ball, mm, when the height is not
         /// below it; `None` when the height is 0 or less.
         ball_radius_mm: Option<f64>,
+    },
+    /// A Surface Finish's slope range is not one (`surface_slope_invalid`;
+    /// upstream's `finishSlopeInvalid`): an end is not a number from 0
+    /// to 90, or the least is above the greatest. Validation reports
+    /// this first. Nothing is cut: a range that cannot be read is never
+    /// taken for no range.
+    #[error(
+        "operation `{op}` has slope_min_deg {} and slope_max_deg {}; a slope is from 0 (flat) to 90 degrees (vertical), the least no greater than the greatest",
+        slope_end(*.slope_min_deg),
+        slope_end(*.slope_max_deg)
+    )]
+    SurfaceSlopeInvalid {
+        /// The operation.
+        op: OperationId,
+        /// `slope_min_deg` as set.
+        slope_min_deg: Option<f64>,
+        /// `slope_max_deg` as set.
+        slope_max_deg: Option<f64>,
+    },
+    /// A Surface Finish's slope range picks out more separate patches of
+    /// the surface than one operation may cut (upstream's
+    /// `finishSlopeTooComplex`): a surface that crosses the range's ends
+    /// again and again, as a rough or noisy one does. Refused, never cut
+    /// short: a patch left out is surface left uncut.
+    #[error(
+        "operation `{op}` has a slope range that picks out more than {limit} separate patches of its surface; widen the range (slope_min_deg, slope_max_deg), smooth the model, or cut a smaller area with a boundary"
+    )]
+    SurfaceSlopeTooComplex {
+        /// The operation.
+        op: OperationId,
+        /// The most patches allowed.
+        limit: u64,
     },
     /// A Surface Finish's angle is not a number of degrees.
     #[error("operation `{op}` has angle {angle_deg}°; it must be a number of degrees")]
