@@ -336,6 +336,8 @@ change is one undo step.
      not within 0–90° or is upside down; a stock to leave taller than
      the model; a constant scallop spacing finer than the surface can
      be sampled; a mesh too detailed to cut at some level, with what to
+     do; a finish whose passes are too close for the area it cuts, or
+     whose tool is too large for how finely it is sampled, with what to
      do. Warnings, which do not: the model has holes in its skin and
      was treated conservatively; the model's surface was sampled more
      coarsely than the tool asks for, with both figures; no surface
@@ -344,7 +346,10 @@ change is one undo step.
      stopped early, to stay within their limit; the operation's floor leaves nothing to
      cut; the model reaches below the stock bottom and is cut only to
      the bottom (S23); part of the model is deeper than the tool's
-     cutting length reaches, for a tool that records one; a Surface
+     cutting length reaches, for a tool that records one; a scallop
+     height that does not set the spacing, because the tool has no ball
+     or the ridge would be above a tapered ball nose's, with the
+     spacing used; a Surface
      Finish reaches past what the Surface Roughs before it clear, or
      has none before it, so it would meet uncut stock at full depth.
 
