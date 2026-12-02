@@ -1417,6 +1417,20 @@ pub enum CamError {
         /// The angle given, degrees.
         angle_deg: f64,
     },
+    /// A Waterline Surface Finish's step-down, typed or worked out from
+    /// its scallop height and least slope, is below the least a
+    /// Waterline takes (`surface::waterline::MIN_WATERLINE_STEP_DOWN_MM`).
+    #[error(
+        "operation `{op}` is a Waterline with step-down {step_down_mm:.4} mm, below the least of {min_mm} mm; raise the step-down, the scallop height or Slope from"
+    )]
+    SurfaceStepDownTooSmall {
+        /// The operation.
+        op: OperationId,
+        /// The step-down it would have, mm.
+        step_down_mm: f64,
+        /// The least a Waterline takes, mm.
+        min_mm: f64,
+    },
     /// A Waterline Surface Finish is set to cut both ways (capability
     /// 144): a ring round a model is cut one way, Conventional or Climb,
     /// and only a Parallel finish's passes can alternate.

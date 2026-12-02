@@ -127,3 +127,19 @@ fn a_waterlines_step_is_the_spacing_at_the_steep_slope() {
         1e-12
     );
 }
+
+/// A least slope of 0° is no least slope at all (every slope from flat
+/// up): its sine would make the step-down 0, which upstream's
+/// `finishSlopeMin ?? 30` lets through. It takes the default 30° as an
+/// absent one does; any other least slope is its own.
+#[test]
+fn a_least_slope_of_zero_steps_at_the_steep_slope() {
+    let half = DEFAULT_WATERLINE_STEEP_SLOPE_DEG.to_radians().sin();
+    assert_approx_eq!(waterline_step_down_mm(1.0, Some(0.0)), half, 1e-12);
+    assert_approx_eq!(waterline_step_down_mm(1.0, Some(-0.0)), half, 1e-12);
+    assert_approx_eq!(
+        waterline_step_down_mm(1.0, Some(10.0)),
+        10.0_f64.to_radians().sin(),
+        1e-12
+    );
+}

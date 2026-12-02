@@ -1288,6 +1288,67 @@ fn what_a_waterline_cannot_do_is_refused() {
     assert_approx_eq!(levels[0] - levels[1], spacing_mm * 0.5, 1e-9);
 }
 
+/// A scallop height with *Slope from* 0 (the book's writer's finding):
+/// the step-down was `spacing · sin 0° = 0` and the operation was
+/// refused as an invalid step-down. A least slope of 0 is every slope,
+/// so the step-down is reckoned at 30° as with none; and a step-down
+/// that still comes out under [`MIN_WATERLINE_STEP_DOWN_MM`], typed or
+/// from a scallop height at a slope of a degree, is refused by name
+/// before any level is laid.
+#[test]
+fn a_scallop_height_with_slope_from_zero_steps_soundly() {
+    let project = boss();
+    let spacing_mm = scallop::scallop_height_to_spacing_mm(1.5875, 0.05).unwrap();
+    let op = SurfaceFinishOp {
+        scallop_height_mm: Some(0.05),
+        step_down_mm: None,
+        slope_min_deg: Some(0.0),
+        slope_max_deg: Some(90.0),
+        ..levels_only("b", "t2", 0.5, 1.0)
+    };
+    let (_, _, pieces) = cut(&project, &op);
+    let mut levels: Vec<f64> = pieces
+        .iter()
+        .filter(|p| !p.added)
+        .map(|p| p.bound_mm)
+        .collect();
+    levels.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    assert_approx_eq!(levels[0] - levels[1], spacing_mm * 0.5, 1e-9);
+
+    let refused = |op: SurfaceFinishOp| {
+        generate_within(&project, &op, &Limits::DEFAULT).expect_err("refused")
+    };
+    for (what, op) in [
+        (
+            "a scallop height at a degree",
+            SurfaceFinishOp {
+                scallop_height_mm: Some(0.001),
+                slope_min_deg: Some(1.0),
+                ..op.clone()
+            },
+        ),
+        (
+            "a typed step-down",
+            SurfaceFinishOp {
+                scallop_height_mm: None,
+                step_down_mm: Some(MIN_WATERLINE_STEP_DOWN_MM / 2.0),
+                ..op.clone()
+            },
+        ),
+    ] {
+        let err = refused(op);
+        assert!(
+            matches!(
+                err,
+                CamError::SurfaceStepDownTooSmall { step_down_mm, min_mm, .. }
+                    if step_down_mm < min_mm && (min_mm - MIN_WATERLINE_STEP_DOWN_MM).abs() < 1e-12
+            ),
+            "{what}: {err:?}"
+        );
+        assert!(err.to_string().contains("step-down"), "{what}: {err}");
+    }
+}
+
 /// Port of `test_the_budget_refuses_a_mesh_it_cannot_bound`: a tube
 /// with 13 000 teeth round it has more corners at a level than a
 /// Waterline may work with, 12 000, and thinning cannot take a tooth

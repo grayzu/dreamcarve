@@ -373,6 +373,13 @@ pub(super) fn levels(
     Ok(out)
 }
 
+/// The least height between a Waterline's levels, mm, typed or from a
+/// scallop height. A smaller one is not a finish anyone means (a
+/// scallop height at a slope of a degree comes to a few thousandths of
+/// a millimetre) and would ask for tens of thousands of levels; it is
+/// refused by name ([`CamError::SurfaceStepDownTooSmall`]).
+pub(crate) const MIN_WATERLINE_STEP_DOWN_MM: f64 = 0.01;
+
 /// How near a level must be to a flat's height to be that flat's, mm:
 /// the levels take the flats' heights as they are, so this only covers
 /// rounding.
