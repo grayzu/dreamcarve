@@ -145,8 +145,14 @@ pub fn with_a_ring_direction(op: Operation) -> Operation {
 /// scallop's two, with why there is no *Both ways* ([`offered`]).
 #[must_use]
 pub fn help_of(op: &Operation, row: &Row) -> StrKey {
-    let _ = op;
-    row.help
+    match op {
+        Operation::SurfaceFinish(finish) if row.key == "direction" => match finish.strategy {
+            FinishStrategy::Parallel => row.help,
+            FinishStrategy::Waterline => StrKey::EditorFieldWaterlineDirectionHelp,
+            FinishStrategy::ConstantScallop => StrKey::EditorFieldScallopDirectionHelp,
+        },
+        _ => row.help,
+    }
 }
 
 /// One line saying what `strategy` does, under its card.

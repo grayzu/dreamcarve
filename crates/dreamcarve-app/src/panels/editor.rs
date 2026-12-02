@@ -714,7 +714,7 @@ fn label(ui: &mut Ui, cx: &Cx<'_>, slot: &Slot<'_>) -> egui::Response {
     row::label(
         ui,
         cx.strings.get(slot.row.label),
-        cx.strings.get(slot.row.help),
+        cx.strings.get(editor::surface::help_of(cx.op, slot.row)),
         Some(slot.key()),
     )
 }
