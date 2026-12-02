@@ -142,8 +142,7 @@ Its settings:
   closed ring has no there and back, so a Waterline set to
   `"both_ways"` in the file is refused, *is a Waterline set to cut both
   ways, which only a Parallel finish can*. Switching a Parallel set to
-  Both ways to Waterline leaves Direction with nothing chosen: choose
-  one.
+  Both ways to Waterline sets Direction to Conventional, the default.
 - **Stock to leave.** The bit stays that far off the surface, beside
   and above, for a second finish.
 - **Flats and tops** are always filled: a flat large enough for the

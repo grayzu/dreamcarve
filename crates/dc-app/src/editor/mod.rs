@@ -343,7 +343,16 @@ impl<'r> Slot<'r> {
                 reason: format!("`{}` is not available yet", option.tag),
             });
         }
-        self.update(op, option.value(project))
+        // A choice that leaves another row with a choice it no longer
+        // offers changes that row too, in the same step.
+        self.update(op, option.value(project)).map(|command| {
+            command.map(|command| match command {
+                Command::UpdateOperation(next) => {
+                    Command::UpdateOperation(surface::with_a_ring_direction(next))
+                }
+                other => other,
+            })
+        })
     }
 
     /// [`checked`].

@@ -744,6 +744,13 @@ spec it belongs to.
   book's finding that the scallop height is empty by default (the
   stepover spaces the passes), where functional 144's table said "from
   the tool's stepover".
+- Waterline, switching from a *Both ways* Parallel (the book's
+  writer's finding). **Choosing Waterline for a finish set to Both ways
+  sets Direction to Conventional**, the default, in the same command
+  and undo step (`editor::surface::with_a_ring_direction`, from
+  `editor::choose`); Climb and Conventional are kept. Tested through the
+  command (`dc-app`'s `surface_waterline.rs`) and the window's
+  accessibility tree (`surface_ops.rs`, a hunk of its own).
 
 ## Where it stands
 

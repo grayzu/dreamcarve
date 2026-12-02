@@ -22,7 +22,8 @@
 //! - which instances a surface operation may target ([`accepts`]).
 
 use dc_project::{
-    FinishStrategy, InstanceId, Operation, Project, SurfaceFinishOp, Tool, ToolKind, Units,
+    FinishDirection, FinishStrategy, InstanceId, Operation, Project, SurfaceFinishOp, Tool,
+    ToolKind, Units,
 };
 use serde_json::Value;
 
@@ -109,6 +110,28 @@ pub fn offered(row: &Row, op: &Operation) -> Vec<usize> {
                     .is_none_or(|option| option.tag != "both_ways")
         })
         .collect()
+}
+
+/// `op` with a direction a Waterline cuts: a Surface Finish switched to
+/// Waterline while set to *Both ways*, which a Waterline does not offer
+/// ([`offered`]) and the generator refuses, is set to Conventional, the
+/// default (capability 144); Climb and Conventional stay. Any other
+/// operation is as it was. What choosing a strategy writes, so the
+/// Direction row is never left with nothing chosen.
+#[must_use]
+pub fn with_a_ring_direction(op: Operation) -> Operation {
+    match op {
+        Operation::SurfaceFinish(finish)
+            if finish.strategy == FinishStrategy::Waterline
+                && finish.direction == FinishDirection::BothWays =>
+        {
+            Operation::SurfaceFinish(SurfaceFinishOp {
+                direction: FinishDirection::Conventional,
+                ..finish
+            })
+        }
+        other => other,
+    }
 }
 
 /// One line saying what `strategy` does, under its card.

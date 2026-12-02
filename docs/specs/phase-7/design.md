@@ -1777,7 +1777,10 @@ As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
   (`surface_refinement_coarsened`) and stop at 20 000
   (`surface_refinement_truncated`).
 - **Both ways is refused** (`SurfaceRingDirection`) and not offered by
-  the panel for a Waterline; a ball nose with a scallop height takes
+  the panel for a Waterline; choosing Waterline for a finish set to
+  Both ways sets Conventional, the default, in the same undo step
+  (`editor::surface::with_a_ring_direction`), so Direction is never left
+  with nothing chosen; a ball nose with a scallop height takes
   its step-down from it (`spacing · sin(slope from)`, at 30° when
   *Slope from* is empty **or 0°**: upstream's `finishSlopeMin ?? 30`
   takes 0° as it is and comes to a step-down of 0, which was refused
