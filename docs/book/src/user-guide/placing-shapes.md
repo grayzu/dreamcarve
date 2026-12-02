@@ -313,9 +313,12 @@ line shapes up with each other or with the stock, are in
 [Copies, arrays and alignment](copies-and-arrays.md).
 
 A copy 10 mm from its original lies over it, unless the shape is smaller
-than that. The app says so while it does: a `shapes_overlap` warning in
-the Warnings drawer, and an amber dot on the Design step. Drag the copy
-clear of the original and both go
+than that. The app says so while it does. Because the copy is cut by
+the same operations, two outlines one operation cuts that cross are an
+error, which the Warnings drawer names (*shapes `square` … and
+`square (2)` … cross each other*), with a red dot on the Design step;
+a `shapes_overlap` warning lists it with any other shape it lies over.
+Drag the copy clear of the original and both go
 ([Warnings](warnings.md#what-the-drawing-holds)).
 
 ## Deleting
