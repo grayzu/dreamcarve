@@ -40,6 +40,8 @@
     reason = "test code reports failure by panicking; the counts are small"
 )]
 
+mod parts;
+
 use std::time::Instant;
 
 use dc_import::model::{Gray16, HeightsFile, MeshBody, MeshFile, RawMesh};
@@ -593,4 +595,40 @@ fn a_4000_square_heightmap_generates_in_budget() {
     );
     assert!(moves > 1000, "{moves}");
     assert!(generate_s < 60.0, "{generate_s:.1} s");
+}
+
+/// The parts are made alike in every build and on every platform, so a
+/// row of the benchmark is the same program in a plain build and in the
+/// tests' (`parts`): the series agree with the standard library's
+/// functions, and the parts' numbers are these, bit for bit. Before
+/// they were made from the series, the mushroom field came out 158 of
+/// its numbers a bit apart in the two builds, and its Parallel finish
+/// two moves apart.
+#[test]
+fn the_parts_are_the_same_on_every_build() {
+    parts::check_series();
+    let lake = lake_picture(800, 600);
+    let lake_digest = lake
+        .picture
+        .samples
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, s| {
+            s.to_le_bytes()
+                .iter()
+                .fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
+        });
+    let digests = (
+        parts::digest(relief_mesh().positions()),
+        parts::digest(mushroom_field().positions()),
+        lake_digest,
+    );
+    assert_eq!(
+        digests,
+        (
+            0xa32b_d19d_0d0d_cce0,
+            0x907c_703b_d3e7_e711,
+            0xf7e6_59d5_9f06_f022
+        ),
+        "{digests:#x?}"
+    );
 }
