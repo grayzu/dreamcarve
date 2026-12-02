@@ -2491,7 +2491,7 @@ fn where_the_ride_comes_from() {
 
 /// The highest `mesh` reaches over `q`, mm: every triangle `q` is over
 /// in plan, at `q`.
-fn mesh_top_mm(mesh: &TriMesh, q: Point) -> Option<f64> {
+pub(in crate::surface) fn mesh_top_mm(mesh: &TriMesh, q: Point) -> Option<f64> {
     let mut top: Option<f64> = None;
     for [a, b, c] in mesh.corners() {
         let cross = |p: Point3, r: Point3| (r.x - p.x) * (q.y - p.y) - (r.y - p.y) * (q.x - p.x);

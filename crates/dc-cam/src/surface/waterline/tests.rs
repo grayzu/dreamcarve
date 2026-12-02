@@ -89,6 +89,9 @@ use dc_geometry::{Transform, TriMesh, assert_approx_eq};
 use dc_project::test_support::sample_tab;
 use dc_project::{Cleanup, FinishStrategy, InstanceId, Operation};
 
+/// Parity with PureCutCNC's Waterline on its cone fixture.
+mod parity;
+
 // ── Fixtures ────────────────────────────────────────────────────────
 
 /// A Waterline of instance `target` with `tool`, around the model, its

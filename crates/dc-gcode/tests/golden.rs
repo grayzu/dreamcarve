@@ -633,11 +633,12 @@ const PHOTO_CASES: [&str; 2] = ["photo-raster-inch", "photo-raster-metric"];
 /// not matched, in `crates/dc-cam/tests/surface_golden.rs`; a finish's
 /// heights differ from PureCutCNC's within each case's stated bound, so
 /// its comparison stays there too.
-const SURFACE_CASES: [&str; 4] = [
+const SURFACE_CASES: [&str; 5] = [
     "surface-block-rough",
     "surface-model-in-pocket-rough",
     "surface-block-parallel",
     "surface-cone-parallel",
+    "surface-cone-waterline",
 ];
 
 /// True for the two surface operations.
@@ -706,7 +707,7 @@ fn surface_cases_are_written() {
             .filter(|mv| !matches!(mv.kind, dc_gcode::parse::MotionKind::Rapid))
             .count();
         assert!(cuts > 100, "{name}: {cuts} cutting moves");
-        if name.ends_with("-parallel") {
+        if name.ends_with("-parallel") || name.ends_with("-waterline") {
             let arcs = dc_gcode::parse_motion(&text)
                 .expect("the program parses")
                 .iter()
