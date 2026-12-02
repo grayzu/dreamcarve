@@ -1384,9 +1384,8 @@ fn a_tapered_ball_nose_steps_down_by_its_tip_radius() {
     // The step-down the levels are laid with: a tapered ball nose's
     // rim stands far above its tip, so its rings on the boss are few and
     // their bounds are not the levels.
-    let step_down = |op: &SurfaceFinishOp| {
-        step_down_of(op, &Setup::of(&project, op).unwrap()).unwrap()
-    };
+    let step_down =
+        |op: &SurfaceFinishOp| step_down_of(op, &Setup::of(&project, op).unwrap()).unwrap();
     let op = |height_mm: f64, slope_min_deg: Option<f64>| SurfaceFinishOp {
         scallop_height_mm: Some(height_mm),
         slope_min_deg,

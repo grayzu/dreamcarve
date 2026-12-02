@@ -177,7 +177,8 @@ fn the_direction_help_is_each_strategys_own() {
             strategy,
             ..finish(&project)
         });
-        strings.get(editor::surface::help_of(&op, row(&op, "direction")))
+        strings
+            .get(editor::surface::help_of(&op, row(&op, "direction")))
             .to_owned()
     };
     let parallel = help(FinishStrategy::Parallel);
