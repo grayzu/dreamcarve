@@ -31,7 +31,7 @@ use common::{QueuedDialogs, copy_fixture, go_to, harness, options, scratch, sett
 use dc_app::editor::{Group, fields};
 use dc_app::operations::Kind;
 use dc_project::{Boundary, ClearanceStrategy, FinishStrategy, InstanceId, Operation, OperationId};
-use dreamcarve_app::Shell;
+use dreamcarve_app::{Shell, theme};
 use eframe::egui;
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -993,6 +993,67 @@ fn a_boundary_names_closed_shapes() {
         said.contains("“scratch” has an open path: a boundary shape is closed"),
         "{said}"
     );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Whether something in the last frame is painted in `colour`: a
+/// rectangle's fill or outline, or a line.
+fn painted(h: &H, colour: egui::Color32) -> bool {
+    h.output()
+        .shapes
+        .iter()
+        .any(|clipped| match &clipped.shape {
+            egui::Shape::Rect(rect) => {
+                rect.fill == colour || (rect.stroke.width > 0.0 && rect.stroke.color == colour)
+            }
+            egui::Shape::LineSegment { stroke, .. } => stroke.color == colour,
+            _ => false,
+        })
+}
+
+/// The review's `h12`: a click refused in target editing says why in
+/// the bar as an error (`experience.md`, section 7: the error state is
+/// `status.error`), not in the bar's accent green, which reads as done.
+/// The bar takes the error tint and rule while the refusal stands, and
+/// its accent again once a click is taken.
+#[test]
+fn a_refusal_in_the_target_bar_is_drawn_as_an_error() {
+    let (mut h, dir) = window("surface-targets-refused");
+    add(&mut h, "Surface Rough");
+    button(&h, "Edit targets").click();
+    h.run();
+    let palettes = [theme::LIGHT, theme::DARK];
+    let in_error = |h: &H| {
+        palettes
+            .iter()
+            .any(|p| painted(h, p.status_error.tint) && painted(h, p.status_error.stroke))
+    };
+    let in_accent = |h: &H| {
+        palettes
+            .iter()
+            .any(|p| painted(h, p.accent_soft) && painted(h, p.accent))
+    };
+    assert!(!in_error(&h), "the instruction is not an error");
+    h.state_mut()
+        .app_mut()
+        .toggle_target(&InstanceId::new("frame"));
+    h.run();
+    assert!(
+        says(
+            &h,
+            "“frame” is not a model: a surface operation cuts models"
+        ),
+        "the bar says why"
+    );
+    assert!(in_error(&h), "the refusal is drawn in the error colours");
+    h.state_mut()
+        .app_mut()
+        .toggle_target(&InstanceId::new("i1"));
+    h.run();
+    assert!(!in_error(&h), "a click that is taken clears it");
+    assert!(in_accent(&h));
+    button(&h, "Cancel").click();
+    h.run();
     std::fs::remove_dir_all(&dir).ok();
 }
 
