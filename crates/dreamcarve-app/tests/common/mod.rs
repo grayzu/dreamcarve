@@ -647,3 +647,59 @@ pub fn with_model(
     let placed = dc_job::model::place_mesh(project, &mesh, &choice, Some(&source)).expect("placed");
     dc_job::model::add(project, &placed).expect("added")
 }
+
+/// The plaque with a block standing across the left half of its square
+/// recess, the recess cut with square corners, and a shallow *Skim* of a
+/// square a fifth larger round it. The recess and the skim cut into the
+/// block (gouges); the recess's corners are left standing (uncut
+/// material); and in its two corners over the block the skim has cut
+/// below the block's top where the recess asks for its floor: gouged
+/// and uncut at once.
+pub fn gouged_plaque(dir: &Path) -> PathBuf {
+    use dc_project::{CornerRelief, Operation};
+
+    let bytes = std::fs::read(fixture("plaque.dcv")).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    let mut skim = None;
+    for operation in &mut project.operations {
+        if let Operation::Pocket(pocket) = operation
+            && pocket.corner_relief == CornerRelief::Dogbone
+        {
+            pocket.corner_relief = CornerRelief::None;
+            let mut shallow = pocket.clone();
+            shallow.id = dc_project::OperationId::new("skim");
+            shallow.name = "Skim".to_owned();
+            shallow.targets = vec![dc_project::InstanceId::new("skim")];
+            shallow.depth_mm = Some(1.0);
+            skim = Some(shallow);
+        }
+    }
+    let skim = skim.expect("the square recess");
+    // The square is X 70 to 100, Y 18 to 48; the skim's, about the same
+    // middle, X 67 to 103, Y 15 to 51.
+    let mut wider = project
+        .instances
+        .iter()
+        .find(|instance| instance.name == "square")
+        .expect("the square")
+        .clone();
+    wider.id = dc_project::InstanceId::new("skim");
+    wider.name = "skim".to_owned();
+    wider.transform =
+        dc_geometry::Transform::scale(1.2, 1.2).then(dc_geometry::Transform::translate(-5.0, 5.4));
+    project.instances.push(wider);
+    project.operations.push(Operation::Pocket(skim));
+    let thickness = project.stock.thickness_mm.expect("a thickness");
+    #[allow(clippy::cast_possible_truncation, reason = "an STL's f32")]
+    std::fs::write(dir.join("block.stl"), box_stl(23.0, 36.0, thickness as f32)).unwrap();
+    let mut project = with_model(&project, &dir.join("block.stl"), "block", "block.stl");
+    // The block covers the square's left half and stands past it, and
+    // past the skim, on three sides.
+    let block = project.instances.last_mut().expect("the block");
+    block.transform = block
+        .transform
+        .then(dc_geometry::Transform::translate(62.0, 14.0));
+    let path = dir.join("plaque-block.dcv");
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    path
+}

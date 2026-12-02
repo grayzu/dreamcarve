@@ -2313,6 +2313,8 @@ fn type_in_field(h: &mut H, label: &str, text: &str) {
 ///   and the plaque with a model in it, the Model layer off and on.
 /// - `f`: links ([`phase7_links`]): the change line, what an update
 ///   changed, Source in each state, and the Export step's warning.
+/// - `g`: gouges ([`phase7_gouges`]): the list, the tint, the summary
+///   line, the threshold refused, and a clean job.
 ///
 /// ```sh
 /// cargo test -p dreamcarve-app --test review phase7_review -- --ignored
@@ -2516,6 +2518,73 @@ fn phase7_review() {
     }
     std::fs::remove_dir_all(&dir).ok();
     phase7_links(&shots);
+    phase7_gouges(&shots);
+}
+
+/// Scenes `g` of [`phase7_review`] (slice 20): the gouge check on the
+/// Simulate step. The plaque with a block standing across half of its
+/// square recess ([`common::gouged_plaque`]): the list by operation and
+/// the summary line's count, the tint from Home and from the Top, with
+/// uncut material beside it, the threshold refusing a value, and the
+/// Model layer; then the wedge with its Pocket, at a threshold over the
+/// Pocket's depth: *No gouges.*
+fn phase7_gouges(shots: &Shots) {
+    let dir = scratch("phase7-gouges");
+    let job = common::gouged_plaque(&dir);
+    if let Some(mut h) = window(&dir, Some(job), 1440.0, 900.0) {
+        common::settle(&mut h);
+        command_key(&h, egui::Key::Num5);
+        h.run();
+        common::settle(&mut h);
+        shots.take(&mut h, "g1-gouges-pocket-across-a-model");
+        // A row's click frames its places from the Top.
+        h.get_by_label_contains("Square recess · ").click();
+        h.run();
+        shots.take(&mut h, "g2-gouges-framed-from-the-top");
+        h.state_mut().app_mut().prefs_mut().sim.uncut_shown = true;
+        h.run();
+        shots.take(&mut h, "g3-gouges-beside-uncut-material");
+        h.state_mut().app_mut().prefs_mut().sim.uncut_shown = false;
+        h.state_mut().app_mut().prefs_mut().sim.layers.model = true;
+        h.run();
+        shots.take(&mut h, "g4-gouges-model-layer");
+        h.state_mut().app_mut().prefs_mut().sim.layers.model = false;
+        h.key_press(egui::Key::Num6);
+        h.run();
+        // 5 mm is outside the threshold's range: refused in the field.
+        h.get_by_role_and_label(Role::TextInput, "Deeper than")
+            .focus();
+        h.run();
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run();
+        h.event(egui::Event::Text("5".to_owned()));
+        h.run();
+        h.key_press(egui::Key::Tab);
+        h.run();
+        let field = h
+            .get_by_role_and_label(Role::TextInput, "Deeper than")
+            .rect()
+            .center();
+        h.hover_at(field);
+        h.run();
+        for _ in 0..40 {
+            h.step();
+        }
+        shots.take_as_is(&mut h, "g5-gouges-threshold-refused");
+    }
+    let wedge = copy_fixture("wedge-pocket.dcv", &dir);
+    if let Some(mut h) = window(&dir, Some(wedge), 1440.0, 900.0) {
+        common::settle(&mut h);
+        command_key(&h, egui::Key::Num5);
+        h.run();
+        common::settle(&mut h);
+        shots.take(&mut h, "g6-gouges-wedge-pocket");
+        h.state_mut().app_mut().prefs_mut().sim.gouges_mm = 2.0;
+        h.run();
+        common::settle(&mut h);
+        shots.take(&mut h, "g7-no-gouges");
+    }
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// The window loses the focus and gains it again, twice: two looks at

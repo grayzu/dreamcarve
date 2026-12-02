@@ -27,9 +27,9 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::{
-    QueuedDialogs, RecordedSources, box_stl, command_key, copy_fixture, fixture, go_to, harness,
-    options, options_with, scratch, settle, settle_picture, settle_sources, wgpu_harness,
-    with_model,
+    QueuedDialogs, RecordedSources, box_stl, command_key, copy_fixture, fixture, go_to,
+    gouged_plaque, harness, options, options_with, scratch, settle, settle_picture, settle_sources,
+    wgpu_harness, with_model,
 };
 use dc_app::Selection;
 use dc_project::{InstanceId, MeshUnits, ModelShape};
@@ -1674,5 +1674,383 @@ fn a_new_body_is_offered_and_a_gone_one_listed() {
         "what is gone is said once, not offered again"
     );
     assert_eq!(h.state().app().source_lines().len(), 1, "S27 stays");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Every file an export wrote into `dir`, by name: the programs, and
+/// nothing of the project or the app's own.
+fn programs(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut written: Vec<(String, Vec<u8>)> = std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_file())
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|e| e != "dcv" && e != "stl"))
+        .map(|path| {
+            (
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                std::fs::read(&path).unwrap(),
+            )
+        })
+        .collect();
+    written.sort();
+    written
+}
+
+/// Exports from the Export step and gives back what was written beside
+/// the project in `dir`.
+fn export(h: &mut H, dir: &Path) -> Vec<(String, Vec<u8>)> {
+    go_to(h, "Export");
+    settle(h);
+    h.get_by_role_and_label(Role::Button, "Export G-code")
+        .click();
+    h.run();
+    let written = programs(dir);
+    assert!(!written.is_empty(), "a program is written");
+    written
+}
+
+/// The Simulate step's summary line: the small line under its title.
+fn sim_summary(h: &H) -> String {
+    h.query_all_by_role(Role::Label)
+        .filter_map(|node| node.accesskit_node().label())
+        .find(|label| label.contains(" operation"))
+        .unwrap_or_default()
+}
+
+/// Acceptance 194, the Simulate half (capabilities 133 and 152; open
+/// question 5): Result ▸ Gouges is there only with a model in the
+/// project. A Pocket across the wedge is listed by its name, the step's
+/// summary line counts it, and a click on its row frames its places
+/// from the Top. The threshold refuses a value outside its range in
+/// place, and one above the Pocket's depth leaves *No gouges.* and a
+/// summary that says nothing of them. The Model layer hides neither the
+/// list nor the count. A gouge is no warning: the Simulate step's mark,
+/// the Warnings count and the Export step are what they were, and the
+/// program exported is byte for byte the one a window that never
+/// opened Simulate writes (S22).
+#[test]
+fn the_model_layer_and_the_gouge_list() {
+    use dc_app::steps::{State, Step};
+
+    let dir = scratch("model-gouges");
+    let dialogs = QueuedDialogs::default();
+
+    // No model: nothing is checked, and nothing is said of gouges.
+    let plain = dir.join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    let plaque = copy_fixture("plaque.dcv", &plain);
+    let mut h = harness(
+        options(&plain.join("config"), Some(plaque), &dialogs),
+        1280.0,
+        1500.0,
+    );
+    settle(&mut h);
+    go_to(&mut h, "Simulate");
+    settle(&mut h);
+    assert!(h.query_by_label("Gouges").is_none(), "no model, no list");
+    assert!(h.query_by_label("No gouges.").is_none());
+    assert!(
+        h.query_by_role_and_label(Role::TextInput, "Deeper than")
+            .is_none()
+    );
+    assert!(!sim_summary(&h).contains("gouge"), "{}", sim_summary(&h));
+    drop(h);
+
+    // The wedge with a Pocket across it, exported from a window that
+    // never opens Simulate.
+    let never = dir.join("never");
+    std::fs::create_dir_all(&never).unwrap();
+    let wedge = copy_fixture("wedge-pocket.dcv", &never);
+    let mut h = harness(
+        options(&never.join("config"), Some(wedge), &dialogs),
+        1280.0,
+        1500.0,
+    );
+    settle(&mut h);
+    assert!(h.state().app().sim_built().is_none(), "never simulated");
+    let export_state = h.state().step_states().of(Step::Export);
+    let warnings = dc_app::warnings::counts(h.state().app());
+    let unsimulated = export(&mut h, &never);
+    assert!(h.state().app().sim_built().is_none(), "never simulated");
+    drop(h);
+
+    // The same project, simulated: its gouge is found.
+    let found = dir.join("found");
+    std::fs::create_dir_all(&found).unwrap();
+    let wedge = copy_fixture("wedge-pocket.dcv", &found);
+    let mut h = harness(
+        options(&found.join("config"), Some(wedge), &dialogs),
+        1280.0,
+        1500.0,
+    );
+    settle(&mut h);
+    go_to(&mut h, "Simulate");
+    settle(&mut h);
+    let built = h.state().app().sim_built().expect("a simulation").clone();
+    assert_eq!(built.comparison.gouges.len(), 1);
+    assert!(h.query_by_label("Gouges").is_some(), "the list's caption");
+    let row = h.get_by_label_contains(" · 1 place · ");
+    assert_eq!(row.accesskit_node().role(), Role::Button);
+    let said = row.accesskit_node().label().unwrap_or_default();
+    assert!(said.starts_with("Across · "), "by the operation: {said}");
+    assert!(said.contains(" · up to 1.48 mm"), "{said}");
+    assert!(h.query_by_label("No gouges.").is_none());
+    let summary = sim_summary(&h);
+    assert!(
+        summary.starts_with("1 operation · ") && summary.ends_with(" · 1 gouge"),
+        "the summary counts it: {summary}"
+    );
+
+    // Not a warning, not a mark, not a gate (open question 5).
+    assert_eq!(h.state().step_states().of(Step::Simulate), State::Complete);
+    assert_eq!(h.state().step_states().of(Step::Export), export_state);
+    assert_eq!(dc_app::warnings::counts(h.state().app()), warnings);
+    assert!(!h.state().warnings_open());
+    assert!(
+        !format!("{:?}", h.state().app().findings())
+            .to_lowercase()
+            .contains("gouge"),
+        "no finding is about a gouge"
+    );
+
+    // A click frames its places from the Top.
+    let fitted = h.state().sim_camera().expect("a camera");
+    h.get_by_label_contains(" · 1 place · ").click();
+    h.run();
+    let camera = h.state().sim_camera().unwrap();
+    assert_eq!(camera.view(), Some(dc_app::sim::View3::Top), "from the Top");
+    assert!(
+        camera.distance_mm < fitted.distance_mm * 0.8,
+        "closer, on the gouge: {} then {}",
+        fitted.distance_mm,
+        camera.distance_mm
+    );
+    // The ramp's last 5.6 mm before its wall at X = 50, across the wedge.
+    assert!(
+        (camera.target.x - 47.2).abs() < 1.0 && (camera.target.y - 25.0).abs() < 1.0,
+        "{:?}",
+        camera.target
+    );
+
+    // The Model layer shows the model in place of the stock; the list
+    // and the count stay, and come back to the stock unchanged.
+    h.get_by_role_and_label(Role::CheckBox, "Model").click();
+    h.run();
+    assert!(h.state().app().prefs().sim.layers.model);
+    assert!(h.query_by_label_contains(" · 1 place · ").is_some());
+    assert!(sim_summary(&h).ends_with(" · 1 gouge"));
+    h.get_by_role_and_label(Role::CheckBox, "Model").click();
+    h.run();
+    assert!(!h.state().app().prefs().sim.layers.model);
+    assert!(h.query_by_label_contains(" · 1 place · ").is_some());
+
+    // The threshold: 0.1 mm at first, refused in place outside 0.02 to
+    // 2 mm, and part of what the simulation is made with.
+    assert!((h.state().app().prefs().sim.gouges_mm - 0.1).abs() < 1e-9);
+    assert_eq!(field_value(&h, "Deeper than"), "0.1");
+    type_in(&mut h, "Deeper than", "5");
+    assert!(
+        (h.state().app().prefs().sim.gouges_mm - 0.1).abs() < 1e-9,
+        "5 mm is refused"
+    );
+    let described = h
+        .get_by_role_and_label(Role::TextInput, "Deeper than")
+        .accesskit_node()
+        .description()
+        .unwrap_or_default();
+    assert!(
+        described.contains("0.02") && described.contains('2'),
+        "the field says its range: {described}"
+    );
+    assert!(h.query_by_label_contains(" · 1 place · ").is_some());
+    type_in(&mut h, "Deeper than", "nothing");
+    assert!((h.state().app().prefs().sim.gouges_mm - 0.1).abs() < 1e-9);
+
+    type_in(&mut h, "Deeper than", "2");
+    assert!((h.state().app().prefs().sim.gouges_mm - 2.0).abs() < 1e-9);
+    let described = h
+        .get_by_role_and_label(Role::TextInput, "Deeper than")
+        .accesskit_node()
+        .description()
+        .unwrap_or_default();
+    assert!(!described.contains("0.02"), "taken: {described}");
+    settle(&mut h);
+    assert!(h.query_by_label_contains(" · 1 place · ").is_none());
+    assert!(h.query_by_label("No gouges.").is_some());
+    let summary = sim_summary(&h);
+    assert!(
+        summary.starts_with("1 operation · ") && !summary.contains("gouge"),
+        "a clean job's summary says nothing of gouges: {summary}"
+    );
+    let written = std::fs::read_to_string(found.join("config").join("gui.toml")).unwrap();
+    assert!(written.contains("gouges_mm = 2.0"), "{written}");
+
+    // Back under its depth, in the project's units, it is found again.
+    type_in(&mut h, "Deeper than", "0.5");
+    settle(&mut h);
+    assert!(h.query_by_label_contains(" · 1 place · ").is_some());
+    assert!(sim_summary(&h).ends_with(" · 1 gouge"));
+
+    // S22: found and shown, the program is the one never simulated.
+    assert_eq!(h.state().step_states().of(Step::Export), export_state);
+    let simulated = export(&mut h, &found);
+    assert_eq!(simulated, unsimulated, "a gouge changes no program");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A rendered frame, where this machine has a GPU (design, "Gouges";
+/// `status.gouge`): from the Top, a gouged cell of the stock is tinted
+/// with the gouge colour; a cell that is uncut material and no gouge is
+/// in the warning colour, with Uncut material on; and a cell that is
+/// both shows the gouge. With the Model layer on the model stands
+/// untinted, and off again the stock has its tints back.
+#[test]
+fn a_frame_tints_a_gouge_and_the_gouge_wins() {
+    use dc_job::sim::{GOUGE_FLAG, UNCUT_FLAG};
+
+    let dir = scratch("model-gouge-frame");
+    let project = gouged_plaque(&dir);
+    let dialogs = QueuedDialogs::default();
+    let Some(mut h) = wgpu_harness(
+        "a_frame_tints_a_gouge_and_the_gouge_wins",
+        options(&dir.join("config"), Some(project), &dialogs),
+        1280.0,
+        800.0,
+    ) else {
+        std::fs::remove_dir_all(&dir).ok();
+        return;
+    };
+    settle(&mut h);
+    h.state_mut().app_mut().prefs_mut().sim.uncut_shown = true;
+    command_key(&h, egui::Key::Num5);
+    h.run();
+    settle(&mut h);
+    // The recess's four corners, framed from the Top by their row.
+    h.get_by_label_contains("Square recess · 4 places · ")
+        .click();
+    h.run();
+    let built = h.state().app().sim_built().expect("a simulation").clone();
+    let grid = *built.finished.grid();
+    let flags = &built.comparison.flags;
+    let (nx, ny) = (grid.nx() as usize, grid.ny() as usize);
+    // A cell flagged `wanted` whose neighbours are all flagged the same,
+    // at one height: clear of walls and of edges.
+    let inside = |wanted: u8| -> Option<dc_geometry::Point3> {
+        let heights = built.finished.heights();
+        for j in 1..ny - 1 {
+            for i in 1..nx - 1 {
+                let at = j * nx + i;
+                let same = (j - 1..=j + 1).all(|y| {
+                    (i - 1..=i + 1).all(|x| {
+                        flags[y * nx + x] == wanted
+                            && (heights[y * nx + x] - heights[at]).abs() < 1e-6
+                    })
+                });
+                if same {
+                    #[allow(clippy::cast_possible_truncation, reason = "a cell of the grid")]
+                    let centre = grid.centre(i as u32, j as u32);
+                    return Some(dc_geometry::Point3::new(centre.x, centre.y, heights[at]));
+                }
+            }
+        }
+        None
+    };
+    let gouged = inside(GOUGE_FLAG).expect("a gouged cell");
+    let uncut = inside(UNCUT_FLAG).expect("an uncut cell off the block");
+    let both = inside(GOUGE_FLAG | UNCUT_FLAG).expect("a cell both gouged and uncut");
+    let plain = inside(0).expect("a cell with no flag");
+
+    let palette = theme::Palette::of(h.ctx.theme());
+    let token = |name: &str| {
+        palette
+            .tokens()
+            .into_iter()
+            .find(|(token, _)| *token == name)
+            .unwrap_or_else(|| panic!("the theme has no token {name}"))
+            .1
+    };
+    // A tint over the stock, as the shader mixes it: in encoded colour.
+    let mixed = |tint: [u8; 3], part: f32| -> [f32; 3] {
+        let stock = palette.sim_stock.to_array();
+        std::array::from_fn(|k| f32::from(stock[k]) * (1.0 - part) + f32::from(tint[k]) * part)
+    };
+    let [r, g, b, a] = token("status.gouge").to_srgba_unmultiplied();
+    assert_eq!(a, 153, "60 %");
+    let error = palette.status_error.stroke.to_array();
+    assert_eq!(
+        [r, g, b],
+        [error[0], error[1], error[2]],
+        "the error colour"
+    );
+    let gouge_colour = mixed([r, g, b], 0.6);
+    let warning = palette.status_warning.stroke.to_array();
+    let uncut_colour = mixed([warning[0], warning[1], warning[2]], 0.6);
+    let stock_colour = mixed([0, 0, 0], 0.0);
+
+    // A pixel's colour without its light: its channels over their sum.
+    let hue = |c: [f32; 3]| -> [f32; 3] {
+        let sum = (c[0] + c[1] + c[2]).max(1.0);
+        [c[0] / sum, c[1] / sum, c[2] / sum]
+    };
+    let near = |pixel: [u8; 4], want: [f32; 3]| {
+        let got = hue([
+            f32::from(pixel[0]),
+            f32::from(pixel[1]),
+            f32::from(pixel[2]),
+        ]);
+        got.iter().zip(hue(want)).all(|(a, b)| (a - b).abs() < 0.02)
+    };
+    let sample = |h: &mut H, p: dc_geometry::Point3| -> [u8; 4] {
+        let pane = h.state().layout().viewport;
+        let camera = h.state().sim_camera().expect("a camera");
+        let (x, y) = camera.to_screen(p).expect("in front of the eye");
+        let image = h.render().expect("a frame renders");
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a pixel inside the window"
+        )]
+        let at = (
+            (f64::from(pane.min.x) + x * f64::from(pane.width()) / camera.viewport_px.0) as u32,
+            (f64::from(pane.min.y) + y * f64::from(pane.height()) / camera.viewport_px.1) as u32,
+        );
+        image.get_pixel(at.0, at.1).0
+    };
+
+    let pixel = sample(&mut h, gouged);
+    assert!(near(pixel, gouge_colour), "a gouge: {pixel:?}");
+    assert!(!near(pixel, stock_colour) && !near(pixel, uncut_colour));
+    let pixel = sample(&mut h, uncut);
+    assert!(near(pixel, uncut_colour), "uncut material: {pixel:?}");
+    let pixel = sample(&mut h, both);
+    assert!(near(pixel, gouge_colour), "both: the gouge wins: {pixel:?}");
+    assert!(!near(pixel, uncut_colour), "{pixel:?}");
+    let pixel = sample(&mut h, plain);
+    assert!(near(pixel, stock_colour), "no flag, no tint: {pixel:?}");
+
+    // The gouge's tint needs no switch: with Uncut material off it
+    // stays, and the uncut cell is the stock's colour again.
+    h.state_mut().app_mut().prefs_mut().sim.uncut_shown = false;
+    h.run();
+    let pixel = sample(&mut h, both);
+    assert!(near(pixel, gouge_colour), "{pixel:?}");
+    let pixel = sample(&mut h, uncut);
+    assert!(near(pixel, stock_colour), "{pixel:?}");
+
+    // The Model layer shows what was to stay, untinted; off, the stock
+    // and its tint are back.
+    h.state_mut().app_mut().prefs_mut().sim.layers.model = true;
+    h.run();
+    let top = dc_geometry::Point3::new(gouged.x, gouged.y, built.finished.top_z_mm());
+    let pixel = sample(&mut h, top);
+    assert!(
+        !near(pixel, gouge_colour),
+        "the model is not tinted: {pixel:?}"
+    );
+    h.state_mut().app_mut().prefs_mut().sim.layers.model = false;
+    h.run();
+    let pixel = sample(&mut h, gouged);
+    assert!(near(pixel, gouge_colour), "the tint is back: {pixel:?}");
     std::fs::remove_dir_all(&dir).ok();
 }

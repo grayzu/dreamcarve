@@ -299,3 +299,30 @@ fn figures_are_tabular_and_hyphens_are_not() {
         width('-')
     );
 }
+
+/// Phase 7 (design, "Visual design"): `status.gouge` is a token of both
+/// themes, the error colour at 60 %, and `experience.md`'s table has
+/// its row, which [`tokens_match_experience_md`] then holds it to.
+#[test]
+fn the_gouge_tint_is_the_error_colour_at_60_percent() {
+    assert!(
+        experience_tokens()
+            .iter()
+            .any(|(token, _, _)| token == "status.gouge"),
+        "experience.md has no row status.gouge"
+    );
+    for palette in [&theme::LIGHT, &theme::DARK] {
+        let gouge = palette
+            .tokens()
+            .into_iter()
+            .find(|(token, _)| *token == "status.gouge")
+            .expect("the theme has no token status.gouge")
+            .1;
+        let [r, g, b, a] = gouge.to_srgba_unmultiplied();
+        let error = palette.status_error.stroke.to_array();
+        assert_eq!(a, 153, "60 %");
+        for (got, want) in [r, g, b].into_iter().zip(error) {
+            assert!(got.abs_diff(want) <= 1, "{gouge:?} of {error:?}");
+        }
+    }
+}
