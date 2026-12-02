@@ -585,7 +585,10 @@ exact answers.
      level's radius plus the tool's contact offset; flats and the top
      get their rings; Adaptive adds rings on the shallow dome's crown
      so no two are farther apart across the surface than the stepover
-     asks.
+     asks. Every cutter, a tapered ball nose among them, cuts a ring a
+     level on a steep side (the boss, the cone, the dome), the rings a
+     step-down apart; no ring falls more than the cutter's radius below
+     its level.
 181. **Constant scallop** (144). On the wedge and the hemisphere the
      simulated ridge height is the same within 20 % on the steep and
      the shallow parts, where Parallel's differs by more than twice.

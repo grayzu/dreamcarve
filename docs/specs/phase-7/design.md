@@ -1786,6 +1786,23 @@ As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
   slope by up to its radius (upstream's limit for a ball, every
   cutter's here). Upstream projects only with nothing left and cuts at
   the level otherwise.
+- **Amended after the merge of slices 17 and 18: a ring falls at most
+  the cutter's radius.** The rule is now
+  `z = max(drop + leave, level − min(h(R), R), floor)`. With `h(R)` a
+  tapered ball nose (rim 18.37 mm above its tip) fell to the floor
+  beside every wall: on the 10 mm boss its eleven level rings were
+  the same ring on the floor, cut once. Upstream's `ring.z − R` for a
+  ball is now the most any cutter falls, so a ball, a flat end and a
+  V-bit of 90° or wider are unchanged. A cutter taller than it is wide
+  stands where, its tip that far below the level, its flank clears
+  what is above the level by the stand-off: each level's cumulative
+  section grown by the cutter's radius at its height above the tip
+  (`ρ(R)` at the level, widening along the straight flank to `R` at
+  the rim), built level by level (each level's grown by its rise times
+  the flank, joined to its own section, held within `R − ρ(R)` of it)
+  and then grown by `ρ(R) + leave + stand-off`. Only the plan moves;
+  the height is still the drop, so the safety contract is unchanged
+  (`every_cutter_cuts_a_ring_a_level_on_steep_sides`).
 - **The ring stands off the section** by `R + leave` and by what the
   fine cells may overstate a wall in plan (`√2 · fine cell`), the
   thinning (0.005 mm), the flattening (0.005 mm) and 0.003 mm: about

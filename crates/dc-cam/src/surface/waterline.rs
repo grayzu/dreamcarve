@@ -32,7 +32,9 @@
 //!    followed, and grown by the cutter's radius, the stock to leave
 //!    and the stand-off ([`STAND_OFF_MARGIN_MM`]): the level's **area**,
 //!    whose outlines are its rings. Each level's area holds the area
-//!    of the level above.
+//!    of the level above. A cutter taller than it is wide (a V-bit
+//!    narrower than 90°, a tapered ball nose) grows each section above
+//!    by its radius at that height above its tip instead ([`Reach`]).
 //! 3. *Added rings*: between a level's area and the areas of the level
 //!    above inside it lies a band of surface no level ring crosses.
 //!    Rings are laid in it a spacing apart, measured from the lower
@@ -47,14 +49,14 @@
 //!    cutter's own. Every point is at the contact height of the cutter
 //!    there with the stock to leave ([`Refined::drop_over_mm`], over
 //!    each step of the ring, as a Parallel pass is followed), and never
-//!    lower than the height at which the cutter's rim is at the ring's
-//!    level, nor than the floor:
-//!    `z = max(drop + leave, level − h(R), floor)`.
+//!    lower than its fall below the ring's level, the height of the
+//!    cutter's rim above its tip but no more than its radius, nor than
+//!    the floor: `z = max(drop + leave, level − min(h(R), R), floor)`.
 //!    A flat cutter's rings are so at their level on any steep side; a
 //!    ball's are let down by up to its radius until the ball touches
 //!    (upstream's projection to contact, with its limit for a ball
-//!    made every cutter's); and on a shallow surface every cutter
-//!    stands on it.
+//!    made every cutter's, and the most any cutter falls); and on a
+//!    shallow surface every cutter stands on it.
 //! 5. *Clipping.* A ring is cut only where the cutter's centre may be
 //!    ([`Surface::domain`], and on the stock), where the slope range
 //!    lets it ([`SlopeDomain::spans`]), and where the cutter's body is
@@ -79,8 +81,10 @@
 //!   projects only when nothing is left, and cuts at the level
 //!   otherwise, which leaves a ball 0.4 of its radius off a 45° slope.
 //!   Upstream also lets a flat cutter fall to the foot of a wall on
-//!   every ring; here no ring falls below where its rim is at its
-//!   level.
+//!   every ring; here no ring falls more than `min(h(R), R)` below its
+//!   level, and a cutter taller than it is wide stands where its flank
+//!   clears what is above (upstream has no tapered ball nose, and lets
+//!   a V-bit fall like a flat cutter).
 //! - *The rings stand off the section* by what the fine cells may
 //!   overstate the surface in plan (a fine cell's diagonal, 0.057 mm,
 //!   and the thinning and flattening of the outlines): without it a
@@ -135,7 +139,7 @@ use crate::context::OpContext;
 use crate::error::CamError;
 use crate::toolpath::Toolpath;
 use crate::warning::Warning;
-use dc_geometry::{EPS_MM, Point, Point3, Rect, Region, area_mm2, difference, union};
+use dc_geometry::{EPS_MM, Point, Point3, Rect, Region, area_mm2, difference, intersection, union};
 use dc_project::{FinishDirection, FinishStrategy, Project, SurfaceFinishOp, Tool, ToolKind};
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
@@ -277,7 +281,7 @@ pub(super) struct Piece {
     /// Whether it was added between levels, and is not a level's own.
     pub added: bool,
     /// The lowest its cutter's tip might have been, mm: its level less
-    /// the height of the cutter's rim above its tip.
+    /// the cutter's fall, `min(h(R), R)` ([`Reach`]).
     pub bound_mm: f64,
 }
 
@@ -422,8 +426,8 @@ struct Run {
     /// is joined to its first.
     points: Vec<Point>,
     closed: bool,
-    /// The lowest its cutter's tip may be, mm: the height at which the
-    /// rim is at the ring's level.
+    /// The lowest its cutter's tip may be, mm: the ring's level less the
+    /// cutter's fall ([`Reach`]).
     bound_mm: f64,
     /// Whether it was added between levels.
     added: bool,
@@ -888,8 +892,8 @@ fn first_step(region: &Region, children: &[Region], spacing_mm: f64) -> (Vec<Reg
     (inner, left_mm2)
 }
 
-/// The rings laid in the band of `region`, an area at a level whose
-/// rim height is `bound_mm`, between its own outline and `children`,
+/// The rings laid in the band of `region`, an area at a level,
+/// between its own outline and `children`,
 /// the areas of the level above inside it: the outlines of `region`
 /// moved in by one spacing, two, and so on while any of the band is
 /// left, each cut down to what is outside `children`. Innermost
@@ -1319,6 +1323,64 @@ fn key_of(points: &[Point3], closed: bool) -> (u64, u64) {
     (first.finish(), second.finish())
 }
 
+/// How a ring stands to its level, for a cutter.
+///
+/// A ring's tip is held no lower than `fall_mm` below its level:
+/// `min(h(R), R)`, where the rim of a cutter no taller than it is wide
+/// is at the level (a ball's equator, upstream's `ring.z − R`, and a
+/// flat end's or a 90° V-bit's rim), and no more than upstream's fall
+/// for a ball of the same radius for a cutter taller than it is wide (a
+/// narrower V-bit, a tapered ball nose: its rim is 18.37 mm up), whose
+/// rim at the level would put every ring beside a steep wall on the
+/// floor, one ring for them all.
+///
+/// The ring stands where the cutter, its tip that far below the level,
+/// clears what is above the level by the stand-off: each level's
+/// section grown by the cutter's radius at its height above the tip.
+/// Up to its fall that radius is `near_mm`; above it, to the rim, it
+/// widens by `flank` for each millimetre up, a straight flank (a
+/// V-bit's cone, and a tapered ball nose's, whose ball ends below its
+/// radius and so below its fall); from the rim up it is the radius.
+/// A cutter no taller than wide has no flank: its rings are its radius
+/// out from every section, as they always were.
+#[derive(Debug, Clone, Copy)]
+struct Reach {
+    fall_mm: f64,
+    near_mm: f64,
+    flank: f64,
+}
+
+impl Reach {
+    fn of(tip: &Tip) -> Self {
+        let radius_mm = tip.radius_mm();
+        let rim_mm = tip.height_mm(radius_mm).unwrap_or(0.0);
+        let fall_mm = rim_mm.min(radius_mm);
+        if rim_mm - fall_mm <= EPS_MM {
+            return Self {
+                fall_mm,
+                near_mm: radius_mm,
+                flank: 0.0,
+            };
+        }
+        // The radius at which the underside is `fall_mm` up: it never
+        // falls as the radius grows.
+        let (mut low, mut high) = (0.0_f64, radius_mm);
+        for _ in 0..64 {
+            let middle = 0.5 * (low + high);
+            if tip.height_mm(middle).unwrap_or(rim_mm) < fall_mm {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        Self {
+            fall_mm,
+            near_mm: low,
+            flank: (radius_mm - low) / (rim_mm - fall_mm),
+        }
+    }
+}
+
 /// What is laid out to cut, in order.
 enum Planned {
     Run(Run),
@@ -1420,12 +1482,15 @@ fn finish(
 
     // 2: each level's area, from every section down to it.
     let offset_mm = radius_mm + op.leave_mm + stand_off_mm(fine.fine_cell_mm());
-    let rim_mm = setup.tip.height_mm(radius_mm).unwrap_or(0.0);
+    let reach = Reach::of(&setup.tip);
     let (sections, _) = surface.sections(asked_mm)?;
     // A model's own top is cut a hair under it, where it still has a
     // section.
     let top_hair_mm = ((surface.model_top_z_mm() - lowest_mm).abs() * 4e-6).max(4e-6);
     let mut shadow: Vec<Region> = Vec::new();
+    // What the flank above the ring's tip must clear, before the
+    // cutter's radius at its fall is added ([`Reach`]).
+    let mut swept: Vec<Region> = Vec::new();
     let mut areas: Vec<Vec<Region>> = Vec::with_capacity(heights.len());
     for (index, &z_mm) in heights.iter().enumerate() {
         let at_mm = if index == 0 { z_mm - top_hair_mm } else { z_mm };
@@ -1442,7 +1507,29 @@ fn finish(
                 union(&shadow, &section.regions, boundary::BOUNDARY_TOLERANCE_MM)
             };
         }
-        let area = boundary::grown(&shadow, offset_mm);
+        let area = if reach.flank > 0.0 {
+            let rise_mm = index
+                .checked_sub(1)
+                .and_then(|above| heights.get(above))
+                .map_or(0.0, |above_mm| above_mm - z_mm);
+            swept = if swept.is_empty() {
+                shadow.clone()
+            } else {
+                let widened = union(
+                    &boundary::grown(&swept, rise_mm * reach.flank),
+                    &shadow,
+                    boundary::BOUNDARY_TOLERANCE_MM,
+                );
+                intersection(
+                    &widened,
+                    &boundary::grown(&shadow, radius_mm - reach.near_mm),
+                    boundary::BOUNDARY_TOLERANCE_MM,
+                )
+            };
+            boundary::grown(&swept, offset_mm - radius_mm + reach.near_mm)
+        } else {
+            boundary::grown(&shadow, offset_mm)
+        };
         let rings: usize = area.iter().map(|r| 1 + r.holes().len()).sum();
         if rings > limits.rings_per_level {
             return Err(CamError::SurfaceTooFine {
@@ -1463,7 +1550,11 @@ fn finish(
             .map(|child| child.region.clone())
             .collect()
     };
-    let bound_of = |node: &Node| heights.get(node.level).map_or(floor_mm, |z| z - rim_mm);
+    let bound_of = |node: &Node| {
+        heights
+            .get(node.level)
+            .map_or(floor_mm, |z| z - reach.fall_mm)
+    };
     // Functional 144: rings are added on flats and at the model's tops
     // whether or not *Adaptive* is on; only the bands between levels are
     // Adaptive's. A top is an area with nothing of the level above

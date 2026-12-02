@@ -417,9 +417,13 @@ fn on_the_cone(tip: &Tip, rho_mm: f64, floor_mm: f64) -> (f64, f64) {
 /// cone's at the level plus the cutter's radius and the stand-off
 /// (within 0.012 mm: the sides' chords, the thinning and the
 /// flattening), and its height the cutter's contact height there on
-/// the cone's closed form, or the height at which its rim is at the
-/// level where that is higher, within the drop's bound (0.075 mm above,
-/// nothing below).
+/// the cone's closed form, or the height `min(h(R), R)` below the level
+/// where that is higher, within the drop's bound (0.075 mm above,
+/// nothing below). For the tapered ball nose, taller than it is wide,
+/// the radius in plan is not its whole radius but its radius `R` above
+/// its tip (the cone is far shallower than its flank, so nothing above
+/// the level comes nearer); and its top's own ring is within a spacing
+/// of the apex, so nothing is added there.
 ///
 /// So the plan radius is the cone's radius at the height the cutter
 /// touches it plus the cutter's contact offset, the distance from its
@@ -445,10 +449,28 @@ fn rings_on_a_cone_are_circles() {
         let tip = *surface.tip();
         let radius_mm = tip.radius_mm();
         let rim_mm = tip.height_mm(radius_mm).unwrap();
+        let fall_mm = rim_mm.min(radius_mm);
+        // The cutter's radius `fall_mm` above its tip: all of it for a
+        // cutter no taller than wide.
+        let (mut near_mm, mut over_mm) = (0.0_f64, radius_mm);
+        if rim_mm <= fall_mm {
+            near_mm = radius_mm;
+        }
+        while over_mm - near_mm > 1e-12 {
+            let middle = 0.5 * (near_mm + over_mm);
+            if tip.height_mm(middle).unwrap() < fall_mm {
+                near_mm = middle;
+            } else {
+                over_mm = middle;
+            }
+        }
+        if name != "tapered" {
+            assert_approx_eq!(near_mm, radius_mm, 1e-9);
+        }
         let (fine, _) = surface
             .refined(surface_finish_cell_mm(&cone.project, &op).unwrap())
             .unwrap();
-        let off_mm = radius_mm + stand_off_mm(fine.fine_cell_mm());
+        let off_mm = near_mm + stand_off_mm(fine.fine_cell_mm());
         let level_rings: Vec<&Piece> = pieces.iter().filter(|p| !p.added).collect();
         assert_eq!(
             level_rings.len(),
@@ -458,14 +480,15 @@ fn rings_on_a_cone_are_circles() {
         // Functional 144: the top gets its rings with Adaptive off, and
         // only the top: the cone has no flat.
         let top_mm = level_rings[0].bound_mm;
-        assert!(
+        let spacing_mm = step_over * 2.0 * radius_mm;
+        assert_eq!(
             pieces.iter().any(|p| p.added),
-            "{name}: the cone's top has no rings"
+            off_mm > spacing_mm,
+            "{name}: the cone's top has rings when its own ring is a spacing from the apex"
         );
         for piece in pieces.iter().filter(|p| p.added) {
             assert_approx_eq!(piece.bound_mm, top_mm, 1e-9);
         }
-        let spacing_mm = step_over * 2.0 * radius_mm;
         assert!(
             positions(&toolpath)
                 .iter()
@@ -475,7 +498,7 @@ fn rings_on_a_cone_are_circles() {
         let (mut worst_over_mm, mut offsets) = (0.0_f64, Vec::new());
         for piece in level_rings {
             assert!(piece.closed);
-            let level_mm = piece.bound_mm + rim_mm;
+            let level_mm = piece.bound_mm + fall_mm;
             let want_mm = 12.0 * (15.0 - level_mm) / 10.0 + off_mm;
             let points = points_of(&toolpath, piece);
             let (expected_mm, touches_mm) = on_the_cone(&tip, want_mm, 5.0);
@@ -510,16 +533,20 @@ fn rings_on_a_cone_are_circles() {
 /// Design, "Surface Finish: Waterline", the ring's height: every
 /// cutter cuts a ring a level on a steep side, the rings a step-down
 /// apart. On the 10 mm boss (vertical walls), the cone (radius 12, 10
-/// high) and the steep part of the dome (radius 12, its levels up to
-/// 8 mm above its foot, where it is steeper than 48°), at a step-down
-/// of 1 mm, each level whose ring may stand above the floor
-/// (`level − min(h(R), R) > floor`) has a ring of its own there (where
-/// the cutter stands on the shape more do), and the rings' mean heights
-/// on the steep part are 1 mm apart within 0.08 mm on the boss
-/// and the cone (the drop's bound and the chords) and 0.1 mm on the
-/// dome, where a ball's contact moves round the sphere. A tapered ball
-/// nose's rim stands 18.37 mm above its tip; before this rule its
-/// rings on the boss all fell to the floor and were one ring.
+/// high) and the dome (radius 12), at a step-down of 1 mm, every level
+/// whose ring may stand above the floor (`level − min(h(R), R) >
+/// floor`) has a ring of its own there, none merged into another (on
+/// the floor the rings of the levels below may be one); no two rings above
+/// the floor are nearer than the step-down less the tolerance; and on
+/// the steep parts (the boss's and the cone's every level, the dome's
+/// from 4 to 8 mm above its foot, 71° to 48°) the rings' mean heights
+/// are a step-down apart within 0.08 mm on the boss and the cone (the
+/// drop's bound and the chords) and within 0.3 mm on the dome, where
+/// the contact moves round the sphere: a ball's 1.09 mm apart, a
+/// tapered ball nose's 1.15 to 1.27 mm, its ring standing where its
+/// tip's ball and flank meet the steepening dome. A tapered ball nose's
+/// rim stands 18.37 mm above its tip: held to it, its eleven rings on
+/// the boss all fell to the floor and were one ring.
 #[test]
 fn every_cutter_cuts_a_ring_a_level_on_steep_sides() {
     let cone = stood(
@@ -535,17 +562,16 @@ fn every_cutter_cuts_a_ring_a_level_on_steep_sides() {
         24.0,
     );
     let mut failed: Vec<String> = Vec::new();
-    for (shape, project, target, steep_to_mm, within_mm) in [
-        ("boss", boss(), "b", 15.0, 0.08),
-        ("cone", cone.project, "s", 15.0, 0.08),
-        ("dome", dome.project, "s", 13.0, 0.1),
+    for (shape, project, target, top_mm, steep, within_mm) in [
+        ("boss", boss(), "b", 15.0, 5.0..=15.0, 0.08),
+        ("cone", cone.project, "s", 15.0, 5.0..=15.0, 0.08),
+        ("dome", dome.project, "s", 17.0, 9.0..=13.0, 0.3),
     ] {
         for (name, tool, step_over) in FOUR_TOOLS {
             let op = levels_only(target, tool, step_over, 1.0);
             let (toolpath, _, pieces) = cut(&project, &op);
-            let tip = *Surface::of_finish(&project, &op).unwrap().tip();
-            let radius_mm = tip.radius_mm();
-            let fall_mm = tip.height_mm(radius_mm).unwrap().min(radius_mm);
+            // Each level's ring at its mean height, highest first: the
+            // levels from the top down.
             let mut heights: Vec<f64> = pieces
                 .iter()
                 .filter(|p| !p.added)
@@ -553,31 +579,38 @@ fn every_cutter_cuts_a_ring_a_level_on_steep_sides() {
                     let points = points_of(&toolpath, p);
                     points.iter().map(|q| q.z).sum::<f64>() / points.len() as f64
                 })
-                .filter(|z| *z > 5.0 + 0.01)
                 .collect();
             heights.sort_by(|a, b| b.total_cmp(a));
-            heights.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-            let above = (5..=15)
-                .map(f64::from)
-                .filter(|level| level - fall_mm > 5.0 + 0.01)
+            eprintln!("RING A LEVEL {shape} {name}: {heights:.4?}");
+            // Every level whose ring may stand above the floor has one
+            // there; the rest may be one ring on the floor.
+            let tip = *Surface::of_finish(&project, &op).unwrap().tip();
+            let fall_mm = tip.height_mm(tip.radius_mm()).unwrap().min(tip.radius_mm());
+            let above = (5..=top_mm as u32)
+                .filter(|&level| f64::from(level) - fall_mm > 5.0 + 0.01)
                 .count();
-            eprintln!(
-                "RING A LEVEL {shape} {name}: {} level pieces, {heights:.4?} above the floor, {above} levels above it",
-                pieces.iter().filter(|p| !p.added).count()
-            );
-            if heights.len() < above {
+            let found = heights.iter().filter(|&&z| z > 5.0 + 0.01).count();
+            if found < above {
                 failed.push(format!(
-                    "{shape} with the {name}: {} rings above the floor for {above} levels: {heights:.3?}",
-                    heights.len()
+                    "{shape} with the {name}: {found} rings above the floor for {above} levels: {heights:.3?}"
                 ));
                 continue;
             }
-            for pair in heights.windows(2) {
-                // The lowest ring may be held up by the floor.
-                let steep = pair[0] <= steep_to_mm - fall_mm + 0.5 && pair[1] >= 6.0 - within_mm;
-                if steep && (pair[0] - pair[1] - 1.0).abs() > within_mm {
+            for (k, pair) in heights.windows(2).enumerate() {
+                let level_mm = top_mm - k as f64;
+                let apart_mm = pair[0] - pair[1];
+                // A ring the floor holds up is not the shape's.
+                if pair[1] <= 5.0 + 0.01 {
+                    continue;
+                }
+                let too_near = apart_mm < 1.0 - within_mm;
+                let too_far = steep.contains(&level_mm)
+                    && steep.contains(&(level_mm - 1.0))
+                    && pair[1] >= 6.0 - within_mm
+                    && apart_mm > 1.0 + within_mm;
+                if too_near || too_far {
                     failed.push(format!(
-                        "{shape} with the {name}: rings at {:.4} and {:.4}",
+                        "{shape} with the {name}: the rings of {level_mm} and the level under it at {:.4} and {:.4}",
                         pair[0], pair[1]
                     ));
                 }

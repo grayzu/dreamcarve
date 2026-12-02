@@ -871,6 +871,25 @@ spec it belongs to.
   flats and tops; the Step-down placeholder reads `scallop's: 0.3552
   mm`, which fits the field where `scallop height's:` was cut to
   `0.355…`.
+- Fixes after the merge, 2026-12-02. **A Waterline ring falls at most
+  the cutter's radius below its level**: `z = max(drop + leave, level −
+  min(h(R), R), floor)`. Held to `level − h(R)`, the fine tapered ball
+  nose `t4` (rim 18.374 mm above its tip) on the 10 mm boss put every
+  level's ring, at `R` + 0.07 mm off the vertical wall where it touches
+  nothing, on the floor at 5 mm: eleven identical rings, ten skipped as
+  already cut (`done`), one piece; on the dome its rings of levels 9
+  to 5 fell to the floor the same way. Upstream's `ring.z − R` for a
+  ball is now the most any cutter falls, so the ball, the flat end and
+  the 90° V-bit are unchanged and so are every golden. A cutter taller
+  than it is wide stands where its flank, its tip that far down,
+  clears the sections above (each grown by the cutter's radius at its
+  height, built level by level along the straight flank): `t4` is
+  1.39 mm plus the stand-off off the section at its level, and its
+  rings on the boss are 11.825, 10.825 … 5.825 mm, then the floor; on
+  the cone 1 mm apart within 0.001 mm; on the dome 1.15 to 1.27 mm
+  apart from 48° down to 71°. The cone's apex gets no added ring with `t4`
+  now: its own ring is 1.46 mm from the apex, within the 1.59 mm
+  spacing.
 
 ## Where it stands
 
