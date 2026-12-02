@@ -1,0 +1,87 @@
+- Tolerance, as tested (`surface_block_parallel` in
+  `crates/dc-cam/tests/surface_golden.rs`), by the design's open
+  question 2: the layout of the passes exactly, and Z within a stated
+  bound.
+  - **Layout, exact.** 44 passes 1.016 mm apart. Each pass's Y, the X
+    it starts at and the X it ends at are PureCutCNC's within 0.01 mm
+    (they agree to 10⁻⁶ mm), in the same order, each cut from the same
+    end, and all 43 links between them stay down in both programs.
+  - **Z.** On the 19 passes that cross no wall the two are the same
+    height, to 10⁻⁶ mm. On 24 of the 25 that cross a wall, the two
+    profiles are within 1.3 mm of each other as curves in the pass's
+    upright plane; the most measured is 1.244 mm, on the pass at
+    Y = 58.166 mm, which meets the round recess near its edge. The
+    model is flats and upright walls, so its steepest slope gives no
+    bound in Z alone: where a wall is, a height differs by the wall. The
+    bound is on where each program puts the wall. PureCutCNC reads its
+    cells' centres, 0.508 mm apart (`min(R / 3, stepover / 2)` =
+    0.02 in), and crosses a wall on a slanted move up to a cell and a
+    half long; DreamCarve's cell is 0.198 mm (`min(R / 8, stepover /
+    4)`), it keeps the cutter's whole footprint off the wall, up to the
+    cell's diagonal, 0.28 mm, further than it must, and it goes
+    straight up. Across a wall met square on that is 0.79 mm at most
+    (0.553 mm measured on the nine passes through the rectangular
+    recess). A round wall met at 30° or more is moved along the pass by
+    up to twice what it is moved across it: 1.02 mm, and 0.28 mm.
+  - **One pass does not hold, and its assertion is ignored**
+    (`surface_block_parallel_strict`). On the pass at Y = 42.926 mm
+    (1.69 in) the cutter's edge is 0.06 mm inside the boss, and the
+    round recess is narrower there than the cutter is wide. DreamCarve
+    climbs the boss and stays out of the recess. PureCutCNC passes the
+    boss at the plate's level and drops 6.35 mm into the recess: it
+    reads cell centres and so cuts into both. The two profiles are
+    6.35 mm apart. DreamCarve's is the one that keeps the cutter out of
+    the model (S24); whether the comparison should leave such a pass
+    out by rule is the maintainer's to settle.
+- **Units.** The fixture is in inches, and PureCutCNC's constants are
+  in project units. None that a parallel finish reads binds here, so
+  the case stays in inches: the cell is `min(R / 3, stepover / 2)` =
+  0.02 in, scale-free; the link's cushion `max(cell / 2, 0.001)` is
+  0.01 in, its first term; the cliff tolerance `max(10⁻⁶, cell / 4)`
+  is 0.005 in, its second; the least stepover `max(·, 0.001)` is far
+  below 0.04 in.
+- DreamCarve project: `tests/golden/surface-block-parallel/dreamcarve.dcv`.
+  101.6 × 76.2 × 19.05 mm stock (4 × 3 × 0.75 in); the block model from
+  Z 0 to 17.78 mm; a 3.175 mm end mill at 457.2 and 203.2 mm/min; a
+  Surface Finish, Parallel, at 0°, both ways, stepover 0.32, nothing
+  left, safe Z 5.08 mm, inside the shape `Boundary`.
+- **The model is placed mirrored in Y**, so that the project's space is
+  PureCutCNC's own frame in millimetres and not its machine frame: a
+  point of `toolpath.json` maps as `x_mm = 25.4 · x`, `y_mm = 25.4 · y`,
+  `z_mm = 25.4 · z`. A parallel finish starts at its lowest Y in both
+  programs (the survey's M12), and PureCutCNC's lowest Y is the far
+  edge on the machine. In the machine frame, `y_mm = 25.4 · (3 − y)`,
+  DreamCarve's first pass would be at the other edge of the model and,
+  the model being 43.75 spacings across, every pass 0.25 of a spacing,
+  0.254 mm, from PureCutCNC's. The mirror image is the same toolpath
+  mirrored: a parallel finish cut both ways has no hand. The model in
+  the `.dcv` is the rough case's, written by
+  `tools/parity/mesh-export.ts` in the machine frame, with the instance
+  transform `[1, 0, 0, −1, 0, 76.2]`.
+- **The boundary is the shape PureCutCNC cuts within.** PureCutCNC's
+  parallel finish keeps the cutter's centre inside the model's stored
+  outline; DreamCarve's *Around the model* reaches the cutter's radius
+  past it (functional 145), which would put its first pass 1.5875 mm
+  lower and, the radius being 1.5625 spacings, every pass 0.5625 of a
+  spacing from PureCutCNC's. So the operation cuts *Inside shapes*,
+  within a rectangle the cutter's radius larger than the outline all
+  round, which leaves the cutter's centre the outline exactly.
+- Removed from the fixture, as from the rough case: the `add` feature
+  "Rect 2", which PureCutCNC keeps out of with mitred corners and
+  DreamCarve has no like of; and every operation but the parallel
+  finish. `meta.created` and `meta.modified` are frozen. The `.camj` is
+  PureCutCNC's own fixture
+  `src/engine/test-fixtures/3d-imported-block-test3.camj` otherwise,
+  written compact: it embeds the model's mesh.
+- PureCutCNC ignores the cut direction of a parallel finish and cuts
+  both ways; the project asks for *Both ways*.
+- Feeds are not compared: DreamCarve slows a descending move so that it
+  falls no faster than the plunge rate (S26), and squares each wall
+  into a move straight up or down, which PureCutCNC crosses at the
+  cutting feed.
+- **Compared at the toolpath, not the program.** DreamCarve writes no
+  program for a surface operation until phase 7's slice 12 gives the
+  safety pass its material. A finish's program cannot match
+  PureCutCNC's text in any case, since its heights differ within the
+  bound above; `program.nc` is kept as the record of what PureCutCNC
+  wrote.

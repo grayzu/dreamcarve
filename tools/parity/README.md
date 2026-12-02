@@ -104,6 +104,16 @@ flip applies to everything else of the case that is typed into the
 `.dcv` by hand: shapes, the stock and the angle of a raster, which is
 negated (M11).
 
+A Surface Finish case (`surface-*-parallel`) places that model mirrored
+in Y, with the instance transform `[1, 0, 0, −1, 0, height]`, so that its
+project space is PureCutCNC's own frame in millimetres and not the
+machine frame: a parallel finish starts at its lowest Y in both programs,
+which on PureCutCNC's machine is the far edge (the survey's M12), and in
+the machine frame the two programs' passes would not fall on the same
+lines. Its notes give the mapping of `toolpath.json` and the shape the
+operation cuts within, which is PureCutCNC's stored outline of the model
+grown by the cutter's radius.
+
 `--feature <id>` writes one model; without it every model of the project
 goes into the one file, in the project's order. The output is
 byte-identical run to run. The file's 80-byte header names the project

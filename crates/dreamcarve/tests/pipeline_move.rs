@@ -112,7 +112,7 @@ fn checked_projects() -> Vec<Fixture> {
             let name = p.file_name().expect("case").to_string_lossy().into_owned();
             (name, p.join("dreamcarve.dcv"))
         })
-        // The Surface Rough cases are generated and not yet exported:
+        // The surface cases are generated and not yet exported:
         // the safety pass has no material for a surface operation until
         // phase 7's slice 12, which takes this filter out.
         .filter(|(name, _)| !name.starts_with("surface-"))
