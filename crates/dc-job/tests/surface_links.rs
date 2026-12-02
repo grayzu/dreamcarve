@@ -34,6 +34,8 @@
     reason = "test code reports failure by panicking; the counts are small"
 )]
 
+mod parts;
+
 use dc_cam::surface::Surface;
 use dc_geometry::{Point, Point3};
 use dc_import::model::{MeshBody, MeshFile, RawMesh};
@@ -89,59 +91,14 @@ fn ball_nose() -> Tool {
     }
 }
 
-/// The benchmark's mushroom (`surface_bench.rs`, `add_mushroom`): a
-/// stem of radius 2 mm to 5 mm, a flat underside out to its cap's 7 mm
-/// and a domed cap to 9 mm, about `(cx, cy)`, 160 segments round and 60
-/// up the dome, closed and wound counter-clockwise from outside.
-fn add_mushroom(
-    positions: &mut Vec<[f32; 3]>,
-    triangles: &mut Vec<[u32; 3]>,
-    (cx, cy): (f32, f32),
-) {
-    let (segments, cap_points) = (160_u32, 60_u32);
-    let mut profile: Vec<(f32, f32)> = vec![(0.0, 0.0), (2.0, 0.0), (2.0, 5.0), (7.0, 5.0)];
-    for k in 0..=cap_points {
-        let a = std::f32::consts::FRAC_PI_2 * k as f32 / cap_points as f32;
-        profile.push((7.0 * a.cos(), 5.0 + 4.0 * a.sin()));
-    }
-    let rings = &profile[1..profile.len() - 1];
-    let bottom = u32::try_from(positions.len()).unwrap();
-    positions.push([cx, cy, profile[0].1]);
-    let first = bottom + 1;
-    for &(r, z) in rings {
-        for s in 0..segments {
-            let a = std::f32::consts::TAU * s as f32 / segments as f32;
-            positions.push([cx + r * a.cos(), cy + r * a.sin(), z]);
-        }
-    }
-    let top = u32::try_from(positions.len()).unwrap();
-    positions.push([cx, cy, profile[profile.len() - 1].1]);
-    let ring = |i: u32, s: u32| first + i * segments + (s % segments);
-    let n = u32::try_from(rings.len()).unwrap();
-    for s in 0..segments {
-        triangles.push([bottom, ring(0, s + 1), ring(0, s)]);
-        for i in 0..n - 1 {
-            let (a, b, c, d) = (
-                ring(i, s),
-                ring(i, s + 1),
-                ring(i + 1, s + 1),
-                ring(i + 1, s),
-            );
-            triangles.push([a, b, c]);
-            triangles.push([a, c, d]);
-        }
-        triangles.push([ring(n - 1, s), ring(n - 1, s + 1), top]);
-    }
-}
-
 /// Ten of the benchmark's 48 mushrooms, where they stand in its 8 × 6
 /// field: the first row, and the last column's last two.
 fn ten_mushrooms() -> RawMesh {
-    let at = |i: u32, j: u32| (9.0 + 18.75 * i as f32, 8.5 + 16.6 * j as f32);
+    let at = parts::mushroom_at;
     let mut positions = Vec::new();
     let mut triangles = Vec::new();
     for c in (0..8).map(|i| at(i, 0)).chain([at(7, 4), at(7, 5)]) {
-        add_mushroom(&mut positions, &mut triangles, c);
+        parts::add_mushroom(&mut positions, &mut triangles, c, 160, 60);
     }
     RawMesh::new(positions, triangles).expect("a mesh")
 }

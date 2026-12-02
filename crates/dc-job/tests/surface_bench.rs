@@ -7,9 +7,9 @@
 //! how large a program it writes, and acceptance 188's large heightmap
 //! inside its budget.
 //!
-//! Every test here is ignored: each takes from seconds to minutes and
-//! prints a table for the worklog. Run them by hand, in the tests'
-//! build and in a plain one:
+//! Every test here but one is ignored: each takes from seconds to
+//! minutes and prints a table for the worklog. Run them by hand, in the
+//! tests' build and in a plain one, which write the same programs:
 //!
 //! ```sh
 //! cargo test -p dc-job --test surface_bench -- --ignored --nocapture
@@ -20,7 +20,9 @@
 //! a part named with its slash, one case a process, so `/usr/bin/time -l` reads a case's
 //! peak memory.
 //!
-//! The parts are made here, from arithmetic alone, to the test parts'
+//! The parts are made here, from arithmetic alone and the same in
+//! every build (`parts`; the one test that runs holds them to their
+//! digests), to the test parts'
 //! sizes (functional spec, "Test part"): a 150 × 100 mm relief with
 //! 10 mm of relief as a mesh of about 500 000 triangles; a 200 × 150 mm
 //! lake bed 12 mm deep as an 800 × 600 picture; a field of 48 mushrooms
@@ -170,62 +172,15 @@ fn relief_mesh() -> RawMesh {
         let pillow = (1.0 - u * u) * (1.0 - v * v);
         let mut z = 2.0 + 5.0 * pillow;
         for (cx, cy, r, h) in bosses {
-            let d = ((x - cx).hypot(y - cy) / r).powi(6);
-            z += h / (1.0 + d);
+            let (dx, dy) = (x - cx, y - cy);
+            let d_sq = (dx * dx + dy * dy) / (r * r);
+            z += h / (1.0 + d_sq * d_sq * d_sq);
         }
-        z += 0.4 * pillow * (x / 3.0).sin() * (y / 4.0).cos();
+        let ripple = parts::sin(f64::from(x / 3.0)) * parts::cos(f64::from(y / 4.0));
+        z += 0.4 * pillow * ripple as f32;
         z.min(12.0)
     };
     height_field_mesh(150.0, 100.0, 0.25, &top)
-}
-
-/// A mushroom as a surface of revolution about `(cx, cy)`: a stem of
-/// radius 2 mm from 0 to 5 mm, a flat underside out to its cap's 7 mm,
-/// and a domed cap to 9 mm, with `segments` round and `cap_points` up
-/// the dome. Closed, wound counter-clockwise from outside.
-fn add_mushroom(
-    positions: &mut Vec<[f32; 3]>,
-    triangles: &mut Vec<[u32; 3]>,
-    (cx, cy): (f32, f32),
-    segments: u32,
-    cap_points: u32,
-) {
-    // The profile from the underside's middle out, up and back to the
-    // top's middle, (r, z).
-    let mut profile: Vec<(f32, f32)> = vec![(0.0, 0.0), (2.0, 0.0), (2.0, 5.0), (7.0, 5.0)];
-    for k in 0..=cap_points {
-        let a = std::f32::consts::FRAC_PI_2 * k as f32 / cap_points as f32;
-        profile.push((7.0 * a.cos(), 5.0 + 4.0 * a.sin()));
-    }
-    // Rings between the two poles.
-    let rings = &profile[1..profile.len() - 1];
-    let bottom = u32::try_from(positions.len()).unwrap();
-    positions.push([cx, cy, profile[0].1]);
-    let first = bottom + 1;
-    for &(r, z) in rings {
-        for s in 0..segments {
-            let a = std::f32::consts::TAU * s as f32 / segments as f32;
-            positions.push([cx + r * a.cos(), cy + r * a.sin(), z]);
-        }
-    }
-    let top = u32::try_from(positions.len()).unwrap();
-    positions.push([cx, cy, profile[profile.len() - 1].1]);
-    let ring = |i: u32, s: u32| first + i * segments + (s % segments);
-    let n = u32::try_from(rings.len()).unwrap();
-    for s in 0..segments {
-        triangles.push([bottom, ring(0, s + 1), ring(0, s)]);
-        for i in 0..n - 1 {
-            let (a, b, c, d) = (
-                ring(i, s),
-                ring(i, s + 1),
-                ring(i + 1, s + 1),
-                ring(i + 1, s),
-            );
-            triangles.push([a, b, c]);
-            triangles.push([a, c, d]);
-        }
-        triangles.push([ring(n - 1, s), ring(n - 1, s + 1), top]);
-    }
 }
 
 /// 48 mushrooms, 8 × 6 over 150 × 100 mm: about a million triangles.
@@ -234,8 +189,13 @@ fn mushroom_field() -> RawMesh {
     let mut triangles = Vec::new();
     for j in 0..6 {
         for i in 0..8 {
-            let at = (9.0 + 18.75 * i as f32, 8.5 + 16.6 * j as f32);
-            add_mushroom(&mut positions, &mut triangles, at, 160, 60);
+            parts::add_mushroom(
+                &mut positions,
+                &mut triangles,
+                parts::mushroom_at(i, j),
+                160,
+                60,
+            );
         }
     }
     RawMesh::new(positions, triangles).expect("a mesh")
@@ -248,8 +208,9 @@ fn lake_depth(u: f64, v: f64) -> f64 {
     let (x, y) = (2.0 * u - 1.0, 2.0 * v - 1.0);
     let basin = ((1.0 - x * x) * (1.0 - y * y)).max(0.0);
     let shelf = (basin * 1.6).min(1.0);
-    let island = (-((x - 0.3).powi(2) + (y + 0.2).powi(2)) / 0.02).exp();
-    let ripple = 0.04 * (x * 23.0).sin() * (y * 17.0).cos();
+    let (dx, dy) = (x - 0.3, y + 0.2);
+    let island = parts::exp(-(dx * dx + dy * dy) / 0.02);
+    let ripple = 0.04 * parts::sin(x * 23.0) * parts::cos(y * 17.0);
     (0.75 * shelf + 0.25 * basin + ripple * basin - 0.9 * island * basin).clamp(0.0, 1.0)
 }
 
