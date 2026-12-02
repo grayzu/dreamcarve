@@ -846,6 +846,9 @@ After slice 22's first part (the book): 4,454 pass (the three book
 fixtures and the three quick starts), 55 ignored (the new screenshot
 generator, `book::models_screenshots`), the same one failing.
 
+After the maintainer's three decisions of 2026-12-02 and the four
+Waterline fixes: 4,526 pass, 0 fail, 55 ignored.
+
 ## Slices
 
 | # | Slice | State |
