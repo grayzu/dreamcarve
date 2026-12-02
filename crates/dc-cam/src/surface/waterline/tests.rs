@@ -1353,6 +1353,75 @@ fn a_scallop_height_with_slope_from_zero_steps_soundly() {
     }
 }
 
+/// Design, "Surface Finish: Waterline and Constant scallop": a tapered
+/// ball nose's scallop height sets a Waterline's step-down by its tip's
+/// radius while the ridge is inside the ball, `h < r_tip · (1 − sin
+/// taper)`, as it sets a Parallel's and a Constant scallop's spacing
+/// (`a_tapered_ball_nose_uses_its_tip_radius`), and then
+/// `spacing · sin(Slope from, or 30°)`; past that the step-down is the
+/// field's and `surface_scallop_not_used` names the height the ball ends
+/// at. The fine tapered ball nose `t4`: a 1.143 mm ball, 6.7° a side.
+#[test]
+fn a_tapered_ball_nose_steps_down_by_its_tip_radius() {
+    let project = boss();
+    let tip_mm = 1.143;
+    let ball_ends_mm = tip_mm * (1.0 - 6.7_f64.to_radians().sin());
+    let tool = project
+        .tools
+        .iter()
+        .find(|t| t.id.as_str() == "t4")
+        .unwrap();
+    let not_used = |warnings: &[Warning]| {
+        warnings
+            .iter()
+            .filter(|w| w.code() == WarningCode::SurfaceScallopNotUsed)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    // The step-down the levels are laid with: a tapered ball nose's
+    // rim stands far above its tip, so its rings on the boss are few and
+    // their bounds are not the levels.
+    let step_down = |op: &SurfaceFinishOp| {
+        step_down_of(op, &Setup::of(&project, op).unwrap()).unwrap()
+    };
+    let op = |height_mm: f64, slope_min_deg: Option<f64>| SurfaceFinishOp {
+        scallop_height_mm: Some(height_mm),
+        slope_min_deg,
+        slope_max_deg: slope_min_deg.map(|_| 90.0),
+        ..levels_only("b", "t4", 0.25, 1.0)
+    };
+    // Inside the ball: the tip's radius, and nothing said.
+    for (height_mm, slope_min_deg, sine) in [
+        (0.05, None, 0.5),
+        (0.05, Some(60.0), 60.0_f64.to_radians().sin()),
+    ] {
+        let spacing_mm = 2.0 * (2.0 * tip_mm * height_mm - height_mm * height_mm).sqrt();
+        let asked = op(height_mm, slope_min_deg);
+        let set = scallop_step_down_mm(tool, &asked).expect("the scallop height sets it");
+        assert_approx_eq!(set, spacing_mm * sine, 1e-12);
+        assert_approx_eq!(step_down(&asked), spacing_mm * sine, 1e-12);
+        let (_, warnings, _) = cut(&project, &asked);
+        assert_eq!(not_used(&warnings), [], "{slope_min_deg:?}");
+    }
+    // Past it: the field's step-down, and why.
+    let past = op(1.05, None);
+    assert_eq!(scallop_step_down_mm(tool, &past), None);
+    assert_approx_eq!(step_down(&past), 1.0, 1e-12);
+    let (_, warnings, _) = cut(&project, &past);
+    let [
+        Warning::SurfaceScallopNotUsed {
+            ball_height_mm: Some(named),
+            scallop_height_mm,
+            ..
+        },
+    ] = &not_used(&warnings)[..]
+    else {
+        panic!("{warnings:?}");
+    };
+    assert_approx_eq!(*named, ball_ends_mm, 1e-9);
+    assert_approx_eq!(*scallop_height_mm, 1.05, 1e-12);
+}
+
 /// Port of `test_the_budget_refuses_a_mesh_it_cannot_bound`: a tube
 /// with 13 000 teeth round it has more corners at a level than a
 /// Waterline may work with, 12 000, and thinning cannot take a tooth
