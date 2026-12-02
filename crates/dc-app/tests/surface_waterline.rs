@@ -113,7 +113,7 @@ fn the_step_down_field_shows_what_the_scallop_height_sets() {
     project.operations = vec![op.clone()];
     let step_down = row(&op, "step_down_mm");
     let shown = editor::placeholder(&project, &strings, &op, step_down).unwrap();
-    assert_eq!(shown, "scallop height's: 0.4891 mm");
+    assert_eq!(shown, "scallop's: 0.4891 mm");
     let why = editor::surface::step_down_set_by_scallop(&project, &strings, &op)
         .expect("the scallop height sets it");
     assert!(

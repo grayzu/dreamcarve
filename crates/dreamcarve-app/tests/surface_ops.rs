@@ -604,7 +604,7 @@ fn a_waterline_has_a_direction_and_shows_its_step_down() {
     type_in(&mut h, "Scallop height", "0.05");
     let (disabled, placeholder, said) = step_down(&h);
     assert!(disabled, "the scallop height sets it");
-    assert_eq!(placeholder, "scallop height's: 0.3841 mm");
+    assert_eq!(placeholder, "scallop's: 0.3841 mm");
     assert!(said.is_empty(), "nothing is wrong: {said}");
     // Why, as its tooltip.
     h.get_by_role_and_label(Role::TextInput, "Step-down")
