@@ -15,17 +15,24 @@ modeled on what hobbyists use in commercial tools such as VCarve.
 - **Draw:** rectangles, circles, ellipses, polygons, slots, gears, lines,
   arcs, curves and text in the app, with typed sizes and snapping; edit
   nodes, fillet, offset, weld, trim, arrays and alignment
-- **Import:** SVG and DXF drawings, and PNG or JPEG pictures
+- **Import:** SVG and DXF drawings, PNG or JPEG pictures, and 3D models:
+  STL, OBJ and 3MF meshes, and grayscale pictures (PNG, JPEG, TIFF with
+  32-bit float) as heightmaps, each linked to its file so a re-exported
+  design updates in place
 - **Toolpaths:** Profile (with tabs, lead-ins, ramps and dogbones), Pocket,
-  Drill, Bore, Engrave, V-Carve, Inlay, and Photo V-Carve
+  Drill, Bore, Engrave, V-Carve, Inlay, Photo V-Carve, and for 3D models
+  Surface Rough and Surface Finish (Parallel)
 - **Tool library:** end mills, ball noses, V-bits, tapered ball noses and
   engravers, with feeds and speeds, and import of Fusion tool libraries
 - **Preview:** the toolpaths over the drawing, coloured by operation or by
   depth, with time estimates
+- **Simulate:** the stock cut in 3D and played through, with uncut
+  material and, against a model, gouges
 - **Output:** G-code for grblHAL, GRBL 1.1, LinuxCNC, Mach3, UCCNC, and
   generic RS274/NGC
 
-3D carving and the material-removal simulation are planned; the roadmap is [`docs/plan.md`](docs/plan.md).
+DreamCarve carves from above with three axes: a model's overhangs are cut
+as walls. The roadmap is [`docs/plan.md`](docs/plan.md).
 
 ## Try it
 

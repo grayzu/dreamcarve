@@ -164,14 +164,55 @@ A place narrower than about two cells is not found. The sliver a 1/8 in
 bit leaves in the corner of a hexagon is a quarter of a millimetre wide,
 and no quality shows it on a large stock.
 
+In a project with a model, a Surface Finish asks for the model's surface
+inside its boundary, raised by its stock to leave, so uncut material
+also shows where a finish did not reach the model: the foot of a steep
+wall a ball could not get into, a groove narrower than the bit, or the
+model's edge beside a tab the finish stayed above. A Surface Rough asks
+for nothing: it leaves its skin on purpose.
+
+### Gouges
+
 A **gouge** is the opposite: a cut into material that was meant to
-stay. It is looked for only in a project with a model, where there is
-a surface to cut into: `dreamcarve simulate` lists every place the
-finished stock is more than 0.1 mm below a model, by the operation that
-cut it (see [`dreamcarve simulate`](overview.md#dreamcarve-simulate-dcv)).
-A project with no model has nothing to gouge, and the checks that run
+stay. It is looked for in a project with a model that is not hidden:
+every place the finished stock is lower than a model's surface, or than
+the stock top over a shape a surface operation keeps out of, by more
+than the threshold. The places are tinted in the error colour on the
+stock and listed under **Gouges**, by the operation that cut them:
+
+*Square recess · 1 place · 648.8 mm² · up to 6 mm*
+
+![The plaque with a block model standing across half of its square recess: the recess's Pocket has cut into the block, tinted red on the stock; under Result, Gouges lists Square recess, 1 place, 648.8 mm², up to 6 mm, and the step's summary line ends with 1 gouge in red](figures/app/sim-gouges.png)
+
+Click a line to see its places from the top. The count is at the end of
+the step's summary line, *· 1 gouge*, where it cannot be missed; a clean
+job says *No gouges.* under Gouges and nothing in the summary line.
+
+**Deeper than** is the threshold: 0.1 mm unless you change it, from
+0.02 to 2 mm; a value outside that is refused in the field. Beside a
+steep wall the model's height is taken as the lowest within one cell, so
+a wall that is true to within a cell is not a gouge, and nor is the
+cell along a model's own edge; the panel says so. What it finds: a 2.5D
+operation, a Pocket or a Profile, that crosses a model, or a later
+operation cutting what a finish left. A Surface Rough does not gouge:
+each level keeps out of the model.
+
+Like uncut material, a gouge is not a warning and does not stop export:
+it is for you to read. `dreamcarve simulate` reports the same, and
+`--gouge-over <MM>` sets its threshold
+([`dreamcarve simulate`](overview.md#dreamcarve-simulate-dcv)). A
+project with no model has nothing to gouge, and the checks that run
 before export already refuse an operation that cuts outside its own
 material.
+
+### The Model layer
+
+**Layers ▸ Model** draws the project's models, pale, in place of the
+cut stock: what you are about to carve, to compare with what the cut
+leaves. While it is on the gouge tint is not drawn; the list and the
+count stay. A project with no enabled operation shows its models as they
+stand in the stock, so a model can be looked at before any operation
+exists.
 
 ## Display
 
@@ -179,7 +220,7 @@ material.
 | --- | --- |
 | **Quality** | How finely the stock is divided: **Draft**, **Standard** or **Fine**, 512, 1024 or 2048 cells along its longer side. The cell size is shown under it |
 | **Colour** | **Material**: one colour. **By operation**: each cut place takes the colour of the operation that cut it last. **By depth**: each cut place takes its depth's colour, from the stock top to the deepest cut. The uncut top keeps the material's colour in all three |
-| **Layers** | What is drawn besides the stock: the tool, the toolpath of the operation being shown, its rapids, the bed and the origin |
+| **Layers** | What is drawn besides the stock: the tool, the toolpath of the operation being shown, its rapids, the bed and the origin; and **Model**, the models in place of the stock ([above](#the-model-layer)) |
 
 The stock is divided into square **cells**, each holding one height. A
 wall's position is true to within one cell, and a depth is true at a
@@ -188,6 +229,8 @@ make.
 
 ![The plaque coloured by depth: pale blue near the top, dark blue at the cut-out, the walls shading down their height, and the depth legend at the top right with a tick for each operation](figures/app/sim-by-depth.png)
 
-These settings, and the speed you last chose, are remembered between
-sessions in the app's preferences. The project file holds nothing of the
+These settings, the Model layer, the thresholds of uncut material and
+gouges, and the speed you last chose, are remembered between sessions in
+the app's preferences (`[simulation]` in `gui.toml`: `model`,
+`uncut_mm`, `gouges_mm`). The project file holds nothing of the
 simulation.

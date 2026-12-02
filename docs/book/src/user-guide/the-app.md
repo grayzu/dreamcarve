@@ -37,7 +37,7 @@ and the step panel shows the one that is open.
 
 | Step | What you do there | Its Inspector |
 | --- | --- | --- |
-| **Design** | Bring in drawings and pictures; move, resize, rename, hide and lock shapes | The selection's **Properties** |
+| **Design** | Bring in drawings, pictures and models (**Add drawing**, **Add picture**, **Add model**); move, resize, rename, hide and lock shapes | The selection's **Properties**; for a model, its size with the lock, Top, turns, how it stands and its Source ([Models](models.md#placing-a-model)) |
 | **Stock** | Set the units, the stock's size and thickness, and where work zero is | None |
 | **Tools** | Make the project's tools, or add them from the Tool Library | The selected tool |
 | **Operations** | Add the cuts, in cut order, and set each one | The selected operation |
@@ -60,7 +60,7 @@ The rail marks each step with where it stands:
 
 | Step | Complete when | Marked with a dot when |
 | --- | --- | --- |
-| Design | The project has a shape or a picture | A shape has a problem, such as an open path no operation cuts, or the artwork has one, such as two shapes that overlap ([Preparing artwork](preparing-artwork.md#in-the-app)) |
+| Design | The project has a shape, a picture or a model | A shape has a problem, such as an open path no operation cuts, or the artwork has one, such as two shapes that overlap ([Preparing artwork](preparing-artwork.md#in-the-app)) |
 | Stock | The thickness is set and every shape is on the stock | A stock or origin value has a problem, or a shape reaches past the stock |
 | Tools | The project has a tool | A tool an operation uses lacks a feed, plunge rate or spindle speed |
 | Operations | An enabled operation exists | An operation has an error or a warning |
@@ -224,13 +224,15 @@ The **File** menu makes, opens and saves projects.
 | **New** | An empty project: a 100 × 100 mm stock with no thickness, no tools, no operations, on the machine new projects start with ([Post-processors](post-processors.md#the-machine-new-projects-start-with)) |
 | **New Project from Drawing…** | A new project round an SVG or DXF drawing, the stock sized to it, in the drawing's units: a DXF made in inches is a project in inches |
 | **New Project from Picture…** | A new project round a PNG or JPEG picture, the stock sized to it |
+| **New Project from Model…** | A new project round a 3D model, the stock sized to it and as thick as the model is tall ([Models](models.md)) |
 | **Open…**, **Open Recent** | Opens a `.dcv` project. An older file is upgraded as it is read, and the Warnings drawer lists what changed |
 | **Save**, **Save As…** | Writes the project. The first Save asks where. A name typed without `.dcv` gets it, and the project takes the file's name, which its programs and setup sheet then show |
-| **Add Drawing to Project…**, **Add Picture to Project…** | Adds to the open project and leaves its stock alone |
+| **Add Drawing to Project…**, **Add Picture to Project…**, **Add Model to Project…** | Adds to the open project and leaves its stock alone |
 | **Export G-code…** | Opens the Export step |
 
-A project, a drawing or a picture dropped on the window does what the
-matching command does.
+A project, a drawing, a picture or a model dropped on the window does
+what the matching command does. A dropped PNG or JPEG is a picture; its
+sheet offers **Add as a model instead…**.
 
 There is no autosave. With unsaved changes the header shows a dot before
 the project's name, and closing the window, opening another project or

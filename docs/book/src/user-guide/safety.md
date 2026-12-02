@@ -484,6 +484,61 @@ It also checks that:
   (an arc that would not be is written as short straight moves, with a
   warning).
 
+## 3D work
+
+A Surface Rough and a Surface Finish carve a model's whole top, and the
+programs are long. What the checks above promise for them, in short:
+
+- **Never below the stock bottom or the floor** (S23, rule 1 and rule
+  17). A model that reaches below the stock is cut only to the stock's
+  bottom, with a warning; in a recess, no lower than the Pocket's floor;
+  over a tab, no lower than the tab's top.
+- **The bit stays out of the model** (S24, rule 17). Every line of a
+  finish is read again against the model with the bit's own shape,
+  every 0.03 mm, and a rough's lines against the area each level may
+  clear. The only slack is the rounding of the program's last decimal
+  place.
+- **Kept material is kept** (S25, rule 17): shapes named to keep out
+  of, other models, a recess's walls, everything outside the boundary.
+- **Descents are fed as plunges** (S26, rule 11). A move that follows
+  the surface down is slowed so the bit never goes down faster than the
+  plunge rate.
+- **An update is never silent in a program** (S27). A program is always
+  made from the model the project holds. If the model's file has changed
+  and you have not taken it, `check`, `export`, the Export step and the
+  Warnings drawer say so (`model_source_changed`); with *Update
+  automatically* on, a change is never taken while the Export step is
+  open.
+
+A failed check stops the export and writes nothing, with the line, the
+operation and the point (*emitted line … takes operation `op3`'s cutter
+into the model …*). DreamCarve's own surface operations are not expected
+to fail it: a failure is a bug, and worth reporting with the project
+file.
+
+What the checks cannot do for 3D work:
+
+- **Long programs run unattended.** A finish can run for an hour or
+  more. Stay within reach of the emergency stop, at least for the first
+  minutes of each program, and check the estimate before you start.
+- **Holding a part whose whole top is cut.** Clamps on the top are in
+  the way of a finish that covers it. Hold the board by its waste,
+  outside the extents `export` prints, or by screws through the waste or
+  double-sided tape under it; and keep a cut-out's tabs.
+- **A bit's cutting length limits depth.** A program can ask for a cut
+  deeper than the bit's flutes reach; the shank then rubs, or the
+  collet meets the wood. DreamCarve warns only for a tapered ball nose,
+  the one bit that records its flute length (`surface_beyond_flute`).
+  Check every bit's reach against the deepest cut `export` prints.
+- **A model is only as good as its file.** A model at the wrong scale
+  or upside down is cut faithfully. Check its size in Properties or
+  `model list` before you cut.
+
+A clean simulation (*No gouges.*) and a passed safety pass mean the
+program does what the project says. They are not a substitute for the
+steps under [Before every cut](#before-every-cut): an air cut, clamps
+outside the extents, and staying at the machine.
+
 ## What DreamCarve cannot check
 
 - **Clamps and fixtures.** DreamCarve has no idea where they are. The bit

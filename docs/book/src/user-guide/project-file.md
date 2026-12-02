@@ -495,9 +495,13 @@ shape with an open path). Enabled, a surface operation must name a model
 (`surface_target_not_model`), and its `leave_axial_mm` or `leave_mm` may
 not be more than a target is tall (`surface_leave_exceeds_model`).
 
-This build stores and checks the two surface operations and does not cut
-them yet: `export` and the app refuse a project while one is enabled, and
-write no program for it.
+Both are cut and exported on every post-processor, held by the safety
+pass to rule 17 ([Safety](safety.md)). This build cuts a Surface Finish's
+`"parallel"` strategy only: `"waterline"` and `"constant_scallop"`, a
+slope range (`slope_min_deg`, `slope_max_deg`) and a `cleanup` are
+checked and saved, and refused by name when the operation is generated.
+See [Surface Rough](surface-rough.md) and [Surface
+Finish](surface-finish.md).
 
 Each kind has a chapter of its own: [Pocket](pocket.md), [Drill](drill.md),
 [Bore](bore.md), [Engrave](engrave.md), [V-Carve](v-carve.md),

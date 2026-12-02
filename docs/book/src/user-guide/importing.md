@@ -2,8 +2,9 @@
 
 DreamCarve does not draw. A project starts from a file made elsewhere: a
 **drawing** of outlines (SVG or DXF), which the operations cut along or
-inside, or a **picture** (PNG or JPEG), which a
-[Photo V-Carve](photo-v-carve.md) carves as grooves. This chapter is
+inside, a **picture** (PNG or JPEG), which a
+[Photo V-Carve](photo-v-carve.md) carves as grooves, or a 3D **model**
+([Models](#models)). This chapter is
 about bringing either into the app. The rules for what is read from a
 file are the same from the command line, and have their own chapters:
 [Importing DXF](importing-dxf.md) for DXF and SVG drawings, and
@@ -118,6 +119,28 @@ A colour picture is converted to shades of grey as it is read, and the
 sheet says so. The note is listed in the Warnings drawer afterwards.
 [Images](images.md#choosing-a-picture) says which pictures carve well and
 how a picture is read.
+
+A picture can also be a 3D model, its brightness read as height: click
+**Add as a model instead…** at the foot of the picture sheet, and the
+model sheet opens on it ([Models](models.md#heightmaps)).
+
+## Models
+
+STL, OBJ and 3MF meshes and TIFF pictures of heights are **models**,
+not drawings: **New from model…** on the start screen, **Add model** on
+the Design step, or a file dropped on the window opens the **model
+sheet**, which asks what the file does not say (its units, which way is
+up, a picture's size and depths). [Models](models.md) has the sheet and
+everything after it.
+
+Which sheet a file opens:
+
+| File | Sheet |
+| --- | --- |
+| `.svg`, `.dxf` | The drawing sheet |
+| `.png`, `.jpg`, `.jpeg` | The picture sheet, with **Add as a model instead…** at its foot. Through **New from model…** or **Add model**, the model sheet |
+| `.stl`, `.obj`, `.3mf`, `.tif`, `.tiff` | The model sheet |
+| `.dcv` | None: the project opens |
 
 ## A picture on the stock
 

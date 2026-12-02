@@ -85,6 +85,14 @@ kind is greyed, and the menu says *Select shapes to add an operation*.
 | **V-Carve** | Closed shapes | [V-Carve](v-carve.md#in-the-app) |
 | **Inlay** | Closed shapes | [Inlay](inlay.md#in-the-app) |
 | **Photo V-Carve** | A picture, not shapes | [Photo V-Carve](photo-v-carve.md#in-the-app) |
+| **Surface Rough** | A model, not shapes | [Surface Rough](surface-rough.md#in-the-app) |
+| **Surface Finish** | A model, not shapes | [Surface Finish](surface-finish.md#in-the-app) |
+
+In a project with a model, Surface Rough and Surface Finish are at the
+head of the menu; in one without, they are listed greyed with *needs a
+model*. A new surface operation cuts the selected models, or the
+project's only model when none is selected, and starts with **No tool**:
+its Tool picker lists only the bits it can cut with, and says why.
 
 The new operation:
 

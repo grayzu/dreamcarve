@@ -16,8 +16,12 @@ lettering and signs with a V-bit or a tapered ball nose ([V-Carve](v-carve.md),
 a design into one board and its mirrored plug from another, with either
 bit ([Inlay](inlay.md)), and **Photo V-Carve** carves a picture as V-bit
 grooves whose depth follows its shades ([Photo
-V-Carve](photo-v-carve.md)). A project holds any number of them, cut in
-the order listed.
+V-Carve](photo-v-carve.md)). For a 3D **model**, a mesh from a modelling
+program or a picture of heights ([Models](models.md)), **Surface Rough**
+clears the stock above it in levels ([Surface Rough](surface-rough.md))
+and **Surface Finish** follows its surface with the bit's own shape
+([Surface Finish](surface-finish.md)). A project holds any number of
+them, cut in the order listed.
 
 ## The workflow
 
@@ -417,7 +421,9 @@ runs `dreamcarve model update` before `dreamcarve export`. `dreamcarve init <fil
 a TIFF, or on a PNG or JPEG given `--white-at` and `--black-at`, starts a
 project from the model instead: the stock is sized round it with the
 10 mm margin a drawing gets, and is as thick as the model is tall. The
-operations that carve a model are not in this build yet.
+operations that carve it, Surface Rough and Surface Finish, are added to
+the project file by hand ([Carve a relief](../quick-start/relief.md)) or
+in the app.
 
 ### `dreamcarve image-prep <svg|dxf>`
 
