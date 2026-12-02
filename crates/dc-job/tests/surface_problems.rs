@@ -439,10 +439,33 @@ fn cases() -> Vec<(&'static str, Raised, Project)> {
         },
     );
     case(
+        "a cleanup after roughing its tool cannot cut",
+        // The relief's finish is by the ball nose, whose floor pass would
+        // leave scallops: the floors take an end mill.
+        Raised::Error("cleans up after roughing (floors) with tool"),
+        &|p| {
+            finish(p).cleanup = Some(dc_project::Cleanup {
+                walls: true,
+                floors: true,
+            });
+        },
+    );
+    case(
         "no surface falls in the slope range",
         Raised::Warning("surface_slope_empty"),
         // Nothing a ball can stand on is steeper than 89.5°.
         &|p| finish(p).slope_min_deg = Some(89.5),
+    );
+    case(
+        "a constant scallop spacing finer than the surface can be sampled",
+        Raised::Error("finer than its surface can be sampled"),
+        // 0.2 % of the 3.175 mm ball: 0.006 mm apart, under the finest
+        // cell, 0.02 mm.
+        &|p| {
+            let finish = finish(p);
+            finish.strategy = dc_project::FinishStrategy::ConstantScallop;
+            finish.step_over_fraction = Some(0.002);
+        },
     );
     case(
         "a finish that reaches past its rough",
@@ -456,14 +479,6 @@ fn cases() -> Vec<(&'static str, Raised, Project)> {
     );
     cases
 }
-
-/// The items of functional 148 that no project can raise yet, because
-/// the strategy that raises them is not built. The slice that builds it
-/// moves its rows to [`cases`].
-const NOT_RAISED_YET: [(&str, &str); 1] = [(
-    "a constant scallop spacing finer than the surface can be sampled",
-    "slice 17, Constant scallop: CamError::ScallopSpacingTooFine",
-)];
 
 /// The items of functional 148 that no small project raises, and the
 /// test that holds each instead.
@@ -557,7 +572,10 @@ fn each_surface_problem_has_its_smallest_project() {
             );
         }
     }
-    assert_eq!(NOT_RAISED_YET.len(), 1, "the rows later slices add");
+    // Every item of functional 148 is raised by a case or held by a
+    // test of its own: the last that waited, a constant scallop's
+    // spacing finer than its surface is sampled, is a case since slice
+    // 17.
     assert_eq!(NO_SMALL_PROJECT.len(), 3, "held by a test of their own");
 
     // The phase's fixtures raise none.

@@ -53,8 +53,8 @@ Captured from PureCutCNC commit `2ebab10e5e17c48281ff96805d5e936af135cb58` with
   frozen, written compact.
 - Compared at the toolpath, not the program; DreamCarve's program goes
   through the whole safety pass in `dc-gcode`'s Waterline fixtures.
-- Not captured: the Waterline of `3d-imported-block-test3.camj`. Its
-  case is the slice's open work.
+- The Waterline of `3d-imported-block-test3.camj` is its own case,
+  `surface-block-waterline`.
 
 Files: `program.nc` is the emitted G-code; `toolpath.json` is the
 key-sorted toolpath per operation in PureCutCNC's internal (Y-down) frame.

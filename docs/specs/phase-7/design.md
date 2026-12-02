@@ -687,7 +687,10 @@ at first, which `refined` and `Probe::follow` took the place of):
   that is set and does not set the spacing is said, never passed over
   ("Surface Finish: Parallel" below).
 - **Four more errors.** `SurfaceOptionNotBuilt { op, name, option }`
-  for a slope range or a cleanup until slices 15 and 18 build them (the
+  for a slope range or a cleanup until slices 15 and 18 build them
+  (slice 18 adds `SurfaceCleanupCutter` for a cleanup its tool cannot
+  cut; only Waterline's own check still names the option, never
+  reached through `generate_surface_finish`) (the
   other two strategies are `SurfaceNotBuilt`, with the strategy in its
   `kind`); `SurfaceScallopOutOfRange { op, scallop_height_mm,
   ball_radius_mm }`, validation's `surface_scallop_out_of_range` as the
@@ -1639,7 +1642,8 @@ it differs from the bullets above or adds to them:
 - **What is not built is refused by name**: Waterline and Constant
   scallop (`SurfaceNotBuilt`), a slope range and a cleanup that asks
   for a pass (`SurfaceOptionNotBuilt`). A cleanup with neither pass
-  asked for is nothing asked.
+  asked for is nothing asked. (All built since slice 18: the cleanup is
+  cut before any strategy's passes, "Cleanup" below.)
 - **Bounds on the work**, each a typed error (`SurfaceTooFine`) raised
   before the work is done: 100 000 passes; 40 million heights read
   along them (1 200 m of passes at the 0.03 mm step), and 10 million
@@ -1759,7 +1763,15 @@ Ports of [E] and [F] on `Surface::section` and the grid, with:
   in the panel.
 - Scallop height for a tapered ball nose uses its tip radius, valid
   while the scallop is inside the ball: `h < r_tip·(1 − sin(taper))`;
-  past that the stepover is used and a hint says why.
+  past that the stepover is used and a hint says why. As built
+  (slices 11 and 17, held across both strategies in slice 18 by
+  `a_tapered_ball_nose_uses_its_tip_radius`): Parallel and Constant
+  scallop share `parallel::Setup`, whose spacing follows this rule, and
+  the hint is `surface_scallop_not_used` with the height the ball ends
+  at. Waterline's step-down does not yet: it takes a scallop height
+  from a plain ball nose alone, and for a tapered ball nose needs the
+  same bound on its spacing before `spacing · sin(slope)`, and the hint
+  past it.
 - Constant scallop's piece order sorts by `(level, min y, min x)` in
   Y-up; it differs from upstream's only in which edge is first [M13].
 
@@ -1815,6 +1827,53 @@ As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
   0.3841 mm`, `editor::surface::step_down_set_by_scallop` its tooltip),
   as the Stepover gives way to the spacing the scallop height sets.
 
+As built for Constant scallop in slice 17
+(`dc_cam::surface::{field, constant_scallop}`):
+
+- **The field runs on the surface's own grid** (`Surface::grid` at
+  `min(R / 8, spacing / 2)`, at least 0.02 mm), one cell a node, the
+  height of each the cutter's tip by upstream's kernel (each cell under
+  the cutter weighed at its middle, as the slope range is), without the
+  stock to leave, which cancels. Not the fine cells: the field must
+  place a curve to a fraction of the spacing, which a cell of half the
+  spacing does, and a node on the fine cells would make every tile of
+  the area and cost a third or more of the passes' drops again. The
+  passes' heights come from the fine cells (`Refined`), as every
+  finish's do. The slope range is measured on the same grid, so its
+  cells and the field's are one.
+- **Dijkstra with a binary heap**, ties to the lower cell; 16
+  neighbours; seeds are the valid cells beside an invalid one. A grid
+  coarser than the spacing (the cell limit can make it so) is
+  `ScallopSpacingTooFine { spacing_mm, cell_mm }`, before any work.
+- **Curves are directed and joined by the side of the square they
+  cross**, not by points hashed to a tolerance; the saddle is
+  upstream's mean rule. A curve has the side farther from the seeds on
+  its left; **Climb cuts it so** (counter-clockwise round a dome's
+  crown), Conventional the reverse: upstream takes each curve as one
+  the tool is inside, and climb has the material on the tool's right.
+- **The first pass is the domain on the stock, 0.005 mm inside it**,
+  its arcs as chords within 0.001 mm. With a slope range the range's
+  own edge is not a pass: the field's seeds are there.
+- **Heights and breaks as a Parallel pass's**: every 0.03 mm step, each
+  point as high as both its steps ask, the floor under it; a pass
+  breaks off the surface's area, where the floor changes (a tab), where
+  the cutter would stand on a floor that is not the models' own, and
+  at kept material. Collinear pieces of a curve are one stretch, so a
+  straight curve is merged as one move.
+- **Order**: the planned first (level, lowest point, closed first,
+  points), then the pass whose entry is nearest the tool in space: any
+  point of a closed pass, the start of an open one. **Open passes keep
+  their direction**; upstream reverses one when its far end is nearer.
+  Links are Parallel's, reaching 12 spacings (upstream's).
+- **Errors and warnings**: Both ways is refused
+  (`SurfaceScallopDirection`) and not offered by the panel. Upstream's
+  `constantScallopEmpty` is `surface_slope_empty` with a range,
+  `SurfaceEmptyBoundary` when the boundary leaves nowhere, and
+  `surface_no_depth` when every pass stands on another floor or in kept
+  material. Limits: 4 million field cells, 100 000 curves, 10 million
+  points of curves, 40 million heights along the passes, 10 million
+  moves (`SurfaceTooFine`, each named).
+
 ### Cleanup
 
 When `cleanup` is set, the finish's toolpath begins with [I]'s walls
@@ -1822,6 +1881,53 @@ and floors on the terraces a rough with the same targets would leave:
 the levels are taken from the nearest enabled Surface Rough before it
 that shares a target (its stepdown and leaves), or the finish's own
 stepdown when there is none. Then the strategy's passes.
+
+As built in slice 18 (`dc_cam::surface::cleanup`):
+
+- **The terraces are the rough's own areas**, made by `rough`'s level
+  code (`rough::terraces`), not derived again: its levels, flats,
+  sections, shadow under an overhang and tabs. With no rough the same
+  code runs for a rough with the finish's tool, step-down, boundary and
+  leave. What the rough protects at a level is `P`, its boundary less
+  its clearable area.
+- **A pass is `R + leave + stand-off` from `P`**, the finish's radius
+  and leave (so the rough's skin comes off) and a Waterline's
+  stand-off, and at the rough's level less the rough's axial leave plus
+  the finish's, never below the floor. After a rough it stays inside
+  the rough's centre area grown by the difference of the two
+  clearances (plus 0.01 mm), so it never reaches stock the rough did
+  not open; always inside the finish's domain and on the stock. A
+  finish with a cleanup reaches as far past its models as a
+  Waterline's does (`leave + stand-off + 0.005`), so the wall pass at a
+  model's foot is in the domain; a Waterline with a cleanup has one
+  domain whichever asks, and its strategy is cut without the option.
+- **Walls**: the outlines of `P` grown by that clearance; going down,
+  a path that shares half or more of its area or box with one above is
+  the same wall (upstream's columns), and each is cut once, at its
+  deepest level. Only the models' (and tabs') walls: a recess's and the
+  boundary's are not cleaned.
+- **Floors**: at each flat level and the floor, the area left less
+  what a deeper such level covers, where it touches the targets'
+  outline (or a recess at the floor), in rings a spacing apart from the
+  edge in; the edge is not cut where a wall pass of the level runs.
+  Rings only: not the Pocket code, whose arcs a finish may not write.
+- **Heights**: every pass is followed as a Waterline's ring is
+  (`lifted_over_mm`, a step at most 0.03 mm where the surface asks more
+  than the level), on the fine cells of the strategy's own cell, so
+  every point is at or above `Refined::drop + leave` by construction;
+  on a flat and beside a wall the pass is level.
+- **Tools**: an end mill for both passes, a ball nose for the walls;
+  the rest is `SurfaceCleanupCutter` (a ball's floor leaves scallops;
+  a V-bit's and a tapered ball nose's clearance is the shank's).
+- **Order and links**: levels top down, at each the walls (closed
+  first) then the floor's rings, each nearest; links stay down within
+  a level inside its floor area and two spacings; between levels the
+  tool goes to safe Z. Both ways cuts the rings conventional.
+- **Bounds**: the floors' rings, 100 000 (`SurfaceTooFine`, `cleanup
+  passes`, counted before they are made); the strategy's limits on
+  heights and moves.
+- Upstream's warnings for both passes off, a stock to leave and no
+  contour are not raised.
 
 ### Feeds (S26)
 

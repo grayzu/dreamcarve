@@ -514,7 +514,7 @@ impl Allowed<'_> {
 /// and the one before it dropped instead. A move that short would be
 /// written as no move, or, falling, as one at the plunge rate that does
 /// not fall.
-fn spaced(points: &[Point], closed: bool) -> Vec<Point> {
+pub(super) fn spaced(points: &[Point], closed: bool) -> Vec<Point> {
     let mut out: Vec<Point> = Vec::with_capacity(points.len());
     for &p in points {
         match out.last() {
@@ -552,7 +552,7 @@ fn lerp(a: Point, b: Point, t: f64) -> Point {
 /// holds, each with whether it is the whole ring. It is tried every
 /// [`CLIP_STEP_MM`], and where it changes the end of the piece is found
 /// to [`CLIP_NEAR_MM`], on the inside.
-fn clipped(
+pub(super) fn clipped(
     points: &[Point],
     closed: bool,
     inside: &dyn Fn(Point) -> bool,
@@ -657,7 +657,11 @@ fn clipped(
 
 /// `points` cut down to the stretches `slope` lets a cutter cut, each
 /// with whether it is still the whole ring.
-fn sloped(points: &[Point], closed: bool, slope: &SlopeDomain) -> Vec<(Vec<Point>, bool)> {
+pub(super) fn sloped(
+    points: &[Point],
+    closed: bool,
+    slope: &SlopeDomain,
+) -> Vec<(Vec<Point>, bool)> {
     let count = if closed {
         points.len()
     } else {
@@ -982,13 +986,13 @@ fn band_rings(
 
 /// One step of a ring with the height its cutter needs over it.
 #[derive(Debug, Clone, Copy)]
-struct Leaf {
-    a: Point,
-    b: Point,
+pub(super) struct Leaf {
+    pub a: Point,
+    pub b: Point,
     /// `None` off the surface's area.
-    z_mm: Option<f64>,
+    pub z_mm: Option<f64>,
     /// Which straight stretch of the ring it is of.
-    stretch: usize,
+    pub stretch: usize,
 }
 
 /// The rings as they are cut.
@@ -1065,51 +1069,9 @@ impl Rings<'_> {
         Ok(())
     }
 
-    /// `leaves`, a run of steps one after another with a height each,
-    /// as the points of the moves that cut it: each point as high as
-    /// the two steps it joins (`wraps`: the last step joins the first),
-    /// and at or above the floor there; then each straight stretch's
-    /// points merged ([`merged`]). The last point of a run that wraps
-    /// is its first again.
+    /// [`leaf_points`] on the surface the rings are cut on.
     fn points_of(&self, leaves: &[Leaf], wraps: bool) -> Vec<Point3> {
-        let surface = self.cut.probe.surface;
-        let height = |index: usize| leaves.get(index).and_then(|leaf| leaf.z_mm);
-        let at = |p: Point, before: Option<f64>, after: Option<f64>| {
-            let z_mm = match (before, after) {
-                (Some(a), Some(b)) => a.max(b),
-                (a, b) => a.or(b).unwrap_or(f64::NEG_INFINITY),
-            };
-            Point3::new(p.x, p.y, z_mm.max(surface.floor_at(p)))
-        };
-        let last = leaves.len().saturating_sub(1);
-        let mut out: Vec<Point3> = Vec::new();
-        let mut stretch: Vec<Point3> = Vec::new();
-        for (index, leaf) in leaves.iter().enumerate() {
-            if index == 0 {
-                let before = if wraps { height(last) } else { None };
-                stretch.push(at(leaf.a, before, leaf.z_mm));
-            }
-            let after = if index < last {
-                height(index + 1)
-            } else if wraps {
-                height(0)
-            } else {
-                None
-            };
-            let end = at(leaf.b, leaf.z_mm, after);
-            stretch.push(end);
-            let turns = leaves
-                .get(index + 1)
-                .is_none_or(|next| next.stretch != leaf.stretch);
-            if turns {
-                let points = merged(&stretch);
-                let skip = usize::from(!out.is_empty());
-                out.extend(points.into_iter().skip(skip));
-                stretch.clear();
-                stretch.push(end);
-            }
-        }
-        out
+        leaf_points(self.cut.probe.surface, leaves, wraps)
     }
 
     /// Cuts `run`: its heights read, broken where the cutter would be
@@ -1242,12 +1204,58 @@ impl Rings<'_> {
     }
 }
 
+/// `leaves`, a run of steps one after another with a height each,
+/// as the points of the moves that cut it: each point as high as
+/// the two steps it joins (`wraps`: the last step joins the first),
+/// and at or above the floor there; then each straight stretch's
+/// points merged ([`merged`]). The last point of a run that wraps
+/// is its first again.
+pub(super) fn leaf_points(surface: &Surface, leaves: &[Leaf], wraps: bool) -> Vec<Point3> {
+    let height = |index: usize| leaves.get(index).and_then(|leaf| leaf.z_mm);
+    let at = |p: Point, before: Option<f64>, after: Option<f64>| {
+        let z_mm = match (before, after) {
+            (Some(a), Some(b)) => a.max(b),
+            (a, b) => a.or(b).unwrap_or(f64::NEG_INFINITY),
+        };
+        Point3::new(p.x, p.y, z_mm.max(surface.floor_at(p)))
+    };
+    let last = leaves.len().saturating_sub(1);
+    let mut out: Vec<Point3> = Vec::new();
+    let mut stretch: Vec<Point3> = Vec::new();
+    for (index, leaf) in leaves.iter().enumerate() {
+        if index == 0 {
+            let before = if wraps { height(last) } else { None };
+            stretch.push(at(leaf.a, before, leaf.z_mm));
+        }
+        let after = if index < last {
+            height(index + 1)
+        } else if wraps {
+            height(0)
+        } else {
+            None
+        };
+        let end = at(leaf.b, leaf.z_mm, after);
+        stretch.push(end);
+        let turns = leaves
+            .get(index + 1)
+            .is_none_or(|next| next.stretch != leaf.stretch);
+        if turns {
+            let points = merged(&stretch);
+            let skip = usize::from(!out.is_empty());
+            out.extend(points.into_iter().skip(skip));
+            stretch.clear();
+            stretch.push(end);
+        }
+    }
+    out
+}
+
 /// The ring `points` as the moves that cut it round from its point
 /// nearest `from`, in plan, and back to it (upstream's
 /// `rotateContourToNearestEntry`, which takes the nearest corner): the
 /// nearest point of the ring itself, which on a straight move between
 /// two corners is a point of that move, at the move's height there.
-fn entered_nearest(points: &[Point3], from: Point) -> Vec<Point3> {
+pub(super) fn entered_nearest(points: &[Point3], from: Point) -> Vec<Point3> {
     let mut best = (f64::INFINITY, 0_usize, 0.0_f64);
     for (index, (a, b)) in points.iter().zip(points.iter().cycle().skip(1)).enumerate() {
         let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -1709,4 +1717,4 @@ fn finish(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -21,9 +21,12 @@
 //! Parallel strategy by `parallel`, every move of it held above what
 //! [`Refined`] finds along it, and only where its slope range lets it
 //! cut when it sets one ([`SlopeDomain`]); its Waterline strategy by
-//! `waterline`, rings at levels held to the same surface. The Constant
-//! scallop strategy and the cleanup are not built yet:
-//! [`generate_surface_finish`] refuses each by name.
+//! `waterline`, rings at levels held to the same surface; its Constant
+//! scallop strategy by `constant_scallop`, the curves of a distance
+//! field along the surface (`field`), held to it too. Any of them may
+//! begin with the cleanup after roughing (`cleanup`): a pass along the
+//! walls and over the floors of the terraces a Surface Rough left, held
+//! to the same surface.
 //!
 //! Frames: project space, Y-up, Z-up, millimetres, Z = 0 at the stock's
 //! bottom (ADR-0001). The files ported from PureCutCNC say what was
@@ -31,8 +34,11 @@
 //! not change.
 
 mod boundary;
+mod cleanup;
+mod constant_scallop;
 mod drop;
 mod feed;
+mod field;
 mod heights;
 mod kept;
 mod parallel;
@@ -114,7 +120,13 @@ pub fn generate_surface_rough(
 /// Finish: Parallel"); with the Waterline strategy, rings round the
 /// models at levels a step-down apart, at their flats and top, with
 /// rings added where the surface is shallow when `adaptive` is set
-/// (`waterline.rs` says how). With a slope range (`slope_min_deg`,
+/// (`waterline.rs` says how); with the Constant scallop strategy,
+/// passes a spacing apart along the surface, so the ridges between them
+/// are as high on a slope as on a flat (`constant_scallop.rs` says
+/// how). With a cleanup after roughing (`cleanup`), the toolpath begins
+/// with a pass along the walls and over the floors of the terraces the
+/// nearest Surface Rough before it left, each at its final level
+/// (`cleanup.rs` says how). With a slope range (`slope_min_deg`,
 /// `slope_max_deg`) a pass is cut only where the cutter's path over the
 /// surface is that steep, and a range no surface is in cuts nothing,
 /// with [`Warning::SurfaceSlopeEmpty`]. No cutting point is below the
@@ -126,12 +138,13 @@ pub fn generate_surface_rough(
 /// # Errors
 ///
 /// No toolpath is returned when:
-/// - its strategy is Constant scallop ([`CamError::SurfaceNotBuilt`]),
-///   or it sets the cleanup after roughing
-///   ([`CamError::SurfaceOptionNotBuilt`]): neither is built yet, and
-///   neither is passed over; a Waterline is set to cut both ways
-///   ([`CamError::SurfaceRingDirection`]), or has no step-down where its
-///   scallop height does not set one;
+/// - its cleanup asks for a pass its tool cannot cut
+///   ([`CamError::SurfaceCleanupCutter`]); a Waterline or a Constant scallop is set to cut
+///   both ways ([`CamError::SurfaceRingDirection`],
+///   [`CamError::SurfaceScallopDirection`]), or a Waterline has no
+///   step-down where its scallop height does not set one;
+/// - a Constant scallop's spacing is finer than its surface can be
+///   sampled ([`CamError::ScallopSpacingTooFine`]);
 /// - its slope range is not one ([`CamError::SurfaceSlopeInvalid`]), or
 ///   picks out too many separate patches
 ///   ([`CamError::SurfaceSlopeTooComplex`]);
@@ -150,7 +163,8 @@ pub fn generate_surface_rough(
 /// - the boundary leaves nowhere to cut on the stock
 ///   ([`CamError::SurfaceEmptyBoundary`]);
 /// - it would take more passes, points or samples than one operation
-///   may ([`CamError::SurfaceTooFine`]), or a Waterline more levels
+///   may ([`CamError::SurfaceTooFine`]; a Constant scallop also more
+///   cells of its field, curves or points of them), or a Waterline more levels
 ///   ([`CamError::SurfaceTooManyLevels`]) or a level with more corners
 ///   ([`CamError::SurfaceTooDense`]).
 #[must_use = "the toolpath is the whole point"]
@@ -158,10 +172,28 @@ pub fn generate_surface_finish(
     project: &Project,
     op: &SurfaceFinishOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    match op.strategy {
-        dc_project::FinishStrategy::Waterline => waterline::generate(project, op),
-        _ => parallel::generate(project, op),
+    let (passes, mut warnings) = match op.strategy {
+        // A Waterline's surface is the same with or without the cleanup
+        // (`cleanup::beyond_mm`), which it is not given.
+        dc_project::FinishStrategy::Waterline => {
+            waterline::generate(project, &cleanup::without(op))
+        }
+        dc_project::FinishStrategy::ConstantScallop => constant_scallop::generate(project, op),
+        dc_project::FinishStrategy::Parallel => parallel::generate(project, op),
+    }?;
+    if cleanup::asked(op).is_none() {
+        return Ok((passes, warnings));
     }
+    // The cleanup first, on the surface the strategy was cut on.
+    let (cleaned, said) = cleanup::generate(project, op, surface_finish_cell_mm(project, op)?)?;
+    for warning in said {
+        if !warnings.contains(&warning) {
+            warnings.push(warning);
+        }
+    }
+    let mut moves = cleaned.moves;
+    moves.extend(passes.moves);
+    Ok((Toolpath { moves }, warnings))
 }
 
 /// How far apart, at most, the points are that a Parallel finish reads
@@ -184,8 +216,11 @@ pub const FINISH_STEP_MM: f64 = parallel::FOLLOW_STEP_MM;
 /// range.
 pub fn surface_finish_cell_mm(project: &Project, op: &SurfaceFinishOp) -> Result<f64, CamError> {
     match op.strategy {
-        dc_project::FinishStrategy::Waterline => waterline::asked_cell_of(project, op),
-        _ => parallel::asked_cell_of(project, op),
+        dc_project::FinishStrategy::Waterline => {
+            waterline::asked_cell_of(project, &cleanup::without(op))
+        }
+        dc_project::FinishStrategy::ConstantScallop => constant_scallop::asked_cell_of(project, op),
+        dc_project::FinishStrategy::Parallel => parallel::asked_cell_of(project, op),
     }
 }
 
@@ -347,7 +382,7 @@ impl Surface {
                 tip,
                 leave_beside_mm: op.leave_mm,
                 leave_above_floor_mm: 0.0,
-                beyond_mm: waterline::beyond_mm(op),
+                beyond_mm: waterline::beyond_mm(op).max(cleanup::beyond_mm(op)),
             },
         )
         .map_err(|e| e.for_op(&op.id))

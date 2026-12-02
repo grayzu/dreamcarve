@@ -201,10 +201,11 @@ pub(super) fn asked_cell_of(project: &Project, op: &SurfaceFinishOp) -> Result<f
     asked().map_err(|e| e.for_op(&op.id))
 }
 
-/// Refuses what of `op` is not built yet, by name: the two other
-/// strategies (slices 16 and 17) and the cleanup after roughing
-/// (slice 18). None is ever passed over: a toolpath that ignored one
-/// would not be the one asked for.
+/// Refuses what of `op` is not a Parallel finish, by name: the two
+/// other strategies, which `super::generate_surface_finish` cuts by
+/// their own modules. None is ever passed over: a toolpath that ignored
+/// one would not be the one asked for. The cleanup after roughing is
+/// cut before the passes (`super::cleanup`).
 fn refuse_unbuilt(op: &SurfaceFinishOp) -> Result<(), CamError> {
     let kind = match op.strategy {
         FinishStrategy::Parallel => None,
@@ -213,22 +214,11 @@ fn refuse_unbuilt(op: &SurfaceFinishOp) -> Result<(), CamError> {
             Some("Surface Finish with the Constant scallop strategy")
         }
     };
-    if let Some(kind) = kind {
-        return Err(CamError::SurfaceNotBuilt {
+    match kind {
+        Some(kind) => Err(CamError::SurfaceNotBuilt {
             op: op.id.clone(),
             name: op.name.clone(),
             kind,
-        });
-    }
-    let option = op
-        .cleanup
-        .is_some_and(|c| c.walls || c.floors)
-        .then_some("the cleanup after roughing (cleanup)");
-    match option {
-        Some(option) => Err(CamError::SurfaceOptionNotBuilt {
-            op: op.id.clone(),
-            name: op.name.clone(),
-            option,
         }),
         None => Ok(()),
     }

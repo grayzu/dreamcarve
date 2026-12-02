@@ -1360,6 +1360,28 @@ pub enum CamError {
         /// The option in words, with its fields.
         option: &'static str,
     },
+    /// A Surface Finish asks for a cleanup after roughing its tool cannot
+    /// cut (capability 146): the walls' pass takes an end mill or a ball
+    /// nose, the floors' an end mill, whose flat bottom leaves a floor
+    /// flat. A ball's floor pass leaves scallops, which the finish is
+    /// for; a V-bit and a tapered ball nose stand off a wall by their
+    /// shank's radius, not their tip's. Refused, never cut otherwise.
+    #[error(
+        "operation `{op}` cleans up after roughing ({passes}) with tool `{tool}`, {cutter}; the walls take an end mill or a ball nose, the floors an end mill: choose such a tool or clear the pass"
+    )]
+    SurfaceCleanupCutter {
+        /// The operation.
+        op: OperationId,
+        /// The tool's name.
+        tool: String,
+        /// The tool's id.
+        tool_id: ToolId,
+        /// The cutter in words.
+        cutter: &'static str,
+        /// The passes it cannot cut, in words: `walls and floors` or
+        /// `floors`.
+        passes: &'static str,
+    },
     /// A Surface Finish's scallop height is 0 or less, or not below the
     /// radius of its tool's ball (`surface_scallop_out_of_range`;
     /// upstream's `finishScallopHeightOutOfRange`). Validation reports
@@ -1440,6 +1462,34 @@ pub enum CamError {
     SurfaceRingDirection {
         /// The operation.
         op: OperationId,
+    },
+    /// A Constant scallop Surface Finish is set to cut both ways
+    /// (capability 144): each of its passes is a curve a spacing in from
+    /// the one before, cut one way, Conventional or Climb, and only a
+    /// Parallel finish's passes can alternate.
+    #[error(
+        "operation `{op}` is a Constant scallop set to cut both ways, which only a Parallel finish can: each pass is cut one way along the surface; set direction to conventional or climb"
+    )]
+    SurfaceScallopDirection {
+        /// The operation.
+        op: OperationId,
+    },
+    /// A Constant scallop Surface Finish's spacing is finer than its
+    /// surface is sampled (capability 148; upstream's
+    /// `constantScallopResolutionTooCoarse`): its passes are curves of a
+    /// field with a value at each cell of the grid, and a cell wider
+    /// than the spacing cannot place one. Refused before any work, never
+    /// cut coarsely.
+    #[error(
+        "operation `{op}` spaces its passes {spacing_mm:.4} mm apart, finer than its surface can be sampled, in cells of {cell_mm:.4} mm: a constant scallop's passes cannot be placed closer than a cell; raise the scallop height or the stepover, or cut a smaller area with a boundary"
+    )]
+    ScallopSpacingTooFine {
+        /// The operation.
+        op: OperationId,
+        /// The spacing asked for, mm.
+        spacing_mm: f64,
+        /// The cell the surface is sampled at, mm.
+        cell_mm: f64,
     },
     /// A Surface Finish would take more work than one operation may:
     /// its passes are too close for the area it cuts, or its tool too
