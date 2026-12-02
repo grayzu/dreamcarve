@@ -88,7 +88,10 @@ fn twenty_edits(project: &Project) -> Vec<Command> {
             id: instance("i4"),
             name: "Square".into(),
         },
-        Command::DuplicateInstances(vec![instance("i4")]),
+        Command::DuplicateInstances {
+            ids: vec![instance("i4")],
+            link: dc_app::CopyLink::Linked,
+        },
         Command::SetStock(Stock {
             width_mm: 300.0,
             height_mm: 200.0,

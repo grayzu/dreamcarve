@@ -1321,6 +1321,8 @@ pub(crate) fn context_menu(
                 ))),
                 _ => {
                     if let Some(command) = dc_app::tree::menu_command(project, item, ids) {
+                        // Duplicate makes copies as Linked Copies says.
+                        let command = command.linking(state.app.prefs().copy_link);
                         out.push(Action::Run(Box::new(command)));
                     }
                 }

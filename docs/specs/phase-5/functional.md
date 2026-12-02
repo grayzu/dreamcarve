@@ -318,9 +318,11 @@ capability 52); what a tool holds before it commits is not project data.
     circle stretched becomes an ellipse, and keeps its name. A polygon,
     a gear and a text scale evenly or not at all.
     This holds while the shape sits square to the axes; a rotated one
-    scales evenly only. A linked copy cannot be stretched, alone or
-    with its other copies: the status bar says *Make Unique to stretch
-    this copy*. A shape that cannot take a stretch holds back the whole
+    scales evenly only. A stretched linked copy stretches every copy
+    of its shape, each about its own centre (amended 2026-12-01, after
+    the maintainer's request for copies that change together; phase 6,
+    capability 127a; it was refused with *Make Unique to stretch this
+    copy*). A shape that cannot take a stretch holds back the whole
     selection, and says why.
 
     A size the shape cannot have is refused at its field with the
@@ -796,6 +798,16 @@ capability 52); what a tool holds before it commits is not project data.
 ### Arranging and organising
 
 98. **Copies.** *Duplicate* (`Ctrl`/`⌘ D`) is phase 4's linked copy.
+    Amended 2026-12-01, after the maintainer's request ("copying … a
+    shape that has tool operations should carry those with it, provide
+    an option to make the copies instances of the source"): every copy
+    below (Duplicate, Paste, Alt-drag, Array) joins the operations that
+    cut its source and gets its tabs, and is a linked copy or a shape
+    of its own as the **Linked Copies** option says (amended 2026-12-02:
+    an Alt-drag's copy is always linked, and an array's as its bar
+    chooses for it); phase 6,
+    capability 127a, has the rules, and where this item says a copy is
+    linked or not linked, 127a's option decides.
     New in this phase:
     - **Make Unique** (**Shape** menu, context menu): the selected
       linked copies each get a definition of their own, so editing one
@@ -806,7 +818,9 @@ capability 52); what a tool holds before it commits is not project data.
       the Viewport (their middle at the pointer; the context menu's
       Paste, where the menu was opened), else 10 mm off the originals
       and 10 mm further with each paste, as shapes of their own (not
-      linked), selected, visible and unlocked. What was cut pastes
+      linked; amended 2026-12-01: linked when Linked Copies is on and
+      the project still has the outline they were copied from, 127a),
+      selected, visible and unlocked. What was cut pastes
       first where it was. A pasted shape keeps its name when the
       project has none like it, else it is named as a copy is. The
       clipboard is the app's, not the system's, and survives opening
@@ -897,7 +911,11 @@ capability 52); what a tool holds before it commits is not project data.
     **Keep** (the default; the choice is kept while the app runs)
     makes the mirrored shapes new linked copies of the selection, named
     as Duplicate names them, in the selection's groups, cut by no
-    operation until they are added to one, and selects them; **Move**
+    operation until they are added to one, and selects them (amended
+    2026-12-01, after the maintainer's request: each is cut by every
+    operation that cuts its source and has its tabs, and is linked or
+    not as the bar's **Linked Copies** choice says, which starts at the app's option and is for that mirror alone (2026-12-02);
+    phase 6, 127a); **Move**
     mirrors the shapes themselves. One undo step (*Mirror “name”*,
     *Mirror 3 shapes*). A mirror is a placement: an arc stays an arc
     that turns the other way, a shape that keeps its sizes (a
@@ -1145,8 +1163,9 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
      Stretching an unrotated rectangle to W 80 changes its width and
      leaves its corner size and its transform's scale alone; stretching
      a circle makes an ellipse; stretching a polygon is refused;
-     stretching a linked copy is refused with its reason. Convert to
-     Path leaves the outline equal and `shape` `null`.
+     stretching a linked copy stretches its copies too (amended
+     2026-12-01, phase 6, 127a; it was refused with its reason). Convert
+     to Path leaves the outline equal and `shape` `null`.
 116. **Text** (91). *DreamCarve* in each bundled outline font at height
      10: the outline's capital D is 10 mm tall within 0.05 mm; every
      profile is closed; the counters of `D`, `e`, `a` and `r`… nest
@@ -1222,7 +1241,9 @@ saves. Tolerances are `EPS_MM` (1e-6 mm) unless stated.
 122. **Copies** (98). Make Unique on one of two linked copies gives it
      a new definition equal to the old; editing it leaves the other.
      Copy and Paste give unlinked shapes with equal outlines, in this
-     project and in another opened after. A 3 × 2 grid array at pitch
+     project and in another opened after (amended 2026-12-01: with
+     Linked Copies off; on, a paste in the same project is linked,
+     phase 6, 127a). A 3 × 2 grid array at pitch
      20 × 15 makes five linked copies at those offsets in a group;
      with gaps of 5 the pitch is the shape's size plus 5; a
      circular array of 6 over 360° about (50, 50) places the copies 60°
@@ -1409,5 +1430,5 @@ Decided here so the work can proceed; each waits for the maintainer.
 | 6 | The roadmap's "join" read as both joining open paths (97) and welding closed shapes (95, with Subtract and Intersect, which phase 4's out-of-scope list sent here as "booleans"). | Both are in. |
 | 7 | Extend, arrays along a path and scaled arrays exist in PureCutCNC and are left out. | Out, listed under "Out of scope"; any can be a later slice. |
 | 8 | A click with no snap candidate: PureCutCNC discards it. | Taken at the pointer. |
-| 9 | Paste makes independent shapes; Duplicate and Alt-drag make linked copies. | As stated in 98. |
+| 9 | Paste makes independent shapes; Duplicate and Alt-drag make linked copies. | As stated in 98. **Reversed 2026-12-01**, after the maintainer's request for copies that carry their operations and an option to link them: one **Linked Copies** option, on by default, decides for every kind of copy, Paste included (phase 6, capability 127a). |
 | 10 | The roadmap lists the GUI tool-library editor in phase 5; phase 4 built it. | Struck from phase 5 in `docs/plan.md`. |

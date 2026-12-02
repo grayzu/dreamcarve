@@ -599,7 +599,11 @@ folder are app preferences, kept outside the project.
       alone.
 59. **Duplicate and delete.** *Duplicate* makes a linked copy (CONTEXT:
     Linked Copy) offset by 10 mm, named `<name> (2)`, sharing the
-    definition, so phase 5's shape editing will edit both. *Delete* removes
+    definition, so phase 5's shape editing will edit both (amended
+    2026-12-01, after the maintainer's request: the copy is also cut by
+    the operations that cut its original and has its tabs, and is linked
+    while the Linked Copies option is on, its default; phase 6,
+    capability 127a). *Delete* removes
     the instance from every operation's targets as well as from the tree;
     when an operation is left with no targets the Warnings drawer says so
     (validation's `operation_has_no_targets`: an error, so its row is the

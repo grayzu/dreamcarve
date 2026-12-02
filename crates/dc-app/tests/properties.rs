@@ -522,6 +522,7 @@ fn zero_is_refused_where_nothing_would_be_left() {
             ids: vec![first.id],
             placements: vec![Transform::translate(0.0, 20.0)],
             group: None,
+            link: dc_app::CopyLink::Linked,
         })
         .unwrap();
     let both: Vec<InstanceId> = harness

@@ -239,8 +239,9 @@ the centre of each corner.
 
 ![Arrange ▸ Array… for the hole: Columns 2, Rows 2, Spacing X 144, Spacing Y 64, and three more holes previewed at the plate's other corners](figures/app/design-13-array-holes.png)
 
-The copies of an array are **linked copies**: they are the same shape
-placed again, so a size changed on one changes them all
+The copies of an array are **linked copies** (the tool bar's **Linked
+Copies** is **Linked**): they are the same shape placed again, so a size
+changed on one changes them all
 ([Change it](#change-it), below). An array is filed in a **group** of
 its own in the Shapes list, `Slot 1 array`, and a click on any of its
 shapes on the Viewport selects them all.

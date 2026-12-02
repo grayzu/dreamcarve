@@ -80,6 +80,11 @@ pub struct Prefs {
     /// (**Shape ▸ Keep Tool Shapes**; capability 95, after the
     /// maintainer's request of 2026-11-29). Off until ticked.
     pub keep_tool_shapes: bool,
+    /// Whether copies are linked copies of their sources (**Linked
+    /// Copies**, phase 6, capability 127a): Duplicate, Paste, an
+    /// Alt-drag, an array and a kept mirror. Linked until changed;
+    /// written to `gui.toml`.
+    pub copy_link: crate::command::CopyLink,
     /// What the Text tool sets a text in, as last set (capability 91).
     pub text: TextPrefs,
     /// The Simulate step's display and quality, as last set (phase 6,

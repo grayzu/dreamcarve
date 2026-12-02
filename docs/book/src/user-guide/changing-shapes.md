@@ -216,9 +216,9 @@ Notes:
   tool bar says how many and why before you click **Done**, and the
   others are cut.
 - Open paths have corners too; their two ends are not corners.
-- A [linked copy](copies-and-arrays.md) follows, since the copies are
-  one shape placed several times. Use **Make Unique** first to change
-  one copy alone.
+- A [linked copy](copies-and-arrays.md#linked-copies) follows, since
+  the copies are one shape placed several times. Use **Make Unique**
+  first to change one copy alone.
 - Operations that cut the shape still cut it, from the new outline.
 
 **Escape** drops the corners you picked; a second **Escape** puts the

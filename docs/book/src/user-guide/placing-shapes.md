@@ -168,6 +168,10 @@ box, unless you chose another point.
   side stays where it is, whatever the link and the origin say. A side
   too short on screen to carry a handle has none: zoom in.
 
+A [linked copy](copies-and-arrays.md#linked-copies) resizes with its
+others, each about its own counterpart of the origin and the way it
+faces.
+
 Resizing changes what is cut: a 20 mm square pocket is a different
 pocket. A circle stretched with the link open is no longer a circle, so a
 Drill or a Bore skips it, with a warning.
@@ -231,9 +235,14 @@ gives the point and mirrors.
 **Original** chooses what happens to the shapes you selected:
 
 - **Keep** (the first time) leaves them where they are and adds the
-  mirrored shapes as new linked copies, named as Duplicate names them
+  mirrored shapes as new copies, named as Duplicate names them
   (`square (2)`) and selected. They are in the same groups. Like any
-  [copy](#copies), no operation cuts them until you add them to one.
+  [copy](#copies), they are cut by the operations that cut the
+  originals and have their tabs. While Keep is chosen the tool bar also
+  has **Linked Copies**: **Linked** makes them linked copies,
+  **Independent** shapes of their own. It starts at the Linked Copies
+  setting of Sketch options and is for this mirror alone
+  ([Linked copies](copies-and-arrays.md#linked-copies)).
 - **Move** mirrors the shapes themselves.
 
 The choice stays for the next mirror while the app runs. Escape takes
@@ -286,25 +295,32 @@ stayed where it was`.
 shape, 10 mm to the right and 10 mm up, and selects it. The copy of
 `square` is named `square (2)`.
 
-The copy is a **linked copy**: it shares its outline with the original,
-and both rows carry the linked-copy mark. Each has its own place, size,
-rotation, name, eye and padlock, so you can move and turn one without the
-other.
+The copy is cut as the original is: every operation that cuts the
+original cuts it too, so its row counts the same operations, and it has
+the original's tabs.
 
-No operation cuts a new copy: its row counts 0. Add it to an operation's
-targets, or select it and add an operation for it
-([Adding an operation](operations.md#adding-an-operation)).
+While **Linked Copies** is ticked, as it is until you untick it, the
+copy is a **linked copy**: it shares its outline with the original, and
+both rows carry the linked-copy mark. A resize, a change to the
+operations that cut it, its tabs or **Construction** is made to both.
+Each has its own place, rotation, name, eye and padlock, so you can move
+and turn one without the other
+([Linked copies](copies-and-arrays.md#linked-copies)).
 
 To change one copy without the others, choose **Shape ▸ Make Unique**.
-**Alt**-drag a shape to drag a linked copy out of it. Cut, copy and
+**Alt**-drag a shape to drag a linked copy out of it, whether Linked
+Copies is ticked or not. Cut, copy and
 paste, copies in rows and rings, and **Align** and **Distribute**, which
 line shapes up with each other or with the stock, are in
 [Copies, arrays and alignment](copies-and-arrays.md).
 
 A copy 10 mm from its original lies over it, unless the shape is smaller
-than that. The app says so while it does: a `shapes_overlap` warning in
-the Warnings drawer, and an amber dot on the Design step. Drag the copy
-clear of the original and both go
+than that. The app says so while it does. Because the copy is cut by
+the same operations, two outlines one operation cuts that cross are an
+error, which the Warnings drawer names (*shapes `square` … and
+`square (2)` … cross each other*), with a red dot on the Design step;
+a `shapes_overlap` warning lists it with any other shape it lies over.
+Drag the copy clear of the original and both go
 ([Warnings](warnings.md#what-the-drawing-holds)).
 
 ## Deleting

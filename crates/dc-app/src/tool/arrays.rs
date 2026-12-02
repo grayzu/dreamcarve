@@ -16,7 +16,7 @@ use super::{
 };
 use crate::app::App;
 use crate::array::{self, Array, ArrayError, Circular, Grid, GridSpacing};
-use crate::command::{Command, selection_bounds};
+use crate::command::{Command, CopyLink, selection_bounds};
 use crate::error::CommandError;
 use crate::strings::StrKey;
 use crate::units;
@@ -120,7 +120,13 @@ impl App {
             return Err(CommandError::NothingSelected);
         }
         let asked = self.array_asked()?;
-        array::command(self.project(), self.strings(), ids, &asked)
+        array::command(
+            self.project(),
+            self.strings(),
+            ids,
+            &asked,
+            self.tool.copy_link,
+        )
     }
 
     /// Hands `event` to the Array mode.
@@ -166,6 +172,11 @@ impl App {
             }
             Event::Option(ToolOption::ArrayTurn(turn)) => {
                 self.prefs_mut().adjust.array.turn = turn;
+                Reply::default()
+            }
+            Event::Option(ToolOption::LinkedCopies(linked)) => {
+                // For this array alone: the option is left.
+                self.tool.copy_link = CopyLink::from_linked(linked);
                 Reply::default()
             }
             // A click on the Viewport is a circular array's centre.
@@ -278,6 +289,31 @@ impl App {
             draft.snap = Some(self.snap_at(&pointer, None, &[]));
         }
         self.tool.draft = draft;
+    }
+
+    /// The Array and Mirror bars' **Linked Copies** choice, `help` its
+    /// tooltip: whether the copies of this array or mirror are linked,
+    /// which starts at the app's option (phase 6, capability 127a,
+    /// amended 2026-12-02).
+    pub(super) fn linked_copies_choice(&self, help: StrKey) -> Choice {
+        let strings = self.strings();
+        let linked = self.tool.copy_link.is_linked();
+        Choice {
+            label: strings.get(StrKey::CopiesLinked).to_owned(),
+            help: strings.get(help).to_owned(),
+            list: false,
+            selected: usize::from(!linked),
+            options: [
+                (StrKey::CopiesLinkedOn, true),
+                (StrKey::CopiesLinkedOff, false),
+            ]
+            .into_iter()
+            .map(|(label, on)| ChoiceOption {
+                label: strings.get(label).to_owned(),
+                option: ToolOption::LinkedCopies(on),
+            })
+            .collect(),
+        }
     }
 
     /// The Array mode's tool bar.
@@ -420,7 +456,11 @@ impl App {
             can_finish: ready.is_ok() && self.tool.problems.is_empty(),
             text: None,
             fields,
-            choices: vec![kind, second],
+            choices: vec![
+                kind,
+                second,
+                self.linked_copies_choice(StrKey::CopiesLinkedArrayHelp),
+            ],
             actions: Vec::new(),
             note: None,
         }

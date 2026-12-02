@@ -679,7 +679,8 @@ impl App {
             | ToolOption::CornerScope(_)
             | ToolOption::ArrayKind(_)
             | ToolOption::ArraySpacing(_)
-            | ToolOption::ArrayTurn(_) => {}
+            | ToolOption::ArrayTurn(_)
+            | ToolOption::LinkedCopies(_) => {}
             // The Text tool's, and a text's in Properties.
             ToolOption::Font(_) | ToolOption::TextAlign(_) => {}
         }

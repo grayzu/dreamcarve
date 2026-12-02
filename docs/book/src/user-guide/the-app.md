@@ -104,8 +104,10 @@ Rules divide the strip into four parts:
   ([Snapping and the grid](snapping.md)).
 - **Sketch options**, the options that hold for whatever you draw or
   change next: **Draw as Construction**
-  ([Drawing shapes](drawing-shapes.md#construction-geometry)) and
-  **Keep Tool Shapes** ([Changing shapes](changing-shapes.md)).
+  ([Drawing shapes](drawing-shapes.md#construction-geometry)),
+  **Keep Tool Shapes** ([Changing shapes](changing-shapes.md)) and
+  **Linked Copies**, whether copies change together
+  ([Copies, arrays and alignment](copies-and-arrays.md#linked-copies)).
 
 An option in a menu or a list, such as **Keep Tool Shapes** or a kind
 of snap, has a box at its left, empty or ticked. Clicking it leaves
