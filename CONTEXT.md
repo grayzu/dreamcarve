@@ -137,7 +137,8 @@ bits, or of 32-bit float or signed heights): each pixel's brightness is a
 height. Its settings are Width and Height on the stock, White at and Black
 at (how far below the stock top the brightest and the darkest pixel are,
 either the deeper), Invert, Curve (a gamma) and Smoothing (a blur in
-pixels). Stored as a 16-bit gray PNG with the value range a float TIFF
+pixels). Outside its rectangle the surface continues flat at the height
+of the nearest point of its edge. Stored as a 16-bit gray PNG with the value range a float TIFF
 stood for. Not a mesh, and not a bitmap.
 _Avoid_: Depth map, grayscale relief, bump map, height field (that is the
 simulation's internal grid), bitmap (a picture a Photo V-Carve carves)
@@ -458,8 +459,8 @@ _PureCutCNC_: surface roughing
 An operation on models (format 33) that follows their surface with the
 tool's own shape (ball, flat, V or tapered ball), so the tool touches the
 surface and never enters it. Strategies: Parallel (straight passes at an
-angle), Waterline, and Constant scallop (coming). A Slope Range limits
-it to the steep or the shallow parts.
+angle), Waterline and Constant Scallop. A Slope Range limits it to the
+steep or the shallow parts; *After roughing* begins it with a Cleanup.
 _Avoid_: 3D finish, raster finish (Parallel is the strategy), profile (a
 2D operation)
 _PureCutCNC_: surface finishing
@@ -469,13 +470,40 @@ The Surface Finish strategy that cuts closed rings at levels a
 step-down apart (`step_down_mm`, or from the scallop height for a ball
 nose), and at every flat wide enough for the tool, each ring the model's
 outline at its level grown by the tool's radius, let down until the tool
-touches the surface. Best on steep sides. *Adaptive* (`adaptive`, on by
-default) adds rings a spacing apart where the surface between two levels
-is shallow and fills flats and tops. Conventional or Climb, never both
-ways. Not a Surface Rough's levels, which clear area.
+touches the surface, but never more than the tool's radius below its
+level; a tool taller than it is wide (a tapered ball nose, a V-bit
+narrower than 90°) stands out where its flank clears the model above.
+Flats and tops are always filled with rings a spacing apart; *Adaptive*
+(`adaptive`, on by default) adds rings where the surface between two
+levels is shallow. Best on steep sides. Conventional or Climb, never
+both ways. Not a Surface Rough's levels, which clear area.
 _Avoid_: Contour finish, Z-level finish, waterline rough (a Surface
 Rough)
 _PureCutCNC_: waterline (a finish strategy)
+
+**Constant Scallop**:
+The Surface Finish strategy (`"constant_scallop"`) that spaces its
+passes a spacing apart along the surface, not in plan, working in from
+the edge of the area it cuts, so the ridges between passes are about as
+high on steep parts as on shallow ones. More, shorter moves than a
+Parallel. Conventional or Climb, never both ways.
+_Avoid_: Constant stepover, scallop finish, spiral finish, offset finish
+_PureCutCNC_: constant scallop (a finish strategy)
+
+**Cleanup**:
+A Surface Finish's pass before its strategy's (`cleanup`, the panel's
+**After roughing**, off by default): along the **walls** and over the
+**floors** of the terraces the nearest Surface Rough before it left,
+each at its final level, cut with the finish's own tool. Walls take an
+end mill or a ball nose, floors an end mill. A recess's walls and the
+boundary's edge are not cleaned.
+_Avoid_: Rest machining, pencil finish, cleanup operation (it is an
+option of Surface Finish, not an operation)
+_PureCutCNC_: surface cleanup (an operation of its own)
+
+**After Roughing**:
+The panel's name for a Surface Finish's Cleanup switch.
+_Avoid_: Using it for a Surface Rough, or for rest machining in general
 
 **Slope Range**:
 A Surface Finish's *Slope from* and *Slope to* (`slope_min_deg`,
@@ -500,8 +528,9 @@ _Avoid_: Cusp height, stepover (the spacing itself), surface finish
 **Floor**:
 The lowest a surface operation cuts: its models' bottom, never below the
 stock's bottom, raised to the floor of a Pocket whose area holds the
-models (a relief in a recess), by a Surface Rough's `leave_axial_mm`, and
-over a tab to the tab's top.
+models (a relief in a recess), by a Surface Rough's `leave_axial_mm`,
+over a tab to the tab's top, and beside a Heightmap to the height its
+picture continues at (its nearest edge's), never above the stock top.
 _Avoid_: Bottom (of the stock or a model), depth, base
 
 **Kept Material**:
