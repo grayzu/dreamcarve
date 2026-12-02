@@ -304,17 +304,12 @@ pub(super) fn asked_cell_of(project: &Project, op: &SurfaceFinishOp) -> Result<f
     asked().map_err(|e| e.for_op(&op.id))
 }
 
-/// Refuses what of `op` a Waterline does not do: the cleanup after
-/// roughing, which is not built (slice 18), and cutting both ways,
-/// which a ring has no sense of. Neither is passed over.
+/// Refuses what of `op` a Waterline does not do: cutting both ways,
+/// which a ring has no sense of. It is never passed over. The cleanup
+/// after roughing is not this module's: `super::generate_surface_finish`
+/// cuts it (`super::cleanup`) and gives the rings the operation without
+/// it.
 fn refuse_unbuilt(op: &SurfaceFinishOp) -> Result<(), CamError> {
-    if op.cleanup.is_some_and(|c| c.walls || c.floors) {
-        return Err(CamError::SurfaceOptionNotBuilt {
-            op: op.id.clone(),
-            name: op.name.clone(),
-            option: "the cleanup after roughing (cleanup)",
-        });
-    }
     if op.direction == FinishDirection::BothWays {
         return Err(CamError::SurfaceRingDirection { op: op.id.clone() });
     }
