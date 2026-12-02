@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the Simulate step remembers between sessions (phase 6 functional
-//! spec, capability 124): Quality, Colour, Layers, the Uncut material
-//! switch, its threshold and the last Speed. They are the app's, written
+//! spec, capability 124): Quality, Colour, Layers, Stock opacity
+//! (117a), the Uncut material switch, its threshold and the last Speed. They are the app's, written
 //! under `[simulation]` in `gui.toml`; the project file holds nothing of
 //! the simulation.
+
+use std::ops::RangeInclusive;
 
 use dc_job::sim::{Quality, UNCUT_MM, UNCUT_RANGE_MM};
 
@@ -74,6 +76,13 @@ impl Default for Layers {
     }
 }
 
+/// The stock's opacity the slider offers, percent (capability 117a): 10
+/// so the stock never vanishes, 100 for a solid stock.
+pub const STOCK_OPACITY_PERCENT: RangeInclusive<u32> = 10..=100;
+
+/// What one step of the slider moves the stock's opacity, percent.
+pub const STOCK_OPACITY_STEP_PERCENT: u32 = 5;
+
 /// The Simulate step's preferences.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SimPrefs {
@@ -91,6 +100,9 @@ pub struct SimPrefs {
     /// The last Speed chosen; `None` until one is, and then a job opens
     /// at [`Speed::opening`].
     pub speed: Option<Speed>,
+    /// How opaque the stock is drawn, percent (capability 117a): 100, a
+    /// solid stock, until changed.
+    pub stock_opacity_percent: u32,
 }
 
 impl Default for SimPrefs {
@@ -102,6 +114,7 @@ impl Default for SimPrefs {
             uncut_shown: false,
             uncut_mm: UNCUT_MM,
             speed: None,
+            stock_opacity_percent: 100,
         }
     }
 }
@@ -116,6 +129,13 @@ impl SimPrefs {
         } else {
             self.uncut_mm.clamp(least, most)
         }
+    }
+
+    /// The stock's opacity, held to [`STOCK_OPACITY_PERCENT`].
+    #[must_use]
+    pub fn stock_opacity_percent(&self) -> u32 {
+        self.stock_opacity_percent
+            .clamp(*STOCK_OPACITY_PERCENT.start(), *STOCK_OPACITY_PERCENT.end())
     }
 }
 
@@ -173,6 +193,23 @@ mod tests {
         }
         assert_eq!(Colouring::parse("wood"), None);
         assert_eq!(quality_named("ultra"), None);
+    }
+
+    /// Capability 117a: the stock is solid until the slider moves, and
+    /// an opacity from outside the slider's range (a hand-edited
+    /// `gui.toml`) is held to it, so the stock never vanishes; a value
+    /// inside it is kept as it is, off the slider's steps or not.
+    #[test]
+    fn stock_opacity_is_whole_and_held_to_its_range() {
+        let mut prefs = SimPrefs::default();
+        assert_eq!(prefs.stock_opacity_percent, 100);
+        assert_eq!(prefs.stock_opacity_percent(), 100);
+        for (set, want) in [(0, 10), (9, 10), (10, 10), (57, 57), (100, 100), (250, 100)] {
+            prefs.stock_opacity_percent = set;
+            assert_eq!(prefs.stock_opacity_percent(), want, "{set} %");
+        }
+        assert_eq!(STOCK_OPACITY_PERCENT, 10..=100);
+        assert_eq!(STOCK_OPACITY_STEP_PERCENT, 5);
     }
 
     #[test]

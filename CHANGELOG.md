@@ -31,6 +31,15 @@ before that; its changes are those under Unreleased.
   the project file is new
   ([Copies, arrays and alignment](docs/book/src/user-guide/copies-and-arrays.md#linked-copies)).
 
+- **Stock opacity in the simulation.** The Simulate step's **Display**
+  section has a **Stock opacity** slider, 10 % to 100 % in steps of
+  5 %, 100 % at first. Below 100 % the stock is a veil over the bed, the
+  tool and the Toolpath, Rapids and Origin lines, so a path at the
+  bottom of a deep cut, or under stock not yet cut, can be followed;
+  only the stock's nearest surface is laid over them. At 100 % the
+  picture is as before. It is remembered in `gui.toml` with the other
+  Simulate settings; nothing in the project file is new
+  ([Simulation](docs/book/src/user-guide/simulation.md#display)).
 - **Mirror.** **Arrange ▸ Mirror…** mirrors the selected shapes about a
   line: two points clicked on the Viewport, with snapping, or a point
   and an angle typed in the tool bar, the mirrored shapes previewed as
