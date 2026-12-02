@@ -633,12 +633,13 @@ const PHOTO_CASES: [&str; 2] = ["photo-raster-inch", "photo-raster-metric"];
 /// not matched, in `crates/dc-cam/tests/surface_golden.rs`; a finish's
 /// heights differ from PureCutCNC's within each case's stated bound, so
 /// its comparison stays there too.
-const SURFACE_CASES: [&str; 5] = [
+const SURFACE_CASES: [&str; 6] = [
     "surface-block-rough",
     "surface-model-in-pocket-rough",
     "surface-block-parallel",
     "surface-cone-parallel",
     "surface-cone-waterline",
+    "surface-block-waterline",
 ];
 
 /// True for the two surface operations.
