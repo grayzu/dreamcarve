@@ -327,9 +327,11 @@ pub(crate) struct Bounds {
 /// `neighbours`:
 ///
 /// - *Around the model*: the outline grown by the radius for a finish,
-///   so its cutter reaches a diameter past the outline, and by `2 · (R +
-///   leave) + 0.001` for a rough, the ring one pass wide a finish with
-///   no larger a tool needs cleared.
+///   so its cutter reaches a diameter past the outline, and by
+///   `beyond_mm` more (what a Waterline's rings stand off the model's
+///   walls: its leave and its stand-off); and by `2 · (R + leave) +
+///   0.001` for a rough, the ring one pass wide a finish with no larger
+///   a tool needs cleared.
 /// - *The whole stock*: the stock's rectangle, grown by the radius for
 ///   a rough.
 /// - *Inside shapes*: the shapes to cut within, inset by the radius so
@@ -349,6 +351,7 @@ pub(crate) fn bounds_of(
     cut: Cut,
     radius_mm: f64,
     leave_mm: f64,
+    beyond_mm: f64,
     outline: &[Region],
     neighbours: &[Region],
 ) -> Result<Bounds, CamError> {
@@ -356,7 +359,7 @@ pub(crate) fn bounds_of(
     let (reach, keep_out, within) = match boundary {
         Boundary::AroundModel => {
             let by_mm = match cut {
-                Cut::Finish => radius_mm,
+                Cut::Finish => radius_mm + beyond_mm.max(0.0),
                 Cut::Rough => 2.0 * clear_mm + ROUGH_RING_SLACK_MM,
             };
             (grown(outline, by_mm), Vec::new(), None)

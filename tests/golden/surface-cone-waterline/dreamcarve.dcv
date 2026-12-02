@@ -1,0 +1,966 @@
+{
+  "version": 33,
+  "name": "surface-cone-waterline",
+  "display_units": "mm",
+  "flatten_tolerance_mm": 0.01,
+  "arc_fit_tolerance_mm": 0.01,
+  "stock": {
+    "width_mm": 101.6,
+    "height_mm": 92.2,
+    "thickness_mm": 50.8
+  },
+  "origin": {
+    "xy": "bottom_left",
+    "z": "stock_top"
+  },
+  "heights": {
+    "clearance_mm": null,
+    "tool_change_machine_z_mm": null,
+    "park": null
+  },
+  "tools": [
+    {
+      "id": "t1",
+      "name": "6 mm ball nose",
+      "vendor": null,
+      "product_id": null,
+      "number": null,
+      "cutter": "ball_nose",
+      "diameter_mm": 6.0,
+      "flutes": 2,
+      "feed_mm_min": 600.0,
+      "plunge_mm_min": 220.0,
+      "rpm": 16000,
+      "step_down_mm": 0.6,
+      "step_over_fraction": 0.067
+    }
+  ],
+  "operations": [
+    {
+      "kind": "surface_finish",
+      "id": "o1",
+      "name": "Finish",
+      "enabled": true,
+      "targets": [
+        "i1"
+      ],
+      "tool": "t1",
+      "strategy": "waterline",
+      "scallop_height_mm": null,
+      "step_over_fraction": 0.067,
+      "step_down_mm": 0.6,
+      "angle_deg": 0.0,
+      "direction": "conventional",
+      "leave_mm": 0.0,
+      "slope_min_deg": null,
+      "slope_max_deg": null,
+      "adaptive": true,
+      "cleanup": null,
+      "boundary": "around_model",
+      "safe_z_mm": 5.08
+    }
+  ],
+  "tabs": [],
+  "groups": [],
+  "instances": [
+    {
+      "id": "i1",
+      "definition": "d1",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        -1.0,
+        0.0,
+        84.2
+      ],
+      "name": "Cone",
+      "visible": true,
+      "locked": false,
+      "construction": false,
+      "group": null,
+      "z_top_mm": 44.45,
+      "z_bottom_mm": 0.0
+    },
+    {
+      "id": "i2",
+      "definition": "d2",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "name": "Boundary",
+      "visible": true,
+      "locked": false,
+      "construction": false,
+      "group": null,
+      "z_top_mm": null,
+      "z_bottom_mm": null
+    }
+  ],
+  "bitmaps": [],
+  "models": [
+    {
+      "id": "m1",
+      "name": "Cone",
+      "source": null,
+      "shape": {
+        "kind": "mesh",
+        "units": "mm",
+        "up": "z",
+        "flipped": false,
+        "turn_x_deg": 0.0,
+        "turn_y_deg": 0.0,
+        "data": {
+          "vertices_base64": "qN1uQY8SykEAAAAAHT9NQTfsC0IAAAAA7AdVQdOoM0IAAAAAJ9iCQd2JWUIAAAAAhsybQeJMg0EAAAAArfOtQYD6ekIAAAAAMj7RQSq0EEEAAAAAe+boQavZikIAAAAAvA8KQmj0aUAAAAAAFdYXQhjxk0IAAAAAx/AvQrtLHT8AAAAAA7k+QukkmEIAAAAAY61XQi37Aj4AAAAAn3VmQs8rl0IAAAAAUpB+QtSpDkAAAAAAVSuGQsMWkUIAAAAAlPmQQrLL2EAAAAAAp+OWQuJPhkIAAAAASLafQjBJV0EAAAAAEkCkQlwmb0IAAAAAKn2qQt6FrkEAAAAAfletQoXDS0IAAAAANZKwQvRH+kEAAAAAT4uxQpbgJEIAAAAAe+boQavZikIzM8tBrfOtQYD6ekIzM8tBFdYXQhjxk0IzM8tBA7k+QukkmEIzM8tBn3VmQs8rl0IzM8tBVSuGQsMWkUIzM8tBp+OWQuJPhkIzM8tBEkCkQlwmb0IzM8tBfletQoXDS0IzM8tBT4uxQpbgJEIzM8tBNZKwQvRH+kEzM8tBKn2qQt6FrkEzM8tBSLafQjBJV0EzM8tBlPmQQrLL2EAzM8tBUpB+QtSpDkAzM8tBY61XQi37Aj4zM8tBx/AvQrtLHT8zM8tBvA8KQmj0aUAzM8tBMj7RQSq0EEEzM8tBhsybQeJMg0EzM8tBqN1uQY8SykEzM8tBHT9NQTfsC0IzM8tB7AdVQdOoM0IzM8tBJ9iCQd2JWUIzM8tBMzNLQmZmGELNzDFC",
+          "triangles_base64": "AAAAAAEAAAACAAAAAgAAAAMAAAAAAAAAAwAAAAQAAAAAAAAAAwAAAAUAAAAEAAAABQAAAAYAAAAEAAAABQAAAAcAAAAGAAAABwAAAAgAAAAGAAAABwAAAAkAAAAIAAAACQAAAAoAAAAIAAAACQAAAAsAAAAKAAAACwAAAAwAAAAKAAAACwAAAA0AAAAMAAAADQAAAA4AAAAMAAAADQAAAA8AAAAOAAAADwAAABAAAAAOAAAADwAAABEAAAAQAAAAEQAAABIAAAAQAAAAEQAAABMAAAASAAAAEwAAABQAAAASAAAAEwAAABUAAAAUAAAAFQAAABYAAAAUAAAAFQAAABcAAAAWAAAAGAAAAAcAAAAFAAAABQAAABkAAAAYAAAAGgAAAAkAAAAHAAAABwAAABgAAAAaAAAAGwAAAAsAAAAJAAAACQAAABoAAAAbAAAAHAAAAA0AAAALAAAACwAAABsAAAAcAAAAHQAAAA8AAAANAAAADQAAABwAAAAdAAAAHgAAABEAAAAPAAAADwAAAB0AAAAeAAAAEwAAABEAAAAeAAAAHgAAAB8AAAATAAAAFQAAABMAAAAfAAAAHwAAACAAAAAVAAAAFwAAABUAAAAgAAAAIAAAACEAAAAXAAAAFgAAABcAAAAhAAAAIQAAACIAAAAWAAAAFAAAABYAAAAiAAAAIgAAACMAAAAUAAAAEgAAABQAAAAjAAAAIwAAACQAAAASAAAAJQAAABAAAAASAAAAEgAAACQAAAAlAAAAJgAAAA4AAAAQAAAAEAAAACUAAAAmAAAAJwAAAAwAAAAOAAAADgAAACYAAAAnAAAAKAAAAAoAAAAMAAAADAAAACcAAAAoAAAAKQAAAAgAAAAKAAAACgAAACgAAAApAAAAKgAAAAYAAAAIAAAACAAAACkAAAAqAAAAKgAAACsAAAAEAAAABAAAAAYAAAAqAAAAKwAAACwAAAAAAAAAAAAAAAQAAAArAAAALAAAAC0AAAABAAAAAQAAAAAAAAAsAAAALQAAAC4AAAACAAAAAgAAAAEAAAAtAAAALgAAAC8AAAADAAAAAwAAAAIAAAAuAAAALwAAABkAAAAFAAAABQAAAAMAAAAvAAAAIwAAADAAAAAkAAAAIgAAADAAAAAjAAAAIQAAADAAAAAiAAAAIQAAACAAAAAwAAAAIAAAAB8AAAAwAAAAHwAAAB4AAAAwAAAAHgAAAB0AAAAwAAAAHQAAABwAAAAwAAAAHAAAABsAAAAwAAAAMAAAABsAAAAaAAAAMAAAABoAAAAYAAAAMAAAABgAAAAZAAAAMAAAABkAAAAvAAAAMAAAAC8AAAAuAAAAMAAAAC4AAAAtAAAAMAAAAC0AAAAsAAAAMAAAACwAAAArAAAAMAAAACsAAAAqAAAAMAAAACoAAAApAAAAMAAAACkAAAAoAAAAJwAAADAAAAAoAAAAJgAAADAAAAAnAAAAJQAAADAAAAAmAAAAJAAAADAAAAAlAAAA"
+        }
+      }
+    }
+  ],
+  "post_processor": {
+    "id": "grblhal",
+    "definition_version": 4,
+    "file_extension": "nc",
+    "spindle_control": "automatic",
+    "spindle_on_dwell_s": 3.0,
+    "tool_change_mode": "separate_programs",
+    "decimal_places": {
+      "mm": 3,
+      "inch": 4
+    },
+    "use_canned_cycles": false,
+    "first_tool": "set_current"
+  },
+  "definitions": {
+    "d1": {
+      "id": "d1",
+      "name": "Cone",
+      "shape": null,
+      "profiles": [
+        {
+          "vertices": [
+            {
+              "x": 53.9193229675293,
+              "y": 0.1279113069176674,
+              "bulge": 0.0
+            },
+            {
+              "x": 63.64093780517578,
+              "y": 2.2291154637932777,
+              "bulge": 0.0
+            },
+            {
+              "x": 72.48745727539062,
+              "y": 6.774865128099918,
+              "bulge": 0.0
+            },
+            {
+              "x": 79.85601806640625,
+              "y": 13.455368019640446,
+              "bulge": 0.0
+            },
+            {
+              "x": 85.24446105957031,
+              "y": 21.815364815294743,
+              "bulge": 0.0
+            },
+            {
+              "x": 88.28556060791016,
+              "y": 31.285133339464664,
+              "bulge": 0.0
+            },
+            {
+              "x": 88.77208709716797,
+              "y": 41.2193221822381,
+              "bulge": 0.0
+            },
+            {
+              "x": 86.67088317871094,
+              "y": 50.940937019884586,
+              "bulge": 0.0
+            },
+            {
+              "x": 82.12513732910156,
+              "y": 59.787460304796696,
+              "bulge": 0.0
+            },
+            {
+              "x": 75.44463348388672,
+              "y": 67.15602109581232,
+              "bulge": 0.0
+            },
+            {
+              "x": 67.08463287353516,
+              "y": 72.54445645958185,
+              "bulge": 0.0
+            },
+            {
+              "x": 57.614864349365234,
+              "y": 75.58556363731623,
+              "bulge": 0.0
+            },
+            {
+              "x": 47.6806755065918,
+              "y": 76.07209012657404,
+              "bulge": 0.0
+            },
+            {
+              "x": 37.95906448364258,
+              "y": 73.97088620811701,
+              "bulge": 0.0
+            },
+            {
+              "x": 29.112539291381836,
+              "y": 69.4251327291131,
+              "bulge": 0.0
+            },
+            {
+              "x": 21.743982315063477,
+              "y": 62.74462888389826,
+              "bulge": 0.0
+            },
+            {
+              "x": 16.35554313659668,
+              "y": 54.38463208824396,
+              "bulge": 0.0
+            },
+            {
+              "x": 13.314434051513672,
+              "y": 44.914867378771305,
+              "bulge": 0.0
+            },
+            {
+              "x": 12.827908515930176,
+              "y": 34.98067853599787,
+              "bulge": 0.0
+            },
+            {
+              "x": 14.929115295410156,
+              "y": 25.25906179100275,
+              "bulge": 0.0
+            },
+            {
+              "x": 19.474864959716797,
+              "y": 16.412540413439274,
+              "bulge": 0.0
+            },
+            {
+              "x": 26.15536880493164,
+              "y": 9.043985344469547,
+              "bulge": 0.0
+            },
+            {
+              "x": 34.51536560058594,
+              "y": 3.6555423513054848,
+              "bulge": 0.0
+            },
+            {
+              "x": 43.98513412475586,
+              "y": 0.6144368425011635,
+              "bulge": 0.0
+            }
+          ],
+          "closed": true
+        }
+      ],
+      "model": "m1"
+    },
+    "d2": {
+      "id": "d2",
+      "name": "Boundary",
+      "shape": null,
+      "profiles": [
+        {
+          "vertices": [
+            {
+              "x": 51.9103502168946,
+              "y": 86.97795967638328,
+              "bulge": 0.0
+            },
+            {
+              "x": 51.177022702439764,
+              "y": 86.94255765844407,
+              "bulge": 0.0
+            },
+            {
+              "x": 50.96003316822268,
+              "y": 86.93222482348136,
+              "bulge": 0.0
+            },
+            {
+              "x": 50.058814092589614,
+              "y": 86.88652920837883,
+              "bulge": 0.0
+            },
+            {
+              "x": 49.68574564597693,
+              "y": 86.86888407914715,
+              "bulge": 0.0
+            },
+            {
+              "x": 45.769425645958805,
+              "y": 86.67778193210658,
+              "bulge": 0.0
+            },
+            {
+              "x": 45.68297963908199,
+              "y": 86.672979376169,
+              "bulge": 0.0
+            },
+            {
+              "x": 45.59851336336422,
+              "y": 86.66914,
+              "bulge": 0.0
+            },
+            {
+              "x": 45.51449313663751,
+              "y": 86.66914,
+              "bulge": 0.0
+            },
+            {
+              "x": 45.489093136637514,
+              "y": 86.6666,
+              "bulge": 0.0
+            },
+            {
+              "x": 45.55043747850319,
+              "y": 86.6666,
+              "bulge": 0.0
+            },
+            {
+              "x": 44.37253391039775,
+              "y": 86.60920794679764,
+              "bulge": 0.0
+            },
+            {
+              "x": 44.24841429232205,
+              "y": 86.60231241246011,
+              "bulge": 0.0
+            },
+            {
+              "x": 44.201526399313416,
+              "y": 86.60043689673975,
+              "bulge": 0.0
+            },
+            {
+              "x": 44.059088093563126,
+              "y": 86.5941063053731,
+              "bulge": 0.0
+            },
+            {
+              "x": 43.95909373151783,
+              "y": 86.58822428407629,
+              "bulge": 0.0
+            },
+            {
+              "x": 43.43885955061229,
+              "y": 86.56035459581354,
+              "bulge": 0.0
+            },
+            {
+              "x": 41.73583367570745,
+              "y": 86.01538631584398,
+              "bulge": 0.0
+            },
+            {
+              "x": 37.83595616079643,
+              "y": 84.7628523648009,
+              "bulge": 0.0
+            },
+            {
+              "x": 37.16237615250237,
+              "y": 84.54679839987641,
+              "bulge": 0.0
+            },
+            {
+              "x": 36.3722702512448,
+              "y": 84.29274505542058,
+              "bulge": 0.0
+            },
+            {
+              "x": 34.87553182861596,
+              "y": 83.81246736123238,
+              "bulge": 0.0
+            },
+            {
+              "x": 33.22220007615747,
+              "y": 83.27998278091772,
+              "bulge": 0.0
+            },
+            {
+              "x": 30.871391070448066,
+              "y": 81.76600264139165,
+              "bulge": 0.0
+            },
+            {
+              "x": 28.903770966337877,
+              "y": 80.49657031615928,
+              "bulge": 0.0
+            },
+            {
+              "x": 27.90120737379781,
+              "y": 79.85188385412086,
+              "bulge": 0.0
+            },
+            {
+              "x": 25.319192024879015,
+              "y": 78.1882010578717,
+              "bulge": 0.0
+            },
+            {
+              "x": 24.197396214717248,
+              "y": 77.46191018077978,
+              "bulge": 0.0
+            },
+            {
+              "x": 23.702884731585062,
+              "y": 76.9184909685466,
+              "bulge": 0.0
+            },
+            {
+              "x": 23.03029198759036,
+              "y": 76.17711033027973,
+              "bulge": 0.0
+            },
+            {
+              "x": 19.934281538646037,
+              "y": 72.76108567578414,
+              "bulge": 0.0
+            },
+            {
+              "x": 18.460318999667024,
+              "y": 71.13718556818485,
+              "bulge": 0.0
+            },
+            {
+              "x": 16.985567870801315,
+              "y": 69.5075236064551,
+              "bulge": 0.0
+            },
+            {
+              "x": 13.08444306189156,
+              "y": 61.91297892726696,
+              "bulge": 0.0
+            },
+            {
+              "x": 12.084508543687562,
+              "y": 59.965575590888186,
+              "bulge": 0.0
+            },
+            {
+              "x": 11.882489693323006,
+              "y": 59.05209905010936,
+              "bulge": 0.0
+            },
+            {
+              "x": 9.811268155665427,
+              "y": 49.46674004143573,
+              "bulge": 0.0
+            },
+            {
+              "x": 9.88647499733595,
+              "y": 47.93183677279657,
+              "bulge": 0.0
+            },
+            {
+              "x": 10.023607240184424,
+              "y": 45.13332322429616,
+              "bulge": 0.0
+            },
+            {
+              "x": 10.135405727193303,
+              "y": 42.833831616499864,
+              "bulge": 0.0
+            },
+            {
+              "x": 10.229446152313255,
+              "y": 40.93523168232141,
+              "bulge": 0.0
+            },
+            {
+              "x": 10.337820695417923,
+              "y": 38.74296949608987,
+              "bulge": 0.0
+            },
+            {
+              "x": 11.344835750850851,
+              "y": 35.609392561418915,
+              "bulge": 0.0
+            },
+            {
+              "x": 13.619276322893542,
+              "y": 28.52322276031422,
+              "bulge": 0.0
+            },
+            {
+              "x": 15.318907810883571,
+              "y": 25.885162262716015,
+              "bulge": 0.0
+            },
+            {
+              "x": 16.6198391454447,
+              "y": 23.865161460028325,
+              "bulge": 0.0
+            },
+            {
+              "x": 19.437244043076547,
+              "y": 19.49749669677272,
+              "bulge": 0.0
+            },
+            {
+              "x": 20.389569208530556,
+              "y": 18.63307846966831,
+              "bulge": 0.0
+            },
+            {
+              "x": 23.00615986539377,
+              "y": 16.260364223541863,
+              "bulge": 0.0
+            },
+            {
+              "x": 24.591168459288937,
+              "y": 14.822680146386952,
+              "bulge": 0.0
+            },
+            {
+              "x": 25.954070273823362,
+              "y": 13.586914695148648,
+              "bulge": 0.0
+            },
+            {
+              "x": 27.392143364372092,
+              "y": 12.285952786182161,
+              "bulge": 0.0
+            },
+            {
+              "x": 30.236780720496338,
+              "y": 10.822996431603979,
+              "bulge": 0.0
+            },
+            {
+              "x": 30.386984435952343,
+              "y": 10.746621661033132,
+              "bulge": 0.0
+            },
+            {
+              "x": 32.83694016335282,
+              "y": 9.487440692555326,
+              "bulge": 0.0
+            },
+            {
+              "x": 33.80988463307425,
+              "y": 8.986996670270413,
+              "bulge": 0.0
+            },
+            {
+              "x": 36.10358334064647,
+              "y": 7.808396226955339,
+              "bulge": 0.0
+            },
+            {
+              "x": 36.4843775980738,
+              "y": 7.612559180278427,
+              "bulge": 0.0
+            },
+            {
+              "x": 36.96068492097741,
+              "y": 7.379075198462951,
+              "bulge": 0.0
+            },
+            {
+              "x": 37.70666392309697,
+              "y": 7.213302086880823,
+              "bulge": 0.0
+            },
+            {
+              "x": 47.43281397288515,
+              "y": 5.1113524027404225,
+              "bulge": 0.0
+            },
+            {
+              "x": 49.02738677678519,
+              "y": 5.18905404360844,
+              "bulge": 0.0
+            },
+            {
+              "x": 49.689649783105956,
+              "y": 5.22204032361675,
+              "bulge": 0.0
+            },
+            {
+              "x": 50.42297729755595,
+              "y": 5.257442341555716,
+              "bulge": 0.0
+            },
+            {
+              "x": 50.63996683177979,
+              "y": 5.267775176518755,
+              "bulge": 0.0
+            },
+            {
+              "x": 51.541185907413784,
+              "y": 5.313470791621325,
+              "bulge": 0.0
+            },
+            {
+              "x": 51.914254354025125,
+              "y": 5.331115920852941,
+              "bulge": 0.0
+            },
+            {
+              "x": 55.830574354042064,
+              "y": 5.522218067893457,
+              "bulge": 0.0
+            },
+            {
+              "x": 55.91702036091838,
+              "y": 5.52702062383103,
+              "bulge": 0.0
+            },
+            {
+              "x": 56.03366146566696,
+              "y": 5.532322492228691,
+              "bulge": 0.0
+            },
+            {
+              "x": 56.05197909777915,
+              "y": 5.533399999999997,
+              "bulge": 0.0
+            },
+            {
+              "x": 56.04956252149695,
+              "y": 5.533399999999997,
+              "bulge": 0.0
+            },
+            {
+              "x": 57.22746608960083,
+              "y": 5.590792053202274,
+              "bulge": 0.0
+            },
+            {
+              "x": 57.35158570767736,
+              "y": 5.5976875875398635,
+              "bulge": 0.0
+            },
+            {
+              "x": 57.39847360068517,
+              "y": 5.599563103260176,
+              "bulge": 0.0
+            },
+            {
+              "x": 57.54091190643652,
+              "y": 5.605893694626902,
+              "bulge": 0.0
+            },
+            {
+              "x": 57.64090626848123,
+              "y": 5.611775715923649,
+              "bulge": 0.0
+            },
+            {
+              "x": 58.16114044938782,
+              "y": 5.6396454041865,
+              "bulge": 0.0
+            },
+            {
+              "x": 59.67374335870666,
+              "y": 6.123678335168528,
+              "bulge": 0.0
+            },
+            {
+              "x": 61.98024671731332,
+              "y": 6.8646013062500995,
+              "bulge": 0.0
+            },
+            {
+              "x": 62.148612363218156,
+              "y": 6.918172193583454,
+              "bulge": 0.0
+            },
+            {
+              "x": 63.398488615693296,
+              "y": 7.320372698453255,
+              "bulge": 0.0
+            },
+            {
+              "x": 64.43702645991121,
+              "y": 7.653009514082952,
+              "bulge": 0.0
+            },
+            {
+              "x": 65.22772974876744,
+              "y": 7.907254944583349,
+              "bulge": 0.0
+            },
+            {
+              "x": 66.72446817138324,
+              "y": 8.387532638767366,
+              "bulge": 0.0
+            },
+            {
+              "x": 68.37696911317549,
+              "y": 8.919749641889323,
+              "bulge": 0.0
+            },
+            {
+              "x": 69.71942319834524,
+              "y": 9.783237696671863,
+              "bulge": 0.0
+            },
+            {
+              "x": 71.44500099501329,
+              "y": 10.896349736348755,
+              "bulge": 0.0
+            },
+            {
+              "x": 76.28234259642747,
+              "y": 14.012787362903556,
+              "bulge": 0.0
+            },
+            {
+              "x": 76.6194779765703,
+              "y": 14.231673766429115,
+              "bulge": 0.0
+            },
+            {
+              "x": 76.78404522734564,
+              "y": 14.337099661457074,
+              "bulge": 0.0
+            },
+            {
+              "x": 76.95631539074338,
+              "y": 14.449336283064696,
+              "bulge": 0.0
+            },
+            {
+              "x": 77.402757737437,
+              "y": 14.737663631971023,
+              "bulge": 0.0
+            },
+            {
+              "x": 79.01497896640508,
+              "y": 16.512988954142095,
+              "bulge": 0.0
+            },
+            {
+              "x": 79.02836662606788,
+              "y": 16.529054145737465,
+              "bulge": 0.0
+            },
+            {
+              "x": 83.14014820232656,
+              "y": 21.06333070964841,
+              "bulge": 0.0
+            },
+            {
+              "x": 84.61444983593474,
+              "y": 22.692495960232232,
+              "bulge": 0.0
+            },
+            {
+              "x": 87.3267685258913,
+              "y": 27.97294789323692,
+              "bulge": 0.0
+            },
+            {
+              "x": 89.51545289158467,
+              "y": 32.23425002947327,
+              "bulge": 0.0
+            },
+            {
+              "x": 89.71745952859808,
+              "y": 33.14767134466428,
+              "bulge": 0.0
+            },
+            {
+              "x": 90.2195296093956,
+              "y": 35.46942689596646,
+              "bulge": 0.0
+            },
+            {
+              "x": 90.3109259637675,
+              "y": 35.89340442874728,
+              "bulge": 0.0
+            },
+            {
+              "x": 90.90794873015844,
+              "y": 38.65241176619644,
+              "bulge": 0.0
+            },
+            {
+              "x": 91.17410898336975,
+              "y": 39.88942322874049,
+              "bulge": 0.0
+            },
+            {
+              "x": 91.29953946215201,
+              "y": 40.46431292315913,
+              "bulge": 0.0
+            },
+            {
+              "x": 91.32797455588083,
+              "y": 40.60390338328247,
+              "bulge": 0.0
+            },
+            {
+              "x": 91.78872806209816,
+              "y": 42.73258458200651,
+              "bulge": 0.0
+            },
+            {
+              "x": 91.37818847429996,
+              "y": 51.12731940003583,
+              "bulge": 0.0
+            },
+            {
+              "x": 91.26216585216679,
+              "y": 53.45387829649606,
+              "bulge": 0.0
+            },
+            {
+              "x": 90.97747198661466,
+              "y": 54.34737904376733,
+              "bulge": 0.0
+            },
+            {
+              "x": 89.37644224312824,
+              "y": 59.328360467947306,
+              "bulge": 0.0
+            },
+            {
+              "x": 88.69258951578031,
+              "y": 61.46126916030757,
+              "bulge": 0.0
+            },
+            {
+              "x": 88.40582857267242,
+              "y": 62.349466771703696,
+              "bulge": 0.0
+            },
+            {
+              "x": 87.98141584339322,
+              "y": 63.6757565507012,
+              "bulge": 0.0
+            },
+            {
+              "x": 82.91917823385279,
+              "y": 71.53177623720498,
+              "bulge": 0.0
+            },
+            {
+              "x": 82.16124495416918,
+              "y": 72.70409359970627,
+              "bulge": 0.0
+            },
+            {
+              "x": 75.64605882913045,
+              "y": 78.61296852616996,
+              "bulge": 0.0
+            },
+            {
+              "x": 74.60586875711459,
+              "y": 79.55397176980289,
+              "bulge": 0.0
+            },
+            {
+              "x": 74.20793541415637,
+              "y": 79.91400669914604,
+              "bulge": 0.0
+            },
+            {
+              "x": 71.54614646454127,
+              "y": 81.28292673037666,
+              "bulge": 0.0
+            },
+            {
+              "x": 68.68614966197141,
+              "y": 82.75102455620738,
+              "bulge": 0.0
+            },
+            {
+              "x": 65.1156660056395,
+              "y": 84.58741944535231,
+              "bulge": 0.0
+            },
+            {
+              "x": 64.63931507902252,
+              "y": 84.82092480153705,
+              "bulge": 0.0
+            },
+            {
+              "x": 63.897240028398116,
+              "y": 84.98583036834248,
+              "bulge": 0.0
+            },
+            {
+              "x": 63.3555273544913,
+              "y": 85.1044142372574,
+              "bulge": 0.0
+            },
+            {
+              "x": 63.27555030454403,
+              "y": 85.12040964724686,
+              "bulge": 0.0
+            },
+            {
+              "x": 62.83008385545363,
+              "y": 85.21672671732046,
+              "bulge": 0.0
+            },
+            {
+              "x": 62.712755034312586,
+              "y": 85.24223298278592,
+              "bulge": 0.0
+            },
+            {
+              "x": 61.334677677235675,
+              "y": 85.53971462628775,
+              "bulge": 0.0
+            },
+            {
+              "x": 60.5602431337928,
+              "y": 85.70729718322949,
+              "bulge": 0.0
+            },
+            {
+              "x": 58.40892159729449,
+              "y": 86.17210455179996,
+              "bulge": 0.0
+            },
+            {
+              "x": 56.213539223489406,
+              "y": 86.64726254242676,
+              "bulge": 0.0
+            },
+            {
+              "x": 55.747751143883704,
+              "y": 86.74762571980035,
+              "bulge": 0.0
+            },
+            {
+              "x": 55.66454734687219,
+              "y": 86.76527501007553,
+              "bulge": 0.0
+            },
+            {
+              "x": 54.16688876859115,
+              "y": 87.08863311220438,
+              "bulge": 0.0
+            },
+            {
+              "x": 52.57261322320745,
+              "y": 87.0109459563912,
+              "bulge": 0.0
+            }
+          ],
+          "closed": true
+        }
+      ]
+    }
+  }
+}

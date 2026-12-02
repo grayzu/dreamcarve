@@ -968,6 +968,29 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
             },
             "its scallop_height_mm 0.05 mm does nothing: a scallop height is the ridge a ball leaves, and its tool has no ball; its passes are spaced by the stepover, 2.54 mm apart. Clear the scallop height, or use a ball nose or a tapered ball nose",
         ),
+        (
+            Warning::SurfaceSlopeEmpty {
+                op: op(),
+                slope_min_deg: 89.5,
+                slope_max_deg: 90.0,
+            },
+            "none of the surface it may cut is from 89.5° to 90° steep, its slope range, so it cuts nothing; widen slope_min_deg and slope_max_deg, or clear them to cut the whole surface",
+        ),
+        (
+            Warning::SurfaceRefinementCoarsened {
+                op: op(),
+                requested_mm: 0.05,
+                effective_mm: 0.123_45,
+            },
+            "the rings it adds between its levels were spaced 0.123 mm apart where its settings ask 0.05 mm, to keep it within the work one operation may take; the shallow parts of the surface are left with higher ridges. Cut a smaller area with a boundary, or finish the shallow parts with a Parallel finish and a slope range",
+        ),
+        (
+            Warning::SurfaceRefinementTruncated {
+                op: op(),
+                rings: 20_000,
+            },
+            "it stopped adding rings between its levels after 20000, the most one operation may add, so some shallow parts of the surface, the lowest, have only their levels' rings; cut a smaller area with a boundary, or finish the shallow parts with a Parallel finish and a slope range",
+        ),
     ]
 }
 
@@ -1051,7 +1074,10 @@ const fn next_code(code: WarningCode) -> Option<WarningCode> {
         C::SurfaceFloorCollapsed => C::SurfaceBelowStock,
         C::SurfaceBelowStock => C::SurfaceBeyondFlute,
         C::SurfaceBeyondFlute => C::SurfaceScallopNotUsed,
-        C::SurfaceScallopNotUsed => return None,
+        C::SurfaceScallopNotUsed => C::SurfaceSlopeEmpty,
+        C::SurfaceSlopeEmpty => C::SurfaceRefinementCoarsened,
+        C::SurfaceRefinementCoarsened => C::SurfaceRefinementTruncated,
+        C::SurfaceRefinementTruncated => return None,
     })
 }
 
@@ -1088,7 +1114,7 @@ fn every_warning_code_has_a_variant() {
         count += 1;
         code = next_code(c);
     }
-    assert_eq!(count, 69);
+    assert_eq!(count, 72);
 }
 
 #[test]

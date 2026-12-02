@@ -230,7 +230,7 @@ fn variants(
         next += 1;
         for row in dc_app::editor::fields::rows(&op) {
             let made: Vec<Option<Command>> = match row.kind {
-                FieldKind::Choice(options) => (0..options.len())
+                FieldKind::Choice(options) | FieldKind::Strategy(options) => (0..options.len())
                     .map(|i| editor::choose(project, &op, row, i).ok().flatten())
                     .collect(),
                 FieldKind::Toggle(_) | FieldKind::TabRequest => [true, false]
@@ -345,7 +345,8 @@ fn every_length_and_rate_field_accepts_unit_strings() {
                     dc_app::editor::fields::FieldKind::CountersinkDepth
                 );
             // A Waterline's Step-down is in the table behind its flag
-            // (`editor::surface::BUILT`), and reached once it is built.
+            // (`editor::surface::BUILT`), and reached, by choosing the
+            // strategy, once it is built.
             let not_built = kind == Kind::SurfaceFinish
                 && row.key == "step_down_mm"
                 && !dc_app::editor::surface::BUILT.waterline;

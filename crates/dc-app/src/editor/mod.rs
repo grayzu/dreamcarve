@@ -333,8 +333,11 @@ impl<'r> Slot<'r> {
         if self.choice(op) == Some(index) {
             return Ok(None);
         }
-        // A strategy the generator does not cut yet is never written.
-        if surface::unavailable(self.row, index).is_some() {
+        // A strategy the generator does not cut yet is never written,
+        // nor a choice the operation is not offered.
+        if surface::unavailable(self.row, index).is_some()
+            || !surface::offered(self.row, op).contains(&index)
+        {
             return Err(CommandError::FieldRefused {
                 field: self.key.to_string(),
                 reason: format!("`{}` is not available yet", option.tag),

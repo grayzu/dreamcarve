@@ -50,9 +50,9 @@ pub struct Built {
 /// name, so the editor does not offer it: set a flag here in the slice
 /// that makes the generator cut it, and nowhere else.
 pub const BUILT: Built = Built {
-    waterline: false,
+    waterline: true,
     constant_scallop: false,
-    slope_range: false,
+    slope_range: true,
     cleanup: false,
 };
 
@@ -86,6 +86,29 @@ pub fn unavailable(row: &Row, index: usize) -> Option<StrKey> {
     };
     let strategy = STRATEGIES.get(index)?;
     (!BUILT.strategy(*strategy)).then_some(StrKey::EditorStrategyNotYet)
+}
+
+/// The options of `row` that `op` is offered, by their index among
+/// the row's options: every one, but for a Waterline's Direction, which
+/// has no *Both ways* (its rings are cut one way round the model; the
+/// generator refuses it). A choice not offered is not shown and cannot
+/// be chosen; a record that holds one shows none chosen.
+#[must_use]
+pub fn offered(row: &Row, op: &Operation) -> Vec<usize> {
+    let count = row.kind.options().map_or(0, <[_]>::len);
+    let ring = matches!(op, Operation::SurfaceFinish(_))
+        && row.key == "direction"
+        && fields::record(op).is_ok_and(|record| fields::is_built_waterline(&record));
+    (0..count)
+        .filter(|&index| {
+            !ring
+                || row
+                    .kind
+                    .options()
+                    .and_then(|options| options.get(index))
+                    .is_none_or(|option| option.tag != "both_ways")
+        })
+        .collect()
 }
 
 /// One line saying what `strategy` does, under its card.

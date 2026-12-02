@@ -899,8 +899,16 @@ fn choice(
     label(ui, cx, slot);
     let row = slot.row;
     let name = cx.strings.get(row.label);
-    let labels: Vec<&str> = options.iter().map(|o| cx.strings.get(o.label)).collect();
-    let current = slot.choice(cx.op);
+    // The options this operation is offered, by their index among all.
+    let shown = editor::surface::offered(row, cx.op);
+    let labels: Vec<&str> = shown
+        .iter()
+        .filter_map(|&i| options.get(i))
+        .map(|o| cx.strings.get(o.label))
+        .collect();
+    let current = slot
+        .choice(cx.op)
+        .and_then(|index| shown.iter().position(|&i| i == index));
     let fits = (2..=4).contains(&labels.len())
         && labels.iter().all(|l| {
             ui.painter()
@@ -960,7 +968,7 @@ fn choice(
             .accessible_name(name);
         Some(dropdown_mark(ui, response, (name, selected), problems))
     };
-    if let Some(index) = picked {
+    if let Some(index) = picked.and_then(|at| shown.get(at).copied()) {
         commit(ui, refused_id, slot.choose(cx.project, cx.op, index), out);
     }
     response

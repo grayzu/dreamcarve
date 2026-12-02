@@ -368,24 +368,42 @@ fn a_surface_rough_shows_its_settings_by_choice() {
 
 /// The rows a Surface Finish shows for each strategy this build cuts,
 /// besides Targets, Tool, Strategy, Boundary and Safe Z, which every
-/// strategy has. The slices that build Waterline (16) and Constant
-/// scallop (17) add their rows here.
-const ROWS_BY_STRATEGY: [(&str, &[&str]); 1] =
-    [("Parallel", &["Stock to leave", "Stepover", "Angle"])];
-
-/// The rows of what is not built, which no strategy shows yet: the
-/// slope range (slice 15), Waterline's (16) and the cleanup (18).
-const ROWS_NOT_BUILT: [&str; 5] = [
-    "Slope from",
-    "Slope to",
-    "Step-down",
-    "Adaptive",
-    "After roughing",
+/// strategy has, and the rows it does not show. The slice that builds
+/// Constant scallop (17) adds its rows here.
+const ROWS_BY_STRATEGY: [(&str, &[&str], &[&str]); 2] = [
+    (
+        "Parallel",
+        &[
+            "Stock to leave",
+            "Stepover",
+            "Angle",
+            "Slope from",
+            "Slope to",
+        ],
+        &["Step-down", "Adaptive"],
+    ),
+    (
+        "Waterline",
+        &[
+            "Stock to leave",
+            "Step-down",
+            "Stepover",
+            "Adaptive",
+            "Slope from",
+            "Slope to",
+        ],
+        &["Angle"],
+    ),
 ];
 
+/// The rows of what is not built, which no strategy shows yet: the
+/// cleanup (slice 18).
+const ROWS_NOT_BUILT: [&str; 1] = ["After roughing"];
+
 /// Acceptance 194: a Surface Finish's rows by strategy and by tool.
-/// Strategy is three cards; Waterline and Constant scallop say they are
-/// not available yet and cannot be chosen, by a click or by the model.
+/// Strategy is three cards; Constant scallop says it is not available
+/// yet and cannot be chosen, by a click or by the model. A Waterline's
+/// Direction is Conventional or Climb, with no Both ways.
 /// Scallop height is there for a tool with a ball alone, and while it
 /// is set the Stepover is not, and the spacing it comes to is read
 /// back.
@@ -397,7 +415,13 @@ fn a_surface_finish_shows_its_settings_by_strategy_and_tool() {
     // The three strategies; one can be chosen.
     let parallel = h.get_by_role_and_label(Role::RadioButton, "Parallel");
     assert!(!parallel.accesskit_node().is_disabled());
-    for name in ["Waterline", "Constant scallop"] {
+    assert!(
+        !h.get_by_role_and_label(Role::RadioButton, "Waterline")
+            .accesskit_node()
+            .is_disabled()
+    );
+    {
+        let name = "Constant scallop";
         assert!(
             h.query_by_role_and_label(Role::RadioButton, name).is_none(),
             "{name} is not offered as a choice"
@@ -444,17 +468,40 @@ fn a_surface_finish_shows_its_settings_by_strategy_and_tool() {
     settle(&mut h);
 
     // Parallel's rows, and none of what is not built.
-    for (strategy, rows) in ROWS_BY_STRATEGY {
+    for (strategy, rows, absent) in ROWS_BY_STRATEGY {
         h.get_by_role_and_label(Role::RadioButton, strategy).click();
         h.run();
         for row in rows {
-            assert!(has_field(&h, row), "{strategy}: {row}");
+            // Adaptive is a switch; the rest are typed in.
+            assert!(has_field(&h, row) || has(&h, row), "{strategy}: {row}");
         }
         assert!(has(&h, "Direction"), "{strategy}");
-        for row in ROWS_NOT_BUILT {
+        for row in ROWS_NOT_BUILT.iter().chain(absent) {
             assert!(!has(&h, row), "{strategy}: {row}");
         }
     }
+    // A Waterline's two directions; the Adaptive switch is on for a new
+    // finish.
+    let Operation::SurfaceFinish(op) = operation(&h, &id) else {
+        panic!("a finish");
+    };
+    assert_eq!(op.strategy, FinishStrategy::Waterline);
+    assert!(op.adaptive);
+    // Two choices may be drawn as a pill and not a dropdown.
+    if let Some(dropdown) = h.query_by_role_and_label(Role::ComboBox, "Direction") {
+        dropdown.click();
+        h.run();
+    }
+    assert!(h.query_by_label("Both ways").is_none());
+    h.get_by_label("Climb").click();
+    h.run();
+    let Operation::SurfaceFinish(op) = operation(&h, &id) else {
+        panic!("a finish");
+    };
+    assert_eq!(op.direction, dc_project::FinishDirection::Climb);
+    h.get_by_role_and_label(Role::RadioButton, "Parallel")
+        .click();
+    h.run();
     // The three directions.
     h.get_by_role_and_label(Role::ComboBox, "Direction").click();
     h.run();
@@ -581,6 +628,107 @@ fn surface_values_are_refused_where_they_are_typed() {
         panic!("a rough");
     };
     assert_eq!(op.clearance, ClearanceStrategy::Raster { angle_deg: 200.0 });
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capabilities 144 and 148, slice 15: *Slope from* and *Slope to* are
+/// two fields in degrees, empty for no limit. Each takes a number from
+/// 0 to 90, with or without its sign; a range outside that, or with the
+/// least above the greatest, is said at the field at fault, with the
+/// rule; what is not a number is refused and nothing is written; and an
+/// empty field clears its end. Each edit is one undo step.
+#[test]
+fn a_slope_range_is_typed_and_refused_in_place() {
+    let (mut h, dir) = window("surface-slope");
+    let id = add(&mut h, "Surface Finish");
+    pick_tool(&mut h, "3 mm ball nose (T2)");
+    let range = |h: &H| {
+        let Operation::SurfaceFinish(op) = operation(h, &id) else {
+            panic!("a finish");
+        };
+        (op.slope_min_deg, op.slope_max_deg)
+    };
+    // Both fields are there, empty, in degrees, each with its help.
+    assert_eq!(range(&h), (None, None));
+    for (label, key, help) in [
+        ("Slope from", "slope_min_deg", "at least this steep"),
+        ("Slope to", "slope_max_deg", "at most this steep"),
+    ] {
+        assert!(has_field(&h, label), "{label}");
+        assert_eq!(said_at(&h, label), "", "{label}");
+        let node = h.get_by_role_and_label(Role::TextInput, label);
+        let said = node.accesskit_node().description().unwrap_or_default();
+        assert!(
+            said.contains(help) && said.contains("0 (flat) to 90 (vertical)"),
+            "{label}: {said}"
+        );
+        let row = fields::table(Kind::SurfaceFinish)
+            .iter()
+            .find(|row| row.key == key)
+            .expect("the slope rows are in the table");
+        assert_eq!(row.group, Group::Strategy, "{label}");
+        for units in [dc_project::Units::Mm, dc_project::Units::Inch] {
+            assert_eq!(dc_app::editor::unit_suffix(row, units), "°", "{label}");
+        }
+    }
+
+    let steps = undo_steps(&h);
+    type_in(&mut h, "Slope to", "45");
+    assert_eq!(undo_steps(&h), steps + 1, "one step an edit");
+    assert_eq!(range(&h), (None, Some(45.0)));
+    assert_eq!(said_at(&h, "Slope to"), "");
+    type_in(&mut h, "Slope from", "30°");
+    assert_eq!(range(&h), (Some(30.0), Some(45.0)));
+    assert_eq!(said_at(&h, "Slope from"), "");
+    // Equal ends are a range, and so are the two limits.
+    type_in(&mut h, "Slope from", "45");
+    assert_eq!(said_at(&h, "Slope from"), "");
+    type_in(&mut h, "Slope from", "0");
+    type_in(&mut h, "Slope to", "90");
+    assert_eq!(range(&h), (Some(0.0), Some(90.0)));
+    assert_eq!(said_at(&h, "Slope from"), "");
+    assert_eq!(said_at(&h, "Slope to"), "");
+
+    // Outside 0 to 90: said at the end that is.
+    type_in(&mut h, "Slope to", "100");
+    assert!(
+        said_at(&h, "Slope to").contains("a slope is from 0 (flat) to 90 degrees"),
+        "{}",
+        said_at(&h, "Slope to")
+    );
+    assert_eq!(said_at(&h, "Slope from"), "");
+    type_in(&mut h, "Slope to", "45");
+    assert_eq!(said_at(&h, "Slope to"), "");
+    type_in(&mut h, "Slope from", "-5");
+    assert!(
+        said_at(&h, "Slope from").contains("a slope is from 0 (flat) to 90 degrees"),
+        "{}",
+        said_at(&h, "Slope from")
+    );
+    // Upside down: said at the least.
+    type_in(&mut h, "Slope from", "60");
+    assert_eq!(range(&h), (Some(60.0), Some(45.0)));
+    assert!(
+        said_at(&h, "Slope from").contains("the least no greater than the greatest"),
+        "{}",
+        said_at(&h, "Slope from")
+    );
+    // What is not a number is refused, and nothing is written.
+    let steps = undo_steps(&h);
+    type_in(&mut h, "Slope from", "steep");
+    assert_eq!(undo_steps(&h), steps);
+    assert_eq!(range(&h), (Some(60.0), Some(45.0)));
+    assert!(
+        said_at(&h, "Slope from").contains("is not a number"),
+        "{}",
+        said_at(&h, "Slope from")
+    );
+    // Cleared, an end is no limit, and the range is sound again.
+    type_in(&mut h, "Slope from", "");
+    assert_eq!(range(&h), (None, Some(45.0)));
+    assert_eq!(said_at(&h, "Slope from"), "");
+    type_in(&mut h, "Slope to", "");
+    assert_eq!(range(&h), (None, None));
     std::fs::remove_dir_all(&dir).ok();
 }
 

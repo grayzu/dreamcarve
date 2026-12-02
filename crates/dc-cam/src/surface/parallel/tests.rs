@@ -66,6 +66,9 @@ use dc_project::{
     Boundary, Cleanup, InstanceId, Operation, OperationId, PocketOp, ProfileOp, Side, ToolId,
 };
 
+/// The same finish with a slope range set (phase 7, slice 15).
+mod slope;
+
 /// The 6.35 mm end mill's radius, and the 3.175 mm ball nose's.
 const FLAT: f64 = 3.175;
 const BALL: f64 = 1.5875;
@@ -73,8 +76,8 @@ const BALL: f64 = 1.5875;
 /// How far along a move the cutter is put down to be measured, mm, and
 /// how far its rim is pulled in before it is: the tolerance of the
 /// domain's booleans and of the merging of points, each 0.001 mm.
-const SWEEP_STEP_MM: f64 = 0.2;
-const RIM_SLACK_MM: f64 = 0.002;
+pub(in crate::surface) const SWEEP_STEP_MM: f64 = 0.2;
+pub(in crate::surface) const RIM_SLACK_MM: f64 = 0.002;
 
 /// What S24 allows a cutter in the model, mm.
 const S24_MM: f64 = 0.01;
@@ -98,7 +101,7 @@ fn cut(project: &Project, op: &SurfaceFinishOp) -> (Toolpath, Vec<Warning>) {
 }
 
 /// Every cutting move of `toolpath` as (from, to, feed).
-fn cuts(toolpath: &Toolpath) -> Vec<(Point3, Point3, f64)> {
+pub(in crate::surface) fn cuts(toolpath: &Toolpath) -> Vec<(Point3, Point3, f64)> {
     toolpath
         .moves
         .windows(2)
@@ -132,7 +135,7 @@ fn pass_vs(toolpath: &Toolpath, angle_deg: f64) -> Vec<f64> {
 }
 
 /// How many times `toolpath` comes down from safe Z: its plunges.
-fn plunges(toolpath: &Toolpath, safe_z_mm: f64) -> usize {
+pub(in crate::surface) fn plunges(toolpath: &Toolpath, safe_z_mm: f64) -> usize {
     toolpath
         .moves
         .windows(2)
@@ -143,7 +146,7 @@ fn plunges(toolpath: &Toolpath, safe_z_mm: f64) -> usize {
 /// A box as model `id`, instance `instance`, from (`x`, `y`) `w` by `h`
 /// in plan, from `bottom` to `top`.
 #[allow(clippy::too_many_arguments, reason = "a box is its six numbers")]
-fn add_box(
+pub(in crate::surface) fn add_box(
     project: &mut Project,
     id: &str,
     instance: &str,
@@ -166,7 +169,14 @@ fn add_box(
 }
 
 /// Adds a plain rectangle `instance` from (`x`, `y`), `w` by `h`.
-fn add_rect(project: &mut Project, instance: &str, x: f64, y: f64, w: f64, h: f64) {
+pub(in crate::surface) fn add_rect(
+    project: &mut Project,
+    instance: &str,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) {
     place(
         project,
         instance,
@@ -177,7 +187,7 @@ fn add_rect(project: &mut Project, instance: &str, x: f64, y: f64, w: f64, h: f6
     );
 }
 
-fn inside(within: &[&str], keep_out: &[&str]) -> Boundary {
+pub(in crate::surface) fn inside(within: &[&str], keep_out: &[&str]) -> Boundary {
     let ids = |names: &[&str]| names.iter().map(|n| InstanceId::new(*n)).collect();
     Boundary::Shapes {
         within: ids(within),
@@ -186,7 +196,7 @@ fn inside(within: &[&str], keep_out: &[&str]) -> Boundary {
 }
 
 /// A Pocket `id` of `targets`, `depth_mm` deep.
-fn pocket(id: &str, targets: &[&str], depth_mm: f64) -> Operation {
+pub(in crate::surface) fn pocket(id: &str, targets: &[&str], depth_mm: f64) -> Operation {
     Operation::Pocket(PocketOp {
         id: OperationId::new(id),
         targets: targets.iter().map(|t| InstanceId::new(*t)).collect(),
@@ -196,7 +206,7 @@ fn pocket(id: &str, targets: &[&str], depth_mm: f64) -> Operation {
 }
 
 /// An enabled Profile outside `targets` with the 6.35 mm end mill.
-fn profile_outside(targets: &[&str]) -> Operation {
+pub(in crate::surface) fn profile_outside(targets: &[&str]) -> Operation {
     let Some(Operation::Profile(sample)) = sample_project().operations.into_iter().next() else {
         panic!("the sample project starts with a Profile");
     };
@@ -223,7 +233,7 @@ fn flat_top() -> Project {
 /// The cutter's underside as points to measure at: (dx, dy, height
 /// above the tip), on 12 rings of 24 from the axis to the rim, the rim
 /// pulled in by [`RIM_SLACK_MM`].
-fn probes(tip: &Tip) -> Vec<(f64, f64, f64)> {
+pub(in crate::surface) fn probes(tip: &Tip) -> Vec<(f64, f64, f64)> {
     let reach_mm = tip.radius_mm() - RIM_SLACK_MM;
     let mut out = vec![(0.0, 0.0, 0.0)];
     for ring in 1..=12 {
@@ -240,7 +250,7 @@ fn probes(tip: &Tip) -> Vec<(f64, f64, f64)> {
 /// Where the cutter is put down along `toolpath`'s cutting moves, links
 /// that stay down and plunges among them: both ends of each and every
 /// [`SWEEP_STEP_MM`] in plan between.
-fn positions(toolpath: &Toolpath) -> Vec<Point3> {
+pub(in crate::surface) fn positions(toolpath: &Toolpath) -> Vec<Point3> {
     let mut out = Vec::new();
     for (a, b, _) in cuts(toolpath) {
         let steps = (a.xy().distance_to(b.xy()) / SWEEP_STEP_MM).ceil().max(1.0) as u32;
@@ -258,20 +268,24 @@ fn positions(toolpath: &Toolpath) -> Vec<Point3> {
 
 /// What the cutter was found to do along a toolpath.
 #[derive(Debug, Clone, Copy)]
-struct Swept {
+pub(in crate::surface) struct Swept {
     /// The most any point of the cutter is under the ground, mm, and
     /// where its tip was: 0 when none is.
-    deepest_mm: f64,
-    at: Point3,
+    pub deepest_mm: f64,
+    pub at: Point3,
     /// The nearest the cutter comes to the ground anywhere, mm: below 0
     /// when it is under it.
-    nearest_mm: f64,
+    pub nearest_mm: f64,
 }
 
 /// S24 on `toolpath`: `tip`, with its true shape, put down at every one
 /// of [`positions`], against `ground_mm`, what must not be cut, at every
 /// one of [`probes`].
-fn swept(toolpath: &Toolpath, tip: &Tip, ground_mm: &dyn Fn(Point) -> f64) -> Swept {
+pub(in crate::surface) fn swept(
+    toolpath: &Toolpath,
+    tip: &Tip,
+    ground_mm: &dyn Fn(Point) -> f64,
+) -> Swept {
     let probes = probes(tip);
     let mut found = Swept {
         deepest_mm: 0.0,
@@ -296,7 +310,7 @@ fn swept(toolpath: &Toolpath, tip: &Tip, ground_mm: &dyn Fn(Point) -> f64) -> Sw
 /// The three shapes of acceptance 178, each standing at (50, 40) from
 /// 5 mm up on a 100 × 80 × 24 mm stock: a dome of radius 12, a cone of
 /// radius 12 and height 10, and the 30 × 20 × 10 wedge.
-fn three_shapes() -> Vec<Stood> {
+pub(in crate::surface) fn three_shapes() -> Vec<Stood> {
     let at = Point::new(50.0, 40.0);
     vec![
         stood(shapes::hemisphere(12.0, 24, 8), at, 5.0, 24.0),
@@ -307,7 +321,7 @@ fn three_shapes() -> Vec<Stood> {
 
 /// The four cutters of `bare_project` and the stepover each is tested
 /// at.
-const FOUR_TOOLS: [(&str, &str, f64); 4] = [
+pub(in crate::surface) const FOUR_TOOLS: [(&str, &str, f64); 4] = [
     ("flat", "t1", 0.4),
     ("ball", "t2", 0.5),
     ("v", "t3", 0.4),
@@ -332,7 +346,11 @@ struct Ride {
 /// above its tip, outside the cutter, to the cutter: to its underside
 /// taken as 256 chords, which are in the cutter, and to its side above
 /// them. Never less than the true distance.
-fn distance_to_cutter_mm(profile: &[(f64, f64)], d_mm: f64, up_mm: f64) -> f64 {
+pub(in crate::surface) fn distance_to_cutter_mm(
+    profile: &[(f64, f64)],
+    d_mm: f64,
+    up_mm: f64,
+) -> f64 {
     let mut nearest = f64::INFINITY;
     for w in profile.windows(2) {
         let ((r0, h0), (r1, h1)) = (w[0], w[1]);
@@ -355,7 +373,7 @@ fn distance_to_cutter_mm(profile: &[(f64, f64)], d_mm: f64, up_mm: f64) -> f64 {
 /// square of points round the best so far, six times, each a third the
 /// size of the one before, from 0.45 mm across. What it gives is a value
 /// at a real point, so it is never under the least there is.
-fn least_near(start: Point, value: &dyn Fn(Point) -> f64) -> (Point, f64) {
+pub(in crate::surface) fn least_near(start: Point, value: &dyn Fn(Point) -> f64) -> (Point, f64) {
     let mut best = (start, value(start));
     let mut step_mm = 0.225;
     for _ in 0..6 {
@@ -443,7 +461,7 @@ fn ride(
 
 /// A cutter's underside as (distance from the axis, height above the
 /// tip), from the axis to the rim in 256 steps.
-fn profile_of(tip: &Tip) -> Vec<(f64, f64)> {
+pub(in crate::surface) fn profile_of(tip: &Tip) -> Vec<(f64, f64)> {
     (0..=256)
         .map(|k| {
             let d_mm = tip.radius_mm() * f64::from(k) / 256.0;
@@ -454,12 +472,12 @@ fn profile_of(tip: &Tip) -> Vec<(f64, f64)> {
 
 /// What the sweep allows the cutter under a shape, mm: nothing, but for
 /// the rounding of the arithmetic and of a model's single precision.
-const NEVER_UNDER_MM: f64 = 1e-6;
+pub(in crate::surface) const NEVER_UNDER_MM: f64 = 1e-6;
 
 /// How far the cutter may stand off a shape, mm: along the surface's
 /// normal anywhere, and straight up over a slope of 45° or less. A
 /// third of what the phase's bench part may be out by.
-const RIDE_MM: f64 = 0.10;
+pub(in crate::surface) const RIDE_MM: f64 = 0.10;
 
 /// S24 and acceptance 178: on the dome, the cone and the wedge, with
 /// each of the four cutters, at pass angles of 0°, 30° and 90°, no
@@ -1486,8 +1504,8 @@ fn a_tool_without_a_rate_is_refused() {
 
 /// Design, "Data model": the strategies and options that are not built
 /// are refused by name with a typed error, never passed over. Waterline
-/// and Constant scallop wait for slices 16 and 17, a slope range for
-/// slice 15 and the cleanup for slice 18.
+/// and Constant scallop wait for slices 16 and 17 and the cleanup for
+/// slice 18. (A slope range is cut: `tests/slope.rs`.)
 #[test]
 fn what_is_not_built_is_refused_by_name() {
     let project = wedge_at_20_30();
@@ -1513,22 +1531,6 @@ fn what_is_not_built_is_refused_by_name() {
             format!(
                 "operation `Finish` (`o3`) is a Surface Finish with the {named} strategy, which this build of DreamCarve cannot cut yet; nothing is exported while it is enabled"
             )
-        );
-    }
-    for sloped in [
-        SurfaceFinishOp {
-            slope_min_deg: Some(30.0),
-            ..op.clone()
-        },
-        SurfaceFinishOp {
-            slope_max_deg: Some(45.0),
-            ..op.clone()
-        },
-    ] {
-        let refused = generate(&project, &sloped).unwrap_err();
-        assert_eq!(
-            refused.to_string(),
-            "operation `Finish` (`o3`) sets a slope range (slope_min_deg, slope_max_deg), which this build of DreamCarve cannot cut yet; clear it to cut the operation without it"
         );
     }
     for cleanup in [
@@ -2135,7 +2137,11 @@ fn a_pass_does_not_cut_across_a_cliff() {
 /// A surface given as heights over a square from the origin, `side_mm`
 /// across, as a mesh of two triangles a `cell_mm` square: upstream's
 /// `slopeTestMesh`. Open below, which a Parallel finish does not mind.
-fn heights_mesh(surface_mm: &dyn Fn(f64, f64) -> f64, side_mm: f64, cell_mm: f64) -> TriMesh {
+pub(in crate::surface) fn heights_mesh(
+    surface_mm: &dyn Fn(f64, f64) -> f64,
+    side_mm: f64,
+    cell_mm: f64,
+) -> TriMesh {
     let n = (side_mm / cell_mm).round() as u32;
     let mut positions = Vec::new();
     for j in 0..=n {
@@ -2485,7 +2491,7 @@ fn where_the_ride_comes_from() {
 
 /// The highest `mesh` reaches over `q`, mm: every triangle `q` is over
 /// in plan, at `q`.
-fn mesh_top_mm(mesh: &TriMesh, q: Point) -> Option<f64> {
+pub(in crate::surface) fn mesh_top_mm(mesh: &TriMesh, q: Point) -> Option<f64> {
     let mut top: Option<f64> = None;
     for [a, b, c] in mesh.corners() {
         let cross = |p: Point3, r: Point3| (r.x - p.x) * (q.y - p.y) - (r.y - p.y) * (q.x - p.x);

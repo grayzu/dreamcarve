@@ -309,7 +309,7 @@ fn a_surface_finish_is_generated_and_exported() {
     else {
         panic!("the relief has a Surface Finish");
     };
-    op.strategy = dc_project::FinishStrategy::Waterline;
+    op.strategy = dc_project::FinishStrategy::ConstantScallop;
     let refused = dc_job::generate_operation(&project, &OperationId::new("o3"));
     assert!(refused.runs.is_empty());
     let [error] = &refused.findings.errors[..] else {
@@ -317,7 +317,7 @@ fn a_surface_finish_is_generated_and_exported() {
     };
     assert_eq!(
         error.message,
-        "operation `Finish` (`o3`) is a Surface Finish with the Waterline strategy, which this build of DreamCarve cannot cut yet; nothing is exported while it is enabled"
+        "operation `Finish` (`o3`) is a Surface Finish with the Constant scallop strategy, which this build of DreamCarve cannot cut yet; nothing is exported while it is enabled"
     );
 }
 
