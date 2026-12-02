@@ -918,6 +918,18 @@ spec it belongs to.
   and `surface_problems.rs` list neither it nor its message). Removed
   without a failing test first: there is no behaviour to test, and the
   build is the check that nothing raised it.
+- Slice 22, the book, second part. **Surface Finish has Constant
+  scallop and After roughing**, each with a picture from
+  `book::models_screenshots` (`surface-finish-constant-scallop`, the
+  relief from the top; `surface-finish-cleanup`, the tray's finish
+  editor with Walls and Floors); Waterline gained the ring rule for
+  tall cutters; the phase's pages, `CONTEXT.md` and `CHANGELOG.md` were
+  checked against the build (heightmap floor, by-area rough, 3MF
+  required extensions, the SVG scan). No time is written for Constant
+  scallop: `<!-- slice 21: time -->` marks the two places. Left for the
+  exit: slice 21's figures in the book (those two places, and the
+  estimates the relief and lake quick starts and the strategy pictures
+  already quote); the exit-criteria audit; the test parts' table.
 
 ## Where it stands
 
@@ -993,4 +1005,4 @@ With slices 17 and 18 merged on them, and the merge's follow-ups:
 | 19 | Gouges. Found against the model, and uncut material after a finish (built in the second worktree) | done |
 | 20 | The window, the check. Gouges on the Simulate step: the tint, the list, the count (built in the second worktree) | done |
 | 21 | Size and speed | |
-| 22 | The book and the exit. First part done: the three quick starts (run by `quick_start.rs`, pictures by `book::models_screenshots`), Models, Linked models, Surface Rough and Surface Finish, the chapters brought up to models, `CONTEXT.md`, ADR-0003 amended, the contributing pages. Left for the second part: Waterline, Constant scallop, the slope range and Cleanup in the Surface Finish chapter, with pictures of each; the exit audit; the test parts' table. Waterline and the slope range written up after slices 15 and 16: Surface Finish's Strategy, Waterline and Slope range sections with two pictures, section 9 of Carve a relief (a Waterline 45–90° and a Parallel 0–45°, run by `quick_start.rs`), `CONTEXT.md`, and the review's `h8` to `h10` taken again; Constant scallop and Cleanup still to write | first part done |
+| 22 | The book and the exit. First part done: the three quick starts (run by `quick_start.rs`, pictures by `book::models_screenshots`), Models, Linked models, Surface Rough and Surface Finish, the chapters brought up to models, `CONTEXT.md`, ADR-0003 amended, the contributing pages. Left for the second part: Waterline, Constant scallop, the slope range and Cleanup in the Surface Finish chapter, with pictures of each; the exit audit; the test parts' table. Waterline and the slope range written up after slices 15 and 16: Surface Finish's Strategy, Waterline and Slope range sections with two pictures, section 9 of Carve a relief (a Waterline 45–90° and a Parallel 0–45°, run by `quick_start.rs`), `CONTEXT.md`, and the review's `h8` to `h10` taken again. Second part: Constant scallop and After roughing with a picture each, the phase's pages checked against the build. Left: slice 21's figures, the exit audit, the test parts' table | second part done |
