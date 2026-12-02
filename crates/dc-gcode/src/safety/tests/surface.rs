@@ -696,6 +696,66 @@ fn a_program_below_the_floor_is_refused() {
     }
 }
 
+/// The maintainer's decision of 2026-12-02 in the safety pass, which
+/// makes the surface again from the project: beside a heightmap the
+/// surface continues flat at the picture's edge height. On the relief,
+/// the finish's program stays on that extended edge beside the terrain,
+/// never under it; and a block of it there lowered 0.05 mm under the
+/// edge is refused, as inside the model or below the floor, with the
+/// operation and the line.
+#[test]
+fn a_program_into_the_margin_round_a_heightmap_is_refused() {
+    let project = relief_project();
+    let terrain = project
+        .models
+        .iter()
+        .find(|m| m.id.as_str() == "m2")
+        .and_then(|m| m.local_heights().ok().flatten())
+        .expect("the terrain's heights");
+    // The terrain is 20 × 20 mm from (60, 50), from 3 to 6 mm.
+    let extended = |x: f64, y: f64| {
+        let nearest =
+            dc_geometry::Point::new((x - 60.0).clamp(0.0, 20.0), (y - 50.0).clamp(0.0, 20.0));
+        3.0 + 3.0 * terrain.at(nearest).expect("on the footprint")
+    };
+    // How far a point is outside the terrain's rectangle.
+    let beyond = |p: Point3| to_rect(p, (60.0, 50.0, 80.0, 70.0)).0;
+    for units in [Units::Mm, Units::Inch] {
+        let written = Written::of("relief", "o3", "grblhal", units);
+        let tolerance_mm = height_tolerance_mm(units);
+        let mut beside = 0;
+        for (line, _, to) in written.cuts() {
+            if beyond(to) > 0.2 && to.x > 45.0 {
+                beside += 1;
+                let edge = extended(to.x, to.y);
+                assert!(
+                    to.z >= edge - tolerance_mm,
+                    "{units:?} line {line}: {} under the terrain's edge {edge} at ({}, {})",
+                    to.z,
+                    to.x,
+                    to.y
+                );
+            }
+        }
+        assert!(beside > 10, "{units:?}: {beside} cuts beside the terrain");
+        let (line, _, to) = written.pick(|_, to| {
+            let d = beyond(to);
+            (d > 0.3 && d < 1.0 && to.x > 45.0).then_some(d)
+        });
+        let low = Point3::new(to.x, to.y, extended(to.x, to.y) - 0.05);
+        let result = written.held(&written.with_end(line, low));
+        assert!(
+            matches!(
+                &result,
+                Err(ExportError::InsideModel { op, line: at, .. }
+                    | ExportError::BelowSurfaceFloor { op, line: at, .. })
+                    if op.as_str() == "o3" && *at == line
+            ),
+            "{units:?} line {line}: {result:?}"
+        );
+    }
+}
+
 /// S24: a finish's point on the wedge's slope lowered 0.05 mm is in the
 /// model, and so is a rough's ring moved 0.05 mm towards the wall it
 /// runs along, the wedge's high end at X = 50. Each is refused as

@@ -2545,6 +2545,128 @@ fn lake_quick_start_runs() {
         let program = std::fs::read_to_string(dir.join(name)).expect("program readable");
         assert_surface_program(name, &program, floor, feed, plunge);
     }
+    lake_margin_is_cut_at_the_edge(&dir);
+}
+
+/// The maintainer's decision of 2026-12-02 on the lake: outside the
+/// picture the surface continues flat at its edge height, so the rough
+/// and the finish *Around the model* no longer cut a trench in the
+/// margin down to the lake's bottom. With the cut-out turned off, the
+/// simulated stock in the margin a finish's ball reaches fully (0.3 to
+/// 1.2 mm outside the picture, away from the stock's edges) is within
+/// the finish's accuracy of the extended edge: never more than 0.02 mm
+/// under it (the simulation's own rounding) and no more than 0.15 mm
+/// over it (S24's 0.1 mm and the 0.05 mm scallop). The uncut material
+/// the simulation reports shrinks from the 166.2 mm², up to 5.644 mm,
+/// it was when the margin was cut to the lake's bottom.
+fn lake_margin_is_cut_at_the_edge(dir: &Path) {
+    let text = std::fs::read_to_string(dir.join("lake.dcv")).expect("lake.dcv");
+    // The cut-out off: what the surface operations leave is what is seen.
+    let at = text.find("\"id\": \"op3\"").expect("the cut-out");
+    let enabled = at + text[at..].find("\"enabled\": true").expect("enabled");
+    let surface_only = format!(
+        "{}\"enabled\": false{}",
+        &text[..enabled],
+        &text[enabled + "\"enabled\": true".len()..]
+    );
+    std::fs::write(dir.join("lake-surface.dcv"), &surface_only).expect("written");
+    let loaded = dc_project::load(surface_only.as_bytes()).expect("lake-surface.dcv loads");
+    let project = loaded.project;
+    let instance = project
+        .instances
+        .iter()
+        .find(|i| i.id.as_str() == "i1")
+        .expect("the lake");
+    let samples = project
+        .models
+        .first()
+        .and_then(|m| m.local_heights().ok().flatten())
+        .expect("the lake's heights");
+    let (z_top, z_bottom) = (instance.z_top_mm.unwrap(), instance.z_bottom_mm.unwrap());
+    let origin = instance.transform.apply(dc_geometry::Point::new(0.0, 0.0));
+    let (w, h) = (samples.width_mm, samples.height_mm);
+    let extended = |x: f64, y: f64| {
+        let nearest =
+            dc_geometry::Point::new((x - origin.x).clamp(0.0, w), (y - origin.y).clamp(0.0, h));
+        z_bottom + (z_top - z_bottom) * samples.at(nearest).expect("on the picture")
+    };
+
+    let (code, report) = dreamcarve(
+        dir,
+        &[
+            "simulate",
+            "lake-surface.dcv",
+            "--quality",
+            "draft",
+            "--out",
+            "lake-surface.png",
+        ],
+    );
+    assert_eq!(code, Some(0), "{report}");
+    eprintln!("LAKE margin, the rough and the finish alone:\n{report}");
+    let uncut: Option<(f64, f64)> =
+        report
+            .lines()
+            .find(|l| l.contains("`Finish` (op2):"))
+            .map(|line| {
+                let numbers: Vec<f64> = line
+                    .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+                    .filter_map(|t| t.parse().ok())
+                    .collect();
+                // `1 place, 166.2 mm², up to 5.644 mm`.
+                (numbers[numbers.len() - 2], numbers[numbers.len() - 1])
+            });
+    if let Some((area_mm2, height_mm)) = uncut {
+        assert!(
+            area_mm2 < 166.2,
+            "the uncut material does not shrink: {area_mm2} mm², up to {height_mm} mm"
+        );
+    }
+
+    // The finished stock, a cell a pixel, white the stock's top.
+    let bytes = std::fs::read(dir.join("lake-surface.png")).expect("the heightmap");
+    let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    let mut reader = decoder.read_info().expect("a PNG");
+    let (nx, ny) = (reader.info().width, reader.info().height);
+    let mut buffer = vec![0; reader.output_buffer_size().expect("a size")];
+    reader.next_frame(&mut buffer).expect("the pixels");
+    let thickness = project.stock.thickness_mm.expect("a thickness");
+    let (width, height) = (project.stock.width_mm, project.stock.height_mm);
+    let cell = width / f64::from(nx);
+    let z_of = |column: u32, row: u32| {
+        let index = |v: u32| usize::try_from(v).expect("a pixel index");
+        let k = 2 * (index(row) * index(nx) + index(column));
+        f64::from(u16::from_be_bytes([buffer[k], buffer[k + 1]])) / 65_535.0 * thickness
+    };
+    let (mut checked, mut worst_under, mut worst_over) = (0, 0.0_f64, 0.0_f64);
+    for row in 0..ny {
+        for column in 0..nx {
+            let x = (f64::from(column) + 0.5) * cell;
+            // The picture's first row is the board's far edge.
+            let y = height - (f64::from(row) + 0.5) * cell;
+            let (dx, dy) = (
+                (origin.x - x).max(x - origin.x - w).max(0.0),
+                (origin.y - y).max(y - origin.y - h).max(0.0),
+            );
+            let beyond = dx.hypot(dy);
+            let on_board = x > 3.0 && x < width - 3.0 && y > 3.0 && y < height - 3.0;
+            if !(0.3..=1.2).contains(&beyond) || !on_board {
+                continue;
+            }
+            checked += 1;
+            let (got, want) = (z_of(column, row), extended(x, y));
+            worst_under = worst_under.max(want - got);
+            worst_over = worst_over.max(got - want);
+            assert!(
+                got >= want - 0.02 && got <= want + 0.15,
+                "the margin at ({x:.2}, {y:.2}) is {got:.3} mm where the edge is {want:.3} mm"
+            );
+        }
+    }
+    eprintln!(
+        "LAKE margin: {checked} cells, at most {worst_under:.4} mm under the edge and {worst_over:.4} mm over it"
+    );
+    assert!(checked > 500, "{checked} margin cells");
 }
 
 /// "Design in a 3D modeller", run as written with two generated

@@ -489,21 +489,93 @@ mod tests {
         assert_approx_eq!(picture.highest_over(cell).unwrap(), 5.0, 1e-12);
     }
 
-    /// A cell off the footprint, or only touching its edge, has no
-    /// height; one that reaches into it has.
+    /// The maintainer's decision of 2026-12-02: outside a heightmap's
+    /// rectangle the surface continues flat at the picture's edge
+    /// height, each point taking the height of the nearest point of the
+    /// rectangle's border. So a cell off the footprint holds the highest
+    /// of the edge it faces, over the stretch of the edge level with
+    /// it; a cell beyond a corner holds the corner pixel's height; and a
+    /// cell across the edge holds at least what it holds inside and at
+    /// least the edge beside it. Never below the extended surface at any
+    /// point of the cell.
     #[test]
-    fn a_cell_off_the_footprint_has_no_height() {
-        let picture = picture(6, 4, Transform::translate(10.0, 20.0), rough);
+    fn a_cell_off_the_footprint_takes_the_edges_height() {
+        // 12 × 9 mm from (10, 20) to (22, 29), six columns, four rows.
+        let shifted = picture(6, 4, Transform::translate(10.0, 20.0), rough);
+        let z_of = |fraction: f64| 2.0 + 5.0 * fraction;
         let cell = |x: f64, y: f64| Rect {
             min: Point::new(x, y),
             max: Point::new(x + 1.0, y + 1.0),
         };
-        assert!(picture.highest_over(cell(5.0, 22.0)).is_none());
-        // Touching the left edge, x = 10, and the corner (22, 29).
-        assert!(picture.highest_over(cell(9.0, 22.0)).is_none());
-        assert!(picture.highest_over(cell(22.0, 29.0)).is_none());
-        assert!(picture.highest_over(cell(9.5, 22.0)).is_some());
-        assert!(picture.highest_over(cell(21.5, 28.5)).is_some());
+        // The extended surface at a point: the blend at the nearest
+        // point of the footprint.
+        let extended = |p: Point| {
+            let nearest = Point::new(p.x.clamp(10.0, 22.0), p.y.clamp(20.0, 29.0));
+            shifted.top_at(nearest).unwrap()
+        };
+        let highest_sampled = |c: Rect| {
+            let mut highest = f64::NEG_INFINITY;
+            for a in 0..=100 {
+                for b in 0..=100 {
+                    let p = Point::new(
+                        c.min.x + (c.max.x - c.min.x) * f64::from(a) / 100.0,
+                        c.min.y + (c.max.y - c.min.y) * f64::from(b) / 100.0,
+                    );
+                    highest = highest.max(extended(p));
+                }
+            }
+            highest
+        };
+        for (x, y) in [
+            // Left of the left edge, level with it.
+            (5.0, 22.0),
+            // Touching the left edge.
+            (9.0, 22.0),
+            // Above the top edge, below the bottom one, right of the
+            // right one.
+            (14.0, 31.0),
+            (14.0, 15.0),
+            (25.0, 24.5),
+            // Across the left edge, and across the top right corner.
+            (9.5, 22.0),
+            (21.5, 28.5),
+        ] {
+            let c = cell(x, y);
+            let got = shifted
+                .highest_over(c)
+                .unwrap_or_else(|| panic!("{c:?}: no height"));
+            let sampled = highest_sampled(c);
+            assert!(
+                got >= sampled - 1e-9 && got <= sampled + 1e-3,
+                "{c:?}: {got} against {sampled} sampled"
+            );
+        }
+        // Beyond a corner, the corner pixel: the top right is column 5
+        // of the top row, the bottom left column 0 of the bottom row.
+        assert_approx_eq!(
+            shifted.highest_over(cell(30.0, 35.0)).unwrap(),
+            z_of(rough(5, 0)),
+            1e-12
+        );
+        assert_approx_eq!(
+            shifted.highest_over(cell(0.0, 0.0)).unwrap(),
+            z_of(rough(0, 3)),
+            1e-12
+        );
+        // Turned, the nearest point is the turned rectangle's: a cell
+        // far beyond the turned picture's corner still holds that
+        // corner's pixel.
+        let turned = picture(6, 4, Transform::rotate(0.4), rough);
+        let corner = Transform::rotate(0.4).apply(Point::new(12.0, 9.0));
+        let far = Point::new(
+            corner.x + 30.0 * 0.4_f64.cos(),
+            corner.y + 30.0 * 0.4_f64.sin(),
+        );
+        let c = Rect {
+            min: Point::new(far.x + 20.0, far.y + 20.0),
+            max: Point::new(far.x + 20.5, far.y + 20.5),
+        };
+        assert_approx_eq!(turned.highest_over(c).unwrap(), z_of(rough(5, 0)), 1e-12);
     }
 
     /// A transform that cannot be undone places nothing.

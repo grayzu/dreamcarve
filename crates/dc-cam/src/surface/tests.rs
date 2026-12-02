@@ -354,7 +354,9 @@ fn several_targets_are_one_surface() {
     assert_approx_eq!(height_at(20.0, 55.0).unwrap(), 6.0, 1e-9);
     let terrain = height_at(70.0, 60.0).unwrap();
     assert!((3.0..=6.0).contains(&terrain), "{terrain}");
-    assert!(height_at(45.0, 55.0).is_none());
+    // Between them the terrain's edge continues (the maintainer's
+    // decision of 2026-12-02): no cell of the area is without a height.
+    assert!(height_at(45.0, 55.0).is_some());
 
     let (sections, warning) = surface.sections(0.2).unwrap();
     assert!(warning.is_none());
@@ -362,7 +364,10 @@ fn several_targets_are_one_surface() {
     assert!(within(&section.regions, Point::new(20.0, 55.0)));
     // The terrain's highest corner is its bottom right.
     assert!(within(&section.regions, Point::new(78.0, 52.0)));
-    assert!(!within(&section.regions, Point::new(45.0, 55.0)));
+    let edge = height_at(45.0, 55.0).unwrap();
+    if (edge - 4.0).abs() > 0.1 {
+        assert_eq!(within(&section.regions, Point::new(45.0, 55.0)), edge > 4.0);
+    }
     assert_eq!(section.open_chains, 0);
     assert!(section.warnings.is_empty());
 }
@@ -393,6 +398,101 @@ fn a_heightmaps_grid_is_never_below_its_surface() {
     // White, the top, is the picture's last pixel: the bottom right.
     assert_approx_eq!(highest, 6.0, 1e-9);
     assert_approx_eq!(surface.model_top_z_mm(), 6.0, 1e-12);
+}
+
+/// The maintainer's decision of 2026-12-02, for every reader of the
+/// surface: outside a heightmap's rectangle the surface continues flat
+/// at the picture's edge height (each point the height of the nearest
+/// point of the rectangle's border), and a mesh's outline is where its
+/// material ends. On the relief: beside the terrain the models' grid
+/// holds the extended edge, never below it; its sections are there at a
+/// level under the edge; `floor_at` is the edge there; and beside the
+/// block nothing stands and the strategy's grid is the floor.
+#[test]
+fn a_heightmap_continues_at_its_edge_and_a_mesh_ends_at_its_outline() {
+    let project = relief_project();
+    let surface = Surface::of_finish(&project, &finish_of(&["i3"], "t2")).unwrap();
+    let Placed::Picture(picture) = &surface.targets[0].placed else {
+        panic!("the terrain is a heightmap");
+    };
+    // The terrain is 20 × 20 mm from (60, 50).
+    let extended = |p: Point| {
+        let nearest = Point::new(p.x.clamp(60.0, 80.0), p.y.clamp(50.0, 70.0));
+        picture.top_at(nearest).unwrap()
+    };
+    let cell_mm = 0.2;
+    let (models, _) = surface.model_grid(cell_mm).unwrap();
+    let (seen, _) = surface.grid(cell_mm).unwrap();
+    let area = surface.area();
+    let mut margin = 0;
+    for a in 0..=60 {
+        for b in 0..=60 {
+            let p = Point::new(
+                area.min.x + (area.max.x - area.min.x) * f64::from(a) / 60.0,
+                area.min.y + (area.max.y - area.min.y) * f64::from(b) / 60.0,
+            );
+            let outside = p.x < 59.9 || p.x > 80.1 || p.y < 49.9 || p.y > 70.1;
+            let Some((i, j)) = models.cell_at(p) else {
+                continue;
+            };
+            if !outside {
+                continue;
+            }
+            margin += 1;
+            let want = extended(p);
+            let got = models
+                .z_mm(i, j)
+                .unwrap_or_else(|| panic!("nothing beside the terrain at {p:?}"));
+            // The edge rises at most a pixel's slope across a cell.
+            assert!(
+                got >= want - 1e-9 && got <= want + 0.5,
+                "at {p:?}: {got} against the edge's {want}"
+            );
+            let (i, j) = seen.cell_at(p).unwrap();
+            assert!(seen.z_mm(i, j).unwrap() >= want - 1e-9, "at {p:?}");
+            assert!(
+                surface.floor_at(p) >= want - 1e-9 && surface.floor_at(p) <= want + 1e-9,
+                "floor_at {p:?}: {} against {want}",
+                surface.floor_at(p)
+            );
+        }
+    }
+    assert!(margin > 100, "{margin} points beside the terrain");
+    // A level under the lowest of the edge is all material beside it.
+    let lowest_edge = (0..=200)
+        .map(|k| f64::from(k) / 10.0)
+        .flat_map(|t| {
+            [
+                extended(Point::new(60.0 + t, 50.0)),
+                extended(Point::new(60.0 + t, 70.0)),
+                extended(Point::new(60.0, 50.0 + t)),
+                extended(Point::new(80.0, 50.0 + t)),
+            ]
+        })
+        .fold(f64::INFINITY, f64::min);
+    let (sections, _) = surface.sections(cell_mm).unwrap();
+    let section = sections
+        .at(lowest_edge - 0.05, 0.01, ROUGH_SECTION_BUDGET)
+        .unwrap();
+    for p in [
+        Point::new(58.5, 60.0),
+        Point::new(70.0, 71.5),
+        Point::new(81.5, 48.5),
+    ] {
+        assert!(within(&section.regions, p), "the section misses {p:?}");
+    }
+
+    // A mesh's margin is as it was: nothing beside the block, and the
+    // floor, its own bottom, in the strategy's grid.
+    let block = Surface::of_finish(&project, &finish_of(&["i2"], "t2")).unwrap();
+    let (models, _) = block.model_grid(cell_mm).unwrap();
+    let (seen, _) = block.grid(cell_mm).unwrap();
+    let beside = Point::new(8.5, 55.0);
+    let (i, j) = models.cell_at(beside).unwrap();
+    assert_eq!(models.z_mm(i, j), None, "nothing stands beside the block");
+    let (i, j) = seen.cell_at(beside).unwrap();
+    assert_approx_eq!(seen.z_mm(i, j).unwrap(), 2.0, 1e-12);
+    assert_approx_eq!(block.floor_at(beside), 2.0, 1e-12);
 }
 
 /// Design, "The floor": a floor at or above the top of the models

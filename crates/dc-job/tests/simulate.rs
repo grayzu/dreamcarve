@@ -940,6 +940,71 @@ fn a_model_with_no_operations_is_the_designs_kept_surface() {
     assert!(design(&hidden, board, &[], grid).kept().is_empty());
 }
 
+/// The maintainer's decision of 2026-12-02 in the simulation's kept
+/// surface (gouges, uncut material, the Model layer): beside a
+/// heightmap the surface continues flat at its edge height, so a cell
+/// beside the relief's terrain keeps the extended edge at its middle,
+/// as the finish's surface has it; except where an operation asks the
+/// stock lower than that on purpose, as the sample Pocket does beside
+/// it, where nothing is kept, so a cut-out or a pocket in the margin is
+/// not a gouge. A mesh keeps nothing beside its outline.
+#[test]
+fn a_heightmap_keeps_its_edge_beside_it_unless_an_operation_cuts_there() {
+    let mut project = dc_project::test_support::relief_project();
+    project.operations = vec![Operation::Pocket(dc_project::test_support::sample_pocket())];
+    let terrain = project
+        .models
+        .iter()
+        .find(|m| m.id.as_str() == "m2")
+        .and_then(|m| m.local_heights().ok().flatten())
+        .expect("the terrain's heights");
+    // The terrain is 20 × 20 mm from (60, 50), from 3 to 6 mm; the block
+    // 20 × 10 mm from (10, 50).
+    let extended = |p: Point| {
+        let nearest = Point::new((p.x - 60.0).clamp(0.0, 20.0), (p.y - 50.0).clamp(0.0, 20.0));
+        3.0 + 3.0 * terrain.at(nearest).expect("on the footprint")
+    };
+    let plan = plan(&project, &[], &EstimateConfig::default()).expect("a plan");
+    let board = plan.board(Board::Female).expect("the stock");
+    let grid = Grid::of(
+        board.width_mm,
+        board.height_mm,
+        CellSpec::Quality(Quality::Draft),
+    )
+    .unwrap();
+    let asked = design(&project, board, &[], grid);
+    let cell_mm = grid.cell_mm();
+    let (mut kept, mut cut) = (0_u32, 0_u32);
+    for j in 0..grid.ny() {
+        for i in 0..grid.nx() {
+            let c = grid.centre(i, j);
+            let near = |x0: f64, y0: f64, x1: f64, y1: f64| {
+                c.x > x0 - cell_mm && c.x < x1 + cell_mm && c.y > y0 - cell_mm && c.y < y1 + cell_mm
+            };
+            if near(60.0, 50.0, 80.0, 70.0) || near(10.0, 50.0, 30.0, 60.0) {
+                continue;
+            }
+            let want = extended(c);
+            let k = grid.index(i, j).unwrap();
+            let asked_mm = asked.heights()[k];
+            if (asked_mm - want).abs() < 0.01 {
+                continue;
+            }
+            if asked_mm > want {
+                let got = asked
+                    .kept_mm(i, j)
+                    .unwrap_or_else(|| panic!("nothing kept beside the terrain at {c:?}"));
+                assert_approx_eq!(got, want, 1e-9);
+                kept += 1;
+            } else {
+                assert_eq!(asked.kept_mm(i, j), None, "the Pocket cuts {c:?}");
+                cut += 1;
+            }
+        }
+    }
+    assert!(kept > 1000 && cut > 100, "{kept} cells kept, {cut} cut");
+}
+
 /// S22, for phase 7: a model changes nothing the simulation showed
 /// before there were models. A project with no model keeps nothing, so
 /// its design holds no kept surface at all; and the plaque with a model
