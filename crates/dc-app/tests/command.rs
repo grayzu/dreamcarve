@@ -499,6 +499,7 @@ fn every_command() -> Vec<(Project, Command)> {
             Command::PasteShapes(vec![dc_app::clipboard::Clip {
                 definition: plaque.definitions[&plaque.instances[3].definition].clone(),
                 instance: plaque.instances[3].clone(),
+                model: None,
             }]),
         ),
         (
