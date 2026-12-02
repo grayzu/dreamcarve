@@ -178,6 +178,28 @@ impl Kept {
             .is_none_or(|required_mm| tip.z + Z_TOLERANCE_MM >= required_mm)
     }
 
+    /// [`Kept::clear_at`] for a tip that was written at `tip` and may
+    /// have been meant up to `plan_mm` away in plan and `up_mm` higher:
+    /// true when the cutter is clear at some such place. The nearest
+    /// kept edge is taken `plan_mm` farther than it measures, and a
+    /// cutter's underside never falls going out, so a tip that is clear
+    /// where it was meant is clear here. What `dc-gcode`'s safety pass
+    /// asks of a program's points, which are rounded to its last
+    /// decimal place.
+    #[must_use]
+    pub fn clear_within(&self, tip: Point3, plan_mm: f64, up_mm: f64) -> bool {
+        let Some(d_mm) = self.distance_mm(tip.xy()) else {
+            return true;
+        };
+        let d_mm = d_mm + plan_mm.max(0.0);
+        if d_mm >= self.tip.radius_mm() - KEPT_CONTACT_TOLERANCE_MM {
+            return true;
+        }
+        self.tip.height_mm(d_mm).is_none_or(|under_mm| {
+            tip.z + up_mm.max(0.0) + Z_TOLERANCE_MM >= self.top_z_mm - under_mm
+        })
+    }
+
     /// The spacing a move is sampled at, mm: a thirty-second of the
     /// cutter's radius.
     fn spacing_mm(&self) -> f64 {
@@ -342,7 +364,7 @@ fn along(from: Point3, to: Point3, step: u32, steps: u32) -> Point3 {
 /// reach, and the same edges by row for an even-odd test of
 /// containment.
 #[derive(Debug, Clone)]
-struct Outline {
+pub(super) struct Outline {
     /// Each edge's two ends, mm.
     edges: Vec<[Point; 2]>,
     min: Point,
@@ -360,7 +382,7 @@ impl Outline {
     /// The index of `regions`' outlines, united so that an even-odd
     /// test is right where two overlap, for questions within `reach_mm`.
     /// `None` when they enclose nothing.
-    fn of(regions: &[Region], reach_mm: f64) -> Option<Self> {
+    pub(super) fn of(regions: &[Region], reach_mm: f64) -> Option<Self> {
         let united = dc_geometry::union(regions, &[], FLATTEN_MM);
         let mut edges = Vec::new();
         for contour in united
@@ -489,7 +511,7 @@ impl Outline {
 
     /// True when `p` is inside the outlines, by an even-odd count of the
     /// edges a ray towards +X crosses.
-    fn contains(&self, p: Point) -> bool {
+    pub(super) fn contains(&self, p: Point) -> bool {
         let max = self.max();
         if p.x < self.min.x || p.x > max.x || p.y < self.min.y || p.y > max.y {
             return false;
@@ -509,7 +531,7 @@ impl Outline {
 
     /// The distance from `p` to the nearest edge, mm, when it is under
     /// the reach; `None` otherwise.
-    fn edge_distance_mm(&self, p: Point) -> Option<f64> {
+    pub(super) fn edge_distance_mm(&self, p: Point) -> Option<f64> {
         let max = self.max();
         let reach_mm = self.reach_mm;
         if p.x + reach_mm < self.min.x

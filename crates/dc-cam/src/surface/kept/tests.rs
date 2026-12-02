@@ -409,3 +409,38 @@ proptest! {
         }
     }
 }
+
+/// Slice 12: what the safety pass asks of a written point. A point
+/// meant a radius from a wall and written a rounding nearer is clear
+/// with that rounding given back, in plan or in height, and not with
+/// less; a point well in the wall is in it whatever is given.
+#[test]
+fn a_rounded_point_is_clear_where_it_was_meant() {
+    let kept = pocket(Tip::flat(RADIUS));
+    // The wall is at X = 3: the cutter's centre may be at X = 6.
+    let meant = Point3::new(6.0 - KEPT_CONTACT_TOLERANCE_MM + 1e-6, 12.0, 2.0);
+    assert!(kept.clear_at(meant));
+    let written = Point3::new(meant.x - 0.0018, 12.0, 2.0);
+    assert!(!kept.clear_at(written));
+    assert!(kept.clear_within(written, 0.0018, 0.0));
+    assert!(!kept.clear_within(written, 0.0009, 0.0));
+    assert!(!kept.clear_within(Point3::new(5.0, 12.0, 2.0), 0.0018, 0.0013));
+
+    // In height: the ball 1.5 mm from the wall may be as low as its
+    // side lets it, and a tip written 0.001 under that is clear with
+    // 0.001 given back.
+    let kept = pocket(ball());
+    let d = 1.5_f64;
+    let lowest = TOP - (RADIUS - (RADIUS * RADIUS - d * d).sqrt());
+    let low = Point3::new(3.0 + d, 12.0, lowest - 0.001);
+    assert!(!kept.clear_at(low));
+    assert!(kept.clear_within(low, 0.0, 0.001));
+    assert!(!kept.clear_within(low, 0.0, 0.0005));
+    // With nothing given it is `clear_at`.
+    for x in [3.2, 4.5, 5.9, 6.1, 20.0] {
+        for z in [0.0, 3.0, 5.9, 6.0] {
+            let p = Point3::new(x, 12.0, z);
+            assert_eq!(kept.clear_within(p, 0.0, 0.0), kept.clear_at(p), "{p:?}");
+        }
+    }
+}

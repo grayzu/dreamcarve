@@ -43,6 +43,9 @@ pub(crate) const BOUNDARY_TOLERANCE_MM: f64 = 0.001;
 /// (upstream's envelope).
 pub(crate) const ROUGH_RING_SLACK_MM: f64 = 0.001;
 
+/// Two Pockets' floors nearer than this are one floor, mm.
+const RECESS_FLOOR_MM: f64 = 1e-9;
+
 /// How closely a placed tab's stretch of outline is sampled, mm.
 const TAB_SAMPLE_MM: f64 = 0.25;
 
@@ -462,6 +465,39 @@ pub(crate) fn containing_pockets(
             contains(&area, outline).then_some((thickness_mm - depth_mm, area))
         })
         .collect()
+}
+
+/// The recess a model stands in: the areas, joined, of the Pockets of
+/// `pockets` ([`containing_pockets`]) whose floor is the lowest, which
+/// is the floor a surface operation on the model is raised to. `None`
+/// when no Pocket contains the model.
+///
+/// Where several Pockets of different depths contain the model, a
+/// shallower one has cleared more than this above its own floor. What
+/// it cleared is taken as standing: a finish then keeps out of more
+/// than is there, never less.
+pub(crate) fn recess(pockets: &[(f64, Vec<Region>)]) -> Option<Vec<Region>> {
+    let lowest_mm = pockets
+        .iter()
+        .map(|(floor_mm, _)| *floor_mm)
+        .reduce(f64::min)?;
+    let deepest: Vec<Region> = pockets
+        .iter()
+        .filter(|(floor_mm, _)| *floor_mm <= lowest_mm + RECESS_FLOOR_MM)
+        .flat_map(|(_, area)| area.clone())
+        .collect();
+    let joined = united(&deepest);
+    (!joined.is_empty()).then_some(joined)
+}
+
+/// The part of `domain` where a cutter of `radius_mm` is clear of the
+/// walls of `recess`: inside it, the radius from its edge.
+pub(crate) fn within_walls(domain: &[Region], recess: &[Region], radius_mm: f64) -> Vec<Region> {
+    let room = inset(recess, radius_mm);
+    if room.is_empty() || domain.is_empty() {
+        return Vec::new();
+    }
+    dc_geometry::intersection(domain, &room, BOUNDARY_TOLERANCE_MM)
 }
 
 /// Which side of its outline a Profile's cutter runs, and so where a

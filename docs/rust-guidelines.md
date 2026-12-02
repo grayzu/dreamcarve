@@ -50,7 +50,10 @@ dc-project → dc-sim ⇢ dc-cam   (tests and `test-support` only)
 ```
 
 `dc-gcode` depends on `dc-cam` for the `Toolpath` type it writes out, and for
-nothing else. `dc-sim` (phase 6) is the material-removal simulation: it
+one thing more since phase 7: `dc_cam::surface`, what a surface operation
+may cut, which its safety pass makes again from the project (phase 7
+design, "The safety pass"). It is a description made from the project, not
+a generator, and only `material/surface.rs` reads it. `dc-sim` (phase 6) is the material-removal simulation: it
 sits below `dc-cam`, reads its own plain moves, and is a reader, so no
 generator or post-processor depends on it (phase 6 functional spec, S22);
 `dc-cam` names it for its tests alone, which `dc-sim`'s `tests/manifest.rs`
@@ -67,7 +70,8 @@ file); it is not a `dc-*` crate.
 
 - A lower crate never imports a higher one. `dc-geometry` knows nothing about
   tools or stock; `dc-cam` knows nothing about G-code text; `dc-gcode` uses
-  only `dc-cam`'s toolpath data types, never its generators, and knows nothing
+  only `dc-cam`'s toolpath data types and, for a surface operation's
+  material, `dc_cam::surface`; never its generators, and it knows nothing
   about how a toolpath was generated.
 - The GUI crates (`dc-app`, `dreamcarve-app`) depend on `dc-cam` and
   `dc-gcode` only through `dc-job`, which Cargo enforces: neither appears

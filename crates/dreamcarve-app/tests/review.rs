@@ -2531,8 +2531,8 @@ fn phase7_review() {
 /// scallop height); the boundary's list open, and an open shape
 /// refused; a shape that is no model refused in target editing; a row
 /// carrying a `surface_…` warning, and the finish-past-rough warning in
-/// the Warnings drawer; and the Export step saying that surface
-/// operations are not exported by this build.
+/// the Warnings drawer; and the Export step with both enabled, ready
+/// but for that warning.
 fn phase7_surface(shots: &Shots) {
     use dc_app::editor::Group;
     use dc_app::operations::Kind;
@@ -2716,10 +2716,10 @@ fn phase7_surface(shots: &Shots) {
     h.get_by_role_and_label(Role::Button, "Warnings").click();
     h.run();
 
-    // Export: not ready, in plain words.
+    // Export: both are exported, and the step says so.
     go_to(&mut h, "Export");
     common::settle(&mut h);
-    shots.take(&mut h, "h15-export-surface-not-exported");
+    shots.take(&mut h, "h15-export-surface-operations");
     std::fs::remove_dir_all(&dir).ok();
 }
 

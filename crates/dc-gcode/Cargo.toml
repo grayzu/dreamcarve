@@ -23,6 +23,8 @@ thiserror.workspace = true
 
 [dev-dependencies]
 dc-cam = { workspace = true, features = ["test-support"] }
+# The exact shapes the surface tests cut (`dc_geometry::mesh::shapes`).
+dc-geometry = { workspace = true, features = ["test-support"] }
 dc-project = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
 

@@ -203,13 +203,30 @@ fn check_but_material(
         heights,
         spans,
     )?;
-    // S6: reading the program back reproduces each toolpath.
+    // S6: reading the program back reproduces each toolpath. No arc is
+    // fitted to a surface operation's moves (phase 7 functional, 150), so
+    // none may stand for them: an arc in such a span is one of the
+    // toolpath's own or it is refused.
     for span in spans {
+        let tolerances = if is_surface(span.op) {
+            Tolerances {
+                arc_fit_mm: None,
+                ..tolerances
+            }
+        } else {
+            tolerances
+        };
         check_reproduces(span, &blocks, post, transform, tolerances)?;
     }
     // S7: every cut stays on the stock.
     check_on_stock(&blocks, post, transform, stock, stock_thickness_mm, spans)?;
     Ok(blocks)
+}
+
+/// True for a Surface Rough and a Surface Finish, whose moves no arc is
+/// fitted to: the emitter does not fit one and the pass accepts none.
+pub(crate) const fn is_surface(op: &Operation) -> bool {
+    matches!(op, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_))
 }
 
 /// The lowest and highest value a program reaches on one machine axis,

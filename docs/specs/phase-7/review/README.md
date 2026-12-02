@@ -51,7 +51,7 @@ read; the picture of heights is `tests/fixtures/photo/radial.png`.
 | `h11` | The rough's stock-to-leave offer once a finish follows it: *“Surface Finish 1” follows with 3 mm ball nose…* with **Leave 0.3 mm**, under *Leave down* |
 | `h12` | Target editing on the rough: a click on *frame*, which is no model, changes nothing and the bar says why |
 | `h13`, `h14` | The finish set to *The whole stock*, past what the rough clears: the warning's count on its row and in its editor's header, and `surface_finish_outside_rough` in the Warnings drawer, on the finish |
-| `h15` | The Export step with the two operations enabled: *1 error blocks export*, and in words that this build does not export surface operations yet |
+| `h15` | The Export step with the two operations enabled: *Ready to export*, the finish-past-rough warning among its three, an estimated time, and the two programs it writes, one a tool |
 
 ## What was looked at
 
@@ -160,14 +160,19 @@ and checked the behaviour through the accessibility tree
 - **The offer is the `status.info` strip** the change line uses, under
   the second of the two fields it would set, with one button that
   names the value. `h11`.
-- **What cannot be exported is said once, as the project's error**,
-  not as an error on each operation: the rows keep their own warnings
-  (`h13`), and the Export step's readiness card counts *1 error* over
-  the sentence (`h15`).
+- **Surface operations are exported**: with both enabled the Export
+  step reads *Ready to export* and names its two programs, and the
+  finish's warning is counted on its card, not an error (`h15`). This
+  picture was made again when the slice's two halves were joined and
+  the safety pass knew a surface operation's material; until then the
+  step said, as one error of the project's, that this build did not
+  export surface operations, and its picture
+  (`h15-export-surface-not-exported`) is gone with the message. The
+  joining agent read the new one in the dark theme, whole.
 
-Only the `h` pictures were written by this slice; the pictures of the
-other scenes that the run rewrote with different bytes were put back as
-they were committed.
+Only the `h` pictures were written by this slice, and only `h15` by
+the join; the pictures of the other scenes that the run rewrote with
+different bytes were put back as they were committed.
 
 ## What a person still has to look at
 
@@ -179,8 +184,7 @@ they were committed.
   shape selected (`h2`): true of the kinds below the divider, odd above
   the two it does not apply to. The refusal's tooltip names the file's
   field (`boundary.shapes.keep_out cannot be set: …`) before the
-  reason, as every refused field's does (`h7`). The Export step's
-  sentence is long for its card (`h15`). The target-editing bar's
+  reason, as every refused field's does (`h7`). The target-editing bar's
   refusal replaces its instruction until the next click (`h12`):
   whether both should show. A drag-marquee in target editing, the
   picker's hover states and the lists' keyboard use are not in a still.

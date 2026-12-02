@@ -2659,3 +2659,33 @@ fn how_long_a_finish_takes() {
         timed(what, &project, &op);
     }
 }
+
+/// Slice 12, S25: a finish round a model in a recess not much wider
+/// than the model keeps off the recess's walls. The Pocket is 2 mm
+/// wider than the wedge all round and the ball is 3.175 mm across: with
+/// the outline alone the cutter's centre reached a radius past it, and
+/// its side 1.17 mm into the wall. Every cutting point is now the
+/// cutter's radius inside the walls, and the wedge is still cut.
+#[test]
+fn a_finish_in_a_tight_recess_stays_off_its_walls() {
+    let mut project = crate::surface::tests::wedge_project(Transform::translate(20.0, 30.0));
+    add_rect(&mut project, "recess", 18.0, 28.0, 34.0, 24.0);
+    project.operations.push(pocket("p1", &["recess"], 12.0));
+    let op = finish("w", "t2", 0.4);
+    let (toolpath, _) = cut(&project, &op);
+    let radius_mm = 1.5875;
+    let cut_at = positions(&toolpath);
+    assert!(cut_at.len() > 50, "{} cutting points", cut_at.len());
+    for p in &cut_at {
+        assert!(
+            p.x >= 18.0 + radius_mm - 0.006
+                && p.x <= 52.0 - radius_mm + 0.006
+                && p.y >= 28.0 + radius_mm - 0.006
+                && p.y <= 52.0 - radius_mm + 0.006,
+            "{p:?} is nearer a wall of the recess than the cutter's radius"
+        );
+        assert!(p.z >= 8.0 - 1e-9, "{p:?} is below the recess's floor");
+    }
+    // The wedge's high end is cut to its top.
+    assert!(cut_at.iter().any(|p| p.z > 14.5));
+}

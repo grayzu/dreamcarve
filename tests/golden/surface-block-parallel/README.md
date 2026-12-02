@@ -90,12 +90,12 @@ Captured from PureCutCNC commit `2ebab10e5e17c48281ff96805d5e936af135cb58` with
   falls no faster than the plunge rate (S26), and squares each wall
   into a move straight up or down, which PureCutCNC crosses at the
   cutting feed.
-- **Compared at the toolpath, not the program.** DreamCarve writes no
-  program for a surface operation until phase 7's slice 12 gives the
-  safety pass its material. A finish's program cannot match
-  PureCutCNC's text in any case, since its heights differ within the
+- **Compared at the toolpath, not the program.** A finish's program
+  cannot match PureCutCNC's text, since its heights differ within the
   bound above; `program.nc` is kept as the record of what PureCutCNC
-  wrote.
+  wrote. DreamCarve's own program for the case is written through the
+  whole safety pass (S23 to S25 among its rules) by
+  `crates/dc-gcode/tests/golden.rs`, `surface_cases_are_written`.
 
 Files: `program.nc` is the emitted G-code; `toolpath.json` is the
 key-sorted toolpath per operation in PureCutCNC's internal (Y-down) frame.

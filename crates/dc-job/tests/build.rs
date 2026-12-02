@@ -215,17 +215,17 @@ fn findings_carry_tier_op_and_shape() {
     );
 }
 
-/// Phase 7, slice 10 (`docs/specs/phase-7/design.md`, "Slices"): a
-/// Surface Rough is generated like any operation, one tool run with its
-/// tool, which the preview and the simulation read
-/// ([`Built::generated`]). No program is written for it yet: the safety
-/// pass has no material for a surface operation until slice 12, so it
-/// refuses the first move that cuts, and nothing is exported.
+/// Phase 7, slices 10 and 12 (`docs/specs/phase-7/design.md`,
+/// "Slices"): a Surface Rough is generated like any operation, one tool
+/// run with its tool, which the preview and the simulation read
+/// ([`Built::generated`]), and it is exported: its program is written
+/// once the safety pass has held it to the surface it makes again from
+/// the project (S23 to S25).
 #[test]
-fn a_surface_rough_is_generated_and_not_yet_exported() {
+fn a_surface_rough_is_generated_and_exported() {
     let mut project = relief_project();
-    // The rough alone: the finish is refused at the same place
-    // (`a_surface_finish_is_generated_and_not_yet_exported`).
+    // The rough alone: the finish has its own test
+    // (`a_surface_finish_is_generated_and_exported`).
     project
         .operations
         .retain(|op| !matches!(op, Operation::SurfaceFinish(_)));
@@ -235,32 +235,26 @@ fn a_surface_rough_is_generated_and_not_yet_exported() {
     assert_eq!(generated.runs.len(), 1);
 
     let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
     let runs = built.generated.expect("every operation generates");
     assert!(runs.iter().any(|run| run.op.id() == &rough));
-    assert!(built.programs.is_empty(), "nothing is exported yet");
-    // One error, that it cannot be exported yet.
-    let [error] = &built.findings.errors[..] else {
-        panic!("{:?}", built.findings.errors);
-    };
-    // In plain words, until the safety pass knows a surface
-    // operation's material.
-    assert_eq!(error.op, None, "the project's, not the operation's");
-    assert_eq!(
-        error.message,
-        "this build of DreamCarve cannot export surface operations yet: operation `o2` is generated, previewed and simulated, but no program is written while it is enabled; untick it to export the rest"
-    );
+    assert!(!built.programs.is_empty(), "the rough is exported");
+    let text: String = built.programs.iter().map(|p| p.text.as_str()).collect();
+    assert!(text.lines().filter(|l| l.starts_with("G1")).count() > 20);
 }
 
-/// Phase 7, slice 11 (`docs/specs/phase-7/design.md`, "Slices"): a
-/// Surface Finish with the Parallel strategy is generated like any
-/// operation, one tool run with its tool, which the preview, the
-/// summaries and the estimate read ([`Built::generated`]). No program is
-/// written for it yet: the safety pass has no material for a surface
-/// operation until slice 12, so it refuses the first move that cuts, and
-/// nothing is exported. What the user sees is that one error, on the
-/// operation.
+/// Phase 7, slices 11 and 12 (`docs/specs/phase-7/design.md`,
+/// "Slices"): a Surface Finish with the Parallel strategy is generated
+/// like any operation, one tool run with its tool, which the preview,
+/// the summaries and the estimate read ([`Built::generated`]), and it is
+/// exported, with the rough before it, in the programs the project's
+/// post-processor splits them into; the estimate counts its time.
 #[test]
-fn a_surface_finish_is_generated_and_not_yet_exported() {
+fn a_surface_finish_is_generated_and_exported() {
     let mut project = relief_project();
     project
         .operations
@@ -280,19 +274,31 @@ fn a_surface_finish_is_generated_and_not_yet_exported() {
     assert_eq!(run.tool.id, ToolId::new("t2"));
 
     let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
     let runs = built.generated.expect("every operation generates");
     assert!(runs.iter().any(|run| run.op.id() == &finish));
-    assert!(built.programs.is_empty(), "nothing is exported yet");
-    let [error] = &built.findings.errors[..] else {
-        panic!("{:?}", built.findings.errors);
-    };
-    // In plain words, until the safety pass knows a surface
-    // operation's material.
-    assert_eq!(error.op, None, "the project's, not the operation's");
-    assert_eq!(
-        error.message,
-        "this build of DreamCarve cannot export surface operations yet: operation `o3` is generated, previewed and simulated, but no program is written while it is enabled; untick it to export the rest"
-    );
+    assert!(!built.programs.is_empty(), "the finish is exported");
+    // With its rough and the cut-out, in every split the post-processor
+    // writes: three tools are three programs, each through the safety
+    // pass.
+    let whole = relief_project();
+    for split in [ProgramSplit::ProjectDefault, ProgramSplit::ProgramPerTool] {
+        let built = dc_job::build(&whole, split, DATE);
+        assert!(
+            built.findings.errors.is_empty(),
+            "{split:?}: {:?}",
+            built.findings.errors
+        );
+        assert!(
+            built.programs.len() >= 2,
+            "{} programs",
+            built.programs.len()
+        );
+    }
 
     // The strategies and options that are not built are an error on the
     // operation, by name, and nothing is generated for them.
@@ -315,27 +321,36 @@ fn a_surface_finish_is_generated_and_not_yet_exported() {
     );
 }
 
-/// A Surface Finish whose tool lacks its feed, its plunge rate or its
-/// spindle speed fails as every operation's does, at validation, which
+/// A Surface Rough or a Surface Finish whose tool lacks its feed, its
+/// plunge rate or its spindle speed fails as every operation's does, at
+/// validation, which
 /// names the tool's field: no rate and no speed is invented, and no
 /// program is written. (The generator refuses a missing rate itself,
 /// whoever calls it: `dc-cam`'s `a_tool_without_a_rate_is_refused`.)
 #[test]
-fn a_surface_finish_needs_its_tools_rates_and_speed() {
-    for (field, said) in [
-        ("feed", "tools[t2].feed_mm_min is not set"),
-        ("plunge", "tools[t2].plunge_mm_min is not set"),
-        ("rpm", "tools[t2].rpm is not set"),
+fn a_surface_operation_needs_its_tools_rates_and_speed() {
+    for (rough, field, said) in [
+        (false, "feed", "tools[t2].feed_mm_min is not set"),
+        (false, "plunge", "tools[t2].plunge_mm_min is not set"),
+        (false, "rpm", "tools[t2].rpm is not set"),
+        (true, "feed", "tools[t1].feed_mm_min is not set"),
+        (true, "plunge", "tools[t1].plunge_mm_min is not set"),
+        (true, "rpm", "tools[t1].rpm is not set"),
     ] {
         let mut project = relief_project();
-        project
-            .operations
-            .retain(|op| matches!(op, Operation::SurfaceFinish(_)));
+        project.operations.retain(|op| {
+            if rough {
+                matches!(op, Operation::SurfaceRough(_))
+            } else {
+                matches!(op, Operation::SurfaceFinish(_))
+            }
+        });
+        let id = if rough { "t1" } else { "t2" };
         let tool = project
             .tools
             .iter_mut()
-            .find(|t| t.id == ToolId::new("t2"))
-            .expect("the relief's ball nose");
+            .find(|t| t.id == ToolId::new(id))
+            .expect("the operation's tool");
         match field {
             "feed" => tool.feed_mm_min = None,
             "plunge" => tool.plunge_mm_min = None,
@@ -594,9 +609,14 @@ fn a_finish_inside_its_rough_is_not_warned() {
 /// What a Pocket cleared counts as cleared down to the Pocket's floor
 /// (`dc_job::build`'s rule): a finish with no rough, round a block that
 /// stands in a Pocket's recess, is not warned of when the recess is
-/// wide enough for its cutter, and is when the recess is tight. The
+/// wide enough for its cutter. In a tight recess the finish keeps the
+/// recess's walls (functional 145: its cutter's edge stops at them), so
+/// it is no longer warned of for passing them, which it does not; it is
+/// told only of the corners the Pocket's larger cutter left round, and
+/// of nothing at all with a cutter no smaller than the Pocket's. The
 /// block is 20 × 10 at (10, 50); the ball's 1.5875 mm radius, round the
-/// model, takes its cutter 3.175 mm past the outline.
+/// model, takes its cutter 3.175 mm past the outline where nothing
+/// stops it.
 #[test]
 fn a_finish_in_a_tight_pocket_is_warned() {
     let in_recess = |at: (f64, f64), size: (f64, f64), depth_mm: f64| {
@@ -628,16 +648,39 @@ fn a_finish_in_a_tight_pocket_is_warned() {
         outside_rough(&roomy)
     );
 
-    // Walls 2 mm from the block: the cutter reaches 1.175 mm past them
-    // along the sides, and farther where the Pocket's own 3.175 mm
-    // cutter left its corners round.
-    let tight = in_recess((8.0, 48.0), (24.0, 14.0), 2.0);
+    // Walls 2 mm from the block, nearer than the cutter's 3.175 mm
+    // reach: the finish stops at them. With the Pocket's own 6.35 mm
+    // end mill it is over nothing the Pocket did not clear.
+    let mut tight = in_recess((8.0, 48.0), (24.0, 14.0), 2.0);
+    surface_finish(&mut tight).tool = ToolId::new("t1");
+    assert!(
+        outside_rough(&tight).is_empty(),
+        "{:?}",
+        outside_rough(&tight)
+    );
+    // Nor with a rough round the block before it, which the recess
+    // bounds as it bounds the finish.
+    let mut roughed = tight.clone();
+    let mut rough = surface_rough(&mut relief_project()).clone();
+    rough.targets = vec![dc_project::InstanceId::new("i2")];
+    roughed.operations.insert(1, Operation::SurfaceRough(rough));
+    assert!(
+        outside_rough(&roughed).is_empty(),
+        "{:?}",
+        outside_rough(&roughed)
+    );
+    // With the 3.175 mm ball its cutter reaches into the recess's
+    // corners, which the Pocket's 6.35 mm cutter left round: by the
+    // difference of the radii times (√2 − 1), 0.66 mm, and no farther:
+    // before the walls were kept it was 1.175 mm past them and more.
+    surface_finish(&mut tight).tool = ToolId::new("t2");
     let [typed] = &dc_job::finish_outside_rough(&tight)[..] else {
         panic!("{:?}", dc_job::finish_outside_rough(&tight));
     };
     assert!(typed.roughs.is_empty());
     let past_mm = typed.past_mm.expect("the Pocket cleared something");
-    assert!((1.175..1.75).contains(&past_mm), "{past_mm}");
+    let expected_mm = (3.175 - 1.5875) * (2.0_f64.sqrt() - 1.0);
+    assert!((past_mm - expected_mm).abs() < 0.02, "{past_mm}");
     // No deeper than the recess: the floor is the Pocket's.
     assert!((typed.depth_mm - 2.0).abs() < 1e-9, "{}", typed.depth_mm);
     let [warning] = &outside_rough(&tight)[..] else {
@@ -645,7 +688,7 @@ fn a_finish_in_a_tight_pocket_is_warned() {
     };
     assert!(
         warning.message.starts_with(
-            "operation `o3`: no Surface Rough before it cuts its models, and its tool reaches 1."
+            "operation `o3`: no Surface Rough before it cuts its models, and its tool reaches 0.66"
         ) && warning
             .message
             .contains(" mm past what the Pockets before it clear, where it would meet uncut stock up to 2 mm deep"),

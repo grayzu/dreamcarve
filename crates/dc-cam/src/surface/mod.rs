@@ -49,6 +49,7 @@ pub use drop::{
 pub use feed::descent_feed_mm_min;
 pub use kept::{KEPT_CONTACT_TOLERANCE_MM, Kept, KeptRun};
 pub use refined::{FINE_CELL_MM, MAX_TILES_HELD, Refined};
+pub use rough::{RoughArea, surface_rough_areas};
 pub use section::{
     ROUGH_SECTION_BUDGET, Section, Sections, WATERLINE_SECTION_BUDGET,
     slice_decimation_tolerance_mm,
@@ -149,6 +150,31 @@ pub fn generate_surface_finish(
     parallel::generate(project, op)
 }
 
+/// How far apart, at most, the points are that a Parallel finish reads
+/// its surface at along a pass, mm: each point of a pass is as high as
+/// the cutter must be anywhere on the step either side of it.
+pub const FINISH_STEP_MM: f64 = parallel::FOLLOW_STEP_MM;
+
+/// The cell Surface Finish `op` of `project` asks its surface for, mm:
+/// `surface.refined(surface_finish_cell_mm(project, op)?)` is the
+/// surface its generator dropped its cutter on, and every cutting
+/// point of its toolpath is at or above [`Refined::drop_mm`] there plus
+/// what the operation leaves. `dc-gcode`'s safety pass holds the
+/// written program to the same surface (S24).
+///
+/// # Errors
+///
+/// As [`generate_surface_finish`], for what is refused before the
+/// surface is made: a strategy or an option that is not built, a tool
+/// with no shape or no rates, a scallop height or a stepover out of
+/// range.
+pub fn surface_finish_cell_mm(project: &Project, op: &SurfaceFinishOp) -> Result<f64, CamError> {
+    parallel::asked_cell_of(project, op)
+}
+
+/// The most slack [`Surface::domain_holds`] gives, mm.
+pub const DOMAIN_REACH_MM: f64 = 0.1;
+
 /// What a surface operation cuts: its models placed on the stock as one
 /// surface, where its cutter's centre may be, its floor, and what it
 /// must leave standing. Project space, millimetres, Z from the stock's
@@ -164,6 +190,9 @@ pub struct Surface {
     /// The targets' outlines, united.
     outline: Vec<Region>,
     domain: Vec<Region>,
+    /// The domain's edges, for [`Surface::domain_holds`]; `None` for a
+    /// domain that encloses nothing.
+    domain_edges: Option<kept::Outline>,
     /// The box round the domain, grown by the cutter's radius: every
     /// point the cutter can be over.
     area: Rect,
@@ -317,9 +346,9 @@ impl Surface {
         let radius_mm = asked.tip.radius_mm();
         let neighbours = boundary::neighbours(project, op, asked.targets)?;
         let Bounds {
-            domain,
+            mut domain,
             keep_out,
-            within,
+            mut within,
         } = boundary::bounds_of(
             project,
             op,
@@ -330,6 +359,21 @@ impl Surface {
             &outline,
             &neighbours,
         )?;
+        // A finish *Around the model* in a recess keeps the recess's
+        // walls: the margin round a model is the recess it stands in,
+        // and the stock a Pocket did not cut is not the operation's to
+        // cut. (A rough holds each of its levels to the Pockets itself.)
+        let pockets = boundary::containing_pockets(project, &outline, stock_top_z_mm);
+        if asked.cut == Cut::Finish
+            && matches!(asked.boundary, Boundary::AroundModel)
+            && let Some(recess) = boundary::recess(&pockets)
+        {
+            domain = boundary::within_walls(&domain, &recess, radius_mm);
+            if domain.is_empty() {
+                return Err(CamError::SurfaceEmptyBoundary { op: op.clone() });
+            }
+            within = Some(recess);
+        }
         let area = boundary::bounds_grown(&domain, radius_mm)
             .ok_or_else(|| CamError::SurfaceEmptyBoundary { op: op.clone() })?;
 
@@ -341,7 +385,6 @@ impl Surface {
             .iter()
             .map(|t| t.z_top_mm)
             .fold(f64::NEG_INFINITY, f64::max);
-        let pockets = boundary::containing_pockets(project, &outline, stock_top_z_mm);
         let pocket_mm = pockets
             .iter()
             .map(|(floor_mm, _)| *floor_mm)
@@ -392,6 +435,7 @@ impl Surface {
             mesh,
             tip: asked.tip,
             outline,
+            domain_edges: kept::Outline::of(&domain, DOMAIN_REACH_MM),
             domain,
             area,
             floor_z_mm,
@@ -427,6 +471,22 @@ impl Surface {
     #[must_use]
     pub fn domain(&self) -> &[Region] {
         &self.domain
+    }
+
+    /// True when `p` is where the cutter's centre may cut, or within
+    /// `slack_mm` of it: in [`Surface::domain`], or that near its edge.
+    /// A slack over [`DOMAIN_REACH_MM`] is that much, and one that is
+    /// not a number is none. What `dc-gcode`'s safety pass asks of
+    /// every cutting point of a program (S25).
+    #[must_use]
+    pub fn domain_holds(&self, p: Point, slack_mm: f64) -> bool {
+        let Some(edges) = &self.domain_edges else {
+            return false;
+        };
+        edges.contains(p)
+            || edges
+                .edge_distance_mm(p)
+                .is_some_and(|d_mm| d_mm <= slack_mm.min(DOMAIN_REACH_MM))
     }
 
     /// The rectangle every grid of the surface covers, mm: the box

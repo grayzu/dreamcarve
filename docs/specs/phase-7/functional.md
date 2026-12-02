@@ -314,7 +314,9 @@ change is one undo step.
      outline and a margin round it wide enough for the tool to finish
      the sides: a Surface Finish reaches its tool's diameter past the
      outline, and a Surface Rough clears a ring one pass wide round it,
-     wide enough for a finish with a tool no larger than its own. **Boundary** changes that:
+     wide enough for a finish with a tool no larger than its own. Where
+     the model stands in a recess a Pocket cut, the margin stops at the
+     recess's walls: the stock beside it is kept (147). **Boundary** changes that:
      *Around the model* (the default), *The whole stock*, or *Inside
      shapes*, which names closed shapes from the Design step to cut
      within, and others to keep out of. Several surface operations on

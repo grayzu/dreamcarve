@@ -1516,3 +1516,118 @@ fn in_a_recess_the_ring_follows_the_model_at_the_floor() {
     let (toolpath, _) = generated(&project, &rough());
     assert!(from_boss(&toolpath).1 <= R + 0.01);
 }
+
+/// Slice 12: what the safety pass holds a rough's program to is what
+/// the generator cuts. [`surface_rough_areas`] gives each level's area
+/// from the project alone; every point a cutting move of the generated
+/// toolpath ends at, plunges and links among them, is in the area of a
+/// level at or below its height, the cutter's radius and the radial
+/// leave inside every edge of it (within the flatten tolerance), on
+/// the mesa, the mushroom and a model in a recess, with a leave and
+/// without. And the areas keep what must be kept: no level's area
+/// reaches into the model at its height, a neighbour or a recess's
+/// wall.
+#[test]
+fn the_areas_are_what_a_rough_cuts() {
+    let recessed = {
+        let mut project = stood(mesa(), Point::new(50.0, 40.0), 2.0, 18.0).project;
+        place(
+            &mut project,
+            "recess",
+            None,
+            vec![rect(60.0, 56.0)],
+            Transform::translate(20.0, 12.0),
+            None,
+        );
+        project.operations.push(Operation::Pocket(PocketOp {
+            id: OperationId::new("o1"),
+            targets: vec![InstanceId::new("recess")],
+            depth_mm: Some(12.0),
+            ..sample_pocket()
+        }));
+        project
+    };
+    let cases = [
+        (
+            "mesa",
+            stood(mesa(), Point::new(50.0, 40.0), 0.0, 16.0).project,
+        ),
+        (
+            "mushroom",
+            stood(mushroom(), Point::new(50.0, 40.0), 0.0, 14.0).project,
+        ),
+        ("recess", recessed),
+    ];
+    for (name, project) in &cases {
+        for leave_mm in [0.0, 0.4] {
+            let op = SurfaceRoughOp {
+                leave_radial_mm: leave_mm,
+                leave_axial_mm: leave_mm,
+                ..rough()
+            };
+            let (toolpath, _) = generated(project, &op);
+            let areas = surface_rough_areas(project, &op).unwrap();
+            assert!(!areas.is_empty(), "{name}");
+            assert_eq!(
+                levels_cut(&toolpath),
+                {
+                    let mut zs: Vec<f64> = areas.iter().map(|a| a.z_mm).collect();
+                    zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+                    zs
+                },
+                "{name}: the levels with an area are the levels cut"
+            );
+            let clear_mm = R + leave_mm - project.flatten_tolerance_mm - 1e-6;
+            let held = |p: Point3| {
+                areas.iter().filter(|a| a.z_mm <= p.z + 1e-9).any(|area| {
+                    area.regions.iter().any(|region| {
+                        region.contains_point(p.xy())
+                            && std::iter::once(region.outer())
+                                .chain(region.holes())
+                                .all(|c| {
+                                    nearest_point(c.polyline(), p.xy())
+                                        .is_none_or(|n| n.gap_mm >= clear_mm)
+                                })
+                    })
+                })
+            };
+            let points = cut_points(&toolpath);
+            assert!(points.len() > 100, "{name}: {} points", points.len());
+            for p in points {
+                assert!(
+                    held(p),
+                    "{name}, leaving {leave_mm}: {p:?} is in no level's area"
+                );
+            }
+            if *name == "recess" {
+                // Nothing of any level's area is past the recess's
+                // walls, give or take the booleans' thousandth.
+                for area in &areas {
+                    for region in &area.regions {
+                        let b = region.outer().polyline().bounds().unwrap();
+                        assert!(
+                            b.min.x >= 20.0 - 0.002
+                                && b.max.x <= 80.0 + 0.002
+                                && b.min.y >= 12.0 - 0.002
+                                && b.max.y <= 68.0 + 0.002,
+                            "{name}: a level at {} reaches {b:?}",
+                            area.z_mm
+                        );
+                    }
+                }
+            }
+        }
+    }
+    // The same areas every time, and none for a rough that is refused.
+    let (_, project) = &cases[0];
+    assert_eq!(
+        surface_rough_areas(project, &rough()).unwrap(),
+        surface_rough_areas(project, &rough()).unwrap()
+    );
+    let mut no_feed = project.clone();
+    no_feed.tools[0].feed_mm_min = None;
+    assert!(matches!(
+        surface_rough_areas(&no_feed, &rough()),
+        Err(CamError::MissingFeed { .. })
+    ));
+}

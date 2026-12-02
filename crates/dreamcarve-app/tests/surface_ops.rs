@@ -10,7 +10,7 @@
 //! refused and marked where they are typed; the rough's stock-to-leave
 //! offer; the boundary's shapes; models as the only targets; an edit
 //! regenerating and the Simulate step following; and the Export step
-//! saying that these operations are not exported by this build.
+//! reading as ready, with the operation's program written.
 //!
 //! What a frame looks like is the review pictures' (`tests/review.rs`,
 //! `phase7_review`, scenes `h`).
@@ -1065,13 +1065,13 @@ fn an_edit_regenerates_and_the_simulation_follows() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// Until the safety pass knows a surface operation's material, no
-/// program is written for one (`dc_job::build`'s `export_closed`). The
-/// Export step says so in plain words, as the one error that stops the
-/// export; it does not read as ready. Unticking the surface operations
-/// opens it again.
+/// The safety pass knows a surface operation's material (S23 to S25,
+/// `dc_gcode`'s `Material::Surface`), so a Surface Rough is exported
+/// like any operation: the Export step reads as ready, with no error,
+/// and the program is there. (Until the two halves of slice 12 were
+/// joined the step said that surface operations were not exported.)
 #[test]
-fn the_export_step_says_surface_operations_are_not_exported() {
+fn the_export_step_says_a_surface_operation_is_ready() {
     let (mut h, dir) = window("surface-export");
     let rough = add(&mut h, "Surface Rough");
     pick_tool(&mut h, "1/4 end mill (T1)");
@@ -1079,53 +1079,33 @@ fn the_export_step_says_surface_operations_are_not_exported() {
     go_to(&mut h, "Export");
     settle(&mut h);
 
-    assert!(says(&h, "1 error"), "the readiness card counts it");
+    let blocking = dc_app::warnings::blocking(h.state().app());
+    assert!(blocking.is_empty(), "{blocking:?}");
+    assert!(!says(&h, "1 error"), "nothing stops the export");
     assert!(
-        says(&h, "cannot export surface operations yet"),
-        "in plain words"
+        !says(&h, "cannot export surface operations"),
+        "the build exports them"
     );
     assert!(
         !says(&h, "outside the material it may cut"),
-        "not the safety pass's line number"
+        "the safety pass holds the rough to its own surface"
     );
-    let blocking = dc_app::warnings::blocking(h.state().app());
-    assert_eq!(blocking.len(), 1);
-    assert_eq!(blocking[0].op, None, "the project's, not the operation's");
-    assert_eq!(
-        blocking[0].shown,
-        "this build of DreamCarve cannot export surface operations yet: operation `Surface Rough 1` (`op1`) is generated, previewed and simulated, but no program is written while it is enabled; untick it to export the rest"
-    );
-    // Its row in the list keeps its own state: nothing is wrong with
-    // the operation.
     let rows = dc_app::operations::rows(h.state().app());
     assert_ne!(rows[0].status, dc_app::operations::Status::Error);
-    // The toolpath is there all the same, to preview and simulate.
     assert!(h.state().app().generation().result(&rough).is_some());
+    // The program is written, and cuts.
+    let finished = h.state().app().generation().finished();
+    let programs = finished.map(|f| f.programs.as_slice()).unwrap_or_default();
+    assert!(!programs.is_empty(), "a program");
     assert!(
-        h.state()
-            .app()
-            .generation()
-            .finished()
-            .is_some_and(|f| f.programs.is_empty()),
-        "no program"
-    );
-
-    // Unticked, the project has nothing to export, and no error.
-    h.state_mut()
-        .app_mut()
-        .run(dc_app::Command::SetOperationEnabled {
-            id: rough,
-            enabled: false,
-        })
-        .unwrap();
-    h.run();
-    settle(&mut h);
-    assert!(
-        !dc_app::warnings::blocking(h.state().app())
-            .iter()
-            .any(|row| row.shown.contains("surface operations")),
-        "{:?}",
-        dc_app::warnings::blocking(h.state().app())
+        programs.iter().any(|p| p
+            .program
+            .text
+            .lines()
+            .filter(|l| l.starts_with("G1"))
+            .count()
+            > 20),
+        "the rough's cutting moves"
     );
     std::fs::remove_dir_all(&dir).ok();
 }

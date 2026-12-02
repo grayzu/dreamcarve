@@ -375,9 +375,8 @@ fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -
         // summaries, the estimate and the simulation. A Surface Finish
         // cuts with the Parallel strategy; its other strategies and
         // options are refused by name until their slices build them.
-        // Neither kind is exported until phase 7's slice 12 gives the
-        // safety pass a surface operation's material: it refuses the
-        // first cutting move.
+        // Both kinds are exported: the safety pass holds their programs
+        // to the surface it makes again from the project (S23 to S25).
         Operation::SurfaceRough(op) => {
             generate_surface_rough(project, op).map(|(t, w)| (plain(t), w))
         }
@@ -600,13 +599,6 @@ fn emit(
     date: &str,
     findings: &mut Findings,
 ) -> Vec<Program> {
-    // PHASE 7, SLICE 12 (THE SAFETY PASS): delete this block with
-    // `surface::export_closed` when the safety pass knows a surface
-    // operation's material.
-    if let Some(closed) = surface::export_closed(ops.iter().map(|entry| &entry.op)) {
-        findings.push(closed);
-        return Vec::new();
-    }
     match emit_programs(project, ops, split, date) {
         Ok((programs, warnings)) => {
             for w in &warnings {

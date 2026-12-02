@@ -4,9 +4,7 @@
 //! What `build` says of the surface operations that no one operation's
 //! generator can (`docs/specs/phase-7/design.md`, "The safety pass";
 //! functional spec, capability 148): `surface_finish_outside_rough`,
-//! which reads a Surface Finish and everything cut before it, and, until
-//! the safety pass knows a surface operation's material, that no program
-//! is written for one ([`export_closed`]).
+//! which reads a Surface Finish and everything cut before it.
 //!
 //! # What is cleared
 //!
@@ -16,16 +14,33 @@
 //!   be: [`Surface::domain`] (where its centre may cut) grown by its
 //!   tool's radius, on the stock.
 //! - **What a Surface Rough clears** counts when the rough is enabled,
-//!   is before the finish in cut order and shares a target with it. For
-//!   *Inside shapes* it is the rough's domain grown by its tool's
-//!   radius: the cutter's centre stays a radius inside the shapes, so
-//!   its edge reaches them. For *Around the model* and *The whole stock*
-//!   it is the rough's domain as it stands, on the stock: there the
-//!   domain is already the area the rough's levels are cut from (the
-//!   models' outline grown by `2·(R + leave)`, or the stock a radius
-//!   wider), and the cutter's whole body stays inside it. Growing it
-//!   again, as the draft of the design had it, would count a ring one
-//!   radius wide that no rough cuts.
+//!   is before the finish in cut order and shares a target with it. It
+//!   is read from [`surface_rough_areas`], the areas the rough's
+//!   generator cuts its levels from and its program is held to, and not
+//!   from the rough's [`Surface::domain`], which is wider than anything
+//!   a rough cuts. A point of the stock is cleared by a rough when, at
+//!   one of the rough's levels at or above the finish's floor, the
+//!   rough's cutter (a disc of its radius) can be over it with the
+//!   whole of itself inside that level's bounds
+//!   ([`RoughArea::bounds`]): the rough's boundary at that level, less
+//!   the models it does not name, and in a recess only the Pockets
+//!   whose floor the level is at or above. Four things follow.
+//!   What the rough leaves beside every edge (its radial leave) is not
+//!   counted against it: that skin is what a finish is there to take.
+//!   The models are not a bound: where the rough stops for a model it
+//!   names (over it, beside it within the leave, in a corner or a gap
+//!   of the model its cutter does not fit) the point is cleared, since
+//!   what is left there is the rough's own skin and not stock a
+//!   boundary left out; uncut material after a finish is the gouge
+//!   check's to show. The stock's own edge is not a bound either: off
+//!   the stock there is nothing to clear, so the corners a round
+//!   cutter leaves at the stock's corners are not counted, which no
+//!   boundary could be widened to reach. Every other edge is: a
+//!   boundary's shape, a neighbouring model and a recess's wall are
+//!   reached by the rough's cutter along their sides and left round,
+//!   by its radius, in their inside corners. A rough
+//!   whose levels cannot be made, or that has no level with anything
+//!   to clear at or above the finish's floor, clears nothing.
 //! - **What a Pocket clears** counts when the Pocket is enabled, is
 //!   before the finish in cut order, is no rest Pocket, has a depth, and
 //!   its floor (`thickness − depth`) is at or below the finish's floor
@@ -42,12 +57,12 @@
 
 use dc_cam::pocket::rest::grow_region;
 use dc_cam::pocket::rings::inset_region;
-use dc_cam::surface::Surface;
+use dc_cam::surface::{RoughArea, Surface, surface_rough_areas};
 use dc_geometry::{
     Contour, Point, Polyline, Region, area_mm2, difference, intersection, nearest_point, nest,
     union,
 };
-use dc_project::{Boundary, Operation, OperationId, PocketOp, Project};
+use dc_project::{Operation, OperationId, PocketOp, Project, SurfaceRoughOp};
 
 use super::Finding;
 
@@ -149,6 +164,69 @@ fn stock_area(project: &Project) -> Vec<Region> {
         .and_then(|contour| nest(vec![contour]).ok())
         .map(|(regions, _)| regions)
         .unwrap_or_default()
+}
+
+/// A level of a rough counts for a finish whose floor is this far above
+/// it, mm: the two floors are worked out apart.
+const LEVEL_TOLERANCE_MM: f64 = 1e-6;
+
+/// What Surface Rough `rough` clears for a finish whose floor is
+/// `floor_z_mm`, on `stock` (the module's rule), or nothing when its
+/// levels cannot be made: it has its own error.
+fn rough_cleared(
+    project: &Project,
+    rough: &SurfaceRoughOp,
+    floor_z_mm: f64,
+    stock: &[Region],
+) -> Vec<Region> {
+    let Ok(areas) = surface_rough_areas(project, rough) else {
+        return Vec::new();
+    };
+    let Some(tool) = project.tools.iter().find(|t| t.id == rough.tool) else {
+        return Vec::new();
+    };
+    let reach_mm = tool.diameter_mm / 2.0;
+    if !(reach_mm.is_finite() && reach_mm > 0.0) {
+        return Vec::new();
+    }
+    // Everything off the stock, as far as the cutter is wide and more:
+    // joined to a level's bounds, so that the stock's edge does not
+    // hold the cutter back.
+    let frame_mm = 4.0 * reach_mm + 1.0;
+    let around = Contour::new(Polyline::rect(
+        Point::new(-frame_mm, -frame_mm),
+        project.stock.width_mm + 2.0 * frame_mm,
+        project.stock.height_mm + 2.0 * frame_mm,
+    ))
+    .ok()
+    .and_then(|contour| nest(vec![contour]).ok())
+    .map(|(regions, _)| regions)
+    .unwrap_or_default();
+    let off_stock = difference(&around, stock, TOLERANCE_MM);
+
+    let mut cleared = Vec::new();
+    // A rough's levels mostly share their bounds: each distinct one is
+    // worked out once.
+    let mut last: Option<&RoughArea> = None;
+    for area in &areas {
+        if area.z_mm < floor_z_mm - LEVEL_TOLERANCE_MM
+            || last.is_some_and(|l| l.bounds == area.bounds)
+        {
+            continue;
+        }
+        last = Some(area);
+        let open = union(&area.bounds, &off_stock, TOLERANCE_MM);
+        let centres: Vec<Region> = open
+            .iter()
+            .flat_map(|region| inset_region(region, reach_mm, TOLERANCE_MM))
+            .collect();
+        cleared.extend(intersection(
+            &grown(&centres, reach_mm),
+            stock,
+            TOLERANCE_MM,
+        ));
+    }
+    joined(&cleared)
 }
 
 /// What Pocket `pocket` leaves with no stock above `floor_z_mm`, or
@@ -269,15 +347,7 @@ pub fn finish_outside_rough(project: &Project) -> Vec<FinishOutsideRough> {
                         && rough.targets.iter().any(|t| finish.targets.contains(t)) =>
                 {
                     roughs.push(rough.id.clone());
-                    // A rough that cannot be made clears nothing, and
-                    // has its own error.
-                    if let Ok(of) = Surface::of_rough(project, rough) {
-                        let reach = match rough.boundary {
-                            Boundary::Shapes { .. } => grown(of.domain(), of.tip().radius_mm()),
-                            Boundary::AroundModel | Boundary::WholeStock => of.domain().to_vec(),
-                        };
-                        cleared.extend(intersection(&reach, &stock, TOLERANCE_MM));
-                    }
+                    cleared.extend(rough_cleared(project, rough, surface.floor_z_mm(), &stock));
                 }
                 Operation::Pocket(pocket) => {
                     cleared.extend(pocket_cleared(
@@ -334,41 +404,4 @@ pub(super) fn findings(project: &Project) -> Vec<Finding> {
             .for_op(Some(warning.finish.clone()))
         })
         .collect()
-}
-
-/// PHASE 7, SLICE 12 (THE SAFETY PASS): DELETE THIS FUNCTION AND ITS CALL
-/// IN `emit` when `dc_gcode`'s safety pass gains `Material::Surface`.
-///
-/// Until then no program is written for a Surface Rough or a Surface
-/// Finish: the safety pass has no material for one and refuses its first
-/// cutting move by line number, which tells a user nothing. This says it
-/// in plain words instead: one error, naming every enabled surface
-/// operation among `ops`, so `check`, `export` and the app's Export step
-/// all say why no program is written. It is the project's error and not
-/// an operation's: nothing is wrong with the operations, whose toolpaths
-/// are still generated, previewed, estimated and simulated, and whose
-/// rows keep their own warnings. `None` when there is no surface
-/// operation among `ops`.
-pub(super) fn export_closed<'a>(ops: impl IntoIterator<Item = &'a Operation>) -> Option<Finding> {
-    let mut seen: Vec<&OperationId> = Vec::new();
-    for op in ops {
-        if matches!(op, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_))
-            && !seen.contains(&op.id())
-        {
-            seen.push(op.id());
-        }
-    }
-    if seen.is_empty() {
-        return None;
-    }
-    let named: Vec<String> = seen.iter().map(|id| format!("operation `{id}`")).collect();
-    let (are, they, them) = if named.len() == 1 {
-        ("is", "it is", "it")
-    } else {
-        ("are", "they are", "them")
-    };
-    Some(Finding::error(format!(
-        "this build of DreamCarve cannot export surface operations yet: {} {are} generated, previewed and simulated, but no program is written while {they} enabled; untick {them} to export the rest",
-        named.join(" and ")
-    )))
 }

@@ -283,16 +283,66 @@ impl<'s> Refined<'s> {
     /// [`CamError::Geometry`] when a tile cannot be made, which is a
     /// defect.
     pub fn drop_over_mm(&mut self, tip: &Tip, a: Point, b: Point) -> Result<Option<f64>, CamError> {
+        self.drop_shifted_mm(tip, a, b, 0.0)
+    }
+
+    /// A height no drop within `slack_mm` of `p` is below, mm: for every
+    /// `q` no farther than `slack_mm` from `p` in plan,
+    /// `drop_within_mm(p) ≤ drop_mm(q)`; with no slack it is
+    /// [`Refined::drop_mm`]. Every cell is weighed `slack_mm` farther
+    /// from `p` than it measures, and a cutter's underside never falls
+    /// going out ([`Tip::height_mm`]), so each cell weighs no more than
+    /// it does from any such `q`.
+    ///
+    /// It is what a tip written at `p` is held to when the point it was
+    /// written for may be `slack_mm` away: `dc-gcode`'s safety pass
+    /// reads a program's points rounded to its last decimal place, and a
+    /// point moved by a thousandth of a millimetre brings a cell under a
+    /// flat cutter's edge that was not under it. `None` when the cutter
+    /// is over nothing, as [`Refined::drop_mm`]; a `slack_mm` that is
+    /// not a number or is below 0 is none.
+    ///
+    /// # Errors
+    ///
+    /// As [`Refined::drop_over_mm`].
+    pub fn drop_within_mm(
+        &mut self,
+        tip: &Tip,
+        p: Point,
+        slack_mm: f64,
+    ) -> Result<Option<f64>, CamError> {
+        let farther_mm = if slack_mm.is_finite() {
+            slack_mm.max(0.0)
+        } else {
+            0.0
+        };
+        self.drop_shifted_mm(tip, p, p, farther_mm)
+    }
+
+    /// [`Refined::drop_over_mm`] with every cell taken `farther_mm`
+    /// farther from the stretch than it measures.
+    fn drop_shifted_mm(
+        &mut self,
+        tip: &Tip,
+        a: Point,
+        b: Point,
+        farther_mm: f64,
+    ) -> Result<Option<f64>, CamError> {
         let stretch = Stretch {
             tip,
             from: a,
             along: Point::new(b.x - a.x, b.y - a.y),
             length_sq: (b.x - a.x).powi(2) + (b.y - a.y).powi(2),
-            nearer_mm: self.tile_mm * NEARER_BY_TILES,
+            nearer_mm: self.tile_mm * NEARER_BY_TILES - farther_mm,
         };
         // A hair more each way than the cutter reaches: rounding cannot
         // then leave a tile out, and a tile out of reach weighs nothing.
-        let pad_mm = tip.radius_mm() + self.tile_mm * 1e-6;
+        // Less what the cells are taken farther by: a cell is weighed as
+        // a disc that reaches a little past its own square, so a tile
+        // that is out of reach from somewhere within the slack must be
+        // out of reach here, or a cell of it would weigh here and not
+        // there.
+        let pad_mm = tip.radius_mm() + self.tile_mm * 1e-6 - farther_mm;
         let columns = tiles_between(
             (a.x.min(b.x) - pad_mm - self.origin.x) / self.tile_mm,
             (a.x.max(b.x) + pad_mm - self.origin.x) / self.tile_mm,

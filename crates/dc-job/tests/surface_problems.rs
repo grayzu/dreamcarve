@@ -485,9 +485,7 @@ const NO_SMALL_PROJECT: [(&str, &str); 1] = [(
 
 /// The findings of `built` that are a surface operation's: the warnings
 /// coded `surface_…`, and the errors that name a surface operation's
-/// rule. That no program is written for a surface operation in this
-/// build (`dc_job::build`'s `export_closed`) is not one of functional
-/// 148's.
+/// rule.
 fn surface_findings(built: &Built) -> Vec<String> {
     let warnings = built
         .findings
@@ -499,7 +497,6 @@ fn surface_findings(built: &Built) -> Vec<String> {
         .findings
         .errors
         .iter()
-        .filter(|e| !e.message.contains("cannot export surface operations yet"))
         .filter(|e| {
             [
                 "urface",

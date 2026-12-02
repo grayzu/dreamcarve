@@ -427,6 +427,112 @@ spec it belongs to.
   from the model's section at the nearest, the radius and the leave
   exactly. The rough tests read an arc as its chord; the coverage test
   does not.
+- Slice 12, the safety pass. **A finish is held to the surface its
+  generator used, at the generator's own step**: every cutting block
+  is read at its ends and every 0.03 mm between against
+  `Refined::drop_within_mm + leave` on `Surface::refined` of
+  `surface_finish_cell_mm`, the floor (`floor_at`), the domain
+  (`domain_holds`) and the kept material (`clear_within`). **The
+  tolerance is the program's rounding and no more**: half a unit in
+  the last place, measured at 0.000500 mm in millimetres and
+  0.001268 mm in inches on all six post-processors; so 0.0005 mm and
+  0.00127 mm in height, and the same on X and Y, which the drop and
+  the kept test are given as slack in plan, because a flat cutter's
+  edge rounded across a fine cell's side reads a cell the generator
+  did not (found by the first test of it: the drop jumps). Capped at
+  S24's 0.01 mm: a post-processor writing inches to three places is
+  refused. **A rough is held to its levels' areas, not to
+  `Surface::domain`**, which for a rough is wider than anything it
+  cuts: `surface_rough_areas` gives, from the project and before any
+  path is laid, what each level clears, and a block passes when it is
+  in a level's area at or below its height as a Pocket's is in its
+  region (S9's slack, no arc-fit tolerance). `rough.rs` was split for
+  it (`level_areas`, then the cutting), the goldens unchanged.
+  **A finish *Around the model* in a recess now keeps the recess's
+  walls** (`boundary::recess`, `within_walls`): its domain is the
+  cutter's radius inside the deepest containing Pockets' area, and
+  outside that area is kept as outside *Inside shapes*; a rough,
+  *The whole stock* and *Inside shapes* are as they were. Functional
+  145 says so. **No arc is fitted to either kind**; a rough's own arcs
+  (the Pocket code's corners, a helix) are kept and held as its lines
+  are; the pass reads a surface span with arc fitting off, so an arc
+  there is the toolpath's own or S6 refuses it. Three errors,
+  `BelowSurfaceFloor`, `InsideModel`, `InKeptMaterial`, each with the
+  operation, the line and the point; rule 17 in the book's Safety
+  chapter. **Export is open**: `check`, `export` and the window's
+  export write both kinds on all six post-processors and both splits.
+  Acceptance 190's four projects (the relief example with a rough and
+  a finish before its cut-out, the same 2 mm up and 2 mm down, and a
+  lake bed from a 32 × 24 picture) are built by
+  `dc-job`'s `tests/surface_programs.rs`, with the relief's own end
+  mill and a ball nose of its rates, and held to 66 committed programs
+  in `crates/dc-job/tests/expected/surface/` (2.1 MB; `DC_BLESS=1`
+  writes them). The four PureCutCNC cases are written through the pass
+  in `dc-gcode`'s `golden.rs`, and each rough's program is held to
+  `program.nc` in its levels, to 0.001 mm; where the rings run stays
+  compared at the toolpath in `dc-cam`, since a program-level
+  comparison would be the same one again. S26 on written programs is
+  S10 of the pass, and a test on every fixture and post-processor;
+  a tool with no spindle speed writes no program for either kind.
+  **Open, found here and not closed:** a rough protects what its
+  levels' sections show, so a model widest between two levels under an
+  overhang (a ball on a stem) is cut into by the bulge between them,
+  `step² / (8 r)`, when it leaves nothing beside the model; generator
+  and check share it. And `Surface::domain` of a rough is still the
+  wide one, which `surface_finish_outside_rough` (the second worktree)
+  should not take as what a rough clears: `surface_rough_areas` is.
+  Nothing of this has been cut on a machine. For slices 15 to 18: the
+  check knows no strategy. Any finish is held at every 0.03 mm to
+  `drop_within_mm` on the surface of `surface_finish_cell_mm`, so a
+  new strategy must put every point of every move at or above
+  `Refined::drop_mm + leave` there (a Waterline's rings from sections
+  will not be, without being dropped onto it), keep its points in
+  `Surface::domain`, and write straight moves; `Held::of_finish` is
+  unresolved until `surface_finish_cell_mm` answers for the strategy,
+  which is where one is let in. A slope range narrows the domain in
+  `Surface`, and the check follows it there.
+- Slice 12, joined (the second worktree's panel, warning and gouges
+  merged into the safety pass's branch; one conflict, in `dc-job`'s
+  `tests/build.rs`, where both sides had rewritten the two export
+  tests: the safety pass's are kept, export being open, with the
+  panel side's four tests of the warning). **`export_closed` is gone**
+  with its call in `emit`, its sentence, the window test that held it
+  (now `the_export_step_says_a_surface_operation_is_ready`) and its
+  review picture (`h15`, made again: *Ready to export*, two programs).
+  **`simulating_changes_no_program_of_a_surface_operation` runs**: on
+  each split the programs, or the refusal, are the same with the
+  simulation built, stopped and never opened; the relief on GRBL
+  writes four programs over two splits and is refused one program
+  with tool changes, as any two-tool project on GRBL is.
+  **What "cleared" means in `surface_finish_outside_rough` now.** A
+  point of the stock is cleared by a Surface Rough (enabled, before
+  the finish, sharing a target) when, at one of the rough's levels at
+  or above the finish's floor, a disc of the rough's cutter's radius
+  can be over the point while wholly inside that level's `bounds` as
+  `surface_rough_areas` gives them (the rough's boundary at the level,
+  less the models it does not name, and in a recess only the Pockets
+  whose floor the level is at or above), the stock's own edge not
+  being a bound. So it is no longer read from the rough's
+  `Surface::domain`. Not counted against a rough: its radial leave
+  (the finish's to take); anything it left because of a model it
+  names, over it, beside it or in a corner of it (rest material, the
+  gouge check's uncut material to show, and a warning on nearly every
+  relief if it were counted); the corners its round cutter leaves at
+  the stock's own corners (no boundary can be widened to reach them).
+  Counted: every other edge, whose inside corners the rough leaves
+  round by its radius, so a smaller finish cutter inside the same
+  shapes, beside a neighbour or in a recess is told by how much,
+  `(R_rough − R_finish)·(√2 − 1)`. A rough with no level that clears
+  anything at or above the finish's floor clears nothing; a rough
+  that stops above the finish's floor is counted by the levels it
+  has, and the layer under them is not weighed. A Pocket counts as
+  before. **A finish in a tight recess is no longer warned of for
+  passing the walls**, which it now keeps: the case of slice 12's
+  fourth test went from 1.175 mm and more to nothing with the
+  Pocket's own cutter, and to 0.66 mm with the 3.175 mm ball, the
+  recess's corners the Pocket's 6.35 mm cutter left round. Cost: the
+  warning now makes each counted rough's level areas again (its
+  sections, not its paths) whenever `project_checks` runs.
 
 ## Where it stands
 
@@ -454,6 +560,14 @@ After it and slice 10's coverage test: 4,387 again, with 55 ignored
 sweeps against triangles came; the block's strict rough comparison is
 now a coverage test that runs; the two diagnostics that print are the
 new ignored ones).
+After slice 12's safety pass and export: 4,406, with 54 ignored (the
+update's toolpath half of acceptance 170 runs again) and the same one
+failing. The second worktree, with the gouges and the Operations panel
+for surface operations, had 4,416 and more. With the two joined and
+export open everywhere: 4,437 pass, 54 ignored (the second worktree's
+ignored S22 test of a surface project's programs runs now, so no
+ignored test came or went against the safety pass's side) and the
+same one failing.
 
 ## Slices
 
@@ -471,14 +585,14 @@ new ignored ones).
 | 9 | Pocket, a level at a time. `pocket::level::{plan_level, cut_level}`; Pocket and V-Carve's clearing call them a pass at a time; the 29 golden cases unchanged | done |
 | 10 | Surface Rough. `dc_cam::surface::rough`: levels with flats, each level's area cleared by `pocket::level`, both strategies, directions and orders, entries from safe Z; `surface_floor_collapsed`, `surface_below_stock`, three errors; generated by `dc-job` and not exported until slice 12; the two PureCutCNC rough cases, in millimetres, compared at the toolpath: levels exactly, wall rings within 0.01 mm outside corners, the ring in a recess within 0.02 mm; the envelope under a Pocket from the model at the floor | done |
 | 11 | Surface Finish, Parallel. `dc_cam::surface::{parallel, refined}`: passes at an angle laid out as PureCutCNC's, each following the surface within 0.1 mm with the tool's own shape for all four cutters, the three directions, links that stay down only where they clear, the floor, tabs and kept material; `surface_beyond_flute`, `surface_scallop_not_used`, four errors and three bounds on the work; Waterline, Constant scallop, the slope range and cleanup refused by name; generated by `dc-job` and not exported until slice 12; the two PureCutCNC parallel cases, compared at the toolpath | done |
-| 12 | The safety pass and export | |
+| 12 | The safety pass and export. `Material::Surface` (S23 to S25 on the written program), no arc fitted, three errors, export open on six post-processors, acceptance 190's committed programs; a finish in a recess keeps its walls | done (the safety pass and export; the Operations panel for both kinds, `surface_finish_outside_rough` and the surface problems, built in the second worktree; joined) |
 | 13 | Update. `dc_job::model::update` and `apply_update`, `UpdateModels` and `RelinkModel` as undo steps, `dc_app::links`, `dreamcarve model update \| relink`, the changed-source warning of `check` and `export` (S27); a recorded source path classified part by part before any file is touched | done |
 | 14 | The window, links | |
 | 15 | The slope range | |
 | 16 | Waterline | |
 | 17 | Constant scallop | |
 | 18 | Cleanup, and the tapered ball nose's scallop rule | |
-| 19 | Gouges | |
-| 20 | The window, the check | |
+| 19 | Gouges. Found against the model, and uncut material after a finish (built in the second worktree) | done |
+| 20 | The window, the check. Gouges on the Simulate step: the tint, the list, the count (built in the second worktree) | done |
 | 21 | Size and speed | |
 | 22 | The book and the exit | |

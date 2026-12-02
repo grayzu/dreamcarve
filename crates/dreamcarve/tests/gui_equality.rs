@@ -1333,11 +1333,10 @@ fn surface_project_simulated() -> [Harness; 3] {
 /// project, whose simulation rebuilds the finish's surface for its
 /// design and keeps the models, every generated toolpath is the same,
 /// move for move, with the simulation built, stopped or never opened;
-/// so are the saved project, the warnings and what Export says. Until
-/// slice 12 gives the safety pass a surface operation's material, what
-/// Export says is its refusal, and it is the same refusal;
-/// `simulating_changes_no_program_of_a_surface_operation` holds the
-/// programs themselves.
+/// so are the saved project, the warnings and what Export says, which
+/// since slice 12 is the programs:
+/// `simulating_changes_no_program_of_a_surface_operation` holds that
+/// they are written.
 #[test]
 fn simulating_changes_no_toolpath_of_a_surface_operation() {
     use dc_project::Operation;
@@ -1391,24 +1390,39 @@ fn simulating_changes_no_toolpath_of_a_surface_operation() {
 /// project with surface operations are byte for byte the same with the
 /// simulation built, stopped or never opened.
 #[test]
-#[ignore = "phase 7 slice 12: a surface operation is not exported until the safety pass has its material (S23 to S26); until then Export refuses, which `simulating_changes_no_toolpath_of_a_surface_operation` holds"]
 fn simulating_changes_no_program_of_a_surface_operation() {
     let [never, built, stopped] = surface_project_simulated();
     let mut written = 0;
     for (split, _) in SPLITS {
-        let programs = written_with(&never, "relief", split).expect("the programs are written");
-        assert!(!programs.is_empty());
-        written += programs.len();
+        let programs = written_with(&never, "relief", split);
+        assert_eq!(written_with(&built, "relief", split), programs, "{split:?}");
         assert_eq!(
-            written_with(&built, "relief", split).as_ref(),
-            Ok(&programs)
+            written_with(&stopped, "relief", split),
+            programs,
+            "{split:?}"
         );
-        assert_eq!(
-            written_with(&stopped, "relief", split).as_ref(),
-            Ok(&programs)
-        );
+        match programs {
+            Ok(programs) => {
+                assert!(!programs.is_empty(), "{split:?}");
+                // Each is a program that cuts.
+                for (name, text) in &programs {
+                    assert!(text.lines().any(|l| l.starts_with("G1")), "{name}");
+                }
+                written += programs.len();
+            }
+            // The relief has two tools and its post-processor (GRBL)
+            // no tool change: one program for all of them is refused
+            // for that, as it is for any project, and for nothing a
+            // surface operation did.
+            Err(why) => {
+                assert_eq!(split, dc_job::ProgramSplit::OneProgram, "{why}");
+                assert!(why.contains("has no M6 tool change"), "{why}");
+            }
+        }
     }
-    assert!(written >= SPLITS.len());
+    // The end mill's (the rough and the cut-out) and the ball nose's
+    // (the finish), on the project's own split and on one a tool.
+    assert!(written >= 4, "{written} programs");
 }
 
 /// The first line, from 1, at which programs `a` and `b` differ by more

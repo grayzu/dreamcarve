@@ -2476,11 +2476,16 @@ impl<'a> Writer<'a> {
         // written unit deep, so its chains run level at the start plane
         // within micrometres of the walls, where an arc fitted within the
         // tolerance would take the tip across one, which S17 refuses
-        // however small.
+        // however small. Nor is a surface operation's pass (phase 7
+        // functional, 150): a finish's moves are short and rise and fall,
+        // and an arc fitted in plan would leave the surface; a rough's
+        // rings are held to its levels' areas as they were laid. A rough's
+        // own arcs, the Pocket code's, are written as the arcs they are.
         let fitting = self
             .arc_fit_tolerance_mm
             .filter(|_| self.post.motion.arc_interpolation)
             .filter(|_| !matches!(op, Operation::PhotoVCarve(_)))
+            .filter(|_| !safety::is_surface(op))
             .filter(|_| !matches!(tool.cutter, dc_project::ToolKind::TaperedBallNose { .. }));
         let (fitted, fallback_runs) = match fitting {
             Some(tolerance_mm) => {
