@@ -17,6 +17,9 @@
 - [Carving and inlaying with a tapered ball nose](quick-start/tapered-ball-nose.md)
 - [From line art](quick-start/line-art.md)
 - [Carving a photo](quick-start/photo.md)
+- [Carve a relief](quick-start/relief.md)
+- [Carve a lake from a picture](quick-start/lake.md)
+- [Design in a 3D modeller](quick-start/modeller.md)
 
 # User guide
 
@@ -25,6 +28,8 @@
 - [The project file](user-guide/project-file.md)
 - [Importing drawings and pictures](user-guide/importing.md)
 - [Importing DXF](user-guide/importing-dxf.md)
+- [Models](user-guide/models.md)
+- [Linked models](user-guide/linked-models.md)
 - [Placing shapes](user-guide/placing-shapes.md)
 - [Drawing shapes](user-guide/drawing-shapes.md)
 - [Snapping and the grid](user-guide/snapping.md)
@@ -50,6 +55,8 @@
 - [Tapered ball nose](user-guide/tapered-ball-nose.md)
 - [Images](user-guide/images.md)
 - [Photo V-Carve operation](user-guide/photo-v-carve.md)
+- [Surface Rough operation](user-guide/surface-rough.md)
+- [Surface Finish operation](user-guide/surface-finish.md)
 - [Machining order and cut order](user-guide/machining-order.md)
 - [Toolpath preview](user-guide/toolpath-preview.md)
 - [Simulation](user-guide/simulation.md)

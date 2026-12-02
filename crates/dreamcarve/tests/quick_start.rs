@@ -35,10 +35,17 @@
 //!   compared up to the date.
 //! - `<!-- doc-test: contains FILE -->` before a block: lines that appear,
 //!   one after the other, somewhere in `FILE`.
+//! - `<!-- doc-test: prints -->` before a block: exactly what the last
+//!   command run before it printed, its standard output and then its
+//!   standard error, line for line (phase 7's quick starts).
+//! - `<!-- doc-test: copy FROM TO -->` before a block: the reader copies
+//!   the file `FROM` over `TO`, as exporting a design again over the same
+//!   file does. The block shows the command for it and is not run.
 //!
 //! Each chapter's unmarked setup step, putting a copy of its drawing in an
-//! empty folder, is done here by copying the fixture. Printed output is not
-//! compared: the chapter shows it for the reader.
+//! empty folder, is done here by copying the fixture. Printed output is
+//! compared only where a block is marked `prints`: elsewhere the chapter
+//! shows it for the reader.
 
 #![allow(
     clippy::expect_used,
@@ -123,6 +130,14 @@ enum Step {
     Contains {
         file: String,
         lines: Vec<String>,
+        line: usize,
+    },
+    /// The last command run printed exactly `lines`.
+    Prints { lines: Vec<String>, line: usize },
+    /// Copy the file `from` over `to`.
+    Copy {
+        from: String,
+        to: String,
         line: usize,
     },
 }
@@ -310,6 +325,20 @@ fn step(chapter: &str, directive: &str, at: usize, first: usize, body: &[&str]) 
             lines: owned(),
             line: at,
         }],
+        "prints" => vec![Step::Prints {
+            lines: owned(),
+            line: at,
+        }],
+        "copy" => {
+            let (from, to) = arg
+                .split_once(' ')
+                .unwrap_or_else(|| panic!("{chapter}:{at}: expected `copy FROM TO`"));
+            vec![Step::Copy {
+                from: from.trim().to_owned(),
+                to: to.trim().to_owned(),
+                line: at,
+            }]
+        }
         other => panic!("{chapter}:{at}: unknown doc-test step `{other}`"),
     }
 }
@@ -379,8 +408,16 @@ fn paste(chapter: &str, path: &Path, key: &str, new: &[String], at: usize) {
         let l = &lines[start];
         l[..l.len() - l.trim_start().len()].to_owned()
     };
-    let end = (start + 1..lines.len())
+    // A block that is empty, `"key": [],` on one line, is that line.
+    let empty = {
+        let l = lines[start].trim_end().trim_end_matches(',');
+        l.ends_with("[]") || l.ends_with("{}")
+    };
+    let end = (start..lines.len())
         .find(|&i| {
+            if i == start {
+                return empty;
+            }
             let l = &lines[i];
             l.len() > indent.len()
                 && l.starts_with(&indent)
@@ -454,6 +491,8 @@ fn run_chapter_with(name: &str, run: &Run<'_>, also: &[(&str, &str)]) -> PathBuf
             .unwrap_or_else(|e| panic!("cannot copy {fixture}: {e}"));
     }
 
+    // What the last command printed, for a `prints` step.
+    let mut printed = String::new();
     for step in &steps {
         match step {
             Step::Run { args, exit, line } => {
@@ -477,6 +516,11 @@ fn run_chapter_with(name: &str, run: &Run<'_>, also: &[(&str, &str)]) -> PathBuf
                     Some(*exit),
                     "{chapter}:{line}: `dreamcarve {}` exit code\nstdout:\n{}\nstderr:\n{}",
                     args.join(" "),
+                    String::from_utf8_lossy(&out.stdout),
+                    String::from_utf8_lossy(&out.stderr)
+                );
+                printed = format!(
+                    "{}{}",
                     String::from_utf8_lossy(&out.stdout),
                     String::from_utf8_lossy(&out.stderr)
                 );
@@ -553,6 +597,20 @@ fn run_chapter_with(name: &str, run: &Run<'_>, also: &[(&str, &str)]) -> PathBuf
                 );
             }
             Step::Excerpt { .. } | Step::Contains { .. } => {}
+            Step::Prints { lines, line } => {
+                let actual: Vec<&str> = printed.lines().collect();
+                assert!(
+                    lines.len() == actual.len()
+                        && lines.iter().zip(&actual).all(|(s, a)| same_line(s, a)),
+                    "{chapter}:{line}: the chapter shows\n{}\nbut the command before it printed\n{printed}",
+                    lines.join("\n")
+                );
+            }
+            Step::Copy { from, to, line } => {
+                std::fs::copy(dir.join(from), dir.join(to)).unwrap_or_else(|e| {
+                    panic!("{chapter}:{line}: cannot copy {from} over {to}: {e}")
+                });
+            }
         }
     }
     dir
@@ -2321,4 +2379,199 @@ fn warnings_chapter_lists_the_tapered_codes() {
             );
         }
     }
+}
+
+/// Phase 7's quick starts (`docs/specs/phase-7/functional.md`,
+/// "Documentation deliverables"), relative to the repository root.
+const RELIEF: &str = "docs/book/src/quick-start/relief.md";
+const LAKE: &str = "docs/book/src/quick-start/lake.md";
+const MODELLER: &str = "docs/book/src/quick-start/modeller.md";
+
+/// The programs `dir` holds, sorted.
+fn programs_in(dir: &Path) -> Vec<String> {
+    let mut programs: Vec<String> = std::fs::read_dir(dir)
+        .expect("work dir readable")
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".nc"))
+        .collect();
+    programs.sort();
+    programs
+}
+
+/// What a user can check of a surface job's program on its own: no move
+/// below `floor_mm` under the stock top (the stock bottom and the
+/// through-cut allowance), cutting moves fed no faster than `feed_mm_min`,
+/// and no cutting move that goes down faster than `plunge_mm_min` (S25:
+/// descents are fed as plunges).
+fn assert_surface_program(
+    name: &str,
+    program: &str,
+    floor_mm: f64,
+    feed_mm_min: f64,
+    plunge_mm_min: f64,
+) {
+    let tol = 1e-3;
+    let moves = dc_gcode::parse_motion(program).expect("program parses");
+    assert!(moves.iter().any(|m| m.kind.is_cut()), "{name} cuts");
+    for m in moves.iter().filter(|m| m.kind.is_cut()) {
+        let Some(z) = m.to.z else { continue };
+        assert!(
+            z >= -floor_mm - tol,
+            "{name}:{}: Z {z} is below the floor",
+            m.line
+        );
+        let feed = m
+            .feed
+            .unwrap_or_else(|| panic!("{name}:{}: a cut with no feed", m.line));
+        assert!(
+            feed <= feed_mm_min + tol,
+            "{name}:{}: fed at {feed}",
+            m.line
+        );
+        if let Some(from) = m.from.z
+            && z < from - tol
+        {
+            let down = from - z;
+            let length = (xy_length(m).powi(2) + down * down).sqrt();
+            assert!(
+                feed * down / length <= plunge_mm_min + 0.01,
+                "{name}:{}: descends at {} mm/min, faster than the plunge rate",
+                m.line,
+                feed * down / length
+            );
+        }
+    }
+}
+
+/// "Carve a relief", run as written on `tests/fixtures/book/relief.stl`:
+/// `init` refuses the STL without units and takes it with them, the
+/// tools and the three operations go in, the tabs are placed, `check`,
+/// `simulate` and `export` exit 0, and what is marked as printed is
+/// printed. The three programs keep to the stock and the rates, and the
+/// simulation finds no gouge.
+#[test]
+fn relief_quick_start_runs() {
+    let text = chapter_text(RELIEF);
+    for (needle, what) in [
+        ("--units mm", "says the units"),
+        ("surface_rough", "roughs"),
+        ("\"strategy\": \"parallel\"", "finishes in parallel passes"),
+        ("No gouges", "checks for gouges"),
+        ("Uncut material", "checks for uncut material"),
+        ("example", "presents the feeds as examples"),
+        ("figures/app/relief-", "shows the app"),
+    ] {
+        assert!(text.contains(needle), "{RELIEF} {what}");
+    }
+    let dir = run_chapter(
+        "relief_quick_start_runs",
+        &Run {
+            chapter: RELIEF,
+            drawing: ("tests/fixtures/book/relief.stl", "relief.stl"),
+            swap: None,
+        },
+    );
+    assert_eq!(
+        programs_in(&dir),
+        ["relief-1-T1.nc", "relief-2-T2.nc", "relief-3-T1.nc"]
+    );
+    for (name, feed, plunge) in [
+        ("relief-1-T1.nc", 1500.0, 500.0),
+        ("relief-2-T2.nc", 1000.0, 300.0),
+        ("relief-3-T1.nc", 1500.0, 500.0),
+    ] {
+        let program = std::fs::read_to_string(dir.join(name)).expect("program readable");
+        assert_surface_program(name, &program, 8.2, feed, plunge);
+    }
+    let (code, report) = dreamcarve(&dir, &["simulate", "relief.dcv", "--quality", "draft"]);
+    assert_eq!(code, Some(0), "{report}");
+    assert!(report.contains("No gouges"), "{report}");
+}
+
+/// "Carve a lake from a picture", run as written on
+/// `tests/fixtures/book/lake.png`: the picture becomes a heightmap 80 mm
+/// wide, dark deep, the stock is made thicker and the model's top put
+/// back at the stock top, and the rough, the finish and the cut-out
+/// export. No cut goes below the stock bottom and the allowance, and the
+/// finish never below the lake's deepest point.
+#[test]
+fn lake_quick_start_runs() {
+    let text = chapter_text(LAKE);
+    for (needle, what) in [
+        ("--white-at 0 --black-at 6", "says what white and black are"),
+        ("--smoothing", "smooths the picture"),
+        ("32-bit", "says what a float TIFF shows"),
+        ("figures/app/lake-", "shows the app"),
+    ] {
+        assert!(text.contains(needle), "{LAKE} {what}");
+    }
+    let dir = run_chapter(
+        "lake_quick_start_runs",
+        &Run {
+            chapter: LAKE,
+            drawing: ("tests/fixtures/book/lake.png", "lake.png"),
+            swap: None,
+        },
+    );
+    assert_eq!(
+        programs_in(&dir),
+        ["lake-1-T1.nc", "lake-2-T2.nc", "lake-3-T1.nc"]
+    );
+    for (name, floor, feed, plunge) in [
+        ("lake-1-T1.nc", 6.0, 1500.0, 500.0),
+        ("lake-2-T2.nc", 6.0, 1000.0, 300.0),
+        ("lake-3-T1.nc", 12.2, 1500.0, 500.0),
+    ] {
+        let program = std::fs::read_to_string(dir.join(name)).expect("program readable");
+        assert_surface_program(name, &program, floor, feed, plunge);
+    }
+}
+
+/// "Design in a 3D modeller", run as written with two generated
+/// exports of one design (`tests/fixtures/book/tray-1.stl` as the
+/// chapter's `tray.stl`, and `tray-2.stl`, its pocket 3 mm deeper): the
+/// project is made from the first, the second is copied over it, `model
+/// list` and `check` say so, `model update` takes it once and then has
+/// nothing to do, and the program cuts the deeper pocket. Every recipe
+/// for a modelling program says it has not been run with that program.
+#[test]
+fn modeller_quick_start_runs() {
+    let text = chapter_text(MODELLER);
+    for program in ["SolidCraft", "FreeCAD", "Blender", "OpenSCAD", "Fusion"] {
+        assert!(
+            text.contains(&format!("Not yet verified with {program}")),
+            "{MODELLER} says its {program} recipe has not been run"
+        );
+    }
+    assert!(
+        text.contains("figures/app/tray-"),
+        "{MODELLER} shows the app"
+    );
+    let dir = run_chapter_with(
+        "modeller_quick_start_runs",
+        &Run {
+            chapter: MODELLER,
+            drawing: ("tests/fixtures/book/tray-1.stl", "tray.stl"),
+            swap: None,
+        },
+        &[("tests/fixtures/book/tray-2.stl", "tray-2.stl")],
+    );
+    assert_eq!(programs_in(&dir), ["tray.nc"]);
+    let program = std::fs::read_to_string(dir.join("tray.nc")).expect("program readable");
+    assert_surface_program("tray.nc", &program, 12.2, 1500.0, 500.0);
+    // The pocket is now 9 mm deep: the hollow's deepest cut inside it.
+    let moves = dc_gcode::parse_motion(&program).expect("program parses");
+    let deepest_inside = moves
+        .iter()
+        .filter(|m| m.kind.is_cut())
+        .filter(|m| {
+            matches!((m.to.x, m.to.y), (Some(x), Some(y)) if (25.0..=55.0).contains(&x) && (25.0..=35.0).contains(&y))
+        })
+        .filter_map(|m| m.to.z)
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        (deepest_inside + 9.0).abs() < 1e-3,
+        "the pocket is cut 9 mm deep, not {deepest_inside}"
+    );
 }

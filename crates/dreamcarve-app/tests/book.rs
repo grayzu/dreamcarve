@@ -3318,3 +3318,273 @@ fn post_processor_screenshots() {
     drop(h);
     std::fs::remove_dir_all(dir.parent().unwrap()).ok();
 }
+
+/// The relief example (`tests/fixtures/relief.dcv`, its cut-out held by
+/// four placed tabs) with the end mill stepping down 2 mm, a 1/8 in
+/// ball nose `t2`, and a Surface Rough and a Surface Finish put before
+/// the cut-out, as "Carve a relief" sets them: the rough leaving
+/// 0.3 mm, the finish Parallel both ways at a scallop height of 0.02 mm.
+fn relief_with_surface_operations() -> dc_project::Project {
+    use dc_project::{
+        Boundary, ClearanceStrategy, CutDirection, Entry, FinishDirection, FinishStrategy,
+        Operation, OperationId, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, ToolId, ToolKind,
+    };
+    let bytes = std::fs::read(common::fixture("relief.dcv")).expect("the relief example");
+    let mut project = dc_project::load(&bytes).expect("it loads").project;
+    project.tools[0].step_down_mm = Some(2.0);
+    let mut ball = project.tools[0].clone();
+    ball.id = ToolId::new("t2");
+    ball.name = "1/8 ball nose".to_owned();
+    ball.number = Some(2);
+    ball.cutter = ToolKind::BallNose;
+    ball.diameter_mm = 3.175;
+    ball.feed_mm_min = Some(1000.0);
+    ball.plunge_mm_min = Some(300.0);
+    ball.step_down_mm = Some(1.5);
+    ball.step_over_fraction = Some(0.1);
+    project.tools.push(ball);
+    let targets = vec![project.instances[0].id.clone()];
+    let rough = SurfaceRoughOp {
+        id: OperationId::new("rough"),
+        name: "Rough".to_owned(),
+        enabled: true,
+        targets: targets.clone(),
+        tool: ToolId::new("t1"),
+        step_down_mm: None,
+        step_over_fraction: None,
+        clearance: ClearanceStrategy::Offset,
+        direction: CutDirection::Conventional,
+        order: SurfaceOrder::ByArea,
+        leave_radial_mm: 0.3,
+        leave_axial_mm: 0.3,
+        entry: Entry::Plunge,
+        boundary: Boundary::AroundModel,
+        safe_z_mm: 15.0,
+    };
+    let finish = SurfaceFinishOp {
+        id: OperationId::new("finish"),
+        name: "Finish".to_owned(),
+        enabled: true,
+        targets,
+        tool: ToolId::new("t2"),
+        strategy: FinishStrategy::Parallel,
+        scallop_height_mm: Some(0.02),
+        step_over_fraction: None,
+        step_down_mm: None,
+        angle_deg: 0.0,
+        direction: FinishDirection::BothWays,
+        leave_mm: 0.0,
+        slope_min_deg: None,
+        slope_max_deg: None,
+        adaptive: true,
+        cleanup: None,
+        boundary: Boundary::AroundModel,
+        safe_z_mm: 15.0,
+    };
+    project
+        .operations
+        .insert(0, Operation::SurfaceFinish(finish));
+    project.operations.insert(0, Operation::SurfaceRough(rough));
+    project
+}
+
+/// Draws frames until the models' pictures for the 2D Viewport are made.
+fn settle_model_pictures(h: &mut H) {
+    h.step();
+    while h.state().model_pictures().1 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.step();
+    }
+    h.run();
+}
+
+/// The window loses the focus and gains it again, twice: two looks at
+/// the models' files that agree, so a changed file is read.
+fn look_twice(h: &mut H) {
+    for _ in 0..2 {
+        h.input_mut().focused = false;
+        h.step();
+        h.input_mut().focused = true;
+        common::settle_sources(h);
+    }
+}
+
+/// Selects the project's first instance, as a click on it would.
+fn select_first(h: &mut H) {
+    let first = h.state().app().project().instances[0].id.clone();
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![first]));
+    h.run();
+}
+
+/// Phase 7's three quick starts ("Carve a relief", "Carve a lake from a
+/// picture", "Design in a 3D modeller") and its chapters Models, Surface
+/// Rough and Simulation: the model sheet on the relief's STL and on the
+/// lake's picture of heights, a model's and a heightmap's Properties,
+/// the two surface operations' editors, the Simulate step on the carved
+/// relief and lake and on a plaque a Pocket gouges, and the change line
+/// of a linked model before and after **Update**. The models are the
+/// book's own fixtures (`tests/fixtures/book/`).
+#[test]
+#[ignore = "writes the book's screenshots; run by hand"]
+fn models_screenshots() {
+    let quick = out_dir("quick-start");
+    let guide = out_dir("user-guide");
+    let dir = std::env::temp_dir().join("dreamcarve-book-models");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let book = |name: &str| common::fixture(&format!("book/{name}"));
+    let dialogs = QueuedDialogs::default();
+
+    // The relief: New from model…, the sheet with its units chosen, and
+    // the model on the Design step.
+    let stl = dir.join("relief.stl");
+    std::fs::copy(book("relief.stl"), &stl).expect("the relief");
+    let Some(mut h) = window(&dir, None, &dialogs) else {
+        return;
+    };
+    dialogs.answer(&stl);
+    click_button(&mut h, "New from model…");
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::RadioButton, "Millimetres")
+        .click();
+    h.run();
+    shoot(&mut h, &quick, "relief-01-sheet", Crop::Sheet);
+    click_in_sheet(&mut h, "Create project");
+    settle(&mut h);
+    go_to(&mut h, "Design");
+    select_first(&mut h);
+    settle_model_pictures(&mut h);
+    shoot(
+        &mut h,
+        &quick,
+        "relief-02-properties",
+        Crop::ViewportAndInspector,
+    );
+    drop(h);
+
+    // The relief with its rough and finish: the two editors, and the
+    // Simulate step.
+    let job = dir.join("relief.dcv");
+    std::fs::write(
+        &job,
+        dc_project::save(&relief_with_surface_operations()).expect("it saves"),
+    )
+    .expect("the relief job");
+    if let Some(mut h) = window(&dir, Some(job), &dialogs) {
+        go_to(&mut h, "Operations");
+        open_operation(&mut h, "Finish");
+        settle(&mut h);
+        shoot(
+            &mut h,
+            &quick,
+            "relief-03-finish",
+            Crop::ViewportAndInspector,
+        );
+        open_operation(&mut h, "Rough");
+        settle(&mut h);
+        shoot(
+            &mut h,
+            &guide,
+            "surface-rough-editor",
+            Crop::ViewportAndInspector,
+        );
+        go_to(&mut h, "Simulate");
+        settle(&mut h);
+        shoot(&mut h, &quick, "relief-04-simulate", Crop::Window);
+    }
+
+    // The lake: the heightmap's sheet, its Properties, and carved.
+    let png = dir.join("lake.png");
+    std::fs::copy(book("lake.png"), &png).expect("the lake");
+    let Some(mut h) = window(&dir, None, &dialogs) else {
+        return;
+    };
+    dialogs.answer(&png);
+    click_button(&mut h, "New from model…");
+    for (label, value) in [
+        ("Width", "80"),
+        ("White at", "0"),
+        ("Black at", "6"),
+        ("Smoothing", "1"),
+    ] {
+        type_in_sheet(&mut h, label, value);
+    }
+    settle(&mut h);
+    shoot(&mut h, &quick, "lake-01-sheet", Crop::Sheet);
+    click_in_sheet(&mut h, "Create project");
+    settle(&mut h);
+    go_to(&mut h, "Design");
+    select_first(&mut h);
+    settle_model_pictures(&mut h);
+    shoot(
+        &mut h,
+        &guide,
+        "model-heightmap-properties",
+        Crop::ViewportAndInspector,
+    );
+    // The chapter's board, 12 mm, the lake's top at the stock top, and
+    // the relief's tools and surface operations on it.
+    let mut lake = h.state().app().project().clone();
+    drop(h);
+    let relief = relief_with_surface_operations();
+    lake.stock.thickness_mm = Some(12.0);
+    lake.instances[0].z_top_mm = Some(12.0);
+    lake.instances[0].z_bottom_mm = Some(6.0);
+    lake.tools = relief.tools.clone();
+    let target = lake.instances[0].id.clone();
+    for operation in relief.operations.iter().take(2) {
+        let mut operation = operation.clone();
+        match &mut operation {
+            dc_project::Operation::SurfaceRough(op) => op.targets = vec![target.clone()],
+            dc_project::Operation::SurfaceFinish(op) => {
+                op.targets = vec![target.clone()];
+                op.scallop_height_mm = Some(0.05);
+            }
+            _ => {}
+        }
+        lake.operations.push(operation);
+    }
+    let job = dir.join("lake.dcv");
+    std::fs::write(&job, dc_project::save(&lake).expect("it saves")).expect("the lake job");
+    if let Some(mut h) = window(&dir, Some(job), &dialogs) {
+        go_to(&mut h, "Simulate");
+        settle(&mut h);
+        shoot(&mut h, &quick, "lake-02-simulate", Crop::Window);
+    }
+
+    // A Pocket across a model: the gouges listed and tinted.
+    let gouged = common::gouged_plaque(&dir);
+    if let Some(mut h) = window(&dir, Some(gouged), &dialogs) {
+        go_to(&mut h, "Simulate");
+        settle(&mut h);
+        shoot(&mut h, &guide, "sim-gouges", Crop::Window);
+    }
+
+    // The tray: its file exported again, the change line, and Update.
+    let file = dir.join("tray.stl");
+    std::fs::copy(book("tray-1.stl"), &file).expect("the tray");
+    let mut project = dc_app::App::new_project().expect("a project");
+    project.stock.thickness_mm = Some(12.0);
+    let project = common::with_model(&project, &file, "tray", "tray.stl");
+    let job = dir.join("tray.dcv");
+    std::fs::write(&job, dc_project::save(&project).expect("it saves")).expect("the tray job");
+    if let Some(mut h) = window(&dir, Some(job), &dialogs) {
+        go_to(&mut h, "Design");
+        select_first(&mut h);
+        look_twice(&mut h);
+        settle_model_pictures(&mut h);
+        std::fs::copy(book("tray-2.stl"), &file).expect("the second export");
+        look_twice(&mut h);
+        shoot(&mut h, &quick, "tray-01-change-line", Crop::StepPanel);
+        h.query_all_by_role_and_label(Role::Button, "Update")
+            .next()
+            .expect("the change line's Update")
+            .click();
+        common::settle_sources(&mut h);
+        settle_model_pictures(&mut h);
+        shoot(&mut h, &quick, "tray-02-updated", Crop::StepPanel);
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

@@ -65,6 +65,12 @@ it again:
 DC_BLESS=1 cargo test -p dc-job --test relief_example
 ```
 
+## `book/`
+
+The model files of phase 7's three quick starts (a relief as STL, a
+lake's depth chart as PNG, two exports of a tray), DreamCarve's own and
+built from code; see `book/README.md`.
+
 ## `dc-inlay.svg` and `dc.dcv`
 
 The phase 3 inlay test part (`docs/specs/phase-3/functional.md`,
