@@ -36,7 +36,8 @@ pub mod tabs;
 pub use build::{
     Built, FINISH_OUTSIDE_ROUGH_CODE, Finding, Findings, FinishOutsideRough, Finished, Generated,
     ProgramSummary, REACH_TOLERANCE_MM, RunSummary, Tier, build, build_board, finish,
-    finish_outside_rough, generate_operation, project_checks, summarize, validation,
+    finish_outside_rough, generate_operation, project_checks, scallop_spacing_mm, summarize,
+    validation,
 };
 pub use checks::Check;
 pub use error::JobError;

@@ -236,9 +236,89 @@ fn farthest_mm(outside: &[Region], cleared: &[Region]) -> f64 {
 /// passed over: its own error or warning says so.
 #[must_use]
 pub fn finish_outside_rough(project: &Project) -> Vec<FinishOutsideRough> {
-    // Stub: the tests come first.
-    let _ = (project, stock_area, pocket_cleared, farthest_mm);
-    Vec::new()
+    let Some(thickness_mm) = project.stock.thickness_mm else {
+        return Vec::new();
+    };
+    let stock = stock_area(project);
+    let mut found = Vec::new();
+    for (index, operation) in project.operations.iter().enumerate() {
+        let Operation::SurfaceFinish(finish) = operation else {
+            continue;
+        };
+        if !finish.enabled {
+            continue;
+        }
+        let Ok(surface) = Surface::of_finish(project, finish) else {
+            continue;
+        };
+        // `surface_no_depth`: nothing is cut, so nothing is met.
+        if !surface.warnings().is_empty() {
+            continue;
+        }
+        let needed = intersection(
+            &grown(surface.domain(), surface.tip().radius_mm()),
+            &stock,
+            TOLERANCE_MM,
+        );
+        let mut roughs = Vec::new();
+        let mut cleared = Vec::new();
+        for earlier in project.operations.iter().take(index) {
+            match earlier {
+                Operation::SurfaceRough(rough)
+                    if rough.enabled
+                        && rough.targets.iter().any(|t| finish.targets.contains(t)) =>
+                {
+                    roughs.push(rough.id.clone());
+                    // A rough that cannot be made clears nothing, and
+                    // has its own error.
+                    if let Ok(of) = Surface::of_rough(project, rough) {
+                        let reach = match rough.boundary {
+                            Boundary::Shapes { .. } => grown(of.domain(), of.tip().radius_mm()),
+                            Boundary::AroundModel | Boundary::WholeStock => of.domain().to_vec(),
+                        };
+                        cleared.extend(intersection(&reach, &stock, TOLERANCE_MM));
+                    }
+                }
+                Operation::Pocket(pocket) => {
+                    cleared.extend(pocket_cleared(
+                        project,
+                        pocket,
+                        surface.floor_z_mm(),
+                        thickness_mm,
+                    ));
+                }
+                _ => {}
+            }
+        }
+        let cleared = joined(&cleared);
+        let outside = if cleared.is_empty() {
+            needed
+        } else {
+            difference(&needed, &grown(&cleared, REACH_TOLERANCE_MM), TOLERANCE_MM)
+        };
+        if area_mm2(&outside) <= TOLERANCE_MM {
+            continue;
+        }
+        found.push(FinishOutsideRough {
+            finish: finish.id.clone(),
+            roughs,
+            past_mm: (!cleared.is_empty()).then(|| farthest_mm(&outside, &cleared)),
+            depth_mm: (surface.stock_top_z_mm() - surface.floor_z_mm()).max(0.0),
+        });
+    }
+    found
+}
+
+/// The spacing of a Surface Finish's passes that a scallop height of
+/// `height_mm` comes to with `tool`, mm, as the generator spaces them
+/// ([`dc_cam::surface::scallop::scallop_spacing_mm`]): what an editor
+/// reads back beside the height. `None` when the tool has no ball, or
+/// the height leaves no ridge a ball of its radius can (0 or less, or
+/// not below where the ball ends).
+#[must_use]
+pub fn scallop_spacing_mm(tool: &dc_project::Tool, height_mm: f64) -> Option<f64> {
+    let tip = dc_cam::surface::Tip::of(tool).ok()?;
+    dc_cam::surface::scallop::scallop_spacing_mm(&tip, height_mm)
 }
 
 /// [`finish_outside_rough`] as findings, each on its finish, worded as
@@ -262,12 +342,33 @@ pub(super) fn findings(project: &Project) -> Vec<Finding> {
 /// Until then no program is written for a Surface Rough or a Surface
 /// Finish: the safety pass has no material for one and refuses its first
 /// cutting move by line number, which tells a user nothing. This says it
-/// in plain words instead, once for each enabled surface operation among
-/// `ops`, as an error on that operation, so `check`, `export` and the
-/// app's Export step all say why no program is written. The toolpaths
-/// are still generated, previewed, estimated and simulated.
-pub(super) fn export_closed<'a>(ops: impl IntoIterator<Item = &'a Operation>) -> Vec<Finding> {
-    // Stub: the tests come first.
-    let _ = ops.into_iter().count();
-    Vec::new()
+/// in plain words instead: one error, naming every enabled surface
+/// operation among `ops`, so `check`, `export` and the app's Export step
+/// all say why no program is written. It is the project's error and not
+/// an operation's: nothing is wrong with the operations, whose toolpaths
+/// are still generated, previewed, estimated and simulated, and whose
+/// rows keep their own warnings. `None` when there is no surface
+/// operation among `ops`.
+pub(super) fn export_closed<'a>(ops: impl IntoIterator<Item = &'a Operation>) -> Option<Finding> {
+    let mut seen: Vec<&OperationId> = Vec::new();
+    for op in ops {
+        if matches!(op, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_))
+            && !seen.contains(&op.id())
+        {
+            seen.push(op.id());
+        }
+    }
+    if seen.is_empty() {
+        return None;
+    }
+    let named: Vec<String> = seen.iter().map(|id| format!("operation `{id}`")).collect();
+    let (are, they, them) = if named.len() == 1 {
+        ("is", "it is", "it")
+    } else {
+        ("are", "they are", "them")
+    };
+    Some(Finding::error(format!(
+        "this build of DreamCarve cannot export surface operations yet: {} {are} generated, previewed and simulated, but no program is written while {they} enabled; untick {them} to export the rest",
+        named.join(" and ")
+    )))
 }

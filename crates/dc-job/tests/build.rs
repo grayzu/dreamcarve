@@ -242,15 +242,12 @@ fn a_surface_rough_is_generated_and_not_yet_exported() {
     let [error] = &built.findings.errors[..] else {
         panic!("{:?}", built.findings.errors);
     };
-    // In plain words, on the operation, until the safety pass knows
-    // a surface operation's material.
-    assert_eq!(error.op.as_ref(), Some(&OperationId::new("o2")));
-    assert!(
-        error.message.starts_with(
-            "operation `o2` is a Surface Rough, and this build of DreamCarve cannot export surface operations yet"
-        ),
-        "{}",
-        error.message
+    // In plain words, until the safety pass knows a surface
+    // operation's material.
+    assert_eq!(error.op, None, "the project's, not the operation's");
+    assert_eq!(
+        error.message,
+        "this build of DreamCarve cannot export surface operations yet: operation `o2` is generated, previewed and simulated, but no program is written while it is enabled; untick it to export the rest"
     );
 }
 
@@ -289,15 +286,12 @@ fn a_surface_finish_is_generated_and_not_yet_exported() {
     let [error] = &built.findings.errors[..] else {
         panic!("{:?}", built.findings.errors);
     };
-    // In plain words, on the operation, until the safety pass knows
-    // a surface operation's material.
-    assert_eq!(error.op.as_ref(), Some(&OperationId::new("o3")));
-    assert!(
-        error.message.starts_with(
-            "operation `o3` is a Surface Finish, and this build of DreamCarve cannot export surface operations yet"
-        ),
-        "{}",
-        error.message
+    // In plain words, until the safety pass knows a surface
+    // operation's material.
+    assert_eq!(error.op, None, "the project's, not the operation's");
+    assert_eq!(
+        error.message,
+        "this build of DreamCarve cannot export surface operations yet: operation `o3` is generated, previewed and simulated, but no program is written while it is enabled; untick it to export the rest"
     );
 
     // The strategies and options that are not built are an error on the
@@ -512,9 +506,10 @@ fn a_finish_with_no_rough_before_it_is_warned() {
 /// as it is (a rough round the models leaves the ring a finish of no
 /// larger a tool needs); the same with one tool for both and no skin,
 /// where the ring is a thousandth wider than the finish's reach; both
-/// over the whole stock; both inside one shape, where the rough's cutter
-/// reaches the shape's edge as the finish's does; and two roughs that
-/// clear it between them.
+/// over the whole stock; both inside one shape with one tool, where the
+/// rough's cutter reaches the shape's edge as the finish's does (a
+/// smaller finish tool reaches into the corners the rough left round,
+/// and is told how far); and two roughs that clear it between them.
 #[test]
 fn a_finish_inside_its_rough_is_not_warned() {
     let relief = relief_project();
@@ -552,11 +547,22 @@ fn a_finish_inside_its_rough_is_not_warned() {
     };
     surface_rough(&mut shaped).boundary = bed.clone();
     surface_finish(&mut shaped).boundary = bed;
+    surface_finish(&mut shaped).tool = ToolId::new("t1");
     assert!(
         outside_rough(&shaped).is_empty(),
         "{:?}",
         outside_rough(&shaped)
     );
+    // With the 3.175 mm ball the finish reaches into the shape's
+    // corners, which the rough's 6.35 mm cutter left round: by the
+    // difference of the radii times (√2 − 1), 0.66 mm, and it is told.
+    surface_finish(&mut shaped).tool = ToolId::new("t2");
+    let [corner] = &dc_job::finish_outside_rough(&shaped)[..] else {
+        panic!("{:?}", dc_job::finish_outside_rough(&shaped));
+    };
+    let expected_mm = (3.175 - 1.5875) * (2.0_f64.sqrt() - 1.0);
+    let past_mm = corner.past_mm.expect("the rough cleared the bed");
+    assert!((past_mm - expected_mm).abs() < 0.02, "{past_mm}");
 
     // A rough of each model, and a finish of both.
     let mut two = relief_project();

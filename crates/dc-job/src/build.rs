@@ -47,6 +47,7 @@ use crate::summary::{
 };
 pub use surface::{
     FINISH_OUTSIDE_ROUGH_CODE, FinishOutsideRough, REACH_TOLERANCE_MM, finish_outside_rough,
+    scallop_spacing_mm,
 };
 
 /// How much a finding matters, as a shell presents it.
@@ -602,11 +603,8 @@ fn emit(
     // PHASE 7, SLICE 12 (THE SAFETY PASS): delete this block with
     // `surface::export_closed` when the safety pass knows a surface
     // operation's material.
-    let closed = surface::export_closed(ops.iter().map(|entry| &entry.op));
-    if !closed.is_empty() {
-        for finding in closed {
-            findings.push(finding);
-        }
+    if let Some(closed) = surface::export_closed(ops.iter().map(|entry| &entry.op)) {
+        findings.push(closed);
         return Vec::new();
     }
     match emit_programs(project, ops, split, date) {

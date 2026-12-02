@@ -72,16 +72,6 @@ fn finish(project: &mut Project) -> &mut SurfaceFinishOp {
         .expect("the relief has a finish")
 }
 
-/// The relief with its finish alone, or its rough alone.
-fn only(mut project: Project, keep_finish: bool) -> Project {
-    project.operations.retain(|op| match op {
-        Operation::SurfaceRough(_) => !keep_finish,
-        Operation::SurfaceFinish(_) => keep_finish,
-        _ => false,
-    });
-    project
-}
-
 /// Adds shape `id` with `profiles` at (`x`, `y`), a model's when `model`
 /// names one, from `heights.1` up to `heights.0`.
 fn place(
