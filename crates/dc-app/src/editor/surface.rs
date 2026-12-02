@@ -51,7 +51,7 @@ pub struct Built {
 /// that makes the generator cut it, and nowhere else.
 pub const BUILT: Built = Built {
     waterline: true,
-    constant_scallop: false,
+    constant_scallop: true,
     slope_range: true,
     cleanup: false,
 };
@@ -89,16 +89,21 @@ pub fn unavailable(row: &Row, index: usize) -> Option<StrKey> {
 }
 
 /// The options of `row` that `op` is offered, by their index among
-/// the row's options: every one, but for a Waterline's Direction, which
-/// has no *Both ways* (its rings are cut one way round the model; the
+/// the row's options: every one, but for the Direction of a Waterline
+/// and of a Constant scallop, which have no *Both ways* (a ring round
+/// the model, and a pass along the surface, are each cut one way; the
 /// generator refuses it). A choice not offered is not shown and cannot
 /// be chosen; a record that holds one shows none chosen.
 #[must_use]
 pub fn offered(row: &Row, op: &Operation) -> Vec<usize> {
     let count = row.kind.options().map_or(0, <[_]>::len);
+    let one_way = |record: &Value| {
+        fields::is_built_waterline(record)
+            || (BUILT.constant_scallop && record["strategy"] == "constant_scallop")
+    };
     let ring = matches!(op, Operation::SurfaceFinish(_))
         && row.key == "direction"
-        && fields::record(op).is_ok_and(|record| fields::is_built_waterline(&record));
+        && fields::record(op).is_ok_and(|record| one_way(&record));
     (0..count)
         .filter(|&index| {
             !ring

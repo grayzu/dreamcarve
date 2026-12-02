@@ -645,7 +645,7 @@ impl SlopeDomain {
 /// mask with it. A slope sets no height, so it has no need of that
 /// margin, and measured to the middles its mask's edge is within a cell
 /// of where the surface's own slope crosses the range's end.
-fn location_mm(grid: &HeightGrid, tip: &Tip, p: Point) -> Option<f64> {
+pub(super) fn location_mm(grid: &HeightGrid, tip: &Tip, p: Point) -> Option<f64> {
     let cell_mm = grid.cell_mm();
     let origin = grid.origin();
     let reach_mm = tip.radius_mm() + cell_mm;

@@ -1709,6 +1709,53 @@ As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
   the panel for a Waterline; a ball nose with a scallop height takes
   its step-down from it (`spacing · sin(slope from, or 30°)`).
 
+As built for Constant scallop in slice 17
+(`dc_cam::surface::{field, constant_scallop}`):
+
+- **The field runs on the surface's own grid** (`Surface::grid` at
+  `min(R / 8, spacing / 2)`, at least 0.02 mm), one cell a node, the
+  height of each the cutter's tip by upstream's kernel (each cell under
+  the cutter weighed at its middle, as the slope range is), without the
+  stock to leave, which cancels. Not the fine cells: the field must
+  place a curve to a fraction of the spacing, which a cell of half the
+  spacing does, and a node on the fine cells would make every tile of
+  the area and cost a third or more of the passes' drops again. The
+  passes' heights come from the fine cells (`Refined`), as every
+  finish's do. The slope range is measured on the same grid, so its
+  cells and the field's are one.
+- **Dijkstra with a binary heap**, ties to the lower cell; 16
+  neighbours; seeds are the valid cells beside an invalid one. A grid
+  coarser than the spacing (the cell limit can make it so) is
+  `ScallopSpacingTooFine { spacing_mm, cell_mm }`, before any work.
+- **Curves are directed and joined by the side of the square they
+  cross**, not by points hashed to a tolerance; the saddle is
+  upstream's mean rule. A curve has the side farther from the seeds on
+  its left; **Climb cuts it so** (counter-clockwise round a dome's
+  crown), Conventional the reverse: upstream takes each curve as one
+  the tool is inside, and climb has the material on the tool's right.
+- **The first pass is the domain on the stock, 0.005 mm inside it**,
+  its arcs as chords within 0.001 mm. With a slope range the range's
+  own edge is not a pass: the field's seeds are there.
+- **Heights and breaks as a Parallel pass's**: every 0.03 mm step, each
+  point as high as both its steps ask, the floor under it; a pass
+  breaks off the surface's area, where the floor changes (a tab), where
+  the cutter would stand on a floor that is not the models' own, and
+  at kept material. Collinear pieces of a curve are one stretch, so a
+  straight curve is merged as one move.
+- **Order**: the planned first (level, lowest point, closed first,
+  points), then the pass whose entry is nearest the tool in space: any
+  point of a closed pass, the start of an open one. **Open passes keep
+  their direction**; upstream reverses one when its far end is nearer.
+  Links are Parallel's, reaching 12 spacings (upstream's).
+- **Errors and warnings**: Both ways is refused
+  (`SurfaceScallopDirection`) and not offered by the panel. Upstream's
+  `constantScallopEmpty` is `surface_slope_empty` with a range,
+  `SurfaceEmptyBoundary` when the boundary leaves nowhere, and
+  `surface_no_depth` when every pass stands on another floor or in kept
+  material. Limits: 4 million field cells, 100 000 curves, 10 million
+  points of curves, 40 million heights along the passes, 10 million
+  moves (`SurfaceTooFine`, each named).
+
 ### Cleanup
 
 When `cleanup` is set, the finish's toolpath begins with [I]'s walls
