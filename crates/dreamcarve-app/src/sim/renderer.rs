@@ -27,6 +27,11 @@
 //! it samples (it reads one as "not sRGB-aware"); `stock.wgsl` lights in
 //! the theme's encoded colours and writes them as they are.
 //!
+//! Stock opacity (capability 117a) is DreamCarve's own: below 100 % the
+//! stock is drawn last, a depth pass and then a colour pass that lays
+//! only the nearest surface over the bed, the lines and the tool, blended
+//! by the opacity ([`plan`]). At 100 % the draws are the ones they were.
+//!
 //! A wgpu object's debug label is an id (`sim.tops`), never words: the
 //! string scan reads every literal as something a user might see.
 //!
@@ -120,7 +125,16 @@ fn plan(look: &Look) -> Vec<Draw> {
     if look.bed.is_some() {
         draws.push(Draw::Bed);
     }
-    draws.extend([Draw::Stock(StockPass::Opaque), Draw::Lines, Draw::Tool]);
+    if look.stock_opacity_percent >= 100 {
+        draws.extend([Draw::Stock(StockPass::Opaque), Draw::Lines, Draw::Tool]);
+    } else {
+        draws.extend([
+            Draw::Lines,
+            Draw::Tool,
+            Draw::Stock(StockPass::Depth),
+            Draw::Stock(StockPass::Veil),
+        ]);
+    }
     draws
 }
 
@@ -128,18 +142,45 @@ fn plan(look: &Look) -> Vec<Draw> {
 const CLIP: &str = "@builtin(position) clip: vec4<f32>,";
 
 /// `stock.wgsl` for the veil's two passes, its clip position
-/// `@invariant`.
+/// `@invariant`, so both place every vertex alike and the second's
+/// `Equal` finds the depth the first wrote. The solid stock keeps the
+/// module as it is.
 fn veil_source() -> String {
-    include_str!("stock.wgsl").to_owned()
+    include_str!("stock.wgsl").replacen(CLIP, &format!("@invariant {CLIP}"), 1)
 }
 
-/// The veil's blend.
-const VEIL_BLEND: wgpu::BlendState = wgpu::BlendState::REPLACE;
+/// The veil's blend: the stock's colour at the opacity over what is
+/// behind it, in the encoded colours, as the light is worked; the alpha
+/// keeps the target's 1, since egui would show the card through less.
+const VEIL_BLEND: wgpu::BlendState = wgpu::BlendState {
+    color: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::Constant,
+        dst_factor: wgpu::BlendFactor::OneMinusConstant,
+        operation: wgpu::BlendOperation::Add,
+    },
+    alpha: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::Zero,
+        dst_factor: wgpu::BlendFactor::One,
+        operation: wgpu::BlendOperation::Add,
+    },
+};
 
 /// The blend constant of `look`'s opacity.
 fn veil_constant(look: &Look) -> wgpu::Color {
-    let _ = look;
-    wgpu::Color::WHITE
+    let opacity = f64::from(look.stock_opacity_percent.min(100)) / 100.0;
+    wgpu::Color {
+        r: opacity,
+        g: opacity,
+        b: opacity,
+        a: opacity,
+    }
+}
+
+/// The stock's three draws, with one pass's pipelines.
+struct StockPipelines {
+    tops: wgpu::RenderPipeline,
+    walls_x: wgpu::RenderPipeline,
+    walls_y: wgpu::RenderPipeline,
 }
 
 /// One line in the world, drawn over the stock.
@@ -320,6 +361,9 @@ struct Target {
     colour: wgpu::TextureView,
     depth: wgpu::TextureView,
     resolved: wgpu::TextureView,
+    /// The resolved picture's texture, which [`StockRenderer::picture`]
+    /// reads back.
+    picture: wgpu::Texture,
 }
 
 /// The renderer: its pipelines, the grid on the GPU, and the target.
@@ -328,9 +372,12 @@ pub struct StockRenderer {
     queue: wgpu::Queue,
     layout: wgpu::BindGroupLayout,
     bed: wgpu::RenderPipeline,
-    tops: wgpu::RenderPipeline,
-    walls_x: wgpu::RenderPipeline,
-    walls_y: wgpu::RenderPipeline,
+    /// The stock solid, as at 100 %.
+    solid: StockPipelines,
+    /// The veil's depth pass.
+    depth: StockPipelines,
+    /// The veil's colour pass.
+    veil: StockPipelines,
     globals: wgpu::Buffer,
     run_colours: wgpu::Buffer,
     run_capacity: usize,
@@ -424,32 +471,60 @@ impl StockRenderer {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = |label, vertex, fragment| {
+        let veil_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("sim.stock.veil"),
+            source: wgpu::ShaderSource::Wgsl(veil_source().into()),
+        });
+        let pipeline = |label, vertex, fragment, pass: StockPass| {
+            let shader = match pass {
+                StockPass::Opaque => &shader,
+                StockPass::Depth | StockPass::Veil => &veil_shader,
+            };
+            let (blend, write_mask, depth_write, depth_compare) = match pass {
+                StockPass::Opaque => (
+                    None,
+                    wgpu::ColorWrites::ALL,
+                    true,
+                    wgpu::CompareFunction::Less,
+                ),
+                StockPass::Depth => (
+                    None,
+                    wgpu::ColorWrites::empty(),
+                    true,
+                    wgpu::CompareFunction::Less,
+                ),
+                StockPass::Veil => (
+                    Some(VEIL_BLEND),
+                    wgpu::ColorWrites::ALL,
+                    false,
+                    wgpu::CompareFunction::Equal,
+                ),
+            };
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {
-                    module: &shader,
+                    module: shader,
                     entry_point: Some(vertex),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     buffers: &[],
                 },
                 fragment: Some(wgpu::FragmentState {
-                    module: &shader,
+                    module: shader,
                     entry_point: Some(fragment),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: TARGET_FORMAT,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
+                        blend,
+                        write_mask,
                     })],
                 }),
                 // A wall is seen from either side: nothing is culled.
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    depth_write_enabled: Some(depth_write),
+                    depth_compare: Some(depth_compare),
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
                 }),
@@ -489,10 +564,32 @@ impl StockRenderer {
             overlay_bind,
             tool: None,
             lines: None,
-            bed: pipeline("sim.bed", "vs_bed", "fs_bed"),
-            tops: pipeline("sim.tops", "vs_top", "fs_stock"),
-            walls_x: pipeline("sim.walls.x", "vs_wall_x", "fs_stock"),
-            walls_y: pipeline("sim.walls.y", "vs_wall_y", "fs_stock"),
+            bed: pipeline("sim.bed", "vs_bed", "fs_bed", StockPass::Opaque),
+            solid: StockPipelines {
+                tops: pipeline("sim.tops", "vs_top", "fs_stock", StockPass::Opaque),
+                walls_x: pipeline("sim.walls.x", "vs_wall_x", "fs_stock", StockPass::Opaque),
+                walls_y: pipeline("sim.walls.y", "vs_wall_y", "fs_stock", StockPass::Opaque),
+            },
+            depth: StockPipelines {
+                tops: pipeline("sim.tops.depth", "vs_top", "fs_stock", StockPass::Depth),
+                walls_x: pipeline(
+                    "sim.walls.x.depth",
+                    "vs_wall_x",
+                    "fs_stock",
+                    StockPass::Depth,
+                ),
+                walls_y: pipeline(
+                    "sim.walls.y.depth",
+                    "vs_wall_y",
+                    "fs_stock",
+                    StockPass::Depth,
+                ),
+            },
+            veil: StockPipelines {
+                tops: pipeline("sim.tops.veil", "vs_top", "fs_stock", StockPass::Veil),
+                walls_x: pipeline("sim.walls.x.veil", "vs_wall_x", "fs_stock", StockPass::Veil),
+                walls_y: pipeline("sim.walls.y.veil", "vs_wall_y", "fs_stock", StockPass::Veil),
+            },
             run_colours: Self::run_buffer(&device, MIN_RUN_COLOURS),
             run_capacity: MIN_RUN_COLOURS,
             max_side: device.limits().max_texture_dimension_2d,
@@ -893,34 +990,45 @@ impl StockRenderer {
             return id;
         }
         let texture = |label, format, sample_count, usage| {
-            self.device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: Some(label),
-                    size: wgpu::Extent3d {
-                        width: size_px[0],
-                        height: size_px[1],
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage,
-                    view_formats: &[],
-                })
-                .create_view(&wgpu::TextureViewDescriptor::default())
+            self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width: size_px[0],
+                    height: size_px[1],
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage,
+                view_formats: &[],
+            })
         };
+        let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let attachment = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        let picture = texture(
+            "sim.target.picture",
+            TARGET_FORMAT,
+            1,
+            attachment | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+        );
         let target = Target {
             size_px,
-            colour: texture("sim.target.colour", TARGET_FORMAT, SAMPLES, attachment),
-            depth: texture("sim.target.depth", DEPTH_FORMAT, SAMPLES, attachment),
-            resolved: texture(
-                "sim.target.picture",
+            colour: view(&texture(
+                "sim.target.colour",
                 TARGET_FORMAT,
-                1,
-                attachment | wgpu::TextureUsages::TEXTURE_BINDING,
-            ),
+                SAMPLES,
+                attachment,
+            )),
+            depth: view(&texture(
+                "sim.target.depth",
+                DEPTH_FORMAT,
+                SAMPLES,
+                attachment,
+            )),
+            resolved: view(&picture),
+            picture,
         };
         let mut egui_renderer = state.renderer.write();
         let id = if let Some(id) = self.texture {
@@ -1116,40 +1224,121 @@ impl StockRenderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_bind_group(0, &gpu.bind_group, &[]);
-            if look.bed.is_some() {
-                pass.set_pipeline(&self.bed);
-                pass.draw(0..6, 0..1);
-            }
             let draws = Draws::of(gpu.nx, gpu.ny);
-            pass.set_pipeline(&self.tops);
-            pass.draw(0..draws.tops.0, 0..draws.tops.1);
-            pass.set_pipeline(&self.walls_x);
-            pass.draw(0..draws.walls_x.0, 0..draws.walls_x.1);
-            pass.set_pipeline(&self.walls_y);
-            pass.draw(0..draws.walls_y.0, 0..draws.walls_y.1);
-            // Over the stock, against the same depth: the lines, then
-            // the tool.
-            pass.set_bind_group(0, &self.overlay_bind, &[]);
-            if let Some((_, buffer, lines)) = &self.lines
-                && *lines > 0
-            {
-                pass.set_pipeline(&self.line_pipeline);
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..6, 0..*lines);
-            }
-            if let (Some((_, buffer, corners)), Some(_)) = (&self.tool, shot.tool_tip)
-                && *corners > 0
-            {
-                pass.set_pipeline(&self.tool_pipeline);
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..*corners, 0..1);
+            // Against one depth buffer, in `plan`'s order: at 100 % the
+            // lines and the tool over the stock; below it the stock last,
+            // a veil over them.
+            for draw in plan(look) {
+                match draw {
+                    Draw::Bed => {
+                        pass.set_bind_group(0, &gpu.bind_group, &[]);
+                        pass.set_pipeline(&self.bed);
+                        pass.draw(0..6, 0..1);
+                    }
+                    Draw::Stock(kind) => {
+                        let set = match kind {
+                            StockPass::Opaque => &self.solid,
+                            StockPass::Depth => &self.depth,
+                            StockPass::Veil => {
+                                pass.set_blend_constant(veil_constant(look));
+                                &self.veil
+                            }
+                        };
+                        pass.set_bind_group(0, &gpu.bind_group, &[]);
+                        pass.set_pipeline(&set.tops);
+                        pass.draw(0..draws.tops.0, 0..draws.tops.1);
+                        pass.set_pipeline(&set.walls_x);
+                        pass.draw(0..draws.walls_x.0, 0..draws.walls_x.1);
+                        pass.set_pipeline(&set.walls_y);
+                        pass.draw(0..draws.walls_y.0, 0..draws.walls_y.1);
+                    }
+                    Draw::Lines => {
+                        if let Some((_, buffer, lines)) = &self.lines
+                            && *lines > 0
+                        {
+                            pass.set_bind_group(0, &self.overlay_bind, &[]);
+                            pass.set_pipeline(&self.line_pipeline);
+                            pass.set_vertex_buffer(0, buffer.slice(..));
+                            pass.draw(0..6, 0..*lines);
+                        }
+                    }
+                    Draw::Tool => {
+                        if let (Some((_, buffer, corners)), Some(_)) = (&self.tool, shot.tool_tip)
+                            && *corners > 0
+                        {
+                            pass.set_bind_group(0, &self.overlay_bind, &[]);
+                            pass.set_pipeline(&self.tool_pipeline);
+                            pass.set_vertex_buffer(0, buffer.slice(..));
+                            pass.draw(0..*corners, 0..1);
+                        }
+                    }
+                }
             }
         }
         self.queue.submit([encoder.finish()]);
         self.drawn = Some((shot, look.clone(), extent));
         self.stale = false;
         Some(id)
+    }
+
+    /// The picture last drawn, read back from the GPU as its bytes are
+    /// (sRGB-encoded, with their alpha), for tests of what is drawn.
+    /// `None` before a picture is drawn, or when the read fails. It
+    /// waits for the GPU.
+    pub fn picture(&self) -> Option<egui::ColorImage> {
+        self.drawn.as_ref()?;
+        let target = self.target.as_ref()?;
+        let [width, height] = target.size_px;
+        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let row = (width * 4).div_ceil(align) * align;
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("sim.picture"),
+            size: u64::from(row) * u64::from(height),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("sim.picture"),
+            });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &target.picture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        self.device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+        let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+        {
+            let mapped = buffer.slice(..).get_mapped_range().ok()?;
+            for y in 0..height as usize {
+                let at = y * row as usize;
+                rgba.extend_from_slice(mapped.get(at..at + width as usize * 4)?);
+            }
+        }
+        buffer.unmap();
+        Some(egui::ColorImage::from_rgba_premultiplied(
+            [width as usize, height as usize],
+            &rgba,
+        ))
     }
 }
 

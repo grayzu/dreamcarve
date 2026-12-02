@@ -2301,6 +2301,11 @@ material = "Material"
 operation = "By operation"
 depth = "By depth"
 
+[sim.opacity]
+label = "Stock opacity"
+help = "How solid the stock is drawn, 10 % to 100 %. Lower it to see the toolpath, the tool and the bed through the stock: the path at the bottom of a deep cut, or under stock not yet cut."
+value = "{percent} %"
+
 [sim.layers]
 label = "Layers"
 tool = "Tool"

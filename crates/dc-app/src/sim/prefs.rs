@@ -114,7 +114,7 @@ impl Default for SimPrefs {
             uncut_shown: false,
             uncut_mm: UNCUT_MM,
             speed: None,
-            stock_opacity_percent: 0,
+            stock_opacity_percent: 100,
         }
     }
 }
@@ -135,6 +135,7 @@ impl SimPrefs {
     #[must_use]
     pub fn stock_opacity_percent(&self) -> u32 {
         self.stock_opacity_percent
+            .clamp(*STOCK_OPACITY_PERCENT.start(), *STOCK_OPACITY_PERCENT.end())
     }
 }
 

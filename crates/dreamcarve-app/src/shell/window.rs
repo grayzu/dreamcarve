@@ -955,7 +955,7 @@ impl Shell {
     /// of what the renderer draws; `None` before one is drawn.
     #[must_use]
     pub fn sim_picture(&self) -> Option<egui::ColorImage> {
-        None
+        self.sim.picture()
     }
 
     /// Whether the Export step is building its plan, or will once

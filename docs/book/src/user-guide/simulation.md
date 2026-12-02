@@ -175,12 +175,20 @@ outside its own material.
 | --- | --- |
 | **Quality** | How finely the stock is divided: **Draft**, **Standard** or **Fine**, 512, 1024 or 2048 cells along its longer side. The cell size is shown under it |
 | **Colour** | **Material**: one colour. **By operation**: each cut place takes the colour of the operation that cut it last. **By depth**: each cut place takes its depth's colour, from the stock top to the deepest cut. The uncut top keeps the material's colour in all three |
+| **Stock opacity** | How solid the stock is drawn, from 10 % to 100 % (the default), in steps of 5 %. Below 100 % the toolpath, the tool, the bed and the origin show through the stock. Drag the slider or click along it; with the keyboard on it, the arrow keys step it |
 | **Layers** | What is drawn besides the stock: the tool, the toolpath of the operation being shown, its rapids, the bed and the origin |
 
 The stock is divided into square **cells**, each holding one height. A
 wall's position is true to within one cell, and a depth is true at a
 cell's centre. A finer quality shows smaller things and takes longer to
 make.
+
+To follow a toolpath that the stock hides, the path at the bottom of a
+deep, narrow cut or one under stock not yet cut, turn on **Layers ▸
+Toolpath** and lower **Stock opacity**. Only the stock's nearest surface
+is laid over what is behind it, so the stock reads as one veil, not a
+tangle of walls seen through one another. The colours and the uncut
+material highlight are drawn at the same opacity.
 
 ![The plaque coloured by depth: pale blue near the top, dark blue at the cut-out, the walls shading down their height, and the depth legend at the top right with a tick for each operation](figures/app/sim-by-depth.png)
 

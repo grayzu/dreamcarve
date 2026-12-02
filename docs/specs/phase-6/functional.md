@@ -472,10 +472,10 @@ within 0.001 mm.
      slider named *Stock opacity* at 100 %; a click sets it and the
      arrow keys step it by 5 %, held to 10 % and 100 %, and the value
      is written to `gui.toml` and read back by the next window; a file
-     without it reads 100 %. With the plaque at the start of its job
-     and Toolpath on, the first operation's path lies under uncut stock:
-     at 100 % it changes few pixels of the picture and at 20 % many
-     times more. The picture's alpha is 1 everywhere at any opacity, and
+     without it reads 100 %. With the plaque one move into its Cut out
+     and Toolpath on, the Cut out's path lies under stock not yet cut:
+     at 100 % it changes few pixels of the picture and at 20 % more than
+     three times as many. The picture's alpha is 1 everywhere at any opacity, and
      back at 100 % the picture is, byte for byte, the one drawn before
      the opacity was changed.
 158. **Keyboard** (126). Each key does what 126 says and is in the

@@ -285,7 +285,11 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
                     .simulation
                     .speed
                     .and_then(dc_app::sim::Speed::of_multiple),
-                stock_opacity_percent: defaults.stock_opacity_percent,
+                stock_opacity_percent: dc_app::sim::SimPrefs {
+                    stock_opacity_percent: file.simulation.stock_opacity_percent,
+                    ..defaults
+                }
+                .stock_opacity_percent(),
             }
         },
         machine: file.machine.clone(),
@@ -423,7 +427,7 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
             uncut: prefs.sim.uncut_shown,
             uncut_mm: prefs.sim.uncut_mm(),
             speed: prefs.sim.speed.map(dc_app::sim::Speed::multiple),
-            stock_opacity_percent: 100,
+            stock_opacity_percent: prefs.sim.stock_opacity_percent(),
         },
         machine: prefs.machine.clone(),
     }

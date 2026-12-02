@@ -483,11 +483,13 @@ fn stock_opacity_is_a_preference_set_by_click_and_keys() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// Capability 117a (acceptance 157a), through wgpu: with the plaque at
-/// the start of its job and Toolpath on, the first operation's path lies
-/// under uncut stock. At 100 % it changes few pixels of the stock's
-/// picture, against the same picture without it; at 20 % it changes many
-/// times more, since the stock's surface is a veil over it. The picture's
+/// Capability 117a (acceptance 157a), through wgpu: with the plaque one
+/// move into its Cut out and Toolpath on, the Cut out's path lies under
+/// stock it has not yet cut. At 100 % it changes few pixels of the
+/// stock's picture, against the same picture without it (its first pass,
+/// just under the top, shows in places); at 20 % it changes several times
+/// more, every pass and the tabs showing through the veil (2,286 and
+/// 10,058 pixels when this was written). The picture's
 /// alpha is 1 everywhere, as egui would otherwise show the card through
 /// it, and back at 100 % the picture is byte for byte the one drawn
 /// before the opacity changed.
@@ -509,11 +511,15 @@ fn a_toolpath_under_the_stock_shows_through_a_veil() {
     command_key(&h, egui::Key::Num5);
     h.run();
     settle(&mut h);
-    for _ in 0..6 {
-        h.key_press(egui::Key::OpenBracket);
-        h.run();
-    }
-    assert!(h.state().sim_time_s().0 <= 0.0, "at the start");
+    // The stock as the Square recess leaves it, and one move into the
+    // Cut out: its path runs round the board under stock not yet cut.
+    h.get_by_role_and_label(Role::ListItem, "Square recess")
+        .click();
+    h.run();
+    h.key_press(egui::Key::Period);
+    h.run();
+    let reached: Vec<bool> = rows(&h).iter().map(|row| row.1).collect();
+    assert_eq!(reached, [true, true, true, true, true], "into the Cut out");
     let mut picture = |toolpath: bool, percent: u32| {
         let sim = &mut h.state_mut().app_mut().prefs_mut().sim;
         sim.layers.toolpath = toolpath;
@@ -545,7 +551,7 @@ fn a_toolpath_under_the_stock_shows_through_a_veil() {
     let hidden = changed(&solid_path, &solid);
     let shown = changed(&veil_path, &veil);
     assert!(
-        shown > 500 && shown > 5 * hidden,
+        shown > 5000 && shown > 3 * hidden,
         "the path changes {hidden} pixels at 100 % and {shown} at 20 %"
     );
     assert!(

@@ -654,8 +654,17 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
     ];
     const SHAPE: &[&str] = &["keep_tool_shapes"];
     const SIMULATION: &[&str] = &[
-        "quality", "colour", "tool", "toolpath", "rapids", "bed", "origin", "uncut", "uncut_mm",
+        "quality",
+        "colour",
+        "tool",
+        "toolpath",
+        "rapids",
+        "bed",
+        "origin",
+        "uncut",
+        "uncut_mm",
         "speed",
+        "stock_opacity_percent",
     ];
     let mut unknown = Vec::new();
     for (key, value) in table {
