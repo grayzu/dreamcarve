@@ -614,6 +614,42 @@ spec it belongs to.
   its start with the whole as its tooltip (`row::path`), exactly as the
   drawing and picture sheets and `experience.md`'s "Sheets" have it.
 
+- Slice 15, the slope range, built in the second worktree and merged
+  (recorded here by the coordinator; the slice's agent was told to
+  leave the worklog alone). **The slope is measured on the operation's
+  own coarse grid**, one cutter-location height a cell, the larger
+  one-sided difference per axis, with upstream's centre-distance kernel:
+  the conservative kernel pushed the meeting of two ranges out to 1.9
+  cells, and the fine cells would add noise at the edge and build every
+  tile. On the hemisphere 0–45° and 45–90° have no gap and no overlap on
+  any pass and meet within a cell and a half of the 45° circle
+  (acceptance 182 amended from "a cell"). Passes keep the unfiltered
+  layout and are clipped half-open at cell edges; links must stay
+  inside the domain. An invalid or too complex range is an error. The
+  safety pass checks `Surface::domain`, which holds the slope domain;
+  slice 16 confirmed a slope-limited Parallel exports on all six
+  post-processors.
+- Slice 16, Waterline, built in the second worktree and merged. **A ring
+  is held at `max(drop + leave, level − h(R), floor)`**: every ring is
+  projected to contact, also with a stock to leave (upstream projects
+  only with none), and never falls below the height where the cutter's
+  rim is at its level. Rings stand about 0.07 mm off the section beyond
+  `R + leave`, so a ring beside a wall is not held up by the wall's top;
+  Around the model reaches that much further. **Adaptive is one simpler
+  scheme** than upstream's bands, tip stacks and caps: each level's band
+  filled inwards a spacing apart, a top touched at its middle; no coarse
+  ring is suppressed; rings are cut depth-first by containment. *Both
+  ways* is refused (`SurfaceRingDirection`) and hidden. Sweep: never
+  into the wedge, cone or dome for the four cutters, at most 0.077 mm
+  off. Cone parity: levels exact, the 70 level rings 0.040–0.072 mm
+  outside upstream's. The tests went in with the code, not first.
+  Found by the book's writer afterwards, to fix: rings on flats and
+  tops come only with Adaptive on, where functional 144 has them
+  always; a Both-ways Parallel switched to Waterline is left with no
+  Direction and refused; the Step-down field shows the tool's value
+  while a scallop height sets it; a scallop height with Slope from 0
+  gives a step-down of 0.
+
 ## Where it stands
 
 Baseline before the first slice, on macOS at `60026ff9`: 3,997 tests pass, 50 are
@@ -674,8 +710,8 @@ generator, `book::models_screenshots`), the same one failing.
 | 12 | The safety pass and export. `Material::Surface` (S23 to S25 on the written program), no arc fitted, three errors, export open on six post-processors, acceptance 190's committed programs; a finish in a recess keeps its walls | done (the safety pass and export; the Operations panel for both kinds, `surface_finish_outside_rough` and the surface problems, built in the second worktree; joined) |
 | 13 | Update. `dc_job::model::update` and `apply_update`, `UpdateModels` and `RelinkModel` as undo steps, `dc_app::links`, `dreamcarve model update \| relink`, the changed-source warning of `check` and `export` (S27); a recorded source path classified part by part before any file is touched | done |
 | 14 | The window, links | |
-| 15 | The slope range | |
-| 16 | Waterline | |
+| 15 | The slope range. `surface/slope.rs`: the slope of the cutter-location surface on the operation's grid, the mask, `SlopeDomain`; Parallel cut only inside it, links kept inside it; the panel's Slope fields | done |
+| 16 | Waterline. `surface/waterline.rs`: levels and flats, rings from cumulative sections held at contact, adaptive bands and filled tops; cone parity (the block's was captured in slice 17); the panel | done |
 | 17 | Constant scallop | |
 | 18 | Cleanup, and the tapered ball nose's scallop rule | |
 | 19 | Gouges. Found against the model, and uncut material after a finish (built in the second worktree) | done |
