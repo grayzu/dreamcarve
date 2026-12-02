@@ -1360,6 +1360,28 @@ pub enum CamError {
         /// The option in words, with its fields.
         option: &'static str,
     },
+    /// A Surface Finish asks for a cleanup after roughing its tool cannot
+    /// cut (capability 146): the walls' pass takes an end mill or a ball
+    /// nose, the floors' an end mill, whose flat bottom leaves a floor
+    /// flat. A ball's floor pass leaves scallops, which the finish is
+    /// for; a V-bit and a tapered ball nose stand off a wall by their
+    /// shank's radius, not their tip's. Refused, never cut otherwise.
+    #[error(
+        "operation `{op}` cleans up after roughing ({passes}) with tool `{tool}`, {cutter}; the walls take an end mill or a ball nose, the floors an end mill: choose such a tool or clear the pass"
+    )]
+    SurfaceCleanupCutter {
+        /// The operation.
+        op: OperationId,
+        /// The tool's name.
+        tool: String,
+        /// The tool's id.
+        tool_id: ToolId,
+        /// The cutter in words.
+        cutter: &'static str,
+        /// The passes it cannot cut, in words: `walls and floors` or
+        /// `floors`.
+        passes: &'static str,
+    },
     /// A Surface Finish's scallop height is 0 or less, or not below the
     /// radius of its tool's ball (`surface_scallop_out_of_range`;
     /// upstream's `finishScallopHeightOutOfRange`). Validation reports

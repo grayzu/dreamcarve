@@ -32,6 +32,7 @@
 //! not change.
 
 mod boundary;
+mod cleanup;
 mod constant_scallop;
 mod drop;
 mod feed;

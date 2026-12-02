@@ -378,6 +378,7 @@ fn fixtures() -> Vec<(&'static str, Project)> {
             "relief constant scallop",
             strategies::constant_scallop(relief(0.0)),
         ),
+        ("mesa cleanup", strategies::mesa_cleanup()),
     ]
 }
 

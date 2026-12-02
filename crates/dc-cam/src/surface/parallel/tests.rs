@@ -1502,10 +1502,11 @@ fn a_tool_without_a_rate_is_refused() {
     );
 }
 
-/// Design, "Data model": the strategies and options that are not built
-/// are refused by name with a typed error, never passed over. Waterline
-/// and Constant scallop wait for slices 16 and 17 and the cleanup for
-/// slice 18. (A slope range is cut: `tests/slope.rs`.)
+/// Design, "Data model": the strategies this module does not cut are
+/// refused by name with a typed error, never passed over: Waterline and
+/// Constant scallop, which `generate_surface_finish` cuts by their own
+/// modules. (A slope range is cut: `tests/slope.rs`; the cleanup by
+/// `cleanup`, before the passes.)
 #[test]
 fn what_is_not_built_is_refused_by_name() {
     let project = wedge_at_20_30();
@@ -1533,6 +1534,9 @@ fn what_is_not_built_is_refused_by_name() {
             )
         );
     }
+    // The cleanup after roughing is built (slice 18): this module cuts
+    // the passes that follow it (`super::cleanup` cuts it), and does not
+    // refuse it.
     for cleanup in [
         Cleanup {
             walls: true,
@@ -1543,24 +1547,11 @@ fn what_is_not_built_is_refused_by_name() {
             floors: true,
         },
     ] {
-        let refused = generate(
-            &project,
-            &SurfaceFinishOp {
-                cleanup: Some(cleanup),
-                ..op.clone()
-            },
-        )
-        .unwrap_err();
-        assert!(
-            matches!(
-                refused,
-                CamError::SurfaceOptionNotBuilt {
-                    option: "the cleanup after roughing (cleanup)",
-                    ..
-                }
-            ),
-            "{refused:?}"
-        );
+        let with = SurfaceFinishOp {
+            cleanup: Some(cleanup),
+            ..op.clone()
+        };
+        generate(&project, &with).unwrap_or_else(|e| panic!("{e}"));
     }
     // A cleanup that asks for neither pass asks for nothing.
     let nothing = SurfaceFinishOp {

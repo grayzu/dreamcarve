@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The safety pass on what the later strategies of Surface Finish
-//! write (phase 7, slices 15 to 17; `docs/specs/phase-7/design.md`,
+//! write (phase 7, slices 15 to 18; `docs/specs/phase-7/design.md`,
 //! "The safety pass"): a Parallel finish with a slope range, a
-//! Waterline and a Constant scallop. The pass knows no strategy. It holds any finish to the
+//! Waterline, a Constant scallop and a finish that cleans up after its
+//! rough. The pass knows no strategy. It holds any finish to the
 //! surface its generator dropped its cutter on, to
 //! [`Surface::domain`](dc_cam::surface::Surface::domain) and to the
 //! kept material, so a slope range, which only ever takes cuts away
@@ -161,6 +162,90 @@ fn a_constant_scallop_point_lowered_into_the_slope_is_refused() {
                 && to.y < 37.0)
                 .then(|| (to.z - 7.0).abs())
         });
+        let low = Point3::new(to.x, to.y, to.z - 0.05);
+        let result = written.held(&written.with_end(line, low));
+        assert!(
+            matches!(
+                &result,
+                Err(ExportError::InsideModel { op, line: at, by_mm: Some(by), .. })
+                    if op.as_str() == "finish" && *at == line && *by > 0.0005 && *by < 0.051
+            ),
+            "in {units:?}, line {line} at {to:?}: {result:?}"
+        );
+        let high = Point3::new(to.x, to.y, to.z + 0.05);
+        written.held(&written.with_end(line, high)).unwrap();
+    }
+}
+
+/// The stepped mesa of the exact shapes (flats at 4, 9 and 15 mm, of
+/// radius 20, 13 and 6) at (40, 40) on an 80 × 80 × 18 mm stock, with
+/// the rough leaving 0.3 mm and a Parallel finish by the end mill that
+/// first cleans up after it, walls and floors. The parent module's
+/// fixtures hold it, and every test there that goes through every
+/// fixture, the six post-processors among them, holds it.
+pub(super) fn mesa_cleanup() -> Project {
+    let mut project = bare(80.0, 80.0, 18.0);
+    let mesa = shapes::stepped_mesa(&[(20.0, 4.0), (13.0, 9.0), (6.0, 15.0)], 32);
+    project.models.push(mesh_model("m1", mesa.mesh()));
+    let outline = Polyline::new(
+        (0..32)
+            .map(|k| {
+                let a = f64::from(k) * std::f64::consts::TAU / 32.0;
+                dc_geometry::Vertex::line(20.0 * a.cos(), 20.0 * a.sin())
+            })
+            .collect(),
+        true,
+    );
+    place(
+        &mut project,
+        "m",
+        Some("m1"),
+        outline,
+        (40.0, 40.0),
+        Some((0.0, 15.0)),
+    );
+    project
+        .operations
+        .push(Operation::SurfaceRough(rough(&["m"], 0.3)));
+    project
+        .operations
+        .push(Operation::SurfaceFinish(SurfaceFinishOp {
+            tool: dc_project::ToolId::new("t1"),
+            step_over_fraction: Some(0.4),
+            cleanup: Some(dc_project::Cleanup {
+                walls: true,
+                floors: true,
+            }),
+            ..finish(&["m"])
+        }));
+    project
+}
+
+/// S24 on a cleanup's program: the first move of the floor of the
+/// mesa's lowest terrace, a level move at 4 mm over the tier between
+/// radius 15 and 19, lowered 0.05 mm is in the model, and is refused as
+/// inside the model with the operation and the line; raised by as much
+/// it passes. The cleanup is written first, so the first such line is
+/// the cleanup's. Its floor is at the flat's own height (the finish
+/// leaves nothing): the drop there exactly, and the pass holds it to
+/// that with no slack but the rounding.
+#[test]
+fn a_cleanup_floor_lowered_into_its_terrace_is_refused() {
+    for units in [Units::Mm, Units::Inch] {
+        let written = Written::of("mesa cleanup", "finish", "grblhal", units);
+        let centre = Point::new(40.0, 40.0);
+        let (line, _, to) = written
+            .cuts()
+            .into_iter()
+            .find(|(_, from, to)| {
+                let r = |p: Point3| p.xy().distance_to(centre);
+                (from.z - 4.0).abs() < 0.002
+                    && (to.z - 4.0).abs() < 0.002
+                    && from.xy().distance_to(to.xy()) > 0.5
+                    && (15.0..19.0).contains(&r(*from))
+                    && (15.0..19.0).contains(&r(*to))
+            })
+            .expect("a floor move of the lowest terrace");
         let low = Point3::new(to.x, to.y, to.z - 0.05);
         let result = written.held(&written.with_end(line, low));
         assert!(

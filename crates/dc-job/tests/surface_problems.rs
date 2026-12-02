@@ -439,6 +439,18 @@ fn cases() -> Vec<(&'static str, Raised, Project)> {
         },
     );
     case(
+        "a cleanup after roughing its tool cannot cut",
+        // The relief's finish is by the ball nose, whose floor pass would
+        // leave scallops: the floors take an end mill.
+        Raised::Error("cleans up after roughing (floors) with tool"),
+        &|p| {
+            finish(p).cleanup = Some(dc_project::Cleanup {
+                walls: true,
+                floors: true,
+            });
+        },
+    );
+    case(
         "no surface falls in the slope range",
         Raised::Warning("surface_slope_empty"),
         // Nothing a ball can stand on is steeper than 89.5°.

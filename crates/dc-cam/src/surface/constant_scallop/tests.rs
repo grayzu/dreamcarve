@@ -954,7 +954,7 @@ fn generate_inner(project: &Project, op: &SurfaceFinishOp) -> (Toolpath, Vec<War
 }
 
 /// What a Constant scallop does not do is refused: both ways (its
-/// passes have one sense), and the cleanup, which is not built.
+/// passes have one sense). A cleanup is not refused.
 #[test]
 fn what_a_constant_scallop_cannot_do_is_refused() {
     let project = wedge_at_20_30();
@@ -975,10 +975,9 @@ fn what_a_constant_scallop_cannot_do_is_refused() {
         }),
         ..scallop("w", "t2", 0.5)
     };
-    assert!(matches!(
-        generate(&project, &cleanup).unwrap_err(),
-        CamError::SurfaceOptionNotBuilt { .. }
-    ));
+    // The cleanup is built (slice 18), and cut before the passes by
+    // `cleanup`: this module does not refuse it.
+    generate(&project, &cleanup).unwrap_or_else(|e| panic!("{e}"));
 }
 
 /// The work is bounded, each limit by a [`CamError::SurfaceTooFine`]
