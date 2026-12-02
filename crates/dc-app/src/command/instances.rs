@@ -343,7 +343,8 @@ pub(super) fn duplicate(project: &Project, ids: &[InstanceId]) -> Result<Project
 
 /// `DeleteInstances`: the instances go, with their placed tabs, their
 /// entries in every operation's targets and in every Inlay's drawn
-/// `boundary`, and any definition no instance uses after (capability 59).
+/// `boundary`, any definition no instance uses after (capability 59),
+/// and any model no definition names after.
 /// The operations stay. An Inlay whose last boundary shape goes has its
 /// band from its margin again, and validation asks for one that is unset.
 pub(super) fn delete(project: &Project, ids: &[InstanceId]) -> Result<Project, CommandError> {
@@ -365,6 +366,15 @@ pub(super) fn delete(project: &Project, ids: &[InstanceId]) -> Result<Project, C
         .map(|i| i.definition.clone())
         .collect();
     next.definitions.retain(|id, _| used.contains(id));
+    // A model goes with its last definition, as a definition goes with
+    // its last instance (phase 7): nothing stays embedded that the
+    // project no longer places.
+    let placed: Vec<_> = next
+        .definitions
+        .values()
+        .filter_map(|definition| definition.model.clone())
+        .collect();
+    next.models.retain(|model| placed.contains(&model.id));
     Ok(next)
 }
 
