@@ -507,6 +507,86 @@ fn rings_on_a_cone_are_circles() {
     }
 }
 
+/// Design, "Surface Finish: Waterline", the ring's height: every
+/// cutter cuts a ring a level on a steep side, the rings a step-down
+/// apart. On the 10 mm boss (vertical walls), the cone (radius 12, 10
+/// high) and the steep part of the dome (radius 12, its levels up to
+/// 8 mm above its foot, where it is steeper than 48°), at a step-down
+/// of 1 mm, each level whose ring may stand above the floor
+/// (`level − min(h(R), R) > floor`) has a ring of its own there (where
+/// the cutter stands on the shape more do), and the rings' mean heights
+/// on the steep part are 1 mm apart within 0.08 mm on the boss
+/// and the cone (the drop's bound and the chords) and 0.1 mm on the
+/// dome, where a ball's contact moves round the sphere. A tapered ball
+/// nose's rim stands 18.37 mm above its tip; before this rule its
+/// rings on the boss all fell to the floor and were one ring.
+#[test]
+fn every_cutter_cuts_a_ring_a_level_on_steep_sides() {
+    let cone = stood(
+        shapes::cone(12.0, 10.0, 180),
+        Point::new(50.0, 40.0),
+        5.0,
+        24.0,
+    );
+    let dome = stood(
+        shapes::hemisphere(12.0, 96, 32),
+        Point::new(50.0, 40.0),
+        5.0,
+        24.0,
+    );
+    let mut failed: Vec<String> = Vec::new();
+    for (shape, project, target, steep_to_mm, within_mm) in [
+        ("boss", boss(), "b", 15.0, 0.08),
+        ("cone", cone.project, "s", 15.0, 0.08),
+        ("dome", dome.project, "s", 13.0, 0.1),
+    ] {
+        for (name, tool, step_over) in FOUR_TOOLS {
+            let op = levels_only(target, tool, step_over, 1.0);
+            let (toolpath, _, pieces) = cut(&project, &op);
+            let tip = *Surface::of_finish(&project, &op).unwrap().tip();
+            let radius_mm = tip.radius_mm();
+            let fall_mm = tip.height_mm(radius_mm).unwrap().min(radius_mm);
+            let mut heights: Vec<f64> = pieces
+                .iter()
+                .filter(|p| !p.added)
+                .map(|p| {
+                    let points = points_of(&toolpath, p);
+                    points.iter().map(|q| q.z).sum::<f64>() / points.len() as f64
+                })
+                .filter(|z| *z > 5.0 + 0.01)
+                .collect();
+            heights.sort_by(|a, b| b.total_cmp(a));
+            heights.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+            let above = (5..=15)
+                .map(f64::from)
+                .filter(|level| level - fall_mm > 5.0 + 0.01)
+                .count();
+            eprintln!(
+                "RING A LEVEL {shape} {name}: {} level pieces, {heights:.4?} above the floor, {above} levels above it",
+                pieces.iter().filter(|p| !p.added).count()
+            );
+            if heights.len() < above {
+                failed.push(format!(
+                    "{shape} with the {name}: {} rings above the floor for {above} levels: {heights:.3?}",
+                    heights.len()
+                ));
+                continue;
+            }
+            for pair in heights.windows(2) {
+                // The lowest ring may be held up by the floor.
+                let steep = pair[0] <= steep_to_mm - fall_mm + 0.5 && pair[1] >= 6.0 - within_mm;
+                if steep && (pair[0] - pair[1] - 1.0).abs() > within_mm {
+                    failed.push(format!(
+                        "{shape} with the {name}: rings at {:.4} and {:.4}",
+                        pair[0], pair[1]
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 /// Acceptance 180 and ports of `testWaterlineAdaptivelyRefinesShallowSlope`,
 /// `testWaterlineAdaptiveRefinementCanBeDisabled` and
 /// `testWaterlineAdaptiveDoesNotRefineSteepVerticalWalls`. On a dome of
