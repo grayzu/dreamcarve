@@ -908,6 +908,12 @@ fn model_samples() -> Vec<Problem> {
             name: placed(),
             z_bottom_mm: -1.5,
         },
+        Problem::ModelSourceNotFollowed {
+            model: ModelId::new("m1"),
+            name: "Block".into(),
+            path: r"\\host\share\block.stl".into(),
+            what: "a network path",
+        },
     ]
 }
 
@@ -935,7 +941,7 @@ fn render(problems: &[Problem]) -> String {
 fn every_problem_reads_as_the_snapshot_says() {
     let samples = samples();
     let codes: BTreeSet<&str> = samples.iter().map(Problem::code).collect();
-    assert_eq!(codes.len(), 109, "a variant has no sample: {codes:?}");
+    assert_eq!(codes.len(), 110, "a variant has no sample: {codes:?}");
     let actual = render(&samples);
     if std::env::var_os(UPDATE).is_some() {
         std::fs::write(SNAPSHOT_PATH, &actual).unwrap();

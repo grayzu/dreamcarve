@@ -480,6 +480,44 @@ fn model_above_stock_is_a_warning_at_the_top() {
     );
 }
 
+/// Capability 137: a path that is never opened unasked is a warning at
+/// the path, saying what it is: a network path, a device path, and a
+/// relative path that leaves the project's folder. A path below the
+/// folder and an absolute one on the computer's own disks are followed,
+/// and are nothing to validation.
+#[test]
+fn model_source_not_followed_is_a_warning_at_the_path() {
+    for (path, what) in [
+        (r"\\host\share\block.stl", "a network path"),
+        ("//host/share/block.stl", "a network path"),
+        (r"\\.\COM1", "a device path"),
+        ("../block.stl", "a path that leaves the project's folder"),
+        ("models/NUL.stl", "a path that leaves the project's folder"),
+    ] {
+        let mut p = relief_project();
+        p.models[0].source.as_mut().unwrap().path = path.into();
+        let problems = validate(&p);
+        let message = only_located(&p, &problems, Severity::Warning);
+        assert_eq!(problems[0].code(), "model_source_not_followed", "{path}");
+        assert_eq!(problems[0].field().unwrap(), "models[m1].source.path");
+        assert_eq!(
+            message,
+            format!(
+                "`Block` (`m1`) records its file as `{path}`, {what}: it is never opened unless you name the file, so a change to it is not noticed. Relink the model to a file on this computer, or update it from a file you name"
+            )
+        );
+    }
+    for path in [
+        "models/block.stl",
+        "/home/jo/block.stl",
+        r"C:\work\block.stl",
+    ] {
+        let mut p = relief_project();
+        p.models[0].source.as_mut().unwrap().path = path.into();
+        assert_eq!(validate(&p), Vec::new(), "{path}");
+    }
+}
+
 #[test]
 fn model_below_stock_is_a_warning_at_the_bottom() {
     let mut p = relief_project();
