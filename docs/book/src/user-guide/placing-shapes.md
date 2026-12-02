@@ -240,7 +240,8 @@ gives the point and mirrors.
   [copy](#copies), they are cut by the operations that cut the
   originals and have their tabs. While Keep is chosen the tool bar also
   has **Linked Copies**: **Linked** makes them linked copies,
-  **Independent** shapes of their own
+  **Independent** shapes of their own. It starts at the Linked Copies
+  setting of Sketch options and is for this mirror alone
   ([Linked copies](copies-and-arrays.md#linked-copies)).
 - **Move** mirrors the shapes themselves.
 
@@ -307,7 +308,8 @@ and turn one without the other
 ([Linked copies](copies-and-arrays.md#linked-copies)).
 
 To change one copy without the others, choose **Shape ▸ Make Unique**.
-**Alt**-drag a shape to drag a linked copy out of it. Cut, copy and
+**Alt**-drag a shape to drag a linked copy out of it, whether Linked
+Copies is ticked or not. Cut, copy and
 paste, copies in rows and rings, and **Align** and **Distribute**, which
 line shapes up with each other or with the stock, are in
 [Copies, arrays and alignment](copies-and-arrays.md).

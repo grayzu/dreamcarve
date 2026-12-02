@@ -569,7 +569,7 @@ sketch_options_help = "Options for what you draw and change next: construction g
 draw_construction = "Draw as Construction"
 draw_construction_help = "Ticked, the shapes you draw next are construction geometry: guides to snap to and measure from, drawn dashed, which no operation cuts. The drawing tools' Construction switch is the same setting."
 keep_tool_shapes_help = "Ticked, Weld, Subtract and Intersect change the first selected shape only, and leave the other shapes where they are, still cut by their operations."
-linked_copies_help = "Ticked, a copy (Duplicate, Paste, Alt-drag, Array, Mirror) is a linked copy of its shape: a change to one, its size, its depth, its operations or its tabs, changes them all. Either way a copy is cut by the operations that cut its shape, and has its tabs."
+linked_copies_help = "Ticked, a copy (Duplicate, Paste, Array, Mirror) is a linked copy of its shape: a change to one, its size, its depth, its operations or its tabs, changes them all. An Alt-drag always makes a linked copy, and the Array and Mirror bars can choose for one array or mirror. Either way a copy is cut by the operations that cut its shape, and has its tabs."
 chamfer = "Chamfer"
 chamfer_help = "Chamfer: cut off the corners you pick, the same distance back along each side."
 fillet = "Fillet"
@@ -2017,11 +2017,14 @@ grid = "Set the copies and their spacing, then Done"
 centre = "Click the centre of the circle, or type it"
 circular = "Set the copies and the angle, then Done"
 
-# The Array and Mirror bars' choice (phase 6, capability 127a): the
-# Linked Copies option of Sketch options and the Shape menu.
+# The Array and Mirror bars' choice (phase 6, capability 127a): for
+# this array or mirror alone, starting at the Linked Copies option of
+# Sketch options and the Shape menu (amended 2026-12-02, after the
+# maintainer's request).
 [copies]
 linked = "Linked Copies"
-linked_help = "Linked: the copies share the shape's outline, so a change to one (a size, its operations, its tabs) changes them all. Independent: each copy is a shape of its own. Either way they are cut as the shape is. The same setting as Linked Copies in Sketch options."
+linked_array_help = "For this array: Linked, the copies share the shape's outline, so a change to one (a size, its operations, its tabs) changes them all; Independent, each copy is a shape of its own. Either way they are cut as the shape is. The default is set in Sketch options."
+linked_mirror_help = "For this mirror: Linked, the mirrored copies share the shapes' outlines, so a change to one (a size, its operations, its tabs) changes them all; Independent, each copy is a shape of its own. Either way they are cut as the shapes are. The default is set in Sketch options."
 linked_on = "Linked"
 linked_off = "Independent"
 

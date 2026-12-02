@@ -903,6 +903,11 @@ pub(crate) struct Session {
     measure: measure::MeasureDraft,
     /// How far the Mirror tool has got (capability 98c).
     mirror: mirror::MirrorDraft,
+    /// Whether the copies of this array or mirror are linked: the bar's
+    /// Linked Copies choice, which starts at the app's option each time
+    /// the tool is armed and changes nothing else (phase 6, capability
+    /// 127a, amended 2026-12-02).
+    pub(crate) copy_link: crate::command::CopyLink,
     /// The Fillet or Chamfer tool's corners (capability 93).
     corners: corners::CornerDraft,
 }
@@ -939,10 +944,12 @@ impl App {
                 self.refresh_path_draft(drawing);
             }
         } else {
+            let copy_link = self.prefs().copy_link;
             self.tool = Session {
                 tool,
                 // The switch outlives a change of tool.
                 construction: self.tool.construction,
+                copy_link,
                 ..Session::default()
             };
         }

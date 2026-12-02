@@ -1309,13 +1309,10 @@ fn gestures(
         // The release commits the drag: one command, one undo step.
         Some(Drag::Transform { ids, .. }) => {
             if let Some(preview) = preview.filter(|p| !is_identity(p.delta)) {
+                // An Alt-drag's copy is always linked (phase 6,
+                // capability 127a, amended 2026-12-02).
                 let command = if preview.copying {
-                    Command::CopyInstances {
-                        ids,
-                        placements: vec![preview.delta],
-                        group: None,
-                        link: state.app.prefs().copy_link,
-                    }
+                    Command::drag_copy(ids, preview.delta)
                 } else {
                     Command::TransformInstances {
                         ids,

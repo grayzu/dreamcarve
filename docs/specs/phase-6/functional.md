@@ -327,19 +327,31 @@ project file stays at format 32.
        carries no operation and no tab, since that project's operations
        are others.
      - **Linked Copies**, one option, on by default, an app preference
-       kept in `gui.toml` (`[shape] linked_copies`). On, every kind of
-       copy above is a linked copy of its source (CONTEXT: Linked Copy):
-       it shares its feature definition. Off, each copy has a definition
-       of its own, equal to its source's. A paste is linked when the
-       option is on and the project still has the outline it was copied
-       from, unchanged; else it has its own. The option is found in
-       three places, all one setting: a box in the tool strip's
+       kept in `gui.toml` (`[shape] linked_copies`). On, Duplicate,
+       Paste, Array… and Mirror… make linked copies of their sources
+       (CONTEXT: Linked Copy): each shares its source's feature
+       definition. Off, each copy has a definition of its own, equal to
+       its source's. A paste is linked when the option is on and the
+       project still has the outline it was copied from, unchanged;
+       else it has its own. The option is a box in the tool strip's
        **Sketch options** list, beside Draw as Construction and Keep
-       Tool Shapes, with a tooltip; a **Linked Copies** choice, *Linked*
-       or *Independent*, in the Array tool bar and in the Mirror tool
-       bar while Original is Keep (the circular array's *Copies* choice
-       is whether its copies turn); and **Shape ▸ Linked Copies**, a
-       tick under Make Unique.
+       Tool Shapes, with a tooltip, and **Shape ▸ Linked Copies**, a
+       tick under Make Unique: one setting.
+     - **An Alt-drag always makes a linked copy**, whatever the option
+       says (amended 2026-12-02, the maintainer: "Doing an alt-copy
+       should ignore the linked copies global setting and create a
+       linked copy"). It still carries what cuts its source.
+     - **Each array and mirror can choose** (amended 2026-12-02, the
+       maintainer: "expose linked-copy in the mirror and array
+       properties so a user can disable globally but can easily enable
+       for an individual task"). The Array tool bar, and the Mirror
+       tool bar while Original is Keep, have a **Linked Copies** choice,
+       *Linked* or *Independent* (the circular array's *Copies* choice
+       is whether its copies turn). Each time the tool is armed it
+       starts at the option; changing it decides that array or mirror
+       alone and leaves the option, and `gui.toml`, as they were. Its
+       tooltip says so: *For this array: … The default is set in Sketch
+       options.* It was the option itself until then.
      - **What linked copies share.** A linked copy is still an instance
        that shares a feature definition, and nothing more is saved. A
        change made to one is made to all, in the same undo step:
@@ -547,7 +559,11 @@ within 0.001 mm.
      to the others then leaves it. A project whose linked copies differ
      opens unchanged. The option round-trips through `gui.toml`, and
      the window shows its box in Sketch options and the Shape menu and
-     its choice in the Array and Mirror bars. **Safety:** an arrayed and a mirrored
+     its choice in the Array and Mirror bars. Amended 2026-12-02: with
+     the option off an Alt-drag still makes a linked copy; the Array
+     and Mirror bars' choice starts at the option each time the tool is
+     armed, and *Linked* chosen there links that array's or mirror's
+     copies and leaves the option and `gui.toml` off. **Safety:** an arrayed and a mirrored
      square under a Profile export a program that cuts every copy,
      each within `assert_safe`'s rules (safe Z, plunge, feeds).
 

@@ -125,7 +125,7 @@ impl App {
             self.strings(),
             ids,
             &asked,
-            self.prefs().copy_link,
+            self.tool.copy_link,
         )
     }
 
@@ -175,7 +175,8 @@ impl App {
                 Reply::default()
             }
             Event::Option(ToolOption::LinkedCopies(linked)) => {
-                self.prefs_mut().copy_link = CopyLink::from_linked(linked);
+                // For this array alone: the option is left.
+                self.tool.copy_link = CopyLink::from_linked(linked);
                 Reply::default()
             }
             // A click on the Viewport is a circular array's centre.
@@ -290,14 +291,16 @@ impl App {
         self.tool.draft = draft;
     }
 
-    /// The Array and Mirror bars' **Linked Copies** choice: the app's
-    /// Linked Copies option (phase 6, capability 127a).
-    pub(super) fn linked_copies_choice(&self) -> Choice {
+    /// The Array and Mirror bars' **Linked Copies** choice, `help` its
+    /// tooltip: whether the copies of this array or mirror are linked,
+    /// which starts at the app's option (phase 6, capability 127a,
+    /// amended 2026-12-02).
+    pub(super) fn linked_copies_choice(&self, help: StrKey) -> Choice {
         let strings = self.strings();
-        let linked = self.prefs().copy_link.is_linked();
+        let linked = self.tool.copy_link.is_linked();
         Choice {
             label: strings.get(StrKey::CopiesLinked).to_owned(),
-            help: strings.get(StrKey::CopiesLinkedHelp).to_owned(),
+            help: strings.get(help).to_owned(),
             list: false,
             selected: usize::from(!linked),
             options: [
@@ -453,7 +456,11 @@ impl App {
             can_finish: ready.is_ok() && self.tool.problems.is_empty(),
             text: None,
             fields,
-            choices: vec![kind, second, self.linked_copies_choice()],
+            choices: vec![
+                kind,
+                second,
+                self.linked_copies_choice(StrKey::CopiesLinkedArrayHelp),
+            ],
             actions: Vec::new(),
             note: None,
         }

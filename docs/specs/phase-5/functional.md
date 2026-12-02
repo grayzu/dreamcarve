@@ -803,7 +803,9 @@ capability 52); what a tool holds before it commits is not project data.
     an option to make the copies instances of the source"): every copy
     below (Duplicate, Paste, Alt-drag, Array) joins the operations that
     cut its source and gets its tabs, and is a linked copy or a shape
-    of its own as the **Linked Copies** option says; phase 6,
+    of its own as the **Linked Copies** option says (amended 2026-12-02:
+    an Alt-drag's copy is always linked, and an array's as its bar
+    chooses for it); phase 6,
     capability 127a, has the rules, and where this item says a copy is
     linked or not linked, 127a's option decides.
     New in this phase:
@@ -912,7 +914,7 @@ capability 52); what a tool holds before it commits is not project data.
     operation until they are added to one, and selects them (amended
     2026-12-01, after the maintainer's request: each is cut by every
     operation that cuts its source and has its tabs, and is linked or
-    not as the bar's **Linked Copies** choice, the app's option, says;
+    not as the bar's **Linked Copies** choice says, which starts at the app's option and is for that mirror alone (2026-12-02);
     phase 6, 127a); **Move**
     mirrors the shapes themselves. One undo step (*Mirror “name”*,
     *Mirror 3 shapes*). A mirror is a placement: an arc stays an arc

@@ -40,16 +40,18 @@ _PureCutCNC_: `slotProfile`, creation shape `slot`
 
 **Linked Copy**:
 A second feature instance sharing the same feature definition, so editing the
-shape updates both. Every kind of copy (*Duplicate*, *Paste*, an Alt-drag,
-an array, a kept mirror) makes linked copies while the **Linked Copies**
-option is on, its default; off, each copy has a definition of its own.
+shape updates both. *Duplicate*, *Paste*, an array and a kept mirror make
+linked copies while the **Linked Copies** option is on, its default; off,
+each copy has a definition of its own. An Alt-drag always makes a linked
+copy, and the Array and Mirror tool bars can choose for one array or
+mirror.
 Linked copies also share their sizes when one is resized, their top and
 bottom, the operations that cut them, their tabs and their construction
 mark; each keeps its own place, turn, mirror side, name, visibility, lock
 and group. *Make Unique* gives one a definition of its own, and it keeps
 the operations and tabs it has. (Amended 2026-12-01, after the
-maintainer's request; a pasted shape was never linked; phase 6,
-capability 127a.)
+maintainer's request, and 2026-12-02 for the Alt-drag and the bars; a
+pasted shape was never linked; phase 6, capability 127a.)
 _Avoid_: Reference copy, clone, component
 
 **Parametric Shape**:

@@ -6,7 +6,8 @@ This chapter covers making more of a shape, and lining shapes up.
 
 **Edit ▸ Duplicate** (**Ctrl+D**, **⌘D**) copies the selected shapes,
 10 mm to the right and up. **Alt**-drag a shape to drag a copy out of
-it, leaving the original where it was.
+it, leaving the original where it was. The copy an Alt-drag leaves is
+always a [linked copy](#linked-copies).
 
 Every way of copying a shape (**Duplicate**, **Paste**, an **Alt**-drag,
 an [array](#arrays) and a [mirror](placing-shapes.md#mirroring) that keeps
@@ -28,7 +29,8 @@ is construction geometry, and nothing cuts it.
 ## Linked copies
 
 While **Linked Copies** is ticked, which it is until you change it, a
-copy is a **linked copy**: the same shape placed again. Linked copies
+copy is a **linked copy**: the same shape placed again. An **Alt**-drag
+always makes one, ticked or not. Linked copies
 change together. A change to any one of them is made to them all:
 
 | A change to one copy | Is made to every copy |
@@ -57,17 +59,22 @@ row.
 
 ### Where the option is
 
-**Linked Copies** is one setting, kept between sessions. It is in three
-places:
+**Linked Copies** is one setting, kept between sessions, for
+Duplicate, Paste, arrays and mirrors. It is in two places:
 
 - the tool strip's **Sketch options** list ([The app](the-app.md));
-- **Shape ▸ Linked Copies**, under **Make Unique**;
-- the **Array** and **Mirror** tool bars, as **Linked Copies**:
-  **Linked** or **Independent**.
+- **Shape ▸ Linked Copies**, under **Make Unique**.
 
-Untick it, or choose **Independent**, and each copy is a shape of its
-own: an edit to it changes nothing else. It is still cut by the
-original's operations and has its tabs.
+Untick it and each copy is a shape of its own: an edit to it changes
+nothing else. It is still cut by the original's operations and has its
+tabs.
+
+The **Array** and **Mirror** tool bars have a **Linked Copies** choice
+too, **Linked** or **Independent**, for that array or mirror alone. It
+starts at the setting each time you open the tool, and changing it
+leaves the setting as it was. So you can keep Linked Copies unticked
+and still choose **Linked** for one array of parts that should change
+together.
 
 ### Make Unique
 
@@ -135,8 +142,9 @@ A **Circular** array is copies round a centre:
 The selection is the first of the array and stays where it is. The
 copies are cut as it is, with its tabs, and filed with it in a
 [group](groups-and-construction.md#groups) named `<name> array`. The
-tool bar's **Linked Copies** chooses whether they are **Linked** copies
-of it or **Independent** shapes ([Linked copies](#linked-copies)).
+tool bar's **Linked Copies** chooses, for this array, whether they are
+**Linked** copies of it or **Independent** shapes; it starts at the
+setting in Sketch options ([Linked copies](#linked-copies)).
 
 An array is not remembered as an array. Once made, it is copies: to
 change the spacing, undo and make it again, or move the copies.

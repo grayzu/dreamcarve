@@ -15,18 +15,21 @@ before that; its changes are those under Unreleased.
   array, a mirror that keeps its original) is added to every operation
   that cuts its original, and to an Inlay's boundary that holds it, and
   gets the original's tabs, in the same undo step. A new option,
-  **Linked Copies**, on by default and kept in `gui.toml`, makes every
-  kind of copy, Paste included, a linked copy: a resize (W or H, a
-  handle), the operations that cut it, its tabs, its top and bottom and
-  **Construction** are then shared, each copy keeping its own place,
-  turn, mirror side, name, eye, padlock and group; a stretched linked
-  rectangle, circle or slot stretches every copy, where it was refused.
-  Off, each copy has an outline of its own. The option is in the tool
-  strip's **Sketch options**, in **Shape ▸ Linked Copies**, and in the
-  Array and Mirror tool bars. **Make Unique** keeps a copy's operations
-  and tabs. Projects open unchanged; linked copies that already differ
-  stay so until one of them is changed. Nothing in the project file is
-  new ([Copies, arrays and alignment](docs/book/src/user-guide/copies-and-arrays.md#linked-copies)).
+  **Linked Copies**, on by default, kept in `gui.toml` and found in the
+  tool strip's **Sketch options** and in **Shape ▸ Linked Copies**,
+  makes Duplicate, Paste, arrays and mirrors make linked copies; off,
+  each copy has an outline of its own. An Alt-drag always makes a linked
+  copy, and the Array and Mirror tool bars have a **Linked Copies**
+  choice for that array or mirror alone, which starts at the option and
+  leaves it as it was. Linked copies share a resize (W or H, a handle),
+  the operations that cut them, their tabs, their top and bottom and
+  **Construction**, each copy keeping its own place, turn, mirror side,
+  name, eye, padlock and group; a stretched linked rectangle, circle or
+  slot stretches every copy, where it was refused. **Make Unique** keeps
+  a copy's operations and tabs. Projects open unchanged; linked copies
+  that already differ stay so until one of them is changed. Nothing in
+  the project file is new
+  ([Copies, arrays and alignment](docs/book/src/user-guide/copies-and-arrays.md#linked-copies)).
 
 - **Mirror.** **Arrange ▸ Mirror…** mirrors the selected shapes about a
   line: two points clicked on the Viewport, with snapping, or a point

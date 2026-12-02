@@ -334,7 +334,7 @@ pub struct Clip { pub definition, pub instance,
 // dc_app::Prefs
 pub copy_link: CopyLink                          // `[shape] linked_copies` in gui.toml, true when missing
 // dc_app::tool
-ToolOption::LinkedCopies(bool)                   // the Array and Mirror bars' Copies choice
+ToolOption::LinkedCopies(bool)                   // the Array and Mirror bars' choice, for that task alone
 ```
 
 - `command/copies.rs` makes every copy through one helper: the copy's
@@ -372,6 +372,12 @@ ToolOption::LinkedCopies(bool)                   // the Array and Mirror bars' C
   was. A locked linked copy refuses the scale with `CommandError::Locked`.
 - `App::toggle_target` and `App::box_targets` take a shape's linked
   copies with it into or out of the draft.
+- Amended 2026-12-02, after the maintainer's request: the Viewport's
+  Alt-drag runs `Command::drag_copy(ids, placement)`, a `CopyInstances`
+  that is always `CopyLink::Linked`. The tool session (`tool::Session`)
+  holds `copy_link`, set from `Prefs::copy_link` when a tool is armed;
+  the Array and Mirror bars show and change it (`ToolOption::LinkedCopies`
+  sets the session's, not the preference), and their commands take it.
 
 ## Algorithms
 

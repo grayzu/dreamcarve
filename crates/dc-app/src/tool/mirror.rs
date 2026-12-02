@@ -90,7 +90,7 @@ impl App {
             self.selected_pictures().len(),
             line,
             self.prefs().adjust.mirror_keep_original,
-            self.prefs().copy_link,
+            self.tool.copy_link,
         );
         let arranged = match made {
             Ok(arranged) => arranged,
@@ -164,7 +164,8 @@ impl App {
                 Reply::default()
             }
             Event::Option(ToolOption::LinkedCopies(linked)) => {
-                self.prefs_mut().copy_link = crate::command::CopyLink::from_linked(linked);
+                // For this mirror alone: the option is left.
+                self.tool.copy_link = crate::command::CopyLink::from_linked(linked);
                 Reply::default()
             }
             _ => Reply::default(),
@@ -381,7 +382,10 @@ impl App {
             ],
             // The copies' choice, while there are copies to make.
             choices: if prefs.mirror_keep_original {
-                vec![keep, self.linked_copies_choice()]
+                vec![
+                    keep,
+                    self.linked_copies_choice(StrKey::CopiesLinkedMirrorHelp),
+                ]
             } else {
                 vec![keep]
             },
