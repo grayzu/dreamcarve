@@ -2,7 +2,7 @@
 Copyright 2026 The DreamCarve Contributors
 SPDX-License-Identifier: Apache-2.0
 -->
-# Phase 7's review pictures (slices 7 and 14: the window, models and links)
+# Phase 7's review pictures (slices 7, 14 and 20: the window, models, links and gouges)
 
 The window with a model in it, as the build draws it. The pictures are
 written by the app, through wgpu, not drawn:
@@ -11,9 +11,9 @@ written by the app, through wgpu, not drawn:
 cargo test -p dreamcarve-app --test review phase7_review -- --ignored
 ```
 
-34 scenes, each twice (`-dark-1x.png`, `-light-1x.png`), in a
-1440 × 900 window (`a` to `e`) or a 1440 × 1100 one (`f`, so the whole
-of a model's Properties shows). The mesh in them is the start screen's relief
+41 scenes, each twice (`-dark-1x.png`, `-light-1x.png`), in a
+1440 × 900 window (`a` to `e`, `g`) or a 1440 × 1100 one (`f`, so the
+whole of a model's Properties shows). The mesh in them is the start screen's relief
 (`tests/fixtures/relief.dcv`), written out as an STL for the sheet to
 read; the picture of heights is `tests/fixtures/photo/radial.png`.
 
@@ -37,6 +37,11 @@ read; the picture of heights is `tests/fixtures/photo/radial.png`.
 | `f4` to `f7` | Source in each state: *Up to date*; *Not found* (nothing to show or open); *Not followed*, a network path, with the reason, *Update from file…* and the switch off; and a model with no file, with *Relink…* alone |
 | `f10` | A project that records a program (`tray.command`) as a model's file: *Cannot be read*, **Open** off, *Show in folder* on |
 | `f8`, `f9` | *Update automatically* waiting: the Export step's warning that the file has changed and is taken when the step is left, and the same warning's row in the Warnings drawer |
+| `g1` | Gouges (slice 20). The plaque with a block standing across half of its square recess, which a Pocket cuts into: Result ▸ **Gouges** with its threshold and the row *Square recess · 1 place · 648.8 mm² · up to 6 mm*, the tint on the stock from Home, and *· 1 gouge* at the end of the step's summary line, in the error colour |
+| `g2`, `g3` | The row clicked: its places framed from the Top; and with Uncut material on beside it, the recess's corners off the block in the warning colour and the two over the block, which are both, as gouges |
+| `g4` | Layers ▸ Model on: the block as it was to stay, with no tint; the list and the count stay |
+| `g5` | The threshold refusing 5 mm: the field keeps 0.1, outlined in `status.error` with its glyph, and the reason is its tooltip |
+| `g6`, `g7` | The wedge with a Pocket across it: its gouge, and at a threshold of 2 mm *No gouges.* and a summary line that says nothing of them |
 
 ## What was looked at
 
@@ -90,7 +95,49 @@ In those seven:
 - **The Export step's warning** is the warning banner between the
   readiness card and what blocks export. `f9`.
 
+### Slice 20
+
+Slice 20 was built by an agent as well. It read every `g` picture in
+one theme at least (`g1`, `g3`, `g4`, `g5` and `g7` dark; `g2`, `g5` and
+`g6` light) and `e1` dark, `e3` and `e5` light, which changed with it,
+and checked the behaviour through the accessibility tree and a rendered
+frame (`tests/models.rs`: `the_model_layer_and_the_gouge_list`,
+`a_frame_tints_a_gouge_and_the_gouge_wins`). In those:
+
+- **The count is the one coloured thing in the panel's head**, after
+  the time, in `status.error`'s text colour; the step's mark on the
+  rail is still its tick. `g1`, `g6`.
+- **Gouges sits between the facts and Uncut material**: a small
+  caption, *Deeper than* with its field, the rows, the note. A row
+  wraps to two lines at the panel's least width. `g1`.
+- **The tint reads as the error colour on the grey-blue stock in both
+  themes**, on floors and on the walls beside them, and is told from
+  uncut material's amber where the two meet. `g2`, `g3`.
+- **The earlier scenes now say what the check finds**: the plaque with
+  the relief standing in its Panel has *Panel · 1 place · 292.3 mm² ·
+  up to 3.99 mm* and *· 1 gouge* (`e3`); the relief example has *No
+  gouges.* (`e5`, and the same from `dreamcarve simulate` down to a
+  threshold of 0.02 mm); the model with no operation has *No gouges.*
+  too, nothing being cut (`e1`).
+
+Only the `e` pictures and the new `g` ones were written by this slice:
+the run also rewrote 28 of the other pictures (`b`, `c`, `d`, `f`) with
+different bytes,
+and those were put back as they were committed.
+
 ## What a person still has to look at
+
+- **Slice 20.** Whether the tint is strong enough on a shallow gouge
+  seen from Home in the light theme (`g6`), and whether a red patch on
+  a wall reads as a gouge of the wall or of the floor beside it (`g2`).
+  The threshold's two tooltips, the reason and the label's help, stand
+  one under the other over the row below (`g5`): right in content,
+  crowded to the eye. *No gouges.* and the note stand in the field's
+  column under the threshold, as uncut material's do (`g7`, `e5`):
+  whether the pair should start at the panel's left edge instead.
+  Whether a model with no operation should show the Gouges group at
+  all (`e1`). A click on a row (the frame eases in the app; the still
+  is its end), and the hover on a row, are not in a still.
 
 - The other 34 pictures, and every one of them against
   `experience.md`'s review checklist: the agent read pictures, it did

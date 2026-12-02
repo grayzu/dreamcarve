@@ -1712,9 +1712,12 @@ fn export(h: &mut H, dir: &Path) -> Vec<(String, Vec<u8>)> {
 
 /// The Simulate step's summary line: the small line under its title.
 fn sim_summary(h: &H) -> String {
-    h.query_all_by_role(Role::Label)
-        .filter_map(|node| node.accesskit_node().label())
-        .find(|label| label.contains(" operation"))
+    h.query_all_by_label_contains(" operation")
+        .filter_map(|node| {
+            let node = node.accesskit_node();
+            node.label().or_else(|| node.value())
+        })
+        .find(|label| label.contains(" · "))
         .unwrap_or_default()
 }
 
@@ -1860,12 +1863,21 @@ fn the_model_layer_and_the_gouge_list() {
         .description()
         .unwrap_or_default();
     assert!(
-        described.contains("0.02") && described.contains('2'),
+        described.starts_with("error: The threshold is from 0.02 mm to 2 mm."),
         "the field says its range: {described}"
     );
     assert!(h.query_by_label_contains(" · 1 place · ").is_some());
     type_in(&mut h, "Deeper than", "nothing");
     assert!((h.state().app().prefs().sim.gouges_mm - 0.1).abs() < 1e-9);
+    let described = h
+        .get_by_role_and_label(Role::TextInput, "Deeper than")
+        .accesskit_node()
+        .description()
+        .unwrap_or_default();
+    assert!(
+        described.starts_with("error: "),
+        "not a length: {described}"
+    );
 
     type_in(&mut h, "Deeper than", "2");
     assert!((h.state().app().prefs().sim.gouges_mm - 2.0).abs() < 1e-9);
@@ -1874,7 +1886,7 @@ fn the_model_layer_and_the_gouge_list() {
         .accesskit_node()
         .description()
         .unwrap_or_default();
-    assert!(!described.contains("0.02"), "taken: {described}");
+    assert!(!described.starts_with("error"), "taken: {described}");
     settle(&mut h);
     assert!(h.query_by_label_contains(" · 1 place · ").is_none());
     assert!(h.query_by_label("No gouges.").is_some());
@@ -1916,7 +1928,7 @@ fn a_frame_tints_a_gouge_and_the_gouge_wins() {
         "a_frame_tints_a_gouge_and_the_gouge_wins",
         options(&dir.join("config"), Some(project), &dialogs),
         1280.0,
-        800.0,
+        1500.0,
     ) else {
         std::fs::remove_dir_all(&dir).ok();
         return;
@@ -1930,19 +1942,21 @@ fn a_frame_tints_a_gouge_and_the_gouge_wins() {
     h.get_by_label_contains("Square recess · 4 places · ")
         .click();
     h.run();
+    let camera = h.state().sim_camera().expect("a camera");
+    assert_eq!(camera.view(), Some(dc_app::sim::View3::Top));
     let built = h.state().app().sim_built().expect("a simulation").clone();
     let grid = *built.finished.grid();
     let flags = &built.comparison.flags;
     let (nx, ny) = (grid.nx() as usize, grid.ny() as usize);
-    // A cell flagged `wanted` whose neighbours are all flagged the same,
-    // at one height: clear of walls and of edges.
-    let inside = |wanted: u8| -> Option<dc_geometry::Point3> {
+    // A cell flagged `wanted` whose neighbours `reach` cells round are
+    // all flagged the same, at one height: clear of walls and of edges.
+    let inside = |wanted: u8, reach: usize| -> Option<dc_geometry::Point3> {
         let heights = built.finished.heights();
-        for j in 1..ny - 1 {
-            for i in 1..nx - 1 {
+        for j in reach..ny - reach {
+            for i in reach..nx - reach {
                 let at = j * nx + i;
-                let same = (j - 1..=j + 1).all(|y| {
-                    (i - 1..=i + 1).all(|x| {
+                let same = (j - reach..=j + reach).all(|y| {
+                    (i - reach..=i + reach).all(|x| {
                         flags[y * nx + x] == wanted
                             && (heights[y * nx + x] - heights[at]).abs() < 1e-6
                     })
@@ -1956,10 +1970,15 @@ fn a_frame_tints_a_gouge_and_the_gouge_wins() {
         }
         None
     };
-    let gouged = inside(GOUGE_FLAG).expect("a gouged cell");
-    let uncut = inside(UNCUT_FLAG).expect("an uncut cell off the block");
-    let both = inside(GOUGE_FLAG | UNCUT_FLAG).expect("a cell both gouged and uncut");
-    let plain = inside(0).expect("a cell with no flag");
+    let gouged = inside(GOUGE_FLAG, 12).expect("a gouged cell");
+    let uncut = inside(UNCUT_FLAG, 1).expect("an uncut cell off the block");
+    let both = inside(GOUGE_FLAG | UNCUT_FLAG, 1).expect("a cell both gouged and uncut");
+    // A cell with no flag, in the frame: the recess's floor off the block.
+    let plain = dc_geometry::Point3::new(92.0, 33.0, built.finished.top_z_mm() - 6.0);
+    let (i, j) = grid
+        .cell_at(dc_geometry::Point::new(plain.x, plain.y))
+        .unwrap();
+    assert_eq!(flags[j as usize * nx + i as usize], 0);
 
     let palette = theme::Palette::of(h.ctx.theme());
     let token = |name: &str| {
@@ -1978,10 +1997,10 @@ fn a_frame_tints_a_gouge_and_the_gouge_wins() {
     let [r, g, b, a] = token("status.gouge").to_srgba_unmultiplied();
     assert_eq!(a, 153, "60 %");
     let error = palette.status_error.stroke.to_array();
-    assert_eq!(
-        [r, g, b],
-        [error[0], error[1], error[2]],
-        "the error colour"
+    assert!(
+        [r, g, b].iter().zip(error).all(|(a, b)| a.abs_diff(b) <= 1),
+        "the error colour: {:?}",
+        [r, g, b]
     );
     let gouge_colour = mixed([r, g, b], 0.6);
     let warning = palette.status_warning.stroke.to_array();

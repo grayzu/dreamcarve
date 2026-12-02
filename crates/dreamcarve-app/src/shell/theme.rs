@@ -203,6 +203,9 @@ pub struct Palette {
     /// A model on the Simulate step, shown in place of the cut stock
     /// (phase 7): a pale surface.
     pub sim_model: Color32,
+    /// A gouge on the simulated stock (phase 7, capability 152): the
+    /// error colour at 60 %, which is how much of it tints a cell.
+    pub status_gouge: Color32,
     /// The lowest part of a model's picture on the 2D Viewport.
     pub model_tint_low: Color32,
     /// The highest part of it: the picture's shade is tinted between
@@ -284,6 +287,7 @@ pub const LIGHT: Palette = Palette {
     sim_tool: rgb(0x8899A6),
     sim_tool_shank: rgb(0x5A6470),
     sim_model: rgb(0xE4DAC6),
+    status_gouge: rgba(0xC62E_2799),
     model_tint_low: rgb(0x345C76),
     model_tint_high: rgb(0x7CACCE),
     depth_ramp: [
@@ -363,6 +367,7 @@ pub const DARK: Palette = Palette {
     sim_tool: rgb(0xD9DDE3),
     sim_tool_shank: rgb(0x7D8591),
     sim_model: rgb(0xD9CEB8),
+    status_gouge: rgba(0xF272_6A99),
     model_tint_low: rgb(0x345C76),
     model_tint_high: rgb(0x7CACCE),
     depth_ramp: [
@@ -443,6 +448,7 @@ impl Palette {
             ("sim.tool", self.sim_tool),
             ("sim.tool.shank", self.sim_tool_shank),
             ("sim.model", self.sim_model),
+            ("status.gouge", self.status_gouge),
             ("model.tint.low", self.model_tint_low),
             ("model.tint.high", self.model_tint_high),
         ]

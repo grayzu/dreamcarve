@@ -396,7 +396,11 @@ change is one undo step.
      0.02 to 2 mm), and lists the places by the operation that cut
      them, with their number, area and greatest depth (*Pocket ·
      2 places · 14 mm² · up to 0.8 mm*). A click frames them. It is on
-     whenever the project has a model that is not hidden. Beside a
+     whenever the project has a model that is not hidden, with no
+     switch; a threshold typed outside its range is refused in the
+     field. While Layers ▸ Model shows the models in place of the
+     stock the highlight is not drawn, and the list and the count
+     stay. Beside a
      steep wall the model's height is taken as the lowest within one
      cell, so a wall that is true to within a cell (112) is not called
      a gouge, and nor is the cell along a model's own edge. Only

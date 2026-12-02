@@ -30,8 +30,10 @@ struct Globals {
     stock: vec4<f32>,
     bed: vec4<f32>,
     uncut: vec4<f32>,
+    // A gouge's tint, and in its alpha how much of it is mixed in.
+    gouge: vec4<f32>,
     // 0 material, 1 by operation, 2 by depth; then whether uncut
-    // material is shown; two spare.
+    // material is shown; then whether gouges are; one spare.
     mode: vec4<u32>,
     // Colours here are sRGB-encoded, as the theme gives them, and the
     // light is worked in them, as upstream's is. The target is a plain
@@ -51,6 +53,7 @@ struct Globals {
 const EAST_STEP: u32 = 1u;
 const NORTH_STEP: u32 = 2u;
 const UNCUT: u32 = 4u;
+const GOUGE: u32 = 8u;
 const NO_OWNER: u32 = 65535u;
 const THROUGH: f32 = 0.000001;
 
@@ -209,7 +212,12 @@ fn fs_stock(in: Varyings) -> @location(0) vec4<f32> {
             colour = textureLoad(ramp, vec2<i32>(min(i32(cut * f32(steps)), steps - 1), 0), 0).rgb;
         }
     }
-    if globals.mode.y != 0u && (textureLoad(classes, at, 0).r & UNCUT) != 0u {
+    // The checks' tints. A cell that is both shows the gouge: material
+    // left standing can be cut again, a gouge cannot be put back.
+    let flagged = textureLoad(classes, at, 0).r;
+    if globals.mode.z != 0u && (flagged & GOUGE) != 0u {
+        colour = mix(colour, globals.gouge.rgb, globals.gouge.a);
+    } else if globals.mode.y != 0u && (flagged & UNCUT) != 0u {
         colour = mix(colour, globals.uncut.rgb, 0.6);
     }
     // A wall that is a step is not darkened, as upstream's is not.

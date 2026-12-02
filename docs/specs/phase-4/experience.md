@@ -482,6 +482,7 @@ shade off white in light.
 | sim.tool (the cutting part of the tool) | `#8899A6` | `#D9DDE3` | PureCutCNC's |
 | sim.tool.shank (the plain shank above it) | `#5A6470` | `#7D8591` | PureCutCNC's |
 | sim.model (a model shown in place of the cut stock; phase 7) | `#E4DAC6` | `#D9CEB8` | a pale, warm surface, so that the model is not taken for the grey-blue stock it is compared with |
+| status.gouge (a gouge on the simulated stock: the tint over a cell cut below what a model asks to stay; phase 7) | `#C62E2799` | `#F2726A99` | status.error's stroke at 60 %, the share uncut material's status.warning takes; where a cell is both, the gouge is drawn |
 | model.tint.low (the lowest part of a model's picture on the 2D Viewport) | `#345C76` | `#345C76` | PureCutCNC's top view, its dark end; the picture's shade multiplies it |
 | model.tint.high (the highest part of it) | `#7CACCE` | `#7CACCE` | PureCutCNC's top view, its light end |
 

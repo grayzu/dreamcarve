@@ -443,6 +443,21 @@ fn the_gouges_of_a_model_are_rows_with_bounds() {
         sim::gouge_summary(strings, &built).as_deref(),
         Some("1 gouge")
     );
+    // The step's line ends with it, and says which part that is.
+    let line = steps::summary(&harness.app, &Session::default(), Step::Simulate);
+    assert!(
+        line.starts_with("1 operation · ") && line.ends_with(" · 1 gouge"),
+        "{line}"
+    );
+    assert_eq!(
+        sim::summary_gouges(strings, &SimState::Current, None, Some(&built)).as_deref(),
+        Some("1 gouge")
+    );
+    assert_eq!(
+        sim::summary_gouges(strings, &SimState::Stopped, None, Some(&built)),
+        None,
+        "a line that says the simulation stopped says nothing of gouges"
+    );
 
     // Another threshold is another simulation, of the same cut.
     harness.app.prefs_mut().sim.gouges_mm = 2.0;
@@ -455,6 +470,16 @@ fn the_gouges_of_a_model_are_rows_with_bounds() {
     assert_eq!(
         sim::gouge_summary(strings, &looser).as_deref(),
         Some("No gouges.")
+    );
+    // A clean job's line is what it was before there were gouges.
+    let line = steps::summary(&harness.app, &Session::default(), Step::Simulate);
+    assert!(
+        line.starts_with("1 operation · ") && !line.contains("gouge"),
+        "{line}"
+    );
+    assert_eq!(
+        sim::summary_gouges(strings, &SimState::Current, None, Some(&looser)),
+        None
     );
     assert_eq!(
         sim::gouge_lines(project, &looser),

@@ -197,7 +197,8 @@ pub fn rows(project: &Project, strings: &Strings, built: &Built, time_s: f64) ->
 
 /// The line under the step's title: what blocks the simulation, else
 /// where it stands, else what `built` holds (*5 operations · 14 min
-/// 20 s*).
+/// 20 s*), with its gouges when it has any (*· 2 gouges*; phase 7,
+/// capability 152).
 #[must_use]
 pub fn summary(
     strings: &Strings,
@@ -232,7 +233,7 @@ pub fn summary(
             Some(built) => {
                 let mut ops: Vec<usize> = built.plan.runs.iter().map(|r| r.op_index).collect();
                 ops.dedup();
-                strings.fmt(
+                let held = strings.fmt(
                     StrKey::SimSummaryBuilt,
                     &[
                         ("count", &ops.len().to_string()),
@@ -241,10 +242,46 @@ pub fn summary(
                             &describe_duration(Timeline::of(&built.runs).total_s()),
                         ),
                     ],
-                )
+                );
+                // Gouges, where they cannot be missed (phase 7, open
+                // question 5); a clean job's line says nothing of them.
+                match found_gouges(strings, built) {
+                    Some(gouges) => strings.fmt(
+                        StrKey::SimGougesJoined,
+                        &[("summary", &held), ("gouges", &gouges)],
+                    ),
+                    None => held,
+                }
             }
             None => strings.get(StrKey::SimSummaryStarting).to_owned(),
         },
+    }
+}
+
+/// *2 gouges*, for a simulation that found some; `None` for a clean
+/// one and for one that checks for none.
+fn found_gouges(strings: &Strings, built: &Built) -> Option<String> {
+    (!built.comparison.gouges.is_empty())
+        .then(|| gouge_summary(strings, built))
+        .flatten()
+}
+
+/// The gouges in the step's summary line (phase 7, capability 152, open
+/// question 5): *2 gouges*, exactly as [`summary`] ends with it for the
+/// same arguments, for the window to draw in the error colour. `None`
+/// when the line says nothing of gouges: none was found, none is
+/// looked for, or the line says what stands in the simulation's way.
+#[must_use]
+pub fn summary_gouges(
+    strings: &Strings,
+    state: &SimState,
+    blocked: Option<&Blocked>,
+    built: Option<&Built>,
+) -> Option<String> {
+    let built = built.filter(|built| !built.plan.runs.is_empty())?;
+    match (blocked, state) {
+        (None, SimState::Current | SimState::Stale) => found_gouges(strings, built),
+        _ => None,
     }
 }
 

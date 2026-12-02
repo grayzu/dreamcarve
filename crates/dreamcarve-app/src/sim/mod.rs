@@ -28,7 +28,7 @@ use std::sync::Arc;
 use dc_app::App;
 use dc_app::sim::{
     Blocked, Box3, Built, Hit, Layers, OrbitCamera, Shading, SimState, Speed, Transport, View3,
-    probe, tool_mesh,
+    checks_gouges, probe, tool_mesh,
 };
 use dc_app::{StrKey, operations};
 use dc_geometry::Point3;
@@ -706,6 +706,13 @@ impl SimView {
             // The check is of the finished stock (capability 120).
             uncut: (prefs.uncut_shown && finished && shown.built.is_some() && !shows_model)
                 .then_some(palette.status_warning.stroke),
+            // Gouges need no switch (phase 7, capability 152): on the
+            // finished stock whenever the simulation checks for them.
+            // The models shown in its place are what was to stay, and
+            // carry no tint: the Result section's list and the summary
+            // line still say what was found.
+            gouge: (finished && !shows_model && shown.built.as_deref().is_some_and(checks_gouges))
+                .then_some(palette.status_gouge),
             tool: (palette.sim_tool, palette.sim_tool_shank),
         };
         // The bed reaches past the board: the far plane must hold it.

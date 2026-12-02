@@ -1749,6 +1749,41 @@ rows}`, `dreamcarve simulate`):
   `UNCUT_FLAG` by its bit, so `GOUGE_FLAG` in `Comparison::flags`
   draws nothing until slice 20 gives it a tint.
 
+As built in slice 20 (`dreamcarve_app::{sim, panels::simulate,
+panels::side}`, `dc_app::sim::rows`):
+
+- **The tint** goes the way uncut material's does: `GOUGE_FLAG` is a
+  fourth bit of the classes texture (8, beside the two step bits and
+  uncut's 4), sent with the changed rectangle; `stock.wgsl`'s globals
+  gain `gouge`, the `status.gouge` colour with its 60 % in the alpha,
+  and `mode.z`, whether gouges are shown. A cell that is both gouged
+  and uncut is drawn as a gouge, with none of uncut's tint under it.
+- **There is no switch.** The tint and the list are there whenever
+  `checks_gouges` holds; the tint, like uncut's, only on the finished
+  stock, since the comparison is of that.
+- **With Layers ▸ Model on, the tint is not drawn**: the picture is then
+  what was to stay, not what was cut, and a red patch on it would say
+  the model is wrong. The list, the threshold and the summary line
+  stay, a row's click still frames its places, and turning the layer
+  off brings the stock back with its tints. Uncut material's tint has
+  been hidden the same way since slice 7.
+- **Result ▸ Gouges** is between the facts and Uncut material: a
+  caption, the threshold (*Deeper than*), the rows or *No gouges.*, and
+  a note of what is not found (*Within one cell (0.17 mm) of a model's
+  edge or of a steep wall, a gouge is not found.*), as uncut material
+  says how narrow a place it misses.
+- **The threshold refuses** what is not a length or is outside
+  `GOUGE_RANGE_MM`, in the field: the error outline and glyph, the
+  reason in its tooltip and description, the value kept
+  (`experience.md`, "Field problem"). Uncut material's field, phase
+  6's, still holds a value to its range without saying so.
+- **The summary line**: `sim::summary` ends with *· 2 gouges* (the
+  number of places) when the simulation shown found some, through
+  `sim.gouges.joined`; `sim::summary_gouges` gives that part alone, and
+  the step's title draws it in `status.error`'s text colour. A clean
+  job's line is unchanged. The step's mark, the Warnings drawer and
+  Export read nothing of it.
+
 ### Seeing a model
 
 - **2D.** `dc_job::model::top_view`: a `HeightGrid` of the local model
@@ -1781,7 +1816,7 @@ crates/dc-cam/src/pocket.rs — plan_level / cut_level split out of Setup::cut
 crates/dc-gcode/src/material/surface.rs; error.rs
 crates/dc-sim/src/{design.rs (lower_to, keep), field.rs (standing), compare.rs (gouges)}
 crates/dc-job/src/{model.rs, model/view.rs (port: top_view; world_heights), build.rs (the two kinds, surface_finish_outside_rough), simulate/design.rs, simulate/report.rs}
-crates/dc-app/src/{command/models.rs, links.rs, import.rs (ModelImport: the sheet's state), models.rs (Properties of a model), scene.rs (SceneModel: a model's key, box and placement), sim/ (the Model layer, gouges in ResultView), strings/en.toml}
+crates/dc-app/src/{command/models.rs, links.rs, import.rs (ModelImport: the sheet's state), models.rs (Properties of a model), scene.rs (SceneModel: a model's key, box and placement), sim/ (the Model layer, gouges as rows and in the summary line), strings/en.toml}
 crates/dreamcarve-app/src/{panels/model.rs (the sheet), panels/model_properties.rs (Size, Top, Turn; Source in slice 14), viewport/models.rs (the pictures), panels/operations (the two kinds), shell/links.rs (polling, the change line), sim/}
 crates/dreamcarve-shell/src/model_source.rs
 crates/dreamcarve/src/model.rs; cli.rs (Command::Model)
@@ -1845,6 +1880,9 @@ them:
   fields a strategy does not use are absent, not disabled.
 - **Tokens:** `sim.model`, `status.gouge` (the error colour at 60 %),
   `model.tint.low` and `model.tint.high` for the 2D picture.
+  `status.gouge` is `status.error`'s stroke with the 60 % as its alpha
+  (`#C62E2799`, `#F2726A99`): the alpha is the share of it mixed over
+  a cell, as uncut material's `status.warning` is mixed at 60 %.
 
 ## Test plan
 
@@ -2072,8 +2110,12 @@ and, ignored until slice 12 exports a surface operation,
 Source),
 `the_change_line_updates_and_ignores`,
 `a_strategy_shows_only_its_fields`,
-`the_model_layer_and_the_gouge_list` (acc 194); the review pictures are
-`tests/review.rs`'s `phase7_review`.
+`the_model_layer_and_the_gouge_list` (acc 194; with S22 in the window:
+the program exported with a gouge found is the one a window that never
+opened Simulate writes), `a_frame_tints_a_gouge_and_the_gouge_wins`
+(skipped with no wgpu adapter); `tests/theme.rs`
+`the_gouge_tint_is_the_error_colour_at_60_percent`; the review pictures
+are `tests/review.rs`'s `phase7_review`.
 
 **Size (slice 21)** `dc_job` `tests/surface_bench.rs` (ignored by
 default, run in the release slice):

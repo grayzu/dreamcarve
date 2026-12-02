@@ -2315,6 +2315,15 @@ summary = "{count} {count|gouge|gouges}"
 none = "No gouges."
 row = "{name} · {count} {count|place|places} · {area} · up to {depth}"
 no_operation = "No one operation"
+# The step's summary line with gouges after it (*5 operations · 14 min
+# 20 s · 2 gouges*); the window draws the gouges in the error colour.
+joined = "{summary} · {gouges}"
+title = "Gouges"
+over = "Deeper than"
+over_help = "How far the finished stock may be below what a model asks to stay before it is a gouge: 0.02 mm to 2 mm."
+out_of_range = "The threshold is from {least} to {most}."
+frame_help = "Show these places from the top"
+edge = "Within one cell ({cell}) of a model's edge or of a steep wall, a gouge is not found."
 
 [sim.display]
 title = "Display"
