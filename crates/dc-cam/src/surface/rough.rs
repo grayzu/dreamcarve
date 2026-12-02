@@ -15,10 +15,14 @@
 //! area cut at one Z by the Pocket code ([`crate::pocket::level`]).
 //!
 //! A level's area is what the cutter's whole body may be over (the
-//! boundary, on the stock) less what is protected there: the models'
-//! section at the level lowered by what is left above them, everything
-//! protected at a level above (so nothing is cut under an overhang),
-//! and the tabs still standing at that height. The Pocket code insets
+//! boundary, on the stock) less what is protected there: everything
+//! the models have at or above the level lowered by what is left above
+//! them, seen from above, and the tabs still standing at that height.
+//! A flat cutter is a cylinder from its tip up, so that is the models'
+//! section at the lowered level, everything protected at a level above
+//! (so nothing is cut under an overhang), and what the models have
+//! between this level and the one above that neither section shows
+//! ([`super::shadow`]). The Pocket code insets
 //! it by the tool's radius and what is left beside the models, so the
 //! cutter's edge stays that far from the models at and above the level,
 //! and everything of the models below it is at least the axial leave
@@ -38,6 +42,11 @@
 //!   where upstream takes its section level by level.
 //! - The level's budget of corners counts the protected area as it is
 //!   used, joined, where upstream sums its parts before joining them.
+//! - A level keeps out of what a model has between two levels: the
+//!   plan of its down-looking faces there. Upstream protects its
+//!   levels' sections alone, and a model wider between two levels than
+//!   at either (a ball about its equator) is cut into, by up to
+//!   `step² / (8 r)` where it is round. S24 does not allow it.
 //! - A cutting move that descends is fed so that it falls no faster
 //!   than the plunge rate (S26); upstream feeds every move alike.
 //!
@@ -841,9 +850,17 @@ fn level_areas(
     // Every level's section, taken at the surface the tip must stay
     // above: the level lowered by what is left above the models.
     let mut level_sections = Vec::with_capacity(levels.len());
+    // And what the meshes have between each level and the one above
+    // (above the first, everything) that no section shows: the plan of
+    // their down-looking faces there, exact and not thinned. With the
+    // sections it is everything the models have at or above the level.
+    let undersides = sections.undersides();
+    let mut between = undersides.walk();
+    let mut level_overhangs = Vec::with_capacity(levels.len());
     for level in &levels {
         let protection_z_mm = level.z_mm - part.leave_axial_mm;
         level_sections.push(sections.at(protection_z_mm, thinning_mm, ROUGH_SECTION_BUDGET)?);
+        level_overhangs.push(between.down_to(protection_z_mm));
     }
     // What the ring round the models is grown from. In a Pocket's
     // recess it is the models as they stand above the floor, every
@@ -857,7 +874,9 @@ fn level_areas(
     let standing: Vec<Region> = if in_recess {
         level_sections
             .iter()
-            .fold(Vec::new(), |all, section| joined(&all, &section.regions))
+            .map(|section| &section.regions)
+            .chain(&level_overhangs)
+            .fold(Vec::new(), |all, regions| joined(&all, regions))
     } else {
         Vec::new()
     };
@@ -868,7 +887,8 @@ fn level_areas(
         &surface.outline
     };
     let mut first = true;
-    for (level, section) in levels.into_iter().zip(level_sections) {
+    for ((level, section), overhang) in levels.into_iter().zip(level_sections).zip(level_overhangs)
+    {
         let mut said: Vec<Warning> = Vec::new();
         if std::mem::take(&mut first)
             && let Some(warning) = reduced.clone()
@@ -908,6 +928,9 @@ fn level_areas(
         };
 
         let mut protected = joined(&protected_above, &section.regions);
+        if !overhang.is_empty() {
+            protected = joined(&protected, &overhang);
+        }
         for (_, column) in tabs
             .iter()
             .filter(|(top_z_mm, _)| *top_z_mm > level.z_mm + Z_TOLERANCE_MM)
@@ -953,6 +976,9 @@ fn level_areas(
                     section.regions
                 };
             protected_above = joined(&protected_above, &shadow);
+        }
+        if !overhang.is_empty() {
+            protected_above = joined(&protected_above, &overhang);
         }
     }
     Ok(out)

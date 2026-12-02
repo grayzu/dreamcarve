@@ -38,6 +38,7 @@ mod refined;
 mod rough;
 pub mod scallop;
 mod section;
+mod shadow;
 mod slice;
 mod tip;
 

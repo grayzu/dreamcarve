@@ -27,7 +27,9 @@
 //!
 //! Strategies use sections from the top down and keep what they have
 //! passed, so what is under an overhang stays protected and a mesh and
-//! a heightmap of one shape describe the same thing.
+//! a heightmap of one shape describe the same thing. What a mesh has
+//! between two levels that neither section shows is
+//! [`Sections::undersides`]'s.
 //!
 //! Y-up: an outline's winding is not read from the slice. The even-odd
 //! fill settles it ([`dc_geometry::resolve_fill`]: outers
@@ -36,6 +38,7 @@
 //! its union.
 
 use super::boundary::{BOUNDARY_TOLERANCE_MM, Placed, Target};
+use super::shadow::Undersides;
 use super::slice::SliceIndex;
 use crate::error::CamError;
 use crate::warning::Warning;
@@ -180,6 +183,25 @@ impl Sections<'_> {
             section.regions = joined(section.regions, filled(&rings.rings));
         }
         Ok(section)
+    }
+
+    /// The mesh targets' faces that can hold something over a place
+    /// their sections do not show ([`Undersides`]): what a strategy
+    /// that keeps out of everything above a level reads between two
+    /// levels. A heightmap has none: it is a height over every point,
+    /// with nothing under anything, and its section at a level holds
+    /// its section at every level above.
+    pub(crate) fn undersides(&self) -> Undersides {
+        let faces: Vec<_> = self
+            .targets
+            .iter()
+            .filter_map(|target| match &target.placed {
+                Placed::Mesh { mesh, .. } => Some(mesh.corners()),
+                Placed::Picture(_) => None,
+            })
+            .flatten()
+            .collect();
+        Undersides::of(&faces)
     }
 
     /// The cell of the heightmaps' grid, mm; `None` when no target is a

@@ -1320,6 +1320,68 @@ As built in slice 8:
    protected`, cleaned by `−(0.001 + deviation)` then `+0.001`; regions
    inset by `R + radial leave`. An empty level is skipped
    (`surface_floor_collapsed` for a flat's).
+
+   **Amended (slice 12, after the safety pass's finding): `protected`
+   is everything the models have at or above `z − axial leave`, seen
+   from above**, not only their sections at the levels. A flat cutter
+   is a cylinder from its tip up: with its tip at `z` over the plan
+   point `p` it is in a model exactly when some point of the model at
+   or above `z` is within `R` of `p`. So the keep-out is the plan of
+   the part of the model at or above the level, grown by `R + radial
+   leave`, and that plan is `{p : top(p) ≥ z}`, the model's shadow
+   from the level up. The sections at the levels are inside it, but a
+   model wider between two levels than at either (a ball about its
+   equator, a post that leans, a flange) has a part in neither
+   section, and a rough that protects sections alone cuts into it: by
+   `r − √(r² − (step/2)²)`, about `step² / (8 r)`, for a ball of
+   radius `r` with the two levels either side of its equator.
+   PureCutCNC does (`protectedAbove`); DreamCarve must not (S24).
+
+   The rule, exactly: `protected(z_k) = protected(z_{k−1}) ∪
+   section(z_k) ∪ under(z_k, z_{k−1})`, where `under` is the plan of
+   every **down-looking face** of the meshes cut to the heights
+   between the two levels (above the first level, everything above
+   it). Nothing is left out: a point of the shadow in neither section
+   has model over it between the levels and none at the lower; going
+   down from there the model is left through a face that looks down,
+   between the two heights, so the point is in that face's plan.
+   Nothing is added that should not be: every such face is part of
+   the model at or above the level. No slicing at heights between,
+   and no tolerance: the faces' plans are exact, joined by the
+   booleans (corners to about 10⁻⁸ mm) and not thinned.
+   `dc_cam::surface::shadow` (`Undersides`, `Walk`), DreamCarve's own.
+
+   - *A face that looks down* is one wound clockwise seen from above,
+     in a part of the mesh that is closed, wound one way throughout
+     (every edge shared by exactly two faces running opposite ways)
+     and encloses a positive volume. Any other part (open, wound
+     inconsistently, inside out, or a hollow inside a model) gives
+     every face that is not a wall, which costs time and never
+     safety. A face whose plan is under 10⁻¹⁴ mm² is passed over (it
+     hides less than 10⁻⁶ mm); a face that only touches a level from
+     below gives nothing, as a flat at a level is touched.
+   - *A heightmap* is a height over every point: nothing is under
+     anything, its section at a level holds every section above, and
+     the rule adds nothing to the contour of its grid.
+   - *A model with no face that looks down above its foot* (anything
+     a three-axis machine can cut whole) has no such plan, and its
+     levels are what they were: both PureCutCNC rough cases and
+     acceptance 190's 66 programs are unchanged.
+   - *In a recess* the ring's footprint is the sections and these
+     plans together.
+   - *Upstream's solid floor* (a section over 95 % of the outline is
+     taken as the outline below) had hidden the flaw whenever the
+     level above the widest part was within 0.2236 of the radius of
+     it; it stays, and is no longer what S24 rests on.
+   - *Bound*: with nothing left, no part of the cutter is inside the
+     ball's own triangles along any cutting move (swept every
+     0.05 mm, arcs along their curves; 0.4805 mm before), counting
+     what of the model is more than 0.000025 mm above the tip, the
+     height a section is taken above its level. *Cost*: one pass over
+     the faces to sort them into parts, then each down-looking face
+     is cut and joined once for each level it spans; nothing for a
+     model without them (the block case 1.75 s before and after, the
+     model-in-pocket case 0.04 s).
 3. Each level's regions go to the Pocket code. `pocket::Setup::cut`
    today builds a region's rings or raster lines once and replays them
    at every pass height; slice 9 split that into
@@ -1710,8 +1772,15 @@ from the above:
   and the radial leave from every edge, exactly as S9 holds a Pocket's
   (one unit and the flatten tolerance of slack, and no arc-fit
   tolerance). That is S24 and S25 together, since a level's area has
-  the models' section, everything protected above, the neighbours, the
-  kept shapes, the recess's walls and the stock's edge taken off. A
+  everything the models have at or above the level (their section,
+  everything protected above, and the plan of their down-looking faces
+  between the two levels: "Surface Rough", step 2, as amended), the
+  neighbours, the kept shapes, the recess's walls and the stock's edge
+  taken off. The pass shared the generator's flaw while a level
+  protected sections alone; it no longer does, and
+  `a_program_into_a_bulge_between_two_levels_is_refused` holds a
+  program where the old rule would have run (0.46 mm, and a tenth of
+  it, into a ball's equator) to `InsideModel`. A
   block inside the level's bounds and not its area is `InsideModel`,
   one outside them `InKeptMaterial`. S23 is its lowest point against
   the floor; the kept shapes are asked again of `Kept` every quarter

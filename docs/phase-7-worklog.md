@@ -533,6 +533,52 @@ spec it belongs to.
   recess's corners the Pocket's 6.35 mm cutter left round. Cost: the
   warning now makes each counted rough's level areas again (its
   sections, not its paths) whenever `project_checks` runs.
+- Slice 12, the rough's overhang gap, closed. **A level keeps out of
+  everything the models have at or above it, not only their sections
+  at the levels**: `protected(z)` is the section at `z`, what was
+  protected above, and the plan of every down-looking face of the
+  meshes between `z` and the level above (`surface::shadow`). A flat
+  cutter is a cylinder from its tip up, so what it must stay `R` from
+  is the plan of the model at or above its tip; a point of that plan
+  in no section is under a face that looks down between two levels,
+  so those faces' plans are all that was missing, exactly, with no
+  slicing between levels and no tolerance. **This departs from
+  PureCutCNC**, which protects its levels' sections alone
+  (`protectedAbove`) and cuts into a model that is wider between two
+  levels than at either; S24 says the cutter stays out of the model.
+  Measured on a ball of radius 10 mm with 6 mm levels either side of
+  its equator, leaving nothing: 0.4805 mm inside the ball before
+  (`r − √(r² − (step/2)²)` = 0.4606 predicted for a round ball,
+  `step²/(8r)` = 0.45; the rest is the ball's facets), and nowhere
+  inside it after, swept every 0.05 mm against its own triangles;
+  with 0.5 and 0.3 mm left, the leave is whole round the equator
+  (0.378 mm of it was gone). The sweep counts what of the model is
+  more than 0.000025 mm above the tip: a section is taken a millionth
+  of the model's height above its level, which on a shallow face was
+  0.000013 mm of plan on this ball, as it is on every shape and was
+  before. **The flaw was narrower than reported**: upstream's solid
+  floor takes a section over 95 % of the outline as the whole outline
+  below, so the equator was kept whenever the level above it was
+  within 0.2236 r; the first ball tried, with 4 mm levels, showed
+  nothing. **A file's winding is not trusted blind**: only a part of
+  a mesh that is closed, wound one way throughout and of positive
+  volume gives its down-looking faces alone; any other gives every
+  face that is not a wall. A heightmap has no such faces and its
+  levels are its grid's contours as before. **Nothing else moved**:
+  a model with no face that looks down above its foot has none of
+  these plans, so both PureCutCNC rough cases, the mesa and the
+  mushroom, and acceptance 190's 66 committed programs are
+  unchanged, and the two golden cases take 1.75 s and 0.04 s as
+  before. **The safety pass no longer shares the flaw**:
+  `surface_rough_areas` is the same corrected areas, and a block of
+  the ball's program moved to where the old rule ran (0.46 mm nearer
+  the axis, and 0.046 mm) is refused as `InsideModel`; the pass's own
+  slack there is the program's rounding and the flatten tolerance,
+  0.011 mm. New: `dc_geometry`'s exact shape `ball` (not one of
+  `all()`). Not done: the cost on a dense mesh with many undersides
+  (a bust) is not measured, and its level's corners count against the
+  same 50 000 budget, so such a level may now be refused as too dense
+  where it was cut; nothing of this has been cut on a machine.
 
 ## Where it stands
 
@@ -568,6 +614,9 @@ export open everywhere: 4,437 pass, 54 ignored (the second worktree's
 ignored S22 test of a surface project's programs runs now, so no
 ignored test came or went against the safety pass's side) and the
 same one failing.
+After the rough's overhang gap was closed: 4,448 pass (the ball's four
+tests, the five of `surface::shadow`, the exact shape's and the safety
+pass's refusal), 54 ignored, the same one failing.
 
 ## Slices
 
