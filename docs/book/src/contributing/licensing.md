@@ -34,6 +34,38 @@ The `NOTICE` file carries PureCutCNC's attribution and the third-party
 notices our dependencies require. It stays intact. When adding a dependency
 whose license asks for attribution, add it to `NOTICE` in the same change.
 
+### SolidCraft
+
+The STL and 3MF readers are ported from SolidCraft's `crates/io`, which
+is under the MIT License or the Apache License 2.0, used here under
+Apache-2.0. A file ported from it keeps SolidCraft's copyright line, as
+its `LICENSE-MIT` and `NOTICE` state it, and names the SolidCraft file
+and commit:
+
+```rust
+// Copyright (c) 2026 SolidCraft contributors
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Ported and modified from SolidCraft:
+//   crates/io/src/original.rs, at commit <hash>
+```
+
+`check-headers` accepts this form. `NOTICE` carries SolidCraft's
+attribution. SolidCraft's name, logo and artwork are under its own brand
+licence: use the name to attribute, and for nothing else.
+
+### 3MF
+
+3MF is an open format: its core specification is published by the 3MF
+Consortium and as ISO/IEC 25422, and the reader follows it. Reading a
+3MF a user made is interoperability. A 3MF is a zip of XML, read with
+`zip` and `roxmltree`, both listed in `NOTICE`. The 3MF files in
+`tests/fixtures/models/` are written by DreamCarve's own tests; none is
+a sample from another program. A file exported by a modelling program
+is kept only in `tests/fixtures/modellers/`, with the program and
+version that wrote it.
+
 ## Dependencies
 
 `cargo deny check licenses` allows Apache-2.0, MIT, BSD, Zlib, ISC, and

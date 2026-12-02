@@ -172,6 +172,72 @@ Every winding and direction was re-derived for Y-up: every drawn outline
 is anticlockwise, an array's rows advance upwards, and Align's **Top**
 is the greatest Y.
 
+## Surface machining (phase 7)
+
+What of PureCutCNC's surface code is ported, from the survey in
+`docs/research/purecutcnc-surface-digest.md`:
+
+| DreamCarve | From PureCutCNC |
+| --- | --- |
+| `dc-geometry` `mesh.rs` | `importedMesh.ts`: the mesh, its bounds, its bodies |
+| `dc-geometry` `heightgrid.rs` | `finishSurfaceParallel.ts`: `HeightMap`, `buildHeightMap` |
+| `dc-import` `model/obj.rs`, `model/outline.rs` | `importedMesh.ts`'s OBJ parser; `stl.ts` and `silhouette.ts` for the outline |
+| `dc-cam` `surface/slice.rs`, `section.rs` | `meshSlicing.ts`, `modelSection.ts` |
+| `dc-cam` `surface/rough.rs` | `surfaceStepdown3d.ts`: levels, flats, the envelope, each level's clearable area |
+| `dc-cam` `surface/parallel.rs`, `drop.rs` | `finishSurfaceParallel.ts`: the scanlines, the chain of points, `safeToolTipZAt` |
+| `dc-cam` `surface/kept.rs` | `retainedMaterial.ts` |
+| `dc-cam` `surface/scallop.rs` | `scallopHeight.ts` |
+
+The parity cases in `tests/golden/surface-*` hold the ports to
+PureCutCNC's own output ([Golden corpus](golden-corpus.md)): a rough's
+levels exactly and its rings within stated bounds, a parallel finish's
+pass layout exactly and its heights at or above PureCutCNC's.
+
+Left out or changed, on purpose, and why:
+
+- **Round joins, not mitres.** A rough's envelope round a model is
+  offset with round corners, as every DreamCarve offset is. PureCutCNC
+  mitres them, and its rings reach up to about a millimetre further
+  into a corner. Corners are left out of the ring comparisons.
+- **Conservative sampling on a finer grid.** PureCutCNC reads its height
+  map bilinearly between cell centres, which can put the cutter a
+  fraction of a cell under a slope or an apex. Here a cell holds the
+  highest the model reaches over it, the cutter is dropped on fine cells
+  of 0.04 mm or less where it comes near, and every 0.03 mm along every
+  move, so no point of a move is under the surface. The pass layout is
+  kept identical; the heights ride at or above PureCutCNC's, by a stated
+  bound.
+- **Feeds on descents.** PureCutCNC feeds a surface move at the cutting
+  feed whichever way it goes. Here a move that goes down is slowed so it
+  never descends faster than the plunge rate (S26).
+- **The overhang protection.** PureCutCNC protects a rough's levels by
+  their sections alone, so a model widest between two levels (a ball on
+  a stem) is cut into by the bulge between them. Here each level also
+  keeps out of the plan of every face that looks down between it and the
+  level above (`surface/shadow.rs`), since S24 says the cutter stays out
+  of the model.
+- **No solid modelling.** PureCutCNC uses Manifold for a model's
+  silhouette, its preview and mesh export. DreamCarve needs none of them
+  as solids (ADR-0003).
+
+Designed here, with no upstream: heightmap models and their sections,
+the tapered ball nose as a surface cutter, the boundary choices, a
+recess's walls for a finish, sources and update, the gouge check, and
+the surface rules of the safety pass.
+
+### SolidCraft, the second reference
+
+The STL and 3MF readers (`dc-import`'s `model/stl.rs` and
+`model/threemf.rs`) are ported from
+[SolidCraft](https://github.com/tangency-labs/solidcraft)'s `crates/io`,
+at the commit each file names. SolidCraft is a reference for those two
+readers only, and not a dependency. For 3MF the published core
+specification is the authority where it and SolidCraft's reader differ;
+DreamCarve's reader is stricter (a binary STL of the wrong length, a
+text STL that is not closed and a 3MF with no model part are refused)
+and bounds what a file may cost to read before it reads it. The OBJ
+reader is PureCutCNC's.
+
 ## What is not a port
 
 Some of DreamCarve's features have no PureCutCNC code behind them. They
