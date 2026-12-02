@@ -554,3 +554,92 @@ fn a_changed_source_is_the_export_steps_warning_until_it_is_taken() {
     harness.app.reset(relief_project());
     assert!(harness.app.source_lines().is_empty());
 }
+
+/// Functional 131: a model's sizes are locked together by default, so a
+/// scale in plan (a corner handle, the W and H fields) scales it as a
+/// whole: its height with its plan, from its top, in the one undo step.
+/// A model whose height was set alone has its lock open, and is scaled
+/// in plan only; `TransformSized` says the lock for each instance, as
+/// the window shows it. A heightmap's depth is its White at and Black
+/// at, which no scale in plan changes.
+#[test]
+fn a_scale_in_plan_scales_a_locked_model_as_a_whole() {
+    let mut harness = relief();
+    let before = harness.app.project().clone();
+    let block = InstanceId::new("i2");
+    let halve = dc_geometry::Transform::scale(0.5, 0.5);
+    let steps = harness.app.history().undo_labels().count();
+    harness
+        .run(Command::TransformInstances {
+            ids: vec![block.clone()],
+            delta: halve,
+        })
+        .expect("scaled");
+    assert_eq!(harness.app.history().undo_labels().count(), steps + 1);
+    let placed = placement(harness.app.project(), &block).expect("placed");
+    assert_approx_eq!(placed.size_mm[0], 10.0, TOL_MM);
+    assert_approx_eq!(placed.size_mm[1], 5.0, TOL_MM);
+    assert_approx_eq!(placed.size_mm[2], 2.0, TOL_MM);
+    assert!(placed.is_even(), "still scaled as a whole");
+    let (top, bottom) = heights(&harness, "i2");
+    assert_approx_eq!(top, 6.0, TOL_MM);
+    assert_approx_eq!(bottom, 4.0, TOL_MM);
+    harness.app.undo();
+    assert_eq!(harness.app.project(), &before, "one undo restores it");
+
+    // The lock open: the plan alone.
+    harness
+        .run(Command::TransformSized {
+            ids: vec![block.clone()],
+            delta: halve,
+            whole: Vec::new(),
+        })
+        .expect("scaled in plan");
+    let placed = placement(harness.app.project(), &block).expect("placed");
+    assert_approx_eq!(placed.size_mm[0], 10.0, TOL_MM);
+    assert_approx_eq!(placed.size_mm[2], 4.0, TOL_MM);
+    assert_eq!(heights(&harness, "i2"), (6.0, 2.0));
+    // No longer scaled as a whole, so its lock starts open: a plain
+    // scale leaves its height, and one that says the lock is closed
+    // scales it.
+    harness
+        .run(Command::TransformInstances {
+            ids: vec![block.clone()],
+            delta: halve,
+        })
+        .expect("scaled in plan");
+    assert_eq!(heights(&harness, "i2"), (6.0, 2.0));
+    harness
+        .run(Command::TransformSized {
+            ids: vec![block.clone()],
+            delta: halve,
+            whole: vec![block.clone()],
+        })
+        .expect("scaled as a whole");
+    let (top, bottom) = heights(&harness, "i2");
+    assert_approx_eq!(top, 6.0, TOL_MM);
+    assert_approx_eq!(bottom, 4.0, TOL_MM);
+
+    // A move and a turn scale nothing.
+    let mut harness = relief();
+    for delta in [
+        dc_geometry::Transform::translate(3.0, 1.0),
+        dc_geometry::Transform::rotate(0.5),
+    ] {
+        harness
+            .run(Command::TransformInstances {
+                ids: vec![block.clone()],
+                delta,
+            })
+            .expect("placed");
+        assert_eq!(heights(&harness, "i2"), (6.0, 2.0));
+    }
+    // A heightmap keeps its depths.
+    harness
+        .run(Command::TransformInstances {
+            ids: vec![InstanceId::new("i3")],
+            delta: halve,
+        })
+        .expect("scaled");
+    assert_eq!(heights(&harness, "i3"), (6.0, 3.0));
+}

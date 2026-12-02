@@ -478,6 +478,54 @@ fn properties_show_size_top_and_turn() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// Functional 131: a model's sizes are locked together until the lock
+/// is opened, so the placement's own W, which a corner handle's drag
+/// sets too, scales the model as a whole, keeping its Top, in one undo
+/// step; with the lock open it scales the plan alone.
+#[test]
+fn a_width_typed_scales_a_locked_model_as_a_whole() {
+    let dir = scratch("model-scale-whole");
+    let mut h = relief(&dir, 1300.0);
+    h.state_mut()
+        .app_mut()
+        .select(Selection::Instances(vec![id("i1")]));
+    h.run();
+    let size = |h: &H| {
+        dc_job::model::placement(h.state().app().project(), &id("i1"))
+            .unwrap()
+            .size_mm
+    };
+    let before = h.state().app().project().clone();
+    let steps = h.state().app().history().undo_labels().count();
+    type_in(&mut h, "W", "30");
+    let [x, y, z] = size(&h);
+    assert!(
+        (x - 30.0).abs() < 1e-6 && (y - 30.0).abs() < 1e-6 && (z - 4.0).abs() < 1e-6,
+        "{x} × {y} × {z}"
+    );
+    assert_eq!(field_value(&h, "Size Z"), "4");
+    assert_eq!(field_value(&h, "Top"), "0", "the top stays where it is");
+    assert_eq!(
+        h.state().app().history().undo_labels().count(),
+        steps + 1,
+        "one undo step"
+    );
+    command_key(&h, egui::Key::Z);
+    h.run();
+    assert_eq!(h.state().app().project(), &before);
+
+    // The lock opened: the plan alone.
+    button(&h, "Scale the model as a whole").click();
+    h.run();
+    type_in(&mut h, "W", "30");
+    let [x, y, z] = size(&h);
+    assert!(
+        (x - 30.0).abs() < 1e-6 && (y - 30.0).abs() < 1e-6 && (z - 8.0).abs() < 1e-6,
+        "{x} × {y} × {z}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// Capability 154, acceptance 194: with a model selected, the commands
 /// that change an outline are off, each with the reason: Edit nodes,
 /// Offset and Join on the tool strip, and the Shape menu's Fillet
