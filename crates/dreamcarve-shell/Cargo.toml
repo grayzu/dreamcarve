@@ -18,6 +18,9 @@ dc-job.workspace = true
 dc-library.workspace = true
 dc-project.workspace = true
 serde.workspace = true
+# `[machine]` is read through JSON, where an unset setting is `null`,
+# which TOML cannot write.
+serde_json.workspace = true
 thiserror.workspace = true
 # `gui.toml` is written as well as read, so the writer (`display`) is on
 # here; the `dc-*` crates never write a config file.

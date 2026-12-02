@@ -17,11 +17,15 @@ const V3_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v3/sample.dcv
 const V4_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v4/sample.dcv");
 const V5_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v5/sample.dcv");
 
-/// The sample Pocket as raw JSON of `version`: before version 19 its
-/// `stock_to_leave_mm` is `allowance_mm`.
+/// The sample Pocket as raw JSON of `version`: before version 32 it has
+/// no `depth_passes`, and before version 19 its `stock_to_leave_mm` is
+/// `allowance_mm`.
 fn pocket_root_at(version: u32) -> Value {
-    let pocket =
+    let mut pocket =
         serde_json::to_value(Operation::Pocket(crate::test_support::sample_pocket())).unwrap();
+    if version < 32 {
+        pocket.as_object_mut().unwrap().shift_remove("depth_passes");
+    }
     if version >= 19 {
         return pocket;
     }
@@ -47,11 +51,12 @@ fn stock_board() -> crate::model::MaleBoard {
 /// `op` (an operation as the current version writes it) as version 24
 /// wrote it, when it is an Inlay: `side` in place of `male_board`,
 /// `"male"` when the board has a thickness, else `"female"`,
-/// and no `boundary`.
+/// and no `boundary` or `depth_passes` (format 32's).
 fn as_v24(op: &mut Value) {
     let Some(fields) = op.as_object_mut() else {
         return;
     };
+    fields.shift_remove("depth_passes");
     fields.shift_remove("boundary");
     let Some(board) = fields.get("male_board") else {
         return;
@@ -76,8 +81,8 @@ fn as_v24(op: &mut Value) {
 
 /// `root`, a file from before format 27 whose other fields are the
 /// current ones already, as the current version holds it: its
-/// `version`, `"bitmaps": []` after `instances`, and what format 29
-/// adds.
+/// `version`, `"bitmaps": []` after `instances`, and what formats 29 to
+/// 32 add.
 fn at_current(root: &Value) -> Value {
     let mut out = Map::new();
     for (key, value) in root.as_object().unwrap() {
@@ -90,10 +95,135 @@ fn at_current(root: &Value) -> Value {
     with_format_30(&with_format_29(&Value::Object(out)))
 }
 
-/// Takes out of `root` what formats 30 and 31 added, leaving it as a
+/// The operations format 32 gives `depth_passes`, each with the key it
+/// follows.
+const DEPTH_PASSES_AFTER: [(&str, &str); 5] = [
+    ("profile", "step_down_mm"),
+    ("pocket", "step_down_mm"),
+    ("engrave", "step_down_mm"),
+    ("v_carve", "clearing"),
+    ("inlay", "clearing"),
+];
+
+/// `root`, a file from before format 32, with what format 32 adds as the
+/// current version writes it: last in the post-processor reference,
+/// `"first_tool": "set_current"`, `"tool_numbers": "as_numbered"` and
+/// `"max_tool_number": null`; and `"depth_passes": "full_steps_first"`
+/// on each operation that has passes, after its `step_down_mm` or
+/// `clearing`. Written apart from the migration, so the two are checked
+/// against each other. A root whose `post_processor` is not a reference
+/// (before format 7) keeps it as it is.
+fn with_format_32(root: &Value) -> Value {
+    let mut out = root.clone();
+    if let Some(Value::Array(operations)) = out.get_mut("operations") {
+        for operation in operations {
+            let Some((_, after)) = DEPTH_PASSES_AFTER
+                .iter()
+                .find(|(kind, _)| operation["kind"] == json!(kind))
+            else {
+                continue;
+            };
+            let added = [("depth_passes", json!("full_steps_first"))];
+            let fields = insert_after(operation.as_object().unwrap(), after, &added);
+            *operation = Value::Object(fields);
+        }
+    }
+    if let Some(post) = out
+        .get_mut("post_processor")
+        .and_then(Value::as_object_mut)
+        .filter(|post| post.contains_key("definition_version"))
+    {
+        post.insert("first_tool".into(), json!("set_current"));
+        post.insert("tool_numbers".into(), json!("as_numbered"));
+        post.insert("max_tool_number".into(), Value::Null);
+    }
+    out
+}
+
+/// The end of a version 31 post-processor block as a saved file writes
+/// it, and the end of the same block as this build saves it after the
+/// migration.
+const V31_POST_TAIL: &str = "    \"use_canned_cycles\": false\n";
+/// See [`V31_POST_TAIL`].
+const V32_POST_TAIL: &str = "    \"use_canned_cycles\": false,\n    \"first_tool\": \"set_current\",\n    \"tool_numbers\": \"as_numbered\",\n    \"max_tool_number\": null\n";
+
+/// `text`, a version `version` file (29 or later) whose fields are the
+/// current ones but for what format 32 adds, as this build saves it: the
+/// current version, format 32's settings after the reference's
+/// `use_canned_cycles`, and an operation's `depth_passes` after its
+/// `step_down_mm` or `clearing` ([`with_depth_passes_line`]).
+fn saved_now(text: &str, version: u32) -> String {
+    let from = format!("\"version\": {version},");
+    assert!(text.contains(&from), "a version {version} file");
+    let text = text
+        .replacen(&from, &format!("\"version\": {CURRENT_VERSION},"), 1)
+        .replacen(V31_POST_TAIL, V32_POST_TAIL, 1);
+    with_depth_passes_line(&text)
+}
+
+/// `text`, a saved file, with the line `"depth_passes":
+/// "full_steps_first",` after the line of each operation's key that
+/// format 32 puts it after: an operation's own keys are the lines six
+/// spaces in, under the root's `"operations"`.
+fn with_depth_passes_line(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut in_operations = false;
+    let mut after: Option<&str> = None;
+    for line in text.split_inclusive('\n') {
+        out.push_str(line);
+        if line.starts_with("  \"operations\": [") {
+            in_operations = true;
+        } else if in_operations && line.starts_with("  ]") {
+            in_operations = false;
+        }
+        let Some(key_line) = line.strip_prefix("      \"").filter(|_| in_operations) else {
+            continue;
+        };
+        if let Some(kind) = key_line.strip_prefix("kind\": \"") {
+            after = DEPTH_PASSES_AFTER
+                .iter()
+                .find(|(k, _)| kind.starts_with(&format!("{k}\"")))
+                .map(|(_, after)| *after);
+        } else if let Some(key) = after.filter(|key| key_line.starts_with(&format!("{key}\""))) {
+            // A one-line value, or the first line of a list.
+            assert!(
+                key_line.trim_end().ends_with(',') || key_line.trim_end().ends_with("[]"),
+                "{key}: {line}"
+            );
+            out.push_str("      \"depth_passes\": \"full_steps_first\",\n");
+            after = None;
+        }
+    }
+    out
+}
+
+/// Takes out of `root` what format 32 added: the reference's
+/// `first_tool`, `tool_numbers` and `max_tool_number`, and each
+/// operation's `depth_passes`.
+fn without_format_32(root: &mut Value) {
+    if let Some(operations) = root.get_mut("operations").and_then(Value::as_array_mut) {
+        for operation in operations {
+            if let Some(fields) = operation.as_object_mut() {
+                fields.shift_remove("depth_passes");
+            }
+        }
+    }
+    if let Some(post) = root
+        .get_mut("post_processor")
+        .and_then(Value::as_object_mut)
+    {
+        for key in ["first_tool", "tool_numbers", "max_tool_number"] {
+            post.shift_remove(key);
+        }
+    }
+}
+
+/// Takes out of `root` what formats 30 to 32 added, leaving it as a
 /// format 29 file held it: each Engrave's `enter` and `leave` (format
-/// 31's), or `enter_fraction` and `leave_fraction` (format 30's).
+/// 31's), or `enter_fraction` and `leave_fraction` (format 30's), and
+/// the post-processor's `first_tool` (format 32's).
 fn without_format_30(root: &mut Value) {
+    without_format_32(root);
     if let Some(operations) = root.get_mut("operations").and_then(Value::as_array_mut) {
         for operation in operations {
             let operation = operation.as_object_mut().unwrap();
@@ -104,12 +234,13 @@ fn without_format_30(root: &mut Value) {
     }
 }
 
-/// `root`, a file from before format 30, with what formats 30 and 31 add
+/// `root`, a file from before format 30, with what formats 30 to 32 add
 /// as the current version writes it, each key where a saved file has it:
-/// each Engrave's `"enter": "auto"` and `"leave": "auto"`. Written apart
-/// from the migration, so the two are checked against each other.
+/// each Engrave's `"enter": "auto"` and `"leave": "auto"`, and the
+/// post-processor's `"first_tool": "set_current"`. Written apart from the
+/// migration, so the two are checked against each other.
 fn with_format_30(root: &Value) -> Value {
-    let mut out = root.clone();
+    let mut out = with_format_32(root);
     if let Some(Value::Array(operations)) = out.get_mut("operations") {
         for operation in operations {
             if operation["kind"] != json!("engrave") {
@@ -129,10 +260,12 @@ fn with_format_30(root: &Value) -> Value {
 
 /// `root`, a current file, as format 30 held it: each Engrave's `enter`
 /// and `leave` written as `enter_fraction` and `leave_fraction` in their
-/// place, `null` for `"auto"` and the number of a `fraction`. Panics on
-/// any other point, which format 30 could not hold.
+/// place, `null` for `"auto"` and the number of a `fraction`, and no
+/// `first_tool`. Panics on any other point, which format 30 could not
+/// hold.
 fn as_format_30(root: &Value) -> Value {
     let mut out = root.clone();
+    without_format_32(&mut out);
     out["version"] = json!(30);
     if let Some(Value::Array(operations)) = out.get_mut("operations") {
         for operation in operations {
@@ -257,6 +390,9 @@ fn assert_saved_adds_format_29_only(saved: &str, before: &str, what: &str) {
 
 fn sample_root_at(version: u32) -> Value {
     let mut root = serde_json::to_value(sample_project()).unwrap();
+    if version < 32 {
+        without_format_32(&mut root);
+    }
     if version < 30 {
         without_format_30(&mut root);
     }
@@ -1172,7 +1308,10 @@ fn v6_with_bundled_copy_migrates_to_reference() {
             "spindle_on_dwell_s": 5.0,
             "tool_change_mode": "separate_programs",
             "decimal_places": { "mm": 3, "inch": 4 },
-            "use_canned_cycles": false
+            "use_canned_cycles": false,
+            "first_tool": "set_current",
+            "tool_numbers": "as_numbered",
+            "max_tool_number": null
         })
     );
 }
@@ -1929,8 +2068,8 @@ fn v16_drill_migrates_with_allow_tool_wider_than_hole_false() {
     assert_eq!(migrated["version"], json!(CURRENT_VERSION));
     let ops = migrated["operations"].as_array().unwrap();
     assert_eq!(ops.len(), 2);
-    // The Profile is unchanged.
-    assert_eq!(ops[0], before["operations"][0]);
+    // The Profile is unchanged, but for format 32's depth passes.
+    assert_eq!(ops[0], with_format_32(&before)["operations"][0], "{ops:?}");
     let fields = ops[1].as_object().unwrap();
     assert_eq!(fields["allow_tool_wider_than_hole"], json!(false));
     assert_eq!(
@@ -2383,7 +2522,7 @@ fn v24_root_with_inlay(inlay: &crate::model::InlayOp, side: &str) -> Value {
     for (k, v) in fields {
         if k == "male_board" {
             old.insert("side".into(), json!(side));
-        } else if k != "boundary" {
+        } else if k != "boundary" && k != "depth_passes" {
             old.insert(k, v);
         }
     }
@@ -2541,6 +2680,7 @@ const V26_BOUNDARY_FIXTURE: &[u8] =
 fn v25_inlay(inlay: &crate::model::InlayOp) -> Value {
     let mut op = serde_json::to_value(Operation::Inlay(inlay.clone())).unwrap();
     op.as_object_mut().unwrap().shift_remove("boundary");
+    op.as_object_mut().unwrap().shift_remove("depth_passes");
     op
 }
 
@@ -2977,8 +3117,8 @@ fn v28_to_v29_adds_the_drawing_fields() {
         "the keys keep their order"
     );
     assert_eq!(notes, vec![]);
-    // The test's own reading of the format agrees with the step.
-    let mut by_hand = with_format_29(&root);
+    // The test's own reading of the format agrees with the steps.
+    let mut by_hand = with_format_32(&with_format_29(&root));
     by_hand["version"] = json!(CURRENT_VERSION);
     assert_eq!(by_hand, expected);
 }
@@ -3043,6 +3183,85 @@ fn a_v28_project_exports_the_same_programs() {
     }
 }
 
+/// How far a number in a project loaded from a fixture may be from the
+/// one the test builds, relatively: a few units in the last place of an
+/// `f64`.
+const ROUNDING: f64 = 1e-12;
+
+/// Asserts that `loaded`, read from a committed fixture, is `built`, the
+/// project the test makes, but for rounding in the last digits of a
+/// number. A drawing's gear and its other parametric shapes are generated
+/// with the platform's `sin`, `cos` and `atan2`, which may round the last
+/// bit differently from the macOS build that wrote the fixture (they did
+/// on Linux and Windows, by about 1e-15 mm); every other difference fails.
+fn assert_same_but_for_rounding(loaded: &crate::Project, built: &crate::Project) {
+    fn compare(path: &str, a: &Value, b: &Value, out: &mut Vec<String>) {
+        match (a, b) {
+            (Value::Number(x), Value::Number(y)) => {
+                let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+                if (x - y).abs() > ROUNDING * x.abs().max(y.abs()).max(1.0) {
+                    out.push(format!("{path}: {x} against {y}"));
+                }
+            }
+            (Value::Array(xs), Value::Array(ys)) if xs.len() == ys.len() => {
+                for (k, (x, y)) in xs.iter().zip(ys).enumerate() {
+                    compare(&format!("{path}[{k}]"), x, y, out);
+                }
+            }
+            (Value::Object(xs), Value::Object(ys)) if xs.keys().eq(ys.keys()) => {
+                for (key, x) in xs {
+                    compare(&format!("{path}.{key}"), x, &ys[key], out);
+                }
+            }
+            _ if a == b => {}
+            _ => out.push(format!("{path}: {a} against {b}")),
+        }
+    }
+    let mut differences = Vec::new();
+    compare(
+        "project",
+        &serde_json::to_value(loaded).unwrap(),
+        &serde_json::to_value(built).unwrap(),
+        &mut differences,
+    );
+    assert!(
+        differences.is_empty(),
+        "the projects differ by more than rounding:\n{}",
+        differences.join("\n")
+    );
+}
+
+/// The comparison the fixture tests use lets the last digits of a number
+/// differ and nothing else: a vertex nudged by 1e-15 mm is the same
+/// project, one moved by a micron or a renamed shape is not.
+#[test]
+fn rounding_is_all_the_fixture_tests_forgive() {
+    use crate::test_support::drawing_project;
+    let built = drawing_project();
+    let nudge = |by: f64| {
+        let mut project = built.clone();
+        let definition = project
+            .definitions
+            .values_mut()
+            .find(|d| !d.profiles.is_empty())
+            .unwrap();
+        let profile = &definition.profiles[0];
+        let mut vertices = profile.vertices().to_vec();
+        vertices[0].y += by;
+        definition.profiles[0] = dc_geometry::Polyline::new(vertices, profile.is_closed());
+        project
+    };
+    assert_same_but_for_rounding(&nudge(1e-15), &built);
+    for differs in [nudge(1e-3), {
+        let mut renamed = built.clone();
+        renamed.name.push('!');
+        renamed
+    }] {
+        let caught = std::panic::catch_unwind(|| assert_same_but_for_rounding(&differs, &built));
+        assert!(caught.is_err(), "a real difference is caught");
+    }
+}
+
 /// The version 29 fixtures, written by the build that had format 29 for
 /// its own, load as the projects they were and save as version 30 files
 /// with nothing else changed: neither holds an Engrave, the one kind
@@ -3057,17 +3276,10 @@ fn version_29_fixtures_load() {
         let text = std::str::from_utf8(fixture).unwrap();
         assert!(text.contains("\"version\": 29,"), "a version 29 file");
         let loaded = load(fixture).unwrap();
-        assert_eq!(loaded.project, project);
+        assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
         assert_eq!(loaded.notes, vec![]);
-        assert_eq!(
-            crate::save(&loaded.project).unwrap(),
-            text.replacen(
-                "\"version\": 29,",
-                &format!("\"version\": {CURRENT_VERSION},"),
-                1
-            )
-        );
+        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 29));
     }
 }
 
@@ -3171,17 +3383,10 @@ fn version_30_fixtures_load() {
         let text = std::str::from_utf8(fixture).unwrap();
         assert!(text.contains("\"version\": 30,"), "a version 30 file");
         let loaded = load(fixture).unwrap();
-        assert_eq!(loaded.project, project);
+        assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
         assert_eq!(loaded.notes, vec![]);
-        assert_eq!(
-            crate::save(&loaded.project).unwrap(),
-            text.replacen(
-                "\"version\": 30,",
-                &format!("\"version\": {CURRENT_VERSION},"),
-                1
-            )
-        );
+        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 30));
     }
 }
 
@@ -3245,9 +3450,9 @@ fn v30_to_v31_keeps_where_an_engrave_enters_and_leaves() {
         assert_eq!(loaded, project, "{enter:?} {leave:?}");
     }
 
-    // With no Engrave, only the version changes.
+    // With no Engrave, only the version changes, and format 32's key.
     let root = sample_root_at(30);
-    let mut expected = root.clone();
+    let mut expected = with_format_32(&root);
     expected["version"] = json!(CURRENT_VERSION);
     assert_eq!(migrate(root, 30).unwrap(), expected);
 }
@@ -3293,38 +3498,174 @@ fn a_file_claiming_30_with_a_format_31_field_is_refused() {
     }
 }
 
-/// Set this environment variable to rewrite the version 31 fixtures from
-/// their builders instead of only comparing them; the test then fails so
-/// the run is not mistaken for a check. Run it again without.
-const UPDATE_V31: &str = "DC_PROJECT_UPDATE_V31_FIXTURES";
-
-/// The version 31 fixtures, the current ones, load as they are and save
-/// byte for byte: the plain sample, and the drawing with a shape of every
-/// kind but text.
+/// The version 31 fixtures, the plain sample and the drawing with a shape
+/// of every kind but text, load as the projects they were and save as
+/// current files with only the version and the post-processor's
+/// `first_tool` added: format 32 changes nothing else.
 #[test]
 fn version_31_fixtures_load() {
     use crate::test_support::drawing_project;
-    if std::env::var_os(UPDATE_V31).is_some() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dcv/v31");
-        for (name, project) in [("sample", sample_project()), ("drawing", drawing_project())] {
-            let text = crate::save(&project).unwrap();
-            std::fs::write(format!("{dir}/{name}.dcv"), text).unwrap();
-        }
-        panic!("{UPDATE_V31} is set: the fixtures were rewritten, not checked");
-    }
     for (fixture, project) in [
         (V31_FIXTURE, sample_project()),
         (V31_DRAWING_FIXTURE, drawing_project()),
     ] {
         let text = std::str::from_utf8(fixture).unwrap();
         assert!(text.contains("\"version\": 31,"), "a version 31 file");
+        assert!(!text.contains("first_tool"), "a version 31 file");
         let loaded = load(fixture).unwrap();
-        assert_eq!(loaded.project, project);
+        assert_same_but_for_rounding(&loaded.project, &project);
+        assert_eq!(loaded.problems, vec![]);
+        assert_eq!(loaded.notes, vec![]);
+        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 31));
+    }
+}
+
+/// A version 30 reader refuses a version 31 file as newer (ADR-0002).
+#[test]
+fn version_31_is_newer_than_30() {
+    const { assert!(CURRENT_VERSION >= 31) };
+    let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
+    assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
+}
+
+// Version 31 → 32: how one program with tool changes starts with its
+// first tool.
+
+const V32_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v32/sample.dcv");
+const V32_DRAWING_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v32/drawing.dcv");
+
+/// Format 32 adds `"first_tool": "set_current"`, `"tool_numbers":
+/// "as_numbered"` and `"max_tool_number": null` last in the
+/// post-processor reference, after `use_canned_cycles`: a program that
+/// changes tools starts with `M61 Q<n>` and writes each tool's own
+/// number, with no limit, as every older one did, though a new project
+/// numbers in cut order (the
+/// CLI's `version_31_m6_project_exports_byte_identical_program` compares
+/// the programs). Every other key keeps its value and its place, on
+/// every post-processor and with either tool-change mode, and no note is
+/// given.
+#[test]
+fn v31_to_v32_starts_the_first_tool_as_before() {
+    for id in ["grblhal", "grbl", "linuxcnc", "mach3", "uccnc", "generic"] {
+        for mode in [ToolChangeMode::SeparatePrograms, ToolChangeMode::M6] {
+            let mut project = sample_project();
+            project.post_processor = crate::PostProcessorRef::latest(id).unwrap();
+            project.post_processor.tool_change_mode = mode;
+            project.post_processor.tool_numbers = crate::ToolNumbering::AsNumbered;
+            let expected = serde_json::to_value(&project).unwrap();
+            let mut root = expected.clone();
+            without_format_32(&mut root);
+            root["version"] = json!(31);
+            assert!(root["post_processor"].get("first_tool").is_none());
+            let (migrated, notes) = migrate_with_notes(root, 31).unwrap();
+            assert_eq!(
+                serde_json::to_string_pretty(&migrated).unwrap(),
+                serde_json::to_string_pretty(&expected).unwrap(),
+                "{id} {mode:?}: the same values, keys in order"
+            );
+            assert_eq!(notes, vec![]);
+            let loaded: crate::Project = serde_json::from_value(migrated).unwrap();
+            assert_eq!(
+                loaded.post_processor.first_tool,
+                crate::FirstToolMode::SetCurrent
+            );
+            assert_eq!(loaded.post_processor.max_tool_number, None);
+            assert_eq!(loaded, project, "{id} {mode:?}");
+        }
+    }
+    // The sample, on GRBL: only the version and the key change.
+    let root = sample_root_at(31);
+    assert_eq!(
+        migrate(root.clone(), 31).unwrap(),
+        with_format_32(&edited(root, |root| root["version"] = json!(CURRENT_VERSION)))
+    );
+}
+
+/// A file that says 31 and already holds one of format 32's settings is
+/// not a version 31 file: the migration refuses it, naming the field. A
+/// file that says 32 and lacks one is refused at load, naming it: a
+/// missing setting is never read as its default.
+#[test]
+fn format_32_settings_belong_to_format_32() {
+    for (key, value) in [
+        ("first_tool", json!("tool_change")),
+        ("tool_numbers", json!("in_cut_order")),
+        ("max_tool_number", json!(8)),
+    ] {
+        let mut root = sample_root_at(31);
+        root["post_processor"][key] = value;
+        match migrate(root, 31).unwrap_err() {
+            LoadError::Migration {
+                from: 31,
+                to: 32,
+                message,
+                ..
+            } => assert!(
+                message.contains(&format!("`post_processor.{key}`")),
+                "{key}: {message}"
+            ),
+            err => panic!("{key}: {err:?}"),
+        }
+    }
+    let fixture = std::str::from_utf8(V32_FIXTURE).unwrap();
+    for line in [
+        "    \"first_tool\": \"set_current\",\n",
+        "    \"tool_numbers\": \"as_numbered\",\n",
+    ] {
+        let key = line.trim().split('"').nth(1).unwrap();
+        let text = fixture.replacen(line, "", 1);
+        assert_ne!(text, fixture, "fixture layout changed: {line:?}");
+        let err = load(text.as_bytes()).unwrap_err();
+        assert!(
+            matches!(&err, LoadError::Schema { message, .. } if message.contains(key)),
+            "{key}: {err:?}"
+        );
+    }
+    let text = fixture.replacen(V32_POST_TAIL, V31_POST_TAIL, 1);
+    assert_ne!(text, fixture, "fixture layout changed");
+    let err = load(text.as_bytes()).unwrap_err();
+    assert!(
+        matches!(&err, LoadError::Schema { message, .. } if message.contains("first_tool")),
+        "{err:?}"
+    );
+}
+
+/// Set this environment variable to rewrite the version 32 fixtures from
+/// their builders instead of only comparing them; the test then fails so
+/// the run is not mistaken for a check. Run it again without.
+const UPDATE_V32: &str = "DC_PROJECT_UPDATE_V32_FIXTURES";
+
+/// The version 32 fixtures, the current ones, load as they are and save
+/// byte for byte: the plain sample, and the drawing with a shape of every
+/// kind but text.
+#[test]
+fn version_32_fixtures_load() {
+    use crate::test_support::drawing_project;
+    if std::env::var_os(UPDATE_V32).is_some() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dcv/v32");
+        for (name, project) in [("sample", sample_project()), ("drawing", drawing_project())] {
+            let text = crate::save(&project).unwrap();
+            std::fs::write(format!("{dir}/{name}.dcv"), text).unwrap();
+        }
+        panic!("{UPDATE_V32} is set: the fixtures were rewritten, not checked");
+    }
+    for (fixture, project) in [
+        (V32_FIXTURE, sample_project()),
+        (V32_DRAWING_FIXTURE, drawing_project()),
+    ] {
+        let text = std::str::from_utf8(fixture).unwrap();
+        assert!(text.contains("\"version\": 32,"), "a version 32 file");
+        assert!(
+            text.contains(V32_POST_TAIL),
+            "format 32's settings, as migrated"
+        );
+        let loaded = load(fixture).unwrap();
+        assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
         assert_eq!(crate::save(&loaded.project).unwrap(), text);
     }
     // What the drawing holds, by its keys in the file.
-    let text = std::str::from_utf8(V31_DRAWING_FIXTURE).unwrap();
+    let text = std::str::from_utf8(V32_DRAWING_FIXTURE).unwrap();
     for key in [
         "\"kind\": \"rectangle\"",
         "\"corner\": \"square\"",
@@ -3347,10 +3688,129 @@ fn version_31_fixtures_load() {
     }
 }
 
-/// A version 30 reader refuses a version 31 file as newer (ADR-0002).
+/// The sample with one operation of each kind that has depth passes
+/// (Profile, Pocket, Engrave, V-Carve, Inlay), and a Drill and a Bore,
+/// which have none, every one dividing its depth as `passes` says.
+fn project_with_depth_passes(passes: crate::DepthPasses) -> crate::Project {
+    use crate::test_support::{
+        profile_mut, sample_bore, sample_engrave, sample_inlay, sample_pocket, sample_v_carve,
+    };
+    let mut project = sample_project();
+    profile_mut(&mut project).depth_passes = passes;
+    let mut pocket = sample_pocket();
+    pocket.depth_passes = passes;
+    let mut engrave = sample_engrave();
+    engrave.depth_passes = passes;
+    let mut carve = sample_v_carve();
+    carve.depth_passes = passes;
+    let mut inlay = sample_inlay();
+    inlay.depth_passes = passes;
+    project.operations.extend([
+        Operation::Pocket(pocket),
+        Operation::Drill(sample_drill()),
+        Operation::Engrave(engrave),
+        Operation::Bore(sample_bore()),
+        Operation::VCarve(carve),
+        Operation::Inlay(inlay),
+    ]);
+    project
+}
+
+/// Format 32 also gives every Profile, Pocket and Engrave `"depth_passes":
+/// "full_steps_first"` after `step_down_mm`, and every V-Carve and Inlay
+/// after `clearing` (the maintainer's request, 2026-11-29: "Even steps
+/// for depths"): full step-downs and the remainder last, as every older
+/// operation cut, so an older project's programs do not change (the
+/// CLI's `version_31_project_keeps_full_step_passes` compares them). A
+/// Drill and a Bore gain nothing, and no note is given.
 #[test]
-fn version_31_is_newer_than_30() {
-    assert_eq!(CURRENT_VERSION, 31);
+fn v31_to_v32_keeps_full_steps_on_every_operation_with_passes() {
+    let project = project_with_depth_passes(crate::DepthPasses::FullStepsFirst);
+    let expected = serde_json::to_value(&project).unwrap();
+    let mut root = expected.clone();
+    without_format_32(&mut root);
+    root["version"] = json!(31);
+    for operation in root["operations"].as_array().unwrap() {
+        assert!(operation.get("depth_passes").is_none(), "{operation}");
+    }
+    let (migrated, notes) = migrate_with_notes(root, 31).unwrap();
+    assert_eq!(
+        serde_json::to_string_pretty(&migrated).unwrap(),
+        serde_json::to_string_pretty(&expected).unwrap(),
+        "the same values, keys in order"
+    );
+    assert_eq!(notes, vec![]);
+    for (operation, kind) in migrated["operations"].as_array().unwrap().iter().zip([
+        "profile", "pocket", "drill", "engrave", "bore", "v_carve", "inlay",
+    ]) {
+        assert_eq!(operation["kind"], json!(kind));
+        let passes = (!matches!(kind, "drill" | "bore")).then(|| json!("full_steps_first"));
+        assert_eq!(operation.get("depth_passes").cloned(), passes, "{kind}");
+    }
+    let loaded: crate::Project = serde_json::from_value(migrated).unwrap();
+    assert_eq!(loaded, project);
+    // The test's text reading of the format agrees with the step on the
+    // sample's Profile.
+    let text = crate::save(&sample_project()).unwrap();
+    let v31 = text.replacen("      \"depth_passes\": \"full_steps_first\",\n", "", 1);
+    assert_ne!(v31, text, "fixture layout changed");
+    assert_eq!(with_depth_passes_line(&v31), text);
+}
+
+/// Both values save as the file spells them and read back as
+/// themselves, on every kind that has them.
+#[test]
+fn depth_passes_round_trip() {
+    for (passes, spelled) in [
+        (crate::DepthPasses::Even, "even"),
+        (crate::DepthPasses::FullStepsFirst, "full_steps_first"),
+    ] {
+        let project = project_with_depth_passes(passes);
+        let text = crate::save(&project).unwrap();
+        assert_eq!(
+            text.matches(&format!("\"depth_passes\": \"{spelled}\""))
+                .count(),
+            5,
+            "{spelled}"
+        );
+        assert_eq!(load(text.as_bytes()).unwrap().project, project);
+    }
+}
+
+/// A file that says 31 and already holds `depth_passes` is not a version
+/// 31 file: the migration refuses it, naming the operation's field. A
+/// file that says 32 and lacks it is refused at load, naming it: a
+/// missing setting is never read as either value.
+#[test]
+fn depth_passes_belongs_to_format_32() {
+    let mut root = sample_root_at(31);
+    root["operations"][0]["depth_passes"] = json!("even");
+    match migrate(root, 31).unwrap_err() {
+        LoadError::Migration {
+            from: 31,
+            to: 32,
+            message,
+            ..
+        } => assert!(
+            message.contains("`operations[0].depth_passes`"),
+            "{message}"
+        ),
+        err => panic!("{err:?}"),
+    }
+    let fixture = std::str::from_utf8(V32_FIXTURE).unwrap();
+    let text = fixture.replacen("      \"depth_passes\": \"full_steps_first\",\n", "", 1);
+    assert_ne!(text, fixture, "fixture layout changed");
+    let err = load(text.as_bytes()).unwrap_err();
+    assert!(
+        matches!(&err, LoadError::Schema { message, .. } if message.contains("depth_passes")),
+        "{err:?}"
+    );
+}
+
+/// A version 31 reader refuses a version 32 file as newer (ADR-0002).
+#[test]
+fn version_32_is_newer_than_31() {
+    assert_eq!(CURRENT_VERSION, 32);
     let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
     assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
 }

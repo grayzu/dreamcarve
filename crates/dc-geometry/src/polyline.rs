@@ -338,6 +338,22 @@ pub struct Polyline {
 }
 
 impl Polyline {
+    /// This closed polyline without its spikes within `tolerance_mm`
+    /// (`without_spikes_within`): vertices where the line runs out and
+    /// back along itself, enclosing nothing, as a drawing's flattened
+    /// curves can where a handle overshoots. An open polyline, or one of
+    /// fewer than four vertices, is returned as it is.
+    #[must_use]
+    pub fn without_spikes(&self, tolerance_mm: f64) -> Self {
+        if !self.closed || self.vertices.len() < 4 {
+            return self.clone();
+        }
+        Self::new(
+            without_spikes_within(self.vertices.iter().copied(), tolerance_mm),
+            true,
+        )
+    }
+
     /// A polyline through `vertices`; `closed` adds the segment from the
     /// last vertex back to the first.
     #[must_use]
@@ -521,17 +537,39 @@ impl Polyline {
     /// bulge of 0 and every input vertex is still present.
     #[must_use]
     pub fn with_arcs_flattened(&self, tolerance_mm: f64) -> Polyline {
+        let vertices = self
+            .flattened_with_sources(tolerance_mm)
+            .into_iter()
+            .map(|(p, _)| Vertex::line(p.x, p.y))
+            .collect();
+        Polyline::new(vertices, self.closed)
+    }
+
+    /// The vertices of [`Polyline::with_arcs_flattened`], each with the
+    /// arc its outgoing chord is part of: the index of the segment that
+    /// arc is in [`Polyline::segments`], and the arc. `None` where the
+    /// outgoing segment is a line, or there is none (an open polyline's
+    /// last vertex). The boolean that keeps arcs maps its output back to
+    /// these (`crate::boolean_arcs`).
+    pub(crate) fn flattened_with_sources(
+        &self,
+        tolerance_mm: f64,
+    ) -> Vec<(Point, Option<(usize, Arc)>)> {
         let tolerance_mm = tolerance_mm.max(EPS_MM);
         let mut vertices = Vec::with_capacity(self.vertices.len());
-        for seg in self.segments() {
-            vertices.push(Vertex::line(seg.start.x, seg.start.y));
-            if let Some(arc) = seg.arc() {
-                let steps = chord_count(arc, tolerance_mm);
-                for i in 1..steps {
-                    let angle = arc.start_angle_rad + arc.sweep_rad * (i as f64) / (steps as f64);
-                    let p = arc.centre + Vec2::new(angle.cos(), angle.sin()) * arc.radius_mm;
-                    vertices.push(Vertex::line(p.x, p.y));
+        for (index, seg) in self.segments().enumerate() {
+            match seg.arc() {
+                Some(arc) => {
+                    vertices.push((seg.start, Some((index, arc))));
+                    let steps = chord_count(arc, tolerance_mm);
+                    for i in 1..steps {
+                        let angle =
+                            arc.start_angle_rad + arc.sweep_rad * (i as f64) / (steps as f64);
+                        let p = arc.centre + Vec2::new(angle.cos(), angle.sin()) * arc.radius_mm;
+                        vertices.push((p, Some((index, arc))));
+                    }
                 }
+                None => vertices.push((seg.start, None)),
             }
         }
         // `segments` starts one at every vertex but the last of an open
@@ -542,9 +580,9 @@ impl Polyline {
             self.vertices.len().saturating_sub(1)
         };
         for v in self.vertices.iter().skip(covered) {
-            vertices.push(Vertex::line(v.x, v.y));
+            vertices.push((v.point(), None));
         }
-        Polyline::new(vertices, self.closed)
+        vertices
     }
 
     /// The same path with no arc past a half turn (#694). Each arc with
@@ -637,7 +675,7 @@ impl Polyline {
 /// area, and its caller drops it.
 pub(crate) fn without_spikes(vertices: impl IntoIterator<Item = Vertex>) -> Vec<Vertex> {
     // `b` between `a` and `c` is a spike, or `b` repeats `a`.
-    let spike = |a: Vertex, b: Vertex, c: Vertex| {
+    without_spikes_by(vertices, |a: Vertex, b: Vertex, c: Vertex| {
         let ab = b.point() - a.point();
         let length = ab.length();
         let straight = a.bulge.abs() < BULGE_EPS && b.bulge.abs() < BULGE_EPS;
@@ -645,7 +683,43 @@ pub(crate) fn without_spikes(vertices: impl IntoIterator<Item = Vertex>) -> Vec<
             || (straight
                 && ab.dot(c.point() - b.point()) < 0.0
                 && (ab.cross(c.point() - a.point()) / length).abs() <= EPS_MM)
-    };
+    })
+}
+
+/// [`without_spikes`] with a spike's tip within `tolerance_mm` of the
+/// line between its neighbours: the sliver it makes is no wider than
+/// that. A drawing's curves, once flattened, can double back a few
+/// micrometres and cross themselves where a curve's handle overshoots,
+/// which a cutter cannot tell from a line; the leg out to such a tip can
+/// be far shorter than the leg back, so the width is measured across
+/// the sliver, from the tip.
+pub(crate) fn without_spikes_within(
+    vertices: impl IntoIterator<Item = Vertex>,
+    tolerance_mm: f64,
+) -> Vec<Vertex> {
+    let tolerance_mm = tolerance_mm.max(EPS_MM);
+    without_spikes_by(vertices, |a: Vertex, b: Vertex, c: Vertex| {
+        let ab = b.point() - a.point();
+        let ac = c.point() - a.point();
+        let straight = a.bulge.abs() < BULGE_EPS && b.bulge.abs() < BULGE_EPS;
+        let across = ac.length();
+        // Out and straight back to where it began encloses nothing.
+        let width = if across > EPS_MM {
+            (ac.cross(ab) / across).abs()
+        } else {
+            0.0
+        };
+        ab.length() <= EPS_MM
+            || (straight && ab.dot(c.point() - b.point()) < 0.0 && width <= tolerance_mm)
+    })
+}
+
+/// The walk of [`without_spikes`], with `spike` saying whether `b`
+/// between `a` and `c` is one.
+fn without_spikes_by(
+    vertices: impl IntoIterator<Item = Vertex>,
+    spike: impl Fn(Vertex, Vertex, Vertex) -> bool,
+) -> Vec<Vertex> {
     let mut out: Vec<Vertex> = Vec::new();
     for v in vertices {
         out.push(v);

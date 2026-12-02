@@ -17,6 +17,8 @@
 one = "“{name}”"
 many = "{count} {count|shape|shapes}"
 pictures = "{count} {count|picture|pictures}"
+# Shapes and pictures together (capability 58b): each kind's subject.
+items = "{shapes} and {pictures}"
 
 # The undo labels (functional spec, capability 52): the Edit menu shows
 # the step it would undo.
@@ -101,11 +103,15 @@ fillet = "Fillet corner of {subject}"
 fillets = "Fillet {count} {count|corner|corners} of {subject}"
 chamfer = "Chamfer corner of {subject}"
 chamfers = "Chamfer {count} {count|corner|corners} of {subject}"
+# Corners of several shapes cut in one step (the Fillet or Chamfer tool).
+fillet_shapes = "Fillet corners of {subject}"
+chamfer_shapes = "Chamfer corners of {subject}"
 make_straight = "Straighten segment of {subject}"
 make_arc = "Make segment of {subject} an arc"
 make_curve = "Make segment of {subject} a curve"
 offset = "Offset {subject}"
 weld = "Weld {subject}"
+repair = "Repair {subject}"
 subtract = "Subtract from {subject}"
 intersect = "Intersect {subject}"
 trim = "Trim {subject}"
@@ -149,7 +155,7 @@ height_help = "How deep the stock is, along Y, front to back: above 0 and at mos
 thickness = "Thickness"
 thickness_help = "How thick the material is: above 0 and at most 6000 mm (236 in). Measure it; every depth is checked against it. Empty is not set, and export refuses until it is."
 margin = "Margin"
-margin_help = "How far the stock reaches past the visible shapes on every side when Fit to shapes sizes it: a length, 0 or more. It is not saved with the project."
+margin_help = "How far the stock reaches past the visible shapes and pictures on every side when Fit to shapes sizes it: a length, 0 or more. It is not saved with the project."
 fit = "Fit to shapes"
 
 [project.origin]
@@ -230,6 +236,26 @@ decimals_inch_help = "How many decimal places the program writes for an inch: a 
 canned = "Canned drill cycles"
 canned_help = "Write Drill operations as the controller's canned cycles."
 no_canned = "Not offered: {name} has no canned cycles."
+# Format 32 (the maintainer's request after testing with gSender,
+# 2026-11-29): how one program for all tools starts with its first bit.
+# Shown only where the post-processor has a tool-change stop (M6).
+first_tool = "First tool"
+first_tool_help = "How one program for all tools starts with its first bit. Set it silently: an M61 line tells grblHAL which bit you fitted, with no stop. Stop for it: the program starts with the same tool-change stop as every later bit (T1 M6), which grblHAL skips if that bit is already its current tool; for gSender, which flags the M61 line as invalid. Either way your sender must stop at M6: in gSender, set Tool Changing to Pause or a re-zero wizard, never its default, Ignore. One program per tool writes neither."
+first_tool_set = "Set it silently (M61)"
+first_tool_change = "Stop for it, as for later bits (M6)"
+# Format 32 (the maintainer's gSender test, 2026-11-29: grblHAL refused
+# T55 with error 38, its tool table being smaller): which T numbers one
+# program for all tools writes. Shown where the controller has M6.
+tool_numbers = "Tool numbers"
+tool_numbers_help = "Which T numbers one program for all tools writes. In cut order: T1, T2… as the program uses them; your controller's tool table only needs as many entries as the job has tools. As numbered: each tool's own number, for a tool rack. The program's messages name a tool's own number beside the one written. One program per tool writes no T word and names each bit by its own number."
+tool_numbers_cut_order = "In cut order"
+tool_numbers_as_numbered = "As numbered"
+max_tool_number = "Highest tool number"
+max_tool_number_help = "The highest T number your controller's tool table holds, so export stops a program that needs a higher one, naming the tool, instead of the controller refusing the line (grblHAL error 38). A whole number of 1 or more; empty is no limit."
+# Capability 51a: the machine a new project starts with.
+new_projects = "Use for new projects"
+new_projects_help = "New, New from drawing and New from picture will start with this controller and these settings, spindle control and programs included. Projects already made keep their own."
+new_projects_set = "New projects start with this controller and these settings."
 
 # The app's window (slice 3, #532): title, menus, header, panels, status
 # bar, the empty state, the unsaved-changes sheet, file dialogs, and the
@@ -256,11 +282,19 @@ grid_show = "Show Grid"
 grid_spacing = "Spacing"
 grid_automatic = "Automatic Spacing"
 convert_to_path = "Convert to Path"
-fillet_corners = "Fillet Corners…"
+fillet_corners = "Fillet or Chamfer Corners…"
 offset = "Offset…"
 weld = "Weld"
 subtract = "Subtract"
 intersect = "Intersect"
+# Ticked, Weld, Subtract and Intersect replace the first selected shape
+# alone, and the others stay (after the maintainer's request,
+# 2026-11-29).
+keep_tool_shapes = "Keep Tool Shapes"
+# Ticked, every kind of copy is a linked copy of its shape (phase 6,
+# capability 127a; after the maintainer's request, 2026-12-01).
+linked_copies = "Linked Copies"
+repair = "Repair Outline"
 join = "Join…"
 # The Tab tool, in the Shape menu since the review of 2026-11-23: it is
 # seldom wanted, a Profile mostly placing its own tabs.
@@ -470,6 +504,7 @@ opened_notes = "Opened {name}: {count} {count|change|changes} from upgrading the
 saved = "Saved {name}"
 open_failed = "Cannot open {name}: {reason}"
 save_failed = "Cannot save {name}: {reason}"
+save_exists = "Not saved: “{name}” already exists. To replace it, choose it by name in Save As."
 imported = "Imported {count} {count|shape|shapes} from {name}"
 import_failed = "Cannot import {name}: {reason}"
 not_a_drawing = "{name} is not an SVG or DXF drawing"
@@ -520,6 +555,29 @@ subtract_help = "Subtract: the first shape selected, with the others taken out o
 intersect_help = "Intersect: only what all the selected closed shapes share."
 needs_one = "Select a shape first."
 needs_two = "Select two or more shapes first."
+# The tool strip's modify section (the maintainer's grouping,
+# 2026-11-30): grouped as the drawing tools are, each group's button
+# holding its command last used and listing the others.
+group_combine = "Combine shapes"
+group_corners = "Corner tools"
+group_copies = "Copy tools"
+group_paths = "Path tools"
+modify_group_help = "{tool}; the list beside it also has {others}"
+modify_group_choose = "Choose from the list: {all}"
+sketch_options = "Sketch options"
+sketch_options_help = "Options for what you draw and change next: construction geometry, whether Weld, Subtract and Intersect keep their tool shapes, and whether copies are linked"
+draw_construction = "Draw as Construction"
+draw_construction_help = "Ticked, the shapes you draw next are construction geometry: guides to snap to and measure from, drawn dashed, which no operation cuts. The drawing tools' Construction switch is the same setting."
+keep_tool_shapes_help = "Ticked, Weld, Subtract and Intersect change the first selected shape only, and leave the other shapes where they are, still cut by their operations."
+linked_copies_help = "Ticked, a copy (Duplicate, Paste, Array, Mirror) is a linked copy of its shape: a change to one, its size, its depth, its operations or its tabs, changes them all. An Alt-drag always makes a linked copy, and the Array and Mirror bars can choose for one array or mirror. Either way a copy is cut by the operations that cut its shape, and has its tabs."
+chamfer = "Chamfer"
+chamfer_help = "Chamfer: cut off the corners you pick, the same distance back along each side."
+fillet = "Fillet"
+fillet_help = "Fillet: round the corners you pick with an arc tangent to both sides."
+mirror = "Mirror"
+mirror_help = "Mirror: the selected shapes reflected about a line you click or type."
+repair = "Repair Outline"
+repair_help = "Repair Outline: the selected shapes' outlines closed exactly and untangled, so they can be cut."
 snapping = "Snapping"
 snapping_help = "Snapping on or off, and what a point snaps to"
 zoom_out = "Zoom out"
@@ -1018,6 +1076,8 @@ depth = "Depth"
 depth_help = "How deep the cut goes below the stock top, in the project's units: above 0. Empty is not set, and the operation cannot be exported until you type it."
 step_down = "Step-down"
 step_down_help = "How much deeper each pass cuts than the one before, in the project's units: above 0. Empty takes the tool's Step-down, shown in grey."
+depth_passes = "Depth passes"
+depth_passes_help = "Even: every pass the same depth, no deeper than the step-down. Full steps first: full step-downs, the remainder last."
 through_cut_allowance = "Through-cut allowance"
 through_cut_allowance_help = "How far a cut that goes through the stock carries on below it, into the spoilboard, in the project's units: 0 or more. A Depth as great as the stock is thick is a through cut; 0 stops it at the stock bottom, which can leave a skin."
 side = "Side"
@@ -1159,7 +1219,7 @@ v_carve_strategy_help = "Along the shape's middle (Medial), or in rings stepping
 ring_step_over = "Ring step-over"
 ring_step_over_help = "How far each ring steps in from the one outside it, in the project's units: above 0. A small step keeps the corners crisp."
 floor_step_over = "Floor stepover"
-floor_step_over_help = "How far apart the V-bit's rings on the flat floor are, as a percentage of its cut width there: above 0 and at most 100 %. Empty takes the tool's Stepover, shown in grey."
+floor_step_over_help = "How far apart the V-bit's rings on the flat floor are, as a percentage of its cut width there: above 0 and at most 100 %. The ridges left between rings are that share of the flat depth, so 10 % is usual for a V-bit: an end mill's 40 % leaves ridges almost half as tall as the floor is deep. Empty takes the tool's Stepover, shown in grey."
 clearing = "Clearing passes"
 clearing_help = "End mills that clear the flat floor before the V-bit, largest first; each pass cuts only what the ones before it could not reach."
 pass_tool = "Tool"
@@ -1239,6 +1299,8 @@ none = "None"
 dogbone = "Dogbone"
 t_bone = "T-bone"
 full_depth_first = "Full depth first"
+even = "Even"
+full_steps_first = "Full steps first"
 pass_first = "Pass first"
 count = "Count"
 at_distances = "Distances"
@@ -1460,6 +1522,11 @@ picture_locked_help = "On, the picture cannot be moved or resized by a drag or a
 picture_proportions = "A picture keeps its proportions: the other side follows"
 picture_locked = "Locked"
 picture_one_size = "Select one picture to type its size"
+# Shapes and pictures selected together (capability 58b, 2026-11-29).
+title_items = "Properties · {shapes} {shapes|shape|shapes} and {pictures} {pictures|picture|pictures}"
+items_one_size = "A picture keeps its proportions, so shapes and pictures are not scaled together. Select only shapes to scale them, or one picture to resize it."
+items_w_help = "The width of the box round the selected shapes and pictures, along X. Read-only: a picture keeps its proportions, so shapes and pictures are not scaled together."
+items_h_help = "The height of the box round the selected shapes and pictures, along Y. Read-only: a picture keeps its proportions, so shapes and pictures are not scaled together."
 picture_carved_by = "Carved by: {names}"
 picture_not_carved = "No Photo V-Carve carves the selection"
 picture_hover = "Picture “{name}”"
@@ -1481,6 +1548,7 @@ menu_rotate_anticlockwise = "Rotate 90° Anticlockwise"
 menu_rotate = "Rotate…"
 menu_flip_horizontal = "Flip Horizontal"
 menu_flip_vertical = "Flip Vertical"
+menu_mirror = "Mirror…"
 menu_centre_on_stock = "Centre on Stock"
 menu_array = "Array…"
 menu_align = "Align"
@@ -1515,6 +1583,7 @@ distribute_vertical_centres = "Distribute vertically by centres"
 disabled_nothing = "Select shapes to rotate, flip or centre them"
 disabled_locked = "Every selected shape is locked: unlock one to arrange it"
 disabled_pictures = "A picture cannot be rotated or flipped"
+disabled_with_pictures = "Pictures do not turn or flip. Select only shapes to rotate or flip them."
 disabled_distribute = "Select three or more unlocked shapes to distribute them"
 locked_one = "“{name}” is locked, so it stayed where it was"
 locked_many = "{count} locked {count|shape|shapes} stayed where {count|it was|they were}: {names}"
@@ -1590,6 +1659,7 @@ setup_sheet_title = "Save the setup sheet"
 setup_sheet_filter = "Web page"
 setup_sheet_saved = "Saved the setup sheet to {path}"
 setup_sheet_failed = "The setup sheet was not saved: {reason}"
+setup_sheet_exists = "The setup sheet was not saved: “{name}” already exists. To replace it, choose it by name."
 
 # The setup sheet's labels (functional spec, capability 77b): the page
 # `dc_job::setup_sheet::render` writes. Its other text is the CLI's: the
@@ -1691,7 +1761,6 @@ slot_second = "Click the centre of the other end, or type its length"
 slot_width = "Click to set the width, or type it"
 gear_first = "Click the centre"
 gear_second = "Click a point on the outside circle, or type its diameter"
-gear_sizes = "Set the gear's sizes, then Done"
 path_first = "Click the first point"
 line_next = "Click the next point; Enter finishes, a click on the first point closes"
 arc_end = "Click where the arc ends"
@@ -1737,15 +1806,15 @@ y = "The point's Y, measured from the origin, in the project's units."
 width = "The shape's extent along its own X axis, in the project's units; above 0."
 height = "The shape's extent along its own Y axis, in the project's units; above 0."
 diameter = "The distance across, through the centre: a circle's, or a gear's over the tips of its teeth; above 0."
-radius = "A radius, in the project's units: a polygon's from its centre to a corner, or to the middle of a side when it is measured to the flats; an arc's to its curve."
+radius = "A radius, in the project's units: a polygon's from its centre to a corner, or to the middle of a side when it is circumscribed; an arc's to its curve."
 angle = "A direction in degrees, anticlockwise from +X: 0 points right and 90 points up."
 length = "A length, in the project's units: a segment's from the last point, a slot's between the centres of its two round ends."
 slot_width = "The slot's width, measured across it: the diameter of its two round ends; above 0."
 teeth = "How many teeth the gear has, 6 to 200."
 pressure_angle = "The angle of the involute flanks, 10 to 35 degrees; 20 is the usual one."
-whole_depth = "A tooth's height from its tip to its root; 2.25 modules is the usual depth."
-root_fillet = "The radius that rounds the corners where a tooth meets the root; 0 leaves them sharp."
-crest_radius = "The radius that rounds the corners of a tooth's tip; 0 leaves them sharp."
+whole_depth = "A tooth's height from its tip to its root; 2.25 modules is the usual depth. Empty in the Gear tool, it is 2.25 modules of the gear being drawn."
+root_fillet = "The radius that rounds the corners where a tooth meets the root; 0 leaves them sharp. Empty in the Gear tool, it is 0.15 modules."
+crest_radius = "The radius that rounds the corners of a tooth's tip; 0 leaves them sharp. Empty in the Gear tool, it is 0.2 modules."
 bore = "The diameter of the hole through the gear's centre; leave it empty, or 0, for no hole."
 corner_size = "The radius of a rounded corner, or how far a chamfered one is cut back along each side; held to half the shorter side."
 sides = "How many sides the polygon has, 3 to 50."
@@ -1770,7 +1839,7 @@ construction = "Construction"
 construction_help = "On, the shapes drawn next are construction geometry: guides to snap to and measure from, drawn dashed, which no operation cuts."
 construction_off = "Off"
 construction_on = "On"
-measure_help = "What the radius reaches: a corner of the polygon, or the middle of a side, which is half a hexagon's spanner size."
+measure_help = "How the polygon sits on the circle its radius draws: Inscribed, the radius reaches the corners; circumscribed, it reaches the middle of each side, half a hexagon's spanner size."
 flanks = "Flanks"
 flanks_involute = "Involute"
 flanks_straight = "Straight"
@@ -1786,8 +1855,10 @@ corners_square = "Square"
 corners_rounded = "Rounded"
 corners_chamfered = "Chamfered"
 measure = "Measure"
-measure_corners = "To the corners"
-measure_flats = "To the flats"
+measure_corners = "Inscribed"
+measure_corners_help = "To the corners: the radius reaches each corner, and the polygon is inscribed in a circle of that radius."
+measure_flats = "Circumscribed"
+measure_flats_help = "To the flats: the radius reaches the middle of each side, and the polygon is circumscribed about a circle of that radius; a hexagon's is half its spanner size."
 
 # A line under the fields that is read, not typed.
 [draw.note]
@@ -1803,6 +1874,34 @@ crest_radius_too_large = "the crest radius is too large for the tooth spacing; t
 bore_too_large = "the bore diameter must be smaller than the root diameter, {root}"
 radius_too_small = "an arc between these ends has a radius of {least} or more"
 not_an_angle = "`{text}` is not an angle; type degrees, anticlockwise from +X, as 30 or -45.5"
+
+# Properties' heading for several shapes (the maintainer's testing,
+# 2026-11-30): the kind they share, as [draw.name] calls one; a kind of
+# the same family (polygons, paths) when they differ within it; else
+# `mixed`.
+[shape.many]
+line = "Lines"
+arc = "Arcs"
+spline = "Splines"
+path = "Paths"
+gear = "Gears"
+text = "Texts"
+rectangle = "Rectangles"
+circle = "Circles"
+ellipse = "Ellipses"
+slot = "Slots"
+polygon = "Polygons"
+polygon_3 = "Triangles"
+polygon_4 = "Squares"
+polygon_5 = "Pentagons"
+polygon_6 = "Hexagons"
+polygon_7 = "Heptagons"
+polygon_8 = "Octagons"
+polygon_9 = "Nonagons"
+polygon_10 = "Decagons"
+polygon_11 = "Hendecagons"
+polygon_12 = "Dodecagons"
+mixed = "Mixed shapes"
 
 # Properties' Shape section (capability 84): a width and a height in
 # full, since the placement's W and H are beside them.
@@ -1872,7 +1971,7 @@ intersect = "{name} intersect"
 # 94 and 97): the tool bar is their popover.
 [adjust.name]
 offset = "Offset"
-fillet = "Fillet Corners"
+fillet = "Fillet or Chamfer"
 join = "Join"
 array = "Array"
 
@@ -1918,6 +2017,41 @@ grid = "Set the copies and their spacing, then Done"
 centre = "Click the centre of the circle, or type it"
 circular = "Set the copies and the angle, then Done"
 
+# The Array and Mirror bars' choice (phase 6, capability 127a): for
+# this array or mirror alone, starting at the Linked Copies option of
+# Sketch options and the Shape menu (amended 2026-12-02, after the
+# maintainer's request).
+[copies]
+linked = "Linked Copies"
+linked_array_help = "For this array: Linked, the copies share the shape's outline, so a change to one (a size, its operations, its tabs) changes them all; Independent, each copy is a shape of its own. Either way they are cut as the shape is. The default is set in Sketch options."
+linked_mirror_help = "For this mirror: Linked, the mirrored copies share the shapes' outlines, so a change to one (a size, its operations, its tabs) changes them all; Independent, each copy is a shape of its own. Either way they are cut as the shapes are. The default is set in Sketch options."
+linked_on = "Linked"
+linked_off = "Independent"
+
+# Arrange ▸ Mirror… (capability 98c; after the maintainer's request,
+# 2026-11-29): the selection mirrored about a clicked or typed line.
+[mirror]
+name = "Mirror"
+vertical = "Vertical"
+vertical_help = "Mirror left to right at once, about the upright line through the selection's Origin."
+horizontal = "Horizontal"
+horizontal_help = "Mirror top to bottom at once, about the level line through the selection's Origin."
+original = "Original"
+original_help = "Keep: the mirrored shapes are new copies, cut as the originals are, and the originals stay, as one half of a symmetric design needs. Move: the shapes themselves are mirrored."
+original_keep = "Keep"
+original_move = "Move"
+x_help = "The X of a point the mirror line runs through, measured from the origin, in the project's units."
+y_help = "The Y of a point the mirror line runs through, measured from the origin, in the project's units."
+angle_help = "The mirror line's direction in degrees, anticlockwise from +X: 90 is upright, 0 is level. Typed, one click gives the point it runs through."
+locked_one = "“{name}” is locked, so it was not mirrored"
+locked_many = "{count} locked {count|shape was|shapes were} not mirrored: {names}"
+
+[mirror.prompt]
+first = "Click the first point of the mirror line, or choose Vertical or Horizontal"
+second = "Click the second point of the mirror line"
+through = "Click a point the line runs through, or type it, then Done"
+done = "Done mirrors the selection about the line"
+
 [adjust]
 side = "Side"
 side_help = "Which side of the outline the offset is made on. An open path has a left and a right, as seen along the direction it was drawn."
@@ -1935,11 +2069,47 @@ join_alone = "{count} {count|path|paths} reached nothing and {count|was|were} le
 [adjust.prompt]
 select = "Select the shapes first, then choose this again"
 offset = "Offset the selection: set the distance and the side, then Done"
-fillet = "Round every corner of the shape that can take the radius, then Done"
 join = "Join the selected open paths whose ends are this near, then Done"
 
-[adjust.refused]
-one_shape = "Fillet Corners takes one shape at a time: select one."
+# The Fillet or Chamfer tool (capability 93; after the maintainer's
+# request, 2026-11-29): any corner of any shape, picked on the Viewport,
+# or every corner of the selected shapes.
+[corners]
+cut = "Corner"
+cut_help = "Fillet rounds each corner with an arc tangent to both sides; Chamfer cuts it off straight, the same distance back along each side."
+cut_fillet = "Fillet"
+cut_chamfer = "Chamfer"
+which = "Corners"
+which_help = "The corners you clicked, or every corner of the selected shapes."
+which_picked = "Picked"
+which_all = "All of selected"
+radius_help = "The radius of the arc that rounds each corner, as the shape is seen."
+distance_help = "How far each corner is cut back along each of its sides, as the shape is seen."
+left = "{count} {count|corner|corners} not cut: {reason}"
+# All of selected: the corners left out, said in the bar before Done.
+skipped = "{count} {count|corner|corners} skipped: {reason}"
+# Picked corners the size does not fit: Done waits until it does.
+misfit = "{count} picked {count|corner does|corners do} not fit: {reason}"
+
+[corners.prompt]
+pick = "Click a corner to pick it; Shift-click to pick more"
+picked = "{count} {count|corner|corners} picked: set the size, then Done"
+all = "Every corner of the selected shapes: set the size, then Done"
+
+[corners.refused]
+none = "Click the corners to fillet or chamfer, or select shapes and choose All of selected."
+
+# Why a corner cannot be cut (after the maintainer's testing,
+# 2026-11-30): the tool bar's prompt over it, a note before Done, and
+# the status bar. {size}, {first}, {second} and {max} are lengths with
+# their unit.
+[corners.reason]
+fillet_too_large = "A {size} fillet is too large for this corner: its sides are {first} and {second} long, and it takes less than {max}"
+chamfer_too_large = "A {size} chamfer is too large for this corner: its sides are {first} and {second} long"
+on_curve = "This corner is on a curve: corners on curves cannot be filleted or chamfered yet"
+end = "The end of an open path is not a corner"
+flat = "The two sides are in line here, so there is no corner"
+not_positive = "The size must be greater than 0"
 
 # Set scale… (capability 101): a picture scaled by two points.
 [scale]
@@ -1988,6 +2158,7 @@ not_closed = "“{name}” is not a closed outline, so it encloses no area to we
 two_shapes = "Select two or more closed shapes."
 no_overlap = "The shapes share no area, so there is nothing to keep."
 nothing_left = "Nothing is left of the first shape."
+repair_nothing = "Nothing to repair: each selected outline is closed and crosses nowhere."
 
 # The Edit nodes tool (capability 92): its bar's prompt and buttons, and
 # why an edit was refused.
@@ -2018,8 +2189,7 @@ break_one = "Select the one node to break the path at."
 break_end = "A path cannot be broken at its end."
 no_corner = "Select the corners to round or chamfer; no corner here can take that size."
 no_segment = "Select a segment to change what it is."
-corner_too_large = "the sides are too short: this corner takes less than {max}"
-some_corners = "Some corners were left as they are: {reason}"
+some_corners = "Some corners were left as they are. {reason}"
 
 [node.problem]
 radius = "an arc between these ends cannot have that radius: it is under half the distance between them"
@@ -2040,7 +2210,7 @@ special = "Slot and gear tools"
 # its box that a resize, a turn and a flip are made about.
 [origin]
 label = "Origin"
-help = "The point of the selection's box that stays where it is when you resize, turn or flip it: a corner, the middle of a side, or the centre. X and Y are still measured to the bottom-left corner."
+help = "The point of the selection's box that stays where it is when you resize, turn or flip it: a corner, the middle of a side, or the centre. X and Y are this point's, and a typed X or Y places it."
 named = "Origin: {point}"
 top_left = "Top left"
 top = "Top"
@@ -2145,6 +2315,11 @@ label = "Colour"
 material = "Material"
 operation = "By operation"
 depth = "By depth"
+
+[sim.opacity]
+label = "Stock opacity"
+help = "How solid the stock is drawn, 10 % to 100 %. Lower it to see the toolpath, the tool and the bed through the stock: the path at the bottom of a deep cut, or under stock not yet cut."
+value = "{percent} %"
 
 [sim.layers]
 label = "Layers"

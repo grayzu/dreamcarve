@@ -13,10 +13,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use dc_app::import::DrawingFormat;
 use dc_app::{Prefs, Theme};
-use dc_import::{DxfImportOptions, SvgImportOptions};
-use dc_job::Drawing;
+use dc_geometry::shapes::gear::{
+    GearCrest, GearFlanks, GearRoot, MAX_PRESSURE_ANGLE_DEG, MAX_TEETH, MIN_PRESSURE_ANGLE_DEG,
+    MIN_TEETH,
+};
 use dreamcarve_shell::gui_prefs;
 use dreamcarve_shell::{GuiPrefs, ShellError, StagedFile};
 
@@ -79,21 +80,54 @@ pub fn stem(path: &Path) -> String {
     )
 }
 
-/// The drawing in `bytes`, read as `format` with the importer's default
-/// options, for the bundled coaster example; a user's drawing goes
-/// through the Import drawing sheet.
-///
-/// # Errors
-///
-/// The importer's message, for the status bar.
-pub fn read_drawing(format: DrawingFormat, bytes: &[u8]) -> Result<Drawing, String> {
-    match format {
-        DrawingFormat::Svg => dc_import::import_svg(bytes, &SvgImportOptions::default())
-            .map(|(import, _warnings)| Drawing::Svg(import))
-            .map_err(|e| e.to_string()),
-        DrawingFormat::Dxf => dc_import::import_dxf(bytes, &DxfImportOptions::default())
-            .map(|(import, _warnings)| Drawing::Dxf(import))
-            .map_err(|e| e.to_string()),
+/// `path` ending in `.extension` (any case): as it is when it does, and
+/// with `.extension` added to its whole name when it does not, so `door`
+/// becomes `door.dcv` and `door.html` becomes `door.html.dcv`, never a
+/// project written over a page. The save dialogs of Linux add no
+/// extension, and Windows' keeps one the user typed; macOS's adds it.
+#[must_use]
+pub fn with_extension(path: &Path, extension: &str) -> PathBuf {
+    if path
+        .extension()
+        .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case(extension))
+    {
+        return path.to_path_buf();
+    }
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".");
+    name.push(extension);
+    path.with_file_name(name)
+}
+
+/// The Gear tool's options as `gui.toml` keeps them: a name this build
+/// does not know, or a size out of its range, is the default.
+fn gear_from_file(file: &gui_prefs::Drawing) -> dc_app::prefs::GearPrefs {
+    let default = dc_app::prefs::GearPrefs::default();
+    let length = |size: Option<f64>, least: f64| size.filter(|mm| mm.is_finite() && *mm >= least);
+    dc_app::prefs::GearPrefs {
+        teeth: Some(file.gear_teeth)
+            .filter(|teeth| (MIN_TEETH..=MAX_TEETH).contains(teeth))
+            .unwrap_or(default.teeth),
+        flanks: match file.gear_flanks.as_str() {
+            "straight" => GearFlanks::Straight,
+            _ => GearFlanks::Involute,
+        },
+        pressure_angle_deg: Some(file.gear_pressure_angle_deg)
+            .filter(|angle| (MIN_PRESSURE_ANGLE_DEG..=MAX_PRESSURE_ANGLE_DEG).contains(angle))
+            .unwrap_or(default.pressure_angle_deg),
+        root: match file.gear_root.as_str() {
+            "flat" => GearRoot::Flat,
+            "sharp" => GearRoot::Sharp,
+            _ => GearRoot::Rounded,
+        },
+        crest: match file.gear_crest.as_str() {
+            "rounded" => GearCrest::Rounded,
+            _ => GearCrest::Flat,
+        },
+        whole_depth_mm: length(file.gear_whole_depth_mm, f64::MIN_POSITIVE),
+        root_fillet_mm: length(file.gear_root_fillet_mm, 0.0),
+        crest_radius_mm: length(file.gear_crest_radius_mm, 0.0),
+        bore_diameter_mm: length(file.gear_bore_mm, f64::MIN_POSITIVE),
     }
 }
 
@@ -186,6 +220,7 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
             held.hold(dc_app::Drawing::from_key(&file.drawing.tool).unwrap_or_default());
             held
         },
+        held_modify: dc_app::tool::HeldModify::default(),
         drawing: dc_app::prefs::DrawingPrefs {
             corners: dc_app::tool::CornerStyle::from_key(&file.drawing.corners).unwrap_or_default(),
             corner_mm: file
@@ -200,10 +235,13 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
                 "flats" => dc_project::Measured::Flats,
                 _ => dc_project::Measured::Corners,
             },
+            gear: gear_from_file(&file.drawing),
         },
-        // Session state: what Offset…, Fillet Corners… and Join were last
+        // Session state: what Offset…, Fillet or Chamfer Corners… and Join were last
         // given is not in `gui.toml`.
         adjust: dc_app::tool::AdjustPrefs::default(),
+        keep_tool_shapes: file.shape.keep_tool_shapes,
+        copy_link: dc_app::CopyLink::from_linked(file.shape.linked_copies),
         text: dc_app::prefs::TextPrefs {
             font: dc_project::FontRef {
                 family: file.text.family.clone(),
@@ -248,8 +286,14 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
                     .simulation
                     .speed
                     .and_then(dc_app::sim::Speed::of_multiple),
+                stock_opacity_percent: dc_app::sim::SimPrefs {
+                    stock_opacity_percent: file.simulation.stock_opacity_percent,
+                    ..defaults
+                }
+                .stock_opacity_percent(),
             }
         },
+        machine: file.machine.clone(),
     }
 }
 
@@ -334,6 +378,28 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
                 dc_project::Measured::Flats => "flats",
             }
             .to_owned(),
+            gear_teeth: prefs.drawing.gear.teeth,
+            gear_flanks: match prefs.drawing.gear.flanks {
+                GearFlanks::Involute => "involute",
+                GearFlanks::Straight => "straight",
+            }
+            .to_owned(),
+            gear_pressure_angle_deg: prefs.drawing.gear.pressure_angle_deg,
+            gear_root: match prefs.drawing.gear.root {
+                GearRoot::Rounded => "rounded",
+                GearRoot::Flat => "flat",
+                GearRoot::Sharp => "sharp",
+            }
+            .to_owned(),
+            gear_crest: match prefs.drawing.gear.crest {
+                GearCrest::Flat => "flat",
+                GearCrest::Rounded => "rounded",
+            }
+            .to_owned(),
+            gear_whole_depth_mm: prefs.drawing.gear.whole_depth_mm,
+            gear_root_fillet_mm: prefs.drawing.gear.root_fillet_mm,
+            gear_crest_radius_mm: prefs.drawing.gear.crest_radius_mm,
+            gear_bore_mm: prefs.drawing.gear.bore_diameter_mm,
         },
         text: gui_prefs::Text {
             family: prefs.text.font.family.clone(),
@@ -348,6 +414,10 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
             }
             .to_owned(),
         },
+        shape: gui_prefs::ShapeMenu {
+            keep_tool_shapes: prefs.keep_tool_shapes,
+            linked_copies: prefs.copy_link.is_linked(),
+        },
         simulation: gui_prefs::Simulation {
             quality: dc_app::sim::quality_name(prefs.sim.quality).to_owned(),
             colour: prefs.sim.colouring.as_str().to_owned(),
@@ -359,13 +429,42 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
             uncut: prefs.sim.uncut_shown,
             uncut_mm: prefs.sim.uncut_mm(),
             speed: prefs.sim.speed.map(dc_app::sim::Speed::multiple),
+            stock_opacity_percent: prefs.sim.stock_opacity_percent(),
         },
+        machine: prefs.machine.clone(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dc_app::import::DrawingFormat;
+
+    /// A name without the extension gets it added; one with it, in any
+    /// case, is kept; one with another gets it added after, so no project
+    /// is written under a page's name.
+    #[test]
+    fn with_extension_adds_what_is_missing() {
+        let p = |s: &str| PathBuf::from(s);
+        assert_eq!(with_extension(&p("/jobs/door"), "dcv"), p("/jobs/door.dcv"));
+        assert_eq!(
+            with_extension(&p("/jobs/door.dcv"), "dcv"),
+            p("/jobs/door.dcv")
+        );
+        assert_eq!(
+            with_extension(&p("/jobs/door.DCV"), "dcv"),
+            p("/jobs/door.DCV")
+        );
+        assert_eq!(
+            with_extension(&p("/jobs/door.html"), "dcv"),
+            p("/jobs/door.html.dcv")
+        );
+        assert_eq!(
+            with_extension(&p("/jobs/door-setup"), "html"),
+            p("/jobs/door-setup.html")
+        );
+        assert_eq!(with_extension(&p("v1.2"), "dcv"), p("v1.2.dcv"));
+    }
 
     /// Every preference survives the trip to `gui.toml`'s record and back.
     #[test]
@@ -400,11 +499,27 @@ mod tests {
         prefs.snap.radius_px = 20.0;
         prefs.grid_spacing_mm = Some(6.35);
         prefs.drawing_tool = dc_app::Drawing::Slot;
+        prefs.keep_tool_shapes = true;
+        prefs.copy_link = dc_app::CopyLink::Own;
+        let mut machine = dc_project::PostProcessorRef::latest("grbl").unwrap();
+        machine.spindle_control = dc_project::SpindleControl::Manual;
+        prefs.machine = Some(machine);
         prefs.drawing = dc_app::prefs::DrawingPrefs {
             corners: dc_app::tool::CornerStyle::Chamfered,
             corner_mm: Some(6.35),
             polygon_sides: 8,
             polygon_measured: dc_project::Measured::Flats,
+            gear: dc_app::prefs::GearPrefs {
+                teeth: 30,
+                flanks: GearFlanks::Straight,
+                pressure_angle_deg: 25.0,
+                root: GearRoot::Sharp,
+                crest: GearCrest::Rounded,
+                whole_depth_mm: Some(2.8),
+                root_fillet_mm: None,
+                crest_radius_mm: Some(0.1),
+                bore_diameter_mm: Some(6.0),
+            },
         };
         prefs.text = dc_app::prefs::TextPrefs {
             font: dc_project::FontRef {
@@ -429,6 +544,7 @@ mod tests {
             uncut_shown: true,
             uncut_mm: 0.5,
             speed: Some(dc_app::sim::Speed::X100),
+            stock_opacity_percent: 40,
         };
         assert_eq!(prefs_from_file(&prefs_to_file(&prefs)), prefs);
         assert_eq!(prefs_from_file(&GuiPrefs::default()), Prefs::default());
@@ -436,7 +552,8 @@ mod tests {
 
     /// Phase 6, capability 124: a quality, a colour or a speed this
     /// build does not know is the default, and a threshold that is no
-    /// length is the default's.
+    /// length is the default's. An opacity outside 10 to 100 % (117a)
+    /// is held to that range, read or written.
     #[test]
     fn simulation_from_a_file_is_held_to_what_the_app_can_use() {
         let mut file = GuiPrefs::default();
@@ -460,6 +577,18 @@ mod tests {
         let mut wide = Prefs::default();
         wide.sim.uncut_mm = 99.0;
         assert!((prefs_to_file(&wide).simulation.uncut_mm - 5.0).abs() < 1e-9);
+        for (written, read) in [(0, 10), (3, 10), (65, 65), (250, 100)] {
+            file.simulation.stock_opacity_percent = written;
+            assert_eq!(
+                prefs_from_file(&file).sim.stock_opacity_percent,
+                read,
+                "{written} % in the file"
+            );
+        }
+        wide.sim.stock_opacity_percent = 250;
+        assert_eq!(prefs_to_file(&wide).simulation.stock_opacity_percent, 100);
+        wide.sim.stock_opacity_percent = 1;
+        assert_eq!(prefs_to_file(&wide).simulation.stock_opacity_percent, 10);
     }
 
     /// What `gui.toml` holds for snapping and drawing is held to what the

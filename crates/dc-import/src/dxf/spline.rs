@@ -5,11 +5,15 @@
 // Ported to Rust and modified from PureCutCNC:
 //   src/import/dxf.ts (findKnotSpan, evaluateSplinePoint, sampledSplinePoints)
 
-//! Rational B-spline evaluation by de Boor's algorithm and sampling to a
-//! distance tolerance, for `SPLINE` entities (`docs/specs/phase-2/design.md`,
-//! "Algorithms → DXF import", step 2). Upstream samples a fixed eight points
-//! per knot span; here each span is bisected until the chords stay within
-//! the tolerance, so the result honours the project's flatten tolerance.
+//! Rational B-spline evaluation by de Boor's algorithm, and its fitting
+//! with tangent arcs to a distance tolerance, for `SPLINE` entities
+//! (`docs/specs/phase-2/design.md`, "Algorithms → DXF import", step 2).
+//! Upstream samples a fixed eight points per knot span; here each span
+//! is fitted with arcs within the tolerance (`dc_geometry::biarc`; after
+//! the maintainer's request of 2026-12-01: an imported curve is arcs, as
+//! a drawn oval is), its tangents read from its own side of each knot, so
+//! a smooth knot joins smoothly and a corner at a repeated knot stays
+//! one.
 //!
 //! Indexing: every index below is bounded by the length checks in
 //! [`BSpline::new`] (knots ≥ control points + degree + 1, control points >
@@ -19,11 +23,8 @@
     reason = "indices are bounded by the checks in BSpline::new; see the module doc"
 )]
 
-use dc_geometry::Point;
-
-/// Deepest bisection of one knot span: 2^12 chords per span. With the
-/// coordinate limit and the minimum tolerance, no span needs more.
-const MAX_SUBDIVISION_DEPTH: u32 = 12;
+use dc_geometry::biarc::{ArcFit, IMPORT_MAX_DEPTH, SmoothCurve, fit_arcs, merged_lines};
+use dc_geometry::{Point, Vec2, Vertex};
 
 /// Highest degree a spline is evaluated at. AutoCAD draws splines of
 /// degree 1 to 11; de Boor's work per point grows with the square of the
@@ -150,93 +151,78 @@ impl BSpline {
         Point::new(x / w, y / w)
     }
 
-    /// Points along the curve, from its start to its end, such that no
-    /// chord between neighbours strays more than `tolerance_mm` from the
-    /// curve (checked at the quarter points of each chord, which the
-    /// bisection makes a safe test for a curve this smooth). `None` as
-    /// soon as more than `limit` points would be needed: sampling stops
-    /// there, so its work and memory are bounded by `limit`, not by the
-    /// file (every bisection either ends in a point or splits in two, so
-    /// the evaluations are at most a few per point and per knot span).
-    pub(super) fn sample(&self, tolerance_mm: f64, limit: usize) -> Option<Vec<Point>> {
+    /// The curve as tangent arcs within `tolerance_mm`, from its start to
+    /// its end: each knot span fitted alone, then runs of straight pieces
+    /// in line made one. The last vertex is the curve's end. `None` as
+    /// soon as more than `limit` vertices would be needed.
+    pub(super) fn arcs(&self, tolerance_mm: f64, limit: usize) -> Option<Vec<Vertex>> {
         let (start, end) = self.domain();
-        let mut points = vec![self.point_at(start)];
         let n = self.control.len() - 1;
+        let fit = ArcFit {
+            tolerance_mm,
+            max_depth: IMPORT_MAX_DEPTH,
+        };
+        let mut out = Vec::new();
         for i in self.degree..=n {
-            let (u0, u1) = (self.knots[i], self.knots[i + 1]);
+            let (u0, u1) = (self.knots[i].max(start), self.knots[i + 1].min(end));
             if u1 - u0 <= KNOT_EPS {
                 continue;
             }
-            let (u0, u1) = (u0.max(start), u1.min(end));
-            let p0 = self.point_at(u0);
-            let p1 = self.point_at(u1);
-            let mut out = Output {
-                points: &mut points,
-                limit,
+            let span = Span {
+                spline: self,
+                u0,
+                u1,
             };
-            if !self.subdivide(u0, u1, p0, p1, tolerance_mm, 0, &mut out) {
+            if !fit_arcs(&span, u0, u1, fit, limit, &mut out) {
                 return None;
             }
         }
-        Some(points)
-    }
-
-    /// Appends the points after `p0` up to and including `p1` so the chords
-    /// stay within `tolerance_mm`; `false` once `out` is full.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "a recursion carrying its interval, ends and output"
-    )]
-    fn subdivide(
-        &self,
-        u0: f64,
-        u1: f64,
-        p0: Point,
-        p1: Point,
-        tolerance_mm: f64,
-        depth: u32,
-        out: &mut Output<'_>,
-    ) -> bool {
-        let um = 0.5 * (u0 + u1);
-        let pm = self.point_at(um);
-        let flat = depth >= MAX_SUBDIVISION_DEPTH
-            || (depth >= 1
-                && [0.25_f64, 0.5, 0.75].iter().all(|&t| {
-                    let p = if (t - 0.5).abs() < f64::EPSILON {
-                        pm
-                    } else {
-                        self.point_at(u0 + t * (u1 - u0))
-                    };
-                    chord_distance(p, p0, p1) <= tolerance_mm
-                }));
-        if flat {
-            if out.points.len() >= out.limit {
-                return false;
-            }
-            out.points.push(p1);
-            true
-        } else {
-            self.subdivide(u0, um, p0, pm, tolerance_mm, depth + 1, out)
-                && self.subdivide(um, u1, pm, p1, tolerance_mm, depth + 1, out)
+        let last = self.point_at(end);
+        let mut vertices = merged_lines(out, last);
+        if vertices.len() >= limit {
+            return None;
         }
+        vertices.push(Vertex::line(last.x, last.y));
+        Some(vertices)
     }
 }
 
-/// The points sampled so far and how many there may be.
-struct Output<'a> {
-    points: &'a mut Vec<Point>,
-    limit: usize,
+/// One knot span of a spline, `u0..u1`, a polynomial (rational) piece:
+/// smooth inside, its tangents at its ends its own.
+struct Span<'a> {
+    spline: &'a BSpline,
+    u0: f64,
+    u1: f64,
 }
 
-/// Distance from `p` to the segment `a`–`b`, mm.
-fn chord_distance(p: Point, a: Point, b: Point) -> f64 {
-    let d = b - a;
-    let len2 = d.dot(d);
-    if len2 <= f64::EPSILON {
-        return p.distance_to(a);
+/// How far a span's direction is read along it, as a fraction of it: a
+/// second-order difference that far is exact to far below the flat
+/// corner limit, and inside every piece the fitter can halve it into.
+const DIFFERENCE_FRACTION: f64 = 1e-7;
+
+impl SmoothCurve for Span<'_> {
+    fn point(&self, t: f64) -> Point {
+        self.spline.point_at(t)
     }
-    let t = ((p - a).dot(d) / len2).clamp(0.0, 1.0);
-    p.distance_to(a + d * t)
+
+    /// A second-order one-sided difference, on the side of `t` that is
+    /// inside the span: `(−3P(t) + 4P(t+h) − P(t+2h)) / 2h` ahead, the
+    /// mirror behind.
+    fn direction(&self, t: f64, ahead: bool) -> Option<Vec2> {
+        let h = (self.u1 - self.u0) * DIFFERENCE_FRACTION;
+        let h = if ahead { h } else { -h };
+        let (p0, p1, p2) = (
+            self.spline.point_at(t),
+            self.spline.point_at(t + h),
+            self.spline.point_at(t + 2.0 * h),
+        );
+        let d = Vec2::new(
+            -3.0 * p0.x + 4.0 * p1.x - p2.x,
+            -3.0 * p0.y + 4.0 * p1.y - p2.y,
+        );
+        let d = if ahead { d } else { -d };
+        (d.x.is_finite() && d.y.is_finite() && d.length() > 0.0).then_some(d)
+    }
 }
 
 #[cfg(test)]
@@ -246,9 +232,9 @@ mod tests {
     use super::*;
     use dc_geometry::assert_approx_eq;
 
-    /// Degree 1 through three points is the polyline through them. Each
-    /// span is bisected at least once, so the sample also carries the two
-    /// midpoints, which lie on the polygon.
+    /// Degree 1 through three points is the polyline through them: two
+    /// lines, the corner at the middle knot kept; past its limit the fit
+    /// stops.
     #[test]
     fn degree_one_is_the_control_polygon() {
         let points = [
@@ -257,15 +243,18 @@ mod tests {
             Point::new(10.0, 10.0),
         ];
         let spline = BSpline::new(1, &[0.0, 0.0, 1.0, 2.0, 2.0], &points, &[]).unwrap();
-        let sampled = spline.sample(0.01, usize::MAX).unwrap();
-        assert_eq!(sampled.len(), 5, "{sampled:?}");
-        assert_eq!(spline.sample(0.01, 4), None, "stops past the limit");
-        for (got, want) in [sampled[0], sampled[2], sampled[4]].iter().zip(points) {
-            assert_approx_eq!(got.x, want.x, 1e-12);
-            assert_approx_eq!(got.y, want.y, 1e-12);
+        let vertices = spline.arcs(0.01, usize::MAX).unwrap();
+        assert_eq!(vertices.len(), 3, "{vertices:?}");
+        for (got, want) in vertices.iter().zip(points) {
+            assert_approx_eq!(got.x, want.x, 1e-9);
+            assert_approx_eq!(got.y, want.y, 1e-9);
+            assert_approx_eq!(got.bulge, 0.0, 0.0);
         }
-        assert_approx_eq!(sampled[1].x, 5.0, 1e-12);
-        assert_approx_eq!(sampled[3].y, 5.0, 1e-12);
+        assert_eq!(
+            spline.arcs(0.01, 2).map(|v| v.len()),
+            None,
+            "stops past the limit"
+        );
     }
 
     /// A clamped cubic with four control points is a Bézier: at u = 0.5 the

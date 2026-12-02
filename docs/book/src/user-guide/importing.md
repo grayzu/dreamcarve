@@ -22,10 +22,8 @@ There are two things to do with a file, and the app keeps them apart.
 has unsaved changes) and sizes the stock round the file: the drawing's or
 the picture's bounds plus 10 mm on every side, with work zero at the
 stock's bottom-left corner and Z zero on its top. It has no thickness, no
-tools and, for a drawing, no operations: the app does not add a
-placeholder for you to fill in. A project from a picture has one Photo
-V-Carve of the picture and a 60° V-bit for it, both with their required
-values still to set.
+tools and no operations: the app does not add a placeholder for you to
+fill in, for a drawing or for a picture.
 
 **Adding** leaves the stock alone. A drawing's shapes are placed as
 drawn, with the drawing's own origin at the stock's bottom-left corner. A
@@ -88,7 +86,11 @@ how units and layers are handled, and how loose ends are stitched.
 Each closed shape and each open path becomes a row on the Design step,
 named from the file: a DXF's layer names (`holes-1`, `holes-2` for
 several on one layer), an SVG's ids. A circle is imported as a true
-circle, which is what lets Drill and Bore take it.
+circle, which is what lets Drill and Bore take it. Every other curve, an
+oval, a spline, a Bézier, is imported as arcs that meet smoothly, each
+within 0.01 mm of the drawing, as an ellipse drawn in DreamCarve is: it
+can be welded, filleted and edited like one, has corners only where the
+drawing has them, and is cut with arcs.
 
 Anything the importer has to tell you (entities it did not read,
 duplicate shapes it dropped, an SVG object that will not cut as drawn) is
@@ -126,7 +128,7 @@ how a picture is read.
 A picture is drawn on the Viewport where it will be carved, under the
 shapes, and has a row under **Pictures** on the Design step:
 
-![The Design step of a project made from a picture: the landscape under Pictures in the list, the picture on the stock with handles at its corners, and its Properties in the Inspector: Name, X 10, Y 10, W 120, H 80, Pixels 480 × 320 px, Locked, and "Carved by: Photo V-Carve"](figures/app/import-picture-selected.png)
+![The Design step of a project made from a picture: the landscape under Pictures in the list, the picture on the stock with handles at its corners, and its Properties in the Inspector: Name, X 10, Y 10, W 120, H 80, Pixels 480 × 320 px, Opacity 100 %, Set scale…, Locked, and "No Photo V-Carve carves the selection"](figures/app/import-picture-selected.png)
 
 - **Select** it from its row, or with a click inside it on the Viewport
   where no shape, tab or toolpath is in the way. Pictures are selected on
@@ -145,6 +147,5 @@ it. A Photo V-Carve reads the picture's footprint, so its grooves are
 worked out again whenever the picture moves or changes size. Deleting a
 picture leaves its Photo V-Carve without one, and the app says so.
 
-To carve the picture, see [Photo V-Carve](photo-v-carve.md#in-the-app); a project
-made with **New from picture…** already has the operation, waiting for
-its **Max depth**.
+To carve the picture, see [Photo V-Carve](photo-v-carve.md#in-the-app): add a
+V-bit, then **Add ▸ Photo V-Carve** with the picture selected.

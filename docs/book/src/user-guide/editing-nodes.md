@@ -10,8 +10,10 @@ Select a path and press **N**, or double-click the path.
 
 A rectangle, circle, slot or other shape that keeps its sizes is not a
 path. Asked to edit one, the tool offers **Convert to Path** first. An
-imported outline is a path already. Its curves were turned into short
-straight pieces when it was imported, so a curve has many nodes.
+imported outline is a path already. Its curves came in as arcs that
+meet smoothly, a few dozen for an oval, so a curve has a node where each
+arc meets the next. A project saved before 2026-12-01 has its imported
+curves as short straight pieces, with many more nodes.
 
 **Escape**, **Enter**, **V** or a double-click on empty stock leaves the
 tool, with the shape selected.
@@ -67,14 +69,15 @@ and click:
   smoothly.
 - **Chamfer** to cut each corner back by that size along both sides.
 
-Both need a corner between two straight pieces, and sides long enough to
-take the size. A corner that cannot take it is left alone and named in
+Both need a corner between straight pieces or arcs, not curves, and
+sides long enough to take the size. A corner that cannot take it is left alone and named in
 the status bar.
 
-To round every corner of a shape at once, select the shape with the
-Select tool and choose **Shape ▸ Fillet Corners…**. An inside corner
-rounded to at least the radius of your bit is one the bit can follow
-without a [dogbone](pocket.md).
+To round or chamfer corners of any shape without editing its nodes,
+or every corner of the selected shapes at once, use
+[**Shape ▸ Fillet or Chamfer Corners…**](changing-shapes.md#fillet-and-chamfer-corners).
+An inside corner rounded to at least the radius of your bit is one the
+bit can follow without a [dogbone](pocket.md).
 
 ## What an edit changes
 

@@ -1154,13 +1154,30 @@ fn name_suffix(name: &str) -> String {
 #[must_use]
 pub fn before_you_start(program: &Program, k_in_board: usize, single: bool) -> String {
     let tool = &program.first_tool;
-    let fit = format!("fit T{}{}", tool.number, name_suffix(&tool.name));
+    let fit = format!(
+        "fit T{}{}",
+        tool.number,
+        name_suffix(&numbered_name(&tool.name, tool.numbered))
+    );
     if single {
         format!("{fit} and set work zero with it.")
     } else if k_in_board == 0 {
         format!("{fit} and set work zero (X, Y and Z) with it.")
     } else {
         format!("{fit} and set Z zero with it. Keep X and Y zero.")
+    }
+}
+
+/// `name` as a program written with another number names the tool:
+/// `1/4 end mill, numbered 55` when its own set number is `numbered`
+/// (`tool_numbers` `"in_cut_order"`), so the user finds the bit by the
+/// number on it; `name` otherwise.
+#[must_use]
+pub fn numbered_name(name: &str, numbered: Option<u32>) -> String {
+    match numbered {
+        Some(own) if name.is_empty() => format!("numbered {own}"),
+        Some(own) => format!("{name}, numbered {own}"),
+        None => name.to_owned(),
     }
 }
 

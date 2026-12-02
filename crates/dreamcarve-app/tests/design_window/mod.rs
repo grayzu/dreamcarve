@@ -232,8 +232,15 @@ pub fn arrange(h: &mut H, row: &[String], stage: &mut dyn FnMut(&mut H, Stage<'_
         h.get_by_role_and_label(Role::Button, "Done").click();
         h.run_steps(SETTLE);
     } else {
-        // Then Properties: a field typed and entered.
+        // Then Properties: the Origin's dot clicked, a field typed and
+        // entered.
         for (label, value) in &set {
+            if label == "Origin" {
+                h.get_by_role_and_label(Role::RadioButton, &format!("Origin: {value}"))
+                    .click();
+                h.run_steps(SETTLE);
+                continue;
+            }
             retype(h, label, value);
             h.key_press(egui::Key::Enter);
             h.run_steps(SETTLE);

@@ -43,20 +43,21 @@ pub use inlay::{
 pub use locate::{PathSegment, SourceMap, TextPosition};
 pub use migrate::{CURRENT_VERSION, MigrationNote, migrate, migrate_with_notes};
 pub use model::{
-    Bitmap, Board, BoreOp, ClearanceStrategy, ClearingPass, CornerRelief, CutDirection, DrillCycle,
-    DrillOp, EngraveOp, Entry, FeatureDefinition, FeatureInstance, Group, Heights, InlayCutOut,
-    InlayOp, LastPass, Lead, MachineOrigin, MachiningOrder, MaleBoard, Operation, OriginXy,
-    OriginZ, ParkXy, PathPoint, PeckRetract, PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp,
-    ProfileOp, Project, Side, StartAt, Stock, TabPlacement, TabShape, TabSpec, Tool, ToolKind,
-    Units, VCarveOp, VCarveStrategy, WallPass, through_cut_depth_mm,
+    Bitmap, Board, BoreOp, ClearanceStrategy, ClearingPass, CornerRelief, CutDirection,
+    DepthPasses, DrillCycle, DrillOp, EngraveOp, Entry, FeatureDefinition, FeatureInstance, Group,
+    Heights, InlayCutOut, InlayOp, LastPass, Lead, MachineOrigin, MachiningOrder, MaleBoard,
+    Operation, OriginXy, OriginZ, ParkXy, PathPoint, PeckRetract, PhotoStrategy, PhotoVCarveOp,
+    PlacedTab, PocketOp, ProfileOp, Project, Side, StartAt, Stock, TabPlacement, TabShape, TabSpec,
+    Tool, ToolKind, Units, VCarveOp, VCarveStrategy, WallPass, through_cut_depth_mm,
 };
 pub use post_processor::{
     ArcFormat, Axis, BundledDefinition, CannedCycles, Coolant, CoordinateSystem, DecimalPlaces,
-    DwellUnits, FeedSpeed, MAX_FILE_EXTENSION_CHARS, Motion, NumberFormat, PostProcessor,
-    PostProcessorError, PostProcessorRef, ProgramFormat, ResetReason, RetractMode, SettingReset,
-    SpindleControl, SpindleDwell, Stop, ToolChange, ToolChangeMode, UnitCommands, WorkCoordinates,
-    bundled_definition, bundled_definitions, is_m6_line, is_safe_file_extension, latest_definition,
-    latest_definitions, switch_post,
+    DwellUnits, FeedSpeed, FirstToolMode, MAX_FILE_EXTENSION_CHARS, Motion, NumberFormat,
+    PostProcessor, PostProcessorError, PostProcessorRef, ProgramFormat, ResetReason, RetractMode,
+    SettingReset, SpindleControl, SpindleDwell, Stop, ToolChange, ToolChangeMode, ToolNumbering,
+    UnitCommands, WorkCoordinates, bundled_definition, bundled_definitions, is_m6_line,
+    is_safe_file_extension, latest_definition, latest_definitions, own_tool_number,
+    program_tool_numbers, switch_post,
 };
 pub use project::{ClearedPlane, cleared_start_plane};
 pub use serialize::{LoadError, Loaded, SaveError, load, save};

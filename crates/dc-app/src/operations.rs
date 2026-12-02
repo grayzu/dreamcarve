@@ -349,6 +349,25 @@ pub fn new_operation(
     with_tool(project, strings, kind, targets, tool)
 }
 
+/// The Floor stepover a new V-Carve starts with: none, so it takes its
+/// tool's, when the tool has one; else [`V_CARVE_FLOOR_STEP_OVER`], where
+/// it used to be unset and an error until typed (the testers of
+/// 0.6.0-alpha.1: a beginner guessed 40 % and got 1.2 mm ridges). It is
+/// in the field, to see and change, not a hidden default.
+fn v_carve_floor_step_over(project: &Project, tool: &ToolId) -> Option<f64> {
+    let tools = project.tools.iter().find(|t| t.id == *tool);
+    tools
+        .and_then(|t| t.step_over_fraction)
+        .is_none()
+        .then_some(V_CARVE_FLOOR_STEP_OVER)
+}
+
+/// The Floor stepover a new V-Carve gets when its tool has none, as a
+/// fraction of the cut width at the flat depth: the book's 10 %, which
+/// leaves ridges a tenth of the flat depth (the book's V-Carve chapter,
+/// "The V-bit floor").
+pub const V_CARVE_FLOOR_STEP_OVER: f64 = 0.1;
+
 /// [`new_operation`] with `tool` as its tool, whatever the project's
 /// tools are. A Photo V-Carve finds its own ([`new_photo_v_carve`]).
 fn with_tool(
@@ -361,10 +380,12 @@ fn with_tool(
     let id = next_id(project);
     let name = next_name(project, strings, kind);
     let targets = targets.to_vec();
+    let floor_step_over = v_carve_floor_step_over(project, &tool);
     // `init`'s Profile carries the settings every kind shares.
     let mut init = dc_job::project_from::default_profile(targets.clone(), tool.clone());
     let (safe_z_mm, through_cut_allowance_mm) = (init.safe_z_mm, init.through_cut_allowance_mm);
     let (direction, machining_order) = (init.direction, init.machining_order);
+    let depth_passes = init.depth_passes;
     Some(match kind {
         Kind::Profile => {
             init.id = id;
@@ -381,6 +402,7 @@ fn with_tool(
             wall_pass: WallPass::Last,
             depth_mm: None,
             step_down_mm: None,
+            depth_passes,
             step_over_fraction: None,
             direction,
             stock_to_leave_mm: 0.0,
@@ -426,6 +448,7 @@ fn with_tool(
             tool,
             depth_mm: None,
             step_down_mm: None,
+            depth_passes,
             alternate_direction: false,
             enter: dc_project::PathPoint::Auto,
             leave: dc_project::PathPoint::Auto,
@@ -441,10 +464,11 @@ fn with_tool(
             tool,
             strategy: VCarveStrategy::Medial,
             clearing: Vec::new(),
+            depth_passes,
             flat_depth_mm: None,
             start_depth_mm: 0.0,
             start_plane_cleared_externally: false,
-            step_over_fraction: None,
+            step_over_fraction: floor_step_over,
             machining_order,
             through_cut_allowance_mm,
             safe_z_mm,
@@ -463,6 +487,7 @@ fn with_tool(
             outline_rounding_mm: None,
             boundary: Vec::new(),
             clearing: Vec::new(),
+            depth_passes,
             step_over_fraction: None,
             machining_order,
             through_cut_allowance_mm,
@@ -598,16 +623,46 @@ pub fn cuts_nothing(app: &App, id: &OperationId) -> bool {
     if !enabled || generation.is_regenerating(id) || !generation.is_current(id) {
         return false;
     }
+    // A generator that refused the operation leaves no runs, and an
+    // empty list is no proof the tool cuts nothing: the error says why.
     generation.result(id).is_some_and(|result| {
-        result.runs.iter().all(|run| {
-            run.holes.as_ref().is_none_or(Vec::is_empty)
-                && !run
-                    .toolpath
-                    .moves
-                    .iter()
-                    .any(|step| step.feed_mm_min.is_some())
-        })
+        !result.findings.has_errors()
+            && result.runs.iter().all(|run| {
+                run.holes.as_ref().is_none_or(Vec::is_empty)
+                    && !run
+                        .toolpath
+                        .moves
+                        .iter()
+                        .any(|step| step.feed_mm_min.is_some())
+            })
     })
+}
+
+/// The operation the editor shows after a click on shape `id` on the
+/// Operations step: the one it shows, `editing`, when that cuts the
+/// shape; else the first in cut order that does; `None`, the editor
+/// closed, when none does. The testers of 0.6.0-alpha.1 clicked a shape
+/// with another operation open and typed its depth into that one.
+#[must_use]
+pub fn shown_for_shape(
+    project: &Project,
+    editing: Option<&OperationId>,
+    id: &InstanceId,
+) -> Option<OperationId> {
+    let cuts = |op: &Operation| op.targets().contains(id);
+    if let Some(open) = editing
+        && project
+            .operations
+            .iter()
+            .any(|op| op.id() == open && cuts(op))
+    {
+        return Some(open.clone());
+    }
+    project
+        .operations
+        .iter()
+        .find(|op| cuts(op))
+        .map(|op| op.id().clone())
 }
 
 /// The list's rows, in cut order (capability 65).

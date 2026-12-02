@@ -1275,10 +1275,12 @@ fn exporting_screenshots() {
     for said in [
         "plaque.nc",
         "2 tools, 1 tool change",
-        "T2 1/8 end mill",
+        // In cut order, a new project's numbering (format 32), with
+        // each tool's own number beside.
+        "T1 1/8 end mill, numbered 2",
         "Screw holes, Border and squiggle",
         "45 s",
-        "T1 1/4 end mill",
+        "T2 1/4 end mill, numbered 1",
         "Panel, Square recess, Cut out",
         "2 min 54 s",
         "3 min 39 s",
@@ -1287,8 +1289,10 @@ fn exporting_screenshots() {
         assert!(h.query_by_label(said).is_some(), "the step says `{said}`");
     }
     assert!(
-        h.query_by_label_contains("Before: fit T2 1/8 end mill and set work zero with it.")
-            .is_some()
+        h.query_by_label_contains(
+            "Before: fit T1 1/8 end mill, numbered 2 and set work zero with it."
+        )
+        .is_some()
     );
     shoot(&mut h, &out, "export-one-program", Crop::StepPanel);
     drop(h);
@@ -1357,21 +1361,23 @@ fn placing_shapes_screenshots() {
         h.get_by_role_and_label(Role::TreeItem, name).click();
         h.run();
     };
+    // X and Y are the origin's point of the box: its centre, until
+    // another dot is chosen.
     let size = |h: &H| ["X", "Y", "W", "H"].map(|label| field(h, label));
     let saved = h.state().app().project().clone();
 
     // The square, selected from its row: its Properties.
     row(&mut h, "square");
-    assert_eq!(size(&h), ["70", "18", "30", "30"]);
+    assert_eq!(size(&h), ["85", "33", "30", "30"]);
     assert!(h.query_by_label("Targeted by: Square recess").is_some());
     shoot(&mut h, &out, "place-selected", Crop::ViewportAndInspector);
 
     // Moving: X typed, the arrow keys, a drag.
-    type_in(&mut h, "X", "80");
-    assert_eq!(size(&h), ["80", "18", "30", "30"]);
+    type_in(&mut h, "X", "95");
+    assert_eq!(size(&h), ["95", "33", "30", "30"]);
     assert_eq!(undo_label(&h), "Move “square”");
     undo(&mut h);
-    assert_eq!(size(&h), ["70", "18", "30", "30"], "Undo puts it back");
+    assert_eq!(size(&h), ["85", "33", "30", "30"], "Undo puts it back");
     h.key_press(egui::Key::ArrowRight);
     h.run();
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowUp);
@@ -1380,7 +1386,7 @@ fn placing_shapes_screenshots() {
     h.run();
     assert_eq!(
         size(&h),
-        ["70.9", "28", "30", "30"],
+        ["85.9", "43", "30", "30"],
         "1 mm right, 10 mm up, 0.1 mm left"
     );
     for _ in 0..3 {
@@ -1390,28 +1396,28 @@ fn placing_shapes_screenshots() {
     // handle that stretches it.
     let (from, to) = (at_mm(&h, 70.0, 25.5), at_mm(&h, 60.0, 30.5));
     drag_with(&mut h, from, to, egui::Modifiers::NONE);
-    assert_eq!(size(&h), ["60", "23", "30", "30"], "dragged by its edge");
+    assert_eq!(size(&h), ["75", "38", "30", "30"], "dragged by its edge");
     assert_eq!(undo_label(&h), "Move “square”");
     undo(&mut h);
 
     // Resizing: W typed with the link closed and open, a corner dragged
     // with and without Alt.
     type_in(&mut h, "W", "20");
-    assert_eq!(size(&h), ["75", "23", "20", "20"], "about its centre");
+    assert_eq!(size(&h), ["85", "33", "20", "20"], "about its centre");
     assert_eq!(undo_label(&h), "Scale “square”");
     undo(&mut h);
     click(&mut h, "Keep proportions");
     type_in(&mut h, "H", "40");
-    assert_eq!(size(&h), ["70", "13", "30", "40"], "the link open");
+    assert_eq!(size(&h), ["85", "33", "30", "40"], "the link open");
     undo(&mut h);
     click(&mut h, "Keep proportions");
     let (from, to) = (at_mm(&h, 100.0, 48.0), at_mm(&h, 105.0, 53.0));
     drag_with(&mut h, from, to, egui::Modifiers::NONE);
-    assert_eq!(size(&h), ["65", "13", "40", "40"], "a corner, 5 mm out");
+    assert_eq!(size(&h), ["85", "33", "40", "40"], "a corner, 5 mm out");
     undo(&mut h);
     let (from, to) = (at_mm(&h, 100.0, 48.0), at_mm(&h, 110.0, 48.0));
     drag_with(&mut h, from, to, egui::Modifiers::ALT);
-    assert_eq!(size(&h), ["60", "18", "50", "30"], "with Alt, one side");
+    assert_eq!(size(&h), ["85", "33", "50", "30"], "with Alt, one side");
     undo(&mut h);
 
     // Rotating: the button, R and Shift R, the handle with Shift, and
@@ -1432,7 +1438,7 @@ fn placing_shapes_screenshots() {
     drag_with(&mut h, handle, to, egui::Modifiers::SHIFT);
     assert_eq!(
         size(&h),
-        ["63.7868", "11.7868", "42.4264", "42.4264"],
+        ["85", "33", "42.4264", "42.4264"],
         "with Shift the handle turns in 15° steps: here 45°"
     );
     assert_eq!(undo_label(&h), "Rotate “square”");
@@ -1446,7 +1452,7 @@ fn placing_shapes_screenshots() {
     h.key_press(egui::Key::Enter);
     h.run();
     assert_eq!(undo_label(&h), "Rotate “square” 30° anticlockwise");
-    assert_eq!(size(&h), ["64.5096", "12.5096", "40.9808", "40.9808"]);
+    assert_eq!(size(&h), ["85", "33", "40.9808", "40.9808"]);
     undo(&mut h);
     click_button(&mut h, "Arrange");
     click(&mut h, "Rotate…");
@@ -1466,9 +1472,36 @@ fn placing_shapes_screenshots() {
     undo(&mut h);
     click_button(&mut h, "Arrange");
     click(&mut h, "Centre on Stock");
-    assert_eq!(size(&h), ["70", "45", "30", "30"]);
+    assert_eq!(size(&h), ["85", "60", "30", "30"]);
     assert_eq!(undo_label(&h), "Centre “square” on stock");
     undo(&mut h);
+
+    // Mirror…: the line's first point clicked 10 mm right of the square
+    // and its angle typed upright, the mirrored copy previewed; Enter
+    // makes it. (The angle goes to the tool as its field would send it:
+    // Enter in the field would mirror before the picture.)
+    click_button(&mut h, "Arrange");
+    click(&mut h, "Mirror…");
+    assert_eq!(
+        h.state().app().tool(),
+        dc_app::Tool::Adjust(dc_app::tool::Adjust::Mirror)
+    );
+    let first = at_mm(&h, 110.0, 18.0);
+    common::click_at(&mut h, first, egui::Modifiers::NONE);
+    h.state_mut()
+        .app_mut()
+        .tool_event(dc_app::tool::Event::Field {
+            field: dc_app::tool::SizeField::Angle,
+            text: "90".to_owned(),
+        });
+    h.run();
+    shoot(&mut h, &out, "place-mirror", Crop::Window);
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(undo_label(&h), "Mirror “square”");
+    assert!(h.query_by_label("Properties · square (2)").is_some());
+    undo(&mut h);
+    row(&mut h, "square");
     assert_eq!(h.state().app().project(), &saved, "every step was undone");
 
     // A linked copy; a hidden shape; a locked one.
@@ -1476,11 +1509,9 @@ fn placing_shapes_screenshots() {
     h.run();
     assert_eq!(undo_label(&h), "Duplicate “square”");
     assert!(h.query_by_label("Properties · square (2)").is_some());
-    assert_eq!(size(&h), ["80", "28", "30", "30"], "10 mm right and up");
-    assert!(
-        h.query_by_label("No operation targets the selection")
-            .is_some()
-    );
+    assert_eq!(size(&h), ["95", "43", "30", "30"], "10 mm right and up");
+    // The copy is cut as its source is (phase 6, capability 127a).
+    assert!(h.query_by_label("Targeted by: Square recess").is_some());
     row(&mut h, "island");
     h.key_press(egui::Key::H);
     h.run();
@@ -1491,21 +1522,27 @@ fn placing_shapes_screenshots() {
     assert_eq!(undo_label(&h), "Lock “square (2)”");
     settle(&mut h);
     // The copy lies 10 mm from its original, over it and across the
-    // pocket's outline: the one thing `check` has to say (acceptance
-    // 106), as the chapter does.
+    // pocket's outline (acceptance 106), and is cut by the square's
+    // pocket as the square is (phase 6, capability 127a): the two
+    // outlines that pocket cuts cross, an error, and the overlap
+    // warning, as the chapter says.
     let said = problems(&h);
     assert!(
-        matches!(said.as_slice(), [overlap] if overlap.starts_with(
-            "warning: shapes_overlap: 2 pair(s) of shapes overlap; the first is `pocket` and \
-             `square (2)`"
-        )) && h.query_by_label("Est. 3 min 39 s").is_some(),
-        "a copy nothing cuts, a hidden shape and a locked one change no cut: {said:?}"
+        matches!(said.as_slice(), [cross, overlap]
+        if cross.starts_with("error: shapes `square` (instance `i4`, profile 0) and \
+            `square (2)`")
+            && cross.ends_with("cross each other; separate them or merge them into one shape")
+            && overlap.starts_with(
+                "warning: shapes_overlap: 2 pair(s) of shapes overlap; the first is \
+                 `pocket` and `square (2)`"
+            )),
+        "the copy crosses the square it is cut with: {said:?}"
     );
     shoot(&mut h, &out, "place-list", Crop::StepPanel);
     shoot(&mut h, &out, "place-locked", Crop::ViewportAndInspector);
     h.key_press(egui::Key::ArrowRight);
     h.run();
-    assert_eq!(size(&h), ["80", "28", "30", "30"], "a locked shape stays");
+    assert_eq!(size(&h), ["95", "43", "30", "30"], "a locked shape stays");
     assert!(h.query_by_label("shape “square (2)” is locked").is_some());
     // With the square selected too: a nudge moves neither, and Rotate
     // turns the one that is not locked.
@@ -1536,7 +1573,7 @@ fn placing_shapes_screenshots() {
     // and the Stock step says the shape reaches past the stock. There
     // it also crosses the plaque's outline, which is a warning.
     row(&mut h, "square");
-    type_in(&mut h, "X", "150");
+    type_in(&mut h, "X", "165");
     settle(&mut h);
     let said = problems(&h);
     assert!(
@@ -1736,23 +1773,36 @@ fn pictures_screenshots() {
     type_in_sheet(&mut h, "Width", "120");
     click_in_sheet(&mut h, "Create project");
     settle(&mut h);
-    // It opens on Stock, with one Photo V-Carve of the picture and a
-    // 60° V-bit for it, and four values still to set.
+    // It opens on Stock, with the picture and no tool or operation (as
+    // a project from a drawing), and only the thickness to set.
     assert_eq!(h.state().step(), dc_app::steps::Step::Stock);
     let errors: Vec<String> = problems(&h)
         .into_iter()
         .filter(|line| line.starts_with("error"))
         .collect();
-    assert_eq!(
-        errors,
-        [
-            "error: stock.thickness_mm is not set (mm)",
-            "error: tools[t1].feed_mm_min is not set (mm/min) for tool `Set me`",
-            "error: tools[t1].plunge_mm_min is not set (mm/min) for tool `Set me`",
-            "error: tools[t1].rpm is not set (RPM) for tool `Set me`",
-            "error: operations[op1].max_depth_mm is not set (mm) for operation `Photo V-Carve`",
-        ]
-    );
+    assert_eq!(errors, ["error: stock.thickness_mm is not set (mm)"]);
+    assert!(h.state().app().project().tools.is_empty());
+    assert!(h.state().app().project().operations.is_empty());
+
+    // The chapter's steps and example values: the thickness, a 60° V-bit
+    // made on the Tools step, the picture selected, Add ▸ Photo V-Carve,
+    // then the max depth.
+    type_in(&mut h, "Thickness", "12");
+    go_to(&mut h, "Tools");
+    click_button(&mut h, "New tool");
+    h.event(egui::Event::Text("60 degree V-bit".to_owned()));
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Type").click();
+    h.run();
+    h.get_by_label("V-bit").click();
+    h.run();
+    settle(&mut h);
+    type_in(&mut h, "Angle", "60");
+    for (label, value) in [("Feed", "1000"), ("Plunge", "300"), ("RPM", "18000")] {
+        type_in(&mut h, label, value);
+    }
     let tool = &h.state().app().project().tools[0];
     assert_eq!(
         (tool.diameter_mm.to_string().as_str(), &tool.cutter),
@@ -1763,17 +1813,24 @@ fn pictures_screenshots() {
             }
         )
     );
-
-    // The chapter's example values: the thickness, the V-bit's rates,
-    // the max depth.
-    type_in(&mut h, "Thickness", "12");
-    go_to(&mut h, "Tools");
-    h.get_by_role_and_label(Role::ListItem, "Set me").click();
+    go_to(&mut h, "Design");
+    h.get_by_role_and_label(Role::TreeItem, "landscape").click();
     h.run();
-    for (label, value) in [("Feed", "1000"), ("Plunge", "300"), ("RPM", "18000")] {
-        type_in(&mut h, label, value);
-    }
-    open_operation(&mut h, "Photo V-Carve");
+    go_to(&mut h, "Operations");
+    click_button(&mut h, "Add");
+    h.get_by_role_and_label(Role::MenuItem, "Photo V-Carve")
+        .click();
+    h.run();
+    settle(&mut h);
+    let errors: Vec<String> = problems(&h)
+        .into_iter()
+        .filter(|line| line.starts_with("error"))
+        .collect();
+    assert_eq!(
+        errors,
+        ["error: operations[op1].max_depth_mm is not set (mm) for operation `Photo V-Carve 1`"]
+    );
+    open_operation(&mut h, "Photo V-Carve 1");
     for group in ["Depth", "Strategy"] {
         open_group(&mut h, group);
     }
@@ -1786,7 +1843,7 @@ fn pictures_screenshots() {
         problems(&h)
     );
     assert!(
-        h.query_all_by_label("Photo V-Carve · 63 grooves 1.732 mm wide, to 1.500 mm")
+        h.query_all_by_label("Photo V-Carve 1 · 63 grooves 1.732 mm wide, to 1.500 mm")
             .next()
             .is_some(),
         "the status bar's message is the carve's summary"
@@ -1802,11 +1859,11 @@ fn pictures_screenshots() {
 
     // Hatch adds the second set of grooves.
     click(&mut h, "By operation");
-    open_operation(&mut h, "Photo V-Carve");
+    open_operation(&mut h, "Photo V-Carve 1");
     h.get_by_role_and_label(Role::RadioButton, "Hatch").click();
     h.run();
     settle(&mut h);
-    assert_eq!(undo_label(&h), "Set strategy of “Photo V-Carve”");
+    assert_eq!(undo_label(&h), "Set strategy of “Photo V-Carve 1”");
     assert!(
         painted(&h, "Est. 11 min") && !painted(&h, "Est. 5 min 46 s"),
         "Hatch about doubles the estimate of 5 min 46 s"
@@ -1818,7 +1875,7 @@ fn pictures_screenshots() {
     );
     h.get_by_role_and_label(Role::CheckBox, "Invert").click();
     h.run();
-    assert_eq!(undo_label(&h), "Set invert of “Photo V-Carve”");
+    assert_eq!(undo_label(&h), "Set invert of “Photo V-Carve 1”");
     drop(h);
     std::fs::remove_dir_all(dir.parent().unwrap()).ok();
 }
@@ -2579,12 +2636,12 @@ fn operation_editor_screenshots() {
             "Placement",
             "Count",
             "Step-down",
+            "Depth passes",
             "Through-cut allowance",
             "Strategy",
             "Entry and leads",
             "Corners and tabs",
             "Order",
-            "Heights",
         ],
         "op-profile",
     );
@@ -2637,6 +2694,7 @@ fn operation_editor_screenshots() {
             "Tool",
             "Depth",
             "Step-down",
+            "Depth passes",
             "Through-cut allowance",
             "Alternate direction",
             "Machining order",
@@ -3197,6 +3255,14 @@ fn post_processor_screenshots() {
         h.query_by_label("Not offered: grblHAL has no canned cycles.")
             .is_some()
     );
+    // grblHAL changes tools within a program, so the First tool row is
+    // there, set silently by default.
+    assert_eq!(
+        h.get_by_role_and_label(Role::ComboBox, "First tool")
+            .value()
+            .unwrap_or_default(),
+        "Set it silently (M61)"
+    );
     h.get_by_role_and_label(Role::ComboBox, "Controller")
         .click();
     h.run();
@@ -3227,6 +3293,11 @@ fn post_processor_screenshots() {
 
     // LinuxCNC has no M6: the switch resets that setting and says so, and
     // takes LinuxCNC's own extension, since the old one was a default.
+    // With the First tool row the group is taller, so the Controller is
+    // brought back into view first.
+    h.get_by_role_and_label(Role::ComboBox, "Controller")
+        .scroll_to_me();
+    h.run();
     h.get_by_role_and_label(Role::ComboBox, "Controller")
         .click();
     h.run();
@@ -3246,6 +3317,11 @@ fn post_processor_screenshots() {
         h.query_by_role_and_label(Role::CheckBox, "Canned drill cycles")
             .is_some(),
         "LinuxCNC has canned cycles, so the tick is offered"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::ComboBox, "First tool")
+            .is_none(),
+        "LinuxCNC changes no tool within a program, so there is no First tool row"
     );
     shoot_problem(
         &mut h,

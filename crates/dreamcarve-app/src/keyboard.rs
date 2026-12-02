@@ -386,7 +386,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
         &[Key::A],
         Menu::Edit,
         StrKey::AppMenuSelectAll,
-        "Select every visible shape",
+        "Select every visible shape, and every visible picture that is not locked",
         Scope::OutsideFields,
     ),
     menu_row(

@@ -534,6 +534,7 @@ fn profile_golden_render_order() {
             "tabs.placement",
             "tabs.placement.count",
             "step_down_mm",
+            "depth_passes",
             "through_cut_allowance_mm",
             "direction",
             "start",
@@ -572,6 +573,7 @@ fn pocket_and_engrave_golden_render_order() {
             "depth_mm",
             "strategy",
             "step_down_mm",
+            "depth_passes",
             "stock_to_leave_mm",
             "through_cut_allowance_mm",
             "direction",
@@ -593,11 +595,12 @@ fn pocket_and_engrave_golden_render_order() {
     .unwrap();
     let keys: Vec<&str> = fields::rows(&raster).iter().map(|r| r.key).collect();
     assert_eq!(
-        keys.get(3..8),
+        keys.get(3..9),
         Some(
             [
                 "strategy",
                 "step_down_mm",
+                "depth_passes",
                 "stock_to_leave_mm",
                 "through_cut_allowance_mm",
                 "strategy.raster.angle_deg"
@@ -622,6 +625,7 @@ fn pocket_and_engrave_golden_render_order() {
             "tool",
             "depth_mm",
             "step_down_mm",
+            "depth_passes",
             "through_cut_allowance_mm",
             "alternate_direction",
             "enter",
@@ -630,6 +634,103 @@ fn pocket_and_engrave_golden_render_order() {
             "safe_z_mm",
         ]
     );
+}
+
+/// Depth passes (format 32; the maintainer's request, 2026-11-29): a new
+/// Profile, Pocket, Engrave, V-Carve and Inlay start on Even, and the
+/// Depth group's two-option row under the step-down switches each to
+/// Full steps first and back, one undoable step that writes the file's
+/// spelling. A V-Carve shows the row only with a clearing pass, and an
+/// Inlay only with a clearing pass or a cut-out: without either it
+/// divides nothing.
+#[test]
+fn depth_passes_row_switches_even_and_full_steps() {
+    let strings = Strings::english();
+    let mut h = dc_app::test_support::Harness::from_project(project());
+    for kind in [
+        Kind::Profile,
+        Kind::Pocket,
+        Kind::Engrave,
+        Kind::VCarve,
+        Kind::Inlay,
+    ] {
+        let new = operations::new_operation(h.app.project(), &strings, kind, &[]).unwrap();
+        let record = fields::record(&new).unwrap();
+        assert_eq!(record["depth_passes"], "even", "{kind:?}");
+        let shown = keys(&new).contains(&"depth_passes");
+        assert_eq!(
+            shown,
+            matches!(kind, Kind::Profile | Kind::Pocket | Kind::Engrave),
+            "{kind:?}"
+        );
+    }
+
+    // The row, on a new Profile: in Depth, under the step-down, its help
+    // the maintainer's words.
+    let new = operations::new_operation(h.app.project(), &strings, Kind::Profile, &[]).unwrap();
+    h.run(Command::AddOperation(new)).unwrap();
+    let id = h
+        .app
+        .project()
+        .operations
+        .last()
+        .unwrap()
+        .id()
+        .as_str()
+        .to_owned();
+    let profile = op_of(&h, &id);
+    let row = row_of(&profile, "depth_passes");
+    assert_eq!(row.group, Group::Depth);
+    let order = keys(&profile);
+    let at = order.iter().position(|k| *k == "depth_passes").unwrap();
+    assert_eq!(order[at - 1], "step_down_mm");
+    assert_eq!(
+        strings.get(row.help),
+        "Even: every pass the same depth, no deeper than the step-down. \
+         Full steps first: full step-downs, the remainder last."
+    );
+    assert_eq!(strings.get(row.label), "Depth passes");
+    assert_eq!(editor::choice(&profile, row), Some(option(row, "even")));
+    let passes = |h: &dc_app::test_support::Harness| match op_of(h, &id) {
+        Operation::Profile(op) => op.depth_passes,
+        other => panic!("still a Profile: {other:?}"),
+    };
+    assert_eq!(passes(&h), dc_project::DepthPasses::Even);
+    let label = {
+        let edit = editor::choose(
+            h.app.project(),
+            &profile,
+            row,
+            option(row, "full_steps_first"),
+        );
+        run_edit(&mut h, edit)
+    };
+    assert!(label.starts_with("Set depth passes of"), "{label}");
+    assert_eq!(passes(&h), dc_project::DepthPasses::FullStepsFirst);
+    let saved = dc_project::save(h.app.project()).unwrap();
+    assert!(saved.contains("\"depth_passes\": \"full_steps_first\""));
+    h.app.undo();
+    assert_eq!(passes(&h), dc_project::DepthPasses::Even);
+
+    // A V-Carve with a clearing pass, and an Inlay with a cut-out.
+    let carve = operations::new_operation(h.app.project(), &strings, Kind::VCarve, &[]).unwrap();
+    let cleared = fields::set(&carve, "clearing", serde_json::json!([pass("t3")])).unwrap();
+    assert!(keys(&cleared).contains(&"depth_passes"));
+    let inlay = operations::new_operation(h.app.project(), &strings, Kind::Inlay, &[]).unwrap();
+    let cut_out = fields::set(
+        &inlay,
+        "cut_out",
+        serde_json::json!({ "tool": "t3", "tabs": null, "through_cut_allowance_mm": 0.0 }),
+    )
+    .unwrap();
+    assert!(keys(&cut_out).contains(&"depth_passes"));
+    let full = fields::set(&cut_out, "depth_passes", Value::from("full_steps_first")).unwrap();
+    match full {
+        Operation::Inlay(op) => {
+            assert_eq!(op.depth_passes, dc_project::DepthPasses::FullStepsFirst)
+        }
+        other => panic!("an Inlay: {other:?}"),
+    }
 }
 
 /// Runs the edit `command` makes of the harness's project, as
@@ -2662,6 +2763,8 @@ fn inlay_both_boards() {
                     "margin_mm",
                     "outline_rounding_mm",
                     "through_cut_allowance_mm",
+                    // Its clearing pass and cut-out have depth passes.
+                    "depth_passes",
                     "male_board",
                 ]
             ),
@@ -3650,22 +3753,11 @@ fn picture_sheet(
     sheet
 }
 
-/// The gradient fixture as *New Project from Picture…* makes it, 100 mm
-/// wide (acceptance 77): the bitmap `b1`, 100 × 50 mm at (10, 10), `init`'s
+/// The gradient fixture as `init` makes it, 100 mm wide (acceptance 77): the bitmap `b1`, 100 × 50 mm at (10, 10), `init`'s
 /// 60° V-bit `t1` with nothing set, and the Photo V-Carve `op1` at `init`'s
 /// defaults, its maximum depth unset.
 fn gradient_fixture() -> dc_app::test_support::Harness {
-    let mut h = dc_app::test_support::Harness::from_project(
-        dc_app::App::new_project().expect("a new project"),
-    );
-    h.app
-        .new_from_picture(&picture_sheet(
-            "gradient.png",
-            100.0,
-            dc_app::import::Purpose::New,
-        ))
-        .expect("a project from the gradient");
-    h
+    dc_app::test_support::Harness::from_project(common::init_picture("gradient.png", 100.0))
 }
 
 /// What export needs that `init` leaves to the user, set as the user sets

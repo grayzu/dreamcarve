@@ -299,6 +299,100 @@ fn offset_of_an_open_path() {
     );
 }
 
+/// A circle of diameter 20 about (`x`, `y`), as the Circle tool draws it:
+/// two half-circle arcs about its own origin, placed there.
+fn disc(name: &str, (x, y): (f64, f64)) -> NewShape {
+    let circle = Shape::Circle { diameter_mm: 20.0 };
+    NewShape {
+        name: name.to_owned(),
+        profiles: circle.outline(0.01).unwrap().unwrap(),
+        shape: Some(circle),
+        transform: Transform::translate(x, y),
+        construction: false,
+        group: None,
+    }
+}
+
+/// Capability 95 as changed on 2026-11-28, after the testers of
+/// 0.6.0-alpha.1: two overlapping circles welded are one outline of
+/// four arcs (the two crossings and each circle's far node), each on its
+/// circle's centre and radius, where they were some 150 straight
+/// segments. Its area is the exact union's: two discs less their lens.
+#[test]
+fn weld_of_two_circles_keeps_their_arcs() {
+    let mut app = app_with(vec![disc("A", (30.0, 30.0)), disc("B", (42.0, 30.0))]);
+    let command = edit::boolean(
+        app.project(),
+        app.strings(),
+        &[id("i1"), id("i2")],
+        Boolean::Weld,
+        false,
+    )
+    .unwrap();
+    app.run(command).unwrap();
+    let made = definition(&app, "A weld");
+    assert_eq!(made.profiles.len(), 1);
+    let placed = instance(&app, "A weld")
+        .transform
+        .apply_polyline(&made.profiles[0])
+        .unwrap();
+    assert_eq!(placed.vertices().len(), 4, "{placed:?}");
+    for seg in placed.segments() {
+        let arc = seg
+            .arc()
+            .unwrap_or_else(|| panic!("a straight segment: {seg:?}"));
+        let on_a_circle = [Point::new(30.0, 30.0), Point::new(42.0, 30.0)]
+            .iter()
+            .any(|&c| arc.centre.distance_to(c) <= 0.01 && (arc.radius_mm - 10.0).abs() <= 0.01);
+        assert!(on_a_circle, "{arc:?} is on neither circle");
+    }
+    let (r, d) = (10.0f64, 12.0f64);
+    let lens = 2.0 * r * r * (d / (2.0 * r)).acos() - (d / 2.0) * (4.0 * r * r - d * d).sqrt();
+    let exact = 2.0 * std::f64::consts::PI * r * r - lens;
+    assert!(
+        (area(&app, "A weld") - exact).abs() < 1e-3,
+        "area {} against {exact}",
+        area(&app, "A weld")
+    );
+}
+
+/// A result with arcs cannot be brought back into the space of a first
+/// shape stretched unevenly (`Transform::apply_polyline` refuses an arc
+/// under it), so its arcs are flattened at the project's tolerance
+/// first and the weld goes through as straight segments, as every weld
+/// did before arcs were kept.
+#[test]
+fn a_weld_onto_an_unevenly_stretched_shape_is_flattened() {
+    let stretched = NewShape {
+        transform: Transform::scale(2.0, 1.0),
+        ..rectangle("A", (5.0, 10.0), (10.0, 40.0))
+    };
+    let mut app = app_with(vec![stretched, disc("B", (30.0, 30.0))]);
+    let command = edit::boolean(
+        app.project(),
+        app.strings(),
+        &[id("i1"), id("i2")],
+        Boolean::Weld,
+        false,
+    )
+    .unwrap();
+    app.run(command).unwrap();
+    let made = definition(&app, "A weld");
+    assert_eq!(made.profiles.len(), 1);
+    assert!(
+        made.profiles[0].segments().all(|s| s.is_line()),
+        "straight segments only"
+    );
+    // The placed 20 × 40 rectangle and the half of the disc outside it;
+    // in the result's own space, half the width, so half the area.
+    let want = 800.0 + std::f64::consts::PI * 100.0 / 2.0;
+    assert!(
+        (area(&app, "A weld") * 2.0 - want).abs() < 0.5,
+        "area {} in its own space",
+        area(&app, "A weld")
+    );
+}
+
 /// Acceptance 120: two overlapping 40 × 40 squares 20 apart: Weld is one
 /// outline of area 2400; Subtract, the first less the overlap, area 800;
 /// Intersect, the overlap, area 800; a circle subtracted from a square
@@ -329,7 +423,7 @@ fn weld_subtract_intersect_areas() {
         ),
     ] {
         let mut app = app_with(squares());
-        let command = edit::boolean(app.project(), app.strings(), &both, op).unwrap();
+        let command = edit::boolean(app.project(), app.strings(), &both, op, false).unwrap();
         assert_eq!(app.run(command).as_deref().ok(), Some(label));
         assert_eq!(names(&app), [name], "the originals are replaced");
         let made = definition(&app, name);
@@ -347,6 +441,7 @@ fn weld_subtract_intersect_areas() {
         app.strings(),
         &[id("i2"), id("i1")],
         Boolean::Subtract,
+        false,
     )
     .unwrap();
     app.run(command).unwrap();
@@ -367,14 +462,22 @@ fn weld_subtract_intersect_areas() {
         group: None,
     };
     let mut app = app_with(vec![rectangle("A", (10.0, 10.0), (40.0, 40.0)), hole]);
-    let command = edit::boolean(app.project(), app.strings(), &both, Boolean::Subtract).unwrap();
+    let command = edit::boolean(
+        app.project(),
+        app.strings(),
+        &both,
+        Boolean::Subtract,
+        false,
+    )
+    .unwrap();
     app.run(command).unwrap();
     let holed = &definition(&app, "A subtract").profiles;
     assert_eq!(holed.len(), 2);
     assert!(holed[0].signed_area_mm2() > 0.0 && holed[1].signed_area_mm2() < 0.0);
     let disc = std::f64::consts::PI * 100.0;
-    // The circle comes out as chords within the flatten tolerance.
-    assert!((area(&app, "A subtract") - (1600.0 - disc)).abs() < 0.5);
+    // The hole is the circle's own two half-circle arcs.
+    assert_eq!(holed[1].vertices().len(), 2, "{:?}", holed[1]);
+    assert!((area(&app, "A subtract") - (1600.0 - disc)).abs() < 1e-6);
 
     // Two squares that do not touch.
     let apart = vec![
@@ -388,13 +491,14 @@ fn weld_subtract_intersect_areas() {
             app.project(),
             app.strings(),
             &both,
-            Boolean::Intersect
+            Boolean::Intersect,
+            false
         )),
         "The shapes share no area, so there is nothing to keep."
     );
     assert_eq!(app.project(), &before);
     // Welded, they are one shape of two outlines.
-    let command = edit::boolean(app.project(), app.strings(), &both, Boolean::Weld).unwrap();
+    let command = edit::boolean(app.project(), app.strings(), &both, Boolean::Weld, false).unwrap();
     app.run(command).unwrap();
     assert_eq!(definition(&app, "A weld").profiles.len(), 2);
     assert!((area(&app, "A weld") - 800.0).abs() < 1e-6);
@@ -413,7 +517,7 @@ fn weld_subtract_intersect_areas() {
         line,
     ]);
     let refused = |ids: &[InstanceId], op: Boolean| {
-        refusal(edit::boolean(app.project(), app.strings(), ids, op))
+        refusal(edit::boolean(app.project(), app.strings(), ids, op, false))
     };
     assert_eq!(
         refused(&[id("i1")], Boolean::Weld),
@@ -488,6 +592,7 @@ fn a_result_inherits_the_first_shapes_operations() {
         app.strings(),
         &[id("i1"), id("i2")],
         Boolean::Weld,
+        false,
     )
     .unwrap();
     app.run(command).unwrap();
@@ -498,6 +603,106 @@ fn a_result_inherits_the_first_shapes_operations() {
         .apply_polyline(&definition(&app, "A weld").profiles[0])
         .unwrap();
     assert_box(&placed, (10.0, 10.0), (70.0, 50.0));
+}
+
+/// Shape ▸ Keep Tool Shapes (capability 95, after the maintainer's
+/// request of 2026-11-29): on, Weld, Subtract and Intersect replace the
+/// first shape alone with the result, and the others, the tools, stay
+/// where they were, unchanged, with what cut them; the undo step is
+/// named as it is with the option off, and one Undo takes the result
+/// away. Off, every shape is replaced, as before.
+#[test]
+fn keep_tool_shapes_replaces_the_first_alone() {
+    let squares = || {
+        vec![
+            rectangle("A", (10.0, 10.0), (40.0, 40.0)),
+            rectangle("B", (30.0, 10.0), (40.0, 40.0)),
+            rectangle("C", (20.0, 20.0), (40.0, 40.0)),
+        ]
+    };
+    for (op, name, label, two_area) in [
+        (Boolean::Weld, "A weld", "Weld 2 shapes", 2400.0),
+        (
+            Boolean::Subtract,
+            "A subtract",
+            "Subtract from 2 shapes",
+            800.0,
+        ),
+        (
+            Boolean::Intersect,
+            "A intersect",
+            "Intersect 2 shapes",
+            800.0,
+        ),
+    ] {
+        let both = [id("i1"), id("i2")];
+        // Off: both go.
+        let mut app = app_with(squares());
+        let command = edit::boolean(app.project(), app.strings(), &both, op, false).unwrap();
+        assert_eq!(app.run(command).as_deref().ok(), Some(label));
+        assert_eq!(names(&app), [name, "C"], "{op:?}");
+
+        // On: B stays as it was, where it was, and only A is replaced.
+        let mut app = app_with(squares());
+        let tool_before = instance(&app, "B").clone();
+        let outline_before = definition(&app, "B").clone();
+        let command = edit::boolean(app.project(), app.strings(), &both, op, true).unwrap();
+        assert_eq!(
+            app.run(command).as_deref().ok(),
+            Some(label),
+            "named as without"
+        );
+        assert_eq!(names(&app), [name, "B", "C"], "{op:?}");
+        assert_eq!(instance(&app, "B"), &tool_before);
+        assert_eq!(definition(&app, "B"), &outline_before);
+        assert!((area(&app, name) - two_area).abs() < 1e-6, "{op:?}");
+        assert_eq!(
+            app.selection().instances(),
+            [instance(&app, name).id.clone()],
+            "the result is selected"
+        );
+        assert_eq!(app.undo().as_deref(), Some(label));
+        assert_eq!(names(&app), ["A", "B", "C"]);
+
+        // Three shapes: both tools stay.
+        let all = [id("i1"), id("i2"), id("i3")];
+        let command = edit::boolean(app.project(), app.strings(), &all, op, true).unwrap();
+        app.run(command).unwrap();
+        assert_eq!(names(&app), [name, "B", "C"], "{op:?}");
+    }
+
+    // What cut a tool still cuts it; what cut the first cuts the result.
+    let plaque = dc_app::test_support::Harness::from_project(common_plaque());
+    let mut app = plaque.app;
+    let targets = |app: &App, op: &str| -> Vec<InstanceId> {
+        app.project()
+            .operations
+            .iter()
+            .find(|o| o.id().as_str() == op)
+            .map(|o| o.targets().to_vec())
+            .unwrap()
+    };
+    // The outline, less the square recess inside it.
+    let pair = [id("i1"), id("i4")];
+    let command =
+        edit::boolean(app.project(), app.strings(), &pair, Boolean::Subtract, true).unwrap();
+    app.run(command).unwrap();
+    assert_eq!(targets(&app, "op2"), [id("i4")], "the square is still cut");
+    assert_eq!(
+        targets(&app, "op4"),
+        [instance(&app, "outline subtract").id.clone()]
+    );
+    app.undo();
+    let command = edit::boolean(
+        app.project(),
+        app.strings(),
+        &pair,
+        Boolean::Subtract,
+        false,
+    )
+    .unwrap();
+    app.run(command).unwrap();
+    assert!(targets(&app, "op2").is_empty(), "off, the square is gone");
 }
 
 fn open_line(name: &str, points: &[(f64, f64)]) -> NewShape {
@@ -618,4 +823,82 @@ fn common_plaque() -> dc_project::Project {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/plaque.dcv");
     let bytes = std::fs::read(path).expect("the plaque fixture");
     dc_project::load(&bytes).expect("it loads").project
+}
+
+/// A closed path through `points`, straight segments.
+fn closed_path(name: &str, points: &[(f64, f64)]) -> NewShape {
+    NewShape {
+        name: name.to_owned(),
+        shape: None,
+        profiles: vec![Polyline::new(
+            points.iter().map(|&(x, y)| Vertex::line(x, y)).collect(),
+            true,
+        )],
+        transform: Transform::IDENTITY,
+        construction: false,
+        group: None,
+    }
+}
+
+/// The maintainer's testing (2026-11-29): **Shape ▸ Repair Outline**
+/// makes outlines a cut can use. A bow tie that crosses itself becomes
+/// its two triangles; an outline closed 2 µm off its start, with a spike
+/// 5 µm wide, is closed on its start without the spike; each keeps its
+/// name, in one undo step. An outline that needs nothing is refused with
+/// the reason.
+#[test]
+fn repair_outline_untangles_closes_and_despikes() {
+    let mut app = app_with(vec![
+        closed_path(
+            "bow tie",
+            &[(0.0, 0.0), (20.0, 10.0), (20.0, 0.0), (0.0, 10.0)],
+        ),
+        closed_path(
+            "drawn",
+            &[
+                (30.0, 0.0),
+                (60.0, 0.0),
+                (60.0, 30.0),
+                (45.003, 15.004),
+                (45.006, 15.012),
+                (40.0, 10.006),
+                (30.0, 30.0),
+                (30.002, 0.0005),
+            ],
+        ),
+        rectangle("clean", (70.0, 0.0), (10.0, 10.0)),
+    ]);
+    let tie = definition(&app, "bow tie").profiles[0].clone();
+    assert!(dc_geometry::Contour::new(tie).is_err(), "it crosses itself");
+    assert_eq!(definition(&app, "drawn").profiles[0].vertices().len(), 8);
+    let ids = [id("i1"), id("i2")];
+    let strings = app.strings().clone();
+    let command = edit::repair(app.project(), &strings, &ids).unwrap();
+    let label = app.run(command).unwrap();
+    assert_eq!(label, "Repair 2 shapes");
+    assert_eq!(app.history().undo_labels().count(), 2, "one step");
+    assert_eq!(
+        names(&app),
+        ["bow tie", "drawn", "clean"],
+        "where they were"
+    );
+    let tie = &definition(&app, "bow tie").profiles;
+    assert_eq!(tie.len(), 2, "its two triangles: {tie:?}");
+    let drawn = &definition(&app, "drawn").profiles;
+    assert_eq!(drawn.len(), 1);
+    assert_eq!(
+        drawn[0].vertices().len(),
+        6,
+        "the vertex 2 µm off the start and one of the spike's are gone"
+    );
+    for outline in tie.iter().chain(drawn) {
+        dc_geometry::Contour::new(outline.clone()).expect("a contour");
+    }
+    assert!(
+        (area(&app, "bow tie") - 100.0).abs() < 1e-6,
+        "two 50 mm² triangles"
+    );
+
+    let clean = refusal(edit::repair(app.project(), &strings, &[id("i3")]));
+    assert!(clean.contains("Nothing to repair"), "{clean}");
 }

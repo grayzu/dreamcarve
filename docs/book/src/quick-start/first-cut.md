@@ -117,7 +117,7 @@ set is near the top, before the shapes. The file starts like this:
 <!-- doc-test: excerpt coaster.dcv -->
 ```json
 {
-  "version": 31,
+  "version": 32,
   "name": "coaster",
   "display_units": "mm",
   "flatten_tolerance_mm": 0.01,
@@ -217,8 +217,10 @@ Save the file.
   each pass rather than plunging, but never descends faster than this.
 - `rpm` is the spindle speed, in revolutions per minute.
 - `step_down_mm` is the **depth per pass**: the most the bit cuts deeper
-  on each trip around the outline, in millimetres. The 12 mm cut takes
-  three passes of 4 mm. Keep it at most the bit's diameter, 6.35 mm here;
+  on each trip around the outline, in millimetres. The 11.8 mm of plywood
+  takes three passes, as few as 4 mm allows, and the Profile's
+  `"depth_passes": "even"` makes them the same depth: 3.933 mm each, the
+  last going on 0.2 mm into the spoilboard. Keep it at most the bit's diameter, 6.35 mm here;
   `check` warns about a deeper one, which can break the bit.
 
 The operation has a `step_down_mm` of its own, also `null`. Leave it: an
@@ -319,7 +321,7 @@ M3 S18000
 G4 P3.000
 X103.175 Y55.000
 Z1.000
-G1 X103.989 Y73.642 Z-4.000 F1500.000
+G1 X103.978 Y73.394 Z-3.933 F1500.000
 X103.175 Y55.000
 G2 X6.825 Y55.000 I-48.175 J0.000
 ```
@@ -331,19 +333,20 @@ G2 X6.825 Y55.000 I-48.175 J0.000
 | `M3 S18000`, `G4 P3.000` | Start the spindle at 18000 RPM, then wait 3 seconds for it to reach speed. |
 | `X103.175 Y55.000` | Rapid to the start of the cut, still at safe Z. |
 | `Z1.000` | Rapid straight down to 1 mm above the stock top, where the ramp starts, so the bit does not ramp through the air. `G0` is still in effect from `G0 Z5.000`. |
-| `G1 X103.989 Y73.642 Z-4.000 F1500.000` | **Ramp** down to the first pass, 4 mm deep: one straight move at 15° in the waste outside the coaster, at the feed rate. The bit enters the wood on a slope instead of drilling straight down, which is easier on the bit and leaves no plunge mark. `G1` stays in effect, so the next lines are cuts too. |
+| `G1 X103.978 Y73.394 Z-3.933 F1500.000` | **Ramp** down to the first pass, 3.933 mm deep: one straight move at 15° in the waste outside the coaster, at the feed rate. The bit enters the wood on a slope instead of drilling straight down, which is easier on the bit and leaves no plunge mark. `G1` stays in effect, so the next lines are cuts too. |
 | `X103.175 Y55.000` | Back to the start of the cut, at the pass depth. |
 | `G2 X6.825 Y55.000 I-48.175 J0.000` | Cut along the outline at the feed rate, as a clockwise arc (`G2`) whose centre is `I`, `J` from the start: half the circle, 48.175 mm from the centre, the circle's 45 mm radius plus half the bit. |
 
 The drawing's `<circle>` is imported as the circle it is, two half-circle
 arcs, so each lap is two `G2` moves on the exact circle the bit's centre
 follows. Curves that are not circles, such as ellipses and most Bézier
-curves, are imported as short straight edges instead, and `export` turns
-runs of those back into arcs where it can
+curves, are imported as arcs too, a few dozen that meet smoothly, each
+within 0.01 mm of the curve; `export` turns runs of short straight lines,
+where a drawing has them, into arcs where it can
 ([Arc fitting](../user-guide/project-file.md#arc-fitting)).
 
-The circle is cut in three passes: Z −4, −8 and −12, each ramped into
-from the floor of the pass before. The bottom of the
+The circle is cut in three passes: Z −3.933, −7.867 and −12, each
+ramped into from the floor of the pass before. The bottom of the
 plywood is at Z −11.8, so the last pass goes 0.2 mm into the spoilboard. On
 that pass the bit rises to Z −8.8 over each tab, leaving 3 mm of wood. Then
 it retracts to safe Z, stops the spindle (`M5`) and ends (`M30`).

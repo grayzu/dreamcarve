@@ -91,6 +91,26 @@ first shape in drawing order, with the fixed rule that a shape is cut
 before any shape that encloses it (D1, D5). Drill and Bore ignore the
 setting: every hole is one plunge or helix sequence, visited
 nearest-first (Bore: changed: maintainer decision 2026-10-24).
+11a. **Depth passes** (`depth_passes`; added 2026-11-29, after the
+maintainer's request: "Even steps for depths.") on Profile, Pocket and
+Engrave, and on V-Carve and Inlay for their clearing passes and an
+Inlay's cut-out (phase 3, capabilities 40 and 45): `"even"`, every pass
+the same depth and none deeper than the step-down, in the fewest passes
+that allows (12 mm at 4.5 mm per pass: three of 4 mm), or
+`"full_steps_first"`, whole step-downs and the remainder last (4.5,
+4.5 and 3 mm), as every operation cut before format 32. `init` and the
+app's *Add* write `"even"`; format 32's migration gives every older
+operation `"full_steps_first"`, so an older project exports the same
+programs, byte for byte. Both make the same number of passes, so a
+depth the step-down divides exactly is cut the same either way. A
+through cut's allowance still has no pass of its own (the last pass in
+the stock goes on through), a Profile's last pass with a `thickness_mm`
+keeps its thickness and the passes above it share the rest, and a
+Pocket's or Profile's corner relief levels divide as its passes do. The
+wall pass of a Pocket cuts at the Pocket's pass depths. Drill pecks are
+not depth passes: they stay whole pecks with the remainder last, as a
+canned `G83`/`G73` with a fixed `Q` pecks. A Bore's helix descends
+continuously at its pitch. PureCutCNC has no even option.
 12. **Pocket** clears all material inside a closed shape to `depth_mm`, in
 passes of `step_down_mm`. Shapes nested inside a pocket are islands;
 shapes inside an island are pockets again. Two **clearance
@@ -333,13 +353,68 @@ default once in the user config file, which `init` and `--post` write
 into new projects' post-processor settings, and overrides it per
 export with `--programs-per-tool` or `--one-program` without changing
 the file. `--one-program` on a post-processor without `M6` is an error.
+    (Amended 2026-11-29, after the maintainer's testing with gSender: "Allow
+    initial tool option to be a T{num} command like all of the following
+    calls instead of the M61 command. gSender does not support M61 even
+    though grblHAL does.") One program with tool changes makes the first
+    tool the controller's current tool before any later change, because
+    grblHAL skips an `M6` for the tool it holds and keeps that number from
+    the previous job. A post-processor setting, `first_tool`, says how:
+    `"set_current"` (the default, and what every older program wrote)
+    writes `M61 Q<n>` after the setup; `"tool_change"` writes no `M61` and
+    starts the first operation with the same tool change as every later
+    tool (retract to safe Z or the clearance height, the tool-change
+    machine Z lift when set, `T<n> M6` with its message, the setup again,
+    a retract from the new zero, then the spindle start or router-on
+    pause), which grblHAL stops at unless the tool is already current and
+    after which the tool is current either way. A bare `T<n>` is not
+    offered: it only selects a tool. The setting changes no program with
+    one tool and no program of one program per tool run. `"tool_change"`
+    on a post-processor without `M6` is an error (`first_tool_needs_m6`),
+    and a switch to one resets it and says so (capability 27). The safety
+    pass checks the first tool's `M6` as every `M6`, and refuses `M61` in
+    a program whose first tool is changed to. gSender's source shows no
+    refusal of `M61`: its file check lists a line with a `Q` word as
+    invalid (when its *Warn if bad file* is on), which `"tool_change"`
+    avoids. Whatever this setting, a sender must stop at `M6`; gSender's
+    default (*Ignore*) does not (post-processors chapter, "Senders";
+    `definitions/README.md`, "The first tool of one program with `M6`").
+    Format 32 adds the setting, `"set_current"` on upgrade.
+    (Amended again 2026-11-29, after the maintainer's test with gSender
+    1.6.5 on grblHAL stopped at `T55` with `error:38`: grblHAL with a
+    tool table refuses a `T` word that is not one of its entries, at most
+    32, `definitions/README.md`, "Tool numbers".) A post-processor
+    setting, `tool_numbers`, says which `T` numbers a program that changes
+    tools writes: `"in_cut_order"` numbers its tools 1, 2, … in the order
+    it first cuts with each, so the controller's table needs only as many
+    entries as the program has tools; `"as_numbered"` writes each tool's
+    own number (capability 21a), as before. One mapping serves the whole
+    program (its `M61` or first change, every later `T<n> M6`, comments,
+    messages, summary and setup sheet), and where the written number is
+    not the tool's set `number`, every place that names the tool says
+    `numbered <n>` beside it. A program with one tool, and every program
+    of one program per tool run, writes no `T` word and names its tool by
+    its own number under either value. New projects (`init`, the app's
+    New, New from drawing and New from picture, a bundled definition's
+    defaults) get `"in_cut_order"`; format 32's migration gives every
+    older project `"as_numbered"`, so its programs are byte-identical.
+    Two tools with one number are an error only with `"as_numbered"`. A
+    second setting, `max_tool_number` (`null`, no limit, by default),
+    makes export fail when a program that changes tools would write a
+    higher number, naming the tool, the number and the limit, and
+    validation reports it for a used tool with `"as_numbered"` in
+    `"m6"` mode (`tool_number_above_max`). Both are valid on every
+    post-processor and a switch keeps them.
 
 ### Input
 
 20. **DXF import.** `dreamcarve init part.dxf` reads LINE, ARC, CIRCLE,
-LWPOLYLINE and POLYLINE (with bulges), SPLINE and ELLIPSE (flattened to
-the project tolerance), and INSERT (blocks, expanded with their
-transform). Arcs stay arcs. Units come from the file's `$INSUNITS`;
+LWPOLYLINE and POLYLINE (with bulges), SPLINE and ELLIPSE (as arcs that
+meet tangent, within the project tolerance; amended 2026-12-01, after the
+maintainer's request that an oval behave the same however it was made:
+they were flattened to short lines before), and INSERT (blocks, expanded
+with their transform). Arcs stay arcs; an arc under an INSERT's uneven
+scale is the elliptic arc it becomes, as arcs. Units come from the file's `$INSUNITS`;
 when the file has none, `--units` is required and `init` says so.
 Layer names become shape names; `--layer` restricts the import to
 named layers. Open segments whose ends meet within `--join-tolerance`
@@ -992,6 +1067,8 @@ built (design addendum, "Order and format versions").
     true` without canned cycles), in which case it is reset and `export`
     says so, naming the setting, both values and why. The user config's
     `tool_change_mode` applies only to a setting that is reset.
+    (Amended 2026-11-29: `first_tool: "tool_change"` without an `M6` line
+    is reset the same way; see capability 19.)
     `--reset-settings` restores today's behaviour: every setting from the
     definition's defaults with the config on top. So `export --post` with
     the project's own id, to upgrade the version, changes only the

@@ -26,8 +26,19 @@
 //! selection and W or H resizes the one picture about its centre, each
 //! one undo step.
 //!
-//! With the one shape selected keeping its sizes (phase 5, capability 84)
-//! a **Shape** section stands above the placement fields
+//! With shapes and pictures selected together (capability 58b; after the
+//! maintainer's testing, 2026-11-29) it shows their joint box ([`items`]):
+//! X and Y the Origin's point of it, which a typed value places, moving
+//! everything as one step; W and H read-only, since a picture keeps its
+//! proportions; the locked note; Align and Distribute; and what targets
+//! them. The values are `dc_app::items`'.
+//!
+//! Shapes' Properties open with a heading saying what they are
+//! ([`kind_heading`]): *Rectangle*, *Line*, *Spline*, *Path*; for
+//! several, *Hexagons*, *Paths* or *Mixed shapes* (the maintainer's
+//! testing, 2026-11-30). With the one shape selected keeping its sizes
+//! (phase 5, capability 84) a **Shape** section stands under it, above
+//! the placement fields
 //! ([`shape_section`]): the sizes it was drawn with, as it is placed, and
 //! its choices. A typed size or a choice is one `SetOutline`
 //! (`dc_app::shape`), and a size the shape cannot have is refused in the
@@ -121,7 +132,7 @@ fn field_row(
         Field::W => (StrKey::PlacementW, "w"),
         Field::H => (StrKey::PlacementH, "h"),
     };
-    let value = properties::field_text(placement, field, units);
+    let value = properties::field_text_about(placement, field, units, state.prefs.origin);
     let read_only = properties::read_only(placement);
     let id = Id::unique(("placement_field", name));
     let name = strings.get(key);
@@ -610,13 +621,6 @@ fn shape_section(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &mut
     };
     let is_text = section.text.is_some();
     let units = project.display_units;
-    text(
-        ui,
-        &section.title,
-        TextStyle::Name(theme::TITLE.into()),
-        palette.text_primary,
-    );
-    ui.add_space(4.0);
     let push = |result: Result<dc_app::Command, CommandError>, out: &mut Vec<Action>| match result {
         Ok(command) => out.push(Action::Run(Box::new(command))),
         Err(CommandError::NothingToDo) => {}
@@ -645,6 +649,7 @@ fn shape_section(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &mut
             continue;
         }
         let labels: Vec<&str> = choice.options.iter().map(|o| o.label.as_str()).collect();
+        let helps: Vec<Option<&str>> = choice.options.iter().map(|o| o.help(strings)).collect();
         // The label over the control, which takes the panel's width: three
         // words as long as *Chamfered* do not fit beside a label.
         let label = crate::widgets::row::inline_label(ui, &choice.label, &choice.help);
@@ -652,10 +657,10 @@ fn shape_section(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &mut
             if section.read_only {
                 ui.disable();
             }
-            segmented(
+            crate::widgets::segmented::segmented_with_help(
                 ui,
                 Id::unique(("shape_choice", choice.label.as_str())),
-                &labels,
+                (&labels, &helps),
                 choice.selected,
                 ui.available_width(),
             )
@@ -828,11 +833,26 @@ const ALIGN_BUTTON_PX: f32 = 28.0;
 /// switch with two shapes or more (one shape always aligns to the
 /// stock), and, with three or more, four that space them evenly. Each
 /// label is over its buttons, which take the panel's width.
-fn align_section(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out: &mut Vec<Action>) {
+fn align_section(
+    ui: &mut Ui,
+    state: &FrameState<'_>,
+    (ids, pictures): (&[InstanceId], &[BitmapId]),
+    out: &mut Vec<Action>,
+) {
     use dc_app::arrange::{Action as Arrange, Align, Axis, Spacing};
     let app = state.app;
     let strings = app.strings();
-    let disabled = dc_app::arrange::disabled(app.project(), ids, 0);
+    // Pictures selected with the shapes align with them (58b).
+    let disabled = dc_app::arrange::disabled_for(
+        app.project(),
+        ids,
+        pictures,
+        Arrange::Align {
+            side: Align::Left,
+            to_stock: false,
+        },
+    );
+    let count = ids.len() + pictures.len();
     let reason = disabled.map(|why| strings.get(why.reason()));
     let to_stock = app.prefs().adjust.align_to_stock;
     let icon_button = |ui: &mut Ui, icon: Icon, key: StrKey| {
@@ -853,7 +873,7 @@ fn align_section(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out: &
             strings.get(StrKey::ArrangeAlign),
             strings.get(StrKey::ArrangeAlignHelp),
         );
-        if ids.len() > 1 {
+        if count > 1 {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let name = strings.get(StrKey::ArrangeToStock);
                 let switch = toggle(ui, to_stock, name)
@@ -911,7 +931,7 @@ fn align_section(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out: &
             }
         }
     });
-    if ids.len() < 3 {
+    if count < 3 {
         return;
     }
     ui.add_space(4.0);
@@ -958,6 +978,25 @@ fn align_section(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out: &
     });
 }
 
+/// What the selected shapes are, heading their Properties: *Rectangle*,
+/// *Line*, *Spline*, *Hexagons*, *Mixed shapes* (`dc_app::shape::kind`;
+/// the maintainer's testing, 2026-11-30). Every kind has it, in the one
+/// place, and a parametric shape's sizes follow under it.
+fn kind_heading(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId]) {
+    let Some(kind) = dc_app::shape::kind(state.app.project(), state.app.strings(), ids) else {
+        return;
+    };
+    let palette = Palette::current(ui);
+    let response = text(
+        ui,
+        &kind,
+        TextStyle::Name(theme::TITLE.into()),
+        palette.text_primary,
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &kind));
+    ui.add_space(4.0);
+}
+
 /// Draws the placement of `ids`.
 pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out: &mut Vec<Action>) {
     let strings = state.app.strings();
@@ -969,6 +1008,7 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out:
     egui::Frame::NONE
         .inner_margin(INSPECTOR_MARGIN)
         .show(ui, |ui| {
+            kind_heading(ui, state, ids);
             // The sizes the one shape was drawn with, above where it is.
             if let [id] = ids {
                 shape_section(ui, state, id, out);
@@ -986,7 +1026,121 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out:
                 origin_row(ui, state, out);
             }
             construction_row(ui, state, ids, out);
-            align_section(ui, state, ids, out);
+            align_section(ui, state, (ids, &[]), out);
+            ui.add_space(4.0);
+            let targeted = if placement.targeted_by.is_empty() {
+                strings.get(StrKey::PlacementNotTargeted).to_owned()
+            } else {
+                strings.fmt(
+                    StrKey::PlacementTargetedBy,
+                    &[("names", &placement.targeted_by.join(", "))],
+                )
+            };
+            text(ui, &targeted, TextStyle::Small, palette.text_secondary);
+        });
+}
+
+/// One of the placement rows of shapes and pictures selected together
+/// (capability 58b): X or Y, the Origin's point of their joint box,
+/// which a typed value places, moving everything; W or H, read-only with
+/// the reason. Every row is read-only while something is locked. The
+/// row's vertical middle.
+fn items_field_row(
+    ui: &mut Ui,
+    state: &FrameState<'_>,
+    placement: &Placement,
+    (ids, pictures): (&[InstanceId], &[BitmapId]),
+    field: Field,
+    out: &mut Vec<Action>,
+) -> f32 {
+    let strings = state.app.strings();
+    let units = state.app.project().display_units;
+    let (key, name, help) = match field {
+        Field::X => (StrKey::PlacementX, "x", field.help()),
+        Field::Y => (StrKey::PlacementY, "y", field.help()),
+        Field::W => (StrKey::PlacementW, "w", StrKey::PlacementItemsWHelp),
+        Field::H => (StrKey::PlacementH, "h", StrKey::PlacementItemsHHelp),
+    };
+    let value = properties::field_text_about(placement, field, units, state.prefs.origin);
+    let read_only = dc_app::items::read_only(placement, field);
+    let reason = if placement.any_locked {
+        StrKey::PlacementLockedNote
+    } else {
+        StrKey::PlacementItemsOneSize
+    };
+    let id = Id::unique(("items_field", name));
+    let name = strings.get(key);
+    let (label, output) = row(ui, name, strings.get(help), |ui| {
+        ui.set_max_width((ui.available_width() - LINK_GAP_PX - LINK_COLUMN_PX).max(0.0));
+        unit_field(
+            ui,
+            UnitField {
+                enabled: !read_only,
+                disabled_reason: read_only.then(|| strings.get(reason)),
+                ..UnitField::new(id, name, &value, properties::field_unit(field, units))
+            },
+        )
+    });
+    let middle = label.rect.center().y;
+    let _ = output.response.labelled_by(label.id);
+    if let Some(typed) = output.committed {
+        match properties::parse(placement, field, &typed, units, true).and_then(|edit| {
+            dc_app::items::edit(state.app.project(), ids, pictures, edit, state.prefs.origin)
+        }) {
+            Ok(command) => out.push(Action::Run(Box::new(command))),
+            Err(CommandError::NothingToDo) => {}
+            Err(e) => out.push(Action::Refused(e.to_string())),
+        }
+    }
+    middle
+}
+
+/// Draws the Properties of the shapes `ids` and the pictures `pictures`
+/// selected together (capability 58b): X, Y, W and H of their joint box,
+/// W and H read-only; the locked note, whose *Unlock* unlocks both; the
+/// Origin while it can be typed; Align and Distribute; and the operations
+/// that cut a shape or carve a picture.
+pub(crate) fn items(
+    ui: &mut Ui,
+    state: &FrameState<'_>,
+    ids: &[InstanceId],
+    pictures: &[BitmapId],
+    out: &mut Vec<Action>,
+) {
+    let strings = state.app.strings();
+    let project = state.app.project();
+    let palette = Palette::current(ui);
+    let Some(placement) = dc_app::items::placement(project, ids, pictures) else {
+        return;
+    };
+    egui::Frame::NONE
+        .inner_margin(INSPECTOR_MARGIN)
+        .show(ui, |ui| {
+            let mut middles = [0.0; 4];
+            for (field, middle) in properties::FIELDS.iter().zip(&mut middles) {
+                *middle = items_field_row(ui, state, &placement, (ids, pictures), *field, out);
+            }
+            let [_, _, w_y, h_y] = middles;
+            closed_link(
+                ui,
+                (w_y, h_y),
+                strings.get(StrKey::PlacementItemsOneSize),
+                false,
+            );
+            if placement.any_locked {
+                locked_lines(ui, state, |ui| {
+                    let unlock =
+                        ButtonSpec::new(Kind::Secondary, strings.get(StrKey::PlacementUnlock));
+                    if button(ui, unlock).clicked()
+                        && let Some(command) = dc_app::items::unlock(project, ids, pictures)
+                    {
+                        out.push(Action::run(command));
+                    }
+                });
+            } else {
+                origin_row(ui, state, out);
+            }
+            align_section(ui, state, (ids, pictures), out);
             ui.add_space(4.0);
             let targeted = if placement.targeted_by.is_empty() {
                 strings.get(StrKey::PlacementNotTargeted).to_owned()

@@ -108,6 +108,7 @@ fn job(
         side,
         depth_mm: Some(THICKNESS_MM),
         step_down_mm: Some(4.0),
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Climb,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,

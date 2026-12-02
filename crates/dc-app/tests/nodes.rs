@@ -342,8 +342,11 @@ fn editing_through_a_placed_copy_lands_under_the_pointer() {
         true,
     );
     let mut app = editing(vec![rect]);
-    app.run(Command::DuplicateInstances(vec![InstanceId::new("i1")]))
-        .unwrap();
+    app.run(Command::DuplicateInstances {
+        ids: vec![InstanceId::new("i1")],
+        link: dc_app::CopyLink::Linked,
+    })
+    .unwrap();
     let copy = app.project().instances[1].id.clone();
     // Duplicate offsets by (10, 10): on to upstream's (80, 40).
     app.run(Command::TransformInstances {
@@ -896,13 +899,14 @@ fn fillet_and_chamfer_a_corner() {
         ],
     );
 
-    // A corner next to the arc, and a size the sides cannot take.
+    // Where the fillet meets a side, the two are tangent: no corner.
+    // And a size the sides cannot take.
     click(&mut app, pt(45.0, 10.0));
     let reply = app.tool_event(Event::Node(NodeAction::Fillet));
     assert_eq!(reply.ran, None);
     assert_eq!(
         reply.refused.as_deref(),
-        Some("a corner next to an arc or a curve cannot be rounded or chamfered")
+        Some("The two sides are in line here, so there is no corner")
     );
     app.tool_event(Event::Field {
         field: SizeField::CornerSize,
@@ -912,10 +916,12 @@ fn fillet_and_chamfer_a_corner() {
     let before = steps(&app);
     let reply = app.tool_event(Event::Node(NodeAction::Chamfer));
     assert_eq!(reply.ran, None);
-    // The shorter side at this corner is 22 long, to the chamfer.
+    // The shorter side at this corner is 22 long, to the chamfer. The
+    // other runs on past the fillet, which meets it smoothly, to the
+    // next corner: 35 along the bottom, 7.85 round the fillet and 25 up.
     assert_eq!(
         reply.refused.as_deref(),
-        Some("the sides are too short: this corner takes less than 22")
+        Some("A 40 mm chamfer is too large for this corner: its sides are 22 mm and 67.85 mm long")
     );
     assert_eq!(steps(&app), before);
 
@@ -934,7 +940,7 @@ fn fillet_and_chamfer_a_corner() {
     assert_eq!(reply.ran.as_deref(), Some("Fillet corner of “Elbow”"));
     assert_eq!(
         reply.refused.as_deref(),
-        Some("Some corners were left as they are: the end of an open path is not a corner")
+        Some("Some corners were left as they are. The end of an open path is not a corner")
     );
     // With nothing selected there is nothing to cut.
     let reply = app.tool_event(Event::Node(NodeAction::Chamfer));
@@ -942,8 +948,9 @@ fn fillet_and_chamfer_a_corner() {
 }
 
 /// Acceptance 118: Fillet Corners at 3 on an L-shaped path rounds all
-/// six corners, in one undo step; a shape that keeps its sizes is
-/// converted first, and a radius no corner can take is refused.
+/// six corners, in one undo step; a radius no corner can take is
+/// refused, and a shape that keeps its sizes is converted in the same
+/// step.
 #[test]
 fn fillet_corners_of_a_shape() {
     let ell = outline(
@@ -986,7 +993,8 @@ fn fillet_corners_of_a_shape() {
     // the one whose shorter side is 20.
     assert_eq!(
         refused(&app, "45"),
-        "the sides are too short: this corner takes less than 20"
+        "A 45 mm fillet is too large for this corner: its sides are 20 mm and 40 mm long, \
+         and it takes less than 20 mm"
     );
     assert_eq!(refused(&app, "0"), "a size must be greater than 0");
     assert!(dc_app::edit::fillet_corners(app.project(), app.strings(), &id, "wide").is_err());
@@ -1003,10 +1011,18 @@ fn fillet_corners_of_a_shape() {
         construction: false,
         group: None,
     };
-    let app = editing(vec![sized]);
+    // Since the maintainer's request of 2026-11-29 a shape that keeps
+    // its sizes is no refusal: it becomes a path in the same step.
+    let mut app = editing(vec![sized]);
+    let command = dc_app::edit::fillet_corners(app.project(), app.strings(), &id, "3").unwrap();
     assert_eq!(
-        refused(&app, "3"),
-        "“Rectangle 1” keeps its sizes: convert it to a path to edit its nodes"
+        app.run(command).as_deref().ok(),
+        Some("Fillet 4 corners of “Rectangle 1”")
+    );
+    assert_eq!(definition(&app, "Rectangle 1").shape, None);
+    assert_eq!(
+        definition(&app, "Rectangle 1").profiles[0].vertices().len(),
+        8
     );
 }
 

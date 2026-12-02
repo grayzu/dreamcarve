@@ -23,11 +23,11 @@ use dc_app::test_support::Harness;
 use dc_app::tool::{CornerStyle, SizeField, ToolOption};
 use dc_app::{App, Command, CommandError};
 use dc_geometry::shapes::gear::{GearCrest, GearFlanks, GearRoot};
-use dc_geometry::{Point, Transform};
+use dc_geometry::{Path, PathNode, Point, Polyline, Span, Transform, Vertex};
 use dc_project::test_support::drawing_project;
 use dc_project::{
-    Corner, FeatureDefinition, FeatureInstance, InstanceId, Measured, PlacedTab, Project, Shape,
-    TabId, TabShape,
+    Align, Corner, DefinitionId, FeatureDefinition, FeatureInstance, FontRef, InstanceId, Measured,
+    PlacedTab, Project, Shape, TabId, TabShape,
 };
 
 fn id(s: &str) -> InstanceId {
@@ -215,13 +215,37 @@ fn rows_per_kind() {
             row(SizeField::Radius, "Radius", "10"),
         ]
     );
+    // Named as a polygon is drawn about a circle, the old words their
+    // tooltips (the maintainer's request of 2026-11-30).
     assert_eq!(
         choices(app, "i8"),
         [(
             "Measure".to_owned(),
-            vec!["To the corners".to_owned(), "To the flats".to_owned()],
+            vec!["Inscribed".to_owned(), "Circumscribed".to_owned()],
             1
         )]
+    );
+    let measure = &section(app, "i8").choices[0];
+    let helps: Vec<Option<&str>> = measure
+        .options
+        .iter()
+        .map(|option| option.help(app.strings()))
+        .collect();
+    assert_eq!(
+        helps,
+        [
+            Some(
+                "To the corners: the radius reaches each corner, and the polygon is inscribed in a circle of that radius."
+            ),
+            Some(
+                "To the flats: the radius reaches the middle of each side, and the polygon is circumscribed about a circle of that radius; a hexagon's is half its spanner size."
+            ),
+        ]
+    );
+    assert!(
+        measure.help.contains("Inscribed") && measure.help.contains("circumscribed"),
+        "{}",
+        measure.help
     );
 
     // Turned 30°, its sizes read the same.
@@ -673,7 +697,10 @@ fn a_size_a_shape_cannot_have_is_refused() {
 fn linked_copies_follow() {
     let mut harness = harness();
     harness
-        .run(Command::DuplicateInstances(vec![id("i2")]))
+        .run(Command::DuplicateInstances {
+            ids: vec![id("i2")],
+            link: dc_app::CopyLink::Linked,
+        })
         .unwrap();
     // The copy is filed in the rectangle's group, beside it.
     let copy = harness
@@ -964,26 +991,50 @@ fn a_polygon_refuses_a_stretch() {
     assert!(type_placement(&mut harness, &["i1"], Field::W, "30", false).is_ok());
 }
 
-/// Acceptance 115: stretching a linked copy is refused with its reason.
+/// Acceptance 115, amended 2026-12-01 (phase 6, capability 127a):
+/// stretching a linked copy stretches every copy of its shape, each about
+/// its own centre; it was refused. Evenly, every copy scales too.
 #[test]
-fn a_linked_copy_refuses_a_stretch() {
+fn a_stretch_of_a_linked_copy_stretches_every_copy() {
     let mut harness = harness();
     harness
-        .run(Command::DuplicateInstances(vec![id("i2")]))
+        .run(Command::DuplicateInstances {
+            ids: vec![id("i2")],
+            link: dc_app::CopyLink::Linked,
+        })
         .unwrap();
-    let copy = harness.app.project().instances.last().unwrap().id.clone();
+    let copy = harness.app.selection().instances()[0].clone();
     let before = harness.app.project().clone();
-    let refused = refusal(type_placement(&mut harness, &["i2"], Field::W, "80", false));
+    let centre_of = |project: &Project, name: &str| {
+        let placed = instance(project, name);
+        placed.transform.apply(Point::new(0.0, 0.0))
+    };
+    assert!(type_placement(&mut harness, &["i2"], Field::W, "80", false).is_ok());
+    let project = harness.app.project();
     assert_eq!(
-        refused,
-        "Make Unique to stretch this copy: “Rectangle 1” shares its shape with 1 other"
+        definition(project, "i2").id,
+        definition(project, copy.as_str()).id,
+        "still linked"
     );
-    assert!(type_placement(&mut harness, &[copy.as_str()], Field::H, "80", false).is_err());
-    // Both together are still two copies of one shape.
-    assert!(type_placement(&mut harness, &["i2", copy.as_str()], Field::W, "300", false).is_err());
-    assert_eq!(harness.app.project(), &before);
-    // Evenly, a copy scales alone, as before.
-    assert!(type_placement(&mut harness, &["i2"], Field::W, "80", true).is_ok());
+    assert!(matches!(
+        shape_of(&harness.app, copy.as_str()),
+        Shape::Rectangle { width_mm, .. } if (width_mm - 80.0).abs() < 1e-9
+    ));
+    let (was, now) = (
+        centre_of(&before, copy.as_str()),
+        centre_of(project, copy.as_str()),
+    );
+    assert!(
+        (was.x - now.x).abs() < 1e-9 && (was.y - now.y).abs() < 1e-9,
+        "the copy keeps its centre: {was:?} to {now:?}"
+    );
+    assert!(harness.app.undo().is_some());
+    assert_eq!(harness.app.project(), &before, "one undo step");
+    // Evenly, the copy scales with it.
+    assert!(type_placement(&mut harness, &["i2"], Field::W, "120", true).is_ok());
+    let project = harness.app.project();
+    let scale = |name: &str| dc_app::shape::even_scale(instance(project, name).transform);
+    assert!(scale(copy.as_str()).is_some_and(|k| (k - 2.0).abs() < 1e-9));
     assert_eq!(
         shape_of(&harness.app, "i2"),
         definition(&before, "i2").shape.clone().unwrap()
@@ -997,7 +1048,10 @@ fn a_linked_copy_refuses_a_stretch() {
 fn convert_to_path_keeps_the_outline() {
     let mut harness = harness();
     harness
-        .run(Command::DuplicateInstances(vec![id("i5")]))
+        .run(Command::DuplicateInstances {
+            ids: vec![id("i5")],
+            link: dc_app::CopyLink::Linked,
+        })
         .unwrap();
     let copy = harness.app.project().instances.last().unwrap().id.clone();
     let before = harness.app.project().clone();
@@ -1120,4 +1174,247 @@ fn tabs_follow_the_outline() {
     assert_eq!(harness.app.project().tabs.len(), 3, "none is lost");
     harness.app.undo();
     assert_at(at(&harness.app, "corner"), 40.0, 30.0);
+}
+
+/// A definition of `shape` and `profiles` named `name`, placed once as
+/// instance `i_<name>` beside the drawing; its id.
+fn add_shape(
+    project: &mut Project,
+    name: &str,
+    shape: Option<Shape>,
+    profiles: Vec<Polyline>,
+) -> InstanceId {
+    let definition = DefinitionId::new(format!("d_{name}"));
+    project.definitions.insert(
+        definition.clone(),
+        FeatureDefinition {
+            id: definition.clone(),
+            name: name.into(),
+            shape,
+            profiles,
+        },
+    );
+    let mut placed = instance(project, "i2").clone();
+    placed.id = InstanceId::new(format!("i_{name}"));
+    placed.definition = definition;
+    placed.name = name.into();
+    placed.group = None;
+    project.instances.push(placed.clone());
+    placed.id
+}
+
+/// `paths` as a definition keeps them: its outline, and the paths too
+/// when one has a curve (ADR-0006), as a drawn or imported path is saved.
+fn add_paths(project: &mut Project, name: &str, paths: Vec<Path>) -> InstanceId {
+    let tolerance_mm = project.flatten_tolerance_mm;
+    let profiles = paths.iter().map(|p| p.to_polyline(tolerance_mm)).collect();
+    let shape = paths
+        .iter()
+        .any(Path::has_curves)
+        .then_some(Shape::Path { paths });
+    add_shape(project, name, shape, profiles)
+}
+
+fn arc_node(x: f64, y: f64) -> PathNode {
+    PathNode {
+        span: Span::Arc { bulge: 0.5 },
+        ..PathNode::line(x, y)
+    }
+}
+
+fn curve_node(x: f64, y: f64) -> PathNode {
+    PathNode {
+        span: Span::Cubic {
+            handle_out: Point::new(x + 5.0, y + 8.0),
+            handle_in: Point::new(x + 15.0, y + 8.0),
+        },
+        ..PathNode::line(x, y)
+    }
+}
+
+/// The maintainer's testing of 2026-11-30: "The properties pane is not
+/// consistently titled. Most of the closed shapes show the type of shape
+/// it is but the open shapes (line, arc, spline, path, etc.) do not. All
+/// should show this info." Every selected shape says what it is
+/// (`docs/specs/phase-4/functional.md`, 58): a parametric shape by its
+/// kind, a path as its drawing tool names it (one open path all of
+/// lines, all of arcs or all of curves is a *Line*, an *Arc* or a
+/// *Spline*; any other is a *Path*), and several shapes by the kind
+/// they share, plural, or *Mixed shapes*.
+#[test]
+fn every_shape_says_what_it_is() {
+    let mut project = drawing_project();
+    let line = add_paths(
+        &mut project,
+        "line",
+        vec![Path::new(
+            vec![PathNode::line(0.0, 0.0), PathNode::line(30.0, 0.0)],
+            false,
+        )],
+    );
+    let polyline = add_paths(
+        &mut project,
+        "polyline",
+        vec![Path::new(
+            vec![
+                PathNode::line(0.0, 0.0),
+                PathNode::line(30.0, 0.0),
+                PathNode::line(30.0, 20.0),
+            ],
+            false,
+        )],
+    );
+    let arc = add_paths(
+        &mut project,
+        "arc",
+        vec![Path::new(
+            vec![arc_node(0.0, 0.0), PathNode::line(30.0, 0.0)],
+            false,
+        )],
+    );
+    let spline = add_paths(
+        &mut project,
+        "spline",
+        vec![Path::new(
+            vec![
+                curve_node(0.0, 0.0),
+                curve_node(20.0, 0.0),
+                PathNode::line(40.0, 0.0),
+            ],
+            false,
+        )],
+    );
+    let mixed = add_paths(
+        &mut project,
+        "mixed",
+        vec![Path::new(
+            vec![
+                PathNode::line(0.0, 0.0),
+                arc_node(20.0, 0.0),
+                PathNode::line(40.0, 0.0),
+            ],
+            false,
+        )],
+    );
+    let closed = add_paths(
+        &mut project,
+        "closed",
+        vec![Path::new(
+            vec![
+                PathNode::line(0.0, 0.0),
+                PathNode::line(30.0, 0.0),
+                PathNode::line(30.0, 20.0),
+            ],
+            true,
+        )],
+    );
+    let two_lines = add_paths(
+        &mut project,
+        "two_lines",
+        vec![
+            Path::new(
+                vec![PathNode::line(0.0, 0.0), PathNode::line(30.0, 0.0)],
+                false,
+            ),
+            Path::new(
+                vec![PathNode::line(0.0, 10.0), PathNode::line(30.0, 10.0)],
+                false,
+            ),
+        ],
+    );
+    let square = Polyline::new(
+        vec![
+            Vertex::line(0.0, 0.0),
+            Vertex::line(10.0, 0.0),
+            Vertex::line(10.0, 10.0),
+            Vertex::line(0.0, 10.0),
+        ],
+        true,
+    );
+    let text = add_shape(
+        &mut project,
+        "text",
+        Some(Shape::Text {
+            text: "HI".into(),
+            font: FontRef {
+                family: "Inter".into(),
+                style: "Regular".into(),
+            },
+            height_mm: 10.0,
+            letter_spacing_fraction: 0.0,
+            line_spacing_fraction: 1.0,
+            align: Align::Centre,
+        }),
+        vec![square],
+    );
+    let triangle_shape = Shape::Polygon {
+        sides: 3,
+        radius_mm: 10.0,
+        measured: Measured::Corners,
+    };
+    let triangle_outline = triangle_shape
+        .outline(project.flatten_tolerance_mm)
+        .unwrap()
+        .unwrap();
+    let triangle = add_shape(
+        &mut project,
+        "triangle",
+        Some(triangle_shape),
+        triangle_outline,
+    );
+    // A linked copy of the hexagon: the same definition, placed again.
+    let mut copy = instance(&project, "i8").clone();
+    copy.id = id("i8_copy");
+    copy.transform = Transform::translate(120.0, 220.0);
+    project.instances.push(copy);
+
+    let strings = dc_app::Strings::english();
+    let kind = |ids: &[InstanceId]| shape::kind(&project, &strings, ids);
+    let one = |name: &str| kind(&[id(name)]);
+    for (name, said) in [
+        ("i1", "Path"),
+        ("i2", "Rectangle"),
+        ("i3", "Circle"),
+        ("i4", "Path"),
+        ("i5", "Rectangle"),
+        ("i7", "Ellipse"),
+        ("i8", "Hexagon"),
+        ("i8_copy", "Hexagon"),
+        ("i9", "Slot"),
+        ("i10", "Gear"),
+        (line.as_str(), "Line"),
+        (polyline.as_str(), "Line"),
+        (arc.as_str(), "Arc"),
+        (spline.as_str(), "Spline"),
+        (mixed.as_str(), "Path"),
+        (closed.as_str(), "Path"),
+        (two_lines.as_str(), "Path"),
+        (text.as_str(), "Text"),
+        (triangle.as_str(), "Triangle"),
+    ] {
+        assert_eq!(one(name).as_deref(), Some(said), "{name}");
+    }
+    // A parametric shape's kind is its Shape section's title.
+    for name in ["i2", "i3", "i7", "i8", "i9", "i10"] {
+        assert_eq!(one(name), Some(section(&harness_of(&project), name).title));
+    }
+
+    for (ids, said) in [
+        (vec![id("i2"), id("i5"), id("i6")], "Rectangles"),
+        (vec![id("i8"), id("i8_copy")], "Hexagons"),
+        (vec![id("i8"), triangle.clone()], "Polygons"),
+        (vec![line.clone(), polyline.clone()], "Lines"),
+        (vec![line.clone(), arc.clone(), spline.clone()], "Paths"),
+        (vec![id("i1"), mixed.clone()], "Paths"),
+        (vec![id("i2"), line.clone()], "Mixed shapes"),
+        (vec![id("i3"), text.clone()], "Mixed shapes"),
+    ] {
+        assert_eq!(kind(&ids).as_deref(), Some(said), "{ids:?}");
+    }
+    assert_eq!(kind(&[]), None);
+    assert_eq!(one("nope"), None);
+}
+
+fn harness_of(project: &Project) -> App {
+    Harness::from_project(project.clone()).app
 }

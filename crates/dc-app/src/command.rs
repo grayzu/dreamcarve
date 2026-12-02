@@ -18,6 +18,7 @@ mod bitmaps;
 mod copies;
 mod groups;
 mod instances;
+mod linked;
 mod operations;
 mod shapes;
 
@@ -25,10 +26,12 @@ pub(crate) use bitmaps::{
     check_move as check_bitmap_move, check_opacity as check_bitmap_opacity,
     check_place as check_bitmap_place, check_resize as check_bitmap_resize,
 };
+pub(crate) use copies::cut_by;
 pub use instances::Placing;
 pub(crate) use instances::{
     about, bounds as selection_bounds, centre, copy_name, find as find_instance, next_free_id,
 };
+pub(crate) use linked::{copies_of as linked_copies, share as share_linked};
 pub(crate) use shapes::keeps_sizes;
 pub use shapes::{Edit, NewShape, next_name};
 
@@ -53,6 +56,34 @@ const FULL_TURN_DEG: f64 = 360.0;
 const NO_TURN_DEG: f64 = 1e-9;
 /// Decimals an undo label gives a turn's angle.
 const ANGLE_DECIMALS: usize = 2;
+
+/// Whether a copy shares its source's feature definition (phase 6,
+/// capability 127a): the **Linked Copies** option, which every kind of
+/// copy follows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CopyLink {
+    /// A linked copy (CONTEXT: Linked Copy): it places its source's
+    /// definition, so a change to one is a change to both. The default.
+    #[default]
+    Linked,
+    /// A shape of its own: a definition equal to its source's, under a
+    /// new id.
+    Own,
+}
+
+impl CopyLink {
+    /// The option as a box: ticked when copies are linked.
+    #[must_use]
+    pub const fn is_linked(self) -> bool {
+        matches!(self, Self::Linked)
+    }
+
+    /// The option the box `linked` stands for.
+    #[must_use]
+    pub const fn from_linked(linked: bool) -> Self {
+        if linked { Self::Linked } else { Self::Own }
+    }
+}
 
 /// Every change to the project. `apply` is pure; `label` is the undo text.
 #[derive(Debug, Clone, PartialEq)]
@@ -190,7 +221,9 @@ pub enum Command {
     /// that scales X and Y differently changes the sizes of a rectangle,
     /// an ellipse, a slot and a circle (which becomes an ellipse) and
     /// leaves their placements unscaled; the other shapes that keep sizes
-    /// refuse it, and so does a linked copy (phase 5, capability 84).
+    /// refuse it (phase 5, capability 84). A scale reaches the linked
+    /// copies of the instances, each in its own frame, and is refused
+    /// when one of them is locked (phase 6, capability 127a).
     TransformInstances {
         /// The instances, in selection order.
         ids: Vec<InstanceId>,
@@ -229,9 +262,15 @@ pub enum Command {
         /// Its new name.
         name: String,
     },
-    /// Linked copies, offset by 10 mm and named `<name> (2)` (capability
-    /// 59).
-    DuplicateInstances(Vec<InstanceId>),
+    /// Copies, offset by 10 mm and named `<name> (2)` (capability 59),
+    /// each cut by what cuts its original and with its tabs (phase 6,
+    /// capability 127a).
+    DuplicateInstances {
+        /// The instances, in selection order.
+        ids: Vec<InstanceId>,
+        /// Whether the copies are linked copies.
+        link: CopyLink,
+    },
     /// Remove instances, their placed tabs, their entries in every
     /// operation's targets, and any definition no instance uses after.
     DeleteInstances(Vec<InstanceId>),
@@ -239,10 +278,18 @@ pub enum Command {
     /// under its own name. The clipboard is the app's
     /// ([`crate::App::cut_selection`]).
     CutInstances(Vec<InstanceId>),
-    /// **Paste**: each clip a new instance of a new definition, visible
-    /// and unlocked, at the clip's transform; a name the project has
-    /// becomes a copy's. Ids are `apply`'s.
-    PasteShapes(Vec<crate::clipboard::Clip>),
+    /// **Paste**: each clip a new instance, visible and unlocked, at the
+    /// clip's transform, joined to the operations the clip names and
+    /// with its tabs; a name the project has becomes a copy's. Linked,
+    /// a clip whose definition the project has unchanged places it;
+    /// else, and always when `link` is [`CopyLink::Own`], it places a
+    /// new definition (phase 6, capability 127a). Ids are `apply`'s.
+    PasteShapes {
+        /// The shapes pasted.
+        clips: Vec<crate::clipboard::Clip>,
+        /// Whether they are linked copies where they can be.
+        link: CopyLink,
+    },
     /// **Make Unique**: each instance that shares its definition gets a
     /// copy of it, so an edit of one no longer changes the others.
     /// Refused when none is a linked copy.
@@ -309,9 +356,10 @@ pub enum Command {
         /// What the step is named for.
         what: Placing,
     },
-    /// Linked copies of `ids`, a set per placement, each placement
-    /// applied after the instance's own transform: what an Alt-drag
-    /// leaves.
+    /// Copies of `ids`, a set per placement, each placement applied
+    /// after the instance's own transform: what an Alt-drag, an array
+    /// and a kept mirror leave. Each is cut by what cuts its source and
+    /// has its tabs (phase 6, capability 127a).
     CopyInstances {
         /// The instances copied.
         ids: Vec<InstanceId>,
@@ -320,6 +368,8 @@ pub enum Command {
         /// The name of a new group that the copies and their sources
         /// are filed in: an array's (capability 98).
         group: Option<String>,
+        /// Whether the copies are linked copies.
+        link: CopyLink,
     },
     /// Append an operation under an id the project does not have.
     AddOperation(Operation),
@@ -419,9 +469,83 @@ pub enum Command {
         /// What was done, for the undo step's name.
         what: Edit,
     },
+    /// Several commands as one undo step, each applied to what the one
+    /// before it made: a change to shapes and pictures selected together
+    /// (capability 58b; after the maintainer's testing, 2026-11-29),
+    /// made of the commands each kind has of its own
+    /// ([`crate::items`], [`crate::arrange::arrange_items`]); corners of
+    /// several shapes cut, and a boolean that keeps its tool shapes,
+    /// named for every shape (after the maintainer's request,
+    /// 2026-11-29; [`crate::edit::cut_corners`],
+    /// [`crate::edit::boolean`]). Refused,
+    /// with nothing changed, when any step is; with no step at all,
+    /// [`CommandError::NothingToDo`].
+    Together {
+        /// The undo step's verb: a label that takes `{subject}`, such as
+        /// [`StrKey::CommandLabelMove`] or [`StrKey::CommandLabelDelete`].
+        verb: StrKey,
+        /// The shapes it acts on, which the undo step names.
+        instances: Vec<InstanceId>,
+        /// The pictures it acts on, which the undo step names.
+        bitmaps: Vec<BitmapId>,
+        /// The commands, in order.
+        steps: Vec<Command>,
+    },
 }
 
 impl Command {
+    /// This command with its copies made as `link` says: Duplicate,
+    /// Paste and the copies of an Alt-drag, an array or a mirror, in a
+    /// [`Command::Together`] too. Any other command is as it was. The
+    /// menus' and the keys' Duplicate is made with no preference to
+    /// hand ([`crate::tree::menu_command`]); the window passes the
+    /// Linked Copies option through this.
+    #[must_use]
+    pub fn linking(self, link: CopyLink) -> Self {
+        match self {
+            Self::DuplicateInstances { ids, .. } => Self::DuplicateInstances { ids, link },
+            Self::PasteShapes { clips, .. } => Self::PasteShapes { clips, link },
+            Self::CopyInstances {
+                ids,
+                placements,
+                group,
+                ..
+            } => Self::CopyInstances {
+                ids,
+                placements,
+                group,
+                link,
+            },
+            Self::Together {
+                verb,
+                instances,
+                bitmaps,
+                steps,
+            } => Self::Together {
+                verb,
+                instances,
+                bitmaps,
+                steps: steps.into_iter().map(|step| step.linking(link)).collect(),
+            },
+            other => other,
+        }
+    }
+
+    /// The copies an Alt-drag leaves: of `ids`, placed by `placement`
+    /// after each one's transform. Always linked copies, whatever the
+    /// Linked Copies option says (phase 6, capability 127a, amended
+    /// 2026-12-02 after the maintainer's request), and cut as their
+    /// sources are.
+    #[must_use]
+    pub fn drag_copy(ids: Vec<InstanceId>, placement: Transform) -> Self {
+        Self::CopyInstances {
+            ids,
+            placements: vec![placement],
+            group: None,
+            link: CopyLink::Linked,
+        }
+    }
+
     /// The project after this command, `project` untouched.
     ///
     /// # Errors
@@ -580,18 +704,21 @@ impl Command {
             Self::RenameInstance { id, name } => {
                 instances::find_mut(&mut next, id)?.name.clone_from(name);
             }
-            Self::DuplicateInstances(ids) => next = instances::duplicate(project, ids)?,
+            Self::DuplicateInstances { ids, link } => {
+                next = instances::duplicate(project, ids, *link)?;
+            }
             Self::DeleteInstances(ids) | Self::CutInstances(ids) => {
                 next = instances::delete(project, ids)?;
             }
-            Self::PasteShapes(clips) => next = copies::paste(project, clips)?,
+            Self::PasteShapes { clips, link } => next = copies::paste(project, clips, *link)?,
             Self::MakeUnique(ids) => next = copies::make_unique(project, ids)?,
             Self::PlaceInstances { moves, .. } => next = instances::place(project, moves)?,
             Self::CopyInstances {
                 ids,
                 placements,
                 group,
-            } => next = copies::copy(project, ids, placements, group.as_deref())?,
+                link,
+            } => next = copies::copy(project, ids, placements, group.as_deref(), *link)?,
             Self::AddOperation(operation) => {
                 if next.operations.iter().any(|o| o.id() == operation.id()) {
                     return Err(CommandError::DuplicateId {
@@ -700,7 +827,18 @@ impl Command {
             Self::MoveRows { ids, before, group } => {
                 next = groups::move_rows(project, ids, before.as_ref(), group.as_ref())?
             }
+            Self::Together { steps, .. } => {
+                if steps.is_empty() {
+                    return Err(CommandError::NothingToDo);
+                }
+                for step in steps {
+                    next = step.apply(&next)?;
+                }
+            }
         }
+        // What one linked copy was given, they all are (phase 6,
+        // capability 127a).
+        linked::share(project, &mut next);
         // A copy is filed beside its group's other rows, and a group
         // whose shapes are gone goes with them.
         groups::settle(project, &mut next);
@@ -834,14 +972,14 @@ impl Command {
                 StrKey::CommandLabelRename,
                 &subject_of(std::slice::from_ref(id)),
             ),
-            Self::DuplicateInstances(ids) => {
+            Self::DuplicateInstances { ids, .. } => {
                 with_subject(StrKey::CommandLabelDuplicate, &subject_of(ids))
             }
             Self::DeleteInstances(ids) => {
                 with_subject(StrKey::CommandLabelDelete, &subject_of(ids))
             }
             Self::CutInstances(ids) => with_subject(StrKey::CommandLabelCut, &subject_of(ids)),
-            Self::PasteShapes(clips) => {
+            Self::PasteShapes { clips, .. } => {
                 let subject = match clips.as_slice() {
                     [clip] => one(strings, &clip.instance.name),
                     _ => strings.fmt(
@@ -1029,6 +1167,12 @@ impl Command {
                     None => with_subject(StrKey::CommandLabelReorderRows, &subject_of(ids)),
                 }
             }
+            Self::Together {
+                verb,
+                instances,
+                bitmaps,
+                ..
+            } => with_subject(*verb, &items_subject(strings, before, instances, bitmaps)),
             Self::ConvertToPath(ids) => match shapes::sized(before, ids).as_slice() {
                 [id] => with_subject(
                     StrKey::CommandLabelConvertToPath,
@@ -1052,6 +1196,27 @@ const fn flags_key(visible: Option<bool>, locked: Option<bool>) -> StrKey {
         (None, Some(true)) => StrKey::CommandLabelLock,
         (None, Some(false)) => StrKey::CommandLabelUnlock,
         _ => StrKey::CommandLabelSetFlags,
+    }
+}
+
+/// The subject of a step on the shapes `instances` and the pictures
+/// `bitmaps`: each kind's own (`“Oval”`, `3 shapes`, `2 pictures`), and
+/// both joined, `“Oval” and “gradient”`, when there are some of each.
+fn items_subject(
+    strings: &Strings,
+    project: &Project,
+    instances: &[InstanceId],
+    bitmaps: &[BitmapId],
+) -> String {
+    let shapes = || instances::subject(strings, project, instances);
+    let pictures = || bitmaps::subject(strings, project, bitmaps);
+    match (instances.is_empty(), bitmaps.is_empty()) {
+        (_, true) => shapes(),
+        (true, false) => pictures(),
+        (false, false) => strings.fmt(
+            StrKey::CommandSubjectItems,
+            &[("shapes", &shapes()), ("pictures", &pictures())],
+        ),
     }
 }
 

@@ -210,14 +210,17 @@ pub(super) fn paint(ui: &Ui, painter: &egui::Painter, pane: Rect, app: &App, cam
         painter.circle(centre, HANDLE_PX / 2.0, palette.viewport_handle_fill, mark);
     }
     // Its nodes: a corner square, a smooth node round; a selected one
-    // filled.
+    // filled. A blocked one (a corner the Fillet or Chamfer tool's cut
+    // does not fit) is muted, filled when it is picked all the same.
+    let muted = Stroke::new(1.0, palette.text_disabled);
     for node in nodes {
         let centre = at(node.at_mm);
-        let fill = if node.selected {
-            palette.accent
-        } else {
-            palette.viewport_handle_fill
+        let fill = match (node.selected, node.blocked) {
+            (true, false) => palette.accent,
+            (true, true) => palette.text_disabled,
+            (false, _) => palette.viewport_handle_fill,
         };
+        let mark = if node.blocked { muted } else { mark };
         if node.smooth {
             painter.circle(centre, NODE_PX / 2.0, fill, mark);
         } else {

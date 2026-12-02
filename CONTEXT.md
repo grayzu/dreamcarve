@@ -40,8 +40,18 @@ _PureCutCNC_: `slotProfile`, creation shape `slot`
 
 **Linked Copy**:
 A second feature instance sharing the same feature definition, so editing the
-shape updates both. *Duplicate* and an array make linked copies; *Make
-Unique* gives one a definition of its own; a pasted shape is never linked.
+shape updates both. *Duplicate*, *Paste*, an array and a kept mirror make
+linked copies while the **Linked Copies** option is on, its default; off,
+each copy has a definition of its own. An Alt-drag always makes a linked
+copy, and the Array and Mirror tool bars can choose for one array or
+mirror.
+Linked copies also share their sizes when one is resized, their top and
+bottom, the operations that cut them, their tabs and their construction
+mark; each keeps its own place, turn, mirror side, name, visibility, lock
+and group. *Make Unique* gives one a definition of its own, and it keeps
+the operations and tabs it has. (Amended 2026-12-01, after the
+maintainer's request, and 2026-12-02 for the Alt-drag and the bars; a
+pasted shape was never linked; phase 6, capability 127a.)
 _Avoid_: Reference copy, clone, component
 
 **Parametric Shape**:
@@ -416,6 +426,15 @@ Machining Order, nearest neighbour and containment rules), depth first,
 level first, optimisation
 _PureCutCNC_: `machiningOrder`; `feature_first` is Full Depth First,
 `level_first` is Pass First
+
+**Depth Passes**:
+How an operation divides its depth into passes, each at most the
+step-down deeper than the last: **Even** (every pass the same depth, a
+new operation's) or **Full Steps First** (whole step-downs, the
+remainder last, as every operation cut before format 32). The number
+of passes is the same either way. Drill pecks are not depth passes.
+_Avoid_: Equal steps, stepdown levels, level mode
+_PureCutCNC_: none; its `generateStepLevels` is Full Steps First
 
 **Link**:
 The tool motion inside an operation between the end of one cut and the start

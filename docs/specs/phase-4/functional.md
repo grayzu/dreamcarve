@@ -250,8 +250,11 @@ folder are app preferences, kept outside the project.
     Picture…* start a **new** project and do what
     `init` does (capabilities 1, 20, 46): a stock sized round the drawing
     with its margin, the picture or the shapes placed as `init` places
-    them, and, for a picture, one Photo V-Carve on it with `init`'s
-    defaults. The drawing's sheet lists the artwork checks as 55 says,
+    them. *New Project from Picture* adds the stock and the picture only,
+    as *New Project from Drawing* adds no tool and no operation (amended
+    2026-11-28, after the testers of 0.6.0-alpha.1, who had to delete the
+    "Set me" V-bit and its Photo V-Carve it used to add; `init` still
+    writes them). The drawing's sheet lists the artwork checks as 55 says,
     and they are in the new project's Warnings drawer as 76 says.
     They differ from *Add Drawing to Project…* and *Add Picture
     to Project…* (55, 56), which add to the open project and leave its
@@ -259,12 +262,28 @@ folder are app preferences, kept outside the project.
     *New Project from Drawing* adds the shapes and the stock only: no
     placeholder tool and no Profile (open question 1, decided 2026-11-02),
     since the empty Operations and Tools lists say what to do next (79) and
-    a tool with unset feeds is a trap the library picker avoids. *Open* reads any `.dcv` the CLI
+    a tool with unset feeds is a trap the library picker avoids. Its
+    display units are the drawing's, as `init`'s are: those chosen in the
+    sheet, else a DXF's `$INSUNITS` (inches, feet and miles give an inch
+    project; millimetres, centimetres and metres a millimetre one), else
+    millimetres (amended 2026-11-27, after the testers of 0.6.0-alpha.1:
+    an inch DXF made a millimetre project, and a thickness typed as 0.75
+    was 0.75 mm). *Open* reads any `.dcv` the CLI
     reads, migrates it, and lists migration notes and validation
     warnings in the Warnings drawer. *Save* and *Save As…* write through the
     same serializer as the CLI, so a project opened and saved unchanged is
     byte-identical. *Save As…* is the standard save-a-copy: it writes the
-    project under a new name and the window then edits that file. *Recent*
+    project under a new name and the window then edits that file. A save
+    names the project after its file, in every undo snapshot and as no
+    undo step, so the programs' headers and the setup sheet say what the
+    file is called, as the window title does; a project saved unchanged
+    under its own name is still byte-identical. A file name without
+    `.dcv` gets it (a setup sheet's `.html`), added after any other
+    extension, and a name so completed that names an existing file,
+    which the dialog was not asked about, is refused with a message
+    rather than replaced (amended 2026-11-27, after the testers of
+    0.6.0-alpha.1: programs saved as `millers-sign` said `Project:
+    untitled`, and Linux's save dialog adds no extension). *Recent*
     lists the last ten files. Closing the window, quitting, *Open* and
     *New* (any of the three kinds) with unsaved changes show the
     unsaved-changes sheet: *Save changes to "plaque"?*, with **Save**,
@@ -273,6 +292,24 @@ folder are app preferences, kept outside the project.
     autosave in this phase (out of scope). The window title shows the
     project name and the unsaved marker (50). A `.dcv` dropped on the
     window, or passed on the command line, opens.
+
+51a. **The machine a new project starts with** (added 2026-11-27, after
+    the testers of 0.6.0-alpha.1: all three re-chose their controller
+    for every project, and a router switched by hand, left on Automatic,
+    has no stop to switch it on). The Export step's Post-processor
+    section has **Use for new projects**: it keeps the project's
+    controller and its settings (spindle control, programs, extension,
+    dwell, decimals, canned cycles, first tool, tool numbers and their
+    limit) in `gui.toml`, and *New*, *New
+    Project from Drawing…* and *New Project from Picture…* start on that
+    controller at its latest version, with the settings it can use (as a
+    switch of controller keeps them, 62). Once the project's controller
+    and settings are the ones kept, a note says so in the button's
+    place. Until one is kept, a new project is on grblHAL at its latest
+    version with its defaults, as 51 says; one that no longer resolves
+    (a `gui.toml` a newer DreamCarve wrote) is the same. It is the one
+    preference that reaches a project, and only a new one: projects
+    already made keep their own, and the examples are as shipped.
 52. **Undo and redo** (Edit menu, Ctrl/⌘ Z and Shift+Ctrl/⌘ Z) walk the
     snapshot history. Every change to the project is a named command and
     one undo step: *Move “Oval”*, *Set depth of “Outside cut”* (the name
@@ -321,7 +358,8 @@ folder are app preferences, kept outside the project.
     an app preference, not a project field.
 54. **Keyboard.** Standard shortcuts on every platform (⌘ for Ctrl on
     macOS): New, Open, Save, Save As, Import (Ctrl I), Export (Ctrl E),
-    Undo, Redo, Select all (Ctrl A), Delete, Duplicate (Ctrl D), Fit view
+    Undo, Redo, Select all (Ctrl A: the visible shapes and the visible,
+    unlocked pictures, 58b), Delete, Duplicate (Ctrl D), Fit view
     (F), Zoom to selection (Shift F), Hide and show selection (H, Shift H),
     Lock and unlock (L), Rename (F2: the selected shape, or the selected
     operation or tool when its list has focus), Rotate 90° clockwise and
@@ -380,9 +418,10 @@ folder are app preferences, kept outside the project.
     importer's own about text, images, clips and masks. A note of
     `svg_hole_as_separate_path`, `svg_stroke_only_path` or
     `svg_hidden_object` is advice about shapes imported whole, or about
-    a layer the drawing itself hides, and marks nothing: the quick start's coaster, an outline drawn as a hairline
-    as most cut-outs are, has the second, and its new project opens on
-    Stock with Design complete. One import is one undo step. The sheet resizes as the Tool
+    a layer the drawing itself hides, and marks nothing. The quick start's coaster, an outline drawn as a hairline
+    as most cut-outs are, closes, so it has none of them (phase 3, 49a,
+    corrected 2026-11-27), and its new project opens on Stock with
+    Design complete. One import is one undo step. The sheet resizes as the Tool
     Library does (64; maintainer's smoke test, 2026-11-20): by its edges
     and the grip at its bottom right corner, down to 440 × 320 and up to
     the window's size less a margin, staying centred, each side it was
@@ -407,14 +446,15 @@ folder are app preferences, kept outside the project.
     shape; a Photo V-Carve that loses its picture says so. A picture is
     selected from its row, or by a click inside its footprint where no
     shape, tab or toolpath takes the click (it is under all of them), the
-    topmost where two overlap. Pictures are selected on their own, as
-    tabs are: a marquee takes the pictures it touches only where it
-    touches no shape, and a picture just added is the selection.
+    topmost where two overlap. A picture just added is the selection.
+    Pictures were selected on their own, as tabs are, a marquee taking
+    the pictures it touched only where it touched no shape; since
+    2026-11-29 a selection holds shapes and pictures together (58b).
     Properties shows a selected picture's name, its X, Y, W and H (its
     footprint; several pictures' joint box), its size in pixels,
     read-only, its lock and the Photo V-Carves that carve it; X and Y are typed
     for any selection of pictures, W and H for one picture, with the
-    proportion link always closed. A move or a resize is one undo step
+    proportion link always closed (and read-only with shapes, 58b). A move or a resize is one undo step
     named for the picture, a locked picture refuses both, and the Photo
     V-Carve that carves the picture regenerates over its new footprint.
 57. **Design Tree** (`01-workspace.svg`, left). One row per feature
@@ -431,7 +471,9 @@ folder are app preferences, kept outside the project.
     **Tabs** section lists placed tabs by the outline they sit on, and a
     **Pictures** section lists bitmaps; an empty Tabs or Pictures section
     shows its header only, without a *None* row. Clicking a row selects it
-    on the Viewport and vice versa; Shift and Ctrl extend the selection; the
+    on the Viewport and vice versa; Shift and Ctrl extend the selection,
+    across the Shapes and Pictures sections (58b: Shift's range is the
+    rows between within one section); the
     section header's eye and padlock act on every row in it. The padlock's
     tooltip says what a lock does: *Locked: cannot be moved, resized,
     rotated or flipped. Operations still cut it.* While an operation is
@@ -445,6 +487,21 @@ folder are app preferences, kept outside the project.
     selection's **X** and **Y** (bottom-left of its bounding box), and
     **W** and **H** with a **proportion link** to their right: one
     chain glyph spanning both rows, linked (the default) or broken.
+    Above them, under the header's *Properties · name*, a heading says
+    what the selection is (the maintainer's testing, 2026-11-30: "The
+    properties pane is not consistently titled. Most of the closed
+    shapes show the type of shape it is but the open shapes (line, arc,
+    spline, path, etc.) do not. All should show this info."): a shape
+    that keeps its sizes by its kind, as its tool names it (*Rectangle*,
+    *Circle*, *Ellipse*, *Hexagon* and the other polygons' names,
+    *Slot*, *Gear*, *Text*; phase 5, 84); a path by what its drawing
+    tool would name it, *Line*, *Arc* or *Spline* for one open path all
+    of lines, all of arcs or all of curves, and *Path* for any other
+    (closed, mixed, several outlines: an import or a converted shape).
+    Several shapes are headed by the kind they share, plural
+    (*Rectangles*, *Hexagons*, *Lines*), else by the family they share
+    (*Polygons*; *Paths* for lines, arcs, splines and paths), else
+    *Mixed shapes*. A linked copy is headed as its definition is.
     Typing X or Y moves the selection; typing W or H scales it about its
     bounding-box centre, the other following while the link is closed; a
     selection of several moves as one. An **H of 0** lays a line level
@@ -484,10 +541,69 @@ folder are app preferences, kept outside the project.
     its tooltip, when every selected instance is locked, and the Arrange
     menu's rows when nothing is selected; with some locked, the unlocked ones turn and the status bar
     names the rest. A picture cannot rotate or flip (56), so a selection
-    of pictures only disables the group with that reason.
+    of pictures only disables the group with that reason, and so does a
+    selection of shapes and pictures together (58b), where *Centre on
+    stock*, Align and Distribute act on the joint box.
+58b. **Shapes and pictures together** (added 2026-11-29, after the
+    maintainer's testing: "Shapes and pictures cannot be selected
+    together. A user should be able to select them all and modify them
+    together."). One selection holds shapes and pictures at once; placed
+    tabs and an operation are still selected alone.
+    - **Selecting.** On the Viewport and in the Design Tree, Shift-click
+      adds and Ctrl/⌘-click toggles a picture in a selection of shapes,
+      and a shape in a selection of pictures; a plain click selects the
+      one thing alone. In the tree Shift-click's range is the rows
+      between within one section. A **marquee** takes the shapes and the
+      visible, unlocked pictures it touches, together. **Select All**
+      (Ctrl/⌘ A) takes every visible shape and every visible picture
+      that is not locked: a locked picture is a backdrop, which a click
+      and a marquee leave alone too (phase 5, capability 101), and a
+      selection holding one would refuse every move it was taken for.
+    - **Moving.** A drag from any selected shape or picture moves them
+      all by the same distance, previewed until the release, as one
+      undo step (*Move “Oval” and “gradient”*, *Move 3 shapes and 2
+      pictures*); Shift holds it level or upright, and Alt does not copy,
+      since a picture has no copy. The arrow keys nudge them all, one
+      undo step a press.
+    - **Delete**, Hide, Show and Lock (Delete, H, Shift H, L, Edit ▸
+      Delete) act on all of them as one undo step. A Design Tree row's
+      own context menu acts on the selected rows of its section.
+    - **Properties** shows the joint box of the shapes' outlines and the
+      pictures' footprints. X and Y are the Origin's point of that box,
+      as for shapes (58), and typing either moves everything as one undo
+      step. **W and H are read-only**, with the reason in their tooltip:
+      a picture keeps its proportions and is resized about its own
+      centre (56), so no one scale of the box can keep the pictures
+      where they sit among the shapes, and a stretch would be refused by
+      every picture; several pictures already show W and H read-only for
+      the same reason. Select only the shapes to scale them, or one
+      picture to resize it. With anything locked the fields are
+      read-only, and *Unlock* unlocks the locked shapes and pictures in
+      one step.
+    - **Arrange.** Rotate and the flips are disabled, with the reason
+      *Pictures do not turn or flip. Select only shapes to rotate or
+      flip them.*: a picture never turns (56), and turning the shapes
+      while the pictures stay would break up what was selected to move
+      as one. *Centre on stock* centres the joint box; Align and
+      Distribute move each shape and each picture by its own box, to
+      the joint box or to the stock, as they move shapes (phase 5,
+      capability 98a). Each is one undo step; locked items stay, count
+      toward the box aligned to, and are named in the status bar.
+    - What only shapes have (Duplicate, Cut, Copy, Group, Offset, Join,
+      Edit nodes) takes the selection's shapes. The corner, side and
+      rotation handles are not drawn, since there is no joint scale or
+      turn, and a picture's corner handles show only while it is the one
+      thing selected.
+    - A locked shape or picture in the selection refuses a drag, a nudge
+      and a typed X or Y, naming it in the status bar, as each does
+      alone.
 59. **Duplicate and delete.** *Duplicate* makes a linked copy (CONTEXT:
     Linked Copy) offset by 10 mm, named `<name> (2)`, sharing the
-    definition, so phase 5's shape editing will edit both. *Delete* removes
+    definition, so phase 5's shape editing will edit both (amended
+    2026-12-01, after the maintainer's request: the copy is also cut by
+    the operations that cut its original and has its tabs, and is linked
+    while the Linked Copies option is on, its default; phase 6,
+    capability 127a). *Delete* removes
     the instance from every operation's targets as well as from the tree;
     when an operation is left with no targets the Warnings drawer says so
     (validation's `operation_has_no_targets`: an error, so its row is the
@@ -523,9 +639,13 @@ folder are app preferences, kept outside the project.
     does and is marked with what validation says of it, as an operation's
     field is (66, "A field's problem"): no message is laid out under it,
     so no row of the step moves when a problem comes or goes.
-61. **Fit stock to shapes** sizes the stock to the visible shapes plus a
-    margin the user types (default `init`'s), keeping the origin preset;
-    shapes do not move relative to each other. **Centre on stock** moves
+61. **Fit stock to shapes** sizes the stock to the visible shapes and
+    pictures plus a margin the user types (default `init`'s), keeping the
+    origin preset; shapes and pictures move together, so nothing moves
+    relative to anything else (amended 2026-11-29, after the
+    maintainer's testing: it sized the stock round the shapes alone, and
+    after the testers of 0.6.0-alpha.1 it moved the pictures but did not
+    count them, so a photo larger than its trace ran off the stock). **Centre on stock** moves
     the selection so its bounding box is centred on the stock.
 62. **Post-processor** (on the Export step; `03-stock-origin.svg`).
     A list of the six bundled definitions with their latest version.
@@ -538,8 +658,23 @@ folder are app preferences, kept outside the project.
     row in the drawer. The settings below it are
     the project's post-processor settings (capability 2): file extension,
     spindle control (automatic or manual), spin-up dwell, decimal places
-    for mm and inch, and canned cycles (offered only where the definition
-    has them). The tool-change mode is not a row of this group: it is the
+    for mm and inch, canned cycles (offered only where the definition
+    has them), and **First tool** (amended 2026-11-29, after the
+    maintainer's testing with gSender; phase 2 capability 19): how one
+    program for all tools starts with its first bit, *Set it silently
+    (M61)* or *Stop for it, as for later bits (M6)*, a dropdown shown only
+    where the definition has a tool-change stop (`M6`), or where the file
+    asks for the stop and must clear it. It sits here, not under
+    **Programs**, because it is about the controller and sender, as the
+    other rows are, and *Use for new projects* keeps it with them. Its
+    help says that either way the sender must stop at `M6`, and that
+    gSender's default, *Ignore*, does not. Beside it, on the same
+    controllers (amended again 2026-11-29, phase 2 capability 19),
+    **Tool numbers**, *In cut order* or *As numbered*, a dropdown, and
+    **Highest tool number**, a typed field, empty for no limit; the
+    help says the first means the controller's tool table only needs as
+    many entries as the job has tools, the second suits a tool rack. The
+    tool-change mode is not a row of this group: it is the
     step's **Programs** control (77), the one place it is set. Nothing about the
     dialect itself is editable: the project names a bundled definition
     (ADR-0004).
@@ -904,14 +1039,25 @@ folder are app preferences, kept outside the project.
 
     | Kind | Fields, by group |
     | --- | --- |
-    | Profile | Depth: `depth_mm`, `step_down_mm` (tool's), `through_cut_allowance_mm`. Strategy: `side` (Inside, Outside, On line, Left, Right), `direction`, `start` (Auto, First vertex, Near a point: typed or clicked), `last_pass` (off, or `stock_to_leave_mm`, `thickness_mm`, `reverse`). Entry and leads: `entry` (Plunge; Ramp with `angle_deg`; Helix with `diameter_fraction` and `angle_deg`), `lead` (off, or `radius_mm`, `sweep_deg`, `lead_out`, `overcut_mm`). Corners and tabs: `corner_relief` (None, Dogbone, T-bone), `tabs` request (69). Order: `machining_order`. Heights: `safe_z_mm`. |
-    | Pocket | Depth: `depth_mm`, `step_down_mm` (tool's), `stock_to_leave_mm`, `through_cut_allowance_mm`. Strategy: `strategy` (Offset; Raster with `angle_deg`), `wall_pass` (Last, First, None), `step_over_fraction` (tool's, shown as a percentage), `direction`, `rest_of` (an earlier Pocket, or none). Entry: `entry`. Corners: `corner_relief`. Order: `machining_order`. Heights: `safe_z_mm`. |
+    | Profile | Depth: `depth_mm`, `step_down_mm` (tool's), `depth_passes`, `through_cut_allowance_mm`. Strategy: `side` (Inside, Outside, On line, Left, Right), `direction`, `start` (Auto, First vertex, Near a point: typed or clicked), `last_pass` (off, or `stock_to_leave_mm`, `thickness_mm`, `reverse`). Entry and leads: `entry` (Plunge; Ramp with `angle_deg`; Helix with `diameter_fraction` and `angle_deg`), `lead` (off, or `radius_mm`, `sweep_deg`, `lead_out`, `overcut_mm`). Corners and tabs: `corner_relief` (None, Dogbone, T-bone), `tabs` request (69). Order: `machining_order`. Heights: `safe_z_mm`. |
+    | Pocket | Depth: `depth_mm`, `step_down_mm` (tool's), `depth_passes`, `stock_to_leave_mm`, `through_cut_allowance_mm`. Strategy: `strategy` (Offset; Raster with `angle_deg`), `wall_pass` (Last, First, None), `step_over_fraction` (tool's, shown as a percentage), `direction`, `rest_of` (an earlier Pocket, or none). Entry: `entry`. Corners: `corner_relief`. Order: `machining_order`. Heights: `safe_z_mm`. |
     | Drill | Depth: `depth_mm`, `retract_mm`, `through_cut_allowance_mm`. Strategy: `cycle` (Simple; Peck with `peck_depth_mm` (tool's) and `retract` Full or Chip break with `gap_mm`; Countersink with `diameter_mm`, `start_depth_mm`, `start_plane_cleared_externally`), `dwell_s`, `allow_tool_wider_than_hole`. Heights: `safe_z_mm`. |
     | Bore | Depth: `depth_mm`, `pitch_mm` (tool's step-down), `stock_to_leave_mm`, `through_cut_allowance_mm`. Strategy: `direction`. Heights: `safe_z_mm`. |
-    | Engrave | Depth: `depth_mm`, `step_down_mm` (tool's), `through_cut_allowance_mm`. Strategy: `alternate_direction`. Order: `machining_order`. Heights: `safe_z_mm`. |
-    | V-Carve | Depth: `flat_depth_mm` (off for `null`), `start_depth_mm`, `start_plane_cleared_externally`, `through_cut_allowance_mm`. Strategy: `strategy` (Medial; Offset with `step_over_mm` and `direction`), `step_over_fraction`, `clearing` (70). Order: `machining_order`. Heights: `safe_z_mm`. |
-    | Inlay (format 26; one file since #498) | Depth, one set for both boards (68a): `depth_mm`, `glue_gap_mm`, `plug_depth_mm`, `boundary` (none, or the closed shapes that draw the male band's edge; phase 3's 49f), `margin_mm`, `outline_rounding_mm` (off for `null`), `through_cut_allowance_mm`. Male board: `male_board.thickness_mm` first, then `male_board.width_mm` and `height_mm` (the stock's for `null`). Clearing: `clearing` (70), `step_over_fraction`. Cut-out: off, or `tool`, `tabs` request, `through_cut_allowance_mm`. Order: `machining_order`. Heights: `safe_z_mm`. |
+    | Engrave | Depth: `depth_mm`, `step_down_mm` (tool's), `depth_passes`, `through_cut_allowance_mm`. Strategy: `alternate_direction`. Order: `machining_order`. Heights: `safe_z_mm`. |
+    | V-Carve | Depth: `flat_depth_mm` (off for `null`), `start_depth_mm`, `start_plane_cleared_externally`, `through_cut_allowance_mm`, `depth_passes` (with clearing passes). Strategy: `strategy` (Medial; Offset with `step_over_mm` and `direction`), `step_over_fraction`, `clearing` (70). Order: `machining_order`. Heights: `safe_z_mm`. |
+    | Inlay (format 26; one file since #498) | Depth, one set for both boards (68a): `depth_mm`, `glue_gap_mm`, `plug_depth_mm`, `boundary` (none, or the closed shapes that draw the male band's edge; phase 3's 49f), `margin_mm`, `outline_rounding_mm` (off for `null`), `through_cut_allowance_mm`, `depth_passes` (with clearing passes or a cut-out). Male board: `male_board.thickness_mm` first, then `male_board.width_mm` and `height_mm` (the stock's for `null`). Clearing: `clearing` (70), `step_over_fraction`. Cut-out: off, or `tool`, `tabs` request, `through_cut_allowance_mm`. Order: `machining_order`. Heights: `safe_z_mm`. |
     | Photo V-Carve | Targets: `image`. Depth: `max_depth_mm`, `start_depth_mm`, `start_plane_cleared_externally`, `invert`, `through_cut_allowance_mm`. Strategy: `strategy` (Raster, Hatch), `line_angle_deg`, `line_spacing_fraction` (as a percentage), `sample_mm`. Heights: `safe_z_mm`, `stepover_retract_mm`. |
+
+    **Depth passes** (added 2026-11-29, after the maintainer's request:
+    "Even steps for depths"; phase 2, capability 11a). `depth_passes` is
+    a two-option row in the Depth group, under the step-down: **Even**
+    (`"even"`) and **Full steps first** (`"full_steps_first"`), with the
+    help "Even: every pass the same depth, no deeper than the step-down.
+    Full steps first: full step-downs, the remainder last." A new
+    operation starts on Even. A V-Carve shows it only while it has a
+    clearing pass, and an Inlay only while it has a clearing pass or a
+    cut-out: without one the carve has no depth passes, and the file's
+    value is ignored.
 
     Photo V-Carve lands with phase 3.5 (format v27); its editor is a slice
     of this phase that waits for it, and nothing else in the phase does
@@ -1140,7 +1286,16 @@ folder are app preferences, kept outside the project.
 75. **Selection on the Viewport.** Click selects an instance (the topmost
     where several overlap; a second click cycles), Shift-click adds,
     Ctrl-click toggles, a drag on empty stock draws a marquee, Escape
-    clears. Hidden instances cannot be selected; locked ones can be
+    clears. A drag that starts inside a shape that is not selected, clear
+    of its outline, draws a marquee too; a shape not selected is dragged
+    by its outline, a selected one from anywhere on it (amended
+    2026-11-28: two testers of 0.6.0-alpha.1 dragged a whole board
+    across the stock when they meant to box-select inside it). On the
+    Operations step a click on a shape brings the editor to an
+    operation that cuts it: the one open when it does, else the first
+    in cut order that does, else none (amended 2026-11-28: a tester typed
+    a depth into the operation left open). Shift and Ctrl add and toggle
+    pictures as they do shapes, and a marquee takes both (58b). Hidden instances cannot be selected; locked ones can be
     selected but not transformed. Hovering an instance shows its name in
     the status bar. The selection is one selection, shared by the Design
     Tree, the Viewport and the Inspector's Properties.
@@ -1162,7 +1317,11 @@ folder are app preferences, kept outside the project.
     description and help line (66), a row's hover, the Export step's
     list. The text itself is the
     engine's and the CLI's, and *Copy* writes it unchanged. Clicking a row selects the operation
-    and scrolls to the field, or selects the shape; a row about a field of
+    and scrolls to the field, or selects the shape; a row at a point
+    (an outline crossing itself, the error being about its shape) also
+    frames the point, 20 mm across, and the Viewport marks every such
+    point with a ring in the error colour (added 2026-11-29, after the
+    maintainer's testing: the coordinates alone told them nothing); a row about a field of
     a tool, the stock or an output setting opens its step (50) with the
     tool selected and the field focused, its group opened; the row's code links to
     its entry in the Warnings chapter. The trip runs the other way too: a
@@ -1383,8 +1542,11 @@ folder are app preferences, kept outside the project.
       DXF; it is *New Project from Drawing*, so the stock is sized round
       the drawing), the secondary **New from picture…**, and a quiet
       *Open…*.
-    - **Examples**: the three quick-start projects (coaster, plaque,
-      sign), three cards in a row, each with a **thumbnail** of its
+    - **Examples**: the three quick-start projects as their quick starts
+      finish them (coaster, plaque, sign; the coaster is
+      `tests/fixtures/coaster.dcv`, amended 2026-11-28: it was the
+      coaster as `init` makes it, which opened with six errors to fill
+      in and confused the testers of 0.6.0-alpha.1), three cards in a row, each with a **thumbnail** of its
       shapes drawn from the example itself (not a stored image), its name
       and one line of what it teaches (*Profile with tabs*, *Pockets and
       holes*, *V-carved lettering*). Opening one opens an untitled copy,
@@ -1809,9 +1971,9 @@ slices carry them.
     inside the sheet while the list scrolls; under the list one line
     names `dreamcarve image-prep` and links to *Preparing artwork*; a
     clean drawing's sheet has neither. *New from drawing* on
-    `fixtures/coaster.svg` lists `svg_stroke_only_path`, and the project
-    it makes opens on Stock with Design complete and the check as a
-    note. The sheet on
+    `fixtures/coaster.svg`, a closed hairline, lists no check, and the
+    project it makes opens on Stock with Design complete and no note
+    (corrected 2026-11-27: it listed `svg_stroke_only_path`). The sheet on
     `tests/fixtures/prep/tool-tray.dxf` lists `shapes_overlap` and
     `feature_below_size`, and with the *pockets* layer unticked no
     overlap. Imported, the project's Warnings drawer lists those two as

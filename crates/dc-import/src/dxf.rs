@@ -223,6 +223,18 @@ impl DxfUnits {
             Self::Metres => 1000.0,
         }
     }
+
+    /// The display units a project made from a drawing in these units
+    /// takes when none are chosen: inches for the imperial units, and
+    /// millimetres for the metric ones. A drawing made in inches is
+    /// measured in inches, and its thickness and depths are typed so.
+    #[must_use]
+    pub const fn display_units(self) -> dc_project::Units {
+        match self {
+            Self::Inches | Self::Feet | Self::Miles => dc_project::Units::Inch,
+            Self::Millimetres | Self::Centimetres | Self::Metres => dc_project::Units::Mm,
+        }
+    }
 }
 
 impl std::fmt::Display for DxfUnits {
@@ -980,11 +992,13 @@ mod tests {
     /// The cubic B-spline (knots 0 0 0 0 ½ 1 1 1 1, control points (0,0)
     /// (10,20) (20,−20) (30,20) (40,0)) is exactly two cubic Béziers: (0,0)
     /// (10,20) (15,0) (20,0) and (20,0) (25,0) (30,20) (40,0). The imported
-    /// lines lie within the tolerance of them. The rational quadratic
-    /// (weights 1, √½, 1) is exactly a quarter circle of radius 10 about
-    /// (50, 50); its lines lie within the tolerance of that circle.
+    /// arcs lie within the tolerance of them, meeting tangent (after the
+    /// maintainer's request of 2026-12-01: 91 short lines before). The
+    /// rational quadratic (weights 1, √½, 1) is exactly a quarter circle
+    /// of radius 10 about (50, 50); its arcs lie within the tolerance of
+    /// that circle (33 lines before).
     #[test]
-    fn spline_flattens_within_tolerance() {
+    fn spline_imports_as_tangent_arcs() {
         let options = DxfImportOptions::new();
         let tolerance = options.flatten_tolerance_mm;
         let (result, warnings) = import_with(fixture!("spline.dxf"), options);
@@ -993,12 +1007,7 @@ mod tests {
 
         let spline = only(&result, "spline");
         assert!(!spline.is_closed());
-        assert!(spline.segments().all(|s| s.is_line()), "flattened to lines");
-        assert!(
-            spline.vertices().len() > 8,
-            "{} vertices",
-            spline.vertices().len()
-        );
+        assert_tangent_arcs(spline, 48);
         let first = spline.vertices()[0].point();
         let last = spline.vertices().last().unwrap().point();
         assert_approx_eq!(first.x, 0.0, TOL_MM);
@@ -1026,7 +1035,7 @@ mod tests {
 
         let quarter = only(&result, "rational");
         assert!(!quarter.is_closed());
-        assert!(quarter.segments().all(|s| s.is_line()));
+        assert_tangent_arcs(quarter, 4);
         let centre = Point::new(50.0, 50.0);
         for p in sample(quarter) {
             let err = (p.distance_to(centre) - 10.0).abs();
@@ -1044,8 +1053,10 @@ mod tests {
     /// 40 × 20 mm ellipse. The half ellipse at (100, 50) has its major axis
     /// along +Y and runs from parameter 0 to π, through the minor axis on
     /// the −X side (the minor axis is 90° counter-clockwise from the major).
+    /// After the maintainer's request (2026-12-01): both are tangent arcs
+    /// within the tolerance, not 128 and 64 short lines.
     #[test]
-    fn ellipse_flattens_within_tolerance() {
+    fn ellipse_imports_as_tangent_arcs() {
         let options = DxfImportOptions::new();
         let tolerance = options.flatten_tolerance_mm;
         let (result, warnings) = import_with(fixture!("ellipse.dxf"), options);
@@ -1054,8 +1065,7 @@ mod tests {
 
         let ellipse = only(&result, "ellipse");
         assert!(ellipse.is_closed());
-        assert!(ellipse.segments().all(|s| s.is_line()));
-        assert!(ellipse.vertices().len() > 8);
+        assert_tangent_arcs(ellipse, 48);
         assert_rect(
             ellipse.bounds().unwrap(),
             (30.0, 40.0),
@@ -1084,6 +1094,7 @@ mod tests {
 
         let half = only(&result, "half");
         assert!(!half.is_closed());
+        assert_tangent_arcs(half, 24);
         assert_rect(
             half.bounds().unwrap(),
             (95.0, 40.0),
@@ -1096,6 +1107,104 @@ mod tests {
         assert_approx_eq!(first.y, 60.0, TOL_MM);
         assert_approx_eq!(last.x, 100.0, TOL_MM);
         assert_approx_eq!(last.y, 40.0, TOL_MM);
+    }
+
+    /// Every side an arc, at most `most` vertices, meeting tangent at
+    /// every vertex (a closed profile's start too).
+    fn assert_tangent_arcs(profile: &Polyline, most: usize) {
+        let count = profile.vertices().len();
+        assert!(count <= most, "{count} vertices");
+        assert!(
+            profile.segments().all(|s| s.arc().is_some()),
+            "every side an arc: {:?}",
+            profile.vertices()
+        );
+        let path = dc_geometry::Path::from_polyline(profile);
+        for node in 0..path.nodes().len() {
+            assert!(!path.is_corner(node), "node {node} is a corner");
+        }
+    }
+
+    /// The ellipse `centre + u·cos t + v·sin t` for `t` over `from..to`,
+    /// 40,000 points: gaps under 0.003 mm on these ellipses.
+    fn ellipse_points(centre: Point, u: Vec2, v: Vec2, from: f64, to: f64) -> Vec<Point> {
+        (0..=40_000)
+            .map(|k| {
+                let t = from + (to - from) * f64::from(k) / 40_000.0;
+                centre + u * t.cos() + v * t.sin()
+            })
+            .collect()
+    }
+
+    /// Every sample of `profile` is within `tolerance` of `curve`'s points
+    /// (plus their spacing), and they within it of `profile`.
+    fn assert_near(profile: &Polyline, curve: &[Point], tolerance: f64) {
+        for p in sample(profile) {
+            let err = curve
+                .iter()
+                .map(|q| p.distance_to(*q))
+                .fold(f64::INFINITY, f64::min);
+            assert!(err <= tolerance + 0.003, "{p:?} is {err} mm off the curve");
+        }
+        for q in curve.iter().step_by(40) {
+            let err = dc_geometry::nearest_point(profile, *q).map_or(f64::INFINITY, |n| n.gap_mm);
+            assert!(
+                err <= tolerance + 1e-6,
+                "the curve at {q:?} is {err} mm off"
+            );
+        }
+    }
+
+    /// An ELLIPSE entity on (50, 50) with major axis `major`, `ratio` and
+    /// parameters `start`..`end`.
+    fn ellipse_entity(major: Vec2, ratio: f64, start: f64, end: f64) -> String {
+        format!(
+            "0\nELLIPSE\n8\ne\n10\n50.0\n20\n50.0\n30\n0.0\n11\n{:?}\n21\n{:?}\n31\n0.0\n\
+             40\n{ratio:?}\n41\n{start:?}\n42\n{end:?}\n",
+            major.x, major.y
+        )
+    }
+
+    /// A turned ellipse (major axis at 45°, ratio 0.4) and part of one
+    /// (parameters 0.3 to 2.5) are tangent arcs within the tolerance of
+    /// the true curve, 120 and 43 short lines before; the part ends where
+    /// its parameters say.
+    #[test]
+    fn turned_and_partial_ellipses_import_as_tangent_arcs() {
+        let tolerance = DxfImportOptions::new().flatten_tolerance_mm;
+        let centre = Point::new(50.0, 50.0);
+        let major = Vec2::new(20.0 / 2f64.sqrt(), 20.0 / 2f64.sqrt());
+        let minor = Vec2::new(-major.y * 0.4, major.x * 0.4);
+        let (result, warnings) =
+            import(dxf_entities(&ellipse_entity(major, 0.4, 0.0, TAU)).as_bytes());
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let turned = only(&result, "e");
+        assert!(turned.is_closed());
+        assert_tangent_arcs(turned, 48);
+        assert_near(
+            turned,
+            &ellipse_points(centre, major, minor, 0.0, TAU),
+            tolerance,
+        );
+
+        let major = Vec2::new(20.0, 0.0);
+        let minor = Vec2::new(0.0, 10.0);
+        let (result, _) = import(dxf_entities(&ellipse_entity(major, 0.5, 0.3, 2.5)).as_bytes());
+        let part = only(&result, "e");
+        assert!(!part.is_closed());
+        assert_tangent_arcs(part, 16);
+        assert_near(
+            part,
+            &ellipse_points(centre, major, minor, 0.3, 2.5),
+            tolerance,
+        );
+        let first = part.vertices()[0].point();
+        let last = part.vertices().last().unwrap().point();
+        // Coordinates are rounded to 1e-5 mm on import.
+        assert_approx_eq!(first.x, 50.0 + 20.0 * 0.3f64.cos(), 1e-5);
+        assert_approx_eq!(first.y, 50.0 + 10.0 * 0.3f64.sin(), 1e-5);
+        assert_approx_eq!(last.x, 50.0 + 20.0 * 2.5f64.cos(), 1e-5);
+        assert_approx_eq!(last.y, 50.0 + 10.0 * 2.5f64.sin(), 1e-5);
     }
 
     // ── inserts ──────────────────────────────────────────────────────────
@@ -1152,16 +1261,21 @@ mod tests {
     }
 
     /// Under X scale 2, Y scale 1 the quarter circle becomes a quarter
-    /// ellipse, which no bulge can hold: it is flattened to lines within the
-    /// tolerance of the ellipse (x/2)² + y² = 100.
+    /// ellipse, which no single bulge can hold: it is tangent arcs within
+    /// the tolerance of the ellipse (x/2)² + y² = 100 (after the
+    /// maintainer's request of 2026-12-01; flattened to lines before).
     #[test]
-    fn non_uniform_scaled_arc_is_flattened() {
+    fn non_uniform_scaled_arc_is_tangent_arcs() {
         let options = DxfImportOptions::new();
         let tolerance = options.flatten_tolerance_mm;
         let (result, _) = import_with(fixture!("insert_mirror.dxf"), options);
         let stretched = only(&result, "stretched");
-        assert!(stretched.segments().all(|s| s.is_line()));
-        assert!(stretched.vertices().len() > 4);
+        assert!(stretched.segments().any(|s| s.arc().is_some()));
+        assert!(
+            stretched.vertices().len() < 16,
+            "{}",
+            stretched.vertices().len()
+        );
         assert_rect(
             stretched.bounds().unwrap(),
             (0.0, 0.0),
@@ -2523,8 +2637,13 @@ mod tests {
             (25.0, 12.5),
             tolerance,
         );
+        // The two circular arcs stay arcs of their circles; the ellipse
+        // and the spline are tangent arcs too.
         let arcs: Vec<_> = shape.segments().filter_map(|s| s.arc()).collect();
-        assert_eq!(arcs.len(), 2, "the two circular arcs stay arcs: {arcs:?}");
+        assert!(
+            shape.segments().filter(|s| s.is_line()).count() <= 2,
+            "the line, and the stretch ending it"
+        );
         let right = arcs
             .iter()
             .find(|a| a.centre.distance_to(Point::new(20.0, 5.0)) <= TOL_MM)
@@ -2543,7 +2662,7 @@ mod tests {
             .map(|p| p.y)
             .fold(f64::INFINITY, f64::min);
         assert_approx_eq!(dip, 5.0, 0.01);
-        // The ellipse and the spline are flattened within the tolerance.
+        // The ellipse and the spline are within the tolerance.
         for p in sample(shape) {
             if p.y > 10.0 + TOL_MM {
                 let err = (((p.x - 5.0) / 5.0).powi(2) + ((p.y - 10.0) / 2.5).powi(2)).sqrt() - 1.0;

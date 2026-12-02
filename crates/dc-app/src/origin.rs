@@ -10,8 +10,9 @@
 //! middles of its sides and its centre, and the centre until another is
 //! chosen: every such change was about the centre before there was a
 //! choice. It is a preference of the app ([`crate::Prefs::origin`]), not
-//! project data, and it is not where X and Y are measured to: those stay
-//! the box's bottom-left corner.
+//! project data. X and Y in Properties are its point's, and a typed X or
+//! Y places that point (since 2026-11-28; they were the bottom-left
+//! corner's, which the testers of 0.6.0-alpha.1 misread).
 //!
 //! `Command::TransformInstances` applies its change about the box's
 //! centre. A change about another point is that change followed by the

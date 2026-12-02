@@ -201,6 +201,7 @@ impl App {
             at_mm,
             selected: false,
             smooth: true,
+            blocked: false,
         };
         draft.nodes = match (measure.first, measure.frozen) {
             (Some(first), _) => vec![mark(first)],

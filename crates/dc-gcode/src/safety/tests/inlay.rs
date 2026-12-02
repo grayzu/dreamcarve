@@ -122,6 +122,7 @@ pub(super) fn inlay(side: Board, tool: &str, plug_mm: f64, margin_mm: f64) -> In
         outline_rounding_mm: None,
         boundary: Vec::new(),
         clearing: Vec::new(),
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         step_over_fraction: Some(0.4),
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,

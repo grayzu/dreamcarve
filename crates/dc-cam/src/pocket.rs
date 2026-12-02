@@ -241,6 +241,7 @@ impl<'p> Setup<'p> {
             depth_mm,
             step_down_mm,
             op.through_cut_allowance_mm,
+            op.depth_passes,
         )?;
         let ctx = OpContext::new(project, &op.id, tool, rates, thickness_mm, op.safe_z_mm);
         let safe_z_mm = ctx.safe_z_mm;
@@ -269,6 +270,7 @@ impl<'p> Setup<'p> {
             thickness_mm,
             depth_mm,
             through_cut_allowance_mm: op.through_cut_allowance_mm,
+            depth_passes: op.depth_passes,
             safe_z_mm,
             clearance_z_mm: clearance_z_mm(project, thickness_mm, safe_z_mm),
             rates,

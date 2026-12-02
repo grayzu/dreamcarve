@@ -347,6 +347,31 @@ its strength, 60 % while a shape is selected. The quad's `v` runs down as
 drawing. Selecting, dragging and resizing a picture on the Viewport are
 `viewport/pictures.rs`; its Properties are `panels::properties::pictures`.
 
+Shapes and pictures selected together (functional 58b; added 2026-11-29,
+after the maintainer's testing) are `Selection::Mixed`, which
+`Selection::of_items` makes only when both lists hold something, so
+`Selection::Instances` and `Selection::Bitmaps` keep meaning one kind;
+`Selection::instances` and `bitmaps` read either half of it. A click
+(`Selection::clicked`, `clicked_in`) adds or toggles across the two, and
+a marquee is `Selection::boxed_items` over `pick::touching` and
+`pick::pictures_touching`. `dc_app::items` holds what acts on both: the
+joint box and `Placement` (`items::placement`, with W and H read-only by
+`items::read_only`), the move a drag, a nudge or a typed X or Y is
+(`items::move_by`, `items::edit`), Delete, Hide, Show and Lock
+(`items::menu_command`), Select All (`items::select_all`), and the lock
+refusal a drag starts with (`items::refusal`). Each change to both is one
+`Command::Together`: the commands each kind already has (`TransformInstances`,
+`MoveBitmaps`, `DeleteInstances`, `DeleteBitmaps`, the flags,
+`PlaceInstances`), applied in turn as one step and named by its verb for
+both kinds (*Move “Oval” and “gradient”*). `arrange::disabled_for` and
+`arrange::arrange_items` give the Arrange actions on both: the turns
+disabled (`Disabled::WithPictures`), Centre on stock, Align and
+Distribute over each item's box (`align`'s `shift` and `spread`, generic
+over the item). In the window the Inspector shows `Inspecting::Items`
+(`panels::properties::items`), and the Viewport's `Drag::Items` previews
+the shapes and the pictures by one offset and commits one
+`items::move_by`.
+
 ### Digest and staleness
 
 `Generation::digest(project, op)` hashes, in a fixed order: the operation's
@@ -419,6 +444,14 @@ in the appearance, the toolpath display, the tab size, the library units
 or an export folder, or a section's header, the step panel's toggle or a
 panel's width dragged. The recent files, the window's place and the
 sections and panels the app opens by itself never replace such a file.
+
+One preference reaches a project: `[machine]`, the post-processor
+reference *Use for new projects* keeps (functional 51a), written as a
+project writes its own. `Prefs::new_project_post` gives a new project
+that controller at its latest version through `dc_project::switch_post`,
+or grblHAL's defaults when none is kept or it does not resolve. The table
+is read apart from the rest of the file, so one that does not read is
+dropped with a note and the other preferences still apply.
 
 ## Architecture
 
@@ -1373,8 +1406,9 @@ D3. **The steps, the header, the rail, the step panel, the Inspector
       a shape selected on Design; none on another step; the close
       button deselects; the panels' widths are `gui.toml`'s.
     - `kittest::a_project_without_a_thickness_opens_on_stock` (was
-      `project_settings_opens_on_a_project_error`): the Coaster opens on
-      Stock, marked with an error, its Thickness *Required*; Project ▸
+      `project_settings_opens_on_a_project_error`): the coaster made
+      with *New from drawing…* (the Coaster example until 2026-11-28)
+      opens on Stock, marked with an error, its Thickness *Required*; Project ▸
       Project Settings… opens the Stock step.
     - `kittest::units_is_the_first_row_of_the_stock_step` (was
       `units_is_the_first_row_of_project_settings`).

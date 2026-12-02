@@ -783,3 +783,13 @@ severity: Error
 field: instances[i1].group
 message: instance `i1` is in group `nope`, which does not exist
 
+code: first_tool_needs_m6
+severity: Error
+field: post_processor.first_tool
+message: first_tool is "tool_change", but post-processor `grbl` has no M6 in its tool change, so no program it writes changes tools; use "set_current"
+
+code: tool_number_above_max
+severity: Error
+field: tools[t1].number
+message: tool `1/4 end mill` (`t1`) would be T55 in the program, above post_processor.max_tool_number 8; your controller's tool table has no T55. Give the tool a number up to 8, or set tool_numbers to "in_cut_order"
+

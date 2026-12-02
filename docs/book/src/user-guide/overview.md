@@ -128,8 +128,12 @@ a path's arc command (`A`) with equal radii are imported as exact arcs,
 and written as `G2`/`G3` where the post-processor allows. That holds under
 moves, rotations, uniform scaling and mirroring; a drawing stretched more
 one way than the other turns a circle into an ellipse. Every other curve
-(ellipses, Bézier curves, and circles under such a stretch) is converted
-to short straight lines within 0.01 mm of the drawing. Coordinates are
+(ellipses, elliptical arcs, Bézier curves, and circles under such a
+stretch) is imported as arcs that meet smoothly, each within 0.01 mm of
+the drawing, the way an ellipse drawn in DreamCarve is: an oval comes in
+as a few dozen arcs, not a hundred or more short lines, with no corner
+where the drawing has none and a corner wherever the drawing has one.
+Coordinates are
 rounded to 6 decimal places of a millimetre (a micrometre), in SVG and DXF
 alike; arcs keep their exact shape, and a closed shape stays closed. Text, images, clip
 paths and masks are ignored with a warning: convert text to paths before
@@ -266,8 +270,8 @@ dreamcarve simulate plaque.dcv --out plaque-stock.png
 Simulated the stock, 170.000 mm × 120.000 mm × 11.800 mm, as 1024 × 723 cells of 0.166 mm.
 5 operations in 5 tool runs, 3 min 33 s of moves.
 Deepest cut: 11.800 mm by `Cut out` (op4).
-Cut through: 3078.0 mm² by `Screw holes` (op3), `Cut out` (op4).
-Removed: 64.18 cm³.
+Cut through: 3077.3 mm² by `Screw holes` (op3), `Cut out` (op4).
+Removed: 64.17 cm³.
 No uncut material: nowhere is the stock more than 0.300 mm above what the shapes ask for.
 ```
 

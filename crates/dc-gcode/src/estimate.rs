@@ -215,6 +215,7 @@ mod tests {
             extension: "nc".to_owned(),
             pauses: Vec::new(),
             first_tool: FirstTool {
+                numbered: None,
                 id: ToolId::new("t1"),
                 number: 1,
                 name: String::new(),

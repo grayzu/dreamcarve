@@ -1161,6 +1161,30 @@ impl CamError {
             other => other,
         }
     }
+
+    /// The shape this error is about, when it is about one that cannot
+    /// be cut as drawn.
+    #[must_use]
+    pub const fn shape(&self) -> Option<&ShapeRef> {
+        match self {
+            Self::InvalidTarget { shape, .. } => Some(shape),
+            _ => None,
+        }
+    }
+
+    /// Where on the stock, project millimetres, the error is: the point
+    /// where a target's outline crosses itself. What the app marks on the
+    /// Viewport and frames when the error's row is clicked.
+    #[must_use]
+    pub const fn point(&self) -> Option<dc_geometry::Point> {
+        match self {
+            Self::InvalidTarget {
+                source: dc_geometry::GeometryError::SelfIntersecting { at },
+                ..
+            } => Some(*at),
+            _ => None,
+        }
+    }
 }
 
 /// `items[index]`, for a lookup the caller's own construction makes sure

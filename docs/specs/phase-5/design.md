@@ -55,7 +55,7 @@ are `docs/research/purecutcnc-drawing-digest.md` and
 
 | DreamCarve module | Source | What is taken, what changes |
 | --- | --- | --- |
-| `dc-geometry::shapes` (rectangle, ellipse, polygon, slot) | `src/types/project.ts` (`rectProfile`, `ellipseProfile`, `slotProfile`, `ngonProfile`), `src/store/helpers/cannedRectProfiles.ts`, `src/cannedShapes/generators/` | The constructions and their tests (`slot.test.ts`, `ngon.test.ts`, `cannedRectProfiles.test.ts`, `shapes.test.ts`). Re-derived for Y-up: every outline is anticlockwise, where upstream's winding differs by shape (digest §10.2). Arcs are bulges, not centre and flag. The ellipse is flattened within a tolerance; upstream's is four Béziers. The polygon gains a radius to the flats. |
+| `dc-geometry::shapes` (rectangle, ellipse, polygon, slot) | `src/types/project.ts` (`rectProfile`, `ellipseProfile`, `slotProfile`, `ngonProfile`), `src/store/helpers/cannedRectProfiles.ts`, `src/cannedShapes/generators/` | The constructions and their tests (`slot.test.ts`, `ngon.test.ts`, `cannedRectProfiles.test.ts`, `shapes.test.ts`). Re-derived for Y-up: every outline is anticlockwise, where upstream's winding differs by shape (digest §10.2). Arcs are bulges, not centre and flag. The ellipse is arcs (biarcs) within a tolerance; upstream's is four Béziers. The polygon gains a radius to the flats. |
 | `dc-geometry::shapes::gear` | `src/sketch/gearProfile.ts`, `gearProfile.test.ts`, `src/cannedShapes/generators/gear.ts` | Ported whole with its validation and tests. |
 | `dc-geometry::path` (nodes, split, delete, break, fillet, chamfer, spline, arc through three points) | `src/store/helpers/profileEdit.ts`, `profileEdit.test.ts`, `splineProfile` | The edit operations and the Catmull-Rom construction, on nodes with a per-segment kind instead of upstream's segment list. Segment-kind conversion and the corner (non-colinear) node are Graphite's (`path_tool.rs`, `shape_editor.rs`), re-implemented from the digest, not transcribed. |
 | `dc-geometry::intersect` | `src/store/helpers/segmentIntersection.ts`, `segmentIntersection.test.ts` | Line–line, line–arc, arc–arc with parameters, ported with its 42 tests, on `Segment` (bulge) instead of resolved centre and sweep. |
@@ -389,8 +389,9 @@ marked as its source; a source whose offset is empty is returned in
 `Offsets::vanished`, and an offset that makes nothing at all is
 refused. `offset_outlines` is the same in project space for the
 tool bar's preview. `boolean` places every shape's outlines in project
-space, nests them, folds `dc_geometry::boolean` over them in selection
-order at the project's flatten tolerance, and brings the result back
+space, nests them, folds `dc_geometry::boolean_keeping_arcs` over them
+in selection order at the project's flatten tolerance (arcs kept since
+2026-11-28: "Booleans keep arcs", below), and brings the result back
 into the first shape's space: one path, `<name> weld` (`subtract`,
 `intersect`), with the first shape's placement and its operations. A
 shape with an open outline, fewer than two shapes and an empty result
@@ -423,15 +424,26 @@ degenerate outline, never a panic.
   side and builds the rounded one by filleting a rectangle four times.)
 - **Circle.** `Polyline::circle`: two half-circle arcs from its point on
   +X.
-- **Ellipse.** Straight segments between points of the true ellipse,
-  from its point on +X: `n = ⌈2π / (2·acos(1 − t/r))⌉` of them, `r` the
-  greater radius and `t` the tolerance, rounded up to a multiple of
-  four and held to 16–16 384. The ellipse is the circle of radius `r`
-  squeezed along one axis, which moves no chord further from its curve,
-  so every chord is within `t`. The first quadrant's points are
-  computed and the other three mirrored, so the four axis points are
-  vertices, the box is exactly the sizes and the outline is symmetric
-  to the last bit. (Upstream's ellipse is four Béziers.)
+- **Ellipse.** Arcs that meet tangent, from its point on +X (amended
+  2026-11-30, after the maintainer's report that welded ovals were a
+  run of short segments; it was straight chords before, `⌈2π /
+  (2·acos(1 − t/r))⌉` of them). The first quarter, parameter `0..π/2`
+  in 2¹⁰ steps, starts as one biarc between its ends and is halved
+  where a biarc strays more than `t` from the curve, at most ten times.
+  A biarc joins two points of the curve along its tangents `t0`, `t1`
+  there with equal tangent lengths `d`, the root above 0 of
+  `2(1 − t0·t1)d² + 2(v·(t0 + t1))d − v·v = 0` (`v` the chord), its
+  two arcs meeting tangent at the middle of `p0 + d·t0` and
+  `p1 − d·t1`; each arc's bulge is `tan(α/2)`, `α` the turn from its
+  tangent to its chord. A biarc's gap is measured at 16 points along
+  each arc, each projected onto the curve by Newton's method on the
+  parameter. A tolerance not above 0 gives one biarc a quarter; sizes
+  not above 0 the four axis points joined straight. The other three
+  quarters mirror the first (mirrored and run backwards, an arc keeps
+  its bulge), so the four axis points are vertices, the box is exactly
+  the sizes and the outline is symmetric to the last bit. 40 × 20 at
+  0.01 mm is 40 arcs where it was 100 chords; 300 × 5 is 72 where it
+  was 272. (Upstream's ellipse is four Béziers.)
 - **Polygon.** `sides` vertices at `radius · (cos, sin)(2πi/sides)`;
   measured to the flats, the corner radius is `radius / cos(π/sides)`.
 - **Slot.** Vertices (−l/2, −w/2) line to (l/2, −w/2), bulge 1 to
@@ -450,10 +462,14 @@ degenerate outline, never a panic.
 `Shape::outline_matches` is what `shape_outline_differs` asks: the same
 number of outlines, each with the same vertices in the same order
 within `EPS_MM` (bulges within 1e-9). An outline flattened from a curve
-(an ellipse, a path with curves) may have been flattened by another
-build into other vertices of the same curve, so for those it is enough
-that neither outline has a vertex further than the tolerance from the
-other.
+(a path with curves) may have been flattened by another build into
+other vertices of the same curve, so for those it is enough that
+neither outline has a vertex further than the tolerance from the
+other. An ellipse's arcs and the chords an earlier build saved for it
+(0.5.0-alpha.1 to 0.6.0-alpha.1) are each within the tolerance of the
+curve, the chords inside it and the arcs either side, so for an
+ellipse it is twice the tolerance: an old file's ellipse still matches
+its sizes, and one 0.5 mm taller does not.
 
 ### Paths (`dc_geometry::path`)
 
@@ -609,18 +625,24 @@ the minor arc, `bulge = sagitta / half chord`, signed by the pointer's
 side of the chord. When the path is made, each run of curves is
 `Path::spline` through its points, its two ends corners; a path that
 is all curves is one spline, open or closed. Gear is
-`Idle → Centre → Sizes` (`tool/gear.rs`), the last waiting for **Done**
-or `Enter`. The radius's click gives `Gear::with_defaults(radius)`;
-after it each size is its own, held in the state as it was typed, and
-`Gear::problems` is read every time the bar is: each problem is said at
-the field of the size at fault (`GearProblem::size`), in project units
-where it names a limit, and `can_finish` is false while there is one.
+`Idle → Centre` (`tool/gear.rs`); the second point places the gear.
+Its sizes are the tool's options, `Prefs::drawing.gear`
+(`GearPrefs`), rows marked `option` after the step's fields in both
+steps; `GearPrefs::gear(radius)` is the gear they give at a radius,
+the whole depth, the root fillet and the crest radius at upstream's
+ratios of its module (`WHOLE_DEPTH_MODULES` and the rest) while they
+are `None`. A typed one of those three is shown `pinned`. A size out of
+its own range is refused as it is typed and leaves the option;
+`Gear::problems` of the previewed gear is read every time the bar is:
+each problem is said at the field of the size at fault
+(`GearProblem::size`), in project units where it names a limit, and
+`can_finish` is false while there is one, as it is before the centre.
 Text that is no number leaves the size and is said at the field too. A
 field shows only while the gear's form reads it (the pressure angle for
 involute flanks, the fillet for a rounded root, the radius for a
 rounded crest). The preview is the gear's outline, or its outside
-circle while the sizes give no gear. A click in the Viewport in `Sizes`
-does nothing, as upstream's does. The bar's choices are data
+circle while the sizes give no gear; a second point while they give
+none is refused with the first reason and keeps the centre. The bar's choices are data
 (`ToolBar::choices`), each option carrying the `ToolOption` that
 chooses it. The Rectangle's corners and the Polygon's measure are
 choices of their bars too, and the corner size (while the corners are
@@ -672,9 +694,62 @@ cut from each path's last node back, since a cut corner is two nodes;
 one that cannot take the size is left, and the reply carries both the
 undo label and the reason. With a span selected the bar offers *Make
 Straight*, *Make Arc* and *Make Curve*, the one it is disabled
-(`Path::with_span_kind`). **Shape ▸ Fillet Corners…** is
-`dc_app::edit::fillet_corners`, a pure function giving one
-`SetOutline`: every corner of the one shape that can take the radius.
+(`Path::with_span_kind`). **Shape ▸ Fillet or Chamfer Corners…**
+(amended 2026-11-29) is the tool `dc_app::tool::corners`: a
+`CornerDraft` of picked `edit::CornerRef`s (instance, path, node), the
+hovered one, and a `CornerScope` (Picked, or All of selected, which
+is `edit::corners_of` each selected shape). The hit test is the
+nearest `Path::is_corner` node of a visible shape whose definition no
+locked instance places, within `NODE_HIT_PX`. Done runs
+`dc_app::edit::cut_corners`, a pure function: the corners grouped by
+definition, each group cut from its last node back on
+`edit::editable_paths` (the definition's paths, or for a shape that
+keeps its sizes its profiles, which it becomes), one `SetOutline`
+per shape (`shape: None` converting a sized one, as Trim's does), and
+for several shapes one `Together` named *Fillet corners of …*. Corners
+left are counted with the first `CornerError`'s reason; the draft has
+a `NodeMark` per corner to cut (filled) and for the hovered one, and
+the outlines as they would be made. `edit::fillet_corners` is
+`cut_corners` on every corner of one shape.
+
+Amended 2026-11-30, after the maintainer's testing: `Path::fillet` and
+`Path::chamfer` cut a corner with an arc on a side in
+`dc_geometry::path::corner`, each side read away from the corner as a
+`Side` (a line's direction and length, or an arc's centre, radius,
+turn and sweep). The fillet's centre is a meeting of the two sides
+offset into the corner (`Offset`: a parallel line, or a concentric
+circle `R ∓ r`), the one whose feet lie within both sides nearest the
+corner; a side is cut back by recomputing its bulge from its shortened
+sweep. `CornerError::TooLarge` carries the sides' lengths and the
+largest size that fits (by bisection beside an arc); `OnCurve` is a
+cubic side. `edit::corner_reason` words each error for the bar, with
+the cut and the size; `edit::corner_fit` asks it of one corner. The
+tool picks only corners that fit (`corner_fits`); `NodeMark::blocked`
+draws one that does not muted (`viewport/draft.rs`). In Picked, a
+misfit picked corner makes `corners_made` refuse with *N picked
+corners do not fit*; in All of selected `cut_corners` skips it. The
+reason is the bar's `note`, drawn where Done is, and over a hovered
+misfit its `prompt`, which the status bar repeats; the field's
+`problem` is only a typed size's.
+
+Amended 2026-11-30, after the maintainer's report that welded ovals
+made fillet and chamfer useless: a side is a run of `Piece`s, the span
+at the corner and each line or arc after it through nodes where
+`Path::is_smooth` (the spans in line within `FLAT_CORNER_RAD`), up to
+the next corner, an end or a cubic; the two runs never share a span.
+`Path::fillet` and `Path::chamfer` go to `path::corner` when a side is
+an arc or runs on (`cut_by_runs`), else to the line–line port. The
+fillet tries each pair of pieces, each offset to the corner's inside
+(the side of its tangent the first piece's inward normal is on, which
+a smooth run keeps), and takes the meeting with feet within the pieces
+(inside a margin of the corner and of the run's far end) least far
+along the two runs, refusing one whose circle comes nearer than `r`
+to a piece beyond the one it touches. The pieces passed are removed,
+the touched ones cut back, the other nodes kept in their order; a
+chamfer finds its distance along each run. `TooLarge` gives the runs'
+lengths. Since a side that runs across a closed path's start removes
+nodes before the other corners, `cut_corners` finds each picked
+corner by its point (`node_at`); a cut never moves another corner.
 `dc_app::edit` also holds what a path shape is (`paths_of`,
 `outline_of`), which the node tool reads.
 
@@ -693,7 +768,14 @@ when they are all of a kind (*Line*, *Arc*, *Spline*), else *Path*.
 the project as `dc_app::properties` is: `section(project, strings, id)`
 gives the rows (`SizeRow`s), the choices and the note the tool bar's
 types already carry; `set_size` and `set_option` give the `SetOutline`
-that a typed size or a choice makes.
+that a typed size or a choice makes. `kind(project, strings, ids)` is
+the heading over the selection's Properties (phase 4 functional 58, the
+maintainer's testing of 2026-11-30): a shape that keeps sizes by its
+kind, the section's title; a path as `tool::path` names a drawn one
+(one open path whose spans are all lines, arcs or curves is a *Line*,
+an *Arc* or a *Spline*; any other a *Path*); several shapes by their
+shared kind in the plural (`[shape.many]`), else their family,
+*Polygons* or *Paths*, else *Mixed shapes*.
 
 Properties shows a length `s` as `s · k`, where `k` (`even_scale`) is
 the length of the instance's linear part's columns when that part is a
@@ -881,7 +963,8 @@ Editing adds no panel and no popover. `Tool` has `Nodes`, `Trim` and
 the tool bar of slice 9 is its form.
 
 - `dc_app::tool::adjust`: `AdjustPrefs` (the distance, side and
-  original of an offset, the fillet radius, the join tolerance; in
+  original of an offset, the fillet radius, the chamfer distance and
+  which of the two, the join tolerance; in
   `Prefs`, kept for the session and not written to `gui.toml`).
   `adjust_bar` is one field (`Distance`, `Radius` or `Tolerance`, an
   option row, so Enter in it is not a click), Offset's two choices
@@ -913,10 +996,15 @@ the tool bar of slice 9 is its form.
   rule, and the Draw button shows its scissors pressed while it is
   armed: a fifth button cost the zoom buttons at the Viewport's least
   width.
-- `shell/menu.rs`, **Shape**: *Convert to Path*, *Fillet Corners…*,
-  *Offset…* (⇧O), *Weld*, *Subtract*, *Intersect*, *Join…* (⌘J). Weld,
-  Subtract and Intersect act at once on two or more shapes and say why
-  when they cannot; the three with an ellipsis arm their mode.
+- `shell/menu.rs`, **Shape**: *Convert to Path*, *Fillet or Chamfer
+  Corners…*, *Offset…* (⇧O), *Weld*, *Subtract*, *Intersect*, *Keep
+  Tool Shapes*, *Join…* (⌘J). Weld, Subtract and Intersect act at once
+  on two or more shapes and say why when they cannot; the three with
+  an ellipsis arm their mode. *Keep Tool Shapes* (amended 2026-11-29)
+  is a tick, `Prefs::keep_tool_shapes`, written to `gui.toml` as
+  `[shape] keep_tool_shapes`; `edit::boolean` takes it, and with it
+  the `ReplaceShapes` replaces the first shape alone, wrapped in a
+  `Together` named for every shape so the undo label does not change.
 - `keyboard.rs`: `EditNodes` (N), `BreakPath` (B), `Offset` (⇧O),
   `Join` (⌘J).
 - The context menu the functional spec names (Break, the segment
@@ -1493,6 +1581,116 @@ the path, or the path's point nearest a point clicked on the Viewport.
   `version_30_engrave_points_export_byte_identical_programs`, against
   programs the format 30 build exported.
 
+### Booleans keep arcs, 2026-11-28
+
+Open question 3, decided after the testers of 0.6.0-alpha.1: a weld of
+two circles gave 154 vertices and no arc, and node editing it was the
+first drawing complaint. Capability 95 now keeps arcs.
+
+- `dc_geometry::boolean_keeping_arcs(a, b, op, tolerance_mm)` is
+  `boolean` with arcs rebuilt, ported from PureCutCNC's
+  segment-preserving boolean reconstruction
+  (`src/engine/toolpaths/arcReconstruction.ts`,
+  `buildSegmentAnnotations` and `clipperContourToProfilePreserving`, as
+  `mergeSelectedFeatures` and `cutFeaturesByCutterGrouped` call them).
+  The inputs are flattened as before, each chord vertex noted with the
+  source arc it was sampled from (`Polyline::flattened_with_sources`),
+  keyed by the i_overlay grid point it snaps to. After the clip an
+  output edge belongs to a source arc when both its ends lie on one of
+  that arc's chords, and each run of edges of one arc becomes one
+  bulge: tan(θ/4), θ the signed sum of the run's chord angles about the
+  source centre (Y-up, re-derived, not upstream's clockwise flag).
+  Unlike upstream, a crossing starts or ends its arc, leaving no stub
+  chord. Arcs of separate source segments stay separate, so a circle's
+  nodes survive as nodes.
+- A ring is left as chords when an end of a run is off its circle by
+  more than the tolerance, when the rebuilt contour touches itself
+  (`Contour::new`), or when its area strays from the chords' by more
+  than the tolerance times their length. Shapes of lines only come back
+  vertex for vertex as `boolean` gives them.
+- `boolean` itself is unchanged: the generators' booleans (pocket
+  regions, coverage, inlay bands) stay polygonal, and no golden
+  changes.
+- `dc_app::edit::boolean` calls the new function. When the first
+  shape's placement scales unevenly, a result with arcs cannot be
+  brought back into its space (`ArcUnderNonUniformTransform`), so its
+  arcs are flattened at the tolerance first, as before.
+- Tests: `dc-geometry` `boolean::welding_two_circles_keeps_their_arcs`,
+  `subtracting_a_circle_from_a_rectangle_bites_one_arc`,
+  `straight_lines_only_come_back_as_before`,
+  `a_whole_circle_comes_back_as_its_two_halves`,
+  `arcs_kept_agree_with_the_flattened_result`,
+  `keeping_arcs_gives_the_same_result_twice`; `dc-app`
+  `edit::weld_of_two_circles_keeps_their_arcs`,
+  `a_weld_onto_an_unevenly_stretched_shape_is_flattened`.
+
+### Mirror, 2026-11-29
+
+Functional capability 98c, after the maintainer's request. A port of
+PureCutCNC's `mirrorFeatureFromReference`
+(`src/store/helpers/referenceTransforms.ts`), `mirrorDelta`
+(`instanceTransforms.ts`) and `buildMirroredCopies`
+(`copyFeatures.ts`): the mirror is one reflection composed after each
+instance's transform, never a change to its definition.
+
+- `dc_app::mirror` (new). `Line` is two distinct finite points,
+  `Line::new(from, to)` or `Line::through(point, angle_deg)` (a
+  multiple of 90° gives an exact axis), with `reflect(point)` and
+  `reflection()`: about a line through `p` along the unit `(ux, uy)`
+  the linear part is `[[cos 2θ, sin 2θ], [sin 2θ, −cos 2θ]]`
+  (`cos 2θ = ux² − uy²`, `sin 2θ = 2·ux·uy`, θ anticlockwise from +X in
+  Y-up; upstream's matrix reads the same, but its angles were Y-down
+  and are not copied), and the move keeps `p`. Its determinant is −1,
+  so `Transform::apply_polyline` negates every bulge (an arc stays an
+  arc, turned the other way) and `shape::even_scale` takes it as a
+  scale of 1: a shape that keeps its sizes is not stretched, and a
+  linked copy is not refused. `Quick { Vertical, Horizontal }` and
+  `quick_line(project, ids, origin, quick)`: the line through the
+  `Origin` point of the unlocked shapes' box. `mirror(project, ids,
+  pictures, line, keep_original)` gives an `arrange::Arranged`, or the
+  turns' `arrange::Disabled` (nothing selected, every one locked,
+  pictures): locked shapes are left out and named, as
+  `arrange_about` names them. The command is a `Command::Together`
+  with the verb `CommandLabelMirror` over the unlocked shapes, so the
+  step is *Mirror “name”* or *Mirror n shapes* either way: of
+  `CopyInstances { placements: [reflection], group: None }` when the
+  original is kept (linked copies, named and filed as copies are, the
+  new instances selected by `commit`), else of `PlaceInstances` with
+  the reflection for each. No command, and nothing in the file, is
+  new. `locked_message` is the status bar's line.
+- `tool::mirror` (new): `Tool::Adjust(Adjust::Mirror)`, its draft in
+  `Session::mirror` (`first`, and the point pressed, which its release
+  takes); a typed X, Y and Angle are pinned in `Session::pins`.
+  A press snaps (`snap_at`, the first point as reference, the
+  selection not skipped, so its own nodes are targets) and the
+  release takes it: the first release sets `first`; the next commits
+  `Line::new(first, at)`; with an Angle pinned one release commits
+  `Line::through(at, angle)`. The commit is on the release, not the
+  press, so the release never reaches Select after the tool has
+  handed back to it. Typed X and Y (from the project origin) set
+  `first`, starting level with the selection's middle; Enter or Done
+  commits the line the bar reads. `AdjustPrefs::mirror_keep_original`
+  (default `true`) is the Original choice, `ToolOption::KeepOriginal`
+  its option. The bar's buttons are `BarAction`s whose action is
+  `NodeAction::Mirror(Quick)` (the bar's one button carrier; the Edit
+  nodes tool ignores it). The draft is the mirrored outlines of the
+  unlocked shapes, the line `dashed` across the selection and the
+  pointer, and the snap marker.
+- The window: **Arrange ▸ Mirror…** after the flips, disabled with the
+  flips' reason (`arrange::disabled_for` of a turn), arms the tool;
+  `tool_bar::name` names it. The Inspector's Arrange group keeps its
+  three buttons (a fourth would crowd the Inspector's header).
+- Tests: `dc-app` `mirror::a_line_reflects_points_across_it`,
+  `a_rectangle_and_an_arc_mirror_about_a_slanted_line`,
+  `keep_original_adds_linked_copies_and_move_mirrors_in_place`,
+  `a_mirrored_linked_copy_stays_linked`,
+  `locked_shapes_stay_and_pictures_refuse`,
+  `quick_lines_run_through_the_origin`,
+  `two_clicks_mirror_the_selection`,
+  `a_typed_angle_mirrors_with_one_click`,
+  `escape_takes_back_the_first_point`; `dreamcarve-app`
+  `editing::mirror_by_two_clicks`.
+
 ## Visual design
 
 Phase 4's tokens and components hold. One token is added to the
@@ -1569,8 +1767,9 @@ three codes; `dc_geometry::path::a_polyline_round_trips_through_a_path`,
 (15), under names that say what each shows (`rounded_segment_count`,
 `slot_arcs_are_half_circles_about_the_end_centres`, …), and
 `every_outline_is_closed_and_counter_clockwise`,
-`rounded_corners_are_tangent_arcs`, `an_ellipse_stays_within_tolerance`,
-`an_ellipses_segment_count_follows_the_tolerance`, `polygon_to_the_flats`;
+`rounded_corners_are_tangent_arcs`, `an_ellipse_is_arcs_within_tolerance`,
+`an_ellipse_has_no_corner`,
+`an_ellipses_arc_count_follows_the_tolerance`, `polygon_to_the_flats`;
 `shapes::gear::` the ports of `gearProfile.test.ts` (9), and
 `each_size_out_of_range_is_named`, `the_default_gear_has_24_fold_symmetry`,
 `a_bore_is_a_clockwise_circle_after_the_teeth`; the properties
@@ -1640,6 +1839,8 @@ with `AddShapes` in `every_command_round_trips_through_the_file` and
 `arc_by_a_typed_radius`, `line_by_typed_sizes`,
 `spline_is_a_path_with_cubics`, `a_line_can_go_on_as_a_curve`; for slice 7, in `tests/draw_gear.rs` (the tool's cases of
 `gearCreation.test.ts`), `gear_previews_and_commits`,
+`gear_options_are_set_before_placing`,
+`a_gears_depth_follows_its_module_until_typed`,
 `gear_sizes_are_typed`,
 `a_size_the_gear_cannot_have_is_refused_at_its_field`,
 `gear_steps_back`
@@ -1835,5 +2036,5 @@ questions still open:
 | --- | --- | --- |
 | 1 | The artwork checks run on the window's thread at every shape change (phase 4 design, "dc-job"), which drawing makes frequent. | Left as it is until a drawing makes it felt; then to the worker, as that section says. |
 | 2 | A node drag previews changed geometry, which phase 4's transform preview cannot carry. | The draft overlay draws the edited outline; the committed shape is hidden while its draft is drawn. |
-| 3 | Booleans return polygons. PureCutCNC keeps source arcs through its union by annotating vertices. | Polygons, as the engine's boolean gives; arc fitting restores arcs at export. Revisit if drawings suffer. |
+| 3 | Booleans return polygons. PureCutCNC keeps source arcs through its union by annotating vertices. | **Decided 2026-11-28, after the testers of 0.6.0-alpha.1:** drawings suffered (a welded circle came back as ~150 segments, painful to node-edit), so Weld, Subtract and Intersect keep arcs, PureCutCNC's annotation ported: see "Booleans keep arcs, 2026-11-28". Polygons stand where an arc cannot be rebuilt. |
 | 4 | `Shape::Path` stores handles as absolute points; a relative form would survive a hand edit of a node better. | Absolute, as upstream stores them and as kurbo takes them. |

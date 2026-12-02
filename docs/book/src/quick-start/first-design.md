@@ -100,7 +100,7 @@ This table has a row for each shape. Read it with the steps under it.
 | `Line 1` | Line | **Construction** On | **X** 90; **Y** 10 | **Length** 80; **Angle** 90 |
 | `Slot 1` | Slot | **Construction** Off | **X** 40; **Y** 35 | **Length** 30; **Angle** 0; **Width** 6.5 |
 | `Circle 1` | Circle | | **X** 18; **Y** 18 | **Diameter** 5 |
-| `Hexagon 1` | Polygon | **Sides** 6; **Measure** To the flats | **X** 90; **Y** 35 | **Radius** 6.5 |
+| `Hexagon 1` | Polygon | **Sides** 6; **Measure** Circumscribed | **X** 90; **Y** 35 | **Radius** 6.5 |
 | `Text 1` | Text | **Font** Inter Bold; **Height** 10 | **X** 40; **Y** 58 | **Words** DREAMCARVE |
 
 For the first row:
@@ -182,13 +182,14 @@ plate's corner plus the 8 mm corner size.
 
 ## 7. The nut pocket
 
-Fifth row: **Polygon** (**G**). Set **Sides** to `6`, and click **To
-the flats** beside **Measure**: the radius is then measured to the
-middle of a side, so a radius of 6.5 makes a hexagon 13 mm across the
-flats, which is an M8 nut. Its centre is on the construction line: `90`,
+Fifth row: **Polygon** (**G**). Set **Sides** to `6`, and click
+**Circumscribed** beside **Measure**: the hexagon is drawn round a
+circle of the radius, which reaches the middle of each side, so a
+radius of 6.5 makes a hexagon 13 mm across the flats, which is an M8
+nut. Its centre is on the construction line: `90`,
 `35`.
 
-![The Polygon tool with Sides 6, Measure To the flats and Radius 6.5: a hexagon previewed on the centre line, between where the two slots will be](figures/app/design-10-hexagon.png)
+![The Polygon tool with Sides 6, Measure Circumscribed and Radius 6.5: a hexagon previewed on the centre line, between where the two slots will be](figures/app/design-10-hexagon.png)
 
 ## 8. The lettering
 
@@ -219,10 +220,11 @@ list.
 | --- | --- | --- |
 | `Slot 1` | **Arrange ▸ Array…** | **Columns** 2; **Rows** 1; **Spacing** Pitch; **Spacing X** 70 |
 | `Circle 1` | **Arrange ▸ Array…** | **Columns** 2; **Rows** 2; **Spacing** Pitch; **Spacing X** 144; **Spacing Y** 64 |
-| `Text 1` | **Arrange ▸ Align ▸ Centre** | **Y** 58 |
+| `Text 1` | **Arrange ▸ Align ▸ Centre** | **Origin** Bottom; **Y** 58 |
 
 For the slot: click `Slot 1` in the list, then choose **Arrange ▸
-Array…** from the menu bar, or click **Array** in the tool strip. The tool bar takes the array's values. Type
+Array…** from the menu bar, or click **Array** in the tool strip (the
+copy tools button). The tool bar takes the array's values. Type
 **Columns** `2` and **Rows** `1`, click **Pitch** beside **Spacing**,
 and type **Spacing X** `70`. A **pitch** is measured from one copy to
 the same point of the next, so the second slot starts 70 mm to the right
@@ -237,8 +239,9 @@ the centre of each corner.
 
 ![Arrange ▸ Array… for the hole: Columns 2, Rows 2, Spacing X 144, Spacing Y 64, and three more holes previewed at the plate's other corners](figures/app/design-13-array-holes.png)
 
-The copies of an array are **linked copies**: they are the same shape
-placed again, so a size changed on one changes them all
+The copies of an array are **linked copies** (the tool bar's **Linked
+Copies** is **Linked**): they are the same shape placed again, so a size
+changed on one changes them all
 ([Change it](#change-it), below). An array is filed in a **group** of
 its own in the Shapes list, `Slot 1 array`, and a click on any of its
 shapes on the Viewport selects them all.
@@ -248,8 +251,10 @@ shapes on the Viewport selects them all.
 Third row: click `Text 1` in the list and choose **Arrange ▸ Align ▸
 Centre**. One shape on its own aligns to the stock, so the word is now
 centred across the board, and across the plate, which is centred too.
-Then type `58` into **Y** in the **Properties** panel at the right, and
-press Enter: the bottom of the letters is 58 mm up.
+Then, in the **Properties** panel at the right, click the middle dot of
+the bottom row of **Origin**: X and Y are now the middle of the bottom
+of the lettering's box. Type `58` into **Y** and press Enter: the bottom
+of the letters is 58 mm up.
 
 ![The lettering centred on the plate, above the slots and the hexagon, selected, with its Properties at the right](figures/app/design-14-text-centred.png)
 
