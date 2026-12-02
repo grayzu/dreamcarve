@@ -1435,8 +1435,11 @@ fn too_much_work_is_refused() {
         },
     )
     .unwrap_err();
+    // A step-down this small is refused by name before any level is
+    // laid (`MIN_WATERLINE_STEP_DOWN_MM`); the 10,000 levels still bound
+    // a model tall enough at the least step-down.
     assert!(
-        matches!(tiny, CamError::SurfaceTooManyLevels { limit: 10_000, .. }),
+        matches!(tiny, CamError::SurfaceStepDownTooSmall { .. }),
         "{tiny:?}"
     );
     for (limits, named) in [
