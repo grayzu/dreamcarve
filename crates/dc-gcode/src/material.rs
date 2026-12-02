@@ -4,8 +4,9 @@
 //! The material rules of the safety pass, on the parsed program: every
 //! operation's cuts stay in its own material (S9), a V-bit cuts only its
 //! own (S17, [`cone`]), a countersink's depth is derived (S18,
-//! [`countersink`]) and a Photo V-Carve's grooves stay in the picture
-//! (S19, [`photo`]).
+//! [`countersink`]), a Photo V-Carve's grooves stay in the picture
+//! (S19, [`photo`]) and a surface operation stays above its floor, out
+//! of its models and out of what it must keep (S23 to S25, [`surface`]).
 //!
 //! [`Material`] is what one run may cut. It is worked out from the
 //! project, the way the generators find their targets, and never from a
@@ -36,6 +37,7 @@ use std::ops::Range;
 mod cone;
 mod countersink;
 mod photo;
+mod surface;
 
 use cone::{Cone, Fault};
 use countersink::Sink;
@@ -141,6 +143,9 @@ pub(crate) enum Material {
     Countersink(Sink),
     /// A Photo V-Carve (format 27): S19 ([`photo`]).
     Photo(Picture),
+    /// A Surface Rough or a Surface Finish (format 33): S23 to S25
+    /// ([`surface`]).
+    Surface(surface::Held),
     /// A clearing run of a V-Carve or an Inlay side: the end mill's
     /// centre stays inside the carve's floor regions, at least its radius
     /// from their outlines, and no lower than the floor.
@@ -641,6 +646,13 @@ impl Material {
             (Operation::PhotoVCarve(photo), RunLabel::Main) if tool.id != photo.tool => {
                 Self::Unresolved
             }
+            // S23 to S25 hold a surface operation to its own cutter.
+            (Operation::SurfaceRough(rough), RunLabel::Main) if tool.id != rough.tool => {
+                Self::Unresolved
+            }
+            (Operation::SurfaceFinish(finish), RunLabel::Main) if tool.id != finish.tool => {
+                Self::Unresolved
+            }
             (_, RunLabel::Main) => Self::of(project, op),
         }
     }
@@ -801,13 +813,14 @@ impl Material {
             Operation::PhotoVCarve(photo) => {
                 Picture::of(project, photo).map_or(Self::Unresolved, Self::Photo)
             }
-            // Format 33: a surface operation's material is its models'
-            // surface, which slice 12 gives the safety pass. Until then
-            // it is held to nothing it may cut, so a program with a move
-            // of one below the stock top fails the pass and none is
-            // written: a Surface Rough is generated (slice 10), and its
-            // export is refused here.
-            Operation::SurfaceRough(_) | Operation::SurfaceFinish(_) => Self::Unresolved,
+            // Format 33: S23 to S25, the operation's surface made again
+            // from the project. One that cannot be made is unresolved.
+            Operation::SurfaceRough(rough) => {
+                surface::Held::of_rough(project, rough).map_or(Self::Unresolved, Self::Surface)
+            }
+            Operation::SurfaceFinish(finish) => {
+                surface::Held::of_finish(project, finish).map_or(Self::Unresolved, Self::Surface)
+            }
         }
     }
 }
@@ -2352,7 +2365,9 @@ pub(crate) fn slack_mm(post: &PostProcessor, units: Units, tolerances: Tolerance
 /// At the first move that leaves it: [`ExportError::ConeOffMaterial`] or
 /// [`ExportError::ConeHeightExceeded`] for a V-bit's run (S17),
 /// [`ExportError::CountersinkDepth`] or [`ExportError::ConeHeightExceeded`]
-/// for a countersink (S18), else
+/// for a countersink (S18), [`ExportError::BelowSurfaceFloor`],
+/// [`ExportError::InsideModel`] or [`ExportError::InKeptMaterial`] for a
+/// surface operation (S23 to S25), else
 /// [`ExportError::OffMaterial`], which is also the error for a move whose
 /// position is not known or whose material is unresolved.
 pub(crate) fn check(
@@ -2369,6 +2384,10 @@ pub(crate) fn check(
     // S19 likewise: a Photo V-Carve's links and rapids are its business.
     if let Material::Photo(picture) = span.material {
         return picture.check(blocks, post, transform, tolerances, span);
+    }
+    // S23 to S25: a surface operation's cuts, block by block.
+    if let Material::Surface(held) = span.material {
+        return held.check(blocks, post, transform, tolerances, span);
     }
     let radius_mm = span.tool.diameter_mm / 2.0;
     // Each On line loop and held open path, measured against itself.
@@ -2531,7 +2550,7 @@ pub(crate) fn check(
             // Its Z or XY is not known: S17 cannot hold it.
             Material::VBit(_) => false,
             // Checked above, line by line.
-            Material::Countersink(_) | Material::Photo(_) => false,
+            Material::Countersink(_) | Material::Photo(_) | Material::Surface(_) => false,
             Material::Floor {
                 areas,
                 floor_z_mm,

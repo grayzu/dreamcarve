@@ -434,6 +434,47 @@ never cuts on both boards.
     `op1`'s V-bit between two grooves as a rapid or away from its link
     height; …``. DreamCarve's own Photo V-Carves never fail it; a failure
     is a bug to report.
+17. **A surface operation stays above its floor, out of its model and
+    out of what it must keep (S23 to S25).** A Surface Rough's and a
+    Surface Finish's limits are worked out again from the project, never
+    from the toolpath: the model as it stands on the stock, the
+    operation's floor, where its boundary lets the bit go, and what it
+    must leave standing. Then every cutting line of the operation:
+
+    - **never below the floor:** the bit's tip is at or above the stock's
+      bottom and the operation's floor: the model's own bottom, or the
+      floor of the Pocket the model stands in, or a tab's top over a tab.
+      A model that reaches below the stock is cut to the stock's bottom
+      and no lower;
+    - **never in the model:** for a finish, the tip is at or above the
+      lowest the bit's own shape (ball, flat, V or tapered ball) may be
+      over the model there, with the operation's stock to leave. It is
+      read at both ends of every line and every 0.03 mm between, on the
+      same fine sampling of the model the toolpath was made on. For a
+      rough, the whole line lies in the area its level may clear, the
+      bit's radius and the stock to leave from the model at that height
+      and from everything of the model above it;
+    - **never in kept material:** the bit's centre is inside the
+      operation's boundary, and its whole body is out of every shape the
+      operation keeps out of, every model it does not name, and the
+      walls of the Pocket its model stands in;
+    - **no fitted arcs:** arcs are never fitted to a surface operation's
+      lines, whatever `arc_fit_tolerance_mm` says. A finish is straight
+      lines only; a rough's rounded corners are written as the arcs they
+      are and held like any line.
+
+    The slack is what rounding to the program's decimal places takes:
+    half a unit in the last place in height (0.0005 mm in millimetres,
+    0.0001 in ÷ 2 in inches), and as much on X and Y. A rough's lines
+    are held in plan as a Pocket's are (rule 12), without the arc-fit
+    tolerance. A post-processor that writes inches to three decimal
+    places cannot hold a finish to the 0.01 mm this rule allows, and its
+    export is refused. A failure stops the export with ``emitted line …
+    takes operation `op2`'s tool to Z … below the operation's floor``,
+    ``… takes operation `op3`'s cutter into the model …`` or ``… into
+    material it must keep …``, each with the point in the project's
+    coordinates. DreamCarve's own surface operations never fail it; a
+    failure is a bug to report.
 
 It also checks that:
 

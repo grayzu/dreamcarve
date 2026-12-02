@@ -789,6 +789,12 @@ fn generated_v_carves_pass_s17() {
 /// edge leaves in pieces). A V-Carve's regions, floor and engagement, and a
 /// countersink's holes, depth and engagement (S18), come from `dc_geometry` and
 /// `dc_project`.
+///
+/// One more path, in `material/surface.rs` alone (phase 7, slice 12;
+/// `docs/specs/phase-7/design.md`, "dc-cam" and "The safety pass"):
+/// `dc_cam::surface`, what a surface operation may cut, made from the
+/// project. It is the description the generators themselves are held to,
+/// not a generator: nothing of it reads or makes a toolpath.
 #[test]
 fn s17_uses_no_generator() {
     const DATA_TYPES: [&str; 10] = [
@@ -802,6 +808,15 @@ fn s17_uses_no_generator() {
         "Toolpath",
         "entry::CLEARED_POINT_TOLERANCE_MM",
         "entry::ENTRY_CLEARANCE_MM",
+    ];
+    const SURFACE: [&str; 7] = [
+        "surface::FINISH_STEP_MM",
+        "surface::Kept",
+        "surface::Refined",
+        "surface::RoughArea",
+        "surface::Surface",
+        "surface::surface_finish_cell_mm",
+        "surface::surface_rough_areas",
     ];
     const RULES: [&str; 3] = [
         "dc_cam::last_pass_step_reach_mm",
@@ -849,8 +864,10 @@ fn s17_uses_no_generator() {
         let code = outside_tests(&text);
         for statement in use_statements(&code, "use dc_cam::") {
             for name in imported_names(&statement) {
+                let of_the_surface =
+                    file.ends_with("material/surface.rs") && SURFACE.contains(&name.as_str());
                 assert!(
-                    DATA_TYPES.contains(&name.as_str()),
+                    DATA_TYPES.contains(&name.as_str()) || of_the_surface,
                     "{}: `{statement}` imports `{name}`, not a toolpath data type",
                     file.display()
                 );

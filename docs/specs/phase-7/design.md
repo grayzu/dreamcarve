@@ -1288,6 +1288,19 @@ As built in slice 8:
 - **`surface_no_depth`** is a floor at or above the lower of the
   models' top and the stock top, since nothing above the stock is
   material either.
+- **A finish *Around the model* in a recess keeps the recess's walls**
+  (slice 12). Where a Pocket's area contains the models, the margin
+  round them is of the recess: the domain is also held the cutter's
+  radius inside the area of the deepest such Pockets, and everything
+  outside that area is kept material, a column to the stock top, as
+  outside *Inside shapes*' `within`. Before, the cutter's centre went a
+  radius past the outline whatever the walls, and its side into them.
+  Where a shallower Pocket also contains the models, what it cleared
+  above its own floor is taken as standing: more is kept than is
+  there, never less. A rough already holds each level to the Pockets;
+  *The whole stock* and *Inside shapes* are the user's own word and
+  are as they were. A recess with no room for the cutter is
+  `SurfaceEmptyBoundary`.
 - **`Kept`** also answers `required_tip_mm(p)` (upstream's
   `requiredTipZ`) and `distance_mm(p)`, and `split_polyline` takes the
   Z a caller will write at a new point (upstream's `sampleZ`, which
@@ -1654,6 +1667,74 @@ name the operation, the line and the point. Arc fitting is skipped for
 a surface operation's span: its passes are short 3D segments, and an
 arc fitted in plan would leave the surface (functional 150). S26 is checked in tests on
 emitted feeds, not at export.
+
+As built in slice 12 (`dc_gcode::material::surface`), where it differs
+from the above:
+
+- **A finish is read every 0.03 mm, not every `R / 4`**: at both ends
+  of every cutting block and every `FINISH_STEP_MM` between (a quarter
+  radius if that is less), the step the generator reads its surface at.
+  The generator holds a move above the drop over the whole of each of
+  its steps, so a sound program passes at any point of a move; the
+  surface is cells 0.04 mm or less across, so points 0.03 mm apart read
+  every cell a move's axis crosses. At each point, in this order: S23
+  against `max(0, floor_at(p))`; S25, `Surface::domain_holds` and
+  `Kept::clear_within`; S24 against `Refined::drop_within_mm + leave`. A
+  point at or above the stock top is not asked S24: nothing there is
+  material.
+- **The tolerances are the program's rounding and nothing else.** A
+  written point is its toolpath point rounded to the last decimal
+  place, half a unit on each axis at most (measured on the six
+  post-processors: 0.000500 mm in millimetres, 0.001268 mm in inches).
+  In height, S23 and S24: half a unit and 10⁻⁶ mm, so 0.0005 mm and
+  0.00127 mm with the bundled formats, never more than 0.01 mm: a
+  format that cannot hold that (inches to three places, half a unit
+  0.0127 mm) is refused. In plan, for a finish: half a unit on two
+  axes, 0.00071 mm and 0.0018 mm, given to the drop and to the kept
+  test, which are taken no stricter than at any point that near
+  (`drop_within_mm`, `clear_within`): without it a flat cutter's edge
+  rounded across a fine cell's side reads a cell the generator did
+  not. The domain is grown by 0.006 mm (the 0.005 mm a link that stays
+  down may pass outside it, the 0.001 mm of the booleans) and that
+  rounding.
+- **A rough is not held to `Surface::domain`**, which for a rough is
+  where a centre could be before the level code insets it and is wider
+  than anything cut. It is held, block by block and whole (a line or an
+  arc, not points), to the areas of its levels,
+  `dc_cam::surface::surface_rough_areas`: what the generator clears at
+  each level, made from the project by the code that makes them for the
+  generator and before any path is laid. A block passes when its path
+  is in a region of a level at or below its lowest height, the radius
+  and the radial leave from every edge, exactly as S9 holds a Pocket's
+  (one unit and the flatten tolerance of slack, and no arc-fit
+  tolerance). That is S24 and S25 together, since a level's area has
+  the models' section, everything protected above, the neighbours, the
+  kept shapes, the recess's walls and the stock's edge taken off. A
+  block inside the level's bounds and not its area is `InsideModel`,
+  one outside them `InKeptMaterial`. S23 is its lowest point against
+  the floor; the kept shapes are asked again of `Kept` every quarter
+  radius.
+- **Arcs.** The emitter fits none to a surface operation's moves, and
+  the pass reads such a span with arc fitting off, so an arc there is
+  one of the toolpath's own or S6 refuses it. A finish has none
+  (`ArcFitViolation` for one written by hand). A rough's own arcs, the
+  Pocket code's round corners at one level and a helix's turns, are
+  kept and written as arcs, and held by the same test as its lines.
+- **Fail closed**: a surface or a level that cannot be made is
+  `Material::Unresolved`; a block whose position is not known, a point
+  off the surface's area, a span of another operation or tool, and a
+  program of more than 80 million points are `OffMaterial`.
+- **Not held, and open:** a rough's levels protect what the sections
+  at its own levels show. A model that is widest *between* two levels
+  under an overhang (a ball on a stem) has that widest ring cut into by
+  up to the bulge between the levels, `step² / (8 r)`, with no radial
+  leave. The generator and this check share it; closing it wants the
+  model's shadow above each level, not its sections at the levels
+  (slice 21 or sooner, the maintainer's to place).
+
+`dc_cam::surface` gained for it: `surface_rough_areas` and `RoughArea`;
+`surface_finish_cell_mm` and `FINISH_STEP_MM`; `Refined::drop_within_mm`;
+`Kept::clear_within`; `Surface::domain_holds` and `DOMAIN_REACH_MM`.
 
 `surface_finish_outside_rough` (a warning, from `dc_job::build` since
 it reads two operations): a finish's domain grown by `R` is not covered

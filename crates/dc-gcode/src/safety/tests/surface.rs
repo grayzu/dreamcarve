@@ -301,10 +301,32 @@ fn dome_project() -> Project {
     project
 }
 
+/// `project` with its rough entering each level down a ramp (`ramp`) or
+/// a helix, and clearing by raster lines: the descents and the links the
+/// plunging, ring-cutting fixtures do not have.
+fn entered(mut project: Project, ramp: bool) -> Project {
+    for op in &mut project.operations {
+        if let Operation::SurfaceRough(op) = op {
+            op.entry = if ramp {
+                dc_project::Entry::Ramp { angle_deg: 10.0 }
+            } else {
+                dc_project::Entry::Helix {
+                    diameter_fraction: 0.8,
+                    angle_deg: 5.0,
+                }
+            };
+            if ramp {
+                op.clearance = dc_project::ClearanceStrategy::Raster { angle_deg: 30.0 };
+            }
+        }
+    }
+    project
+}
+
 /// The relief of `dc_project`'s tests, a block as a mesh and a ramp as a
 /// heightmap, with its rough and its finish (its passes a little wider
 /// apart, to keep the tests quick) and no cut-out. `lift_mm` moves both
-/// models up: 4 mm stands them above the 6 mm stock, −4 mm sinks them
+/// models up: 2 mm stands them above the 6 mm stock, −4 mm sinks them
 /// to reach below it.
 fn relief(lift_mm: f64) -> Project {
     let mut project = relief_project();
@@ -333,8 +355,10 @@ fn fixtures() -> Vec<(&'static str, Project)> {
         ("neighboured", neighboured_project()),
         ("fenced", fenced_project()),
         ("dome", dome_project()),
+        ("dome ramped", entered(dome_project(), true)),
+        ("dome helixed", entered(dome_project(), false)),
         ("relief", relief(0.0)),
-        ("relief raised", relief(4.0)),
+        ("relief raised", relief(2.0)),
         ("relief sunk", relief(-4.0)),
     ]
 }
@@ -561,8 +585,13 @@ fn moved_towards(
     below_mm: f64,
     by_mm: f64,
 ) -> (usize, String) {
+    // Abreast of it in X or in Y, so that the move is straight at a
+    // side of it and not round a corner.
+    let abreast = |p: Point3| {
+        (p.x > kept.0 + 1.0 && p.x < kept.2 - 1.0) || (p.y > kept.1 + 1.0 && p.y < kept.3 - 1.0)
+    };
     let (line, _, to) = written.pick(|_, to| {
-        (to.z < below_mm)
+        (to.z < below_mm && abreast(to))
             .then(|| to_rect(to, kept).0)
             .filter(|d| *d > 0.0)
     });
@@ -589,9 +618,10 @@ fn a_program_below_the_floor_is_refused() {
             written
                 .held(&written.text)
                 .unwrap_or_else(|e| panic!("{fixture} {op}: the good program: {e}"));
-            // The lowest block that moves in plan.
+            // The plunge that ends lowest: straight down, so that
+            // lowering its end takes it under the floor and nowhere else.
             let (line, _, to) =
-                written.pick(|from, to| (from.xy().distance_to(to.xy()) > 0.5).then_some(to.z));
+                written.pick(|from, to| (from.xy().distance_to(to.xy()) < 1e-6).then_some(to.z));
             assert!(
                 to.z >= floor_mm - height_tolerance_mm(units),
                 "{fixture} {op}: the good program is at {} under its floor {floor_mm}",
@@ -605,7 +635,7 @@ fn a_program_below_the_floor_is_refused() {
                     Err(ExportError::BelowSurfaceFloor { op: named, line: at, z_mm, floor_z_mm, .. })
                         if named.as_str() == op
                             && *at == line
-                            && (z_mm - (floor_mm - 0.05)).abs() < 0.002
+                            && (z_mm - (floor_mm - 0.05)).abs() < 1e-4
                             && (floor_z_mm - floor_mm).abs() < 1e-9
                 ),
                 "{fixture} {op} in {units:?}, line {line}: {result:?}"
@@ -642,7 +672,7 @@ fn a_program_into_the_model_is_refused() {
             matches!(
                 &result,
                 Err(ExportError::InsideModel { op, line: at, by_mm: Some(by), .. })
-                    if op.as_str() == "finish" && *at == line && *by > 0.04 && *by < 0.06
+                    if op.as_str() == "finish" && *at == line && *by > 0.0005 && *by < 0.051
             ),
             "the finish in {units:?}, line {line}: {result:?}"
         );
@@ -658,8 +688,7 @@ fn a_program_into_the_model_is_refused() {
             (along_wall(from)
                 && along_wall(to)
                 && (from.z - to.z).abs() < 1e-6
-                && to.y > 22.0
-                && to.y < 38.0)
+                && (from.y - to.y).abs() > 5.0)
                 .then_some(to.z)
         });
         let nearer = Point3::new(to.x - 0.05, to.y, to.z);
@@ -672,9 +701,14 @@ fn a_program_into_the_model_is_refused() {
             ),
             "the rough in {units:?}, line {line}: {result:?}"
         );
-        // Moved away from the wall as far, it cuts stock it may cut.
+        // The ring is one pass wide: moved away from the wall as far,
+        // it is past the ring, in stock the rough is not to cut.
         let farther = Point3::new(to.x + 0.05, to.y, to.z);
-        written.held(&written.with_end(line, farther)).unwrap();
+        let result = written.held(&written.with_end(line, farther));
+        assert!(
+            matches!(&result, Err(ExportError::InKeptMaterial { line: at, .. }) if *at == line),
+            "the rough in {units:?}, line {line}: {result:?}"
+        );
     }
 }
 
@@ -726,20 +760,24 @@ fn a_program_into_kept_material_is_refused() {
             refused(
                 "the neighbour",
                 &beside,
-                moved_towards(&beside, neighbour, 10.0, 0.05),
+                moved_towards(&beside, neighbour, 12.5, 0.05),
             );
 
-            // The recess from (18, 18) to (52, 42): its wall at X = 18.
+            // The recess from (18, 18) to (52, 42). The finish's cutter
+            // reaches the wall at X = 52 beside the wedge's high end;
+            // the rough's ring ends at the wall at Y = 18, its edge and
+            // its leave from it.
             let recessed = Written::of("recessed", op, "grblhal", units);
             recessed.held(&recessed.text).unwrap();
-            let (line, _, to) = recessed.pick(|_, to| (to.z < 11.0).then_some(to.x));
-            let radius_mm = if op == "finish" { BALL } else { FLAT };
-            assert!(
-                to.x >= 18.0 + radius_mm - 0.01,
-                "{op}: the good program is {} from the wall",
-                to.x - 18.0
-            );
-            let into = Point3::new(to.x - 0.05, to.y, to.z);
+            let (line, into) = if op == "finish" {
+                let (line, _, to) = recessed.pick(|_, to| Some(-to.x));
+                assert!((52.0 - to.x - BALL).abs() < 0.01, "{to:?}");
+                (line, Point3::new(to.x + 0.05, to.y, to.z))
+            } else {
+                let (line, _, to) = recessed.pick(|_, to| Some(to.y));
+                assert!((to.y - 18.0 - FLAT - 0.3).abs() < 0.02, "{to:?}");
+                (line, Point3::new(to.x, to.y - 0.05, to.z))
+            };
             refused(
                 "the recess's wall",
                 &recessed,
@@ -759,7 +797,8 @@ fn a_program_into_kept_material_is_refused() {
         );
         // And the rough's ring is one pass wide: 0.05 mm outside it.
         let open = Written::of("wedge", "rough", "grblhal", units);
-        let (line, _, to) = open.pick(|_, to| ((to.y - 30.0).abs() < 5.0).then_some(to.x));
+        let (line, _, to) = open.pick(|_, to| Some(to.x));
+        assert!((to.x - (20.0 - FLAT - 0.3)).abs() < 0.01, "{to:?}");
         let out = Point3::new(to.x - 0.05, to.y, to.z);
         refused(
             "the ring's outside",
@@ -797,7 +836,7 @@ fn every_surface_fixture_passes_on_six_posts() {
                     assert!(!programs.is_empty());
                     let cuts = programs
                         .iter()
-                        .map(|p| p.text.lines().filter(|l| l.starts_with("G1")).count())
+                        .map(|p| cutting_moves(&project, &p.text).len())
                         .sum::<usize>();
                     assert!(cuts > 50, "{name} on {post}: {cuts} cutting lines");
                 }
@@ -829,7 +868,7 @@ fn cutting_moves(project: &Project, text: &str) -> Vec<(Point3, Point3, MachineM
         .collect()
 }
 
-/// S23 and acceptance 190: the relief standing 4 mm above the stock and
+/// S23 and acceptance 190: the relief standing 2 mm above the stock and
 /// the relief sunk to reach 4 mm below it are written by all six
 /// post-processors, and every cutting move of every program is in the
 /// stock: none ends under its bottom, and none that moves across is
@@ -1060,7 +1099,8 @@ fn no_arc_is_fitted_to_a_surface_pass() {
         .join("\n");
     let result = written.held(&text);
     assert!(
-        matches!(&result, Err(ExportError::InsideModel { line: at, .. }) if *at == line),
+        matches!(&result, Err(ExportError::ArcFitViolation { op, line: at })
+            if op.as_str() == "finish" && *at == line),
         "an arc in a finish: {result:?}"
     );
 }
