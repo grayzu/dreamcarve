@@ -324,8 +324,10 @@ fn a_surface_finish_is_generated_and_exported() {
         "the Constant scallop is exported"
     );
 
-    // The option that is not built is an error on the operation, by
-    // name, and nothing is generated for it.
+    // The cleanup after roughing is built (slice 18): a cleanup its tool
+    // cannot cut, the ball nose's floors, is an error on the operation,
+    // by name, and nothing is generated for it; the ball nose's walls
+    // are generated and exported.
     let Some(Operation::SurfaceFinish(op)) = project
         .operations
         .iter_mut()
@@ -344,7 +346,28 @@ fn a_surface_finish_is_generated_and_exported() {
     };
     assert_eq!(
         error.message,
-        "operation `Finish` (`o3`) sets the cleanup after roughing (cleanup), which this build of DreamCarve cannot cut yet; clear it to cut the operation without it"
+        "operation `o3` cleans up after roughing (floors) with tool `3.175 mm ball nose`, a ball-nose bit; the walls take an end mill or a ball nose, the floors an end mill: choose such a tool or clear the pass"
+    );
+    let Some(Operation::SurfaceFinish(op)) = project
+        .operations
+        .iter_mut()
+        .find(|op| op.id() == &OperationId::new("o3"))
+    else {
+        panic!("the relief has a Surface Finish");
+    };
+    op.cleanup = Some(dc_project::Cleanup {
+        walls: true,
+        floors: false,
+    });
+    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
+    assert!(
+        !built.programs.is_empty(),
+        "the cleanup's walls are exported"
     );
 }
 
