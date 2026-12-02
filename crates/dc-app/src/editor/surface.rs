@@ -139,6 +139,16 @@ pub fn with_a_ring_direction(op: Operation) -> Operation {
     }
 }
 
+/// The help of `row` for `op`: the row's own, but for a Surface
+/// Finish's Direction, which says what its strategy offers: a
+/// Parallel's three directions, or a Waterline's or a Constant
+/// scallop's two, with why there is no *Both ways* ([`offered`]).
+#[must_use]
+pub fn help_of(op: &Operation, row: &Row) -> StrKey {
+    let _ = op;
+    row.help
+}
+
 /// One line saying what `strategy` does, under its card.
 #[must_use]
 pub const fn strategy_caption(strategy: FinishStrategy) -> StrKey {

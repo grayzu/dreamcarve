@@ -163,3 +163,39 @@ fn finish_of(op: &Operation) -> SurfaceFinishOp {
     }
 }
 
+/// The Direction field's help says what each strategy offers: a
+/// Parallel's Conventional, Climb and *Both ways*; a Waterline's and a
+/// Constant scallop's Conventional and Climb alone, with why (each ring
+/// or pass is one curve cut one way) and which way round Climb goes.
+/// Before, one help served all three and spoke of a Waterline only.
+#[test]
+fn the_direction_help_is_each_strategys_own() {
+    let strings = Strings::english();
+    let project = cone();
+    let help = |strategy: FinishStrategy| {
+        let op = Operation::SurfaceFinish(SurfaceFinishOp {
+            strategy,
+            ..finish(&project)
+        });
+        strings.get(editor::surface::help_of(&op, row(&op, "direction")))
+            .to_owned()
+    };
+    let parallel = help(FinishStrategy::Parallel);
+    assert!(
+        parallel.contains("Both ways") && !parallel.contains("Waterline"),
+        "{parallel}"
+    );
+    let waterline = help(FinishStrategy::Waterline);
+    let scallop = help(FinishStrategy::ConstantScallop);
+    for (name, said) in [("Waterline", &waterline), ("Constant scallop", &scallop)] {
+        assert!(said.contains(name), "{said}");
+        assert!(
+            said.contains("Conventional") && said.contains("Climb"),
+            "{said}"
+        );
+        assert!(said.contains("Both ways is not offered"), "{said}");
+        assert!(!said.contains("halves the travel"), "{said}");
+    }
+    assert!(waterline.contains("clockwise round a boss"), "{waterline}");
+    assert!(scallop.contains("anticlockwise round a dome"), "{scallop}");
+}
