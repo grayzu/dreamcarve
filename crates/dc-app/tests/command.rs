@@ -132,6 +132,7 @@ fn kind(command: &Command) -> &'static str {
         Command::SetBitmapOpacity { .. } => "SetBitmapOpacity",
         Command::PlaceBitmap { .. } => "PlaceBitmap",
         Command::TransformInstances { .. } => "TransformInstances",
+        Command::TransformSized { .. } => "TransformSized",
         Command::RotateInstances { .. } => "RotateInstances",
         Command::FlipInstances { .. } => "FlipInstances",
         Command::SetInstanceFlags { .. } => "SetInstanceFlags",
@@ -390,6 +391,14 @@ fn every_command() -> Vec<(Project, Command)> {
             Command::TransformInstances {
                 ids: vec![instance("i1")],
                 delta: Transform::rotate(FRAC_PI_2),
+            },
+        ),
+        (
+            plaque.clone(),
+            Command::TransformSized {
+                ids: vec![instance("i1")],
+                delta: Transform::scale(0.5, 0.5),
+                whole: Vec::new(),
             },
         ),
         (
