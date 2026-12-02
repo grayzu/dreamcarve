@@ -188,7 +188,9 @@ pub(super) fn transform(
     // past the coordinate limit) is refused here rather than saved as a
     // project every generator rejects; `bounds` places each profile.
     bounds(&next, ids)?;
-    if let Some(factor) = crate::shape::even_scale(delta).filter(|factor| *factor != 1.0) {
+    // `even_scale` is exactly 1 for a move, a turn and a mirror.
+    let scaled = crate::shape::even_scale(delta).filter(|factor| (factor - 1.0).abs() > 0.0);
+    if let Some(factor) = scaled {
         for id in ids {
             if sized_whole(project, id, whole) {
                 next = dc_job::model::scale_height(&next, id, factor)?;

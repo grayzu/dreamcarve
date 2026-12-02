@@ -89,6 +89,7 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
                         ui.add_space(BLOCK_GAP_PX);
                         panels::export::exported(ui, strings, done, out);
                     }
+                    changed_sources(ui, state);
                     blocking(ui, state, out);
                     ui.add_space(BLOCK_GAP_PX);
                     panels::project::output(ui, state, out);
@@ -99,6 +100,33 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     );
     panels::export::foot(ui, state, foot, out);
     ui.allocate_rect(foot, Sense::hover());
+}
+
+/// S27: the models whose file has changed and has not been taken, said
+/// where the programs are written. They stop nothing: a program is
+/// always made from the model the project holds. With *Update
+/// automatically* on, the file is taken once this step is left, and the
+/// banner says so.
+fn changed_sources(ui: &mut Ui, state: &FrameState<'_>) {
+    let strings = state.app.strings();
+    let mut reasons: Vec<String> = dc_app::warnings::panel(state.app)
+        .into_iter()
+        .flat_map(|group| group.rows)
+        .filter(|row| row.code.as_deref() == Some(dc_job::model::SOURCE_CHANGED_CODE))
+        .map(|row| row.shown)
+        .collect();
+    if reasons.is_empty() {
+        return;
+    }
+    let title = strings.fmt(
+        StrKey::LinksOnExport,
+        &[("count", &reasons.len().to_string())],
+    );
+    if state.links.waiting() {
+        reasons.push(strings.get(StrKey::LinksWaiting).to_owned());
+    }
+    ui.add_space(BLOCK_GAP_PX);
+    row::warning_banner(ui, &title, &reasons);
 }
 
 /// The readiness card: the counts, the estimate and the Z range.

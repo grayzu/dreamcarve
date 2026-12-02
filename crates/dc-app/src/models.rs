@@ -19,8 +19,9 @@
 //! here reads a mesh. The warnings for a model that stands above the
 //! stock or reaches below it are validation's, shown at Top and Bottom.
 //!
-//! Where a model's file is (its Source, the change line, Update and
-//! Relink) is slice 14's, which adds its rows to [`ModelSection`].
+//! Where a model's file is and how it stands against the model is its
+//! **Source** ([`SourceRows`]; capabilities 136, 137 and 139), read from
+//! the session's links ([`crate::links`]).
 
 use dc_job::model::{ModelEdit, SizeAxis, SizeLock, depths};
 use dc_project::{InstanceId, MeshUnits, ModelId, ModelShape, UpAxis};
@@ -200,6 +201,114 @@ pub struct ModelSection {
     pub heightmap: Option<HeightmapRows>,
     /// Whether the instance is locked: its placing is read-only.
     pub locked: bool,
+    /// The model's file (capabilities 136, 137 and 139).
+    pub source: SourceRows,
+}
+
+/// How a model's file stands, as Source shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceShown {
+    /// The model records no file.
+    None,
+    /// The file holds what the model was made from, or has not been
+    /// looked at yet.
+    Same,
+    /// The file holds something else: **Update** takes it.
+    Changed,
+    /// No file is there.
+    Missing,
+    /// The file is there and does not read as a model.
+    Unreadable,
+    /// The path is never opened unasked, or cannot be found until the
+    /// project has a folder.
+    NotFollowed,
+}
+
+/// A model's Source: where its file is, how the file stands against
+/// the model, and what can be done about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceRows {
+    /// The path, as the project records it; *No file* without one.
+    pub path: String,
+    /// How the file stands.
+    pub shown: SourceShown,
+    /// That, in words: *Up to date*, *Changed*, *Not found*, *Not
+    /// followed: a network path is opened only when you name the file*.
+    pub state: String,
+    /// What validation says at the path: one that is never followed.
+    pub problems: Problems,
+    /// Whether the file is there, at a path that is followed: what
+    /// *Show in folder* and *Open* need. Nothing else is ever handed to
+    /// the system.
+    pub on_disk: bool,
+    /// The Update automatically switch.
+    pub follow: bool,
+}
+
+/// The Source of `model`, as the session's links find its file.
+fn source_rows(app: &App, model: &dc_project::Model) -> SourceRows {
+    use dc_job::model::{NotFollowed, Recorded, SourceState, classify};
+    let strings = app.strings();
+    let Some(source) = &model.source else {
+        return SourceRows {
+            path: strings.get(StrKey::ModelSourceNone).to_owned(),
+            shown: SourceShown::None,
+            state: String::new(),
+            problems: Problems::none(),
+            on_disk: false,
+            follow: false,
+        };
+    };
+    // A path below the project's folder is nowhere until there is one.
+    let unsaved =
+        app.source().is_none() && matches!(classify(&source.path), Recorded::InsideProject(_));
+    let (shown, state) = match app.links().state(app.project(), &model.id) {
+        _ if unsaved => (
+            SourceShown::NotFollowed,
+            strings.get(StrKey::ModelStateUnsaved).to_owned(),
+        ),
+        SourceState::Same => (
+            SourceShown::Same,
+            strings.get(StrKey::ModelStateSame).to_owned(),
+        ),
+        SourceState::Changed(_) => (
+            SourceShown::Changed,
+            strings.get(StrKey::ModelStateChanged).to_owned(),
+        ),
+        SourceState::Missing => (
+            SourceShown::Missing,
+            strings.get(StrKey::ModelStateMissing).to_owned(),
+        ),
+        SourceState::Unreadable(reason) => (
+            SourceShown::Unreadable,
+            strings.fmt(StrKey::ModelStateUnreadable, &[("reason", &reason)]),
+        ),
+        SourceState::NotFollowed(why) => {
+            let reason = strings.get(match why {
+                NotFollowed::Network => StrKey::ModelReasonNetwork,
+                NotFollowed::Device => StrKey::ModelReasonDevice,
+                NotFollowed::Outside => StrKey::ModelReasonOutside,
+            });
+            (
+                SourceShown::NotFollowed,
+                strings.fmt(StrKey::ModelStateNotFollowed, &[("reason", reason)]),
+            )
+        }
+    };
+    let at = format!("models[{}].source.path", model.id);
+    SourceRows {
+        path: source.path.clone(),
+        shown,
+        state,
+        problems: Problems::found(
+            strings,
+            app.warnings()
+                .iter()
+                .filter(|finding| finding.field.as_deref() == Some(at.as_str())),
+        ),
+        on_disk: !unsaved && app.links().is_there(app.project(), &model.id),
+        follow: source.follow,
+    }
 }
 
 /// A number as a field shows it: to `decimals` places, the zeros that
@@ -340,6 +449,7 @@ pub fn section(app: &App, id: &InstanceId) -> Option<ModelSection> {
         mesh,
         heightmap,
         locked: scene.locked,
+        source: source_rows(app, &scene.model),
     })
 }
 

@@ -276,6 +276,83 @@ pub(crate) fn warning_banner(ui: &mut Ui, title: &str, reasons: &[String]) {
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Alert, true, &whole));
 }
 
+/// A button of an [`info_strip`].
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StripButton<'a> {
+    /// Its label.
+    pub label: &'a str,
+    /// Its tooltip.
+    pub help: &'a str,
+    /// Whether it is the one the strip is there for.
+    pub primary: bool,
+}
+
+/// Something offered in place, never in a dialog (`status.info`; phase 7
+/// design, "Visual design", the change line): `title` with the `info`
+/// glyph on the tint, each of `lines` under it, then `buttons` in a
+/// row. Which button was pressed. It is one thing to a screen reader, a
+/// status, with its buttons inside it.
+pub(crate) fn info_strip(
+    ui: &mut Ui,
+    title: &str,
+    lines: &[String],
+    buttons: &[StripButton<'_>],
+) -> Option<usize> {
+    use crate::widgets::button::{ButtonSpec, Kind, button};
+    let palette = Palette::current(ui);
+    let colours = palette.status_info;
+    let mut pressed = None;
+    let shown = egui::Frame::NONE
+        .fill(colours.tint)
+        .stroke(egui::Stroke::new(1.0, colours.stroke))
+        .corner_radius(theme::INNER_CARD_RADIUS_PX)
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 4.0;
+            note(ui, 0.0, Icon::Info, colours.stroke, colours.text, title);
+            for line in lines {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(line)
+                            .text_style(TextStyle::Small)
+                            .color(palette.text_primary),
+                    )
+                    .wrap()
+                    .selectable(false),
+                );
+            }
+            if buttons.is_empty() {
+                return;
+            }
+            ui.add_space(2.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = GAP_PX;
+                for (at, shown) in buttons.iter().enumerate() {
+                    let kind = if shown.primary {
+                        Kind::Primary
+                    } else {
+                        Kind::Secondary
+                    };
+                    let spec = ButtonSpec::new(kind, shown.label)
+                        .tooltip(shown.help)
+                        .height(28.0);
+                    if button(ui, spec).clicked() {
+                        pressed = Some(at);
+                    }
+                }
+            });
+        });
+    let whole = std::iter::once(title)
+        .chain(lines.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ");
+    shown
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Status, true, &whole));
+    pressed
+}
+
 /// Where the field column starts, px from the row's left: after the label
 /// and its gap.
 pub(crate) const FIELD_COLUMN_PX: f32 = LABEL_PX + GAP_PX;

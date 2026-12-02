@@ -315,6 +315,9 @@ pub struct Options {
     pub open: Option<PathBuf>,
     /// The file dialogs.
     pub dialogs: Box<dyn Dialogs>,
+    /// The file system as the models' links see it (phase 7):
+    /// [`super::links::NativeSources`] in the app.
+    pub sources: std::sync::Arc<dyn super::links::Sources>,
 }
 
 impl std::fmt::Debug for Options {
@@ -376,6 +379,8 @@ pub(crate) enum Action {
     NewFromModel,
     /// Something the model sheet asked for.
     ModelSheet(panels::model::Request),
+    /// The change line and a model's Source (phase 7, slice 14).
+    Links(super::links::Request),
     Undo,
     Redo,
     Quit,
@@ -699,6 +704,8 @@ pub struct Shell {
     picture_opening: Option<PictureOpening>,
     /// The model sheet, while open (phase 7).
     model: Option<panels::model::Sheet>,
+    /// The watch on the files the models were read from (phase 7).
+    links: super::links::Poller,
     /// The Export step's choices, plan and last result, for the project
     /// that is open (#547).
     export: panels::export::Export,
@@ -852,6 +859,7 @@ impl Shell {
             picture: None,
             picture_opening: None,
             model: None,
+            links: super::links::Poller::new(options.sources),
             export,
             setup_sheet: None,
             estimate,
@@ -1014,6 +1022,21 @@ impl Shell {
     #[must_use]
     pub fn model_sheet(&self) -> Option<&ModelImport> {
         self.model.as_ref().map(panels::model::Sheet::model)
+    }
+
+    /// Whether a model's file is being read for its link: after a poll
+    /// that found it changed, or for *Update*, *Relink…* or *Update from
+    /// file…*.
+    #[must_use]
+    pub fn reading_sources(&self) -> bool {
+        self.links.busy()
+    }
+
+    /// Whether an automatic update of a model is waiting for the Export
+    /// step to be left (capability 139).
+    #[must_use]
+    pub fn update_waiting(&self) -> bool {
+        self.links.waiting()
     }
 
     /// Whether the Warnings drawer is open.
@@ -2054,6 +2077,16 @@ impl Shell {
                 ));
             }
             Action::Answer(answer) => self.answer(ctx, answer),
+            Action::Links(request) => {
+                let now_s = ctx.input(|i| i.time);
+                let said = self
+                    .links
+                    .request(&mut self.app, self.dialogs.as_mut(), request, now_s);
+                if said.is_some() {
+                    self.message = said;
+                }
+                ctx.request_repaint();
+            }
             Action::Run(command) => {
                 // A scale of a model follows its size lock.
                 let command = panels::model_properties::sized(ctx, &self.app, *command);
@@ -2860,6 +2893,11 @@ pub(crate) struct FrameState<'a> {
     pub setup_sheet: bool,
     /// The Export step's choices, plan and last result.
     pub export: &'a panels::export::Export,
+    /// The watch on the models' files: the line that says what an
+    /// update did.
+    pub links: &'a super::links::Poller,
+    /// The frame's time on the window's clock, seconds.
+    pub now_s: f64,
 }
 
 impl FrameState<'_> {
@@ -2899,6 +2937,20 @@ impl eframe::App for Shell {
             ctx.request_repaint_after(worker::POLL);
         }
         self.follow_project(&ctx);
+        // The models' files (phase 7): looked at when the project opens,
+        // when the window gains the focus and every two seconds while it
+        // has it; read off this thread. A file that is followed is taken
+        // here, never while the Export step is open or an operation's
+        // targets are being edited.
+        let (now_s, focused) = ctx.input(|i| (i.time, i.focused));
+        let held = self.step == Step::Export || self.app.target_editing().is_some();
+        let links = self.links.tick(&mut self.app, now_s, focused, held);
+        if links.message.is_some() {
+            self.message = links.message;
+        }
+        if let Some(after) = links.repaint {
+            ctx.request_repaint_after(after);
+        }
         self.disarm_hidden_picks(&ctx);
         let mut actions = Vec::new();
         self.read_input(&ctx, &mut actions);
@@ -2978,6 +3030,8 @@ impl eframe::App for Shell {
             estimate: &self.estimate,
             setup_sheet: self.setup_sheet.is_some(),
             export: &self.export,
+            links: &self.links,
+            now_s,
         };
         focus::mark(ui, Region::Header);
         regions.push((Region::Header, header::bar(ui, &state, &mut actions)));

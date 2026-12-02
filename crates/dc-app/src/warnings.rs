@@ -749,6 +749,28 @@ fn rows(app: &App) -> Vec<Row> {
             note: None,
         }
     });
+    // S27: a model's file that has changed and has not been taken, as
+    // `check` prints it after the project's own findings.
+    let sources = app.source_lines().into_iter().map(|line| {
+        let code = dc_job::model::SOURCE_CHANGED_CODE;
+        let message = line
+            .split_once(&format!("{code}: "))
+            .map_or(line.as_str(), |(_, message)| message)
+            .to_owned();
+        Row {
+            level: Level::Warning,
+            code: Some(code.to_owned()),
+            shown: message.clone(),
+            field: None,
+            op: None,
+            shape: None,
+            shapes: Vec::new(),
+            name: row_name(strings, Level::Warning, Some(code), &message),
+            message,
+            line,
+            note: None,
+        }
+    });
     // `check` prints these whatever else it found: they are read from the
     // shapes alone.
     let artwork = app.artwork_checks().iter().map(|check| {
@@ -781,6 +803,7 @@ fn rows(app: &App) -> Vec<Row> {
     own.chain(notes)
         .chain(found)
         .chain(artwork)
+        .chain(sources)
         .chain(carves)
         .collect()
 }

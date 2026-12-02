@@ -8,6 +8,7 @@
 pub mod files;
 pub mod focus;
 pub(crate) mod header;
+pub mod links;
 pub(crate) mod menu;
 pub(crate) mod rail;
 pub(crate) mod sim_worker;

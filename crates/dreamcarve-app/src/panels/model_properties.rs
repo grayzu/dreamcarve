@@ -363,6 +363,157 @@ fn heightmap_rows(
     }
 }
 
+/// The model's **Source** (capabilities 136, 137 and 139): the path as
+/// the project records it; how the file stands against the model;
+/// **Update** while it has changed; *Show in folder* and *Open*, for a
+/// file that is there at a path that is followed, and for nothing else;
+/// *Relink…*; *Update from file…* for a model whose path is not
+/// followed; and the *Update automatically* switch.
+fn source(ui: &mut Ui, state: &FrameState<'_>, section: &ModelSection, out: &mut Vec<Action>) {
+    use crate::shell::links::Request;
+    use dc_app::models::SourceShown;
+    let palette = Palette::current(ui);
+    let strings = state.app.strings();
+    let shown = &section.source;
+    ui.add_space(8.0);
+    let heading = strings.get(StrKey::ModelSource);
+    let label = crate::widgets::row::inline_label(
+        ui,
+        heading,
+        strings.get(if shown.shown == SourceShown::None {
+            StrKey::ModelSourceNoneHelp
+        } else {
+            StrKey::ModelSourceHelp
+        }),
+    );
+    let _ = label;
+    crate::widgets::row::path(ui, &shown.path);
+    if !shown.state.is_empty() {
+        let (icon, colours) = match shown.shown {
+            SourceShown::Changed => (Icon::Info, palette.status_info),
+            SourceShown::NotFollowed | SourceShown::Unreadable | SourceShown::Missing => {
+                (Icon::TriangleAlert, palette.status_warning)
+            }
+            SourceShown::Same | SourceShown::None => (Icon::Check, palette.status_success),
+        };
+        ui.horizontal_top(|ui| {
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(theme::ICON_SMALL_PX, theme::ICON_SMALL_PX),
+                egui::Sense::hover(),
+            );
+            let galley = icon.galley(ui, theme::ICON_SMALL_PX, colours.text);
+            ui.painter()
+                .galley(rect.center() - galley.size() / 2.0, galley, colours.text);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&shown.state)
+                        .text_style(TextStyle::Small)
+                        .color(palette.text_primary),
+                )
+                .wrap()
+                .selectable(false),
+            );
+        });
+    }
+    ui.add_space(4.0);
+    let model = &section.model;
+    let width = ((ui.available_width() - crate::widgets::row::GAP_PX) / 2.0).max(0.0);
+    let pair = |ui: &mut Ui,
+                buttons: [(StrKey, StrKey, bool, Kind, Request); 2],
+                out: &mut Vec<Action>| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = crate::widgets::row::GAP_PX;
+            for (label, help, enabled, kind, request) in buttons {
+                let spec = ButtonSpec::new(kind, strings.get(label))
+                    .tooltip(strings.get(help))
+                    .width(width)
+                    .enabled(enabled);
+                if button(ui, spec).clicked() {
+                    out.push(Action::Links(request));
+                }
+            }
+        });
+        ui.add_space(4.0);
+    };
+    // Why a file cannot be shown or opened is the button's tooltip.
+    let absent = match shown.shown {
+        SourceShown::NotFollowed => StrKey::ModelNotFollowedHelp,
+        _ => StrKey::ModelNoFileHelp,
+    };
+    if shown.shown != SourceShown::None {
+        let help = |there: StrKey| if shown.on_disk { there } else { absent };
+        pair(
+            ui,
+            [
+                (
+                    StrKey::ModelShowInFolder,
+                    help(StrKey::ModelShowInFolderHelp),
+                    shown.on_disk,
+                    Kind::Secondary,
+                    Request::Show(model.clone()),
+                ),
+                (
+                    StrKey::ModelOpen,
+                    help(StrKey::ModelOpenHelp),
+                    shown.on_disk,
+                    Kind::Secondary,
+                    Request::Open(model.clone()),
+                ),
+            ],
+            out,
+        );
+    }
+    // The second pair: Relink…, and beside it what takes the file.
+    let followed = !matches!(shown.shown, SourceShown::NotFollowed | SourceShown::None);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = crate::widgets::row::GAP_PX;
+        let relink = ButtonSpec::new(Kind::Secondary, strings.get(StrKey::ModelRelink))
+            .tooltip(strings.get(StrKey::ModelRelinkHelp))
+            .width(width);
+        if button(ui, relink).clicked() {
+            out.push(Action::Links(Request::Relink(model.clone())));
+        }
+        if shown.shown == SourceShown::Changed {
+            let update = ButtonSpec::new(Kind::Primary, strings.get(StrKey::LinksUpdate))
+                .tooltip(strings.get(StrKey::LinksUpdateHelp))
+                .width(width);
+            if button(ui, update).clicked() {
+                out.push(Action::Links(Request::Update(shown.path.clone())));
+            }
+        } else if shown.shown == SourceShown::NotFollowed {
+            let from = ButtonSpec::new(Kind::Secondary, strings.get(StrKey::ModelUpdateFrom))
+                .tooltip(strings.get(StrKey::ModelUpdateFromHelp))
+                .width(width);
+            if button(ui, from).clicked() {
+                out.push(Action::Links(Request::UpdateFrom(model.clone())));
+            }
+        }
+    });
+    ui.add_space(4.0);
+    if !shown.problems.is_empty() {
+        crate::widgets::row::line(ui, false, &shown.problems.text());
+    }
+    if shown.shown != SourceShown::None {
+        let follow = strings.get(StrKey::ModelFollow);
+        let help = strings.get(if followed {
+            StrKey::ModelFollowHelp
+        } else {
+            StrKey::ModelFollowOffHelp
+        });
+        ui.add_enabled_ui(followed, |ui| {
+            let (label, switch) = row(ui, follow, help, |ui| {
+                toggle(ui, shown.follow && followed, follow)
+            });
+            if switch.labelled_by(label.id).clicked() {
+                out.push(Action::run(models::set(
+                    section,
+                    ModelEdit::Follow(!shown.follow),
+                )));
+            }
+        });
+    }
+}
+
 /// The Model section of the one selected instance `id`: nothing for an
 /// instance that places no model.
 pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &mut Vec<Action>) {
@@ -404,9 +555,7 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &m
     ui.add_space(4.0);
     mesh_rows(ui, state, &section, out);
     heightmap_rows(ui, state, &section, out);
-    // Slice 14: the model's Source goes here (its file's path and state,
-    // Show in folder, Open, Relink…, Update automatically), from
-    // `dc_app::links` and `ModelSection`.
+    source(ui, state, &section, out);
     ui.add_space(8.0);
     let (rule, _) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
