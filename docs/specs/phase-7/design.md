@@ -2769,7 +2769,10 @@ are `tests/review.rs`'s `phase7_review`.
 **Size (slice 21)** `dc_job` `tests/surface_bench.rs` (ignored by
 default, run in the release slice):
 `a_4000_square_heightmap_generates_in_budget` (acc 188; 60 s on the CI
-runner), with move counts and times recorded in the worklog.
+runner), with move counts and times recorded in the worklog. As built,
+with `relief_test_part_by_strategy`, `lake_test_part_by_strategy` and
+`mushroom_field_by_strategy` beside it: 28 s in the tests' build on the
+maintainer's machine, so it stays ignored.
 
 ## Slices
 
@@ -2849,7 +2852,18 @@ row in `docs/phase-7-worklog.md`. Tests first.
 
 21. **Size and speed.** The large-heightmap budget, a profile of each
     strategy on the two test parts, an optimisation only with a
-    benchmark. [10–18]
+    benchmark. [10–18] *As built:* measured in
+    `docs/research/surface-size-and-speed.md`. Same output, faster: a
+    region's point test leaves out contours out of reach (a cleanup
+    72 → 6 s), a heightmap's fine cells are made without allocating
+    (the lake's finish 18.5 → 8.0 s, acceptance 188 38.5 → 28.2 s), and
+    the engine's crates are optimised in the dev profile (a relief's
+    finish 47 → 3.9 s). Smaller programs: Constant scallop cuts its
+    field curves as chords within 0.002 mm (`CURVE_TOLERANCE_MM`), 87
+    to 91 % fewer moves on the test parts. Parallel's merge is
+    unchanged: no more than 15 % of its points are within 0.005 mm of
+    a line. The preview marks a finish's start only where it comes
+    down from a rapid.
 22. **The book and the exit.** The three quick starts, the four
     chapters and the updated ones, `CONTEXT.md`, ADR-0003's amendment,
     `docs/plan.md`, the changelog, the test parts' table, the
@@ -2870,7 +2884,7 @@ written.
 | --- | --- | --- |
 | 1 | Does a model in the project, or the surface abstraction, deserve an ADR? | No new one. Amend ADR-0003: phase 7 needs no solid booleans, because kept material is outlines and heights. The model's storage is a format change with a migration, which ADR-0002 already governs. |
 | 2 | Conservative sampling and a finer grid, where upstream samples cell centres at `R / 3`. Finish toolpaths then differ from the goldens by up to a cell's rise. | **Settled 2026-12-01 (the maintainer agreed):** ours. Finish parity compares pass layout (the passes' XY, their order, where links stay down) exactly and Z within the bound each case's README states from upstream's cell and the fixture's steepest slope; rough parity, which is contours and not a grid, stays at 0.01 mm. The exact-shape tests are the authority for Z. |
-| 3 | `MAX_SURFACE_CELLS` 4 million (32 MB a grid) and `MAX_TRIANGLES` 2 million. | As stated; slice 21 measures both on the test parts and may move them. |
+| 3 | `MAX_SURFACE_CELLS` 4 million (32 MB a grid) and `MAX_TRIANGLES` 2 million. | As stated; slice 21 measures both on the test parts and may move them. **Measured (slice 21), kept:** the relief's grid is 0.4 million cells and the lake's 0.8 million; a field of 48 overhanging mushrooms of 1.15 million triangles roughs in 2.4 s with no level over its corner budget; acceptance 188's 300 mm picture is held to 4 million cells (0.153 mm for the 0.126 mm asked, with the warning) and finishes in 28 s and 327 MB. A finish's accuracy is the fine cells', not the grid's, so a larger limit would cost memory for nothing on these parts. |
 | 4 | A heightmap's sections from its grid, where a mesh's are exact slices. | Yes. Turning a picture into triangles would put 2 million of them through the slicer to learn what the grid already holds. |
 | 5 | The stored mesh is the file's `f32` numbers with the choices applied at load, not the placed mesh. | Yes: Units, Up and Turn stay editable, an update is a payload swap, and the file is half the size `f64` would make it. |
 | 6 | Polling file times every 2 s, or a watcher crate. | Polling: no dependency, no platform differences, and a change is seen within 2 s of the window having focus, which is when the user looks. |

@@ -650,6 +650,13 @@ enum Reading {
     /// after it (a Photo V-Carve reaches its next groove at feed, above
     /// the stock, and plunges).
     Carve,
+    /// A Surface Finish: its depth follows the models, and it crosses a
+    /// wall with a move straight up or down, so neither a step deeper
+    /// nor a straight descent is a new pass. A start point is where the
+    /// bit comes down from a rapid; a pass entered by a link that stays
+    /// down has none (slice 21 of phase 7: read as level passes, every
+    /// step down a slope was a start circle).
+    Surface,
 }
 
 impl Reading {
@@ -664,6 +671,7 @@ impl Reading {
                 Operation::VCarve(_) | Operation::Inlay(_) | Operation::PhotoVCarve(_),
                 RunLabel::Main,
             ) => Self::Carve,
+            (Operation::SurfaceFinish(_), _) => Self::Surface,
             _ => Self::Passes { tabs: false },
         }
     }
@@ -899,6 +907,7 @@ impl<'a> Walk<'a> {
             {
                 self.start(from);
             }
+            Reading::Surface if descent && !self.entered => self.start(from),
             _ => {}
         }
         if going_down {

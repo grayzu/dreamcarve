@@ -524,8 +524,22 @@ impl Descent<'_> {
             }
         }
         self.weighed += 4;
-        // Heaviest first: most often it leaves the others out.
-        cells.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // Heaviest first: most often it leaves the others out. In the
+        // order a stable sort leaves them, by inserting each in turn: a
+        // general sort of four cost a tenth of a finish (slice 21).
+        for k in 1..cells.len() {
+            let mut m = k;
+            while m > 0 {
+                let (Some(before), Some(here)) = (cells.get(m - 1), cells.get(m)) else {
+                    break;
+                };
+                if before.0.total_cmp(&here.0) != std::cmp::Ordering::Less {
+                    break;
+                }
+                cells.swap(m - 1, m);
+                m -= 1;
+            }
+        }
         for (weight, ci, cj) in cells {
             // False for a cell out of reach or with no height, too.
             if weight > self.best {

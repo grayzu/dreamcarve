@@ -309,3 +309,70 @@ fn attr<'a>(element: &'a str, name: &str) -> &'a str {
     let rest = &element[start..];
     &rest[..rest.find('"').unwrap()]
 }
+
+/// A Surface Finish has a start point only where the bit comes down from
+/// a rapid (slice 21 of phase 7): its depth follows the model and it
+/// crosses a wall straight down, and read as level passes every step
+/// down a slope was a start circle (the review pictures' clusters of
+/// circles, `h9` and `h10`). The relief example finished with a ball
+/// nose and with its end mill, each with Parallel and Constant scallop.
+#[test]
+fn a_surface_finish_has_a_start_point_per_entry_from_a_rapid() {
+    use dc_project::test_support::sample_surface_finish;
+    use dc_project::{FinishDirection, FinishStrategy, Operation, OperationId, SurfaceFinishOp};
+
+    let example = load_dcv(&common::repo_root().join("tests/fixtures/relief.dcv"));
+    let end_mill = example.tools[0].clone();
+    let ball = dc_project::Tool {
+        id: dc_project::ToolId::new("t2"),
+        name: "1/4 ball nose".into(),
+        cutter: dc_project::ToolKind::BallNose,
+        step_over_fraction: Some(0.25),
+        ..end_mill.clone()
+    };
+    for (tool, strategy) in [
+        (&ball, FinishStrategy::Parallel),
+        (&ball, FinishStrategy::ConstantScallop),
+        (&end_mill, FinishStrategy::Parallel),
+    ] {
+        let mut project = example.clone();
+        project.tools.push(ball.clone());
+        project.operations = vec![Operation::SurfaceFinish(SurfaceFinishOp {
+            id: OperationId::new("finish"),
+            targets: vec![example.instances[0].id.clone()],
+            tool: tool.id.clone(),
+            strategy,
+            direction: if strategy == FinishStrategy::Parallel {
+                FinishDirection::BothWays
+            } else {
+                FinishDirection::Climb
+            },
+            safe_z_mm: 15.0,
+            ..sample_surface_finish()
+        })];
+        let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+        let generated = built
+            .generated
+            .unwrap_or_else(|| panic!("{strategy:?}: {:?}", built.findings));
+        let entry = &generated[0];
+        let moves = &entry.toolpath.moves;
+        // Where a cutting move goes down straight after a rapid.
+        let entries: Vec<Point> = moves
+            .windows(2)
+            .filter(|w| w[0].is_rapid() && w[1].is_cut() && w[1].to.z < w[0].to.z)
+            .map(|w| Point::new(w[0].to.x, w[0].to.y))
+            .collect();
+        let descents = moves
+            .windows(2)
+            .filter(|w| w[1].is_cut() && w[1].to.z < w[0].to.z - 1e-6)
+            .count();
+        let marks = marks(&Run::from(entry));
+        let starts: Vec<Point> = marks.start_points.iter().map(|s| s.at).collect();
+        assert!(
+            !entries.is_empty() && descents > 10 * entries.len(),
+            "{strategy:?}"
+        );
+        assert_eq!(starts, entries, "{tool:?} {strategy:?}", tool = tool.name);
+        assert!(marks.tab_marks.is_empty(), "{strategy:?}");
+    }
+}

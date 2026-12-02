@@ -141,6 +141,18 @@ const FLOOR_CHANGE_MM: f64 = 1e-9;
 /// in radians, are in line.
 const IN_LINE: f64 = 1e-9;
 
+/// How far a pass may run from its field curve in plan, mm (slice 21):
+/// a curve's points are where it crosses the field's cells, each a few
+/// hundredths of a millimetre on from the last and most in line, and
+/// every point is a move. Points within this of the chord between the
+/// points kept either side are left out ([`simplified`]). Two passes
+/// then lie at most 0.004 mm nearer or farther apart than their curves,
+/// half a percent of a 0.8 mm spacing, and the field's curves are only
+/// as exact as its cells, a hundred times coarser. The heights are read
+/// over the chords themselves, as over any pass, so no move is under the
+/// surface for it.
+const CURVE_TOLERANCE_MM: f64 = 0.002;
+
 /// Less than any program writes a height to, mm: a tool this little
 /// above where a pass starts is already there.
 const UNWRITTEN_MM: f64 = 1e-4;
@@ -502,7 +514,7 @@ fn finish(
     sort_planned(&mut outlines);
     planned.extend(outlines);
     for curve in curves {
-        let mut points = curve.points;
+        let mut points = simplified(&curve.points, curve.closed, CURVE_TOLERANCE_MM);
         if !climb {
             points.reverse();
         }
@@ -851,6 +863,77 @@ fn lift(
     }
     flush(&mut group, &mut out);
     Ok(out)
+}
+
+/// `points`, a curve in plan, with the points that lie within
+/// `tolerance_mm` of the chord between the points kept either side left
+/// out (Douglas–Peucker). The first point is kept, and an open curve's
+/// last; a closed curve, whose last point is joined to its first, keeps
+/// at least three. Deterministic: the farthest point of a stretch, the
+/// first of equals, splits it.
+fn simplified(points: &[Point], closed: bool, tolerance_mm: f64) -> Vec<Point> {
+    let mut path: Vec<Point> = points.to_vec();
+    if closed && let Some(&first) = points.first() {
+        path.push(first);
+    }
+    if path.len() < 3 {
+        return points.to_vec();
+    }
+    let mut keep = vec![false; path.len()];
+    let last = path.len() - 1;
+    if let Some(first) = keep.first_mut() {
+        *first = true;
+    }
+    if let Some(b) = keep.get_mut(last) {
+        *b = true;
+    }
+    let mut stack = vec![(0_usize, last)];
+    while let Some((from, to)) = stack.pop() {
+        let (Some(&a), Some(&b)) = (path.get(from), path.get(to)) else {
+            continue;
+        };
+        let mut farthest: Option<(f64, usize)> = None;
+        for (k, &p) in path.iter().enumerate().take(to).skip(from + 1) {
+            let d = distance_to_chord(a, b, p);
+            if farthest.is_none_or(|(most, _)| d > most) {
+                farthest = Some((d, k));
+            }
+        }
+        if let Some((d, k)) = farthest
+            && d > tolerance_mm
+        {
+            if let Some(kept) = keep.get_mut(k) {
+                *kept = true;
+            }
+            stack.push((k, to));
+            stack.push((from, k));
+        }
+    }
+    let mut out: Vec<Point> = path
+        .iter()
+        .zip(&keep)
+        .filter(|(_, kept)| **kept)
+        .map(|(p, _)| *p)
+        .collect();
+    if closed {
+        out.pop();
+        if out.len() < 3 {
+            return points.to_vec();
+        }
+    }
+    out
+}
+
+/// How far `p` is from the straight stretch from `a` to `b`, mm.
+fn distance_to_chord(a: Point, b: Point, p: Point) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let length_sq = dx * dx + dy * dy;
+    let t = if length_sq > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / length_sq).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (p.x - a.x - dx * t).hypot(p.y - a.y - dy * t)
 }
 
 #[cfg(test)]

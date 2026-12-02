@@ -1279,3 +1279,88 @@ fn edge_of(project: &Project, op: &SurfaceFinishOp) -> Vec<Region> {
         boundary::BOUNDARY_TOLERANCE_MM,
     )
 }
+
+// ── Slice 21: the size of a program ─────────────────────────────────
+
+/// A field's curve crosses a cell every few hundredths of a millimetre:
+/// what is in line within [`CURVE_TOLERANCE_MM`] is one chord, every
+/// point left out is within the tolerance of what is kept, and a corner
+/// is kept.
+#[test]
+fn a_curves_points_in_line_are_one_chord() {
+    // A square's sides, a point every 0.03 mm, each 0.0009 mm to one
+    // side or the other of the side by turns.
+    let mut square: Vec<Point> = Vec::new();
+    let corners = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+    for (k, &(x0, y0)) in corners.iter().enumerate() {
+        let (x1, y1) = corners[(k + 1) % 4];
+        for step in 0..333 {
+            let t = f64::from(step) / 333.0;
+            let off = if step % 2 == 0 { 0.0009 } else { -0.0009 };
+            let (dx, dy) = ((x1 - x0) / 10.0, (y1 - y0) / 10.0);
+            square.push(Point::new(
+                x0 + (x1 - x0) * t - dy * off,
+                y0 + (y1 - y0) * t + dx * off,
+            ));
+        }
+    }
+    let kept = simplified(&square, true, CURVE_TOLERANCE_MM);
+    assert!(kept.len() <= 8, "{} points kept", kept.len());
+    for corner in corners {
+        assert!(
+            kept.iter()
+                .any(|p| p.distance_to(Point::new(corner.0, corner.1)) < 0.01),
+            "{corner:?}"
+        );
+    }
+    let ring: Vec<Point> = kept.iter().chain(kept.first()).copied().collect();
+    for p in &square {
+        let nearest = ring
+            .windows(2)
+            .map(|w| distance_to_chord(w[0], w[1], *p))
+            .fold(f64::INFINITY, f64::min);
+        assert!(nearest <= CURVE_TOLERANCE_MM + 1e-12, "{p:?}: {nearest}");
+    }
+    // An open curve keeps both its ends; a curve out of line by more
+    // than the tolerance keeps its bend.
+    let bent = [
+        Point::new(0.0, 0.0),
+        Point::new(1.0, 0.0),
+        Point::new(2.0, 0.003),
+        Point::new(3.0, 0.0),
+    ];
+    assert_eq!(
+        simplified(&bent, false, CURVE_TOLERANCE_MM),
+        vec![bent[0], bent[2], bent[3]]
+    );
+    assert_eq!(simplified(&bent[..2], false, CURVE_TOLERANCE_MM), bent[..2]);
+    // So small a ring is kept as it is.
+    let small = [
+        Point::new(0.0, 0.0),
+        Point::new(0.001, 0.0),
+        Point::new(0.0, 0.001),
+    ];
+    assert_eq!(simplified(&small, true, CURVE_TOLERANCE_MM), small);
+}
+
+/// On a dome, the passes are fewer moves than the field's points, which
+/// were one a point before slice 21 (18,141 moves, 0.145 mm each; now
+/// 10,235, 0.257 mm), and every one is still held to the surface.
+#[test]
+fn a_domes_passes_are_chords_of_its_curves() {
+    let project = field_project(&dome, 60.0, 24.0);
+    let op = scallop("s", "t2", STEPOVER);
+    let (toolpath, _, _) = cut(&project, &op);
+    let moves = cuts(&toolpath);
+    let length_mm: f64 = moves
+        .iter()
+        .map(|(a, b, _)| a.xy().distance_to(b.xy()))
+        .sum();
+    let mean_mm = length_mm / moves.len() as f64;
+    assert!(
+        moves.len() < 12_000 && mean_mm > 0.2,
+        "{} moves, {mean_mm:.3} mm each",
+        moves.len()
+    );
+    hold_contract(&project, &op, &toolpath);
+}

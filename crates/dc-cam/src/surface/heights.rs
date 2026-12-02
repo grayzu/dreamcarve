@@ -205,7 +205,18 @@ impl Picture {
     /// `None` when no more than a sliver of it is.
     fn highest_over_footprint(&self, corners: &[Point; 4]) -> Option<f64> {
         let (width_mm, height_mm) = (self.samples.width_mm, self.samples.height_mm);
-        let over = clipped(corners, width_mm, height_mm);
+        // A cell wholly on the footprint is its own clipping: `clipped`
+        // hands its corners back as they are, in their order. Slice 21:
+        // the fine cells of a finish are made by the million, and are
+        // nearly all of them on it.
+        let on = |p: &Point| p.x >= 0.0 && p.x <= width_mm && p.y >= 0.0 && p.y <= height_mm;
+        let cut_to_it;
+        let over: &[Point] = if corners.iter().all(on) {
+            corners
+        } else {
+            cut_to_it = clipped(corners, width_mm, height_mm);
+            &cut_to_it
+        };
         // How far the part over the footprint reaches along each of the
         // footprint's axes, against the cell's own reach along it.
         let reach = |points: &[Point], of: fn(&Point) -> f64| {
@@ -218,20 +229,31 @@ impl Picture {
             high - low
         };
         for of in [(|p: &Point| p.x) as fn(&Point) -> f64, |p: &Point| p.y] {
-            let (part, whole) = (reach(&over, of), reach(corners, of));
+            let (part, whole) = (reach(over, of), reach(corners, of));
             // `part` is not a number for no points at all.
             if part.is_nan() || part <= whole * OVERLAP_MIN_CELLS {
                 return None;
             }
         }
-        let pixels: Vec<Pixel> = over.iter().map(|&p| self.pixel_of(p)).collect();
+        // A quadrilateral cut to a rectangle has at most eight corners.
+        let mut held = [Pixel { u: 0.0, v: 0.0 }; 8];
+        let mut more = Vec::new();
+        let pixels: &[Pixel] = if over.len() <= held.len() {
+            for (slot, &p) in held.iter_mut().zip(over) {
+                *slot = self.pixel_of(p);
+            }
+            held.get(..over.len()).unwrap_or_default()
+        } else {
+            more.extend(over.iter().map(|&p| self.pixel_of(p)));
+            &more
+        };
         let mut highest = f64::NEG_INFINITY;
         let mut cuts = Vec::new();
         for (index, &from) in pixels.iter().enumerate() {
             let to = pixels.get((index + 1) % pixels.len()).copied()?;
             highest = highest.max(self.highest_along(from, to, &mut cuts));
         }
-        highest = highest.max(self.highest_middle_within(&pixels));
+        highest = highest.max(self.highest_middle_within(pixels));
         highest.is_finite().then(|| self.z_of(highest))
     }
 
@@ -265,21 +287,17 @@ impl Picture {
     fn highest_along(&self, from: Pixel, to: Pixel, cuts: &mut Vec<f64>) -> f64 {
         let s = &self.samples;
         cuts.clear();
-        cuts.extend([0.0, 1.0]);
         crossings(from.u, to.u, s.width_px, cuts);
         crossings(from.v, to.v, s.height_px, cuts);
-        cuts.sort_by(f64::total_cmp);
         let at = |t: f64| {
             self.fraction_at(Pixel {
                 u: from.u + (to.u - from.u) * t,
                 v: from.v + (to.v - from.v) * t,
             })
         };
-        let mut highest = f64::NEG_INFINITY;
-        for pair in cuts.windows(2) {
-            let [t0, t1] = *pair else { continue };
+        let piece = |t0: f64, t1: f64| {
             let (f0, f1, middle) = (at(t0), at(t1), at((t0 + t1) / 2.0));
-            highest = highest.max(f0).max(f1);
+            let mut highest = f0.max(f1);
             // f(s) = f0 + b·s + a·s² for s from 0 to 1 along the piece.
             let a = 2.0 * (f0 + f1 - 2.0 * middle);
             let b = f1 - f0 - a;
@@ -289,6 +307,19 @@ impl Picture {
                     highest = highest.max(f0 + b * peak_at + a * peak_at * peak_at);
                 }
             }
+            highest
+        };
+        // An edge that crosses no row or column is one piece, and `cuts`
+        // is not touched: most edges of a fine cell (slice 21).
+        if cuts.is_empty() {
+            return f64::NEG_INFINITY.max(piece(0.0, 1.0));
+        }
+        cuts.extend([0.0, 1.0]);
+        cuts.sort_by(f64::total_cmp);
+        let mut highest = f64::NEG_INFINITY;
+        for pair in cuts.windows(2) {
+            let [t0, t1] = *pair else { continue };
+            highest = highest.max(piece(t0, t1));
         }
         highest
     }

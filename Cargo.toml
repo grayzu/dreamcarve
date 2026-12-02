@@ -179,6 +179,33 @@ float_cmp = "deny"
 # and the properties case `dogbone_pocket_round_a_rotated_rect_island_*`.
 [profile.dev.package.cavalier_contours]
 debug-assertions = false
+opt-level = 2
+
+# The engine's arithmetic crates are optimised in a plain build too (slice
+# 21 of phase 7): unoptimised, a relief's surface finish took 47 s where
+# the tests' build takes 3.9 s, and the app regenerates on every edit. A
+# heightmap's samples are read through dc-project, and a model is read by
+# dc-import.
+# Debug assertions and overflow checks stay on; the app, the shells and
+# the CLI stay unoptimised for the debugger. Rust does not reorder or
+# fuse floating-point operations, so results are the same at any level.
+[profile.dev.package.dc-project]
+opt-level = 2
+
+[profile.dev.package.dc-import]
+opt-level = 2
+
+[profile.dev.package.dc-geometry]
+opt-level = 2
+
+[profile.dev.package.dc-cam]
+opt-level = 2
+
+[profile.dev.package.dc-gcode]
+opt-level = 2
+
+[profile.dev.package.dc-sim]
+opt-level = 2
 
 # Tests are built optimised. The geometry and toolpath tests are mostly
 # arithmetic, and unoptimised they ran about 45 minutes per CI job; the
