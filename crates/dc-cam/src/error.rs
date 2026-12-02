@@ -1345,21 +1345,6 @@ pub enum CamError {
         /// The model's height as placed, mm.
         height_mm: f64,
     },
-    /// A Surface Finish sets an option whose cutting is not built yet
-    /// (phase 7, slice 18): the cleanup after roughing. Refused, never
-    /// passed over: a toolpath that ignored it would not be the one
-    /// asked for.
-    #[error(
-        "operation `{name}` (`{op}`) sets {option}, which this build of DreamCarve cannot cut yet; clear it to cut the operation without it"
-    )]
-    SurfaceOptionNotBuilt {
-        /// The operation.
-        op: OperationId,
-        /// Its display name.
-        name: String,
-        /// The option in words, with its fields.
-        option: &'static str,
-    },
     /// A Surface Finish asks for a cleanup after roughing its tool cannot
     /// cut (capability 146): the walls' pass takes an end mill or a ball
     /// nose, the floors' an end mill, whose flat bottom leaves a floor

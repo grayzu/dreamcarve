@@ -689,8 +689,8 @@ at first, which `refined` and `Probe::follow` took the place of):
 - **Four more errors.** `SurfaceOptionNotBuilt { op, name, option }`
   for a slope range or a cleanup until slices 15 and 18 build them
   (slice 18 adds `SurfaceCleanupCutter` for a cleanup its tool cannot
-  cut; only Waterline's own check still names the option, never
-  reached through `generate_surface_finish`) (the
+  cut; `SurfaceOptionNotBuilt` was removed after the merge of slices
+  17 and 18, once nothing raised it) (the
   other two strategies are `SurfaceNotBuilt`, with the strategy in its
   `kind`); `SurfaceScallopOutOfRange { op, scallop_height_mm,
   ball_radius_mm }`, validation's `surface_scallop_out_of_range` as the
@@ -1641,7 +1641,7 @@ it differs from the bullets above or adds to them:
   ball nose's tip's) are `SurfaceScallopOutOfRange`.
 - **What is not built is refused by name**: Waterline and Constant
   scallop (`SurfaceNotBuilt`), a slope range and a cleanup that asks
-  for a pass (`SurfaceOptionNotBuilt`). A cleanup with neither pass
+  for a pass (`SurfaceOptionNotBuilt`, since removed). A cleanup with neither pass
   asked for is nothing asked. (All built since slice 18: the cleanup is
   cut before any strategy's passes, "Cleanup" below.)
 - **Bounds on the work**, each a typed error (`SurfaceTooFine`) raised

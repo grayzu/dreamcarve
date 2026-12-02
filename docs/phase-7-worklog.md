@@ -912,6 +912,12 @@ spec it belongs to.
   other bars and strips phase 7 added were checked by their tokens:
   the offer strip is `status.info`, the model sheet's source state
   uses success only for *the same*, the gouge tint is the error's.
+- **`SurfaceOptionNotBuilt` removed**: unused since the merge took
+  Waterline's refusal of the cleanup out. Nothing else was only its:
+  no string, book row, warning page or test named it (`warnings.md`
+  and `surface_problems.rs` list neither it nor its message). Removed
+  without a failing test first: there is no behaviour to test, and the
+  build is the check that nothing raised it.
 
 ## Where it stands
 
