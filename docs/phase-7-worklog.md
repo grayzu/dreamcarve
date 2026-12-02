@@ -610,6 +610,9 @@ spec it belongs to.
   lake's black hole); **no height is exaggerated**: the relief looks
   flat because it is shallow (2 to 8 mm on 60 mm), as on the Simulate
   step, and the spec has the preview show the model as it stands.
+  **The model sheet's File row is unchanged**: it is the path cut at
+  its start with the whole as its tooltip (`row::path`), exactly as the
+  drawing and picture sheets and `experience.md`'s "Sheets" have it.
 
 ## Where it stands
 
