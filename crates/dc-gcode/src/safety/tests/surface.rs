@@ -42,6 +42,9 @@ use dc_project::{
 use proptest::prelude::*;
 use std::sync::{Arc, OnceLock};
 
+/// The same pass on a slope range's and a Waterline's programs.
+mod strategies;
+
 const DATE: &str = "2026-12-01";
 
 /// The six bundled post-processors.
