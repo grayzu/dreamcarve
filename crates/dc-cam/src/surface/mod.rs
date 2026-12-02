@@ -548,6 +548,14 @@ impl Surface {
                 .is_some_and(|d_mm| d_mm <= slack_mm.min(DOMAIN_REACH_MM))
     }
 
+    /// True when every point of the straight move from `a` to `b` is
+    /// where the cutter's centre may cut, or within `slack_mm` of it:
+    /// [`Surface::domain_holds`] all along the move.
+    #[must_use]
+    pub fn domain_holds_along(&self, a: Point, b: Point, slack_mm: f64) -> bool {
+        self.domain_holds(a, slack_mm) && self.domain_holds(b, slack_mm)
+    }
+
     /// The rectangle every grid of the surface covers, mm: the box
     /// round the domain, grown by the cutter's radius, so that
     /// everything under a cutter anywhere in the domain is in it.

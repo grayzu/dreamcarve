@@ -570,3 +570,98 @@ fn a_finish_round_a_model_keeps_the_walls_of_its_recess() {
     assert!(surface.domain_holds(Point::new(5.0, 5.0), 0.0));
     assert!(surface.kept().is_empty());
 }
+
+/// Phase 7, slice 21's benchmark: a straight move is held to the domain
+/// all along, not at its ends. The wedge's outline has a shallow inside
+/// corner on its right side, at (49.9, 40), a tenth of a millimetre in
+/// over two: grown by the ball's radius it is still an inside corner of
+/// the domain's edge, about 0.09 mm deep. A move along that edge from
+/// a point 0.0075 mm inside it to another passes outside it by most of
+/// that, though both its ends are in; a move inside the corner is held.
+/// And wherever the domain holds a move, it holds each point of it, read
+/// every ten-thousandth of a millimetre.
+#[test]
+fn a_move_is_held_to_the_domain_all_along() {
+    let mut project = bare_project_with_wedge_outline(vec![
+        Vertex::line(0.0, 0.0),
+        Vertex::line(30.0, 0.0),
+        Vertex::line(30.0, 9.0),
+        Vertex::line(29.9, 10.0),
+        Vertex::line(30.0, 11.0),
+        Vertex::line(30.0, 20.0),
+        Vertex::line(0.0, 20.0),
+    ]);
+    project.operations.clear();
+    let surface = Surface::of_finish(&project, &finish_of(&["w"], "t2")).unwrap();
+    let edge_x = 50.0 + BALL;
+    let (from, to) = (
+        Point::new(edge_x - 0.0075, 37.5),
+        Point::new(edge_x - 0.0075, 42.5),
+    );
+    assert!(surface.domain_holds(from, 0.0) && surface.domain_holds(to, 0.0));
+    assert!(!surface.domain_holds(Point::new(edge_x - 0.0075, 40.0), 0.005));
+    assert!(!surface.domain_holds_along(from, to, 0.005));
+    let inner = (
+        Point::new(edge_x - 0.2, 37.5),
+        Point::new(edge_x - 0.2, 42.5),
+    );
+    assert!(surface.domain_holds_along(inner.0, inner.1, 0.0));
+    // A move wholly outside, and one that starts outside, are not held.
+    assert!(!surface.domain_holds_along(
+        Point::new(edge_x + 0.5, 37.5),
+        Point::new(edge_x + 0.5, 42.5),
+        0.005
+    ));
+    assert!(!surface.domain_holds_along(
+        Point::new(edge_x + 0.01, 30.0),
+        Point::new(edge_x - 1.0, 30.0),
+        0.005
+    ));
+
+    // Moves about the corner, from a fixed sequence: every one the
+    // domain holds is held at every point.
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        #[allow(clippy::cast_precision_loss, reason = "a fraction from 53 bits")]
+        let unit = (state >> 11) as f64 / (1_u64 << 53) as f64;
+        unit
+    };
+    let mut held = 0;
+    for _ in 0..400 {
+        let a = Point::new(edge_x - 0.15 + 0.2 * next(), 38.0 + 4.0 * next());
+        let b = Point::new(edge_x - 0.15 + 0.2 * next(), 38.0 + 4.0 * next());
+        let slack_mm = 0.01 * next();
+        if !surface.domain_holds_along(a, b, slack_mm) {
+            continue;
+        }
+        held += 1;
+        let steps = (a.distance_to(b) / 1e-4).ceil().max(1.0);
+        let mut k = 0.0;
+        while k <= steps {
+            let t = k / steps;
+            let p = Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            assert!(surface.domain_holds(p, slack_mm), "{a:?} to {b:?}: {p:?}");
+            k += 1.0;
+        }
+    }
+    assert!(held > 50, "{held}");
+}
+
+/// The wedge at (20, 30) as `wedge_at_20_30` has it, with `outline` in
+/// the place of its rectangle.
+fn bare_project_with_wedge_outline(outline: Vec<Vertex>) -> Project {
+    let mut project = crate::surface::tests::bare_project(100.0, 80.0, 20.0);
+    project.models.push(mesh_model("m1", wedge().mesh()));
+    place(
+        &mut project,
+        "w",
+        Some("m1"),
+        vec![Polyline::new(outline, true)],
+        Transform::translate(20.0, 30.0),
+        Some((5.0, 15.0)),
+    );
+    project
+}
