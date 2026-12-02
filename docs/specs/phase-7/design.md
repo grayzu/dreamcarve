@@ -671,6 +671,30 @@ pub fn waterline_step_down_mm(spacing_mm: f64, slope_min_deg: Option<f64>) -> f6
   get; a cache "inside the call" is theirs to add if they come to ask
   twice.
 
+As built in slice 11 (`dc_cam::surface::{parallel, cliffs}`):
+
+- **Two more warnings.** `surface_beyond_flute { flute_length_mm, by_mm
+  }`, for a tapered ball nose, the one cutter that records a flute
+  length: its tip goes deeper below the stock top than its flutes are
+  long. The stock top is what it is measured from, since stock may
+  stand that high beside the cut whatever the model's own top is. And
+  `surface_scallop_not_used { scallop_height_mm, ball_height_mm,
+  spacing_mm }`, which is not in the draft's list: a scallop height
+  that is set and does not set the spacing is said, never passed over
+  ("Surface Finish: Parallel" below).
+- **Four more errors.** `SurfaceOptionNotBuilt { op, name, option }`
+  for a slope range or a cleanup until slices 15 and 18 build them (the
+  other two strategies are `SurfaceNotBuilt`, with the strategy in its
+  `kind`); `SurfaceScallopOutOfRange { op, scallop_height_mm,
+  ball_radius_mm }`, validation's `surface_scallop_out_of_range` as the
+  generator refuses it; `SurfaceAngle` for an angle that is not a
+  number; and `SurfaceTooFine { op, what, count, limit }`, with `what`
+  one of `passes`, `toolpath points` and `surface samples`, for the
+  three bounds on a finish's work.
+- **A surface that leaves nothing after all** (every stretch of every
+  pass under a floor or in kept material) is `surface_no_depth` and an
+  empty toolpath, as a floor at the models' top is.
+
 ### dc-sim, dc-job, dc-app
 
 ```rust
@@ -1249,6 +1273,59 @@ As built in slice 8:
 A ball nose roughs with the flat model: its tip is inside a flat
 cutter's volume, so nothing is gouged, and it leaves more.
 
+As built in slice 10 (`dc_cam::surface::rough`), where it differs from
+the steps above:
+
+- **Levels start at the stock top**, not at `min(thickness, model
+  top)`: with a model whose top is under the stock top that rule left
+  the stock over the model uncut, a slab the finish would meet at full
+  depth. Nothing above the stock is a level (upstream starts at the
+  higher of the two). A flat's level counts only faces that look up,
+  and a flat at the stock top is not a level.
+- **At most 10 000 levels**, the flats' with the step-downs', counted
+  after they are merged: over it `CamError::SurfaceTooManyLevels`
+  names the count and the limit. Nothing is left out to come under it.
+- **A level's area is not `domain − protected`.** `Surface::domain` is
+  where a cutter's centre may be, and the Pocket code insets what it is
+  given by `R + radial leave` itself, so a level is cut from what the
+  cutter's whole body may be over: the outline grown by `2·(R + leave)
+  + 0.001` (and by twice what thinning has cost, as upstream), or the
+  stock, or the shapes to cut within less those to keep out of; less
+  the neighbours' outlines; all of it on the stock. Every point cut is
+  inside the domain. With *Inside shapes* the cutter's edge is its
+  radial leave inside the shapes, as it is from the models.
+- **The cutter never passes the stock's edge** (the off-stock rule
+  every operation is held to, at generation and by the safety pass):
+  *The whole stock* puts the cutter's edge on the stock's edge, not its
+  centre, and the draft's "grown by `R` for a rough" is not used. The
+  corners of the stock keep what a round cutter leaves.
+- **A neighbour is kept out of by its whole outline at every level**,
+  as the domain has it, not by its sections level by level.
+- **By area with several targets** cuts each as an operation of its
+  own that keeps out of the others; the sequencer takes the nearest
+  next. With one target the two orders are the same moves.
+- **Links are the sequencer's**: a link stays down inside the area the
+  two blocks it joins have cleared (inside the level's area eroded by
+  `R`), within `1.5 × stepover`; a raster's own links between its lines
+  are the Pocket code's.
+- **The budget of corners** counts the protected area as it is used,
+  joined (the section, what is protected above, the tabs), where
+  upstream sums the parts.
+- **No level the tool fits at** is `CamError::SurfaceNoLevels`; a floor
+  at or above the top is `surface_no_depth` and no move. A rough takes
+  no tool that records a flute length, so `surface_beyond_flute` is the
+  finish's.
+- **Each level is checked as a Pocket's passes are** (S9): the cutter's
+  footprint along its cuts in the level's own area, its centre on every
+  ramp and helix in the level's tool-centre area.
+- **Parity** is compared at the toolpath until slice 12 writes a
+  program (`crates/dc-cam/tests/surface_golden.rs`). The levels of both
+  fixtures match. The rings do not yet match within 0.01 mm: upstream
+  mitres the envelope's corners where every growth here is round, and
+  under a pocket it takes the envelope from the model's section at the
+  floor where this takes the stored outline. Each case's README has the
+  figures; both are the maintainer's to settle (open question 8).
+
 ### Surface Finish: Parallel
 
 As [D], with these differences.
@@ -1270,6 +1347,109 @@ As [D], with these differences.
   `drop_tip_mm + leave − cushion` with `cushion = max(cell / 2,
   0.001)`; `Kept::segment_is_clear`; inside the slope domain. Upstream
   leaves the stock to leave out of the link's test; here it is in.
+
+As built in slice 11 (`dc_cam::surface::parallel` and `cliffs`), where
+it differs from the bullets above or adds to them:
+
+- **The passes are laid out over the domain, and cut only where the
+  cutter is on the stock.** Pass `k` is at the domain's lowest `v` plus
+  `(k + ½) · spacing`, upstream's rule. The cutter's centre is kept its
+  radius inside the stock's edges, the off-stock rule every operation
+  is held to, by cutting each pass's stretches short there: a pass the
+  cutter is nowhere on the stock for is not made, and the others are
+  where they would be on a larger stock. *The whole stock* therefore
+  reaches the stock's edges with the cutter's edge, along each pass,
+  and within a spacing of them across the passes.
+- **The depth limit breaks a pass only where the floor is not the
+  models' own bottom.** Upstream's rule is that a subtract's floor
+  breaks a pass and the operation's own bottom never can. Here a pass
+  is broken where the cutter on the models alone (`Surface::model_grid`),
+  with the stock to leave, would be under `Surface::floor_z_mm`, when
+  that floor is a Pocket's or the stock's bottom: riding along it would
+  cut nothing the model has. Where the floor is the models' own bottom
+  the cutter beside a model stands on it, which is how the margin of
+  *Around the model* finishes a model's sides to their foot. A tab's
+  footprint is always cut, at the tab's top.
+- **The stock to leave is on a tab too**: the tab is in the grid, and
+  the leave is added after the drop. Upstream clamps to the tab's top
+  itself.
+- **Between the samples the heights are read, not assumed**
+  (`cliffs.rs`; upstream's `surfacePathCliffs.ts`, changed). Upstream
+  adds a point between two samples only where the straight move runs a
+  quarter of a cell under the surface, and looks only at moves whose
+  ends differ in height. That is 0.06 mm for a 6 mm tool, and it lets a
+  V-bit's tip through a ridge that lies between two level samples; S24
+  allows 0.01 mm. So the height is read every half cell along every
+  move, the middle again wherever three heights in a row are not in a
+  line within 0.002 mm, down to a sixteenth of a cell, and what still
+  jumps there is **squared**: up at the lower point, across, down. A
+  wall is crossed by a move straight up or down, which is fed as a
+  plunge (S26). The samples at `max(cell, min(spacing, R / 2))` remain
+  what the floor's changes and the depth limit are judged at.
+- **Points are merged by height, not by distance from a line.** A
+  point is dropped when the straight move that takes its place passes
+  no more than 0.002 mm under it and no more than 0.004 mm over it,
+  measured straight up and down, in place of the 0.001 mm from the
+  line: with the heights read every half cell this is the step that
+  decides how many moves a pass has, and a tolerance measured across a
+  steep move would let it slide sideways into a wall. A flat is two
+  points, a slope two, and a squared cliff keeps its corners. With the
+  0.004 mm step the reading may not see between two heights, a cutting
+  move is at most 0.006 mm under the heights the grid asks along it.
+- **A link that stays down follows the surface.** Whether it stays
+  down is the test above, with upstream's cushion. A link that passes
+  it is then given the heights along its line as a pass is, never
+  below its own straight line (which is what the kept material was
+  tested against), so that no link is more than a pass's own tolerance
+  under the surface: with the cushion alone it could be half a cell,
+  0.19 mm for a 6 mm tool, which S24 does not allow a cutting move.
+- **A link that stays down stays inside the domain**, within 0.005 mm:
+  round a shape or a model it keeps out of, the straight line between
+  the ends of two passes would cut the corner of what is kept clear
+  (S25). Upstream asks this only of a slope range. It is tested every
+  half cell, at most 256 times; a link that would need more lifts.
+- **Scallop height.** A ball nose's sets the spacing; a tapered ball
+  nose's does while the ridge is inside its ball (`h < r_tip · (1 −
+  sin(taper))`), the rule the bullet below gives for the other two
+  strategies. Past that, and for an end mill and a V-bit, which have no
+  ball, the passes are spaced by the stepover and
+  `surface_scallop_not_used` says so with the spacing used. Zero, less,
+  and a height not below the ball's radius (a ball nose's, a tapered
+  ball nose's tip's) are `SurfaceScallopOutOfRange`.
+- **What is not built is refused by name**: Waterline and Constant
+  scallop (`SurfaceNotBuilt`), a slope range and a cleanup that asks
+  for a pass (`SurfaceOptionNotBuilt`). A cleanup with neither pass
+  asked for is nothing asked.
+- **Bounds on the work**, each a typed error (`SurfaceTooFine`) raised
+  before the work is done: 100 000 passes; 10 million heights read
+  along them, which bounds the moves; and 10¹¹ cells of the grid read,
+  since one height reads every cell under the cutter, thousands for a
+  large cutter on a fine grid. Slice 21 measures them on the test
+  parts.
+- **Conventional and Climb** are as the bullet above has them, and
+  `conventional_cuts_every_pass_one_way` derives the sense from the
+  spindle's turn at four angles: on the uncut side of a clockwise
+  cutter the edge's velocity, `ω × r`, is along `+u`, with the tool's
+  travel, when the tool goes toward `+u`.
+- **Parity** (open question 2; `crates/dc-cam/tests/surface_golden.rs`,
+  `tests/golden/surface-{block,cone}-parallel/`). The layout of both
+  fixtures is PureCutCNC's exactly: every pass's line and the end it is
+  cut from to 10⁻⁶ mm, and every link staying down or lifting as
+  PureCutCNC's does. The cone's heights are never below PureCutCNC's
+  and at most 0.079 mm above, inside the 0.09 mm its README derives.
+  The block is flats and walls: its heights are equal on the flats, and
+  at a wall the two profiles are within 1.3 mm as curves on all passes
+  but one, which grazes a boss and a recess and is 6.35 mm apart; its
+  strict assertion is ignored with that figure and is the maintainer's
+  to settle. Two things had to be set up for the layouts to be
+  comparable at all, and each case's README says so. The model is
+  placed mirrored in Y, because both programs start at their lowest Y
+  and PureCutCNC's is the far edge on the machine [M12], which puts
+  every pass of one between two of the other. And the boundary is
+  *Inside shapes* with the shape PureCutCNC cuts within, its model's
+  stored outline, since *Around the model* here reaches the cutter's
+  radius past it. The fixtures are in inches; none of the constants a
+  parallel finish reads in project units binds in either.
 
 ### Surface Finish: Waterline and Constant scallop
 
@@ -1327,6 +1507,17 @@ operation's span, sampled every `R / 4`:
   shapes.
 - **S25:** `p` inside the domain grown by 0.01, and `Kept::clear_at`.
 - Rough: S23 and S25, and S24 with a flat tip.
+
+As built in slice 11, what a Parallel finish gives this pass to check:
+every cutting move, link and plunge is at most 0.006 mm under
+`drop_tip_mm + leave` on the generator's grid at the heights it read,
+every half cell, and above them between by a squared cliff; its points
+are in `Surface::domain` and a radius inside the stock's edges, and a
+link within 0.005 mm of the domain; a pass is broken where the models
+are under a floor that is not their own, so the floor is ridden only
+where it is the models' bottom or a tab's top. The grid is asked with
+`asked_cell_mm(R, spacing)`, the spacing from the scallop height or the
+stepover as "Surface Finish: Parallel" has it.
 
 New `ExportError`s `BelowSurfaceFloor`, `InsideModel`, `InKeptMaterial`
 name the operation, the line and the point. Arc fitting is skipped for
@@ -1726,7 +1917,26 @@ S24), `passes_are_a_spacing_apart_at_the_angle`,
 `a_tab_is_ridden_over`, `scallop_spacing_on_a_flat` (port:
 `scallopHeight.test.ts`; acc 179),
 `a_wedge_as_mesh_and_as_picture_cut_alike` (acc 189); golden
-`surface-block-parallel`, `surface-cone-parallel` (acc 183).
+`surface-block-parallel`, `surface-cone-parallel` (acc 183). Added
+while building: the ports `a_lower_plateau_beside_a_boss_is_cut`,
+`generating_twice_gives_the_same_moves`,
+`the_leave_raises_every_cut_by_exactly_itself`,
+`a_pass_does_not_cut_across_a_cliff` (the step at 0° and 90°, two
+touching models) and `a_pass_drops_into_a_cavity_without_cutting_its_edge`;
+`nothing_is_cut_below_the_stock_or_the_floor` (S23, the model inside,
+above and through the stock), `the_cutters_body_stays_out_of_a_kept_shape`
+and `a_neighbouring_model_is_kept_out_of` (S25, all four cutters),
+`a_link_does_not_leave_the_domain`, `every_descent_is_fed_as_a_plunge`
+(S26), `the_boundary_bounds_the_cut` (acc 184),
+`the_cutter_stays_on_the_stock`, what is refused and warned of, the
+three bounds on the work, `points_in_a_line_are_merged_within_the_tolerance`
+and `the_sense_agrees_with_the_profiles_rule`; `surface::cliffs::` a
+step squared, a ridge between two level points, a round ridge, the
+points given kept; `dc_job` `tests/build.rs`:
+`a_surface_finish_is_generated_and_not_yet_exported`,
+`a_surface_finish_needs_its_tools_rates_and_speed`. The ridges of acc
+179 through the simulation wait for slice 19, which gives the
+simulation the model.
 
 **The safety pass (slice 12)** `dc_gcode` `safety/tests/surface.rs`:
 `a_program_below_the_floor_is_refused` (S23),

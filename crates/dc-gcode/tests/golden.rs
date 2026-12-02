@@ -622,6 +622,22 @@ fn photo_raster_metric() {
 /// compare.
 const PHOTO_CASES: [&str; 2] = ["photo-raster-inch", "photo-raster-metric"];
 
+/// The surface cases: Surface Rough's (phase 7, slice 10; acceptance
+/// 177) and Surface Finish's with the Parallel strategy (slice 11;
+/// acceptance 183). They are not compared here yet: no program is
+/// written for a surface operation until slice 12 gives the safety pass
+/// its material, so `crates/dc-cam/tests/surface_golden.rs` compares
+/// each case's `toolpath.json` with the generator's toolpath. Slice 12
+/// gives each rough case a test here on `program.nc`; a finish's heights
+/// differ from PureCutCNC's within each case's stated bound, so its
+/// comparison stays one of toolpaths.
+const SURFACE_CASES: [&str; 4] = [
+    "surface-block-rough",
+    "surface-model-in-pocket-rough",
+    "surface-block-parallel",
+    "surface-cone-parallel",
+];
+
 /// The V-Carve cases (phase 3, slice 10, #410), which their own tests
 /// compare.
 const VCARVE_CASES: [&str; 8] = [
@@ -664,7 +680,7 @@ const CASES: [(&str, fn()); 18] = [
 /// except `smoke` (a capture check only, its README says) and the
 /// `post-<id>-coaster` cases, which `dreamcarve`'s CLI tests compare byte
 /// for byte. The [`VCARVE_CASES`] and [`PHOTO_CASES`] have their own
-/// tests. A case added
+/// tests, and the [`SURFACE_CASES`] theirs in `dc-cam` for now. A case added
 /// without a test fails this.
 #[test]
 fn phase_1_and_2_cases_are_unchanged() {
@@ -682,6 +698,7 @@ fn phase_1_and_2_cases_are_unchanged() {
         .map(|(name, _)| *name)
         .chain(VCARVE_CASES)
         .chain(PHOTO_CASES)
+        .chain(SURFACE_CASES)
         .map(str::to_owned)
         .collect();
     assert_eq!(compared, on_disk, "every golden case has a test");

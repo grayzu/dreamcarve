@@ -245,6 +245,14 @@ impl fmt::Display for SurfaceTargetProblem {
     }
 }
 
+/// The rest of [`CamError::SurfaceScallopOutOfRange`]'s rule, when the
+/// tool's ball is what the height is not below.
+fn below_ball(ball_radius_mm: Option<f64>) -> String {
+    ball_radius_mm.map_or_else(String::new, |radius_mm| {
+        format!(" and below the radius of the tool's ball, {radius_mm} mm")
+    })
+}
+
 /// The message of [`CamError::SurfaceCutter`].
 fn surface_cutter_message(tool: &str, cutter: &str, problem: SurfaceCutterProblem) -> String {
     match problem {
@@ -1287,6 +1295,108 @@ pub enum CamError {
         vertices: usize,
         /// The most allowed.
         budget: usize,
+    },
+    /// A Surface Rough has no level its tool fits at (capability 148):
+    /// at every level the models, what is kept and the boundary leave
+    /// no room. Upstream's `surface3dNoLevels`, which there is a
+    /// toolpath with no moves.
+    #[error(
+        "operation `{op}` has no level to cut at: at every level its tool has no room between its models and its boundary; widen the boundary, leave less, or use a smaller tool"
+    )]
+    SurfaceNoLevels {
+        /// The operation.
+        op: OperationId,
+    },
+    /// A Surface Rough would cut at more levels than one operation may
+    /// have: its step-down is tiny for the depth, or its model has that
+    /// many flats at heights of their own, each of which asks for a
+    /// level. Refused, not cut short: a level left out is material the
+    /// user expects gone.
+    #[error(
+        "operation `{op}` would cut at {levels} levels, over the limit of {limit}; use a larger step-down, or a model with fewer flat steps"
+    )]
+    SurfaceTooManyLevels {
+        /// The operation.
+        op: OperationId,
+        /// How many levels it would have.
+        levels: usize,
+        /// The most allowed.
+        limit: usize,
+    },
+    /// A Surface Rough leaves more above its model than the model is
+    /// high (`surface_leave_exceeds_model`). Validation reports this
+    /// first.
+    #[error(
+        "operation `{op}` leaves {leave_mm} mm above instance `{instance}`, which is only {height_mm} mm high; leave less"
+    )]
+    SurfaceLeaveExceedsModel {
+        /// The operation.
+        op: OperationId,
+        /// The target.
+        instance: InstanceId,
+        /// The leave, mm.
+        leave_mm: f64,
+        /// The model's height as placed, mm.
+        height_mm: f64,
+    },
+    /// A Surface Finish sets an option whose cutting is not built yet
+    /// (phase 7, slices 15 and 18): a slope range, or the cleanup after
+    /// roughing. Refused, never passed over: a toolpath that ignored a
+    /// slope range would cut where the user said not to.
+    #[error(
+        "operation `{name}` (`{op}`) sets {option}, which this build of DreamCarve cannot cut yet; clear it to cut the operation without it"
+    )]
+    SurfaceOptionNotBuilt {
+        /// The operation.
+        op: OperationId,
+        /// Its display name.
+        name: String,
+        /// The option in words, with its fields.
+        option: &'static str,
+    },
+    /// A Surface Finish's scallop height is 0 or less, or not below the
+    /// radius of its tool's ball (`surface_scallop_out_of_range`;
+    /// upstream's `finishScallopHeightOutOfRange`). Validation reports
+    /// this first.
+    #[error(
+        "operation `{op}` has scallop_height_mm {scallop_height_mm} mm; a scallop height is above 0{}",
+        below_ball(*.ball_radius_mm)
+    )]
+    SurfaceScallopOutOfRange {
+        /// The operation.
+        op: OperationId,
+        /// The value set, mm.
+        scallop_height_mm: f64,
+        /// The radius of the tool's ball, mm, when the height is not
+        /// below it; `None` when the height is 0 or less.
+        ball_radius_mm: Option<f64>,
+    },
+    /// A Surface Finish's angle is not a number of degrees.
+    #[error("operation `{op}` has angle {angle_deg}°; it must be a number of degrees")]
+    SurfaceAngle {
+        /// The operation.
+        op: OperationId,
+        /// The angle given, degrees.
+        angle_deg: f64,
+    },
+    /// A Surface Finish would take more work than one operation may:
+    /// its passes are too close for the area it cuts, or its tool too
+    /// large for how finely the surface is sampled. Refused before the
+    /// work is done, and never cut short: a pass left out is material
+    /// left standing.
+    #[error(
+        "operation `{op}` would need {count} {what}, over the limit of {limit}; space its passes wider (a larger stepover or scallop height), cut a smaller area with a boundary, or use a smaller tool"
+    )]
+    SurfaceTooFine {
+        /// The operation.
+        op: OperationId,
+        /// What there would be too many of: `passes`, `toolpath points`
+        /// or `surface samples`.
+        what: &'static str,
+        /// How many it would need, at least.
+        count: u64,
+        /// The most allowed.
+        limit: u64,
     },
     /// The containment pairs given to the sequencer form a cycle, so no
     /// shape can be cut first. `nest` never produces one.

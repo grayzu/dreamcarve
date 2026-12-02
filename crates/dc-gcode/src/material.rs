@@ -804,8 +804,9 @@ impl Material {
             // Format 33: a surface operation's material is its models'
             // surface, which slice 12 gives the safety pass. Until then
             // it is held to nothing it may cut, so a program with a move
-            // of one below the stock top fails the pass (and none is
-            // written: its generator is not built either).
+            // of one below the stock top fails the pass and none is
+            // written: a Surface Rough is generated (slice 10), and its
+            // export is refused here.
             Operation::SurfaceRough(_) | Operation::SurfaceFinish(_) => Self::Unresolved,
         }
     }
