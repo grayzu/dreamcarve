@@ -273,7 +273,7 @@ pub(crate) fn page_size_mm(tree: &usvg::Tree) -> Result<(f64, f64), ImportError>
 /// # Errors
 ///
 /// [`ImportError::SvgCompressed`], [`ImportError::SvgTooDeep`],
-/// [`ImportError::SvgTooManyAttributes`], [`ImportError::SvgEntityMarkup`],
+/// [`ImportError::SvgTooManyAttributes`], [`ImportError::SvgDeclarations`],
 /// or [`ImportError::Svg`] for bytes that are not UTF-8.
 pub(crate) fn within_xml_limits(bytes: &[u8]) -> Result<(), ImportError> {
     // The gzip magic number (RFC 1952, 2.3.1).
@@ -288,7 +288,7 @@ pub(crate) fn within_xml_limits(bytes: &[u8]) -> Result<(), ImportError> {
         Some(Over::Attributes) => Err(ImportError::SvgTooManyAttributes {
             limit: MAX_SVG_ATTRIBUTES,
         }),
-        None if entity_holds_markup(text) => Err(ImportError::SvgEntityMarkup),
+        None if entity_holds_markup(text) => Err(ImportError::SvgDeclarations),
         None => Ok(()),
     }
 }
@@ -1063,7 +1063,7 @@ mod tests {
         );
         let entity = br#"<!DOCTYPE svg [<!ENTITY g "<g/>">]><svg xmlns="http://www.w3.org/2000/svg">&g;</svg>"#;
         let err = inspect_root(entity).err();
-        assert!(matches!(err, Some(ImportError::SvgEntityMarkup)), "{err:?}");
+        assert!(matches!(err, Some(ImportError::SvgDeclarations)), "{err:?}");
         let err = inspect_root(&[0x1f, 0x8b, 8, 0]).err();
         assert!(matches!(err, Some(ImportError::SvgCompressed)), "{err:?}");
     }

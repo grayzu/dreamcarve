@@ -142,7 +142,71 @@ pub(crate) fn entity_holds_markup(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::entity_holds_markup;
+    use super::{Over, entity_holds_markup, over_limits};
+
+    /// A property, over 5,000 documents made from a fixed seed: elements
+    /// nested at random, with attributes whose values hold `>`, `=` and
+    /// the other quote, self-closing elements, and comments, CDATA
+    /// sections and processing instructions that hold what looks like
+    /// deep markup, anywhere. The scan's depth is the depth the document
+    /// was built with, counted as it was written.
+    #[test]
+    fn the_scan_counts_the_depth_the_document_has() {
+        // A linear congruential generator (Knuth's MMIX constants), so
+        // the cases are the same on every run and machine.
+        let mut state = 0x2026_1202_u64;
+        let mut next = move |n: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) % n
+        };
+        let junk = [
+            "<!-- <g><g a='>'> -- > -->",
+            "<![CDATA[ <g><g>]] > ]]>",
+            "<?pi <g><g> ? > ?>",
+            "<r/>",
+            "<r a=\"x/>\" b='\"'/>",
+            "text &amp; more",
+        ];
+        for case in 0..5_000 {
+            let mut text = String::from("<root>");
+            let (mut depth, mut deepest) = (1usize, 1usize);
+            for _ in 0..next(200) {
+                match next(5) {
+                    0 | 1 => {
+                        text.push_str(if next(2) == 0 {
+                            "<g a='x>y' b=\"1=2\">"
+                        } else {
+                            "<g>"
+                        });
+                        depth += 1;
+                        deepest = deepest.max(depth);
+                    }
+                    2 if depth > 1 => {
+                        text.push_str("</g>");
+                        depth -= 1;
+                    }
+                    _ => {
+                        let at = usize::try_from(next(junk.len() as u64)).unwrap_or(0);
+                        text.push_str(junk.get(at).copied().unwrap_or_default());
+                    }
+                }
+            }
+            text.push_str(&"</g>".repeat(depth - 1));
+            text.push_str("</root>");
+            assert_eq!(
+                over_limits(&text, deepest, 8),
+                None,
+                "case {case}, {deepest} deep: `{text}`"
+            );
+            assert_eq!(
+                over_limits(&text, deepest - 1, 8),
+                Some(Over::Depth),
+                "case {case}, {deepest} deep: `{text}`"
+            );
+        }
+    }
 
     /// Markup or a character reference in a quoted value, of a general or
     /// a parameter entity, in either quote, is found; a value of text, an

@@ -178,53 +178,113 @@ fn entity_nested() -> Vec<u8> {
 }
 
 /// `roxmltree` expands an entity's markup into the tree, up to ten
-/// references deep, so an internal DTD can make a file far deeper than
-/// its text. An entity whose value holds markup (a `<`, or a character
-/// reference that could be one) is refused before parsing, by the
-/// importer and by image prep's walk; in a child process, as a parse
-/// that went deep could overflow the stack.
+/// references deep and with no bound on references at the top level,
+/// so an internal DTD can make a file far deeper and larger than its
+/// text. Any internal subset, and any entity or document type rule
+/// anywhere, is refused before parsing, by the importer and by image
+/// prep's walk: the scan does not read a DTD. In a child process, as a
+/// parse that went deep could overflow the stack.
 #[test]
-fn an_entity_holding_markup_is_refused() {
-    if !in_child("an_entity_holding_markup_is_refused") {
+fn an_internal_subset_is_refused() {
+    if !in_child("an_internal_subset_is_refused") {
         return;
     }
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm">"#;
+    let deep = format!("{}{}", "<g>".repeat(300), "</g>".repeat(300));
     for bytes in [
         entity_nested(),
-        br#"<!DOCTYPE svg [<!ENTITY r "&#60;rect width='5' height='5'/&#62;">]><svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm">&r;</svg>"#.to_vec(),
-        br#"<!DOCTYPE svg [<!ENTITY % p "<!ENTITY r '<g/>'>"> %p;]><svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm"/>"#.to_vec(),
+        format!(r#"<!DOCTYPE svg [<!ENTITY r "&#60;g/&#62;">]>{svg}&r;</svg>"#).into_bytes(),
+        format!(r#"<!DOCTYPE svg [<!ENTITY % p "<!ENTITY r '<g/>'>"> %p;]>{svg}</svg>"#)
+            .into_bytes(),
+        // A quoted `>` once let the scan resync inside the subset, hiding
+        // the depth after it.
+        format!(r#"<!DOCTYPE svg [<!ATTLIST svg foo CDATA "x>y{deep}">]>{svg}</svg>"#).into_bytes(),
+        format!(r#"<!DOCTYPE svg [<!ENTITY a "x>y{deep}">]>{svg}</svg>"#).into_bytes(),
+        // An internal subset that declares nothing.
+        format!("<!DOCTYPE svg []>{svg}</svg>").into_bytes(),
+        format!("<!DOCTYPE svg PUBLIC 'a' 'b' [ ]>{svg}</svg>").into_bytes(),
+        // A name and value parted by a no-break space, which is not XML's
+        // whitespace.
+        format!("<!DOCTYPE svg [<!ENTITY\u{a0}a \"<g>\">]>{svg}&a;</svg>").into_bytes(),
+        // A declaration outside any DOCTYPE.
+        format!("{svg}<!ELEMENT g ANY></svg>").into_bytes(),
+        format!("{svg}<!NOTATION n SYSTEM 'x'></svg>").into_bytes(),
     ] {
         let text = String::from_utf8_lossy(&bytes).into_owned();
-        let err = import_svg(&bytes, &SvgImportOptions::new()).expect_err("markup in an entity");
+        let err = import_svg(&bytes, &SvgImportOptions::new()).expect_err("declarations");
         assert!(
-            matches!(err, ImportError::SvgEntityMarkup),
+            matches!(err, ImportError::SvgDeclarations),
             "{text}: {err:?}"
         );
-        let err = walk(&bytes).expect_err("markup in an entity");
-        assert!(matches!(err, ImportError::SvgEntityMarkup), "{text}: {err:?}");
+        assert!(
+            err.to_string()
+                .contains("declares its own entities or document type rules"),
+            "{err}"
+        );
+        let err = walk(&bytes).expect_err("declarations");
+        assert!(
+            matches!(err, ImportError::SvgDeclarations),
+            "{text}: {err:?}"
+        );
     }
 }
 
-/// An entity that is text, as Illustrator declares its namespaces, still
-/// imports; so do a DOCTYPE with a comment and a processing instruction
-/// in its subset, a comment and CDATA that look like deep markup, and
-/// self-closing elements, none of which open a level.
+/// A plain DOCTYPE, with no internal subset, as Inkscape's older files
+/// and SVG 1.1 exporters write it, is read, even with a `>` inside its
+/// quoted system id, and what follows it is still counted: the scan
+/// steps over the DOCTYPE outside its quotes. Comments and CDATA that
+/// look like deep markup, and self-closing elements, open no level.
 #[test]
-fn text_entities_comments_and_cdata_still_import() {
-    let illustrator = br#"<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
-	<!ENTITY ns_svg "http://www.w3.org/2000/svg">
-	<!-- <g><g><g> a comment in the subset -->
-	<?pi <g><g>?>
-	<!ENTITY ns_xlink "http://www.w3.org/1999/xlink">
-]>
-<svg xmlns="&ns_svg;" xmlns:xlink="&ns_xlink;" width="10mm" height="10mm" viewBox="0 0 10 10">
+fn a_plain_doctype_comments_and_cdata_still_import() {
+    let doctype = r#"<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd?a>b">
+"#;
+    let body = |depth: usize| {
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10">
 <!-- <g><g><g><g> -->
 <style><![CDATA[ <g><g><g> ]]></style>
-<g/><g/><rect width="5" height="5"/>
-</svg>"#;
-    let (import, _) = import_svg(illustrator, &SvgImportOptions::new()).expect("imports");
+<?pi <g><g>?>
+<g/><g/>{}<rect width="5" height="5"/>{}
+</svg>"#,
+            "<g>".repeat(depth),
+            "</g>".repeat(depth)
+        )
+    };
+    let plain = format!("{doctype}{}", body(3));
+    let (import, _) = import_svg(plain.as_bytes(), &SvgImportOptions::new()).expect("imports");
     assert_eq!(import.definitions.len(), 1);
-    walk(illustrator).expect("walks");
+    walk(plain.as_bytes()).expect("walks");
+    let deep = format!("{doctype}{}", body(MAX_SVG_DEPTH));
+    let err = import_svg(deep.as_bytes(), &SvgImportOptions::new()).expect_err("too deep");
+    assert!(matches!(err, ImportError::SvgTooDeep { .. }), "{err:?}");
+}
+
+/// A comment, CDATA section, processing instruction or tag that never
+/// ends, and a `<` that begins nothing the scan knows, are refused
+/// before parsing, at the `<`.
+#[test]
+fn markup_the_scan_cannot_read_is_refused() {
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm">"#;
+    let at = svg.len();
+    for tail in [
+        "<!-- never closed <g><g>",
+        "<![CDATA[ never closed",
+        "<?pi never closed",
+        "<!DOCTYPE late",
+        "<!other>",
+        "< g/>",
+        "<1/>",
+        "<g a='never closed/>",
+        "</g",
+    ] {
+        let bytes = format!("{svg}{tail}");
+        let err = import_svg(bytes.as_bytes(), &SvgImportOptions::new()).expect_err(tail);
+        assert!(
+            matches!(err, ImportError::SvgMalformed { offset } if offset == at),
+            "{tail}: {err:?}"
+        );
+    }
 }
 
 /// The CRC-32 of `bytes` (ISO 3309), for the gzip member below.

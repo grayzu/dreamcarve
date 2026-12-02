@@ -59,16 +59,26 @@ pub enum ImportError {
         /// The most attributes an element may carry.
         limit: usize,
     },
-    /// The SVG's document type declaration declares an entity whose
-    /// value holds markup (a `<`, or a character reference that could
-    /// be one). The parser expands such an entity into elements, so the
-    /// file could be far deeper than its text; it is refused before it is
-    /// parsed. An entity of plain text, as Illustrator declares its
-    /// namespaces, is read.
+    /// The SVG has a document type declaration with an internal subset,
+    /// or declares entities or document type rules (`<!ENTITY`,
+    /// `<!ATTLIST`, `<!ELEMENT`, `<!NOTATION`) anywhere. The parser
+    /// expands an entity's markup into elements, so such a file could be
+    /// far deeper or larger than its text, and the scan before parsing
+    /// does not read a DTD; it refuses one instead. Inkscape and current
+    /// exporters write no DOCTYPE, or a plain one, which is read.
     #[error(
-        "SVG could not be read: its document type declares an entity that holds markup; save it again without the DTD"
+        "SVG could not be read: it declares its own entities or document type rules, which DreamCarve does not read; save it again as plain SVG"
     )]
-    SvgEntityMarkup,
+    SvgDeclarations,
+    /// The scan before parsing found markup it does not recognise at
+    /// `offset`: a comment, CDATA section, processing instruction or tag
+    /// that never ends, or a `<` that starts none of them. What cannot
+    /// be scanned is not parsed.
+    #[error("SVG could not be read: its markup at byte {offset} is not well-formed")]
+    SvgMalformed {
+        /// The byte offset of the `<` that starts it.
+        offset: usize,
+    },
     /// The SVG is compressed (SVGZ, a gzip stream). DreamCarve reads
     /// uncompressed SVG only, and refuses compressed bytes before
     /// anything inflates them.
