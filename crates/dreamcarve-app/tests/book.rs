@@ -3388,6 +3388,37 @@ fn relief_with_surface_operations() -> dc_project::Project {
     project
 }
 
+/// [`relief_with_surface_operations`] with its finish changed for the
+/// Surface Finish chapter and "Carve a relief" section 9: one Waterline,
+/// Climb (`waterline`), or, with `paired`, the finish split by slope
+/// into a Waterline "Steep sides" from 45° to 90° and a Parallel "Top"
+/// from 0° to 45°, as the chapter pastes them.
+fn relief_finished(waterline: bool, paired: bool) -> dc_project::Project {
+    use dc_project::{FinishDirection, FinishStrategy, Operation, OperationId};
+    let mut project = relief_with_surface_operations();
+    let Some(Operation::SurfaceFinish(parallel)) = project.operations.get(1).cloned() else {
+        panic!("the relief's second operation is its finish");
+    };
+    let mut ring = parallel.clone();
+    ring.strategy = FinishStrategy::Waterline;
+    ring.direction = FinishDirection::Climb;
+    if paired {
+        ring.name = "Steep sides".to_owned();
+        ring.slope_min_deg = Some(45.0);
+        ring.slope_max_deg = Some(90.0);
+        let mut top = parallel;
+        top.id = OperationId::new("top");
+        top.name = "Top".to_owned();
+        top.slope_min_deg = Some(0.0);
+        top.slope_max_deg = Some(45.0);
+        project.operations.insert(2, Operation::SurfaceFinish(top));
+    }
+    if waterline || paired {
+        project.operations[1] = Operation::SurfaceFinish(ring);
+    }
+    project
+}
+
 /// Draws frames until the models' pictures for the 2D Viewport are made.
 fn settle_model_pictures(h: &mut H) {
     h.step();
@@ -3423,7 +3454,10 @@ fn select_first(h: &mut H) {
 /// Rough and Simulation: the model sheet on the relief's STL and on the
 /// lake's picture of heights, a model's and a heightmap's Properties,
 /// the two surface operations' editors, the Simulate step on the carved
-/// relief and lake and on a plaque a Pocket gouges, and the change line
+/// relief and lake and on a plaque a Pocket gouges, the relief finished
+/// by Parallel and by Waterline from the top, the Waterline of "Carve a
+/// relief" section 9 with its slope range and that tile carved by the
+/// two finishes, and the change line
 /// of a linked model before and after **Update**. The models are the
 /// book's own fixtures (`tests/fixtures/book/`).
 #[test]
@@ -3493,6 +3527,52 @@ fn models_screenshots() {
         go_to(&mut h, "Simulate");
         settle(&mut h);
         shoot(&mut h, &quick, "relief-04-simulate", Crop::Window);
+    }
+
+    // Surface Finish's strategies on the relief, from the Simulate
+    // step's top view, and the finish split by slope: the Waterline's
+    // editor with its slope range, and the carved tile.
+    for (name, waterline) in [
+        ("surface-finish-parallel", false),
+        ("surface-finish-waterline", true),
+    ] {
+        let job = dir.join(format!("{name}.dcv"));
+        std::fs::write(
+            &job,
+            dc_project::save(&relief_finished(waterline, false)).expect("it saves"),
+        )
+        .expect("the strategy's job");
+        if let Some(mut h) = window(&dir, Some(job), &dialogs) {
+            go_to(&mut h, "Simulate");
+            settle(&mut h);
+            h.key_press(egui::Key::Num7);
+            h.run();
+            settle(&mut h);
+            shoot(&mut h, &guide, name, Crop::Window);
+        }
+    }
+    let job = dir.join("relief-steep-and-top.dcv");
+    std::fs::write(
+        &job,
+        dc_project::save(&relief_finished(false, true)).expect("it saves"),
+    )
+    .expect("the paired job");
+    if let Some(mut h) = window(&dir, Some(job), &dialogs) {
+        go_to(&mut h, "Operations");
+        open_operation(&mut h, "Steep sides");
+        for group in ["Depth", "Strategy"] {
+            open_group(&mut h, group);
+        }
+        settle(&mut h);
+        shoot(
+            &mut h,
+            &quick,
+            "relief-05-steep-sides",
+            Crop::ViewportAndInspector,
+        );
+        go_to(&mut h, "Simulate");
+        settle(&mut h);
+        shoot(&mut h, &quick, "relief-06-steep-and-top", Crop::Window);
     }
 
     // The lake: the heightmap's sheet, its Properties, and carved.

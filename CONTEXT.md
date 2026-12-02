@@ -458,10 +458,36 @@ _PureCutCNC_: surface roughing
 An operation on models (format 33) that follows their surface with the
 tool's own shape (ball, flat, V or tapered ball), so the tool touches the
 surface and never enters it. Strategies: Parallel (straight passes at an
-angle, the one this build cuts), Waterline and Constant scallop (coming).
+angle), Waterline, and Constant scallop (coming). A Slope Range limits
+it to the steep or the shallow parts.
 _Avoid_: 3D finish, raster finish (Parallel is the strategy), profile (a
 2D operation)
 _PureCutCNC_: surface finishing
+
+**Waterline**:
+The Surface Finish strategy that cuts closed rings at levels a
+step-down apart (`step_down_mm`, or from the scallop height for a ball
+nose), and at every flat wide enough for the tool, each ring the model's
+outline at its level grown by the tool's radius, let down until the tool
+touches the surface. Best on steep sides. *Adaptive* (`adaptive`, on by
+default) adds rings a spacing apart where the surface between two levels
+is shallow and fills flats and tops. Conventional or Climb, never both
+ways. Not a Surface Rough's levels, which clear area.
+_Avoid_: Contour finish, Z-level finish, waterline rough (a Surface
+Rough)
+_PureCutCNC_: waterline (a finish strategy)
+
+**Slope Range**:
+A Surface Finish's *Slope from* and *Slope to* (`slope_min_deg`,
+`slope_max_deg`): it cuts only where the slope of the tool's path over
+the surface is within them, 0° flat to 90° upright, both ends included,
+an unset end open. Measured on a grid of whole cells, so two finishes
+whose ranges meet (a Waterline 45–90°, a Parallel 0–45°) share the
+surface with no gap and no overlap. Empty warns (`surface_slope_empty`);
+out of 0–90 or upside down is an error (`surface_slope_invalid`).
+_Avoid_: Slope filter, steep/shallow mask, angle limit (the Parallel's
+`angle_deg` is the passes' direction)
+_PureCutCNC_: finish slope min / max
 
 **Scallop Height**:
 The height of the ridge a ball leaves between two passes of a Surface

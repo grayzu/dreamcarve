@@ -47,7 +47,7 @@ read; the picture of heights is `tests/fixtures/photo/radial.png`.
 | `h1`, `h2` | Surface operations (slice 12). The Operations step's *Add* menu: in a project with no model, *Surface Rough* and *Surface Finish* listed, off, each with *needs a model* under it; with a model, both at the head of the menu |
 | `h3`, `h4` | A new Surface Rough: no tool yet, the Tool row outlined as required; and its picker open, listing the end mill and the ball nose and saying why the others are not there |
 | `h5` to `h7` | The Boundary: *Cut within*'s list open, with a tick on *frame*; the rough with every row a choice can show (Raster and its angle, a ramp and its angle, *Inside shapes* and its two lists); and an open shape taken from the selection, refused at the row, with the reason in its tooltip |
-| `h8` to `h10` | A Surface Finish: the Strategy control, *Parallel* chosen, *Waterline* and *Constant scallop* saying *Not available yet*; with a ball nose a Scallop height, the spacing it comes to read back under it, and no Stepover; the pointer on *Waterline*; and with an end mill no Scallop height, and the Stepover |
+| `h8` to `h10` | A Surface Finish: the Strategy control, *Parallel* chosen, *Waterline* beside it to choose (slice 16) and *Constant scallop* saying *Not available yet*; with a ball nose a Scallop height, the spacing it comes to read back under it, and no Stepover; *Slope from* and *Slope to*, empty (slice 15); the pointer on *Constant scallop*, its tooltip saying this build does not cut it; and with an end mill no Scallop height, and the Stepover |
 | `h11` | The rough's stock-to-leave offer once a finish follows it: *“Surface Finish 1” follows with 3 mm ball nose…* with **Leave 0.3 mm**, under *Leave down* |
 | `h12` | Target editing on the rough: a click on *frame*, which is no model, changes nothing and the bar says why |
 | `h13`, `h14` | The finish set to *The whole stock*, past what the rough clears: the warning's count on its row and in its editor's header, and `surface_finish_outside_rough` in the Warnings drawer, on the finish |
@@ -173,6 +173,22 @@ and checked the behaviour through the accessibility tree
 Only the `h` pictures were written by this slice, and only `h15` by
 the join; the pictures of the other scenes that the run rewrote with
 different bytes were put back as they were committed.
+
+### Slices 15 and 16, taken again
+
+`h8` to `h10` were taken again once the slope range and Waterline were
+built, by the agent that brought the book up to them, which read `h8`
+and `h10` light and `h9` dark, whole. The Strategy control has
+*Waterline* as a card like *Parallel*, only *Constant scallop* in the
+disabled colours; *Slope from* and *Slope to* stand empty under
+Direction; `h9`'s pointer is on *Constant scallop*, as the scene's
+code had it since slice 16, and its tooltip covers the *Depth* heading
+below the cards. The end mill's Parallel (`h10`) still breaks its passes
+over the relief's rises, with a plunge circle at each new start, but
+far fewer than slice 12's picture showed: the Parallel's code changed
+in slices 15 and 16, and whether the breaks left are all needed is for
+a person to judge. The status bar no longer counts an error. The run's other
+pictures were put back as they were committed.
 
 ## What a person still has to look at
 

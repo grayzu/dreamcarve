@@ -2463,8 +2463,10 @@ fn assert_surface_program(
 /// `init` refuses the STL without units and takes it with them, the
 /// tools and the three operations go in, the tabs are placed, `check`,
 /// `simulate` and `export` exit 0, and what is marked as printed is
-/// printed. The three programs keep to the stock and the rates, and the
-/// simulation finds no gouge.
+/// printed. Section 9 then splits the finish by slope, a Waterline from
+/// 45° to 90° and the Parallel from 0° to 45°, and exports again: the
+/// three programs, the ball nose's now holding both finishes, keep to
+/// the stock and the rates, and the simulation finds no gouge.
 #[test]
 fn relief_quick_start_runs() {
     let text = chapter_text(RELIEF);
@@ -2472,6 +2474,8 @@ fn relief_quick_start_runs() {
         ("--units mm", "says the units"),
         ("surface_rough", "roughs"),
         ("\"strategy\": \"parallel\"", "finishes in parallel passes"),
+        ("\"strategy\": \"waterline\"", "finishes in rings"),
+        ("\"slope_min_deg\": 45.0", "splits the finish by slope"),
         ("No gouges", "checks for gouges"),
         ("Uncut material", "checks for uncut material"),
         ("example", "presents the feeds as examples"),

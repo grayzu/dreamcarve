@@ -6,10 +6,14 @@ surface and never enters it. It usually follows a [Surface
 Rough](surface-rough.md), which has cleared the stock to an even skin
 above the model; the finish takes that skin off in one pass.
 
-This build lays its passes one way, **Parallel**: straight passes at an
-angle, rising and falling over the surface. **Waterline** (level rings,
-for steep sides) and **Constant scallop** are coming; the editor shows
-them as *Not available yet*.
+A finish lays its passes one of two ways, its **strategy**:
+**Parallel**, straight passes at an angle, rising and falling over the
+surface; or **Waterline**, level rings round the model, best on its
+steep sides ([below](#strategy)). A **slope range** limits either to
+the parts of the surface that are steep or shallow enough, so a
+Waterline can finish the steep parts and a Parallel the rest ([The
+slope range](#the-slope-range)). **Constant scallop**, a third
+strategy, is coming; the editor shows it as *Not available yet*.
 
 A complete Surface Finish, as [Carve a
 relief](../quick-start/relief.md) uses it:
@@ -45,7 +49,7 @@ a [Surface Rough](surface-rough.md#in-the-app) does. The Tool picker
 lists ball noses, tapered ball noses, end mills and V-bits; each is cut
 with its true shape.
 
-![The Surface Finish's editor beside the relief's toolpaths: the tool 1/8 ball nose, Parallel chosen with Waterline and Constant scallop marked Not available yet, and the closed groups' summaries](../quick-start/figures/app/relief-03-finish.png)
+![The Surface Finish's editor beside the relief's toolpaths: the tool 1/8 ball nose, Parallel chosen, Waterline beside it and Constant scallop marked Not available yet, and the closed groups' summaries](../quick-start/figures/app/relief-03-finish.png)
 
 ## Settings
 
@@ -53,17 +57,125 @@ with its true shape.
 | --- | --- | --- | --- | --- |
 | **Setup** | **Targets** | the selected models, or the only one | `targets` | Instances of models, cut as one surface |
 | | **Tool** | none chosen | `tool` | Ball nose, tapered ball nose, end mill or V-bit |
-| | **Strategy** | Parallel | `strategy` | `"parallel"`. `"waterline"` and `"constant_scallop"` are refused by this build |
-| **Depth** | **Stock to leave** | 0 | `leave_mm` | Material left on the surface for a second, finer finish |
+| | **Strategy** | Parallel | `strategy` | `"parallel"` or `"waterline"` ([Strategy](#strategy)). `"constant_scallop"` is refused by this build |
+| **Depth** | **Step-down** | the tool's | `step_down_mm` | Waterline only: the height between one level's ring and the next. With a ball nose and a scallop height, the scallop height sets it ([Waterline](#waterline)) |
+| | **Stock to leave** | 0 | `leave_mm` | Material left on the surface for a second, finer finish |
 | **Strategy** | **Scallop height** | empty | `scallop_height_mm` | The ridge a ball leaves between passes. Set, it sets the spacing, shown under the field. Only for a bit with a ball |
-| | **Stepover** | the tool's | `step_over_fraction` | The spacing as a fraction of the bit's diameter, where no scallop height sets it. Absent while one does |
-| | **Angle** | 0° | `angle_deg` | The passes' direction, counter-clockwise from the X axis: 0 runs them along X, 90 along Y |
-| | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"` cuts every pass the same way and lifts to come back; `"both_ways"` cuts there and back, which halves the travel |
+| | **Stepover** | the tool's | `step_over_fraction` | The spacing as a fraction of the bit's diameter, where no scallop height sets it. Absent while one does. A Waterline spaces the rings it adds by it |
+| | **Angle** | 0° | `angle_deg` | Parallel only: the passes' direction, counter-clockwise from the X axis: 0 runs them along X, 90 along Y |
+| | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"` cuts every pass the same way and lifts to come back; `"both_ways"`, Parallel only, cuts there and back, which halves the travel |
+| | **Adaptive** | on | `adaptive` | Waterline only: adds rings on flats, at tops and where the surface between two levels is shallow |
+| | **Slope from**, **Slope to** | empty | `slope_min_deg`, `slope_max_deg` | Cut only where the surface is this steep, 0° flat to 90° upright ([below](#the-slope-range)) |
 | **Boundary** | **Boundary** | Around the model | `boundary` | Where it cuts ([below](#boundary)) |
 | **Heights** | **Safe Z** | the project's | `safe_z_mm` | Retract height above the stock top |
 
-`step_down_mm`, `adaptive` and `cleanup` belong to strategies this
-build does not cut yet; leave them as a new operation has them.
+A row a strategy does not use is not shown: a Parallel has no
+Step-down or Adaptive, a Waterline no Angle. Their values stay in the
+file and do nothing. `cleanup`, cleanup passes after a rough, is not
+built yet; leave it `null`.
+
+## Strategy
+
+Both strategies follow the surface with the bit's own shape and never
+enter it; they differ in how they cover it.
+
+| | Parallel | Waterline |
+| --- | --- | --- |
+| The passes | Straight lines at an angle, each rising and falling over the surface | Closed rings at level heights, one level a step-down below the last, each ring following the model round at its level |
+| Good at | Gentle surfaces, tops and broad slopes: the passes are evenly spaced seen from above | Steep sides and walls: the rings lie close together where the surface is steep, as contour lines on a map do |
+| Weak at | Steep sides, above all ones that face along the passes' ends: passes spaced evenly in plan lie far apart across a steep surface, so the ridges between them are higher | Shallow surfaces, where levels a step apart lie far apart in plan. *Adaptive* fills those with added rings, at the cost of time |
+| Direction | Conventional, Climb or Both ways | Conventional or Climb |
+
+On the relief of [Carve a relief](../quick-start/relief.md), with the
+1/8 in ball at a scallop height of 0.02 mm, a Parallel finish is a
+program of about nine minutes; a Waterline over the whole relief takes
+about twenty: the pillowed top is shallow, and *Adaptive* fills it ring
+by ring. At a scallop of 0.02 mm the two look alike from a
+distance; the passes' pattern is what differs. The two from above in
+the Simulate step:
+
+![The relief from above in the Simulate step after a Parallel finish: faint straight lines along X across the whole tile; Finish 8 min 45 s](figures/app/surface-finish-parallel.png)
+
+![The same relief after a Waterline finish: faint rings round the pillowed top's crown, each rise and the tile's edge; Finish 20 min 23 s](figures/app/surface-finish-waterline.png)
+
+The usual answer for a model with both steep and shallow parts is
+both: a Waterline on the steep parts and a Parallel on the rest, each
+limited by a [slope range](#the-slope-range).
+
+## Waterline
+
+A Waterline cuts the model at levels: the top of what there is to cut,
+then every step-down below it to the operation's [floor](surface-rough.md),
+and also the height of every flat of the model wide enough to hold the
+bit. At each level the bit goes round the model, as a contour line
+goes round a hill: a ring outside a rise, a ring inside a hollow, one
+for each separate part. Seen from above a ring is the model's outline
+at that level grown by the bit's radius and a stand-off of about
+0.07 mm; in height, the bit comes down until it touches the surface,
+so a ball on a slope rides on it, a little below the level, rather
+than hanging at the level with its tip in the air. A ring is never let
+down further than where the bit's rim is at its level, so beside an
+upright wall a flat bit stays at its level.
+
+The rings of one rise are cut from its top down to where it joins the
+next, before the next rise is begun, and within a level the added
+rings (below) are cut from the inside out, then the level's own ring.
+Between two rings the bit stays down where the link clears the surface
+and is short, and otherwise lifts to safe Z.
+
+Its settings:
+
+- **Step-down.** The height between levels. Empty takes the tool's
+  Step-down. With a **ball nose** and a **Scallop height**, the scallop
+  height sets it instead: the spacing the scallop height gives (as for
+  a Parallel), times the sine of *Slope from*, or of 30° when *Slope
+  from* is empty. For the 1/8 in ball at 0.02 mm that is 0.25 mm, or
+  0.36 mm with *Slope from* at 45°. The field still shows the tool's
+  Step-down in grey then, and a value typed in it is not used. A
+  tapered ball nose takes the Step-down field or the tool's.
+- **Scallop height** and **Stepover.** The spacing of the rings
+  *Adaptive* adds, as of a Parallel's passes.
+- **Direction.** *Conventional* or *Climb*. A ring goes one way round
+  the model: Climb is clockwise round a rise and anticlockwise inside
+  a hollow, Conventional the other way. *Both ways* is not offered: a
+  closed ring has no there and back, so a Waterline set to
+  `"both_ways"` in the file is refused, *is a Waterline set to cut both
+  ways, which only a Parallel finish can*. Switching a Parallel set to
+  Both ways to Waterline leaves Direction with nothing chosen: choose
+  one.
+- **Stock to leave.** The bit stays that far off the surface, beside
+  and above, for a second finish.
+- **Adaptive**, on by default. Levels a step-down apart are close
+  together in plan on a steep side and far apart on a shallow one, and
+  a flat or a top has nothing in it but the ring round its edge.
+  Adaptive adds rings wherever the surface between a level's ring and
+  the rings of the level above is wider than the spacing, from the
+  lower ring inwards a spacing apart, and it fills a flat or a top
+  ring by ring to its middle. So no point of the surface is further
+  than the spacing, seen from above, from a ring. Off, only the levels'
+  rings are cut, and a flat's level is cut round its edge only: quick,
+  and right for a model of upright walls.
+- **Slope from** and **Slope to.** The rings are cut only where the
+  surface is that steep ([below](#the-slope-range)).
+
+What a Waterline will not do:
+
+- **No undercuts.** The bit comes from above: what is under an
+  overhang is not followed, as for any surface operation.
+- **Nothing between the rings but what Adaptive adds.** Off, a shallow
+  slope is left in terraces a step-down high.
+- **No *Both ways*.**
+
+*Around the model* reaches the bit's diameter past the model's outline
+and, for a Waterline, the stand-off further, so the lowest ring goes
+round the model's foot.
+
+**Limits.** A Waterline may add 20,000 rings; one that reaches that is
+warned of (`surface_refinement_truncated`), and one whose added rings
+would take more work than an operation may is spaced wider to fit,
+also warned of (`surface_refinement_coarsened`). Both say what to do:
+a smaller boundary, or the shallow parts to a Parallel finish with a
+slope range.
 
 ## Scallop height and stepover
 
@@ -117,14 +229,51 @@ warning is so you do not bury a 1/8 in ball in a full-depth cut.
 
 ## The slope range
 
-`slope_min_deg` and `slope_max_deg` will limit a finish to where the
-surface is steeper or shallower than a slope, from 0° (flat) to 90°
-(vertical), to pair a Waterline on the steep parts with a Parallel on
-the rest. This build checks them (`surface_slope_invalid` for a range
-outside 0–90° or upside down) but does not cut them yet: a finish with
-either set is refused by name, *sets a slope range …, which this build
-of DreamCarve cannot cut yet; clear it*. The editor does not show the
-two rows. Leave both `null`.
+**Slope from** and **Slope to** (`slope_min_deg`, `slope_max_deg`)
+limit a finish to where the surface is at least and at most that
+steep, in degrees from 0 (flat) to 90 (upright); both ends are
+included. Either strategy takes them.
+
+- **Both empty** is no limit: the whole surface is cut.
+- **One empty** is that end open: *Slope from* 45 with *Slope to*
+  empty cuts everything from 45° up to upright, and *Slope to* 30 with
+  *Slope from* empty everything up to 30°.
+- **What is measured** is the slope of the bit's path over the
+  surface, not of the bare model: a ball rolls over an edge, so the
+  slope its centre follows there is rounded off, and a wall it cannot
+  stand against is never quite 90°. It is measured on a grid of cells
+  about a sixteenth of the bit's diameter across (0.2 mm for a 1/8 in
+  ball), and a cell is in the range or out as a whole.
+- **A pass or ring breaks** where it leaves the range, and the bit
+  lifts and comes down again where it comes back in, unless the link
+  between stays inside the range and clears the surface. A range that
+  picks out many small patches spends much of its time in those lifts
+  and plunges.
+
+**Two finishes that meet.** Give the steep parts to a Waterline and the
+shallow ones to a Parallel, with ranges that meet: *Slope from* 45° and
+*Slope to* 90° on the Waterline, *Slope from* 0° and *Slope to* 45° on
+the Parallel, the same tool and scallop height on both. A cell is
+given to one of the two only, so the halves leave no strip between them
+uncut and do not cut one twice; where they meet, along the 45° line,
+they agree to within about a cell and a half of the slope's grid
+(0.3 mm with the 1/8 in ball). A Waterline from 45° also takes its
+step-down from 45° rather than 30° when a scallop height sets it, so it
+cuts fewer levels. [Carve a relief](../quick-start/relief.md#9-steep-sides-with-a-waterline)
+finishes the relief this way, step by step.
+
+**Problems.**
+
+- **An empty range warns.** A range none of the surface inside the
+  boundary is in cuts nothing, and says so (`surface_slope_empty`):
+  *none of the surface it may cut is from …° to …° steep*. Widen the
+  range, or clear both fields.
+- **An invalid range is an error** (`surface_slope_invalid`): an end
+  below 0 or above 90, or *Slope from* above *Slope to*. Export and
+  `check` refuse it, naming the operation and both ends.
+- **A range that picks out too many patches** (more than 50,000) is
+  refused, with what to do: widen it, smooth the model, or cut a
+  smaller area with a boundary.
 
 ## Accuracy
 
@@ -140,10 +289,16 @@ only the rounding of the program's last decimal place.
 So the error is all on the high side: the bit rides a little above the
 surface, never below it. On DreamCarve's test shapes, a dome, a cone and
 a wedge, with each of the four bit shapes, that ride measured up to
-about 0.07 mm on slopes up to 45°; on steeper slopes and beside a
-vertical wall a point of the bit's edge stands a little further off, as
-any sampled surface does. Nothing of this has been measured on a
-machine yet: your machine's own accuracy and the wood's movement are
+about 0.07 mm on slopes up to 45° for a Parallel finish; on steeper
+slopes and beside a vertical wall a point of the bit's edge stands a
+little further off, as any sampled surface does. A Waterline's rings,
+on the same shapes and bits, came within 0.08 mm of the surface
+everywhere along them, and its rings on a cone were within 0.05 mm of
+the height the bit touches at. Seen from above, a Waterline's ring
+stands about 0.07 mm further out than the bit's radius alone would put
+it, on purpose; on a PureCutCNC test cone its rings were 0.04 to
+0.07 mm outside PureCutCNC's own. Nothing of this has been measured on
+a machine yet: your machine's own accuracy and the wood's movement are
 larger.
 
 **Descents are fed as plunges.** A move that goes down is slowed so the

@@ -428,6 +428,211 @@ anything it must keep (see [Safety](../user-guide/safety.md), rule 17).
 6. Cut the tabs, sand the four places beside them, and the tile is
    done.
 
+## 9. Steep sides with a Waterline
+
+The Parallel finish runs along X, its passes 0.5 mm apart seen from
+above. On the tile's top that is 0.5 mm across the surface too, but on
+the steep parts, the tile's rounded edge most of all, the passes are
+further apart across the surface, and the ridges between them are
+higher. A **Waterline** finish cuts level rings round each rise
+instead, which lie close together where the surface is steep. Here the
+finish is split in two by slope: a Waterline for everything 45° and
+steeper, and the same Parallel for everything up to 45°. This step is
+optional; the tile above is already finished.
+
+Paste these operations over the ones in `relief.dcv`, as in step 4:
+
+<!-- doc-test: paste relief.dcv operations -->
+```json
+"operations": [
+  {
+    "kind": "surface_rough",
+    "id": "op1",
+    "name": "Rough",
+    "enabled": true,
+    "targets": [ "i1" ],
+    "tool": "t1",
+    "step_down_mm": null,
+    "step_over_fraction": null,
+    "clearance": "offset",
+    "direction": "conventional",
+    "order": "by_area",
+    "leave_radial_mm": 0.3,
+    "leave_axial_mm": 0.3,
+    "entry": "plunge",
+    "boundary": "around_model",
+    "safe_z_mm": 15.0
+  },
+  {
+    "kind": "surface_finish",
+    "id": "op2",
+    "name": "Steep sides",
+    "enabled": true,
+    "targets": [ "i1" ],
+    "tool": "t2",
+    "strategy": "waterline",
+    "scallop_height_mm": 0.02,
+    "step_over_fraction": null,
+    "step_down_mm": null,
+    "angle_deg": 0.0,
+    "direction": "climb",
+    "leave_mm": 0.0,
+    "slope_min_deg": 45.0,
+    "slope_max_deg": 90.0,
+    "adaptive": true,
+    "cleanup": null,
+    "boundary": "around_model",
+    "safe_z_mm": 15.0
+  },
+  {
+    "kind": "surface_finish",
+    "id": "op3",
+    "name": "Top",
+    "enabled": true,
+    "targets": [ "i1" ],
+    "tool": "t2",
+    "strategy": "parallel",
+    "scallop_height_mm": 0.02,
+    "step_over_fraction": null,
+    "step_down_mm": null,
+    "angle_deg": 0.0,
+    "direction": "both_ways",
+    "leave_mm": 0.0,
+    "slope_min_deg": 0.0,
+    "slope_max_deg": 45.0,
+    "adaptive": true,
+    "cleanup": null,
+    "boundary": "around_model",
+    "safe_z_mm": 15.0
+  },
+  {
+    "kind": "profile",
+    "id": "op4",
+    "name": "Cut out",
+    "enabled": true,
+    "targets": [ "i1" ],
+    "tool": "t1",
+    "side": "outside",
+    "depth_mm": 8.0,
+    "step_down_mm": null,
+    "direction": "climb",
+    "through_cut_allowance_mm": 0.2,
+    "safe_z_mm": 15.0,
+    "tabs": {
+      "placement": { "kind": "count", "count": 4 },
+      "width_mm": 8.0,
+      "height_mm": 3.0,
+      "shape": "rect",
+      "on_holes": false,
+      "avoid_corners": true
+    },
+    "machining_order": "full_depth_first",
+    "entry": { "ramp": { "angle_deg": 15.0 } },
+    "lead": { "radius_mm": 3.0, "sweep_deg": 90.0, "lead_out": true, "overcut_mm": 1.0 },
+    "corner_relief": "none",
+    "last_pass": null,
+    "start": "auto"
+  }
+],
+```
+
+| Operation | What changed |
+| --- | --- |
+| `op2` "Steep sides" | `"strategy": "waterline"`, `slope_min_deg` 45 and `slope_max_deg` 90: rings only where the surface is 45° or steeper. A ring goes one way round, so `direction` is `"climb"`: a Waterline has no Both ways. With a ball nose, the scallop height sets the height between rings as well as the spacing of the rings `adaptive` adds. |
+| `op3` "Top" | The Parallel of step 4, with `slope_min_deg` 0 and `slope_max_deg` 45: only where the surface is 45° or shallower. |
+| `op4` "Cut out" | The Profile of step 4, renumbered. |
+
+The two ranges meet at 45°: each patch of the surface is given to one
+finish or the other, so nothing is left between them and nothing is
+cut twice. In the app, the Waterline's editor shows its own rows. Step-down
+reads the tool's 1.5 mm in grey, but with a ball nose and a scallop
+height it is the scallop height that sets it: here 0.36 mm.
+
+![The Surface Finish's editor on "Steep sides": Waterline chosen, Step-down showing the tool's 1.5 mm, Scallop height 0.02 mm, Direction Climb, Adaptive on, Slope from 45 and Slope to 90; beside it the toolpaths, the Waterline's rings in red round the tile's edge and the Parallel's passes in green over its top](figures/app/relief-05-steep-sides.png)
+
+Pasting the operations dropped the cut-out's tabs; place
+them again:
+
+<!-- doc-test: run -->
+```sh
+dreamcarve tabs place relief.dcv op4
+```
+
+Check it:
+
+<!-- doc-test: run -->
+```sh
+dreamcarve check relief.dcv
+```
+
+<!-- doc-test: prints -->
+```text
+warning: tool_change_avoidable: tool `t1` (`1/4 end mill`) is used by operations `op1`, `op4`, which do not run one after another, so it is fitted more than once; put those operations next to each other to save a tool change (operations always run in the order listed)
+Program 1 (T1):
+  Extents (machine coordinates, mm, tool centre): X 6.505..73.495, Y 6.505..73.495, Z -7.700..15.000
+    The cutter's edge reaches X 3.330..76.670, Y 3.330..76.670; keep clamps outside that.
+  Estimated time: 2 min 16 s (cutting 2 min 13 s, dwells 3 s); 1.7 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+Program 2 (T2):
+  Extents (machine coordinates, mm, tool centre): X 8.344..71.656, Y 8.344..71.656, Z -8.000..15.000
+    The cutter's edge reaches X 6.756..73.244, Y 6.756..73.244; keep clamps outside that.
+  Estimated time: 20 min 17 s (cutting 20 min 14 s, dwells 3 s); 5.1 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+Program 3 (T1):
+  Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..73.175, Z -8.200..15.000
+    The cutter's edge reaches X 0.650..76.350, Y 3.650..76.350; keep clamps outside that.
+  Estimated time: 53 s (cutting 50 s, dwells 3 s); 169 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+Estimated total time: 23 min 26 s (cutting 23 min 17 s, dwells 9 s); 6.9 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+relief.dcv: 0 error(s), 1 warning(s)
+```
+
+Both finishes use the ball nose, so they are one program, the second.
+It is longer: about twenty minutes, against nearly nine for the one
+Parallel. Some of that is the rings, and much of it is the air between
+them: the steep parts of this tile are many small patches, and each
+piece of a ring or a pass is entered by lifting to safe Z and plunging
+again at the plunge rate. A model with tall, continuous sides, a bowl
+or a figure, spends far less of its time in the air.
+
+<!-- doc-test: run -->
+```sh
+dreamcarve simulate relief.dcv
+```
+
+<!-- doc-test: prints -->
+```text
+Simulated the stock, 80.000 mm × 80.000 mm × 8.000 mm, as 1024 × 1024 cells of 0.078 mm.
+4 operations in 4 tool runs, 23 min 17 s of moves.
+Deepest cut: 8.000 mm by `Cut out` (op4).
+Cut through: 1444.6 mm² by `Cut out` (op4).
+Removed: 27.48 cm³.
+Uncut material, more than 0.300 mm above what the shapes ask for:
+  `Steep sides` (op2): 2 places, 9.0 mm², up to 0.869 mm
+  `Top` (op3): 2 places, 10.4 mm², up to 0.900 mm
+A place narrower than about two cells (0.156 mm) is not found.
+No gouges: nowhere is the stock more than 0.100 mm below what must stay.
+```
+
+Still no gouges. The uncut places are the same four beside the tabs,
+now shared between the two finishes.
+
+![The relief carved in the Simulate step with the two finishes, "Steep sides" and "Top", and the cut-out; under Result, No gouges](figures/app/relief-06-steep-and-top.png)
+
+Export and cut as in steps 7 and 8; the ball nose's program now holds
+both finishes, "Steep sides" first:
+
+<!-- doc-test: run -->
+```sh
+dreamcarve export relief.dcv
+```
+
+<!-- doc-test: contains relief-2-T2.nc -->
+```text
+( Operation 1: Steep sides )
+( Tool 2: 1/8 ball nose )
+```
+
+[Surface Finish](../user-guide/surface-finish.md#the-slope-range) says
+more about slope ranges, and what each Waterline setting does.
+
 ## In the app
 
 Everything above can be done in the window, `dreamcarve-app`:
@@ -456,7 +661,7 @@ Everything above can be done in the window, `dreamcarve-app`:
    height** of 0.02; the spacing it comes to is shown under the field.
    Then a Profile round the model with four tabs, as for any shape.
 
-   ![The Surface Finish's editor beside the relief's toolpaths: the tool 1/8 ball nose, Parallel chosen with Waterline and Constant scallop marked Not available yet, and the closed groups' summaries: Stock to leave 0 mm, Scallop 0.02 mm, angle 0°, both ways, Boundary Around the model, Safe Z 15 mm](figures/app/relief-03-finish.png)
+   ![The Surface Finish's editor beside the relief's toolpaths: the tool 1/8 ball nose, Parallel chosen, Waterline beside it and Constant scallop marked Not available yet, and the closed groups' summaries: Stock to leave 0 mm, Scallop 0.02 mm, angle 0°, both ways, Boundary Around the model, Safe Z 15 mm](figures/app/relief-03-finish.png)
 
 5. On Simulate, watch it cut. Under **Result**, **Gouges** says *No
    gouges.*; tick **Uncut material** to see the places beside the tabs.
