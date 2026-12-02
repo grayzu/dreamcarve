@@ -713,6 +713,18 @@ spec it belongs to.
   new fixture, `extensions-declared.3mf`, the same file with nothing
   required, which the app's sheet test and the review's `b5` picture
   use (`b5` not taken again here).
+- Waterline, flats and tops with Adaptive off (the book's writer's
+  finding). **Tops and the areas at a flat's height are filled whether
+  Adaptive is on or off**, as functional 144 says; only the other bands
+  between levels are Adaptive's. Upstream fills tops and bands only
+  with its refinement on, so this departs from it where the spec does.
+  The work bound that may space added rings wider now counts the
+  filled tops and flats with Adaptive off. Four tests that counted every
+  ring as a level's (`one_boss_is_finished_before_the_next`,
+  `a_ring_is_not_cut_twice`, `the_leave_is_left_beside_and_above`, and
+  the cone's acceptance 180) now count the levels' own rings; the boss's
+  flat top is filled as well. The cone golden (`surface-cone-waterline`)
+  and every Waterline in the book have Adaptive on and are unchanged.
 
 ## Where it stands
 

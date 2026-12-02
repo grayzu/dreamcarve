@@ -33,14 +33,16 @@
 //!    and the stand-off ([`STAND_OFF_MARGIN_MM`]): the level's **area**,
 //!    whose outlines are its rings. Each level's area holds the area
 //!    of the level above.
-//! 3. *Added rings* (`adaptive`, on unless the operation turns it
-//!    off): between a level's area and the areas of the level above
-//!    inside it lies a band of surface no level ring crosses. Rings
-//!    are laid in it a spacing apart, measured from the lower ring
-//!    inwards, wherever the band is wider than a spacing. An area with
-//!    nothing above inside it, a top or a flat, is filled the same way
-//!    to its middle. So no point of a band is farther than a spacing,
-//!    in plan, from a ring.
+//! 3. *Added rings*: between a level's area and the areas of the level
+//!    above inside it lies a band of surface no level ring crosses.
+//!    Rings are laid in it a spacing apart, measured from the lower
+//!    ring inwards, wherever the band is wider than a spacing. An area
+//!    with nothing above inside it, a top, is filled the same way to
+//!    its middle. Tops and the areas at a flat's height are filled
+//!    always (functional 144); every other band only with `adaptive`
+//!    on, as it is unless the operation turns it off. So with
+//!    `adaptive` no point of a band is farther than a spacing, in plan,
+//!    from a ring.
 //! 4. *Heights.* A ring's plan is its level's; its height is the
 //!    cutter's own. Every point is at the contact height of the cutter
 //!    there with the stock to leave ([`Refined::drop_over_mm`], over
@@ -370,6 +372,11 @@ pub(super) fn levels(
     out.extend(below.iter().map(|level| level.z_mm));
     Ok(out)
 }
+
+/// How near a level must be to a flat's height to be that flat's, mm:
+/// the levels take the flats' heights as they are, so this only covers
+/// rounding.
+const FLAT_LEVEL_MM: f64 = 1e-6;
 
 /// One piece of a ring as it is laid out, before its heights are read.
 #[derive(Debug, Clone)]
@@ -1353,19 +1360,15 @@ fn finish(
         levels,
         limit: limits.levels,
     };
-    let heights = levels(
-        top_mm,
-        floor_mm,
-        step_down_mm,
-        &flats_mm(&surface, radius_mm),
-    )
-    .map_err(|refused| match refused {
-        LevelsRefused::Step => CamError::InvalidStepDown {
-            op: op.id.clone(),
-            step_down_mm,
-        },
-        LevelsRefused::TooMany(levels) => too_many(levels),
-    })?;
+    let flats = flats_mm(&surface, radius_mm);
+    let heights =
+        levels(top_mm, floor_mm, step_down_mm, &flats).map_err(|refused| match refused {
+            LevelsRefused::Step => CamError::InvalidStepDown {
+                op: op.id.clone(),
+                step_down_mm,
+            },
+            LevelsRefused::TooMany(levels) => too_many(levels),
+        })?;
     if heights.len() > limits.levels {
         return Err(too_many(heights.len()));
     }
@@ -1416,6 +1419,19 @@ fn finish(
             .collect()
     };
     let bound_of = |node: &Node| heights.get(node.level).map_or(floor_mm, |z| z - rim_mm);
+    // Functional 144: rings are added on flats and at the model's tops
+    // whether or not *Adaptive* is on; only the bands between levels are
+    // Adaptive's. A top is an area with nothing of the level above
+    // inside it; a flat's area is one at a flat's own height.
+    let filled = |node: &Node| {
+        op.adaptive
+            || node.children.is_empty()
+            || heights.get(node.level).is_some_and(|z_mm| {
+                flats
+                    .iter()
+                    .any(|flat_mm| (flat_mm - z_mm).abs() <= FLAT_LEVEL_MM)
+            })
+    };
 
     // 3: the levels' own rings, where they may be cut.
     let allowed = Allowed {
@@ -1454,9 +1470,9 @@ fn finish(
     // the spacing that fits it in what the levels' rings leave.
     let mut firsts: Vec<Option<Vec<Region>>> = vec![None; nodes.len()];
     let mut added_spacing_mm = spacing_mm;
-    if op.adaptive {
+    {
         let mut asked_length_mm = 0.0_f64;
-        for (id, node) in nodes.iter().enumerate() {
+        for (id, node) in nodes.iter().enumerate().filter(|(_, node)| filled(node)) {
             let (inner, left_mm2) = first_step(&node.region, &children_of(node), spacing_mm);
             if left_mm2 > MIN_BAND_MM2 {
                 asked_length_mm += left_mm2 / spacing_mm;
@@ -1487,7 +1503,7 @@ fn finish(
         let Some(node) = nodes.get(id) else {
             continue;
         };
-        if op.adaptive && !truncated {
+        if filled(node) && !truncated {
             let bound_mm = bound_of(node);
             let mut touches: Vec<Point> = Vec::new();
             let mut runs: Vec<Run> = Vec::new();

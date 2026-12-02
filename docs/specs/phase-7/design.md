@@ -1760,8 +1760,11 @@ As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
   Waterline. Round joins, not upstream's mitres.
 - **Added rings, one scheme**: a level's area less the areas of the
   level above inside it is a band, filled from its outer ring inwards a
-  spacing apart until nothing is left; a top or a flat, with nothing
-  above, is filled to its middle and touched there. No tip stacks, no
+  spacing apart until nothing is left; a top, with nothing above, is
+  filled to its middle and touched there. Tops and the areas at a
+  flat's own height are filled whether *Adaptive* is on or off
+  (functional 144; fixed after the book's writer found them filled only
+  with it on, as upstream does); every other band only with it on. No tip stacks, no
   terminal caps, no coarse ring suppressed. The heights are the drop's,
   not interpolated between levels. Stays on with *Inside shapes*.
 - **Order**: the areas form a tree by containment, cut depth first, one

@@ -64,7 +64,7 @@ with its true shape.
 | | **Stepover** | the tool's | `step_over_fraction` | The spacing as a fraction of the bit's diameter, where no scallop height sets it. Absent while one does. A Waterline spaces the rings it adds by it |
 | | **Angle** | 0° | `angle_deg` | Parallel only: the passes' direction, counter-clockwise from the X axis: 0 runs them along X, 90 along Y |
 | | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"` cuts every pass the same way and lifts to come back; `"both_ways"`, Parallel only, cuts there and back, which halves the travel |
-| | **Adaptive** | on | `adaptive` | Waterline only: adds rings on flats, at tops and where the surface between two levels is shallow |
+| | **Adaptive** | on | `adaptive` | Waterline only: adds rings where the surface between two levels is shallow. Flats and tops get their rings either way |
 | | **Slope from**, **Slope to** | empty | `slope_min_deg`, `slope_max_deg` | Cut only where the surface is this steep, 0° flat to 90° upright ([below](#the-slope-range)) |
 | **Boundary** | **Boundary** | Around the model | `boundary` | Where it cuts ([below](#boundary)) |
 | **Heights** | **Safe Z** | the project's | `safe_z_mm` | Retract height above the stock top |
@@ -145,16 +145,17 @@ Its settings:
   one.
 - **Stock to leave.** The bit stays that far off the surface, beside
   and above, for a second finish.
+- **Flats and tops** are always filled: a flat large enough for the
+  bit, and the top of each rise, are cut ring by ring a spacing apart
+  to the middle, which the bit touches.
 - **Adaptive**, on by default. Levels a step-down apart are close
-  together in plan on a steep side and far apart on a shallow one, and
-  a flat or a top has nothing in it but the ring round its edge.
+  together in plan on a steep side and far apart on a shallow one.
   Adaptive adds rings wherever the surface between a level's ring and
   the rings of the level above is wider than the spacing, from the
-  lower ring inwards a spacing apart, and it fills a flat or a top
-  ring by ring to its middle. So no point of the surface is further
-  than the spacing, seen from above, from a ring. Off, only the levels'
-  rings are cut, and a flat's level is cut round its edge only: quick,
-  and right for a model of upright walls.
+  lower ring inwards a spacing apart. So no point of the surface is
+  further than the spacing, seen from above, from a ring. Off, only the
+  levels' rings are cut, with the flats and tops: quick, and right for
+  a model of upright walls.
 - **Slope from** and **Slope to.** The rings are cut only where the
   surface is that steep ([below](#the-slope-range)).
 

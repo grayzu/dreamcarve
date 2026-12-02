@@ -373,7 +373,7 @@ fn flats_and_the_top_get_their_rings() {
     for (level_mm, radius_mm) in [(14.0, 4.0), (11.0, 4.0), (8.0, 9.0), (5.0, 14.0)] {
         let piece = pieces
             .iter()
-            .find(|p| (p.bound_mm - level_mm).abs() < 1e-9)
+            .find(|p| !p.added && (p.bound_mm - level_mm).abs() < 1e-9)
             .unwrap();
         for p in points_of(&toolpath, piece) {
             assert_approx_eq!(p.z, level_mm, 1e-9);
@@ -710,11 +710,17 @@ fn one_boss_is_finished_before_the_next() {
         ..levels_only("a", "t1", 0.4, 2.0)
     };
     let (toolpath, _, pieces) = cut(&project, &op);
+    // Each boss's flat top is filled too (functional 144), and is part
+    // of finishing it.
     let sides: Vec<bool> = pieces
         .iter()
         .map(|piece| points_of(&toolpath, piece)[0].x < 50.0)
         .collect();
-    assert_eq!(sides.len(), 12, "six levels a boss");
+    assert_eq!(
+        pieces.iter().filter(|p| !p.added).count(),
+        12,
+        "six levels a boss"
+    );
     assert_eq!(sides.windows(2).filter(|w| w[0] != w[1]).count(), 1);
     let plunges = toolpath
         .moves
@@ -742,6 +748,8 @@ fn one_boss_is_finished_before_the_next() {
 #[test]
 fn a_ring_is_not_cut_twice() {
     let (toolpath, _, pieces) = cut(&boss(), &levels_only("b", "t3", 0.4, 1.0));
+    // The levels' own rings; the boss's top is filled as well.
+    let pieces: Vec<Piece> = pieces.into_iter().filter(|p| !p.added).collect();
     assert_eq!(pieces.len(), 8);
     let rings: Vec<Vec<Point3>> = pieces.iter().map(|p| points_of(&toolpath, p)).collect();
     for (i, a) in rings.iter().enumerate() {
@@ -770,7 +778,8 @@ fn the_leave_is_left_beside_and_above() {
         .unwrap();
     let off_mm = 3.175 + 0.5 + stand_off_mm(fine.fine_cell_mm());
     let mut lowest_mm = f64::INFINITY;
-    for piece in &pieces {
+    // The levels' own rings; the boss's top is filled as well.
+    for piece in pieces.iter().filter(|p| !p.added) {
         let points = points_of(&toolpath, piece);
         let least_x = points.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
         assert_approx_eq!(least_x, 20.0 - off_mm, 0.002);
