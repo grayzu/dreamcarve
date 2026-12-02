@@ -211,6 +211,18 @@ pub fn scallop_note(project: &Project, strings: &Strings, op: &Operation) -> Opt
     crate::tools::between_passes(strings, spacing_mm, project.display_units)
 }
 
+/// Why a Surface Finish's Step-down field is not what is cut with, when
+/// its scallop height sets the step-down: the field's help while it is
+/// so. Not built yet.
+#[must_use]
+pub fn step_down_set_by_scallop(
+    _project: &Project,
+    _strings: &Strings,
+    _op: &Operation,
+) -> Option<String> {
+    None
+}
+
 /// A value the editor offers and does not set: what it says, the
 /// button that takes it, and the one command taking it is.
 #[derive(Debug, Clone, PartialEq)]

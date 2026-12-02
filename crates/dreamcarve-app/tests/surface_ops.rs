@@ -538,6 +538,66 @@ fn a_surface_finish_shows_its_settings_by_strategy_and_tool() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// A Waterline in the window, as the book's writer found it (phase 7
+/// worklog, slice 16), through the accessibility tree. Switching a
+/// Parallel set to *Both ways* to Waterline leaves Direction on
+/// Conventional, the documented default, so the operation is cut and
+/// not refused. And while a ball nose's scallop height sets the
+/// step-down, the Step-down field shows the step-down that will be used
+/// and is not typed in: `2·√(2·1.5·0.05 − 0.05²)·sin 30°` = 0.384 mm
+/// for the 3 mm ball at 0.05 mm, where the tool's is grey otherwise.
+#[test]
+fn a_waterline_has_a_direction_and_shows_its_step_down() {
+    let (mut h, dir) = window("surface-waterline");
+    let id = add(&mut h, "Surface Finish");
+    pick_tool(&mut h, "3 mm ball nose (T2)");
+    h.get_by_role_and_label(Role::ComboBox, "Direction").click();
+    h.run();
+    h.get_by_label("Both ways").click();
+    h.run();
+    h.get_by_role_and_label(Role::RadioButton, "Waterline")
+        .click();
+    h.run();
+    settle(&mut h);
+    let Operation::SurfaceFinish(op) = operation(&h, &id) else {
+        panic!("a finish");
+    };
+    assert_eq!(op.strategy, FinishStrategy::Waterline);
+    assert_eq!(op.direction, dc_project::FinishDirection::Conventional);
+    // The control says so: a pill's Conventional is the one selected, or
+    // a dropdown reads Conventional.
+    let conventional = h
+        .query_by_role_and_label(Role::RadioButton, "Conventional")
+        .map(|pill| pill.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+        .or_else(|| {
+            h.query_by_role_and_label(Role::ComboBox, "Direction")
+                .map(|dropdown| {
+                    dropdown.accesskit_node().value().as_deref() == Some("Conventional")
+                })
+        });
+    assert_eq!(conventional, Some(true), "Direction shows Conventional");
+
+    // The tool's step-down, until a scallop height sets it.
+    let step_down = |h: &H| {
+        let node = h.get_by_role_and_label(Role::TextInput, "Step-down");
+        let node = node.accesskit_node();
+        (
+            node.is_disabled(),
+            node.placeholder().unwrap_or_default().to_owned(),
+            node.description().unwrap_or_default(),
+        )
+    };
+    let (disabled, placeholder, _) = step_down(&h);
+    assert!(!disabled);
+    assert!(placeholder.starts_with("tool's"), "{placeholder}");
+    type_in(&mut h, "Scallop height", "0.05");
+    let (disabled, placeholder, said) = step_down(&h);
+    assert!(disabled, "the scallop height sets it");
+    assert_eq!(placeholder, "scallop height's: 0.384 mm");
+    assert!(said.contains("Scallop height"), "{said}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// Capability 148 in place: a scallop height of zero, and one not below
 /// the ball's radius; a stepover out of its range; an angle that is no
 /// number; a raster angle out of its range. Each is said at its field,
