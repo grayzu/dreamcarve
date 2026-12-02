@@ -3389,18 +3389,23 @@ fn relief_with_surface_operations() -> dc_project::Project {
 }
 
 /// [`relief_with_surface_operations`] with its finish changed for the
-/// Surface Finish chapter and "Carve a relief" section 9: one Waterline,
-/// Climb (`waterline`), or, with `paired`, the finish split by slope
-/// into a Waterline "Steep sides" from 45° to 90° and a Parallel "Top"
-/// from 0° to 45°, as the chapter pastes them.
-fn relief_finished(waterline: bool, paired: bool) -> dc_project::Project {
+/// Surface Finish chapter and "Carve a relief" section 9: one finish of
+/// `strategy`, Climb for any but Parallel, which alone cuts both ways;
+/// or, with `paired`, the finish split by slope into a Waterline "Steep
+/// sides" from 45° to 90° and a Parallel "Top" from 0° to 45°, as the
+/// chapter pastes them.
+fn relief_finished(strategy: dc_project::FinishStrategy, paired: bool) -> dc_project::Project {
     use dc_project::{FinishDirection, FinishStrategy, Operation, OperationId};
     let mut project = relief_with_surface_operations();
     let Some(Operation::SurfaceFinish(parallel)) = project.operations.get(1).cloned() else {
         panic!("the relief's second operation is its finish");
     };
     let mut ring = parallel.clone();
-    ring.strategy = FinishStrategy::Waterline;
+    ring.strategy = if paired {
+        FinishStrategy::Waterline
+    } else {
+        strategy
+    };
     ring.direction = FinishDirection::Climb;
     if paired {
         ring.name = "Steep sides".to_owned();
@@ -3413,9 +3418,78 @@ fn relief_finished(waterline: bool, paired: bool) -> dc_project::Project {
         top.slope_max_deg = Some(45.0);
         project.operations.insert(2, Operation::SurfaceFinish(top));
     }
-    if waterline || paired {
+    if strategy != FinishStrategy::Parallel || paired {
         project.operations[1] = Operation::SurfaceFinish(ring);
     }
+    project
+}
+
+/// The tray of "Design in a 3D modeller" (`tray-1.stl`, 60 × 40 × 12 mm
+/// with a pocket 6 mm deep) 10 mm in from the edges of stock 80 × 60 ×
+/// 15 mm, its top at the stock top, with the relief's tools: a Surface Rough with the 1/4 in end
+/// mill leaving 0.3 mm, and a Surface Finish "Finish" with the same end
+/// mill, Parallel, cleaning up after roughing, walls and floors (the
+/// Surface Finish chapter's "After roughing").
+fn tray_cleaned_up(file: &Path) -> dc_project::Project {
+    use dc_project::{
+        Boundary, Cleanup, ClearanceStrategy, CutDirection, Entry, FinishDirection, FinishStrategy,
+        Operation, OperationId, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, ToolId,
+    };
+    let mut project = dc_app::App::new_project().expect("a project");
+    project.stock.width_mm = 80.0;
+    project.stock.height_mm = 60.0;
+    project.stock.thickness_mm = Some(15.0);
+    let mut project = common::with_model(&project, file, "tray", "tray.stl");
+    let instance = &mut project.instances[0];
+    instance.transform = instance
+        .transform
+        .then(dc_geometry::Transform::translate(10.0, 10.0));
+    project.tools = relief_with_surface_operations().tools;
+    let targets = vec![project.instances[0].id.clone()];
+    let rough = SurfaceRoughOp {
+        id: OperationId::new("rough"),
+        name: "Rough".to_owned(),
+        enabled: true,
+        targets: targets.clone(),
+        tool: ToolId::new("t1"),
+        step_down_mm: None,
+        step_over_fraction: None,
+        clearance: ClearanceStrategy::Offset,
+        direction: CutDirection::Conventional,
+        order: SurfaceOrder::ByArea,
+        leave_radial_mm: 0.3,
+        leave_axial_mm: 0.3,
+        entry: Entry::Plunge,
+        boundary: Boundary::AroundModel,
+        safe_z_mm: 15.0,
+    };
+    let finish = SurfaceFinishOp {
+        id: OperationId::new("finish"),
+        name: "Finish".to_owned(),
+        enabled: true,
+        targets,
+        tool: ToolId::new("t1"),
+        strategy: FinishStrategy::Parallel,
+        scallop_height_mm: None,
+        step_over_fraction: None,
+        step_down_mm: None,
+        angle_deg: 0.0,
+        direction: FinishDirection::Conventional,
+        leave_mm: 0.0,
+        slope_min_deg: None,
+        slope_max_deg: None,
+        adaptive: true,
+        cleanup: Some(Cleanup {
+            walls: true,
+            floors: true,
+        }),
+        boundary: Boundary::AroundModel,
+        safe_z_mm: 15.0,
+    };
+    project.operations = vec![
+        Operation::SurfaceRough(rough),
+        Operation::SurfaceFinish(finish),
+    ];
     project
 }
 
@@ -3455,9 +3529,10 @@ fn select_first(h: &mut H) {
 /// lake's picture of heights, a model's and a heightmap's Properties,
 /// the two surface operations' editors, the Simulate step on the carved
 /// relief and lake and on a plaque a Pocket gouges, the relief finished
-/// by Parallel and by Waterline from the top, the Waterline of "Carve a
-/// relief" section 9 with its slope range and that tile carved by the
-/// two finishes, and the change line
+/// by Parallel, by Waterline and by Constant scallop from the top, the
+/// Waterline of "Carve a relief" section 9 with its slope range and that
+/// tile carved by the two finishes, a finish's cleanup after roughing on
+/// the tray, and the change line
 /// of a linked model before and after **Update**. The models are the
 /// book's own fixtures (`tests/fixtures/book/`).
 #[test]
@@ -3532,14 +3607,24 @@ fn models_screenshots() {
     // Surface Finish's strategies on the relief, from the Simulate
     // step's top view, and the finish split by slope: the Waterline's
     // editor with its slope range, and the carved tile.
-    for (name, waterline) in [
-        ("surface-finish-parallel", false),
-        ("surface-finish-waterline", true),
+    for (name, strategy) in [
+        (
+            "surface-finish-parallel",
+            dc_project::FinishStrategy::Parallel,
+        ),
+        (
+            "surface-finish-waterline",
+            dc_project::FinishStrategy::Waterline,
+        ),
+        (
+            "surface-finish-constant-scallop",
+            dc_project::FinishStrategy::ConstantScallop,
+        ),
     ] {
         let job = dir.join(format!("{name}.dcv"));
         std::fs::write(
             &job,
-            dc_project::save(&relief_finished(waterline, false)).expect("it saves"),
+            dc_project::save(&relief_finished(strategy, false)).expect("it saves"),
         )
         .expect("the strategy's job");
         if let Some(mut h) = window(&dir, Some(job), &dialogs) {
@@ -3554,7 +3639,8 @@ fn models_screenshots() {
     let job = dir.join("relief-steep-and-top.dcv");
     std::fs::write(
         &job,
-        dc_project::save(&relief_finished(false, true)).expect("it saves"),
+        dc_project::save(&relief_finished(dc_project::FinishStrategy::Parallel, true))
+            .expect("it saves"),
     )
     .expect("the paired job");
     if let Some(mut h) = window(&dir, Some(job), &dialogs) {
@@ -3573,6 +3659,36 @@ fn models_screenshots() {
         go_to(&mut h, "Simulate");
         settle(&mut h);
         shoot(&mut h, &quick, "relief-06-steep-and-top", Crop::Window);
+    }
+
+    // The cleanup after roughing on the tray: the finish's editor with
+    // After roughing, Walls and Floors, beside its toolpaths.
+    let file = dir.join("tray.stl");
+    std::fs::copy(book("tray-1.stl"), &file).expect("the tray");
+    let job = dir.join("tray-cleanup.dcv");
+    std::fs::write(
+        &job,
+        dc_project::save(&tray_cleaned_up(&file)).expect("it saves"),
+    )
+    .expect("the cleanup job");
+    if let Some(mut h) = window(&dir, Some(job), &dialogs) {
+        // The groups are as the last window left them: Depth closed and
+        // Strategy open, so its rows are in view.
+        open_operation(&mut h, "Finish");
+        if h.query_all_by_label("Stock to leave").next().is_some() {
+            open_group(&mut h, "Depth");
+        }
+        if h.query_all_by_label("After roughing").next().is_none() {
+            open_group(&mut h, "Strategy");
+        }
+        editor_picture(
+            &mut h,
+            &guide,
+            "Finish",
+            &[],
+            &["After roughing", "Walls", "Floors"],
+            "surface-finish-cleanup",
+        );
     }
 
     // The lake: the heightmap's sheet, its Properties, and carved.
