@@ -427,6 +427,70 @@ spec it belongs to.
   from the model's section at the nearest, the radius and the leave
   exactly. The rough tests read an arc as its chord; the coverage test
   does not.
+- Slice 12, the safety pass. **A finish is held to the surface its
+  generator used, at the generator's own step**: every cutting block
+  is read at its ends and every 0.03 mm between against
+  `Refined::drop_within_mm + leave` on `Surface::refined` of
+  `surface_finish_cell_mm`, the floor (`floor_at`), the domain
+  (`domain_holds`) and the kept material (`clear_within`). **The
+  tolerance is the program's rounding and no more**: half a unit in
+  the last place, measured at 0.000500 mm in millimetres and
+  0.001268 mm in inches on all six post-processors; so 0.0005 mm and
+  0.00127 mm in height, and the same on X and Y, which the drop and
+  the kept test are given as slack in plan, because a flat cutter's
+  edge rounded across a fine cell's side reads a cell the generator
+  did not (found by the first test of it: the drop jumps). Capped at
+  S24's 0.01 mm: a post-processor writing inches to three places is
+  refused. **A rough is held to its levels' areas, not to
+  `Surface::domain`**, which for a rough is wider than anything it
+  cuts: `surface_rough_areas` gives, from the project and before any
+  path is laid, what each level clears, and a block passes when it is
+  in a level's area at or below its height as a Pocket's is in its
+  region (S9's slack, no arc-fit tolerance). `rough.rs` was split for
+  it (`level_areas`, then the cutting), the goldens unchanged.
+  **A finish *Around the model* in a recess now keeps the recess's
+  walls** (`boundary::recess`, `within_walls`): its domain is the
+  cutter's radius inside the deepest containing Pockets' area, and
+  outside that area is kept as outside *Inside shapes*; a rough,
+  *The whole stock* and *Inside shapes* are as they were. Functional
+  145 says so. **No arc is fitted to either kind**; a rough's own arcs
+  (the Pocket code's corners, a helix) are kept and held as its lines
+  are; the pass reads a surface span with arc fitting off, so an arc
+  there is the toolpath's own or S6 refuses it. Three errors,
+  `BelowSurfaceFloor`, `InsideModel`, `InKeptMaterial`, each with the
+  operation, the line and the point; rule 17 in the book's Safety
+  chapter. **Export is open**: `check`, `export` and the window's
+  export write both kinds on all six post-processors and both splits.
+  Acceptance 190's four projects (the relief example with a rough and
+  a finish before its cut-out, the same 2 mm up and 2 mm down, and a
+  lake bed from a 32 × 24 picture) are built by
+  `dc-job`'s `tests/surface_programs.rs`, with the relief's own end
+  mill and a ball nose of its rates, and held to 66 committed programs
+  in `crates/dc-job/tests/expected/surface/` (2.1 MB; `DC_BLESS=1`
+  writes them). The four PureCutCNC cases are written through the pass
+  in `dc-gcode`'s `golden.rs`, and each rough's program is held to
+  `program.nc` in its levels, to 0.001 mm; where the rings run stays
+  compared at the toolpath in `dc-cam`, since a program-level
+  comparison would be the same one again. S26 on written programs is
+  S10 of the pass, and a test on every fixture and post-processor;
+  a tool with no spindle speed writes no program for either kind.
+  **Open, found here and not closed:** a rough protects what its
+  levels' sections show, so a model widest between two levels under an
+  overhang (a ball on a stem) is cut into by the bulge between them,
+  `step² / (8 r)`, when it leaves nothing beside the model; generator
+  and check share it. And `Surface::domain` of a rough is still the
+  wide one, which `surface_finish_outside_rough` (the second worktree)
+  should not take as what a rough clears: `surface_rough_areas` is.
+  Nothing of this has been cut on a machine. For slices 15 to 18: the
+  check knows no strategy. Any finish is held at every 0.03 mm to
+  `drop_within_mm` on the surface of `surface_finish_cell_mm`, so a
+  new strategy must put every point of every move at or above
+  `Refined::drop_mm + leave` there (a Waterline's rings from sections
+  will not be, without being dropped onto it), keep its points in
+  `Surface::domain`, and write straight moves; `Held::of_finish` is
+  unresolved until `surface_finish_cell_mm` answers for the strategy,
+  which is where one is let in. A slope range narrows the domain in
+  `Surface`, and the check follows it there.
 
 ## Where it stands
 
@@ -454,6 +518,9 @@ After it and slice 10's coverage test: 4,387 again, with 55 ignored
 sweeps against triangles came; the block's strict rough comparison is
 now a coverage test that runs; the two diagnostics that print are the
 new ignored ones).
+After slice 12's safety pass and export: 4,406, with 54 ignored (the
+update's toolpath half of acceptance 170 runs again) and the same one
+failing.
 
 ## Slices
 
@@ -471,7 +538,7 @@ new ignored ones).
 | 9 | Pocket, a level at a time. `pocket::level::{plan_level, cut_level}`; Pocket and V-Carve's clearing call them a pass at a time; the 29 golden cases unchanged | done |
 | 10 | Surface Rough. `dc_cam::surface::rough`: levels with flats, each level's area cleared by `pocket::level`, both strategies, directions and orders, entries from safe Z; `surface_floor_collapsed`, `surface_below_stock`, three errors; generated by `dc-job` and not exported until slice 12; the two PureCutCNC rough cases, in millimetres, compared at the toolpath: levels exactly, wall rings within 0.01 mm outside corners, the ring in a recess within 0.02 mm; the envelope under a Pocket from the model at the floor | done |
 | 11 | Surface Finish, Parallel. `dc_cam::surface::{parallel, refined}`: passes at an angle laid out as PureCutCNC's, each following the surface within 0.1 mm with the tool's own shape for all four cutters, the three directions, links that stay down only where they clear, the floor, tabs and kept material; `surface_beyond_flute`, `surface_scallop_not_used`, four errors and three bounds on the work; Waterline, Constant scallop, the slope range and cleanup refused by name; generated by `dc-job` and not exported until slice 12; the two PureCutCNC parallel cases, compared at the toolpath | done |
-| 12 | The safety pass and export | |
+| 12 | The safety pass and export. `Material::Surface` (S23 to S25 on the written program), no arc fitted, three errors, export open on six post-processors, acceptance 190's committed programs; a finish in a recess keeps its walls | safety pass and export done; Operations panel in the second worktree |
 | 13 | Update. `dc_job::model::update` and `apply_update`, `UpdateModels` and `RelinkModel` as undo steps, `dc_app::links`, `dreamcarve model update \| relink`, the changed-source warning of `check` and `export` (S27); a recorded source path classified part by part before any file is touched | done |
 | 14 | The window, links | |
 | 15 | The slope range | |
