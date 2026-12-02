@@ -84,6 +84,42 @@ impl SourceStamp {
     }
 }
 
+/// The extensions of the files a model is read from, lower case.
+const MODEL_EXTENSIONS: [&str; 8] = ["stl", "obj", "3mf", "png", "jpg", "jpeg", "tif", "tiff"];
+
+/// Whether the file named by the last part of `path` is a model file by
+/// its name: its last extension, whatever its case, is a mesh's or a
+/// height picture's. A name that ends in a dot or a space is not: some
+/// systems drop them, and then the name is another.
+#[must_use]
+pub fn is_model_name(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    if name.ends_with(['.', ' ']) {
+        return false;
+    }
+    name.rsplit_once('.').is_some_and(|(stem, extension)| {
+        !stem.is_empty()
+            && MODEL_EXTENSIONS
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(extension))
+    })
+}
+
+/// Whether *Open* may hand the file recorded as `recorded` to the
+/// program the system opens it with (functional spec, capability 136).
+/// The system runs a file that is a program, and a project file can
+/// come from anyone, so all of these must hold: the path is one that is
+/// followed ([`classify`]); it names a model file
+/// ([`is_model_name`]); and `read_as_model`, this session has read the
+/// file there and it read whole as a model. A shell checks the file it
+/// finds again before it launches anything.
+#[must_use]
+pub fn may_open(recorded: &str, read_as_model: bool) -> bool {
+    read_as_model
+        && !matches!(classify(recorded), Recorded::NotFollowed(_))
+        && is_model_name(recorded)
+}
+
 /// Where the recorded path `recorded` is: [`classify`] says what it is,
 /// and this makes the path, the only code that does. Nothing is looked
 /// up on disk, so a refused path is never touched.

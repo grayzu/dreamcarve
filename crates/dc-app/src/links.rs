@@ -150,6 +150,19 @@ impl Links {
             })
     }
 
+    /// Whether the file the model `id` records was read whole as a
+    /// model when last looked at, at a path that is followed: what
+    /// *Open* needs besides a model's name
+    /// ([`dc_job::model::may_open`]). A file that is only there is not
+    /// enough.
+    #[must_use]
+    pub fn was_read(&self, project: &Project, id: &ModelId) -> bool {
+        !matches!(self.state(project, id), SourceState::NotFollowed(_))
+            && self
+                .found(project, id)
+                .is_some_and(|(seen, _)| seen.settled && matches!(seen.found, Found::Read(_)))
+    }
+
     /// The fingerprint the file recorded as `path` was last read with.
     #[must_use]
     pub fn read_as(&self, path: &str) -> Option<SourceStamp> {

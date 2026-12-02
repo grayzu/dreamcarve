@@ -521,14 +521,9 @@ pub(crate) fn show_in_folder(state: &Export) {
     let Some(done) = &state.done else {
         return;
     };
-    let program = if cfg!(target_os = "macos") {
-        "open"
-    } else if cfg!(target_os = "windows") {
-        "explorer"
-    } else {
-        "xdg-open"
-    };
-    let _ = std::process::Command::new(program).arg(&done.dir).spawn();
+    // The folder the user exported to, checked to be one and handed over
+    // as a single argument.
+    crate::shell::links::open_folder(&done.dir);
 }
 
 /// The plan, under the step's output settings: the program split and the

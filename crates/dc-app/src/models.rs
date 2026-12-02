@@ -241,6 +241,11 @@ pub struct SourceRows {
     /// *Show in folder* and *Open* need. Nothing else is ever handed to
     /// the system.
     pub on_disk: bool,
+    /// Whether *Open* is offered: the file is a model file by its name
+    /// and was read as a model in this session
+    /// ([`dc_job::model::may_open`]). The system runs what it is handed
+    /// when that is a program, and a project can record any name.
+    pub can_open: bool,
     /// The Update automatically switch.
     pub follow: bool,
 }
@@ -256,6 +261,7 @@ fn source_rows(app: &App, model: &dc_project::Model) -> SourceRows {
             state: String::new(),
             problems: Problems::none(),
             on_disk: false,
+            can_open: false,
             follow: false,
         };
     };
@@ -307,6 +313,11 @@ fn source_rows(app: &App, model: &dc_project::Model) -> SourceRows {
                 .filter(|finding| finding.field.as_deref() == Some(at.as_str())),
         ),
         on_disk: !unsaved && app.links().is_there(app.project(), &model.id),
+        can_open: !unsaved
+            && dc_job::model::may_open(
+                &source.path,
+                app.links().was_read(app.project(), &model.id),
+            ),
         follow: source.follow,
     }
 }

@@ -404,7 +404,7 @@ fn source(ui: &mut Ui, state: &FrameState<'_>, section: &ModelSection, out: &mut
             let galley = icon.galley(ui, theme::ICON_SMALL_PX, colours.text);
             ui.painter()
                 .galley(rect.center() - galley.size() / 2.0, galley, colours.text);
-            ui.add(
+            let state = ui.add(
                 egui::Label::new(
                     egui::RichText::new(&shown.state)
                         .text_style(TextStyle::Small)
@@ -413,6 +413,11 @@ fn source(ui: &mut Ui, state: &FrameState<'_>, section: &ModelSection, out: &mut
                 .wrap()
                 .selectable(false),
             );
+            // Validation's own words for a path that is never followed
+            // are the Warnings drawer's; here they are the hover.
+            if !shown.problems.is_empty() {
+                let _ = state.on_hover_text(shown.problems.text());
+            }
         });
     }
     ui.add_space(4.0);
@@ -452,10 +457,18 @@ fn source(ui: &mut Ui, state: &FrameState<'_>, section: &ModelSection, out: &mut
                     Kind::Secondary,
                     Request::Show(model.clone()),
                 ),
+                // Only a model file that was read is handed to the
+                // system to open: it runs a file that is a program.
                 (
                     StrKey::ModelOpen,
-                    help(StrKey::ModelOpenHelp),
-                    shown.on_disk,
+                    if shown.can_open {
+                        StrKey::ModelOpenHelp
+                    } else if shown.on_disk {
+                        StrKey::ModelOpenRefusedHelp
+                    } else {
+                        absent
+                    },
+                    shown.can_open,
                     Kind::Secondary,
                     Request::Open(model.clone()),
                 ),
@@ -490,9 +503,6 @@ fn source(ui: &mut Ui, state: &FrameState<'_>, section: &ModelSection, out: &mut
         }
     });
     ui.add_space(4.0);
-    if !shown.problems.is_empty() {
-        crate::widgets::row::line(ui, false, &shown.problems.text());
-    }
     if shown.shown != SourceShown::None {
         let follow = strings.get(StrKey::ModelFollow);
         let help = strings.get(if followed {

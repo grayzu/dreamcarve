@@ -43,8 +43,8 @@ use std::time::Duration;
 use dc_app::links::{Applied, FileStat, applied, file_name};
 use dc_app::{App, Command, CommandError, SnapshotId, StrKey};
 use dc_job::model::{
-    Located, Reread as Model, SourceFile, SourceStamp, Update, locate, place_added, relinked,
-    update,
+    Located, Recorded, Reread as Model, SourceFile, SourceStamp, Update, classify, is_model_name,
+    locate, may_open, place_added, relinked, update,
 };
 use dc_project::{ModelId, ModelSource};
 use dreamcarve_shell::model_source::{self, Reread};
@@ -80,11 +80,201 @@ pub trait Sources: Send + Sync {
     fn read_named(&self, project_file: &Path, file: &Path)
     -> Result<(Vec<u8>, SourceFile), String>;
 
-    /// Opens `file` in the program the system opens it with.
-    fn open(&self, file: &Path);
+    /// Opens the file a project in `project_dir` records as `recorded`
+    /// in the program the system opens it with, when [`vetted`] finds
+    /// it to be a model file where the path may be followed. Whether
+    /// anything was launched.
+    fn open(&self, project_dir: Option<&Path>, recorded: &str) -> bool;
 
-    /// Shows `file` in the system's file manager.
-    fn show(&self, file: &Path);
+    /// Shows that file in the system's file manager, which neither
+    /// opens nor runs it, when [`vetted`] finds a regular file there.
+    /// Whether anything was launched.
+    fn show(&self, project_dir: Option<&Path>, recorded: &str) -> bool;
+}
+
+/// What a file is wanted for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wanted {
+    /// To be opened in the program the system opens it with.
+    Open,
+    /// To be shown in its folder.
+    Show,
+}
+
+/// The file a project in `project_dir` records as `recorded`, as it may
+/// be handed to the system: the canonical path of a regular file, found
+/// through `dc_job::model::locate` and checked again once every link in
+/// the path is resolved. `None`, and nothing is launched, when
+///
+/// - the recorded path is one that is never followed;
+/// - no regular file is there;
+/// - the path is recorded relative to the project and its canonical
+///   form is outside the project's canonical folder (a symbolic link
+///   that leaves the folder: polling still reads through it, as a
+///   user's own link, but it is not opened or shown);
+/// - it is wanted to [`Wanted::Open`] and the canonical file's name is
+///   not a model's (`tray.stl` linked to `tool.command`).
+#[must_use]
+pub fn vetted(project_dir: Option<&Path>, recorded: &str, wanted: Wanted) -> Option<PathBuf> {
+    let Located::File(file) = locate(project_dir, recorded) else {
+        return None;
+    };
+    let canonical = std::fs::canonicalize(&file).ok()?;
+    if !canonical.is_absolute() || !std::fs::metadata(&canonical).ok()?.is_file() {
+        return None;
+    }
+    if matches!(classify(recorded), Recorded::InsideProject(_)) {
+        let folder = std::fs::canonicalize(project_dir?).ok()?;
+        if !canonical.starts_with(&folder) {
+            return None;
+        }
+    }
+    if wanted == Wanted::Open && !is_model_name(&canonical.file_name()?.to_string_lossy()) {
+        return None;
+    }
+    Some(canonical)
+}
+
+/// A system whose launcher is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    /// macOS: `open`.
+    MacOs,
+    /// Windows: `rundll32 url.dll,FileProtocolHandler` and `explorer`.
+    Windows,
+    /// Everything else: `xdg-open`.
+    Linux,
+}
+
+impl Platform {
+    /// The one this program was built for.
+    #[must_use]
+    pub const fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_os = "windows") {
+            Self::Windows
+        } else {
+            Self::Linux
+        }
+    }
+}
+
+/// A program to start, with its arguments: never a shell's command
+/// line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Launch {
+    /// The program.
+    pub program: &'static str,
+    /// Its arguments, each one argument however it reads.
+    pub args: Vec<std::ffi::OsString>,
+    /// On Windows, the text after them on the command line, written as
+    /// it is: `explorer` reads `/select,"<path>"` itself and not as the
+    /// C runtime would.
+    pub raw: Option<String>,
+}
+
+/// A Windows path without the `\\?\` that `canonicalize` puts before a
+/// drive: `explorer` and the shell do not take it. A path that still
+/// starts with two separators after that (`\\?\UNC\…`, a device) is
+/// `None`: nothing on a network or a device is handed over.
+fn windows_plain(file: &Path) -> Option<String> {
+    let text = file.to_str()?;
+    let plain = text.strip_prefix(r"\\?\").unwrap_or(text);
+    let mut start = plain.chars();
+    let drive = start.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && start.next() == Some(':')
+        && start.next() == Some('\\');
+    (drive && !plain.contains('"')).then(|| plain.to_owned())
+}
+
+/// What starts `wanted` for `file` on `platform`; `None` for a path
+/// that is not absolute, which could read as an option. `file` is one
+/// argument: a space, a comma or a quote in it splits nothing.
+///
+/// - macOS: `open -- <file>` and `open -R -- <file>`; after `--`
+///   nothing is an option.
+/// - Windows: `rundll32 url.dll,FileProtocolHandler <file>` opens a
+///   document with the program registered for it, and `explorer
+///   /select,"<file>"` shows it; a Windows file name cannot hold a
+///   quote, and a path that does is refused.
+/// - Elsewhere: `xdg-open <file>`, and `xdg-open <its folder>` to show
+///   it, since nothing there selects a file. Not every `xdg-open` takes
+///   `--`; an absolute path starts with `/`, so it is no option.
+#[must_use]
+pub fn launch(platform: Platform, wanted: Wanted, file: &Path) -> Option<Launch> {
+    use std::ffi::OsString;
+    let plain = |program, args: Vec<OsString>| Launch {
+        program,
+        args,
+        raw: None,
+    };
+    match (platform, wanted) {
+        (Platform::Windows, wanted) => {
+            let path = windows_plain(file)?;
+            Some(match wanted {
+                Wanted::Open => plain(
+                    "rundll32",
+                    vec!["url.dll,FileProtocolHandler".into(), path.into()],
+                ),
+                Wanted::Show => Launch {
+                    program: "explorer",
+                    args: Vec::new(),
+                    raw: Some(format!("/select,\"{path}\"")),
+                },
+            })
+        }
+        _ if !file.has_root() => None,
+        (Platform::MacOs, Wanted::Open) => Some(plain("open", vec!["--".into(), file.into()])),
+        (Platform::MacOs, Wanted::Show) => {
+            Some(plain("open", vec!["-R".into(), "--".into(), file.into()]))
+        }
+        (Platform::Linux, Wanted::Open) => Some(plain("xdg-open", vec![file.into()])),
+        (Platform::Linux, Wanted::Show) => Some(plain("xdg-open", vec![file.parent()?.into()])),
+    }
+}
+
+/// What opens the folder `dir` in the system's file manager on
+/// `platform`: `open -- <dir>`, `explorer <dir>`, `xdg-open <dir>`.
+/// `None` for a path that is not absolute.
+#[must_use]
+pub fn launch_folder(platform: Platform, dir: &Path) -> Option<Launch> {
+    let (program, args) = match platform {
+        Platform::Windows => ("explorer", vec![windows_plain(dir)?.into()]),
+        _ if !dir.has_root() => return None,
+        Platform::MacOs => ("open", vec!["--".into(), dir.into()]),
+        Platform::Linux => ("xdg-open", vec![dir.into()]),
+    };
+    Some(Launch {
+        program,
+        args,
+        raw: None,
+    })
+}
+
+/// Opens the folder `dir` in the system's file manager, when it is a
+/// folder: its canonical path, as one argument.
+pub(crate) fn open_folder(dir: &Path) {
+    let Ok(canonical) = std::fs::canonicalize(dir) else {
+        return;
+    };
+    if canonical.is_dir()
+        && let Some(launch) = launch_folder(Platform::current(), &canonical)
+    {
+        start(&launch);
+    }
+}
+
+/// Starts `launch`; whether it started.
+fn start(launch: &Launch) -> bool {
+    let mut command = std::process::Command::new(launch.program);
+    command.args(&launch.args);
+    #[cfg(windows)]
+    if let Some(raw) = &launch.raw {
+        use std::os::windows::process::CommandExt as _;
+        command.raw_arg(raw);
+    }
+    command.spawn().is_ok()
 }
 
 /// The computer's own file system.
@@ -108,35 +298,16 @@ impl Sources for NativeSources {
         model_source::read(project_file, file).map_err(|e| e.to_string())
     }
 
-    fn open(&self, file: &Path) {
-        let mut command = if cfg!(target_os = "macos") {
-            std::process::Command::new("open")
-        } else if cfg!(target_os = "windows") {
-            std::process::Command::new("explorer")
-        } else {
-            std::process::Command::new("xdg-open")
-        };
-        let _ = command.arg(file).spawn();
+    fn open(&self, project_dir: Option<&Path>, recorded: &str) -> bool {
+        vetted(project_dir, recorded, Wanted::Open)
+            .and_then(|file| launch(Platform::current(), Wanted::Open, &file))
+            .is_some_and(|launch| start(&launch))
     }
 
-    fn show(&self, file: &Path) {
-        let mut command = if cfg!(target_os = "macos") {
-            let mut command = std::process::Command::new("open");
-            command.arg("-R").arg(file);
-            command
-        } else if cfg!(target_os = "windows") {
-            let mut select = std::ffi::OsString::from("/select,");
-            select.push(file);
-            let mut command = std::process::Command::new("explorer");
-            command.arg(select);
-            command
-        } else {
-            // No one way to select a file there: its folder.
-            let mut command = std::process::Command::new("xdg-open");
-            command.arg(file.parent().unwrap_or(file));
-            command
-        };
-        let _ = command.spawn();
+    fn show(&self, project_dir: Option<&Path>, recorded: &str) -> bool {
+        vetted(project_dir, recorded, Wanted::Show)
+            .and_then(|file| launch(Platform::current(), Wanted::Show, &file))
+            .is_some_and(|launch| start(&launch))
     }
 }
 
@@ -441,15 +612,26 @@ impl Poller {
             .name("dreamcarve-links".to_owned())
             .spawn(move || {
                 let read = |name: &str, bytes: &[u8], stamp: SourceStamp, recorded| {
-                    let same = records.iter().all(|source| stamp.is_of(source));
-                    if !parse || (same && !asked) {
+                    if !parse {
                         return Landed::Read {
                             stamp,
                             file: None,
                             recorded,
                         };
                     }
+                    // Always read as a model, the models' own bytes
+                    // too: a fingerprint detects change, not tampering,
+                    // and *Open* is offered only for a file that read.
                     match dc_app::links::reread(name, bytes) {
+                        // What every model of it already holds is not
+                        // kept a second time.
+                        Ok(_) if !asked && records.iter().all(|source| stamp.is_of(source)) => {
+                            Landed::Read {
+                                stamp,
+                                file: None,
+                                recorded,
+                            }
+                        }
                         Ok(file) => Landed::Read {
                             stamp,
                             file: Some(Arc::new(file)),
@@ -772,20 +954,8 @@ impl Poller {
                 self.notice = None;
                 None
             }
-            Request::Show(id) => match self.on_disk(app, &id) {
-                Some(file) => {
-                    self.sources.show(&file);
-                    None
-                }
-                None => Some(app.strings().get(StrKey::ModelNoFileHelp).to_owned()),
-            },
-            Request::Open(id) => match self.on_disk(app, &id) {
-                Some(file) => {
-                    self.sources.open(&file);
-                    None
-                }
-                None => Some(app.strings().get(StrKey::ModelNoFileHelp).to_owned()),
-            },
+            Request::Show(id) => self.hand_over(app, &id, Wanted::Show),
+            Request::Open(id) => self.hand_over(app, &id, Wanted::Open),
             Request::Relink(id) => {
                 let title = app.strings().get(StrKey::AppDialogRelinkTitle).to_owned();
                 let file = dialogs.open_model(&title)?;
@@ -820,22 +990,218 @@ impl Poller {
         );
     }
 
-    /// The file of the model `id`, when its recorded path is one that is
-    /// followed and a regular file is there now: the only path ever
-    /// handed to the system.
-    fn on_disk(&self, app: &App, id: &ModelId) -> Option<PathBuf> {
-        let source = app
-            .project()
+    /// *Show in folder* and *Open* for the model `id`: only what the
+    /// model's Source offers (a file that is there, at a path that is
+    /// followed; to be opened, a model file this session has read) is
+    /// asked of the system, which checks the file again ([`vetted`]).
+    /// What the status bar says when nothing was handed over.
+    fn hand_over(&self, app: &App, id: &ModelId, wanted: Wanted) -> Option<String> {
+        let refused = |key| Some(app.strings().get(key).to_owned());
+        let project = app.project();
+        let Some(source) = project
             .models
             .iter()
-            .find(|model| model.id == *id)?
-            .source
-            .as_ref()?;
-        let dir = Self::dir(app);
-        let Located::File(file) = locate(dir.as_deref(), &source.path) else {
-            return None;
+            .find(|model| model.id == *id)
+            .and_then(|model| model.source.as_ref())
+        else {
+            return refused(StrKey::ModelNoFileHelp);
         };
-        self.sources.stat(dir.as_deref(), &source.path)?;
-        file.is_absolute().then_some(file)
+        let dir = Self::dir(app);
+        let links = app.links();
+        let done = match wanted {
+            Wanted::Open => {
+                if !may_open(&source.path, links.was_read(project, id)) {
+                    return refused(StrKey::ModelOpenRefusedHelp);
+                }
+                self.sources.open(dir.as_deref(), &source.path)
+            }
+            Wanted::Show => {
+                if !links.is_there(project, id) {
+                    return refused(StrKey::ModelNoFileHelp);
+                }
+                self.sources.show(dir.as_deref(), &source.path)
+            }
+        };
+        if done {
+            None
+        } else {
+            refused(match wanted {
+                Wanted::Open => StrKey::ModelOpenRefusedHelp,
+                Wanted::Show => StrKey::ModelNoFileHelp,
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::panic,
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::indexing_slicing,
+        reason = "test code reports failure by panicking"
+    )]
+
+    use std::ffi::OsString;
+
+    use super::*;
+
+    fn args(launch: &Launch) -> Vec<&str> {
+        launch
+            .args
+            .iter()
+            .map(|arg| arg.to_str().unwrap())
+            .collect()
+    }
+
+    /// The path is one argument on every system, whatever is in it: a
+    /// space, a comma, a quote, a leading dash in its name. Nothing is a
+    /// shell's command line, and nothing can read as an option: after
+    /// `--` on macOS, and an absolute path elsewhere.
+    #[test]
+    fn the_file_is_one_argument_on_every_system() {
+        let file = Path::new("/home/jo/my models/-R, \"tray\" v2.stl");
+        let whole = OsString::from(file);
+
+        let open = launch(Platform::MacOs, Wanted::Open, file).unwrap();
+        assert_eq!(open.program, "open");
+        assert_eq!(open.args, [OsString::from("--"), whole.clone()]);
+        let show = launch(Platform::MacOs, Wanted::Show, file).unwrap();
+        assert_eq!(show.program, "open");
+        assert_eq!(
+            show.args,
+            [OsString::from("-R"), OsString::from("--"), whole.clone()]
+        );
+
+        let open = launch(Platform::Linux, Wanted::Open, file).unwrap();
+        assert_eq!((open.program, &open.args), ("xdg-open", &vec![whole]));
+        // Shown is its folder opened: the file itself is never opened.
+        let show = launch(Platform::Linux, Wanted::Show, file).unwrap();
+        assert_eq!(show.program, "xdg-open");
+        assert_eq!(args(&show), ["/home/jo/my models"]);
+        for launch in [&open, &show] {
+            assert!(launch.raw.is_none());
+            assert!(args(launch).iter().all(|arg| arg.starts_with('/')));
+        }
+
+        // A folder, for the export's *Show in folder*.
+        let dir = Path::new("/home/jo/-out, \"x\"");
+        let folder = launch_folder(Platform::MacOs, dir).unwrap();
+        assert_eq!(
+            (folder.program, args(&folder)),
+            ("open", vec!["--", "/home/jo/-out, \"x\""])
+        );
+        let folder = launch_folder(Platform::Linux, dir).unwrap();
+        assert_eq!(
+            (folder.program, args(&folder)),
+            ("xdg-open", vec!["/home/jo/-out, \"x\""])
+        );
+        let folder = launch_folder(Platform::Windows, Path::new(r"\\?\C:\out, x")).unwrap();
+        assert_eq!(
+            (folder.program, args(&folder)),
+            ("explorer", vec![r"C:\out, x"])
+        );
+        for platform in [Platform::MacOs, Platform::Linux, Platform::Windows] {
+            assert_eq!(launch_folder(platform, Path::new("-R")), None);
+        }
+
+        // A path that is not absolute could be an option: refused.
+        for platform in [Platform::MacOs, Platform::Linux, Platform::Windows] {
+            for wanted in [Wanted::Open, Wanted::Show] {
+                assert_eq!(launch(platform, wanted, Path::new("-R")), None);
+                assert_eq!(launch(platform, wanted, Path::new("tray.stl")), None);
+            }
+        }
+    }
+
+    /// Windows: a document is opened by the shell's handler for a file,
+    /// never by `explorer <file>`; shown, it is selected in its folder,
+    /// the path quoted whole so a comma or a space splits nothing. The
+    /// `\\?\` of a canonical path is dropped; a network or device path
+    /// and a path with a quote are refused.
+    #[test]
+    fn windows_opens_by_the_file_handler_and_selects_in_quotes() {
+        let file = Path::new(r"\\?\C:\Users\jo\my models\-R, tray v2.stl");
+        let plain = r"C:\Users\jo\my models\-R, tray v2.stl";
+        let open = launch(Platform::Windows, Wanted::Open, file).unwrap();
+        assert_eq!(open.program, "rundll32");
+        assert_eq!(args(&open), ["url.dll,FileProtocolHandler", plain]);
+        assert_eq!(open.raw, None);
+        let show = launch(Platform::Windows, Wanted::Show, file).unwrap();
+        assert_eq!(show.program, "explorer");
+        assert!(show.args.is_empty());
+        assert_eq!(show.raw, Some(format!("/select,\"{plain}\"")));
+        for refused in [
+            r"\\?\UNC\host\share\tray.stl",
+            r"\\host\share\tray.stl",
+            r"\\.\COM1",
+            r#"C:\a"b\tray.stl"#,
+            r"tray.stl",
+        ] {
+            for wanted in [Wanted::Open, Wanted::Show] {
+                assert_eq!(
+                    launch(Platform::Windows, wanted, Path::new(refused)),
+                    None,
+                    "{refused}"
+                );
+            }
+        }
+    }
+
+    /// The file is checked again where every link is resolved: a model's
+    /// name that is a link to a program is not opened, and a link that
+    /// leaves the project's folder is neither opened nor shown. A model
+    /// file in the folder is both; a program beside it can be shown in
+    /// its folder, which opens nothing, and is never opened; a path that
+    /// is not followed is nothing at all.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_program_is_not_opened() {
+        let base = std::env::temp_dir().join(format!("dc-links-vetted-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (folder, outside) = (base.join("job"), base.join("elsewhere"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(folder.join("tray.STL"), b"solid").unwrap();
+        std::fs::write(folder.join("tool.command"), b"#!/bin/sh\n").unwrap();
+        std::fs::write(outside.join("far.stl"), b"solid").unwrap();
+        std::os::unix::fs::symlink(folder.join("tool.command"), folder.join("link.stl")).unwrap();
+        std::os::unix::fs::symlink(outside.join("far.stl"), folder.join("away.stl")).unwrap();
+        std::fs::create_dir_all(folder.join("dir.stl")).unwrap();
+        let dir = Some(folder.as_path());
+        let canonical = std::fs::canonicalize(&folder).unwrap();
+
+        for wanted in [Wanted::Open, Wanted::Show] {
+            assert_eq!(
+                vetted(dir, "tray.STL", wanted),
+                Some(canonical.join("tray.STL"))
+            );
+            assert_eq!(
+                vetted(dir, "away.stl", wanted),
+                None,
+                "it leaves the folder"
+            );
+            assert_eq!(vetted(dir, "dir.stl", wanted), None, "no regular file");
+            assert_eq!(vetted(dir, "missing.stl", wanted), None);
+            assert_eq!(vetted(dir, "../elsewhere/far.stl", wanted), None);
+            assert_eq!(vetted(dir, "//host/share/tray.stl", wanted), None);
+            assert_eq!(vetted(None, "tray.STL", wanted), None, "no folder");
+        }
+        assert_eq!(vetted(dir, "link.stl", Wanted::Open), None, "a program");
+        assert_eq!(vetted(dir, "tool.command", Wanted::Open), None);
+        assert_eq!(
+            vetted(dir, "tool.command", Wanted::Show),
+            Some(canonical.join("tool.command")),
+            "shown in its folder, never opened"
+        );
+        // An absolute path the user's own project records is followed
+        // where it is, and held to the same name.
+        let far = outside.join("far.stl");
+        assert_eq!(
+            vetted(dir, far.to_str().unwrap(), Wanted::Open),
+            Some(std::fs::canonicalize(&far).unwrap())
+        );
+        std::fs::remove_dir_all(&base).ok();
     }
 }
