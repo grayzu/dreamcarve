@@ -58,6 +58,20 @@ pub const MIN_FLATTEN_TOLERANCE_MM: f64 = 0.001;
 /// very detailed artwork while stopping runaway input.
 pub const MAX_IMPORT_VERTICES: usize = 5_000_000;
 
+/// The deepest an SVG's elements may nest, counting the root and every
+/// element that holds others. `usvg` reads the XML through `roxmltree`,
+/// which recurses once a level with no bound, so a file nested deeper is
+/// refused before it is parsed. Drawings from Inkscape and Illustrator
+/// nest a few dozen levels at most; the SVGs in this repository, 4.
+pub const MAX_SVG_DEPTH: usize = 256;
+
+/// The most attributes one SVG element may carry. `roxmltree` compares an
+/// element's attributes pairwise for duplicates, so thousands on one
+/// element cost millions of comparisons; a file with more is refused
+/// before it is parsed. Inkscape's own `sodipodi:namedview` carries about
+/// twenty; the SVGs in this repository, 9 at most.
+pub const MAX_SVG_ATTRIBUTES: usize = 256;
+
 /// The units the root `<svg>` declares for its `width` and `height`.
 /// Informational: usvg converts every unit to CSS pixels, and the importer
 /// converts pixels to millimetres at 96 per inch, so geometry is correct

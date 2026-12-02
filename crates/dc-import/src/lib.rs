@@ -30,8 +30,8 @@ pub use dxf::{
 };
 pub use prep::walk::HiddenReason;
 pub use svg::{
-    MAX_IMPORT_VERTICES, MIN_FLATTEN_TOLERANCE_MM, RootUnits, SvgImport, SvgImportOptions,
-    import_svg,
+    MAX_IMPORT_VERTICES, MAX_SVG_ATTRIBUTES, MAX_SVG_DEPTH, MIN_FLATTEN_TOLERANCE_MM, RootUnits,
+    SvgImport, SvgImportOptions, import_svg,
 };
 
 /// Why an import produced no result.
@@ -41,6 +41,23 @@ pub enum ImportError {
     /// well-formed XML, compressed SVGZ, or no valid size).
     #[error("SVG could not be read: {0}")]
     Svg(#[from] usvg::Error),
+    /// The SVG's elements nest more than [`MAX_SVG_DEPTH`] deep, found by
+    /// a scan before the XML is parsed, since the parser recurses once a
+    /// level with no bound of its own.
+    #[error(
+        "SVG could not be read: its elements are nested more than {limit} deep; flatten its groups in the program that made it"
+    )]
+    SvgTooDeep {
+        /// The deepest the elements may nest.
+        limit: usize,
+    },
+    /// An element of the SVG carries more than [`MAX_SVG_ATTRIBUTES`]
+    /// attributes, found by a scan before the XML is parsed.
+    #[error("SVG could not be read: an element has more than {limit} attributes")]
+    SvgTooManyAttributes {
+        /// The most attributes an element may carry.
+        limit: usize,
+    },
     /// The bytes are not a readable DXF document (a group code or value
     /// that does not parse, or a truncated file).
     #[error("DXF could not be read: {0}")]
