@@ -123,3 +123,74 @@ fn floors_a_file_asks_of_a_ball_nose_show() {
     });
     assert!(shown(&project, &op).contains(&"cleanup.floors"));
 }
+
+/// Choosing a ball nose for a finish whose cleanup asks for the floors
+/// turns the floors off in the same command, one undo step; a cleanup
+/// left with neither pass (a V-bit, which cleans nothing) is switched
+/// off, and *After roughing* is then not offered it. An end mill keeps
+/// what was asked.
+#[test]
+fn choosing_a_ball_nose_turns_the_floors_off() {
+    let mut project = cone();
+    let original = finish(&project);
+    let ball = original.tool.clone();
+    let mut end_mill = dc_project::test_support::tool_6_35_upcut();
+    end_mill.id = dc_project::ToolId::new("em");
+    let mut v_bit = dc_project::test_support::tool_v_bit_90();
+    v_bit.id = dc_project::ToolId::new("v");
+    project.tools.extend([end_mill.clone(), v_bit.clone()]);
+    let both = Cleanup {
+        walls: true,
+        floors: true,
+    };
+    let milled = Operation::SurfaceFinish(SurfaceFinishOp {
+        tool: end_mill.id.clone(),
+        cleanup: Some(both),
+        ..original.clone()
+    });
+    project.operations = vec![milled.clone()];
+    let chosen = |tool: &dc_project::ToolId| match editor::set_tool(
+        &project,
+        &milled,
+        row(&milled, "tool"),
+        tool,
+    )
+    .unwrap()
+    {
+        Some(Command::UpdateOperation(Operation::SurfaceFinish(next))) => next,
+        other => panic!("one update: {other:?}"),
+    };
+    let next = chosen(&ball);
+    assert_eq!(next.tool, ball);
+    assert_eq!(
+        next.cleanup,
+        Some(Cleanup {
+            walls: true,
+            floors: false
+        })
+    );
+    let next = chosen(&v_bit.id);
+    assert_eq!(next.cleanup, None);
+    assert!(!shown(&project, &Operation::SurfaceFinish(next)).contains(&"cleanup"));
+
+    // From the ball nose back to the end mill: the walls stay as asked.
+    let walls = Operation::SurfaceFinish(SurfaceFinishOp {
+        cleanup: Some(Cleanup {
+            walls: true,
+            floors: false,
+        }),
+        ..original
+    });
+    let Some(Command::UpdateOperation(Operation::SurfaceFinish(next))) =
+        editor::set_tool(&project, &walls, row(&walls, "tool"), &end_mill.id).unwrap()
+    else {
+        panic!("one update");
+    };
+    assert_eq!(
+        next.cleanup,
+        Some(Cleanup {
+            walls: true,
+            floors: false
+        })
+    );
+}

@@ -1938,6 +1938,14 @@ As built in slice 18 (`dc_cam::surface::cleanup`):
 - **Tools**: an end mill for both passes, a ball nose for the walls;
   the rest is `SurfaceCleanupCutter` (a ball's floor leaves scallops;
   a V-bit's and a tapered ball nose's clearance is the shank's).
+  The panel offers only what the tool cuts (after the merge of slices
+  17 and 18; `dc_app::editor::surface::cleanup_cut_by`): with a ball
+  nose Floors is absent, as a field a tool does not use is, and *After
+  roughing* switched on asks for the walls alone; with a V-bit or a
+  tapered ball nose *After roughing* is absent. Choosing a tool turns
+  off, in the same command, a pass it cannot cut (a cleanup left with
+  neither is none). A pass a file still asks for shows, so it can be
+  cleared; the generator's refusal stays as the last defence.
 - **Order and links**: levels top down, at each the walls (closed
   first) then the floor's rings, each nearest; links stay down within
   a level inside its floor area and two spacings; between levels the

@@ -680,7 +680,7 @@ fn export_refuses_a_new_tool_until_its_rates_are_set() {
         .into_iter()
         .find(|r| r.key == "tool")
         .expect("Panel has a tool row");
-    let command = dc_app::editor::set_tool(&panel, row, &new.id)
+    let command = dc_app::editor::set_tool(harness.app.project(), &panel, row, &new.id)
         .unwrap()
         .expect("the tool changes");
     harness.run(command).unwrap();

@@ -280,7 +280,7 @@ fn set_in_editor(app: &mut App, id: &dc_project::OperationId, label: &str, value
         FieldKind::Checkbox => slot.set_checked(&op, on()),
         FieldKind::Toggle(_) | FieldKind::TabRequest => slot.switch(&project, &op, on()),
         FieldKind::SwitchedLength if value == "off" => slot.switch(&project, &op, false),
-        FieldKind::ToolPicker => slot.set_tool(&op, &tool_named(app, value)),
+        FieldKind::ToolPicker => slot.set_tool(&project, &op, &tool_named(app, value)),
         FieldKind::ClearingList => {
             let added = clearing::add(&project, &op, row)
                 .expect("a pass is added")
@@ -292,7 +292,7 @@ fn set_in_editor(app: &mut App, id: &dc_project::OperationId, label: &str, value
                 .into_iter()
                 .find(|slot| matches!(slot.row.kind, FieldKind::ToolPicker))
                 .expect("a pass has a tool");
-            picker.set_tool(&op, &tool_named(app, value))
+            picker.set_tool(&project, &op, &tool_named(app, value))
         }
         _ => slot.commit_text(&project, &op, value),
     }

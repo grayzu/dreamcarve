@@ -1642,7 +1642,12 @@ fn tool_picker(
             let label = tool_text(cx.strings, cx.project, tool);
             let item = picker_row(ui, cx, tool, chosen, &label);
             if item.clicked() {
-                commit(ui, refused_id, slot.set_tool(cx.op, &tool.id), out);
+                commit(
+                    ui,
+                    refused_id,
+                    slot.set_tool(cx.project, cx.op, &tool.id),
+                    out,
+                );
                 ui.close();
             }
         }

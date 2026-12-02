@@ -412,7 +412,14 @@ impl<'r> Slot<'r> {
                 });
             }
         };
-        self.update(op, value)
+        // A cleanup switched on asks for the passes its tool cuts.
+        Ok(self.update(op, value)?.and_then(|command| match command {
+            Command::UpdateOperation(next) => {
+                let next = surface::with_a_cleanup_its_tool_cuts(&project.tools, next);
+                (next != *op).then_some(Command::UpdateOperation(next))
+            }
+            other => Some(other),
+        }))
     }
 
     /// [`can_reset`].
@@ -439,8 +446,21 @@ impl<'r> Slot<'r> {
     /// # Errors
     ///
     /// As [`set_tool`].
-    pub fn set_tool(&self, op: &Operation, tool: &ToolId) -> Result<Option<Command>, CommandError> {
-        self.update(op, Value::from(tool.as_str()))
+    pub fn set_tool(
+        &self,
+        project: &Project,
+        op: &Operation,
+        tool: &ToolId,
+    ) -> Result<Option<Command>, CommandError> {
+        // A cleanup pass the new tool cannot cut goes off with it.
+        self.update(op, Value::from(tool.as_str())).map(|command| {
+            command.map(|command| match command {
+                Command::UpdateOperation(next) => Command::UpdateOperation(
+                    surface::with_a_cleanup_its_tool_cuts(&project.tools, next),
+                ),
+                other => other,
+            })
+        })
     }
 
     /// The tool its value names, for a tool picker: the operation's, or
@@ -630,6 +650,7 @@ pub fn add_from_library_for(
             }
         }
         let next = fields::set(operation, key, Value::from(tool.id.as_str())).ok()?;
+        let next = surface::with_a_cleanup_its_tool_cuts(std::slice::from_ref(tool), next);
         Some(Command::AddToolForOperation {
             tool: tool.clone(),
             operation: Box::new(next),
@@ -638,13 +659,20 @@ pub fn add_from_library_for(
     Some(chosen().unwrap_or_else(|| Command::AddTools(std::mem::take(&mut tools))))
 }
 
-/// The tool picker's choice.
+/// The tool picker's choice, in `project`: with a Surface Finish's
+/// cleanup asking for no pass the tool cannot cut, in the same step
+/// ([`surface::with_a_cleanup_its_tool_cuts`]).
 ///
 /// # Errors
 ///
 /// [`CommandError::FieldRefused`] when the file refuses it.
-pub fn set_tool(op: &Operation, row: &Row, tool: &ToolId) -> Result<Option<Command>, CommandError> {
-    Slot::of(row).set_tool(op, tool)
+pub fn set_tool(
+    project: &Project,
+    op: &Operation,
+    row: &Row,
+    tool: &ToolId,
+) -> Result<Option<Command>, CommandError> {
+    Slot::of(row).set_tool(project, op, tool)
 }
 
 /// The tools the Tool row's picker offers for `op`, in project order: for

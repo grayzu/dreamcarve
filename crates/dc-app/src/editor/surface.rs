@@ -15,15 +15,16 @@
 //!   ([`tools_note`]);
 //! - the rows a choice of tool makes absent ([`absent`]): a scallop
 //!   height without a ball to leave one, a stepover while the scallop
-//!   height sets the spacing;
+//!   height sets the spacing, a cleanup pass the tool cannot cut
+//!   ([`cleanup_cut_by`], [`with_a_cleanup_its_tool_cuts`]);
 //! - the spacing a scallop height comes to ([`scallop_note`]);
 //! - a rough's stock-to-leave offer ([`leave_offer`]);
 //! - a boundary's shapes ([`offered_shapes`], [`set_shapes`]);
 //! - which instances a surface operation may target ([`accepts`]).
 
 use dc_project::{
-    FinishDirection, FinishStrategy, InstanceId, Operation, Project, SurfaceFinishOp, Tool,
-    ToolKind, Units,
+    Cleanup, FinishDirection, FinishStrategy, InstanceId, Operation, Project, SurfaceFinishOp,
+    Tool, ToolKind, Units,
 };
 use serde_json::Value;
 
@@ -214,6 +215,55 @@ fn tool_of<'p>(project: &'p Project, finish: &SurfaceFinishOp) -> Option<&'p Too
     project.tools.iter().find(|t| t.id == finish.tool)
 }
 
+/// The cleanup passes after roughing `tool` cuts (capability 146; the
+/// generator's rule, `dc_cam`'s `SurfaceCleanupCutter`): an end mill
+/// both, a ball nose the walls (its floor pass would leave scallops,
+/// which the finish is for), any other cutter neither (a V-bit's and a
+/// tapered ball nose's clearance is their shank's). Both for a tool the
+/// project does not have, which validation names.
+#[must_use]
+pub fn cleanup_cut_by(tool: Option<&Tool>) -> Cleanup {
+    match tool.map(|tool| &tool.cutter) {
+        None | Some(ToolKind::EndMill) => Cleanup {
+            walls: true,
+            floors: true,
+        },
+        Some(ToolKind::BallNose) => Cleanup {
+            walls: true,
+            floors: false,
+        },
+        Some(_) => Cleanup {
+            walls: false,
+            floors: false,
+        },
+    }
+}
+
+/// `op` asking for no cleanup pass its tool, among `tools`, cannot cut
+/// ([`cleanup_cut_by`]): what switching *After roughing* on and choosing
+/// a tool write, in the same command and undo step, so a ball nose's
+/// cleanup asks for the walls alone and the generator does not refuse
+/// the finish for its floors. A cleanup left with neither pass is none.
+/// Any other operation is as it was.
+#[must_use]
+pub fn with_a_cleanup_its_tool_cuts(tools: &[Tool], op: Operation) -> Operation {
+    let Operation::SurfaceFinish(finish) = op else {
+        return op;
+    };
+    let Some(asked) = finish.cleanup else {
+        return Operation::SurfaceFinish(finish);
+    };
+    let cuts = cleanup_cut_by(tools.iter().find(|t| t.id == finish.tool));
+    let kept = Cleanup {
+        walls: asked.walls && cuts.walls,
+        floors: asked.floors && cuts.floors,
+    };
+    Operation::SurfaceFinish(SurfaceFinishOp {
+        cleanup: (kept.walls || kept.floors).then_some(kept),
+        ..finish
+    })
+}
+
 /// Whether `row` of `op` is absent because of what `op` cuts with
 /// (capability 144; the design's "fields a strategy does not use are
 /// absent, not disabled"):
@@ -224,6 +274,11 @@ fn tool_of<'p>(project: &'p Project, finish: &SurfaceFinishOp) -> Option<&'p Too
 ///   can be cleared: the panel never hides a value that is set.
 /// - its **Stepover**, while the scallop height sets the spacing: a
 ///   height is set and the tool has a ball.
+/// - its cleanup's **Walls** and **Floors**, each while the tool cannot
+///   cut that pass and it is off ([`cleanup_cut_by`]): a ball nose is
+///   not offered Floors; and ***After roughing*** itself, off, for a
+///   tool that cuts neither. A pass a file still asks for shows, so it
+///   can be cleared, with the generator's refusal on the operation.
 ///
 /// `false` for every other row, and for every other kind.
 #[must_use]
@@ -231,10 +286,16 @@ pub fn absent(project: &Project, op: &Operation, row: &Row) -> bool {
     let Operation::SurfaceFinish(finish) = op else {
         return false;
     };
-    let ball = tool_of(project, finish).and_then(ball_radius_mm).is_some();
+    let tool = tool_of(project, finish);
+    let ball = tool.and_then(ball_radius_mm).is_some();
+    let cuts = cleanup_cut_by(tool);
+    let asked = finish.cleanup;
     match row.key {
         "scallop_height_mm" => !ball && finish.scallop_height_mm.is_none(),
         "step_over_fraction" => ball && finish.scallop_height_mm.is_some(),
+        "cleanup" => !cuts.walls && !cuts.floors && asked.is_none(),
+        "cleanup.walls" => !cuts.walls && !asked.is_some_and(|c| c.walls),
+        "cleanup.floors" => !cuts.floors && !asked.is_some_and(|c| c.floors),
         _ => false,
     }
 }

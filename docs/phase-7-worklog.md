@@ -890,6 +890,19 @@ spec it belongs to.
   apart from 48° down to 71°. The cone's apex gets no added ring with `t4`
   now: its own ring is 1.46 mm from the apex, within the 1.59 mm
   spacing.
+- **A ball nose is not offered the cleanup's Floors** (the review's
+  `h9`: *After roughing* on with the 3 mm ball nose asked for walls and
+  floors, the generator refused the finish at once and no field said
+  why). Chosen per `experience.md` and the design's "absent, not
+  disabled", as a Scallop height is absent without a ball: Floors is
+  absent with a ball nose and *After roughing* absent with a V-bit or
+  a tapered ball nose (they clean neither); switching it on writes the
+  passes the tool cuts, and choosing a tool turns off a pass it cannot
+  cut in the same `UpdateOperation` (`editor::set_tool` and
+  `Slot::set_tool` now take the project; *Add from library* does the
+  same). A file still asking a ball nose for floors shows Floors, so
+  it can be cleared, with the refusal on the operation, not on the
+  field (no validation problem locates it).
 
 ## Where it stands
 

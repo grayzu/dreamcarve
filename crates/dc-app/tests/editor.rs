@@ -1754,10 +1754,13 @@ fn drill_cycle_fields_follow_the_cycle() {
         .to_owned();
     // The sign's 1/8 end mill steps 2 mm.
     let new = op_of(&h, &id);
-    run_edit(
-        &mut h,
-        editor::set_tool(&new, row_of(&new, "tool"), &dc_project::ToolId::new("t3")),
+    let edit = editor::set_tool(
+        h.app.project(),
+        &new,
+        row_of(&new, "tool"),
+        &dc_project::ToolId::new("t3"),
     );
+    run_edit(&mut h, edit);
     let simple = op_of(&h, &id);
     let simple_keys = [
         "targets",
@@ -2007,7 +2010,12 @@ fn drill_cycle_fields_follow_the_cycle() {
     let pitch = row_of(&bore, "pitch_mm");
     assert_eq!(pitch.tool_default, Some(fields::ToolDefault::StepDown));
     {
-        let edit = editor::set_tool(&bore, row_of(&bore, "tool"), &dc_project::ToolId::new("t3"));
+        let edit = editor::set_tool(
+            h.app.project(),
+            &bore,
+            row_of(&bore, "tool"),
+            &dc_project::ToolId::new("t3"),
+        );
         run_edit(&mut h, edit)
     };
     let bore = h.app.project().operations.last().unwrap().clone();
@@ -2132,10 +2140,13 @@ fn countersink_depth_is_derived_and_read_only() {
     );
 
     // Not a V-bit: validation's message in place of the number.
-    run_edit(
-        &mut h,
-        editor::set_tool(&sink, row_of(&sink, "tool"), &dc_project::ToolId::new("t3")),
+    let edit = editor::set_tool(
+        h.app.project(),
+        &sink,
+        row_of(&sink, "tool"),
+        &dc_project::ToolId::new("t3"),
     );
+    run_edit(&mut h, edit);
     let sink = op_of(&h, "op5");
     assert_eq!(editor::countersink_depth_mm(h.app.project(), &sink), None);
     let needs = h
@@ -2550,7 +2561,7 @@ fn clearing_pass_rows_cover_a_pass() {
         .into_iter()
         .find(|s| s.row.key == "tool")
         .unwrap();
-    let picked = tool.set_tool(&op, &dc_project::ToolId::new("t1"));
+    let picked = tool.set_tool(&project, &op, &dc_project::ToolId::new("t1"));
     run_edit(&mut h, picked);
     assert_eq!(pass_tools(&op_of(&h, "op2"), list), ["t2", "t1"]);
 }

@@ -76,7 +76,12 @@ Step-down or Adaptive, a Waterline no Angle. Their values stay in the
 file and do nothing. `cleanup`, the *After roughing* switch, begins
 the finish with a pass along the walls and over the floors of the
 terraces the rough before it left; this chapter does not describe it
-yet, and `null` leaves it off.
+yet, and `null` leaves it off. Only the passes the tool can cut are
+offered: an end mill cleans walls and floors, a ball nose the walls
+alone (its pass over a floor would leave scallops), so with a ball
+nose there is no Floors switch and choosing one turns Floors off; a
+V-bit or a tapered ball nose cleans neither, and has no *After
+roughing* switch.
 
 ## Strategy
 
