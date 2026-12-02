@@ -293,8 +293,8 @@ change is one undo step.
      | Entry | Plunge | Ramp and helix, as a Pocket's |
      | Boundary | Around the model | 145 |
 
-     Levels run from the stock top (or the model's top, if lower) to
-     the model's bottom, and a level is added at every flat of the
+     Levels run from the stock top to the model's bottom (the stock
+     over a model whose top is lower is cleared too), and a level is added at every flat of the
      model wide enough for the tool, so a flat is cut at its own
      height. Material under an overhang is not cut.
 
@@ -314,6 +314,7 @@ change is one undo step.
      | Stock to leave | 0 | For a second, finer finish |
      | Slope from / to | blank | Cut only where the surface is this steep, 0° flat to 90° vertical: a Waterline for the steep parts and a Parallel for the rest |
      | Boundary | Around the model | 145 |
+     | After roughing | off | 146: walls (end mill, ball nose) and floors (end mill) of the rough's terraces, before the passes |
 
      Waterline adds rings on flats and at the model's top, and adds
      rings between levels where the surface is shallow (*Adaptive*, on
@@ -338,7 +339,10 @@ change is one undo step.
      over the floors of the terraces Surface Rough left at their final
      level, before the surface is followed. It is for models that are
      mostly flats and walls. PureCutCNC has it as a third operation;
-     here it is a switch (open question 6).
+     here it is a switch (open question 6). An end mill cleans walls and
+     floors, a ball nose walls only, and the option is not offered for
+     a V-bit or a tapered ball nose. Walls of a recess or of a
+     boundary shape are not cleaned.
 
 147. **Material kept around a model.** A surface operation leaves
      standing everything outside its boundary (145), and inside it
