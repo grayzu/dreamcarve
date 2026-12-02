@@ -687,7 +687,10 @@ at first, which `refined` and `Probe::follow` took the place of):
   that is set and does not set the spacing is said, never passed over
   ("Surface Finish: Parallel" below).
 - **Four more errors.** `SurfaceOptionNotBuilt { op, name, option }`
-  for a slope range or a cleanup until slices 15 and 18 build them (the
+  for a slope range or a cleanup until slices 15 and 18 build them
+  (slice 18 adds `SurfaceCleanupCutter` for a cleanup its tool cannot
+  cut; only Waterline's own check still names the option, never
+  reached through `generate_surface_finish`) (the
   other two strategies are `SurfaceNotBuilt`, with the strategy in its
   `kind`); `SurfaceScallopOutOfRange { op, scallop_height_mm,
   ball_radius_mm }`, validation's `surface_scallop_out_of_range` as the
@@ -1550,7 +1553,8 @@ it differs from the bullets above or adds to them:
 - **What is not built is refused by name**: Waterline and Constant
   scallop (`SurfaceNotBuilt`), a slope range and a cleanup that asks
   for a pass (`SurfaceOptionNotBuilt`). A cleanup with neither pass
-  asked for is nothing asked.
+  asked for is nothing asked. (All built since slice 18: the cleanup is
+  cut before any strategy's passes, "Cleanup" below.)
 - **Bounds on the work**, each a typed error (`SurfaceTooFine`) raised
   before the work is done: 100 000 passes; 40 million heights read
   along them (1 200 m of passes at the 0.03 mm step), and 10 million
@@ -1763,6 +1767,53 @@ and floors on the terraces a rough with the same targets would leave:
 the levels are taken from the nearest enabled Surface Rough before it
 that shares a target (its stepdown and leaves), or the finish's own
 stepdown when there is none. Then the strategy's passes.
+
+As built in slice 18 (`dc_cam::surface::cleanup`):
+
+- **The terraces are the rough's own areas**, made by `rough`'s level
+  code (`rough::terraces`), not derived again: its levels, flats,
+  sections, shadow under an overhang and tabs. With no rough the same
+  code runs for a rough with the finish's tool, step-down, boundary and
+  leave. What the rough protects at a level is `P`, its boundary less
+  its clearable area.
+- **A pass is `R + leave + stand-off` from `P`**, the finish's radius
+  and leave (so the rough's skin comes off) and a Waterline's
+  stand-off, and at the rough's level less the rough's axial leave plus
+  the finish's, never below the floor. After a rough it stays inside
+  the rough's centre area grown by the difference of the two
+  clearances (plus 0.01 mm), so it never reaches stock the rough did
+  not open; always inside the finish's domain and on the stock. A
+  finish with a cleanup reaches as far past its models as a
+  Waterline's does (`leave + stand-off + 0.005`), so the wall pass at a
+  model's foot is in the domain; a Waterline with a cleanup has one
+  domain whichever asks, and its strategy is cut without the option.
+- **Walls**: the outlines of `P` grown by that clearance; going down,
+  a path that shares half or more of its area or box with one above is
+  the same wall (upstream's columns), and each is cut once, at its
+  deepest level. Only the models' (and tabs') walls: a recess's and the
+  boundary's are not cleaned.
+- **Floors**: at each flat level and the floor, the area left less
+  what a deeper such level covers, where it touches the targets'
+  outline (or a recess at the floor), in rings a spacing apart from the
+  edge in; the edge is not cut where a wall pass of the level runs.
+  Rings only: not the Pocket code, whose arcs a finish may not write.
+- **Heights**: every pass is followed as a Waterline's ring is
+  (`lifted_over_mm`, a step at most 0.03 mm where the surface asks more
+  than the level), on the fine cells of the strategy's own cell, so
+  every point is at or above `Refined::drop + leave` by construction;
+  on a flat and beside a wall the pass is level.
+- **Tools**: an end mill for both passes, a ball nose for the walls;
+  the rest is `SurfaceCleanupCutter` (a ball's floor leaves scallops;
+  a V-bit's and a tapered ball nose's clearance is the shank's).
+- **Order and links**: levels top down, at each the walls (closed
+  first) then the floor's rings, each nearest; links stay down within
+  a level inside its floor area and two spacings; between levels the
+  tool goes to safe Z. Both ways cuts the rings conventional.
+- **Bounds**: the floors' rings, 100 000 (`SurfaceTooFine`, `cleanup
+  passes`, counted before they are made); the strategy's limits on
+  heights and moves.
+- Upstream's warnings for both passes off, a stock to leave and no
+  contour are not raised.
 
 ### Feeds (S26)
 

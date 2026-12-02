@@ -352,7 +352,8 @@ change is one undo step.
      not within 0–90° or is upside down, or that picks out more
      separate patches of the surface than can be cut, with what to do;
      a stock to leave taller than
-     the model; a constant scallop spacing finer than the surface can
+     the model; a cleanup after roughing whose tool cannot cut it (the
+     walls take an end mill or a ball nose, the floors an end mill); a constant scallop spacing finer than the surface can
      be sampled; a mesh too detailed to cut at some level, with what to
      do; a finish whose passes are too close for the area it cuts, or
      whose tool is too large for how finely it is sampled, with what to

@@ -548,6 +548,66 @@ pub fn surface_rough_areas(
     areas().map_err(|e| e.for_op(&op.id))
 }
 
+/// One level of a Surface Rough as a cleanup after it reads it
+/// (`super::cleanup`): the terraces it leaves are its levels' own areas,
+/// made here and not again.
+#[derive(Debug, Clone)]
+pub(super) struct Terrace {
+    /// The level, mm above the stock bottom.
+    pub z_mm: f64,
+    /// Whether the level is there for a flat of the models.
+    pub flat: bool,
+    /// Whether it is the operation's floor, its lowest level.
+    pub lowest: bool,
+    /// What the rough's cutter's body, grown by its radial leave, may be
+    /// over at the level: [`RoughArea::regions`].
+    pub clearable: Vec<Region>,
+    /// The boundary at the level: [`RoughArea::bounds`].
+    pub bounds: Vec<Region>,
+    /// How far inside the true sections `clearable` was made, mm.
+    pub deviation_mm: f64,
+    /// What making the level's section had to say.
+    pub warnings: Vec<Warning>,
+}
+
+/// The terraces of Surface Rough `op` of `project`, each part's levels
+/// highest first, and the radius of its cutter, mm: what a cleanup
+/// after it cleans. A part whose floor leaves nothing has none.
+///
+/// # Errors
+///
+/// As [`surface_rough_areas`].
+pub(super) fn terraces(
+    project: &Project,
+    op: &SurfaceRoughOp,
+) -> Result<(Vec<Vec<Terrace>>, f64), CamError> {
+    let setup = Setup::of(project, op)?;
+    let mut parts = Vec::new();
+    for part in parts_of(op) {
+        let surface = Surface::of_rough(project, &part)?;
+        if !surface.warnings().is_empty() {
+            continue;
+        }
+        let floor_mm = surface.floor_z_mm();
+        let levels = level_areas(&setup, &surface, &part)?;
+        parts.push(
+            levels
+                .into_iter()
+                .map(|area| Terrace {
+                    z_mm: area.level.z_mm,
+                    flat: area.level.flat,
+                    lowest: (area.level.z_mm - floor_mm).abs() <= Z_TOLERANCE_MM,
+                    clearable: area.clearable,
+                    bounds: area.bounds,
+                    deviation_mm: area.deviation_mm,
+                    warnings: area.warnings,
+                })
+                .collect(),
+        );
+    }
+    Ok((parts, setup.radius_mm))
+}
+
 /// One level of a part before it is cut: its height, what it may clear,
 /// and what its section's making has to say.
 struct LevelArea {
@@ -556,6 +616,9 @@ struct LevelArea {
     clearable: Vec<Region>,
     /// The boundary at the level, before the models were taken off.
     bounds: Vec<Region>,
+    /// The most thinning has moved a section at this level or above,
+    /// mm: `clearable` is that much inside the true sections.
+    deviation_mm: f64,
     warnings: Vec<Warning>,
 }
 
@@ -939,6 +1002,7 @@ fn level_areas(
             level,
             clearable,
             bounds: outline.to_vec(),
+            deviation_mm,
             warnings: said,
         });
 

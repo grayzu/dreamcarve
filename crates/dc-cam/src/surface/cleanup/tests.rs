@@ -34,7 +34,9 @@
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
-    reason = "test code reports failure by panicking"
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "test code reports failure by panicking; a count of steps is small and positive"
 )]
 
 use super::*;

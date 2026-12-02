@@ -230,17 +230,10 @@ pub(super) fn asked_cell_of(project: &Project, op: &SurfaceFinishOp) -> Result<f
     asked().map_err(|e| e.for_op(&op.id))
 }
 
-/// Refuses what of `op` a Constant scallop does not do: the cleanup
-/// after roughing, which is not built (slice 18), and cutting both
-/// ways, which its passes have no sense of. Neither is passed over.
+/// Refuses what of `op` a Constant scallop does not do: cutting both
+/// ways, which its passes have no sense of. It is not passed over. The
+/// cleanup after roughing is cut before the passes (`super::cleanup`).
 fn refuse_unbuilt(op: &SurfaceFinishOp) -> Result<(), CamError> {
-    if op.cleanup.is_some_and(|c| c.walls || c.floors) {
-        return Err(CamError::SurfaceOptionNotBuilt {
-            op: op.id.clone(),
-            name: op.name.clone(),
-            option: "the cleanup after roughing (cleanup)",
-        });
-    }
     if op.direction == FinishDirection::BothWays {
         return Err(CamError::SurfaceScallopDirection { op: op.id.clone() });
     }
