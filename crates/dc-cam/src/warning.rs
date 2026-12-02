@@ -278,6 +278,15 @@ pub enum WarningCode {
     /// A model reaches below the stock bottom, and is cut only as far
     /// as the stock goes (capability 148, S23).
     SurfaceBelowStock,
+    /// Part of the model is deeper below the stock top than the flutes
+    /// of the tool are long, for a tool that records a flute length
+    /// (capability 148).
+    SurfaceBeyondFlute,
+    /// A Surface Finish's scallop height does not set the spacing of
+    /// its passes, which are spaced by the stepover: its tool leaves no
+    /// ridge a scallop height describes, or the ridge would be higher
+    /// than a tapered ball nose's ball (capability 144).
+    SurfaceScallopNotUsed,
 }
 
 impl WarningCode {
@@ -352,6 +361,8 @@ impl WarningCode {
             Self::SurfaceNoDepth => "surface_no_depth",
             Self::SurfaceFloorCollapsed => "surface_floor_collapsed",
             Self::SurfaceBelowStock => "surface_below_stock",
+            Self::SurfaceBeyondFlute => "surface_beyond_flute",
+            Self::SurfaceScallopNotUsed => "surface_scallop_not_used",
         }
     }
 }
@@ -1207,6 +1218,28 @@ pub enum Warning {
         /// How far below the stock bottom its lowest model reaches, mm.
         by_mm: f64,
     },
+    /// [`WarningCode::SurfaceBeyondFlute`].
+    SurfaceBeyondFlute {
+        /// The surface operation.
+        op: OperationId,
+        /// The tool's flute length, mm.
+        flute_length_mm: f64,
+        /// How much deeper below the stock top than the flutes are long
+        /// the tool's tip goes, mm.
+        by_mm: f64,
+    },
+    /// [`WarningCode::SurfaceScallopNotUsed`].
+    SurfaceScallopNotUsed {
+        /// The surface operation.
+        op: OperationId,
+        /// `scallop_height_mm` as set.
+        scallop_height_mm: f64,
+        /// The height a tapered ball nose's ball ends at, mm, which the
+        /// scallop height is not below; `None` for a tool with no ball.
+        ball_height_mm: Option<f64>,
+        /// The spacing used, mm: the stepover's.
+        spacing_mm: f64,
+    },
 }
 
 impl Warning {
@@ -1310,6 +1343,8 @@ impl Warning {
             Self::SurfaceNoDepth { .. } => WarningCode::SurfaceNoDepth,
             Self::SurfaceFloorCollapsed { .. } => WarningCode::SurfaceFloorCollapsed,
             Self::SurfaceBelowStock { .. } => WarningCode::SurfaceBelowStock,
+            Self::SurfaceBeyondFlute { .. } => WarningCode::SurfaceBeyondFlute,
+            Self::SurfaceScallopNotUsed { .. } => WarningCode::SurfaceScallopNotUsed,
         }
     }
 
@@ -1375,6 +1410,8 @@ impl Warning {
             | Self::SurfaceNoDepth { op, .. }
             | Self::SurfaceFloorCollapsed { op, .. }
             | Self::SurfaceBelowStock { op, .. }
+            | Self::SurfaceBeyondFlute { op, .. }
+            | Self::SurfaceScallopNotUsed { op, .. }
             | Self::InlayMaleBoardUnset { op } => Some(op),
             Self::OpenPathSkipped { .. }
             | Self::SideNeedsOpenPath { .. }
@@ -1458,6 +1495,8 @@ impl Warning {
             | Self::SurfaceNoDepth { .. }
             | Self::SurfaceFloorCollapsed { .. }
             | Self::SurfaceBelowStock { .. }
+            | Self::SurfaceBeyondFlute { .. }
+            | Self::SurfaceScallopNotUsed { .. }
             | Self::InlayMaleBoardUnset { .. } => None,
         }
     }
@@ -2369,6 +2408,40 @@ impl fmt::Display for Warning {
                 f,
                 "its model reaches {} mm below the stock bottom, and is cut only as far as the stock goes; raise the model or use thicker stock to cut all of it",
                 rounded(*by_mm, 3)
+            ),
+            Self::SurfaceBeyondFlute {
+                flute_length_mm,
+                by_mm,
+                ..
+            } => write!(
+                f,
+                "its tool's tip goes {} mm deeper below the stock top than its {} mm of flute, so the tool's shank may rub on stock standing beside the cut; rough that deep first, or use a tool with longer flutes",
+                rounded(*by_mm, 3),
+                rounded(*flute_length_mm, 3)
+            ),
+            Self::SurfaceScallopNotUsed {
+                scallop_height_mm,
+                ball_height_mm: Some(ball_height_mm),
+                spacing_mm,
+                ..
+            } => write!(
+                f,
+                "its scallop_height_mm {} mm is not below {} mm, where its tapered ball nose's ball ends, so the ridge between passes would be cut by the taper and not the ball; its passes are spaced by the stepover, {} mm apart. Set a scallop height below {} mm, or clear it",
+                rounded(*scallop_height_mm, 3),
+                rounded(*ball_height_mm, 3),
+                rounded(*spacing_mm, 3),
+                rounded(*ball_height_mm, 3)
+            ),
+            Self::SurfaceScallopNotUsed {
+                scallop_height_mm,
+                ball_height_mm: None,
+                spacing_mm,
+                ..
+            } => write!(
+                f,
+                "its scallop_height_mm {} mm does nothing: a scallop height is the ridge a ball leaves, and its tool has no ball; its passes are spaced by the stepover, {} mm apart. Clear the scallop height, or use a ball nose or a tapered ball nose",
+                rounded(*scallop_height_mm, 3),
+                rounded(*spacing_mm, 3)
             ),
             Self::InlayMarginIgnored { field, .. } => write!(
                 f,

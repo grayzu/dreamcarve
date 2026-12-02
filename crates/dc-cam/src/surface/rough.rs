@@ -270,11 +270,16 @@ pub(super) fn generate(
     rough(project, op).map_err(|e| e.for_op(&op.id))
 }
 
-/// The instance `id` names and whether it is of a model, for the checks
-/// made before anything is read.
-fn target_heights(
+/// The bottom and top of the instance `id` names, a target of surface
+/// operation `op`, for the checks made before anything is read.
+///
+/// # Errors
+///
+/// When the instance or its definition is not in the project, or is a
+/// shape and not a model.
+pub(super) fn target_heights(
     project: &Project,
-    op: &SurfaceRoughOp,
+    op: &dc_project::OperationId,
     id: &InstanceId,
 ) -> Result<Option<(f64, f64)>, CamError> {
     let instance = project
@@ -282,7 +287,7 @@ fn target_heights(
         .iter()
         .find(|i| &i.id == id)
         .ok_or_else(|| CamError::UnknownInstance {
-            op: op.id.clone(),
+            op: op.clone(),
             instance: id.clone(),
         })?;
     let definition = project
@@ -294,7 +299,7 @@ fn target_heights(
         })?;
     if definition.model.is_none() {
         return Err(CamError::SurfaceTarget {
-            op: op.id.clone(),
+            op: op.clone(),
             instance: id.clone(),
             problem: crate::error::SurfaceTargetProblem::NotModel,
         });
@@ -312,7 +317,7 @@ impl<'p> Setup<'p> {
         }
         let mut heights = Vec::with_capacity(op.targets.len());
         for target in &op.targets {
-            heights.push((target, target_heights(project, op, target)?));
+            heights.push((target, target_heights(project, &op.id, target)?));
         }
         let tool = tool_of(project, &op.id, &op.tool)?;
         let rates = rates_of(tool)?;

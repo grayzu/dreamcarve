@@ -40,7 +40,9 @@
 use super::*;
 use crate::heightfield::{Cutter, Heightfield};
 use crate::run::{RunLabel, ToolRun};
-use crate::surface::tests::{bare_project, mesh_model, place, rect, rough_of, wedge_at_20_30};
+use crate::surface::tests::{
+    bare_project, mesh_model, place, rect, rough_of, stood, wedge_at_20_30,
+};
 use crate::test_support::assert_safe;
 use crate::{FeedField, WarningCode};
 use dc_geometry::mesh::shapes::{self, ExactShape};
@@ -60,69 +62,6 @@ const S24_SLACK_MM: f64 = 0.001;
 
 /// The grid the cut is simulated on, mm.
 const GRID_MM: f64 = 0.25;
-
-/// The convex outline of `mesh` seen from above, counter-clockwise: the
-/// six shapes are all convex in plan.
-fn hull(mesh: &TriMesh) -> Polyline {
-    let mut points: Vec<Point> = mesh.positions().iter().map(|p| p.xy()).collect();
-    points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
-    points.dedup_by(|a, b| a.distance_to(*b) < 1e-9);
-    let turn = |o: Point, a: Point, b: Point| (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-    let chain = |points: &mut dyn Iterator<Item = Point>| {
-        let mut out: Vec<Point> = Vec::new();
-        for p in points {
-            while out.len() >= 2 && turn(out[out.len() - 2], out[out.len() - 1], p) <= 1e-12 {
-                out.pop();
-            }
-            out.push(p);
-        }
-        out.pop();
-        out
-    };
-    let mut ring = chain(&mut points.iter().copied());
-    ring.extend(chain(&mut points.iter().rev().copied()));
-    Polyline::new(ring.iter().map(|p| Vertex::line(p.x, p.y)).collect(), true)
-}
-
-/// A shape standing on the stock, and its top surface where it stands.
-struct Stood {
-    project: Project,
-    shape: ExactShape,
-    at: Point,
-    z_bottom_mm: f64,
-}
-
-impl Stood {
-    /// The model's top over `p`, mm above the stock bottom.
-    fn top_mm(&self, p: Point) -> Option<f64> {
-        self.shape
-            .top_mm(Point::new(p.x - self.at.x, p.y - self.at.y))
-            .map(|z| z + self.z_bottom_mm)
-    }
-}
-
-/// `shape` as model `m1`, instance `s`, on a 100 × 80 mm stock
-/// `thickness_mm` thick, its own origin at `at` and its bottom
-/// `z_bottom_mm` above the stock's, at its own height.
-fn stood(shape: ExactShape, at: Point, z_bottom_mm: f64, thickness_mm: f64) -> Stood {
-    let mut project = bare_project(100.0, 80.0, thickness_mm);
-    project.models.push(mesh_model("m1", shape.mesh()));
-    let height_mm = shape.mesh().bounds().height_mm();
-    place(
-        &mut project,
-        "s",
-        Some("m1"),
-        vec![hull(shape.mesh())],
-        Transform::translate(at.x, at.y),
-        Some((z_bottom_mm, z_bottom_mm + height_mm)),
-    );
-    Stood {
-        project,
-        shape,
-        at,
-        z_bottom_mm,
-    }
-}
 
 /// The stepped mesa of the exact shapes: flats at 4, 9 and 15 mm, of
 /// radius 20, 13 and 6.

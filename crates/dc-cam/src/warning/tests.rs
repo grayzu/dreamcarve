@@ -942,6 +942,32 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
             },
             "its model reaches 2.5 mm below the stock bottom, and is cut only as far as the stock goes; raise the model or use thicker stock to cut all of it",
         ),
+        (
+            Warning::SurfaceBeyondFlute {
+                op: op(),
+                flute_length_mm: 19.05,
+                by_mm: 3.200_04,
+            },
+            "its tool's tip goes 3.2 mm deeper below the stock top than its 19.05 mm of flute, so the tool's shank may rub on stock standing beside the cut; rough that deep first, or use a tool with longer flutes",
+        ),
+        (
+            Warning::SurfaceScallopNotUsed {
+                op: op(),
+                scallop_height_mm: 1.1,
+                ball_height_mm: Some(1.009_6),
+                spacing_mm: 0.635,
+            },
+            "its scallop_height_mm 1.1 mm is not below 1.01 mm, where its tapered ball nose's ball ends, so the ridge between passes would be cut by the taper and not the ball; its passes are spaced by the stepover, 0.635 mm apart. Set a scallop height below 1.01 mm, or clear it",
+        ),
+        (
+            Warning::SurfaceScallopNotUsed {
+                op: op(),
+                scallop_height_mm: 0.05,
+                ball_height_mm: None,
+                spacing_mm: 2.54,
+            },
+            "its scallop_height_mm 0.05 mm does nothing: a scallop height is the ridge a ball leaves, and its tool has no ball; its passes are spaced by the stepover, 2.54 mm apart. Clear the scallop height, or use a ball nose or a tapered ball nose",
+        ),
     ]
 }
 
@@ -1023,7 +1049,9 @@ const fn next_code(code: WarningCode) -> Option<WarningCode> {
         C::SurfaceSamplingReduced => C::SurfaceNoDepth,
         C::SurfaceNoDepth => C::SurfaceFloorCollapsed,
         C::SurfaceFloorCollapsed => C::SurfaceBelowStock,
-        C::SurfaceBelowStock => return None,
+        C::SurfaceBelowStock => C::SurfaceBeyondFlute,
+        C::SurfaceBeyondFlute => C::SurfaceScallopNotUsed,
+        C::SurfaceScallopNotUsed => return None,
     })
 }
 
@@ -1060,7 +1088,7 @@ fn every_warning_code_has_a_variant() {
         count += 1;
         code = next_code(c);
     }
-    assert_eq!(count, 67);
+    assert_eq!(count, 69);
 }
 
 #[test]

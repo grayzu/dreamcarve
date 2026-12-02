@@ -16,10 +16,11 @@
 //! `dc-job`'s design surface for the simulation. It is made from the
 //! project alone, never from another operation's toolpath.
 //!
-//! Surface Rough is cut by the `rough` module. Surface Finish is not
-//! built yet: [`generate_surface_finish`] fails with
-//! [`CamError::SurfaceNotBuilt`], so that no program is written for an
-//! operation nothing has generated, until slice 11 replaces its body.
+//! Surface Rough is cut by the `rough` module, and Surface Finish's
+//! Parallel strategy by `parallel`, with `cliffs` keeping its straight
+//! moves out of the surface. The Waterline and Constant scallop
+//! strategies, the slope range and the cleanup are not built yet:
+//! [`generate_surface_finish`] refuses each by name.
 //!
 //! Frames: project space, Y-up, Z-up, millimetres, Z = 0 at the stock's
 //! bottom (ADR-0001). The files ported from PureCutCNC say what was
@@ -27,10 +28,12 @@
 //! not change.
 
 mod boundary;
+mod cliffs;
 mod drop;
 mod feed;
 mod heights;
 mod kept;
+mod parallel;
 mod rough;
 pub mod scallop;
 mod section;
@@ -92,18 +95,46 @@ pub fn generate_surface_rough(
     rough::generate(project, op)
 }
 
-/// The toolpath of Surface Finish `op` on `project`.
+/// The toolpath of Surface Finish `op` on `project`, in project space
+/// (Y-up, mm, stock bottom at Z = 0, safe Z at `thickness +
+/// op.safe_z_mm`): with the Parallel strategy, straight passes at
+/// `op.angle_deg`, counter-clockwise from +X, a spacing apart, each
+/// following the models with the tool's own shape and what the
+/// operation leaves on them (`docs/specs/phase-7/design.md`, "Surface
+/// Finish: Parallel"). No cutting point is below the operation's floor
+/// or the stock's bottom (S23), no part of the cutter is in a model
+/// (S24) or in material it must keep (S25), and every move that goes
+/// down is fed so it falls no faster than the plunge rate (S26).
 ///
-/// Not built yet (slice 11): always [`CamError::SurfaceNotBuilt`].
+/// # Errors
+///
+/// No toolpath is returned when:
+/// - its strategy is Waterline or Constant scallop
+///   ([`CamError::SurfaceNotBuilt`]), or it sets a slope range or the
+///   cleanup after roughing ([`CamError::SurfaceOptionNotBuilt`]):
+///   none of those is built yet, and none is passed over;
+/// - it names no target, or one that is not a model that can be read
+///   and placed ([`CamError::SurfaceNoTargets`],
+///   [`CamError::SurfaceTarget`]);
+/// - the tool is not in the project, lacks its feed or plunge rate
+///   ([`CamError::MissingFeed`]: none is ever invented), or is a drill,
+///   an engraving bit or a tapered ball nose with a value unset
+///   ([`CamError::SurfaceCutter`]);
+/// - the scallop height is 0 or less or not below the radius of the
+///   tool's ball ([`CamError::SurfaceScallopOutOfRange`]), or the
+///   stepover that spaces the passes is unset or out of range;
+/// - the leave is negative or more than a model is high, or the safe Z
+///   or the angle is not usable;
+/// - the boundary leaves nowhere to cut on the stock
+///   ([`CamError::SurfaceEmptyBoundary`]);
+/// - it would take more passes, points or samples than one operation
+///   may ([`CamError::SurfaceTooFine`]).
+#[must_use = "the toolpath is the whole point"]
 pub fn generate_surface_finish(
-    _project: &Project,
+    project: &Project,
     op: &SurfaceFinishOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    Err(CamError::SurfaceNotBuilt {
-        op: op.id.clone(),
-        name: op.name.clone(),
-        kind: "Surface Finish",
-    })
+    parallel::generate(project, op)
 }
 
 /// What a surface operation cuts: its models placed on the stock as one
