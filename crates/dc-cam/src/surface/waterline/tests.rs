@@ -1232,9 +1232,8 @@ fn a_steep_waterline_meets_a_shallow_parallel() {
 
 // ── What is refused, what is warned of, and the bounds on the work ──
 
-/// A Waterline has its own things to refuse: cutting both ways, the
-/// cleanup that is not built, and a step-down that is not set or not a
-/// size. A ball nose with a scallop height takes its levels from it,
+/// A Waterline has its own things to refuse: cutting both ways and a
+/// step-down that is not set or not a size. A ball nose with a scallop height takes its levels from it,
 /// `spacing · sin(30°)` (upstream's `finishScallopWaterlineStepdown`),
 /// and needs no step-down.
 #[test]
@@ -1254,16 +1253,20 @@ fn what_a_waterline_cannot_do_is_refused() {
         both.to_string(),
         "operation `o3` is a Waterline set to cut both ways, which only a Parallel finish can: its rings are cut one way round the model; set direction to conventional or climb"
     );
-    let cleanup = refused(SurfaceFinishOp {
+    // The cleanup is built (slice 18) and cut before the rings by
+    // `generate_surface_finish`, which gives the strategy the operation
+    // without it: the rings are the same whether it is set or not, and
+    // nothing here refuses it.
+    let with_cleanup = SurfaceFinishOp {
         cleanup: Some(Cleanup {
             walls: true,
             floors: false,
         }),
         ..op.clone()
-    });
-    assert!(
-        matches!(cleanup, CamError::SurfaceOptionNotBuilt { .. }),
-        "{cleanup:?}"
+    };
+    assert_eq!(
+        generate(&project, &with_cleanup).expect("not refused").0,
+        generate(&project, &op).unwrap().0
     );
     // The V-bit records no step-down of its own.
     let unset = refused(SurfaceFinishOp {
