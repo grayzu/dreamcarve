@@ -613,3 +613,80 @@ fn the_same_project_gives_the_same_surface() {
     // The relief's Profile and rectangle are still what they were.
     assert!(matches!(project.operations[0], Operation::Profile(_)));
 }
+
+/// Design, "Surface Finish: Waterline and Constant scallop" (functional
+/// 144, open question 9): a tapered ball nose's scallop height sets the
+/// spacing of a Parallel and of a Constant scallop finish by its tip's
+/// radius while the ridge is inside the ball, `h < r_tip · (1 − sin
+/// taper)`; past that the stepover spaces the passes and
+/// `surface_scallop_not_used` names the height the ball ends at. The
+/// fine tapered ball nose: a 1.143 mm ball, 6.7° a side, so the ball
+/// ends 1.0096 mm up; its shank is 6.35 mm.
+///
+/// A Waterline's step-down still takes its scallop height from a plain
+/// ball nose alone (`waterline::step_down_of`); the tapered ball nose
+/// there is the step-down's to build.
+#[test]
+fn a_tapered_ball_nose_uses_its_tip_radius() {
+    let project = wedge_at_20_30();
+    let tip_mm = 1.143;
+    let ball_ends_mm = tip_mm * (1.0 - 6.7_f64.to_radians().sin());
+    assert_approx_eq!(ball_ends_mm, 1.009_645, 1e-6);
+    let not_used = |warnings: &[Warning]| {
+        warnings
+            .iter()
+            .filter(|w| w.code() == WarningCode::SurfaceScallopNotUsed)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    for strategy in [
+        dc_project::FinishStrategy::Parallel,
+        dc_project::FinishStrategy::ConstantScallop,
+    ] {
+        let op = |height_mm: f64| SurfaceFinishOp {
+            strategy,
+            scallop_height_mm: Some(height_mm),
+            step_over_fraction: Some(0.25),
+            ..finish_of(&["w"], "t4")
+        };
+        // Inside the ball, small and just under where it ends: the
+        // ball's formula with the tip's radius, and nothing said.
+        for height_mm in [0.1, ball_ends_mm - 1e-6] {
+            let setup = parallel::Setup::of(&project, &op(height_mm)).unwrap();
+            assert_approx_eq!(
+                setup.spacing_mm,
+                2.0 * (2.0 * tip_mm * height_mm - height_mm * height_mm).sqrt(),
+                1e-12
+            );
+            assert_eq!(setup.hints, [], "{strategy:?} at {height_mm}");
+        }
+        let (_, warnings) = generate_surface_finish(&project, &op(0.1)).unwrap();
+        assert_eq!(not_used(&warnings), [], "{strategy:?}");
+        // Past it: the stepover, and why.
+        let setup = parallel::Setup::of(&project, &op(1.05)).unwrap();
+        assert_approx_eq!(setup.spacing_mm, 0.25 * 6.35, 1e-12);
+        let (_, warnings) = generate_surface_finish(&project, &op(1.05)).unwrap();
+        let [
+            Warning::SurfaceScallopNotUsed {
+                ball_height_mm: Some(named),
+                spacing_mm,
+                scallop_height_mm,
+                ..
+            },
+        ] = &not_used(&warnings)[..]
+        else {
+            panic!("{strategy:?}: {warnings:?}");
+        };
+        assert_approx_eq!(*named, ball_ends_mm, 1e-9);
+        assert_approx_eq!(*spacing_mm, 0.25 * 6.35, 1e-12);
+        assert_approx_eq!(*scallop_height_mm, 1.05, 1e-12);
+        // At the tip's radius and over it, refused.
+        assert!(matches!(
+            generate_surface_finish(&project, &op(tip_mm)).unwrap_err(),
+            CamError::SurfaceScallopOutOfRange {
+                ball_radius_mm: Some(r),
+                ..
+            } if (r - tip_mm).abs() < 1e-12
+        ));
+    }
+}

@@ -1674,7 +1674,15 @@ Ports of [E] and [F] on `Surface::section` and the grid, with:
   in the panel.
 - Scallop height for a tapered ball nose uses its tip radius, valid
   while the scallop is inside the ball: `h < r_tip·(1 − sin(taper))`;
-  past that the stepover is used and a hint says why.
+  past that the stepover is used and a hint says why. As built
+  (slices 11 and 17, held across both strategies in slice 18 by
+  `a_tapered_ball_nose_uses_its_tip_radius`): Parallel and Constant
+  scallop share `parallel::Setup`, whose spacing follows this rule, and
+  the hint is `surface_scallop_not_used` with the height the ball ends
+  at. Waterline's step-down does not yet: it takes a scallop height
+  from a plain ball nose alone, and for a tapered ball nose needs the
+  same bound on its spacing before `spacing · sin(slope)`, and the hint
+  past it.
 - Constant scallop's piece order sorts by `(level, min y, min x)` in
   Y-up; it differs from upstream's only in which edge is first [M13].
 
