@@ -32,12 +32,22 @@
 //! CLI leaves unset stays `null` (S20): the app never fills one in. The
 //! model's `tool` is required, so "none" is the empty id, which validation
 //! reports (`dangling_tool`) under the Tool row until one is picked.
+//!
+//! A Surface Rough and a Surface Finish cut models, not shapes (phase 7,
+//! capabilities 143 and 144; slice 12): they are offered when the project
+//! has a model, whatever is selected, and listed with that reason when it
+//! has none. A new one targets the selected models, or the project's
+//! only one ([`surface_targets`]), takes the settings of the capabilities'
+//! tables, and **no tool**: its tool decides its feeds and how it is
+//! spaced, so the user chooses it, and until then the Tool row says it is
+//! required.
 
 use dc_geometry::as_circle;
 use dc_project::{
-    BitmapId, BoreOp, ClearanceStrategy, DrillCycle, DrillOp, EngraveOp, InlayOp, InstanceId,
-    MaleBoard, Operation, OperationId, PocketOp, Project, Tool, ToolId, ToolKind, VCarveOp,
-    VCarveStrategy, WallPass,
+    BitmapId, BoreOp, Boundary, ClearanceStrategy, CutDirection, DrillCycle, DrillOp, EngraveOp,
+    Entry, FinishDirection, FinishStrategy, InlayOp, InstanceId, MaleBoard, Operation, OperationId,
+    PocketOp, Project, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, Tool, ToolId, ToolKind,
+    VCarveOp, VCarveStrategy, WallPass,
 };
 
 use crate::app::App;
@@ -66,19 +76,16 @@ pub enum Kind {
     Inlay,
     /// Carve a picture in grooves.
     PhotoVCarve,
-    /// Clear the stock above models (format 33). Listed by its name; it
-    /// has no editor and is not in the Add menu until phase 7's slice 10.
+    /// Clear the stock above models (format 33).
     SurfaceRough,
-    /// Follow the surface of models (format 33). As
-    /// [`Self::SurfaceRough`], until slice 11.
+    /// Follow the surface of models (format 33).
     SurfaceFinish,
 }
 
 impl Kind {
-    /// The eight kinds the Add menu offers and the editor has rows for,
-    /// in the menu's order. The two surface kinds join them with their
-    /// generators (phase 7, slices 10 and 11).
-    pub const ALL: [Self; 8] = [
+    /// The kinds the Add menu offers and the editor has rows for, in the
+    /// menu's order.
+    pub const ALL: [Self; 10] = [
         Self::Profile,
         Self::Pocket,
         Self::Drill,
@@ -87,6 +94,8 @@ impl Kind {
         Self::VCarve,
         Self::Inlay,
         Self::PhotoVCarve,
+        Self::SurfaceRough,
+        Self::SurfaceFinish,
     ];
 
     /// The kind of `operation`.
@@ -128,7 +137,8 @@ impl Kind {
     /// picker, and so validation.
     fn fits(self, tool: &Tool) -> bool {
         match self {
-            // Not offered yet (slices 10 and 11), so no tool is chosen.
+            // A surface operation takes no tool until the user picks
+            // one (the module's last paragraph).
             Self::SurfaceRough | Self::SurfaceFinish => false,
             Self::VCarve | Self::Inlay | Self::PhotoVCarve => false,
             Self::Drill => matches!(tool.cutter, ToolKind::EndMill | ToolKind::Drill),
@@ -218,8 +228,45 @@ fn refusal(kind: Kind, of: &[Outlines]) -> Option<StrKey> {
             (!of.iter().all(|o| o.circle)).then_some(StrKey::OperationsReasonCircleDrill)
         }
         Kind::Bore => (!of.iter().all(|o| o.circle)).then_some(StrKey::OperationsReasonCircleBore),
-        // Not in the Add menu yet (slices 10 and 11).
+        // Decided by the project's pictures and models, not its shapes.
         Kind::PhotoVCarve | Kind::SurfaceRough | Kind::SurfaceFinish => None,
+    }
+}
+
+/// Why a surface operation of `kind` cannot be added to `project`, or
+/// `None` when it can: it needs a model to cut.
+fn surface_refusal(project: &Project, kind: Kind) -> Option<StrKey> {
+    let has_model = project
+        .instances
+        .iter()
+        .any(|instance| crate::editor::surface::is_model(project, &instance.id));
+    match kind {
+        Kind::SurfaceRough if !has_model => Some(StrKey::OperationsReasonModelRough),
+        Kind::SurfaceFinish if !has_model => Some(StrKey::OperationsReasonModelFinish),
+        _ => None,
+    }
+}
+
+/// The models a new surface operation cuts, given the shapes `selected`:
+/// the selected instances that are models', in their order; with none
+/// selected, the project's only model; and none when it has several, so
+/// the user says which (the Targets row then reads *No models*, and
+/// validation asks for one).
+#[must_use]
+pub fn surface_targets(project: &Project, selected: &[InstanceId]) -> Vec<InstanceId> {
+    let is_model = |id: &InstanceId| crate::editor::surface::is_model(project, id);
+    let chosen: Vec<InstanceId> = selected.iter().filter(|id| is_model(id)).cloned().collect();
+    if !chosen.is_empty() {
+        return chosen;
+    }
+    let mut models = project
+        .instances
+        .iter()
+        .map(|instance| &instance.id)
+        .filter(|id| is_model(id));
+    match (models.next(), models.next()) {
+        (Some(only), None) => vec![only.clone()],
+        _ => Vec::new(),
     }
 }
 
@@ -268,6 +315,9 @@ pub fn add_menu(
     for kind in Kind::ALL {
         let refused = match kind {
             Kind::PhotoVCarve => photo_target(project, pictures).err().map(Some),
+            // A surface operation needs a model, and finds its own
+            // targets among what is selected.
+            Kind::SurfaceRough | Kind::SurfaceFinish => surface_refusal(project, kind).map(Some),
             // The prompt says it for every kind that cuts shapes.
             _ if selected.is_empty() => Some(None),
             _ if only_construction => Some(Some(StrKey::OperationsReasonConstruction)),
@@ -514,9 +564,45 @@ fn with_tool(
             let image = photo_target(project, &[]).ok()?;
             new_photo_v_carve(project, strings, &image)
         }
-        // No new one is made here until its generator is built (phase
-        // 7, slices 10 and 11).
-        Kind::SurfaceRough | Kind::SurfaceFinish => return None,
+        // Capability 143's table.
+        Kind::SurfaceRough => Operation::SurfaceRough(SurfaceRoughOp {
+            id,
+            name,
+            enabled: true,
+            targets: surface_targets(project, &targets),
+            tool,
+            step_down_mm: None,
+            step_over_fraction: None,
+            clearance: ClearanceStrategy::Offset,
+            direction: CutDirection::Conventional,
+            order: SurfaceOrder::ByArea,
+            leave_radial_mm: 0.0,
+            leave_axial_mm: 0.0,
+            entry: Entry::Plunge,
+            boundary: Boundary::AroundModel,
+            safe_z_mm,
+        }),
+        // Capability 144's table.
+        Kind::SurfaceFinish => Operation::SurfaceFinish(SurfaceFinishOp {
+            id,
+            name,
+            enabled: true,
+            targets: surface_targets(project, &targets),
+            tool,
+            strategy: FinishStrategy::Parallel,
+            scallop_height_mm: None,
+            step_over_fraction: None,
+            step_down_mm: None,
+            angle_deg: 0.0,
+            direction: FinishDirection::Conventional,
+            leave_mm: 0.0,
+            slope_min_deg: None,
+            slope_max_deg: None,
+            adaptive: true,
+            cleanup: None,
+            boundary: Boundary::AroundModel,
+            safe_z_mm,
+        }),
     })
 }
 

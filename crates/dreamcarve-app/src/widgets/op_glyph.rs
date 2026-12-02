@@ -89,33 +89,90 @@ pub(crate) fn op_glyph(painter: &Painter, rect: Rect, kind: Kind, colour: Color3
                 line(&[(x - 1.5, 15.0), (x + 1.5, 9.0)]);
             }
         }
-        // Format 33, placeholders until phase 7's slices 10 and 11 draw
-        // the kinds' own: terraces stepping up to a flat top, over a
-        // baseline.
+        // A model in section, roughed: the terraces the levels leave,
+        // stepping up to a flat top and down again, over the stock's
+        // bottom.
         Kind::SurfaceRough => {
             line(&[
-                (3.0, 17.0),
-                (7.0, 17.0),
-                (7.0, 12.0),
-                (11.0, 12.0),
-                (11.0, 7.0),
-                (17.0, 7.0),
-                (17.0, 12.0),
-                (21.0, 12.0),
+                (3.0, 16.0),
+                (7.0, 16.0),
+                (7.0, 11.0),
+                (10.0, 11.0),
+                (10.0, 6.0),
+                (15.0, 6.0),
+                (15.0, 11.0),
+                (18.0, 11.0),
+                (18.0, 16.0),
+                (21.0, 16.0),
             ]);
-            line(&[(3.0, 20.0), (21.0, 20.0)]);
+            line(&[(3.0, 20.5), (21.0, 20.5)]);
         }
-        // A smooth hill over the same baseline.
+        // The same model finished: its smooth surface, and the ball
+        // that follows it resting on its shoulder.
         Kind::SurfaceFinish => {
-            let hill: Vec<(f32, f32)> = (0_u8..=12)
+            let hill: Vec<(f32, f32)> = (0_u8..=16)
                 .map(|k| {
-                    let x = 3.0 + f32::from(k) * 1.5;
+                    let x = 3.0 + f32::from(k) * (18.0 / 16.0);
                     let phase = (x - 3.0) / 18.0 * std::f32::consts::PI;
-                    (x, 17.0 - 10.0 * phase.sin())
+                    (x, 16.5 - 7.0 * phase.sin().powi(2))
                 })
                 .collect();
             line(&hill);
-            line(&[(3.0, 20.0), (21.0, 20.0)]);
+            painter.circle_stroke(at(17.5, 6.5), 3.0 * unit, stroke);
+            line(&[(3.0, 20.5), (21.0, 20.5)]);
+        }
+    }
+}
+
+/// Draws the small diagram of Surface Finish strategy `strategy` filling
+/// `rect` (square) in `colour` (phase 7 design, "Visual design →
+/// Operations": "Strategy is a three-way control with a small diagram of
+/// each"), on the glyphs' grid. Each is the model seen from above with
+/// the passes on it: straight lines side by side inside its outline for
+/// Parallel; rings like a map's contours, crowded on the side that is
+/// steep, for Waterline; and for Constant scallop the outline again and
+/// again at one spacing, since its passes keep one distance apart.
+pub(crate) fn strategy_diagram(
+    painter: &Painter,
+    rect: Rect,
+    strategy: dc_project::FinishStrategy,
+    colour: Color32,
+) {
+    use dc_project::FinishStrategy;
+    let unit = rect.width().min(rect.height()) / GRID;
+    let at = |x: f32, y: f32| -> Pos2 { rect.min + egui::vec2(x * unit, y * unit) };
+    let stroke = Stroke::new((1.25 * unit).max(1.0), colour);
+    let square = |inset: f32, radius: f32| {
+        painter.rect_stroke(
+            Rect::from_min_max(at(inset, inset), at(GRID - inset, GRID - inset)),
+            radius * unit,
+            stroke,
+            StrokeKind::Middle,
+        );
+    };
+    match strategy {
+        FinishStrategy::Parallel => {
+            square(2.0, 5.0);
+            for k in 0_u8..4 {
+                let y = 6.9 + f32::from(k) * 3.4;
+                painter.add(egui::Shape::line(vec![at(6.0, y), at(18.0, y)], stroke));
+            }
+        }
+        FinishStrategy::Waterline => {
+            // Contours of a hill whose top is off to the right: each
+            // ring smaller and farther right, so they crowd there.
+            for (cx, rx, ry) in [(12.0, 10.0, 8.5), (14.0, 6.6, 5.6), (15.6, 3.4, 2.8)] {
+                painter.add(egui::Shape::ellipse_stroke(
+                    at(cx, 12.0),
+                    egui::vec2(rx * unit, ry * unit),
+                    stroke,
+                ));
+            }
+        }
+        FinishStrategy::ConstantScallop => {
+            for (inset, radius) in [(2.0, 5.0), (5.5, 3.5), (9.0, 2.0)] {
+                square(inset, radius);
+            }
         }
     }
 }

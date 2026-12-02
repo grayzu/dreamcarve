@@ -2105,6 +2105,7 @@ fn target_bar(ui: &mut Ui, pane: Rect, state: &FrameState<'_>, out: &mut Vec<Act
         .iter()
         .find(|o| o.id() == editing.op())
         .map_or_else(|| editing.op().as_str().to_owned(), |o| o.name().to_owned());
+    let refused = editing.refused().map(str::to_owned);
     let rect = Rect::from_min_size(pane.min, egui::vec2(pane.width(), TARGET_BAR_PX));
     ui.interact(
         rect,
@@ -2162,7 +2163,11 @@ fn target_bar(ui: &mut Ui, pane: Rect, state: &FrameState<'_>, out: &mut Vec<Act
         // The bar says what to do, so its sentence is not cut where the
         // Viewport is narrow (an Inspector beside it): it wraps to the
         // two lines the bar is tall enough for, and only a third is cut.
-        let text = strings.fmt(StrKey::EditorTargetsEditing, &[("name", &name)]);
+        // A click that was refused (a shape that is no model, for a
+        // surface operation) says why here, until the next click.
+        let text = refused
+            .clone()
+            .unwrap_or_else(|| strings.fmt(StrKey::EditorTargetsEditing, &[("name", &name)]));
         let mut job = egui::text::LayoutJob::simple(
             text.clone(),
             TextStyle::Body.resolve(ui.style()),

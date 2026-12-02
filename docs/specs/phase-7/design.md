@@ -1533,6 +1533,51 @@ by the union of the domains, grown by their tools' radii, of the
 enabled Surface Roughs before it that share its targets. Without it a
 finish can meet full-depth stock.
 
+As built in slice 12 (the window half; `dc_job::build::surface`):
+
+- **It is `dc-job`'s warning, not a `dc_cam::Warning`**: it is raised
+  in `dc_job::project_checks`, which `build`, `finish` and the app's
+  failed-operation path all run, as a `Finding` coded
+  `dc_job::FINISH_OUTSIDE_ROUGH_CODE`, from the typed
+  `dc_job::finish_outside_rough(project) -> Vec<FinishOutsideRough>`
+  (the finish, the roughs counted, how far past, how deep). It needs
+  nothing of `dc-cam` but `Surface::of_*`, `domain`, `tip`,
+  `floor_z_mm`, `stock_top_z_mm` and `warnings`.
+- **What the finish needs** is its domain grown by its tool's radius,
+  on the stock.
+- **What a rough clears** is, for *Inside shapes*, its domain grown by
+  its radius; for *Around the model* and *The whole stock*, its domain
+  as it stands, on the stock. There the domain (the outline grown by
+  `2·(R + leave)`, or the stock a radius wider) is already the area the
+  levels are cut from, which the cutter's body stays inside; growing it
+  again, as the paragraph above has it, would count a ring a radius
+  wide that no rough cuts, and miss a finish that reaches into it.
+- **A rough counts** when it is enabled, before the finish in cut
+  order, and shares at least one target with it; several are united. A
+  rough whose surface cannot be made clears nothing.
+- **A Pocket counts too**, down to its floor: enabled, before the
+  finish, no rest Pocket, with a depth, and its floor (`thickness −
+  depth`) at or below the finish's `floor_z_mm`, so the finish never
+  goes lower than the Pocket went. Its cleared area is its targets'
+  closed outlines nested, inset by its tool's radius and its stock to
+  leave and grown back by the radius: what its own cutter reached. A
+  finish *Around the model* in a recess whose walls are nearer than its
+  cutter's reach is warned of by how far it passes them; in a recess
+  wide enough it is not, with no rough at all.
+- **Tolerance.** A finish is warned of when it reaches more than
+  0.05 mm (`REACH_TOLERANCE_MM`) past the union: the booleans' and the
+  offsets' chords, and the thousandth a rough's ring is wider than a
+  finish of its own tool needs. A finish with a smaller tool inside the
+  rough's own shapes reaches into the corners the rough left round, by
+  `(R_rough − R_finish)·(√2 − 1)`, and is told: the stock is there.
+- **Not raised** for a finish that is off, whose surface cannot be
+  made, or whose floor leaves it nothing (`surface_no_depth`).
+- **Export stays closed** until the other half of this slice: no
+  program is written while a surface operation is enabled, and
+  `dc_job::build`'s `export_closed` says so as one error of the
+  project's, in words, in place of the safety pass's refusal of a line.
+  It is marked for deletion with `Material::Surface`.
+
 ### Links
 
 - **Fingerprint.** `SourceStamp { bytes, fnv1a_64 }` of the file's
@@ -1878,6 +1923,26 @@ them:
   kinds use the existing Inspector sections;
   Strategy is a three-way control with a small diagram of each, and
   fields a strategy does not use are absent, not disabled.
+  As built in slice 12: the rows are `dc_app::editor::fields`' tables,
+  as every kind's are, with one group more, **Boundary** (the choice,
+  and for *Inside shapes* the lists *Cut within* and *Keep out of*,
+  ticked from the project's closed shapes or taken from the selection;
+  an open shape or a model is refused at the row). Strategy's three
+  cards stand under its row. **`dc_app::editor::surface::BUILT` is the
+  one place that says what of a Surface Finish is cut**: a strategy
+  whose flag is off is drawn disabled, says *Not available yet*, takes
+  no click and is refused by `editor::choose`; the rows of Waterline
+  (Step-down, Adaptive), of the slope range and of *After roughing* are
+  in the table behind the same flags, and absent while they are off.
+  Scallop height is absent for a tool with no ball (unless a file
+  holds one, to be cleared), and Stepover while a scallop height sets
+  the spacing, which is read back under it. The offer is the
+  `status.info` strip with one button, *Leave 0.3 mm*, which sets both
+  leaves as one undo step. A new surface operation targets the selected
+  models, or the project's only one, and has **no tool**: the user
+  picks it, from the cutters the kind cuts with. A shape that is no
+  model is refused as a target, at the row and in the target-editing
+  bar.
 - **Tokens:** `sim.model`, `status.gouge` (the error colour at 60 %),
   `model.tint.low` and `model.tint.high` for the 2D picture.
   `status.gouge` is `status.error`'s stroke with the 60 % as its alpha
@@ -2043,7 +2108,13 @@ block of a good program; `every_surface_fixture_passes_on_six_posts`
 (acc 190), `a_relief_above_and_through_the_stock_is_cut_only_in_it`
 (S23, acc 190); `descents_are_fed_as_plunges_in_the_written_program`
 (S26), `no_arc_is_fitted_to_a_surface_pass` (functional 150);
-`dc_job::build::` `a_finish_past_its_rough_is_warned`; `dc_job`
+`dc_job::build::` `a_finish_past_its_rough_is_warned` (in
+`dc_job`'s `tests/build.rs`, with
+`a_finish_with_no_rough_before_it_is_warned`,
+`a_finish_inside_its_rough_is_not_warned` and
+`a_finish_in_a_tight_pocket_is_warned`); the Operations panel through
+the accessibility tree in `dreamcarve-app`'s `tests/surface_ops.rs`;
+`dc_job`
 `tests/surface_problems.rs`:
 `each_surface_problem_has_its_smallest_project` (acc 187: one project
 an error or warning of functional 148, and the phase's fixtures raising

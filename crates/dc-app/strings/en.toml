@@ -912,6 +912,9 @@ reason_picture = "A Photo V-Carve needs a picture"
 # Slice 15 (#544): with several pictures, the one to carve is the one
 # selected.
 reason_one_picture = "Select the picture to carve"
+# Phase 7, slice 12: a surface operation cuts a model.
+reason_model_rough = "A Surface Rough needs a model"
+reason_model_finish = "A Surface Finish needs a model"
 
 # The operation kinds as the list, the Add menu and the editor's title
 # name them (the chapters' names).
@@ -1041,6 +1044,43 @@ boundary_replaces = "Set by the boundary"
 boundary_replaces_help = "Not used while a Boundary is chosen: the boundary's outline is the outer edge of the male's band. Choose None as the Boundary to use this instead."
 summary_line_angle = "angle {value}"
 summary_line_spacing = "spacing {value}"
+# Phase 7, slice 12 (capabilities 143 to 146): the surface operations.
+# Their Targets row counts models; a click on a shape that is none is
+# refused in the target-editing bar and under the row.
+targets_no_models = "No models"
+targets_many_models = "{count} {count|model|models} · {names}"
+targets_count_models = "{count} {count|model|models}"
+targets_not_model = "“{name}” is not a model: a surface operation cuts models. Name a shape in its Boundary instead."
+# The sentence a surface operation's tool picker ends with: why it lists
+# only some of the project's tools.
+tools_for_surface_rough = "A Surface Rough cuts with an end mill or a ball nose; the project's other tools are not listed."
+tools_for_surface_finish = "A Surface Finish cuts with a ball nose, a tapered ball nose, an end mill or a V-bit; drills and engraving bits are not listed."
+# A Surface Finish's Strategy control: each card's one line, and what a
+# strategy this build does not cut yet says in its place.
+strategy_parallel = "Straight passes at an angle"
+strategy_waterline = "Level rings, for steep sides"
+strategy_constant_scallop = "Even ridges on slopes and flats"
+strategy_not_yet = "Not available yet"
+strategy_unavailable = "{name}: not available yet"
+strategy_unavailable_help = "This build of DreamCarve does not cut {name} yet. Parallel is available."
+# A Surface Rough's stock-to-leave offer (capability 143): shown while
+# both are 0 and a Surface Finish of the same model follows; one click
+# takes it, one undo step.
+leave_offer = "“{finish}” follows with {tool}. A skin a fifth of its radius, {value}, gives it an even cut."
+leave_offer_take = "Leave {value}"
+leave_offer_help = "Sets Leave across and Leave down to this value, as one undo step"
+# A boundary's shape lists (capability 145).
+shapes_none = "None"
+shapes_use_selection = "Use the selected shapes ({count})"
+shapes_select_first = "Select closed shapes on the drawing first"
+shapes_clear = "Clear"
+shapes_none_offered = "The project has no closed shape to name"
+shapes_open = "“{name}” has an open path: a boundary shape is closed, so only a closed outline has an inside. Close it on the Design step."
+shapes_model = "“{name}” is a model: a boundary names shapes drawn on the Design step."
+shapes_unknown = "“{name}” is not in the project."
+summary_within = "within {value}"
+summary_keep_out = "keeping out of {value}"
+summary_scallop = "scallop {value}"
 
 # The editor's groups, in capability 66's order.
 [editor.group]
@@ -1049,6 +1089,7 @@ depth = "Depth"
 male_board = "Male board"
 strategy = "Strategy"
 entry_and_leads = "Entry and leads"
+boundary = "Boundary"
 corners_and_tabs = "Corners and tabs"
 cut_out = "Cut-out"
 order = "Order"
@@ -1264,6 +1305,45 @@ sample_help = "How far apart along a groove the picture is read, in the project'
 stepover_retract = "Stepover retract"
 stepover_retract_help = "How far above the start plane the bit lifts to step over to the next groove, in the project's units."
 
+# Phase 7, slice 12: the rows of a Surface Rough (capability 143) and a
+# Surface Finish (capability 144), and the Boundary both have (145).
+leave_radial = "Leave across"
+leave_radial_help = "The skin left on the model's sides for the Surface Finish to take off, in the project's units: 0 or more."
+leave_axial = "Leave down"
+leave_axial_help = "The skin left above the model for the Surface Finish to take off, in the project's units: 0 or more, and less than the model is tall. It raises the floor the rough cuts to by as much."
+surface_clearance = "Clearance"
+surface_clearance_help = "How each level is cleared: rings stepping in from the edge, or parallel lines at an angle, as a Pocket's."
+surface_rough_step_over_help = "How far each ring or line of a level moves over from the one before, as a percentage of the bit's diameter: above 0 and at most 100 %. Empty takes the tool's Stepover, shown in grey. The distance it comes to is shown under the field."
+surface_order = "Order"
+surface_order_help = "By area takes one hollow down to its bottom before moving to the next, which keeps the moves between cuts short. By level cuts one level everywhere before going deeper."
+surface_boundary = "Boundary"
+surface_boundary_help = "Where the operation cuts. Around the model: over the model's outline and a margin round it wide enough for the tool. The whole stock: to the stock's edges. Inside shapes: within closed shapes drawn on the Design step, and out of others."
+boundary_within = "Cut within"
+boundary_within_help = "The closed shapes the operation cuts inside: the cutter's whole body stays within them. Tick them in the list, or select them on the drawing and take the selection."
+boundary_keep_out = "Keep out of"
+boundary_keep_out_help = "The closed shapes the operation leaves standing at the stock top with vertical sides: the cutter's whole body stays out of them."
+finish_strategy_help = "How the passes are laid. Parallel: straight passes at an angle, rising and falling over the surface. Waterline: level rings round the model, best on steep sides. Constant scallop: passes spaced so the ridges are as high on slopes as on flats."
+finish_leave_help = "Material left on the surface for a second, finer finish, in the project's units: 0 or more, and less than the model is tall."
+scallop_height = "Scallop height"
+scallop_height_help = "The height of the ridge a ball leaves between two passes, in the project's units: above 0 and below the ball's radius. Setting it sets the spacing of the passes, shown under the field; empty spaces them by the Stepover."
+finish_step_over_help = "How far each pass is from the one before, as a percentage of the bit's diameter: above 0 and at most 100 %. Empty takes the tool's Stepover, shown in grey. The distance it comes to is shown under the field."
+finish_angle = "Angle"
+finish_angle_help = "The direction of the passes, in degrees counter-clockwise from the X axis: 0 runs them along X, 90 along Y."
+finish_direction_help = "Conventional or Climb cuts every pass the same way and lifts to come back. Both ways cuts there and back, which halves the travel and leaves alternate passes cut the other way."
+waterline_step_down_help = "The height between one ring and the next, in the project's units: above 0. Empty takes the tool's Step-down, shown in grey."
+adaptive = "Adaptive"
+adaptive_help = "Adds rings between levels where the surface is shallow, so a gentle slope is not left in steps."
+slope_from = "Slope from"
+slope_from_help = "Cut only where the surface is at least this steep, in degrees from 0 (flat) to 90 (vertical). Empty is no lower limit."
+slope_to = "Slope to"
+slope_to_help = "Cut only where the surface is at most this steep, in degrees from 0 (flat) to 90 (vertical). Empty is no upper limit."
+cleanup = "After roughing"
+cleanup_help = "One pass along the walls and over the floors of the terraces a Surface Rough left, at their final level, before the surface is followed. For models that are mostly flats and walls."
+cleanup_walls = "Walls"
+cleanup_walls_help = "A pass along the walls of the terraces."
+cleanup_floors = "Floors"
+cleanup_floors_help = "A pass over the floors of the terraces."
+
 # The choices' names.
 [editor.choice]
 inside = "Inside"
@@ -1302,6 +1382,16 @@ full = "Full"
 chip_break = "Chip break"
 medial = "Medial"
 hatch = "Hatch"
+# Phase 7, slice 12: the surface operations' choices.
+around_model = "Around the model"
+whole_stock = "The whole stock"
+inside_shapes = "Inside shapes"
+by_area = "By area"
+by_level = "By level"
+parallel = "Parallel"
+waterline = "Waterline"
+constant_scallop = "Constant scallop"
+both_ways = "Both ways"
 
 # The Import drawing sheet (slice 6, #535; functional spec, capabilities
 # 51 and 55; mock-up 02).

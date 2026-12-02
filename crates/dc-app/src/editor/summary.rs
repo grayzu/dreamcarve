@@ -48,7 +48,7 @@ pub fn group(project: &Project, strings: &Strings, op: &Operation, group: Group)
     };
     let rows: Vec<&'static Row> = fields::rows(op)
         .into_iter()
-        .filter(|r| r.group == group)
+        .filter(|r| r.group == group && !super::surface::absent(project, op, r))
         .collect();
     let cx = Cx {
         project,
@@ -85,7 +85,10 @@ pub fn group(project: &Project, strings: &Strings, op: &Operation, group: Group)
         }
         if matches!(
             row.kind,
-            FieldKind::Choice(_) | FieldKind::Toggle(_) | FieldKind::TabRequest
+            FieldKind::Choice(_)
+                | FieldKind::Strategy(_)
+                | FieldKind::Toggle(_)
+                | FieldKind::TabRequest
         ) {
             folded.push(format!("{}.", row.key));
         }
@@ -166,7 +169,16 @@ impl Cx<'_> {
                 self.label(row)
             }),
             FieldKind::SwitchedLength if value.is_null() => Some(self.off(row)),
-            FieldKind::Choice(options) => {
+            // A boundary's shapes by name, or by how many; none says
+            // nothing.
+            FieldKind::ShapeList => {
+                if super::surface::shapes(self.op, row).is_empty() {
+                    return None;
+                }
+                let text = super::surface::shapes_text(self.project, self.strings, self.op, row);
+                Some(self.labelled(row, &text))
+            }
+            FieldKind::Choice(options) | FieldKind::Strategy(options) => {
                 let option = options.get(Slot::of(row).choice(self.op)?)?;
                 let mut words = vec![lowered(self.strings.get(option.label))];
                 let nested = format!("{}.", row.key);

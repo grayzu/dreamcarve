@@ -365,7 +365,10 @@ change is one undo step.
      or the ridge would be above a tapered ball nose's, with the
      spacing used; a Surface
      Finish reaches past what the Surface Roughs before it clear, or
-     has none before it, so it would meet uncut stock at full depth.
+     has none before it, so it would meet uncut stock at full depth
+     (what a Pocket before it cleared, down to that Pocket's floor,
+     counts as cleared: a finish in a recess wide enough for its
+     cutter is not warned of).
 
 149. **How fine the surface is sampled.** The user does not set it: an
      operation samples the model finely enough for its tool and

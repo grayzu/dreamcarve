@@ -1077,8 +1077,20 @@ impl App {
         if crate::operations::cuttable(self.project(), std::slice::from_ref(id)).is_empty() {
             return;
         }
+        // A surface operation cuts models: a click on anything else is
+        // refused, and the target-editing bar says why.
+        let refusal = self.target_edit.as_ref().and_then(|editing| {
+            let project = self.project();
+            let op = project.operations.iter().find(|o| o.id() == editing.op())?;
+            crate::editor::surface::accepts(project, self.strings(), op, std::slice::from_ref(id))
+                .err()
+                .map(|_| crate::editor::surface::not_a_model(project, self.strings(), id))
+        });
         if let Some(editing) = self.target_edit.as_mut() {
-            editing.toggle(id);
+            match refusal {
+                Some(reason) => editing.refuse(reason),
+                None => editing.toggle(id),
+            }
             self.refresh_marks();
         }
     }
@@ -1086,7 +1098,20 @@ impl App {
     /// A marquee over `ids` while target editing: each added to the
     /// draft, or with Alt held (`remove`) taken out of it.
     pub fn box_targets(&mut self, ids: &[InstanceId], remove: bool) {
-        let ids = &crate::operations::cuttable(self.project(), ids);
+        let mut ids = crate::operations::cuttable(self.project(), ids);
+        // A marquee over a surface operation's models and the shapes
+        // round them takes the models.
+        let surface = self.target_edit.as_ref().is_some_and(|editing| {
+            self.project().operations.iter().any(|o| {
+                o.id() == editing.op()
+                    && matches!(o, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_))
+            })
+        });
+        if surface {
+            let project = self.project();
+            ids.retain(|id| crate::editor::surface::is_model(project, id));
+        }
+        let ids = &ids;
         if let Some(editing) = self.target_edit.as_mut() {
             editing.boxed(ids, remove);
             self.refresh_marks();

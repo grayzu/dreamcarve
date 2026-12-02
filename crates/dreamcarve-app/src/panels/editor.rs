@@ -211,7 +211,7 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, op: &Operation, out: &mu
                 })
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(GAP_PX, 4.0);
-                    for (group, rows) in fields::groups(op) {
+                    for (group, rows) in editor::groups_shown(project, op) {
                         let name = group.section(kind);
                         let open = summary::open(&state.prefs.sections, kind, group);
                         let wants = opening.contains(&group)
@@ -521,6 +521,11 @@ fn render(
     if matches!(row.kind, FieldKind::ClearingList) {
         crate::panels::clearing::list(ui, cx, row, out);
     }
+    // A strategy's cards, each with its diagram, take the row's whole
+    // width under its label.
+    if let FieldKind::Strategy(options) = row.kind {
+        strategy_cards(ui, cx, &slot, options, out);
+    }
     // The lines under it (`editor::notes`): under a tool picker a V-bit's
     // cone height or a tapered ball nose's cutting height (#685), the
     // board under an Inlay's band, and an Inlay's derived lines, the last
@@ -546,6 +551,21 @@ fn render(
         && point_pick(ui.ctx()).is_some_and(|(op, key)| op == *cx.op.id() && key == row.key)
     {
         row::hint(ui, cx.strings.get(StrKey::EditorPickingPoint));
+    }
+    // A Surface Rough's stock-to-leave offer (phase 7, capability 143),
+    // under the second of the two fields it would set: in place, and
+    // nothing changes until its button is pressed.
+    if row.key == "leave_axial_mm"
+        && let Some(offer) = editor::surface::leave_offer(cx.project, cx.strings, cx.op)
+    {
+        let take = row::StripButton {
+            label: &offer.action,
+            help: cx.strings.get(StrKey::EditorLeaveOfferHelp),
+            primary: false,
+        };
+        if row::info_strip(ui, &offer.text, &[], &[take]) == Some(0) {
+            out.push(Action::run(offer.command));
+        }
     }
     if focused {
         if let Some(response) = &response {
@@ -621,6 +641,8 @@ pub(super) fn control(
         }
         FieldKind::SwitchedLength => switched_length(ui, cx, slot, id, problems, focused, out),
         FieldKind::Choice(options) => choice(ui, cx, slot, id, options, problems, out),
+        FieldKind::Strategy(options) => Some(strategy_chosen(ui, cx, slot, options, problems)),
+        FieldKind::ShapeList => Some(shape_list(ui, cx, slot.row, id, problems, out)),
         FieldKind::Checkbox => checkbox(ui, cx, slot, problems, out),
         FieldKind::Toggle(_) => switch(ui, cx, slot, problems, out),
         FieldKind::ToolPicker => tool_picker(ui, cx, slot, id, offered, problems, out),
@@ -1576,6 +1598,25 @@ fn tool_picker(
             });
             ui.close();
         }
+        // Why a surface operation's picker lists only some of the
+        // project's tools.
+        if slot.key() == "tool"
+            && let Some(note) = editor::surface::tools_note(cx.op)
+        {
+            // A menu's layout is justified, which would space the
+            // sentence's words out to the popover's width.
+            ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(cx.strings.get(note))
+                            .text_style(TextStyle::Small)
+                            .color(palette.text_secondary),
+                    )
+                    .wrap()
+                    .selectable(false),
+                );
+            });
+        }
     });
     let place = Place::Inside {
         from_right_px: 10.0 + theme::ICON_SMALL_PX + 6.0 + problem::GLYPH_PX / 2.0,
@@ -1721,14 +1762,297 @@ fn targets_row(
                 .on_disabled_hover_text(reason)
                 .clicked()
         };
+        // A surface operation takes models alone: a selection with
+        // anything else in it is refused, with the reason at the row.
+        let accepted = || editor::surface::accepts(cx.project, strings, op, cx.selected);
         if item(ui, StrKey::EditorTargetsUseSelection) {
-            commit(ui, refused_id, targets::replace(op, cx.selected), out);
+            let taken = accepted().and_then(|()| targets::replace(op, cx.selected));
+            commit(ui, refused_id, taken, out);
             ui.close();
         }
         if item(ui, StrKey::EditorTargetsAddSelection) {
-            commit(ui, refused_id, targets::add(op, cx.selected), out);
+            let taken = accepted().and_then(|()| targets::add(op, cx.selected));
+            commit(ui, refused_id, taken, out);
             ui.close();
         }
     });
     response
+}
+
+/// A strategy row's own line (phase 7 design, "Visual design →
+/// Operations"): the strategy chosen, by name, with what is wrong at it
+/// beside it. The cards that choose one are under the row
+/// ([`strategy_cards`]).
+fn strategy_chosen(
+    ui: &mut Ui,
+    cx: &Cx<'_>,
+    slot: &Slot<'_>,
+    options: &[editor::ChoiceOption],
+    problems: &Problems,
+) -> egui::Response {
+    label(ui, cx, slot);
+    let palette = Palette::current(ui);
+    let chosen = slot
+        .choice(cx.op)
+        .and_then(|index| options.get(index))
+        .map_or("", |option| cx.strings.get(option.label));
+    let shown = problem::with_room(ui, problems, |ui| {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(chosen)
+                    .text_style(TextStyle::Body)
+                    .color(palette.text_primary),
+            )
+            .truncate()
+            .selectable(false),
+        )
+    });
+    problem::mark(
+        ui,
+        shown,
+        cx.strings.get(slot.row.label),
+        problems,
+        None,
+        Place::Beside,
+    )
+}
+
+/// The side of a strategy's diagram, px.
+const DIAGRAM_PX: f32 = 40.0;
+/// A strategy card's padding, px.
+const CARD_PAD_PX: f32 = 8.0;
+
+/// The cards of a strategy row, side by side across the row: each a
+/// small diagram of how its passes lie, over its name; the one chosen on
+/// `accent.soft` with the accent's outline. A strategy this build does
+/// not cut ([`editor::surface::unavailable`]) is drawn in the disabled
+/// colours, says *Not available yet*, takes no click and is heard as a
+/// disabled radio button, so it cannot be chosen. The cards are as tall
+/// as the tallest needs: a name and its reason wrap inside their card.
+fn strategy_cards(
+    ui: &mut Ui,
+    cx: &Cx<'_>,
+    slot: &Slot<'_>,
+    options: &[editor::ChoiceOption],
+    out: &mut Vec<Action>,
+) {
+    let palette = Palette::current(ui);
+    let current = slot.choice(cx.op);
+    let count = options.len().max(1);
+    #[allow(clippy::cast_precision_loss, reason = "a handful of cards")]
+    let width = ((ui.available_width() - GAP_PX * (count - 1) as f32) / count as f32).floor();
+    let id = control_id(cx.op, slot.key());
+    let wrap = (width - 2.0 * CARD_PAD_PX).max(0.0);
+    let small = TextStyle::Small.resolve(ui.style());
+    let centred = |text: &str, colour: egui::Color32| {
+        let mut job = egui::text::LayoutJob::simple(text.to_owned(), small.clone(), colour, wrap);
+        job.halign = egui::Align::Center;
+        ui.painter().layout_job(job)
+    };
+    // Each card's words, laid out first: the tallest sets the height.
+    let cards: Vec<_> = options
+        .iter()
+        .enumerate()
+        .map(|(index, option)| {
+            let name = cx.strings.get(option.label);
+            let why = editor::surface::unavailable(slot.row, index);
+            let title = centred(
+                name,
+                if why.is_some() {
+                    palette.text_disabled
+                } else {
+                    palette.text_primary
+                },
+            );
+            let said = why.map(|why| centred(cx.strings.get(why), palette.text_secondary));
+            (name, why, title, said)
+        })
+        .collect();
+    let words = cards
+        .iter()
+        .map(|(_, _, title, said)| title.size().y + said.as_ref().map_or(0.0, |s| s.size().y))
+        .fold(0.0, f32::max);
+    let height = (CARD_PAD_PX + DIAGRAM_PX + 4.0 + words + CARD_PAD_PX).ceil();
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = GAP_PX;
+        for (index, (name, why, title, said)) in cards.into_iter().enumerate() {
+            let chosen = current == Some(index);
+            let sense = if why.is_some() {
+                Sense::hover()
+            } else {
+                Sense::click()
+            };
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
+            let response = ui.interact(rect, id.with(("card", index)), sense);
+            let heard = why.map_or_else(
+                || name.to_owned(),
+                |_| {
+                    cx.strings
+                        .fmt(StrKey::EditorStrategyUnavailable, &[("name", name)])
+                },
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::RadioButton, why.is_none(), chosen, &heard)
+            });
+            let (fill, outline, ink) = if why.is_some() {
+                (theme::NONE, palette.border_default, palette.text_disabled)
+            } else if chosen {
+                (palette.accent_soft, palette.accent, palette.accent)
+            } else if response.hovered() {
+                (
+                    palette.surface_hover,
+                    palette.border_strong,
+                    palette.text_primary,
+                )
+            } else {
+                (theme::NONE, palette.border_default, palette.text_primary)
+            };
+            ui.painter().rect(
+                rect,
+                theme::CONTROL_RADIUS_PX,
+                fill,
+                egui::Stroke::new(1.0, outline),
+                egui::StrokeKind::Inside,
+            );
+            let diagram = Rect::from_center_size(
+                egui::pos2(rect.center().x, rect.top() + CARD_PAD_PX + DIAGRAM_PX / 2.0),
+                egui::Vec2::splat(DIAGRAM_PX),
+            );
+            if let Some(strategy) = editor::surface::STRATEGIES.get(index) {
+                crate::widgets::op_glyph::strategy_diagram(ui.painter(), diagram, *strategy, ink);
+            }
+            // A centred galley is placed by its middle.
+            let top = diagram.bottom() + 4.0;
+            let below = top + title.size().y;
+            ui.painter().galley(
+                egui::pos2(rect.center().x, top),
+                title,
+                palette.text_primary,
+            );
+            if let Some(said) = said {
+                ui.painter().galley(
+                    egui::pos2(rect.center().x, below),
+                    said,
+                    palette.text_secondary,
+                );
+            }
+            crate::widgets::button::focus_ring(ui, &response);
+            let help = match (why, editor::surface::STRATEGIES.get(index)) {
+                (Some(_), _) => cx
+                    .strings
+                    .fmt(StrKey::EditorStrategyUnavailableHelp, &[("name", name)]),
+                (None, Some(strategy)) => cx
+                    .strings
+                    .get(editor::surface::strategy_caption(*strategy))
+                    .to_owned(),
+                (None, None) => String::new(),
+            };
+            let response = response.on_hover_text(help);
+            if why.is_none() && response.clicked() {
+                picked = Some(index);
+            }
+        }
+    });
+    if let Some(index) = picked {
+        commit(
+            ui,
+            id.with("refused"),
+            slot.choose(cx.project, cx.op, index),
+            out,
+        );
+    }
+}
+
+/// A boundary's list of shapes (phase 7, capability 145): what it holds,
+/// opening a popover that stays open while its shapes are ticked. The
+/// popover lists the project's closed shapes
+/// ([`editor::surface::offered_shapes`]), each a checkbox; then *Use the
+/// selected shapes*, which takes what is selected on the drawing, and
+/// *Clear*. A selection with an open shape or a model in it is refused
+/// whole, and the row is marked with the reason, as a typed value that
+/// is refused is.
+fn shape_list(
+    ui: &mut Ui,
+    cx: &Cx<'_>,
+    row: &Row,
+    id: Id,
+    problems: &Problems,
+    out: &mut Vec<Action>,
+) -> egui::Response {
+    label(ui, cx, &Slot::of(row));
+    let strings = cx.strings;
+    let selected = editor::surface::shapes_text(cx.project, strings, cx.op, row);
+    let current = editor::surface::shapes(cx.op, row);
+    let refused_id = id.with("refused");
+    let mut change: Option<Result<Option<Command>, dc_app::CommandError>> = None;
+    let width = ui.available_width();
+    let response = egui::ComboBox::from_id_salt(id)
+        .icon(crate::widgets::icon::combo_chevron)
+        .truncate()
+        .selected_text(problem::dropdown_text(ui, &selected, width, problems))
+        .width(width)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show_ui(ui, |ui| {
+            let offered = editor::surface::offered_shapes(cx.project);
+            if offered.is_empty() {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(strings.get(StrKey::EditorShapesNoneOffered))
+                            .text_style(TextStyle::Small)
+                            .color(Palette::current(ui).text_secondary),
+                    )
+                    .selectable(false),
+                );
+            }
+            for (shape, name) in offered {
+                let mut on = current.contains(&shape);
+                if check_box(ui, ("shape", shape.as_str()), &mut on, &name).changed() {
+                    change = Some(editor::surface::toggle_shape(
+                        cx.project, strings, cx.op, row, &shape,
+                    ));
+                }
+            }
+            ui.separator();
+            let take = strings.fmt(
+                StrKey::EditorShapesUseSelection,
+                &[("count", &cx.selected.len().to_string())],
+            );
+            if ui
+                .add_enabled(!cx.selected.is_empty(), egui::Button::new(take))
+                .on_disabled_hover_text(strings.get(StrKey::EditorShapesSelectFirst))
+                .clicked()
+            {
+                change = Some(editor::surface::set_shapes(
+                    cx.project,
+                    strings,
+                    cx.op,
+                    row,
+                    cx.selected,
+                ));
+                ui.close();
+            }
+            if ui
+                .add_enabled(
+                    !current.is_empty(),
+                    egui::Button::new(strings.get(StrKey::EditorShapesClear)),
+                )
+                .clicked()
+            {
+                change = Some(editor::surface::set_shapes(
+                    cx.project,
+                    strings,
+                    cx.op,
+                    row,
+                    &[],
+                ));
+                ui.close();
+            }
+        })
+        .response
+        .accessible_name(strings.get(row.label));
+    if let Some(result) = change {
+        commit(ui, refused_id, result, out);
+    }
+    dropdown_mark(ui, response, (strings.get(row.label), &selected), problems)
 }
