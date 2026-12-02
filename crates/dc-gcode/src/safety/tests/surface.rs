@@ -301,6 +301,42 @@ fn dome_project() -> Project {
     project
 }
 
+/// A whole ball of radius 10 mm at (25, 25) on a 50 × 50 × 27 mm
+/// stock, from 2 mm up: instance `b`, with a rough in 6 mm levels that
+/// leaves nothing. Its equator is at 12 mm, half way between the levels
+/// at 15 and 9: it is widest between two levels, where neither level's
+/// section shows it (nor is the section at 15, 91 % of its outline,
+/// taken for the whole of it, as one over 95 % is).
+fn ball_project() -> Project {
+    let mut project = bare(50.0, 50.0, 27.0);
+    let ball = shapes::ball(10.0, 48, 12);
+    project.models.push(mesh_model("m1", ball.mesh()));
+    let outline = Polyline::new(
+        (0..48)
+            .map(|k| {
+                let a = f64::from(k) * std::f64::consts::TAU / 48.0;
+                dc_geometry::Vertex::line(10.0 * a.cos(), 10.0 * a.sin())
+            })
+            .collect(),
+        true,
+    );
+    place(
+        &mut project,
+        "b",
+        Some("m1"),
+        outline,
+        (25.0, 25.0),
+        Some((2.0, 22.0)),
+    );
+    project
+        .operations
+        .push(Operation::SurfaceRough(SurfaceRoughOp {
+            step_down_mm: Some(6.0),
+            ..rough(&["b"], 0.0)
+        }));
+    project
+}
+
 /// `project` with its rough entering each level down a ramp (`ramp`) or
 /// a helix, and clearing by raster lines: the descents and the links the
 /// plunging, ring-cutting fixtures do not have.
@@ -357,6 +393,7 @@ fn fixtures() -> Vec<(&'static str, Project)> {
         ("dome", dome_project()),
         ("dome ramped", entered(dome_project(), true)),
         ("dome helixed", entered(dome_project(), false)),
+        ("ball", ball_project()),
         ("relief", relief(0.0)),
         ("relief raised", relief(2.0)),
         ("relief sunk", relief(-4.0)),
@@ -708,6 +745,90 @@ fn a_program_into_the_model_is_refused() {
         assert!(
             matches!(&result, Err(ExportError::InKeptMaterial { line: at, .. }) if *at == line),
             "the rough in {units:?}, line {line}: {result:?}"
+        );
+    }
+}
+
+/// S24 where a model is widest between two levels: the ball's rough,
+/// whose levels at 15 and 9 mm straddle its equator. The pass holds a
+/// rough to its levels' areas, and a level's area keeps out of
+/// everything the model has at or above the level, not only of its
+/// section there: a cutter is a cylinder from its tip up.
+///
+/// The good program's cuts under the equator stay the cutter's radius
+/// from the equator. A block of the level under the equator moved in by
+/// what the two levels' sections miss of the ball,
+/// `r − √(r² − (step / 2)²)` = 0.461 mm, is where a rough that
+/// protected only the sections would have run; it is refused as inside
+/// the model, so the check does not share that flaw with a generator.
+#[test]
+fn a_program_into_a_bulge_between_two_levels_is_refused() {
+    let axis = Point::new(25.0, 25.0);
+    let flaw_mm = 10.0 - (100.0_f64 - 9.0).sqrt();
+    assert!((flaw_mm - 0.4606).abs() < 1e-4);
+    // The ball is turned in 48 flat sectors, whose middles are
+    // 10 · cos(π / 48) from the axis: 0.021 mm inside its corners.
+    let equator_mm = 10.0 * (std::f64::consts::PI / 48.0).cos();
+    for units in [Units::Mm, Units::Inch] {
+        let written = Written::of("ball", "rough", "grblhal", units);
+        written
+            .held(&written.text)
+            .unwrap_or_else(|e| panic!("the good program in {units:?}: {e}"));
+        let under: Vec<(usize, Point3, Point3)> = written
+            .cuts()
+            .into_iter()
+            .filter(|(_, from, to)| from.z < 12.0 && to.z < 12.0)
+            .collect();
+        assert!(under.len() > 20, "{} cuts under the equator", under.len());
+        for (line, from, to) in &under {
+            for p in [from, to] {
+                let edge_mm = p.xy().distance_to(axis) - FLAT;
+                assert!(
+                    edge_mm >= equator_mm - plan_tolerance_mm(units) - 0.011,
+                    "in {units:?}, line {line}: the cutter's edge is {edge_mm} mm from the                      ball's axis at {p:?}, inside its equator ({equator_mm}) by {}; a rough                      that protects only its levels' sections is inside by {flaw_mm:.4}",
+                    equator_mm - edge_mm
+                );
+            }
+        }
+        // A level cut at 9 mm, straight, ending as near the ball as
+        // any: its end moved towards the axis by the flaw.
+        let (line, _, to) = written.pick(|from, to| {
+            ((from.z - 9.0).abs() < 0.01
+                && (to.z - 9.0).abs() < 0.01
+                && from.xy().distance_to(to.xy()) > 0.2)
+                .then(|| to.xy().distance_to(axis))
+        });
+        let from_axis_mm = to.xy().distance_to(axis);
+        let scale = (from_axis_mm - flaw_mm) / from_axis_mm;
+        let nearer = Point3::new(
+            axis.x + (to.x - axis.x) * scale,
+            axis.y + (to.y - axis.y) * scale,
+            to.z,
+        );
+        let result = written.held(&written.with_end(line, nearer));
+        assert!(
+            matches!(
+                &result,
+                Err(ExportError::InsideModel { op, line: at, .. })
+                    if op.as_str() == "rough" && *at == line
+            ),
+            "in {units:?}, line {line}, {flaw_mm:.4} mm nearer the axis: {result:?}"
+        );
+        // A tenth of that is refused too: the check's own slack is
+        // the program's rounding and the flatten tolerance, 0.011 mm.
+        let scale = (from_axis_mm - flaw_mm / 10.0) / from_axis_mm;
+        let nearer = Point3::new(
+            axis.x + (to.x - axis.x) * scale,
+            axis.y + (to.y - axis.y) * scale,
+            to.z,
+        );
+        assert!(
+            matches!(
+                written.held(&written.with_end(line, nearer)),
+                Err(ExportError::InsideModel { .. })
+            ),
+            "in {units:?}, line {line}, {:.4} mm nearer the axis",
+            flaw_mm / 10.0
         );
     }
 }

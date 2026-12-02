@@ -1631,3 +1631,353 @@ fn the_areas_are_what_a_rough_cuts() {
         Err(CamError::MissingFeed { .. })
     ));
 }
+
+/// How far apart the cutter is put down along a move for
+/// [`deepest_entry`], mm.
+const SWEEP_STEP_MM: f64 = 0.05;
+
+/// Where the cutter's tip is along every cutting move of `toolpath`:
+/// at its ends and every [`SWEEP_STEP_MM`] or less between, an arc
+/// along its curve and not its chord, the height taken evenly along
+/// either.
+fn cutter_positions(toolpath: &Toolpath) -> Vec<Point3> {
+    let mut out = Vec::new();
+    for w in toolpath.moves.windows(2) {
+        let (from, to) = (w[0].to, w[1].to);
+        let turn = match w[1].kind {
+            MoveKind::Linear => None,
+            MoveKind::ArcCcw { centre } => Some((centre, 1.0)),
+            MoveKind::ArcCw { centre } => Some((centre, -1.0)),
+            MoveKind::Rapid | MoveKind::Dwell { .. } => continue,
+        };
+        match turn {
+            None => {
+                let length_mm = from.xy().distance_to(to.xy()).max((from.z - to.z).abs());
+                let steps = (length_mm / SWEEP_STEP_MM).ceil().max(1.0);
+                let mut k = 0.0;
+                while k <= steps {
+                    let t = k / steps;
+                    out.push(Point3::new(
+                        from.x + (to.x - from.x) * t,
+                        from.y + (to.y - from.y) * t,
+                        from.z + (to.z - from.z) * t,
+                    ));
+                    k += 1.0;
+                }
+            }
+            Some((centre, sense)) => {
+                let radius_mm = from.xy().distance_to(centre);
+                let start = (from.y - centre.y).atan2(from.x - centre.x);
+                let end = (to.y - centre.y).atan2(to.x - centre.x);
+                // The way round the arc goes, a whole turn when it
+                // ends where it starts.
+                let mut sweep = (end - start) * sense;
+                if sweep <= 1e-12 {
+                    sweep += std::f64::consts::TAU;
+                }
+                let steps = (radius_mm * sweep / SWEEP_STEP_MM).ceil().max(1.0);
+                let mut k = 0.0;
+                while k <= steps {
+                    let t = k / steps;
+                    let at = start + sense * sweep * t;
+                    out.push(Point3::new(
+                        centre.x + radius_mm * at.cos(),
+                        centre.y + radius_mm * at.sin(),
+                        from.z + (to.z - from.z) * t,
+                    ));
+                    k += 1.0;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The triangles of `op`'s mesh targets as its surface places them:
+/// the solid a rough must keep out of, in project space.
+fn placed_triangles(project: &Project, op: &SurfaceRoughOp) -> Vec<[Point3; 3]> {
+    let surface = Surface::of_rough(project, op).unwrap();
+    surface
+        .targets
+        .iter()
+        .flat_map(|target| match &target.placed {
+            Placed::Mesh { mesh, .. } => mesh.corners().collect::<Vec<_>>(),
+            Placed::Picture(_) => Vec::new(),
+        })
+        .collect()
+}
+
+/// The part of triangle `corners` at or above `z_mm`, seen from above:
+/// up to four points, in order round it.
+fn seen_above(corners: [Point3; 3], z_mm: f64) -> Vec<Point> {
+    let mut out = Vec::new();
+    for k in 0..3 {
+        let (a, b) = (corners[k], corners[(k + 1) % 3]);
+        if a.z >= z_mm {
+            out.push(a.xy());
+        }
+        if (a.z >= z_mm) != (b.z >= z_mm) {
+            let t = (z_mm - a.z) / (b.z - a.z);
+            out.push(Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+        }
+    }
+    out
+}
+
+/// How far `p` is from the convex polygon `polygon` (a point, a line or
+/// an area), mm: nothing when it is in it.
+fn distance_to_polygon_mm(p: Point, polygon: &[Point]) -> f64 {
+    let count = polygon.len();
+    let mut nearest = f64::INFINITY;
+    let (mut left, mut right) = (0, 0);
+    for k in 0..count {
+        let (a, b) = (polygon[k], polygon[(k + 1) % count]);
+        let (ex, ey) = (b.x - a.x, b.y - a.y);
+        let (px, py) = (p.x - a.x, p.y - a.y);
+        let cross = ex * py - ey * px;
+        if cross > 0.0 {
+            left += 1;
+        } else if cross < 0.0 {
+            right += 1;
+        }
+        let length2 = ex * ex + ey * ey;
+        let t = if length2 > 0.0 {
+            ((px * ex + py * ey) / length2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        nearest = nearest.min((px - ex * t).hypot(py - ey * t));
+    }
+    if count >= 3 && (left == 0 || right == 0) && left + right > 0 {
+        0.0
+    } else {
+        nearest
+    }
+}
+
+/// S24 against the model itself, with no grid between: how far, mm in
+/// plan, a flat cutter of `radius_mm` gets into the solid `triangles`
+/// bound at its worst along the cutting moves of `toolpath`
+/// ([`cutter_positions`]), and where its tip then is. The cutter is a
+/// cylinder from its tip up, so it is in the solid when any point of
+/// the solid's skin at or above its tip is nearer its axis than its
+/// radius: measured exactly, to each triangle's part more than
+/// [`TIP_SLACK_MM`] above the tip. A
+/// cutter that leaves something is tested grown by it: `radius_mm` the
+/// radius and what is left beside the model, and its tip lowered by
+/// `lower_mm`, what is left above.
+fn deepest_entry(
+    toolpath: &Toolpath,
+    radius_mm: f64,
+    lower_mm: f64,
+    triangles: &[[Point3; 3]],
+) -> (f64, Point3) {
+    let mut worst = (0.0_f64, Point3::new(0.0, 0.0, 0.0));
+    let boxed: Vec<([Point3; 3], Rect, f64)> = triangles
+        .iter()
+        .map(|&[a, b, c]| {
+            let plan = Rect {
+                min: Point::new(a.x.min(b.x).min(c.x), a.y.min(b.y).min(c.y)),
+                max: Point::new(a.x.max(b.x).max(c.x), a.y.max(b.y).max(c.y)),
+            };
+            ([a, b, c], plan, a.z.max(b.z).max(c.z))
+        })
+        .collect();
+    for at in cutter_positions(toolpath) {
+        let tip_mm = at.z - lower_mm + TIP_SLACK_MM;
+        for (corners, plan, top_mm) in &boxed {
+            if *top_mm < tip_mm
+                || at.x < plan.min.x - radius_mm
+                || at.x > plan.max.x + radius_mm
+                || at.y < plan.min.y - radius_mm
+                || at.y > plan.max.y + radius_mm
+            {
+                continue;
+            }
+            let part = seen_above(*corners, tip_mm);
+            if part.is_empty() {
+                continue;
+            }
+            let entry_mm = radius_mm - distance_to_polygon_mm(at.xy(), &part);
+            if entry_mm > worst.0 {
+                worst = (entry_mm, at);
+            }
+        }
+    }
+    worst
+}
+
+/// The step of the ball's roughs, mm.
+const BALL_STEP_MM: f64 = 6.0;
+
+/// A ball of radius 10 mm standing at (50, 40) from 2 mm up, in stock
+/// 27 mm thick: its equator is at 12 mm, half way between the levels a
+/// 6 mm step puts at 15 and 9.
+///
+/// The step is that large for a reason. A section over 95 % of the
+/// model's outline is taken as the whole outline from there down
+/// (`SOLID_FLOOR_FRACTION`, upstream's solid floor), which hides the
+/// flaw whenever the level above the widest part is within 0.2236 of
+/// the radius of it: with a 4 mm step the section at 14 is 96 % of the
+/// outline and the equator is kept by that rule alone. At 15 it is
+/// 91 %.
+fn ball_between_levels() -> crate::surface::tests::Stood {
+    stood(
+        shapes::ball(10.0, 48, 12),
+        Point::new(50.0, 40.0),
+        2.0,
+        27.0,
+    )
+}
+
+/// How far above the cutter's tip a part of the model must be to count
+/// in [`deepest_entry`], mm: a section is taken a millionth of the
+/// model's height above its level (`section::hair_mm`, 0.00002 mm for
+/// the ball), so on a shallow face the model may be over the cutter's
+/// edge and under that much above its tip.
+const TIP_SLACK_MM: f64 = 2.5e-5;
+
+/// What the sections of the two levels about the ball's equator miss
+/// of it, mm: `r − √(r² − (step / 2)²)`, which for a small step is
+/// `step² / (8 r)`. 0.4606 mm for the ball of [`ball_between_levels`]
+/// with its 6 mm step (`step² / (8 r)` is 0.45).
+fn bulge_mm(radius_mm: f64, step_mm: f64) -> f64 {
+    radius_mm - (radius_mm.powi(2) - (step_mm / 2.0).powi(2)).sqrt()
+}
+
+/// S24 where a model is widest between two levels (the safety pass's
+/// finding in slice 12): a ball roughed with a step that straddles its
+/// equator, leaving nothing. A flat cutter is a cylinder from its tip
+/// up, so at the level under the equator it must stay its radius from
+/// the equator, not from the ball's narrower section at the level.
+/// Swept along every cutting move against the ball's own triangles, no
+/// point of the cutter is in the ball.
+///
+/// Protecting only the levels' sections (PureCutCNC's rule, and this
+/// rough's before the fix) puts the cutter [`bulge_mm`] into the ball,
+/// 0.46 mm here: the failure this test is for.
+#[test]
+fn a_ball_is_not_cut_into_between_two_levels() {
+    let stood = ball_between_levels();
+    let op = SurfaceRoughOp {
+        step_down_mm: Some(BALL_STEP_MM),
+        ..rough()
+    };
+    let (toolpath, warnings) = generated(&stood.project, &op);
+    assert_eq!(warnings, []);
+    assert_eq!(levels_cut(&toolpath), [21.0, 15.0, 9.0, 3.0, 2.0]);
+    let triangles = placed_triangles(&stood.project, &op);
+    let (entry_mm, at) = deepest_entry(&toolpath, R, 0.0, &triangles);
+    let flaw_mm = bulge_mm(10.0, BALL_STEP_MM);
+    assert!((flaw_mm - 0.4606).abs() < 1e-4 && (flaw_mm - 36.0 / 80.0).abs() < 0.011);
+    assert!(
+        entry_mm <= 1e-6,
+        "the cutter is {entry_mm:.6} mm inside the ball with its tip at {at:?}; \
+         protecting only the levels' sections predicts {flaw_mm:.4} mm \
+         (step² / (8 r) = 0.45)"
+    );
+    // The cutter still comes to the ball: at the level under the
+    // equator its edge passes within a few hundredths of the equator's
+    // corners (the ring is offset from the ball's faceted shadow).
+    let nearest_mm = cutter_positions(&toolpath)
+        .into_iter()
+        .filter(|p| p.z <= 9.0 + 1e-9)
+        .map(|p| p.xy().distance_to(stood.at) - R)
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        (10.0 * (std::f64::consts::PI / 48.0).cos() - 1e-3..10.0 + 0.02).contains(&nearest_mm),
+        "under the equator the cutter's edge is {nearest_mm} mm from the axis"
+    );
+}
+
+/// The same ball with stock to leave, 0.5 mm beside it and 0.3 mm
+/// above: the leave is kept round the equator too, and not used up by
+/// what the levels' sections miss. The cutter grown by the leave (its
+/// radius and 0.5 mm, its tip 0.3 mm lower) is nowhere in the ball.
+#[test]
+fn a_ball_keeps_its_leave_between_two_levels() {
+    let stood = ball_between_levels();
+    let op = SurfaceRoughOp {
+        step_down_mm: Some(BALL_STEP_MM),
+        leave_radial_mm: 0.5,
+        leave_axial_mm: 0.3,
+        ..rough()
+    };
+    let (toolpath, _) = generated(&stood.project, &op);
+    let triangles = placed_triangles(&stood.project, &op);
+    let (entry_mm, at) = deepest_entry(&toolpath, R + 0.5, 0.3, &triangles);
+    assert!(
+        entry_mm <= 1e-6,
+        "the cutter grown by its leave is {entry_mm:.6} mm inside the ball with its tip at \
+         {at:?}; protecting only the levels' sections predicts about {:.4} mm",
+        bulge_mm(10.0, BALL_STEP_MM)
+    );
+    // And the bare cutter is the leave away, or more.
+    let (bare_mm, _) = deepest_entry(&toolpath, R + 0.5 - 0.01, 0.3, &triangles);
+    assert!(bare_mm <= 0.0, "{bare_mm}");
+}
+
+/// The check has teeth, and the flaw is the size it is said to be: the
+/// sections of the two levels about the equator, joined, are
+/// [`bulge_mm`] short of the equator, as the faceted ball has it.
+#[test]
+fn the_levels_sections_alone_miss_the_bulge() {
+    let stood = ball_between_levels();
+    let op = SurfaceRoughOp {
+        step_down_mm: Some(BALL_STEP_MM),
+        ..rough()
+    };
+    let surface = Surface::of_rough(&stood.project, &op).unwrap();
+    let (sections, _) = surface.sections(1.0).unwrap();
+    let reach_mm = |z_mm: f64| {
+        sections
+            .at(z_mm, 0.0, ROUGH_SECTION_BUDGET)
+            .unwrap()
+            .regions
+            .iter()
+            .flat_map(|r| r.outer().polyline().vertices().iter().map(|v| v.point()))
+            .map(|p| p.distance_to(stood.at))
+            .fold(0.0, f64::max)
+    };
+    let widest_mm = reach_mm(15.0).max(reach_mm(9.0));
+    // The ball is turned in bands of 7.5°: its skin at 3 mm from the
+    // equator is a chord's sagitta inside the round ball's.
+    let missed_mm = 10.0 - widest_mm;
+    assert!(
+        (missed_mm - bulge_mm(10.0, BALL_STEP_MM)).abs() < 0.03,
+        "the sections reach {widest_mm} mm: {missed_mm} short"
+    );
+    assert!((reach_mm(12.0 - 1e-3) - 10.0).abs() < 1e-3);
+}
+
+/// A heightmap has nothing under anything: every section of it holds
+/// the sections above it, so what a level protects is its own contour
+/// of the grid and the rule for meshes adds nothing.
+#[test]
+fn a_heightmaps_section_holds_every_section_above() {
+    let project = relief_project();
+    let op = SurfaceRoughOp {
+        targets: vec![InstanceId::new("i3")],
+        ..sample_surface_rough()
+    };
+    let surface = Surface::of_rough(&project, &op).unwrap();
+    let (sections, _) = surface.sections(0.5).unwrap();
+    let mut above: Vec<Region> = Vec::new();
+    let mut levels = 0;
+    let mut z_mm = surface.stock_top_z_mm() - 0.25;
+    while z_mm >= surface.floor_z_mm() {
+        let section = sections.at(z_mm, 0.0, ROUGH_SECTION_BUDGET).unwrap();
+        if !above.is_empty() {
+            let outside = difference(&above, &section.regions, BOUNDARY_TOLERANCE_MM);
+            assert!(
+                area_mm2(&outside) <= 1e-6,
+                "at {z_mm}: {} mm² of a section above is outside",
+                area_mm2(&outside)
+            );
+            levels += 1;
+        }
+        above = section.regions;
+        z_mm -= 0.25;
+    }
+    assert!(levels >= 8, "{levels}");
+}

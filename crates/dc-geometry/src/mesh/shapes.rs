@@ -4,7 +4,7 @@
 //! Exact shapes for tests, in this crate and, with the `test-support`
 //! feature, in the crates above it (`docs/specs/phase-7/design.md`, "Test
 //! plan"): a cube, a cone, a hemisphere, a wedge, a stepped mesa and a
-//! mushroom with an overhanging cap. Each is a closed mesh wound
+//! mushroom with an overhanging cap; and a ball, apart from those. Each is a closed mesh wound
 //! counter-clockwise seen from outside, with the height of its top
 //! surface as a closed form, so a test can say what a grid or a toolpath
 //! should hold without a second sampler to trust.
@@ -288,6 +288,32 @@ pub fn hemisphere(radius_mm: f64, segments: u32, rings: u32) -> ExactShape {
     turned("hemisphere", profile, segments)
 }
 
+/// A whole ball standing on the origin, its lowest point at Z = 0 and
+/// its middle at `radius_mm`: `segments` sectors and `2 · rings` bands
+/// from pole to pole, one ring of corners on its equator. It is widest
+/// half way up, where no shape of [`all`] is: below its equator every
+/// face looks down, and what it has between two heights can be wider
+/// than it is at either. It is not one of [`all`].
+#[must_use]
+pub fn ball(radius_mm: f64, segments: u32, rings: u32) -> ExactShape {
+    let mut profile = vec![(0.0, 0.0)];
+    profile.extend((1..2 * rings).map(|k| {
+        let up_rad = FRAC_PI_2 * (f64::from(k) / f64::from(rings) - 1.0);
+        // The equator's ring is at the radius itself, not a rounding
+        // of its cosine.
+        if k == rings {
+            (radius_mm, radius_mm)
+        } else {
+            (
+                radius_mm * up_rad.cos(),
+                radius_mm + radius_mm * up_rad.sin(),
+            )
+        }
+    }));
+    profile.push((0.0, 2.0 * radius_mm));
+    turned("ball", profile, segments)
+}
+
 /// Round terraces on the origin: `steps` are (radius, height of its
 /// flat) from the widest and lowest inwards, each with a vertical wall
 /// down to the one before, the first down to Z = 0.
@@ -460,5 +486,36 @@ mod tests {
         // Under the cap and beside the stem, the top is the cap's.
         let on_cap = mushroom.top_mm(Point::new(10.0, 0.0)).unwrap();
         assert!(on_cap > 13.0 && on_cap < 17.0, "{on_cap}");
+    }
+
+    /// The ball is closed and wound outwards, stands on Z = 0, is
+    /// widest at its equator, and its top is its upper half: over its
+    /// rim the top is the equator's height, not the foot's.
+    #[test]
+    fn the_ball_is_widest_half_way_up() {
+        let ball = ball(10.0, 48, 12);
+        let volume_mm3 = six_volumes_mm3(ball.mesh()) / 6.0;
+        let round_mm3 = 4.0 / 3.0 * PI * 1000.0;
+        assert!(
+            volume_mm3 > 0.97 * round_mm3 && volume_mm3 < round_mm3,
+            "{volume_mm3}"
+        );
+        let bounds = ball.mesh().bounds();
+        assert_approx_eq!(bounds.min.z, 0.0, 1e-12);
+        assert_approx_eq!(bounds.max.z, 20.0, 1e-12);
+        assert_approx_eq!(bounds.max.x, 10.0, 1e-12);
+        let widest = ball
+            .mesh()
+            .positions()
+            .iter()
+            .filter(|p| p.xy().distance_to(Point::new(0.0, 0.0)) > 10.0 - 1e-9)
+            .map(|p| p.z)
+            .collect::<Vec<_>>();
+        assert_eq!(widest.len(), 48);
+        assert!(widest.iter().all(|z| (*z - 10.0).abs() < 1e-12));
+        assert_approx_eq!(ball.top_mm(Point::new(0.0, 0.0)).unwrap(), 20.0, 1e-12);
+        assert_approx_eq!(ball.top_mm(Point::new(10.0, 0.0)).unwrap(), 10.0, 1e-9);
+        assert!(ball.top_mm(Point::new(10.1, 0.0)).is_none());
+        assert!(ball.mesh().has_overhang());
     }
 }
