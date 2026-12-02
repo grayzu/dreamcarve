@@ -539,6 +539,73 @@ pub enum ExportError {
         /// 1-based line number in the program.
         line: usize,
     },
+    /// S23 (`docs/specs/phase-7/design.md`, "The safety pass"): a cutting
+    /// move of a Surface Rough or a Surface Finish goes below the
+    /// operation's floor: the stock's bottom, its models' bottom, the
+    /// floor of the Pocket they stand in, or a tab's top over a tab. The
+    /// point is where it is lowest, project space, mm.
+    #[error(
+        "emitted line {line} takes operation `{op}`'s tool to Z {z_mm:.3} at X {x_mm:.3} Y {y_mm:.3} (project space, mm), below the operation's floor at {floor_z_mm:.3}; a surface operation never cuts below the stock's bottom, its models' bottom or the floor of the Pocket they stand in"
+    )]
+    BelowSurfaceFloor {
+        /// The surface operation.
+        op: OperationId,
+        /// 1-based line number in the program.
+        line: usize,
+        /// Where the tip is, project X, mm.
+        x_mm: f64,
+        /// Where the tip is, project Y, mm.
+        y_mm: f64,
+        /// Where the tip is, project Z, mm.
+        z_mm: f64,
+        /// The floor there, project Z, mm.
+        floor_z_mm: f64,
+    },
+    /// S24: a cutting move of a surface operation puts the cutter in the
+    /// model, or nearer it than the operation's stock to leave: a finish's
+    /// tip is below the lowest its cutter's shape may be over the model
+    /// there, or a rough's cutter is over or beside the model at its
+    /// level. The point is where the tip is, project space, mm; `by_mm`
+    /// is how far below the allowed height it is, when that is a height.
+    #[error(
+        "emitted line {line} takes operation `{op}`'s cutter into the model, or nearer it than the operation leaves, at X {x_mm:.3} Y {y_mm:.3} Z {z_mm:.3} (project space, mm){}; a surface operation's cutter stays out of its models",
+        by_mm.map(|by| format!(", {by:.3} mm too low")).unwrap_or_default()
+    )]
+    InsideModel {
+        /// The surface operation.
+        op: OperationId,
+        /// 1-based line number in the program.
+        line: usize,
+        /// Where the tip is, project X, mm.
+        x_mm: f64,
+        /// Where the tip is, project Y, mm.
+        y_mm: f64,
+        /// Where the tip is, project Z, mm.
+        z_mm: f64,
+        /// How far below the lowest allowed height the tip is, mm; `None`
+        /// for a rough, whose cutter is beside the model at its level.
+        by_mm: Option<f64>,
+    },
+    /// S25: a cutting move of a surface operation puts the cutter in
+    /// material the operation must keep: outside its boundary, in a shape
+    /// it keeps out of, over a model it does not name, or in the wall of
+    /// the Pocket its models stand in. The point is where the tip is,
+    /// project space, mm.
+    #[error(
+        "emitted line {line} takes operation `{op}`'s cutter into material it must keep, at X {x_mm:.3} Y {y_mm:.3} Z {z_mm:.3} (project space, mm): outside the operation's boundary, in a shape it keeps out of, over another model, or in the wall of the Pocket its models stand in"
+    )]
+    InKeptMaterial {
+        /// The surface operation.
+        op: OperationId,
+        /// 1-based line number in the program.
+        line: usize,
+        /// Where the tip is, project X, mm.
+        x_mm: f64,
+        /// Where the tip is, project Y, mm.
+        y_mm: f64,
+        /// Where the tip is, project Z, mm.
+        z_mm: f64,
+    },
     /// S6: reading the program back does not reproduce the toolpath: a
     /// move is missing, ends elsewhere, is the wrong kind, turns the wrong
     /// way, has the wrong centre, or has moves the toolpath does not.

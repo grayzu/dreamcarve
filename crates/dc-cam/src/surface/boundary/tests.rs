@@ -22,7 +22,8 @@ use crate::surface::{Surface, drop_tip_mm};
 use dc_geometry::{Point, Point3, Polyline, Transform, Vertex, assert_approx_eq};
 use dc_project::test_support::{sample_pocket, sample_project, sample_tab};
 use dc_project::{
-    Boundary, InstanceId, Operation, OperationId, PocketOp, ProfileOp, Project, Side, ToolId,
+    Boundary, InstanceId, Operation, OperationId, PocketOp, ProfileOp, Project, Side,
+    SurfaceFinishOp, ToolId,
 };
 
 /// The 6.35 mm end mill's radius, and the 3.175 mm ball nose's.
@@ -509,4 +510,63 @@ fn a_tab_raises_the_floor_in_its_footprint() {
     assert_approx_eq!(surface.floor_at(Point::new(35.0, 29.0)), 5.0, 1e-12);
     // The tool the Profile names is the one whose kerf it is.
     assert_eq!(profile(&["w"], Side::Outside).tool, ToolId::new("t1"));
+}
+
+/// Slice 12, functional 145 and 147: the margin of *Around the model*
+/// is of the recess the model stands in. A Pocket from (18, 28) to
+/// (52, 52), 12 mm deep, is 2 mm wider than the wedge all round, less
+/// than the ball's diameter: the stock beside it is not the finish's
+/// to cut. The cutter's centre stays its radius inside the walls, its
+/// body is kept out of them as out of a shape, and a point the outline
+/// alone would allow is refused. With no Pocket, and for a rough, which
+/// holds each of its levels to the Pockets itself, nothing changes;
+/// *The whole stock* is the user's word for cutting past the walls.
+#[test]
+fn a_finish_round_a_model_keeps_the_walls_of_its_recess() {
+    let mut project = wedge_at_20_30();
+    let finish = finish_of(&["w"], "t2");
+    let open = Surface::of_finish(&project, &finish).unwrap();
+    let past_the_wall = Point::new(19.0, 40.0);
+    assert!(open.domain_holds(past_the_wall, 0.0));
+    assert!(open.kept().is_empty());
+
+    add_rect(&mut project, "recess", 18.0, 28.0, 34.0, 24.0);
+    project.operations.push(pocket("p1", &["recess"], 12.0));
+    let surface = Surface::of_finish(&project, &finish).unwrap();
+    assert_approx_eq!(surface.floor_z_mm(), 8.0, 1e-12);
+    // A radius inside the wall at X = 18, and no nearer.
+    assert!(surface.domain_holds(Point::new(18.0 + BALL + 0.01, 40.0), 0.0));
+    assert!(!surface.domain_holds(Point::new(18.0 + BALL - 0.01, 40.0), 0.0));
+    assert!(!surface.domain_holds(past_the_wall, 0.0));
+    // The slack is the caller's: a hundredth past the edge is held with
+    // two hundredths of it.
+    assert!(surface.domain_holds(Point::new(18.0 + BALL - 0.01, 40.0), 0.02));
+    // The ball's side is in the wall with its tip at 10 mm; over the
+    // stock top it is clear, as over any kept shape.
+    assert!(!surface.kept().clear_at(Point3::new(19.0, 40.0, 10.0)));
+    assert!(surface.kept().clear_at(Point3::new(19.0, 40.0, 20.0)));
+    assert!(
+        surface
+            .kept()
+            .clear_at(Point3::new(18.0 + BALL + 0.01, 40.0, 10.0))
+    );
+
+    // The deepest of two Pockets is the recess: a wider, shallower one
+    // round it does not take the walls away.
+    add_rect(&mut project, "wide", 10.0, 20.0, 60.0, 40.0);
+    project.operations.push(pocket("p2", &["wide"], 4.0));
+    let surface = Surface::of_finish(&project, &finish).unwrap();
+    assert!(!surface.domain_holds(past_the_wall, 0.0));
+
+    // A rough is as it was: no walls of its own, its levels bounded.
+    let rough = Surface::of_rough(&project, &rough_of(&["w"])).unwrap();
+    assert!(rough.kept().is_empty());
+    // The whole stock is the whole stock.
+    let whole = SurfaceFinishOp {
+        boundary: Boundary::WholeStock,
+        ..finish.clone()
+    };
+    let surface = Surface::of_finish(&project, &whole).unwrap();
+    assert!(surface.domain_holds(Point::new(5.0, 5.0), 0.0));
+    assert!(surface.kept().is_empty());
 }

@@ -408,21 +408,7 @@ impl<'p> Setup<'p> {
 /// [`generate`], before a defect it finds names `op`.
 fn rough(project: &Project, op: &SurfaceRoughOp) -> Result<(Toolpath, Vec<Warning>), CamError> {
     let setup = Setup::of(project, op)?;
-    // Design step 4: by area, each target is cut apart, as an operation
-    // of its own that keeps out of the others, and the sequencer takes
-    // the nearest next; by level, and with one target, they are one
-    // surface cut a level at a time.
-    let parts: Vec<SurfaceRoughOp> = if op.order == SurfaceOrder::ByArea && op.targets.len() > 1 {
-        op.targets
-            .iter()
-            .map(|target| SurfaceRoughOp {
-                targets: vec![target.clone()],
-                ..op.clone()
-            })
-            .collect()
-    } else {
-        vec![op.clone()]
-    };
+    let parts = parts_of(op);
     let mut warnings = Vec::new();
     let mut entry_warnings = EntryWarnings::default();
     let mut blocks = Vec::new();
@@ -471,6 +457,106 @@ fn rough(project: &Project, op: &SurfaceRoughOp) -> Result<(Toolpath, Vec<Warnin
     // stock's own, so this fails only on a defect.
     ctx.check_on_stock(&toolpath, setup.radius_mm)?;
     Ok((toolpath, warnings))
+}
+
+/// The operations `op` is cut as (design step 4): by area, each target
+/// apart, as an operation of its own that keeps out of the others, and
+/// the sequencer takes the nearest next; by level, and with one target,
+/// they are one surface cut a level at a time.
+fn parts_of(op: &SurfaceRoughOp) -> Vec<SurfaceRoughOp> {
+    if op.order == SurfaceOrder::ByArea && op.targets.len() > 1 {
+        op.targets
+            .iter()
+            .map(|target| SurfaceRoughOp {
+                targets: vec![target.clone()],
+                ..op.clone()
+            })
+            .collect()
+    } else {
+        vec![op.clone()]
+    }
+}
+
+/// What a Surface Rough may cut at one of its levels, worked out from
+/// the project alone ([`surface_rough_areas`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoughArea {
+    /// The level, mm above the stock bottom.
+    pub z_mm: f64,
+    /// What the cutter's whole body may be over at the level and
+    /// above it, grown by what the operation leaves beside the models:
+    /// the cutter's centre stays its radius and that leave inside
+    /// every edge. Nested regions, as a Pocket's.
+    pub regions: Vec<Region>,
+    /// The same before the models and the tabs were taken off it: the
+    /// operation's boundary at the level, on the stock, less the
+    /// models it does not name. A cutter inside this and not inside
+    /// `regions` is at the models; one outside it is in material the
+    /// operation must keep.
+    pub bounds: Vec<Region>,
+}
+
+/// Where Surface Rough `op` of `project` may cut, level by level, from
+/// the project alone: the areas its generator clears, made the way it
+/// makes them and before any path is laid in them. `dc-gcode`'s safety
+/// pass holds the written program to these (S24, S25), as it holds a
+/// Pocket's to its regions.
+///
+/// A cutter at a level's height, or anywhere above it, whose centre is
+/// its radius and the radial leave inside a level's regions has no
+/// part in the models (lowered by the axial leave), in a model the
+/// operation does not name, in a shape it keeps out of, outside the
+/// shapes it cuts within or the recess it stands in, in a tab still
+/// standing at that height, or off the stock: a level's area has
+/// everything protected at the levels above it taken off.
+///
+/// With several targets cut by area, each target's levels are listed in
+/// turn. A level with nothing to clear is left out.
+///
+/// # Errors
+///
+/// As [`super::generate_surface_rough`], for whatever stops the levels
+/// being made.
+pub fn surface_rough_areas(
+    project: &Project,
+    op: &SurfaceRoughOp,
+) -> Result<Vec<RoughArea>, CamError> {
+    let areas = || -> Result<Vec<RoughArea>, CamError> {
+        let setup = Setup::of(project, op)?;
+        let mut all = Vec::new();
+        for part in parts_of(op) {
+            let surface = Surface::of_rough(project, &part)?;
+            if !surface.warnings().is_empty() {
+                // A floor that leaves nothing: no level.
+                continue;
+            }
+            let shape = shape_of(project, &part)?;
+            for level in level_areas(&setup, &surface, &part)? {
+                if level.clearable.is_empty() {
+                    continue;
+                }
+                let (regions, _) = nested(&level.clearable, &shape)?;
+                all.push(RoughArea {
+                    z_mm: level.level.z_mm,
+                    regions,
+                    bounds: level.bounds,
+                });
+            }
+        }
+        Ok(all)
+    };
+    areas().map_err(|e| e.for_op(&op.id))
+}
+
+/// One level of a part before it is cut: its height, what it may clear,
+/// and what its section's making has to say.
+struct LevelArea {
+    level: RoughLevel,
+    /// What the cutter's body, grown by the radial leave, may be over.
+    clearable: Vec<Region>,
+    /// The boundary at the level, before the models were taken off.
+    bounds: Vec<Region>,
+    warnings: Vec<Warning>,
 }
 
 /// `warning` added to `warnings` unless it is there.
@@ -638,8 +724,81 @@ fn cut_part(
     }
     let shape = shape_of(project, part)?;
     let radius_mm = setup.radius_mm;
+    let settings = LevelSettings {
+        op: &part.id,
+        strategy: &part.clearance,
+        // Upstream's rough cuts the ring along the walls first.
+        wall: WallRings::First,
+        direction: part.direction,
+        entry: &part.entry,
+        entry_tool: setup.entry_tool,
+        step_over_fraction: setup.step_over_fraction,
+        stepover_mm: setup.stepover_mm,
+        radius_mm,
+        stock_to_leave_mm: part.leave_radial_mm,
+        tolerance_mm: setup.tolerance_mm,
+        references: &[],
+        relief_sites: false,
+    };
+    let mut cut = Vec::new();
+    let mut anchor: Option<Point> = None;
+    for LevelArea {
+        level,
+        clearable,
+        warnings: said,
+        ..
+    } in level_areas(setup, &surface, part)?
+    {
+        for warning in said {
+            push_once(warnings, warning);
+        }
+        let mut was_cut = false;
+        if !clearable.is_empty() {
+            let (regions, shapes) = nested(&clearable, &shape)?;
+            let regions = nearest_first(regions, anchor);
+            let plan = plan_level(&settings, &regions, &shapes, &mut anchor)?;
+            // Entries always start from safe Z: a level can reach where
+            // no level above cut (upstream's `roughSurface.ts`).
+            let at = Level {
+                pass: cut.len(),
+                z_mm: level.z_mm,
+                descent_from_z_mm: setup.safe_z_mm,
+            };
+            let blocks = cut_level(&plan, at, setup.rates, entry_warnings);
+            if !blocks.is_empty() {
+                was_cut = true;
+                cut.push(CutLevel {
+                    allowed: plan.allowed,
+                    centres: plan.centre_regions,
+                    blocks,
+                });
+            }
+        }
+        if level.flat && !was_cut {
+            push_once(
+                warnings,
+                Warning::SurfaceFloorCollapsed {
+                    op: part.id.clone(),
+                    z_mm: level.z_mm,
+                },
+            );
+        }
+    }
+    Ok(Some(cut))
+}
+
+/// The levels of `part`, whose surface is `surface`, highest first,
+/// each with what it may clear: design steps 1 and 2. Nothing here
+/// lays a path, so the safety pass reads the same areas the generator
+/// cuts ([`surface_rough_areas`]).
+fn level_areas(
+    setup: &Setup<'_>,
+    surface: &Surface,
+    part: &SurfaceRoughOp,
+) -> Result<Vec<LevelArea>, CamError> {
+    let radius_mm = setup.radius_mm;
     let clear_mm = radius_mm + part.leave_radial_mm;
-    let flats: Vec<f64> = flats_mm(&surface, clear_mm)
+    let flats: Vec<f64> = flats_mm(surface, clear_mm)
         .into_iter()
         .map(|z_mm| z_mm + part.leave_axial_mm)
         .collect();
@@ -663,26 +822,7 @@ fn cut_part(
 
     let thinning_mm = slice_decimation_tolerance_mm(radius_mm);
     let (sections, reduced) = surface.sections(asked_cell_mm(radius_mm, setup.stepover_mm))?;
-    if let Some(warning) = reduced {
-        push_once(warnings, warning);
-    }
     let outline_mm2 = area_mm2(&surface.outline);
-    let settings = LevelSettings {
-        op: &part.id,
-        strategy: &part.clearance,
-        // Upstream's rough cuts the ring along the walls first.
-        wall: WallRings::First,
-        direction: part.direction,
-        entry: &part.entry,
-        entry_tool: setup.entry_tool,
-        step_over_fraction: setup.step_over_fraction,
-        stepover_mm: setup.stepover_mm,
-        radius_mm,
-        stock_to_leave_mm: part.leave_radial_mm,
-        tolerance_mm: setup.tolerance_mm,
-        references: &[],
-        relief_sites: false,
-    };
 
     // Each tab's material, made once: a level reads it, and there may be
     // thousands of levels.
@@ -691,14 +831,13 @@ fn cut_part(
         .iter()
         .map(|tab| (tab.top_z_mm, tab.column()))
         .collect();
-    let mut cut = Vec::new();
+    let mut out: Vec<LevelArea> = Vec::with_capacity(levels.len());
     // Everything protected at a level above: nothing below it is cut.
     let mut protected_above: Vec<Region> = Vec::new();
     // The most thinning has moved any section so far, which every level
     // from there down pays for.
     let mut deviation_mm = 0.0_f64;
     let mut reach: Option<(f64, Vec<Region>)> = None;
-    let mut anchor: Option<Point> = None;
     // Every level's section, taken at the surface the tip must stay
     // above: the level lowered by what is left above the models.
     let mut level_sections = Vec::with_capacity(levels.len());
@@ -728,14 +867,19 @@ fn cut_part(
     } else {
         &surface.outline
     };
+    let mut first = true;
     for (level, section) in levels.into_iter().zip(level_sections) {
-        for warning in &section.warnings {
-            push_once(warnings, warning.clone());
+        let mut said: Vec<Warning> = Vec::new();
+        if std::mem::take(&mut first)
+            && let Some(warning) = reduced.clone()
+        {
+            said.push(warning);
         }
+        said.extend(section.warnings.iter().cloned());
         deviation_mm = deviation_mm.max(section.deviation_mm);
         if reach.as_ref().is_none_or(|(d, _)| *d < deviation_mm) {
             let area = body(
-                &surface,
+                surface,
                 footprint,
                 clear_mm,
                 part.leave_radial_mm,
@@ -791,38 +935,12 @@ fn cut_part(
             &boundary::inset(&clearable, CLEANUP_MM + deviation_mm),
             CLEANUP_MM,
         );
-
-        let mut was_cut = false;
-        if !clearable.is_empty() {
-            let (regions, shapes) = nested(&clearable, &shape)?;
-            let regions = nearest_first(regions, anchor);
-            let plan = plan_level(&settings, &regions, &shapes, &mut anchor)?;
-            // Entries always start from safe Z: a level can reach where
-            // no level above cut (upstream's `roughSurface.ts`).
-            let at = Level {
-                pass: cut.len(),
-                z_mm: level.z_mm,
-                descent_from_z_mm: setup.safe_z_mm,
-            };
-            let blocks = cut_level(&plan, at, setup.rates, entry_warnings);
-            if !blocks.is_empty() {
-                was_cut = true;
-                cut.push(CutLevel {
-                    allowed: plan.allowed,
-                    centres: plan.centre_regions,
-                    blocks,
-                });
-            }
-        }
-        if level.flat && !was_cut {
-            push_once(
-                warnings,
-                Warning::SurfaceFloorCollapsed {
-                    op: part.id.clone(),
-                    z_mm: level.z_mm,
-                },
-            );
-        }
+        out.push(LevelArea {
+            level,
+            clearable,
+            bounds: outline.to_vec(),
+            warnings: said,
+        });
 
         // What stays protected below. A section that is nearly the whole
         // outline is taken as the outline.
@@ -837,7 +955,7 @@ fn cut_part(
             protected_above = joined(&protected_above, &shadow);
         }
     }
-    Ok(Some(cut))
+    Ok(out)
 }
 
 /// The shape a part's blocks are named after: its first target. Every

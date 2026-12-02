@@ -181,6 +181,17 @@ pub(super) fn generate(
     finish(project, op).map_err(|e| e.for_op(&op.id))
 }
 
+/// The cell Surface Finish `op` asks its surface for, mm: what its
+/// generator hands [`Surface::refined`]. See
+/// [`super::surface_finish_cell_mm`].
+pub(super) fn asked_cell_of(project: &Project, op: &SurfaceFinishOp) -> Result<f64, CamError> {
+    let asked = || -> Result<f64, CamError> {
+        refuse_unbuilt(op)?;
+        Ok(Setup::of(project, op)?.asked_cell_mm())
+    };
+    asked().map_err(|e| e.for_op(&op.id))
+}
+
 /// Refuses what of `op` is not built yet, by name: the two other
 /// strategies (slices 16 and 17), a slope range (slice 15) and the
 /// cleanup after roughing (slice 18). None is ever passed over: a
@@ -231,6 +242,11 @@ struct Setup<'p> {
 }
 
 impl<'p> Setup<'p> {
+    /// The cell the operation asks its surface for, mm.
+    fn asked_cell_mm(&self) -> f64 {
+        asked_cell_mm(self.tip.radius_mm(), self.spacing_mm)
+    }
+
     /// Checks `op` in `project`, in upstream's order where it has one:
     /// the targets, the tool, its rates and shape, the scallop height,
     /// the stepover, the leave, then the rest.
@@ -1143,7 +1159,7 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
         return Err(too_fine("passes", passes));
     }
 
-    let asked_mm = asked_cell_mm(radius_mm, spacing_mm);
+    let asked_mm = setup.asked_cell_mm();
     let cell_mm = super::limited_cell_mm(surface.area(), asked_mm);
     let layout = Layout {
         frame,

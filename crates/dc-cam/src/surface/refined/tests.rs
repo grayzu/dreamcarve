@@ -263,3 +263,53 @@ fn what_is_held_does_not_change_a_drop() {
     );
     assert!(forwards.weighed() > 0);
 }
+
+/// What the safety pass holds a written point to (slice 12): with a
+/// slack, the drop is no higher than the drop at any point that near,
+/// on the three shapes with the four cutters, and with no slack it is
+/// the drop itself. The slacks are a program's rounding, in millimetres
+/// and in inches, and one a cell wide.
+#[test]
+fn a_drop_with_slack_is_under_every_drop_that_near() {
+    for stood in three_shapes() {
+        for tool in ["t1", "t2", "t3", "t4"] {
+            let surface = Surface::of_finish(&stood.project, &finish(tool)).unwrap();
+            let tip = *surface.tip();
+            let (mut fine, _) = surface.refined(asked(&surface)).unwrap();
+            for k in 0..40_u32 {
+                let turn = f64::from(k) * 2.399_963;
+                let p = Point::new(
+                    stood.at.x + 0.3 * f64::from(k) * turn.cos(),
+                    stood.at.y + 0.3 * f64::from(k) * turn.sin(),
+                );
+                if !within(surface.area(), p) {
+                    continue;
+                }
+                let exact = fine.drop_mm(&tip, p).unwrap().unwrap();
+                let none = fine.drop_within_mm(&tip, p, 0.0).unwrap().unwrap();
+                assert_eq!(none.to_bits(), exact.to_bits());
+                for slack_mm in [0.000_708, 0.001_797, 0.04] {
+                    let held = fine.drop_within_mm(&tip, p, slack_mm).unwrap();
+                    // The cell under the axis is always under the cutter.
+                    let held = held.unwrap();
+                    assert!(held <= exact + 1e-12, "{tool}: {held} over {exact}");
+                    for step in 0..16_u32 {
+                        let angle = f64::from(step) * std::f64::consts::TAU / 16.0;
+                        for part in [0.5, 1.0] {
+                            let q = Point::new(
+                                p.x + part * slack_mm * angle.cos(),
+                                p.y + part * slack_mm * angle.sin(),
+                            );
+                            let near = fine.drop_mm(&tip, q).unwrap().unwrap();
+                            assert!(
+                                held <= near + 1e-12,
+                                "{} {tool}: {held} with {slack_mm} of slack is over {near} at {q:?}",
+                                stood.shape.name()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
