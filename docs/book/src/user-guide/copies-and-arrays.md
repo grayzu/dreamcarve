@@ -45,8 +45,9 @@ list, with Cut, Copy, Paste, Duplicate and Delete in it.
 ## Arrays
 
 **Array** makes copies in a pattern. Select what to copy, then click
-**Array** in the tool strip at the Viewport's left (it is greyed until
-something is selected), or choose **Arrange ▸ Array…**, or **Array…**
+**Array** in the tool strip at the Viewport's left (the copy tools
+button, with **Mirror** in its list; it is greyed until something is
+selected), or choose **Arrange ▸ Array…**, or **Array…**
 in the menu a right-click on a shape opens. Set the values in the tool
 bar, and click **Done**.
 The copies are previewed as you type.

@@ -7,8 +7,8 @@ them, and delete the ones you do not want cut.
 
 The examples in this chapter use the plaque of the
 [app quick start](../quick-start/app.md#the-plaque-a-second-tool): a
-170 × 120 mm stock, and a 30 mm square whose bottom-left corner is at
-X 70, Y 18.
+170 × 120 mm stock, and a 30 mm square whose centre is at X 85, Y 33
+(its bottom-left corner at X 70, Y 18).
 
 ## The Design step
 
@@ -40,19 +40,26 @@ section.
 
 Click a row, or click the shape on the Viewport. Shift-click adds to the
 selection; Ctrl-click (⌘-click on macOS) adds a shape or takes it out. A
-drag on empty stock draws a box and selects every shape it touches.
-Ctrl A (⌘A) selects every visible shape, and Escape clears the selection.
-[The app](the-app.md#selecting) has the full rules.
+drag on empty stock draws a box and selects every shape it touches, and
+so does a drag that starts inside a shape that is not selected, away from
+its outline: you can box the holes inside a board without moving the
+board.
+Ctrl A (⌘A) selects every visible shape, and every visible picture that
+is not locked; Escape clears the selection.
+[The app](the-app.md#selecting) has the full rules, and
+[Shapes and pictures together](#shapes-and-pictures-together) what you
+can do with both selected.
 
 A selected shape is drawn in the accent colour inside a box with a handle
 at each corner and one more above it, and the **Inspector** opens at the
 right with the selection's **Properties**:
 
-![The plaque with the square selected: a box round it on the Viewport with a handle at each corner and a round handle above; in the Inspector, "Properties · square", the Arrange buttons, X 70 mm, Y 18 mm, W 30 mm, H 30 mm with a link between W and H, and "Targeted by: Square recess"](figures/app/place-selected.png)
+![The plaque with the square selected: a box round it on the Viewport with a handle at each corner and a round handle above; in the Inspector, "Properties · square", the Arrange buttons, the heading "Path", X 85 mm, Y 33 mm, W 30 mm, H 30 mm with a link between W and H, and "Targeted by: Square recess"](figures/app/place-selected.png)
 
 | Field | What it is |
 | --- | --- |
-| **X**, **Y** | The bottom-left corner of the selection's box, measured from the stock's bottom-left corner |
+| The heading | What the shape is: **Rectangle**, **Circle**, **Hexagon**, **Text** and the other [shapes that keep their sizes](drawing-shapes.md#shapes-that-keep-their-sizes); **Line**, **Arc** or **Spline** for one open path drawn all of lines, arcs or curves; **Path** for any other path, such as an imported outline or a converted shape. Several shapes are headed with the kind they share (**Rectangles**), the family (**Polygons**, **Paths**), or **Mixed shapes** |
+| **X**, **Y** | Where the selection's [origin](#the-origin) is, measured from the stock's bottom-left corner: the middle of its box, until you choose another of the nine points |
 | **W**, **H** | The box's width (along X) and height (along Y) |
 | The link beside W and H | **Keep proportions**. Closed, typing one of W and H changes the other to match. Click it to open it |
 | **Targeted by** | The operations that cut the selection |
@@ -66,19 +73,52 @@ commands.
 
 ## Moving
 
-- **Drag** the shape on the Viewport. The status bar shows how far it has
-  travelled, and the shape moves when you let go.
+- **Drag** the shape on the Viewport: a selected shape from anywhere on
+  it, one that is not selected by its outline. The status bar shows how
+  far it has travelled, and the shape moves when you let go.
 - Press an **arrow key** to nudge it 1 mm. With Shift held a nudge is
   10 mm; with Alt (⌥ on macOS), 0.1 mm. The arrows nudge while nothing
   else has the keyboard: not while you are typing in a field, and not
   after Tab has taken the focus to a list, where they move between rows.
-- Type **X** or **Y**. Typing 80 into X moves the square 10 mm to the
-  right.
+- Type **X** or **Y**. Typing 95 into X moves the square 10 mm to the
+  right: its centre goes to 95.
 - **Arrange ▸ Centre on Stock** puts the middle of the selection's box
-  on the middle of the stock. The square goes to X 70, Y 45.
+  on the middle of the stock. The square goes to X 85, Y 60.
 
 To make the stock fit the shapes instead, use **Fit to shapes** on the
 [Stock step](stock-and-origin.md#fit-to-shapes).
+
+## Shapes and pictures together
+
+A selection can hold shapes and [pictures](images.md) at once. Shift-click
+or Ctrl-click (⌘-click) a picture to add it to the shapes selected, or a
+shape to add it to the pictures, on the Viewport or in the step panel's
+lists. A box drawn on the Viewport takes the shapes and the pictures it
+touches together, and Ctrl A takes every visible shape and picture. A
+locked picture is left out of all three: it is a backdrop to draw over
+([Tracing a picture](tracing.md)), and its row still selects it.
+
+With both selected:
+
+- **Drag** any of them, or press an **arrow key**, and they all move by
+  the same distance, as one step for Undo.
+- Type **X** or **Y** in the Inspector: they say where the
+  [origin](#the-origin) of the box round all of them is, and typing one
+  moves them all.
+- **W** and **H** show the size of that box but cannot be typed. A
+  picture keeps its proportions and is resized about its own centre, so
+  shapes and pictures cannot be scaled as one; select only the shapes to
+  scale them, or one picture to resize it. There are no corner handles
+  on the Viewport either.
+- **Rotate** and the flips are greyed out, since a picture cannot turn.
+  **Centre on Stock**, **Align** and **Distribute** work, each picture
+  moving by its own outline as a shape does.
+- **Delete**, **Hide** (H), **Show** (Shift H) and **Lock** (L) act on
+  all of them, as one step for Undo. Duplicate, Cut, Copy and Group act
+  on the shapes, as a picture has none of them.
+
+If a shape or a picture in the selection is locked, nothing moves and
+the status bar names it.
 
 ## The origin
 
@@ -97,9 +137,13 @@ selection with a small ring.
 - With the origin at the **bottom-left corner**, the same W grows it to
   the right only, and a quarter turn swings it round that corner.
 
+**X** and **Y** are the origin's too. With the centre chosen they say
+where the middle of the box is, and typing X 50 puts the middle at 50;
+choose the bottom-left dot and they are that corner's, as in most drawing
+programs.
+
 The origin is a setting of the app. It stays as you set it for whatever
-you select next, and it is not saved with the project. **X** and **Y**
-are measured to the bottom-left corner of the box whatever the origin.
+you select next, and it is not saved with the project.
 
 ## Resizing
 
@@ -107,7 +151,7 @@ A shape is resized about its [origin](#the-origin): the centre of its
 box, unless you chose another point.
 
 - Type **W** or **H**. With the link closed, typing 20 into W makes the
-  30 mm square 20 × 20 mm, at X 75, Y 23. With the link open, typing 40
+  30 mm square 20 × 20 mm, still centred at X 85, Y 33. With the link open, typing 40
   into H leaves W at 30.
 - **Type 0 into H to lay a line level**, or into **W** to stand it
   upright. A line drawn a little askew has a small height; 0 puts its
@@ -156,6 +200,52 @@ Ctrl Shift H and Ctrl Shift V (⇧⌘H and ⇧⌘V on macOS).
 Flip lettering only when you mean to: mirrored text cuts mirrored. An
 [Inlay](inlay.md) mirrors its own male board; you do not flip anything
 for it.
+
+## Mirroring
+
+**Arrange ▸ Mirror…** mirrors the selection about a line you give. It
+is how you draw half of a symmetric design and make the other half.
+
+1. Select the shapes and choose **Arrange ▸ Mirror…**. The tool bar
+   shows Mirror.
+2. Click two points on the Viewport: the line runs through both. Each
+   click snaps as any point does, so a line through two nodes of a
+   shape, the centre of a circle, the middle of the stock or a grid
+   point is easy to hit. After the first click the mirrored shapes and
+   the line follow the pointer; the second click mirrors.
+
+For the common cases there are two buttons in the bar. **Vertical**
+mirrors left to right about the upright line through the selection's
+[origin](#the-origin), and **Horizontal** top to bottom about the level
+one, at once. With the origin on the right side, Vertical lays the
+mirrored half against the selection's right edge.
+
+To give the line by numbers, type **X** and **Y** for a point it runs
+through, measured from the origin of the project, and an **Angle** in
+degrees, anticlockwise from +X: 90 is upright, 0 is level. Press Enter
+or click **Done**. With only the Angle typed, one click on the Viewport
+gives the point and mirrors.
+
+![The Mirror tool bar over the plaque: Original Keep, X 110, Y 15, Angle 90, the Vertical and Horizontal buttons and Done; on the Viewport a dashed upright line right of the square, and the mirrored square previewed on its other side](figures/app/place-mirror.png)
+
+**Original** chooses what happens to the shapes you selected:
+
+- **Keep** (the first time) leaves them where they are and adds the
+  mirrored shapes as new linked copies, named as Duplicate names them
+  (`square (2)`) and selected. They are in the same groups. Like any
+  [copy](#copies), no operation cuts them until you add them to one.
+- **Move** mirrors the shapes themselves.
+
+The choice stays for the next mirror while the app runs. Escape takes
+back the first point, and a second Escape leaves the tool with nothing
+changed.
+
+A mirror keeps a shape what it was: an arc stays an arc, turning the
+other way, and a rectangle, a circle or a text keeps its sizes. A
+mirrored linked copy is still linked to the others. Locked shapes stay
+where they are and the status bar names them (`“square (2)” is locked,
+so it was not mirrored`). Pictures do not mirror: with a picture
+selected, Mirror… is greyed, as the flips are.
 
 ## Renaming
 
@@ -257,6 +347,7 @@ macOS), and the **Edit** menu names the step it would take back:
 | Clicked Rotate 90° clockwise | *Undo Rotate “square” 90° clockwise* |
 | Typed an angle of 30 | *Undo Rotate “square” 30° anticlockwise* |
 | Flipped it | *Undo Flip “square” horizontally* |
+| Mirrored it, or two shapes | *Undo Mirror “square”*, *Undo Mirror 2 shapes* |
 | Centred it | *Undo Centre “square” on stock* |
 | Duplicated it | *Undo Duplicate “square”* |
 | Hid or locked it | *Undo Hide “square”*, *Undo Lock “square”* |
@@ -270,7 +361,7 @@ The toolpaths follow the shapes. A moment after you move, resize, turn
 or flip a shape, every operation that cuts it is worked out again, and
 the status bar's estimated time follows.
 
-A cut may not leave the stock. With the square moved to X 150, its pocket
+A cut may not leave the stock. With the square moved to X 165, its pocket
 runs past the stock's right edge, which is an error that stops export:
 
 ```text

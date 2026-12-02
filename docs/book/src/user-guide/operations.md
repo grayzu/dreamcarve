@@ -28,6 +28,11 @@ machine cuts the top one first. From the left, a row has:
 Holding the pointer on a row marks the shapes it cuts, on the Viewport
 and in the Design step's list.
 
+A click on a shape on the Viewport opens an operation that cuts it in
+the editor: the one already open if it does, otherwise the first in the
+list that does. When nothing cuts the shape, the editor closes, so what
+you type next never lands in an operation you were not looking at.
+
 > **Toolpath colours.** Each toolpath has its row's colour, whatever
 > the operation is made of: a V-Carve's or an Inlay's clearing passes are
 > the operation's colour, drawn lighter than the V-bit's lines, and an

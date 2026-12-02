@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 
 use dc_geometry::{FLATTEN_TOLERANCE_DEFAULT_MM, MAX_COORDINATE_MM, Point, Rect, Transform};
 use dc_project::{
-    BitmapId, CURRENT_VERSION, CornerRelief, CutDirection, Entry, Grayscale, Heights,
+    BitmapId, CURRENT_VERSION, CornerRelief, CutDirection, DepthPasses, Entry, Grayscale, Heights,
     MachineOrigin, MachiningOrder, Operation, OperationId, OriginXy, OriginZ, PhotoStrategy,
     PhotoVCarveOp, PostProcessorRef, ProfileOp, Project, Side, StartAt, Stock, TabPlacement,
     TabShape, TabSpec, Tool, ToolId, ToolKind, Units,
@@ -238,7 +238,8 @@ pub fn placeholder_tool(id: ToolId, name: impl Into<String>) -> Tool {
     }
 }
 
-/// The Profile `op1` of `targets` with `tool`: outside, climb, no depth, a
+/// The Profile `op1` of `targets` with `tool`: outside, climb, no depth,
+/// even depth passes (format 32), a
 /// tab request of four 8 × 3 mm rect tabs off the corners and not on
 /// holes, a 15° ramp into each pass, safe Z 5 mm. The app's *Add ▸
 /// Profile* starts from it too (functional spec, capability 65), so a new
@@ -254,6 +255,7 @@ pub fn default_profile(targets: Vec<dc_project::InstanceId>, tool: ToolId) -> Pr
         side: Side::Outside,
         depth_mm: None,
         step_down_mm: None,
+        depth_passes: DepthPasses::Even,
         direction: CutDirection::Climb,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: SAFE_Z_MM,
@@ -284,10 +286,13 @@ pub fn default_profile(targets: Vec<dc_project::InstanceId>, tool: ToolId) -> Pr
 /// its bottom-left corner [`STOCK_MARGIN_MM`] in from the stock's (the
 /// margin S7 needs, since a full-depth groove at the picture's edge
 /// reaches half its width past the footprint), with the stock sized round
-/// it; the V-bit `t1` ([`photo_v_bit`]); and the Photo V-Carve `op1` of
-/// it ([`default_photo_v_carve`]). The thickness, the Photo's maximum
-/// depth and the tool's feeds and speed are left unset (S3): a picture
-/// cannot say what the material or the machine is.
+/// it; and, `with_defaults`, the V-bit `t1` ([`photo_v_bit`]) and the
+/// Photo V-Carve `op1` of it ([`default_photo_v_carve`]). The thickness,
+/// the Photo's maximum depth and the tool's feeds and speed are left
+/// unset (S3): a picture cannot say what the material or the machine is.
+/// The app's *New from picture* leaves the tool and the operation out,
+/// as its *New from drawing* does: a placeholder bit with no feeds is a
+/// trap the library picker avoids (phase 4, capability 51).
 ///
 /// # Errors
 ///
@@ -301,12 +306,18 @@ pub fn picture(
     size: PictureSize,
     post_processor: PostProcessorRef,
     display_units: Units,
+    with_defaults: bool,
 ) -> Result<Project, JobError> {
     let fit = picture_stock(pixels.width_px, pixels.height_px, size)?;
     let corner = fit.shift.apply(Point::new(0.0, 0.0));
     let bitmap = crate::picture::bitmap(BitmapId::new(BITMAP_ID), name, pixels, size, corner)?;
-    let tool = photo_v_bit();
-    let photo = default_photo_v_carve(bitmap.id.clone(), tool.id.clone());
+    let (tools, operations) = if with_defaults {
+        let tool = photo_v_bit();
+        let photo = default_photo_v_carve(bitmap.id.clone(), tool.id.clone());
+        (vec![tool], vec![Operation::PhotoVCarve(photo)])
+    } else {
+        (Vec::new(), Vec::new())
+    };
     Ok(Project {
         version: CURRENT_VERSION,
         name: name.to_owned(),
@@ -326,8 +337,8 @@ pub fn picture(
         definitions: BTreeMap::new(),
         instances: Vec::new(),
         bitmaps: vec![bitmap],
-        tools: vec![tool],
-        operations: vec![Operation::PhotoVCarve(photo)],
+        tools,
+        operations,
         tabs: Vec::new(),
         groups: Vec::new(),
         post_processor,

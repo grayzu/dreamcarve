@@ -1,5 +1,5 @@
 {
-  "version": 31,
+  "version": 32,
   "name": "messy",
   "display_units": "mm",
   "flatten_tolerance_mm": 0.01,
@@ -53,6 +53,7 @@
       "side": "outside",
       "depth_mm": null,
       "step_down_mm": null,
+      "depth_passes": "even",
       "direction": "climb",
       "through_cut_allowance_mm": 0.0,
       "safe_z_mm": 5.0,
@@ -228,7 +229,10 @@
       "mm": 3,
       "inch": 4
     },
-    "use_canned_cycles": false
+    "use_canned_cycles": false,
+    "first_tool": "set_current",
+    "tool_numbers": "in_cut_order",
+    "max_tool_number": null
   },
   "definitions": {
     "d1": {

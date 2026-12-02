@@ -19,26 +19,28 @@ dark half and a black one in its light half.
 
 ## In the app
 
-A project made with **New from picture…** already has a Photo V-Carve of
-its picture and a 60° V-bit, 6.35 mm across, named `Set me`. It opens on
-the **Stock** step, because five values are still missing, and DreamCarve
-guesses none of them:
+A project made with **New from picture…** has the stock and the picture,
+and no tool or operation yet, as a project made from a drawing has none:
+you add the V-bit you own and the Photo V-Carve, as for a picture added
+to any project ([Adding one to a project](#adding-one-to-a-project)). It
+opens on the **Stock** step, and DreamCarve guesses none of the values
+a carve needs:
 
 | Step | Set | This chapter's example |
 | --- | --- | --- |
 | **Stock** | **Thickness** | 12 |
-| **Tools**, the V-bit | **Feed**, **Plunge**, **RPM** | 1000, 300, 18000 |
-| **Operations**, the Photo V-Carve | **Max depth** | 1.5 |
+| **Tools**, a new V-bit | **Type** V-bit, **Angle**, **Feed**, **Plunge**, **RPM** | 60, 1000, 300, 18000 |
+| **Operations**, **Add ▸ Photo V-Carve** | **Max depth** | 1.5 |
 
 Those are the example values of [Adding one by hand](#adding-one-by-hand),
 for a 60° 6.35 mm V-bit. Use your own bit's angle, and feeds that suit
 your machine and wood.
 
-![The Operations step of a project made from a picture, before the max depth is set: the picture on the stock with no grooves, the Photo V-Carve's row marked with a red cross, and in the Inspector Picture landscape, Tool Set me (T1) with "cone height 5.49 mm", and Max depth outlined in red and saying Required](figures/app/photo-required.png)
+![The Operations step of a project made from a picture, before the max depth is set: the picture on the stock with no grooves, the Photo V-Carve 1 row marked with a red cross, and in the Inspector Picture landscape, Tool 60 degree V-bit (T1) with "cone height 5.49 mm", and Max depth outlined in red and saying Required](figures/app/photo-required.png)
 
 ### Adding one to a project
 
-To carve a picture you added to another project:
+To carve a picture, in a project made from it or one you added it to:
 
 1. The project needs a V-bit. Add it on the **Tools** step first
    ([The Tools step](tool-library.md#the-tools-step)).
@@ -56,7 +58,7 @@ tool**, which is an error until you pick one.
 
 ### The editor
 
-![The same Photo V-Carve with Max depth 1.5: the Depth and Strategy groups open in the Inspector, blue grooves at 22.5° across the picture on the Viewport with a circle at the start of each, and the status bar reading "Photo V-Carve · 63 grooves 1.732 mm wide, to 1.500 mm"](figures/app/photo-editor.png)
+![The same Photo V-Carve with Max depth 1.5: the Depth and Strategy groups open in the Inspector, blue grooves at 22.5° across the picture on the Viewport with a circle at the start of each, and the status bar reading "Photo V-Carve 1 · 63 grooves 1.732 mm wide, to 1.500 mm"](figures/app/photo-editor.png)
 
 A Photo V-Carve has no **Targets**: it carves one picture, whole. The
 rows are the settings of the table under [Settings](#settings), under the
@@ -93,8 +95,8 @@ grooves over it:
 - The **circle** at one end of each line, as wide as the bit, is where
   that groove starts. The grooves are cut alternately each way, so the
   circles alternate from one edge of the picture to the other.
-- The status bar's message is the carve in one line: `Photo V-Carve · 63
-  grooves 1.732 mm wide, to 1.500 mm`. That is the count of grooves, a
+- The status bar's message is the carve in one line: `Photo V-Carve 1 ·
+  63 grooves 1.732 mm wide, to 1.500 mm`. That is the count of grooves, a
   groove's width at the max depth, and the max depth. A click on it
   opens the full note in the Warnings drawer, the one
   [`check` prints](#what-check-prints).

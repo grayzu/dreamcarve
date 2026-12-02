@@ -715,7 +715,8 @@ fn app_programs(harness: &Harness, stem: &str) -> Vec<(String, String)> {
 /// what `dreamcarve export` writes for the committed projects their
 /// quick starts build (`tests/fixtures/plaque.dcv`, `sign.dcv`,
 /// `dc.dcv`; `quick_start.rs` holds each chapter to its fixture). The
-/// coaster's is `tests/expected/coaster-grblhal.nc`.
+/// coaster's is `tests/expected/coaster-grblhal-even.nc`, cut in even
+/// depth passes as a new Profile is (format 32).
 ///
 /// One difference is the chapter's and stays: the CLI's coaster keeps
 /// `init`'s placeholder names, a tool called `Set me` and an operation
@@ -732,7 +733,7 @@ fn quick_start_parts_from_the_app() {
 
     // The coaster.
     let mut coaster = generated_part(&text, "coaster", &lib);
-    let committed = include_str!("expected/coaster-grblhal.nc");
+    let committed = include_str!("expected/coaster-grblhal-even.nc");
     let built = app_programs(&coaster, "coaster");
     let [(name, program)] = &built[..] else {
         panic!("the coaster is one program: {built:?}");
@@ -808,6 +809,34 @@ fn quick_start_parts_from_the_app() {
             }
         }
     }
+}
+
+/// Capability 79, from the testers of 0.6.0-alpha.1: the start screen's
+/// Coaster example is the coaster the quick start "From SVG to G-code in
+/// the app" finishes, as Plaque and Sign are their quick starts', so it
+/// opens ready to look round, not with six errors to fill in.
+/// `tests/fixtures/coaster.dcv` is that project as the app saves it,
+/// built by the chapter's own steps; with `DC_BLESS=1` the test writes it
+/// instead of comparing.
+#[test]
+fn the_coaster_example_is_the_quick_starts_coaster() {
+    let text = app_steps::chapter();
+    let lib = app_steps::library(&text);
+    let coaster = generated_part(&text, "coaster", &lib);
+    let built = dc_project::save(coaster.app.project()).expect("the coaster saves");
+    let path = repo_root().join("tests/fixtures/coaster.dcv");
+    if std::env::var_os("DC_BLESS").is_some() {
+        std::fs::write(&path, &built).expect("the fixture is written");
+    }
+    let committed = std::fs::read_to_string(&path).expect("tests/fixtures/coaster.dcv");
+    assert!(
+        committed == built,
+        "tests/fixtures/coaster.dcv is not the quick start's coaster; run with DC_BLESS=1"
+    );
+    assert!(
+        !dc_job::validation(coaster.app.project()).has_errors(),
+        "the example opens with nothing to fill in"
+    );
 }
 
 /// The hook plate (phase 5 functional spec, "Test part"), drawn in the

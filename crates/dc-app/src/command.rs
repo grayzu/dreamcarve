@@ -419,6 +419,28 @@ pub enum Command {
         /// What was done, for the undo step's name.
         what: Edit,
     },
+    /// Several commands as one undo step, each applied to what the one
+    /// before it made: a change to shapes and pictures selected together
+    /// (capability 58b; after the maintainer's testing, 2026-11-29),
+    /// made of the commands each kind has of its own
+    /// ([`crate::items`], [`crate::arrange::arrange_items`]); corners of
+    /// several shapes cut, and a boolean that keeps its tool shapes,
+    /// named for every shape (after the maintainer's request,
+    /// 2026-11-29; [`crate::edit::cut_corners`],
+    /// [`crate::edit::boolean`]). Refused,
+    /// with nothing changed, when any step is; with no step at all,
+    /// [`CommandError::NothingToDo`].
+    Together {
+        /// The undo step's verb: a label that takes `{subject}`, such as
+        /// [`StrKey::CommandLabelMove`] or [`StrKey::CommandLabelDelete`].
+        verb: StrKey,
+        /// The shapes it acts on, which the undo step names.
+        instances: Vec<InstanceId>,
+        /// The pictures it acts on, which the undo step names.
+        bitmaps: Vec<BitmapId>,
+        /// The commands, in order.
+        steps: Vec<Command>,
+    },
 }
 
 impl Command {
@@ -699,6 +721,14 @@ impl Command {
             Self::Ungroup(ids) => next = groups::ungroup(project, ids)?,
             Self::MoveRows { ids, before, group } => {
                 next = groups::move_rows(project, ids, before.as_ref(), group.as_ref())?
+            }
+            Self::Together { steps, .. } => {
+                if steps.is_empty() {
+                    return Err(CommandError::NothingToDo);
+                }
+                for step in steps {
+                    next = step.apply(&next)?;
+                }
             }
         }
         // A copy is filed beside its group's other rows, and a group
@@ -1029,6 +1059,12 @@ impl Command {
                     None => with_subject(StrKey::CommandLabelReorderRows, &subject_of(ids)),
                 }
             }
+            Self::Together {
+                verb,
+                instances,
+                bitmaps,
+                ..
+            } => with_subject(*verb, &items_subject(strings, before, instances, bitmaps)),
             Self::ConvertToPath(ids) => match shapes::sized(before, ids).as_slice() {
                 [id] => with_subject(
                     StrKey::CommandLabelConvertToPath,
@@ -1052,6 +1088,27 @@ const fn flags_key(visible: Option<bool>, locked: Option<bool>) -> StrKey {
         (None, Some(true)) => StrKey::CommandLabelLock,
         (None, Some(false)) => StrKey::CommandLabelUnlock,
         _ => StrKey::CommandLabelSetFlags,
+    }
+}
+
+/// The subject of a step on the shapes `instances` and the pictures
+/// `bitmaps`: each kind's own (`“Oval”`, `3 shapes`, `2 pictures`), and
+/// both joined, `“Oval” and “gradient”`, when there are some of each.
+fn items_subject(
+    strings: &Strings,
+    project: &Project,
+    instances: &[InstanceId],
+    bitmaps: &[BitmapId],
+) -> String {
+    let shapes = || instances::subject(strings, project, instances);
+    let pictures = || bitmaps::subject(strings, project, bitmaps);
+    match (instances.is_empty(), bitmaps.is_empty()) {
+        (_, true) => shapes(),
+        (true, false) => pictures(),
+        (false, false) => strings.fmt(
+            StrKey::CommandSubjectItems,
+            &[("shapes", &shapes()), ("pictures", &pictures())],
+        ),
     }
 }
 

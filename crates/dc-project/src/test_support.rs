@@ -16,7 +16,9 @@ use crate::model::{
 use crate::post_processor::{PostProcessorRef, bundled_definition};
 use crate::shape::{Corner, Measured, Shape};
 use base64::Engine as _;
-use dc_geometry::{FLATTEN_TOLERANCE_DEFAULT_MM, Path, PathNode, Point, Polyline, Span, Transform};
+use dc_geometry::{
+    FLATTEN_TOLERANCE_DEFAULT_MM, Path, PathNode, Point, Polyline, Span, Transform, Vertex,
+};
 use std::collections::BTreeMap;
 
 /// A reference to the bundled GRBL definition, version 1, with its
@@ -27,9 +29,12 @@ use std::collections::BTreeMap;
     reason = "GRBL version 1 is bundled for good; a failure is a broken build"
 )]
 pub fn grbl_post_processor() -> PostProcessorRef {
-    bundled_definition("grbl", 1)
+    let mut post = bundled_definition("grbl", 1)
         .expect("GRBL version 1 is bundled")
-        .default_ref()
+        .default_ref();
+    // As a file from before format 32 migrates: each tool's own number.
+    post.tool_numbers = crate::ToolNumbering::AsNumbered;
+    post
 }
 
 /// A 6.35 mm two-flute up-cut end mill with every value set.
@@ -117,7 +122,7 @@ pub fn tapered_project() -> Project {
 /// 50 × 30 mm rectangle placed at (10, 10), one tool, and one outside climb
 /// profile through the stock with a request for four tabs, none placed
 /// yet, and no bitmap. Matches the committed fixture
-/// `tests/fixtures/dcv/v31/sample.dcv`.
+/// `tests/fixtures/dcv/v32/sample.dcv`.
 pub fn sample_project() -> Project {
     let rect = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -165,6 +170,7 @@ pub fn sample_project() -> Project {
             side: Side::Outside,
             depth_mm: Some(6.0),
             step_down_mm: None,
+            depth_passes: crate::DepthPasses::FullStepsFirst,
             direction: CutDirection::Climb,
             through_cut_allowance_mm: 0.0,
             safe_z_mm: 5.0,
@@ -237,6 +243,7 @@ pub fn sample_pocket() -> PocketOp {
         wall_pass: WallPass::Last,
         depth_mm: Some(3.0),
         step_down_mm: None,
+        depth_passes: crate::DepthPasses::FullStepsFirst,
         step_over_fraction: None,
         direction: CutDirection::Climb,
         stock_to_leave_mm: 0.0,
@@ -297,6 +304,7 @@ pub fn sample_engrave() -> EngraveOp {
         tool: ToolId::new("t1"),
         depth_mm: Some(1.0),
         step_down_mm: None,
+        depth_passes: crate::DepthPasses::FullStepsFirst,
         alternate_direction: false,
         enter: crate::PathPoint::Auto,
         leave: crate::PathPoint::Auto,
@@ -318,6 +326,7 @@ pub fn sample_v_carve() -> VCarveOp {
         tool: ToolId::new("t2"),
         strategy: VCarveStrategy::Medial,
         clearing: Vec::new(),
+        depth_passes: crate::DepthPasses::FullStepsFirst,
         flat_depth_mm: None,
         start_depth_mm: 0.0,
         start_plane_cleared_externally: false,
@@ -482,10 +491,61 @@ pub fn photo_project() -> Project {
     project
 }
 
+/// An ellipse `width_mm` × `height_mm` as 0.5.0-alpha.1 to 0.6.0-alpha.1
+/// drew it, which the format 29 to 32 drawing fixtures hold: straight
+/// chords between points of the curve, as many, a multiple of four, as
+/// keep each within `tolerance_mm` of it, from the +X point. An ellipse
+/// is arcs now (after the maintainer's report of 2026-11-30), and a file
+/// that has these chords still matches its sizes
+/// ([`Shape::outline_matches`]).
+pub fn ellipse_chords(width_mm: f64, height_mm: f64, tolerance_mm: f64) -> Polyline {
+    use std::f64::consts::{FRAC_PI_2, TAU};
+    let (a, b) = (width_mm / 2.0, height_mm / 2.0);
+    let fraction = tolerance_mm / a.max(b);
+    let segments = if fraction > 0.0 && fraction < 1.0 {
+        (TAU / (2.0 * (1.0 - fraction).acos()))
+            .ceil()
+            .clamp(16.0, 16_384.0)
+    } else {
+        16.0
+    };
+    let per_quadrant = (segments / 4.0).ceil();
+    let quadrant: Vec<(f64, f64)> = (0..16_384)
+        .map(f64::from)
+        .take_while(|k| *k < per_quadrant)
+        .map(|k| {
+            let angle = FRAC_PI_2 * k / per_quadrant;
+            (a * angle.cos(), b * angle.sin())
+        })
+        .collect();
+    let mut vertices = Vec::new();
+    vertices.extend(quadrant.iter().map(|&(x, y)| Vertex::line(x, y)));
+    vertices.push(Vertex::line(0.0, b));
+    vertices.extend(
+        quadrant
+            .iter()
+            .skip(1)
+            .rev()
+            .map(|&(x, y)| Vertex::line(-x, y)),
+    );
+    vertices.extend(quadrant.iter().map(|&(x, y)| Vertex::line(-x, -y)));
+    vertices.push(Vertex::line(0.0, -b));
+    vertices.extend(
+        quadrant
+            .iter()
+            .skip(1)
+            .rev()
+            .map(|&(x, y)| Vertex::line(x, -y)),
+    );
+    Polyline::new(vertices, true)
+}
+
 /// The sample project with what drawing in the app saves (format 29),
 /// valid and with nothing for validation to say. A definition of every
 /// kind of shape but text, each with the outline its sizes give
-/// ([`Shape::outline`]), none overlapping another:
+/// ([`Shape::outline`]), none overlapping another; the ellipse's is the
+/// straight chords the build that wrote the fixtures drew
+/// ([`ellipse_chords`]), which its arcs now match:
 ///
 /// | Definition | Shape | Instance |
 /// | --- | --- | --- |
@@ -642,10 +702,20 @@ pub fn drawing_project() -> Project {
     for (definition, instance, name, shape, transform, group, construction) in drawn {
         // Every kind here has an outline, and these sizes give one; an
         // empty outline would fail the tests that load the fixture.
-        let profiles = shape
-            .outline(project.flatten_tolerance_mm)
-            .and_then(Result::ok)
-            .unwrap_or_default();
+        let profiles = match shape {
+            Shape::Ellipse {
+                width_mm,
+                height_mm,
+            } => vec![ellipse_chords(
+                width_mm,
+                height_mm,
+                project.flatten_tolerance_mm,
+            )],
+            _ => shape
+                .outline(project.flatten_tolerance_mm)
+                .and_then(Result::ok)
+                .unwrap_or_default(),
+        };
         let id = DefinitionId::new(definition);
         project.definitions.insert(
             id.clone(),
@@ -710,6 +780,7 @@ pub fn sample_inlay() -> InlayOp {
         outline_rounding_mm: None,
         boundary: Vec::new(),
         clearing: Vec::new(),
+        depth_passes: crate::DepthPasses::FullStepsFirst,
         step_over_fraction: None,
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
@@ -899,6 +970,7 @@ pub fn line_art_inlay(side: Board) -> InlayOp {
             direction: CutDirection::Climb,
             entry: Entry::Ramp { angle_deg: 15.0 },
         }],
+        depth_passes: crate::DepthPasses::FullStepsFirst,
         step_over_fraction: Some(0.1),
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,

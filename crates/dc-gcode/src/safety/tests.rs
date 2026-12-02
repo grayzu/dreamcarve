@@ -1378,6 +1378,39 @@ fn tool_change_words_need_m6_mode() {
     }
 }
 
+/// With `first_tool: "tool_change"` (format 32) the first tool is
+/// changed to with `T<n> M6`, checked as every `M6` is: at a known Z at
+/// or above safe Z, Z unknown after it, the setup written again before
+/// anything moves. An `M61` is refused there: that program sets no
+/// tool number without a stop.
+#[test]
+fn first_tool_change_is_checked_as_every_tool_change() {
+    let mut post = grblhal_m6();
+    post.tool_change.first_tool = dc_project::FirstToolMode::ToolChange;
+    let ok = "G21 G90\nG54\nG0 Z5\nT1 M6\nG21 G90\nG54\nG0 Z5\nM3 S18000\nG4 P3\nX0 Y0\nG1 Z-1 F300\nG0 Z5\nM5\nT2 M6\nG21 G90 G54 G0 Z5\nM3 S18000\nG4 P3\nX0 Y0\nG1 Z-1 F300\nG0 Z5\nM5\n";
+    check_text_on(ok, post.clone(), SpindleControl::Automatic).unwrap();
+    // Z is unknown at the start: a change before any retract is refused.
+    let unknown = "G21 G90\nG54\nT1 M6\nG21 G90\nG54\nG0 Z5\n";
+    let err = check_text_on(unknown, post.clone(), SpindleControl::Automatic).unwrap_err();
+    assert!(
+        matches!(err, ExportError::PauseNotAtSafeZ { line: 3 }),
+        "{err:?}"
+    );
+    // The setup is written again after it.
+    let no_setup = "G21 G90\nG54\nG0 Z5\nT1 M6\nG0 Z5\n";
+    assert!(check_text_on(no_setup, post.clone(), SpindleControl::Automatic).is_err());
+    // And no `M61`.
+    let m61 = format!("G21 G90\nG54\nM61 Q1\n{}", &ok["G21 G90\nG54\n".len()..]);
+    let err = check_text_on(&m61, post, SpindleControl::Automatic).unwrap_err();
+    assert!(
+        matches!(&err, ExportError::ForbiddenWord { line: 3, word } if word == "M61"),
+        "{err:?}"
+    );
+    // The default accepts the same program, `M61` or not.
+    check_text_on(ok, grblhal_m6(), SpindleControl::Automatic).unwrap();
+    check_text_on(&m61, grblhal_m6(), SpindleControl::Automatic).unwrap();
+}
+
 /// The latest bundled grblHAL definition with its default settings.
 fn bundled_grblhal() -> PostProcessor {
     dc_project::latest_definition("grblhal")

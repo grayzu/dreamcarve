@@ -73,6 +73,22 @@ pub enum ExportError {
         /// The number both resolve to.
         number: u32,
     },
+    /// A program that changes tools would write tool `tool` as `T<number>`,
+    /// above the post-processor's `max_tool_number`: a controller whose
+    /// tool table has `max` entries refuses the line at the machine
+    /// (grblHAL `error:38`). Validation refuses an own number above it
+    /// first.
+    #[error(
+        "tool `{tool}` would be T{number} in the program, above post_processor.max_tool_number {max}; your controller's tool table has no T{number}. Give the tool a number up to {max}, or set tool_numbers to \"in_cut_order\""
+    )]
+    ToolNumberAboveMax {
+        /// The tool.
+        tool: ToolId,
+        /// The number it would be written with.
+        number: u32,
+        /// The limit.
+        max: u32,
+    },
     /// A tool's `number` is 0: `T0` is no tool. Validation refuses it
     /// first.
     #[error("tool `{tool}` has number 0; a tool number is 1 or more")]

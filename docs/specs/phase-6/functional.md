@@ -200,6 +200,24 @@ nothing there is an undo step.
      in the operation's colour), *Rapids* (its rapids, dashed), *Bed*
      and *Origin*. Toolpath and Rapids are off at first.
 
+117a. **Stock opacity** (added 2026-12-01, after the maintainer's
+     request: *option to set stock opacity for simulation. This will
+     allow the user to more easily see deep tool paths in the stock to
+     help them understand and make decisions*). Display ▸ **Stock
+     opacity** is a slider from 10 % to 100 % in steps of 5 %, 100 % at
+     first, its value beside it (*60 %*); a click or a drag sets it,
+     and with the keyboard on it the arrow keys step it. Below 100 % the
+     stock's nearest surface is laid over what lies behind it at that
+     opacity: the bed, the tool, and the lines of Toolpath, Rapids and
+     Origin show through it, so the path at the bottom of a deep cut, or
+     under stock not yet cut, can be followed. Only the nearest surface
+     is laid over them; a face of the stock behind another does not show
+     through it, so the stock reads as one clear veil and not as a
+     tangle of walls. Colour (116) and the uncut tint (120) are the
+     stock's at any opacity, and at 100 % the picture is the one it was
+     before the slider. PureCutCNC has no stock opacity; this is
+     DreamCarve's own.
+
 118. **The male board.** With an Inlay in the project, a two-way choice
      at the top of the panel, **Stock** and **Male board**, says which
      board is shown. Each is simulated by the runs that cut it. The
@@ -265,10 +283,11 @@ nothing there is an undo step.
      the first changed one are simulated again. Toolpath generation
      keeps its priority: a simulation waits for it.
 
-124. **Preferences, and no format change.** Quality, Colour, Layers, the
-     Uncut material switch, the threshold and the last Speed are
-     preferences of the app, in `gui.toml`. The project file holds
-     nothing of the simulation and stays at format 29.
+124. **Preferences, and no format change.** Quality, Colour, Layers,
+     Stock opacity (amended 2026-12-01, with 117a), the Uncut material
+     switch, the threshold and the last Speed are preferences of the
+     app, in `gui.toml`. The project file holds nothing of the
+     simulation and stays at format 29.
 
 125. **`dreamcarve simulate`.** `dreamcarve simulate <project.dcv>`
      prints the report of 122 with the uncut material list, and with
@@ -449,6 +468,16 @@ within 0.001 mm.
      the plaque rendered through wgpu is not blank and differs between
      the start and the end of the job. Pictures of every state are in
      `docs/specs/phase-6/review/`.
+157a. **Stock opacity** (117a, 124; added 2026-12-01). Display has a
+     slider named *Stock opacity* at 100 %; a click sets it and the
+     arrow keys step it by 5 %, held to 10 % and 100 %, and the value
+     is written to `gui.toml` and read back by the next window; a file
+     without it reads 100 %. With the plaque one move into its Cut out
+     and Toolpath on, the Cut out's path lies under stock not yet cut:
+     at 100 % it changes few pixels of the picture and at 20 % more than
+     three times as many. The picture's alpha is 1 everywhere at any opacity, and
+     back at 100 % the picture is, byte for byte, the one drawn before
+     the opacity was changed.
 158. **Keyboard** (126). Each key does what 126 says and is in the
      Keyboard chapter and its menu item.
 

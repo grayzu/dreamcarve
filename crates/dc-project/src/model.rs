@@ -797,6 +797,23 @@ pub enum MachiningOrder {
     PassFirst,
 }
 
+/// How an operation divides its depth into passes (format 32; the
+/// maintainer's request, 2026-11-29: "Even steps for depths"; phase 1
+/// design spec, "Algorithms → Profile contour", step 5). Saved as
+/// `"even"` or `"full_steps_first"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DepthPasses {
+    /// The fewest passes no deeper than the step-down, all the same
+    /// depth: 12 mm at 4.5 mm per pass is three passes of 4 mm. A new
+    /// operation's (`init`, the app's *Add*).
+    Even,
+    /// Full step-downs, and what is left over last: 12 mm at 4.5 mm per
+    /// pass is 4.5, 9 and 12, the last pass 3 mm. Every operation before
+    /// format 32 cut so, and migration keeps it.
+    FullStepsFirst,
+}
+
 /// How the tool reaches each pass depth (functional spec, capability 16).
 /// Saved as `"plunge"`, or as a one-key object for the variants with
 /// values: `{ "ramp": { "angle_deg": 15.0 } }`.
@@ -876,6 +893,10 @@ pub struct ProfileOp {
     /// Depth per pass, millimetres; overrides [`Tool::step_down_mm`].
     #[serde(deserialize_with = "units_input::opt_mm")]
     pub step_down_mm: Option<f64>,
+    /// How the depth is divided into passes (format 32). `init` and the
+    /// app's *Add*: [`DepthPasses::Even`]; migration:
+    /// [`DepthPasses::FullStepsFirst`], as before.
+    pub depth_passes: DepthPasses,
     /// Climb or conventional milling.
     pub direction: CutDirection,
     /// How far below the stock bottom the cut may go, millimetres. 0 forbids
@@ -1020,6 +1041,10 @@ pub struct PocketOp {
     /// Depth per pass, millimetres; overrides [`Tool::step_down_mm`].
     #[serde(deserialize_with = "units_input::opt_mm")]
     pub step_down_mm: Option<f64>,
+    /// How the depth is divided into passes (format 32). `init` and the
+    /// app's *Add*: [`DepthPasses::Even`]; migration:
+    /// [`DepthPasses::FullStepsFirst`], as before.
+    pub depth_passes: DepthPasses,
     /// Step-over as a fraction of the tool diameter, in (0, 1]; overrides
     /// [`Tool::step_over_fraction`].
     #[serde(deserialize_with = "Option::deserialize")]
@@ -1219,6 +1244,11 @@ pub struct VCarveOp {
     /// Clearing passes in cut order, largest tool first (capability 40).
     /// Empty by default: the V-bit clears its floor itself.
     pub clearing: Vec<ClearingPass>,
+    /// How each clearing pass divides its depth into passes at its
+    /// tool's step-down (format 32), as a Pocket's
+    /// [`PocketOp::depth_passes`]. `init` and the app's *Add*:
+    /// [`DepthPasses::Even`]; migration: [`DepthPasses::FullStepsFirst`].
+    pub depth_passes: DepthPasses,
     /// Flat depth, millimetres below the start plane; `None` carves to
     /// full depth (capability 39; VCarve "Flat Depth").
     #[serde(deserialize_with = "units_input::opt_mm")]
@@ -1352,6 +1382,12 @@ pub struct InlayOp {
     /// on both boards. Empty by default: the V-bit clears its floor
     /// itself.
     pub clearing: Vec<ClearingPass>,
+    /// How each clearing pass and the cut-out divide their depth into
+    /// passes at their tool's step-down (format 32), as a Pocket's
+    /// [`PocketOp::depth_passes`] and a Profile's. `init` and the app's
+    /// *Add*: [`DepthPasses::Even`]; migration:
+    /// [`DepthPasses::FullStepsFirst`].
+    pub depth_passes: DepthPasses,
     /// Step-over of the V-bit's floor passes as a fraction of the cut
     /// width at the flat depth, in (0, 1]; overrides
     /// [`Tool::step_over_fraction`].
@@ -1514,6 +1550,10 @@ pub struct EngraveOp {
     /// Depth per pass, millimetres; overrides [`Tool::step_down_mm`].
     #[serde(deserialize_with = "units_input::opt_mm")]
     pub step_down_mm: Option<f64>,
+    /// How the depth is divided into passes (format 32). `init` and the
+    /// app's *Add*: [`DepthPasses::Even`]; migration:
+    /// [`DepthPasses::FullStepsFirst`], as before.
+    pub depth_passes: DepthPasses,
     /// Cut successive passes of an open path in opposite directions,
     /// saving a retract per pass. Not while [`Self::enter`] or
     /// [`Self::leave`] is other than [`PathPoint::Auto`]: every pass then

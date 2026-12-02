@@ -1332,6 +1332,7 @@ mod tests {
             tool: ToolId::new("t1"),
             depth_mm: Some(depth_mm),
             step_down_mm: None,
+            depth_passes: dc_project::DepthPasses::FullStepsFirst,
             alternate_direction: false,
             enter: dc_project::PathPoint::Auto,
             leave: dc_project::PathPoint::Auto,

@@ -119,6 +119,10 @@ pub enum NodeAction {
     Chamfer,
     /// Make the selected span a line, an arc or a curve.
     SpanKind(SpanKind),
+    /// The Mirror bar's Vertical or Horizontal (capability 98c): mirror
+    /// at once about that line through the selection's origin. The
+    /// bar's buttons carry a `NodeAction`; Edit nodes ignores this one.
+    Mirror(crate::mirror::Quick),
 }
 
 /// A button of the tool bar.
@@ -144,6 +148,9 @@ pub struct NodeMark {
     /// Whether it is a smooth node of a curve: drawn round, a corner
     /// square.
     pub smooth: bool,
+    /// Whether it cannot be acted on (the Fillet or Chamfer tool's corner
+    /// that the cut does not fit): drawn muted.
+    pub blocked: bool,
 }
 
 /// A handle as the overlay draws it: a curve's, on a stem from its node,
@@ -960,6 +967,7 @@ impl App {
                 }
                 reply
             }
+            NodeAction::Mirror(_) => Reply::default(),
             NodeAction::Fillet => self.cut_corners(true),
             NodeAction::Chamfer => self.cut_corners(false),
             NodeAction::SpanKind(kind) => {
@@ -1044,7 +1052,20 @@ impl App {
                 Err(error) => left = left.or(Some(error)),
             }
         }
-        let why = left.map(|error| corner_reason(self.strings(), units, error, scale));
+        let cut_kind = if fillet {
+            crate::edit::CornerCut::Fillet
+        } else {
+            crate::edit::CornerCut::Chamfer
+        };
+        let why = left.map(|error| {
+            corner_reason(
+                self.strings(),
+                units,
+                error,
+                scale,
+                (cut_kind, size_mm * scale),
+            )
+        });
         if cut == 0 {
             return Reply {
                 ran: None,
@@ -1386,6 +1407,7 @@ impl App {
                     .get(node.path)
                     .and_then(|p| p.nodes().get(node.node))
                     .is_some_and(|n| n.smooth),
+                blocked: false,
             })
             .collect();
         draft.handles = edited

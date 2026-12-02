@@ -4,12 +4,17 @@
 //! Boolean operations on regions via i_overlay (`docs/specs/phase-2/design.md`,
 //! "Algorithms → Pocket" steps 2–3 and the coverage check). i_overlay works
 //! on polygons, so arcs are flattened to chords at a tolerance first and
-//! every result is polygonal: no output vertex carries a bulge. Results are
-//! canonical: outers counter-clockwise, holes clockwise, each contour
-//! starting at its lowest-then-leftmost vertex, holes and regions ordered
-//! by that vertex, so the same shapes give the same `Vec` whatever order
-//! they were given in.
+//! every result of [`boolean`] is polygonal: no output vertex carries a
+//! bulge. [`boolean_keeping_arcs`], the drawing's Weld, Subtract and
+//! Intersect (`docs/specs/phase-5/design.md`, "Booleans keep arcs,
+//! 2026-11-28"), turns the chords of each source arc back into that arc
+//! (`crate::boolean_arcs`). Results are canonical: outers
+//! counter-clockwise, holes clockwise, each contour starting at its
+//! lowest-then-leftmost vertex, holes and regions ordered by that vertex,
+//! so the same shapes give the same `Vec` whatever order they were given
+//! in.
 
+use crate::boolean_arcs::ArcSources;
 use crate::contour::Contour;
 use crate::polyline::{Polyline, Vertex, without_spikes};
 use crate::region::{Region, nest_unchecked};
@@ -55,16 +60,20 @@ pub(crate) fn boolean_within(
     if subject.is_empty() && clip.is_empty() {
         return Vec::new();
     }
-    let rule = match op {
-        BooleanOp::Union => OverlayRule::Union,
-        BooleanOp::Difference => OverlayRule::Difference,
-        BooleanOp::Intersection => OverlayRule::Intersect,
-    };
     // Non-zero fill: outers are CCW and holes CW on input (ADR-0001), so
     // overlapping regions on one side add up to their union.
     let shapes = FloatOverlay::<[f64; 2]>::with_subj_and_clip(&subject, &clip)
-        .overlay(rule, FillRule::NonZero);
+        .overlay(overlay_rule(op), FillRule::NonZero);
     from_shapes(shapes)
+}
+
+/// i_overlay's rule for `op`.
+fn overlay_rule(op: BooleanOp) -> OverlayRule {
+    match op {
+        BooleanOp::Union => OverlayRule::Union,
+        BooleanOp::Difference => OverlayRule::Difference,
+        BooleanOp::Intersection => OverlayRule::Intersect,
+    }
 }
 
 /// Flattens `regions` to i_overlay's shape list: per region, the outer
@@ -95,12 +104,25 @@ pub(crate) fn to_shapes(regions: &[Region], tolerance_mm: f64) -> Shapes<[f64; 2
 /// regions, and the holes within each, come out in an order that depends
 /// only on the shapes.
 pub(crate) fn from_shapes(shapes: Shapes<[f64; 2]>) -> Vec<Region> {
+    from_shapes_with(shapes, |_| None)
+}
+
+/// [`from_shapes`] with each ring, its spikes gone, offered to `rebuild`
+/// first: the contour it gives, if any, is taken in the ring's place.
+fn from_shapes_with(
+    shapes: Shapes<[f64; 2]>,
+    rebuild: impl Fn(&[Vertex]) -> Option<Contour>,
+) -> Vec<Region> {
     let mut contours: Vec<Contour> = shapes
         .into_iter()
         .flatten()
         .filter_map(|ring| {
             let vertices = without_spikes(ring.iter().map(|p| Vertex::line(p[0], p[1])));
-            Contour::oriented(canonical_start(Polyline::new(vertices, true))).ok()
+            let polyline = match rebuild(&vertices) {
+                Some(contour) => contour.into_polyline(),
+                None => Polyline::new(vertices, true),
+            };
+            Contour::oriented(canonical_start(polyline)).ok()
         })
         .collect();
     contours.sort_by(|a, b| {
@@ -143,8 +165,8 @@ impl Ord for OrderedF64 {
     }
 }
 
-/// `polyline` (closed, all bulges zero) rotated to start at its
-/// lowest-then-leftmost vertex.
+/// `polyline` (closed) rotated to start at its lowest-then-leftmost
+/// vertex; each bulge stays with the vertex its segment starts at.
 fn canonical_start(polyline: Polyline) -> Polyline {
     let closed = polyline.is_closed();
     let vertices = polyline.vertices();
@@ -159,6 +181,31 @@ fn canonical_start(polyline: Polyline) -> Polyline {
     let mut rotated = vertices.to_vec();
     rotated.rotate_left(start);
     Polyline::new(rotated, closed)
+}
+
+/// [`boolean`] with the inputs' arcs kept: where the result follows an
+/// arc of `a` or `b`, it has that arc again, on the source's centre and
+/// radius, from one crossing or source vertex to the next, instead of
+/// chords (PureCutCNC's segment-preserving boolean; `crate::boolean_arcs`).
+/// The arcs are still clipped as chords within `tolerance_mm`, so a
+/// crossing lies within that of the true one. A contour whose arcs
+/// cannot be rebuilt safely is the chords [`boolean`] gives; a result of
+/// lines only is exactly [`boolean`]'s. The drawing's Weld, Subtract and
+/// Intersect use this; toolpath generators use [`boolean`].
+#[must_use]
+pub fn boolean_keeping_arcs(
+    a: &[Region],
+    b: &[Region],
+    op: BooleanOp,
+    tolerance_mm: f64,
+) -> Vec<Region> {
+    let (sources, [subject, clip]) = ArcSources::flatten([a, b], tolerance_mm);
+    if subject.is_empty() && clip.is_empty() {
+        return Vec::new();
+    }
+    let shapes = FloatOverlay::<[f64; 2]>::with_subj_and_clip(&subject, &clip)
+        .overlay(overlay_rule(op), FillRule::NonZero);
+    from_shapes_with(shapes, |ring| sources.rebuild(ring))
 }
 
 /// Area in `a` or `b`; see [`boolean`].
@@ -614,5 +661,336 @@ mod tests {
                 }
             }
         }
+    }
+
+    // ── Booleans that keep arcs ──────────────────────────────────────
+
+    /// The arcs of `contour`.
+    fn arcs_of(contour: &Contour) -> Vec<crate::polyline::Arc> {
+        contour
+            .polyline()
+            .segments()
+            .filter_map(|s| s.arc())
+            .collect()
+    }
+
+    /// Every contour of `regions`, outers and holes.
+    fn contours_of(regions: &[Region]) -> Vec<&Contour> {
+        regions
+            .iter()
+            .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+            .collect()
+    }
+
+    /// Asserts each arc of `regions` lies on one of `circles` (centre,
+    /// radius): its centre and radius within `slack_mm` of that circle's.
+    #[track_caller]
+    fn assert_arcs_on(regions: &[Region], circles: &[(Point, f64)], slack_mm: f64) {
+        for contour in contours_of(regions) {
+            for arc in arcs_of(contour) {
+                assert!(
+                    circles.iter().any(|&(c, r)| {
+                        arc.centre.distance_to(c) <= slack_mm
+                            && (arc.radius_mm - r).abs() <= slack_mm
+                    }),
+                    "arc about {:?} of radius {} is on none of {circles:?}",
+                    arc.centre,
+                    arc.radius_mm
+                );
+            }
+        }
+    }
+
+    /// Outers CCW and holes CW, as [`assert_canonical_winding`] has it,
+    /// with arcs allowed.
+    #[track_caller]
+    fn assert_canonical_winding_with_arcs(regions: &[Region]) {
+        for (i, region) in regions.iter().enumerate() {
+            assert!(region.outer().is_ccw(), "outer {i} must be CCW");
+            for (j, hole) in region.holes().iter().enumerate() {
+                assert!(!hole.is_ccw(), "hole {j} of region {i} must be CW");
+            }
+        }
+    }
+
+    /// The exact area of the union of two circles of radius `r` whose
+    /// centres are `d` apart (`d < 2r`): two discs less their lens.
+    fn two_disc_union_mm2(r: f64, d: f64) -> f64 {
+        let lens = 2.0 * r * r * (d / (2.0 * r)).acos() - (d / 2.0) * (4.0 * r * r - d * d).sqrt();
+        2.0 * PI * r * r - lens
+    }
+
+    /// The tester's complaint against 0.6.0-alpha.1: a weld of two
+    /// circles came back as ~150 chords. Kept, the outline is the two
+    /// intersection points and the circles' far nodes, each joined to the
+    /// next by an arc on its source circle (centre and radius to the
+    /// tolerance), and its area is the exact union's, where the chords'
+    /// fell short of it by up to the tolerance times the perimeter.
+    #[test]
+    fn welding_two_circles_keeps_their_arcs() {
+        let (a, b) = (Point::new(0.0, 0.0), Point::new(12.0, 0.0));
+        let out = boolean_keeping_arcs(
+            &[circle(a.x, a.y, 10.0)],
+            &[circle(b.x, b.y, 10.0)],
+            BooleanOp::Union,
+            TOL_MM,
+        );
+        assert_eq!(out.len(), 1);
+        assert!(out[0].holes().is_empty());
+        let outer = out[0].outer().polyline();
+        assert_eq!(outer.vertices().len(), 4, "{outer:?}");
+        assert!(
+            outer.segments().all(|s| !s.is_line()),
+            "every segment is an arc: {outer:?}"
+        );
+        assert_arcs_on(&out, &[(a, 10.0), (b, 10.0)], TOL_MM);
+        let exact_mm2 = two_disc_union_mm2(10.0, 12.0);
+        assert_approx_eq!(out[0].area_mm2(), exact_mm2, 1e-4);
+        let flat = union(&[circle(a.x, a.y, 10.0)], &[circle(b.x, b.y, 10.0)], TOL_MM);
+        assert_approx_eq!(
+            out[0].area_mm2(),
+            flat[0].area_mm2(),
+            TOL_MM * outer.length_mm()
+        );
+        assert!(outer.signed_area_mm2() > 0.0, "the outer is CCW");
+    }
+
+    /// A circle bites into a rectangle's top edge, its nodes (left and
+    /// right of its centre) outside the rectangle: the result is the
+    /// rectangle's four corners, the two points where the circle crosses
+    /// the top edge, and one clockwise arc between them on the circle.
+    #[test]
+    fn subtracting_a_circle_from_a_rectangle_bites_one_arc() {
+        let centre = Point::new(20.0, 22.0);
+        let out = boolean_keeping_arcs(
+            &[rect(0.0, 0.0, 40.0, 20.0)],
+            &[circle(centre.x, centre.y, 5.0)],
+            BooleanOp::Difference,
+            TOL_MM,
+        );
+        assert_eq!(out.len(), 1);
+        assert!(out[0].holes().is_empty());
+        let outer = out[0].outer().polyline();
+        assert_eq!(outer.vertices().len(), 6, "{outer:?}");
+        let arcs = arcs_of(out[0].outer());
+        assert_eq!(arcs.len(), 1, "one arc: {outer:?}");
+        assert!(arcs[0].sweep_rad < 0.0, "the bite turns clockwise");
+        assert_arcs_on(&out, &[(centre, 5.0)], TOL_MM);
+        // The straight edges are the rectangle's own; the outline starts
+        // at its lowest-then-leftmost vertex.
+        let half_chord = (25.0f64 - 4.0).sqrt();
+        let want = [
+            (0.0, 0.0),
+            (40.0, 0.0),
+            (40.0, 20.0),
+            (20.0 + half_chord, 20.0),
+            (20.0 - half_chord, 20.0),
+            (0.0, 20.0),
+        ];
+        for (v, (x, y)) in outer.vertices().iter().zip(want) {
+            assert_approx_eq!(v.x, x, 1e-6);
+            assert_approx_eq!(v.y, y, 1e-6);
+        }
+        // The rectangle less the circular segment below y = 20: the
+        // sector of half-angle asin(half_chord / 5) less its triangle.
+        let half_angle = (half_chord / 5.0).asin();
+        let segment_mm2 = 25.0 * half_angle - half_chord * 2.0;
+        assert_approx_eq!(out[0].area_mm2(), 800.0 - segment_mm2, 1e-4);
+    }
+
+    /// Shapes of straight lines only have no arc to keep: the result is
+    /// the one [`boolean`] gives, vertex for vertex.
+    #[test]
+    fn straight_lines_only_come_back_as_before() {
+        let frame = region_of(vec![
+            Polyline::rect(Point::new(0.0, 0.0), 40.0, 40.0),
+            Polyline::rect(Point::new(10.0, 10.0), 20.0, 20.0).reversed(),
+        ]);
+        let tilted = region_of(vec![Polyline::new(
+            vec![
+                Vertex::line(-5.0, 18.0),
+                Vertex::line(45.0, 15.0),
+                Vertex::line(46.0, 22.0),
+                Vertex::line(-4.0, 25.0),
+            ],
+            true,
+        )]);
+        let sides = [
+            (vec![frame.clone()], vec![tilted.clone()]),
+            (
+                vec![rect(0.0, 0.0, 10.0, 10.0)],
+                vec![rect(5.0, 5.0, 10.0, 10.0)],
+            ),
+            (
+                vec![rect(0.0, 0.0, 100.0, 50.0)],
+                vec![rect(45.0, -1.0, 10.0, 52.0)],
+            ),
+            (vec![tilted, frame], vec![]),
+        ];
+        for (a, b) in &sides {
+            for op in [
+                BooleanOp::Union,
+                BooleanOp::Difference,
+                BooleanOp::Intersection,
+            ] {
+                assert_eq!(
+                    boolean_keeping_arcs(a, b, op, TOL_MM),
+                    boolean(a, b, op, TOL_MM),
+                    "{op:?} of {a:?} and {b:?}"
+                );
+            }
+        }
+    }
+
+    /// A circle that nothing touches comes back as it went in: its two
+    /// half-circle arcs; one subtracted from a rectangle around it is a
+    /// hole of the same two arcs, clockwise.
+    #[test]
+    fn a_whole_circle_comes_back_as_its_two_halves() {
+        let out = boolean_keeping_arcs(&[circle(5.0, 5.0, 3.0)], &[], BooleanOp::Union, TOL_MM);
+        assert_eq!(out.len(), 1);
+        let outer = out[0].outer().polyline();
+        assert_eq!(outer.vertices().len(), 2, "{outer:?}");
+        for v in outer.vertices() {
+            assert_approx_eq!(v.bulge, 1.0, 1e-9);
+        }
+        assert_approx_eq!(out[0].area_mm2(), PI * 9.0, 1e-6);
+
+        let out = boolean_keeping_arcs(
+            &[rect(0.0, 0.0, 10.0, 10.0)],
+            &[circle(5.0, 5.0, 3.0)],
+            BooleanOp::Difference,
+            TOL_MM,
+        );
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].holes().len(), 1);
+        let hole = out[0].holes()[0].polyline();
+        assert_eq!(hole.vertices().len(), 2, "{hole:?}");
+        for v in hole.vertices() {
+            assert_approx_eq!(v.bulge, -1.0, 1e-9);
+        }
+        assert_approx_eq!(out[0].area_mm2(), 100.0 - PI * 9.0, 1e-6);
+        assert_arcs_on(&out, &[(Point::new(5.0, 5.0), 3.0)], 1e-6);
+    }
+
+    /// Whatever the shapes and the operation, the result with arcs kept is
+    /// the flattened result with its runs of chords turned back into
+    /// arcs: as many regions, outers CCW and holes CW, each contour one
+    /// that does not touch itself ([`Contour::new`]), the areas within the
+    /// tolerance times the length, and fewer vertices; and the outline is
+    /// within the tolerance of the true one (crossings moved onto the
+    /// curves can be farther than that from the chords' crossings). The cases cross arcs with arcs
+    /// and with lines, at a slant, and include #694's arcs past a half
+    /// turn.
+    #[test]
+    fn arcs_kept_agree_with_the_flattened_result() {
+        let slanted = region_of(vec![Polyline::new(
+            vec![
+                Vertex::line(-3.0, -14.0),
+                Vertex::new(9.0, -1.0, 0.4),
+                Vertex::line(1.0, 13.0),
+                Vertex::new(-11.0, 2.0, -0.3),
+            ],
+            true,
+        )]);
+        let mut cases: Vec<(String, Region, Region)> = vec![
+            (
+                "two circles".into(),
+                circle(0.0, 0.0, 10.0),
+                circle(7.0, 3.0, 6.0),
+            ),
+            (
+                "circle and bar".into(),
+                circle(0.0, 0.0, 10.0),
+                rect(-2.0, -12.0, 4.0, 30.0),
+            ),
+            (
+                "slanted and circle".into(),
+                slanted.clone(),
+                circle(4.0, 4.0, 5.0),
+            ),
+            (
+                "slanted and bar".into(),
+                slanted,
+                rect(-20.0, -1.0, 40.0, 2.0),
+            ),
+            (
+                "small and large".into(),
+                circle(0.0, 0.0, 2.0),
+                circle(0.0, 30.0, 30.5),
+            ),
+        ];
+        for case in crate::big_arcs::cases() {
+            let bar = if case.name.starts_with("sector") {
+                rect(-2.0, -12.0, 4.0, 24.0)
+            } else {
+                rect(17.0, 20.0, 6.0, 20.0)
+            };
+            cases.push((case.name.clone(), region_of(vec![case.whole]), bar));
+        }
+        for (name, a, b) in &cases {
+            for op in [
+                BooleanOp::Union,
+                BooleanOp::Difference,
+                BooleanOp::Intersection,
+            ] {
+                let what = format!("{name} {op:?}");
+                let (a, b) = (std::slice::from_ref(a), std::slice::from_ref(b));
+                let kept = boolean_keeping_arcs(a, b, op, TOL_MM);
+                let flat = boolean(a, b, op, TOL_MM);
+                assert_eq!(kept.len(), flat.len(), "{what}: {kept:?} against {flat:?}");
+                assert_canonical_winding_with_arcs(&kept);
+                let mut length_mm = 0.0;
+                for contour in contours_of(&kept) {
+                    length_mm += contour.polyline().length_mm();
+                    assert!(
+                        Contour::new(contour.polyline().clone()).is_ok(),
+                        "{what}: a contour touches itself: {contour:?}"
+                    );
+                }
+                assert!(
+                    (area_mm2(&kept) - area_mm2(&flat)).abs() <= TOL_MM * length_mm + 1e-6,
+                    "{what}: area {} against {}",
+                    area_mm2(&kept),
+                    area_mm2(&flat)
+                );
+                let lines = |rs: &[Region]| -> Vec<Polyline> {
+                    contours_of(rs)
+                        .into_iter()
+                        .map(|c| c.polyline().clone())
+                        .collect()
+                };
+                // Against the same boolean flattened a hundred times
+                // finer, which is within 0.0001 mm of the true outline.
+                let fine = boolean(a, b, op, TOL_MM / 100.0);
+                let (lk, lf) = (lines(&kept), lines(&fine));
+                let off_mm = crate::big_arcs::deviation_mm(
+                    &lk.iter().collect::<Vec<_>>(),
+                    &lf.iter().collect::<Vec<_>>(),
+                );
+                assert!(off_mm <= TOL_MM, "{what}: {off_mm} mm off the true outline");
+                let vertices = |rs: &[Region]| -> usize {
+                    contours_of(rs)
+                        .iter()
+                        .map(|c| c.polyline().vertices().len())
+                        .sum()
+                };
+                assert!(
+                    vertices(&kept) < vertices(&flat),
+                    "{what}: {} vertices kept against {} flattened",
+                    vertices(&kept),
+                    vertices(&flat)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn keeping_arcs_gives_the_same_result_twice() {
+        let a = [rect(0.0, 0.0, 100.0, 50.0), circle(90.0, 40.0, 20.0)];
+        let b = [circle(50.0, 25.0, 10.0), rect(-5.0, 20.0, 30.0, 5.0)];
+        let first = boolean_keeping_arcs(&a, &b, BooleanOp::Difference, TOL_MM);
+        let second = boolean_keeping_arcs(&a, &b, BooleanOp::Difference, TOL_MM);
+        assert_eq!(first, second);
     }
 }

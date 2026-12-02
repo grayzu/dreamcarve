@@ -31,17 +31,19 @@
 
 pub mod gear;
 
-use crate::point::{EPS_MM, Point};
+use crate::biarc::{ArcFit, SmoothCurve, fit_arcs};
+use crate::point::{EPS_MM, Point, Vec2};
 use crate::polyline::{Polyline, Vertex};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_8, PI, TAU};
 
-/// The fewest straight segments an [`ellipse`] is drawn with, however
-/// coarse the tolerance.
-const MIN_ELLIPSE_SEGMENTS: usize = 16;
+/// How many times a quarter of an [`ellipse`] is halved at most: at most
+/// 2¹⁰ pairs of arcs a quarter, 8,192 arcs in all, however fine the
+/// tolerance. A 6 m ellipse 1 mm across at 1 nm stops there.
+const MAX_ELLIPSE_DEPTH: u32 = 10;
 
-/// The most straight segments an [`ellipse`] is drawn with, however fine
-/// the tolerance: a 6 m ellipse at 1 µm needs about 7,700.
-const MAX_ELLIPSE_SEGMENTS: usize = 16_384;
+/// Newton steps that bring a point a hair off an ellipse to the curve's
+/// nearest point: each squares the error.
+const ELLIPSE_NEWTON_STEPS: u32 = 8;
 
 /// A rectangle `width_mm` × `height_mm` with sharp corners, from its
 /// bottom-left corner (`rectProfile`).
@@ -131,91 +133,140 @@ pub fn circle(diameter_mm: f64) -> Polyline {
     Polyline::circle(Point::new(0.0, 0.0), diameter_mm / 2.0)
 }
 
-/// An ellipse `width_mm` across X and `height_mm` across Y, as straight
-/// segments no further than `tolerance_mm` from the true curve, from its
-/// point on +X.
+/// An ellipse `width_mm` across X and `height_mm` across Y, as arcs that
+/// meet tangent, none further than `tolerance_mm` from the true curve,
+/// from its point on +X.
 ///
-/// Its vertices lie on the ellipse, the four axis points among them, so
-/// its bounding box is exactly its sizes and it is symmetric about both
-/// axes. A polyline has no elliptical arc; the program gets arcs back
-/// from arc fitting at export, as an imported curve does. PureCutCNC's
-/// ellipse is four Béziers (`ellipseProfile`), flattened later at a fixed
-/// count.
+/// A polyline has no elliptical arc, so each quarter is pairs of arcs, a
+/// biarc between two points of the curve, each pair leaving the first
+/// point and reaching the second along the curve's own tangent there,
+/// with equal tangent lengths: the two arcs meet tangent, and so do the
+/// pairs. A quarter starts as one pair and is halved, by the curve's
+/// parameter, where a pair strays from the curve by more than the
+/// tolerance (after the maintainer's report of 2026-11-30: a weld keeps
+/// arcs, so welded ovals stay a few arcs with corners only where they
+/// cross, not a run of short segments). The four axis points are
+/// vertices, the outline's box is exactly its sizes, and the other three
+/// quarters mirror the first, so it is symmetric about both axes to the
+/// last bit. PureCutCNC's ellipse is four Béziers (`ellipseProfile`),
+/// flattened later at a fixed count.
+///
+/// A size that is not above 0 gives the four axis points joined
+/// straight; a tolerance that is not above 0 gives one pair of arcs a
+/// quarter.
 #[must_use]
 pub fn ellipse(width_mm: f64, height_mm: f64, tolerance_mm: f64) -> Polyline {
     let (a, b) = (width_mm / 2.0, height_mm / 2.0);
-    let per_quadrant = ellipse_segments(a.max(b), tolerance_mm) / 4;
-    // The first quadrant's vertices, the +X point first and the +Y point
-    // not among them; the other three quadrants mirror these, so the
-    // outline is symmetric to the last bit.
-    let quadrant: Vec<(f64, f64)> = (0..per_quadrant)
-        .map(|k| {
-            let angle = FRAC_PI_2 * to_f64(k) / to_f64(per_quadrant);
-            (a * angle.cos(), b * angle.sin())
-        })
+    if !(a > 0.0 && b > 0.0 && a.is_finite() && b.is_finite()) {
+        return Polyline::new(
+            vec![
+                Vertex::line(a, 0.0),
+                Vertex::line(0.0, b),
+                Vertex::line(-a, 0.0),
+                Vertex::line(0.0, -b),
+            ],
+            true,
+        );
+    }
+    let quarter = EllipseQuarter { a, b };
+    // The first quarter's arcs, from the +X point up to the +Y point, each
+    // a start and a bulge, by the fitter every smooth curve is fitted
+    // with, measured against the curve exactly.
+    let mut fitted: Vec<Vertex> = Vec::new();
+    let fit = ArcFit {
+        tolerance_mm,
+        max_depth: if tolerance_mm > 0.0 {
+            MAX_ELLIPSE_DEPTH
+        } else {
+            0
+        },
+    };
+    fit_arcs(&quarter, 0.0, QUARTER_STEPS, fit, usize::MAX, &mut fitted);
+    let arcs: Vec<(Point, f64)> = fitted.iter().map(|v| (v.point(), v.bulge)).collect();
+    let mut vertices = Vec::with_capacity(arcs.len() * 4);
+    // The first quarter, then the second, the first mirrored about Y and
+    // run backwards: mirrored and reversed, each arc keeps its bulge.
+    // The third and fourth are the first two turned a half turn.
+    vertices.extend(arcs.iter().map(|&(p, bulge)| Vertex::new(p.x, p.y, bulge)));
+    let ends: Vec<Point> = arcs
+        .iter()
+        .skip(1)
+        .map(|&(p, _)| p)
+        .chain(std::iter::once(Point::new(0.0, b)))
         .collect();
-    let mut vertices = Vec::with_capacity(per_quadrant * 4);
-    vertices.extend(quadrant.iter().map(|&(x, y)| Vertex::line(x, y)));
-    vertices.push(Vertex::line(0.0, b));
     vertices.extend(
-        quadrant
-            .iter()
-            .skip(1)
+        ends.iter()
+            .zip(&arcs)
             .rev()
-            .map(|&(x, y)| Vertex::line(-x, y)),
+            .map(|(end, &(_, bulge))| Vertex::new(-end.x, end.y, bulge)),
     );
-    vertices.extend(quadrant.iter().map(|&(x, y)| Vertex::line(-x, -y)));
-    vertices.push(Vertex::line(0.0, -b));
-    vertices.extend(
-        quadrant
-            .iter()
-            .skip(1)
-            .rev()
-            .map(|&(x, y)| Vertex::line(x, -y)),
-    );
+    let half = vertices.len();
+    for k in 0..half {
+        if let Some(v) = vertices.get(k).copied() {
+            vertices.push(Vertex::new(-v.x, -v.y, v.bulge));
+        }
+    }
     Polyline::new(vertices, true)
 }
 
-/// How many straight segments an ellipse of greatest radius
-/// `radius_mm` needs to stay within `tolerance_mm`, a multiple of four.
-///
-/// The ellipse is a circle of that radius squeezed along one axis, which
-/// brings no chord further from its curve. A circle's chords of angle
-/// `θ` stray `r·(1 − cos(θ/2))` from it, so `θ = 2·acos(1 − t/r)`.
-fn ellipse_segments(radius_mm: f64, tolerance_mm: f64) -> usize {
-    let fraction = tolerance_mm / radius_mm;
-    if !(fraction > 0.0 && fraction < 1.0) {
-        // No radius, no tolerance, or a tolerance as large as the shape.
-        return MIN_ELLIPSE_SEGMENTS;
-    }
-    let step = 2.0 * (1.0 - fraction).acos();
-    let needed = (TAU / step).ceil();
-    // `needed` is finite and at least 1: `step` is in (0, π).
-    let needed = if needed >= to_f64(MAX_ELLIPSE_SEGMENTS) {
-        MAX_ELLIPSE_SEGMENTS
-    } else {
-        // In range of `usize` by the test above.
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a positive whole number under MAX_ELLIPSE_SEGMENTS"
-        )]
-        let needed = needed as usize;
-        needed
-    };
-    needed
-        .clamp(MIN_ELLIPSE_SEGMENTS, MAX_ELLIPSE_SEGMENTS)
-        .div_ceil(4)
-        * 4
+/// The first quarter of an ellipse of semi-axes `a` along X and `b` along
+/// Y, both above 0, and the arcs that follow it.
+#[derive(Debug, Clone, Copy)]
+struct EllipseQuarter {
+    a: f64,
+    b: f64,
 }
 
-/// A count as a float, exactly: every count here is far below 2⁵³.
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "segment and side counts, far below 2^53"
-)]
-const fn to_f64(count: usize) -> f64 {
-    count as f64
+/// The steps of the quarter's parameter, `2^MAX_ELLIPSE_DEPTH`: the
+/// fitter halves whole numbers of them, so every parameter it reads is a
+/// whole step and every point is computed the one way.
+const QUARTER_STEPS: f64 = 1024.0;
+
+impl SmoothCurve for EllipseQuarter {
+    /// The point at step `t` of the quarter's [`QUARTER_STEPS`], counter-
+    /// clockwise from the +X point; the ends are written exactly.
+    fn point(&self, t: f64) -> Point {
+        if t <= 0.0 {
+            return Point::new(self.a, 0.0);
+        }
+        if t >= QUARTER_STEPS {
+            return Point::new(0.0, self.b);
+        }
+        let (sin, cos) = (FRAC_PI_2 * t / QUARTER_STEPS).sin_cos();
+        Point::new(self.a * cos, self.b * sin)
+    }
+
+    fn direction(&self, t: f64, _ahead: bool) -> Option<Vec2> {
+        if t <= 0.0 {
+            return Some(Vec2::new(0.0, 1.0));
+        }
+        if t >= QUARTER_STEPS {
+            return Some(Vec2::new(-1.0, 0.0));
+        }
+        let (sin, cos) = (FRAC_PI_2 * t / QUARTER_STEPS).sin_cos();
+        Some(Vec2::new(-self.a * sin, self.b * cos))
+    }
+
+    /// How far `p`, near the first quarter, is from the curve, mm: its
+    /// distance to the curve's nearest point, found by Newton's method on
+    /// the parameter from where the point's own angle puts it.
+    fn gap_mm(&self, p: Point) -> Option<f64> {
+        let (a, b) = (self.a, self.b);
+        let mut t = (p.y / b).atan2(p.x / a);
+        for _ in 0..ELLIPSE_NEWTON_STEPS {
+            let (sin, cos) = t.sin_cos();
+            let off = Vec2::new(p.x - a * cos, p.y - b * sin);
+            let tangent = Vec2::new(-a * sin, b * cos);
+            let bend = Vec2::new(-a * cos, -b * sin);
+            let slope = off.dot(bend) - tangent.dot(tangent);
+            if slope.abs() < f64::MIN_POSITIVE {
+                break;
+            }
+            t -= off.dot(tangent) / slope;
+        }
+        let (sin, cos) = t.sin_cos();
+        Some(p.distance_to(Point::new(a * cos, b * sin)))
+    }
 }
 
 /// A regular polygon of `sides` sides whose corners are `corner_radius_mm`
@@ -267,6 +318,7 @@ pub fn slot(length_mm: f64, width_mm: f64) -> Polyline {
 mod tests {
     use super::*;
     use crate::assert_approx_eq;
+    use crate::point::Vec2;
     use crate::polyline::Segment;
 
     const TOL: f64 = 1e-9;
@@ -540,76 +592,120 @@ mod tests {
 
     // --- ellipse ---
 
-    /// Every vertex is on the ellipse and every chord's middle within the
-    /// tolerance of it; the box is the sizes exactly; the outline starts
-    /// on +X and is symmetric about both axes.
+    /// How far `p` is from the ellipse of semi-axes `a` and `b`, to first
+    /// order: the implicit equation's value off the curve over its
+    /// gradient's length. Exact enough a hair off the curve (its own
+    /// error is the gap squared over the curve's radius), and written
+    /// apart from the outline's own measure, which projects onto the
+    /// curve.
+    fn first_order_gap(a: f64, b: f64, p: Point) -> f64 {
+        let value = (p.x / a).powi(2) + (p.y / b).powi(2) - 1.0;
+        let gradient = Vec2::new(2.0 * p.x / (a * a), 2.0 * p.y / (b * b));
+        value.abs() / gradient.length()
+    }
+
+    /// After the maintainer's report of 2026-11-30 ("ovals that are
+    /// merged become a bunch of small segments"): an ellipse is arcs,
+    /// each within the tolerance of the true curve all along it; every
+    /// vertex is on it or within the tolerance of it; the box is the
+    /// sizes exactly; the outline starts on +X and is symmetric about
+    /// both axes to the bit.
     #[test]
-    fn an_ellipse_stays_within_tolerance() {
+    fn an_ellipse_is_arcs_within_tolerance() {
         for (width_mm, height_mm, tolerance_mm) in [
             (40.0, 20.0, 0.01),
             (20.0, 40.0, 0.01),
+            (30.0, 16.0, 0.01),
             (300.0, 5.0, 0.001),
             (1.0, 1.0, 0.1),
+            (10.0, 9.0, 0.0001),
         ] {
             let outline = ellipse(width_mm, height_mm, tolerance_mm);
             let (a, b) = (width_mm / 2.0, height_mm / 2.0);
+            let case = format!("{width_mm} × {height_mm} at {tolerance_mm}");
             assert_box(&outline, width_mm, height_mm);
             let vertices = outline.vertices();
-            assert_eq!(vertices.len() % 4, 0);
+            assert_eq!(vertices.len() % 4, 0, "{case}");
             assert_approx_eq!(vertices[0].x, a, 1e-12);
             assert_approx_eq!(vertices[0].y, 0.0, 1e-12);
-            // The implicit equation's value is 1 on the curve; off it by
-            // `d` along the normal it changes by at least `2d / max(a, b)`.
-            let off_by = |p: Point| {
-                let value = (p.x / a).powi(2) + (p.y / b).powi(2);
-                (value - 1.0).abs() * a.max(b) / 2.0
-            };
-            for segment in outline.segments() {
-                assert!(segment.is_line());
-                assert!(off_by(segment.start) <= 1e-9, "a vertex is off the curve");
-                let (middle, _) = segment.point_at(segment.length_mm() / 2.0).unwrap();
-                let off = off_by(middle);
-                assert!(
-                    off <= tolerance_mm,
-                    "{width_mm} × {height_mm}: a chord strays {off} mm"
-                );
+            for (i, segment) in outline.segments().enumerate() {
+                assert!(segment.arc().is_some(), "{case}: side {i} is no arc");
+                let length = segment.length_mm();
+                for k in 0..=32 {
+                    let (p, _) = segment.point_at(length * f64::from(k) / 32.0).unwrap();
+                    let off = first_order_gap(a, b, p);
+                    assert!(
+                        off <= tolerance_mm * 1.01,
+                        "{case}: side {i} strays {off} mm at {k}/32"
+                    );
+                }
             }
             let n = vertices.len();
             for (i, v) in vertices.iter().enumerate() {
                 let across = vertices[(n / 2 + i) % n];
                 assert_eq!((v.x + across.x).to_bits(), 0.0f64.to_bits(), "vertex {i}");
                 assert_eq!((v.y + across.y).to_bits(), 0.0f64.to_bits(), "vertex {i}");
+                assert_eq!(v.bulge.to_bits(), across.bulge.to_bits(), "vertex {i}");
             }
         }
     }
 
-    /// A finer tolerance gives more segments, within the two limits, and
-    /// no size makes the count run away.
+    /// An ellipse's arcs meet tangent, so it has no corner: the Fillet
+    /// or Chamfer tool offers none, and a weld of two keeps arcs that
+    /// meet smoothly but where the ellipses cross.
     #[test]
-    fn an_ellipses_segment_count_follows_the_tolerance() {
+    fn an_ellipse_has_no_corner() {
+        for (width_mm, height_mm) in [(40.0, 20.0), (30.0, 16.0), (300.0, 5.0), (6.0, 60.0)] {
+            let outline = ellipse(width_mm, height_mm, 0.01);
+            let path = crate::Path::from_polyline(&outline);
+            for node in 0..path.nodes().len() {
+                assert!(
+                    !path.is_corner(node),
+                    "{width_mm} × {height_mm}: node {node} is a corner"
+                );
+            }
+            let segments: Vec<Segment> = outline.segments().collect();
+            for (i, pair) in segments.windows(2).enumerate() {
+                let (_, arriving) = pair[0].point_at(pair[0].length_mm()).unwrap();
+                let (_, leaving) = pair[1].point_at(0.0).unwrap();
+                assert!(
+                    arriving.cross(leaving).abs() < 1e-9 && arriving.dot(leaving) > 0.0,
+                    "{width_mm} × {height_mm}: a kink at {}: {arriving:?} {leaving:?}",
+                    i + 1
+                );
+            }
+        }
+    }
+
+    /// A finer tolerance gives more arcs, far fewer than the straight
+    /// segments of the same tolerance; no size makes the count run away,
+    /// and a size or tolerance that cannot be gives a degenerate outline,
+    /// not a panic.
+    #[test]
+    fn an_ellipses_arc_count_follows_the_tolerance() {
         let coarse = ellipse(40.0, 20.0, 0.1).vertices().len();
         let fine = ellipse(40.0, 20.0, 0.001).vertices().len();
-        assert!(fine > coarse * 5, "{coarse} then {fine}");
-        assert_eq!(
-            ellipse(40.0, 20.0, 100.0).vertices().len(),
-            MIN_ELLIPSE_SEGMENTS
-        );
-        assert_eq!(
-            ellipse(40.0, 20.0, 0.0).vertices().len(),
-            MIN_ELLIPSE_SEGMENTS
-        );
-        assert_eq!(
-            ellipse(0.0, 0.0, 0.01).vertices().len(),
-            MIN_ELLIPSE_SEGMENTS
-        );
-        assert_eq!(
-            ellipse(12_000.0, 1.0, 1e-9).vertices().len(),
-            MAX_ELLIPSE_SEGMENTS
-        );
-        assert_eq!(
-            ellipse(f64::NAN, 1.0, 0.01).vertices().len(),
-            MIN_ELLIPSE_SEGMENTS
-        );
+        assert!(fine > coarse, "{coarse} then {fine}");
+        // Straight segments at 0.01 took 100 (`2π / 2·acos(1 − t/r)`
+        // for r = 20).
+        let usual = ellipse(40.0, 20.0, 0.01).vertices().len();
+        assert!(usual <= 48, "{usual} arcs");
+        let fewest = ellipse(40.0, 20.0, 100.0).vertices().len();
+        assert_eq!(fewest, 8, "one pair of arcs a quarter");
+        assert_eq!(ellipse(40.0, 20.0, 0.0).vertices().len(), 8);
+        assert_eq!(ellipse(40.0, 20.0, f64::NAN).vertices().len(), 8);
+        let huge = ellipse(12_000.0, 1.0, 1e-9);
+        // At most 2¹⁰ pairs of arcs a quarter.
+        assert!(huge.vertices().len() <= 8_192, "{}", huge.vertices().len());
+        for degenerate in [
+            ellipse(0.0, 0.0, 0.01),
+            ellipse(0.0, 10.0, 0.01),
+            ellipse(f64::NAN, 1.0, 0.01),
+            ellipse(-4.0, 1.0, 0.01),
+        ] {
+            assert_eq!(degenerate.vertices().len(), 4);
+            assert!(degenerate.is_closed());
+        }
     }
 
     #[test]

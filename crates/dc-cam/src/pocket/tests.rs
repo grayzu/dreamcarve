@@ -133,6 +133,7 @@ fn pocket_op(project: &Project, direction: CutDirection) -> PocketOp {
         wall_pass: WallPass::Last,
         depth_mm: Some(DEPTH_MM),
         step_down_mm: None,
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         step_over_fraction: Some(0.4),
         direction,
         stock_to_leave_mm: 0.0,
@@ -437,6 +438,55 @@ fn wall_pass_first_last_none() {
             RING_TOL,
             "outermost ring with no wall pass",
         );
+    }
+}
+
+/// Even depth passes (the maintainer's request, 2026-11-29): a 5 mm
+/// pocket at a 2 mm step-down is three passes of 5/3 mm (Z 4.333, 2.667,
+/// 1), where full steps cut 2, 2 and 1 (Z 4, 2, 1). Every pass cuts its
+/// nine rings, the wall ring last, at its own Z: the clearing rings and
+/// the wall pass divide the depth alike. No pass is deeper than the
+/// step-down, and the moves pass [`assert_safe`] (safe Z, the plunge
+/// rate on every descent, the feed on every cut, nothing below the
+/// stock bottom).
+#[test]
+fn pocket_even_passes_cut_rings_and_wall_at_equal_depths() {
+    let p = rect_project();
+    let tool_centre = inset(wall(), RADIUS_MM);
+    let is_wall = |r: &Ring| {
+        (r.bounds.min.x - tool_centre.min.x).abs() <= RING_TOL
+            && (r.bounds.max.y - tool_centre.max.y).abs() <= RING_TOL
+    };
+    let mut op = pocket_op(&p, CutDirection::Climb);
+    op.depth_mm = Some(5.0);
+    op.step_down_mm = Some(2.0);
+    for (passes, expected) in [
+        (
+            dc_project::DepthPasses::Even,
+            [6.0 - 5.0 / 3.0, 6.0 - 10.0 / 3.0, 1.0],
+        ),
+        (dc_project::DepthPasses::FullStepsFirst, [4.0, 2.0, 1.0]),
+    ] {
+        op.depth_passes = passes;
+        let (tp, _) = generate(&p, &op);
+        let mut levels: Vec<f64> = rings(&tp).iter().map(|r| r.z_mm).collect();
+        levels.dedup_by(|a, b| (*a - *b).abs() <= EPS_MM);
+        assert_eq!(levels.len(), 3, "{passes:?}: {levels:?}");
+        let mut above = THICKNESS_MM;
+        for (z, want) in levels.iter().zip(expected) {
+            assert_approx_eq!(*z, want, TOL);
+            assert!(above - z <= 2.0 + EPS_MM, "{passes:?}: {levels:?}");
+            above = *z;
+            let rings = rings_at(&tp, *z);
+            assert_eq!(rings.len(), 9, "{passes:?} at Z {z}");
+            assert!(
+                is_wall(&rings[8]),
+                "{passes:?}: the wall ring last at Z {z}"
+            );
+        }
+        // Nothing cuts below the pocket's floor.
+        let lowest = tp.moves.iter().map(|m| m.to.z).fold(f64::MAX, f64::min);
+        assert_approx_eq!(lowest, 1.0, TOL);
     }
 }
 

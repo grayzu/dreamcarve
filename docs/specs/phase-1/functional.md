@@ -70,6 +70,13 @@ as G-code they can trust.
    the outer shape for inside/outside determination, so a ring cuts as a ring.
 8. Open paths in the SVG are imported but not targeted by the default Profile
    operation, and `check` reports them.
+8a. A subpath closed with `Z` whose last point is within the flatten
+   tolerance of its first ends on its first, and its spikes (the line
+   running out and straight back, no wider than the tolerance) are left
+   out (added 2026-11-29: drawing programs round a closing curve's end a
+   few micrometres off its start, and an overshooting handle doubles a
+   curve back on itself; the outline then crossed itself, and no
+   operation could cut line art that cut in other programs).
 9. Units: the `.dcv` states its display units (mm or inch); G-code is emitted
    in the post-processor's units with the correct units command.
 
@@ -93,6 +100,15 @@ Clamps. Text. Stock from a shape (stock is rectangular).
    that order.
 4. **Uneven final pass.** 12 mm depth, 5 mm per pass yields passes at 7, 2,
    0: the last pass is shallower, never deeper.
+   (changed 2026-11-29, after the maintainer's request: "Even steps for
+   depths.") That is an operation whose `depth_passes` is
+   `"full_steps_first"`, which every project from before format 32 keeps.
+   A new operation's is `"even"`: the same number of passes, each the
+   same depth, none deeper than the step-down, so 12 mm at 5 mm per pass
+   is 8, 4, 0 and 12 mm at 4.5 mm is 8, 4, 0 where full steps cut 7.5,
+   3, 0. A depth the step-down divides exactly is the same passes either
+   way. A through cut divides the stock and the last pass goes on
+   through, as above (test 5).
 5. **Never below bottom.** A depth greater than stock thickness (plus any
    explicit through-cut allowance) fails export with an error.
    (changed: maintainer decision 2026-11-24, after two testers found a
@@ -203,7 +219,10 @@ Clamps. Text. Stock from a shape (stock is rectangular).
   message to fit the tool and set Z zero, then retracts to safe Z again,
   from the new zero, before the spindle or router starts. A program that
   changes tools first sets the controller's current tool with
-  `M61 Q<n>`, because grblHAL skips an `M6` for the tool it holds. `M6`
+  `M61 Q<n>`, because grblHAL skips an `M6` for the tool it holds
+  (changed 2026-11-29: or, with the post-processor setting `first_tool`
+  `"tool_change"`, with a `T<n> M6` tool change for the first tool, and
+  then no `M61`; phase 2 functional spec, capability 19). `M6`
   and `M61` are refused in any other program. Every
   `M0` and `M6` is at safe Z, and the safety pass treats Z as unknown after
   it, so a spindle start, the next stop, and an XY rapid each need a

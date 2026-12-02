@@ -831,6 +831,15 @@ fn landscape_project(dir: &Path) -> (PathBuf, PathBuf, String) {
         dc_app::Prefs::default(),
     );
     app.new_from_picture(&model).unwrap();
+    // `init`'s V-bit and Photo V-Carve, which New from picture leaves out.
+    let bit = dc_job::project_from::photo_v_bit();
+    let image = app.project().bitmaps[0].id.clone();
+    let carve = dc_job::project_from::default_photo_v_carve(image, bit.id.clone());
+    app.run(dc_app::Command::AddTools(vec![bit])).unwrap();
+    app.run(dc_app::Command::AddOperation(
+        dc_project::Operation::PhotoVCarve(carve),
+    ))
+    .unwrap();
     let mut stock = app.project().stock.clone();
     stock.thickness_mm = Some(18.0);
     app.run(dc_app::Command::SetStock(stock)).unwrap();

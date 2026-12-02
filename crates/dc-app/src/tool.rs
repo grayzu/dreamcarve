@@ -17,9 +17,11 @@
 
 mod adjust;
 mod arrays;
+mod corners;
 mod draw;
 mod gear;
 mod measure;
+mod mirror;
 mod node;
 mod path;
 mod scale;
@@ -34,9 +36,11 @@ use dc_project::{InstanceId, Measured};
 
 use crate::App;
 use crate::snap::{self, Pointer, Snapped, Targets};
+use crate::strings::{StrKey, Strings};
 
 pub use adjust::AdjustPrefs;
 pub use arrays::{ArrayKind, ArrayPrefs};
+pub use corners::CornerScope;
 pub use draw::MIN_SIZE_MM;
 pub(crate) use draw::{field_label, parse_angle_deg, polygon_name, size_text};
 pub use measure::{Measurement, ShapeSize, measurement, shape_size};
@@ -73,7 +77,9 @@ pub enum Tool {
 pub enum Adjust {
     /// **Offset…**: a distance, a side, and whether the original stays.
     Offset,
-    /// **Fillet Corners…**: a radius.
+    /// **Fillet or Chamfer Corners…**: corners picked on the Viewport,
+    /// or every corner of the selected shapes, rounded by a radius or cut
+    /// back by a distance (`tool::corners`).
     FilletCorners,
     /// **Join**: a tolerance.
     Join,
@@ -83,6 +89,9 @@ pub enum Adjust {
     /// **Set scale…** (a picture's Properties; capability 101): two
     /// points on the picture, and the real distance between them.
     PictureScale,
+    /// **Mirror…** (the Arrange menu's; capability 98c): a line, two
+    /// clicks or a point and an angle, and whether the original stays.
+    Mirror,
 }
 
 /// A drawing tool (CONTEXT: Drawing Tool), in the order the Draw popover
@@ -196,6 +205,162 @@ impl HeldTools {
             Some(ToolGroup::Shapes) => self.shapes = drawing,
             Some(ToolGroup::Special) => self.special = drawing,
             None => {}
+        }
+    }
+}
+
+/// A command of the tool strip's modify section, the part that changes
+/// what is drawn (the maintainer's grouping, 2026-11-30): grouped as the
+/// drawing tools are, each group's button holding its command last used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Modify {
+    /// **Weld**: the selected closed shapes made one.
+    Weld,
+    /// **Subtract**: the others taken out of the first selected.
+    Subtract,
+    /// **Intersect**: what all the selected share.
+    Intersect,
+    /// The Fillet or Chamfer tool, set to chamfer.
+    Chamfer,
+    /// The Fillet or Chamfer tool, set to fillet.
+    Fillet,
+    /// **Array…**: copies in a grid or round a centre.
+    Array,
+    /// **Mirror…**: the selection reflected about a line.
+    Mirror,
+    /// **Join…**: open paths made one where their ends meet.
+    Join,
+    /// The Trim tool.
+    Trim,
+    /// **Repair Outline**: outlines closed and untangled so they can be
+    /// cut.
+    Repair,
+    /// **Offset…**: an outline a distance outside or inside.
+    Offset,
+}
+
+/// A group of the tool strip's modify section, in the strip's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModifyGroup {
+    /// Weld, Subtract, Intersect.
+    Combine,
+    /// Chamfer, Fillet.
+    Corners,
+    /// Array, Mirror.
+    Copies,
+    /// Join, Trim, Repair Outline.
+    Paths,
+    /// Offset, alone.
+    Offset,
+}
+
+impl ModifyGroup {
+    /// The five, in the strip's order.
+    pub const ALL: [Self; 5] = [
+        Self::Combine,
+        Self::Corners,
+        Self::Copies,
+        Self::Paths,
+        Self::Offset,
+    ];
+
+    /// The group's commands, in the order its list shows them; the first
+    /// is the one it holds until another is used.
+    #[must_use]
+    pub const fn items(self) -> &'static [Modify] {
+        match self {
+            Self::Combine => &[Modify::Weld, Modify::Subtract, Modify::Intersect],
+            Self::Corners => &[Modify::Chamfer, Modify::Fillet],
+            Self::Copies => &[Modify::Array, Modify::Mirror],
+            Self::Paths => &[Modify::Join, Modify::Trim, Modify::Repair],
+            Self::Offset => &[Modify::Offset],
+        }
+    }
+}
+
+impl Modify {
+    /// The group the command is in.
+    #[must_use]
+    pub const fn group(self) -> ModifyGroup {
+        match self {
+            Self::Weld | Self::Subtract | Self::Intersect => ModifyGroup::Combine,
+            Self::Chamfer | Self::Fillet => ModifyGroup::Corners,
+            Self::Array | Self::Mirror => ModifyGroup::Copies,
+            Self::Join | Self::Trim | Self::Repair => ModifyGroup::Paths,
+            Self::Offset => ModifyGroup::Offset,
+        }
+    }
+
+    /// The command `tool` is, when it is one of a modify group's: the
+    /// Fillet or Chamfer tool is the command of its `cut`. Arming it from
+    /// a menu or a key holds it, as a drawing tool is held, so the
+    /// group's button shows the command in use.
+    #[must_use]
+    pub const fn of_tool(tool: Tool, cut: crate::edit::CornerCut) -> Option<Self> {
+        match tool {
+            Tool::Trim => Some(Self::Trim),
+            Tool::Adjust(Adjust::Join) => Some(Self::Join),
+            Tool::Adjust(Adjust::Array) => Some(Self::Array),
+            Tool::Adjust(Adjust::Mirror) => Some(Self::Mirror),
+            Tool::Adjust(Adjust::Offset) => Some(Self::Offset),
+            Tool::Adjust(Adjust::FilletCorners) => Some(Self::of_cut(cut)),
+            _ => None,
+        }
+    }
+
+    /// The corner command that makes `cut`.
+    #[must_use]
+    pub const fn of_cut(cut: crate::edit::CornerCut) -> Self {
+        match cut {
+            crate::edit::CornerCut::Chamfer => Self::Chamfer,
+            crate::edit::CornerCut::Fillet => Self::Fillet,
+        }
+    }
+}
+
+/// The command each modify group holds: the one of it last used. Kept
+/// while the app runs, as [`HeldTools`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldModify {
+    combine: Modify,
+    corners: Modify,
+    copies: Modify,
+    paths: Modify,
+}
+
+impl Default for HeldModify {
+    /// Each group's first command.
+    fn default() -> Self {
+        Self {
+            combine: Modify::Weld,
+            corners: Modify::Chamfer,
+            copies: Modify::Array,
+            paths: Modify::Join,
+        }
+    }
+}
+
+impl HeldModify {
+    /// The command `group` holds.
+    #[must_use]
+    pub const fn of(&self, group: ModifyGroup) -> Modify {
+        match group {
+            ModifyGroup::Combine => self.combine,
+            ModifyGroup::Corners => self.corners,
+            ModifyGroup::Copies => self.copies,
+            ModifyGroup::Paths => self.paths,
+            ModifyGroup::Offset => Modify::Offset,
+        }
+    }
+
+    /// Makes `command` the one its group holds.
+    pub const fn hold(&mut self, command: Modify) {
+        match command.group() {
+            ModifyGroup::Combine => self.combine = command,
+            ModifyGroup::Corners => self.corners = command,
+            ModifyGroup::Copies => self.copies = command,
+            ModifyGroup::Paths => self.paths = command,
+            ModifyGroup::Offset => {}
         }
     }
 }
@@ -536,6 +701,20 @@ pub struct ChoiceOption {
     pub option: ToolOption,
 }
 
+impl ChoiceOption {
+    /// What it is, for its own tooltip, where its name alone does not
+    /// say: *Inscribed* is *To the corners*. `None` for most.
+    #[must_use]
+    pub fn help<'s>(&self, strings: &'s Strings) -> Option<&'s str> {
+        let key = match self.option {
+            ToolOption::Measured(Measured::Corners) => StrKey::DrawChoiceMeasureCornersHelp,
+            ToolOption::Measured(Measured::Flats) => StrKey::DrawChoiceMeasureFlatsHelp,
+            _ => return None,
+        };
+        Some(strings.get(key))
+    }
+}
+
 /// How a rectangle's corners are finished, as the Rectangle tool's
 /// option has it; the size is its own option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -584,7 +763,7 @@ pub enum ToolOption {
     Measured(Measured),
     /// Whether the shapes that follow are construction geometry.
     Construction(bool),
-    /// The form of the gear's flanks, while its sizes are set.
+    /// The form of the Gear tool's flanks, kept for the gears that follow.
     Flanks(GearFlanks),
     /// The form of the gear's root.
     Root(GearRoot),
@@ -594,6 +773,11 @@ pub enum ToolOption {
     OffsetSide(crate::edit::OffsetSide),
     /// Whether an offset's original stays.
     KeepOriginal(bool),
+    /// Whether the Fillet or Chamfer tool rounds corners or cuts them
+    /// off straight.
+    CornerCut(crate::edit::CornerCut),
+    /// Which corners the Fillet or Chamfer tool cuts.
+    CornerScope(CornerScope),
     /// Whether an array is a grid or circular.
     ArrayKind(ArrayKind),
     /// What a grid's spacings measure.
@@ -713,6 +897,10 @@ pub(crate) struct Session {
     scale: scale::ScaleDraft,
     /// The Measure tool's tape (capability 103).
     measure: measure::MeasureDraft,
+    /// How far the Mirror tool has got (capability 98c).
+    mirror: mirror::MirrorDraft,
+    /// The Fillet or Chamfer tool's corners (capability 93).
+    corners: corners::CornerDraft,
 }
 
 impl App {
@@ -758,11 +946,16 @@ impl App {
             self.prefs_mut().drawing_tool = drawing;
             self.prefs_mut().held_tools.hold(drawing);
         }
+        if let Some(command) = Modify::of_tool(tool, self.prefs().adjust.corner_cut) {
+            self.hold_modify(command);
+        }
         if tool == Tool::Nodes {
             self.begin_nodes();
         }
-        if let Tool::Adjust(adjust) = tool {
-            self.refresh_adjust_draft(adjust);
+        match tool {
+            Tool::Adjust(Adjust::FilletCorners) => self.begin_corners(),
+            Tool::Adjust(adjust) => self.refresh_adjust_draft(adjust),
+            _ => {}
         }
     }
 
@@ -771,6 +964,18 @@ impl App {
     #[must_use]
     pub fn held(&self, group: ToolGroup) -> Drawing {
         self.prefs().held_tools.of(group)
+    }
+
+    /// The modify command `group`'s button holds (the maintainer's
+    /// grouping, 2026-11-30).
+    #[must_use]
+    pub fn held_modify(&self, group: ModifyGroup) -> Modify {
+        self.prefs().held_modify.of(group)
+    }
+
+    /// Makes `command` the one its group's button holds.
+    pub fn hold_modify(&mut self, command: Modify) {
+        self.prefs_mut().held_modify.hold(command);
     }
 
     /// What the tool in use wants drawn.
@@ -837,6 +1042,13 @@ impl App {
     #[must_use]
     pub fn drawing_construction(&self) -> bool {
         self.tool.construction
+    }
+
+    /// Makes the shapes drawn next construction geometry, or not: the
+    /// drawing tools' *Construction* switch, set from the Sketch options
+    /// whatever tool is in use. It lasts while the app runs.
+    pub fn set_drawing_construction(&mut self, on: bool) {
+        self.tool.construction = on;
     }
 
     /// The snap grid's spacing at the Viewport's zoom, mm (capability

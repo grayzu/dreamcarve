@@ -10,6 +10,99 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **Stock opacity in the simulation.** The Simulate step's **Display**
+  section has a **Stock opacity** slider, 10 % to 100 % in steps of
+  5 %, 100 % at first. Below 100 % the stock is a veil over the bed, the
+  tool and the Toolpath, Rapids and Origin lines, so a path at the
+  bottom of a deep cut, or under stock not yet cut, can be followed;
+  only the stock's nearest surface is laid over them. At 100 % the
+  picture is as before. It is remembered in `gui.toml` with the other
+  Simulate settings; nothing in the project file is new
+  ([Simulation](docs/book/src/user-guide/simulation.md#display)).
+- **Mirror.** **Arrange ▸ Mirror…** mirrors the selected shapes about a
+  line: two points clicked on the Viewport, with snapping, or a point
+  and an angle typed in the tool bar, the mirrored shapes previewed as
+  the pointer moves. **Vertical** and **Horizontal** mirror at once
+  about the line through the selection's origin. **Original** *Keep*
+  (the default) adds the mirrored shapes as new linked copies, selected,
+  for the other half of a symmetric design; *Move* mirrors the shapes
+  themselves. One undo step; arcs stay arcs and a rectangle, circle or
+  text keeps its sizes. Locked shapes stay and are named; pictures do
+  not mirror. Nothing in the project file is new
+  ([Placing shapes](docs/book/src/user-guide/placing-shapes.md#mirroring)).
+- **Fillet or chamfer any corner.** **Shape ▸ Fillet or Chamfer
+  Corners…** replaces Fillet Corners…: point at a corner of any shape on
+  the Viewport and click to pick it, **Shift**-click to pick more on the
+  same shape or others, choose **Fillet** with a **Radius** or
+  **Chamfer** with a **Distance**, and **Done** cuts them all in one
+  undo step, previewed first. With shapes selected it starts on
+  **All of selected**, every corner of them, as Fillet Corners… did, for
+  several shapes now, not one. A rectangle or another shape that keeps
+  its sizes becomes a path in the same step, where Fillet Corners…
+  refused it with a hint to convert it first. Corners between lines and
+  arcs are cut too, such as where two welded circles cross, the arcs
+  keeping their circles and a chamfer measured along them. A corner on a
+  curve, or one too small for the size, cannot be picked: it shows grey
+  and the tool bar and status bar say why; a picked corner a larger
+  size no longer fits stays picked and Done waits, with the reason in
+  the bar
+  ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#fillet-and-chamfer-corners)).
+- **Keep tool shapes.** A tick under Weld, Subtract and Intersect in the
+  Shape menu, **Keep Tool Shapes**: ticked, the three replace only the
+  first shape you selected and leave the others where they are, still
+  cut by their operations, so a shape can be used as a tool and kept.
+  Off by default, as before; remembered in `gui.toml` as `[shape]
+  keep_tool_shapes`
+  ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#keeping-the-tool-shapes)).
+- **Even depth passes.** A new Profile, Pocket or Engrave now shares
+  its depth equally among its passes, each no deeper than the
+  step-down: 12 mm at 4.5 mm per pass is three passes of 4 mm, where it
+  was 4.5, 4.5 and a thin 3. The number of passes is the same; a depth
+  the step-down divides exactly is cut as before. **Depth passes** in
+  each editor's Depth group, `depth_passes` in the project file,
+  switches between *Even* (`"even"`) and *Full steps first*
+  (`"full_steps_first"`, full step-downs and the remainder last). A
+  V-Carve's and an Inlay's setting does the same for their clearing
+  passes and an Inlay's cut-out. Drill pecks stay whole pecks. An
+  existing project keeps full steps first and exports the same programs,
+  byte for byte; `init` and the app's Add write even. Part of project
+  format 32. The quick starts now show even passes: the coaster's three
+  passes are 3.93 mm each, not 4, 4 and 3.8
+  ([Profile: depth and passes](docs/book/src/user-guide/profile.md#depth-and-passes)).
+- **First tool: a tool change instead of `M61`.** One program for all
+  tools on grblHAL starts with `M61 Q<n>`, which tells grblHAL which bit
+  you fitted. The Export step's Post-processor group now has **First
+  tool**: *Stop for it, as for later bits (M6)* starts the program with
+  the same `T<n> M6` tool change as every later bit instead, for gSender,
+  which lists the `M61` line as invalid. grblHAL skips that stop when
+  the bit is already its current tool. In the project file it is
+  `post_processor.first_tool`, `"set_current"` (the default, as before)
+  or `"tool_change"`; project format 32, and an older project exports
+  the same programs, byte for byte. Either way the sender must stop at
+  `M6`: gSender's default, *Ignore*, does not; set its Tool Changing to
+  Pause or a wizard
+  ([Post-processors](docs/book/src/user-guide/post-processors.md#the-first-tool)).
+- **Tool numbers: in cut order.** grblHAL built with a tool table
+  refuses a tool number it has no entry for, and stopped a tester's job
+  at `T55` with error 38. A new project's one program for all tools now
+  writes T1, T2, … in the order it uses the tools, so the table needs
+  only as many entries as the job has tools, and its messages, the
+  summary and the setup sheet name each tool's own number beside it
+  (`Fit T2 1/4 end mill, numbered 55`). **Tool numbers** in the
+  Post-processor group, `post_processor.tool_numbers`, switches back to
+  each tool's own number (*As numbered*), which an existing project keeps,
+  byte for byte. **Highest tool number**, `max_tool_number`, makes export
+  stop, naming the tool, before the controller would refuse a number
+  ([Post-processors](docs/book/src/user-guide/post-processors.md#tool-numbers)).
+  One program per tool, which writes no tool number to the controller, is
+  unchanged. Part of project format 32.
+- **The machine new projects start with.** The Export step's
+  Post-processor group has **Use for new projects**: it keeps the
+  project's controller and settings (spindle control, programs and the
+  rest), and New, New from drawing and New from picture start with them,
+  at the controller's latest version. Until it is pressed a new project
+  starts on grblHAL with Automatic spindle control, as before; a router
+  switched on by hand needs Manual, which has the program stop for it.
 - **Simulation: the cut in 3D (phase 6).** The app has a sixth step,
   **Simulate**, between Operations and Export. It cuts every enabled
   operation's toolpath into a block of the stock's size, with the shape
@@ -62,8 +155,8 @@ before that; its changes are those under Unreleased.
   no drawing to import. **Draw from scratch** on the start screen opens
   a blank project, and the Viewport has drawing tools: Line, Arc and
   Spline (one path between them), Rectangle (square, rounded or
-  chamfered corners), Circle, Ellipse, Polygon (measured to the corners
-  or to the flats), Slot, Gear and Text. Every point and every size can
+  chamfered corners), Circle, Ellipse, Polygon (inscribed or
+  circumscribed), Slot, Gear and Text. Every point and every size can
   be typed in the tool bar instead of clicked, and the pointer snaps to
   endpoints, midpoints, centres, intersections, outlines and a grid that
   follows the zoom. A drawn shape keeps its sizes, which Properties
@@ -510,6 +603,125 @@ before that; its changes are those under Unreleased.
 
 ### Changed
 
+- **A gear's sizes are set before it is drawn.** The Gear tool's
+  Teeth, Pressure angle, Flanks, Whole depth, Root, Root fillet, Crest,
+  Crest radius and Bore diameter are in the tool bar as soon as the
+  tool is picked, as a polygon's sides are, and are kept for the gears
+  that follow and in `gui.toml` (`[drawing]` `gear_*`). The second
+  click, or a typed Outside diameter and Enter, draws the finished gear
+  in one undo step, previewed with them as the pointer moves; there is
+  no longer a separate step of sizes and Done after the diameter. Until
+  one is typed, the whole depth, root fillet and crest radius follow the
+  module of the gear being drawn, so a new tooth count or diameter
+  changes them; emptied, one follows the module again
+  ([Drawing shapes](docs/book/src/user-guide/drawing-shapes.md#gears)).
+- **A polygon is Inscribed or Circumscribed.** The Polygon's
+  **Measure** choice, in the tool bar and in Properties, reads
+  **Inscribed** and **Circumscribed** where it read *To the corners* and
+  *To the flats*; those words are now each option's tooltip. The tool
+  bar's choice is as wide as its labels, so neither is cut. Nothing in
+  the project file changes
+  ([Drawing shapes](docs/book/src/user-guide/drawing-shapes.md#shapes-that-keep-their-sizes)).
+- **Imported curves are arcs.** An oval, an elliptical arc or any other
+  curve in an SVG or DXF came in as many short straight lines, while an
+  ellipse drawn in DreamCarve is arcs, so the same oval behaved
+  differently depending on how it was made. Every curve that is not a
+  circle (an SVG `<ellipse>`, an `A` arc, a Bézier; a DXF `ELLIPSE` or
+  `SPLINE`, or an arc stretched by an uneven block scale) now comes in as
+  arcs that meet smoothly, each within the project's flatten tolerance of
+  the curve: a 60 × 30 mm SVG ellipse is 48 arcs instead of 156 lines, a
+  40 × 20 mm DXF ellipse 40 instead of 128, an S-curve 48 instead of 144.
+  Where the drawing has a corner, such as a cusp or two curves meeting at
+  an angle, the corner stays. So an imported oval can be welded and
+  filleted like a drawn one, has no stray corners for **Fillet or Chamfer
+  Corners…**, is easy to edit in **Edit nodes**, and is cut with arcs
+  (G2/G3) that the last pass slows for. Circles are still recognised
+  exactly. Projects already saved keep their lines
+  ([Importing a drawing](docs/book/src/user-guide/importing.md),
+  [Importing DXF](docs/book/src/user-guide/importing-dxf.md)).
+- **An ellipse is arcs, so welded ovals can be filleted.** An ellipse
+  was a hundred or so short straight segments, so two welded ovals came
+  back as 128 of them: every node offered itself to **Fillet or Chamfer
+  Corners…** as a corner, and where the ovals cross the sides were
+  0.2 mm long, too short for any useful fillet. An ellipse is now pairs
+  of arcs that meet smoothly, each within the project's flatten
+  tolerance of the true curve (40 for a 40 × 20 ellipse where there were
+  100 segments), so a weld keeps arcs, the only corners are where the
+  ovals cross, and an ellipse on its own offers none. A fillet or chamfer
+  also runs on past where two arcs or lines meet smoothly, to the next
+  corner, so the crossing of two 30 × 16 ovals takes a 5 mm fillet or a
+  3 mm chamfer. The program cuts an ellipse with arcs (G2/G3) rather
+  than fitted segments. An ellipse saved by an earlier version keeps its
+  segments until a size is changed, and still counts as its sizes. An
+  imported ellipse is still segments
+  ([Changing shapes](docs/book/src/user-guide/changing-shapes.md#fillet-and-chamfer-corners)).
+- **The tool strip's tools that change what is drawn are grouped.** As
+  the drawing tools are, five buttons each do the command of their
+  group last used and list the others beside them: Weld, Subtract,
+  Intersect (with Keep Tool Shapes under them); Chamfer, Fillet; Array,
+  Mirror; Join, Trim, Repair Outline; and Offset. Chamfer, Fillet,
+  Mirror and Repair Outline, which were only in menus, are on the strip
+  now. A command the selection does not suit is dimmed in its list,
+  with a tooltip saying what it needs, as it is in its menu. A click on
+  Combine shapes opens its list and combines nothing; Chamfer and
+  Fillet are marked by a plain corner, cut off or rounded.
+- **Sketch options.** A button at the foot of the tool strip lists the
+  options that hold for what is drawn or changed next: Draw as
+  Construction and Keep Tool Shapes.
+- **Options in menus are boxes, and leave the menu open.** Keep Tool
+  Shapes, Construction, the snap kinds and the other on/off rows show
+  an empty or ticked box, so they no longer look set in under the row
+  above, and ticking one keeps the menu open to set another.
+- **Shapes and pictures are selected and moved together.** Pictures were
+  selected on their own: Shift-click on a picture dropped the shapes,
+  and a box took pictures only where it touched no shape. Now
+  Shift-click and Ctrl-click (⌘-click) add a picture to the shapes
+  selected, or a shape to the pictures, on the Viewport and in the
+  Design step's lists; a box takes the shapes and the unlocked pictures
+  it touches together; and Ctrl A (⌘A) selects every visible shape and
+  every visible picture that is not locked. A drag, an arrow key, a
+  typed X or Y, Delete, Hide, Show and Lock act on all of them as one
+  step for Undo, and Centre on Stock, Align and Distribute move each by
+  its own box. W and H show the joint box's size but cannot be typed, as
+  a picture keeps its proportions, and Rotate and the flips are greyed
+  out, as a picture cannot turn.
+- **A drag inside a shape that is not selected draws a box.** It moved
+  the shape, so a box drawn round the holes inside a board dragged the
+  whole board. A shape that is not selected is now dragged by its
+  outline; once selected, it drags from anywhere on it.
+- **On the Operations step, a shape clicked opens its operation.** The
+  editor kept showing the operation that was open, even one that does not
+  cut the shape, and a depth typed next went into it. It now shows an
+  operation that cuts the shape, or closes when nothing does.
+- **Enter in a drawing tool's field goes on to the next field.** It
+  took the step at once, so X, Enter placed a point with whatever Y the
+  pointer gave. It now goes on to the next field not yet typed in, and
+  takes the step from the last.
+- **X and Y in Properties are the origin's.** They were the bottom-left
+  corner of the box whatever origin dot was chosen. They now say where
+  the chosen point is, the centre until another dot is chosen, and a
+  typed X or Y places it.
+- **A new V-Carve's floor stepover is 10 % when its V-bit has none.**
+  It was empty, an error until something was typed, and a guessed 40 %
+  leaves ridges almost half as tall as the floor is deep. A V-bit with
+  its own stepover is still followed.
+- **New from picture adds the picture only.** It also added a V-bit
+  named `Set me`, with no feeds, and a Photo V-Carve of it, which had to
+  be filled in or deleted; as New from drawing, it now adds no tool and
+  no operation. `dreamcarve init` on a picture still writes both.
+- **The Coaster example opens finished.** It opened as `init` makes it,
+  with six values to fill in; it is now the coaster the quick start
+  finishes, as Plaque and Sign are theirs.
+- **Weld, Subtract and Intersect keep arcs.** A curved edge of the
+  result was a run of short straight segments within the flatten
+  tolerance: two welded circles came back as some 150 nodes, which made
+  editing the result node by node painful. Where the result follows an
+  arc of a shape it was made from, it now has that arc, on the same
+  centre and radius, from one crossing or node to the next, so the same
+  weld is four nodes and four arcs. Straight edges are as before. Where
+  an arc cannot be rebuilt safely, or the first shape is stretched
+  unevenly, the segments stay straight as they were. A shape welded
+  by an earlier build keeps its straight segments.
 - **Folders and groups are one thing, a group.** The Shapes list had
   folders, which filed shapes, and groups, which also selected together
   on the Viewport. There is now only the group: **Arrange ▸ Group**,
@@ -688,6 +900,61 @@ before that; its changes are those under Unreleased.
   refuse once its centre was rounded to the written places.
 
 ### Fixed
+
+- **Properties say what every shape is.** A rectangle, circle, polygon
+  or another shape that keeps its sizes was headed with its kind, but a
+  line, an arc, a spline, a path, an imported outline and a converted
+  shape were not. Now every selected shape's Properties open with what
+  it is: *Rectangle*, *Hexagon*, *Text*, *Line*, *Arc*, *Spline* (one
+  open path all of lines, arcs or curves, as its tool names it) or
+  *Path* (anything else). Several shapes are headed with the kind they
+  share, *Rectangles*, or the family, *Polygons* or *Paths*, else
+  *Mixed shapes*
+  ([Placing shapes](docs/book/src/user-guide/placing-shapes.md)).
+- **Line art from Inkscape and Cricut files can be cut.** Their outlines
+  often close a few micrometres short of where they began, or double back
+  on themselves where a curve's handle overshoots; DreamCarve then said
+  *the outline crosses itself* and cut nothing. A drawing imported now is
+  closed on its start and has such spikes taken out, neither moving it
+  further than the flatten tolerance.
+- **Where an outline crosses itself is shown.** The Viewport rings the
+  spot in red, and a click on the error in the Warnings drawer selects
+  the shape and zooms to it; the message names the fix.
+- **Shape ▸ Repair Outline.** It closes and despikes the selected
+  shapes' outlines as an import now does, and untangles one that really
+  crosses itself into the outlines it encloses: for projects made before
+  this release, and drawings that cross themselves on purpose or by
+  accident.
+- **Fit to shapes fits the pictures too.** It sized the stock round the
+  shapes only, so a photo larger than its trace ran off the stock.
+
+- **Fit to shapes moves the pictures too.** It moved the shapes and left
+  every picture where it was, so a trace no longer sat on its photo and
+  a Photo V-Carve moved against the shapes cut beside it.
+- **An operation an error stops is no longer said to cut nothing.** Its
+  row and the editor said *This operation cuts nothing with this tool*,
+  in amber, over the error that really stopped it.
+- **A stroked outline that closes raises no import warning.** A
+  drawing's outlines drawn as lines with no fill, as Inkscape draws them,
+  were reported as `svg_stroke_only_path`, *an open path no Inlay or
+  V-Carve can cut*, though they are imported closed and cut as drawn; a
+  hairline outline could also raise `feature_below_size`. Only a stroked
+  path left open is reported now, and the coaster of the quick start
+  lists no check.
+- **A DXF made in inches makes a project in inches.** New from drawing
+  and `dreamcarve init` made every DXF a millimetre project, so a
+  thickness typed as 0.75 was 0.75 mm. A project now takes the units the
+  drawing is in, unless others are chosen.
+- **A project is named after its file.** Its name stayed as it was made
+  (*untitled*, or the drawing's name), so the programs' headers and the
+  setup sheet said `Project: untitled` after the project was saved as
+  `millers-sign.dcv`. Saving now names it after the file.
+- **Save adds the extension.** A project saved under a name typed
+  without `.dcv`, or a setup sheet without `.html`, was written without
+  it where the save dialog adds none (Linux; on Windows, a different
+  extension typed was kept). The extension is added, and a name so
+  completed that names an existing file is refused rather than replaced
+  unseen.
 
 - **A ramp fits wherever a ring starts on a round wall.** A round
   pocket could warn `entry_fallback`, *no room for a ramp*, and plunge

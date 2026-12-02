@@ -7,9 +7,11 @@
 //! Polylines carry arcs as DXF-style bulges; closed outer contours are
 //! counter-clockwise and holes clockwise.
 
+pub mod biarc;
 #[cfg(test)]
 mod big_arcs;
 mod boolean;
+mod boolean_arcs;
 mod carve;
 mod circle;
 mod contour;
@@ -33,7 +35,9 @@ mod transform;
 mod trim;
 pub mod width;
 
-pub use boolean::{BooleanOp, boolean, difference, difference_within, intersection, union};
+pub use boolean::{
+    BooleanOp, boolean, boolean_keeping_arcs, difference, difference_within, intersection, union,
+};
 pub use carve::{
     BandClearance, band_clearance, band_on_board, closed_band, drawn_band, floor_regions,
     inset_outers, is_design_hole, rounded_band, surround, surround_floor_regions, surround_within,
@@ -125,7 +129,7 @@ pub enum GeometryError {
     /// neighbours meet, or neighbours overlap beyond their shared vertex.
     /// Which area is material is then ambiguous, so it cannot be cut.
     #[error(
-        "the outline crosses itself at ({x:.3}, {y:.3}) mm; redraw it so no edge crosses another (in Inkscape, Path → Break Apart separates joined shapes)",
+        "the outline crosses itself at ({x:.3}, {y:.3}) mm; redraw it so no edge crosses another (in the app, Shape ▸ Repair Outline untangles it; in Inkscape, Path → Break Apart separates joined shapes)",
         x = .at.x,
         y = .at.y
     )]

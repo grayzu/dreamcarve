@@ -61,7 +61,13 @@ fn item_text(
 /// Draws the menus at the left of `ui`, the header's left part; where
 /// the last one ends, px.
 pub(crate) fn menus(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) -> f32 {
+    // A click on an option's box leaves its menu open, so several can be
+    // set in turn; every other row closes the menu itself.
     egui::MenuBar::new()
+        .config(
+            egui::containers::menu::MenuConfig::new()
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+        )
         .ui(ui, |ui| {
             let strings = state.app.strings();
             ui.menu_button(strings.get(StrKey::AppMenuFile), |ui| file(ui, state, out));
@@ -119,18 +125,29 @@ pub(crate) fn help_items(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Acti
 }
 
 /// The Arrange menu (capability 58a; mock-up 14): Rotate 90° either way,
-/// *Rotate…*, the two flips, and *Centre on Stock*, each disabled with
-/// the Arrange group's reason when nothing can turn.
+/// *Rotate…*, the two flips, *Mirror…* (capability 98c), and *Centre on
+/// Stock*, each disabled with the Arrange group's reason when nothing
+/// can turn.
 fn arrange(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     use dc_app::arrange::Action as Arrange;
     let strings = state.app.strings();
-    let disabled =
-        dc_app::arrange::disabled(state.app.project(), state.app.selection().instances(), 0);
+    // Each row's own: with pictures among the shapes the turns are
+    // disabled and Centre, Align and Distribute act on both (58b).
+    let selected = state.app.selection().instances();
+    let pictures = state.app.selected_pictures();
+    let disabled_for = |action: &Action| {
+        let arrange = match action {
+            Action::Arrange(arrange) => *arrange,
+            _ => Arrange::RotateClockwise,
+        };
+        dc_app::arrange::disabled_for(state.app.project(), selected, pictures, arrange)
+    };
     let row = |ui: &mut Ui,
                out: &mut Vec<Action>,
                key: StrKey,
                shortcut: Option<Shortcut>,
                action: Action| {
+        let disabled = disabled_for(&action);
         let mut button = Button::new(strings.get(key));
         if let Some((modifiers, key)) = shortcut.and_then(keyboard::binding) {
             button = button.shortcut_text(shortcut_text(ui.ctx(), modifiers, key));
@@ -175,6 +192,15 @@ fn arrange(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         Some(Shortcut::FlipVertical),
         Action::Arrange(Arrange::FlipVertical),
     );
+    // Mirror… takes its line in the tool bar (capability 98c); it is off
+    // when the flips are, for their reason.
+    row(
+        ui,
+        out,
+        StrKey::ArrangeMenuMirror,
+        None,
+        Action::Arm(dc_app::Tool::Adjust(dc_app::tool::Adjust::Mirror)),
+    );
     ui.separator();
     // Align and Distribute (phase 5, capability 98a). One shape aligns
     // to the stock, as do several while To Stock is ticked.
@@ -202,14 +228,13 @@ fn arrange(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             );
         }
         ui.separator();
-        let stock = checked_item(
+        let stock = option_item(
             ui,
             strings.get(StrKey::ArrangeMenuToStock),
             to_stock || count == 1,
         );
         if stock.clicked() {
             out.push(Action::SetAlignToStock(!to_stock));
-            ui.close();
         }
     });
     ui.menu_button(strings.get(StrKey::ArrangeMenuDistribute), |ui| {
@@ -547,11 +572,12 @@ fn draw(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     }
 }
 
-/// Shape (capabilities 84 and 93 to 97): *Convert to Path*; *Fillet
-/// Corners…*, *Offset…* and *Join…*, which take their value in the tool
-/// bar; and *Weld*, *Subtract* and *Intersect*, which act at once on two
-/// or more selected shapes. A command that cannot act says why in the
-/// status bar.
+/// Shape (capabilities 84 and 93 to 97): *Convert to Path*; *Fillet or
+/// Chamfer Corners…*, the tool that picks corners on the Viewport;
+/// *Offset…* and *Join…*, which take their value in the tool bar; and
+/// *Weld*, *Subtract* and *Intersect*, which act at once on two or more
+/// selected shapes, with *Keep Tool Shapes* ticked when they replace the
+/// first alone. A command that cannot act says why in the status bar.
 fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     use dc_app::edit::Boolean;
     use dc_app::tool::Adjust;
@@ -574,19 +600,17 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     // Construction (capability 100): ticked while every selected shape
     // is construction geometry.
     let marked = items.contains(&dc_app::tree::MenuItem::NotConstruction);
-    let construction = checked_item_with(
+    let construction = option_item_with(
         ui,
         strings.get(StrKey::AppMenuConstruction),
         marked,
-        None,
-        !selected.is_empty(),
+        (None, !selected.is_empty()),
     );
     if construction.clicked() {
         out.push(Action::run(dc_app::Command::SetConstruction {
             ids: selected.to_vec(),
             construction: !marked,
         }));
-        ui.close();
     }
     ui.separator();
     item_text(
@@ -597,11 +621,13 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         Action::run(dc_app::Command::MakeUnique(selected.to_vec())),
         out,
     );
+    // Corners are picked on the Viewport, or every corner of the
+    // selected shapes taken: it needs no selection.
     item_text(
         ui,
         strings.get(StrKey::AppMenuFilletCorners),
         None,
-        selected.len() == 1,
+        app.target_editing().is_none(),
         Action::Arm(dc_app::Tool::Adjust(Adjust::FilletCorners)),
         out,
     );
@@ -615,12 +641,13 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         out,
     );
     ui.separator();
+    let keep_tools = app.prefs().keep_tool_shapes;
     for (label, op) in [
         (StrKey::AppMenuWeld, Boolean::Weld),
         (StrKey::AppMenuSubtract, Boolean::Subtract),
         (StrKey::AppMenuIntersect, Boolean::Intersect),
     ] {
-        let action = match dc_app::edit::boolean(app.project(), strings, selected, op) {
+        let action = match dc_app::edit::boolean(app.project(), strings, selected, op, keep_tools) {
             Ok(command) => Action::run(command),
             Err(e) => Action::Refused(e.to_string()),
         };
@@ -633,6 +660,26 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             out,
         );
     }
+    // Ticked, the three replace the first shape alone and keep the
+    // others where they are: a preference, kept between sessions.
+    let keep = option_item(ui, strings.get(StrKey::AppMenuKeepToolShapes), keep_tools);
+    if keep.clicked() {
+        out.push(Action::SetKeepToolShapes(!keep_tools));
+    }
+    // An outline a cut cannot use, made one it can: closed on its start,
+    // its spikes gone, a crossing untangled.
+    let repair = match dc_app::edit::repair(app.project(), strings, selected) {
+        Ok(command) => Action::run(command),
+        Err(e) => Action::Refused(e.to_string()),
+    };
+    item_text(
+        ui,
+        strings.get(StrKey::AppMenuRepair),
+        None,
+        !selected.is_empty(),
+        repair,
+        out,
+    );
     ui.separator();
     item_text(
         ui,
@@ -672,11 +719,10 @@ pub(crate) fn snap_to(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>
     for kind in dc_app::SnapKind::ALL {
         let on = snap.kinds.contains(&kind);
         let name = strings.get(crate::viewport::snap_kind_name(kind));
-        if checked_item_with(ui, name, on, None, snap.enabled).clicked() {
+        if option_item_with(ui, name, on, (None, snap.enabled)).clicked() {
             let mut next = snap.clone();
             next.set(kind, !on);
             out.push(Action::SetSnap(next));
-            ui.close();
         }
     }
 }
@@ -688,12 +734,11 @@ fn grid(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let strings = app.strings();
     let units = app.project().display_units;
     let visibility = app.view().visibility;
-    if checked_item(ui, strings.get(StrKey::AppMenuGridShow), visibility.grid).clicked() {
+    if option_item(ui, strings.get(StrKey::AppMenuGridShow), visibility.grid).clicked() {
         out.push(Action::SetVisibility(dc_app::Visibility {
             grid: !visibility.grid,
             ..visibility
         }));
-        ui.close();
     }
     ui.separator();
     let pinned = state.prefs.grid_spacing_mm;
@@ -755,12 +800,11 @@ const GRID_FIELD_PX: f32 = 96.0;
 
 fn view(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let strings = state.app.strings();
-    // A row that is on or off is ticked or not, as a choice's rows are
-    // ([`checked_item`]): one look for a check in every menu.
+    // A row that is on or off has a box ([`option_item`]), and the menu
+    // stays open when it is clicked.
     let panel = state.prefs.panels.left_open;
-    if checked_item(ui, strings.get(StrKey::AppMenuStepPanel), panel).clicked() {
+    if option_item(ui, strings.get(StrKey::AppMenuStepPanel), panel).clicked() {
         out.push(Action::ToggleStepPanel);
-        ui.close();
     }
     ui.separator();
     // The six steps, each with its key (capability 54; phase 6, 126).
@@ -832,24 +876,21 @@ fn view(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     // Capability 76: the drawer. Regenerate all is the status bar's alone
     // (capability 71).
     let drawer = state.warnings_open;
-    if checked_item(ui, strings.get(StrKey::AppWarningsTitle), drawer).clicked() {
+    if option_item(ui, strings.get(StrKey::AppWarningsTitle), drawer).clicked() {
         out.push(Action::ToggleWarnings);
-        ui.close();
     }
     ui.separator();
     // Phase 5: snapping and the snap grid (capabilities 82 and 82a).
-    let snapping = checked_item_with(
+    let snapping = option_item_with(
         ui,
         strings.get(StrKey::AppMenuSnap),
         state.prefs.snap.enabled,
-        keyboard::binding(Shortcut::ToggleSnapping),
-        true,
+        (keyboard::binding(Shortcut::ToggleSnapping), true),
     );
-    if snapping.clicked() {
-        if let Some(action) = shortcut_action(state.app, Shortcut::ToggleSnapping) {
-            out.push(action);
-        }
-        ui.close();
+    if snapping.clicked()
+        && let Some(action) = shortcut_action(state.app, Shortcut::ToggleSnapping)
+    {
+        out.push(action);
     }
     ui.menu_button(strings.get(StrKey::AppMenuSnapping), |ui| {
         snap_to(ui, state, out);
@@ -907,7 +948,8 @@ pub(crate) fn appearance_items(ui: &mut Ui, state: &FrameState<'_>, out: &mut Ve
 }
 
 /// A menu row with a check in front when `checked`: one of a choice
-/// (mock-up 14). Screen readers hear it as a toggled button.
+/// (mock-up 14), as the theme or the tool in use. Screen readers hear it
+/// as a toggled button.
 pub(crate) fn checked_item(ui: &mut Ui, text: &str, checked: bool) -> egui::Response {
     checked_item_with(ui, text, checked, None, true)
 }
@@ -927,7 +969,44 @@ fn checked_item_with(
     } else {
         theme::NONE
     };
-    let check = egui::RichText::new(Icon::Check.codepoint().to_string())
+    marked_item(ui, text, (Icon::Check, colour), checked, shortcut, enabled)
+}
+
+/// A menu row for an option that is on or off: a box at its left, empty
+/// or ticked, so it reads as an option and not as a row set in under
+/// the one above (the maintainer's feedback, 2026-11-30). A click on it
+/// leaves the menu open, so several can be set in turn.
+pub(crate) fn option_item(ui: &mut Ui, text: &str, on: bool) -> egui::Response {
+    option_item_with(ui, text, on, (None, true))
+}
+
+/// [`option_item`] with its `shortcut` shown, and greyed when not
+/// `enabled`.
+pub(crate) fn option_item_with(
+    ui: &mut Ui,
+    text: &str,
+    on: bool,
+    (shortcut, enabled): (Option<(Modifiers, Key)>, bool),
+) -> egui::Response {
+    let palette = Palette::current(ui);
+    let mark = if on {
+        (Icon::SquareCheck, palette.text_primary)
+    } else {
+        (Icon::Square, palette.text_secondary)
+    };
+    marked_item(ui, text, mark, on, shortcut, enabled)
+}
+
+/// A row with `mark`, a glyph in a colour, before `text`.
+fn marked_item(
+    ui: &mut Ui,
+    text: &str,
+    (glyph, colour): (Icon, egui::Color32),
+    checked: bool,
+    shortcut: Option<(Modifiers, Key)>,
+    enabled: bool,
+) -> egui::Response {
+    let check = egui::RichText::new(glyph.codepoint().to_string())
         .font(egui::FontId::new(
             theme::ICON_SMALL_PX,
             egui::FontFamily::Name(theme::ICONS.into()),

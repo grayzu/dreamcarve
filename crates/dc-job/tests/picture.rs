@@ -64,6 +64,7 @@ fn picture_project_holds_the_bitmap_and_a_photo_v_carve() {
         PictureSize::Width { width_mm: 100.0 },
         post(),
         Units::Mm,
+        true,
     )
     .unwrap();
 
@@ -145,6 +146,7 @@ fn picture_project_holds_the_bitmap_and_a_photo_v_carve() {
         PictureSize::Height { height_mm: 50.0 },
         post(),
         Units::Mm,
+        true,
     )
     .unwrap();
     assert_eq!(tall, project);
@@ -163,7 +165,7 @@ fn picture_size_must_be_a_positive_length() {
             PictureSize::Width { width_mm: size_mm },
             PictureSize::Height { height_mm: size_mm },
         ] {
-            let result = project_from::picture("g", &pixels, size, post(), Units::Mm);
+            let result = project_from::picture("g", &pixels, size, post(), Units::Mm, true);
             assert!(
                 matches!(result, Err(JobError::PictureSize { .. })),
                 "{size:?}: {result:?}"
@@ -178,6 +180,7 @@ fn picture_size_must_be_a_positive_length() {
         },
         post(),
         Units::Mm,
+        true,
     );
     assert!(
         matches!(result, Err(JobError::StockTooLarge { .. })),
@@ -248,7 +251,7 @@ fn placement_is_checked_without_encoding_the_picture() {
             "{size:?} at {corner:?}: image add"
         );
 
-        let built = project_from::picture("g", &pixels, size, post(), Units::Mm);
+        let built = project_from::picture("g", &pixels, size, post(), Units::Mm, true);
         let fit = project_from::picture_stock(w, h, size);
         match (&built, &fit) {
             (Ok(project), Ok(fit)) => {

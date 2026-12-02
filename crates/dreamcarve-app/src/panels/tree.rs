@@ -662,7 +662,8 @@ fn clicked(ui: &Ui, state: &FrameState<'_>, tree: &Tree, row: &ShapeRow) -> Sele
                     ids.push(id);
                 }
             }
-            Selection::Instances(ids)
+            // The pictures selected stay (capability 58b).
+            Selection::of_items(ids, selection.bitmaps().to_vec())
         }
         mode => selection.clicked(&dc_app::Hit::Instance(row.id.clone()), mode),
     }
@@ -1330,7 +1331,8 @@ pub(crate) fn context_menu(
 }
 
 /// The selection a click on picture `row` makes: it alone, the range
-/// from the last picture clicked with Shift, or it in or out with Ctrl/⌘.
+/// from the last picture clicked with Shift, or it in or out with Ctrl/⌘;
+/// with Shift or Ctrl/⌘ the shapes selected stay (capability 58b).
 fn picture_clicked(ui: &Ui, state: &FrameState<'_>, tree: &Tree, row: &BitmapRow) -> Selection {
     let modifiers = ui.input(|i| i.modifiers);
     let selection = state.app.selection();
@@ -1345,7 +1347,8 @@ fn picture_clicked(ui: &Ui, state: &FrameState<'_>, tree: &Tree, row: &BitmapRow
                     ids.push(id);
                 }
             }
-            Selection::Bitmaps(ids)
+            // The shapes selected stay (capability 58b).
+            Selection::of_items(selection.instances().to_vec(), ids)
         }
         mode => selection.clicked(&dc_app::Hit::Bitmap(row.id.clone()), mode),
     }

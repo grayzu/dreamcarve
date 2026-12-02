@@ -668,12 +668,15 @@ impl App {
             }
             ToolOption::Measured(measured) => self.prefs_mut().drawing.polygon_measured = measured,
             ToolOption::Construction(construction) => self.tool.construction = construction,
-            // The Gear tool's, which holds them with the gear being set.
-            ToolOption::Flanks(_) | ToolOption::Root(_) | ToolOption::Crest(_) => {}
-            // The Shape menu's Offset's and the Arrange menu's Array's,
-            // which keep their own.
+            ToolOption::Flanks(flanks) => self.prefs_mut().drawing.gear.flanks = flanks,
+            ToolOption::Root(root) => self.prefs_mut().drawing.gear.root = root,
+            ToolOption::Crest(crest) => self.prefs_mut().drawing.gear.crest = crest,
+            // The Shape menu's Offset's and Fillet or Chamfer's, and the
+            // Arrange menu's Array's, which keep their own.
             ToolOption::OffsetSide(_)
             | ToolOption::KeepOriginal(_)
+            | ToolOption::CornerCut(_)
+            | ToolOption::CornerScope(_)
             | ToolOption::ArrayKind(_)
             | ToolOption::ArraySpacing(_)
             | ToolOption::ArrayTurn(_) => {}

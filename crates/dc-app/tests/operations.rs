@@ -632,3 +632,220 @@ fn an_operation_that_cuts_nothing_says_so() {
     harness.generate();
     assert!(!row(&harness, "Square recess").cuts_nothing);
 }
+
+/// From the testers of 0.6.0-alpha.1 (phase 5 design, "cuts nothing"): an
+/// operation that an error stops while it is generated is marked with
+/// the error, never as cutting nothing with its tool. The sign's
+/// Background V-Carve without its flat depth and clearing would carve
+/// deeper than its V-bit's cone (the Countersinks that start on its
+/// floor switched off): generation refuses it, its result has
+/// no runs, and an empty list of runs is no proof that the tool cuts
+/// nothing.
+#[test]
+fn an_operation_an_error_stops_is_not_said_to_cut_nothing() {
+    let bytes = std::fs::read(common::fixture("sign.dcv")).unwrap();
+    let mut harness = Harness::open(&bytes).expect("the sign opens");
+    let id = OperationId::new("op2");
+    let Some(Operation::VCarve(carve)) = harness
+        .app
+        .project()
+        .operations
+        .iter()
+        .find(|op| *op.id() == id)
+        .cloned()
+    else {
+        panic!("the sign's Background is a V-Carve");
+    };
+    let mut carve = carve.clone();
+    carve.flat_depth_mm = None;
+    carve.clearing.clear();
+    harness
+        .run(Command::UpdateOperation(Operation::VCarve(carve)))
+        .expect("the Background takes it");
+    // The Countersinks start on the Background's flat floor: switched
+    // off, so validation passes and the Background is generated.
+    harness
+        .run(Command::SetOperationEnabled {
+            id: OperationId::new("op5"),
+            enabled: false,
+        })
+        .expect("switched off");
+    harness.generate();
+    let result = harness.app.generation().result(&id).expect("generated");
+    assert!(result.findings.has_errors(), "generation refused it");
+    assert!(result.runs.is_empty());
+    let row = operations::rows(&harness.app)
+        .into_iter()
+        .find(|row| row.id == id)
+        .unwrap();
+    assert_eq!(row.status, Status::Error);
+    assert!(!row.cuts_nothing, "{:?}", row.messages);
+    assert!(!operations::cuts_nothing(&harness.app, &id));
+    assert_ne!(
+        row.messages.first().map(String::as_str),
+        Some("This operation cuts nothing with this tool.")
+    );
+}
+
+/// From the testers of 0.6.0-alpha.1: a new V-Carve whose V-bit has no
+/// stepover starts with a Floor stepover of 10 %, in the field, where it
+/// used to be unset and an error until typed; one whose V-bit has a
+/// stepover leaves the field empty, so it takes the tool's as before.
+#[test]
+fn a_new_v_carve_starts_with_a_floor_stepover_when_its_bit_has_none() {
+    let bytes = std::fs::read(common::fixture("sign.dcv")).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    let strings = Strings::default();
+    let targets = [InstanceId::new("i2")];
+    let floor = |project: &Project| match operations::new_operation(
+        project,
+        &strings,
+        Kind::VCarve,
+        &targets,
+    ) {
+        Some(Operation::VCarve(carve)) => carve.step_over_fraction,
+        other => panic!("a V-Carve: {other:?}"),
+    };
+    let bit = |project: &mut Project| {
+        project
+            .tools
+            .iter_mut()
+            .find(|t| t.id == ToolId::new("t4"))
+            .expect("the sign's V-bit")
+            .step_over_fraction
+            .take()
+    };
+    assert_eq!(bit(&mut project.clone()), Some(0.4));
+    assert_eq!(floor(&project), None, "the V-bit's 40 % stands");
+    bit(&mut project);
+    assert_eq!(floor(&project), Some(operations::V_CARVE_FLOOR_STEP_OVER));
+    assert!((operations::V_CARVE_FLOOR_STEP_OVER - 0.1).abs() < 1e-12);
+}
+
+/// From the testers of 0.6.0-alpha.1: a shape clicked on the Operations
+/// step brings the editor to an operation that cuts it. The one open
+/// stays when it cuts the shape; else the first in cut order that does;
+/// and none, the editor closed, when nothing cuts it.
+#[test]
+fn a_shape_clicked_shows_an_operation_that_cuts_it() {
+    let project = dc_project::load(&common::plaque_bytes()).unwrap().project;
+    let square = InstanceId::new("i4");
+    let cutting: Vec<OperationId> = project
+        .operations
+        .iter()
+        .filter(|op| op.targets().contains(&square))
+        .map(|op| op.id().clone())
+        .collect();
+    let first = cutting.first().expect("the plaque cuts its square").clone();
+    let other = project
+        .operations
+        .iter()
+        .find(|op| !op.targets().contains(&square))
+        .expect("an operation that leaves the square alone")
+        .id()
+        .clone();
+    assert_eq!(
+        operations::shown_for_shape(&project, Some(&other), &square),
+        Some(first.clone()),
+        "away from the open operation that does not cut it"
+    );
+    assert_eq!(
+        operations::shown_for_shape(&project, None, &square),
+        Some(first.clone())
+    );
+    for open in &cutting {
+        assert_eq!(
+            operations::shown_for_shape(&project, Some(open), &square),
+            Some(open.clone()),
+            "the open one stays when it cuts the shape"
+        );
+    }
+    let mut uncut = project.clone();
+    for op in &mut uncut.operations {
+        let targets: Vec<InstanceId> = op
+            .targets()
+            .iter()
+            .filter(|t| **t != square)
+            .cloned()
+            .collect();
+        if let Operation::Profile(p) = op {
+            p.targets = targets;
+        } else if let Operation::Pocket(p) = op {
+            p.targets = targets;
+        } else if let Operation::Drill(p) = op {
+            p.targets = targets;
+        } else if let Operation::Engrave(p) = op {
+            p.targets = targets;
+        }
+    }
+    assert_eq!(
+        operations::shown_for_shape(&uncut, Some(&first), &square),
+        None,
+        "nothing cuts it: the editor closes"
+    );
+}
+
+/// The maintainer's testing (2026-11-29): an outline that crosses itself
+/// says where, not only in words. The error is about the shape, so its
+/// row selects it, and it is at the crossing, which the Viewport marks
+/// (`warnings::fault_points`) and the row frames when clicked.
+#[test]
+fn a_crossing_outline_is_located_where_it_crosses() {
+    let mut harness = Harness::open(&common::plaque_bytes()).expect("the plaque opens");
+    let tie = dc_app::command::NewShape {
+        name: "bow tie".to_owned(),
+        shape: None,
+        profiles: vec![dc_geometry::Polyline::new(
+            // Lopsided, so it encloses some area: the two sides cross at
+            // (44, 32).
+            [(20.0, 20.0), (60.0, 40.0), (60.0, 20.0), (20.0, 50.0)]
+                .into_iter()
+                .map(|(x, y)| dc_geometry::Vertex::line(x, y))
+                .collect(),
+            true,
+        )],
+        transform: dc_geometry::Transform::IDENTITY,
+        construction: false,
+        group: None,
+    };
+    harness.run(Command::AddShapes(vec![tie])).expect("added");
+    let tie = harness.app.project().instances.last().unwrap().id.clone();
+    let strings = Strings::default();
+    let profile = operations::new_operation(
+        harness.app.project(),
+        &strings,
+        Kind::Profile,
+        std::slice::from_ref(&tie),
+    )
+    .expect("a Profile");
+    let mut profile = profile;
+    if let Operation::Profile(p) = &mut profile {
+        p.depth_mm = Some(3.0);
+        // The plaque's 1/4 end mill: its `Set me` would stop the job.
+        p.tool = ToolId::new("t2");
+    }
+    harness
+        .run(Command::AddOperation(profile))
+        .expect("its Profile");
+    harness.generate();
+    let error = harness
+        .app
+        .findings()
+        .errors
+        .iter()
+        .find(|f| f.message.contains("crosses itself"))
+        .unwrap_or_else(|| panic!("the crossing is an error: {:?}", harness.warnings()))
+        .clone();
+    assert_eq!(error.shape.map(|s| s.instance), Some(tie));
+    let at = error.at_mm.expect("at a point");
+    assert!(
+        (at.x - 44.0).abs() < 1e-6 && (at.y - 32.0).abs() < 1e-6,
+        "{at:?}"
+    );
+    assert!(
+        error.message.contains("Shape ▸ Repair Outline"),
+        "the message names the fix: {}",
+        error.message
+    );
+    assert_eq!(dc_app::warnings::fault_points(&harness.app), [at]);
+}

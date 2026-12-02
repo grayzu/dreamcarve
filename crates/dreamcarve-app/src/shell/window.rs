@@ -57,8 +57,10 @@ use crate::{panels, sim, viewport};
 /// The quick starts' example projects (functional spec, capability 79).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Example {
-    /// The phase 1 coaster: `fixtures/coaster.svg` as `dreamcarve init`
-    /// makes it, its feeds and depths unset as the quick start begins.
+    /// The phase 1 coaster as the quick start "From SVG to G-code in the
+    /// app" finishes it, `tests/fixtures/coaster.dcv`: ready to look
+    /// round, like the other two (the testers of 0.6.0-alpha.1 opened it
+    /// to six errors).
     Coaster,
     /// The phase 2 plaque, `tests/fixtures/plaque.dcv`.
     Plaque,
@@ -88,13 +90,12 @@ impl Example {
         }
     }
 
-    /// The saved project behind it; `None` for the coaster, which is made
-    /// from its drawing ([`coaster`]).
-    const fn dcv(self) -> Option<&'static [u8]> {
+    /// The saved project behind it.
+    const fn dcv(self) -> &'static [u8] {
         match self {
-            Self::Coaster => None,
-            Self::Plaque => Some(PLAQUE_DCV),
-            Self::Sign => Some(SIGN_DCV),
+            Self::Coaster => COASTER_DCV,
+            Self::Plaque => PLAQUE_DCV,
+            Self::Sign => SIGN_DCV,
         }
     }
 
@@ -102,18 +103,17 @@ impl Example {
     /// 79). An example that cannot be read has an empty one; opening it
     /// says why.
     fn thumbnail(self) -> Thumbnail {
-        let project = match self.dcv() {
-            Some(bytes) => dc_project::load(bytes).map(|loaded| loaded.project).ok(),
-            None => coaster().ok(),
-        };
+        let project = dc_project::load(self.dcv())
+            .map(|loaded| loaded.project)
+            .ok();
         project.map_or_else(Thumbnail::default, |project| {
             dc_app::onboarding::thumbnail(&project)
         })
     }
 }
 
-/// The coaster's drawing.
-const COASTER_SVG: &[u8] = include_bytes!("../../../../fixtures/coaster.svg");
+/// The coaster the phase 4 quick start builds.
+const COASTER_DCV: &[u8] = include_bytes!("../../../../tests/fixtures/coaster.dcv");
 /// The plaque the phase 2 quick start builds.
 const PLAQUE_DCV: &[u8] = include_bytes!("../../../../tests/fixtures/plaque.dcv");
 /// The sign the phase 3 quick start builds.
@@ -464,6 +464,10 @@ pub(crate) enum Action {
     HideAllToolpaths,
     /// Show an operation in the editor (its row clicked).
     EditOperation(dc_project::OperationId),
+    /// A shape clicked on the Viewport on the Operations step: the
+    /// operation that cuts it in the editor, its row scrolled into view,
+    /// or the editor closed when none does.
+    EditForShape(Option<dc_project::OperationId>),
     /// *Add ▸ kind* on these shapes, or for a Photo V-Carve on the
     /// picture among `pictures`, from the Operations step or the Design
     /// Tree.
@@ -480,6 +484,8 @@ pub(crate) enum Action {
         selection: Option<dc_app::Selection>,
         op: Option<dc_project::OperationId>,
         field: Option<String>,
+        /// Where on the stock the row is, framed on the Viewport.
+        at_mm: Option<dc_geometry::Point>,
     },
     /// *Place tabs* on a Profile (the editor's button, the operation's
     /// menu): its request placed, what placing found in the Warnings
@@ -536,6 +542,15 @@ pub(crate) enum Action {
     /// Properties panel's switch, Arrange ▸ Align ▸ To Stock; capability
     /// 98a).
     SetAlignToStock(bool),
+    /// Whether Weld, Subtract and Intersect keep every selected shape but
+    /// the first (Shape ▸ Keep Tool Shapes; capability 95).
+    SetKeepToolShapes(bool),
+    /// Whether the shapes drawn next are construction geometry (the
+    /// Sketch options; capability 100).
+    SetDrawingConstruction(bool),
+    /// A command of the tool strip's modify section, from its group's
+    /// button or list: held by its group and done.
+    Modify(dc_app::tool::Modify),
     /// Choose the point of a selection's box that a resize, a turn and a
     /// flip are made about (`dc_app::origin`).
     SetOrigin(dc_app::origin::Origin),
@@ -549,6 +564,10 @@ pub(crate) enum Action {
     /// The snap grid's spacing, mm, or `None` for the automatic one
     /// (View ▸ Grid ▸ Spacing; capability 82a).
     SetGridSpacing(Option<f64>),
+    /// The Post-processor section's *Use for new projects* (capability
+    /// 51a): the project's controller and settings become what a new
+    /// project starts with.
+    UseForNewProjects,
 }
 
 /// Where a paste puts its shapes (capability 98).
@@ -771,7 +790,8 @@ impl Shell {
         if let Some(render_state) = cc.wgpu_render_state.as_ref() {
             viewport::renderer::install(render_state);
         }
-        let mut app = App::new(App::new_project()?, Strings::english(), prefs);
+        let first = App::new_project_on(prefs.new_project_post()?);
+        let mut app = App::new(first, Strings::english(), prefs);
         // The fonts the user has added (capability 91). One that cannot
         // be read is passed by: the bundled fonts are always there.
         if let Some(paths) = options.config.as_ref() {
@@ -930,6 +950,14 @@ impl Shell {
         self.sim.camera()
     }
 
+    /// The Simulate step's last picture of the stock, read back from the
+    /// GPU as its bytes are (sRGB-encoded, with their alpha), for tests
+    /// of what the renderer draws; `None` before one is drawn.
+    #[must_use]
+    pub fn sim_picture(&self) -> Option<egui::ColorImage> {
+        self.sim.picture()
+    }
+
     /// Whether the Export step is building its plan, or will once
     /// generation is over (#547): only while the step shows.
     #[must_use]
@@ -1077,8 +1105,9 @@ impl Shell {
                 self.close_allowed = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
-            Pending::New => match App::new_project() {
-                Ok(project) => {
+            Pending::New => match self.app.prefs().new_project_post() {
+                Ok(post) => {
+                    let project = App::new_project_on(post);
                     self.app.reset(project);
                     self.import_warnings = 0;
                     self.viewport.fit_on_next_frame();
@@ -1207,14 +1236,11 @@ impl Shell {
     /// Opens `example` as an untitled copy: no file behind it, so Save
     /// asks where.
     fn open_example(&mut self, example: Example) {
-        let result = match example.dcv() {
-            Some(bytes) => self
-                .app
-                .open(bytes, None)
-                .map(drop)
-                .map_err(|e| e.to_string()),
-            None => coaster().map(|project| self.app.reset(project)),
-        };
+        let result = self
+            .app
+            .open(example.dcv(), None)
+            .map(drop)
+            .map_err(|e| e.to_string());
         self.import_warnings = 0;
         self.viewport.fit_on_next_frame();
         if let Err(reason) = result {
@@ -1229,8 +1255,16 @@ impl Shell {
     /// nothing.
     fn arrange(&mut self, action: dc_app::arrange::Action) {
         let selected = self.app.selection().instances().to_vec();
+        // Shapes and pictures together (capability 58b).
+        let pictures = self.app.selected_pictures().to_vec();
         let origin = self.app.prefs().origin;
-        match dc_app::arrange::arrange_about(self.app.project(), &selected, 0, action, origin) {
+        match dc_app::arrange::arrange_items(
+            self.app.project(),
+            &selected,
+            &pictures,
+            action,
+            origin,
+        ) {
             Ok(arranged) => match self.app.run(arranged.command) {
                 Ok(_) => {
                     if let Some(line) =
@@ -1246,6 +1280,57 @@ impl Shell {
         }
     }
 
+    /// Does `command` of the tool strip's modify section and makes it the
+    /// one its group's button holds: a tool armed (the Fillet or Chamfer
+    /// tool set to the cut it names), or a command run on the selection,
+    /// whose refusal the status bar says.
+    fn modify(&mut self, ctx: &egui::Context, command: dc_app::tool::Modify) {
+        use dc_app::tool::{Adjust, Modify};
+        self.app.hold_modify(command);
+        let selected = self.app.selection().instances().to_vec();
+        let boolean = |app: &App, op| match dc_app::edit::boolean(
+            app.project(),
+            app.strings(),
+            &selected,
+            op,
+            app.prefs().keep_tool_shapes,
+        ) {
+            Ok(command) => Action::run(command),
+            Err(e) => Action::Refused(e.to_string()),
+        };
+        let follow = match command {
+            Modify::Weld => boolean(&self.app, dc_app::edit::Boolean::Weld),
+            Modify::Subtract => boolean(&self.app, dc_app::edit::Boolean::Subtract),
+            Modify::Intersect => boolean(&self.app, dc_app::edit::Boolean::Intersect),
+            Modify::Repair => {
+                match dc_app::edit::repair(self.app.project(), self.app.strings(), &selected) {
+                    Ok(command) => Action::run(command),
+                    Err(e) => Action::Refused(e.to_string()),
+                }
+            }
+            Modify::Chamfer | Modify::Fillet => {
+                self.run(
+                    ctx,
+                    Action::Arm(dc_app::Tool::Adjust(Adjust::FilletCorners)),
+                );
+                let cut = if command == Modify::Chamfer {
+                    dc_app::edit::CornerCut::Chamfer
+                } else {
+                    dc_app::edit::CornerCut::Fillet
+                };
+                Action::Tool(dc_app::tool::Event::Option(
+                    dc_app::tool::ToolOption::CornerCut(cut),
+                ))
+            }
+            Modify::Array => Action::Arm(dc_app::Tool::Adjust(Adjust::Array)),
+            Modify::Mirror => Action::Arm(dc_app::Tool::Adjust(Adjust::Mirror)),
+            Modify::Join => Action::Arm(dc_app::Tool::Adjust(Adjust::Join)),
+            Modify::Offset => Action::Arm(dc_app::Tool::Adjust(Adjust::Offset)),
+            Modify::Trim => Action::Arm(dc_app::Tool::Trim),
+        };
+        self.run(ctx, follow);
+    }
+
     /// Saves to the project's file, or asks where when `as_new` or when
     /// it has none. Whether it was written.
     fn save(&mut self, as_new: bool) -> bool {
@@ -1257,13 +1342,25 @@ impl Shell {
                     files::file_name,
                 );
                 let title = self.strings().get(StrKey::AppDialogSaveTitle).to_owned();
-                match self.dialogs.save_project(&title, &file_name) {
-                    Some(path) => path,
-                    None => return false,
+                let Some(asked) = self.dialogs.save_project(&title, &file_name) else {
+                    return false;
+                };
+                // A project is a `.dcv`. A file the dialog was not asked
+                // about is never replaced unseen.
+                let path = files::with_extension(&asked, "dcv");
+                if path != asked && path.exists() {
+                    self.message = Some(self.strings().fmt(
+                        StrKey::AppMessageSaveExists,
+                        &[("name", &files::file_name(&path))],
+                    ));
+                    return false;
                 }
+                path
             }
         };
         let name = files::file_name(&path);
+        // The project is named after its file (capability 51).
+        self.app.name_after_file(&files::stem(&path));
         let written = self
             .app
             .serialize()
@@ -1847,6 +1944,9 @@ impl Shell {
             }
             Action::SetSnap(snap) => self.app.prefs_mut().snap = snap.normalized(),
             Action::SetAlignToStock(on) => self.app.prefs_mut().adjust.align_to_stock = on,
+            Action::SetKeepToolShapes(on) => self.app.prefs_mut().keep_tool_shapes = on,
+            Action::SetDrawingConstruction(on) => self.app.set_drawing_construction(on),
+            Action::Modify(command) => self.modify(ctx, command),
             Action::SetOrigin(origin) => self.app.prefs_mut().origin = origin,
             Action::AddFont => self.add_font(),
             Action::EditText(edit) => self.edit_text(&edit),
@@ -1882,6 +1982,10 @@ impl Shell {
                 }
             }
             Action::SetGridSpacing(spacing) => self.app.prefs_mut().grid_spacing_mm = spacing,
+            Action::UseForNewProjects => {
+                let post = self.app.project().post_processor.clone();
+                self.app.prefs_mut().machine = Some(post);
+            }
             Action::OpenLibrary => {
                 self.library = Some(panels::library::Sheet::open(
                     self.config.as_ref(),
@@ -1952,11 +2056,15 @@ impl Shell {
             Action::ZoomToSelection => {
                 let selected = self.app.selection().instances();
                 let pictures = self.app.selected_pictures();
-                let bounds = self
-                    .app
-                    .scene()
-                    .bounds_of(selected)
-                    .or_else(|| dc_app::pictures::bounds(self.app.project(), pictures));
+                // Shapes and pictures together frame their joint box.
+                let shapes = self.app.scene().bounds_of(selected);
+                let bounds = match (
+                    shapes,
+                    dc_app::pictures::bounds(self.app.project(), pictures),
+                ) {
+                    (Some(a), Some(b)) => Some(a.including(b.min).including(b.max)),
+                    (one, other) => one.or(other),
+                };
                 if let Some(bounds) = bounds {
                     let ways = self.viewport.fit_ways();
                     self.app.view_mut().camera.fit_clear(bounds, &ways);
@@ -1973,9 +2081,15 @@ impl Shell {
                 selection,
                 op,
                 field,
+                at_mm,
             } => {
                 // The user is at a row of their own choosing now.
                 self.finding = None;
+                // A row at a point frames it: where an outline crosses
+                // itself is seen, not read as coordinates.
+                if let Some(at) = at_mm {
+                    self.viewport.frame_point(at);
+                }
                 let owner = selection.as_ref().and_then(steps::owner);
                 if let Some(selection) = selection {
                     self.app.select(selection);
@@ -2090,6 +2204,12 @@ impl Shell {
                 }
             }
             Action::ToggleOperationHidden(id) => self.app.toggle_hidden(&id),
+            Action::EditForShape(op) => {
+                if let Some(op) = &op {
+                    panels::operations::reveal(ctx, op.clone());
+                }
+                self.app.edit(op);
+            }
             Action::ShowOperation(op) => {
                 self.app.edit(Some(op.clone()));
                 panels::operations::reveal(ctx, op);
@@ -2140,12 +2260,23 @@ impl Shell {
         };
         let strings = self.strings().clone();
         let title = strings.get(StrKey::ExportSetupSheetTitle);
-        let Some(path) = self
+        let Some(asked) = self
             .dialogs
             .save_setup_sheet(title, &setup.dir, &setup.file_name)
         else {
             return;
         };
+        // A setup sheet is an `.html` page, which a double-click opens in
+        // a browser; a file the dialog was not asked about is never
+        // replaced unseen.
+        let path = files::with_extension(&asked, "html");
+        if path != asked && path.exists() {
+            self.message = Some(strings.fmt(
+                StrKey::ExportSetupSheetExists,
+                &[("name", &files::file_name(&path))],
+            ));
+            return;
+        }
         let written = StagedFile::write(&path, setup.html.as_bytes())
             .and_then(|staged| commit_all(vec![staged]));
         self.message = Some(match written {
@@ -2324,8 +2455,10 @@ impl Shell {
 /// The part of `gui.toml`'s record only the user's own choices change:
 /// the appearance, what the Viewport draws and how it colours it, the
 /// last tab size, the Tool Library's units, where each project exports,
-/// the sizes dragged, and the snapping and drawing-tool settings. The rest (the recent files, the window's place, the panels
-/// and the sections) the app also changes by itself.
+/// the sizes dragged, the snapping and drawing-tool settings, and the
+/// machine new projects start with. The rest (the recent files, the
+/// window's place, the panels and the sections) the app also changes by
+/// itself.
 fn user_set(file: &GuiPrefs) -> impl PartialEq + '_ {
     (
         file.theme,
@@ -2338,19 +2471,9 @@ fn user_set(file: &GuiPrefs) -> impl PartialEq + '_ {
         &file.snap,
         &file.drawing,
         &file.text,
+        file.shape,
+        &file.machine,
     )
-}
-
-/// The coaster as `dreamcarve init coaster.svg` writes it: the stock round
-/// the drawing, the placeholder tool and the Profile, every feed and depth
-/// unset (the quick start fills them in; nothing is invented here).
-fn coaster() -> Result<dc_project::Project, String> {
-    let drawing = files::read_drawing(dc_app::import::DrawingFormat::Svg, COASTER_SVG)?;
-    let post = dc_project::latest_definition("grblhal")
-        .map_err(|e| e.to_string())?
-        .default_ref();
-    dc_job::project_from::drawing("coaster", drawing, post, dc_project::Units::Mm, true)
-        .map_err(|e| e.to_string())
 }
 
 /// The shortcuts read anywhere outside a sheet, even in a field: the
@@ -2392,15 +2515,18 @@ fn modifier_count(modifiers: Modifiers) -> usize {
 pub(crate) fn shortcut_action(app: &App, command: Shortcut) -> Option<Action> {
     let project = app.project();
     let selected = app.selection().instances();
-    // Pictures are selected on their own (capability 57): then the
-    // selection's commands are the Pictures rows'.
+    // Pictures alone take the Pictures rows' commands; with shapes, Hide,
+    // Show, Lock and Delete take both, and what only shapes have takes
+    // the shapes (capability 58b).
     let pictures = app.selected_pictures();
     let on_selection = |item: dc_app::tree::MenuItem| {
-        if pictures.is_empty() {
-            dc_app::tree::menu_command(project, item, selected).map(Action::run)
-        } else {
-            dc_app::tree::bitmap_menu_command(project, item, pictures).map(Action::run)
-        }
+        dc_app::items::menu_command(project, item, selected, pictures)
+            .or_else(|| {
+                (!selected.is_empty())
+                    .then(|| dc_app::tree::menu_command(project, item, selected))
+                    .flatten()
+            })
+            .map(Action::run)
     };
     // The Arrange group's own action on a selection; with every shape
     // locked it runs to say so in the status bar (acceptance 66).
@@ -2416,14 +2542,11 @@ pub(crate) fn shortcut_action(app: &App, command: Shortcut) -> Option<Action> {
         Shortcut::Quit => Some(Action::Quit),
         Shortcut::Undo => app.can_undo().then_some(Action::Undo),
         Shortcut::Redo => app.can_redo().then_some(Action::Redo),
+        // The visible shapes and the visible, unlocked pictures
+        // (capability 58b).
         Shortcut::SelectAll => {
-            let visible: Vec<_> = project
-                .instances
-                .iter()
-                .filter(|i| i.visible)
-                .map(|i| i.id.clone())
-                .collect();
-            (!visible.is_empty()).then_some(Action::Select(dc_app::Selection::Instances(visible)))
+            let all = dc_app::items::select_all(project);
+            (!all.is_empty()).then_some(Action::Select(all))
         }
         Shortcut::Cut => (!selected.is_empty()).then_some(Action::Cut),
         Shortcut::Copy => (!selected.is_empty()).then_some(Action::Copy),
@@ -2449,7 +2572,7 @@ pub(crate) fn shortcut_action(app: &App, command: Shortcut) -> Option<Action> {
         Shortcut::Hide => on_selection(dc_app::tree::MenuItem::Hide),
         Shortcut::Show => on_selection(dc_app::tree::MenuItem::Show),
         Shortcut::Lock if !pictures.is_empty() => {
-            dc_app::tree::toggle_bitmap_locked(project, pictures).map(Action::run)
+            dc_app::items::toggle_locked(project, selected, pictures).map(Action::run)
         }
         Shortcut::Lock => dc_app::tree::toggle_locked(project, selected).map(Action::run),
         Shortcut::Rename => selected

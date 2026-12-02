@@ -103,6 +103,7 @@ fn engrave_op(project: &Project, step_down_mm: f64) -> EngraveOp {
         tool: ToolId::new("t1"),
         depth_mm: Some(1.0),
         step_down_mm: Some(step_down_mm),
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         alternate_direction: false,
         enter: PathPoint::Auto,
         leave: PathPoint::Auto,
@@ -215,6 +216,40 @@ fn open_path_is_traced_on_the_line() {
     assert_eq!(laps.len(), 1, "{laps:?}");
     assert_approx_eq!(laps[0].z_mm, THICKNESS_MM - 1.0, TOL);
     assert_points(&laps[0].points, &L_FORWARD);
+}
+
+/// Even depth passes (the maintainer's request, 2026-11-29): 1 mm at a
+/// 0.4 mm step-down is three laps of 1/3 mm, where full steps cut 0.4,
+/// 0.4 and 0.2. Every lap of the rectangle is level at its Z, none is
+/// deeper than the step-down below the one above, each descent is at
+/// the plunge rate, and the moves pass [`assert_safe`].
+#[test]
+fn engrave_even_passes_cut_equal_depths() {
+    let p = rect_project();
+    let mut op = engrave_op(&p, 0.4);
+    for (passes, expected) in [
+        (
+            dc_project::DepthPasses::Even,
+            [THICKNESS_MM - 1.0 / 3.0, THICKNESS_MM - 2.0 / 3.0, 5.0],
+        ),
+        (dc_project::DepthPasses::FullStepsFirst, [5.6, 5.2, 5.0]),
+    ] {
+        op.depth_passes = passes;
+        let (tp, _) = generate(&p, &op);
+        let laps = laps(&tp);
+        assert_eq!(laps.len(), 3, "{passes:?}: {laps:?}");
+        let mut above = THICKNESS_MM;
+        for (lap, z) in laps.iter().zip(expected) {
+            assert_approx_eq!(lap.z_mm, z, TOL);
+            assert!(above - lap.z_mm <= 0.4 + EPS_MM, "{passes:?}: {laps:?}");
+            above = lap.z_mm;
+            // The move into the lap comes straight down at the plunge rate.
+            let descent = tp.moves[lap.first - 1];
+            assert!(!descent.is_rapid(), "{descent:?}");
+            assert_approx_eq!(descent.to.z, z, TOL);
+            assert_approx_eq!(descent.feed_mm_min.unwrap(), PLUNGE_MM_MIN, TOL);
+        }
+    }
 }
 
 /// Spec step 3: a closed path's block ends at its start.
