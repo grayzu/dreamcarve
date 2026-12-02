@@ -812,3 +812,220 @@ fn a_pasted_model_shares_its_model_here_and_brings_it_elsewhere() {
     assert!(app.project().models.is_empty());
     assert!(app.project().instances.is_empty());
 }
+
+/// Tells the links the file `models/block.stl` now holds what `found`
+/// was read from: two polls that agree, then the read.
+fn file_changed(harness: &mut Harness, found: &Update) -> dc_app::links::FileStat {
+    let stat = dc_app::links::FileStat {
+        bytes: found.stamp.bytes,
+        modified: None,
+    };
+    let links = harness.app.links_mut();
+    assert!(!links.wants_read("models/block.stl", stat), "seen once");
+    links.seen("models/block.stl", Some(stat), || {
+        panic!("the first poll reads nothing")
+    });
+    assert!(
+        links.wants_read("models/block.stl", stat),
+        "two polls agree"
+    );
+    links.seen("models/block.stl", Some(stat), || Ok(found.stamp));
+    assert!(!links.wants_read("models/block.stl", stat), "settled");
+    stat
+}
+
+/// Slice 14, capabilities 137 and 138: what the window says of a file
+/// that has changed. The offer names the file and its models, and is
+/// the mark on the model's row; ignored, it is no offer, and S27's
+/// warning stays, as a row of the Warnings drawer that `check` prints
+/// too. Applied, the line says what changed, in the project's units.
+#[test]
+fn a_changed_file_is_offered_and_said_in_the_apps_words() {
+    use dc_app::links::{applied, change_text, offered_line, offers};
+    let mut harness = relief();
+    harness.app.mark_saved(b"", Some("job/relief.dcv".into()));
+    assert!(offers(&harness.app).is_empty());
+    let found = taller(harness.app.project());
+    file_changed(&mut harness, &found);
+
+    let offered = offers(&harness.app);
+    assert_eq!(offered.len(), 1);
+    assert_eq!(offered[0].path, "models/block.stl");
+    assert_eq!(offered[0].line, "block.stl has changed");
+    assert_eq!(offered[0].models, [ModelId::new("m1")]);
+    assert_eq!(
+        offered_line(&harness.app, &ModelId::new("m1")).as_deref(),
+        Some("block.stl has changed")
+    );
+    assert_eq!(offered_line(&harness.app, &ModelId::new("m2")), None);
+
+    // The drawer's row, and the line `check` prints.
+    let rows: Vec<_> = dc_app::warnings::panel(&harness.app)
+        .into_iter()
+        .flat_map(|group| group.rows)
+        .filter(|row| row.code.as_deref() == Some("model_source_changed"))
+        .collect();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].level, dc_app::warnings::Level::Warning);
+    assert!(
+        rows[0].shown.starts_with("models/block.stl has changed"),
+        "{}",
+        rows[0].shown
+    );
+    assert_eq!(rows[0].line, harness.app.source_lines()[0]);
+    let warnings = dc_app::warnings::counts(&harness.app).warnings;
+
+    // What the update would say.
+    let strings = harness.app.strings().clone();
+    let project = harness.app.project().clone();
+    assert_eq!(
+        change_text(&strings, dc_project::Units::Mm, &found.changes[0]),
+        "Z 4.0 → 10.0 mm · outline changed"
+    );
+    assert_eq!(
+        change_text(&strings, dc_project::Units::Inch, &found.changes[0]),
+        "Z 0.157 → 0.394 in · outline changed"
+    );
+    let said = applied(&strings, &project, &found);
+    assert_eq!(said.title, "block.stl: Z 4.0 → 10.0 mm · outline changed");
+    assert!(said.lines.is_empty());
+    assert_eq!(said.added, None);
+
+    // Ignored: no offer, the warning stays.
+    let project = harness.app.project().clone();
+    harness
+        .app
+        .links_mut()
+        .ignore(&project, &ModelId::new("m1"));
+    assert!(offers(&harness.app).is_empty());
+    assert_eq!(offered_line(&harness.app, &ModelId::new("m1")), None);
+    assert_eq!(dc_app::warnings::counts(&harness.app).warnings, warnings);
+
+    // Taken: nothing is offered and nothing warned of.
+    harness.run(Command::UpdateModels(found)).expect("taken");
+    assert!(offers(&harness.app).is_empty());
+    assert!(
+        dc_app::warnings::panel(&harness.app)
+            .into_iter()
+            .flat_map(|group| group.rows)
+            .all(|row| row.code.as_deref() != Some("model_source_changed"))
+    );
+}
+
+/// Slice 14, capabilities 136, 137 and 139: a model's Source in
+/// Properties. The path is the one recorded; the state follows the
+/// links; only a file that is there, at a path that is followed, can be
+/// shown or opened; and a path that is never followed says why, with
+/// validation's warning at it.
+#[test]
+fn a_models_source_reads_its_path_and_its_state() {
+    use dc_app::models::{SourceShown, section};
+    let mut harness = relief();
+    let block = InstanceId::new("i2");
+    let source = |harness: &Harness, id: &InstanceId| section(&harness.app, id).unwrap().source;
+
+    // Not saved yet: a path below the project's folder is nowhere.
+    let shown = source(&harness, &block);
+    assert_eq!(shown.path, "models/block.stl");
+    assert_eq!(shown.shown, SourceShown::NotFollowed);
+    assert_eq!(shown.state, "Not followed until the project is saved");
+    assert!(!shown.on_disk && !shown.follow);
+
+    harness.app.mark_saved(b"", Some("job/relief.dcv".into()));
+    let shown = source(&harness, &block);
+    assert_eq!(
+        (shown.shown, shown.state.as_str()),
+        (SourceShown::Same, "Up to date")
+    );
+    assert!(!shown.on_disk, "not looked at yet");
+
+    let found = taller(harness.app.project());
+    let stat = file_changed(&mut harness, &found);
+    let shown = source(&harness, &block);
+    assert_eq!(
+        (shown.shown, shown.state.as_str()),
+        (SourceShown::Changed, "Changed")
+    );
+    assert!(shown.on_disk);
+
+    harness
+        .app
+        .links_mut()
+        .seen("models/block.stl", None, || panic!("nothing to read"));
+    let shown = source(&harness, &block);
+    assert_eq!(
+        (shown.shown, shown.state.as_str()),
+        (SourceShown::Missing, "Not found")
+    );
+    assert!(!shown.on_disk);
+
+    let later = dc_app::links::FileStat {
+        bytes: stat.bytes + 1,
+        modified: None,
+    };
+    for _ in 0..2 {
+        harness
+            .app
+            .links_mut()
+            .seen("models/block.stl", Some(later), || {
+                Err("it ends early".into())
+            });
+    }
+    let shown = source(&harness, &block);
+    assert_eq!(shown.shown, SourceShown::Unreadable);
+    assert_eq!(shown.state, "Cannot be read: it ends early");
+    assert!(shown.on_disk, "it is there to open and look at");
+
+    // The switch.
+    harness
+        .run(Command::SetModel {
+            id: ModelId::new("m1"),
+            edit: ModelEdit::Follow(true),
+        })
+        .expect("followed");
+    assert!(source(&harness, &block).follow);
+
+    // A network path: not followed, with the reason and the warning.
+    let model = harness.app.project().models[0].clone();
+    let network = dc_project::ModelSource {
+        path: r"\\host\share\block.stl".into(),
+        ..model.source.clone().unwrap()
+    };
+    harness
+        .run(Command::RelinkModel {
+            id: model.id.clone(),
+            source: Some(network),
+        })
+        .expect("relinked");
+    let shown = source(&harness, &block);
+    assert_eq!(shown.path, r"\\host\share\block.stl");
+    assert_eq!(shown.shown, SourceShown::NotFollowed);
+    assert_eq!(
+        shown.state,
+        "Not followed: a network path is opened only when you name the file"
+    );
+    assert!(!shown.on_disk);
+    assert!(
+        shown.problems.text().contains("a network path"),
+        "{}",
+        shown.problems.text()
+    );
+
+    // No file at all.
+    harness
+        .run(Command::RelinkModel {
+            id: model.id,
+            source: None,
+        })
+        .expect("unlinked");
+    let shown = source(&harness, &block);
+    assert_eq!(
+        (shown.shown, shown.path.as_str()),
+        (SourceShown::None, "No file")
+    );
+    // The heightmap never had one.
+    assert_eq!(
+        source(&harness, &InstanceId::new("i3")).shown,
+        SourceShown::None
+    );
+}

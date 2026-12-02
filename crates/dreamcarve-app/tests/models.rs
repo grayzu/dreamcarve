@@ -27,8 +27,9 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::{
-    QueuedDialogs, command_key, copy_fixture, fixture, go_to, harness, options, scratch, settle,
-    settle_picture, wgpu_harness,
+    QueuedDialogs, RecordedSources, box_stl, command_key, copy_fixture, fixture, go_to, harness,
+    options, options_with, scratch, settle, settle_picture, settle_sources, wgpu_harness,
+    with_model,
 };
 use dc_app::Selection;
 use dc_project::{InstanceId, MeshUnits, ModelShape};
@@ -384,7 +385,7 @@ fn a_dropped_picture_is_a_picture_until_it_is_made_a_model() {
 /// and Z alone once it is opened; Top moves it in Z; a quarter turn and
 /// Reset are one step each. The model's Source is slice 14's.
 #[test]
-fn properties_show_size_top_and_turn() {
+fn properties_show_size_top_turn_and_source() {
     let dir = scratch("model-properties");
     let mut h = relief(&dir, 1300.0);
     h.state_mut()
@@ -475,6 +476,75 @@ fn properties_show_size_top_and_turn() {
     };
     assert!(mesh.flipped);
     assert_eq!(h.state().app().undo_label(), Some("Flip “relief” over"));
+
+    // Source: the example's model records no file, and can be given one.
+    assert!(h.query_by_label("Source").is_some());
+    assert!(h.query_by_label("No file").is_some());
+    assert!(!button(&h, "Relink…").accesskit_node().is_disabled());
+    assert!(
+        h.query_by_role_and_label(Role::Switch, "Update automatically")
+            .is_none(),
+        "nothing to follow"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+
+    // A model read from a file beside the project: its path as recorded,
+    // its state, and the file handed to the system only on a click.
+    let dir = scratch("model-properties-source");
+    let (dialogs, sources) = (QueuedDialogs::default(), RecordedSources::default());
+    let mut h = linked(&dir, &dialogs, &sources);
+    let placed = h.state().app().project().instances[0].id.clone();
+    h.state_mut()
+        .app_mut()
+        .select(Selection::Instances(vec![placed]));
+    look_twice(&mut h);
+    assert!(
+        h.query_by_label("tray.stl").is_some(),
+        "the path, as recorded"
+    );
+    assert!(h.query_by_label("Up to date").is_some());
+    assert!(
+        h.query_all_by_role(Role::Button)
+            .all(|n| n.accesskit_node().label().as_deref() != Some("Update from file…")),
+        "a file that is followed is updated from itself"
+    );
+    sources.clear();
+    button(&h, "Open").click();
+    h.run();
+    button(&h, "Show in folder").click();
+    h.run();
+    let file = dreamcarve_shell::model_source::project_dir(&dir.join("job.dcv")).join("tray.stl");
+    let asked = sources.asked();
+    let handed: Vec<&String> = asked.iter().filter(|a| *a != "stat tray.stl").collect();
+    assert_eq!(
+        handed,
+        [
+            &format!("open {}", file.display()),
+            &format!("show {}", file.display())
+        ],
+        "the file, once it is found to be there, and nothing else: {asked:?}"
+    );
+    let opened = asked.iter().position(|a| a.starts_with("open ")).unwrap();
+    assert_eq!(asked[opened - 1], "stat tray.stl", "looked at first");
+
+    // Changed: the state says so, and Update is here too.
+    std::fs::write(dir.join("tray.stl"), box_stl(30.0, 20.0, 12.0)).unwrap();
+    look_twice(&mut h);
+    assert!(h.query_by_label("Changed").is_some());
+    assert_eq!(
+        h.query_all_by_role(Role::Button)
+            .filter(|n| n.accesskit_node().label().as_deref() == Some("Update"))
+            .count(),
+        2,
+        "on the change line and in Properties"
+    );
+    // Gone: not found, nothing to open, and the model is as it was.
+    std::fs::remove_file(dir.join("tray.stl")).unwrap();
+    refocus(&mut h);
+    assert!(h.query_by_label("Not found").is_some());
+    assert!(button(&h, "Open").accesskit_node().is_disabled());
+    assert!(button(&h, "Show in folder").accesskit_node().is_disabled());
+    assert_eq!(field_value(&h, "Size Z"), "10");
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -850,5 +920,694 @@ fn new_from_model_makes_a_project_round_the_model() {
         h.query_by_label("Start with a drawing").is_none(),
         "the start screen goes when a model arrives"
     );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Deleting a model's last instance takes the model out of the project
+/// with it, and one undo brings both back; a copy pasted in the same
+/// project shares the model, and one pasted into another project brings
+/// it along. Driven by the keys and the clipboard's events, as a user
+/// does it.
+#[test]
+fn delete_and_paste_keep_a_models_project_whole() {
+    let dir = scratch("model-delete-paste");
+    let mut h = relief(&dir, 900.0);
+    let valid = |h: &H| {
+        dc_project::validate(h.state().app().project())
+            .iter()
+            .all(|problem| !problem.is_error())
+    };
+    h.state_mut()
+        .app_mut()
+        .select(Selection::Instances(vec![id("i1")]));
+    h.run();
+    // Copy, paste: two shapes of one model.
+    h.event(egui::Event::Copy);
+    h.run();
+    h.event(egui::Event::Paste(String::new()));
+    h.run();
+    let project = h.state().app().project();
+    assert_eq!(project.models.len(), 1, "nothing embedded twice");
+    assert_eq!(
+        project
+            .definitions
+            .values()
+            .filter(|d| d.model.is_some())
+            .count(),
+        2
+    );
+    assert!(valid(&h));
+    command_key(&h, egui::Key::Z);
+    h.run();
+
+    // Delete the one instance: the model goes too; undo restores both.
+    let before = h.state().app().project().clone();
+    h.state_mut()
+        .app_mut()
+        .select(Selection::Instances(vec![id("i1")]));
+    h.run();
+    h.key_press(egui::Key::Delete);
+    h.run();
+    let project = h.state().app().project();
+    assert!(project.models.is_empty(), "no model stays embedded");
+    assert!(project.definitions.values().all(|d| d.model.is_none()));
+    settle_pictures(&mut h);
+    assert_eq!(h.state().model_pictures().0, 0);
+    command_key(&h, egui::Key::Z);
+    h.run();
+    assert_eq!(h.state().app().project(), &before);
+
+    // Into another project: the model comes with the shape.
+    h.state_mut()
+        .app_mut()
+        .select(Selection::Instances(vec![id("i1")]));
+    h.run();
+    h.event(egui::Event::Copy);
+    h.run();
+    let mut other = dc_app::App::new_project().expect("a new project");
+    other.stock.thickness_mm = Some(12.0);
+    h.state_mut().app_mut().reset(other);
+    h.run();
+    h.event(egui::Event::Paste(String::new()));
+    h.run();
+    let project = h.state().app().project();
+    assert_eq!(project.models.len(), 1, "the model came with it");
+    assert_eq!(project.instances.len(), 1);
+    assert!(valid(&h), "{:?}", dc_project::validate(project));
+    let pasted = project.instances[0].id.clone();
+    assert_eq!(field_value(&h, "Top"), "0", "its Top, in this stock");
+    let _ = pasted;
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+// ---- Slice 14: links ----
+
+/// A project `job.dcv` in `dir`, 100 × 100 × 20 mm, with the model
+/// `tray` read from `tray.stl` beside it, a box 30 × 20 × 10; the
+/// project's path.
+fn linked_job(dir: &Path) -> PathBuf {
+    std::fs::write(dir.join("tray.stl"), box_stl(30.0, 20.0, 10.0)).unwrap();
+    let mut project = dc_app::App::new_project().expect("a new project");
+    project.stock.thickness_mm = Some(20.0);
+    let project = with_model(&project, &dir.join("tray.stl"), "tray", "tray.stl");
+    let path = dir.join("job.dcv");
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    path
+}
+
+/// A window on [`linked_job`], on the Design step, with what it asks of
+/// the file system recorded.
+fn linked(dir: &Path, dialogs: &QueuedDialogs, sources: &RecordedSources) -> H {
+    let job = linked_job(dir);
+    let mut h = harness(
+        options_with(&dir.join("config"), Some(job), dialogs, sources),
+        1280.0,
+        1300.0,
+    );
+    settle(&mut h);
+    go_to(&mut h, "Design");
+    h
+}
+
+/// The window loses the focus and gains it again: the user comes back
+/// from the modelling program, and the files are looked at.
+fn refocus(h: &mut H) {
+    h.input_mut().focused = false;
+    h.step();
+    h.input_mut().focused = true;
+    settle_sources(h);
+}
+
+/// Two looks at the files: the second agrees with the first, so a file
+/// that has changed is read.
+fn look_twice(h: &mut H) {
+    refocus(h);
+    refocus(h);
+}
+
+fn tray() -> dc_project::ModelId {
+    dc_project::ModelId::new("m1")
+}
+
+/// The change line: the one status of the window that names `said`.
+fn status<'h>(h: &'h H, said: &str) -> Option<egui_kittest::Node<'h>> {
+    h.query_all_by_role(Role::Status).find(|node| {
+        node.accesskit_node()
+            .label()
+            .is_some_and(|label| label.contains(said))
+    })
+}
+
+fn model_height(h: &H) -> f64 {
+    let instance = h.state().app().project().instances[0].id.clone();
+    dc_job::model::placement(h.state().app().project(), &instance)
+        .unwrap()
+        .size_mm[2]
+}
+
+/// Acceptance 169 and 194, capabilities 137 and 138: the change line.
+/// The file written again with the same bytes offers nothing; one that
+/// does not read whole offers nothing; the changed file is offered in
+/// place, at the top of the Design step's panel and on the model's row,
+/// as *tray.stl has changed* with **Update** and **Ignore**, and no
+/// dialog. Ignore hides the offer until the file changes again, and the
+/// warning of S27 stays. Update is one undo step; the line then says
+/// what changed, with **Undo**, for eight seconds.
+#[test]
+fn the_change_line_updates_and_ignores() {
+    let dir = scratch("links-change-line");
+    let (dialogs, sources) = (QueuedDialogs::default(), RecordedSources::default());
+    let mut h = linked(&dir, &dialogs, &sources);
+    let file = dir.join("tray.stl");
+    assert!(
+        sources.asked().contains(&"stat tray.stl".to_owned()),
+        "the file is looked at when the project opens: {:?}",
+        sources.asked()
+    );
+    look_twice(&mut h);
+    assert!(status(&h, "has changed").is_none());
+    let before = h.state().app().project().clone();
+
+    // The same bytes, written again: read once, and nothing offered.
+    sources.clear();
+    std::fs::write(&file, box_stl(30.0, 20.0, 10.0)).unwrap();
+    look_twice(&mut h);
+    assert!(status(&h, "has changed").is_none(), "the same bytes");
+    assert!(h.state().app().source_lines().is_empty());
+
+    // Half written: an STL that says twelve triangles and holds six.
+    let whole = box_stl(30.0, 24.0, 16.0);
+    std::fs::write(&file, &whole[..whole.len() / 2]).unwrap();
+    look_twice(&mut h);
+    assert!(
+        status(&h, "has changed").is_none(),
+        "a file that does not read whole is not offered"
+    );
+    assert!(h.state().app().source_lines().is_empty());
+
+    // Written whole.
+    std::fs::write(&file, &whole).unwrap();
+    refocus(&mut h);
+    assert!(
+        status(&h, "has changed").is_none(),
+        "one look is not enough: the file may still be growing"
+    );
+    refocus(&mut h);
+    assert!(h.query_by_role(Role::Dialog).is_none(), "never a dialog");
+    let panel = h.state().layout().step_panel.expect("the step panel");
+    let lines: Vec<_> = h
+        .query_all_by_role(Role::Status)
+        .filter(|node| node.accesskit_node().label().as_deref() == Some("tray.stl has changed"))
+        .map(|node| node.rect())
+        .collect();
+    assert_eq!(lines.len(), 2, "the strip and the mark on the model's row");
+    assert!(lines.iter().all(|rect| panel.contains_rect(*rect)));
+    assert!(
+        lines.iter().any(|rect| rect.width() > panel.width() / 2.0),
+        "the strip spans the panel"
+    );
+    assert_eq!(h.state().app().project(), &before, "nothing is replaced");
+    assert_eq!(h.state().app().source_lines().len(), 1, "S27");
+
+    // Ignore: no offer, the warning stays.
+    button(&h, "Ignore").click();
+    h.run();
+    assert!(status(&h, "has changed").is_none());
+    assert_eq!(h.state().app().source_lines().len(), 1);
+    assert_eq!(h.state().app().project(), &before);
+    look_twice(&mut h);
+    assert!(status(&h, "has changed").is_none(), "still ignored");
+
+    // The file changes again: offered again. Update takes it.
+    std::fs::write(&file, box_stl(30.0, 24.0, 16.5)).unwrap();
+    look_twice(&mut h);
+    assert!(status(&h, "tray.stl has changed").is_some());
+    let steps = h.state().app().history().undo_labels().count();
+    button(&h, "Update").click();
+    settle_sources(&mut h);
+    let app = h.state().app();
+    assert_eq!(app.undo_label(), Some("Update model “tray”"));
+    assert_eq!(app.history().undo_labels().count(), steps + 1, "one step");
+    assert!((model_height(&h) - 16.5).abs() < 1e-6);
+    assert!(app.source_lines().is_empty());
+    assert!(status(&h, "has changed").is_none());
+    assert!(
+        status(&h, "tray.stl: Z 10.0 → 16.5 mm · outline changed").is_some(),
+        "the line says what changed"
+    );
+
+    // Undo, from the line: the model as it was, and the offer again.
+    button(&h, "Undo").click();
+    h.run();
+    assert_eq!(h.state().app().project(), &before);
+    assert!(status(&h, "tray.stl has changed").is_some());
+
+    // Taken again; eight seconds on, the line has gone.
+    button(&h, "Update").click();
+    settle_sources(&mut h);
+    assert!(status(&h, "Z 10.0 → 16.5 mm").is_some());
+    assert!(
+        h.query_all_by_role(Role::Button)
+            .any(|n| n.accesskit_node().label().as_deref() == Some("Undo"))
+    );
+    // A quarter of a second a frame.
+    for _ in 0..34 {
+        h.step();
+    }
+    settle_sources(&mut h);
+    assert!(status(&h, "Z 10.0 → 16.5 mm").is_none(), "after 8 s");
+    assert!((model_height(&h) - 16.5).abs() < 1e-6, "the update stays");
+
+    // The file deleted: not found, and nothing else changes.
+    let held = h.state().app().project().clone();
+    std::fs::remove_file(&file).unwrap();
+    refocus(&mut h);
+    assert_eq!(
+        h.state().app().links().state(&held, &tray()),
+        dc_job::model::SourceState::Missing
+    );
+    assert_eq!(h.state().app().project(), &held);
+    assert!(status(&h, "has changed").is_none());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capability 137, "every 2 s while the window has the focus": with no
+/// change of focus, a changed file is offered once two looks, two
+/// seconds apart, have agreed on it; and a window that does not have the
+/// focus looks at nothing.
+#[test]
+fn a_focused_window_looks_every_two_seconds() {
+    let dir = scratch("links-timer");
+    let (dialogs, sources) = (QueuedDialogs::default(), RecordedSources::default());
+    let mut h = linked(&dir, &dialogs, &sources);
+    look_twice(&mut h);
+    std::fs::write(dir.join("tray.stl"), box_stl(30.0, 20.0, 12.0)).unwrap();
+
+    // Without the focus: nothing is asked.
+    h.input_mut().focused = false;
+    h.step();
+    sources.clear();
+    for _ in 0..40 {
+        h.step();
+    }
+    assert_eq!(sources.asked(), Vec::<String>::new());
+    assert!(status(&h, "has changed").is_none());
+
+    // With it: at once, then every two seconds (eight frames).
+    h.input_mut().focused = true;
+    h.step();
+    assert_eq!(sources.asked(), ["stat tray.stl"]);
+    for _ in 0..7 {
+        h.step();
+    }
+    assert_eq!(sources.asked(), ["stat tray.stl"], "not before 2 s");
+    for _ in 0..2 {
+        h.step();
+    }
+    settle_sources(&mut h);
+    assert_eq!(
+        sources.asked().first().map(String::as_str),
+        Some("stat tray.stl")
+    );
+    assert!(
+        sources.asked().contains(&"read tray.stl".to_owned()),
+        "two looks agreed, so the file is read: {:?}",
+        sources.asked()
+    );
+    assert!(status(&h, "tray.stl has changed").is_some());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Design, "A recorded path is not trusted": a project that records a
+/// network path, a device path and a path out of its folder causes no
+/// access to the file system for them, however long it is open. Their
+/// models read *not followed* with the reason, cannot be shown or
+/// opened, and are never followed. *Update from file…* reads a file the
+/// user names, and *Relink…* points the model at one.
+#[test]
+fn a_path_that_is_not_followed_is_never_touched() {
+    let dir = scratch("links-not-followed");
+    std::fs::write(dir.join("tray.stl"), box_stl(30.0, 20.0, 10.0)).unwrap();
+    let mut project = dc_app::App::new_project().expect("a new project");
+    project.stock.thickness_mm = Some(20.0);
+    for (name, recorded) in [
+        ("net", "//host/share/tray.stl"),
+        ("unc", r"\\host\share\tray.stl"),
+        ("port", r"\\.\COM1"),
+        ("out", "../tray.stl"),
+    ] {
+        project = with_model(&project, &dir.join("tray.stl"), name, recorded);
+        // Followed in the file: it is not followed all the same.
+        project
+            .models
+            .last_mut()
+            .unwrap()
+            .source
+            .as_mut()
+            .unwrap()
+            .follow = true;
+    }
+    let job = dir.join("job.dcv");
+    std::fs::write(&job, dc_project::save(&project).unwrap()).unwrap();
+    let (dialogs, sources) = (QueuedDialogs::default(), RecordedSources::default());
+    let mut h = harness(
+        options_with(&dir.join("config"), Some(job), &dialogs, &sources),
+        1280.0,
+        1300.0,
+    );
+    settle(&mut h);
+    go_to(&mut h, "Design");
+    for _ in 0..3 {
+        look_twice(&mut h);
+    }
+    for _ in 0..40 {
+        h.step();
+    }
+    assert_eq!(
+        sources.asked(),
+        Vec::<String>::new(),
+        "nothing is asked of the file system for a path that is not followed"
+    );
+    assert!(!h.state().update_waiting());
+    // Validation warns of each.
+    let warned = h
+        .state()
+        .app()
+        .warnings()
+        .iter()
+        .filter(|finding| finding.code.as_deref() == Some("model_source_not_followed"))
+        .count();
+    assert_eq!(warned, 4);
+
+    // Properties: the path as recorded, why it is not followed, and
+    // nothing to hand the system.
+    let first = h.state().app().project().instances[0].id.clone();
+    h.state_mut()
+        .app_mut()
+        .select(Selection::Instances(vec![first.clone()]));
+    h.run();
+    assert!(h.query_by_label("//host/share/tray.stl").is_some());
+    assert!(
+        h.query_by_label("Not followed: a network path is opened only when you name the file")
+            .is_some()
+    );
+    for name in ["Show in folder", "Open"] {
+        assert!(button(&h, name).accesskit_node().is_disabled(), "{name}");
+    }
+    assert!(
+        h.get_by_role_and_label(Role::Switch, "Update automatically")
+            .accesskit_node()
+            .is_disabled(),
+        "a file that is not followed is never followed automatically"
+    );
+
+    // Update from file…: the file the user names is read.
+    let taller = dir.join("taller.stl");
+    std::fs::write(&taller, box_stl(30.0, 20.0, 14.0)).unwrap();
+    dialogs.answer(&taller);
+    button(&h, "Update from file…").click();
+    settle_sources(&mut h);
+    assert_eq!(
+        dialogs.asked().last().map(String::as_str),
+        Some("open_model")
+    );
+    assert_eq!(sources.asked(), [format!("named {}", taller.display())]);
+    let placed = dc_job::model::placement(h.state().app().project(), &first).unwrap();
+    assert!((placed.size_mm[2] - 14.0).abs() < 1e-6, "{placed:?}");
+    assert_eq!(h.state().app().undo_label(), Some("Update model “net”"));
+    assert_eq!(
+        h.state().app().project().models[0]
+            .source
+            .as_ref()
+            .unwrap()
+            .path,
+        "//host/share/tray.stl",
+        "it records the same path"
+    );
+
+    // Relink…: the model is pointed at a file on this computer, which is
+    // followed from then on.
+    sources.clear();
+    dialogs.answer(&taller);
+    button(&h, "Relink…").click();
+    settle_sources(&mut h);
+    assert_eq!(h.state().app().undo_label(), Some("Relink “net”"));
+    assert_eq!(
+        h.state().app().project().models[0]
+            .source
+            .as_ref()
+            .unwrap()
+            .path,
+        "taller.stl"
+    );
+    look_twice(&mut h);
+    assert!(sources.asked().contains(&"stat taller.stl".to_owned()));
+    assert!(
+        sources.asked().iter().all(|asked| !asked.contains("host")
+            && !asked.contains("COM1")
+            && !asked.contains("..")),
+        "{:?}",
+        sources.asked()
+    );
+    assert!(h.query_by_label("Up to date").is_some());
+    assert!(!button(&h, "Open").accesskit_node().is_disabled());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Acceptance 172, capability 139, S27: with *Update automatically* on,
+/// a changed file is taken without asking, as one undo step, and said
+/// in the status bar. A change that arrives while the Export step is
+/// open waits: the step says the file has changed and what is exported
+/// is the project's model; once the step is left the file is taken, and
+/// the Export step's mark is cleared.
+#[test]
+fn following_waits_for_an_export() {
+    let dir = scratch("links-follow");
+    let job = dir.join("plaque.dcv");
+    std::fs::write(dir.join("tray.stl"), box_stl(30.0, 20.0, 4.0)).unwrap();
+    let plaque = std::fs::read(
+        common::repo_root()
+            .join("crates/dreamcarve/tests/fixtures/holds-slug-migration/plaque.dcv"),
+    )
+    .unwrap();
+    let plaque = dc_project::load(&plaque).unwrap().project;
+    let project = with_model(&plaque, &dir.join("tray.stl"), "tray", "tray.stl");
+    std::fs::write(&job, dc_project::save(&project).unwrap()).unwrap();
+    let (dialogs, sources) = (QueuedDialogs::default(), RecordedSources::default());
+    let mut h = harness(
+        options_with(&dir.join("config"), Some(job), &dialogs, &sources),
+        1280.0,
+        1300.0,
+    );
+    settle(&mut h);
+    go_to(&mut h, "Design");
+    look_twice(&mut h);
+    let model = h.state().app().project().models[0].id.clone();
+    let instance = h
+        .state()
+        .app()
+        .project()
+        .instances
+        .last()
+        .unwrap()
+        .id
+        .clone();
+    let height = |h: &H| {
+        dc_job::model::placement(h.state().app().project(), &instance)
+            .unwrap()
+            .size_mm[2]
+    };
+
+    // The switch, in Properties.
+    h.state_mut()
+        .app_mut()
+        .select(Selection::Instances(vec![instance.clone()]));
+    h.run();
+    let switch = h.get_by_role_and_label(Role::Switch, "Update automatically");
+    assert_eq!(switch.accesskit_node().toggled(), Some(Toggled::False));
+    switch.click();
+    h.run();
+    assert!(
+        h.state().app().project().models[0]
+            .source
+            .as_ref()
+            .unwrap()
+            .follow
+    );
+    assert_eq!(
+        h.state().app().undo_label(),
+        Some("Set automatic update of “tray”")
+    );
+
+    // A change is taken without asking, and announced.
+    std::fs::write(dir.join("tray.stl"), box_stl(30.0, 20.0, 5.0)).unwrap();
+    let steps = h.state().app().history().undo_labels().count();
+    look_twice(&mut h);
+    settle_sources(&mut h);
+    assert!((height(&h) - 5.0).abs() < 1e-6, "{}", height(&h));
+    assert_eq!(h.state().app().undo_label(), Some("Update model “tray”"));
+    assert_eq!(h.state().app().history().undo_labels().count(), steps + 1);
+    assert_eq!(
+        h.state().message(),
+        Some("Updated automatically. tray.stl: Z 4.0 → 5.0 mm")
+    );
+    assert!(status(&h, "has changed").is_none(), "nothing was asked");
+
+    // Export, and stay on the step.
+    settle(&mut h);
+    go_to(&mut h, "Export");
+    settle(&mut h);
+    h.get_by_role_and_label(Role::Button, "Export G-code")
+        .click();
+    h.run();
+    assert_eq!(
+        h.state().step_states().of(dc_app::steps::Step::Export),
+        dc_app::steps::State::Complete,
+        "exported"
+    );
+    // The result is a sheet over the window: closed, the step stays.
+    let sheet_open = h
+        .query_all_by_role(Role::Button)
+        .any(|n| n.accesskit_node().label().as_deref() == Some("Done"));
+    if sheet_open {
+        button(&h, "Done").click();
+        h.run();
+    }
+
+    // The file changes during the export: it waits.
+    std::fs::write(dir.join("tray.stl"), box_stl(30.0, 20.0, 6.0)).unwrap();
+    look_twice(&mut h);
+    settle_sources(&mut h);
+    assert!((height(&h) - 5.0).abs() < 1e-6, "not during an export");
+    assert!(h.state().update_waiting());
+    assert_eq!(h.state().app().source_lines().len(), 1, "S27");
+    let warned = h
+        .query_all_by_role(Role::Alert)
+        .find(|node| {
+            node.accesskit_node()
+                .label()
+                .is_some_and(|label| label.contains("tray.stl has changed"))
+        })
+        .expect("the Export step says the file has changed");
+    assert!(
+        warned
+            .accesskit_node()
+            .label()
+            .unwrap()
+            .contains("when you leave the Export step")
+    );
+    assert_eq!(
+        h.state().step_states().of(dc_app::steps::Step::Export),
+        dc_app::steps::State::Complete
+    );
+
+    // The step left: taken, one undo step, and the mark cleared.
+    let steps = h.state().app().history().undo_labels().count();
+    go_to(&mut h, "Design");
+    settle_sources(&mut h);
+    settle(&mut h);
+    assert!((height(&h) - 6.0).abs() < 1e-6, "{}", height(&h));
+    assert!(!h.state().update_waiting());
+    assert_eq!(h.state().app().history().undo_labels().count(), steps + 1);
+    assert_ne!(
+        h.state().step_states().of(dc_app::steps::Step::Export),
+        dc_app::steps::State::Complete,
+        "a program on disk is not the new model's"
+    );
+    assert!(h.state().app().source_lines().is_empty());
+    let _ = model;
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capability 138 and acceptance 171, in the window: a file of several
+/// bodies. The body that changed is updated; the one the file has
+/// gained is offered, *1 new body* with **Add**, and added only then;
+/// the one it has lost is listed, its model left as it is.
+#[test]
+fn a_new_body_is_offered_and_a_gone_one_listed() {
+    let dir = scratch("links-bodies");
+    // Two boxes apart, as one STL of two bodies; then one, then three.
+    let boxes = |sizes: &[(f32, f32)]| {
+        let mut stl = vec![0_u8; 80];
+        stl.extend_from_slice(&(12 * u32::try_from(sizes.len()).unwrap()).to_le_bytes());
+        for (k, (side, height)) in sizes.iter().enumerate() {
+            let one = box_stl(*side, *side, *height);
+            #[allow(clippy::cast_precision_loss, reason = "a small index")]
+            let shift = 40.0 * k as f32;
+            for triangle in one[84..].chunks(50) {
+                stl.extend_from_slice(&triangle[..12]);
+                for corner in triangle[12..48].chunks(12) {
+                    let x = f32::from_le_bytes(corner[..4].try_into().unwrap()) + shift;
+                    stl.extend_from_slice(&x.to_le_bytes());
+                    stl.extend_from_slice(&corner[4..]);
+                }
+                stl.extend_from_slice(&[0_u8; 2]);
+            }
+        }
+        stl
+    };
+    let file = dir.join("parts.stl");
+    std::fs::write(&file, boxes(&[(20.0, 8.0), (10.0, 5.0)])).unwrap();
+    let mut project = dc_app::App::new_project().expect("a new project");
+    project.stock.thickness_mm = Some(20.0);
+    let project = with_model(&project, &file, "parts", "parts.stl");
+    assert_eq!(project.models.len(), 2, "two bodies, two models");
+    let job = dir.join("job.dcv");
+    std::fs::write(&job, dc_project::save(&project).unwrap()).unwrap();
+    let (dialogs, sources) = (QueuedDialogs::default(), RecordedSources::default());
+    let mut h = harness(
+        options_with(&dir.join("config"), Some(job), &dialogs, &sources),
+        1280.0,
+        1300.0,
+    );
+    settle(&mut h);
+    go_to(&mut h, "Design");
+    look_twice(&mut h);
+
+    // A third body, and the second changed.
+    std::fs::write(&file, boxes(&[(20.0, 8.0), (10.0, 6.0), (12.0, 3.0)])).unwrap();
+    look_twice(&mut h);
+    button(&h, "Update").click();
+    settle_sources(&mut h);
+    assert_eq!(
+        h.state().app().project().models.len(),
+        2,
+        "not added unasked"
+    );
+    let line = status(&h, "parts.stl: Z 5.0 → 6.0 mm").expect("what changed");
+    assert!(
+        line.accesskit_node()
+            .label()
+            .unwrap()
+            .contains("1 new body"),
+        "{:?}",
+        line.accesskit_node().label()
+    );
+    // The offer outlasts the eight seconds.
+    for _ in 0..34 {
+        h.step();
+    }
+    settle_sources(&mut h);
+    assert!(status(&h, "1 new body").is_some());
+    button(&h, "Add").click();
+    h.run();
+    assert_eq!(h.state().app().project().models.len(), 3);
+    assert!(status(&h, "1 new body").is_none());
+
+    // The file loses its last two bodies: they are listed, and left.
+    std::fs::write(&file, boxes(&[(20.0, 9.0)])).unwrap();
+    look_twice(&mut h);
+    button(&h, "Update").click();
+    settle_sources(&mut h);
+    assert_eq!(h.state().app().project().models.len(), 3, "left alone");
+    let line = status(&h, "parts.stl: Z 8.0 → 9.0 mm").expect("what changed");
+    let said = line.accesskit_node().label().unwrap();
+    assert!(said.contains("Body 2 is gone from parts.stl"), "{said}");
+    assert!(said.contains("Body 3 is gone from parts.stl"), "{said}");
+    assert!(
+        status(&h, "has changed").is_none(),
+        "what is gone is said once, not offered again"
+    );
+    assert_eq!(h.state().app().source_lines().len(), 1, "S27 stays");
     std::fs::remove_dir_all(&dir).ok();
 }

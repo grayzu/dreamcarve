@@ -292,6 +292,11 @@ const NAMES: &[(&str, &str, &str)] = &[
     ("shell/theme.rs", "Display", "a text style's name"),
     ("shell/theme.rs", "Summary", "a text style's name"),
     ("shell/theme.rs", "RailLabel", "a text style's name"),
+    (
+        "shell/links.rs",
+        "-R",
+        "a flag of macOS's `open`: show the file in the Finder",
+    ),
 ];
 
 /// The file that carries the book's Keyboard chapter.
