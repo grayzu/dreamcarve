@@ -263,6 +263,59 @@ spec it belongs to.
 - After the merges of slices 10 and 13: 4,290 pass, 53 ignored, the one
   known failure.
 
+- Slice 11, Surface Finish, Parallel. **A straight move is held to the
+  heights the grid asks along it, not to its two ends.** Upstream lets
+  a move run a quarter of a cell under the surface between two samples
+  (0.06 mm for a 6 mm tool) and looks only at moves whose ends differ in
+  height; S24 allows 0.01 mm. Here the height is read every half cell
+  along every move, closer where three in a row are not in a line, and
+  what still jumps a sixteenth of a cell apart is squared: a wall is
+  crossed by a move straight up or down. Points are then merged by
+  height, 0.002 mm under and 0.004 mm over, where the design had
+  0.001 mm from the line. A cutting move is at most 0.006 mm under the
+  grid's heights; on the dome, the cone and the wedge with all four
+  cutters, put down every 0.2 mm and measured at 289 points of the
+  underside, no point of a cutter is under the shape at all. **A link
+  that stays down follows the surface** and stays in the domain: the
+  design's cushion alone allowed a link half a cell under the surface,
+  and round a kept shape a straight link cut the corner. **The depth
+  limit breaks a pass only where the floor is a Pocket's or the
+  stock's bottom**; where it is the models' own bottom the cutter
+  beside a model stands on it, which is how *Around the model* finishes
+  a model's sides to their foot. **The cutter stays on the stock**, its
+  centre a radius inside the edges, with the passes laid out over the
+  domain as if the stock were larger. **A scallop height that does not
+  set the spacing is said** (`surface_scallop_not_used`, a warning the
+  design did not list): an end mill and a V-bit have no ball, and a
+  tapered ball nose's ends where its taper begins. A finish's work has
+  three limits, each `SurfaceTooFine` before the work is done: 100 000
+  passes, 10 million heights read, 10¹¹ cells of the grid read.
+  **Parity: both fixtures' layouts are PureCutCNC's exactly**, every
+  pass's line, the end it is cut from, and every link staying down or
+  lifting. For that the model is placed mirrored in Y, since both
+  programs start at their lowest Y and PureCutCNC's is the machine's
+  far edge, and the boundary is *Inside shapes* with the shape
+  PureCutCNC cuts within, its stored outline, where *Around the model*
+  reaches a radius past it; the cone's stock is 8 mm wider each side,
+  since its model reaches the fixture's stock edges. The cone's heights
+  are never below PureCutCNC's and at most 0.079 mm above (bound 0.09,
+  a cell's diagonal of rise). The block is flats and walls: equal on
+  the flats, within 1.3 mm as curves at the walls on 43 of 44 passes,
+  and 6.35 mm apart on the one that grazes a boss and a recess, where
+  PureCutCNC cuts into both; that strict comparison is ignored and
+  waits for the maintainer. The fixtures are in inches; no constant a
+  parallel finish reads in project units binds in either. **A Surface
+  Finish is generated and not exported**, as a rough is: `check` and
+  `export` stop at the safety pass's "takes operation's tool outside
+  the material it may cut" until slice 12. Not built: the ridge heights
+  of acceptance 179 through the simulation (slice 19), the Operations
+  panel's editor (slice 12). A finish *Around the model* in a Pocket
+  not much wider than the model reaches a cutter's radius past the
+  outline whatever the Pocket's walls: nothing here knows them, and
+  `surface_finish_outside_rough` (slice 12) is what will say so. To
+  look at in slice 21: a height reads every cell under the cutter, so
+  the cone's 189 passes take about five seconds in the tests' build.
+
 ## Where it stands
 
 Baseline before the first slice, on macOS at `60026ff9`: 3,997 tests pass, 50 are
@@ -278,7 +331,9 @@ slices 3 and 4, in their worktree before the merge: 4,077. After slice 2: 4,070.
 With slices 2 to 4 merged, before slice 8: 4,113. After slice 8: 4,190.
 With slices 5 and 6 merged (built in the second worktree, 4,108 and
 4,161 there): 4,238. After slice 10: 4,258, with 52 ignored (the two
-strict rough parity comparisons are the new ones).
+strict rough parity comparisons are the new ones). After slice 11, on
+slices 10 and 13 merged (4,290 and 53): 4,333, with 54 ignored (the
+block's strict parallel comparison is the new one).
 
 ## Slices
 
@@ -295,7 +350,7 @@ strict rough parity comparisons are the new ones).
 | 8 | The surface. `dc_cam::surface`: `Tip` for the four cutters, `slice`, `section` (meshes and heightmaps, the budgets), `drop_tip_mm` with its two bounds and the cell rule, `Surface::of_rough` and `of_finish` (targets placed, domain, floor, tabs), `Kept`, `descent_feed_mm_min`, `scallop`; three warnings, seven errors; `tools/parity/mesh-export.ts` | done |
 | 9 | Pocket, a level at a time. `pocket::level::{plan_level, cut_level}`; Pocket and V-Carve's clearing call them a pass at a time; the 29 golden cases unchanged | done |
 | 10 | Surface Rough. `dc_cam::surface::rough`: levels with flats, each level's area cleared by `pocket::level`, both strategies, directions and orders, entries from safe Z; `surface_floor_collapsed`, `surface_below_stock`, three errors; generated by `dc-job` and not exported until slice 12; the two PureCutCNC rough cases, compared at the toolpath | done |
-| 11 | Surface Finish, Parallel | |
+| 11 | Surface Finish, Parallel. `dc_cam::surface::{parallel, cliffs}`: passes at an angle laid out as PureCutCNC's, each following the surface with the tool's own shape for all four cutters, the three directions, links that stay down only where they clear, the floor, tabs and kept material; `surface_beyond_flute`, `surface_scallop_not_used`, four errors and three bounds on the work; Waterline, Constant scallop, the slope range and cleanup refused by name; generated by `dc-job` and not exported until slice 12; the two PureCutCNC parallel cases, compared at the toolpath | done |
 | 12 | The safety pass and export | |
 | 13 | Update. `dc_job::model::update` and `apply_update`, `UpdateModels` and `RelinkModel` as undo steps, `dc_app::links`, `dreamcarve model update \| relink`, the changed-source warning of `check` and `export` (S27); a recorded source path classified part by part before any file is touched | done |
 | 14 | The window, links | |
