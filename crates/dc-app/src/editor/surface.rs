@@ -42,7 +42,7 @@ pub struct Built {
     pub constant_scallop: bool,
     /// Slope from and Slope to (slice 15).
     pub slope_range: bool,
-    /// *After roughing*, the cleanup passes (slice 18).
+    /// *After roughing*, the cleanup passes (slice 18, built).
     pub cleanup: bool,
 }
 
@@ -53,7 +53,7 @@ pub const BUILT: Built = Built {
     waterline: true,
     constant_scallop: true,
     slope_range: true,
-    cleanup: false,
+    cleanup: true,
 };
 
 /// The strategies in the order the Strategy control shows them, which is
