@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The Simulate step's panel (phase 6 functional spec, capabilities 107,
-//! 112, 114, 116 to 118, 120 and 122), under its title and summary: the
-//! board choice when the project has an Inlay, the operations in cut
-//! order, **Result** and **Display**. The step has no Inspector.
+//! 112, 114, 116 to 118, 117a, 120 and 122), under its title and
+//! summary: the board choice when the project has an Inlay, the
+//! operations in cut order, **Result** and **Display**. The step has no
+//! Inspector.
 //!
 //! A row is an operation as the simulation cut it: a click shows the
 //! stock as that operation leaves it, and the rows the playback has not
@@ -13,7 +14,10 @@
 //! action: the playback itself is the Viewport's.
 
 use dc_app::StrKey;
-use dc_app::sim::{self, Blocked, Colouring, Layers, Reached, Row, SimPrefs, SimState};
+use dc_app::sim::{
+    self, Blocked, Colouring, Layers, Reached, Row, STOCK_OPACITY_PERCENT,
+    STOCK_OPACITY_STEP_PERCENT, SimPrefs, SimState,
+};
 use dc_job::sim::{CellSpec, Grid, Quality, UNCUT_RANGE_MM};
 use dc_project::Board;
 use eframe::egui::{self, Id, Rect, Sense, TextStyle, Ui};
@@ -27,6 +31,7 @@ use crate::widgets::op_glyph::op_glyph;
 use crate::widgets::row::{self, surface, surface_rect};
 use crate::widgets::section::section;
 use crate::widgets::segmented::segmented;
+use crate::widgets::slider::slider;
 use crate::widgets::unit_field::{UnitField, field as unit_field};
 
 /// A row, px tall: the Operations list's.
@@ -415,8 +420,56 @@ fn result(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     }
 }
 
-/// **Display**: Quality with its cell size, Colour, and Layers
-/// (capabilities 112, 116 and 117).
+/// The room Stock opacity's value takes at the slider's right, px:
+/// *100 %*.
+const OPACITY_VALUE_PX: f32 = 40.0;
+
+/// Stock opacity (capability 117a): its label, the slider and its value.
+fn opacity(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
+    let strings = state.app.strings();
+    let prefs = state.prefs.sim;
+    let label = strings.get(StrKey::SimOpacityLabel);
+    ui.horizontal(|ui| {
+        row::label(ui, label, strings.get(StrKey::SimOpacityHelp), None);
+        let width = (ui.available_width() - OPACITY_VALUE_PX - row::GAP_PX).max(48.0);
+        let now = prefs.stock_opacity_percent();
+        let (response, moved) = slider(
+            ui,
+            Id::unique("dc.sim.opacity"),
+            label,
+            now,
+            &STOCK_OPACITY_PERCENT,
+            STOCK_OPACITY_STEP_PERCENT,
+            width,
+        );
+        let _ = crate::widgets::help::control(ui, response, label);
+        let value = strings.fmt(
+            StrKey::SimOpacityValue,
+            &[("percent", &moved.unwrap_or(now).to_string())],
+        );
+        let (cell, shown) = ui.allocate_exact_size(
+            egui::vec2(OPACITY_VALUE_PX, theme::CONTROL_PX),
+            Sense::hover(),
+        );
+        shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &value));
+        ui.painter().text(
+            cell.right_center(),
+            egui::Align2::RIGHT_CENTER,
+            &value,
+            TextStyle::Body.resolve(ui.style()),
+            Palette::current(ui).text_secondary,
+        );
+        if let Some(percent) = moved {
+            out.push(Action::SetSimPrefs(SimPrefs {
+                stock_opacity_percent: percent,
+                ..prefs
+            }));
+        }
+    });
+}
+
+/// **Display**: Quality with its cell size, Colour, Stock opacity and
+/// Layers (capabilities 112, 116, 117a and 117).
 fn display(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let app = state.app;
     let strings = app.strings();
@@ -501,6 +554,8 @@ fn display(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
                     ..prefs
                 }));
             }
+            ui.add_space(8.0);
+            opacity(ui, state, out);
             ui.add_space(8.0);
             caption(ui, strings.get(StrKey::SimLayersLabel));
             let layers = prefs.layers;

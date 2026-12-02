@@ -115,6 +115,10 @@ pub struct Simulation {
     /// 5, 25, 100 or 500. Missing until one is chosen: a job then opens
     /// at the speed that plays it in about half a minute.
     pub speed: Option<u32>,
+    /// How opaque the stock is drawn, percent: 10 to 100, 100 being a
+    /// solid stock (phase 6, capability 117a). A file from before it
+    /// reads 100.
+    pub stock_opacity_percent: u32,
 }
 
 impl Default for Simulation {
@@ -130,6 +134,7 @@ impl Default for Simulation {
             uncut: false,
             uncut_mm: 0.3,
             speed: None,
+            stock_opacity_percent: 100,
         }
     }
 }
@@ -649,8 +654,17 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
     ];
     const SHAPE: &[&str] = &["keep_tool_shapes"];
     const SIMULATION: &[&str] = &[
-        "quality", "colour", "tool", "toolpath", "rapids", "bed", "origin", "uncut", "uncut_mm",
+        "quality",
+        "colour",
+        "tool",
+        "toolpath",
+        "rapids",
+        "bed",
+        "origin",
+        "uncut",
+        "uncut_mm",
         "speed",
+        "stock_opacity_percent",
     ];
     let mut unknown = Vec::new();
     for (key, value) in table {
@@ -835,6 +849,7 @@ mod tests {
                 uncut: true,
                 uncut_mm: 0.5,
                 speed: Some(100),
+                stock_opacity_percent: 40,
             },
             machine: Some({
                 let mut post = dc_project::PostProcessorRef::latest("grbl").unwrap();
@@ -928,8 +943,10 @@ mod tests {
     /// Phase 6 (capability 124): a file from before the Simulate step has
     /// no `[simulation]` and reads as its defaults: Standard, the
     /// material's colour, the toolpath and rapids off, uncut material
-    /// off with its threshold at 0.3 mm, and no speed chosen. An unknown key inside the
-    /// table is noted like any other.
+    /// off with its threshold at 0.3 mm, no speed chosen, and a solid
+    /// stock (capability 117a: a `[simulation]` written before Stock
+    /// opacity has no `stock_opacity_percent`, and reads 100). An
+    /// unknown key inside the table is noted like any other.
     #[test]
     fn simulation_defaults_when_missing() {
         let path = Path::new("/somewhere/gui.toml");
@@ -942,21 +959,27 @@ mod tests {
         assert!(!simulation.toolpath && !simulation.rapids && !simulation.uncut);
         assert!((simulation.uncut_mm - 0.3).abs() < 1e-9);
         assert_eq!(simulation.speed, None);
+        assert_eq!(simulation.stock_opacity_percent, 100);
         let text = to_toml(&GuiPrefs::default());
         assert!(text.contains("[simulation]"), "{text}");
         assert!(!text.contains("speed"), "{text}");
+        assert!(text.contains("stock_opacity_percent = 100"), "{text}");
         let loaded = parse(
             "[simulation]\nquality = \"draft\"\nspeed = 25\ngrain = true\n",
             path,
         );
         assert_eq!(loaded.prefs.simulation.quality, "draft");
         assert_eq!(loaded.prefs.simulation.speed, Some(25));
+        assert_eq!(loaded.prefs.simulation.stock_opacity_percent, 100);
         assert_eq!(loaded.notes.len(), 1, "{:?}", loaded.notes);
         assert!(
             loaded.notes[0].contains("unknown key `simulation.grain`"),
             "{:?}",
             loaded.notes
         );
+        let loaded = parse("[simulation]\nstock_opacity_percent = 35\n", path);
+        assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
+        assert_eq!(loaded.prefs.simulation.stock_opacity_percent, 35);
     }
 
     /// Phase 5: a file from before the drawing tools has no `[snap]` and

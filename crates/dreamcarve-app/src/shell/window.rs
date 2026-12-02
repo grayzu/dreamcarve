@@ -950,6 +950,14 @@ impl Shell {
         self.sim.camera()
     }
 
+    /// The Simulate step's last picture of the stock, read back from the
+    /// GPU as its bytes are (sRGB-encoded, with their alpha), for tests
+    /// of what the renderer draws; `None` before one is drawn.
+    #[must_use]
+    pub fn sim_picture(&self) -> Option<egui::ColorImage> {
+        self.sim.picture()
+    }
+
     /// Whether the Export step is building its plan, or will once
     /// generation is over (#547): only while the step shows.
     #[must_use]
