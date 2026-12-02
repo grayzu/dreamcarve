@@ -51,7 +51,7 @@ pub mod warnings;
 pub mod test_support;
 
 pub use app::{App, Opened};
-pub use command::Command;
+pub use command::{Command, CopyLink};
 pub use error::CommandError;
 pub use generation::{
     FinishJob, Generation, Job, JobResult, OperationResult, Progress, SnapshotId, Work,

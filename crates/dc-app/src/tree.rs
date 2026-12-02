@@ -740,7 +740,12 @@ pub fn menu_command(project: &Project, item: MenuItem, ids: &[InstanceId]) -> Op
         MenuItem::Show => Some(flags(Some(true), None)),
         MenuItem::Lock => Some(flags(None, Some(true))),
         MenuItem::Unlock => Some(flags(None, Some(false))),
-        MenuItem::Duplicate => Some(Command::DuplicateInstances(ids)),
+        // Linked: the window passes the Linked Copies option through
+        // `Command::linking`.
+        MenuItem::Duplicate => Some(Command::DuplicateInstances {
+            ids,
+            link: crate::command::CopyLink::Linked,
+        }),
         // The window arms Array… as a tool.
         MenuItem::Array => None,
         MenuItem::Delete => Some(Command::DeleteInstances(ids)),

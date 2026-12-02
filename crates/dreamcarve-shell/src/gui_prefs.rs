@@ -135,13 +135,25 @@ impl Default for Simulation {
 }
 
 /// What the Shape menu remembers between sessions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ShapeMenu {
     /// Whether Weld, Subtract and Intersect keep every selected shape
     /// but the first (**Keep Tool Shapes**); off when the key is
     /// missing.
     pub keep_tool_shapes: bool,
+    /// Whether copies are linked copies of their sources (**Linked
+    /// Copies**, phase 6, capability 127a); on when the key is missing.
+    pub linked_copies: bool,
+}
+
+impl Default for ShapeMenu {
+    fn default() -> Self {
+        Self {
+            keep_tool_shapes: false,
+            linked_copies: true,
+        }
+    }
 }
 
 /// What the Text tool remembers between sessions.
@@ -647,7 +659,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "line_spacing",
         "align",
     ];
-    const SHAPE: &[&str] = &["keep_tool_shapes"];
+    const SHAPE: &[&str] = &["keep_tool_shapes", "linked_copies"];
     const SIMULATION: &[&str] = &[
         "quality", "colour", "tool", "toolpath", "rapids", "bed", "origin", "uncut", "uncut_mm",
         "speed",
@@ -823,6 +835,7 @@ mod tests {
             },
             shape: ShapeMenu {
                 keep_tool_shapes: true,
+                linked_copies: false,
             },
             simulation: Simulation {
                 quality: "fine".to_owned(),
@@ -923,6 +936,29 @@ mod tests {
         let loaded = parse(&text, path);
         assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
         assert_eq!(loaded.prefs.machine, Some(post));
+    }
+
+    /// Phase 6, capability 127a: a file from before Linked Copies has no
+    /// `linked_copies` and reads as on; Keep Tool Shapes stays off. Off is
+    /// written and read back.
+    #[test]
+    fn linked_copies_default_on_when_missing() {
+        let path = Path::new("/somewhere/gui.toml");
+        let loaded = parse("[shape]\nkeep_tool_shapes = true\n", path);
+        assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
+        assert!(loaded.prefs.shape.linked_copies);
+        assert!(loaded.prefs.shape.keep_tool_shapes);
+        assert!(parse("", path).prefs.shape.linked_copies);
+        let off = GuiPrefs {
+            shape: ShapeMenu {
+                keep_tool_shapes: false,
+                linked_copies: false,
+            },
+            ..GuiPrefs::default()
+        };
+        let text = to_toml(&off);
+        assert!(text.contains("linked_copies = false"), "{text}");
+        assert!(!parse(&text, path).prefs.shape.linked_copies);
     }
 
     /// Phase 6 (capability 124): a file from before the Simulate step has

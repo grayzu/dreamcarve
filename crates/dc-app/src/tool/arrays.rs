@@ -120,7 +120,13 @@ impl App {
             return Err(CommandError::NothingSelected);
         }
         let asked = self.array_asked()?;
-        array::command(self.project(), self.strings(), ids, &asked)
+        array::command(
+            self.project(),
+            self.strings(),
+            ids,
+            &asked,
+            self.prefs().copy_link,
+        )
     }
 
     /// Hands `event` to the Array mode.

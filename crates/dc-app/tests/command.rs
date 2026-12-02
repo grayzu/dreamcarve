@@ -136,7 +136,10 @@ fn kind(command: &Command) -> &'static str {
         Command::FlipInstances { .. } => "FlipInstances",
         Command::SetInstanceFlags { .. } => "SetInstanceFlags",
         Command::RenameInstance { .. } => "RenameInstance",
-        Command::DuplicateInstances(_) => "DuplicateInstances",
+        Command::DuplicateInstances {
+            ids: _,
+            link: dc_app::CopyLink::Linked,
+        } => "DuplicateInstances",
         Command::DeleteInstances(_) => "DeleteInstances",
         Command::AddOperation(_) => "AddOperation",
         Command::UpdateOperation(_) => "UpdateOperation",
@@ -157,7 +160,7 @@ fn kind(command: &Command) -> &'static str {
         Command::ConvertToPath(_) => "ConvertToPath",
         Command::ReplaceShapes { .. } => "ReplaceShapes",
         Command::CutInstances(_) => "CutInstances",
-        Command::PasteShapes(_) => "PasteShapes",
+        Command::PasteShapes { .. } => "PasteShapes",
         Command::MakeUnique(_) => "MakeUnique",
         Command::CopyInstances { .. } => "CopyInstances",
         Command::PlaceInstances { .. } => "PlaceInstances",
@@ -405,7 +408,10 @@ fn every_command() -> Vec<(Project, Command)> {
         ),
         (
             plaque.clone(),
-            Command::DuplicateInstances(vec![instance("i4")]),
+            Command::DuplicateInstances {
+                ids: vec![instance("i4")],
+                link: dc_app::CopyLink::Linked,
+            },
         ),
         (
             with_tabs.clone(),
@@ -469,15 +475,24 @@ fn every_command() -> Vec<(Project, Command)> {
         (plaque.clone(), Command::CutInstances(vec![instance("i4")])),
         (
             plaque.clone(),
-            Command::PasteShapes(vec![dc_app::clipboard::Clip {
-                definition: plaque.definitions[&plaque.instances[3].definition].clone(),
-                instance: plaque.instances[3].clone(),
-            }]),
+            Command::PasteShapes {
+                clips: vec![dc_app::clipboard::Clip {
+                    definition: plaque.definitions[&plaque.instances[3].definition].clone(),
+                    instance: plaque.instances[3].clone(),
+                    operations: Vec::new(),
+                    boundaries: Vec::new(),
+                    tabs: Vec::new(),
+                }],
+                link: dc_app::CopyLink::Own,
+            },
         ),
         (
-            Command::DuplicateInstances(vec![instance("i4")])
-                .apply(&plaque)
-                .expect("the square duplicates"),
+            Command::DuplicateInstances {
+                ids: vec![instance("i4")],
+                link: dc_app::CopyLink::Linked,
+            }
+            .apply(&plaque)
+            .expect("the square duplicates"),
             Command::MakeUnique(vec![instance("i4")]),
         ),
         (
@@ -538,6 +553,7 @@ fn every_command() -> Vec<(Project, Command)> {
                 ids: vec![instance("i4")],
                 placements: vec![Transform::translate(5.0, 0.0)],
                 group: Some("square array".into()),
+                link: dc_app::CopyLink::Linked,
             },
         ),
         (drawing.clone(), wider_slot()),
@@ -689,7 +705,10 @@ fn labels_name_the_thing() {
         "Rename “square”"
     );
     assert_eq!(
-        label(Command::DuplicateInstances(vec![instance("i4")])),
+        label(Command::DuplicateInstances {
+            ids: vec![instance("i4")],
+            link: dc_app::CopyLink::Linked,
+        }),
         "Duplicate “square”"
     );
     assert_eq!(
@@ -860,9 +879,12 @@ fn locked_instances_refuse_transforms() {
 #[test]
 fn duplicate_is_a_linked_copy_offset_by_10_mm() {
     let before = plaque();
-    let after = Command::DuplicateInstances(vec![instance("i4")])
-        .apply(&before)
-        .expect("duplicates");
+    let after = Command::DuplicateInstances {
+        ids: vec![instance("i4")],
+        link: dc_app::CopyLink::Linked,
+    }
+    .apply(&before)
+    .expect("duplicates");
     assert_eq!(after.instances.len(), before.instances.len() + 1);
     assert_eq!(after.definitions.len(), before.definitions.len());
     let original = before

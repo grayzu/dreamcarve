@@ -784,6 +784,10 @@ pub enum ToolOption {
     ArraySpacing(crate::array::GridSpacing),
     /// Whether a circular array's copies are turned.
     ArrayTurn(bool),
+    /// Whether copies are linked copies: the Array and Mirror bars'
+    /// **Copies** choice, the Linked Copies option (phase 6, capability
+    /// 127a).
+    LinkedCopies(bool),
     /// The font a text is set in.
     Font(dc_project::FontRef),
     /// How a text's lines are set.

@@ -348,8 +348,11 @@ fn hollow_when_no_profile_crosses() {
     // A copy of the coaster no Profile targets: a tab on its outline is
     // hollow, and the Profile's own stay crossed.
     let original = h.app.project().instances[0].id.clone();
-    h.run(Command::DuplicateInstances(vec![original]))
-        .expect("duplicated");
+    h.run(Command::DuplicateInstances {
+        ids: vec![original],
+        link: dc_app::CopyLink::Linked,
+    })
+    .expect("duplicated");
     let project = h.app.project().clone();
     let copy = project.instances.last().unwrap();
     let outline = &project.definitions[&copy.definition].profiles[0];

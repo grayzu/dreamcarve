@@ -3016,7 +3016,10 @@ fn phase5_editing_screenshots() {
     let first = h.state().app().project().instances[0].id.clone();
     h.state_mut()
         .app_mut()
-        .run(dc_app::Command::DuplicateInstances(vec![first]))
+        .run(dc_app::Command::DuplicateInstances {
+            ids: vec![first],
+            link: dc_app::CopyLink::Linked,
+        })
         .unwrap();
     let all: Vec<_> = h
         .state()

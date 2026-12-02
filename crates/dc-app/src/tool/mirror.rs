@@ -90,6 +90,7 @@ impl App {
             self.selected_pictures().len(),
             line,
             self.prefs().adjust.mirror_keep_original,
+            self.prefs().copy_link,
         );
         let arranged = match made {
             Ok(arranged) => arranged,

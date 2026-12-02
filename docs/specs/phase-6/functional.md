@@ -335,10 +335,11 @@ project file stays at format 32.
        from, unchanged; else it has its own. The option is found in
        three places, all one setting: a box in the tool strip's
        **Sketch options** list, beside Draw as Construction and Keep
-       Tool Shapes, with a tooltip; a **Copies** choice, *Linked* or
-       *Independent*, in the Array tool bar and in the Mirror tool bar
-       while Original is Keep; and **Shape ▸ Linked Copies**, a tick
-       under Make Unique.
+       Tool Shapes, with a tooltip; a **Linked Copies** choice, *Linked*
+       or *Independent*, in the Array tool bar and in the Mirror tool
+       bar while Original is Keep (the circular array's *Copies* choice
+       is whether its copies turn); and **Shape ▸ Linked Copies**, a
+       tick under Make Unique.
      - **What linked copies share.** A linked copy is still an instance
        that shares a feature definition, and nothing more is saved. A
        change made to one is made to all, in the same undo step:
@@ -545,8 +546,8 @@ within 0.001 mm.
      all. Make Unique keeps the copy's operations and tabs, and a change
      to the others then leaves it. A project whose linked copies differ
      opens unchanged. The option round-trips through `gui.toml`, and
-     the window shows its box in Sketch options and its choice in the
-     Array and Mirror bars. **Safety:** an arrayed and a mirrored
+     the window shows its box in Sketch options and the Shape menu and
+     its choice in the Array and Mirror bars. **Safety:** an arrayed and a mirrored
      square under a Profile export a program that cuts every copy,
      each within `assert_safe`'s rules (safe Z, plunge, feeds).
 

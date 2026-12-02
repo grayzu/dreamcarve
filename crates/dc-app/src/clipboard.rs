@@ -20,7 +20,7 @@
 //! 10 mm further each time, and what was cut pastes first where it was.
 
 use dc_geometry::{Point, Rect, Transform};
-use dc_project::{FeatureDefinition, FeatureInstance};
+use dc_project::{FeatureDefinition, FeatureInstance, OperationId, PlacedTab};
 
 use crate::app::App;
 use crate::command::Command;
@@ -31,13 +31,22 @@ use crate::error::CommandError;
 pub const PASTE_OFFSET_MM: f64 = 10.0;
 
 /// One copied shape: the instance as it was placed, with the definition
-/// it placed.
+/// it placed, and what cut it when it was copied (phase 6, capability
+/// 127a).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Clip {
     /// The shape's outlines and sizes.
     pub definition: FeatureDefinition,
     /// Its name, placement and marks.
     pub instance: FeatureInstance,
+    /// The operations whose targets held it, which a paste into the same
+    /// project joins; none once another project is opened.
+    pub operations: Vec<OperationId>,
+    /// The Inlays whose boundary held it, likewise.
+    pub boundaries: Vec<OperationId>,
+    /// The tabs placed on it, which a paste carries to the pasted shape;
+    /// none once another project is opened.
+    pub tabs: Vec<PlacedTab>,
 }
 
 /// What was last cut or copied.
@@ -127,14 +136,17 @@ impl App {
             .clips
             .iter()
             .map(|clip| Clip {
-                definition: clip.definition.clone(),
                 instance: FeatureInstance {
                     transform: clip.instance.transform.then(moved),
                     ..clip.instance.clone()
                 },
+                ..clip.clone()
             })
             .collect();
-        let label = self.run(Command::PasteShapes(clips))?;
+        let label = self.run(Command::PasteShapes {
+            clips,
+            link: self.prefs().copy_link,
+        })?;
         if at_mm.is_none() {
             self.clipboard.steps = self.clipboard.steps.saturating_add(1);
         }
@@ -154,6 +166,9 @@ impl App {
                 Some(Clip {
                     definition: project.definitions.get(&instance.definition)?.clone(),
                     instance: instance.clone(),
+                    operations: Vec::new(),
+                    boundaries: Vec::new(),
+                    tabs: Vec::new(),
                 })
             })
             .collect();

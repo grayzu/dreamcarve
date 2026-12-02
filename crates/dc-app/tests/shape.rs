@@ -697,7 +697,10 @@ fn a_size_a_shape_cannot_have_is_refused() {
 fn linked_copies_follow() {
     let mut harness = harness();
     harness
-        .run(Command::DuplicateInstances(vec![id("i2")]))
+        .run(Command::DuplicateInstances {
+            ids: vec![id("i2")],
+            link: dc_app::CopyLink::Linked,
+        })
         .unwrap();
     // The copy is filed in the rectangle's group, beside it.
     let copy = harness
@@ -988,26 +991,50 @@ fn a_polygon_refuses_a_stretch() {
     assert!(type_placement(&mut harness, &["i1"], Field::W, "30", false).is_ok());
 }
 
-/// Acceptance 115: stretching a linked copy is refused with its reason.
+/// Acceptance 115, amended 2026-12-01 (phase 6, capability 127a):
+/// stretching a linked copy stretches every copy of its shape, each about
+/// its own centre; it was refused. Evenly, every copy scales too.
 #[test]
-fn a_linked_copy_refuses_a_stretch() {
+fn a_stretch_of_a_linked_copy_stretches_every_copy() {
     let mut harness = harness();
     harness
-        .run(Command::DuplicateInstances(vec![id("i2")]))
+        .run(Command::DuplicateInstances {
+            ids: vec![id("i2")],
+            link: dc_app::CopyLink::Linked,
+        })
         .unwrap();
     let copy = harness.app.project().instances.last().unwrap().id.clone();
     let before = harness.app.project().clone();
-    let refused = refusal(type_placement(&mut harness, &["i2"], Field::W, "80", false));
+    let centre_of = |project: &Project, name: &str| {
+        let placed = instance(project, name);
+        placed.transform.apply(Point::new(0.0, 0.0))
+    };
+    assert!(type_placement(&mut harness, &["i2"], Field::W, "80", false).is_ok());
+    let project = harness.app.project();
     assert_eq!(
-        refused,
-        "Make Unique to stretch this copy: “Rectangle 1” shares its shape with 1 other"
+        definition(project, "i2").id,
+        definition(project, copy.as_str()).id,
+        "still linked"
     );
-    assert!(type_placement(&mut harness, &[copy.as_str()], Field::H, "80", false).is_err());
-    // Both together are still two copies of one shape.
-    assert!(type_placement(&mut harness, &["i2", copy.as_str()], Field::W, "300", false).is_err());
-    assert_eq!(harness.app.project(), &before);
-    // Evenly, a copy scales alone, as before.
-    assert!(type_placement(&mut harness, &["i2"], Field::W, "80", true).is_ok());
+    assert!(matches!(
+        shape_of(&harness.app, copy.as_str()),
+        Shape::Rectangle { width_mm, .. } if (width_mm - 80.0).abs() < 1e-9
+    ));
+    let (was, now) = (
+        centre_of(&before, copy.as_str()),
+        centre_of(project, copy.as_str()),
+    );
+    assert!(
+        (was.x - now.x).abs() < 1e-9 && (was.y - now.y).abs() < 1e-9,
+        "the copy keeps its centre: {was:?} to {now:?}"
+    );
+    assert!(harness.app.undo().is_some());
+    assert_eq!(harness.app.project(), &before, "one undo step");
+    // Evenly, the copy scales with it.
+    assert!(type_placement(&mut harness, &["i2"], Field::W, "120", true).is_ok());
+    let project = harness.app.project();
+    let scale = |name: &str| dc_app::shape::even_scale(instance(project, name).transform);
+    assert!(scale(copy.as_str()).is_some_and(|k| (k - 2.0).abs() < 1e-9));
     assert_eq!(
         shape_of(&harness.app, "i2"),
         definition(&before, "i2").shape.clone().unwrap()
@@ -1021,7 +1048,10 @@ fn a_linked_copy_refuses_a_stretch() {
 fn convert_to_path_keeps_the_outline() {
     let mut harness = harness();
     harness
-        .run(Command::DuplicateInstances(vec![id("i5")]))
+        .run(Command::DuplicateInstances {
+            ids: vec![id("i5")],
+            link: dc_app::CopyLink::Linked,
+        })
         .unwrap();
     let copy = harness.app.project().instances.last().unwrap().id.clone();
     let before = harness.app.project().clone();

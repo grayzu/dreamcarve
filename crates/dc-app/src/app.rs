@@ -1279,8 +1279,11 @@ mod tests {
         let Some(first) = first else {
             return;
         };
-        app.run(Command::DuplicateInstances(vec![first.clone()]))
-            .unwrap_or_default();
+        app.run(Command::DuplicateInstances {
+            ids: vec![first.clone()],
+            link: crate::CopyLink::Linked,
+        })
+        .unwrap_or_default();
         let selected = app.selection().instances();
         assert_eq!(selected.len(), 1);
         assert_ne!(selected.first(), Some(&first));

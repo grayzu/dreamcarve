@@ -912,7 +912,7 @@ capability 52); what a tool holds before it commits is not project data.
     operation until they are added to one, and selects them (amended
     2026-12-01, after the maintainer's request: each is cut by every
     operation that cuts its source and has its tabs, and is linked or
-    not as the bar's **Copies** choice, the Linked Copies option, says;
+    not as the bar's **Linked Copies** choice, the app's option, says;
     phase 6, 127a); **Move**
     mirrors the shapes themselves. One undo step (*Mirror “name”*,
     *Mirror 3 shapes*). A mirror is a placement: an arc stays an arc

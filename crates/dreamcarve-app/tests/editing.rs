@@ -2148,3 +2148,107 @@ fn mirror_by_two_clicks() {
     assert_eq!(square_corners(&h), before, "the square stayed");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Phase 6, capability 127a in the window (acceptance 158a): **Linked
+/// Copies** is a box in the tool strip's Sketch options list and in the
+/// Shape menu, with a tooltip, kept in `gui.toml`; the Array bar's and
+/// the Mirror bar's **Copies** choice is the same setting. An array made
+/// with *Independent* gives a copy with an outline of its own, which the
+/// square's operation cuts.
+#[test]
+fn linked_copies_is_found_in_sketch_options_the_shape_menu_and_the_bars() {
+    use dc_app::CopyLink;
+    let (mut h, dir) = plaque("linked-copies");
+    common::go_to(&mut h, "Design");
+    assert_eq!(h.state().app().prefs().copy_link, CopyLink::Linked);
+
+    // Sketch options.
+    h.get_by_role_and_label(Role::Button, "Sketch options")
+        .click();
+    h.run_steps(8);
+    let row = h.get_by_role_and_label(Role::Button, "Linked Copies");
+    assert_eq!(
+        row.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True)
+    );
+    row.click();
+    h.run_steps(8);
+    assert_eq!(h.state().app().prefs().copy_link, CopyLink::Own);
+    key(&mut h, egui::Key::Escape);
+    h.run_steps(8);
+    let gui_toml = dir.join("config").join("gui.toml");
+    let written = std::fs::read_to_string(&gui_toml).unwrap_or_default();
+    assert!(
+        written.contains("linked_copies = false"),
+        "kept in gui.toml:\n{written}"
+    );
+
+    // The Shape menu.
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
+    let row = h.get_by_role_and_label(Role::Button, "Linked Copies");
+    assert_eq!(
+        row.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::False)
+    );
+    row.click();
+    h.run();
+    assert_eq!(h.state().app().prefs().copy_link, CopyLink::Linked);
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
+
+    // The Array bar: Independent, then Done.
+    select(&mut h, &["i4"]);
+    let count = h.state().app().project().instances.len();
+    h.get_by_role_and_label(Role::Button, "Arrange").click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Array…").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Array));
+    h.get_by_role_and_label(Role::RadioButton, "Independent")
+        .click();
+    h.run_steps(8);
+    assert_eq!(h.state().app().prefs().copy_link, CopyLink::Own);
+    h.get_by_role_and_label(Role::Button, "Done").click();
+    h.run_steps(8);
+    let app = h.state().app();
+    assert_eq!(app.project().instances.len(), count + 1);
+    let copy = app
+        .project()
+        .instances
+        .iter()
+        .find(|i| i.name == "square (2)")
+        .unwrap()
+        .clone();
+    assert_ne!(copy.definition.as_str(), definition_of(&h, "i4"), "its own");
+    let recess = app
+        .project()
+        .operations
+        .iter()
+        .find(|o| o.targets().contains(&InstanceId::new("i4")))
+        .unwrap();
+    assert!(
+        recess.targets().contains(&copy.id),
+        "cut as the square is: {:?}",
+        recess.targets()
+    );
+
+    // The Mirror bar, while Original is Keep.
+    select(&mut h, &["i4"]);
+    h.get_by_role_and_label(Role::Button, "Arrange").click();
+    h.run();
+    h.query_all_by_role(Role::Button)
+        .find(|node| {
+            node.accesskit_node()
+                .label()
+                .is_some_and(|label| label.starts_with("Mirror…"))
+        })
+        .expect("Arrange has Mirror…")
+        .click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Mirror));
+    h.get_by_role_and_label(Role::RadioButton, "Linked").click();
+    h.run_steps(8);
+    assert_eq!(h.state().app().prefs().copy_link, CopyLink::Linked);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

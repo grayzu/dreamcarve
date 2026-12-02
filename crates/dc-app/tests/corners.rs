@@ -799,8 +799,11 @@ fn linked_copies_follow_and_locked_shapes_are_left() {
     );
     app.arm(Tool::Select);
     // The copy is 10 mm up and to the right: its first corner at (20, 20).
-    app.run(Command::DuplicateInstances(vec![InstanceId::new("i1")]))
-        .unwrap();
+    app.run(Command::DuplicateInstances {
+        ids: vec![InstanceId::new("i1")],
+        link: dc_app::CopyLink::Linked,
+    })
+    .unwrap();
     let copy = app.project().instances[1].clone();
     assert_eq!(copy.definition, app.project().instances[0].definition);
     app.select(Selection::Instances(Vec::new()));

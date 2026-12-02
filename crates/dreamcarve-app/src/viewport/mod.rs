@@ -1314,6 +1314,7 @@ fn gestures(
                         ids,
                         placements: vec![preview.delta],
                         group: None,
+                        link: state.app.prefs().copy_link,
                     }
                 } else {
                     Command::TransformInstances {

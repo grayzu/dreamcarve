@@ -310,7 +310,11 @@ pub(super) fn place(
 /// `DuplicateInstances`: a linked copy of each, sharing its definition,
 /// offset by [`DUPLICATE_OFFSET_MM`], named `<name> (2)` or the next free
 /// suffix, appended in selection order (capability 59).
-pub(super) fn duplicate(project: &Project, ids: &[InstanceId]) -> Result<Project, CommandError> {
+pub(super) fn duplicate(
+    project: &Project,
+    ids: &[InstanceId],
+    _link: super::CopyLink,
+) -> Result<Project, CommandError> {
     require_all(project, ids)?;
     let mut next = project.clone();
     for id in ids {

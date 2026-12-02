@@ -79,6 +79,7 @@ pub(super) fn copy(
     ids: &[InstanceId],
     placements: &[Transform],
     group: Option<&str>,
+    _link: super::CopyLink,
 ) -> Result<Project, CommandError> {
     if ids.is_empty() {
         return Err(CommandError::NothingSelected);
@@ -133,7 +134,11 @@ pub(super) fn copy(
 /// clip's transform, visible and unlocked. A name the project already
 /// has becomes a copy's (`square (2)`); a free one is kept. A clip's
 /// group is kept when this project has it.
-pub(super) fn paste(project: &Project, clips: &[Clip]) -> Result<Project, CommandError> {
+pub(super) fn paste(
+    project: &Project,
+    clips: &[Clip],
+    _link: super::CopyLink,
+) -> Result<Project, CommandError> {
     if clips.is_empty() {
         return Err(CommandError::NothingToDo);
     }
