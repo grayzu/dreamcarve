@@ -216,13 +216,25 @@ fn a_3mf_states_its_units_and_adds_a_model_a_body() {
     assert_eq!(project.groups[0].name, "two-items-inch");
     assert_eq!(harness.app.selection().instances().len(), 2);
 
-    // The extension file reads, and says what it left out.
-    let noted = fixture_sheet("models/extension.3mf");
+    // A file that declares extensions and requires none reads, and says
+    // what it left out.
+    let noted = fixture_sheet("models/extensions-declared.3mf");
     let notes = noted.notes(&strings);
     assert!(
         notes.iter().any(|note| note.text.contains("extension")),
         "{notes:?}"
     );
+    // One that requires an extension DreamCarve does not read is refused
+    // (3MF core 3.4; the maintainer's decision of 2026-12-02), naming it.
+    let required = fixture_sheet("models/extension.3mf");
+    let refused = required.blocked(&strings, project).expect("refused");
+    assert_eq!(refused.field, Some(ModelField::File));
+    assert!(
+        refused.reason.contains("production extension") && refused.reason.contains("`p`"),
+        "{}",
+        refused.reason
+    );
+    assert_eq!(required.count(), 0);
     // A file that is no mesh is refused whole, in the reader's words.
     let broken = sheet_of_bytes("broken.stl", b"solid nothing\nfacet normal 0 0 0\n");
     let refused = broken.blocked(&strings, project).expect("refused");

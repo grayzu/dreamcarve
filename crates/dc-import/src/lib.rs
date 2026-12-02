@@ -302,6 +302,28 @@ pub enum ImportError {
         /// may have.
         limit: usize,
     },
+    /// A 3MF requires an extension DreamCarve does not support (it reads
+    /// the core specification alone), and the specification says a
+    /// consumer must not process such a file (3MF core 3.4; the
+    /// maintainer's decision of 2026-12-02).
+    #[error(
+        "the 3MF file requires {}, which DreamCarve does not read; save it without that extension in the program that made it",
+        model::required_extensions(extensions)
+    )]
+    MeshExtensionRequired {
+        /// Each required extension: the prefix the file lists and the
+        /// namespace it declares for it, in the prefixes' order.
+        extensions: Vec<model::RequiredExtension>,
+    },
+    /// A 3MF lists a prefix in `requiredextensions` that its model never
+    /// declares, which makes the file invalid (3MF core 3.4).
+    #[error(
+        "the 3MF file could not be read: it requires the extension prefix `{prefix}`, which its model never declares"
+    )]
+    MeshRequiredPrefixUndeclared {
+        /// The first such prefix, in sorted order.
+        prefix: String,
+    },
     /// [`model::read_mesh`] was given a picture format, which holds
     /// heights and not a mesh.
     #[error("a {format} file is a picture of heights, not a mesh")]

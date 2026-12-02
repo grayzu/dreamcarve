@@ -1251,14 +1251,21 @@ mod tests {
         )
     }
 
-    /// Acceptance 161: a file with extensions DreamCarve does not read
-    /// imports, with a note naming each (functional 128). Elements of
-    /// other namespaces are passed over even where they have a core
-    /// element's name (2.3.3.1).
+    /// `with_extensions` with nothing required: the same extensions
+    /// declared and used, none listed in `requiredextensions`.
+    /// `tests/fixtures/models/extensions-declared.3mf`.
+    fn with_extensions_declared() -> String {
+        with_extensions().replace(r#" requiredextensions="p""#, "")
+    }
+
+    /// Acceptance 161: a file that declares and uses extensions
+    /// DreamCarve does not read, and requires none, imports, with a note
+    /// naming each (functional 128). Elements of other namespaces are
+    /// passed over even where they have a core element's name (2.3.3.1).
     #[test]
-    fn an_extension_is_noted_and_the_mesh_read() {
-        let bytes = package(&with_extensions());
-        assert_fixture_reads_alike("extension.3mf", &bytes, ModelFormat::ThreeMf);
+    fn a_declared_extension_is_noted_and_the_mesh_read() {
+        let bytes = package(&with_extensions_declared());
+        assert_fixture_reads_alike("extensions-declared.3mf", &bytes, ModelFormat::ThreeMf);
         let file = read_mesh(&bytes, ModelFormat::ThreeMf).unwrap();
         let [body] = file.bodies.as_slice() else {
             panic!("one body: {}", file.bodies.len());
@@ -1266,28 +1273,22 @@ mod tests {
         assert_eq!(body.mesh_f32.triangles().len(), 12);
         assert_eq!(body.mesh_f32.positions().len(), 8);
         assert_bounds(&body.mesh_f32, [0.0; 3], [10.0; 3]);
-        let extension = |namespace: &str, required| ImportWarning::MeshExtensionIgnored {
+        let extension = |namespace: &str| ImportWarning::MeshExtensionIgnored {
             namespace: namespace.to_owned(),
-            required,
+            required: false,
         };
         assert_eq!(
             file.notes,
             [
-                extension(
-                    "http://schemas.microsoft.com/3dmanufacturing/production/2015/06",
-                    true
-                ),
-                extension(
-                    "http://schemas.microsoft.com/3dmanufacturing/material/2015/02",
-                    false
-                ),
-                extension("https://dreamcarve.example/3mf/test-extension", false),
+                extension("http://schemas.microsoft.com/3dmanufacturing/production/2015/06"),
+                extension("http://schemas.microsoft.com/3dmanufacturing/material/2015/02"),
+                extension("https://dreamcarve.example/3mf/test-extension"),
                 ImportWarning::MeshMaterialsIgnored,
             ]
         );
         let messages: Vec<String> = file.notes.iter().map(ToString::to_string).collect();
         assert!(
-            messages[0].contains("requires the production extension"),
+            messages[0].contains("uses the production extension"),
             "{messages:?}"
         );
         assert!(
@@ -1308,15 +1309,67 @@ mod tests {
                 "mesh_materials_ignored"
             ]
         );
+    }
 
-        // A required prefix the file never declares is named as it is.
-        let undeclared = read_model(&model(
+    /// The maintainer's decision of 2026-12-02, following the core
+    /// specification (3.4): a consumer must not process a file that
+    /// requires an extension it does not support. The committed
+    /// `extension.3mf` requires the production extension under the
+    /// prefix `p`: it is refused, naming the extension, its namespace and
+    /// the prefix, and nothing is read.
+    #[test]
+    fn a_required_extension_is_refused_naming_it() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/models/extension.3mf");
+        let committed = std::fs::read(path).expect("the fixture");
+        let production = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06";
+        for bytes in [committed, package(&with_extensions())] {
+            let err = read_mesh(&bytes, ModelFormat::ThreeMf).expect_err("refused");
+            assert!(
+                matches!(&err, ImportError::MeshExtensionRequired { extensions } if *extensions == vec![super::super::RequiredExtension {
+                    prefix: "p".to_owned(),
+                    namespace: production.to_owned(),
+                }]),
+                "{err:?}"
+            );
+            let message = err.to_string();
+            for part in ["requires the production extension", production, "`p`"] {
+                assert!(message.contains(part), "{part}: {message}");
+            }
+        }
+    }
+
+    /// A prefix in `requiredextensions` that the model never declares
+    /// makes the file invalid (3.4: each is a declared namespace's
+    /// prefix), so it is refused, naming the prefix.
+    #[test]
+    fn a_required_prefix_never_declared_is_refused() {
+        let err = read_model(&model(
             r#"requiredextensions="s""#,
             &format!(r#"<object id="1">{}</object>"#, box_mesh(1.0, 1.0, 1.0)),
             r#"<item objectid="1"/>"#,
         ))
-        .unwrap();
-        assert_eq!(undeclared.notes, [extension("s", true)]);
+        .expect_err("refused");
+        assert!(
+            matches!(&err, ImportError::MeshRequiredPrefixUndeclared { prefix } if *prefix == "s".to_owned()),
+            "{err:?}"
+        );
+        assert!(err.to_string().contains("`s`"), "{err}");
+    }
+
+    /// The core is the one namespace the reader supports: a file that
+    /// lists a prefix of the core namespace as required reads, with no
+    /// note.
+    #[test]
+    fn a_required_core_namespace_is_read() {
+        let file = read_model(&model(
+            &format!(r#"requiredextensions="c" xmlns:c="{CORE_NS}""#),
+            &format!(r#"<object id="1">{}</object>"#, box_mesh(1.0, 1.0, 1.0)),
+            r#"<item objectid="1"/>"#,
+        ))
+        .expect("reads");
+        assert_eq!(file.bodies.len(), 1);
+        assert!(file.notes.is_empty(), "{:?}", file.notes);
     }
 
     /// Supports and objects of type `other` are not cut (chapter 4), and
@@ -1824,8 +1877,14 @@ mod tests {
             let prefixes: Vec<String> = (0..count).map(|k| format!("r{k}")).collect();
             format!(r#"requiredextensions="{}""#, prefixes.join(" "))
         };
-        let file = read_model(&model(&required(MAX_EXTENSIONS), &cube, item)).unwrap();
-        assert_eq!(file.notes.len(), MAX_EXTENSIONS);
+        // 64 undeclared prefixes are refused for what they are, not as
+        // too many.
+        let err = read_model(&model(&required(MAX_EXTENSIONS), &cube, item))
+            .expect_err("64 undeclared prefixes");
+        assert!(
+            matches!(err, ImportError::MeshRequiredPrefixUndeclared { .. }),
+            "{err:?}"
+        );
         let err = read_model(&model(&required(MAX_EXTENSIONS + 1), &cube, item))
             .expect_err("65 required prefixes");
         assert!(
@@ -1834,43 +1893,60 @@ mod tests {
         );
     }
 
-    /// A required extension listed twice, or a hundred thousand times,
-    /// is one note, and so is a namespace under two prefixes, which is
-    /// required when either prefix is.
+    /// A required extension listed many times is named once, and so is
+    /// a namespace under two prefixes, by the prefix that requires it; a
+    /// hundred thousand undeclared prefixes cost no more than their
+    /// length and are refused by the first.
     #[test]
-    fn a_required_extension_listed_twice_is_one_note() {
+    fn a_required_extension_listed_many_times_is_named_once() {
         let cube = format!(r#"<object id="1">{}</object>"#, box_mesh(1.0, 1.0, 1.0));
         let item = r#"<item objectid="1"/>"#;
-        let extension = |namespace: &str, required| ImportWarning::MeshExtensionIgnored {
+        let required = |prefix: &str, namespace: &str| super::super::RequiredExtension {
+            prefix: prefix.to_owned(),
             namespace: namespace.to_owned(),
-            required,
         };
-        let file = read_model(&model(
-            r#"requiredextensions="p s p  s p" xmlns:p="https://dreamcarve.example/p" xmlns:q="https://dreamcarve.example/q""#,
+        let err = read_model(&model(
+            r#"requiredextensions="p p  p" xmlns:p="https://dreamcarve.example/p" xmlns:q="https://dreamcarve.example/q""#,
             &cube,
             item,
         ))
-        .unwrap();
-        assert_eq!(
-            file.notes,
-            [
-                extension("https://dreamcarve.example/p", true),
-                extension("https://dreamcarve.example/q", false),
-                extension("s", true),
-            ]
+        .expect_err("refused");
+        assert!(
+            matches!(&err, ImportError::MeshExtensionRequired { extensions } if *extensions == vec![required("p", "https://dreamcarve.example/p")]),
+            "{err:?}"
         );
         let many = format!(r#"requiredextensions="{}""#, "s t ".repeat(100_000));
-        let file = read_model(&model(&many, &cube, item)).unwrap();
-        assert_eq!(file.notes, [extension("s", true), extension("t", true)]);
+        let err = read_model(&model(&many, &cube, item)).expect_err("refused");
+        assert!(
+            matches!(&err, ImportError::MeshRequiredPrefixUndeclared { prefix } if *prefix == "s".to_owned()),
+            "{err:?}"
+        );
         let twice = read_model(&model(
             r#"requiredextensions="b" xmlns:a="https://dreamcarve.example/p" xmlns:b="https://dreamcarve.example/p""#,
             &cube,
             item,
         ))
-        .unwrap();
-        assert_eq!(
-            twice.notes,
-            [extension("https://dreamcarve.example/p", true)]
+        .expect_err("refused");
+        assert!(
+            matches!(&twice, ImportError::MeshExtensionRequired { extensions } if *extensions == vec![required("b", "https://dreamcarve.example/p")]),
+            "{twice:?}"
+        );
+        let two = read_model(&model(
+            r#"requiredextensions="q p" xmlns:p="https://dreamcarve.example/p" xmlns:q="https://dreamcarve.example/q""#,
+            &cube,
+            item,
+        ))
+        .expect_err("refused");
+        assert!(
+            matches!(&two, ImportError::MeshExtensionRequired { extensions } if *extensions == vec![
+                required("p", "https://dreamcarve.example/p"),
+                required("q", "https://dreamcarve.example/q"),
+            ]),
+            "{two:?}"
+        );
+        assert!(
+            two.to_string().contains("https://dreamcarve.example/q"),
+            "{two}"
         );
     }
 

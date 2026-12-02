@@ -43,6 +43,34 @@ pub use outline::{
 
 pub(crate) use threemf::extension_name;
 
+/// An extension a 3MF requires: the prefix its `requiredextensions`
+/// lists and the namespace the model declares for that prefix
+/// ([`ImportError::MeshExtensionRequired`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequiredExtension {
+    /// The prefix, as the file lists it.
+    pub prefix: String,
+    /// The extension's XML namespace.
+    pub namespace: String,
+}
+
+/// The required extensions as a message names them: each extension's
+/// published name or namespace, with the prefix and the namespace.
+pub(crate) fn required_extensions(extensions: &[RequiredExtension]) -> String {
+    extensions
+        .iter()
+        .map(|e| {
+            format!(
+                "the {} (prefix `{}`, namespace {})",
+                extension_name(&e.namespace),
+                e.prefix,
+                e.namespace
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
 use dc_geometry::{Affine3, GeometryError, MAX_BODIES, MAX_TRIANGLES, Point3, TriMesh};
 
 use crate::{ImportError, ImportWarning};
