@@ -605,6 +605,11 @@ spec it belongs to.
   label's hover, the help line and the description. `experience.md`
   said to stack them and is amended; every field changes, the Stock
   step's included, since all draw `widgets::problem::hover`.
+  **The model sheet's preview stands a model's lowest point 0.01 mm
+  above the bottom**, which the renderer draws as cut through (the
+  lake's black hole); **no height is exaggerated**: the relief looks
+  flat because it is shallow (2 to 8 mm on 60 mm), as on the Simulate
+  step, and the spec has the preview show the model as it stands.
 
 ## Where it stands
 

@@ -70,6 +70,11 @@ const LINK_COLUMN_PX: f32 = 32.0;
 /// The longest side of the model in the preview's own space, mm: the
 /// preview shows a shape, whatever size its file gives it.
 const PREVIEW_SIDE_MM: f64 = 100.0;
+/// The least height a surface stands at in the preview, mm. The
+/// Simulate step's renderer draws a cell at the stock's bottom as cut
+/// through, a hole; a model's lowest point is a surface, so it stands
+/// a hair above (a lake's deepest water was a black hole).
+const LOWEST_MM: f64 = 0.01;
 
 /// What the preview is drawn from, made when a choice changes it.
 #[derive(Default)]
@@ -162,7 +167,9 @@ fn tinted(preview: &ModelPreview, low: egui::Color32, high: egui::Color32) -> eg
 
 /// `preview` as a stock of its own heights, its longest side
 /// [`PREVIEW_SIDE_MM`], on the Draft quality's grid: what the Simulate
-/// step's renderer draws. `None` for a model of no size.
+/// step's renderer draws. Where it has no surface (a mesh's outside) the
+/// cell is at the bottom, which is drawn as nothing; its lowest surface
+/// is at [`LOWEST_MM`]. `None` for a model of no size.
 fn standing(preview: &ModelPreview) -> Option<Heightfield> {
     let [x, y, z] = preview.size;
     let longest = x.max(y);
@@ -195,7 +202,7 @@ fn standing(preview: &ModelPreview) -> Option<Heightfield> {
             heights.push(if height == 0 {
                 f64::NAN
             } else {
-                f64::from(height - 1) / 254.0 * top_mm
+                (f64::from(height - 1) / 254.0 * top_mm).max(LOWEST_MM)
             });
         }
     }
@@ -1035,8 +1042,8 @@ mod tests {
     }
 
     /// The preview's stock is the model's heights: nothing where it has
-    /// no surface, its lowest at the bottom, its highest at the top, the
-    /// picture's top row at the highest Y.
+    /// no surface, its lowest just above the bottom, its highest at the
+    /// top, the picture's top row at the highest Y.
     #[test]
     fn the_previews_stock_stands_at_the_models_heights() {
         let field = standing(&mesh_preview()).expect("a stock");
@@ -1048,8 +1055,40 @@ mod tests {
             field.z_mm(i, j).unwrap()
         };
         assert!(at(25.0, 75.0).abs() < 1e-9, "no surface, top left");
-        assert!(at(75.0, 75.0).abs() < 1e-9, "the lowest, top right");
+        assert!(
+            (at(75.0, 75.0) - LOWEST_MM).abs() < 1e-9,
+            "the lowest, top right, is a floor"
+        );
         assert!((at(25.0, 25.0) - 25.0).abs() < 0.2, "half way, bottom left");
         assert!((at(75.0, 25.0) - 50.0).abs() < 1e-9, "the highest");
+    }
+
+    /// A heightmap has a surface everywhere in its rectangle, so its
+    /// preview has no hole: the renderer draws a cell at the stock's
+    /// bottom as cut through, and the lake's deepest water was drawn as
+    /// a black hole beside its island (the book's `lake-01-sheet`).
+    #[test]
+    fn a_heightmaps_preview_has_no_hole() {
+        let relief = gray(3, 2, &[1, 1, 2, 128, 254, 255]);
+        let preview = ModelPreview {
+            view: Arc::new(TopView {
+                plan: dc_geometry::Rect {
+                    min: dc_geometry::Point::new(0.0, 0.0),
+                    max: dc_geometry::Point::new(30.0, 20.0),
+                },
+                shade: relief.clone(),
+                heights: None,
+            }),
+            relief: Arc::new(relief),
+            size: [30.0, 20.0, 6.0],
+        };
+        let field = standing(&preview).expect("a stock");
+        let grid = *field.grid();
+        for j in 0..grid.ny() {
+            for i in 0..grid.nx() {
+                let z_mm = field.z_mm(i, j).unwrap();
+                assert!(z_mm >= LOWEST_MM, "cell ({i}, {j}) at {z_mm} mm is a hole");
+            }
+        }
     }
 }
