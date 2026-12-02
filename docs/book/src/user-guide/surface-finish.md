@@ -13,7 +13,9 @@ steep sides ([below](#strategy)). A **slope range** limits either to
 the parts of the surface that are steep or shallow enough, so a
 Waterline can finish the steep parts and a Parallel the rest ([The
 slope range](#the-slope-range)). **Constant scallop**, a third
-strategy, is coming; the editor shows it as *Not available yet*.
+strategy, lays passes a spacing apart along the surface, so the ridges
+are as high on a slope as on a flat; this chapter does not describe it
+yet.
 
 A complete Surface Finish, as [Carve a
 relief](../quick-start/relief.md) uses it:
@@ -49,7 +51,7 @@ a [Surface Rough](surface-rough.md#in-the-app) does. The Tool picker
 lists ball noses, tapered ball noses, end mills and V-bits; each is cut
 with its true shape.
 
-![The Surface Finish's editor beside the relief's toolpaths: the tool 1/8 ball nose, Parallel chosen, Waterline beside it and Constant scallop marked Not available yet, and the closed groups' summaries](../quick-start/figures/app/relief-03-finish.png)
+![The Surface Finish's editor beside the relief's toolpaths: the tool 1/8 ball nose, Parallel chosen, Waterline and Constant scallop beside it, and the closed groups' summaries](../quick-start/figures/app/relief-03-finish.png)
 
 ## Settings
 
@@ -71,8 +73,10 @@ with its true shape.
 
 A row a strategy does not use is not shown: a Parallel has no
 Step-down or Adaptive, a Waterline no Angle. Their values stay in the
-file and do nothing. `cleanup`, cleanup passes after a rough, is not
-built yet; leave it `null`.
+file and do nothing. `cleanup`, the *After roughing* switch, begins
+the finish with a pass along the walls and over the floors of the
+terraces the rough before it left; this chapter does not describe it
+yet, and `null` leaves it off.
 
 ## Strategy
 

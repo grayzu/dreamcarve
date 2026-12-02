@@ -544,11 +544,12 @@ Paste these operations over the ones in `relief.dcv`, as in step 4:
 
 The two ranges meet at 45°: each patch of the surface is given to one
 finish or the other, so nothing is left between them and nothing is
-cut twice. In the app, the Waterline's editor shows its own rows. Step-down
-reads the tool's 1.5 mm in grey, but with a ball nose and a scallop
-height it is the scallop height that sets it: here 0.36 mm.
+cut twice. In the app, the Waterline's editor shows its own rows. With a
+ball nose and a scallop height it is the scallop height that sets the
+step-down, so Step-down cannot be typed in and reads *scallop's:
+0.3552 mm* in grey, the step-down the rings are cut at.
 
-![The Surface Finish's editor on "Steep sides": Waterline chosen, Step-down showing the tool's 1.5 mm, Scallop height 0.02 mm, Direction Climb, Adaptive on, Slope from 45 and Slope to 90; beside it the toolpaths, the Waterline's rings in red round the tile's edge and the Parallel's passes in green over its top](figures/app/relief-05-steep-sides.png)
+![The Surface Finish's editor on "Steep sides": Waterline chosen, Step-down showing scallop's: 0.3552 mm, Scallop height 0.02 mm, Direction Climb, Adaptive on, Slope from 45 and Slope to 90; beside it the toolpaths, the Waterline's rings in red round the tile's edge and the Parallel's passes in green over its top](figures/app/relief-05-steep-sides.png)
 
 Pasting the operations dropped the cut-out's tabs; place
 them again:
@@ -661,7 +662,7 @@ Everything above can be done in the window, `dreamcarve-app`:
    height** of 0.02; the spacing it comes to is shown under the field.
    Then a Profile round the model with four tabs, as for any shape.
 
-   ![The Surface Finish's editor beside the relief's toolpaths: the tool 1/8 ball nose, Parallel chosen, Waterline beside it and Constant scallop marked Not available yet, and the closed groups' summaries: Stock to leave 0 mm, Scallop 0.02 mm, angle 0°, both ways, Boundary Around the model, Safe Z 15 mm](figures/app/relief-03-finish.png)
+   ![The Surface Finish's editor beside the relief's toolpaths: the tool 1/8 ball nose, Parallel chosen, Waterline and Constant scallop beside it, and the closed groups' summaries: Stock to leave 0 mm, Scallop 0.02 mm, angle 0°, both ways, Boundary Around the model, Safe Z 15 mm](figures/app/relief-03-finish.png)
 
 5. On Simulate, watch it cut. Under **Result**, **Gouges** says *No
    gouges.*; tick **Uncut material** to see the places beside the tabs.
