@@ -69,7 +69,9 @@ Levels start at the stock top and step down by the step-down to the
 model's bottom (its floor, [below](#the-floor-and-a-recess)). At each
 level the rough clears everything its cutter can reach without coming
 nearer the model than the skin it leaves: nearer than the model's
-outline at that level and everything of the model above it.
+outline at that level and everything of the model above it. With
+several models as targets, every part of a level keeps clear of all of
+them, whichever the Order.
 
 A level is also added at every **flat** of the model wide enough for
 the bit, so a flat is cut at its own height and not left a step-down

@@ -443,8 +443,9 @@ never cuts on both boards.
 
     - **never below the floor:** the bit's tip is at or above the stock's
       bottom and the operation's floor: the model's own bottom, or the
-      floor of the Pocket the model stands in, or a tab's top over a tab.
-      A model that reaches below the stock is cut to the stock's bottom
+      floor of the Pocket the model stands in, or a tab's top over a tab;
+      beside a heightmap, the height its picture continues at
+      ([Models](models.md#heightmaps)). A model that reaches below the stock is cut to the stock's bottom
       and no lower;
     - **never in the model:** for a finish, the tip is at or above the
       lowest the bit's own shape (ball, flat, V or tapered ball) may be
@@ -492,7 +493,8 @@ programs are long. What the checks above promise for them, in short:
 - **Never below the stock bottom or the floor** (S23, rule 1 and rule
   17). A model that reaches below the stock is cut only to the stock's
   bottom, with a warning; in a recess, no lower than the Pocket's floor;
-  over a tab, no lower than the tab's top.
+  over a tab, no lower than the tab's top; beside a heightmap, no lower
+  than its edge's height.
 - **The bit stays out of the model** (S24, rule 17). Every line of a
   finish is read again against the model with the bit's own shape,
   every 0.03 mm, and a rough's lines against the area each level may

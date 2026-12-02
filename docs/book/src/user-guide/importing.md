@@ -79,6 +79,27 @@ Inlay needs it;
 [Preparing artwork](preparing-artwork.md#in-the-app) shows the sheet and
 the steps.
 
+### SVG files that are refused
+
+DreamCarve looks over an SVG before reading it and refuses, saying
+why, a file it could not read safely:
+
+- **Nested more than 256 deep**, groups inside groups: *its elements
+  are nested more than 256 deep*. Ungroup or flatten the drawing in the
+  program that made it.
+- **An element with more than 256 attributes.**
+- **Its own entity or document type declarations** (a `<!DOCTYPE …
+  [ … ]>` with declarations inside, or any `<!ENTITY …>`): *it declares
+  its own entities or document type rules, which DreamCarve does not
+  read*. Some older Illustrator files declare their namespaces this way.
+- **Compressed SVG** (`.svgz`): *it is compressed (SVGZ)*.
+- **Markup that is not well-formed**, with the byte where it starts.
+
+For each, save the drawing again as a plain SVG: in Inkscape, **File ▸
+Save As…** with the type *Plain SVG*; in another program, its SVG
+export. A drawing saved by Inkscape writes no declarations and is well
+within the limits.
+
 [Importing DXF](importing-dxf.md) says exactly which entities are read,
 how units and layers are handled, and how loose ends are stitched.
 

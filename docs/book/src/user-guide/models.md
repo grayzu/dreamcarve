@@ -149,15 +149,20 @@ to handle:
 | | Limit |
 | --- | --- |
 | A mesh | 2,000,000 triangles |
-| A 3MF's model part | 192 MB, checked before it is unpacked; XML nested more than 128 deep is refused |
+| A 3MF's model part | 192 MB, checked before it is unpacked; XML nested more than 128 deep, an element of more than 96 attributes, and a document type declaration are refused |
 | A picture | 8192 pixels a side |
 
 A 3MF that uses extensions DreamCarve does not read, and does not
 require them, is read as meshes, and the sheet lists what was left out
 (colours, materials, the extensions by name). A 3MF that *requires* an
 extension DreamCarve does not read is refused, as the 3MF specification
-says: the sheet names the extension, its namespace and the prefix the
-file uses. Save it again without that extension, or as STL. A
+says, since such a file cannot be read correctly without it:
+DreamCarve reads the core specification only, none of the extensions
+(materials, production, slice, beam lattice and the others). The
+refusal names the extension, the prefix the file uses and its
+namespace, *the 3MF file requires the production extension (prefix
+`p`, namespace …), which DreamCarve does not read*. Save it again without that extension in the program
+that made it, or as STL. A
 text STL that is not closed, a binary STL of the wrong length and a 3MF
 with no model part are refused as unreadable.
 

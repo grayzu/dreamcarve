@@ -484,7 +484,7 @@ so it has `kind`, `id`, `name`, `enabled`, `tool`,
 | --- | --- |
 | `"photo_v_carve"` | `image`, the id of the bitmap it carves (after `enabled`); `max_depth_mm`, how deep black is carved below the start plane (greater than 0, within the bit's cone height; `null` until set, and never defaulted); `start_depth_mm` (0 or more) and `start_plane_cleared_externally` (`true` or `false`), as a V-Carve's; `line_angle_deg`, the grooves' direction (0 or more, less than 180); `line_spacing_fraction`, their spacing as a fraction of a groove's width at `max_depth_mm` (greater than 0; below 1 warns `photo_lines_overlap`); `strategy`: `"raster"` or `"hatch"`; `invert` (`true` carves white deepest); `sample_mm`, the step along a groove at which the picture is read (greater than 0); `stepover_retract_mm`, the lift above the start plane between grooves (greater than 0). The tool must be a V-bit. From format version 27. See [Photo V-Carve](photo-v-carve.md). |
 | `"surface_rough"` | Clears the stock above models in level steps. `targets` are instances of [models](#models). No `depth_mm` and no `through_cut_allowance_mm`: it cuts down to its models and never below the stock bottom. `step_down_mm` and `step_over_fraction` (`null` for the tool's); `clearance`: `"offset"` or `{ "raster": { "angle_deg": 45.0 } }`, as a Pocket's `strategy`; `direction`; `order`: `"by_area"` or `"by_level"`; `leave_radial_mm` and `leave_axial_mm` (0 or more), the skin left on the models' sides and above them for the finish; `entry`, as a Pocket's; `boundary` (below). |
-| `"surface_finish"` | Follows the models' surface with the tool's own shape. `targets`, and no depth, as a Surface Rough. `strategy`: `"parallel"`, `"waterline"` or `"constant_scallop"`; `scallop_height_mm`, the ridge a ball leaves between passes (`null`, or above 0 and below the ball's radius; `surface_scallop_out_of_range` otherwise); `step_over_fraction` and `step_down_mm` (`null` for the tool's); `angle_deg`, the direction of Parallel passes, counter-clockwise from +X; `direction`: `"conventional"`, `"climb"` or `"both_ways"`; `leave_mm` (0 or more); `slope_min_deg` and `slope_max_deg`, each `null` or from 0 (flat) to 90 (vertical), the least no greater than the greatest (`surface_slope_invalid`); `adaptive`, `true` or `false`; `cleanup`: `null` or `{ "walls": true, "floors": true }`; `boundary`. |
+| `"surface_finish"` | Follows the models' surface with the tool's own shape. `targets`, and no depth, as a Surface Rough. `strategy`: `"parallel"`, `"waterline"` or `"constant_scallop"`; `scallop_height_mm`, the ridge a ball leaves between passes (`null`, or above 0 and below the ball's radius; `surface_scallop_out_of_range` otherwise); `step_over_fraction` and `step_down_mm` (`null` for the tool's); `angle_deg`, the direction of Parallel passes, counter-clockwise from +X; `direction`: `"conventional"`, `"climb"` or `"both_ways"`; `leave_mm` (0 or more); `slope_min_deg` and `slope_max_deg`, each `null` or from 0 (flat) to 90 (vertical), the least no greater than the greatest (`surface_slope_invalid`); `adaptive`, `true` or `false`; `cleanup`: `null` (off) or `{ "walls": true, "floors": true }`, either `false` to leave that pass out; `boundary`. |
 
 A surface operation's `boundary` is where it cuts: `"around_model"`, the
 models' outline and a margin for the tool; `"whole_stock"`; or `{ "shapes":
@@ -496,11 +496,11 @@ shape with an open path). Enabled, a surface operation must name a model
 not be more than a target is tall (`surface_leave_exceeds_model`).
 
 Both are cut and exported on every post-processor, held by the safety
-pass to rule 17 ([Safety](safety.md)). This build cuts a Surface Finish's
-`"parallel"` strategy only: `"waterline"` and `"constant_scallop"`, a
-slope range (`slope_min_deg`, `slope_max_deg`) and a `cleanup` are
-checked and saved, and refused by name when the operation is generated.
-See [Surface Rough](surface-rough.md) and [Surface
+pass to rule 17 ([Safety](safety.md)). A Surface Finish whose
+`direction` is `"both_ways"` with a strategy other than `"parallel"`,
+or whose `cleanup` asks for a pass its tool cannot cut (walls take an
+end mill or a ball nose, floors an end mill), is refused when the
+operation is generated. See [Surface Rough](surface-rough.md) and [Surface
 Finish](surface-finish.md).
 
 Each kind has a chapter of its own: [Pocket](pocket.md), [Drill](drill.md),

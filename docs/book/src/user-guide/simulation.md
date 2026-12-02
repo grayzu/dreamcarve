@@ -197,6 +197,12 @@ operation, a Pocket or a Profile, that crosses a model, or a later
 operation cutting what a finish left. A Surface Rough does not gouge:
 each level keeps out of the model.
 
+Beside a heightmap the surface continues at its picture's edge height
+([Models](models.md#heightmaps)). That margin counts as model where a
+Surface Finish of the heightmap reaches, except where another operation
+asks it lower on purpose, a cut-out or a Pocket; farther out it is
+stock, as beside a mesh.
+
 Like uncut material, a gouge is not a warning and does not stop export:
 it is for you to read. `dreamcarve simulate` reports the same, and
 `--gouge-over <MM>` sets its threshold
