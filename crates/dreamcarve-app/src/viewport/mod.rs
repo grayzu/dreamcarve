@@ -2090,8 +2090,11 @@ fn male_board_marks(
 /// editing is on, `accent.soft` with a 1-px `accent` rule under it; the
 /// `target` glyph and *Editing targets of "Panel": click shapes to add or
 /// remove them* on the left, *Cancel* (Escape) and *Done* (Enter) on the
-/// right. It lies over the pane and takes the clicks on it, so none
-/// reaches the drawing under it.
+/// right. A click it refused (a shape that is no model, for a surface
+/// operation) is said in its place as an error: `circle-x` and the
+/// sentence in `status.error`, on its tint with its rule, never in the
+/// accent, which reads as done. It lies over the pane and takes the
+/// clicks on it, so none reaches the drawing under it.
 fn target_bar(ui: &mut Ui, pane: Rect, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let app = state.app;
     let Some(editing) = app.target_editing() else {
@@ -2113,14 +2116,24 @@ fn target_bar(ui: &mut Ui, pane: Rect, state: &FrameState<'_>, out: &mut Vec<Act
         egui::Sense::click_and_drag(),
     );
     let painter = ui.painter_at(rect);
+    // The wash, the rule, the glyph and the sentence's ink: the
+    // accent's while it says what to do, the error's while it says why
+    // a click was refused.
+    let (wash, rule, icon, ink) = if refused.is_some() {
+        let error = palette.status_error;
+        (error.tint, error.stroke, Icon::CircleX, error.text)
+    } else {
+        (
+            palette.accent_soft,
+            palette.accent,
+            Icon::Target,
+            palette.text_primary,
+        )
+    };
     // Opaque under the wash, so the drawing does not show through.
     painter.rect_filled(rect, 0.0, palette.surface_panel);
-    painter.rect_filled(rect, 0.0, palette.accent_soft);
-    painter.hline(
-        rect.x_range(),
-        rect.bottom() - 0.5,
-        Stroke::new(1.0, palette.accent),
-    );
+    painter.rect_filled(rect, 0.0, wash);
+    painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, rule));
     let mut bar = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect.shrink2(egui::vec2(16.0, 8.0)))
@@ -2154,12 +2167,9 @@ fn target_bar(ui: &mut Ui, pane: Rect, state: &FrameState<'_>, out: &mut Vec<Act
             egui::vec2(theme::ICON_SMALL_PX, theme::ICON_SMALL_PX),
             egui::Sense::hover(),
         );
-        let glyph = Icon::Target.galley(ui, theme::ICON_SMALL_PX, palette.accent);
-        ui.painter().galley(
-            glyph_rect.center() - glyph.size() / 2.0,
-            glyph,
-            palette.accent,
-        );
+        let glyph = icon.galley(ui, theme::ICON_SMALL_PX, rule);
+        ui.painter()
+            .galley(glyph_rect.center() - glyph.size() / 2.0, glyph, rule);
         // The bar says what to do, so its sentence is not cut where the
         // Viewport is narrow (an Inspector beside it): it wraps to the
         // two lines the bar is tall enough for, and only a third is cut.
@@ -2171,14 +2181,14 @@ fn target_bar(ui: &mut Ui, pane: Rect, state: &FrameState<'_>, out: &mut Vec<Act
         let mut job = egui::text::LayoutJob::simple(
             text.clone(),
             TextStyle::Body.resolve(ui.style()),
-            palette.text_primary,
+            ink,
             ui.available_width(),
         );
         job.wrap.max_rows = 2;
         let galley = ui.painter().layout_job(job);
         let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
-        ui.painter().galley(rect.min, galley, palette.text_primary);
+        ui.painter().galley(rect.min, galley, ink);
     });
 }
 

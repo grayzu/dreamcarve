@@ -903,6 +903,15 @@ spec it belongs to.
   same). A file still asking a ball nose for floors shows Floors, so
   it can be cleared, with the refusal on the operation, not on the
   field (no validation problem locates it).
+- **The target-editing bar's refusal is drawn as an error** (`h12`):
+  `viewport::target_bar` drew a refused click's sentence on the
+  `accent.soft` wash, with the `accent` rule and `target` glyph, the
+  same tokens as its instruction; the accent is the brand's green,
+  which reads as success. While a refusal stands the bar now takes
+  `status.error`'s tint, rule and text and the `circle-x` glyph. The
+  other bars and strips phase 7 added were checked by their tokens:
+  the offer strip is `status.info`, the model sheet's source state
+  uses success only for *the same*, the gouge tint is the error's.
 
 ## Where it stands
 

@@ -2509,7 +2509,10 @@ them:
   models, or the project's only one, and has **no tool**: the user
   picks it, from the cutters the kind cuts with. A shape that is no
   model is refused as a target, at the row and in the target-editing
-  bar.
+  bar. The bar says the refusal as an error until the next click:
+  `circle-x` and the sentence in `status.error`, on its tint with its
+  rule, in place of the accent wash and `target` glyph, which read as
+  done (fixed after the merge of slices 17 and 18; the review's `h12`).
 - **Tokens:** `sim.model`, `status.gouge` (the error colour at 60 %),
   `model.tint.low` and `model.tint.high` for the 2D picture.
   `status.gouge` is `status.error`'s stroke with the 60 % as its alpha
