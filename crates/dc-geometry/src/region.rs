@@ -27,9 +27,22 @@ pub struct Region {
     /// The input position of each hole, in step with `holes`.
     hole_indices: Vec<usize>,
     depth: usize,
+    /// The bounds of the outer and of each hole in turn, arcs included,
+    /// for [`Region::contains_point`]: made with the contours, by
+    /// [`Region::bounded`].
+    bounds: Vec<Option<Rect>>,
 }
 
 impl Region {
+    /// The region with [`Region::bounds`] made for its contours.
+    fn bounded(mut self) -> Self {
+        self.bounds = std::iter::once(&self.outer)
+            .chain(&self.holes)
+            .map(|c| c.polyline().bounds())
+            .collect();
+        self
+    }
+
     /// The outer boundary; always counter-clockwise.
     #[must_use]
     pub fn outer(&self) -> &Contour {
@@ -80,7 +93,9 @@ impl Region {
                 .map(|(_, &source)| source)
                 .collect(),
             depth: self.depth,
+            bounds: Vec::new(),
         }
+        .bounded()
     }
 
     /// The region with its contours replaced by `contours` (the outer,
@@ -91,12 +106,16 @@ impl Region {
         let mut contours = contours.into_iter();
         let outer = contours.next()?;
         let holes: Vec<Contour> = contours.collect();
-        (holes.len() == self.holes.len()).then(|| Self {
-            outer,
-            outer_index: self.outer_index,
-            holes,
-            hole_indices: self.hole_indices.clone(),
-            depth: self.depth,
+        (holes.len() == self.holes.len()).then(|| {
+            Self {
+                outer,
+                outer_index: self.outer_index,
+                holes,
+                hole_indices: self.hole_indices.clone(),
+                depth: self.depth,
+                bounds: Vec::new(),
+            }
+            .bounded()
         })
     }
 
@@ -120,10 +139,26 @@ impl Region {
     /// inside, so a tool centred on a wall is still "in" the region.
     #[must_use]
     pub fn contains_point(&self, p: Point) -> bool {
-        if on_boundary(&self.outer, p) || self.holes.iter().any(|h| on_boundary(h, p)) {
+        // A contour out of reach of `p` neither has it on its boundary
+        // nor winds about it, so it is not measured (slice 21: the
+        // measuring is an arc tangent a segment, and a level of a rough
+        // has many holes, of which a point is near a few).
+        let reach = |k: usize| within_reach(self.bounds.get(k).copied().flatten(), p);
+        let outer_near = reach(0);
+        if outer_near && on_boundary(&self.outer, p) {
             return true;
         }
-        winding_number(&self.outer, p) != 0 && self.holes.iter().all(|h| winding_number(h, p) == 0)
+        let mut in_a_hole = false;
+        for (k, hole) in self.holes.iter().enumerate() {
+            if !reach(k + 1) {
+                continue;
+            }
+            if on_boundary(hole, p) {
+                return true;
+            }
+            in_a_hole = in_a_hole || winding_number(hole, p) != 0;
+        }
+        !in_a_hole && outer_near && winding_number(&self.outer, p) != 0
     }
 }
 
@@ -133,6 +168,9 @@ impl Contour {
     /// the region [`nest`] makes of this contour alone.
     #[must_use]
     pub fn contains_point(&self, p: Point) -> bool {
+        if !within_reach(self.polyline().bounds(), p) {
+            return false;
+        }
         // As `nest` winds an outer.
         let outer = with_ccw(self.clone(), true);
         on_boundary(&outer, p) || winding_number(&outer, p) != 0
@@ -382,6 +420,7 @@ fn nest_from(contours: Vec<Contour>, sources: Vec<usize>) -> Vec<Region> {
                     holes: Vec::new(),
                     hole_indices: Vec::new(),
                     depth: depths.get(index).copied().unwrap_or(0),
+                    bounds: Vec::new(),
                 },
             )),
             Role::HoleOf(parent) => holes.push((parent, with_ccw(contour, false), source)),
@@ -396,7 +435,10 @@ fn nest_from(contours: Vec<Contour>, sources: Vec<usize>) -> Vec<Region> {
             region.hole_indices.push(source);
         }
     }
-    regions.into_iter().map(|(_, region)| region).collect()
+    regions
+        .into_iter()
+        .map(|(_, region)| region.bounded())
+        .collect()
 }
 
 /// What [`nest`] makes of one input contour.
@@ -437,6 +479,28 @@ pub(crate) fn lies_inside(inner: &Contour, outer: &Contour) -> bool {
 }
 
 /// True when `p` is within [`EPS_MM`] of any segment of `contour`.
+/// Whether `p` is within [`REACH_MM`] of `bounds`, a contour's, arcs
+/// included; `None`, a contour with no vertex, is always in reach. A
+/// point farther off is farther than [`EPS_MM`] from every segment, so
+/// not on the boundary, and the contour does not wind about it: its
+/// winding number is 0, and the angles it would be summed from add up
+/// to within rounding of 0, far from the half turn that would round to
+/// another number.
+fn within_reach(bounds: Option<Rect>, p: Point) -> bool {
+    bounds.is_none_or(|b| {
+        p.x >= b.min.x - REACH_MM
+            && p.x <= b.max.x + REACH_MM
+            && p.y >= b.min.y - REACH_MM
+            && p.y <= b.max.y + REACH_MM
+    })
+}
+
+/// How far outside a contour's bounds a point is still measured against
+/// it, mm: twice [`EPS_MM`], the distance that counts as on the
+/// boundary, so the rounding of the bounds cannot leave out a point
+/// [`on_boundary`] would find.
+const REACH_MM: f64 = 2.0 * EPS_MM;
+
 fn on_boundary(contour: &Contour, p: Point) -> bool {
     contour
         .polyline()
@@ -946,6 +1010,88 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// [`Region::contains_point`] as it was before slice 21, measuring
+    /// every contour wherever the point is.
+    fn contains_point_measuring_all(region: &Region, p: Point) -> bool {
+        if on_boundary(&region.outer, p) || region.holes.iter().any(|h| on_boundary(h, p)) {
+            return true;
+        }
+        winding_number(&region.outer, p) != 0
+            && region.holes.iter().all(|h| winding_number(h, p) == 0)
+    }
+
+    /// A rough's level as the slice 21 benchmark has it: a plate with
+    /// many round holes and a few square ones, so arcs and lines.
+    fn plate_with_holes() -> Region {
+        let mut contours = vec![rect(0.0, 0.0, 100.0, 60.0)];
+        for j in 0..3 {
+            for i in 0..5 {
+                let (x, y) = (10.0 + 20.0 * f64::from(i), 10.0 + 20.0 * f64::from(j));
+                if (i + j) % 3 == 0 {
+                    contours.push(rect(x - 4.0, y - 3.0, 8.0, 6.0));
+                } else {
+                    contours.push(circle(x, y, 5.0 + 0.5 * f64::from(i)));
+                }
+            }
+        }
+        let regions = nest_ok(contours);
+        assert_eq!(regions.len(), 1);
+        regions.into_iter().next().unwrap()
+    }
+
+    /// Slice 21, the same answer: leaving out the contours a point is
+    /// out of reach of changes nothing, near a boundary (within and
+    /// just past [`EPS_MM`]) or anywhere.
+    #[test]
+    fn leaving_out_contours_out_of_reach_changes_no_answer() {
+        let region = plate_with_holes();
+        let contours: Vec<&Contour> = std::iter::once(region.outer())
+            .chain(region.holes())
+            .collect();
+        let mut probes = Vec::new();
+        for j in -40..=340 {
+            for i in -40..=540 {
+                probes.push(Point::new(
+                    f64::from(i) * 0.2 + 0.01,
+                    f64::from(j) * 0.2 - 0.013,
+                ));
+            }
+        }
+        // Round every vertex, at and about the distance that counts as
+        // on the boundary.
+        for contour in &contours {
+            for v in contour.polyline().vertices() {
+                for k in [-3.0, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 3.0] {
+                    let d = k * EPS_MM;
+                    let p = v.point();
+                    probes.extend([
+                        Point::new(p.x + d, p.y),
+                        Point::new(p.x, p.y + d),
+                        Point::new(p.x + d, p.y - d),
+                    ]);
+                }
+            }
+            let b = contour.polyline().bounds().unwrap();
+            for k in [-3.0, -2.5, -2.0, -1.0, 0.0, 1.0, 2.0, 2.5, 3.0] {
+                let d = k * EPS_MM;
+                let (mx, my) = ((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0);
+                probes.extend([
+                    Point::new(b.min.x - d, my),
+                    Point::new(b.max.x + d, my),
+                    Point::new(mx, b.min.y - d),
+                    Point::new(mx, b.max.y + d),
+                ]);
+            }
+        }
+        let mut inside = 0;
+        for p in probes {
+            let measured = contains_point_measuring_all(&region, p);
+            assert_eq!(region.contains_point(p), measured, "{p:?}");
+            inside += usize::from(measured);
+        }
+        assert!(inside > 50_000, "{inside}");
     }
 
     /// A lookup that cannot miss returns the item, and the defect when it
