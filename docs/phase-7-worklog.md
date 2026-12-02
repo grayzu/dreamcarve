@@ -409,6 +409,24 @@ spec it belongs to.
   optimised dev profile `cavalier_contours` has; a heightmap's fine
   cell is `highest_over`, exact and not quick; the points on a steep
   slope are 0.03 mm apart where the fine cells' steps do not merge.
+- Slice 10, coverage. **The block's ignored strict
+  comparison is replaced by what is cleared**
+  (`surface_block_rough_coverage`): the plan swept by the cutter along
+  each program's cuts, DreamCarve's arcs along their curves, every
+  0.05 mm, on the thirteen clearing levels. PureCutCNC alone clears
+  the tips of the envelope's four corners (12.5 to 13.6 mm² a level,
+  1.08 mm deep, the mitre) and nothing else farther than 0.0074 mm
+  from what DreamCarve clears. DreamCarve alone clears 0.91 mm²
+  beside the model's corners up to the plate's top, 0.0023 mm away
+  from corners. **One place does not agree and is asserted as it is:**
+  on the five levels above the plate DreamCarve clears 1.9 mm² beside
+  the boss that PureCutCNC leaves, up to 0.38 mm deep at (39.15,
+  25.4) and 0.32 mm at (24.4, 25.9), the second outside any corner's
+  neighbourhood: PureCutCNC's innermost ring there runs in an ear up
+  to 0.9 mm outside the boss's offset. DreamCarve's cuts are 2.6035 mm
+  from the model's section at the nearest, the radius and the leave
+  exactly. The rough tests read an arc as its chord; the coverage test
+  does not.
 
 ## Where it stands
 
@@ -430,6 +448,12 @@ slices 10 and 13 merged (4,290 and 53): 4,333, with 54 ignored (the
 block's strict parallel comparison is the new one). After slice 10's parity
 work: 4,334, with 53 ignored (the model-in-pocket comparison is no
 longer ignored; the block's inside-the-envelope one is).
+At `9dadb8c5`, before slice 11's accuracy work: 4,387, with 54 ignored.
+After it and slice 10's coverage test: 4,387 again, with 55 ignored
+(the `cliffs` module's tests went with it and `refined`'s and the two
+sweeps against triangles came; the block's strict rough comparison is
+now a coverage test that runs; the two diagnostics that print are the
+new ignored ones).
 
 ## Slices
 

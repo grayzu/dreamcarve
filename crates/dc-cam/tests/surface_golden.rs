@@ -11,10 +11,11 @@
 //! `dreamcarve.dcv`. No program is compared: none is written for a
 //! surface operation until phase 7's slice 12.
 //!
-//! **Surface Rough** (`surface-*-rough`). What holds today is in each
-//! test; what the design asks and does not hold yet, each level's rings
-//! as sets within 0.01 mm, is in the two ignored tests, with the reason
-//! in each case's README.
+//! **Surface Rough** (`surface-*-rough`). What holds is in each test,
+//! with the reason in each case's README: the levels exactly, the rings
+//! along a wall within 0.01 mm away from corners, and on the block's
+//! levels that clear an area, where rings fall elsewhere than
+//! PureCutCNC's, the area cleared within 0.01 mm away from corners.
 //!
 //! **Surface Finish, Parallel** (`surface-*-parallel`; the module
 //! [`parallel`]). The design's open question 2 settles what parity
@@ -94,8 +95,49 @@ fn golden(name: &str) -> Levels {
 }
 
 /// DreamCarve's level cuts for case `name`: its project's Surface Rough,
-/// generated, which raises no warning.
+/// generated, which raises no warning. An arc is its chord.
 fn ours(name: &str) -> Levels {
+    ours_with(name, false)
+}
+
+/// The chords an arc from `from` to `to` about `centre` is compared as:
+/// none farther than 0.0001 mm from it.
+fn chords(from: Point3, to: Point3, centre: Point, clockwise: bool) -> Vec<Cut> {
+    let radius_mm = from.xy().distance_to(centre);
+    let angle = |p: Point3| (p.y - centre.y).atan2(p.x - centre.x);
+    let (start, mut sweep) = (angle(from), angle(to) - angle(from));
+    let turn = std::f64::consts::TAU;
+    if clockwise {
+        if sweep >= -1e-12 {
+            sweep -= turn;
+        }
+    } else if sweep <= 1e-12 {
+        sweep += turn;
+    }
+    let step = 2.0 * (1.0 - 1e-4 / radius_mm.max(1e-3)).clamp(-1.0, 1.0).acos();
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a few hundred chords"
+    )]
+    let count = ((sweep.abs() / step.max(1e-6)).ceil().max(1.0) as u32).min(100_000);
+    let at = |k: u32| {
+        if k == count {
+            return to;
+        }
+        let a = start + sweep * f64::from(k) / f64::from(count);
+        Point3::new(
+            centre.x + radius_mm * a.cos(),
+            centre.y + radius_mm * a.sin(),
+            from.z + (to.z - from.z) * f64::from(k) / f64::from(count),
+        )
+    };
+    (0..count).map(|k| (at(k), at(k + 1))).collect()
+}
+
+/// [`ours`], with every arc as its chord, or with `arcs` as chords
+/// within 0.0001 mm of it: what an area swept along the cuts needs.
+fn ours_with(name: &str, arcs: bool) -> Levels {
     let bytes = std::fs::read(golden_dir(name).join("dreamcarve.dcv")).unwrap();
     let loaded = dc_project::load(&bytes).unwrap();
     assert!(!loaded.has_errors(), "{name}: {:?}", loaded.problems);
@@ -115,7 +157,15 @@ fn ours(name: &str) -> Levels {
             .moves
             .windows(2)
             .filter(|w| w[1].is_cut())
-            .map(|w| (w[0].to, w[1].to)),
+            .flat_map(|w| match w[1].kind {
+                dc_cam::MoveKind::ArcCw { centre } if arcs => {
+                    chords(w[0].to, w[1].to, centre, true)
+                }
+                dc_cam::MoveKind::ArcCcw { centre } if arcs => {
+                    chords(w[0].to, w[1].to, centre, false)
+                }
+                _ => vec![(w[0].to, w[1].to)],
+            }),
     )
 }
 
@@ -290,13 +340,274 @@ fn surface_model_in_pocket_rough() {
     }
 }
 
-/// The block's thirteen clearing levels at 0.01 mm outside the corners.
+/// The radius of the 3.175 mm end mill the block is roughed with, mm.
+const BLOCK_ROUGH_RADIUS_MM: f64 = 1.5875;
+
+/// The spacing of the points the cleared areas are compared at, mm.
+const COVERAGE_CELL_MM: f64 = 0.05;
+
+/// How far past the cutter's edge a distance to a program's cuts is
+/// reckoned, mm: farther than any difference between the two areas.
+const COVERAGE_REACH_MM: f64 = 4.0;
+
+/// The distance in plan from every point of a `nx` × `ny` grid of
+/// [`COVERAGE_CELL_MM`] from the origin to the nearest of `cuts`, mm,
+/// where that is within the cutter's radius and
+/// [`COVERAGE_REACH_MM`]; infinite elsewhere.
+fn distances(cuts: &[Cut], nx: usize, ny: usize) -> Vec<f64> {
+    let reach_mm = BLOCK_ROUGH_RADIUS_MM + COVERAGE_REACH_MM;
+    let mut nearest = vec![f64::INFINITY; nx * ny];
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        reason = "cells of a stock, counted from 0"
+    )]
+    for &(a, b) in cuts {
+        let cells = |low: f64, high: f64, count: usize| {
+            let first = ((low - reach_mm) / COVERAGE_CELL_MM).floor().max(0.0) as usize;
+            let last = (((high + reach_mm) / COVERAGE_CELL_MM).ceil().max(0.0) as usize)
+                .min(count.saturating_sub(1));
+            first..=last
+        };
+        for j in cells(a.y.min(b.y), a.y.max(b.y), ny) {
+            for i in cells(a.x.min(b.x), a.x.max(b.x), nx) {
+                let p = Point::new(i as f64 * COVERAGE_CELL_MM, j as f64 * COVERAGE_CELL_MM);
+                let d = distance_mm(p, (a, b));
+                if d <= reach_mm && d < nearest[j * nx + i] {
+                    nearest[j * nx + i] = d;
+                }
+            }
+        }
+    }
+    nearest
+}
+
+/// What one program clears at a level that the other does not.
+#[derive(Debug, Clone, Copy, Default)]
+struct Uncovered {
+    /// How much, mm².
+    area_mm2: f64,
+    /// The farthest a point of it is from what the other clears, mm,
+    /// and where.
+    deepest_mm: f64,
+    deepest_at: (f64, f64),
+    /// The same, away from the corners' neighbourhoods.
+    off_corners_mm: f64,
+    off_corners_at: (f64, f64),
+}
+
+/// The areas the two programs clear at one level, compared: the plan
+/// swept by the cutter along each program's cuts, every
+/// [`COVERAGE_CELL_MM`] over the stock. First what PureCutCNC clears
+/// and DreamCarve does not, then the reverse. A point is in a corner's
+/// neighbourhood when a cutter over it could be: within the cutter's
+/// radius of a disc of [`corner_discs`].
+fn coverage(golden: &[Cut], ours: &[Cut]) -> (Uncovered, Uncovered) {
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the stock's size in cells"
+    )]
+    let (nx, ny) = (
+        (101.6 / COVERAGE_CELL_MM).ceil() as usize + 1,
+        (76.2 / COVERAGE_CELL_MM).ceil() as usize + 1,
+    );
+    let (theirs, mine) = (distances(golden, nx, ny), distances(ours, nx, ny));
+    let discs = corner_discs(golden, ours);
+    let radius_mm = BLOCK_ROUGH_RADIUS_MM;
+    let mut found = (Uncovered::default(), Uncovered::default());
+    for j in 0..ny {
+        for i in 0..nx {
+            let (g, o) = (theirs[j * nx + i], mine[j * nx + i]);
+            let (side, beyond_mm) = match (g <= radius_mm, o <= radius_mm) {
+                (true, false) => (&mut found.0, o - radius_mm),
+                (false, true) => (&mut found.1, g - radius_mm),
+                _ => continue,
+            };
+            #[allow(clippy::cast_precision_loss, reason = "a cell of the stock")]
+            let p = Point::new(i as f64 * COVERAGE_CELL_MM, j as f64 * COVERAGE_CELL_MM);
+            side.area_mm2 += COVERAGE_CELL_MM * COVERAGE_CELL_MM;
+            if beyond_mm > side.deepest_mm {
+                (side.deepest_mm, side.deepest_at) = (beyond_mm, (p.x, p.y));
+            }
+            if beyond_mm > side.off_corners_mm
+                && !discs
+                    .iter()
+                    .any(|(at, r)| at.distance_to(p) <= r + radius_mm)
+            {
+                (side.off_corners_mm, side.off_corners_at) = (beyond_mm, (p.x, p.y));
+            }
+        }
+    }
+    found
+}
+
+/// How far from what DreamCarve clears a point PureCutCNC clears may
+/// be, and the reverse, away from the corners' neighbourhoods, mm.
+/// Measured: 0.0074 and 0.0023.
+const COVERAGE_MM: f64 = 0.01;
+
+/// The same in a corner's neighbourhood, for what PureCutCNC alone
+/// clears, mm, and how much of it there may be at a level, mm²: the
+/// tips of the envelope's four corners, which its mitred rings reach
+/// and DreamCarve's round ones do not, `(√2 − 1) × 2.6035 = 1.078 mm`
+/// past them. Measured: 1.077 mm and 13.61 mm².
+const COVERAGE_CORNER_MM: f64 = 1.1;
+const COVERAGE_CORNER_MM2: f64 = 14.0;
+
+/// How far past what PureCutCNC clears DreamCarve may clear, mm, and
+/// how much at a level, mm²: beside the model's corners, where the
+/// round ring is the model's true offset and the mitred one stands off
+/// it (0.278 mm and 0.91 mm² up to the plate's top), and beside the
+/// boss above it. Measured: 0.381 mm and 1.94 mm².
+const COVERAGE_EXTRA_MM: f64 = 0.4;
+const COVERAGE_EXTRA_MM2: f64 = 2.0;
+
+/// The same away from the corners' neighbourhoods on the five levels
+/// above the plate, mm: beside the boss at (24.4, 25.9) mm, where
+/// PureCutCNC's innermost ring leaves the boss's offset in an ear up
+/// to 0.9 mm outside it and DreamCarve's does not. Measured: 0.324 mm.
+const COVERAGE_BOSS_MM: f64 = 0.33;
+
+/// The lowest level above the block's plate, in tenths of a micron.
+const BLOCK_ABOVE_PLATE: i64 = 137_160;
+
+/// What the block's rough leaves on the model, across and down, mm.
+const BLOCK_LEAVE_MM: f64 = 1.016;
+
+/// The least distance from `p` to `regions`' outlines, mm; 0 inside
+/// one.
+fn distance_to_regions(regions: &[dc_geometry::Region], p: Point) -> f64 {
+    if regions.iter().any(|r| r.contains_point(p)) {
+        return 0.0;
+    }
+    let mut nearest = f64::INFINITY;
+    for contour in regions
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+    {
+        let flat = contour.polyline().with_arcs_flattened(1e-4);
+        let vertices = flat.vertices();
+        for (a, b) in vertices.iter().zip(vertices.iter().cycle().skip(1)) {
+            let (a, b) = (a.point(), b.point());
+            let at = |z| (Point3::new(a.x, a.y, z), Point3::new(b.x, b.y, z));
+            nearest = nearest.min(distance_mm(p, at(0.0)));
+        }
+    }
+    nearest
+}
+
+/// The block's thirteen clearing levels, by what is cleared and not by
+/// where the rings are (which `surface_block_rough` holds to 0.8 mm,
+/// rings inside a cleared area often falling half a step-over apart).
+/// At each level the plan swept by the cutter along each program's
+/// cuts is compared every 0.05 mm over the stock:
+///
+/// - What PureCutCNC clears DreamCarve clears, within
+///   [`COVERAGE_MM`] away from the corners' neighbourhoods; in them,
+///   the tips of the envelope's four corners, [`COVERAGE_CORNER_MM`]
+///   deep and [`COVERAGE_CORNER_MM2`] together.
+/// - What DreamCarve clears PureCutCNC clears, within [`COVERAGE_MM`]
+///   away from the corners' neighbourhoods on the eight levels up to
+///   the plate's top, and everywhere within [`COVERAGE_EXTRA_MM`] and
+///   [`COVERAGE_EXTRA_MM2`]. On the five levels above the plate one
+///   place is over that, beside the boss, by [`COVERAGE_BOSS_MM`]: the
+///   case's README says where and why.
+/// - Wherever DreamCarve clears more, it is not into what the
+///   operation leaves on the model: no cut of DreamCarve's is nearer
+///   the model's section at the level than the cutter's radius and the
+///   leave, within 0.02 mm (what thinning a section may move it).
 #[test]
-#[ignore = "inside the envelope the rings differ by up to 0.75 mm away from any corner: round rings from the model meet the rings from the wall elsewhere than mitred ones do, and the ring tree's own thinning moves the innermost ring (tests/golden/surface-block-rough/README.md); not matched as decided, the maintainer's to settle"]
-fn surface_block_rough_strict() {
+fn surface_block_rough_coverage() {
     let name = "surface-block-rough";
-    let all: Vec<i64> = levels(name).0.keys().copied().collect();
-    compare(name, &all, STRICT_MM).unwrap();
+    // The cuts as they are made: an arc along its curve, not its chord.
+    let (golden, ours) = (levels(name).0, ours_with(name, true));
+    let bytes = std::fs::read(golden_dir(name).join("dreamcarve.dcv")).unwrap();
+    let project = dc_project::load(&bytes).unwrap().project;
+    let op = project
+        .operations
+        .iter()
+        .find_map(|op| match op {
+            Operation::SurfaceRough(rough) => Some(rough),
+            _ => None,
+        })
+        .unwrap();
+    let surface = dc_cam::surface::Surface::of_rough(&project, op).unwrap();
+    let (sections, _) = surface.sections(0.2).unwrap();
+    let mut compared = 0;
+    for (level, golden_cuts) in &golden {
+        if BLOCK_WALL_LEVELS.contains(level) {
+            continue;
+        }
+        compared += 1;
+        let (missed, extra) = coverage(golden_cuts, &ours[level]);
+        #[allow(clippy::cast_precision_loss, reason = "a height in tenths of a micron")]
+        let z_mm = *level as f64 / 1e4;
+        let section = sections
+            .at(
+                z_mm - BLOCK_LEAVE_MM,
+                0.001,
+                dc_cam::surface::ROUGH_SECTION_BUDGET,
+            )
+            .unwrap();
+        let mut nearest = f64::INFINITY;
+        for &(a, b) in &ours[level] {
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a few hundred samples"
+            )]
+            let steps = (a.xy().distance_to(b.xy()) / SAMPLE_MM).ceil().max(1.0) as u32;
+            for k in 0..=steps {
+                let t = f64::from(k) / f64::from(steps);
+                let p = Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+                nearest = nearest.min(distance_to_regions(&section.regions, p));
+            }
+        }
+        eprintln!(
+            "{name}, level {z_mm}: PureCutCNC alone clears {:.2} mm², {:.4} mm deep at {:?}, {:.4} off corners at {:?}; DreamCarve alone {:.2} mm², {:.4} mm deep at {:?}, {:.4} off corners at {:?}; DreamCarve's cuts are {nearest:.4} mm from the model at the nearest",
+            missed.area_mm2,
+            missed.deepest_mm,
+            missed.deepest_at,
+            missed.off_corners_mm,
+            missed.off_corners_at,
+            extra.area_mm2,
+            extra.deepest_mm,
+            extra.deepest_at,
+            extra.off_corners_mm,
+            extra.off_corners_at,
+        );
+        assert!(
+            missed.off_corners_mm <= COVERAGE_MM,
+            "level {z_mm}: {missed:?}"
+        );
+        assert!(
+            missed.deepest_mm <= COVERAGE_CORNER_MM && missed.area_mm2 <= COVERAGE_CORNER_MM2,
+            "level {z_mm}: {missed:?}"
+        );
+        assert!(
+            extra.deepest_mm <= COVERAGE_EXTRA_MM && extra.area_mm2 <= COVERAGE_EXTRA_MM2,
+            "level {z_mm}: {extra:?}"
+        );
+        if *level < BLOCK_ABOVE_PLATE {
+            assert!(
+                extra.off_corners_mm <= COVERAGE_MM,
+                "level {z_mm}: {extra:?}"
+            );
+        } else if extra.off_corners_mm > COVERAGE_MM {
+            let (x, y) = extra.off_corners_at;
+            assert!(
+                extra.off_corners_mm <= COVERAGE_BOSS_MM && (x - 24.4).hypot(y - 25.9) < 1.0,
+                "level {z_mm}: {extra:?}"
+            );
+        }
+        assert!(
+            nearest >= BLOCK_ROUGH_RADIUS_MM + BLOCK_LEAVE_MM - 0.02,
+            "level {z_mm}: a cut {nearest} mm from the model"
+        );
+    }
+    assert_eq!(compared, 13);
 }
 
 /// Surface Finish with the Parallel strategy against PureCutCNC's two

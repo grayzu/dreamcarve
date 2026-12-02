@@ -35,10 +35,49 @@ Captured from PureCutCNC commit `2ebab10e5e17c48281ff96805d5e936af135cb58` with
     through a boolean and steps half the flatten tolerance further to
     cover it (0.0074, 0.005 and 0.005 mm on the first three steps here),
     which moves where the innermost ring falls. Differences of exactly
-    half a step-over (0.508 mm) are common. The comparison at 0.01 mm
-    on these levels (`surface_block_rough_strict`) is ignored with this
-    reason: it is not matched as decided and is the maintainer's to
-    settle.
+    half a step-over (0.508 mm) are common.
+  - **On those thirteen levels what is compared at 0.01 mm is what is
+    cleared, not where the rings are** (`surface_block_rough_coverage`,
+    which took the place of the ignored `surface_block_rough_strict`).
+    The plan swept by the 3.175 mm cutter along each program's cuts,
+    DreamCarve's arcs along their curves, is compared every 0.05 mm
+    over the stock, a point being in a corner's neighbourhood when a
+    cutter over it could be (within the cutter's radius of the disc
+    above).
+    - *What PureCutCNC clears and DreamCarve does not:* away from the
+      corners' neighbourhoods nothing farther than **0.01 mm** from
+      what DreamCarve clears (measured 0.0074). In them, the tips of
+      the envelope's four corners, which mitred rings reach and round
+      ones do not: 12.5 to 13.6 mm² a level, up to 1.077 mm deep
+      (`(√2 − 1) × 2.6035 = 1.078`, the corner difference above;
+      bounds 14 mm² and 1.1 mm). That stock is farther from the model
+      than the cutter's radius and the leave; a finish *Around the
+      model* does not go there.
+    - *What DreamCarve clears and PureCutCNC does not:* on the eight
+      levels up to the plate's top (12.7 mm) nothing farther than
+      **0.01 mm** from what PureCutCNC clears away from the corners'
+      neighbourhoods (measured 0.0023); in them, 0.91 mm² a level
+      beside the model's four corners, up to 0.278 mm deep, where the
+      round ring is the model's true offset and the mitred one stands
+      off it.
+    - *One place does not agree, and is asserted as it is.* On the
+      five levels above the plate (13.716 to 17.78 mm) DreamCarve
+      clears 1.89 to 1.94 mm² that PureCutCNC leaves, beside the boss
+      on its line Y = 25.4 mm: up to 0.381 mm past PureCutCNC's cleared
+      edge at (39.15, 25.4) mm and 0.324 mm at (24.4, 25.9) mm, the
+      second outside every corner's neighbourhood (bound 0.33 mm, held
+      to within 1 mm of that place). PureCutCNC's innermost ring there
+      is not the boss's offset: it runs (23.560, 29.046) → (21.915,
+      24.761) → (22.819, 24.761), an ear up to 0.9 mm outside the
+      offset, and the same on the boss's other side at X = 41.5. Other
+      rings of DreamCarve's pass close to the ear's tip, so its
+      neighbourhood, sized from how far the tip is from DreamCarve's
+      cuts, is small.
+    - *DreamCarve is not into the leave anywhere it clears more:* at
+      every level no cut of DreamCarve's is nearer the model's section,
+      taken at the level less the 1.016 mm left above, than the
+      cutter's radius and the 1.016 mm left across, 2.6035 mm (measured
+      2.6035 to 2.6142; 0.02 mm allowed for the thinning of a section).
 - DreamCarve project: `tests/golden/surface-block-rough/dreamcarve.dcv`.
   101.6 × 76.2 × 19.05 mm stock (4 × 3 × 0.75 in), origin at the
   bottom-left corner and the stock top; the block model from Z 0 to
