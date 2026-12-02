@@ -2,7 +2,7 @@
 Copyright 2026 The DreamCarve Contributors
 SPDX-License-Identifier: Apache-2.0
 -->
-# Phase 7's review pictures (slices 7, 12, 14 and 20: the window, models, surface operations, links and gouges)
+# Phase 7's review pictures (slices 7, 12, 14 to 18 and 20: the window, models, surface operations, links and gouges)
 
 The window with a model in it, as the build draws it. The pictures are
 written by the app, through wgpu, not drawn:
@@ -47,7 +47,7 @@ read; the picture of heights is `tests/fixtures/photo/radial.png`.
 | `h1`, `h2` | Surface operations (slice 12). The Operations step's *Add* menu: in a project with no model, *Surface Rough* and *Surface Finish* listed, off, each with *needs a model* under it; with a model, both at the head of the menu |
 | `h3`, `h4` | A new Surface Rough: no tool yet, the Tool row outlined as required; and its picker open, listing the end mill and the ball nose and saying why the others are not there |
 | `h5` to `h7` | The Boundary: *Cut within*'s list open, with a tick on *frame*; the rough with every row a choice can show (Raster and its angle, a ramp and its angle, *Inside shapes* and its two lists); and an open shape taken from the selection, refused at the row, with the reason in its tooltip |
-| `h8` to `h10` | A Surface Finish: the Strategy control, *Parallel* chosen, *Waterline* beside it to choose (slice 16) and *Constant scallop* saying *Not available yet*; with a ball nose a Scallop height, the spacing it comes to read back under it, and no Stepover; *Slope from* and *Slope to*, empty (slice 15); the pointer on *Constant scallop*, its tooltip saying this build does not cut it; and with an end mill no Scallop height, and the Stepover |
+| `h8` to `h10` | A Surface Finish: the Strategy control, *Parallel* chosen, *Waterline* and *Constant scallop* beside it (slices 16 and 17); with a ball nose a Scallop height, the spacing it comes to read back under it, and no Stepover; *Slope from* and *Slope to*, empty (slice 15); *After roughing* off (slice 18). Then *Constant scallop* chosen with *After roughing* switched on, its Walls and Floors under it; and with an end mill a Parallel again, no Scallop height, and the Stepover |
 | `h11` | The rough's stock-to-leave offer once a finish follows it: *“Surface Finish 1” follows with 3 mm ball nose…* with **Leave 0.3 mm**, under *Leave down* |
 | `h12` | Target editing on the rough: a click on *frame*, which is no model, changes nothing and the bar says why |
 | `h13`, `h14` | The finish set to *The whole stock*, past what the rough clears: the warning's count on its row and in its editor's header, and `surface_finish_outside_rough` in the Warnings drawer, on the finish |
@@ -189,6 +189,36 @@ far fewer than slice 12's picture showed: the Parallel's code changed
 in slices 15 and 16, and whether the breaks left are all needed is for
 a person to judge. The status bar no longer counts an error. The run's other
 pictures were put back as they were committed.
+
+### Slices 17 and 18, taken again
+
+`b5` and `h8` to `h10` were taken again after slices 17 and 18 were
+merged, by the merging agent, which read `b5` dark, `h8` and `h10`
+light, `h9` dark, `h11` light, `h12`, `h13` and `h14` dark, whole. The
+old `h9`, the pointer on *Constant scallop: not available yet*, is gone
+with the message: no strategy is unavailable now, and the scene is
+`h9-surface-finish-constant-scallop-cleanup`. `b5` shows the
+`extensions-declared.3mf` fixture that took the refused file's place
+on 2026-12-02: four warnings, *Add 1 model*. In the `h` pictures all
+three Strategy cards are live, and *After roughing* is a switch under
+*Slope to*. `h6` and `h11` to `h14` changed with them and were kept:
+the panel's new cards and switch, and the finish's toolpaths drawn
+(the status bar of `h6` no longer counts an error; that picture was
+older than the export of surface operations). The run's other
+pictures differed only by a few hundred pixels of text antialiasing
+and were put back as they were committed.
+
+What looks wrong, or may: in `h9`, switching *After roughing* on for
+the 3 mm **ball nose** asks for Walls and Floors, and a ball nose
+cleans walls only, so the finish is refused at once
+(`surface_cleanup_cutter`: the header's error mark, the row's, *1
+error* in the status bar) while neither Floors' checkbox nor the
+switch is marked in the panel. Whether the switch should ask for walls
+alone with a ball nose, and the refused pass be marked at its row, is
+for a person. In `h12` the target-editing bar's refusal reads in the
+bar's green, as its instruction did. `h10` still breaks the end mill's
+Parallel passes over the relief's rises with a plunge circle at each
+start, as noted above.
 
 ## What a person still has to look at
 

@@ -2647,20 +2647,24 @@ fn phase7_surface(shots: &Shots) {
     type_in_field(&mut h, "Scallop height", "0.05");
     common::settle(&mut h);
     shots.take(&mut h, "h8-surface-finish-ball-nose-scallop");
-    // What an unavailable strategy says when pointed at.
-    let at = h
-        .get_by_role_and_label(Role::RadioButton, "Constant scallop: not available yet")
-        .rect()
-        .center();
-    h.hover_at(at);
+    // Constant scallop (slice 17), with the cleanup after roughing
+    // switched on (slice 18): its two directions, its Walls and Floors.
+    h.get_by_role_and_label(Role::RadioButton, "Constant scallop")
+        .click();
     h.run();
-    for _ in 0..40 {
-        h.step();
-    }
-    shots.take_as_is(&mut h, "h9-strategy-not-available-yet");
-    // With an end mill: no scallop height, the stepover.
+    h.query_all_by_label("After roughing")
+        .find(|n| matches!(n.accesskit_node().role(), Role::Switch | Role::CheckBox))
+        .expect("the After roughing switch")
+        .click();
+    h.run();
+    common::settle(&mut h);
+    shots.take(&mut h, "h9-surface-finish-constant-scallop-cleanup");
+    // With an end mill: a Parallel again, no scallop height, the
+    // stepover, no cleanup.
     let finish = h.state().app().project().operations[1].clone();
     if let Operation::SurfaceFinish(mut op) = finish {
+        op.strategy = dc_project::FinishStrategy::Parallel;
+        op.cleanup = None;
         op.scallop_height_mm = None;
         op.tool = dc_project::ToolId::new("t1");
         h.state_mut()
