@@ -299,7 +299,7 @@ change is one undo step.
      | Strategy | Parallel | **Parallel**: straight passes at an angle, rising and falling over the surface. **Waterline**: level rings round the model, best on steep sides. **Constant scallop**: passes spaced so the ridges between them are the same height on slopes as on flats |
      | Scallop height | empty: the Stepover spaces the passes | Ball-ended tools: the height of the ridge left between passes. Setting it sets the spacing |
      | Stepover | the tool's | The spacing, where Scallop height does not set it |
-     | Stepdown | the tool's | Waterline: the height between rings |
+     | Stepdown | the tool's | Waterline: the height between rings. While a ball nose's scallop height sets it, the field shows that step-down and is not typed in |
      | Angle | 0° | Parallel: the direction of the passes |
      | Direction | Conventional | Or Climb; Parallel also offers both ways, which halves the travel |
      | Stock to leave | 0 | For a second, finer finish |

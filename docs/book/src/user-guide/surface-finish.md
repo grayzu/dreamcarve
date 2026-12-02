@@ -131,8 +131,10 @@ Its settings:
   a Parallel), times the sine of *Slope from*, or of 30° when *Slope
   from* is empty or 0°. For the 1/8 in ball at 0.02 mm that is 0.25 mm, or
   0.36 mm with *Slope from* at 45°. A step-down under 0.01 mm is
-  refused by name: raise the scallop height or *Slope from*. The field still shows the tool's
-  Step-down in grey then, and a value typed in it is not used. A
+  refused by name: raise the scallop height or *Slope from*. The field
+  then shows the step-down the scallop height sets, *scallop height's:
+  0.3552 mm*, and cannot be typed in; its tooltip says why. A value it
+  held before is kept for when Scallop height is cleared. A
   tapered ball nose takes the Step-down field or the tool's.
 - **Scallop height** and **Stepover.** The spacing of the rings
   *Adaptive* adds, as of a Parallel's passes.

@@ -88,7 +88,7 @@ fn switching_both_ways_to_waterline_leaves_conventional() {
 /// While a ball nose's scallop height sets a Waterline's step-down, the
 /// Step-down field shows the step-down that will be used, not the
 /// tool's: `spacing · sin(Slope from)`, here 2·√(2·3·0.02 − 0.02²) ·
-/// sin 45° = 0.489 mm, as its placeholder, and says why
+/// sin 45° = 0.4891 mm, as its placeholder, and says why
 /// (`step_down_set_by_scallop`, the field's help while it is so).
 /// Cleared, or with a Parallel, the field is the tool's again.
 #[test]
@@ -105,11 +105,11 @@ fn the_step_down_field_shows_what_the_scallop_height_sets() {
     project.operations = vec![op.clone()];
     let step_down = row(&op, "step_down_mm");
     let shown = editor::placeholder(&project, &strings, &op, step_down).unwrap();
-    assert_eq!(shown, "scallop height's: 0.489 mm");
+    assert_eq!(shown, "scallop height's: 0.4891 mm");
     let why = editor::surface::step_down_set_by_scallop(&project, &strings, &op)
         .expect("the scallop height sets it");
     assert!(
-        why.contains("0.489 mm") && why.contains("Scallop height"),
+        why.contains("0.4891 mm") && why.contains("Scallop height"),
         "{why}"
     );
     // A value of its own is not used while the scallop height sets it:
@@ -119,7 +119,7 @@ fn the_step_down_field_shows_what_the_scallop_height_sets() {
         ..finish_of(&op)
     });
     let why = editor::surface::step_down_set_by_scallop(&project, &strings, &own).unwrap();
-    assert!(why.contains("0.489 mm"), "{why}");
+    assert!(why.contains("0.4891 mm"), "{why}");
 
     // No scallop height, or a Parallel: the tool's, and nothing to say.
     for other in [

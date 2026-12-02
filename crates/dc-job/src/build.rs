@@ -47,7 +47,7 @@ use crate::summary::{
 };
 pub use surface::{
     FINISH_OUTSIDE_ROUGH_CODE, FinishOutsideRough, REACH_TOLERANCE_MM, finish_outside_rough,
-    scallop_spacing_mm,
+    scallop_spacing_mm, scallop_step_down_mm,
 };
 
 /// How much a finding matters, as a shell presents it.

@@ -234,16 +234,24 @@ pub fn scallop_note(project: &Project, strings: &Strings, op: &Operation) -> Opt
     crate::tools::between_passes(strings, spacing_mm, project.display_units)
 }
 
-/// Why a Surface Finish's Step-down field is not what is cut with, when
-/// its scallop height sets the step-down: the field's help while it is
-/// so. Not built yet.
+/// Why a Waterline's Step-down field is not typed in while a ball
+/// nose's scallop height sets the step-down, with the step-down it
+/// sets: the field's tooltip and help then (the book's writer's
+/// finding; as the Stepover gives way to the scallop height's spacing).
+/// The field shows that step-down in its place
+/// ([`super::placeholder`]) and is read-only. `None` while the field or
+/// the tool's step-down is used.
 #[must_use]
 pub fn step_down_set_by_scallop(
-    _project: &Project,
-    _strings: &Strings,
-    _op: &Operation,
+    project: &Project,
+    strings: &Strings,
+    op: &Operation,
 ) -> Option<String> {
-    None
+    let row = fields::rows(op)
+        .into_iter()
+        .find(|row| row.key == "step_down_mm")?;
+    let text = super::scallop_step_down_text(project, op, row)?;
+    Some(strings.fmt(StrKey::EditorScallopStepDownHelp, &[("value", &text)]))
 }
 
 /// A value the editor offers and does not set: what it says, the

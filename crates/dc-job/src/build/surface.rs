@@ -391,6 +391,19 @@ pub fn scallop_spacing_mm(tool: &dc_project::Tool, height_mm: f64) -> Option<f64
     dc_cam::surface::scallop::scallop_spacing_mm(&tip, height_mm)
 }
 
+/// The step-down a Waterline Surface Finish's scallop height sets with
+/// `tool`, mm, as its generator cuts with it
+/// (`dc_cam::surface::scallop_step_down_mm`); `None` when the Step-down
+/// field or the tool's step-down is used. What the editor's Step-down
+/// field shows while it is so.
+#[must_use]
+pub fn scallop_step_down_mm(
+    tool: &dc_project::Tool,
+    op: &dc_project::SurfaceFinishOp,
+) -> Option<f64> {
+    dc_cam::surface::scallop_step_down_mm(tool, op)
+}
+
 /// [`finish_outside_rough`] as findings, each on its finish, worded as
 /// `check` prints an operation's warning.
 pub(super) fn findings(project: &Project) -> Vec<Finding> {

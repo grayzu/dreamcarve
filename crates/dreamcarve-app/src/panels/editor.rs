@@ -627,6 +627,14 @@ pub(super) fn control(
         label(ui, cx, slot);
         return Some(replaced(ui, cx, slot, id, why, problems));
     }
+    // A Waterline's Step-down while the scallop height sets it: the
+    // step-down cut with, read-only, and why.
+    if slot.key() == "step_down_mm"
+        && let Some(why) = editor::surface::step_down_set_by_scallop(cx.project, cx.strings, cx.op)
+    {
+        label(ui, cx, slot);
+        return Some(set_by_scallop(ui, cx, slot, id, &why, problems));
+    }
     let name = cx.strings.get(slot.row.label);
     match slot.row.kind {
         FieldKind::Length
@@ -793,6 +801,44 @@ fn replaced(
             enabled: false,
             disabled_reason: Some(cx.strings.get(why.help)),
             placeholder: cx.strings.get(why.note),
+            problems: Some(problems),
+            ..UnitField::new(
+                id,
+                cx.strings.get(slot.row.label),
+                &value,
+                if value.is_empty() {
+                    ""
+                } else {
+                    editor::unit_suffix(slot.row, cx.project.display_units)
+                },
+            )
+        },
+    )
+    .response
+}
+
+/// A Waterline's Step-down while its scallop height sets the step-down:
+/// a disabled field with that step-down in its place
+/// (`scallop height's: 0.38 mm`), `why` as its tooltip, and a value of
+/// its own, if the file holds one, greyed. It writes nothing.
+fn set_by_scallop(
+    ui: &mut Ui,
+    cx: &Cx<'_>,
+    slot: &Slot<'_>,
+    id: Id,
+    why: &str,
+    problems: &Problems,
+) -> egui::Response {
+    let value = slot.value_text(cx.project, cx.op);
+    let placeholder = slot
+        .placeholder(cx.project, cx.strings, cx.op)
+        .unwrap_or_default();
+    unit_field(
+        ui,
+        UnitField {
+            enabled: false,
+            disabled_reason: Some(why),
+            placeholder: &placeholder,
             problems: Some(problems),
             ..UnitField::new(
                 id,

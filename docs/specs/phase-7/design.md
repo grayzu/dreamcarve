@@ -1789,6 +1789,10 @@ As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
   the editor's Step-down field shows). A step-down under 0.01 mm
   (`MIN_WATERLINE_STEP_DOWN_MM`), typed or from a scallop height at a
   slope of a degree or so, is `CamError::SurfaceStepDownTooSmall`.
+  While the scallop height sets it, the editor's Step-down field is
+  read-only and shows that step-down in its place (`scallop height's:
+  0.3841 mm`, `editor::surface::step_down_set_by_scallop` its tooltip),
+  as the Stepover gives way to the spacing the scallop height sets.
 
 ### Cleanup
 

@@ -751,6 +751,16 @@ spec it belongs to.
   `editor::choose`); Climb and Conventional are kept. Tested through the
   command (`dc-app`'s `surface_waterline.rs`) and the window's
   accessibility tree (`surface_ops.rs`, a hunk of its own).
+- Waterline, the Step-down field while a scallop height sets it (the
+  book's writer's finding: it showed `tool's: 1.5 mm` while 0.36 mm
+  was cut). **The field shows what is cut with**: read-only, with
+  `scallop height's: 0.3552 mm` in its place and the reason as its
+  tooltip (*Set by the Scallop height: … the spacing it gives times the
+  sine of Slope from …*), a value the file holds greyed and kept for
+  when the height is cleared. The value is `dc_job::scallop_step_down_mm`,
+  the generator's own (`surface::scallop_step_down_mm`), in the field's
+  own precision (four places in millimetres). The review's Waterline
+  pictures (`h8` to `h10`) were not taken again.
 
 ## Where it stands
 

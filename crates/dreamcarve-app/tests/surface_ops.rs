@@ -544,7 +544,7 @@ fn a_surface_finish_shows_its_settings_by_strategy_and_tool() {
 /// Conventional, the documented default, so the operation is cut and
 /// not refused. And while a ball nose's scallop height sets the
 /// step-down, the Step-down field shows the step-down that will be used
-/// and is not typed in: `2·√(2·1.5·0.05 − 0.05²)·sin 30°` = 0.384 mm
+/// and is not typed in: `2·√(2·1.5·0.05 − 0.05²)·sin 30°` = 0.3841 mm
 /// for the 3 mm ball at 0.05 mm, where the tool's is grey otherwise.
 #[test]
 fn a_waterline_has_a_direction_and_shows_its_step_down() {
@@ -593,8 +593,16 @@ fn a_waterline_has_a_direction_and_shows_its_step_down() {
     type_in(&mut h, "Scallop height", "0.05");
     let (disabled, placeholder, said) = step_down(&h);
     assert!(disabled, "the scallop height sets it");
-    assert_eq!(placeholder, "scallop height's: 0.384 mm");
-    assert!(said.contains("Scallop height"), "{said}");
+    assert_eq!(placeholder, "scallop height's: 0.3841 mm");
+    assert!(said.is_empty(), "nothing is wrong: {said}");
+    // Why, as its tooltip.
+    h.get_by_role_and_label(Role::TextInput, "Step-down")
+        .hover();
+    h.run();
+    assert!(
+        says(&h, "Set by the Scallop height: 0.3841 mm"),
+        "the tooltip says why"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 

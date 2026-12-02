@@ -252,6 +252,14 @@ impl<'r> Slot<'r> {
         strings: &Strings,
         op: &Operation,
     ) -> Option<String> {
+        // A Waterline's step-down that a scallop height sets is what the
+        // field stands for, set or not: the panel shows it in the
+        // field's place, read-only.
+        if self.key == "step_down_mm"
+            && let Some(text) = scallop_step_down_text(project, op, self.row)
+        {
+            return Some(strings.fmt(StrKey::EditorScallopStepDown, &[("value", &text)]));
+        }
         if !self.value(op)?.is_null() {
             return None;
         }
@@ -452,6 +460,29 @@ impl<'r> Slot<'r> {
 #[must_use]
 pub fn value_text(project: &Project, op: &Operation, row: &Row) -> String {
     Slot::of(row).value_text(project, op)
+}
+
+/// The step-down a Waterline's scallop height sets
+/// ([`dc_job::scallop_step_down_mm`]) in the units of `row`, the
+/// Step-down row, with its unit: `0.489 mm`. `None` while the scallop
+/// height does not set it.
+pub(crate) fn scallop_step_down_text(
+    project: &Project,
+    op: &Operation,
+    row: &Row,
+) -> Option<String> {
+    let Operation::SurfaceFinish(finish) = op else {
+        return None;
+    };
+    let tool = project.tools.iter().find(|t| t.id == finish.tool)?;
+    let step_down_mm = dc_job::scallop_step_down_mm(tool, finish)?;
+    let units = project.display_units;
+    let text = format!(
+        "{} {}",
+        number_text(row, step_down_mm, units),
+        unit_suffix(row, units)
+    );
+    Some(text.trim_end().to_owned())
 }
 
 /// The grey placeholder of a tool-derived row while its value is `null`:
