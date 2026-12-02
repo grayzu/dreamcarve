@@ -816,7 +816,8 @@ impl Cut<'_> {
     /// The points of a link from `from` to `to` that stays down, after
     /// `from`; `None` when it may not stay down (design, "Surface
     /// Finish: Parallel"): it is longer than two spacings, or leaves the
-    /// domain or what a slope range lets it cut, or its straight line
+    /// domain anywhere along it ([`Surface::domain_holds_along`]) or
+    /// what a slope range lets it cut, or its straight line
     /// runs more than the cushion under the surface with the stock to
     /// leave on it, or puts the cutter in kept material. A link that
     /// may stay down then follows the
@@ -840,6 +841,17 @@ impl Cut<'_> {
         }
         let steps = (length_mm / (self.cell_mm / 2.0)).ceil().max(1.0);
         if steps > MAX_LINK_STEPS {
+            return Ok(None);
+        }
+        // In the domain all along, as the safety pass holds it, and not
+        // only at the points the surface is read at below: an inside
+        // corner of the domain's edge narrower than half a cell would
+        // otherwise pass between them.
+        if !self
+            .probe
+            .surface
+            .domain_holds_along(from.xy(), to.xy(), DOMAIN_SLACK_MM)
+        {
             return Ok(None);
         }
         // Upstream's `linkCushion`: how far under the surface the

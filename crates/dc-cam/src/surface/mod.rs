@@ -227,6 +227,10 @@ pub fn surface_finish_cell_mm(project: &Project, op: &SurfaceFinishOp) -> Result
 /// The most slack [`Surface::domain_holds`] gives, mm.
 pub const DOMAIN_REACH_MM: f64 = 0.1;
 
+/// The shortest stretch [`Surface::domain_holds_along`] halves, mm: one
+/// whose middle is held is held, the rest being rounding.
+const ALONG_LEAST_MM: f64 = 1e-6;
+
 /// What a surface operation cuts: its models placed on the stock as one
 /// surface, where its cutter's centre may be, its floor, and what it
 /// must leave standing. Project space, millimetres, Z from the stock's
@@ -550,10 +554,50 @@ impl Surface {
 
     /// True when every point of the straight move from `a` to `b` is
     /// where the cutter's centre may cut, or within `slack_mm` of it:
-    /// [`Surface::domain_holds`] all along the move.
+    /// [`Surface::domain_holds`] all along the move, not at points of it.
+    /// What a link that stays down is held to, so the safety pass, which
+    /// reads a move at points, finds every one of them held (slice 21's
+    /// benchmark found a link tried every half cell crossing a small
+    /// inside corner of the domain's edge between two of its points).
+    ///
+    /// Exact up to rounding: the distance to the domain's edge, counted
+    /// below zero inside, changes by no more than a point moves, so a
+    /// stretch whose middle is `d` from the edge and which is `2h` long
+    /// is nowhere more than `d + h` outside it. A stretch that bound does
+    /// not settle is halved, down to a millionth of a millimetre.
     #[must_use]
     pub fn domain_holds_along(&self, a: Point, b: Point, slack_mm: f64) -> bool {
-        self.domain_holds(a, slack_mm) && self.domain_holds(b, slack_mm)
+        let Some(edges) = &self.domain_edges else {
+            return false;
+        };
+        let slack_mm = if slack_mm.is_nan() {
+            0.0
+        } else {
+            slack_mm.clamp(0.0, DOMAIN_REACH_MM)
+        };
+        let mut stack = vec![(a, b)];
+        while let Some((p, q)) = stack.pop() {
+            let half_mm = p.distance_to(q) / 2.0;
+            let middle = Point::new((p.x + q.x) / 2.0, (p.y + q.y) / 2.0);
+            let inside = edges.contains(middle);
+            // How far outside the edge the middle is; inside, below zero,
+            // and at least the reach inside when no edge is that near.
+            let outside_mm = match (inside, edges.edge_distance_mm(middle)) {
+                (true, Some(d_mm)) => -d_mm,
+                (true, None) => -DOMAIN_REACH_MM,
+                (false, Some(d_mm)) => d_mm,
+                (false, None) => return false,
+            };
+            if outside_mm > slack_mm || !outside_mm.is_finite() || !half_mm.is_finite() {
+                return false;
+            }
+            if outside_mm + half_mm <= slack_mm || half_mm <= ALONG_LEAST_MM {
+                continue;
+            }
+            stack.push((middle, q));
+            stack.push((p, middle));
+        }
+        true
     }
 
     /// The rectangle every grid of the surface covers, mm: the box
