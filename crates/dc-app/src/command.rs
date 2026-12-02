@@ -531,6 +531,21 @@ impl Command {
         }
     }
 
+    /// The copies an Alt-drag leaves: of `ids`, placed by `placement`
+    /// after each one's transform. Always linked copies, whatever the
+    /// Linked Copies option says (phase 6, capability 127a, amended
+    /// 2026-12-02 after the maintainer's request), and cut as their
+    /// sources are.
+    #[must_use]
+    pub fn drag_copy(ids: Vec<InstanceId>, placement: Transform) -> Self {
+        Self::CopyInstances {
+            ids,
+            placements: vec![placement],
+            group: None,
+            link: CopyLink::Linked,
+        }
+    }
+
     /// The project after this command, `project` untouched.
     ///
     /// # Errors

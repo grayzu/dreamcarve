@@ -906,3 +906,103 @@ fn linked_copies_that_differ_open_unchanged_until_one_is_changed() {
         "aligned",
     );
 }
+
+/// Capability 127a, amended 2026-12-02 (the maintainer: "Doing an
+/// alt-copy should ignore the linked copies global setting and create a
+/// linked copy"): the copy an Alt-drag leaves is a linked copy with
+/// Linked Copies off, cut as its source is, with its tabs.
+#[test]
+fn an_alt_drag_makes_a_linked_copy_whatever_the_option() {
+    let mut app = app_on(cut_square(), CopyLink::Own);
+    app.run(Command::drag_copy(
+        vec![id("i1")],
+        Transform::translate(80.0, 0.0),
+    ))
+    .unwrap();
+    let copy = app.selection().instances()[0].clone();
+    let project = app.project();
+    assert_eq!(
+        definition_of(project, &copy),
+        definition_of(project, &id("i1")),
+        "linked"
+    );
+    assert!(targets_of(project, "o1").contains(&copy));
+    assert_eq!(tabs_on(project, &copy).len(), 2);
+    assert_eq!(app.prefs().copy_link, CopyLink::Own, "the option is left");
+}
+
+/// The bar's Linked Copies choice of `app`'s tool: whether it says
+/// Linked.
+fn bar_says_linked(app: &App) -> bool {
+    let bar = app.tool_bar().expect("a tool bar");
+    let choice = bar
+        .choices
+        .iter()
+        .find(|c| c.label == "Linked Copies")
+        .expect("the bar has Linked Copies");
+    choice.options[choice.selected].label == "Linked"
+}
+
+/// Capability 127a, amended 2026-12-02 (the maintainer: "expose
+/// linked-copy in the mirror and array properties so a user can disable
+/// globally but can easily enable for an individual task"): the Array
+/// and Mirror bars' choice starts at the option each time the tool is
+/// armed, is for that array or mirror alone, and leaves the option as it
+/// was.
+#[test]
+fn the_bars_linked_copies_choice_is_for_one_array_or_mirror() {
+    use dc_app::tool::{Adjust, Event, NodeAction, ToolOption};
+    use dc_app::{Tool, mirror::Quick};
+    for tool in [Adjust::Array, Adjust::Mirror] {
+        let mut app = app_on(cut_square(), CopyLink::Own);
+        app.select(Selection::Instances(vec![id("i1")]));
+        app.arm(Tool::Adjust(tool));
+        assert!(
+            !bar_says_linked(&app),
+            "{tool:?}: starts at the option, off"
+        );
+        app.tool_event(Event::Option(ToolOption::LinkedCopies(true)));
+        assert!(bar_says_linked(&app), "{tool:?}: Linked for this task");
+        assert_eq!(
+            app.prefs().copy_link,
+            CopyLink::Own,
+            "{tool:?}: the option is left"
+        );
+        let reply = match tool {
+            Adjust::Array => app.tool_event(Event::Done),
+            _ => app.tool_event(Event::Node(NodeAction::Mirror(Quick::Vertical))),
+        };
+        assert!(reply.ran.is_some(), "{tool:?}: {reply:?}");
+        let made: Vec<InstanceId> = app
+            .project()
+            .instances
+            .iter()
+            .filter(|i| i.id != id("i1"))
+            .map(|i| i.id.clone())
+            .collect();
+        assert!(!made.is_empty(), "{tool:?}");
+        for copy in &made {
+            assert_eq!(
+                definition_of(app.project(), copy),
+                definition_of(app.project(), &id("i1")),
+                "{tool:?}: {copy} is linked"
+            );
+        }
+        assert_eq!(app.prefs().copy_link, CopyLink::Own, "{tool:?}");
+        // Armed again: the option's value.
+        app.select(Selection::Instances(vec![id("i1")]));
+        app.arm(Tool::Adjust(tool));
+        assert!(!bar_says_linked(&app), "{tool:?}: back to the option");
+
+        // And the other way: the option on, Independent for one task.
+        let mut app = app_on(cut_square(), CopyLink::Linked);
+        app.select(Selection::Instances(vec![id("i1")]));
+        app.arm(Tool::Adjust(tool));
+        assert!(bar_says_linked(&app), "{tool:?}: starts at the option, on");
+        app.tool_event(Event::Option(ToolOption::LinkedCopies(false)));
+        assert_eq!(app.prefs().copy_link, CopyLink::Linked, "{tool:?}");
+        app.arm(Tool::Select);
+        app.arm(Tool::Adjust(tool));
+        assert!(bar_says_linked(&app), "{tool:?}: armed again, on");
+    }
+}
