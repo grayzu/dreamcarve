@@ -46,6 +46,11 @@ pub const KEPT_SHAPE: u16 = u16::MAX - 1;
 /// laid on the grid: far inside the cell tolerance.
 const FLATTEN_CELLS: f64 = 0.125;
 
+/// How far under a continued surface an operation must ask a cell
+/// before [`Design::keep_unless_asked_lower`] keeps nothing there, mm:
+/// rounding, so that an ask of the surface itself still keeps it.
+const ASKED_LOWER_MM: f64 = 1e-6;
+
 /// Which side of a shape's edge a trench runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BandSide {
@@ -146,6 +151,22 @@ impl Design {
     /// model has above the stock is air and what it has below is not
     /// there to keep.
     pub fn keep(&mut self, heights: &HeightGrid, owner: u16) {
+        self.keep_cells(heights, owner, false);
+    }
+
+    /// [`Design::keep`] for the surface a heightmap continues with
+    /// beyond its rectangle (phase 7; the maintainer's decision of
+    /// 2026-12-02): kept as a model's height is, except in a cell this
+    /// design asks lower than it, where an operation cuts the margin on
+    /// purpose (a cut-out, a Pocket) and nothing is kept. Call it after
+    /// every operation's ask.
+    pub fn keep_unless_asked_lower(&mut self, heights: &HeightGrid, owner: u16) {
+        self.keep_cells(heights, owner, true);
+    }
+
+    /// [`Design::keep`], and with `unless_asked_lower` only where the
+    /// design asks at least the height kept.
+    fn keep_cells(&mut self, heights: &HeightGrid, owner: u16, unless_asked_lower: bool) {
         let grid = self.grid;
         if self.kept_mm.is_empty() {
             self.kept_mm = vec![f64::NAN; grid.len()];
@@ -171,6 +192,14 @@ impl Design {
                     continue;
                 };
                 let z_mm = z_mm.clamp(0.0, self.top_z_mm);
+                if unless_asked_lower
+                    && self
+                        .z_mm
+                        .get(k)
+                        .is_some_and(|asked| *asked < z_mm - ASKED_LOWER_MM)
+                {
+                    continue;
+                }
                 // A cell nothing has kept yet takes any height.
                 if self.kept_mm[k].is_nan() || self.kept_mm[k] < z_mm {
                     self.kept_mm[k] = z_mm;

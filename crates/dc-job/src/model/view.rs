@@ -312,6 +312,38 @@ pub fn world_heights(
     area: Rect,
     cell_mm: f64,
 ) -> Result<HeightGrid, JobError> {
+    heights_over(project, instance, area, cell_mm, false)
+}
+
+/// [`world_heights`] with a heightmap's surface continued flat beyond
+/// its rectangle at its edge's height (the maintainer's decision of
+/// 2026-12-02): each cell off the footprint takes the height of the
+/// nearest point of the footprint to its middle
+/// ([`dc_project::HeightSamples::at_nearest`], the rule
+/// `dc_cam::surface` cuts by), so every cell of `area` has a height. A
+/// mesh's is [`world_heights`]': its outline is where its material
+/// ends. What the simulation keeps beside a heightmap.
+///
+/// # Errors
+///
+/// As [`world_heights`].
+pub fn world_surface(
+    project: &Project,
+    instance: &InstanceId,
+    area: Rect,
+    cell_mm: f64,
+) -> Result<HeightGrid, JobError> {
+    heights_over(project, instance, area, cell_mm, true)
+}
+
+/// [`world_heights`], and with `continued` [`world_surface`].
+fn heights_over(
+    project: &Project,
+    instance: &InstanceId,
+    area: Rect,
+    cell_mm: f64,
+    continued: bool,
+) -> Result<HeightGrid, JobError> {
     let (placed, model) = placed_model(project, instance)?;
     let out_of_range = || JobError::ModelOutOfRange {
         name: model.name.clone(),
@@ -334,7 +366,12 @@ pub fn world_heights(
             f64::midpoint(cell.min.x, cell.max.x),
             f64::midpoint(cell.min.y, cell.max.y),
         );
-        let fraction = samples.at(back.apply(middle))?;
+        let local = back.apply(middle);
+        let fraction = if continued {
+            samples.at_nearest(local)?
+        } else {
+            samples.at(local)?
+        };
         Some(bottom_mm + fraction * (top_mm - bottom_mm))
     })
     .map_err(|_| out_of_range())

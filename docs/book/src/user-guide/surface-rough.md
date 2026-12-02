@@ -115,11 +115,11 @@ model. The bit's whole body stays inside **Cut within** and out of
 own shapes and bit, are how a large relief is cut coarsely overall and
 finely in its detail.
 
-Outside a model's outline there is no model, so *Around the model* and
-the others cut there down to the floor. Round a heightmap whose edge is
-at the stock top, that is a margin cut down beside the picture; a
-cut-out through that margin removes it, or *Inside shapes* with a shape
-round the picture keeps the board.
+Outside a mesh's outline there is no model, so *Around the model* and
+the others cut there down to the floor. A heightmap is different:
+outside its picture the surface continues flat at the picture's edge
+height, so the margin round a picture is cut at the edge's height, and
+round a heightmap whose edge is at the stock top it is not cut at all.
 
 ## The floor and a recess
 

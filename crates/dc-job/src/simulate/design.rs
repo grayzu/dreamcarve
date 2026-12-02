@@ -33,7 +33,13 @@
 //! spec, capabilities 133, 151 and 152; `docs/specs/phase-7/design.md`,
 //! "Gouges" and "Seeing a model"): its heights where the project puts
 //! it, on the simulation's own cells, kept in the design whether or not
-//! an operation names it ([`dc_sim::Design::keep`]). A hidden model is
+//! an operation names it ([`dc_sim::Design::keep`]). Beside a
+//! heightmap its surface continues flat at its edge's height, as the
+//! surface operations cut it (the maintainer's decision of 2026-12-02),
+//! and that is kept too where a Surface Finish of the heightmap reaches,
+//! except in a cell an operation asks lower on purpose, a cut-out or a
+//! Pocket through the margin
+//! ([`dc_sim::Design::keep_unless_asked_lower`]). A hidden model is
 //! not kept, even when an operation cuts it: the kept surface is what
 //! the Model layer shows, and what is hidden is not shown. The shapes an
 //! enabled surface operation keeps out of stay at the stock's top
@@ -41,13 +47,15 @@
 //! nothing, and its design is what it was before models.
 
 use dc_cam::surface::Surface;
-use dc_geometry::{Contour, Point, Polyline, Rect, Region, as_circle, nest, offset_open};
+use dc_geometry::{
+    Contour, Point, Polyline, Rect, Region, as_circle, nearest_point, nest, offset_open,
+};
 use dc_project::{Board, Boundary, InstanceId, Operation, Project, Side, Tool};
 use dc_sim::{BandSide, Design, Grid, KEPT_SHAPE};
 
 use super::BoardPlan;
 use crate::EmitOp;
-use crate::model::world_heights;
+use crate::model::{world_heights, world_surface};
 use crate::preview::{Run, marks};
 
 /// The design surface of `board` on `grid`: what `project`'s enabled
@@ -218,7 +226,72 @@ fn keep_models(project: &Project, board: &BoardPlan, design: &mut Design) {
         if let Ok(heights) = world_heights(project, &instance.id, area, cell_mm) {
             design.keep(&heights, owner);
         }
+        // Beside a heightmap its surface continues at its edge's height,
+        // as the surface operations cut it: kept where a Surface Finish
+        // of it reaches, except where an operation cuts the margin on
+        // purpose.
+        if matches!(
+            project.models.get(usize::from(owner)).map(|m| &m.shape),
+            Some(dc_project::ModelShape::Heightmap(_))
+        ) && let Some(heights) = finished_beside(project, &instance.id, area, cell_mm)
+        {
+            design.keep_unless_asked_lower(&heights, owner);
+        }
     }
+}
+
+/// The surface heightmap instance `instance` continues with beyond its
+/// rectangle ([`world_surface`]), over `area` in cells of `cell_mm`,
+/// where an enabled Surface Finish that names it reaches: each cell
+/// whose middle the finish's cutter can be over, its centre in the
+/// finish's domain or within its radius of it. That is where the finish
+/// follows the continued surface, so where a cut below it is a gouge;
+/// farther out the margin is stock any operation may cut, as beside a
+/// mesh. `None` when no finish names it, or nothing can be made.
+fn finished_beside(
+    project: &Project,
+    instance: &InstanceId,
+    area: Rect,
+    cell_mm: f64,
+) -> Option<dc_geometry::HeightGrid> {
+    let reaches: Vec<(Vec<Region>, f64)> = project
+        .operations
+        .iter()
+        .filter_map(|op| match op {
+            Operation::SurfaceFinish(finish)
+                if finish.enabled && finish.targets.contains(instance) =>
+            {
+                let surface = Surface::of_finish(project, finish).ok()?;
+                Some((surface.domain().to_vec(), surface.tip().radius_mm()))
+            }
+            _ => None,
+        })
+        .collect();
+    if reaches.is_empty() {
+        return None;
+    }
+    let near = |p: Point| {
+        reaches.iter().any(|(domain, radius_mm)| {
+            domain.iter().any(|region| {
+                region.contains_point(p)
+                    || std::iter::once(region.outer())
+                        .chain(region.holes())
+                        .filter_map(|contour| nearest_point(contour.polyline(), p))
+                        .any(|nearest| nearest.gap_mm <= *radius_mm)
+            })
+        })
+    };
+    let continued = world_surface(project, instance, area, cell_mm).ok()?;
+    dc_geometry::HeightGrid::from_fn(area, cell_mm, |cell| {
+        let middle = Point::new(
+            f64::midpoint(cell.min.x, cell.max.x),
+            f64::midpoint(cell.min.y, cell.max.y),
+        );
+        let (i, j) = continued.cell_at(middle)?;
+        let z_mm = continued.z_mm(i, j)?;
+        near(middle).then_some(z_mm)
+    })
+    .ok()
 }
 
 /// The top of the tallest tab `op` leaves, mm above the board's bottom:

@@ -59,7 +59,9 @@ pub use source::{
 pub use update::{
     AddedBody, InstanceHeights, ModelChange, Reread, Update, apply_update, place_added, update,
 };
-pub use view::{Standing, TOP_VIEW_MAX_PX, TopView, is_open, standing, top_view, world_heights};
+pub use view::{
+    Standing, TOP_VIEW_MAX_PX, TopView, is_open, standing, top_view, world_heights, world_surface,
+};
 
 /// Millimetres in an inch.
 const MM_PER_INCH: f64 = 25.4;

@@ -253,13 +253,12 @@ scallop height is 0.05 mm, which spaces its passes about 0.79 mm apart
 (a lake bed is gentle, and a coarser finish is quicker), and the
 cut-out goes through the 12 mm board.
 
-A heightmap's outline is its picture's rectangle, and outside it there
-is no model. So *Around the model* cuts the margin round the picture
-down to the model's bottom, 6 mm here, as it would beside a mesh's
-walls. The cut-out runs through that margin, so nothing of it stays on
-the part. To keep the board round the picture instead, give both
-operations the Boundary *Inside shapes* with a rectangle drawn round the
-picture ([Surface Rough](../user-guide/surface-rough.md#boundary)).
+A heightmap's outline is its picture's rectangle, and outside it the
+surface continues flat at the picture's edge height
+([Models](../user-guide/models.md#heightmaps)). The lake's shore is
+white, at the stock top, so *Around the model* leaves the margin round
+the picture as it is: the rough and the finish cut only the lake. The
+cut-out runs round the picture through that margin.
 
 <!-- doc-test: run -->
 ```sh
@@ -276,18 +275,18 @@ dreamcarve check lake.dcv
 ```text
 warning: tool_change_avoidable: tool `t1` (`1/4 end mill`) is used by operations `op1`, `op3`, which do not run one after another, so it is fitted more than once; put those operations next to each other to save a tool change (operations always run in the order listed)
 Program 1 (T1):
-  Extents (machine coordinates, mm, tool centre): X 6.504..90.031, Y 6.504..70.031, Z -5.700..15.000
-    The cutter's edge reaches X 3.329..93.206, Y 3.329..73.206; keep clamps outside that.
-  Estimated time: 1 min 25 s (cutting 1 min 22 s, dwells 3 s); 359 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+  Extents (machine coordinates, mm, tool centre): X 21.332..78.678, Y 19.478..60.518, Z -2.000..15.000
+    The cutter's edge reaches X 18.157..81.853, Y 16.303..63.693; keep clamps outside that.
+  Estimated time: 33 s (cutting 30 s, dwells 3 s); 130 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 2 (T2):
   Extents (machine coordinates, mm, tool centre): X 8.413..91.587, Y 8.808..71.263, Z -6.000..15.000
     The cutter's edge reaches X 6.825..93.175, Y 7.220..72.851; keep clamps outside that.
-  Estimated time: 7 min 30 s (cutting 7 min 27 s, dwells 3 s); 50 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+  Estimated time: 7 min 9 s (cutting 7 min 6 s, dwells 3 s); 15 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 3 (T1):
   Extents (machine coordinates, mm, tool centre): X 3.825..93.175, Y 6.825..73.175, Z -12.200..15.000
     The cutter's edge reaches X 0.650..96.350, Y 3.650..76.350; keep clamps outside that.
   Estimated time: 1 min 26 s (cutting 1 min 23 s, dwells 3 s); 281 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
-Estimated total time: 10 min 22 s (cutting 10 min 13 s, dwells 9 s); 690 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+Estimated total time: 9 min 8 s (cutting 8 min 59 s, dwells 9 s); 426 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 lake.dcv: 0 error(s), 1 warning(s)
 ```
 
@@ -298,10 +297,10 @@ dreamcarve simulate lake.dcv --quality draft
 
 ```text
 Simulated the stock, 100.000 mm × 80.000 mm × 12.000 mm, as 512 × 410 cells of 0.195 mm.
-3 operations in 3 tool runs, 10 min 13 s of moves.
+3 operations in 3 tool runs, 8 min 59 s of moves.
 Deepest cut: 12.000 mm by `Cut out` (op3).
 Cut through: 1694.0 mm² by `Cut out` (op3).
-Removed: 34.58 cm³.
+Removed: 34.27 cm³.
 No uncut material: nowhere is the stock more than 0.300 mm above what the shapes ask for.
 No gouges: nowhere is the stock more than 0.100 mm below what must stay.
 ```
@@ -338,10 +337,10 @@ extents, an air cut first, Z zero set on the stock top with each bit.
 4. On Simulate the lake bed appears even before an operation exists:
    with none enabled, the Simulate step shows the model as it stands in
    the stock. The picture below is the rough and the finish alone, before
-   the cut-out: you can see the margin round the picture cut down to the
-   model's bottom.
+   the cut-out: the margin round the picture stands at the stock top,
+   the shore's height.
 
-   ![The Simulate step with the lake roughed and finished, before any cut-out: the basin and its island, the board round the picture standing at the stock top, and the margin round the picture cut down to the model's bottom; under Result, No gouges](figures/app/lake-02-simulate.png)
+   ![The Simulate step with the lake roughed and finished, before any cut-out: the basin and its island, and the board round them standing at the stock top, the shore's height; under Result, No gouges](figures/app/lake-02-simulate.png)
 
 ## A real chart
 

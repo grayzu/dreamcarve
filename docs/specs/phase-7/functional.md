@@ -159,9 +159,18 @@ change is one undo step.
      data; places the file marks as holding no data are taken as the
      lowest value, with a note saying how many. Heights between pixels
      are blended, so a coarse picture carves as slopes, not as steps.
-     The heightmap's outline is its rectangle. A heightmap is a model
-     in every other way: 131 places it (Turn excepted) and the same
-     operations cut it.
+     The heightmap's outline is its rectangle, and outside it the
+     surface **continues flat at the picture's edge height**: each point
+     takes the height of the nearest point of the rectangle's border,
+     a corner's pixel beyond a corner (decided 2026-12-02). So a surface
+     operation *Around the model* finishes the margin round the picture
+     at the edge's height and does not cut it down to the model's
+     bottom, and the simulation keeps the margin as model where a
+     finish of it reaches, except where another operation (a cut-out,
+     a Pocket) asks it lower on purpose.
+     A mesh's outline is where its material ends. A heightmap is a
+     model in every other way: 131 places it (Turn excepted) and the
+     same operations cut it.
 
 133. **Seeing a model.** On the 2D Viewport a mesh is drawn as its view
      from above, shaded and tinted by height, and a heightmap as its
@@ -335,7 +344,9 @@ change is one undo step.
      standing everything outside its boundary (145), and inside it
      cuts no lower than its **floor**: the model's bottom, raised to
      the floor of any Pocket whose region contains the model, so a
-     relief can sit in a recess a Pocket cut first. Shapes named to
+     relief can sit in a recess a Pocket cut first; and outside a
+     heightmap's rectangle no lower than the heightmap's edge, which
+     continues there (132). Shapes named to
      keep out of stay at the stock top with vertical sides, and the
      cutter's whole body stays out of them, not only its tip. Another
      model that the operation does not name is kept out of by its
@@ -607,7 +618,9 @@ exact answers.
      finely as its tool asks.
 189. **A heightmap cuts as a mesh does** (132, 144). A wedge as a mesh
      and the same wedge as a 16-bit gradient give finish toolpaths
-     within 0.01 mm of each other.
+     within 0.01 mm of each other, and a step of the fine cells,
+     wherever the cutter is wholly over the picture; beside it the picture's surface continues at its edge
+     (132) and its passes ride that edge.
 190. **Programs** (150, S23–S26). The relief and the lake bed, and the
      relief again raised to stand above the stock and sunk to reach
      below it, export to all six post-processors; every program passes the safety pass;

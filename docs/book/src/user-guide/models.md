@@ -115,6 +115,16 @@ in its Properties:
 | **Curve** | 1 | How brightness becomes height: 1 is a straight line, as a measured chart wants. From 0.1 to 10, a gamma, for a picture drawn to look even | `--gamma` |
 | **Smoothing** | 0 | A blur before brightness becomes height, as a radius in the picture's pixels, 0 to 50. For a noisy scan, or to hide the steps between an 8-bit picture's 256 levels | `--smoothing` |
 
+**Beside the picture** the surface continues flat at the picture's
+edge height: each point outside takes the height of the nearest point
+of the picture's edge, and beyond a corner the corner pixel's. So a
+surface operation *Around the model* finishes the margin round the
+picture at the edge's height rather than cutting it down to the
+model's bottom, and the simulation counts the margin a finish reaches
+as model, except where another operation, a cut-out or a Pocket, cuts
+it on purpose. A
+mesh is not continued: its outline is where it ends.
+
 The stored picture is never changed: the curve and the smoothing are
 applied whenever the model is read. A 16-bit picture has 65,536 levels
 and needs little smoothing; an 8-bit one may show terraces on a gentle

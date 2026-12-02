@@ -26,6 +26,13 @@
 //! took the cell's corners, its middle and the pixel middles inside,
 //! which misses a ridge that crosses a cell between its corners.
 //!
+//! Beside the picture the surface continues flat at its edge's height
+//! (the maintainer's decision of 2026-12-02): a point off the footprint
+//! takes the height of its nearest point of the footprint
+//! (`HeightSamples::nearest`), so a cell off it holds the highest over
+//! the box its corners' nearest points span, an edge's stretch or a
+//! corner's pixel.
+//!
 //! The cell is placed in the picture by the inverse of the instance's
 //! transform, so a turned, scaled or mirrored heightmap is read as
 //! exactly as an upright one. Nothing else here depends on Y-up: the
@@ -41,6 +48,11 @@ use dc_project::HeightSamples;
 /// rounding, has none, as a mesh's has not
 /// ([`dc_geometry::HeightGrid`]).
 const OVERLAP_MIN_CELLS: f64 = 1e-10;
+
+/// How narrow a box of nearest points may be, mm, and be taken as a
+/// stretch of an edge or a corner: far under any cell, and over the
+/// rounding of a clamp.
+const BOX_THIN_MM: f64 = 1e-9;
 
 /// A heightmap model as one of its instances places it. Z is absolute,
 /// millimetres above the stock bottom.
@@ -94,15 +106,39 @@ impl Picture {
         Some(self.z_of(fraction))
     }
 
+    /// The continued surface's height at `p`, a point of project space,
+    /// mm, when `p` is off the footprint: the height of its nearest
+    /// point of the footprint ([`HeightSamples::at_nearest`]). `None` on
+    /// the footprint, where the model itself is.
+    pub(crate) fn beyond_at(&self, p: Point) -> Option<f64> {
+        let q = self.to_definition.apply(p);
+        let s = &self.samples;
+        let off = q.x < 0.0 || q.y < 0.0 || q.x > s.width_mm || q.y > s.height_mm;
+        if !off {
+            return None;
+        }
+        Some(self.z_of(s.at_nearest(q)?))
+    }
+
     /// A height from 0 to 1 as a Z, mm.
     fn z_of(&self, fraction: f64) -> f64 {
         self.z_bottom_mm + fraction * self.span_mm
     }
 
     /// The highest the surface reaches over `cell`, a rectangle of
-    /// project space, mm: exactly, as the module's notes say how.
-    /// `None` when no more than a sliver of the cell is over the
-    /// footprint.
+    /// project space, mm, with the surface continued flat beyond the
+    /// footprint at its edge's height (the maintainer's decision of
+    /// 2026-12-02): each point off the footprint takes the height of its
+    /// nearest point of the footprint ([`HeightSamples::nearest`]), so a
+    /// cell off it, or across its edge, holds at least the edge's
+    /// height level with it. The part of the cell over the footprint is
+    /// found exactly, as the module's notes say how; the part off it is
+    /// the highest over the box its corners' nearest points span, which
+    /// holds every nearest point of the cell (taking the nearest point
+    /// is a clamp on each axis of the footprint, which keeps each
+    /// axis's order), so it is never below the surface and at most the
+    /// rise across a cell above it. `None` only when neither has a
+    /// height, which a picture with a pixel never is.
     pub(crate) fn highest_over(&self, cell: Rect) -> Option<f64> {
         let corners = [
             cell.min,
@@ -111,8 +147,65 @@ impl Picture {
             Point::new(cell.min.x, cell.max.y),
         ]
         .map(|p| self.to_definition.apply(p));
+        let over = self.highest_over_footprint(&corners);
+        let beyond = self.highest_beyond(&corners);
+        match (over, beyond) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// The highest the continued surface reaches over the part of the
+    /// cell with corners `corners` (definition space) that is off the
+    /// footprint; `None` when no corner is off it.
+    fn highest_beyond(&self, corners: &[Point; 4]) -> Option<f64> {
         let (width_mm, height_mm) = (self.samples.width_mm, self.samples.height_mm);
-        let over = clipped(&corners, width_mm, height_mm);
+        let off = |p: &Point| p.x < 0.0 || p.y < 0.0 || p.x > width_mm || p.y > height_mm;
+        if !corners.iter().any(off) {
+            return None;
+        }
+        let nearest = corners.map(|p| self.samples.nearest(p));
+        let (min, max) = nearest.iter().fold(
+            (
+                Point::new(f64::INFINITY, f64::INFINITY),
+                Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+            ),
+            |(lo, hi), p| {
+                (
+                    Point::new(lo.x.min(p.x), lo.y.min(p.y)),
+                    Point::new(hi.x.max(p.x), hi.y.max(p.y)),
+                )
+            },
+        );
+        let thin = |a: f64, b: f64| b - a <= BOX_THIN_MM;
+        let highest = match (thin(min.x, max.x), thin(min.y, max.y)) {
+            // A point: beyond a corner.
+            (true, true) => self.fraction_at(self.pixel_of(min)),
+            // A stretch of an edge.
+            (true, false) | (false, true) => {
+                self.highest_along(self.pixel_of(min), self.pixel_of(max), &mut Vec::new())
+            }
+            (false, false) => {
+                let pixels = [min, Point::new(max.x, min.y), max, Point::new(min.x, max.y)]
+                    .map(|p| self.pixel_of(p));
+                let mut cuts = Vec::new();
+                let mut highest = self.highest_middle_within(&pixels);
+                for (index, &from) in pixels.iter().enumerate() {
+                    let to = pixels.get((index + 1) % pixels.len()).copied()?;
+                    highest = highest.max(self.highest_along(from, to, &mut cuts));
+                }
+                highest
+            }
+        };
+        highest.is_finite().then(|| self.z_of(highest))
+    }
+
+    /// The highest the surface reaches over the part of the cell with
+    /// corners `corners` (definition space) over the footprint, exactly;
+    /// `None` when no more than a sliver of it is.
+    fn highest_over_footprint(&self, corners: &[Point; 4]) -> Option<f64> {
+        let (width_mm, height_mm) = (self.samples.width_mm, self.samples.height_mm);
+        let over = clipped(corners, width_mm, height_mm);
         // How far the part over the footprint reaches along each of the
         // footprint's axes, against the cell's own reach along it.
         let reach = |points: &[Point], of: fn(&Point) -> f64| {
@@ -125,7 +218,7 @@ impl Picture {
             high - low
         };
         for of in [(|p: &Point| p.x) as fn(&Point) -> f64, |p: &Point| p.y] {
-            let (part, whole) = (reach(&over, of), reach(&corners, of));
+            let (part, whole) = (reach(&over, of), reach(corners, of));
             // `part` is not a number for no points at all.
             if part.is_nan() || part <= whole * OVERLAP_MIN_CELLS {
                 return None;
@@ -597,10 +690,15 @@ mod tests {
         /// The safety property of a heightmap's grid: over any cell,
         /// however the instance is turned, scaled or mirrored and
         /// whatever the cell's size against a pixel, the cell's height
-        /// is never below the surface at any point of the cell, and it
-        /// is the surface's height somewhere in it: no sampled point is
-        /// higher, and one comes within what the surface can rise
-        /// between samples.
+        /// is never below the surface at any point of the cell, the
+        /// surface continued flat beyond the footprint at its edge (the
+        /// maintainer's decision of 2026-12-02). Over a cell wholly on
+        /// the footprint it is the surface's height somewhere in it: no
+        /// sampled point is higher, and one comes within what the
+        /// surface can rise between samples. A cell that reaches off it
+        /// holds the box of its nearest points, which may be up to the
+        /// rise across the cell above the highest point, never more
+        /// than the picture's top.
         #[test]
         fn a_cell_holds_exactly_the_highest_of_the_blend(
             angle in -3.2..3.2_f64,
@@ -620,48 +718,39 @@ mod tests {
             let corner = transform.apply(Point::new(x, y));
             let cell = Rect { min: corner, max: Point::new(corner.x + side, corner.y + side) };
             let got = picture.highest_over(cell);
+            prop_assert!(got.is_some(), "a cell with no height");
+            let got = got.unwrap_or_default();
             let steps = 40;
-            let mut sampled: Option<f64> = None;
+            let mut sampled = f64::NEG_INFINITY;
+            let mut whole = true;
             for a in 0..=steps {
                 for b in 0..=steps {
                     let p = Point::new(
                         cell.min.x + side * f64::from(a) / f64::from(steps),
                         cell.min.y + side * f64::from(b) / f64::from(steps),
                     );
-                    if let Some(z_mm) = picture.top_at(p) {
-                        sampled = Some(sampled.map_or(z_mm, |s: f64| s.max(z_mm)));
-                    }
+                    let z_mm = match picture.top_at(p) {
+                        Some(z_mm) => z_mm,
+                        None => {
+                            whole = false;
+                            picture.beyond_at(p).unwrap_or(f64::NEG_INFINITY)
+                        }
+                    };
+                    sampled = sampled.max(z_mm);
                 }
             }
-            match (got, sampled) {
-                (Some(got), Some(sampled)) => {
-                    prop_assert!(got >= sampled - 1e-9, "cell {got} below a point at {sampled}");
-                    // Between samples the blend rises at most the whole
-                    // span over one pixel; a sample step is this many
-                    // pixels at the most.
-                    let pixel_mm = (12.0 / f64::from(width_px)).min(9.0 / f64::from(height_px));
-                    let step_px = side / f64::from(steps) / scale / pixel_mm;
-                    prop_assert!(
-                        got <= sampled + 5.0 * 2.0 * step_px + 1e-9,
-                        "cell {got} above every point, the highest {sampled}"
-                    );
-                    prop_assert!((2.0 - 1e-9..=7.0 + 1e-9).contains(&got));
-                }
-                // A cell with a sliver over the footprint may have a
-                // height and no sample on it.
-                (Some(_), None) | (None, None) => {}
-                (None, Some(sampled)) => {
-                    // Only a sample on the footprint's very edge, which
-                    // the cell does no more than touch.
-                    let inside = (0..=steps).flat_map(|a| (0..=steps).map(move |b| (a, b))).filter(|&(a, b)| {
-                        let p = Point::new(
-                            cell.min.x + side * f64::from(a) / f64::from(steps),
-                            cell.min.y + side * f64::from(b) / f64::from(steps),
-                        );
-                        picture.top_at(p).is_some()
-                    }).count();
-                    prop_assert!(inside <= 2 * (steps as usize + 1), "{inside} samples at {sampled} and no height");
-                }
+            prop_assert!(got >= sampled - 1e-9, "cell {got} below a point at {sampled}");
+            prop_assert!((2.0 - 1e-9..=7.0 + 1e-9).contains(&got));
+            if whole {
+                // Between samples the blend rises at most the whole
+                // span over one pixel; a sample step is this many
+                // pixels at the most.
+                let pixel_mm = (12.0 / f64::from(width_px)).min(9.0 / f64::from(height_px));
+                let step_px = side / f64::from(steps) / scale / pixel_mm;
+                prop_assert!(
+                    got <= sampled + 5.0 * 2.0 * step_px + 1e-9,
+                    "cell {got} above every point, the highest {sampled}"
+                );
             }
         }
     }

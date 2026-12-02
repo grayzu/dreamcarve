@@ -1251,6 +1251,27 @@ operation's toolpath.
   tab's footprint grown by `R`, for tabs of a Profile that names a
   target [D, tabs]. A floor at or above the model's top is
   `surface_no_depth`.
+- **Beside a heightmap** (the maintainer's decision of 2026-12-02) the
+  surface continues flat at the picture's edge height: a point outside
+  the rectangle takes the height of its nearest point of the
+  rectangle's border (`HeightSamples::nearest`, `at_nearest`, the one
+  function every reader uses), a corner's pixel beyond a corner. Every
+  reader of the surface has it: a heightmap's cell (`Picture::
+  highest_over`) holds, beside the exact highest over the part on the
+  footprint, the highest over the box its corners' nearest points span,
+  so the strategies' grid and fine cells, and the sections a rough and
+  a Waterline take (over the pictures' rectangles and all of
+  `Surface::area`), see it; `floor_at` rises to it off the rectangle;
+  the safety pass makes the same `Surface` and holds a program to it;
+  and the simulation keeps it (`world_surface`,
+  `Design::keep_unless_asked_lower`) where a Surface Finish of the
+  heightmap reaches, its domain and its cutter's radius, except where
+  another operation asks a cell lower on purpose, so a cut-out through
+  the margin is not a gouge; farther out the margin is stock. The grid's cells are clamped to the stock top as before, so
+  the margin is never material above it. A heightmap whose rectangle
+  is partly off the stock continues the same way; nothing is cut off
+  the stock, which every operation keeps to. A mesh's outline is where
+  its material ends: beside it the floor is as before.
 - **Kept material.** `Kept` holds the `keep_out` regions as columns
   from the bottom to the stock top, and everything outside *Inside
   shapes*' `within`. `Kept::clear_at(tip: Point3)` is upstream's exact

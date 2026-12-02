@@ -2545,6 +2545,11 @@ fn lake_quick_start_runs() {
         let program = std::fs::read_to_string(dir.join(name)).expect("program readable");
         assert_surface_program(name, &program, floor, feed, plunge);
     }
+    // The cut-out runs through the margin, where the lake's surface
+    // continues at its shore: on purpose, so no gouge.
+    let (code, report) = dreamcarve(&dir, &["simulate", "lake.dcv", "--quality", "draft"]);
+    assert_eq!(code, Some(0), "{report}");
+    assert!(report.contains("No gouges"), "{report}");
     lake_margin_is_cut_at_the_edge(&dir);
 }
 

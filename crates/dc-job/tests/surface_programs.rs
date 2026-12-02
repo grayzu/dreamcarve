@@ -246,9 +246,13 @@ fn surface_programs_are_the_committed_ones() {
                 let estimate = estimates
                     .estimate(k)
                     .unwrap_or_else(|| panic!("{name} on {post}: program {k} has no estimate"));
+                // The lake bed's rough is one level, 170 mm² of its
+                // hollow: its rim is at the stock top and the margin
+                // round the picture stands at the rim (the maintainer's
+                // decision of 2026-12-02), so 35 mm of path.
                 assert!(
-                    estimate.feed_s > 1.0 && estimate.feed_mm > 100.0,
-                    "{estimate:?}"
+                    estimate.feed_s > 1.0 && estimate.feed_mm > 30.0,
+                    "{name} on {post}, program {k}: {estimate:?}"
                 );
                 // S23, read from what was written: the deepest cut is in
                 // the stock (the cut-out goes its 0.2 mm through).

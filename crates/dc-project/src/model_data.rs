@@ -631,6 +631,29 @@ impl HeightSamples {
         Some(top * (1.0 - t) + bottom * t)
     }
 
+    /// The point of the footprint nearest `p`, a point of definition
+    /// space in millimetres: `p` itself on the footprint, and off it the
+    /// nearest point of the footprint's border, a corner beyond a
+    /// corner. The one rule for a heightmap's surface outside its
+    /// rectangle (the maintainer's decision of 2026-12-02): it
+    /// continues flat at the edge's height, each point taking the
+    /// height of this point ([`HeightSamples::at_nearest`]).
+    #[must_use]
+    pub fn nearest(&self, p: Point) -> Point {
+        Point {
+            x: p.x.clamp(0.0, self.width_mm.max(0.0)),
+            y: p.y.clamp(0.0, self.height_mm.max(0.0)),
+        }
+    }
+
+    /// The height at `p` with the surface continued flat beyond the
+    /// footprint: [`HeightSamples::at`] of [`HeightSamples::nearest`].
+    /// `None` only for a picture with no pixel.
+    #[must_use]
+    pub fn at_nearest(&self, p: Point) -> Option<f64> {
+        self.at(self.nearest(p))
+    }
+
     /// The height of the pixel of column `i`, row `j` from the top.
     #[must_use]
     pub fn sample(&self, i: u32, j: u32) -> Option<f64> {

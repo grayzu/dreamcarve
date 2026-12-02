@@ -942,16 +942,28 @@ fn a_model_with_no_operations_is_the_designs_kept_surface() {
 
 /// The maintainer's decision of 2026-12-02 in the simulation's kept
 /// surface (gouges, uncut material, the Model layer): beside a
-/// heightmap the surface continues flat at its edge height, so a cell
-/// beside the relief's terrain keeps the extended edge at its middle,
-/// as the finish's surface has it; except where an operation asks the
-/// stock lower than that on purpose, as the sample Pocket does beside
-/// it, where nothing is kept, so a cut-out or a pocket in the margin is
-/// not a gouge. A mesh keeps nothing beside its outline.
+/// heightmap the surface continues flat at its edge height. Where the
+/// relief's finish reaches beside its terrain (its cutter over the
+/// cell), a cell keeps the continued edge at its middle, as the finish
+/// follows it; except where an operation asks the stock lower than
+/// that on purpose, as a Pocket over the margin does, where nothing is
+/// kept, so a cut-out or a pocket there is not a gouge. Farther out, and
+/// beside the mesh, nothing is kept.
 #[test]
 fn a_heightmap_keeps_its_edge_beside_it_unless_an_operation_cuts_there() {
     let mut project = dc_project::test_support::relief_project();
-    project.operations = vec![Operation::Pocket(dc_project::test_support::sample_pocket())];
+    // The sample rectangle, 50 × 30 mm, moved over the terrain's lower
+    // left, and pocketed 3 mm deep; then the finish of both models.
+    let shape = project
+        .instances
+        .iter_mut()
+        .find(|i| i.id.as_str() == "i1")
+        .expect("the rectangle");
+    shape.transform = dc_geometry::Transform::translate(30.0, 25.0);
+    project.operations = vec![
+        Operation::Pocket(dc_project::test_support::sample_pocket()),
+        Operation::SurfaceFinish(dc_project::test_support::sample_surface_finish()),
+    ];
     let terrain = project
         .models
         .iter()
@@ -964,6 +976,12 @@ fn a_heightmap_keeps_its_edge_beside_it_unless_an_operation_cuts_there() {
         let nearest = Point::new((p.x - 60.0).clamp(0.0, 20.0), (p.y - 50.0).clamp(0.0, 20.0));
         3.0 + 3.0 * terrain.at(nearest).expect("on the footprint")
     };
+    let beyond = |p: Point, (x0, y0, x1, y1): (f64, f64, f64, f64)| {
+        (x0 - p.x)
+            .max(p.x - x1)
+            .max(0.0)
+            .hypot((y0 - p.y).max(p.y - y1).max(0.0))
+    };
     let plan = plan(&project, &[], &EstimateConfig::default()).expect("a plan");
     let board = plan.board(Board::Female).expect("the stock");
     let grid = Grid::of(
@@ -973,15 +991,26 @@ fn a_heightmap_keeps_its_edge_beside_it_unless_an_operation_cuts_there() {
     )
     .unwrap();
     let asked = design(&project, board, &[], grid);
-    let cell_mm = grid.cell_mm();
-    let (mut kept, mut cut) = (0_u32, 0_u32);
+    let (mut kept, mut cut, mut far) = (0_u32, 0_u32, 0_u32);
     for j in 0..grid.ny() {
         for i in 0..grid.nx() {
             let c = grid.centre(i, j);
-            let near = |x0: f64, y0: f64, x1: f64, y1: f64| {
-                c.x > x0 - cell_mm && c.x < x1 + cell_mm && c.y > y0 - cell_mm && c.y < y1 + cell_mm
-            };
-            if near(60.0, 50.0, 80.0, 70.0) || near(10.0, 50.0, 30.0, 60.0) {
+            let (to_terrain, to_block) = (
+                beyond(c, (60.0, 50.0, 80.0, 70.0)),
+                beyond(c, (10.0, 50.0, 30.0, 60.0)),
+            );
+            if to_block < 6.0 || to_terrain < 0.3 {
+                continue;
+            }
+            if to_terrain > 4.0 {
+                // Past the 3.175 mm ball's reach beside the terrain.
+                assert_eq!(asked.kept_mm(i, j), None, "kept far out at {c:?}");
+                far += 1;
+                continue;
+            }
+            if to_terrain > 1.2 {
+                // The finish's reach, its radius past its domain, ends
+                // in between.
                 continue;
             }
             let want = extended(c);
@@ -1002,7 +1031,10 @@ fn a_heightmap_keeps_its_edge_beside_it_unless_an_operation_cuts_there() {
             }
         }
     }
-    assert!(kept > 1000 && cut > 100, "{kept} cells kept, {cut} cut");
+    assert!(
+        kept > 100 && cut > 20 && far > 1000,
+        "{kept} kept, {cut} cut, {far} far"
+    );
 }
 
 /// S22, for phase 7: a model changes nothing the simulation showed

@@ -219,7 +219,9 @@ the model is tall.
 A finish takes the same three boundaries as a rough ([Surface
 Rough](surface-rough.md#boundary)). *Around the model* reaches the
 bit's diameter past the outline, so a model's sides are finished down
-to their foot. Where the model stands in a recess a Pocket cut, the
+to their foot. Beside a heightmap there is no foot: its surface
+continues flat at the picture's edge height, and the finish follows it
+there. Where the model stands in a recess a Pocket cut, the
 finish keeps the recess's walls: its bit stays inside the Pocket's area.
 
 A finish cuts in one pass, so wherever its bit goes the stock above

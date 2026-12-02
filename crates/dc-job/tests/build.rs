@@ -244,7 +244,10 @@ fn a_surface_rough_is_generated_and_exported() {
     assert!(runs.iter().any(|run| run.op.id() == &rough));
     assert!(!built.programs.is_empty(), "the rough is exported");
     let text: String = built.programs.iter().map(|p| p.text.as_str()).collect();
-    assert!(text.lines().filter(|l| l.starts_with("G1")).count() > 20);
+    // 18 lines that start a cut: beside the terrain its surface
+    // continues at its edge (the maintainer's decision of 2026-12-02),
+    // so the rough no longer clears a margin round it.
+    assert!(text.lines().filter(|l| l.starts_with("G1")).count() > 10);
 }
 
 /// Phase 7, slices 11 and 12 (`docs/specs/phase-7/design.md`,
@@ -439,7 +442,10 @@ fn outside_rough(project: &dc_project::Project) -> Vec<Finding> {
 /// models (their outlines grown by twice its 3.175 mm radius and its
 /// 0.5 mm skin, 7.35 mm); its finish over the whole stock reaches the
 /// stock's far corner at (100, 0), which is 53.85 mm from the terrain's
-/// corner at (80, 50), so 46.5 mm past the ring.
+/// corner at (80, 50), so 46.5 mm past the ring; 46.47 as the message
+/// rounds it since the terrain's surface continues beside it (the
+/// maintainer's decision of 2026-12-02), its sections reaching over the
+/// whole area and the ring grown by what thinning them moves them.
 #[test]
 fn a_finish_past_its_rough_is_warned() {
     let mut project = relief_project();
@@ -462,7 +468,7 @@ fn a_finish_past_its_rough_is_warned() {
     assert_eq!(warning.op.as_ref(), Some(&OperationId::new("o3")));
     assert_eq!(
         warning.message,
-        "operation `o3`: its tool reaches 46.5 mm past what operation `o2` clears, where it would meet uncut stock up to 4 mm deep; widen the rough's boundary or narrow this operation's"
+        "operation `o3`: its tool reaches 46.47 mm past what operation `o2` clears, where it would meet uncut stock up to 4 mm deep; widen the rough's boundary or narrow this operation's"
     );
     // The app raises it too, from the half of the pipeline it runs when
     // an operation failed.

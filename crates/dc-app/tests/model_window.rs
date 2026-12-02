@@ -913,6 +913,8 @@ fn a_model_is_simulated_before_any_operation() {
     // The block stands from 2 to 6 mm over (10, 50) to (30, 60).
     let (i, j) = grid.cell_at(Point::new(20.0, 55.0)).unwrap();
     assert_approx_eq!(built.design.kept_mm(i, j).unwrap(), 6.0, 1e-6);
+    // With no finish to follow it, the terrain's continued surface
+    // keeps nothing beside it.
     let (i, j) = grid.cell_at(Point::new(5.0, 5.0)).unwrap();
     assert_eq!(built.design.kept_mm(i, j), None);
     assert_eq!(

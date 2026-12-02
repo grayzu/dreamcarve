@@ -548,10 +548,23 @@ impl Surface {
     /// [`Surface::floor_z_mm`], and inside the footprint of a placed
     /// tab that holds a target, grown by the cutter's radius, the tab's
     /// top when that is higher. A tab counts for each enabled Profile
-    /// that names its target.
+    /// that names its target. Off a heightmap target's rectangle, the
+    /// heightmap's surface continued flat at its edge height (the
+    /// maintainer's decision of 2026-12-02) when that is higher, and
+    /// never above the stock top, above which nothing is material: the
+    /// tip of any cutter is its lowest point, and is never under the
+    /// surface at its own centre.
     #[must_use]
     pub fn floor_at(&self, p: Point) -> f64 {
-        self.floor_within(p, 0.0)
+        let floor_mm = self.floor_within(p, 0.0);
+        self.targets
+            .iter()
+            .filter_map(|t| match &t.placed {
+                Placed::Picture(picture) => picture.beyond_at(p),
+                Placed::Mesh { .. } => None,
+            })
+            .map(|z_mm| z_mm.min(self.stock_top_z_mm))
+            .fold(floor_mm, f64::max)
     }
 
     /// The highest [`Surface::floor_at`] is at `p` or within `extra_mm`
@@ -728,9 +741,22 @@ impl Surface {
             .filter(|t| matches!(t.placed, Placed::Picture(_)))
             .flat_map(|t| t.outline.clone())
             .collect();
+        // The pictures' rectangles and all of the surface's area: beside a
+        // heightmap its surface continues at its edge's height, so a
+        // section takes it in wherever a level is under that edge.
         let (grid, warning) = match boundary::bounds_grown(&pictures, 0.0) {
             None => (None, None),
-            Some(area) => {
+            Some(own) => {
+                let area = Rect {
+                    min: Point::new(
+                        own.min.x.min(self.area.min.x),
+                        own.min.y.min(self.area.min.y),
+                    ),
+                    max: Point::new(
+                        own.max.x.max(self.area.max.x),
+                        own.max.y.max(self.area.max.y),
+                    ),
+                };
                 let cell_mm = limited_cell_mm(area, asked_cell_mm);
                 let pictures: Vec<&heights::Picture> = self
                     .targets

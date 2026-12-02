@@ -761,6 +761,49 @@ spec it belongs to.
   the generator's own (`surface::scallop_step_down_mm`), in the field's
   own precision (four places in millimetres). The review's Waterline
   pictures (`h8` to `h10`) were not taken again.
+- The floor round a heightmap (the maintainer's decision of
+  2026-12-02). **Outside a heightmap's rectangle the surface continues
+  flat at the picture's edge height**: each point takes the height of
+  its nearest point of the rectangle's border, a corner's pixel beyond
+  a corner (`HeightSamples::nearest` and `at_nearest`, the one rule).
+  Meshes are as they were. Every reader has it: `Picture::highest_over`
+  adds, for the part of a cell off the footprint, the highest over the
+  box its corners' nearest points span (never below the continued
+  surface, at most the rise across the cell above it), so the
+  strategies' grids and fine cells see it; a heightmap's sections are
+  taken over its rectangle and all of `Surface::area`, so a rough's and
+  a Waterline's levels keep above it; `Surface::floor_at` rises to it
+  off the rectangle, capped at the stock top; the safety pass makes the
+  same `Surface`; the simulation keeps it (`world_surface`,
+  `Design::keep_unless_asked_lower`) where a Surface Finish of the
+  heightmap reaches (its domain and its cutter's radius), except in a
+  cell an operation asks lower on purpose. Kept everywhere, the lake's
+  cut-out was a 38.9 mm² gouge, 12 mm deep, at its leads, which cut
+  stock beyond the asked trench; so the kept margin is where a finish
+  follows it, and farther out it is stock, as beside a mesh (`dreamcarve
+  simulate` of the whole lake: no gouges, a test now). Nothing is material above the stock top: the grid is capped
+  there as before, `floor_at` and the kept surface too. A heightmap
+  whose rectangle is partly off the stock continues the same way, and
+  no operation cuts off the stock. **A by-area rough of several
+  targets** now keeps each part above all the targets' sections
+  (`whole_of`): the block's part of the relief had cut the terrain's
+  margin, which no outline holds. **The lake quick start**, rough and
+  finish without the cut-out: uncut material from 166.2 mm², up to
+  5.644 mm, to none; the margin 0.3 to 1.2 mm outside the picture was
+  cut to 6.3 mm (5.7 mm under the shore) and is now at the shore,
+  within 0.0000 mm, over 7,282 cells. **Committed outputs**: the twelve
+  lake-bed programs of acceptance 190 were made again (`DC_BLESS=1`;
+  the finish's lowest point in the margin went from 2.583 mm under the
+  stock top to the stock top, and the rough is one level of 170 mm² of
+  the hollow, 35 mm of path, so the test's floor of 100 mm a program is
+  30 mm); the relief's programs are unchanged (its model is a mesh).
+  Tests changed with it: acceptance 189 compares the wedge as mesh and
+  as picture where the cutter is wholly over the picture, within 0.01
+  mm and a fine cell's step (the flat cutter 0.0114 mm, the passes
+  being read from a different end once they run on past the edge);
+  the finish-past-rough message reads 46.47 mm, from 46.5; the
+  heightmap-cell property test holds an off-footprint cell to the
+  continued surface.
 
 ## Where it stands
 

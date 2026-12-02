@@ -418,12 +418,19 @@ impl<'p> Setup<'p> {
 fn rough(project: &Project, op: &SurfaceRoughOp) -> Result<(Toolpath, Vec<Warning>), CamError> {
     let setup = Setup::of(project, op)?;
     let parts = parts_of(op);
+    let whole = whole_of(project, op, &parts)?;
     let mut warnings = Vec::new();
     let mut entry_warnings = EntryWarnings::default();
     let mut blocks = Vec::new();
     let mut nothing_to_cut = false;
     for part in &parts {
-        let cut = cut_part(&setup, part, &mut warnings, &mut entry_warnings)?;
+        let cut = cut_part(
+            &setup,
+            part,
+            whole.as_ref(),
+            &mut warnings,
+            &mut entry_warnings,
+        )?;
         nothing_to_cut |= cut.is_none();
         for level in cut.into_iter().flatten() {
             check_level(&setup, op, &level)?;
@@ -486,6 +493,24 @@ fn parts_of(op: &SurfaceRoughOp) -> Vec<SurfaceRoughOp> {
     }
 }
 
+/// The surface of all of `op`'s targets when it is cut in several
+/// `parts`, for each part to keep above: a part keeps out of the other
+/// targets' outlines as of any model it does not name, and beside a
+/// heightmap target the surface continues at its edge's height (the
+/// maintainer's decision of 2026-12-02), which no outline holds. `None`
+/// for one part, whose own surface is all of it.
+fn whole_of(
+    project: &Project,
+    op: &SurfaceRoughOp,
+    parts: &[SurfaceRoughOp],
+) -> Result<Option<Surface>, CamError> {
+    if parts.len() > 1 {
+        Surface::of_rough(project, op).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
 /// What a Surface Rough may cut at one of its levels, worked out from
 /// the project alone ([`surface_rough_areas`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -532,15 +557,17 @@ pub fn surface_rough_areas(
 ) -> Result<Vec<RoughArea>, CamError> {
     let areas = || -> Result<Vec<RoughArea>, CamError> {
         let setup = Setup::of(project, op)?;
+        let parts = parts_of(op);
+        let whole = whole_of(project, op, &parts)?;
         let mut all = Vec::new();
-        for part in parts_of(op) {
+        for part in parts {
             let surface = Surface::of_rough(project, &part)?;
             if !surface.warnings().is_empty() {
                 // A floor that leaves nothing: no level.
                 continue;
             }
             let shape = shape_of(project, &part)?;
-            for level in level_areas(&setup, &surface, &part)? {
+            for level in level_areas(&setup, &surface, whole.as_ref(), &part)? {
                 if level.clearable.is_empty() {
                     continue;
                 }
@@ -705,6 +732,7 @@ fn nearest_first(regions: Vec<Region>, from: Option<Point>) -> Vec<Region> {
 fn cut_part(
     setup: &Setup<'_>,
     part: &SurfaceRoughOp,
+    whole: Option<&Surface>,
     warnings: &mut Vec<Warning>,
     entry_warnings: &mut EntryWarnings,
 ) -> Result<Option<Vec<CutLevel>>, CamError> {
@@ -756,7 +784,7 @@ fn cut_part(
         clearable,
         warnings: said,
         ..
-    } in level_areas(setup, &surface, part)?
+    } in level_areas(setup, &surface, whole, part)?
     {
         for warning in said {
             push_once(warnings, warning);
@@ -803,6 +831,7 @@ fn cut_part(
 fn level_areas(
     setup: &Setup<'_>,
     surface: &Surface,
+    whole: Option<&Surface>,
     part: &SurfaceRoughOp,
 ) -> Result<Vec<LevelArea>, CamError> {
     let radius_mm = setup.radius_mm;
@@ -830,7 +859,15 @@ fn level_areas(
     })?;
 
     let thinning_mm = slice_decimation_tolerance_mm(radius_mm);
-    let (sections, reduced) = surface.sections(asked_cell_mm(radius_mm, setup.stepover_mm))?;
+    let asked_mm = asked_cell_mm(radius_mm, setup.stepover_mm);
+    let (sections, reduced) = surface.sections(asked_mm)?;
+    // What each level keeps above: the part's own sections, and with
+    // several parts all the operation's targets', so that a part never
+    // cuts what another target's surface holds beside it.
+    let guard = match whole {
+        Some(whole) => Some(whole.sections(asked_mm)?.0),
+        None => None,
+    };
     let outline_mm2 = area_mm2(&surface.outline);
 
     // Each tab's material, made once: a level reads it, and there may be
@@ -857,11 +894,20 @@ fn level_areas(
     let undersides = sections.undersides();
     let mut between = undersides.walk();
     let mut level_overhangs = Vec::with_capacity(levels.len());
+    let mut guarded = Vec::with_capacity(if guard.is_some() { levels.len() } else { 0 });
     for level in &levels {
         let protection_z_mm = level.z_mm - part.leave_axial_mm;
         level_sections.push(sections.at(protection_z_mm, thinning_mm, ROUGH_SECTION_BUDGET)?);
         level_overhangs.push(between.down_to(protection_z_mm));
+        if let Some(guard) = &guard {
+            guarded.push(
+                guard
+                    .at(protection_z_mm, thinning_mm, ROUGH_SECTION_BUDGET)?
+                    .regions,
+            );
+        }
     }
+    let mut guarded = guarded.into_iter();
     // What the ring round the models is grown from. In a Pocket's
     // recess it is the models as they stand above the floor, every
     // level's section together, and not their stored outline: what of a
@@ -930,6 +976,11 @@ fn level_areas(
         let mut protected = joined(&protected_above, &section.regions);
         if !overhang.is_empty() {
             protected = joined(&protected, &overhang);
+        }
+        let others = guarded.next().unwrap_or_default();
+        if !others.is_empty() {
+            protected = joined(&protected, &others);
+            protected_above = joined(&protected_above, &others);
         }
         for (_, column) in tabs
             .iter()
