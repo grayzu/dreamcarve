@@ -210,8 +210,24 @@ impl Design {
     /// its centre is. As [`Design::keep`]: the higher stays, and the
     /// height is held to the board.
     pub fn keep_regions(&mut self, regions: &[Region], z_mm: f64, owner: u16) {
-        // Slice 19's stub: its tests are written first.
-        let _ = (regions, z_mm, owner);
+        if z_mm.is_nan() {
+            return;
+        }
+        let mask = self.mask(regions);
+        if !mask.contains(&true) {
+            return;
+        }
+        if self.kept_mm.is_empty() {
+            self.kept_mm = vec![f64::NAN; self.grid.len()];
+            self.kept_by = vec![NO_OP; self.grid.len()];
+        }
+        let z_mm = z_mm.clamp(0.0, self.top_z_mm);
+        for (k, inside) in mask.into_iter().enumerate() {
+            if inside && (self.kept_mm[k].is_nan() || self.kept_mm[k] < z_mm) {
+                self.kept_mm[k] = z_mm;
+                self.kept_by[k] = owner;
+            }
+        }
     }
 
     /// Lowers the surface to `heights`, each raised by `lift_mm`, where
@@ -225,8 +241,36 @@ impl Design {
     /// where its centre is in none of `within`, and where the height is
     /// not below what is asked of it. What is kept is never touched.
     pub fn lower_to(&mut self, heights: &HeightGrid, lift_mm: f64, within: &[Region], op: u16) {
-        // Slice 19's stub: its tests are written first.
-        let _ = (heights, lift_mm, within, op);
+        if lift_mm.is_nan() {
+            return;
+        }
+        let grid = self.grid;
+        let mask = self.mask(within);
+        // The cells of this design that the grid of heights reaches.
+        let origin = heights.origin();
+        let (reach_x, reach_y) = (
+            f64::from(heights.nx()) * heights.cell_mm(),
+            f64::from(heights.ny()) * heights.cell_mm(),
+        );
+        let (i0, i1) = grid.span(origin.x, origin.x + reach_x, grid.nx());
+        let (j0, j1) = grid.span(origin.y, origin.y + reach_y, grid.ny());
+        for j in j0..j1 {
+            for i in i0..i1 {
+                let Some(k) = grid.index(i, j) else {
+                    continue;
+                };
+                if !mask[k] {
+                    continue;
+                }
+                if let Some(z_mm) = heights
+                    .cell_at(grid.centre(i, j))
+                    .and_then(|(a, b)| heights.z_mm(a, b))
+                    && !z_mm.is_nan()
+                {
+                    self.lower(k, z_mm + lift_mm, op);
+                }
+            }
+        }
     }
 
     /// Lowers the surface to `z_mm` over `regions`, for operation `op`:

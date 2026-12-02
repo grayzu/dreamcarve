@@ -944,8 +944,8 @@ fn a_model_with_no_operations_is_the_designs_kept_surface() {
 /// before there were models. A project with no model keeps nothing, so
 /// its design holds no kept surface at all; and the plaque with a model
 /// standing in it cuts the same stock, asks for the same cuts of the
-/// same operations and reports the same comparison as the plaque
-/// without, cell for cell.
+/// same operations and reports the same uncut material as the plaque
+/// without, cell for cell; the gouges in the cube are all it adds.
 #[test]
 fn a_project_with_no_model_simulates_as_before() {
     for name in ["plaque", "sign", "dc"] {
@@ -970,7 +970,18 @@ fn a_project_with_no_model_simulates_as_before() {
             assert_eq!(asked.asked_by(i, j), asked_too.asked_by(i, j));
         }
     }
-    assert_eq!(found, found_too, "the same comparison");
+    // The same uncut material, place for place and flag for flag. What
+    // the model adds is its own: the plaque's operations cut where the
+    // cube stands, which slice 19 reports as gouges, in a second flag.
+    assert_eq!(found.places, found_too.places, "the same uncut material");
+    let uncut_only: Vec<u8> = found_too
+        .flags
+        .iter()
+        .map(|f| f & !dc_job::sim::GOUGE_FLAG)
+        .collect();
+    assert_eq!(found.flags, uncut_only);
+    assert!(found.gouges.is_empty(), "no model, no gouge");
+    assert!(!found_too.gouges.is_empty(), "the cube is cut into");
     // The model is the only difference, and it is kept.
     assert!(!asked_too.kept().is_empty());
     assert_ne!(asked, asked_too);

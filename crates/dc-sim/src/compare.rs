@@ -115,8 +115,7 @@ pub fn compare(field: &Heightfield, design: &Design, uncut_mm: f64, gouge_mm: f6
     let (nx, ny) = (grid.nx() as usize, grid.ny() as usize);
     let (stock, asked, kept) = (field.heights(), design.heights(), design.kept());
     // Nothing kept, nothing to gouge: a project with no model.
-    // Slice 19's stub: its tests are written first.
-    let check_gouges = kept.len() == nx * ny && gouge_mm < 0.0;
+    let check_gouges = kept.len() == nx * ny;
     // How far each cell stands above the highest asked around it, and
     // how far it is below the lowest kept around it.
     let mut over = vec![0.0_f64; nx * ny];

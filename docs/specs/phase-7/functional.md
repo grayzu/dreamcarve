@@ -394,16 +394,20 @@ change is one undo step.
      every place where the finished stock is lower than the model's
      surface by more than the **threshold** (0.1 mm unless changed;
      0.02 to 2 mm), and lists the places by the operation that cut
-     them, with their number, area and greatest depth (*Surface Rough ·
+     them, with their number, area and greatest depth (*Pocket ·
      2 places · 14 mm² · up to 0.8 mm*). A click frames them. It is on
-     whenever the project has a model. Beside a steep wall the model's
-     height is taken as the lowest within one cell, so a wall that is
-     true to within a cell (112) is not called a gouge. Only material a
-     model defines is checked: within a model's outline, and the
-     kept-out shapes of 147. What it finds: a rough whose stock to
-     leave is smaller than its steps cut into a slope, a 2.5D operation
-     that crosses a model, a later operation cutting what a finish
-     left. Like uncut material it is the Simulate step's own list and
+     whenever the project has a model that is not hidden. Beside a
+     steep wall the model's height is taken as the lowest within one
+     cell, so a wall that is true to within a cell (112) is not called
+     a gouge, and nor is the cell along a model's own edge. Only
+     material a model defines is checked: within a visible model's
+     outline, and the kept-out shapes of 147. What it finds: a 2.5D
+     operation that crosses a model, a later operation cutting what a
+     finish left. (A Surface Rough is not among them, whatever it
+     leaves: each of its levels is cleared outside the model's own
+     section at that level, so its steps touch a slope and never enter
+     it. Slice 19 measured it on the wedge: nothing, at any threshold.)
+     Like uncut material it is the Simulate step's own list and
      the `simulate` report's, not a warning and not a gate on export
      (S22 stands); unlike it, a job with gouges shows *2 gouges* in the
      step's summary line where it cannot be missed (open question 5).
@@ -416,7 +420,9 @@ change is one undo step.
      properties of 131 and 132, `model update [name]` (138) and `model
      relink`. `init` on a model file starts a project as *New from
      model…* does. `simulate` gains `--gouge-over <mm>` and reports
-     gouges; `--out` is unchanged.
+     gouges, or *No gouges*, for a project with a model that is not
+     hidden; a project with none is reported as it was. `--out` is
+     unchanged.
 
 154. **Everything else follows.** Models take part in undo and redo,
      selection, the shapes list, groups, hide and lock, units and both
@@ -599,9 +605,11 @@ exact answers.
 192. **Gouges** (152). A finish on the hemisphere reports none at
      Standard quality. A Pocket drawn across the model reports its
      region, by that Pocket's name, with its depth. A rough with no
-     stock to leave on the wedge reports its steps where they pass the
-     threshold and none at a threshold above them. A vertical wall one
-     cell out of place reports nothing.
+     stock to leave on the wedge reports nothing at any threshold: its
+     steps touch the ramp and do not enter it. A Pocket across the
+     wedge is reported where it passes the threshold, over less of the
+     ramp as the threshold rises, and not at a threshold above its
+     depth. A vertical wall one cell out of place reports nothing.
 193. **`dreamcarve model`** (153). Each subcommand's result equals the
      app's for the same change; `model list` marks a changed source;
      `simulate --gouge-over` changes the report and not the picture.

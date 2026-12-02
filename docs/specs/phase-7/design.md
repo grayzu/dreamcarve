@@ -704,6 +704,8 @@ impl Design {
     pub fn lower_to(&mut self, heights: &HeightGrid, lift_mm: f64, within: &[Region], op: u16);
     /// Material that must stay: a cell's height, by its model. Never lowered.
     pub fn keep(&mut self, heights: &HeightGrid, owner: u16);
+    /// Shapes kept at a height: a surface operation's keep-out shapes, owner `KEPT_SHAPE`.
+    pub fn keep_regions(&mut self, regions: &[Region], z_mm: f64, owner: u16);
     pub fn kept(&self) -> &[f64];                         // NaN: nothing is asked to stay
 }
 pub const GOUGE_MM: f64 = 0.1;
@@ -1690,6 +1692,63 @@ place is not a gouge. Places are grouped and filtered as uncut places
 are; a gouge's operation is the run that last cut its deepest cell
 (`cut_by`), which is what names the Pocket that crossed a model.
 
+As built in slice 19 (`dc_sim::{design, compare}`,
+`dc_job::simulate::{design, report}`, `dc_app::sim::{job, prefs,
+rows}`, `dreamcarve simulate`):
+
+- **`lower_to` is given the finish's surface in the simulation's own
+  cell size**, `Surface::of_finish(project, op)?.grid(grid.cell_mm())`,
+  not the grid the generator sampled resampled: the generator's cell
+  comes from its spacing, which `dc-cam` keeps to itself, and the
+  surface, its floor and its domain are the same object either way. A
+  cell of the design takes the height of the cell of that grid its
+  centre is over (the highest the surface is over it), plus the leave,
+  where its centre is in the domain. Beside the models the surface is
+  the operation's floor, so a foot the ball could not reach is uncut
+  material (functional 151). A surface that cannot be made asks
+  nothing.
+- **A neighbour where nothing is kept excuses the cell.** The 3 × 3
+  minimum is −∞ when any cell of the neighbourhood has nothing kept, so
+  the one cell along a model's own edge is never a gouge: a model's
+  heights cover every cell it reaches into, and a cutter that passes
+  its wall truly lowers some of them. Only cells where something is
+  kept are checked, and `kept()` empty (no visible model) checks
+  nothing and reports nothing.
+- **`Design::keep_regions(regions, z_mm, owner)`** keeps the shapes a
+  surface operation keeps out of at the stock top, for the owner
+  `KEPT_SHAPE` (`u16::MAX − 1`): they are no model's. Both surface
+  kinds' keep-out shapes are kept, enabled operations only.
+- **A hidden model is not kept**, even when an enabled operation cuts
+  it: the kept surface is what the Model layer shows. Its finish still
+  asks for its surface, so uncut material is still found on it.
+- **A gouge's `Place::op` is a tool run** of the board's plan, where an
+  uncut place's is the operation's place in the project's list; a
+  `Place`'s `height_mm` is a gouge's greatest depth below what is
+  kept. `dc_job::simulate::gouges_by_operation(board, comparison) →
+  Vec<GougeGroup>` joins an operation's runs (`op_index`, places, area,
+  depth, bounds); `describe_gouges(project, board, comparison,
+  gouge_mm)` writes them as `describe_uncut` writes its lines.
+- **A Surface Rough does not gouge**, with no leave either: measured on
+  the wedge, no cell is under the lowest kept within a cell of it, at
+  any threshold. The test is
+  `a_rough_with_no_leave_does_not_gouge_a_wedge_and_a_pocket_does`,
+  which holds acceptance 192's threshold behaviour with a Pocket across
+  the wedge instead. The finish on the hemisphere is likewise 0 mm
+  under by the rule, and 0.0003 mm under a cell's own height.
+- **`simulate` prints the gouge lines when the design keeps
+  something**, after the uncut material's, and not with `--until`,
+  which leaves both checks out. `--gouge-over` outside
+  `GOUGE_RANGE_MM` is refused, as `--uncut-over` is.
+- **`dc-app`** has no `ResultView` type (phase 6 built the Result
+  section as functions of `Built`): `SimSettings` gains `gouges_mm`
+  beside `uncut_mm`, so another threshold is another simulation of the
+  same cut; `sim::{checks_gouges, gouge_rows → Vec<GougeRow { op, text,
+  bounds }>, gouge_lines, gouge_summary}` are what slice 20 draws, with
+  the strings `sim.gouges.{summary, none, row, no_operation}`.
+  `gui.toml`'s `[simulation]` gains `gouges_mm`. The renderer reads
+  `UNCUT_FLAG` by its bit, so `GOUGE_FLAG` in `Comparison::flags`
+  draws nothing until slice 20 gives it a tint.
+
 ### Seeing a model
 
 - **2D.** `dc_job::model::top_view`: a `HeightGrid` of the local model
@@ -1993,9 +2052,19 @@ person's to export, by `tests/fixtures/modellers/README.md`.
 `a_pocket_across_a_model_is_a_gouge_by_that_pocket`,
 `gouges_follow_the_threshold`; `dc_job` `tests/simulate.rs`:
 `a_finish_on_a_hemisphere_has_no_gouge`,
-`a_rough_with_no_leave_gouges_a_wedge` (acc 192),
+`a_rough_with_no_leave_does_not_gouge_a_wedge_and_a_pocket_does` (acc
+192; drafted as `a_rough_with_no_leave_gouges_a_wedge`, which is not
+what a rough does),
 `a_groove_too_narrow_is_uncut` (acc 191); `tests/cli/simulate.rs`:
-`gouge_over_changes_the_report_and_not_the_picture` (acc 193).
+`gouge_over_changes_the_report_and_not_the_picture` (acc 193, on
+`tests/fixtures/wedge-pocket.dcv`) and
+`gouges_are_reported_only_of_a_project_with_a_model`; `dc_app`
+`tests/sim.rs`: `the_gouges_of_a_model_are_rows_with_bounds`; S22 with
+a model: `dreamcarve` `tests/gui_equality.rs`
+`simulating_changes_no_program` (the relief and the wedge beside the
+phase 6 projects), `simulating_changes_no_toolpath_of_a_surface_operation`
+and, ignored until slice 12 exports a surface operation,
+`simulating_changes_no_program_of_a_surface_operation`.
 
 **The window (slices 7, 14, 20)** `dreamcarve_app` `tests/models.rs`:
 `the_sheet_waits_for_units`, `properties_show_size_top_turn_and_source`

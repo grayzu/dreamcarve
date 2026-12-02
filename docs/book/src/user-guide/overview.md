@@ -291,9 +291,27 @@ skip the checks of the [Safety](safety.md) chapter.
 | `--board <BOARD>` | `female`, the stock (the default), or `male`, an Inlay's male board. |
 | `--until <OPERATION>` | Stop after the operation of this id: the stock as it is then. The check for uncut material is left out. |
 | `--uncut-over <MM>` | How far the stock must stand above what the shapes ask for to be listed, from 0.05 to 5 mm (the default is 0.3). A place narrower than about two cells is not found. |
+| `--gouge-over <MM>` | How far below a model the stock must be cut to be listed as a gouge, from 0.02 to 2 mm (the default is 0.1). It changes the report and never the picture. |
 
 A project `check` refuses is refused with `check`'s lines. Uncut
 material is not an error: `simulate` exits 0 whatever it lists.
+
+For a project with a model the report ends with its **gouges**: the
+places where the finished stock is lower than a model's surface, or
+than the stock top over a shape a surface operation keeps out of, by
+more than the threshold, under the operation that cut them, or *No
+gouges*:
+
+```text
+Gouges, more than 0.100 mm below what must stay:
+  `Across` (o1): 1 place, 166.7 mm², up to 1.480 mm
+```
+
+A model's height is taken as the lowest within one cell, so a wall that
+is true to within a cell is not a gouge. A hidden model is not checked.
+Like uncut material, a gouge is not an error and `simulate` still exits
+0; with `--until`, neither check is made. A project with no model has no
+such lines.
 
 ### `dreamcarve posts`
 
