@@ -1062,13 +1062,13 @@ strategy_waterline = "Level rings, for steep sides"
 strategy_constant_scallop = "Even ridges on slopes and flats"
 strategy_not_yet = "Not available yet"
 strategy_unavailable = "{name}: not available yet"
-strategy_unavailable_help = "This build of DreamCarve does not cut {name} yet. Parallel is available."
+strategy_unavailable_why = "This build of DreamCarve does not cut {name} yet. Parallel is available."
 # A Surface Rough's stock-to-leave offer (capability 143): shown while
 # both are 0 and a Surface Finish of the same model follows; one click
 # takes it, one undo step.
 leave_offer = "“{finish}” follows with {tool}. A skin a fifth of its radius, {value}, gives it an even cut."
 leave_offer_take = "Leave {value}"
-leave_offer_help = "Sets Leave across and Leave down to this value, as one undo step"
+leave_offer_take_hint = "Sets Leave across and Leave down to this value, as one undo step"
 # A boundary's shape lists (capability 145).
 shapes_none = "None"
 shapes_use_selection = "Use the selected shapes ({count})"

@@ -560,7 +560,7 @@ fn render(
     {
         let take = row::StripButton {
             label: &offer.action,
-            help: cx.strings.get(StrKey::EditorLeaveOfferHelp),
+            help: cx.strings.get(StrKey::EditorLeaveOfferTakeHint),
             primary: false,
         };
         if row::info_strip(ui, &offer.text, &[], &[take]) == Some(0) {
@@ -1941,7 +1941,7 @@ fn strategy_cards(
             let help = match (why, editor::surface::STRATEGIES.get(index)) {
                 (Some(_), _) => cx
                     .strings
-                    .fmt(StrKey::EditorStrategyUnavailableHelp, &[("name", name)]),
+                    .fmt(StrKey::EditorStrategyUnavailableWhy, &[("name", name)]),
                 (None, Some(strategy)) => cx
                     .strings
                     .get(editor::surface::strategy_caption(*strategy))

@@ -902,6 +902,35 @@ fn a_surface_operation_needs_a_model_and_takes_no_tool() {
             .map(|tool| tool.id.as_str().to_owned())
             .collect()
     };
-    assert_eq!(offered(&Operation::SurfaceRough(rough)), ["t1", "t2"]);
+    assert_eq!(
+        offered(&Operation::SurfaceRough(rough.clone())),
+        ["t1", "t2"]
+    );
     assert_eq!(offered(&Operation::SurfaceFinish(finish)), ["t1", "t2"]);
+
+    // The Design Tree's *Add to* takes a model for it, and passes a
+    // drawn shape by, as it passes construction geometry by.
+    let rough = Operation::SurfaceRough(rough);
+    let add_to = |selected: &[&str]| {
+        dc_app::tree::target_command(
+            &relief,
+            &rough,
+            dc_app::tree::MenuItem::AddTo,
+            &ids(selected),
+        )
+        .unwrap()
+    };
+    assert_eq!(add_to(&["i1"]), None, "a rectangle is no model");
+    let Some(Command::UpdateOperation(with)) = add_to(&["i1", "i2"]) else {
+        panic!("the model is added");
+    };
+    assert_eq!(with.targets(), ids(&["i3", "i2"]).as_slice());
+    // And the model is the gate for every other way in.
+    let refused = dc_app::editor::surface::accepts(&relief, &strings, &rough, &ids(&["i2", "i1"]))
+        .unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "`targets` cannot be set: “Rectangle 1” is not a model: a surface operation cuts models. Name a shape in its Boundary instead."
+    );
+    assert!(dc_app::editor::surface::accepts(&relief, &strings, &rough, &ids(&["i2"])).is_ok());
 }
