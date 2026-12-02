@@ -1391,9 +1391,12 @@ finish can meet full-depth stock.
   again: the folder, and one `Component::Normal` a part.
   `source_path` records a relative path, with `/`, only when every
   part is a plain name, and the absolute path otherwise, so nothing
-  DreamCarve records is refused later. A validation problem for a
-  recorded path that is not followed is left to slice 14, with the
-  window's *not followed* line: `dc-project` sits below the classifier.
+  DreamCarve records is refused later. A recorded path that is not
+  followed is the validation warning `model_source_not_followed`, at
+  `models[id].source.path` (slice 14): the classifier (`classify`,
+  `plain_name`, `Recorded`, `NotFollowed`) moved to
+  `dc_project::recorded` for it, and `dc_job::model` re-exports it, so
+  `locate` is still the one maker of a path.
   `dreamcarve_shell::model_source::{stat_recorded, read_recorded,
   probe}` take the recorded text, never a path, and all go through it;
   `Links::to_probe` leaves such a path out and `Links::state` reads
@@ -1414,6 +1417,61 @@ finish can meet full-depth stock.
   that covers a device put in a file's place between check and open;
   and a symbolic link below the project's folder is followed to
   wherever it points, as the user's own files are.
+- **As built in slice 14** (`dreamcarve_app::shell::links`,
+  `dc_app::links`, `dc_app::models::SourceRows`).
+  The window's look at the file system is one trait, `Sources`
+  (`stat` and `read` of a recorded path, which are `stat_recorded` and
+  `read_recorded`; `read_named` for a file from a dialog; `open` and
+  `show`), given in `Options` so a test records what was asked.
+  `Poller::tick` runs each frame on egui's clock: a poll when the
+  project is another, when the window gains the focus, and every 2 s
+  while it has it; nothing while it does not. `Links::wants_read` says
+  whether this stat is the second to agree, and then the file is read,
+  hashed and **always read as a model** on a `dreamcarve-links` thread;
+  `Links::seen` is told when it lands. The read file is held while it
+  differs from what its models record, so **Update** applies what was
+  offered; one not held is read again first.
+  **Following** takes each fingerprint once (a failure is said and not
+  retried), is announced in the status bar (*Updated automatically. …*)
+  and shows the same line with **Undo**. It waits while the Export step
+  is open or an operation's targets are being edited: the whole of the
+  step, not only the moment of writing, since the plan the user is
+  looking at would otherwise be swapped under the button. The Export
+  step shows S27's warning in a banner (and that the file is taken when
+  the step is left), and the warning is a row of the Warnings drawer,
+  after the artwork checks as `check` prints it.
+  **The line after an update** stays 8 s, or until dismissed while it
+  offers new bodies, which would otherwise be lost with it. A body that
+  has gone leaves its model changed for good: that is said once and the
+  offer hidden (`ignore`) until the file next changes; S27 stays.
+  **Open and Show in folder** (security review). A project can record
+  any name beside itself, and a launcher runs a file that is a program.
+  `dc_job::model::may_open` offers **Open** only for a path that is
+  followed, whose last extension is a model's (`is_model_name`), and
+  that this session read whole as a model (`Links::was_read`).
+  `shell::links::vetted` then resolves the path (`canonicalize`), and
+  requires a regular file, inside the project's canonical folder when
+  the path is recorded relative (a link that leaves the folder is still
+  polled, as slice 13 decided, and is neither opened nor shown), with a
+  model's name after resolution (`tray.stl` → `tool.command` fails).
+  `launch` builds the argument vector, one argument a path, no shell:
+  `open -- <file>` and `open -R -- <file>`; `rundll32
+  url.dll,FileProtocolHandler <file>` and `explorer /select,"<file>"`
+  (never `explorer <file>`); `xdg-open <file>` and `xdg-open <folder>`.
+  A path that is not absolute is refused. *Show in folder* is offered
+  for any followed file that is there: it opens nothing. The Export
+  step's own *Show in folder* goes the same way (`launch_folder`).
+  Residual: `rundll32`'s handler and `explorer`'s quoting were written
+  from documentation and not run; a file that is a model is opened by
+  whatever the user's system has registered for its extension; between
+  `vetted` and the launcher's own open a file can be swapped.
+  **Other fixes with the slice.** `Command::TransformSized` carries the
+  models' size locks, so a scale in plan scales a locked mesh's height
+  from its top (`TransformInstances` takes `Placement::is_even` as the
+  lock); `DeleteInstances` removes a model no definition names any
+  more; a `Clip` carries its model, so a paste shares it where the
+  project holds it and brings it, with its Top kept, where it does not;
+  a model's picture follows a drag's preview.
 - **Relinking.** `Command::RelinkModel` replaces what a model records.
   `relinked` keeps the fingerprint of what the model was made from, so
   a file that holds something else is offered as a change.
@@ -1519,6 +1577,11 @@ them:
 - **Properties** of a model: Size (three fields and a lock), Top with
   Bottom read back, Turn (two fields, ±90° buttons, Reset), Source
   (path, state, Show in folder, Open, Relink…, Update automatically).
+  As built in slice 14: the state is one line with a glyph; **Update**
+  stands beside *Relink…* while the file has changed, and *Update from
+  file…* while its path is not followed; **Open** is off, with the
+  reason, for a file that is not a model DreamCarve has read; the
+  switch is off for a path that is not followed.
   As built in slice 7: a mesh also shows the units, the up axis and
   the flip it was added with, to choose again; a heightmap shows Width
   and Height with the proportion link in place of the three sizes
@@ -1688,10 +1751,16 @@ they land).
 `the_same_bytes_offer_nothing`, `a_change_is_offered_after_two_equal_stats`,
 `a_file_that_does_not_read_is_not_offered`, `a_missing_source_is_missing`
 (acc 169), `ignore_lasts_until_the_next_change`,
-`following_waits_for_an_export` (acc 172); `dreamcarve`
+`following_waits_for_an_export` (acc 172; and in the window, with
+`a_focused_window_looks_every_two_seconds`,
+`a_path_that_is_not_followed_is_never_touched`,
+`a_new_body_is_offered_and_a_gone_one_listed` and
+`open_is_never_offered_for_a_file_that_is_no_model`); `dreamcarve`
 `tests/cli/model.rs`: `update_equals_the_apps_update` (acc 170),
 `check_warns_of_a_changed_source` (S27); `tests/modellers.rs`:
-`each_modellers_file_imports_at_its_size_and_updates` (acc 174).
+`each_modellers_file_imports_at_its_size_and_updates` (acc 174), which
+skips, by name, a program with no exported pair yet: the fixtures are a
+person's to export, by `tests/fixtures/modellers/README.md`.
 
 **The other strategies (slices 15–18)** ports of `finishSurface.test.ts`
 (waterline cases), `finishSurfaceWaterline{Budget,Plateau,Decimation}.test.ts`,

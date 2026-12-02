@@ -198,7 +198,10 @@ change is one undo step.
      from: the file's path (relative to the project when the file is
      beside or below it), and a fingerprint of its contents. Properties
      show it under **Source**, with **Show in folder**, **Open** (in
-     whatever program the system opens that file with) and **Relink…**.
+     whatever program the system opens that file with; offered only for
+     a model file DreamCarve has read, since a project can record any
+     name and the system runs a file that is a program) and
+     **Relink…**.
      A source that is missing is not a problem; it is shown as *not
      found* and everything else works from the embedded copy. A source
      recorded relative to the project must stay inside the project's
@@ -215,7 +218,8 @@ change is one undo step.
      A project file can come from anyone, so a source on a network
      path or a device path is never followed automatically: it is shown
      as *not followed*, and is read only when the user names the file
-     (*Relink…*, `model update --from`).
+     (*Relink…*, *Update from file…*, `model update --from`), and
+     validation warns of it (`model_source_not_followed`).
 
 138. **Updating.** *Update* reads the file again and replaces the
      model's geometry in one undo step. Everything the user did in
@@ -238,6 +242,10 @@ change is one undo step.
      step and is announced in the status bar. It never happens during
      an export, and the Export step loses its mark as after any
      change, so a program on disk is never mistaken for the new model's.
+     In the window "during an export" is while the Export step is open
+     (and while an operation's targets are being edited): the step says
+     the file has changed, exports the project's model, and the file is
+     taken when the step is left.
 
 140. **Handed over by a modeller: not in this phase** (maintainer
      decision 2026-11-30). A modeller's *send to* command targeting the
