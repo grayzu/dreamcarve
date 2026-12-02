@@ -10,6 +10,38 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **Surface Rough and Surface Finish: carve a 3D model.** A Surface
+  Rough clears the stock above one or more models in levels, adding a
+  level at every flat, and leaves a skin for the finish; a Surface
+  Finish follows the surface with the bit's own shape (ball nose,
+  tapered ball nose, end mill or V-bit) in Parallel passes, spaced by a
+  scallop height or a stepover. Both take a boundary (*Around the
+  model*, *The whole stock*, *Inside shapes* with shapes to keep out
+  of), keep other models, a recess's walls and a cut-out's tabs, and
+  export on all six post-processors with no arcs fitted. The safety pass
+  reads every written line again: never below the stock bottom or the
+  floor, never into the model, never into kept material, and no move
+  going down faster than the plunge rate (S23 to S26). A finish that
+  reaches past what the roughs before it clear is warned of
+  (`surface_finish_outside_rough`). Waterline, Constant scallop, the
+  slope range and the cleanup passes are refused by name until they are
+  built ([Surface Rough](docs/book/src/user-guide/surface-rough.md),
+  [Surface Finish](docs/book/src/user-guide/surface-finish.md)).
+- **Gouges in the Simulate step.** In a project with a model, Result ▸
+  **Gouges** tints and lists every place the finished stock is cut more
+  than a threshold (0.1 mm; 0.02 to 2 mm) below what must stay, by the
+  operation that cut it, and the step's summary line counts them.
+  **Layers ▸ Model** shows the models in place of the stock. Uncut
+  material now compares a Surface Finish's area with the model.
+  `dreamcarve simulate` reports gouges, with `--gouge-over <MM>`. Not a
+  warning and not a gate on export
+  ([Simulation](docs/book/src/user-guide/simulation.md#gouges)).
+- **The book for phase 7.** Three quick starts, *Carve a relief*, *Carve
+  a lake from a picture* and *Design in a 3D modeller*, each run by the
+  test suite as written; new chapters Models, Linked models, Surface
+  Rough and Surface Finish; a 3D section in Safety. The modeller recipes
+  have not yet been run with the programs they name.
+
 - **The app notices when a model's file changes.** While a project is
   open the app looks at each model's file when the window gains the
   focus and every two seconds while it has it. A file that has changed

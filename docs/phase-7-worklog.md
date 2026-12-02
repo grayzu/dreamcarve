@@ -579,6 +579,27 @@ spec it belongs to.
   (a bust) is not measured, and its level's corners count against the
   same 50 000 budget, so such a level may now be refused as too dense
   where it was cut; nothing of this has been cut on a machine.
+- Slice 22, the book, first part. **The quick starts' files are
+  DreamCarve's own, built from code** (`dc-job`'s
+  `tests/book_fixtures.rs`, into `tests/fixtures/book/`): the relief
+  example's mesh as an STL; a 120 × 90 depth chart of a made-up lake
+  with an island, from a polynomial; and two exports of the tray
+  (pocket 6 mm, then 9 mm) standing in for a modeller's, so the round
+  trip is run in the tests with no modeller. Nothing was downloaded.
+  **The chapter runner gained two steps**: `prints`, the last command's
+  output compared line for line (used only where it does not hold a
+  path or a time), and `copy FROM TO`, the re-export; `paste` now
+  replaces an empty `"operations": [],` on one line. **What the build
+  does that the chapters say plainly**: *Around the model* round a
+  heightmap whose edge is at the stock top cuts the margin outside the
+  picture down to the model's bottom (the lake chapter cuts it out with
+  the cut-out); a finish keeps above a tab wherever it could touch it,
+  so `simulate` lists uncut material beside each tab of the relief; the
+  slope range is checked and refused by name, not cut, and has no rows
+  in the editor. The modeller recipes are marked *Not yet verified*
+  with each program, none being installed. One generator,
+  `book::models_screenshots`, writes the eleven pictures, and is
+  ignored as the other generators are (55 ignored).
 
 ## Where it stands
 
@@ -617,6 +638,9 @@ same one failing.
 After the rough's overhang gap was closed: 4,448 pass (the ball's four
 tests, the five of `surface::shadow`, the exact shape's and the safety
 pass's refusal), 54 ignored, the same one failing.
+After slice 22's first part (the book): 4,454 pass (the three book
+fixtures and the three quick starts), 55 ignored (the new screenshot
+generator, `book::models_screenshots`), the same one failing.
 
 ## Slices
 
@@ -644,4 +668,4 @@ pass's refusal), 54 ignored, the same one failing.
 | 19 | Gouges. Found against the model, and uncut material after a finish (built in the second worktree) | done |
 | 20 | The window, the check. Gouges on the Simulate step: the tint, the list, the count (built in the second worktree) | done |
 | 21 | Size and speed | |
-| 22 | The book and the exit | |
+| 22 | The book and the exit. First part done: the three quick starts (run by `quick_start.rs`, pictures by `book::models_screenshots`), Models, Linked models, Surface Rough and Surface Finish, the chapters brought up to models, `CONTEXT.md`, ADR-0003 amended, the contributing pages. Left for the second part: Waterline, Constant scallop, the slope range and Cleanup in the Surface Finish chapter, with pictures of each; the exit audit; the test parts' table | first part done |
