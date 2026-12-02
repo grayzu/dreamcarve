@@ -346,9 +346,16 @@ fn a_paste_follows_the_option_and_carries_nothing_into_another_project() {
     app.paste(None).unwrap();
     let pasted = app.selection().instances()[0].clone();
     for cut in ["o1", "o2"] {
-        assert_eq!(targets_of(app.project(), cut), [pasted.clone()], "{cut}");
+        assert_eq!(
+            targets_of(app.project(), cut),
+            std::slice::from_ref(&pasted),
+            "{cut}"
+        );
     }
-    assert_eq!(boundary_of(app.project(), "o7"), [pasted.clone()]);
+    assert_eq!(
+        boundary_of(app.project(), "o7"),
+        std::slice::from_ref(&pasted)
+    );
     assert_eq!(tabs_on(app.project(), &pasted).len(), 2);
 
     // Another project, with an `o1` of its own cutting an `i1` of its own.

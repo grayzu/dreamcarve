@@ -10,6 +10,24 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **Copies are cut as the original is, and linked copies change
+  together.** Every kind of copy (Duplicate, Paste, an Alt-drag, an
+  array, a mirror that keeps its original) is added to every operation
+  that cuts its original, and to an Inlay's boundary that holds it, and
+  gets the original's tabs, in the same undo step. A new option,
+  **Linked Copies**, on by default and kept in `gui.toml`, makes every
+  kind of copy, Paste included, a linked copy: a resize (W or H, a
+  handle), the operations that cut it, its tabs, its top and bottom and
+  **Construction** are then shared, each copy keeping its own place,
+  turn, mirror side, name, eye, padlock and group; a stretched linked
+  rectangle, circle or slot stretches every copy, where it was refused.
+  Off, each copy has an outline of its own. The option is in the tool
+  strip's **Sketch options**, in **Shape ▸ Linked Copies**, and in the
+  Array and Mirror tool bars. **Make Unique** keeps a copy's operations
+  and tabs. Projects open unchanged; linked copies that already differ
+  stay so until one of them is changed. Nothing in the project file is
+  new ([Copies, arrays and alignment](docs/book/src/user-guide/copies-and-arrays.md#linked-copies)).
+
 - **Mirror.** **Arrange ▸ Mirror…** mirrors the selected shapes about a
   line: two points clicked on the Viewport, with snapping, or a point
   and an angle typed in the tool bar, the mirrored shapes previewed as

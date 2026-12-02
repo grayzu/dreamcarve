@@ -163,6 +163,10 @@ impl App {
                 self.prefs_mut().adjust.mirror_keep_original = keep;
                 Reply::default()
             }
+            Event::Option(ToolOption::LinkedCopies(linked)) => {
+                self.prefs_mut().copy_link = crate::command::CopyLink::from_linked(linked);
+                Reply::default()
+            }
             _ => Reply::default(),
         };
         if self.tool.tool == Tool::Adjust(Adjust::Mirror) {
@@ -375,7 +379,12 @@ impl App {
                 row(SizeField::Y, StrKey::MirrorYHelp, coordinate(|p| p.y)),
                 row(SizeField::Angle, StrKey::MirrorAngleHelp, angle_text),
             ],
-            choices: vec![keep],
+            // The copies' choice, while there are copies to make.
+            choices: if prefs.mirror_keep_original {
+                vec![keep, self.linked_copies_choice()]
+            } else {
+                vec![keep]
+            },
             actions,
             note: None,
             can_finish: disabled.is_none() && line.is_some() && self.tool.problems.is_empty(),

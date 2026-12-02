@@ -241,7 +241,7 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
         // given is not in `gui.toml`.
         adjust: dc_app::tool::AdjustPrefs::default(),
         keep_tool_shapes: file.shape.keep_tool_shapes,
-        copy_link: dc_app::CopyLink::default(),
+        copy_link: dc_app::CopyLink::from_linked(file.shape.linked_copies),
         text: dc_app::prefs::TextPrefs {
             font: dc_project::FontRef {
                 family: file.text.family.clone(),
@@ -411,7 +411,7 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
         },
         shape: gui_prefs::ShapeMenu {
             keep_tool_shapes: prefs.keep_tool_shapes,
-            linked_copies: true,
+            linked_copies: prefs.copy_link.is_linked(),
         },
         simulation: gui_prefs::Simulation {
             quality: dc_app::sim::quality_name(prefs.sim.quality).to_owned(),

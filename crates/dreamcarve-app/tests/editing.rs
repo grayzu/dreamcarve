@@ -719,7 +719,8 @@ fn definition_of(h: &Harness<'_, Shell>, instance: &str) -> String {
 
 /// Capability 98 in a window, which is sent Cut, Copy and Paste as
 /// events of their own and not as keys: Copy fills the clipboard and
-/// says so, Paste puts the shapes under the pointer, Cut takes them out.
+/// says so, Paste puts the shapes under the pointer, a linked copy cut as
+/// the original is (phase 6, capability 127a), Cut takes them out.
 /// While a field is typed in they are the field's.
 #[test]
 fn copy_and_paste_events() {
@@ -748,7 +749,17 @@ fn copy_and_paste_events() {
         app.selection().instances(),
         std::slice::from_ref(&pasted.id)
     );
-    assert_ne!(pasted.definition.as_str(), definition_of(&h, "i4"));
+    // Linked Copies is on at first: the paste shares the square's
+    // outline and is cut by its operation (phase 6, capability 127a).
+    assert_eq!(pasted.definition.as_str(), definition_of(&h, "i4"));
+    assert!(
+        app.project()
+            .operations
+            .iter()
+            .any(|o| o.targets().contains(&InstanceId::new("i4"))
+                && o.targets().contains(&pasted.id)),
+        "the paste is cut as the square is"
+    );
     let outline = pasted
         .transform
         .apply_polyline(&app.project().definitions[&pasted.definition].profiles[0])

@@ -136,10 +136,7 @@ fn kind(command: &Command) -> &'static str {
         Command::FlipInstances { .. } => "FlipInstances",
         Command::SetInstanceFlags { .. } => "SetInstanceFlags",
         Command::RenameInstance { .. } => "RenameInstance",
-        Command::DuplicateInstances {
-            ids: _,
-            link: dc_app::CopyLink::Linked,
-        } => "DuplicateInstances",
+        Command::DuplicateInstances { .. } => "DuplicateInstances",
         Command::DeleteInstances(_) => "DeleteInstances",
         Command::AddOperation(_) => "AddOperation",
         Command::UpdateOperation(_) => "UpdateOperation",

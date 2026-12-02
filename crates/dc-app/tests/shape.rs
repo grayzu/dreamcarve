@@ -1003,7 +1003,7 @@ fn a_stretch_of_a_linked_copy_stretches_every_copy() {
             link: dc_app::CopyLink::Linked,
         })
         .unwrap();
-    let copy = harness.app.project().instances.last().unwrap().id.clone();
+    let copy = harness.app.selection().instances()[0].clone();
     let before = harness.app.project().clone();
     let centre_of = |project: &Project, name: &str| {
         let placed = instance(project, name);

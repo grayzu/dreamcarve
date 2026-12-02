@@ -11,7 +11,10 @@
 //! shape with its definition, so what was cut pastes after the project
 //! has let its definition go, and it is kept when another project is
 //! opened in the same window, so shapes carry from one project to
-//! another. A paste is shapes of their own, not linked copies.
+//! another. In the project they were copied from, pasted shapes are
+//! cut by what cut the originals, with their tabs, and are linked copies
+//! as the Linked Copies option says (phase 6, capability 127a); in
+//! another they are shapes of their own, cut by nothing.
 //!
 //! As in PureCutCNC, what is pasted at a point has the middle of its
 //! joint bounding box there (`featureClipboardAnchor`). Where it leaves
@@ -59,6 +62,10 @@ pub struct Clipboard {
     /// originals: one after a copy, none after a cut, one more with each
     /// such paste.
     steps: u32,
+    /// The project the clips were copied from, as [`App::replaced`]
+    /// counted it: a paste into another carries no operation and no tab,
+    /// and is never linked.
+    project: u64,
 }
 
 impl Clipboard {
@@ -110,8 +117,11 @@ impl App {
         ran
     }
 
-    /// **Paste**: the clipboard's shapes as new shapes of their own,
-    /// selected, in one undo step. With `at_mm`, the middle of what was
+    /// **Paste**: the clipboard's shapes as new shapes, selected, in one
+    /// undo step: cut by the operations that cut what was copied, with
+    /// its tabs, and linked copies of it as Linked Copies says, in the
+    /// project they were copied from; shapes of their own, cut by
+    /// nothing, in another (phase 6, capability 127a). With `at_mm`, the middle of what was
     /// copied goes there; with none, each lands [`PASTE_OFFSET_MM`] off
     /// where it was copied from, and that much further with each paste.
     ///
@@ -131,6 +141,9 @@ impl App {
                 Transform::translate(off, off)
             }
         };
+        // In another project the operations of the same ids are others,
+        // and an outline of the same id is another shape.
+        let here = self.clipboard.project == self.replaced();
         let clips: Vec<Clip> = self
             .clipboard
             .clips
@@ -140,13 +153,26 @@ impl App {
                     transform: clip.instance.transform.then(moved),
                     ..clip.instance.clone()
                 },
-                ..clip.clone()
+                operations: if here {
+                    clip.operations.clone()
+                } else {
+                    Vec::new()
+                },
+                boundaries: if here {
+                    clip.boundaries.clone()
+                } else {
+                    Vec::new()
+                },
+                tabs: if here { clip.tabs.clone() } else { Vec::new() },
+                definition: clip.definition.clone(),
             })
             .collect();
-        let label = self.run(Command::PasteShapes {
-            clips,
-            link: self.prefs().copy_link,
-        })?;
+        let link = if here {
+            self.prefs().copy_link
+        } else {
+            crate::command::CopyLink::Own
+        };
+        let label = self.run(Command::PasteShapes { clips, link })?;
         if at_mm.is_none() {
             self.clipboard.steps = self.clipboard.steps.saturating_add(1);
         }
@@ -163,12 +189,13 @@ impl App {
             .iter()
             .filter(|instance| selected.contains(&instance.id))
             .filter_map(|instance| {
+                let (operations, boundaries, tabs) = crate::command::cut_by(project, &instance.id);
                 Some(Clip {
                     definition: project.definitions.get(&instance.definition)?.clone(),
                     instance: instance.clone(),
-                    operations: Vec::new(),
-                    boundaries: Vec::new(),
-                    tabs: Vec::new(),
+                    operations,
+                    boundaries,
+                    tabs,
                 })
             })
             .collect();
@@ -195,6 +222,7 @@ impl App {
             clips,
             bounds,
             steps,
+            project: self.replaced(),
         };
         count
     }

@@ -16,7 +16,7 @@ use super::{
 };
 use crate::app::App;
 use crate::array::{self, Array, ArrayError, Circular, Grid, GridSpacing};
-use crate::command::{Command, selection_bounds};
+use crate::command::{Command, CopyLink, selection_bounds};
 use crate::error::CommandError;
 use crate::strings::StrKey;
 use crate::units;
@@ -174,6 +174,10 @@ impl App {
                 self.prefs_mut().adjust.array.turn = turn;
                 Reply::default()
             }
+            Event::Option(ToolOption::LinkedCopies(linked)) => {
+                self.prefs_mut().copy_link = CopyLink::from_linked(linked);
+                Reply::default()
+            }
             // A click on the Viewport is a circular array's centre.
             Event::Press(pointer) if self.prefs().adjust.array.kind == ArrayKind::Circular => {
                 let snapped = self.snap_at(&pointer, None, &[]);
@@ -284,6 +288,29 @@ impl App {
             draft.snap = Some(self.snap_at(&pointer, None, &[]));
         }
         self.tool.draft = draft;
+    }
+
+    /// The Array and Mirror bars' **Linked Copies** choice: the app's
+    /// Linked Copies option (phase 6, capability 127a).
+    pub(super) fn linked_copies_choice(&self) -> Choice {
+        let strings = self.strings();
+        let linked = self.prefs().copy_link.is_linked();
+        Choice {
+            label: strings.get(StrKey::CopiesLinked).to_owned(),
+            help: strings.get(StrKey::CopiesLinkedHelp).to_owned(),
+            list: false,
+            selected: usize::from(!linked),
+            options: [
+                (StrKey::CopiesLinkedOn, true),
+                (StrKey::CopiesLinkedOff, false),
+            ]
+            .into_iter()
+            .map(|(label, on)| ChoiceOption {
+                label: strings.get(label).to_owned(),
+                option: ToolOption::LinkedCopies(on),
+            })
+            .collect(),
+        }
     }
 
     /// The Array mode's tool bar.
@@ -426,7 +453,7 @@ impl App {
             can_finish: ready.is_ok() && self.tool.problems.is_empty(),
             text: None,
             fields,
-            choices: vec![kind, second],
+            choices: vec![kind, second, self.linked_copies_choice()],
             actions: Vec::new(),
             note: None,
         }

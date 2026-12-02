@@ -26,10 +26,12 @@ pub(crate) use bitmaps::{
     check_move as check_bitmap_move, check_opacity as check_bitmap_opacity,
     check_place as check_bitmap_place, check_resize as check_bitmap_resize,
 };
+pub(crate) use copies::cut_by;
 pub use instances::Placing;
 pub(crate) use instances::{
     about, bounds as selection_bounds, centre, copy_name, find as find_instance, next_free_id,
 };
+pub(crate) use linked::{copies_of as linked_copies, share as share_linked};
 pub(crate) use shapes::keeps_sizes;
 pub use shapes::{Edit, NewShape, next_name};
 
@@ -219,7 +221,9 @@ pub enum Command {
     /// that scales X and Y differently changes the sizes of a rectangle,
     /// an ellipse, a slot and a circle (which becomes an ellipse) and
     /// leaves their placements unscaled; the other shapes that keep sizes
-    /// refuse it, and so does a linked copy (phase 5, capability 84).
+    /// refuse it (phase 5, capability 84). A scale reaches the linked
+    /// copies of the instances, each in its own frame, and is refused
+    /// when one of them is locked (phase 6, capability 127a).
     TransformInstances {
         /// The instances, in selection order.
         ids: Vec<InstanceId>,
@@ -817,6 +821,9 @@ impl Command {
                 }
             }
         }
+        // What one linked copy was given, they all are (phase 6,
+        // capability 127a).
+        linked::share(project, &mut next);
         // A copy is filed beside its group's other rows, and a group
         // whose shapes are gone goes with them.
         groups::settle(project, &mut next);

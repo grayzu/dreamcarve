@@ -608,7 +608,8 @@ impl App {
         if self.target_edit.is_some() {
             return Err(CommandError::EditingTargets);
         }
-        let (after, warnings) = dc_job::tabs::place_request(self.history.current(), op)?;
+        let (mut after, warnings) = dc_job::tabs::place_request(self.history.current(), op)?;
+        crate::command::share_linked(self.history.current(), &mut after);
         let label = self.commit(&Command::PlaceTabs { op: op.clone() }, after);
         for w in &warnings {
             let message = match w.op() {
@@ -987,26 +988,45 @@ impl App {
     }
 
     /// A click on shape `id` while target editing: in the draft or out of
-    /// it. The marks follow; nothing is written.
+    /// it, with its linked copies, which share what cuts them (phase 6,
+    /// capability 127a). The marks follow; nothing is written.
     pub fn toggle_target(&mut self, id: &InstanceId) {
         // Construction geometry is no target (capability 100).
         if crate::operations::cuttable(self.project(), std::slice::from_ref(id)).is_empty() {
             return;
         }
+        let copies = self.with_linked_copies(std::slice::from_ref(id));
         if let Some(editing) = self.target_edit.as_mut() {
-            editing.toggle(id);
+            let remove = editing.targets().contains(id);
+            editing.boxed(&copies, remove);
             self.refresh_marks();
         }
     }
 
     /// A marquee over `ids` while target editing: each added to the
-    /// draft, or with Alt held (`remove`) taken out of it.
+    /// draft with its linked copies, or with Alt held (`remove`) taken
+    /// out of it with them.
     pub fn box_targets(&mut self, ids: &[InstanceId], remove: bool) {
-        let ids = &crate::operations::cuttable(self.project(), ids);
+        let ids = &self.with_linked_copies(ids);
         if let Some(editing) = self.target_edit.as_mut() {
             editing.boxed(ids, remove);
             self.refresh_marks();
         }
+    }
+
+    /// `ids` and then the linked copies of each that are not among them,
+    /// less construction geometry.
+    fn with_linked_copies(&self, ids: &[InstanceId]) -> Vec<InstanceId> {
+        let project = self.project();
+        let mut all = ids.to_vec();
+        for id in ids {
+            for copy in crate::command::linked_copies(project, id) {
+                if !all.contains(&copy) {
+                    all.push(copy);
+                }
+            }
+        }
+        crate::operations::cuttable(project, &all)
     }
 
     /// The fonts on hand: what the Text tool and a text's Properties

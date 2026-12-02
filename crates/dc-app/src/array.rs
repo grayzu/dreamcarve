@@ -14,7 +14,9 @@
 //! does not lay its last copy on it. Where it leaves PureCutCNC: a grid's
 //! spacing can be the gap between copies as well as their pitch; a
 //! positive angle turns anticlockwise (ADR-0001: Y-up); the copies are
-//! always linked and arrive in one group with their source; and a taper
+//! linked or not as the Linked Copies option says, are cut as their
+//! source is (phase 6, capability 127a), and arrive in one group with
+//! their source; and a taper
 //! of sizes and an array along a path are not ported.
 
 use dc_geometry::{Point, Rect, Transform};

@@ -216,14 +216,18 @@ fn copy_changes_nothing_and_cut_is_one_step() {
 }
 
 /// Port of *paste should create one feature per clipboard feature* and
-/// *independent paste should assign a cloned definition id*: pasted
-/// shapes are new, selected, shapes of their own, one undo step; with no
+/// *independent paste should assign a cloned definition id*: with Linked
+/// Copies off, pasted shapes are new, selected, shapes of their own, one
+/// undo step; with no
 /// pointer they land 10 mm off the originals, and 10 mm further each
 /// time; with a pointer, their middle is under it. The clipboard
 /// outlives the project.
 #[test]
 fn paste_is_unlinked_and_crosses_projects() {
     let mut app = linked();
+    // Linked Copies off: what is pasted is a shape of its own (phase 6,
+    // capability 127a; `tests/linked_copies.rs` has the paste with it on).
+    app.prefs_mut().copy_link = dc_app::CopyLink::Own;
     app.select(Selection::Instances(vec![id("i1"), id("i2")]));
     assert_eq!(app.copy_selection(), 2);
     assert_eq!(app.paste(None).unwrap(), "Paste 2 shapes");

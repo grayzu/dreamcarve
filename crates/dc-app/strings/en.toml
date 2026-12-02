@@ -291,6 +291,9 @@ intersect = "Intersect"
 # alone, and the others stay (after the maintainer's request,
 # 2026-11-29).
 keep_tool_shapes = "Keep Tool Shapes"
+# Ticked, every kind of copy is a linked copy of its shape (phase 6,
+# capability 127a; after the maintainer's request, 2026-12-01).
+linked_copies = "Linked Copies"
 repair = "Repair Outline"
 join = "Join…"
 # The Tab tool, in the Shape menu since the review of 2026-11-23: it is
@@ -562,10 +565,11 @@ group_paths = "Path tools"
 modify_group_help = "{tool}; the list beside it also has {others}"
 modify_group_choose = "Choose from the list: {all}"
 sketch_options = "Sketch options"
-sketch_options_help = "Options for what you draw and change next: construction geometry, and whether Weld, Subtract and Intersect keep their tool shapes"
+sketch_options_help = "Options for what you draw and change next: construction geometry, whether Weld, Subtract and Intersect keep their tool shapes, and whether copies are linked"
 draw_construction = "Draw as Construction"
 draw_construction_help = "Ticked, the shapes you draw next are construction geometry: guides to snap to and measure from, drawn dashed, which no operation cuts. The drawing tools' Construction switch is the same setting."
 keep_tool_shapes_help = "Ticked, Weld, Subtract and Intersect change the first selected shape only, and leave the other shapes where they are, still cut by their operations."
+linked_copies_help = "Ticked, a copy (Duplicate, Paste, Alt-drag, Array, Mirror) is a linked copy of its shape: a change to one, its size, its depth, its operations or its tabs, changes them all. Either way a copy is cut by the operations that cut its shape, and has its tabs."
 chamfer = "Chamfer"
 chamfer_help = "Chamfer: cut off the corners you pick, the same distance back along each side."
 fillet = "Fillet"
@@ -2013,6 +2017,14 @@ grid = "Set the copies and their spacing, then Done"
 centre = "Click the centre of the circle, or type it"
 circular = "Set the copies and the angle, then Done"
 
+# The Array and Mirror bars' choice (phase 6, capability 127a): the
+# Linked Copies option of Sketch options and the Shape menu.
+[copies]
+linked = "Linked Copies"
+linked_help = "Linked: the copies share the shape's outline, so a change to one (a size, its operations, its tabs) changes them all. Independent: each copy is a shape of its own. Either way they are cut as the shape is. The same setting as Linked Copies in Sketch options."
+linked_on = "Linked"
+linked_off = "Independent"
+
 # Arrange ▸ Mirror… (capability 98c; after the maintainer's request,
 # 2026-11-29): the selection mirrored about a clicked or typed line.
 [mirror]
@@ -2022,7 +2034,7 @@ vertical_help = "Mirror left to right at once, about the upright line through th
 horizontal = "Horizontal"
 horizontal_help = "Mirror top to bottom at once, about the level line through the selection's Origin."
 original = "Original"
-original_help = "Keep: the mirrored shapes are new linked copies and the originals stay, as one half of a symmetric design needs. Move: the shapes themselves are mirrored."
+original_help = "Keep: the mirrored shapes are new copies, cut as the originals are, and the originals stay, as one half of a symmetric design needs. Move: the shapes themselves are mirrored."
 original_keep = "Keep"
 original_move = "Move"
 x_help = "The X of a point the mirror line runs through, measured from the origin, in the project's units."

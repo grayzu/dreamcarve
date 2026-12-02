@@ -9,7 +9,7 @@
 //! through the instance's transform.
 
 use dc_geometry::{Point, Rect, Transform, approx_eq};
-use dc_project::{FeatureInstance, InstanceId, Project};
+use dc_project::{DefinitionId, FeatureInstance, InstanceId, Project};
 
 use crate::error::CommandError;
 use crate::strings::{StrKey, Strings};
@@ -130,7 +130,13 @@ fn shift_all(project: &Project, ids: &[InstanceId], change: Transform) -> Projec
 }
 
 /// `TransformInstances`: `delta` about the selection's bounding-box centre
-/// (capability 58).
+/// (capability 58). A scale reaches the linked copies of the selection
+/// that are not in it (phase 6, capability 127a): each takes the same
+/// change in definition space as the first selected copy of its
+/// definition, composed before its own transform, so it is scaled in its
+/// own frame about its own counterpart of the point the selection was
+/// scaled about, and keeps its place, turn and mirror side. Refused when
+/// one reached is locked.
 pub(super) fn transform(
     project: &Project,
     ids: &[InstanceId],
@@ -146,30 +152,106 @@ pub(super) fn transform(
     let mut next = shift_all(project, ids, change);
     // A stretch is no placement for a shape that keeps its sizes: it
     // takes the stretch as new sizes, or refuses it (capability 84).
+    // The sizes are its linked copies' too, whose tabs are re-seated.
+    let mut stretched: Vec<DefinitionId> = Vec::new();
     if crate::shape::even_scale(delta).is_none() {
         for id in ids {
             let instance = find(project, id)?;
-            let Some(stretched) = crate::shape::stretch(project, instance, delta, change)? else {
+            let Some(stretched_to) = crate::shape::stretch(project, instance, delta, change)?
+            else {
                 continue;
             };
-            find_mut(&mut next, id)?.transform = stretched.transform;
+            find_mut(&mut next, id)?.transform = stretched_to.transform;
+            if stretched.contains(&instance.definition) {
+                continue;
+            }
+            stretched.push(instance.definition.clone());
+            let copies: Vec<InstanceId> = project
+                .instances
+                .iter()
+                .filter(|i| i.definition == instance.definition)
+                .map(|i| i.id.clone())
+                .collect();
             if let Some(definition) = next.definitions.get_mut(&instance.definition) {
-                let old = std::mem::replace(&mut definition.profiles, stretched.profiles.clone());
-                definition.shape = Some(stretched.shape);
-                super::shapes::reseat_tabs(
-                    &mut next,
-                    std::slice::from_ref(id),
-                    &old,
-                    &stretched.profiles,
-                );
+                let old =
+                    std::mem::replace(&mut definition.profiles, stretched_to.profiles.clone());
+                definition.shape = Some(stretched_to.shape);
+                super::shapes::reseat_tabs(&mut next, &copies, &old, &stretched_to.profiles);
             }
         }
     }
+    let reached = if classify(delta) == TransformKind::Scale {
+        scale_copies(project, &mut next, ids, change, &stretched)?
+    } else {
+        Vec::new()
+    };
     // A change the shapes cannot take (an arc scaled unevenly, a reach
     // past the coordinate limit) is refused here rather than saved as a
     // project every generator rejects; `bounds` places each profile.
     bounds(&next, ids)?;
+    if !reached.is_empty() {
+        bounds(&next, &reached)?;
+    }
     Ok(next)
+}
+
+/// The linked copies of `ids` that are not among them, in `next`, scaled
+/// as the first of `ids` of their definition was by `change`, each in its
+/// own frame (phase 6, capability 127a); those of a definition in
+/// `stretched` took the stretch as new sizes already and stay where they
+/// are. Returns them all.
+///
+/// # Errors
+///
+/// [`CommandError::Locked`] naming each locked one reached, and
+/// [`CommandError::SingularTransform`] for a copy whose placement cannot
+/// be undone.
+fn scale_copies(
+    project: &Project,
+    next: &mut Project,
+    ids: &[InstanceId],
+    change: Transform,
+    stretched: &[DefinitionId],
+) -> Result<Vec<InstanceId>, CommandError> {
+    let mut seen: Vec<&DefinitionId> = Vec::new();
+    let mut reached = Vec::new();
+    let mut locked = Vec::new();
+    for id in ids {
+        let lead = find(project, id)?;
+        if seen.contains(&&lead.definition) {
+            continue;
+        }
+        seen.push(&lead.definition);
+        let copies: Vec<&FeatureInstance> = project
+            .instances
+            .iter()
+            .filter(|i| i.definition == lead.definition && !ids.contains(&i.id))
+            .collect();
+        if copies.is_empty() {
+            continue;
+        }
+        locked.extend(copies.iter().filter(|i| i.locked).map(|i| i.name.clone()));
+        reached.extend(copies.iter().map(|i| i.id.clone()));
+        if stretched.contains(&lead.definition) {
+            continue;
+        }
+        // The change as the definition sees it: into the lead's
+        // placement, the change, and back.
+        let inverse = lead
+            .transform
+            .inverse()
+            .ok_or(CommandError::SingularTransform)?;
+        let local = lead.transform.then(change).then(inverse);
+        for copy in copies {
+            let placed = find_mut(next, &copy.id)?;
+            placed.transform = local.then(copy.transform);
+        }
+    }
+    if locked.is_empty() {
+        Ok(reached)
+    } else {
+        Err(CommandError::Locked { names: locked })
+    }
 }
 
 /// `CentreOnStock`: the selection's bounding box centred on the stock
@@ -307,30 +389,25 @@ pub(super) fn place(
     Ok(next)
 }
 
-/// `DuplicateInstances`: a linked copy of each, sharing its definition,
-/// offset by [`DUPLICATE_OFFSET_MM`], named `<name> (2)` or the next free
-/// suffix, appended in selection order (capability 59).
+/// `DuplicateInstances`: a copy of each, linked or with a definition of
+/// its own as `link` says, offset by [`DUPLICATE_OFFSET_MM`], named
+/// `<name> (2)` or the next free suffix, appended in selection order
+/// (capability 59), and cut as its original is (phase 6, capability
+/// 127a).
 pub(super) fn duplicate(
     project: &Project,
     ids: &[InstanceId],
-    _link: super::CopyLink,
+    link: super::CopyLink,
 ) -> Result<Project, CommandError> {
     require_all(project, ids)?;
     let mut next = project.clone();
     for id in ids {
         let original = find(project, id)?;
-        let taken_ids: Vec<&str> = next.instances.iter().map(|i| i.id.as_str()).collect();
-        let taken_names: Vec<&str> = next.instances.iter().map(|i| i.name.as_str()).collect();
-        let copy = FeatureInstance {
-            id: InstanceId::new(next_free_id(&taken_ids, "i")),
-            name: copy_name(&taken_names, &original.name),
-            transform: original.transform.then(Transform::translate(
-                DUPLICATE_OFFSET_MM,
-                DUPLICATE_OFFSET_MM,
-            )),
-            ..original.clone()
-        };
-        next.instances.push(copy);
+        let transform = original.transform.then(Transform::translate(
+            DUPLICATE_OFFSET_MM,
+            DUPLICATE_OFFSET_MM,
+        ));
+        super::copies::place_copy(&mut next, original, transform, link)?;
     }
     Ok(next)
 }

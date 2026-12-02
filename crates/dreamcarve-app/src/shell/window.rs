@@ -545,6 +545,9 @@ pub(crate) enum Action {
     /// Whether Weld, Subtract and Intersect keep every selected shape but
     /// the first (Shape ▸ Keep Tool Shapes; capability 95).
     SetKeepToolShapes(bool),
+    /// Whether copies are linked copies (Sketch options, Shape ▸ Linked
+    /// Copies; phase 6, capability 127a).
+    SetLinkedCopies(bool),
     /// Whether the shapes drawn next are construction geometry (the
     /// Sketch options; capability 100).
     SetDrawingConstruction(bool),
@@ -1937,6 +1940,9 @@ impl Shell {
             Action::SetSnap(snap) => self.app.prefs_mut().snap = snap.normalized(),
             Action::SetAlignToStock(on) => self.app.prefs_mut().adjust.align_to_stock = on,
             Action::SetKeepToolShapes(on) => self.app.prefs_mut().keep_tool_shapes = on,
+            Action::SetLinkedCopies(on) => {
+                self.app.prefs_mut().copy_link = dc_app::CopyLink::from_linked(on);
+            }
             Action::SetDrawingConstruction(on) => self.app.set_drawing_construction(on),
             Action::Modify(command) => self.modify(ctx, command),
             Action::SetOrigin(origin) => self.app.prefs_mut().origin = origin,
@@ -2518,7 +2524,8 @@ pub(crate) fn shortcut_action(app: &App, command: Shortcut) -> Option<Action> {
                     .then(|| dc_app::tree::menu_command(project, item, selected))
                     .flatten()
             })
-            .map(Action::run)
+            // Duplicate makes copies as Linked Copies says.
+            .map(|command| Action::run(command.linking(app.prefs().copy_link)))
     };
     // The Arrange group's own action on a selection; with every shape
     // locked it runs to say so in the status bar (acceptance 66).
