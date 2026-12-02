@@ -138,8 +138,9 @@ fn plan(look: &Look) -> Vec<Draw> {
     draws
 }
 
-/// The clip position as `stock.wgsl` declares it.
-const CLIP: &str = "@builtin(position) clip: vec4<f32>,";
+/// The clip position's attribute: its first use in `stock.wgsl` is the
+/// stock's `Varyings`, before the bed's.
+const CLIP: &str = "@builtin(position)";
 
 /// `stock.wgsl` for the veil's two passes, its clip position
 /// `@invariant`, so both place every vertex alike and the second's
@@ -1405,11 +1406,13 @@ mod tests {
     #[test]
     fn the_veil_has_an_invariant_position_and_keeps_alpha() {
         let stock = include_str!("stock.wgsl");
-        assert_eq!(stock.matches(CLIP).count(), 1);
+        let varyings = "@builtin(position) clip: vec4<f32>,";
+        assert_eq!(stock.matches(varyings).count(), 1);
+        assert_eq!(stock.find(CLIP), stock.find(varyings), "the stock's first");
         assert!(!stock.contains("@invariant"));
         let veil = veil_source();
         assert_eq!(veil.matches("@invariant").count(), 1, "{veil}");
-        assert!(veil.contains(&format!("@invariant {CLIP}")));
+        assert!(veil.contains(&format!("@invariant {varyings}")));
         assert_eq!(veil.replacen("@invariant ", "", 1), stock);
 
         assert_eq!(
