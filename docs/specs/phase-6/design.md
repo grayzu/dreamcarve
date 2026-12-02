@@ -319,6 +319,66 @@ job type and its own worker.
 
 No project type changes. `CURRENT_VERSION` stays 29.
 
+#### Copies (functional 127a; added 2026-12-01)
+
+```rust
+// dc_app::command
+pub enum CopyLink { Linked, Own }                 // Default: Linked
+Command::DuplicateInstances { ids, link }        // were a tuple, always linked
+Command::CopyInstances { ids, placements, group, link }
+Command::PasteShapes { clips, link }             // was a tuple, never linked
+impl Command { pub fn linking(self, link: CopyLink) -> Self; }   // the menus' Duplicate takes the preference
+// dc_app::clipboard
+pub struct Clip { pub definition, pub instance,
+                  pub operations: Vec<OperationId>, pub boundaries: Vec<OperationId>, pub tabs: Vec<PlacedTab> }
+// dc_app::Prefs
+pub copy_link: CopyLink                          // `[shape] linked_copies` in gui.toml, true when missing
+// dc_app::tool
+ToolOption::LinkedCopies(bool)                   // the Array and Mirror bars' choice, for that task alone
+```
+
+- `command/copies.rs` makes every copy through one helper: the copy's
+  definition (the source's, or a clone under the next free `d<n>`), its
+  joining of each operation's targets and each Inlay's boundary that
+  hold the source (appended, as `nestApply.ts` appends), and its tabs
+  (clones under the next free `tab<n>`). A paste joins the operations
+  its clip names that the project has; `App::paste` empties a clip's
+  operations and tabs when the project was replaced since the copy
+  (`App::replaced`).
+- `command/linked.rs` holds the sharing: `share(before, &mut after)`
+  runs at the end of `Command::apply` (beside `groups::settle`) and of
+  `App::place_tabs`. For each set of instances that share a definition
+  in `after` and for each kind of shared state (top and bottom;
+  construction; the operations whose targets or boundary hold it;
+  its tabs), the members whose state differs between `before` and
+  `after` are the changed ones. When some but not all members changed,
+  the first changed one in the project's order leads and every other
+  member takes its state: its membership of every operation (a
+  construction member is never added), and its tabs, each carried to
+  the member at the same point, a member's own tab ids kept for the
+  tabs at the places the leader's were. When every member changed, or
+  none, nothing is done. A copy made by the command is not in `before`
+  and never leads. So an old project's differing copies are left until
+  one of them is changed, and a command that changes every copy itself
+  (`SetOutline`'s re-seated tabs) is not second-guessed.
+- `instances::transform` scales linked copies: when the change is a
+  scale (`classify` gives `Scale`), each linked copy of a transformed
+  instance that is not in the selection takes the same change in
+  definition space, `L = T.then(change).then(T⁻¹)` of the first
+  selected instance of its definition, composed before its own
+  transform; a stretch a sized shape takes as new sizes (`shape::stretch`,
+  no longer refused for a linked copy) changes the shared definition,
+  every copy's tabs are re-seated, and each copy stays centred where it
+  was. A locked linked copy refuses the scale with `CommandError::Locked`.
+- `App::toggle_target` and `App::box_targets` take a shape's linked
+  copies with it into or out of the draft.
+- Amended 2026-12-02, after the maintainer's request: the Viewport's
+  Alt-drag runs `Command::drag_copy(ids, placement)`, a `CopyInstances`
+  that is always `CopyLink::Linked`. The tool session (`tool::Session`)
+  holds `copy_link`, set from `Prefs::copy_link` when a tool is armed;
+  the Array and Mirror bars show and change it (`ToolOption::LinkedCopies`
+  sets the session's, not the preference), and their commands take it.
+
 ## Algorithms
 
 Conventions for all of them: project space, Y-up, Z-up, millimetres, Z
@@ -1041,6 +1101,12 @@ row in `docs/phase-6-worklog.md`. Tests first.
     and the updated ones, the screenshots, `CONTEXT.md`, the changelog,
     the bench check's table as far as it can be filled, the checks CI
     runs that the gate does not, the exit-criteria audit. [1–13]
+
+**Added 2026-12-01**
+15. **Linked copies** (functional 127a). The copies carry their
+    operations and tabs, the Linked Copies option in its three places,
+    the sharing, the scale of linked copies, the book's Copies and
+    arrays chapter and the pages that said a copy is cut by nothing. [—]
 
 ## Open questions
 

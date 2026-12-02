@@ -982,7 +982,9 @@ fn sketch_options_id() -> Id {
 /// The Sketch options' list: a title, then a box per option, each with
 /// a tooltip saying what it does. It stays open while they are set.
 /// *Draw as Construction* is the drawing tools' Construction switch;
-/// *Keep Tool Shapes* is Shape ▸ Keep Tool Shapes.
+/// *Keep Tool Shapes* is Shape ▸ Keep Tool Shapes; *Linked Copies* is
+/// Shape ▸ Linked Copies and the Array and Mirror bars' choice (phase
+/// 6, capability 127a).
 fn sketch_options(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let strings = state.app.strings();
     ui.label(egui::RichText::new(strings.get(StrKey::AppViewportSketchOptions)).strong());
@@ -1002,6 +1004,12 @@ fn sketch_options(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         .on_hover_text(strings.get(StrKey::AppViewportKeepToolShapesHelp));
     if row.clicked() {
         out.push(Action::SetKeepToolShapes(!keep));
+    }
+    let linked = state.app.prefs().copy_link.is_linked();
+    let row = crate::shell::menu::option_item(ui, strings.get(StrKey::AppMenuLinkedCopies), linked)
+        .on_hover_text(strings.get(StrKey::AppViewportLinkedCopiesHelp));
+    if row.clicked() {
+        out.push(Action::SetLinkedCopies(!linked));
     }
 }
 

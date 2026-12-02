@@ -342,8 +342,11 @@ fn editing_through_a_placed_copy_lands_under_the_pointer() {
         true,
     );
     let mut app = editing(vec![rect]);
-    app.run(Command::DuplicateInstances(vec![InstanceId::new("i1")]))
-        .unwrap();
+    app.run(Command::DuplicateInstances {
+        ids: vec![InstanceId::new("i1")],
+        link: dc_app::CopyLink::Linked,
+    })
+    .unwrap();
     let copy = app.project().instances[1].id.clone();
     // Duplicate offsets by (10, 10): on to upstream's (80, 40).
     app.run(Command::TransformInstances {

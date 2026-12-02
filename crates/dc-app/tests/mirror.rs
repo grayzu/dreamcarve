@@ -166,7 +166,8 @@ fn a_rectangle_and_an_arc_mirror_about_a_slanted_line() {
     let line = Line::new(Point::new(0.0, 0.0), Point::new(10.0, 20.0)).unwrap();
     let ids = [id("i1"), id("i2")];
     let before = [placed(&app, "i1"), placed(&app, "i2")];
-    let arranged = mirror::mirror(app.project(), &ids, 0, line, true).unwrap();
+    let arranged =
+        mirror::mirror(app.project(), &ids, 0, line, true, dc_app::CopyLink::Linked).unwrap();
     assert!(arranged.locked.is_empty());
     assert_eq!(app.run(arranged.command).unwrap(), "Mirror 2 shapes");
     assert_eq!(app.project().instances.len(), 4);
@@ -198,7 +199,15 @@ fn a_rectangle_and_an_arc_mirror_about_a_slanted_line() {
 fn keep_original_adds_linked_copies_and_move_mirrors_in_place() {
     let mut app = app_with(vec![square()]);
     let line = Line::through(Point::new(40.0, 0.0), 90.0).unwrap();
-    let arranged = mirror::mirror(app.project(), &[id("i1")], 0, line, true).unwrap();
+    let arranged = mirror::mirror(
+        app.project(),
+        &[id("i1")],
+        0,
+        line,
+        true,
+        dc_app::CopyLink::Linked,
+    )
+    .unwrap();
     assert_eq!(app.run(arranged.command).unwrap(), "Mirror “square”");
     let project = app.project();
     let names: Vec<&str> = project.instances.iter().map(|i| i.name.as_str()).collect();
@@ -215,7 +224,15 @@ fn keep_original_adds_linked_copies_and_move_mirrors_in_place() {
     assert!(app.undo().is_some());
     assert_eq!(app.project().instances.len(), 1, "one undo step");
 
-    let arranged = mirror::mirror(app.project(), &[id("i1")], 0, line, false).unwrap();
+    let arranged = mirror::mirror(
+        app.project(),
+        &[id("i1")],
+        0,
+        line,
+        false,
+        dc_app::CopyLink::Linked,
+    )
+    .unwrap();
     assert_eq!(app.run(arranged.command).unwrap(), "Mirror “square”");
     assert_eq!(app.project().instances.len(), 1);
     let moved = bounds_of(&app, "i1");
@@ -229,13 +246,24 @@ fn keep_original_adds_linked_copies_and_move_mirrors_in_place() {
 #[test]
 fn a_mirrored_linked_copy_stays_linked() {
     let mut app = app_with(vec![square()]);
-    app.run(Command::DuplicateInstances(vec![id("i1")]))
-        .unwrap();
+    app.run(Command::DuplicateInstances {
+        ids: vec![id("i1")],
+        link: dc_app::CopyLink::Linked,
+    })
+    .unwrap();
     let shared = app.project().definitions.clone();
     let line = Line::new(Point::new(0.0, 0.0), Point::new(10.0, 20.0)).unwrap();
     let before = placed(&app, "i2");
     let untouched = placed(&app, "i1");
-    let arranged = mirror::mirror(app.project(), &[id("i2")], 0, line, false).unwrap();
+    let arranged = mirror::mirror(
+        app.project(),
+        &[id("i2")],
+        0,
+        line,
+        false,
+        dc_app::CopyLink::Linked,
+    )
+    .unwrap();
     assert_eq!(app.run(arranged.command).unwrap(), "Mirror “square (2)”");
     assert_eq!(
         app.project().definitions,
@@ -245,7 +273,15 @@ fn a_mirrored_linked_copy_stays_linked() {
     assert_reflected(&before, &placed(&app, "i2"), line);
     assert_eq!(placed(&app, "i1"), untouched);
 
-    let arranged = mirror::mirror(app.project(), &[id("i2")], 0, line, true).unwrap();
+    let arranged = mirror::mirror(
+        app.project(),
+        &[id("i2")],
+        0,
+        line,
+        true,
+        dc_app::CopyLink::Linked,
+    )
+    .unwrap();
     app.run(arranged.command).unwrap();
     assert_eq!(app.project().definitions.len(), 1, "the copy is linked too");
     // Mirrored twice about one line: where the linked copy began.
@@ -270,7 +306,15 @@ fn locked_shapes_stay_and_pictures_refuse() {
     let line = Line::through(Point::new(0.0, 0.0), 0.0).unwrap();
     let ids = [id("i1"), id("i2")];
     let d = placed(&app, "i2");
-    let arranged = mirror::mirror(app.project(), &ids, 0, line, false).unwrap();
+    let arranged = mirror::mirror(
+        app.project(),
+        &ids,
+        0,
+        line,
+        false,
+        dc_app::CopyLink::Linked,
+    )
+    .unwrap();
     assert_eq!(arranged.locked, ["d"]);
     assert_eq!(app.run(arranged.command).unwrap(), "Mirror “square”");
     assert_eq!(placed(&app, "i2"), d, "the locked shape stayed");
@@ -283,19 +327,35 @@ fn locked_shapes_stay_and_pictures_refuse() {
     assert_eq!(mirror::locked_message(&strings, &[]), None);
 
     assert_eq!(
-        mirror::mirror(app.project(), &[id("i2")], 0, line, true).unwrap_err(),
+        mirror::mirror(
+            app.project(),
+            &[id("i2")],
+            0,
+            line,
+            true,
+            dc_app::CopyLink::Linked
+        )
+        .unwrap_err(),
         Disabled::AllLocked
     );
     assert_eq!(
-        mirror::mirror(app.project(), &[id("i1")], 1, line, true).unwrap_err(),
+        mirror::mirror(
+            app.project(),
+            &[id("i1")],
+            1,
+            line,
+            true,
+            dc_app::CopyLink::Linked
+        )
+        .unwrap_err(),
         Disabled::WithPictures
     );
     assert_eq!(
-        mirror::mirror(app.project(), &[], 1, line, true).unwrap_err(),
+        mirror::mirror(app.project(), &[], 1, line, true, dc_app::CopyLink::Linked).unwrap_err(),
         Disabled::OnlyPictures
     );
     assert_eq!(
-        mirror::mirror(app.project(), &[], 0, line, true).unwrap_err(),
+        mirror::mirror(app.project(), &[], 0, line, true, dc_app::CopyLink::Linked).unwrap_err(),
         Disabled::NothingSelected
     );
 }

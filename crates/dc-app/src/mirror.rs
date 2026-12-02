@@ -29,7 +29,7 @@ use dc_geometry::{Point, Transform};
 use dc_project::{InstanceId, Project};
 
 use crate::arrange::{self, Arranged, Disabled};
-use crate::command::{Command, Placing, find_instance, selection_bounds};
+use crate::command::{Command, CopyLink, Placing, find_instance, selection_bounds};
 use crate::origin::Origin;
 use crate::strings::{StrKey, Strings};
 
@@ -204,8 +204,9 @@ pub fn quick_line(
 }
 
 /// The command that mirrors the shapes `ids` about `line`, with
-/// `pictures` pictures selected beside them: new linked copies of the
-/// unlocked ones when `keep_original`, named and filed as copies are
+/// `pictures` pictures selected beside them: new copies of the unlocked
+/// ones when `keep_original`, linked as `link` says, named and filed as
+/// copies are
 /// (`buildMirroredCopies`), else the shapes themselves. One step either
 /// way, *Mirror “name”*. The locked are left alone and named in
 /// [`Arranged::locked`].
@@ -220,6 +221,7 @@ pub fn mirror(
     pictures: usize,
     line: Line,
     keep_original: bool,
+    link: CopyLink,
 ) -> Result<Arranged, Disabled> {
     if let Some(why) = arrange::disabled(project, ids, pictures) {
         return Err(why);
@@ -231,6 +233,7 @@ pub fn mirror(
             ids: free.clone(),
             placements: vec![reflection],
             group: None,
+            link,
         }
     } else {
         Command::PlaceInstances {

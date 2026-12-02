@@ -621,6 +621,14 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         Action::run(dc_app::Command::MakeUnique(selected.to_vec())),
         out,
     );
+    // Ticked, every kind of copy is a linked copy (phase 6, capability
+    // 127a): a preference, kept between sessions.
+    let linking = app.prefs().copy_link.is_linked();
+    let row = option_item(ui, strings.get(StrKey::AppMenuLinkedCopies), linking)
+        .on_hover_text(strings.get(StrKey::AppViewportLinkedCopiesHelp));
+    if row.clicked() {
+        out.push(Action::SetLinkedCopies(!linking));
+    }
     // Corners are picked on the Viewport, or every corner of the
     // selected shapes taken: it needs no selection.
     item_text(

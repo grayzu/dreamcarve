@@ -1510,10 +1510,8 @@ fn placing_shapes_screenshots() {
     assert_eq!(undo_label(&h), "Duplicate “square”");
     assert!(h.query_by_label("Properties · square (2)").is_some());
     assert_eq!(size(&h), ["95", "43", "30", "30"], "10 mm right and up");
-    assert!(
-        h.query_by_label("No operation targets the selection")
-            .is_some()
-    );
+    // The copy is cut as its source is (phase 6, capability 127a).
+    assert!(h.query_by_label("Targeted by: Square recess").is_some());
     row(&mut h, "island");
     h.key_press(egui::Key::H);
     h.run();
@@ -1524,15 +1522,21 @@ fn placing_shapes_screenshots() {
     assert_eq!(undo_label(&h), "Lock “square (2)”");
     settle(&mut h);
     // The copy lies 10 mm from its original, over it and across the
-    // pocket's outline: the one thing `check` has to say (acceptance
-    // 106), as the chapter does.
+    // pocket's outline (acceptance 106), and is cut by the square's
+    // pocket as the square is (phase 6, capability 127a): the two
+    // outlines that pocket cuts cross, an error, and the overlap
+    // warning, as the chapter says.
     let said = problems(&h);
     assert!(
-        matches!(said.as_slice(), [overlap] if overlap.starts_with(
-            "warning: shapes_overlap: 2 pair(s) of shapes overlap; the first is `pocket` and \
-             `square (2)`"
-        )) && h.query_by_label("Est. 3 min 39 s").is_some(),
-        "a copy nothing cuts, a hidden shape and a locked one change no cut: {said:?}"
+        matches!(said.as_slice(), [cross, overlap]
+        if cross.starts_with("error: shapes `square` (instance `i4`, profile 0) and \
+            `square (2)`")
+            && cross.ends_with("cross each other; separate them or merge them into one shape")
+            && overlap.starts_with(
+                "warning: shapes_overlap: 2 pair(s) of shapes overlap; the first is \
+                 `pocket` and `square (2)`"
+            )),
+        "the copy crosses the square it is cut with: {said:?}"
     );
     shoot(&mut h, &out, "place-list", Crop::StepPanel);
     shoot(&mut h, &out, "place-locked", Crop::ViewportAndInspector);

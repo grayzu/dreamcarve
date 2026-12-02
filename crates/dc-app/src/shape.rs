@@ -1152,9 +1152,8 @@ pub(crate) struct Stretched {
 ///
 /// [`CommandError::StretchRefused`] for a polygon, a gear or a text,
 /// which keep their proportions, for a shape that is not square to the
-/// axes, and for a stretch that is not along them;
-/// [`CommandError::StretchLinked`] for a linked copy, whose shape is not
-/// its own.
+/// axes, and for a stretch that is not along them. A linked copy takes
+/// it as its copies' sizes too (phase 6, capability 127a).
 pub(crate) fn stretch(
     project: &Project,
     instance: &FeatureInstance,
@@ -1181,13 +1180,6 @@ pub(crate) fn stretch(
         | Shape::Circle { .. }
         | Shape::Ellipse { .. }
         | Shape::Slot { .. } => {}
-    }
-    let others = copies(project, instance).len().saturating_sub(1);
-    if others > 0 {
-        return Err(CommandError::StretchLinked {
-            name: instance.name.clone(),
-            others,
-        });
     }
     // The stretch is along X and Y, and so are the shape's own axes.
     let [sx, lean_y, lean_x, sy, _, _] = delta.coeffs();

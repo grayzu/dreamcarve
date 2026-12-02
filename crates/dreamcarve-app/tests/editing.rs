@@ -719,7 +719,8 @@ fn definition_of(h: &Harness<'_, Shell>, instance: &str) -> String {
 
 /// Capability 98 in a window, which is sent Cut, Copy and Paste as
 /// events of their own and not as keys: Copy fills the clipboard and
-/// says so, Paste puts the shapes under the pointer, Cut takes them out.
+/// says so, Paste puts the shapes under the pointer, a linked copy cut as
+/// the original is (phase 6, capability 127a), Cut takes them out.
 /// While a field is typed in they are the field's.
 #[test]
 fn copy_and_paste_events() {
@@ -748,7 +749,17 @@ fn copy_and_paste_events() {
         app.selection().instances(),
         std::slice::from_ref(&pasted.id)
     );
-    assert_ne!(pasted.definition.as_str(), definition_of(&h, "i4"));
+    // Linked Copies is on at first: the paste shares the square's
+    // outline and is cut by its operation (phase 6, capability 127a).
+    assert_eq!(pasted.definition.as_str(), definition_of(&h, "i4"));
+    assert!(
+        app.project()
+            .operations
+            .iter()
+            .any(|o| o.targets().contains(&InstanceId::new("i4"))
+                && o.targets().contains(&pasted.id)),
+        "the paste is cut as the square is"
+    );
     let outline = pasted
         .transform
         .apply_polyline(&app.project().definitions[&pasted.definition].profiles[0])
@@ -884,11 +895,13 @@ fn the_node_context_menu_fillets() {
 }
 
 /// A drag with Alt held leaves a linked copy where it ends and the
-/// original where it was (capability 98); Shape ▸ Make Unique then gives
-/// the copy a shape of its own.
+/// original where it was (capability 98), with Linked Copies off too
+/// (phase 6, capability 127a, amended 2026-12-02); Shape ▸ Make Unique
+/// then gives the copy a shape of its own.
 #[test]
 fn alt_drag_copies_and_make_unique_unlinks() {
     let (mut h, dir) = plaque("alt-drag");
+    h.state_mut().app_mut().prefs_mut().copy_link = dc_app::CopyLink::Own;
     select(&mut h, &["i4"]);
     let count = h.state().app().project().instances.len();
     let before = square_corners(&h);
@@ -2147,4 +2160,147 @@ fn mirror_by_two_clicks() {
     }
     assert_eq!(square_corners(&h), before, "the square stayed");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Phase 6, capability 127a in the window (acceptance 158a): **Linked
+/// Copies** is a box in the tool strip's Sketch options list and in the
+/// Shape menu, with a tooltip, kept in `gui.toml`. The Array and Mirror
+/// bars' **Linked Copies** choice starts at it and is for that array or
+/// mirror alone (amended 2026-12-02): an array made with *Independent*
+/// gives a copy with an outline of its own, which the square's operation
+/// cuts, and the option and `gui.toml` are left as they were.
+#[test]
+fn linked_copies_is_found_in_sketch_options_the_shape_menu_and_the_bars() {
+    use dc_app::CopyLink;
+    let (mut h, dir) = plaque("linked-copies");
+    common::go_to(&mut h, "Design");
+    assert_eq!(h.state().app().prefs().copy_link, CopyLink::Linked);
+
+    // Sketch options.
+    h.get_by_role_and_label(Role::Button, "Sketch options")
+        .click();
+    h.run_steps(8);
+    let row = h.get_by_role_and_label(Role::Button, "Linked Copies");
+    assert_eq!(
+        row.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True)
+    );
+    row.click();
+    h.run_steps(8);
+    assert_eq!(h.state().app().prefs().copy_link, CopyLink::Own);
+    key(&mut h, egui::Key::Escape);
+    h.run_steps(8);
+    let gui_toml = dir.join("config").join("gui.toml");
+    let written = std::fs::read_to_string(&gui_toml).unwrap_or_default();
+    assert!(
+        written.contains("linked_copies = false"),
+        "kept in gui.toml:\n{written}"
+    );
+
+    // The Shape menu.
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
+    let row = h.get_by_role_and_label(Role::Button, "Linked Copies");
+    assert_eq!(
+        row.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::False)
+    );
+    row.click();
+    h.run();
+    assert_eq!(h.state().app().prefs().copy_link, CopyLink::Linked);
+    h.get_by_role_and_label(Role::Button, "Shape").click();
+    h.run();
+
+    // The Array bar: Independent, then Done.
+    select(&mut h, &["i4"]);
+    let count = h.state().app().project().instances.len();
+    h.get_by_role_and_label(Role::Button, "Arrange").click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Array…").click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Array));
+    h.get_by_role_and_label(Role::RadioButton, "Independent")
+        .click();
+    h.run_steps(8);
+    assert_eq!(
+        h.state().app().prefs().copy_link,
+        CopyLink::Linked,
+        "the option is left"
+    );
+    h.get_by_role_and_label(Role::Button, "Done").click();
+    h.run_steps(8);
+    let app = h.state().app();
+    assert_eq!(app.project().instances.len(), count + 1);
+    let copy = app
+        .project()
+        .instances
+        .iter()
+        .find(|i| i.name == "square (2)")
+        .unwrap()
+        .clone();
+    assert_ne!(copy.definition.as_str(), definition_of(&h, "i4"), "its own");
+    let recess = app
+        .project()
+        .operations
+        .iter()
+        .find(|o| o.targets().contains(&InstanceId::new("i4")))
+        .unwrap();
+    assert!(
+        recess.targets().contains(&copy.id),
+        "cut as the square is: {:?}",
+        recess.targets()
+    );
+
+    let written = std::fs::read_to_string(&gui_toml).unwrap_or_default();
+    assert!(
+        written.contains("linked_copies = true"),
+        "gui.toml is left:\n{written}"
+    );
+    // Armed again, the bar starts at the option.
+    select(&mut h, &["i4"]);
+    h.get_by_role_and_label(Role::Button, "Arrange").click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Array…").click();
+    h.run_steps(8);
+    assert!(bar_says_linked(&h), "the array bar starts at Linked again");
+    key(&mut h, egui::Key::Escape);
+    h.run_steps(8);
+
+    // The Mirror bar, while Original is Keep: Linked for one mirror with
+    // the option off.
+    h.state_mut().app_mut().prefs_mut().copy_link = CopyLink::Own;
+    select(&mut h, &["i4"]);
+    h.get_by_role_and_label(Role::Button, "Arrange").click();
+    h.run();
+    h.query_all_by_role(Role::Button)
+        .find(|node| {
+            node.accesskit_node()
+                .label()
+                .is_some_and(|label| label.starts_with("Mirror…"))
+        })
+        .expect("Arrange has Mirror…")
+        .click();
+    h.run_steps(8);
+    assert_eq!(tool(&h), Tool::Adjust(Adjust::Mirror));
+    assert!(!bar_says_linked(&h), "the mirror bar starts at the option");
+    h.get_by_role_and_label(Role::RadioButton, "Linked").click();
+    h.run_steps(8);
+    assert!(bar_says_linked(&h));
+    assert_eq!(
+        h.state().app().prefs().copy_link,
+        CopyLink::Own,
+        "the option is left"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Whether the armed tool's bar says Linked in its Linked Copies choice.
+fn bar_says_linked(h: &Harness<'_, Shell>) -> bool {
+    let bar = h.state().app().tool_bar().expect("a tool bar");
+    let choice = bar
+        .choices
+        .iter()
+        .find(|c| c.label == "Linked Copies")
+        .expect("the bar has Linked Copies");
+    choice.options[choice.selected].label == "Linked"
 }
