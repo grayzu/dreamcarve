@@ -969,9 +969,11 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out:
     egui::Frame::NONE
         .inner_margin(INSPECTOR_MARGIN)
         .show(ui, |ui| {
-            // The sizes the one shape was drawn with, above where it is.
+            // The sizes the one shape was drawn with, above where it is;
+            // for a model, its sizes, its Top and how it stands.
             if let [id] = ids {
                 shape_section(ui, state, id, out);
+                crate::panels::model_properties::show(ui, state, id, out);
             }
             let mut middles = [0.0; 4];
             for (field, middle) in properties::fields(&placement).iter().zip(&mut middles) {

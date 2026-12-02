@@ -454,6 +454,7 @@ project's own copy.
 | Code | Cause | What to do |
 | --- | --- | --- |
 | `model_source_changed` | <a id="model_source_changed"></a>A model's file no longer holds what the model was made from: it was exported again from the modelling program, or replaced. The file and its models are named. | `dreamcarve model update <dcv>` takes the file and keeps each model's placement, size and operations. To go on cutting the model as it is, do nothing, or `model relink <dcv> <model> --none` to forget the file. |
+| `model_source_not_followed` | <a id="model_source_not_followed"></a>A model records its file at a path that DreamCarve never opens by itself: a network path (`\\host\share\…`, `//host/…`), a device path, or a relative path that leaves the project's folder. A project file can come from anyone, so such a path is opened only when you name the file. The model is the project's own copy and cuts as it is, but a change to its file is not noticed. | *Relink…* in the model's Properties, or `dreamcarve model relink <dcv> <model> <file>`, points the model at a file on this computer. To take a file on such a path once, *Update from file…* or `model update <dcv> <model> --from <file>`. |
 
 ## Import
 

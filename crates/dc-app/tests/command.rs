@@ -132,6 +132,7 @@ fn kind(command: &Command) -> &'static str {
         Command::SetBitmapOpacity { .. } => "SetBitmapOpacity",
         Command::PlaceBitmap { .. } => "PlaceBitmap",
         Command::TransformInstances { .. } => "TransformInstances",
+        Command::TransformSized { .. } => "TransformSized",
         Command::RotateInstances { .. } => "RotateInstances",
         Command::FlipInstances { .. } => "FlipInstances",
         Command::SetInstanceFlags { .. } => "SetInstanceFlags",
@@ -394,6 +395,14 @@ fn every_command() -> Vec<(Project, Command)> {
         ),
         (
             plaque.clone(),
+            Command::TransformSized {
+                ids: vec![instance("i1")],
+                delta: Transform::scale(0.5, 0.5),
+                whole: Vec::new(),
+            },
+        ),
+        (
+            plaque.clone(),
             Command::RotateInstances {
                 ids: vec![instance("i4")],
                 angle_deg: -90.0,
@@ -490,6 +499,7 @@ fn every_command() -> Vec<(Project, Command)> {
             Command::PasteShapes(vec![dc_app::clipboard::Clip {
                 definition: plaque.definitions[&plaque.instances[3].definition].clone(),
                 instance: plaque.instances[3].clone(),
+                model: None,
             }]),
         ),
         (

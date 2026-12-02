@@ -40,6 +40,31 @@ needed. `cli::sign_lettering_is_within_the_cone` holds it to 3 mm.
 not in the 5 mm border (too narrow for a hole and the 6 mm countersink
 the finished sign has) or the oval (the lettering fills it).
 
+## `relief.dcv`
+
+The start screen's example with a model (phase 7 functional spec,
+capability 154): a 60 × 60 mm tile, a 2 mm plate with a pillow rising
+6 mm above it and a three-by-three of rounded rises pressed into the
+pillow, as a closed mesh of 2,432 triangles, on the stock *New from
+model…* sizes round it (80 × 80 × 8 mm). One operation cuts round it,
+the one phase 7 has for a model before its surface operations: an
+Outside Profile through the stock on the model's outline, with four
+tabs. Its tool and its settings are the plaque's own *1/4 end mill*
+and *Cut out*, read from `plaque.dcv`, with the depth set to this
+stock's thickness; no feed is made up for it.
+
+It is DreamCarve's own work, under the Apache License, Version 2.0,
+like the rest of the repository: no file from a modelling program or
+from anyone else is behind it, and it is sized to nothing but itself.
+The mesh is built from polynomials alone by
+`crates/dc-job/tests/relief_example.rs`, which holds the committed file
+to the same bytes. Do not edit it by hand; change the builder and write
+it again:
+
+```sh
+DC_BLESS=1 cargo test -p dc-job --test relief_example
+```
+
 ## `dc-inlay.svg` and `dc.dcv`
 
 The phase 3 inlay test part (`docs/specs/phase-3/functional.md`,

@@ -103,6 +103,22 @@ pub(crate) fn fillet_all(
     (out, rounded, left)
 }
 
+/// Why the commands that change a shape's outline are off for the
+/// selection `ids` (phase 7 functional spec, capability 154): one of
+/// them is a model, which cannot be node-edited, joined, offset,
+/// filleted or used in a boolean. `None` when none is. The window shows
+/// it on each such command, disabled; the commands themselves refuse
+/// with the same words ([`CommandError::ModelShape`]).
+#[must_use]
+pub fn model_refusal(project: &Project, strings: &Strings, ids: &[InstanceId]) -> Option<String> {
+    let dc_project::Problem::ModelInShapeCommand { name, .. } =
+        crate::command::model_among(project, ids, "")?
+    else {
+        return None;
+    };
+    Some(strings.fmt(StrKey::EditRefusedModel, &[("name", &name)]))
+}
+
 /// **Shape ▸ Fillet Corners…** on shape `id` with the radius typed as
 /// `text`: every corner between two straight sides that can take the
 /// radius is rounded, the way an inside pocket is prepared for a round

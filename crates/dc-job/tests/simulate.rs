@@ -811,3 +811,167 @@ fn the_cost_of_each_part_at_each_quality() {
         }
     }
 }
+
+/// `tests/fixtures/models/cube.stl`: a 10 mm cube with a corner at the
+/// origin.
+fn cube_file() -> dc_import::model::MeshFile {
+    let bytes = std::fs::read(repo_root().join("tests/fixtures/models/cube.stl")).unwrap();
+    dc_import::model::read_mesh(&bytes, dc_import::model::ModelFormat::Stl).unwrap()
+}
+
+/// `project` with the file's models added, the first moved to `at`.
+fn with_model(
+    project: &Project,
+    file: &dc_import::model::MeshFile,
+    at: Point,
+) -> (Project, dc_project::InstanceId) {
+    let choice = dc_job::model::MeshChoice {
+        name: "model".into(),
+        units: Some(dc_project::MeshUnits::Mm),
+        up: dc_project::UpAxis::Z,
+        flipped: false,
+    };
+    let placed = dc_job::model::place_mesh(project, file, &choice, None).expect("placed");
+    let id = placed.instances[0].id.clone();
+    let mut next = dc_job::model::add(project, &placed).expect("added");
+    let instance = next.instances.iter_mut().find(|i| i.id == id).unwrap();
+    instance.transform = dc_geometry::Transform::translate(at.x, at.y);
+    (next, id)
+}
+
+/// Phase 7, capability 133 and the Alex scenario (design, "Seeing a
+/// model"): a project with a model and no operation at all still has a
+/// design, built alone, and what it keeps is the model where the project
+/// puts it: over every cell of the simulation's grid the model's own
+/// height within what it rises across a cell, and nothing where it does
+/// not stand. Nothing is asked to be cut. A hidden model keeps nothing.
+#[test]
+fn a_model_with_no_operations_is_the_designs_kept_surface() {
+    use dc_geometry::mesh::shapes;
+    let mut project = dc_project::test_support::sample_project();
+    project.operations.clear();
+    project.stock = dc_project::Stock {
+        width_mm: 80.0,
+        height_mm: 60.0,
+        thickness_mm: Some(30.0),
+    };
+    // A cone 20 mm in radius and 20 mm high, its slope 45°.
+    let cone = shapes::cone(20.0, 20.0, 64);
+    let positions = cone
+        .mesh()
+        .positions()
+        .iter()
+        .map(|p| {
+            #[allow(clippy::cast_possible_truncation, reason = "a file's f32")]
+            let narrowed = [p.x as f32, p.y as f32, p.z as f32];
+            narrowed
+        })
+        .collect();
+    let file = dc_import::model::MeshFile {
+        bodies: vec![dc_import::model::MeshBody {
+            name: None,
+            mesh_f32: dc_import::model::RawMesh::new(positions, cone.mesh().triangles().to_vec())
+                .unwrap(),
+            placement: None,
+        }],
+        units: None,
+        notes: Vec::new(),
+    };
+    let centre = Point::new(40.0, 30.0);
+    let (project, id) = with_model(&project, &file, centre);
+
+    let plan = plan(&project, &[], &EstimateConfig::default()).expect("a plan of no runs");
+    let board = plan.board(Board::Female).expect("the stock");
+    assert!(board.runs.is_empty());
+    let grid = Grid::of(
+        board.width_mm,
+        board.height_mm,
+        CellSpec::Quality(Quality::Standard),
+    )
+    .unwrap();
+    let asked = design(&project, board, &[], grid);
+    assert!(
+        asked.heights().iter().all(|z| (*z - 30.0).abs() <= 0.0),
+        "nothing is asked to be cut"
+    );
+    assert_eq!(asked.kept().len(), grid.len());
+
+    let cell_mm = grid.cell_mm();
+    let rise_mm = cell_mm * 2.0_f64.sqrt();
+    let (mut on, mut off) = (0_u32, 0_u32);
+    for j in 0..grid.ny() {
+        for i in 0..grid.nx() {
+            let c = grid.centre(i, j);
+            let from_centre = c.distance_to(centre);
+            // Within a cell of the rim either answer is the grid's.
+            if (from_centre - 20.0).abs() <= rise_mm {
+                continue;
+            }
+            let local = Point::new(c.x - centre.x, c.y - centre.y);
+            match cone.top_mm(local) {
+                Some(top_mm) if from_centre < 20.0 => {
+                    // The cone stands from 10 mm to the stock top.
+                    let exact = 10.0 + top_mm;
+                    let kept = asked.kept_mm(i, j).expect("on the cone");
+                    assert!(
+                        kept >= exact - 1e-6 && kept <= exact + rise_mm + 1e-6,
+                        "cell {i}, {j}: kept {kept}, the model {exact}"
+                    );
+                    assert_eq!(asked.kept_by(i, j), Some(0), "the project's first model");
+                    on += 1;
+                }
+                _ => {
+                    assert_eq!(asked.kept_mm(i, j), None, "cell {i}, {j} at {c:?}");
+                    off += 1;
+                }
+            }
+        }
+    }
+    assert!(on > 1000 && off > 1000, "{on} cells on the cone, {off} off");
+
+    // Hidden, it asks for nothing.
+    let mut hidden = project.clone();
+    hidden
+        .instances
+        .iter_mut()
+        .find(|i| i.id == id)
+        .unwrap()
+        .visible = false;
+    assert!(design(&hidden, board, &[], grid).kept().is_empty());
+}
+
+/// S22, for phase 7: a model changes nothing the simulation showed
+/// before there were models. A project with no model keeps nothing, so
+/// its design holds no kept surface at all; and the plaque with a model
+/// standing in it cuts the same stock, asks for the same cuts of the
+/// same operations and reports the same comparison as the plaque
+/// without, cell for cell.
+#[test]
+fn a_project_with_no_model_simulates_as_before() {
+    for name in ["plaque", "sign", "dc"] {
+        let (_, asked, _) = checked(&fixture(name), Quality::Draft);
+        assert!(asked.kept().is_empty(), "{name} keeps nothing");
+    }
+    let plain = fixture("plaque");
+    let (with_cube, _) = with_model(&plain, &cube_file(), Point::new(20.0, 20.0));
+    assert_eq!(with_cube.models.len(), 1);
+    let (field, asked, found) = checked(&plain, Quality::Standard);
+    let (field_too, asked_too, found_too) = checked(&with_cube, Quality::Standard);
+    assert_eq!(field, field_too, "the same stock");
+    // Byte for byte: every height's bits and every owner.
+    let bits =
+        |field: &Heightfield| -> Vec<u64> { field.heights().iter().map(|z| z.to_bits()).collect() };
+    assert_eq!(bits(&field), bits(&field_too));
+    assert_eq!(field.owners(), field_too.owners());
+    assert_eq!(asked.heights(), asked_too.heights(), "the same cuts asked");
+    let grid = *asked.grid();
+    for j in 0..grid.ny() {
+        for i in 0..grid.nx() {
+            assert_eq!(asked.asked_by(i, j), asked_too.asked_by(i, j));
+        }
+    }
+    assert_eq!(found, found_too, "the same comparison");
+    // The model is the only difference, and it is kept.
+    assert!(!asked_too.kept().is_empty());
+    assert_ne!(asked, asked_too);
+}

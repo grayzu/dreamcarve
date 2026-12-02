@@ -22,7 +22,7 @@
 mod common;
 
 use dc_app::test_support::Harness;
-use dc_app::{Command, CommandError, Selection};
+use dc_app::{App, Command, CommandError, Selection};
 use dc_geometry::assert_approx_eq;
 use dc_import::model::{ModelFormat, read_mesh};
 use std::sync::Arc;
@@ -553,4 +553,532 @@ fn a_changed_source_is_the_export_steps_warning_until_it_is_taken() {
     assert_eq!(harness.app.source_lines().len(), 1);
     harness.app.reset(relief_project());
     assert!(harness.app.source_lines().is_empty());
+}
+
+/// Functional 131: a model's sizes are locked together by default, so a
+/// scale in plan (a corner handle, the W and H fields) scales it as a
+/// whole: its height with its plan, from its top, in the one undo step.
+/// A model whose height was set alone has its lock open, and is scaled
+/// in plan only; `TransformSized` says the lock for each instance, as
+/// the window shows it. A heightmap's depth is its White at and Black
+/// at, which no scale in plan changes.
+#[test]
+fn a_scale_in_plan_scales_a_locked_model_as_a_whole() {
+    let mut harness = relief();
+    let before = harness.app.project().clone();
+    let block = InstanceId::new("i2");
+    let halve = dc_geometry::Transform::scale(0.5, 0.5);
+    let steps = harness.app.history().undo_labels().count();
+    harness
+        .run(Command::TransformInstances {
+            ids: vec![block.clone()],
+            delta: halve,
+        })
+        .expect("scaled");
+    assert_eq!(harness.app.history().undo_labels().count(), steps + 1);
+    let placed = placement(harness.app.project(), &block).expect("placed");
+    assert_approx_eq!(placed.size_mm[0], 10.0, TOL_MM);
+    assert_approx_eq!(placed.size_mm[1], 5.0, TOL_MM);
+    assert_approx_eq!(placed.size_mm[2], 2.0, TOL_MM);
+    assert!(placed.is_even(), "still scaled as a whole");
+    let (top, bottom) = heights(&harness, "i2");
+    assert_approx_eq!(top, 6.0, TOL_MM);
+    assert_approx_eq!(bottom, 4.0, TOL_MM);
+    harness.app.undo();
+    assert_eq!(harness.app.project(), &before, "one undo restores it");
+
+    // The lock open: the plan alone.
+    harness
+        .run(Command::TransformSized {
+            ids: vec![block.clone()],
+            delta: halve,
+            whole: Vec::new(),
+        })
+        .expect("scaled in plan");
+    let placed = placement(harness.app.project(), &block).expect("placed");
+    assert_approx_eq!(placed.size_mm[0], 10.0, TOL_MM);
+    assert_approx_eq!(placed.size_mm[2], 4.0, TOL_MM);
+    assert_eq!(heights(&harness, "i2"), (6.0, 2.0));
+    // No longer scaled as a whole, so its lock starts open: a plain
+    // scale leaves its height, and one that says the lock is closed
+    // scales it.
+    harness
+        .run(Command::TransformInstances {
+            ids: vec![block.clone()],
+            delta: halve,
+        })
+        .expect("scaled in plan");
+    assert_eq!(heights(&harness, "i2"), (6.0, 2.0));
+    harness
+        .run(Command::TransformSized {
+            ids: vec![block.clone()],
+            delta: halve,
+            whole: vec![block.clone()],
+        })
+        .expect("scaled as a whole");
+    let (top, bottom) = heights(&harness, "i2");
+    assert_approx_eq!(top, 6.0, TOL_MM);
+    assert_approx_eq!(bottom, 4.0, TOL_MM);
+
+    // A move and a turn scale nothing.
+    let mut harness = relief();
+    for delta in [
+        dc_geometry::Transform::translate(3.0, 1.0),
+        dc_geometry::Transform::rotate(0.5),
+    ] {
+        harness
+            .run(Command::TransformInstances {
+                ids: vec![block.clone()],
+                delta,
+            })
+            .expect("placed");
+        assert_eq!(heights(&harness, "i2"), (6.0, 2.0));
+    }
+    // A heightmap keeps its depths.
+    harness
+        .run(Command::TransformInstances {
+            ids: vec![InstanceId::new("i3")],
+            delta: halve,
+        })
+        .expect("scaled");
+    assert_eq!(heights(&harness, "i3"), (6.0, 3.0));
+}
+
+/// Whether nothing in `project` is an error to validation.
+fn no_errors(project: &Project) -> bool {
+    dc_project::validate(project)
+        .iter()
+        .all(|problem| !problem.is_error())
+}
+
+/// Deleting a model's last instance takes its definition and the model
+/// itself out of the project, in the one undo step; a model another
+/// instance still places stays. The operations that named the instance
+/// stay, without it, as they do for a shape.
+#[test]
+fn deleting_a_models_last_instance_removes_the_model() {
+    let mut harness = relief();
+    let block = InstanceId::new("i2");
+    harness
+        .run(Command::DuplicateInstances(vec![block.clone()]))
+        .expect("a linked copy");
+    let copy = harness.app.project().instances.last().unwrap().id.clone();
+    harness
+        .run(Command::DeleteInstances(vec![block.clone()]))
+        .expect("deleted");
+    let project = harness.app.project();
+    assert_eq!(project.models.len(), 2, "its copy still places the model");
+    assert!(
+        project
+            .definitions
+            .values()
+            .any(|d| d.model == Some(ModelId::new("m1")))
+    );
+
+    let before = harness.app.project().clone();
+    harness
+        .run(Command::DeleteInstances(vec![copy.clone()]))
+        .expect("deleted");
+    let project = harness.app.project();
+    assert_eq!(
+        project
+            .models
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>(),
+        ["m2"],
+        "the block's model went with its last instance"
+    );
+    assert!(
+        !project
+            .definitions
+            .values()
+            .any(|d| d.model == Some(ModelId::new("m1"))),
+        "and its definition"
+    );
+    assert!(project.instances.iter().all(|i| i.id != copy));
+    assert_eq!(project.operations.len(), before.operations.len());
+    harness.app.undo();
+    assert_eq!(
+        harness.app.project(),
+        &before,
+        "one undo restores the instance, the definition and the model"
+    );
+    assert!(Arc::ptr_eq(
+        block_payload(harness.app.project()),
+        block_payload(&before)
+    ));
+}
+
+/// Copy and paste of a model. In its own project the pasted instance
+/// has a definition of its own that names the same model: nothing is
+/// embedded twice. Cut takes the model out with its last instance, and
+/// a paste brings it back. In another project the model comes with the
+/// shape, its payload the very one copied, under an id that project has
+/// free; its Top is kept against that project's stock. A project whose
+/// stock has no thickness refuses it. Every project is valid.
+#[test]
+fn a_pasted_model_shares_its_model_here_and_brings_it_elsewhere() {
+    let mut app = relief().app;
+    let payload = Arc::clone(block_payload(app.project()));
+    app.select(Selection::Instances(vec![InstanceId::new("i2")]));
+    assert_eq!(app.copy_selection(), 1);
+    app.paste(None).expect("pasted");
+    let project = app.project();
+    assert_eq!(project.models.len(), 2, "no second copy of the model");
+    let pasted = project.instances.last().unwrap();
+    let definition = &project.definitions[&pasted.definition];
+    assert_eq!(definition.model, Some(ModelId::new("m1")));
+    assert_ne!(pasted.definition.as_str(), "d2", "a shape of its own");
+    assert_eq!(
+        (pasted.z_top_mm, pasted.z_bottom_mm),
+        (Some(6.0), Some(2.0))
+    );
+    assert!(no_errors(project));
+
+    // Cut both: the model goes. Paste: it is back, the same payload.
+    let both = vec![InstanceId::new("i2"), pasted.id.clone()];
+    app.select(Selection::Instances(both));
+    app.cut_selection().expect("cut");
+    assert_eq!(app.project().models.len(), 1);
+    app.paste(None).expect("pasted");
+    let project = app.project();
+    assert_eq!(project.models.len(), 2, "one model for the two shapes");
+    let back = project
+        .models
+        .iter()
+        .find(|m| m.name == "Block")
+        .expect("the block");
+    let ModelShape::Mesh(mesh) = &back.shape else {
+        panic!("a mesh");
+    };
+    assert!(Arc::ptr_eq(&mesh.data, &payload));
+    assert_eq!(
+        project
+            .definitions
+            .values()
+            .filter(|d| d.model == Some(back.id.clone()))
+            .count(),
+        2
+    );
+    assert!(no_errors(project));
+
+    // Another project, 10 mm thick, that has an `m1` of its own.
+    let mut other = relief_project();
+    other.stock.thickness_mm = Some(10.0);
+    other.models[0].name = "Slab".into();
+    let other = dc_project::save(&other).expect("saves");
+    app.open(other.as_bytes(), None).expect("opens");
+    app.paste(None).expect("pasted into another project");
+    let project = app.project();
+    assert_eq!(project.models.len(), 3);
+    let brought = project.models.last().unwrap();
+    assert_eq!(brought.name, "Block");
+    assert!(
+        !["m1", "m2"].contains(&brought.id.as_str()),
+        "a fresh id where its own is taken: {}",
+        brought.id
+    );
+    let ModelShape::Mesh(mesh) = &brought.shape else {
+        panic!("a mesh");
+    };
+    assert!(Arc::ptr_eq(&mesh.data, &payload), "the payload is shared");
+    let placed: Vec<_> = project
+        .instances
+        .iter()
+        .filter(|i| project.definitions[&i.definition].model == Some(brought.id.clone()))
+        .collect();
+    assert_eq!(placed.len(), 2);
+    for instance in placed {
+        // Top 0 in a 6 mm stock is Top 0 in a 10 mm one.
+        assert_eq!(
+            (instance.z_top_mm, instance.z_bottom_mm),
+            (Some(10.0), Some(6.0))
+        );
+    }
+    assert!(no_errors(project));
+    let before = project.clone();
+    app.undo();
+    assert_eq!(app.project().models.len(), 2, "one undo takes it all back");
+    app.redo();
+    assert_eq!(app.project(), &before);
+
+    // No thickness: nothing says where the stock top is.
+    let mut flat = App::new_project().expect("a new project");
+    flat.stock.thickness_mm = None;
+    let flat = dc_project::save(&flat).expect("saves");
+    app.open(flat.as_bytes(), None).expect("opens");
+    assert!(app.paste(None).is_err(), "refused, with the reason");
+    assert!(app.project().models.is_empty());
+    assert!(app.project().instances.is_empty());
+}
+
+/// Tells the links the file `models/block.stl` now holds what `found`
+/// was read from: two polls that agree, then the read.
+fn file_changed(harness: &mut Harness, found: &Update) -> dc_app::links::FileStat {
+    let stat = dc_app::links::FileStat {
+        bytes: found.stamp.bytes,
+        modified: None,
+    };
+    let links = harness.app.links_mut();
+    assert!(!links.wants_read("models/block.stl", stat), "seen once");
+    links.seen("models/block.stl", Some(stat), || {
+        panic!("the first poll reads nothing")
+    });
+    assert!(
+        links.wants_read("models/block.stl", stat),
+        "two polls agree"
+    );
+    links.seen("models/block.stl", Some(stat), || Ok(found.stamp));
+    assert!(!links.wants_read("models/block.stl", stat), "settled");
+    stat
+}
+
+/// Slice 14, capabilities 137 and 138: what the window says of a file
+/// that has changed. The offer names the file and its models, and is
+/// the mark on the model's row; ignored, it is no offer, and S27's
+/// warning stays, as a row of the Warnings drawer that `check` prints
+/// too. Applied, the line says what changed, in the project's units.
+#[test]
+fn a_changed_file_is_offered_and_said_in_the_apps_words() {
+    use dc_app::links::{applied, change_text, offered_line, offers};
+    let mut harness = relief();
+    harness.app.mark_saved(b"", Some("job/relief.dcv".into()));
+    assert!(offers(&harness.app).is_empty());
+    let found = taller(harness.app.project());
+    file_changed(&mut harness, &found);
+
+    let offered = offers(&harness.app);
+    assert_eq!(offered.len(), 1);
+    assert_eq!(offered[0].path, "models/block.stl");
+    assert_eq!(offered[0].line, "block.stl has changed");
+    assert_eq!(offered[0].models, [ModelId::new("m1")]);
+    assert_eq!(
+        offered_line(&harness.app, &ModelId::new("m1")).as_deref(),
+        Some("block.stl has changed")
+    );
+    assert_eq!(offered_line(&harness.app, &ModelId::new("m2")), None);
+
+    // The drawer's row, and the line `check` prints.
+    let rows: Vec<_> = dc_app::warnings::panel(&harness.app)
+        .into_iter()
+        .flat_map(|group| group.rows)
+        .filter(|row| row.code.as_deref() == Some("model_source_changed"))
+        .collect();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].level, dc_app::warnings::Level::Warning);
+    assert!(
+        rows[0].shown.starts_with("models/block.stl has changed"),
+        "{}",
+        rows[0].shown
+    );
+    assert_eq!(rows[0].line, harness.app.source_lines()[0]);
+    let warnings = dc_app::warnings::counts(&harness.app).warnings;
+
+    // What the update would say.
+    let strings = harness.app.strings().clone();
+    let project = harness.app.project().clone();
+    assert_eq!(
+        change_text(&strings, dc_project::Units::Mm, &found.changes[0]),
+        "Z 4.0 → 10.0 mm · outline changed"
+    );
+    assert_eq!(
+        change_text(&strings, dc_project::Units::Inch, &found.changes[0]),
+        "Z 0.157 → 0.394 in · outline changed"
+    );
+    let said = applied(&strings, &project, &found);
+    assert_eq!(said.title, "block.stl: Z 4.0 → 10.0 mm · outline changed");
+    assert!(said.lines.is_empty());
+    assert_eq!(said.added, None);
+
+    // Ignored: no offer, the warning stays.
+    let project = harness.app.project().clone();
+    harness
+        .app
+        .links_mut()
+        .ignore(&project, &ModelId::new("m1"));
+    assert!(offers(&harness.app).is_empty());
+    assert_eq!(offered_line(&harness.app, &ModelId::new("m1")), None);
+    assert_eq!(dc_app::warnings::counts(&harness.app).warnings, warnings);
+
+    // Taken: nothing is offered and nothing warned of.
+    harness.run(Command::UpdateModels(found)).expect("taken");
+    assert!(offers(&harness.app).is_empty());
+    assert!(
+        dc_app::warnings::panel(&harness.app)
+            .into_iter()
+            .flat_map(|group| group.rows)
+            .all(|row| row.code.as_deref() != Some("model_source_changed"))
+    );
+}
+
+/// Slice 14, capabilities 136, 137 and 139: a model's Source in
+/// Properties. The path is the one recorded; the state follows the
+/// links; only a file that is there, at a path that is followed, can be
+/// shown or opened; and a path that is never followed says why, with
+/// validation's warning at it.
+#[test]
+fn a_models_source_reads_its_path_and_its_state() {
+    use dc_app::models::{SourceShown, section};
+    let mut harness = relief();
+    let block = InstanceId::new("i2");
+    let source = |harness: &Harness, id: &InstanceId| section(&harness.app, id).unwrap().source;
+
+    // Not saved yet: a path below the project's folder is nowhere.
+    let shown = source(&harness, &block);
+    assert_eq!(shown.path, "models/block.stl");
+    assert_eq!(shown.shown, SourceShown::NotFollowed);
+    assert_eq!(shown.state, "Not followed until the project is saved");
+    assert!(!shown.on_disk && !shown.follow);
+
+    harness.app.mark_saved(b"", Some("job/relief.dcv".into()));
+    let shown = source(&harness, &block);
+    assert_eq!(
+        (shown.shown, shown.state.as_str()),
+        (SourceShown::Same, "Up to date")
+    );
+    assert!(!shown.on_disk, "not looked at yet");
+
+    let found = taller(harness.app.project());
+    let stat = file_changed(&mut harness, &found);
+    let shown = source(&harness, &block);
+    assert_eq!(
+        (shown.shown, shown.state.as_str()),
+        (SourceShown::Changed, "Changed")
+    );
+    assert!(shown.on_disk);
+    assert!(shown.can_open, "a model's name, read as a model");
+
+    harness
+        .app
+        .links_mut()
+        .seen("models/block.stl", None, || panic!("nothing to read"));
+    let shown = source(&harness, &block);
+    assert_eq!(
+        (shown.shown, shown.state.as_str()),
+        (SourceShown::Missing, "Not found")
+    );
+    assert!(!shown.on_disk);
+
+    let later = dc_app::links::FileStat {
+        bytes: stat.bytes + 1,
+        modified: None,
+    };
+    for _ in 0..2 {
+        harness
+            .app
+            .links_mut()
+            .seen("models/block.stl", Some(later), || {
+                Err("it ends early".into())
+            });
+    }
+    let shown = source(&harness, &block);
+    assert_eq!(shown.shown, SourceShown::Unreadable);
+    assert_eq!(shown.state, "Cannot be read: it ends early");
+    assert!(shown.on_disk, "it is there, to be shown in its folder");
+    assert!(
+        !shown.can_open,
+        "a model's name on a file that did not read as one is not opened"
+    );
+
+    // A project can record any name. One that is no model's is never
+    // handed to the system to open, even once it has been read: the
+    // system runs a `.command`.
+    for hostile in [
+        "tray.command",
+        "tray.app",
+        "tray.exe",
+        "tray.lnk",
+        "tray.desktop",
+    ] {
+        let model = harness.app.project().models[0].clone();
+        harness
+            .run(Command::RelinkModel {
+                id: model.id.clone(),
+                source: Some(dc_project::ModelSource {
+                    path: hostile.into(),
+                    ..model.source.clone().unwrap()
+                }),
+            })
+            .expect("relinked");
+        for _ in 0..2 {
+            harness
+                .app
+                .links_mut()
+                .seen(hostile, Some(later), || Ok(found.stamp));
+        }
+        let shown = source(&harness, &block);
+        assert!(shown.on_disk, "{hostile} is there");
+        assert!(!shown.can_open, "{hostile} is not opened");
+    }
+    let model = harness.app.project().models[0].clone();
+    harness
+        .run(Command::RelinkModel {
+            id: model.id.clone(),
+            source: Some(dc_project::ModelSource {
+                path: "tray.STL".into(),
+                ..model.source.clone().unwrap()
+            }),
+        })
+        .expect("relinked");
+    for _ in 0..2 {
+        harness
+            .app
+            .links_mut()
+            .seen("tray.STL", Some(later), || Ok(found.stamp));
+    }
+    assert!(source(&harness, &block).can_open, "whatever its case");
+
+    // The switch.
+    harness
+        .run(Command::SetModel {
+            id: ModelId::new("m1"),
+            edit: ModelEdit::Follow(true),
+        })
+        .expect("followed");
+    assert!(source(&harness, &block).follow);
+
+    // A network path: not followed, with the reason and the warning.
+    let model = harness.app.project().models[0].clone();
+    let network = dc_project::ModelSource {
+        path: r"\\host\share\block.stl".into(),
+        ..model.source.clone().unwrap()
+    };
+    harness
+        .run(Command::RelinkModel {
+            id: model.id.clone(),
+            source: Some(network),
+        })
+        .expect("relinked");
+    let shown = source(&harness, &block);
+    assert_eq!(shown.path, r"\\host\share\block.stl");
+    assert_eq!(shown.shown, SourceShown::NotFollowed);
+    assert_eq!(
+        shown.state,
+        "Not followed: a network path is opened only when you name the file"
+    );
+    assert!(!shown.on_disk);
+    assert!(
+        shown.problems.text().contains("a network path"),
+        "{}",
+        shown.problems.text()
+    );
+
+    // No file at all.
+    harness
+        .run(Command::RelinkModel {
+            id: model.id,
+            source: None,
+        })
+        .expect("unlinked");
+    let shown = source(&harness, &block);
+    assert_eq!(
+        (shown.shown, shown.path.as_str()),
+        (SourceShown::None, "No file")
+    );
+    // The heightmap never had one.
+    assert_eq!(
+        source(&harness, &InstanceId::new("i3")).shown,
+        SourceShown::None
+    );
 }

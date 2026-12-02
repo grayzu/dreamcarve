@@ -913,3 +913,8 @@ severity: Warning
 field: instances[i1].z_bottom_mm
 message: `Block 1` (`i1`) has its bottom at -1.5 mm, below the stock bottom at 0; what is below the stock is not cut. Raise the model or make it shallower
 
+code: model_source_not_followed
+severity: Warning
+field: models[m1].source.path
+message: `Block` (`m1`) records its file as `\\host\share\block.stl`, a network path: it is never opened unless you name the file, so a change to it is not noticed. Relink the model to a file on this computer, or update it from a file you name
+

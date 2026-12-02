@@ -901,6 +901,29 @@ fn shape_row(
         right = r.left() - 4.0;
     }
 
+    // A model whose file has changed (phase 7, capability 137): the
+    // change line's mark on its row.
+    if let Some(changed) = state
+        .app
+        .scene()
+        .model(&row.id)
+        .and_then(|placed| dc_app::links::offered_line(state.app, &placed.model.id))
+    {
+        let r = Rect::from_center_size(
+            egui::pos2(right - ICON_BOX_PX / 2.0, rect.center().y),
+            egui::vec2(ICON_BOX_PX, ICON_BOX_PX),
+        );
+        glyph(ui, r, Icon::Info, palette.status_info.text);
+        let mark = ui.interact(
+            r,
+            ui.make_persistent_id(("tree_source_changed", row.id.as_str())),
+            Sense::hover(),
+        );
+        mark.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Status, true, &changed));
+        let _ = mark.on_hover_text(&changed);
+        right = r.left() - 4.0;
+    }
+
     // The name, or the rename field.
     let name_rect = Rect::from_min_max(
         egui::pos2(glyph_rect.right() + 8.0, rect.top()),

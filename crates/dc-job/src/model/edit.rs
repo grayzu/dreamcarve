@@ -20,8 +20,8 @@ use dc_project::{
 };
 
 use super::{
-    check_gamma, check_heights, check_smoothing, find, footprint_mm, heightmap_heights, heights_of,
-    instances_of, local_box, placed_model, plan_scales, setting, stood,
+    box_of, check_gamma, check_heights, check_smoothing, find, footprint_mm, heightmap_heights,
+    heights_of, instances_of, placed_model, plan_scales, setting, stood,
 };
 use crate::error::JobError;
 
@@ -356,7 +356,7 @@ fn resize(
     }
     let (plan, name) = {
         let (_, model) = placed_model(project, instance)?;
-        (local_box(model)?.0, model.name.clone())
+        (box_of(model)?.0, model.name.clone())
     };
     let instance = instance_mut(project, id, instance)?;
     let (scale_x, scale_y) = plan_scales(instance.transform);
@@ -409,6 +409,41 @@ fn resize(
         instance.z_bottom_mm = Some(z_bottom_mm);
     }
     Ok(())
+}
+
+/// `project` with the height of the model that `instance` places
+/// multiplied by `factor`, from its top: what a scale in plan does to a
+/// model scaled as a whole (functional spec, capability 131), where
+/// [`ModelEdit::Size`] sets one size about the model's own middle.
+///
+/// # Errors
+///
+/// [`JobError::NotAModel`] when `instance` places no model,
+/// [`JobError::ModelWithoutHeights`] when it lacks a height, and
+/// [`JobError::ModelFlat`] or [`JobError::ModelOutOfRange`] for a
+/// factor that leaves it no height or takes it past the limit.
+pub fn scale_height(
+    project: &Project,
+    instance: &InstanceId,
+    factor: f64,
+) -> Result<Project, JobError> {
+    let name = placed_model(project, instance)?.1.name.clone();
+    if !(factor.is_finite() && factor > 0.0) {
+        return Err(JobError::ModelFlat { name });
+    }
+    let mut next = project.clone();
+    let placed = next
+        .instances
+        .iter_mut()
+        .find(|i| i.id == *instance)
+        .ok_or_else(|| JobError::NotAModel {
+            id: instance.clone(),
+        })?;
+    let (top, bottom) = heights_of(placed)?;
+    let z_bottom_mm = round_length_mm(top - (top - bottom) * factor);
+    check_heights(&name, top, z_bottom_mm)?;
+    placed.z_bottom_mm = Some(z_bottom_mm);
+    Ok(next)
 }
 
 /// A mesh stood another way: `change` made to the model `id`, its

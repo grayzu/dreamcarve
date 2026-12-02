@@ -284,12 +284,91 @@ pub(crate) fn empty_sentence(ui: &mut Ui, sentence: &str) {
         });
 }
 
-/// The Design step: *Add drawing* and *Add picture*, the two ways
-/// geometry comes into the project (capabilities 55 and 56), over the
-/// Design Tree.
+/// The change line (phase 7 functional spec, capabilities 137 and 138;
+/// design, "Visual design"): at the top of the Design step's panel, in
+/// place and never a dialog. For each file that has changed, *tray.3mf
+/// has changed* with **Update** and **Ignore**; after an update, what
+/// changed, with **Undo** while it is fresh, the bodies the file has
+/// lost, and the ones it has gained with **Add**.
+fn change_lines(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
+    use crate::shell::links::Request;
+    use crate::widgets::row::{StripButton, info_strip};
+    let strings = state.app.strings();
+    let offers = dc_app::links::offers(state.app);
+    let notice = state.links.notice();
+    if offers.is_empty() && notice.is_none() {
+        return;
+    }
+    let spacing = ui.spacing().item_spacing.y;
+    ui.add_enabled_ui(!state.inert(), |ui| {
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(16, 0))
+            .show(ui, |ui| {
+                if let Some(notice) = notice {
+                    let mut lines = notice.said.lines.clone();
+                    lines.extend(notice.said.added.clone());
+                    let mut buttons = Vec::new();
+                    let mut requests = Vec::new();
+                    if notice.undoable(state.app, state.now_s) {
+                        buttons.push(StripButton {
+                            label: strings.get(StrKey::LinksUndo),
+                            help: strings.get(StrKey::LinksUndoHelp),
+                            primary: false,
+                        });
+                        requests.push(Request::Undo);
+                    }
+                    if notice.adds() {
+                        buttons.push(StripButton {
+                            label: strings.get(StrKey::LinksAdd),
+                            help: strings.get(StrKey::LinksAddHelp),
+                            primary: true,
+                        });
+                        requests.push(Request::Add);
+                        buttons.push(StripButton {
+                            label: strings.get(StrKey::LinksDismiss),
+                            help: strings.get(StrKey::LinksDismissHelp),
+                            primary: false,
+                        });
+                        requests.push(Request::Dismiss);
+                    }
+                    if let Some(request) = info_strip(ui, &notice.said.title, &lines, &buttons)
+                        .and_then(|at| requests.into_iter().nth(at))
+                    {
+                        out.push(Action::Links(request));
+                    }
+                    ui.add_space(GAP_PX - spacing);
+                }
+                for offer in offers {
+                    let buttons = [
+                        StripButton {
+                            label: strings.get(StrKey::LinksUpdate),
+                            help: strings.get(StrKey::LinksUpdateHelp),
+                            primary: true,
+                        },
+                        StripButton {
+                            label: strings.get(StrKey::LinksIgnore),
+                            help: strings.get(StrKey::LinksIgnoreHelp),
+                            primary: false,
+                        },
+                    ];
+                    match info_strip(ui, &offer.line, &[], &buttons) {
+                        Some(0) => out.push(Action::Links(Request::Update(offer.path))),
+                        Some(_) => out.push(Action::Links(Request::Ignore(offer.path))),
+                        None => {}
+                    }
+                    ui.add_space(GAP_PX - spacing);
+                }
+            });
+    });
+}
+
+/// The Design step: *Add drawing*, *Add picture* and *Add model*, the
+/// ways geometry comes into the project (capabilities 55, 56 and 128),
+/// over the Design Tree.
 fn design(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let strings = state.app.strings();
     let spacing = ui.spacing().item_spacing.y;
+    change_lines(ui, state, out);
     // Target editing leaves the tree live and nothing else (capability
     // 67).
     ui.add_enabled_ui(!state.inert(), |ui| {
@@ -307,6 +386,20 @@ fn design(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             }
             if button(ui, add(StrKey::StepsDesignAddPicture, Icon::ImagePlus)).clicked() {
                 out.push(Action::ImportPicture);
+            }
+        });
+        // A model, under the two: a third beside them would cut their
+        // labels in a panel at its least width.
+        ui.add_space(GAP_PX - spacing);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = GAP_PX;
+            ui.add_space(MARGIN_PX);
+            let width = ((ui.available_width() - MARGIN_PX - GAP_PX) / 2.0).max(0.0);
+            let model = ButtonSpec::new(Kind::Secondary, strings.get(StrKey::StepsDesignAddModel))
+                .icon(Icon::Box, theme::ICON_SMALL_PX)
+                .width(width);
+            if button(ui, model).clicked() {
+                out.push(Action::ImportModel);
             }
         });
     });

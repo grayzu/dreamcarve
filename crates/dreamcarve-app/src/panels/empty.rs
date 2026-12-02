@@ -68,8 +68,10 @@ pub(crate) fn screen(ui: &mut Ui, pane: Rect, state: &FrameState<'_>, out: &mut 
     } else {
         BLOCK_GAP_PX + HEADING_PX + RECENT_PX * recent.len() as f32
     };
+    // Two rows of buttons: the four ways in of phase 5, then a model.
+    let buttons_px = 2.0 * BUTTON_PX + theme::GAP_PX;
     let height =
-        24.0 + 6.0 + 20.0 + 24.0 + BUTTON_PX + BLOCK_GAP_PX + HEADING_PX + CARD_PX + recent_px;
+        24.0 + 6.0 + 20.0 + 24.0 + buttons_px + BLOCK_GAP_PX + HEADING_PX + CARD_PX + recent_px;
     let width = WIDTH_PX.min(pane.width() - 2.0 * MARGIN_PX).max(0.0);
     let top = (pane.center().y - height / 2.0).max(pane.top() + MARGIN_PX);
     let rect = Rect::from_min_size(
@@ -124,8 +126,12 @@ fn heading(ui: &mut Ui, label: &str) {
     ui.add_space(10.0);
 }
 
-/// The three ways in: a new project from a drawing, one from a picture,
-/// or an existing project.
+/// The ways in: a new project from a drawing or from a picture, one
+/// drawn from scratch, or an existing project, in a row; and under them
+/// a new project from a model (phase 7). Five buttons are wider than
+/// the screen's content in one row, and the first four stay where they
+/// were: a size typed for a shape is laid towards the pointer, which
+/// after *Draw from scratch* is where that button is.
 fn actions(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let strings = state.app.strings();
     ui.horizontal(|ui| {
@@ -163,6 +169,18 @@ fn actions(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             .tooltip(&shortcut);
         if button(ui, open).clicked() {
             out.push(Action::Open);
+        }
+    });
+    ui.add_space(theme::GAP_PX);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::GAP_PX;
+        // Phase 7: a project can start from a model (capability 128).
+        let model = ButtonSpec::new(Kind::Secondary, strings.get(StrKey::AppEmptyImportModel))
+            .icon(Icon::Box, theme::ICON_SMALL_PX)
+            .height(BUTTON_PX)
+            .tooltip(strings.get(StrKey::AppEmptyImportModelHint));
+        if button(ui, model).clicked() {
+            out.push(Action::NewFromModel);
         }
     });
 }

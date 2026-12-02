@@ -1689,6 +1689,25 @@ pub enum Problem {
         /// Its `z_bottom_mm`.
         z_bottom_mm: f64,
     },
+    /// A model records its file at a path that is never opened unless
+    /// the user names the file (format 33; phase 7 functional spec,
+    /// capability 137): a network path, a device path, or a relative
+    /// path that leaves the project's folder. A warning: the model is
+    /// the project's and cuts as it is, but a change to its file is
+    /// never noticed.
+    #[error(
+        "`{name}` (`{model}`) records its file as `{path}`, {what}: it is never opened unless you name the file, so a change to it is not noticed. Relink the model to a file on this computer, or update it from a file you name"
+    )]
+    ModelSourceNotFollowed {
+        /// The model.
+        model: ModelId,
+        /// Its name.
+        name: String,
+        /// The path it records.
+        path: String,
+        /// What the path is ([`crate::recorded::NotFollowed::what`]).
+        what: &'static str,
+    },
 }
 
 /// What is wrong with a model instance's heights, for
@@ -2023,7 +2042,7 @@ problem_codes! {
     SurfaceTargetNotModel, SurfaceNoTargets, SurfaceScallopOutOfRange,
     SurfaceSlopeInvalid, SurfaceLeaveExceedsModel, BoundaryShapeOpen,
     ModelInShapeCommand, ModelAboveStock, ModelBelowStock,
-    HeightmapSmoothingRange, HeightmapGammaRange,
+    HeightmapSmoothingRange, HeightmapGammaRange, ModelSourceNotFollowed,
 }
 
 impl Problem {
@@ -2056,6 +2075,7 @@ impl Problem {
                 | Self::ShapeOutlineDiffers { .. }
                 | Self::ModelAboveStock { .. }
                 | Self::ModelBelowStock { .. }
+                | Self::ModelSourceNotFollowed { .. }
         );
         if warning {
             Severity::Warning
@@ -2355,6 +2375,9 @@ impl Problem {
             }
             Self::ModelBelowStock { instance, .. } => {
                 Some(format!("instances[{instance}].z_bottom_mm"))
+            }
+            Self::ModelSourceNotFollowed { model, .. } => {
+                Some(format!("models[{model}].source.path"))
             }
             Self::SurfaceTargetNotModel { operation, .. }
             | Self::SurfaceNoTargets { operation, .. } => {
@@ -5365,6 +5388,19 @@ impl Validator {
     /// often a project that holds it is validated
     /// ([`crate::MeshData::counts`], [`crate::PictureData::header`]).
     fn model(&mut self, model: &Model) {
+        // A path that is never followed: decided from its text alone,
+        // so the same on every system.
+        if let Some(source) = &model.source
+            && let crate::recorded::Recorded::NotFollowed(why) =
+                crate::recorded::classify(&source.path)
+        {
+            self.problems.push(Problem::ModelSourceNotFollowed {
+                model: model.id.clone(),
+                name: model.name.clone(),
+                path: source.path.clone(),
+                what: why.what(),
+            });
+        }
         let at = format!("models[{}].shape", model.id);
         let unreadable = |field, reason| Problem::ModelUnreadable {
             model: model.id.clone(),

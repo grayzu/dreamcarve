@@ -84,8 +84,9 @@ change is one undo step.
      | OBJ | Vertices and faces; faces of more than three corners are split into triangles. Names, groups, materials, normals and textures are ignored. No units |
      | 3MF | The core specification's meshes, its build items with their placements, and its unit. Materials, colours, textures and the extensions (slices, beam lattices, production) are ignored, with a note saying which were present |
 
-     A sheet shows the model turning before anything changes, with its
-     size, its triangle count and how many separate bodies it holds.
+     A sheet shows the model in 3D before anything changes, turned by
+     a drag, with its size, its triangle count and how many separate
+     bodies it holds.
      Its choices are in 129. The model is placed at the stock's
      bottom-left corner with its top at the stock top (131), selected.
      A file that cannot be read is refused whole, with the line and
@@ -133,7 +134,10 @@ change is one undo step.
 132. **Adding a heightmap.** *Add model* also takes a grayscale picture:
      PNG, JPEG or TIFF, 8 or 16 bits, and a TIFF of 32-bit
      floating-point values, which is how elevation and depth data is
-     usually published. Its sheet asks for:
+     usually published. A PNG or a JPEG **dropped** on the window is
+     still a picture, as before, since most are backdrops and
+     photographs; its sheet's *Add as a model instead…* reads it as
+     heights. A dropped TIFF is a model. The heightmap's sheet asks for:
 
      - **Width** (and height, locked to the picture's proportions
        unless unlocked);
@@ -168,6 +172,8 @@ change is one undo step.
      exists: Display ▸ Layers gains **Model**, which shows the model as a
      pale surface in place of the cut stock, so the user can see what
      they are about to carve and compare it with what the cut leaves.
+     While no operation is enabled the model is what the step shows,
+     whether or not the layer is on.
 
 134. **What a model can and cannot be.** A model has no undercuts as
      far as cutting goes: each operation works from the model's height
@@ -192,7 +198,10 @@ change is one undo step.
      from: the file's path (relative to the project when the file is
      beside or below it), and a fingerprint of its contents. Properties
      show it under **Source**, with **Show in folder**, **Open** (in
-     whatever program the system opens that file with) and **Relink…**.
+     whatever program the system opens that file with; offered only for
+     a model file DreamCarve has read, since a project can record any
+     name and the system runs a file that is a program) and
+     **Relink…**.
      A source that is missing is not a problem; it is shown as *not
      found* and everything else works from the embedded copy. A source
      recorded relative to the project must stay inside the project's
@@ -209,7 +218,8 @@ change is one undo step.
      A project file can come from anyone, so a source on a network
      path or a device path is never followed automatically: it is shown
      as *not followed*, and is read only when the user names the file
-     (*Relink…*, `model update --from`).
+     (*Relink…*, *Update from file…*, `model update --from`), and
+     validation warns of it (`model_source_not_followed`).
 
 138. **Updating.** *Update* reads the file again and replaces the
      model's geometry in one undo step. Everything the user did in
@@ -232,6 +242,10 @@ change is one undo step.
      step and is announced in the status bar. It never happens during
      an export, and the Export step loses its mark as after any
      change, so a program on disk is never mistaken for the new model's.
+     In the window "during an export" is while the Export step is open
+     (and while an operation's targets are being edited): the step says
+     the file has changed, exports the project's model, and the file is
+     taken when the step is left.
 
 140. **Handed over by a modeller: not in this phase** (maintainer
      decision 2026-11-30). A modeller's *send to* command targeting the

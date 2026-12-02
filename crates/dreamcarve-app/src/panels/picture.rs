@@ -86,6 +86,9 @@ pub(crate) enum Request {
     Choose,
     /// *Add picture*, or *Create project* for *New from picture*.
     Confirm,
+    /// *Add as a model instead…*: the picture is one of heights, for
+    /// the model sheet (phase 7, capability 132).
+    AsModel,
     /// Close the sheet, adding nothing.
     Close,
 }
@@ -104,6 +107,11 @@ impl Sheet {
     /// The model, for the shell to import from.
     pub(crate) fn model(&self) -> &PictureImport {
         &self.model
+    }
+
+    /// Where the picture's file is.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 }
 
@@ -528,6 +536,16 @@ fn footer(ui: &mut Ui, strings: &Strings, model: &PictureImport, out: &mut Vec<A
             if button(ui, spec).clicked() {
                 out.push(Action::PictureSheet(Request::Confirm));
             }
+            // A picture is a backdrop or a Photo V-Carve's unless the
+            // user says it is one of heights: said here, at the left.
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let as_model = ButtonSpec::new(Kind::Quiet, strings.get(StrKey::AppModelAsModel))
+                    .height(FOOTER_PX)
+                    .tooltip(strings.get(StrKey::AppModelAsModelHelp));
+                if button(ui, as_model).clicked() {
+                    out.push(Action::PictureSheet(Request::AsModel));
+                }
+            });
         },
     );
 }

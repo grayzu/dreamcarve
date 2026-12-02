@@ -19,6 +19,7 @@ mod model;
 mod model_data;
 mod post_processor;
 mod project;
+pub mod recorded;
 mod serialize;
 mod shape;
 mod tool;

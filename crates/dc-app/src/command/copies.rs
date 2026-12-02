@@ -16,10 +16,13 @@
 //! never linked, where upstream has a project-wide copy mode.
 
 use dc_geometry::Transform;
-use dc_project::{DefinitionId, FeatureInstance, InstanceId, Project};
+use dc_job::JobError;
+use dc_project::{
+    DefinitionId, FeatureInstance, InstanceId, Model, ModelId, Project, round_length_mm,
+};
 
 use super::instances::{copy_name, find, next_free_id, require_all};
-use crate::clipboard::Clip;
+use crate::clipboard::{Clip, ClipModel};
 use crate::error::CommandError;
 
 /// `MakeUnique`: each of `ids` that shares its definition with another
@@ -129,6 +132,49 @@ pub(super) fn copy(
     Ok(next)
 }
 
+/// Whether `a` and `b` are one model but for the id: the same name,
+/// file and settings, and the same geometry (a payload compares by
+/// pointer first, so the very model copied is found at once).
+fn same_model(a: &Model, b: &Model) -> bool {
+    a.name == b.name && a.source == b.source && a.shape == b.shape
+}
+
+/// The model `held` in `next`, for the pasted instance `placed`: the
+/// project's own when it holds that model, else `held` added under its
+/// id, or under the next free `m<n>` when the id is another model's.
+/// The instance keeps the model's Top against this project's stock.
+fn paste_model(
+    next: &mut Project,
+    held: &ClipModel,
+    placed: &mut FeatureInstance,
+) -> Result<ModelId, CommandError> {
+    // Where the stock top is, here and where it was copied: a model is
+    // placed from the top down, and a stock with no thickness has none.
+    let thickness_mm = next
+        .stock
+        .thickness_mm
+        .ok_or(JobError::ModelNeedsThickness)?;
+    let lift_mm = thickness_mm - held.thickness_mm.unwrap_or(thickness_mm);
+    if lift_mm != 0.0 {
+        placed.z_top_mm = placed.z_top_mm.map(|z| round_length_mm(z + lift_mm));
+        placed.z_bottom_mm = placed.z_bottom_mm.map(|z| round_length_mm(z + lift_mm));
+    }
+    if let Some(own) = next.models.iter().find(|m| same_model(m, &held.model)) {
+        return Ok(own.id.clone());
+    }
+    let taken: Vec<&str> = next.models.iter().map(|m| m.id.as_str()).collect();
+    let id = if taken.contains(&held.model.id.as_str()) {
+        ModelId::new(next_free_id(&taken, "m"))
+    } else {
+        held.model.id.clone()
+    };
+    next.models.push(Model {
+        id: id.clone(),
+        ..held.model.clone()
+    });
+    Ok(id)
+}
+
 /// `PasteShapes`: each clip a new instance of a new definition, at the
 /// clip's transform, visible and unlocked. A name the project already
 /// has becomes a copy's (`square (2)`); a free one is kept. A clip's
@@ -163,16 +209,25 @@ pub(super) fn paste(project: &Project, clips: &[Clip]) -> Result<Project, Comman
         let mut pasted = clip.definition.clone();
         pasted.id = definition.clone();
         pasted.name.clone_from(&name);
-        next.definitions.insert(definition.clone(), pasted);
-        next.instances.push(FeatureInstance {
+        let mut placed = FeatureInstance {
             id: instance,
-            definition,
+            definition: definition.clone(),
             name,
             visible: true,
             locked: false,
             group,
             ..clip.instance.clone()
-        });
+        };
+        if let Some(named) = &pasted.model {
+            let Some(held) = &clip.model else {
+                // A definition that names a model the clip does not
+                // bring would name none here.
+                return Err(JobError::UnknownModel { id: named.clone() }.into());
+            };
+            pasted.model = Some(paste_model(&mut next, held, &mut placed)?);
+        }
+        next.definitions.insert(definition, pasted);
+        next.instances.push(placed);
     }
     Ok(next)
 }

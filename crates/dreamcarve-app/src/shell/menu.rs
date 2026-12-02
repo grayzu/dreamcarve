@@ -58,6 +58,33 @@ fn item_text(
     }
 }
 
+/// A menu row reading `text` that is off for `reason` when there is
+/// one, which is its hover: a shape's command on a model (phase 7,
+/// capability 154).
+fn item_unless(
+    ui: &mut Ui,
+    text: &str,
+    shortcut: Option<(Modifiers, Key)>,
+    enabled: bool,
+    reason: Option<&str>,
+    action: Action,
+    out: &mut Vec<Action>,
+) {
+    let mut button = Button::new(text);
+    if let Some((modifiers, key)) = shortcut {
+        button = button.shortcut_text(shortcut_text(ui.ctx(), modifiers, key));
+    }
+    let response = ui.add_enabled(enabled && reason.is_none(), button);
+    let response = match reason {
+        Some(reason) => response.on_disabled_hover_text(reason),
+        None => response,
+    };
+    if response.clicked() {
+        out.push(action);
+        ui.close();
+    }
+}
+
 /// Draws the menus at the left of `ui`, the header's left part; where
 /// the last one ends, px.
 pub(crate) fn menus(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) -> f32 {
@@ -347,6 +374,14 @@ fn file(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     item(
         ui,
         strings,
+        StrKey::AppMenuNewFromModel,
+        None,
+        Action::NewFromModel,
+        out,
+    );
+    item(
+        ui,
+        strings,
         StrKey::AppMenuOpen,
         keyboard::binding(Shortcut::Open),
         Action::Open,
@@ -402,6 +437,14 @@ fn file(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         StrKey::AppMenuImportPicture,
         None,
         Action::ImportPicture,
+        out,
+    );
+    item(
+        ui,
+        strings,
+        StrKey::AppMenuImportModel,
+        None,
+        Action::ImportModel,
         out,
     );
     ui.separator();
@@ -561,11 +604,17 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let sized = selected
         .iter()
         .any(|id| dc_app::shape::section(app.project(), strings, id).is_some());
-    item_text(
+    // A model cannot be node-edited, joined, offset, filleted or used in
+    // a boolean (phase 7, capability 154): each of those is off, with
+    // the reason, while one is selected.
+    let model = dc_app::edit::model_refusal(app.project(), strings, selected);
+    let model = model.as_deref();
+    item_unless(
         ui,
         strings.get(StrKey::AppMenuConvertToPath),
         None,
-        sized,
+        sized || model.is_some(),
+        model,
         Action::run(dc_app::Command::ConvertToPath(selected.to_vec())),
         out,
     );
@@ -597,20 +646,22 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         Action::run(dc_app::Command::MakeUnique(selected.to_vec())),
         out,
     );
-    item_text(
+    item_unless(
         ui,
         strings.get(StrKey::AppMenuFilletCorners),
         None,
         selected.len() == 1,
+        model,
         Action::Arm(dc_app::Tool::Adjust(Adjust::FilletCorners)),
         out,
     );
     ui.separator();
-    item_text(
+    item_unless(
         ui,
         strings.get(StrKey::AppMenuOffset),
         keyboard::binding(Shortcut::Offset),
         !selected.is_empty(),
+        model,
         Action::Arm(dc_app::Tool::Adjust(Adjust::Offset)),
         out,
     );
@@ -624,21 +675,23 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             Ok(command) => Action::run(command),
             Err(e) => Action::Refused(e.to_string()),
         };
-        item_text(
+        item_unless(
             ui,
             strings.get(label),
             None,
             selected.len() > 1,
+            model,
             action,
             out,
         );
     }
     ui.separator();
-    item_text(
+    item_unless(
         ui,
         strings.get(StrKey::AppMenuJoin),
         keyboard::binding(Shortcut::Join),
         selected.len() > 1,
+        model,
         Action::Arm(dc_app::Tool::Adjust(Adjust::Join)),
         out,
     );

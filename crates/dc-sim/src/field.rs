@@ -54,6 +54,31 @@ impl Heightfield {
         })
     }
 
+    /// A board `top_z_mm` thick over `grid` whose cells stand at
+    /// `heights_mm`, row by row from the lowest Y, each held between the
+    /// board's bottom and its top; a height that is not a number, and a
+    /// cell `heights_mm` does not reach, is at the bottom. No run cut
+    /// it. This is a surface to look at, such as the one a design asks
+    /// to stay ([`crate::Design::kept`], phase 7 capability 133), drawn
+    /// by what draws a cut stock; nothing cuts it.
+    ///
+    /// # Errors
+    ///
+    /// [`SimError::BadThickness`] for a thickness that is not finite or
+    /// not above 0.
+    pub fn standing(grid: Grid, top_z_mm: f64, heights_mm: &[f64]) -> Result<Self, SimError> {
+        let mut field = Self::uncut(grid, top_z_mm)?;
+        for (k, z_mm) in field.z_mm.iter_mut().enumerate() {
+            let asked = heights_mm.get(k).copied().unwrap_or(f64::NAN);
+            *z_mm = if asked.is_nan() {
+                0.0
+            } else {
+                asked.clamp(0.0, top_z_mm)
+            };
+        }
+        Ok(field)
+    }
+
     /// The cells.
     #[must_use]
     pub const fn grid(&self) -> &Grid {
@@ -151,6 +176,22 @@ mod tests {
     fn field() -> Heightfield {
         let grid = Grid::of(4.0, 2.0, CellSpec::CellMm(1.0)).unwrap();
         Heightfield::uncut(grid, 12.0).unwrap()
+    }
+
+    /// A standing surface holds each height to the board, puts a cell
+    /// with no height at the bottom, and is cut by nothing.
+    #[test]
+    fn a_standing_surface_is_held_to_the_board() {
+        let grid = Grid::of(4.0, 2.0, CellSpec::CellMm(1.0)).unwrap();
+        let heights = [3.0, f64::NAN, 20.0, -1.0, 12.0];
+        let field = Heightfield::standing(grid, 12.0, &heights).unwrap();
+        assert_eq!(
+            field.heights(),
+            [3.0, 0.0, 12.0, 0.0, 12.0, 0.0, 0.0, 0.0],
+            "the cells past the heights given are at the bottom"
+        );
+        assert!(field.owners().iter().all(|&o| o == UNCUT));
+        assert!(Heightfield::standing(grid, 0.0, &heights).is_err());
     }
 
     #[test]

@@ -49,7 +49,7 @@ pub struct QueuedDialogs {
     answers: Arc<Mutex<VecDeque<Option<PathBuf>>>>,
     /// What each dialog was asked, in order: `open_project`,
     /// `save_project <file name>`, `open_drawing`, `open_picture`,
-    /// `open_library`,
+    /// `open_model`, `open_library`,
     /// `save_library <file name>`, `export_folder`,
     /// `save_setup_sheet <suggested path>`.
     pub asked: Arc<Mutex<Vec<String>>>,
@@ -92,6 +92,10 @@ impl Dialogs for QueuedDialogs {
         self.next("open_picture".to_owned())
     }
 
+    fn open_model(&mut self, _title: &str) -> Option<PathBuf> {
+        self.next("open_model".to_owned())
+    }
+
     fn open_library(&mut self, _title: &str) -> Option<PathBuf> {
         self.next("open_library".to_owned())
     }
@@ -123,7 +127,118 @@ pub fn options(config: &Path, open: Option<PathBuf>, dialogs: &QueuedDialogs) ->
         config: Some(Paths::in_dir(config.to_path_buf())),
         open,
         dialogs: Box::new(dialogs.clone()),
+        sources: Arc::new(dreamcarve_app::NativeSources),
     }
+}
+
+/// What a test's window asked of the file system for its models' links,
+/// in order: `stat <recorded path>`, `read <recorded path>`, `named
+/// <file>`, and `open <file>` and `show <file>` with the checked path
+/// the system would be handed (`open refused <recorded path>` when the
+/// check refuses it). The answers are the computer's own, but nothing
+/// is launched.
+#[derive(Debug, Clone, Default)]
+pub struct RecordedSources {
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl RecordedSources {
+    /// What was asked so far.
+    pub fn asked(&self) -> Vec<String> {
+        self.asked.lock().expect("asked").clone()
+    }
+
+    /// Forgets what was asked so far.
+    pub fn clear(&self) {
+        self.asked.lock().expect("asked").clear();
+    }
+
+    fn note(&self, what: &str, of: &str) {
+        self.asked
+            .lock()
+            .expect("asked")
+            .push(format!("{what} {of}"));
+    }
+}
+
+impl dreamcarve_app::Sources for RecordedSources {
+    fn stat(&self, project_dir: Option<&Path>, recorded: &str) -> Option<dc_job::model::FileStat> {
+        self.note("stat", recorded);
+        dreamcarve_app::NativeSources.stat(project_dir, recorded)
+    }
+
+    fn read(
+        &self,
+        project_dir: Option<&Path>,
+        recorded: &str,
+    ) -> dreamcarve_shell::model_source::Reread {
+        self.note("read", recorded);
+        dreamcarve_app::NativeSources.read(project_dir, recorded)
+    }
+
+    fn read_named(
+        &self,
+        project_file: &Path,
+        file: &Path,
+    ) -> Result<(Vec<u8>, dc_job::model::SourceFile), String> {
+        self.note("named", &file.display().to_string());
+        dreamcarve_app::NativeSources.read_named(project_file, file)
+    }
+
+    fn open(&self, project_dir: Option<&Path>, recorded: &str) -> bool {
+        // What the computer's own would launch, and launches nothing.
+        match dreamcarve_app::vetted(project_dir, recorded, dreamcarve_app::Wanted::Open) {
+            Some(file) => {
+                self.note("open", &file.display().to_string());
+                true
+            }
+            None => {
+                self.note("open refused", recorded);
+                false
+            }
+        }
+    }
+
+    fn show(&self, project_dir: Option<&Path>, recorded: &str) -> bool {
+        match dreamcarve_app::vetted(project_dir, recorded, dreamcarve_app::Wanted::Show) {
+            Some(file) => {
+                self.note("show", &file.display().to_string());
+                true
+            }
+            None => {
+                self.note("show refused", recorded);
+                false
+            }
+        }
+    }
+}
+
+/// [`options`] with the links' file system `sources`.
+pub fn options_with(
+    config: &Path,
+    open: Option<PathBuf>,
+    dialogs: &QueuedDialogs,
+    sources: &RecordedSources,
+) -> Options {
+    Options {
+        sources: Arc::new(sources.clone()),
+        ..options(config, open, dialogs)
+    }
+}
+
+/// Draws frames until no model file is being read for its link.
+pub fn settle_sources(harness: &mut Harness<'_, Shell>) {
+    let started = std::time::Instant::now();
+    harness.step();
+    while harness.state().reading_sources() {
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(30),
+            "the model's file never landed"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        harness.step();
+    }
+    harness.run();
 }
 
 /// A shell in a `width` × `height` window on egui's CPU harness: every
@@ -468,4 +583,67 @@ pub fn settle(harness: &mut Harness<'_, Shell>) {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     harness.run();
+}
+
+/// A binary STL of a box `x` × `y` × `z` with a corner at the origin:
+/// what a modelling program exports, with no units. Written by the test,
+/// so a changed design is the same call with other sizes.
+pub fn box_stl(x: f32, y: f32, z: f32) -> Vec<u8> {
+    let corner = |k: usize| {
+        [
+            if k & 1 == 0 { 0.0 } else { x },
+            if k & 2 == 0 { 0.0 } else { y },
+            if k & 4 == 0 { 0.0 } else { z },
+        ]
+    };
+    // Two triangles a face, wound counter-clockwise from outside.
+    const FACES: [[usize; 4]; 6] = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
+    let mut stl = vec![0_u8; 80];
+    stl.extend_from_slice(&12_u32.to_le_bytes());
+    for [a, b, c, d] in FACES {
+        for triangle in [[a, b, c], [a, c, d]] {
+            stl.extend_from_slice(&[0_u8; 12]);
+            for k in triangle {
+                for value in corner(k) {
+                    stl.extend_from_slice(&value.to_le_bytes());
+                }
+            }
+            stl.extend_from_slice(&[0_u8; 2]);
+        }
+    }
+    stl
+}
+
+/// `project` with the mesh file `file` added to it as a model named
+/// `name`, in millimetres, recorded as `recorded` with the fingerprint
+/// of the file's bytes: what *Add model* writes for a file beside the
+/// project.
+pub fn with_model(
+    project: &dc_project::Project,
+    file: &Path,
+    name: &str,
+    recorded: &str,
+) -> dc_project::Project {
+    let bytes = std::fs::read(file).expect("the model file");
+    let mesh = dc_import::model::read_mesh(&bytes, dc_import::model::ModelFormat::Stl)
+        .expect("the model reads");
+    let choice = dc_job::model::MeshChoice {
+        name: name.to_owned(),
+        units: Some(dc_project::MeshUnits::Mm),
+        up: dc_project::UpAxis::Z,
+        flipped: false,
+    };
+    let source = dc_job::model::SourceFile {
+        path: recorded.to_owned(),
+        stamp: dc_job::model::SourceStamp::of(&bytes),
+    };
+    let placed = dc_job::model::place_mesh(project, &mesh, &choice, Some(&source)).expect("placed");
+    dc_job::model::add(project, &placed).expect("added")
 }

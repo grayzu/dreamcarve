@@ -33,6 +33,7 @@ mod source;
 #[cfg(test)]
 mod tests;
 mod update;
+mod view;
 
 use std::path::{Component, Path};
 use std::sync::Arc;
@@ -50,14 +51,15 @@ use dc_project::{
 use crate::error::JobError;
 use crate::import::next_free;
 
-pub use edit::{ModelEdit, SizeAxis, SizeLock, edit, keep_tops};
+pub use edit::{ModelEdit, SizeAxis, SizeLock, edit, keep_tops, scale_height};
 pub use source::{
-    FileStat, Located, NotFollowed, Recorded, SOURCE_CHANGED_CODE, SourceState, classify, locate,
-    plain_name, relink, relinked, source_lines,
+    FileStat, Located, NotFollowed, Recorded, SOURCE_CHANGED_CODE, SourceState, classify,
+    is_model_name, locate, may_open, plain_name, relink, relinked, source_lines,
 };
 pub use update::{
     AddedBody, InstanceHeights, ModelChange, Reread, Update, apply_update, place_added, update,
 };
+pub use view::{Standing, TOP_VIEW_MAX_PX, TopView, is_open, standing, top_view, world_heights};
 
 /// Millimetres in an inch.
 const MM_PER_INCH: f64 = 25.4;
@@ -555,6 +557,33 @@ fn heightmap_heights(
     }
 }
 
+/// What a heightmap of `width_px × height_px` pixels would be on a
+/// stock whose top is `top_mm` above its bottom, as `choice` asks:
+/// its footprint, `(width_mm, height_mm)`. Everything
+/// [`place_heightmap`] checks of the choice, without storing the
+/// picture: what a sheet asks while the user types.
+///
+/// # Errors
+///
+/// [`JobError::ModelSetting`] for a width, a height, a depth, a curve or
+/// a smoothing that cannot be used, and for White at equal to Black at;
+/// [`JobError::ModelOutOfRange`] and [`JobError::ModelFlat`] for heights
+/// that cannot be stored.
+pub fn check_heightmap(
+    width_px: u32,
+    height_px: u32,
+    choice: &HeightmapChoice,
+    top_mm: f64,
+) -> Result<(f64, f64), JobError> {
+    let footprint = footprint_mm(Some(choice.width_mm), choice.height_mm, width_px, height_px)?;
+    check_gamma(choice.gamma)?;
+    check_smoothing(choice.smoothing_px)?;
+    let (_, z_top_mm, z_bottom_mm) =
+        heightmap_heights(top_mm, choice.white_at_mm, choice.black_at_mm)?;
+    check_heights(&choice.name, z_top_mm, z_bottom_mm)?;
+    Ok(footprint)
+}
+
 /// The picture `file` as a piece, the stock top at `top_mm`.
 fn heightmap_piece(
     file: &HeightsFile,
@@ -706,9 +735,35 @@ fn placed_model<'a>(
     Ok((instance, model))
 }
 
+/// A model's own box in definition space: what [`placement_with`] needs
+/// of the model, and all it needs. Reading it from a mesh reads every
+/// vertex ([`local_box`]), so what asks often keeps it by
+/// [`Model::key`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LocalBox {
+    /// The model's extent in plan, mm.
+    pub plan: Rect,
+    /// Its own height, mm: 1 for a heightmap, whose heights are
+    /// fractions.
+    pub natural_height_mm: f64,
+}
+
+/// The box of `model` in definition space.
+///
+/// # Errors
+///
+/// [`JobError::Model`] when the model cannot be read.
+pub fn local_box(model: &Model) -> Result<LocalBox, JobError> {
+    let (plan, natural_height_mm) = box_of(model)?;
+    Ok(LocalBox {
+        plan,
+        natural_height_mm,
+    })
+}
+
 /// A model's own box in definition space: its extent in plan, and its
 /// natural height (1 for a heightmap).
-fn local_box(model: &Model) -> Result<(Rect, f64), JobError> {
+fn box_of(model: &Model) -> Result<(Rect, f64), JobError> {
     match &model.shape {
         ModelShape::Mesh(_) => {
             let bounds = model
@@ -784,8 +839,24 @@ impl Placement {
 /// model, [`JobError::ModelWithoutHeights`] when it lacks a height, and
 /// [`JobError::Model`] when the model cannot be read.
 pub fn placement(project: &Project, instance: &InstanceId) -> Result<Placement, JobError> {
-    let (instance, model) = placed_model(project, instance)?;
-    let (plan, natural_mm) = local_box(model)?;
+    let (_, model) = placed_model(project, instance)?;
+    placement_with(project, instance, local_box(model)?)
+}
+
+/// [`placement`] of an instance whose model's box is `local`, already
+/// read ([`local_box`]): nothing of the model's geometry is read again.
+///
+/// # Errors
+///
+/// [`JobError::NotAModel`] when `instance` is not an instance of a
+/// model, and [`JobError::ModelWithoutHeights`] when it lacks a height.
+pub fn placement_with(
+    project: &Project,
+    instance: &InstanceId,
+    local: LocalBox,
+) -> Result<Placement, JobError> {
+    let (instance, _) = placed_model(project, instance)?;
+    let (plan, natural_mm) = (local.plan, local.natural_height_mm);
     let (scale_x, scale_y) = plan_scales(instance.transform);
     let (top, bottom) = heights_of(instance)?;
     let span_mm = top - bottom;
@@ -898,7 +969,7 @@ pub fn model_rows(project: &Project) -> Result<Vec<ModelRow>, JobError> {
             let size_mm = match placed {
                 Some(placed) => placed.size_mm,
                 None => {
-                    let (plan, natural_mm) = local_box(model)?;
+                    let (plan, natural_mm) = box_of(model)?;
                     [plan.width_mm(), plan.height_mm(), natural_mm]
                 }
             };

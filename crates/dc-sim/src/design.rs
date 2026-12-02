@@ -13,13 +13,21 @@
 //! for a cut it is the top, so nothing is ever reported there. This
 //! module knows shapes and heights; which shapes and heights an
 //! operation asks for is `dc-job`'s to say.
+//!
+//! Beside what is asked to be cut it holds what is asked to **stay**
+//! (phase 7 functional spec, capabilities 133 and 151;
+//! `docs/specs/phase-7/design.md`, "Gouges" and "Seeing a model"): the
+//! heights of the project's models, a second surface that nothing
+//! lowers ([`Design::keep`], [`Design::kept`]). It is what the Simulate
+//! step's Model layer draws; the comparison that finds a gouge against
+//! it is slice 19's.
 
 #![allow(
     clippy::indexing_slicing,
     reason = "every index comes from `Grid::index` or a range the grid's own counts bound"
 )]
 
-use dc_geometry::{Point, Polyline, Region};
+use dc_geometry::{HeightGrid, Point, Polyline, Region};
 
 use crate::edt::distances_cells;
 use crate::grid::Grid;
@@ -43,13 +51,38 @@ pub enum BandSide {
 }
 
 /// What the operations' shapes ask for: a height a cell, mm from the
-/// board's bottom, and the operation that asked for it.
-#[derive(Debug, Clone, PartialEq)]
+/// board's bottom, and the operation that asked for it; and what the
+/// project's models ask to stay.
+#[derive(Debug, Clone)]
 pub struct Design {
     grid: Grid,
     top_z_mm: f64,
     z_mm: Vec<f64>,
     asked_by: Vec<u16>,
+    /// The material that must stay, a height a cell, NaN where nothing
+    /// is asked to stay. Empty until the first [`Design::keep`], so a
+    /// project with no model costs nothing here.
+    kept_mm: Vec<f64>,
+    /// The model that asks for each kept cell; as long as `kept_mm`.
+    kept_by: Vec<u16>,
+}
+
+impl PartialEq for Design {
+    /// Two designs are one when every cell asks the same of both. A cell
+    /// where nothing is kept is NaN, which is equal to itself here.
+    fn eq(&self, other: &Self) -> bool {
+        self.grid == other.grid
+            && self.top_z_mm == other.top_z_mm
+            && self.z_mm == other.z_mm
+            && self.asked_by == other.asked_by
+            && self.kept_by == other.kept_by
+            && self.kept_mm.len() == other.kept_mm.len()
+            && self
+                .kept_mm
+                .iter()
+                .zip(&other.kept_mm)
+                .all(|(a, b)| a.to_bits() == b.to_bits() || a == b)
+    }
 }
 
 impl Design {
@@ -61,6 +94,8 @@ impl Design {
             top_z_mm,
             z_mm: vec![top_z_mm; grid.len()],
             asked_by: vec![NO_OP; grid.len()],
+            kept_mm: Vec::new(),
+            kept_by: Vec::new(),
         }
     }
 
@@ -89,6 +124,77 @@ impl Design {
     #[must_use]
     pub fn heights(&self) -> &[f64] {
         &self.z_mm
+    }
+
+    /// Material that must stay (phase 7, capability 151): each cell of
+    /// this design whose centre is over a cell of `heights` that has a
+    /// surface keeps that height, for the model `owner`. `heights` is a
+    /// model where the project puts it, millimetres from the board's
+    /// bottom, in the board's own plan; its cells need not be this
+    /// design's.
+    ///
+    /// Never lowered: where two models overlap the higher stays, with
+    /// its owner, and nothing else in this type touches what is kept. A
+    /// height is held to the board, from its bottom to its top: what a
+    /// model has above the stock is air and what it has below is not
+    /// there to keep.
+    pub fn keep(&mut self, heights: &HeightGrid, owner: u16) {
+        let grid = self.grid;
+        if self.kept_mm.is_empty() {
+            self.kept_mm = vec![f64::NAN; grid.len()];
+            self.kept_by = vec![NO_OP; grid.len()];
+        }
+        // The cells of this design that the grid of heights reaches.
+        let origin = heights.origin();
+        let (reach_x, reach_y) = (
+            f64::from(heights.nx()) * heights.cell_mm(),
+            f64::from(heights.ny()) * heights.cell_mm(),
+        );
+        let (i0, i1) = grid.span(origin.x, origin.x + reach_x, grid.nx());
+        let (j0, j1) = grid.span(origin.y, origin.y + reach_y, grid.ny());
+        for j in j0..j1 {
+            for i in i0..i1 {
+                let Some(z_mm) = heights
+                    .cell_at(grid.centre(i, j))
+                    .and_then(|(a, b)| heights.z_mm(a, b))
+                else {
+                    continue;
+                };
+                let Some(k) = grid.index(i, j) else {
+                    continue;
+                };
+                let z_mm = z_mm.clamp(0.0, self.top_z_mm);
+                // A cell nothing has kept yet takes any height.
+                if self.kept_mm[k].is_nan() || self.kept_mm[k] < z_mm {
+                    self.kept_mm[k] = z_mm;
+                    self.kept_by[k] = owner;
+                }
+            }
+        }
+    }
+
+    /// What must stay, row by row from the lowest Y, mm from the board's
+    /// bottom: NaN where nothing is asked to stay. Empty when nothing
+    /// was ever kept, which is every project with no model.
+    #[must_use]
+    pub fn kept(&self) -> &[f64] {
+        &self.kept_mm
+    }
+
+    /// The height cell `(i, j)` must keep, mm; `None` where nothing is
+    /// asked to stay and for a cell the grid does not have.
+    #[must_use]
+    pub fn kept_mm(&self, i: u32, j: u32) -> Option<f64> {
+        let z_mm = *self.kept_mm.get(self.grid.index(i, j)?)?;
+        (!z_mm.is_nan()).then_some(z_mm)
+    }
+
+    /// The model that asks cell `(i, j)` to stay, as the number its
+    /// caller gave it; `None` where nothing is asked to stay.
+    #[must_use]
+    pub fn kept_by(&self, i: u32, j: u32) -> Option<u16> {
+        let owner = *self.kept_by.get(self.grid.index(i, j)?)?;
+        (owner != NO_OP).then_some(owner)
     }
 
     /// Lowers the surface to `z_mm` over `regions`, for operation `op`:
@@ -321,6 +427,95 @@ mod tests {
     fn at(design: &Design, x: f64, y: f64) -> (f64, Option<u16>) {
         let (i, j) = design.grid().cell_at(Point::new(x, y)).unwrap();
         (design.z_mm(i, j).unwrap(), design.asked_by(i, j))
+    }
+
+    fn kept_at(design: &Design, x: f64, y: f64) -> (Option<f64>, Option<u16>) {
+        let (i, j) = design.grid().cell_at(Point::new(x, y)).unwrap();
+        (design.kept_mm(i, j), design.kept_by(i, j))
+    }
+
+    /// A grid of heights over the rectangle from `min`, `nx` by `ny`
+    /// cells of `cell_mm`, every cell at `z_mm`.
+    fn slab(min: Point, nx: u32, ny: u32, cell_mm: f64, z_mm: f64) -> HeightGrid {
+        let area = dc_geometry::Rect {
+            min,
+            max: Point::new(
+                min.x + f64::from(nx) * cell_mm,
+                min.y + f64::from(ny) * cell_mm,
+            ),
+        };
+        HeightGrid::from_fn(area, cell_mm, |_| Some(z_mm)).unwrap()
+    }
+
+    /// Phase 7, design "Gouges": what must stay is a second surface that
+    /// nothing lowers. A lower model over a kept cell leaves it, a
+    /// higher one raises it and takes it, and the operations' own
+    /// lowering never touches it.
+    #[test]
+    fn keep_is_never_lowered() {
+        let mut design = design(40.0, 40.0, 0.5);
+        design.keep(&slab(Point::new(10.0, 10.0), 20, 20, 1.0, 8.0), 1);
+        assert_eq!(kept_at(&design, 15.0, 15.0), (Some(8.0), Some(1)));
+        // A lower model over the same cells changes nothing there.
+        design.keep(&slab(Point::new(10.0, 10.0), 20, 20, 1.0, 5.0), 2);
+        assert_eq!(kept_at(&design, 15.0, 15.0), (Some(8.0), Some(1)));
+        // A higher one is kept, and is the owner.
+        design.keep(&slab(Point::new(20.0, 20.0), 20, 20, 1.0, 10.0), 3);
+        assert_eq!(kept_at(&design, 25.0, 25.0), (Some(10.0), Some(3)));
+        assert_eq!(kept_at(&design, 15.0, 15.0), (Some(8.0), Some(1)));
+        // A Pocket through the model lowers what is asked to be cut and
+        // not what is asked to stay.
+        let pocket = regions(vec![Polyline::rect(Point::new(5.0, 5.0), 30.0, 30.0)]);
+        design.lower_regions(&pocket, 2.0, 0);
+        assert_eq!(at(&design, 15.0, 15.0), (2.0, Some(0)));
+        assert_eq!(kept_at(&design, 15.0, 15.0), (Some(8.0), Some(1)));
+        // Above the stock is air, and below it there is nothing to keep.
+        design.keep(&slab(Point::new(0.0, 0.0), 4, 4, 1.0, TOP_MM + 3.0), 4);
+        assert_eq!(kept_at(&design, 1.0, 1.0), (Some(TOP_MM), Some(4)));
+        design.keep(&slab(Point::new(36.0, 0.0), 4, 4, 1.0, -2.0), 5);
+        assert_eq!(kept_at(&design, 38.0, 1.0), (Some(0.0), Some(5)));
+    }
+
+    /// Where no model stands nothing is asked to stay: NaN, cell for
+    /// cell, and no surface where the model's own grid has none. A
+    /// design nothing was kept in holds no kept surface at all.
+    #[test]
+    fn kept_is_nan_off_the_model() {
+        let mut design = design(40.0, 30.0, 0.5);
+        assert!(design.kept().is_empty(), "no model, nothing held");
+        assert_eq!(kept_at(&design, 15.0, 15.0), (None, None));
+        // A model with a hole in its middle: no surface over it.
+        let area = dc_geometry::Rect {
+            min: Point::new(10.0, 10.0),
+            max: Point::new(30.0, 20.0),
+        };
+        let ring = HeightGrid::from_fn(area, 1.0, |cell| {
+            let hole = cell.min.x >= 18.0 && cell.max.x <= 22.0;
+            (!hole).then_some(6.0)
+        })
+        .unwrap();
+        design.keep(&ring, 7);
+        let grid = *design.grid();
+        assert_eq!(design.kept().len(), grid.len());
+        for j in 0..grid.ny() {
+            for i in 0..grid.nx() {
+                let c = grid.centre(i, j);
+                let on_model = c.x > 10.0
+                    && c.x < 30.0
+                    && c.y > 10.0
+                    && c.y < 20.0
+                    && !(c.x > 18.0 && c.x < 22.0);
+                let k = grid.index(i, j).unwrap();
+                let kept = design.kept()[k];
+                assert_eq!(!kept.is_nan(), on_model, "cell {i}, {j} at {c:?}");
+                assert_eq!(design.kept_mm(i, j), on_model.then_some(6.0));
+                assert_eq!(design.kept_by(i, j), on_model.then_some(7));
+            }
+        }
+        // The cut surface is untouched by what is kept.
+        assert!(design.heights().iter().all(|z| *z == TOP_MM));
+        // And a design is still equal to itself, NaN and all.
+        assert_eq!(design, design.clone());
     }
 
     /// Acceptance 146: a Pocket asks for its floor inside its region and

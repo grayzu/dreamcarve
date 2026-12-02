@@ -18,6 +18,7 @@
 
 mod imported_transform;
 mod update;
+mod view;
 
 use std::path::Path;
 

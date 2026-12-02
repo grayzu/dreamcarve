@@ -129,12 +129,31 @@ fn shift_all(project: &Project, ids: &[InstanceId], change: Transform) -> Projec
     next
 }
 
-/// `TransformInstances`: `delta` about the selection's bounding-box centre
-/// (capability 58).
+/// Whether `id` places a mesh, and one whose sizes are locked together:
+/// as `whole` says, or, with none said, a mesh scaled as a whole.
+fn sized_whole(project: &Project, id: &InstanceId, whole: Option<&[InstanceId]>) -> bool {
+    let mesh = find(project, id)
+        .ok()
+        .and_then(|instance| project.definitions.get(&instance.definition))
+        .and_then(|definition| definition.model.as_ref())
+        .and_then(|model| project.models.iter().find(|m| m.id == *model))
+        .is_some_and(|model| matches!(model.shape, dc_project::ModelShape::Mesh(_)));
+    mesh && whole.map_or_else(
+        || dc_job::model::placement(project, id).is_ok_and(|placed| placed.is_even()),
+        |whole| whole.contains(id),
+    )
+}
+
+/// `TransformInstances` and `TransformSized`: `delta` about the
+/// selection's bounding-box centre (capability 58). An even scale also
+/// scales the height of each mesh whose sizes are locked together, from
+/// its top (phase 7, capability 131): those of `whole`, or, with none
+/// said, each that is scaled as a whole.
 pub(super) fn transform(
     project: &Project,
     ids: &[InstanceId],
     delta: Transform,
+    whole: Option<&[InstanceId]>,
 ) -> Result<Project, CommandError> {
     require_all(project, ids)?;
     require_unlocked(project, ids)?;
@@ -169,6 +188,15 @@ pub(super) fn transform(
     // past the coordinate limit) is refused here rather than saved as a
     // project every generator rejects; `bounds` places each profile.
     bounds(&next, ids)?;
+    // `even_scale` is exactly 1 for a move, a turn and a mirror.
+    let scaled = crate::shape::even_scale(delta).filter(|factor| (factor - 1.0).abs() > 0.0);
+    if let Some(factor) = scaled {
+        for id in ids {
+            if sized_whole(project, id, whole) {
+                next = dc_job::model::scale_height(&next, id, factor)?;
+            }
+        }
+    }
     Ok(next)
 }
 
@@ -317,7 +345,8 @@ pub(super) fn duplicate(project: &Project, ids: &[InstanceId]) -> Result<Project
 
 /// `DeleteInstances`: the instances go, with their placed tabs, their
 /// entries in every operation's targets and in every Inlay's drawn
-/// `boundary`, and any definition no instance uses after (capability 59).
+/// `boundary`, any definition no instance uses after (capability 59),
+/// and any model no definition names after.
 /// The operations stay. An Inlay whose last boundary shape goes has its
 /// band from its margin again, and validation asks for one that is unset.
 pub(super) fn delete(project: &Project, ids: &[InstanceId]) -> Result<Project, CommandError> {
@@ -339,6 +368,15 @@ pub(super) fn delete(project: &Project, ids: &[InstanceId]) -> Result<Project, C
         .map(|i| i.definition.clone())
         .collect();
     next.definitions.retain(|id, _| used.contains(id));
+    // A model goes with its last definition, as a definition goes with
+    // its last instance (phase 7): nothing stays embedded that the
+    // project no longer places.
+    let placed: Vec<_> = next
+        .definitions
+        .values()
+        .filter_map(|definition| definition.model.clone())
+        .collect();
+    next.models.retain(|model| placed.contains(&model.id));
     Ok(next)
 }
 

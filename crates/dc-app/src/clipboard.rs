@@ -13,6 +13,13 @@
 //! opened in the same window, so shapes carry from one project to
 //! another. A paste is shapes of their own, not linked copies.
 //!
+//! A model (phase 7) is copied as a shape is, with the model its
+//! definition names. Pasted where the project holds that model, the new
+//! definition names it and nothing is embedded twice; pasted where it
+//! does not (after a cut, or in another project), the model comes with
+//! it, its payload shared, under an id the project has free, and keeps
+//! its Top against that project's stock.
+//!
 //! As in PureCutCNC, what is pasted at a point has the middle of its
 //! joint bounding box there (`featureClipboardAnchor`). Where it leaves
 //! PureCutCNC: a hidden shape that is selected is copied too, and pasted
@@ -20,7 +27,7 @@
 //! 10 mm further each time, and what was cut pastes first where it was.
 
 use dc_geometry::{Point, Rect, Transform};
-use dc_project::{FeatureDefinition, FeatureInstance};
+use dc_project::{FeatureDefinition, FeatureInstance, Model};
 
 use crate::app::App;
 use crate::command::Command;
@@ -31,13 +38,27 @@ use crate::error::CommandError;
 pub const PASTE_OFFSET_MM: f64 = 10.0;
 
 /// One copied shape: the instance as it was placed, with the definition
-/// it placed.
+/// it placed, and the model that definition names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Clip {
     /// The shape's outlines and sizes.
     pub definition: FeatureDefinition,
     /// Its name, placement and marks.
     pub instance: FeatureInstance,
+    /// The model the definition names (phase 7), for a project that
+    /// does not hold it: where it was cut, and any other project.
+    pub model: Option<ClipModel>,
+}
+
+/// A copied shape's model. Its payload is shared, not copied
+/// (`dc_project::Model`'s `Arc`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClipModel {
+    /// The model as its project held it.
+    pub model: Model,
+    /// The thickness of the stock it stood in, mm: a paste keeps the
+    /// model's Top against the stock it lands in.
+    pub thickness_mm: Option<f64>,
 }
 
 /// What was last cut or copied.
@@ -132,6 +153,7 @@ impl App {
                     transform: clip.instance.transform.then(moved),
                     ..clip.instance.clone()
                 },
+                model: clip.model.clone(),
             })
             .collect();
         let label = self.run(Command::PasteShapes(clips))?;
@@ -151,9 +173,19 @@ impl App {
             .iter()
             .filter(|instance| selected.contains(&instance.id))
             .filter_map(|instance| {
+                let definition = project.definitions.get(&instance.definition)?.clone();
+                let model = definition
+                    .model
+                    .as_ref()
+                    .and_then(|id| project.models.iter().find(|model| model.id == *id))
+                    .map(|model| ClipModel {
+                        model: model.clone(),
+                        thickness_mm: project.stock.thickness_mm,
+                    });
                 Some(Clip {
-                    definition: project.definitions.get(&instance.definition)?.clone(),
+                    definition,
                     instance: instance.clone(),
+                    model,
                 })
             })
             .collect();

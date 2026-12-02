@@ -237,6 +237,7 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
                     rapids: file.simulation.rapids,
                     bed: file.simulation.bed,
                     origin: file.simulation.origin,
+                    model: file.simulation.model,
                 },
                 uncut_shown: file.simulation.uncut,
                 uncut_mm: Some(file.simulation.uncut_mm)
@@ -355,6 +356,7 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
             rapids: prefs.sim.layers.rapids,
             bed: prefs.sim.layers.bed,
             origin: prefs.sim.layers.origin,
+            model: prefs.sim.layers.model,
             uncut: prefs.sim.uncut_shown,
             uncut_mm: prefs.sim.uncut_mm(),
             speed: prefs.sim.speed.map(dc_app::sim::Speed::multiple),
@@ -455,6 +457,7 @@ mod tests {
                 rapids: true,
                 bed: false,
                 origin: false,
+                model: true,
             },
             uncut_shown: true,
             uncut_mm: 0.5,

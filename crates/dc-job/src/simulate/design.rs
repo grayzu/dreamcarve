@@ -21,13 +21,21 @@
 //! | Bore | Its circles at its depth |
 //! | V-Carve | In its regions, as deep as a sharp V of its bit's angle reaches from the nearest edge, no deeper than its flat depth |
 //! | Drill, Engrave, Inlay, Photo V-Carve | Nothing |
+//!
+//! Every visible model is material that must stay (phase 7 functional
+//! spec, capabilities 133 and 151; `docs/specs/phase-7/design.md`,
+//! "Gouges" and "Seeing a model"): its heights where the project puts
+//! it, on the simulation's own cells, kept in the design whether or not
+//! an operation names it ([`dc_sim::Design::keep`]). A project with no
+//! model keeps nothing, and its design is what it was before models.
 
-use dc_geometry::{Contour, Polyline, Region, as_circle, nest, offset_open};
+use dc_geometry::{Contour, Point, Polyline, Rect, Region, as_circle, nest, offset_open};
 use dc_project::{Board, InstanceId, Operation, Project, Side, Tool};
 use dc_sim::{BandSide, Design, Grid};
 
 use super::BoardPlan;
 use crate::EmitOp;
+use crate::model::world_heights;
 use crate::preview::{Run, marks};
 
 /// The design surface of `board` on `grid`: what `project`'s enabled
@@ -144,7 +152,39 @@ pub fn design(project: &Project, board: &BoardPlan, generated: &[EmitOp], grid: 
             | Operation::SurfaceFinish(_) => {}
         }
     }
+    keep_models(project, board, &mut design);
     design
+}
+
+/// Keeps every visible model's heights in `design`, each as the model's
+/// place in the project's list. A model that cannot be read or placed
+/// keeps nothing: validation says what is wrong with it.
+fn keep_models(project: &Project, board: &BoardPlan, design: &mut Design) {
+    let area = Rect {
+        min: Point::new(0.0, 0.0),
+        max: Point::new(board.width_mm, board.height_mm),
+    };
+    let cell_mm = design.grid().cell_mm();
+    for instance in project.instances.iter().filter(|i| i.visible) {
+        let Some(model) = project
+            .definitions
+            .get(&instance.definition)
+            .and_then(|definition| definition.model.as_ref())
+        else {
+            continue;
+        };
+        let Some(owner) = project
+            .models
+            .iter()
+            .position(|m| m.id == *model)
+            .and_then(|at| u16::try_from(at).ok())
+        else {
+            continue;
+        };
+        if let Ok(heights) = world_heights(project, &instance.id, area, cell_mm) {
+            design.keep(&heights, owner);
+        }
+    }
 }
 
 /// The top of the tallest tab `op` leaves, mm above the board's bottom:

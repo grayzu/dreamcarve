@@ -53,16 +53,28 @@
 //! pixels are decoded when a bitmap's stored picture changes and shared
 //! between Scenes while it stands, so an edit elsewhere decodes nothing.
 
+//!
+//! Every instance of a model is in the Scene as well (phase 7 functional
+//! spec, capabilities 131 and 133; [`SceneModel`]): the model it places,
+//! how it places it, and the model's own box, read once for a model's
+//! geometry and kept between Scenes by [`dc_project::Model::key`]. The
+//! Viewport draws the model's picture from it under the instance's
+//! transform, and Properties reads its size, its Top and its Bottom from
+//! it without reading a mesh in a frame. The model's outline is the
+//! instance's shape, like any other, so it is picked, snapped to and
+//! measured as one.
+
 use std::sync::Arc;
 
 use dc_geometry::{
     EPS_MM, Point, Point3, Polyline, Rect, Segment, Transform, Vec2, point_segment_distance_mm,
 };
+use dc_job::model::{LocalBox, Placement};
 use dc_job::preview::{self, Marks};
 use dc_job::{EmitOp, MoveKind, RunLabel, Toolpath};
 use dc_project::{
-    Bitmap, BitmapId, Board, DefinitionId, Grayscale, InstanceId, Operation, OperationId, Project,
-    Shape as DrawnShape, TabId,
+    Bitmap, BitmapId, Board, DefinitionId, Grayscale, InstanceId, Model, Operation, OperationId,
+    Project, Shape as DrawnShape, TabId,
 };
 
 use crate::generation::{Fnv, Generation, SnapshotId};
@@ -174,6 +186,64 @@ fn picture_key(bitmap: &Bitmap) -> u64 {
     hash.bytes(&bitmap.height_px.to_le_bytes());
     hash.bytes(bitmap.png_base64.as_bytes());
     hash.0
+}
+
+/// One instance of a model (phase 7, capabilities 131 and 133): what
+/// the Viewport draws its picture from, and what Properties reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SceneModel {
+    /// The instance.
+    pub instance: InstanceId,
+    /// Whether it is shown: a hidden one is still here, for Properties.
+    pub visible: bool,
+    /// Whether it is locked.
+    pub locked: bool,
+    /// The model it places. Its geometry is shared with the project's,
+    /// not copied.
+    pub model: Model,
+    /// [`Model::key`] of it: what a picture of the model is kept by.
+    pub key: u64,
+    /// How the instance places the model in plan.
+    pub transform: Transform,
+    /// The model's own box in definition space.
+    pub local: LocalBox,
+    /// Its size, scale, Top and Bottom as placed.
+    pub placement: Placement,
+}
+
+/// The instances of models in `project`, in file order, the boxes of
+/// `previous` kept where the model is the same, so a mesh is read once
+/// for a model and not once for a snapshot.
+fn models(project: &Project, previous: &[SceneModel]) -> Vec<SceneModel> {
+    project
+        .instances
+        .iter()
+        .filter_map(|instance| {
+            let id = project
+                .definitions
+                .get(&instance.definition)?
+                .model
+                .as_ref()?;
+            let model = project.models.iter().find(|model| model.id == *id)?;
+            let key = model.key();
+            let local = previous
+                .iter()
+                .find(|kept| kept.key == key)
+                .map(|kept| kept.local)
+                .or_else(|| dc_job::model::local_box(model).ok())?;
+            let placement = dc_job::model::placement_with(project, &instance.id, local).ok()?;
+            Some(SceneModel {
+                instance: instance.id.clone(),
+                visible: instance.visible,
+                locked: instance.locked,
+                model: model.clone(),
+                key,
+                transform: instance.transform,
+                local,
+                placement,
+            })
+        })
+        .collect()
 }
 
 /// The gap between the stock's right edge and the male board's left edge
@@ -415,6 +485,7 @@ pub struct Scene {
     targets_revision: u64,
     shapes: Vec<Shape>,
     bitmaps: Vec<SceneBitmap>,
+    models: Vec<SceneModel>,
     tabs: Vec<TabMark>,
     operations: Vec<SceneOperation>,
     bounds: Option<Rect>,
@@ -682,6 +753,7 @@ impl Scene {
             targets_revision: previous.targets_revision,
             shapes,
             bitmaps: bitmaps(project, &previous.bitmaps),
+            models: models(project, &previous.models),
             tabs,
             operations: operations(project, generation, &previous.operations),
             bounds,
@@ -778,6 +850,18 @@ impl Scene {
     #[must_use]
     pub fn bitmap(&self, id: &BitmapId) -> Option<&SceneBitmap> {
         self.bitmaps.iter().find(|b| b.id == *id)
+    }
+
+    /// Every instance of a model, in file order, hidden ones too.
+    #[must_use]
+    pub fn models(&self) -> &[SceneModel] {
+        &self.models
+    }
+
+    /// The model instance `id` places, if it places one.
+    #[must_use]
+    pub fn model(&self, id: &InstanceId) -> Option<&SceneModel> {
+        self.models.iter().find(|m| m.instance == *id)
     }
 
     /// The placed tabs.

@@ -585,11 +585,18 @@ fn strip(
             || strings.get(help).to_owned(),
             |shortcut| with_keys(ui, strings.get(help), shortcut),
         );
+        // A tool that changes an outline is off on a model, with the
+        // reason (phase 7, capability 154).
+        let refused = state.app.arm_refusal(tool);
+        let tip = match &refused {
+            Some(reason) => format!("{tip} {reason}"),
+            None => tip,
+        };
         let pressed = in_use == tool && !editing_targets;
         let spec = self::tool(strings, key, icon)
             .tooltip(&tip)
             .pressed(pressed)
-            .enabled(!editing_targets);
+            .enabled(!editing_targets && refused.is_none());
         if button(ui, spec).clicked() {
             out.push(Action::Arm(tool));
         }
@@ -650,17 +657,22 @@ fn strip(
     // the selection, so each is off until there is one to act on, and
     // its tooltip says what it needs.
     let selected = state.app.selection().instances();
-    let several = selected.len() > 1 && !editing_targets;
+    // A model in the selection turns them all off, with the reason
+    // (phase 7, capability 154): its outline is made from the model.
+    let model = dc_app::edit::model_refusal(state.app.project(), strings, selected);
+    let several = selected.len() > 1 && !editing_targets && model.is_none();
     let needs = |help: StrKey, enabled: bool, missing: StrKey| {
         if enabled {
             strings.get(help).to_owned()
+        } else if let Some(reason) = &model {
+            format!("{} {reason}", strings.get(help))
         } else {
             format!("{} {}", strings.get(help), strings.get(missing))
         }
     };
     // Offset… takes its distance and side in the tool bar.
     let offset_tool = dc_app::Tool::Adjust(dc_app::tool::Adjust::Offset);
-    let can_offset = !selected.is_empty() && !editing_targets;
+    let can_offset = !selected.is_empty() && !editing_targets && model.is_none();
     let offset_tip = with_keys(
         ui,
         &needs(

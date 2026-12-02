@@ -78,6 +78,7 @@ fn main() -> ExitCode {
         config,
         open: args.open.or(args.file),
         dialogs: Box::new(NativeDialogs::new(&strings)),
+        sources: std::sync::Arc::new(dreamcarve_app::NativeSources),
     };
     let result = eframe::run_native(
         name,

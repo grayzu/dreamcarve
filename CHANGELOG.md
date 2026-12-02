@@ -10,6 +10,19 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **The app notices when a model's file changes.** While a project is
+  open the app looks at each model's file when the window gains the
+  focus and every two seconds while it has it. A file that has changed
+  is offered in place on the Design step, *tray.3mf has changed* with
+  **Update** and **Ignore**; Update is one undo step, keeps the model's
+  placement and operations, and says what changed. A model's Properties
+  gain **Source**: its file's path and state, *Show in folder*, *Open*,
+  *Relink…*, *Update from file…* and the *Update automatically* switch,
+  which takes a change without asking, never while the Export step is
+  open. A network path, a device path and a path that leaves the
+  project's folder are never opened unasked and are warned of
+  (`model_source_not_followed`); *Open* is offered only for a model
+  file the app has read.
 - **`dreamcarve model update` and `model relink`: a model follows its
   file.** A model remembers the file it was read from. Export it again
   from the modelling program and `dreamcarve model update <project>`

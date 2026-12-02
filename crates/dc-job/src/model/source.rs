@@ -12,6 +12,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
+pub use dc_project::recorded::{NotFollowed, Recorded, classify, plain_name};
 use dc_project::{Model, ModelId, ModelSource, Project};
 
 use super::SourceStamp;
@@ -37,35 +38,6 @@ pub enum SourceState {
     /// The recorded path is one no program opens by itself
     /// ([`locate`]): nothing was looked at. Not a changed source.
     NotFollowed(NotFollowed),
-}
-
-/// Why a recorded path is never opened without the user naming the
-/// file ([`locate`]). A project file can come from anyone, and what it
-/// records is read whenever the project is checked, exported, listed or
-/// open in the app.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NotFollowed {
-    /// A network path (`\\host\share\…`, `//host/…`): opening one
-    /// makes the computer sign in to that host.
-    Network,
-    /// A device path (`\\.\COM1`, `\\?\…`): reading one may never
-    /// end.
-    Device,
-    /// A relative path that leaves the project's folder (`..`), or that
-    /// only looks relative (a drive letter, a leading separator).
-    Outside,
-}
-
-impl NotFollowed {
-    /// What `model list` shows for it.
-    #[must_use]
-    pub fn reason(self) -> &'static str {
-        match self {
-            Self::Network => "network path, not followed",
-            Self::Device => "device path, not followed",
-            Self::Outside => "outside the project's folder, not followed",
-        }
-    }
 }
 
 /// Where a recorded path is ([`locate`]).
@@ -112,88 +84,40 @@ impl SourceStamp {
     }
 }
 
-/// What a recorded path is ([`classify`]), from its text alone.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Recorded<'a> {
-    /// A path below the project's folder: these plain names, one inside
-    /// the next.
-    InsideProject(Vec<&'a str>),
-    /// An absolute path on this computer's own disks.
-    LocalAbsolute(PathBuf),
-    /// A path that is never opened without the user naming the file.
-    NotFollowed(NotFollowed),
-}
+/// The extensions of the files a model is read from, lower case.
+const MODEL_EXTENSIONS: [&str; 8] = ["stl", "obj", "3mf", "png", "jpg", "jpeg", "tif", "tiff"];
 
-/// Either separator: a project written on one system is read on
-/// another, and Windows takes both.
-fn is_separator(c: char) -> bool {
-    c == '/' || c == '\\'
-}
-
-/// The names Windows gives its devices in every folder, with or without
-/// an extension: opening `sub/NUL.stl` there opens the device.
-const DEVICE_NAMES: [&str; 22] = [
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-];
-
-/// Whether `part` is a plain name: what one part of a recorded relative
-/// path must be, and what [`source_path`](super::source_path) records.
-/// Not empty, not `.` or `..`; no separator, no colon (a drive, an
-/// alternate stream) and no control character; not ending in a dot or a
-/// space, which Windows drops (so `.. ` would be `..`); and not a
-/// device name of Windows.
+/// Whether the file named by the last part of `path` is a model file by
+/// its name: its last extension, whatever its case, is a mesh's or a
+/// height picture's. A name that ends in a dot or a space is not: some
+/// systems drop them, and then the name is another.
 #[must_use]
-pub fn plain_name(part: &str) -> bool {
-    let stem = part.split('.').next().unwrap_or(part).trim_end_matches(' ');
-    !(part.is_empty()
-        || part == "."
-        || part == ".."
-        || part.ends_with(['.', ' '])
-        || part
-            .chars()
-            .any(|c| is_separator(c) || c == ':' || c.is_control())
-        || DEVICE_NAMES
-            .iter()
-            .any(|device| device.eq_ignore_ascii_case(stem)))
+pub fn is_model_name(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    if name.ends_with(['.', ' ']) {
+        return false;
+    }
+    name.rsplit_once('.').is_some_and(|(stem, extension)| {
+        !stem.is_empty()
+            && MODEL_EXTENSIONS
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(extension))
+    })
 }
 
-/// What the recorded path `recorded` is, decided from the text alone
-/// and the same on every system. The one place a recorded path is
-/// read: no other code makes a path of one.
-///
-/// - Two separators at the start: a network path, or a device
-///   (`\\?\…`, `\\.\…`). Never followed.
-/// - One `/` at the start, or a drive with a root (`C:\…`, `C:/…`): an
-///   absolute local path.
-/// - Anything else is relative, split at either separator, and every
-///   part must be a [`plain_name`]; otherwise it is not followed. So no
-///   part that would climb out (`..`), restart the path (`C:\x`,
-///   `\\host\share` after a `/`) or name a device gets any further.
+/// Whether *Open* may hand the file recorded as `recorded` to the
+/// program the system opens it with (functional spec, capability 136).
+/// The system runs a file that is a program, and a project file can
+/// come from anyone, so all of these must hold: the path is one that is
+/// followed ([`classify`]); it names a model file
+/// ([`is_model_name`]); and `read_as_model`, this session has read the
+/// file there and it read whole as a model. A shell checks the file it
+/// finds again before it launches anything.
 #[must_use]
-pub fn classify(recorded: &str) -> Recorded<'_> {
-    let mut start = recorded.chars();
-    let (first, second, third, fourth) = (start.next(), start.next(), start.next(), start.next());
-    if first.is_some_and(is_separator) && second.is_some_and(is_separator) {
-        let device = matches!(third, Some('?' | '.')) && fourth.is_none_or(is_separator);
-        return Recorded::NotFollowed(if device {
-            NotFollowed::Device
-        } else {
-            NotFollowed::Network
-        });
-    }
-    let rooted_drive = first.is_some_and(|c| c.is_ascii_alphabetic())
-        && second == Some(':')
-        && third.is_some_and(is_separator);
-    if first == Some('/') || rooted_drive {
-        return Recorded::LocalAbsolute(PathBuf::from(recorded));
-    }
-    let parts: Vec<&str> = recorded.split(is_separator).collect();
-    if parts.iter().all(|part| plain_name(part)) {
-        Recorded::InsideProject(parts)
-    } else {
-        Recorded::NotFollowed(NotFollowed::Outside)
-    }
+pub fn may_open(recorded: &str, read_as_model: bool) -> bool {
+    read_as_model
+        && !matches!(classify(recorded), Recorded::NotFollowed(_))
+        && is_model_name(recorded)
 }
 
 /// Where the recorded path `recorded` is: [`classify`] says what it is,

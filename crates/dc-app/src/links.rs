@@ -24,8 +24,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub use dc_job::model::{FileStat, SourceState};
-use dc_job::model::{Located, SourceStamp, locate};
-use dc_project::{ModelId, Project};
+use dc_job::model::{Located, ModelChange, Reread, SourceStamp, Update, locate};
+use dc_project::{ModelId, Project, Units};
+
+use crate::app::App;
+use crate::strings::{StrKey, Strings};
 
 /// What the last look at one file found.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -122,6 +125,51 @@ impl Links {
             Ok(stamp) => Found::Read(stamp),
             Err(reason) => Found::Unreadable(reason),
         };
+    }
+
+    /// Whether [`Links::seen`] would read the file recorded as `path`
+    /// were it told `stat` now: the last poll saw this stat for the
+    /// first time, so this one is the second to agree on it. A shell
+    /// that reads off its own thread asks first, reads there, and tells
+    /// `seen` what it read when the read lands.
+    #[must_use]
+    pub fn wants_read(&self, path: &str, stat: FileStat) -> bool {
+        self.files
+            .get(path)
+            .is_some_and(|seen| seen.stat == Some(stat) && !seen.settled)
+    }
+
+    /// Whether the file the model `id` records was there when last
+    /// looked at, at a path that is followed: read, or there and not
+    /// reading as a model. Until it has been looked at, it is not.
+    #[must_use]
+    pub fn is_there(&self, project: &Project, id: &ModelId) -> bool {
+        !matches!(self.state(project, id), SourceState::NotFollowed(_))
+            && self.found(project, id).is_some_and(|(seen, _)| {
+                matches!(seen.found, Found::Read(_) | Found::Unreadable(_))
+            })
+    }
+
+    /// Whether the file the model `id` records was read whole as a
+    /// model when last looked at, at a path that is followed: what
+    /// *Open* needs besides a model's name
+    /// ([`dc_job::model::may_open`]). A file that is only there is not
+    /// enough.
+    #[must_use]
+    pub fn was_read(&self, project: &Project, id: &ModelId) -> bool {
+        !matches!(self.state(project, id), SourceState::NotFollowed(_))
+            && self
+                .found(project, id)
+                .is_some_and(|(seen, _)| seen.settled && matches!(seen.found, Found::Read(_)))
+    }
+
+    /// The fingerprint the file recorded as `path` was last read with.
+    #[must_use]
+    pub fn read_as(&self, path: &str) -> Option<SourceStamp> {
+        match self.files.get(path).map(|seen| &seen.found) {
+            Some(Found::Read(stamp)) => Some(*stamp),
+            _ => None,
+        }
     }
 
     /// What the file the model `id` records was last found to hold, and
@@ -221,6 +269,217 @@ impl Links {
             .filter(|model| matches!(self.state(project, &model.id), SourceState::Changed(_)))
             .map(|model| model.id.clone())
             .collect()
+    }
+}
+
+/// How many of a file's first bytes say what it is
+/// ([`dc_import::model::sniff`]).
+const HEAD_BYTES: usize = 16;
+
+/// The model file named `name`, holding `bytes`, read as a model: what
+/// it is by its first bytes, else by its name, as `dreamcarve model
+/// update` reads it. The reason, in words, when it does not read: such
+/// a file is never offered ([`Links::seen`]).
+///
+/// # Errors
+///
+/// The reader's refusal, or that the file is no model.
+pub fn reread(name: &str, bytes: &[u8]) -> Result<Reread, String> {
+    let head = bytes.get(..HEAD_BYTES).unwrap_or(bytes);
+    let format = dc_import::model::sniff(name, head).ok_or_else(|| {
+        format!(
+            "{name} is not a model: a mesh (.stl, .obj, .3mf) or a picture of heights (.png, \
+             .jpg, .jpeg, .tif, .tiff)"
+        )
+    })?;
+    if format.is_mesh() {
+        dc_import::model::read_mesh(bytes, format)
+            .map(Reread::Mesh)
+            .map_err(|e| e.to_string())
+    } else {
+        dc_import::model::read_heights(bytes, format)
+            .map(Reread::Heights)
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// The last part of a recorded path: the file's name, whichever
+/// separator the system that wrote it used.
+#[must_use]
+pub fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// A file that has changed and is offered (capability 137): the change
+/// line's *tray.3mf has changed*, with **Update** and **Ignore**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offer {
+    /// The file, as the project records it.
+    pub path: String,
+    /// The line: *tray.3mf has changed*.
+    pub line: String,
+    /// The models read from it that the offer is for, in the project's
+    /// order.
+    pub models: Vec<ModelId>,
+}
+
+/// The changes on offer, one a file, in the order the project first
+/// names each file. A change the user said to ignore is not among them.
+#[must_use]
+pub fn offers(app: &App) -> Vec<Offer> {
+    let (project, links, strings) = (app.project(), app.links(), app.strings());
+    let mut offers: Vec<Offer> = Vec::new();
+    for model in &project.models {
+        let Some(source) = &model.source else {
+            continue;
+        };
+        if links.offered(project, &model.id).is_none() {
+            continue;
+        }
+        match offers.iter_mut().find(|offer| offer.path == source.path) {
+            Some(offer) => offer.models.push(model.id.clone()),
+            None => offers.push(Offer {
+                path: source.path.clone(),
+                line: strings.fmt(StrKey::LinksChanged, &[("file", file_name(&source.path))]),
+                models: vec![model.id.clone()],
+            }),
+        }
+    }
+    offers
+}
+
+/// The line of the change on offer for the model `id`, if there is one:
+/// the mark on its row of the Design Tree.
+#[must_use]
+pub fn offered_line(app: &App, id: &ModelId) -> Option<String> {
+    let project = app.project();
+    app.links().offered(project, id)?;
+    let source = project
+        .models
+        .iter()
+        .find(|model| model.id == *id)?
+        .source
+        .as_ref()?;
+    Some(
+        app.strings()
+            .fmt(StrKey::LinksChanged, &[("file", file_name(&source.path))]),
+    )
+}
+
+/// A height for the line that says what changed: in `units`, to a
+/// hundredth of a millimetre or a thousandth of an inch, with at least
+/// one decimal (`12.0`, `16.25`).
+fn height_text(value_mm: f64, units: Units) -> String {
+    let decimals = match units {
+        Units::Mm => 2,
+        Units::Inch => 3,
+    };
+    let text = format!("{:.decimals$}", crate::units::to_display(value_mm, units));
+    let trimmed = text.trim_end_matches('0');
+    if trimmed.ends_with('.') {
+        format!("{trimmed}0")
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// What an update changed in one model, in the app's words (capability
+/// 138): *Z 12.0 → 16.0 mm · outline changed*. What
+/// [`ModelChange::line`] says for the CLI, from the string table and in
+/// the project's units.
+#[must_use]
+pub fn change_text(strings: &Strings, units: Units, change: &ModelChange) -> String {
+    let mut parts = Vec::new();
+    if change.z_changed() {
+        parts.push(strings.fmt(
+            StrKey::LinksChangeZ,
+            &[
+                ("before", &height_text(change.z_mm.0, units)),
+                ("after", &height_text(change.z_mm.1, units)),
+                ("unit", crate::units::suffix(units)),
+            ],
+        ));
+    }
+    if change.outline_changed {
+        parts.push(strings.get(StrKey::LinksChangeOutline).to_owned());
+    }
+    if parts.is_empty() {
+        parts.push(strings.get(StrKey::LinksChangeSurface).to_owned());
+    }
+    parts.join(strings.get(StrKey::LinksChangeJoin))
+}
+
+/// What an update did, for the line that stands where the offer was
+/// (capability 138) and for the status bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Applied {
+    /// The first line: *tray.3mf: Z 12.0 → 16.0 mm · outline changed*,
+    /// or how many models of the file were updated.
+    pub title: String,
+    /// One line a model when several changed, then one a body that has
+    /// gone, its model named and left alone.
+    pub lines: Vec<String>,
+    /// The offer of the bodies the file has gained: *1 new body*.
+    pub added: Option<String>,
+}
+
+/// What `update`, worked out for `before`, says once applied.
+#[must_use]
+pub fn applied(strings: &Strings, before: &Project, update: &Update) -> Applied {
+    let units = before.display_units;
+    let file = file_name(&update.path);
+    let quoted = |name: &str| strings.fmt(StrKey::CommandSubjectOne, &[("name", name)]);
+    let mut lines = Vec::new();
+    let title = match update.changes.as_slice() {
+        [] => strings.fmt(StrKey::LinksUpdatedSame, &[("file", file)]),
+        [change] => strings.fmt(
+            StrKey::LinksUpdatedOne,
+            &[
+                ("file", file),
+                ("change", &change_text(strings, units, change)),
+            ],
+        ),
+        changes => {
+            for change in changes {
+                lines.push(strings.fmt(
+                    StrKey::LinksChangeOf,
+                    &[
+                        ("name", &quoted(&change.name)),
+                        ("change", &change_text(strings, units, change)),
+                    ],
+                ));
+            }
+            strings.fmt(
+                StrKey::LinksUpdatedMany,
+                &[("file", file), ("count", &changes.len().to_string())],
+            )
+        }
+    };
+    for model in before
+        .models
+        .iter()
+        .filter(|model| update.gone.contains(&model.id))
+    {
+        let body = model.source.as_ref().map_or(0, |s| u64::from(s.body)) + 1;
+        lines.push(strings.fmt(
+            StrKey::LinksGone,
+            &[
+                ("body", &body.to_string()),
+                ("file", file),
+                ("name", &quoted(&model.name)),
+            ],
+        ));
+    }
+    let added = (!update.added.is_empty()).then(|| {
+        strings.fmt(
+            StrKey::LinksAdded,
+            &[("count", &update.added.len().to_string())],
+        )
+    });
+    Applied {
+        title,
+        lines,
+        added,
     }
 }
 

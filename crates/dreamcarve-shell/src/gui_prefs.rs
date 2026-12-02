@@ -101,6 +101,9 @@ pub struct Simulation {
     pub bed: bool,
     /// Whether the machine origin's axes are drawn.
     pub origin: bool,
+    /// Whether the project's models are drawn in place of the cut stock
+    /// (phase 7): off until it is turned on.
+    pub model: bool,
     /// Whether uncut material is highlighted and listed: off until it is
     /// turned on.
     pub uncut: bool,
@@ -123,6 +126,7 @@ impl Default for Simulation {
             rapids: false,
             bed: true,
             origin: true,
+            model: false,
             uncut: false,
             uncut_mm: 0.3,
             speed: None,
@@ -597,8 +601,8 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "align",
     ];
     const SIMULATION: &[&str] = &[
-        "quality", "colour", "tool", "toolpath", "rapids", "bed", "origin", "uncut", "uncut_mm",
-        "speed",
+        "quality", "colour", "tool", "toolpath", "rapids", "bed", "origin", "model", "uncut",
+        "uncut_mm", "speed",
     ];
     let mut unknown = Vec::new();
     for (key, value) in table {
@@ -767,6 +771,7 @@ mod tests {
                 rapids: true,
                 bed: false,
                 origin: false,
+                model: true,
                 uncut: true,
                 uncut_mm: 0.5,
                 speed: Some(100),
@@ -859,6 +864,7 @@ mod tests {
         assert_eq!(simulation.colour, "material");
         assert!(simulation.tool && simulation.bed && simulation.origin);
         assert!(!simulation.toolpath && !simulation.rapids && !simulation.uncut);
+        assert!(!simulation.model, "the Model layer is off until chosen");
         assert!((simulation.uncut_mm - 0.3).abs() < 1e-9);
         assert_eq!(simulation.speed, None);
         let text = to_toml(&GuiPrefs::default());

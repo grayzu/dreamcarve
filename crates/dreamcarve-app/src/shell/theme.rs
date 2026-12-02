@@ -46,6 +46,41 @@ pub const NONE: Color32 = Color32::TRANSPARENT;
 pub const PAINT_TIME: Color32 = Color32::PLACEHOLDER;
 /// A picture painted as it is: the tint that changes nothing.
 pub const IMAGE_TINT: Color32 = Color32::WHITE;
+/// A pixel of a picture drawn as its own gray: a heightmap's.
+#[must_use]
+pub const fn gray(level: u8) -> Color32 {
+    Color32::from_gray(level)
+}
+
+/// A pixel of a model's picture from above (phase 7, capability 133):
+/// the tint its `height` picks between `low` and `high` (1 at the
+/// model's lowest to 255 at its highest), times its `shade`; nothing
+/// where `height` is 0, which is no surface. What the picture shader
+/// does on the Viewport, for a picture painted by egui.
+#[must_use]
+pub fn model_pixel(low: Color32, high: Color32, shade: u8, height: u8) -> Color32 {
+    if height == 0 {
+        return NONE;
+    }
+    let t = f32::from(height - 1) / 254.0;
+    let lit = f32::from(shade) / 255.0;
+    // A byte from a product of bytes and fractions, held to 0..=255.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=255"
+    )]
+    let channel = |a: u8, b: u8| {
+        let mixed = f32::from(a) + (f32::from(b) - f32::from(a)) * t;
+        (mixed * lit).round().clamp(0.0, 255.0) as u8
+    };
+    Color32::from_rgb(
+        channel(low.r(), high.r()),
+        channel(low.g(), high.g()),
+        channel(low.b(), high.b()),
+    )
+}
+
 /// How strongly a picture draws on the Viewport while a shape is selected
 /// (`experience.md`, section 5, `viewport.picture`: "the bitmap at 100 %,
 /// 60 % when any shape is selected"), so the selection reads over it.
@@ -165,6 +200,14 @@ pub struct Palette {
     pub sim_tool: Color32,
     /// The tool's shank above it.
     pub sim_tool_shank: Color32,
+    /// A model on the Simulate step, shown in place of the cut stock
+    /// (phase 7): a pale surface.
+    pub sim_model: Color32,
+    /// The lowest part of a model's picture on the 2D Viewport.
+    pub model_tint_low: Color32,
+    /// The highest part of it: the picture's shade is tinted between
+    /// the two by height.
+    pub model_tint_high: Color32,
     /// The depth ramp's five stops, stock top first (section 5, "Depth
     /// ramp"), interpolated in linear sRGB.
     pub depth_ramp: [Color32; 5],
@@ -240,6 +283,9 @@ pub const LIGHT: Palette = Palette {
     sim_bed: rgb(0xDDE2E5),
     sim_tool: rgb(0x8899A6),
     sim_tool_shank: rgb(0x5A6470),
+    sim_model: rgb(0xE4DAC6),
+    model_tint_low: rgb(0x345C76),
+    model_tint_high: rgb(0x7CACCE),
     depth_ramp: [
         rgb(0xAFC2EE),
         rgb(0x7C98E0),
@@ -316,6 +362,9 @@ pub const DARK: Palette = Palette {
     sim_bed: rgb(0x1D2226),
     sim_tool: rgb(0xD9DDE3),
     sim_tool_shank: rgb(0x7D8591),
+    sim_model: rgb(0xD9CEB8),
+    model_tint_low: rgb(0x345C76),
+    model_tint_high: rgb(0x7CACCE),
     depth_ramp: [
         rgb(0xE4ECFF),
         rgb(0xBCCBF8),
@@ -393,6 +442,9 @@ impl Palette {
             ("sim.bed", self.sim_bed),
             ("sim.tool", self.sim_tool),
             ("sim.tool.shank", self.sim_tool_shank),
+            ("sim.model", self.sim_model),
+            ("model.tint.low", self.model_tint_low),
+            ("model.tint.high", self.model_tint_high),
         ]
     }
 }
@@ -919,6 +971,20 @@ pub fn follow(ctx: &egui::Context, theme: dc_app::Theme) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A model's picture is clear where the model has no surface, the
+    /// low tint at its lowest, the high tint at its highest, and darker
+    /// where its shade is.
+    #[test]
+    fn a_models_pixel_is_tinted_by_height_and_clear_off_the_model() {
+        let (low, high) = (rgb(0x0A141E), rgb(0x6E7882));
+        assert_eq!(model_pixel(low, high, 255, 0), NONE);
+        assert_eq!(model_pixel(low, high, 255, 1), low);
+        assert_eq!(model_pixel(low, high, 255, 255), high);
+        assert_eq!(model_pixel(low, high, 255, 128), rgb(0x3C4650));
+        assert_eq!(model_pixel(low, high, 128, 255), rgb(0x373C41));
+        assert_eq!(gray(200), rgb(0xC8C8C8));
+    }
 
     /// Every token pair is distinct between the modes where the spec
     /// makes them so: light and dark are one design, not one palette

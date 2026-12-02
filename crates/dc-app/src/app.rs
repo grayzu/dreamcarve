@@ -23,7 +23,7 @@ use crate::editor::targets::Editing;
 use crate::error::CommandError;
 use crate::generation::{Fnv, Generation, Job, JobResult, SnapshotId, Work};
 use crate::history::LabelledHistory;
-use crate::import::{DrawingImport, Dropped, FileKind, PictureImport, Purpose};
+use crate::import::{DrawingImport, Dropped, FileKind, ModelImport, PictureImport, Purpose};
 use crate::prefs::Prefs;
 use crate::scene::{Scene, TargetMarks};
 use crate::selection::{ClickMode, Selection, pictures_clicked};
@@ -405,6 +405,57 @@ impl App {
         Ok(())
     }
 
+    /// Adds the models `sheet` shows to the project, placed for it as it
+    /// is now, as one undo step (*Add model “leaf”*, or *Add 3 models*
+    /// for a file of several bodies): what `dreamcarve model add` adds
+    /// (phase 7 functional spec, capabilities 128 to 132). The new
+    /// instances become the selection. The reader's notes become notes
+    /// in the Warnings panel.
+    ///
+    /// # Errors
+    ///
+    /// [`CommandError::NotImportable`] with the reason when the file was
+    /// not read or the model cannot be placed (units not chosen, a stock
+    /// with no thickness); nothing changes.
+    pub fn import_model(&mut self, sheet: &ModelImport) -> Result<String, CommandError> {
+        let command = sheet
+            .command(self.project())
+            .map_err(|reason| CommandError::NotImportable { reason })?;
+        let label = self.run(command)?;
+        self.note_model(sheet);
+        Ok(label)
+    }
+
+    /// Replaces the project with a new one round the model `sheet`
+    /// shows, as *New from model…* does (capability 128): what
+    /// `dreamcarve init` builds for the file, on the machine chosen for
+    /// new projects, the stock sized round the model and as thick as the
+    /// model is high, with no tool and no operation. The history is
+    /// cleared and the project has no file yet.
+    ///
+    /// # Errors
+    ///
+    /// [`CommandError::NotImportable`] with the reason when the sheet's
+    /// button is disabled or `init` would refuse the model; nothing
+    /// changes.
+    pub fn new_from_model(&mut self, sheet: &ModelImport) -> Result<(), CommandError> {
+        let post_processor = self.prefs.new_project_post()?;
+        let project = sheet
+            .project(post_processor)
+            .map_err(|reason| CommandError::NotImportable { reason })?;
+        self.reset(project);
+        self.note_model(sheet);
+        Ok(())
+    }
+
+    /// What reading the model's file left out, as the Warnings panel's
+    /// notes.
+    fn note_model(&mut self, sheet: &ModelImport) {
+        for note in sheet.panel_notes(&self.strings) {
+            self.add_note(note);
+        }
+    }
+
     /// What decoding the picture converted, as the Warnings panel's notes.
     fn note_picture(&mut self, sheet: &PictureImport) {
         for note in sheet.notes(&self.strings) {
@@ -443,6 +494,15 @@ impl App {
                 format,
                 &name,
                 &bytes,
+                Purpose::Import,
+            )))),
+            // The shell reads a model with its source; dropped here it
+            // has none.
+            Some(FileKind::Model(format)) => Ok(Dropped::Model(Box::new(ModelImport::open(
+                format,
+                &name,
+                &bytes,
+                None,
                 Purpose::Import,
             )))),
             None => Err(CommandError::NotImportable {

@@ -209,6 +209,12 @@ struct Shown {
     shading: Shading,
     /// Whether every cell is on the GPU.
     uploaded: bool,
+    /// The project's models as a stock of the heights they ask to stay,
+    /// with its shading (phase 7, capability 133): made when the Model
+    /// layer first shows them.
+    model: Option<(Heightfield, Shading)>,
+    /// Whether the GPU holds the models, not the stock.
+    model_on_gpu: bool,
 }
 
 /// The Simulate step's view state.
@@ -250,6 +256,13 @@ impl SimView {
             fitted: true,
             ..Self::default()
         }
+    }
+
+    /// The window's wgpu state, for what draws a surface the way the
+    /// stock is drawn (the model sheet's preview); `None` under the CPU
+    /// test harness.
+    pub(crate) const fn render_state(&self) -> Option<&egui_wgpu::RenderState> {
+        self.render_state.as_ref()
     }
 
     /// What the playback shows this frame.
@@ -302,6 +315,8 @@ impl SimView {
                     transport: Transport::new(playback, speed),
                     shading: Shading::default(),
                     uploaded: false,
+                    model: None,
+                    model_on_gpu: false,
                 });
             }
             return;
@@ -345,6 +360,8 @@ impl SimView {
                 transport: Transport::new(playback, Speed::default()),
                 shading: Shading::default(),
                 uploaded: false,
+                model: None,
+                model_on_gpu: false,
             })
         });
     }
@@ -463,7 +480,40 @@ impl SimView {
             ui.ctx().request_repaint();
         }
         let dirty = shown.transport.take_dirty();
-        if let Some(renderer) = self.renderer.as_mut() {
+        // The Model layer (phase 7, capability 133): the models in place
+        // of the cut stock. With no run to show, the models are what
+        // there is to see, whatever the layer says.
+        let shows_model = shown.built.as_ref().is_some_and(|built| {
+            !built.design.kept().is_empty() && (prefs.layers.model || built.plan.runs.is_empty())
+        });
+        if shows_model && shown.model.is_none() {
+            shown.model = shown
+                .built
+                .as_ref()
+                .and_then(|built| {
+                    let field = Heightfield::standing(
+                        *built.design.grid(),
+                        built.finished.top_z_mm(),
+                        built.design.kept(),
+                    )
+                    .ok()?;
+                    Some((Shading::of(&field), field))
+                })
+                .map(|(shading, field)| (field, shading));
+        }
+        let shows_model = shows_model && shown.model.is_some();
+        if shows_model != shown.model_on_gpu {
+            shown.model_on_gpu = shows_model;
+            shown.uploaded = false;
+        }
+        if let (Some(renderer), true, Some((field, shading))) =
+            (self.renderer.as_mut(), shows_model, shown.model.as_ref())
+        {
+            if !shown.uploaded {
+                shown.uploaded = true;
+                self.error = renderer.upload(field, shading, None, None).err();
+            }
+        } else if let Some(renderer) = self.renderer.as_mut() {
             let flags = shown
                 .built
                 .as_ref()
@@ -548,8 +598,9 @@ impl SimView {
 
         // What the pointer is over, for the read-out.
         let field = shown.transport.field();
+        // The read-out is the stock's: over the models it says nothing.
         self.hover = at
-            .filter(|_| !response.dragged())
+            .filter(|_| !response.dragged() && !shows_model)
             .and_then(|at| probe(field, camera.ray(at)));
 
         // The picture.
@@ -562,7 +613,11 @@ impl SimView {
         let grid = field.grid();
         let finished = shown.transport.playback().is_finished();
         // The tool, where the playback has it (capability 115).
-        let pose = shown.transport.pose().filter(|_| prefs.layers.tool);
+        // The tool cuts the stock: over the models it is not drawn.
+        let pose = shown
+            .transport
+            .pose()
+            .filter(|_| prefs.layers.tool && !shows_model);
         let tool_tip = pose.zip(shown.built.as_ref()).and_then(|(pose, built)| {
             let cutter = built.runs.get(pose.run)?.cutter.cutter;
             renderer.set_tool(key((Arc::as_ptr(built) as usize, pose.run)), || {
@@ -627,9 +682,18 @@ impl SimView {
         });
         let look = Look {
             background: palette.viewport_bg,
-            stock: palette.sim_stock,
+            stock: if shows_model {
+                palette.sim_model
+            } else {
+                palette.sim_stock
+            },
             bed: prefs.layers.bed.then_some(palette.sim_bed),
-            colouring: prefs.colouring,
+            // A model is one pale surface: no operation cut it.
+            colouring: if shows_model {
+                dc_app::sim::Colouring::Material
+            } else {
+                prefs.colouring
+            },
             runs: shown.built.as_ref().map_or_else(Vec::new, |built| {
                 built
                     .plan
@@ -640,7 +704,7 @@ impl SimView {
             }),
             ramp: palette.depth_ramp,
             // The check is of the finished stock (capability 120).
-            uncut: (prefs.uncut_shown && finished && shown.built.is_some())
+            uncut: (prefs.uncut_shown && finished && shown.built.is_some() && !shows_model)
                 .then_some(palette.status_warning.stroke),
             tool: (palette.sim_tool, palette.sim_tool_shank),
         };
