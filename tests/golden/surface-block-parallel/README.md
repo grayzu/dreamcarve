@@ -17,31 +17,33 @@ Captured from PureCutCNC commit `2ebab10e5e17c48281ff96805d5e936af135cb58` with
     end, and all 43 links between them stay down in both programs.
   - **Z.** On the 19 passes that cross no wall the two are the same
     height, to 10⁻⁶ mm. On 24 of the 25 that cross a wall, the two
-    profiles are within 1.3 mm of each other as curves in the pass's
-    upright plane; the most measured is 1.244 mm, on the pass at
-    Y = 58.166 mm, which meets the round recess near its edge. The
-    model is flats and upright walls, so its steepest slope gives no
-    bound in Z alone: where a wall is, a height differs by the wall. The
-    bound is on where each program puts the wall. PureCutCNC reads its
-    cells' centres, 0.508 mm apart (`min(R / 3, stepover / 2)` =
-    0.02 in), and crosses a wall on a slanted move up to a cell and a
-    half long; DreamCarve's cell is 0.198 mm (`min(R / 8, stepover /
-    4)`), it keeps the cutter's whole footprint off the wall, up to the
-    cell's diagonal, 0.28 mm, further than it must, and it goes
-    straight up. Across a wall met square on that is 0.79 mm at most
-    (0.553 mm measured on the nine passes through the rectangular
-    recess). A round wall met at 30° or more is moved along the pass by
-    up to twice what it is moved across it: 1.02 mm, and 0.28 mm.
+    profiles are within 0.8 mm of each other as curves in the pass's
+    upright plane; the most measured is 0.745 mm. The model is flats
+    and upright walls, so its steepest slope gives no bound in Z alone:
+    where a wall is, a height differs by the wall. The bound is on where
+    each program puts the wall. PureCutCNC reads its cells' centres,
+    0.508 mm apart (`min(R / 3, stepover / 2)` = 0.02 in), and crosses a
+    wall on a slanted move up to a cell and a half long. DreamCarve
+    keeps the cutter's whole footprint off the wall and no more than
+    0.083 mm further than it must: the diagonal of a fine cell,
+    0.053 mm, and one step of the pass, 0.03 mm (design, "Sampling" and
+    "Surface Finish: Parallel"). So the difference is PureCutCNC's
+    placing of the wall. The bound was 1.3 mm, 1.244 measured, while
+    DreamCarve placed a wall to within the diagonal of a 0.198 mm cell.
   - **One pass does not hold, and its assertion is ignored**
     (`surface_block_parallel_strict`). On the pass at Y = 42.926 mm
-    (1.69 in) the cutter's edge is 0.06 mm inside the boss, and the
-    round recess is narrower there than the cutter is wide. DreamCarve
-    climbs the boss and stays out of the recess. PureCutCNC passes the
-    boss at the plate's level and drops 6.35 mm into the recess: it
-    reads cell centres and so cuts into both. The two profiles are
-    6.35 mm apart. DreamCarve's is the one that keeps the cutter out of
-    the model (S24); whether the comparison should leave such a pass
-    out by rule is the maintainer's to settle.
+    (1.69 in) the cutter's edge is 0.06 mm inside the boss. DreamCarve
+    climbs the boss, 5.08 mm. PureCutCNC passes it at the plate's
+    level: it reads cell centres and so cuts 0.06 mm into the boss. The
+    two profiles are 5.08 mm apart there. Both drop 6.35 mm into the
+    round recess on that pass, which is just wide enough for the cutter
+    there; DreamCarve stayed out of it while it placed a wall to within
+    0.28 mm, and the two were then 6.35 mm apart. That DreamCarve's
+    cutter is in the model nowhere along any pass is tested against
+    the model's own triangles (`the_golden_models_are_never_cut_into`
+    in `crates/dc-cam/src/surface/parallel/tests.rs`). Whether the
+    comparison should leave such a pass out by rule is the maintainer's
+    to settle.
 - **Units.** The fixture is in inches, and PureCutCNC's constants are
   in project units. None that a parallel finish reads binds here, so
   the case stays in inches: the cell is `min(R / 3, stepover / 2)` =

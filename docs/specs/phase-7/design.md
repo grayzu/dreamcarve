@@ -671,7 +671,8 @@ pub fn waterline_step_down_mm(spacing_mm: f64, slope_min_deg: Option<f64>) -> f6
   get; a cache "inside the call" is theirs to add if they come to ask
   twice.
 
-As built in slice 11 (`dc_cam::surface::{parallel, cliffs}`):
+As built in slice 11 (`dc_cam::surface::{parallel, refined}`; `cliffs`
+at first, which `refined` and `Probe::follow` took the place of):
 
 - **Two more warnings.** `surface_beyond_flute { flute_length_mm, by_mm
   }`, for a tapered ball nose, the one cutter that records a flute
@@ -689,7 +690,8 @@ As built in slice 11 (`dc_cam::surface::{parallel, cliffs}`):
   ball_radius_mm }`, validation's `surface_scallop_out_of_range` as the
   generator refuses it; `SurfaceAngle` for an angle that is not a
   number; and `SurfaceTooFine { op, what, count, limit }`, with `what`
-  one of `passes`, `toolpath points` and `surface samples`, for the
+  one of `passes`, `heights along its passes`, `toolpath points` and
+  `surface samples`, for the
   three bounds on a finish's work.
 - **A surface that leaves nothing after all** (every stretch of every
   pass under a floor or in kept material) is `surface_no_depth` and an
@@ -1065,6 +1067,39 @@ sampling is conservative, because the cutter then rides at most one
 cell's rise above the true surface and never below it. Constant scallop
 refuses a cell coarser than its spacing, as upstream does.
 
+**Fine cells, for a finish** (`dc_cam::surface::refined`,
+`Surface::refined`). The cell above is too coarse to hold a cut to the
+bench's 0.3 mm: a cutter rides up to its diagonal of rise above where it
+could be and stands that far off a wall, 0.56 mm for a 6.35 mm tool
+(measured on the exact shapes: up to 0.49 mm along the surface's
+normal). A grid fine enough everywhere would be tens of millions of
+cells for a large part. So a finish drops its cutter on **fine cells of
+at most 0.04 mm** (`FINE_CELL_MM`) that are made only where a cutter
+comes near touching:
+
+- The area is laid out in square tiles of 64 × 64 fine cells, a whole
+  number of the grid's cells across (so a fine cell is 0.037 to 0.04 mm
+  for any cell from 0.04 to 2.56 mm). A tile's cells are made the first
+  time a drop may touch something in it, exactly as the grid's cells
+  are: the highest the models reach over the cell, the floor, the stock
+  top. A mesh's triangles are listed by tile once, so a tile reads only
+  the triangles that reach it; a triangle that reaches more than 64
+  tiles is listed once for all (fewer, if the list would pass 16
+  million entries).
+- Over a tile's cells are six more levels, each cell the highest of the
+  four under it, and over the tiles the highest of the grid's own cells
+  on and round each. A drop goes down from the tiles, highest first,
+  and leaves out whatever cannot be higher than what it has found. What
+  it finds is the highest of all the fine cells, whichever were made
+  first: the tiles held are a cache.
+- At most 2 048 tiles are held (90 MB), the half least lately read let
+  go when a new one is needed: a pass reads the tiles along its line.
+
+This holds at any size of part, since the fine cells do not depend on
+`MAX_SURFACE_CELLS`: the grid's own cell only decides how large a tile
+is. The grid's cell is still what the passes' samples, the depth limit
+and a link's test are stepped by, and what a rough reads.
+
 Grids are cached per generation in a small map keyed by the surface's
 key, the area and the cell, inside the call; nothing is global. (Not
 built in slice 8: see "Data model → dc-cam".)
@@ -1105,6 +1140,26 @@ the model.
   a surface of slope `m` that is `m · √2 · cell` above `T*`: one cell's
   rise across its diagonal. Beside a wall the cutter stands off by up
   to a cell's diagonal more than it must.
+
+A finish asks more (`Refined::drop_over_mm`, "Sampling → Fine cells"):
+the drop **along a straight stretch** `ab` of the plan, the highest tip
+height at which the cutter, its axis anywhere on the stretch, has no
+point under the surface: `max(z_cell − height_mm(d))` over the fine
+cells, `d` the distance from the stretch to the cell. A cell is weighed
+as the disc about its middle through its corners, which is what makes
+the levels over it sound (a cell's disc holds the discs of the four
+under it) and needs no rule for a pass at an angle. Its two bounds, with
+`f` the fine cell, proved in `surface/refined.rs` and tested on the
+dome, the cone and the wedge with the four cutters:
+
+- **Never below** the contact height of the cutter anywhere on the
+  stretch.
+- **Not far above:** at most the contact height of the same cutter
+  made `√2 · f` wider in plan, 0.057 mm at most: `m · √2 · f` over a
+  slope `m`, and that far off a wall.
+
+`drop_tip_mm` on the grid stays what a rough, the depth limit and the
+tests of the grid itself read.
 
 ### Sections
 
@@ -1320,13 +1375,29 @@ the steps above:
 - **Each level is checked as a Pocket's passes are** (S9): the cutter's
   footprint along its cuts in the level's own area, its centre on every
   ramp and helix in the level's tool-centre area.
-- **Parity** is compared at the toolpath until slice 12 writes a
-  program (`crates/dc-cam/tests/surface_golden.rs`). The levels of both
-  fixtures match. The rings do not yet match within 0.01 mm: upstream
-  mitres the envelope's corners where every growth here is round, and
-  under a pocket it takes the envelope from the model's section at the
-  floor where this takes the stored outline. Each case's README has the
-  figures; both are the maintainer's to settle (open question 8).
+- **Under a Pocket the ring follows the model at the floor**
+  (upstream's `useModelFloorEnvelope`): when an enabled Pocket's area
+  contains every target's outline, the envelope is grown from the
+  models' sections at the operation's levels, joined (what stands above
+  the floor), not from the stored outline, and each level is held to
+  the areas of the Pockets whose floor it is at or above. What of a
+  model is under the floor is stock and does not widen the ring.
+- **Parity** (the maintainer, 2026-12-02; open question 8) is compared
+  at the toolpath until slice 12 writes a program
+  (`crates/dc-cam/tests/surface_golden.rs`), on the two fixtures
+  converted to millimetres, since upstream's margins and thinning
+  tolerance are in project units. Round corners stay: corners are not
+  compared, a corner's neighbourhood being the disc of `2.42 · g +
+  0.05` mm round a turn of upstream's of over 20°, `g` its distance
+  from DreamCarve's cuts. Asserted: the levels exactly; the rings along
+  the model's wall within 0.01 mm outside corners, and never farther
+  from the model inside one; the ring round a model in a recess within
+  0.02 mm (twice the thinning tolerance). Not matched: inside the
+  block's envelope the rings differ by up to 0.75 mm away from corners
+  (where round rings from the model meet the rings from the wall, and
+  where the ring tree's thinning moves the innermost ring), held at
+  0.8 mm with the 0.01 mm comparison ignored. Each case's README has
+  the figures.
 
 ### Surface Finish: Parallel
 
@@ -1350,7 +1421,7 @@ As [D], with these differences.
   0.001)`; `Kept::segment_is_clear`; inside the slope domain. Upstream
   leaves the stock to leave out of the link's test; here it is in.
 
-As built in slice 11 (`dc_cam::surface::parallel` and `cliffs`), where
+As built in slice 11 (`dc_cam::surface::parallel` and `refined`), where
 it differs from the bullets above or adds to them:
 
 - **The passes are laid out over the domain, and cut only where the
@@ -1375,36 +1446,78 @@ it differs from the bullets above or adds to them:
 - **The stock to leave is on a tab too**: the tab is in the grid, and
   the leave is added after the drop. Upstream clamps to the tab's top
   itself.
-- **Between the samples the heights are read, not assumed**
-  (`cliffs.rs`; upstream's `surfacePathCliffs.ts`, changed). Upstream
-  adds a point between two samples only where the straight move runs a
-  quarter of a cell under the surface, and looks only at moves whose
-  ends differ in height. That is 0.06 mm for a 6 mm tool, and it lets a
-  V-bit's tip through a ridge that lies between two level samples; S24
-  allows 0.01 mm. So the height is read every half cell along every
-  move, the middle again wherever three heights in a row are not in a
-  line within 0.002 mm, down to a sixteenth of a cell, and what still
-  jumps there is **squared**: up at the lower point, across, down. A
-  wall is crossed by a move straight up or down, which is fed as a
-  plunge (S26). The samples at `max(cell, min(spacing, R / 2))` remain
-  what the floor's changes and the depth limit are judged at.
-- **Points are merged by height, not by distance from a line.** A
-  point is dropped when the straight move that takes its place passes
-  no more than 0.002 mm under it and no more than 0.004 mm over it,
-  measured straight up and down, in place of the 0.001 mm from the
-  line: with the heights read every half cell this is the step that
-  decides how many moves a pass has, and a tolerance measured across a
-  steep move would let it slide sideways into a wall. A flat is two
-  points, a slope two, and a squared cliff keeps its corners. With the
-  0.004 mm step the reading may not see between two heights, a cutting
-  move is at most 0.006 mm under the heights the grid asks along it.
+- **Every move is held above the surface all along it, by a drop over
+  each step** (`Probe::follow`; upstream's `surfacePathCliffs.ts` is
+  not ported). Upstream adds a point between two samples only where
+  the straight move runs a quarter of a cell under the surface, and
+  looks only at moves whose ends differ in height: 0.06 mm for a 6 mm
+  tool, where S24 allows 0.01 mm. Here a pass is a point every 0.03 mm
+  (`FOLLOW_STEP_MM`), and the drop is asked not at the points but over
+  each step between two of them ("The drop"). A point is as high as
+  the two steps it joins ask. On a step both its ends are then at or
+  above what the step asks, so the straight move between them is, and
+  no point of the cutter is under the surface anywhere along the pass:
+  nothing is assumed of the surface between two heights, and there is
+  no rule for a cliff. A wall is crossed in one step, on a move that
+  rises its height in 0.03 mm and is fed as a plunge (S26). The samples
+  at `max(cell, min(spacing, R / 2))` remain what the floor's changes
+  and the depth limit are judged at; since those are judged on the
+  grid, which is above the fine cells by up to its cell's rise, the
+  ends of a stretch that the fine cells put on a floor that is not the
+  models' own are cut off it.
+
+  *As first built in slice 11* the height was read at points every
+  half cell, the middle again wherever three in a row were not in a
+  line, and what still jumped a sixteenth of a cell apart was squared,
+  up at the lower point and across. A diagnostic
+  (`where_the_ride_comes_from` in the strategy's tests) took the ride
+  of a 6.35 mm end mill on the cone apart at its worst place, 0.47 mm
+  straight up: 0.27 from the grid's cell (0.16 from a cell holding its
+  highest, 0.11 from measuring to its nearest point), 0.09 from the
+  straight moves between points half a cell apart on a surface that is
+  steps, 0.11 from the squaring of those steps, nothing from the
+  merging, the leave or the floor. The sweep that measured it added
+  0.06 of its own, and 0.30 over the cone's apex, which its 289 probes
+  miss: that, and not the generator, is what put the trial of a 0.1 mm
+  cell over its own bound.
+- **Points are merged by height, and never under.** After the pass is
+  followed, it is replaced by as few straight moves as pass over every
+  point by no more than 0.004 mm and under none, measured straight up
+  and down, in place of the 0.001 mm from the line: a tolerance
+  measured across a steep move would let it slide sideways into a wall,
+  and one that let a move under a point would let it under the surface.
+  A move ends on a point of the pass wherever one at least half as far
+  along holds it up, so a slope ends at the corner of the flat it
+  meets; over a rounded top, where every point is under the chord
+  between its neighbours, it ends above the last point it stands in
+  for, and the moves run along a line laid over the points. No move is
+  higher anywhere than the pass's highest point, so a flat top nothing
+  stands above is cut at its own height exactly; the first and last
+  points of a pass are kept as they are. A flat is two points and a
+  slope two.
+- **How near the cut is to the model** (acceptance 178). The cutter is
+  never under the true contact height, and above it by no more than a
+  cutter `√2 · f + step` wider in plan would be, 0.083 mm at most with
+  the 0.04 mm fine cell and the 0.03 mm step, and 0.004 mm for the
+  merging: that far off a wall, and `m` times it above a slope `m`.
+  Measured on the dome, the cone and the wedge with the four cutters at
+  0°, 30° and 90°, with the cutter's true shape against the closed
+  form: under the shape nowhere (10⁻⁶ mm allowed); off it by at most
+  0.074 mm along the surface's normal (0.10 allowed) and 0.073 mm
+  straight up where the surface climbs at 45° or less (0.10 allowed).
+  Straight up over a steeper face is not a measure of what is left on
+  it: on the dome's lowest band, which climbs 10 mm a millimetre, it is
+  up to 0.16 mm for a cutter 0.07 mm off the face. Before the fine
+  cells the same sweep gave up to 0.49 mm along the normal and 0.49 mm
+  straight up.
 - **A link that stays down follows the surface.** Whether it stays
   down is the test above, with upstream's cushion. A link that passes
-  it is then given the heights along its line as a pass is, never
-  below its own straight line (which is what the kept material was
-  tested against), so that no link is more than a pass's own tolerance
-  under the surface: with the cushion alone it could be half a cell,
-  0.19 mm for a 6 mm tool, which S24 does not allow a cutting move.
+  it is then followed as a pass is, never below its own straight line
+  (which is what the kept material was tested against), and ends
+  straight down onto the pass it joins where its last step asks more
+  than the pass's first point: with the cushion alone it could be half
+  a cell under the surface, 0.19 mm for a 6 mm tool, which S24 does
+  not allow a cutting move.
 - **A link that stays down stays inside the domain**, within 0.005 mm:
   round a shape or a model it keeps out of, the straight line between
   the ends of two passes would cut the corner of what is kept clear
@@ -1423,11 +1536,18 @@ it differs from the bullets above or adds to them:
   for a pass (`SurfaceOptionNotBuilt`). A cleanup with neither pass
   asked for is nothing asked.
 - **Bounds on the work**, each a typed error (`SurfaceTooFine`) raised
-  before the work is done: 100 000 passes; 10 million heights read
-  along them, which bounds the moves; and 10¹¹ cells of the grid read,
-  since one height reads every cell under the cutter, thousands for a
-  large cutter on a fine grid. Slice 21 measures them on the test
-  parts.
+  before the work is done: 100 000 passes; 40 million heights read
+  along them (1 200 m of passes at the 0.03 mm step), and 10 million
+  moves after merging; and 10¹¹ cells weighed, reckoned beforehand as
+  every cell of the grid under the cutter at every height and counted
+  again as the passes are cut. Slice 21 measures them on the test
+  parts. Measured in the tests' build (optimised), before the fine
+  cells and after: the cone case 5.6 s and 3.5 s (4 386 and 5 537
+  cutting moves), the block case 0.07 s and 0.16 s (248 and 252), a
+  150 × 100 mm relief of 120 000 triangles with a 3.175 mm ball at a
+  scallop of 0.05 mm 0.8 s and 3.7 s (74 720 and 64 478), and a
+  300 × 200 mm one at a spacing that asks four million cells 12.7 s and
+  24 s (365 906 and 425 889). A height weighs 150 to 450 cells.
 - **Conventional and Climb** are as the bullet above has them, and
   `conventional_cuts_every_pass_one_way` derives the sense from the
   spindle's turn at four angles: on the uncut side of a clockwise
@@ -1438,12 +1558,16 @@ it differs from the bullets above or adds to them:
   fixtures is PureCutCNC's exactly: every pass's line and the end it is
   cut from to 10⁻⁶ mm, and every link staying down or lifting as
   PureCutCNC's does. The cone's heights are never below PureCutCNC's
-  and at most 0.079 mm above, inside the 0.09 mm its README derives.
-  The block is flats and walls: its heights are equal on the flats, and
-  at a wall the two profiles are within 1.3 mm as curves on all passes
-  but one, which grazes a boss and a recess and is 6.35 mm apart; its
-  strict assertion is ignored with that figure and is the maintainer's
-  to settle. Two things had to be set up for the layouts to be
+  and at most 0.075 mm above, by the apex, where PureCutCNC's cell
+  centres are under the cone (bound 0.08, from 0.09; 0.066 mm a
+  millimetre and more from the apex). The block is flats and walls: its
+  heights are equal on the flats, and at a wall the two profiles are
+  within 0.8 mm as curves (0.745 measured; from 1.3) on all passes but
+  one, where the cutter's edge is 0.06 mm inside a boss that DreamCarve
+  climbs and PureCutCNC cuts into, 5.08 mm apart; its strict assertion
+  is ignored with that figure and is the maintainer's to settle. Both
+  cases are also swept against their models' own triangles: the cutter
+  is in neither anywhere. Two things had to be set up for the layouts to be
   comparable at all, and each case's README says so. The model is
   placed mirrored in Y, because both programs start at their lowest Y
   and PureCutCNC's is the far edge on the machine [M12], which puts
@@ -1510,15 +1634,21 @@ operation's span, sampled every `R / 4`:
 - **S25:** `p` inside the domain grown by 0.01, and `Kept::clear_at`.
 - Rough: S23 and S25, and S24 with a flat tip.
 
-As built in slice 11, what a Parallel finish gives this pass to check:
-every cutting move, link and plunge is at most 0.006 mm under
-`drop_tip_mm + leave` on the generator's grid at the heights it read,
-every half cell, and above them between by a squared cliff; its points
-are in `Surface::domain` and a radius inside the stock's edges, and a
-link within 0.005 mm of the domain; a pass is broken where the models
-are under a floor that is not their own, so the floor is ridden only
-where it is the models' bottom or a tab's top. The grid is asked with
-`asked_cell_mm(R, spacing)`, the spacing from the scallop height or the
+As built, what a Parallel finish gives this pass to check: at every
+point of every cutting move, link and plunge the tip is at or above
+`Refined::drop_mm + leave` on `Surface::refined(asked_cell_mm(R,
+spacing))`, the surface the generator itself dropped its cutter on,
+and under it by nothing but rounding (the generator's moves are at or
+above the drop over each whole step, which is at or above the drop at
+any point of it). So S24's check for a finish is `z ≥ drop_mm(p) +
+leave − tol` with `tol` what the written program's rounding can take
+off a height, 0.001 mm for three decimals, and not the 0.01 mm above;
+`drop_tip_mm` on the grid is higher than the generator's own heights
+and would refuse a sound program. Its points are in `Surface::domain`
+and a radius inside the stock's edges, and a link within 0.005 mm of
+the domain; a pass is broken where the models are under a floor that
+is not their own, so the floor is ridden only where it is the models'
+bottom or a tab's top. The spacing is from the scallop height or the
 stepover as "Surface Finish: Parallel" has it.
 
 New `ExportError`s `BelowSurfaceFloor`, `InsideModel`, `InKeptMaterial`
@@ -1856,7 +1986,7 @@ panels::side}`, `dc_app::sim::rows`):
 crates/dc-geometry/src/{mesh.rs (port), mesh/shapes.rs (test-support), heightgrid.rs (port), affine3.rs, digest.rs (moved from dc-sim)}
 crates/dc-project/src/{model.rs (+ models, ModelId, the two operations), model_data.rs (payloads, local_mesh, local_heights; port: the turn), migrate.rs (v32_to_v33), validate.rs}
 crates/dc-import/src/model/{mod.rs, stl.rs, obj.rs (port), threemf.rs, heights.rs (PNG 16-bit, JPEG, TIFF), outline.rs (port)}
-crates/dc-cam/src/surface/{mod.rs (Surface), tip.rs (Tip), slice.rs (port), section.rs (port), drop.rs (port), heights.rs (a placed heightmap), boundary.rs, kept.rs (port), feed.rs, scallop.rs (port), cliffs.rs (port), parallel.rs (port), slope.rs (port), waterline.rs (port), field.rs (port), constant_scallop.rs (port), rough.rs (port), cleanup.rs (port)}
+crates/dc-cam/src/surface/{mod.rs (Surface), tip.rs (Tip), slice.rs (port), section.rs (port), drop.rs (port), refined.rs (the fine cells), heights.rs (a placed heightmap), boundary.rs, kept.rs (port), feed.rs, scallop.rs (port), parallel.rs (port), slope.rs (port), waterline.rs (port), field.rs (port), constant_scallop.rs (port), rough.rs (port), cleanup.rs (port)}
 crates/dc-cam/src/pocket.rs — plan_level / cut_level split out of Setup::cut
 crates/dc-gcode/src/material/surface.rs; error.rs
 crates/dc-sim/src/{design.rs (lower_to, keep), field.rs (standing), compare.rs (gouges)}
@@ -2092,9 +2222,16 @@ and `a_neighbouring_model_is_kept_out_of` (S25, all four cutters),
 (S26), `the_boundary_bounds_the_cut` (acc 184),
 `the_cutter_stays_on_the_stock`, what is refused and warned of, the
 three bounds on the work, `points_in_a_line_are_merged_within_the_tolerance`
-and `the_sense_agrees_with_the_profiles_rule`; `surface::cliffs::` a
-step squared, a ridge between two level points, a round ridge, the
-points given kept; `dc_job` `tests/build.rs`:
+and `the_sense_agrees_with_the_profiles_rule`; `surface::refined::`
+`the_drop_is_between_its_two_bounds`, `a_wall_is_stood_off_by_a_fine_cell`,
+`a_stretch_holds_every_point_of_it` and
+`what_is_held_does_not_change_a_drop`;
+`the_golden_models_are_never_cut_into` (S24 on the two PureCutCNC
+cases, against their triangles); the sweep of acceptance 178,
+`the_cutter_never_enters_an_exact_shape`, at 0°, 30° and 90°, measuring
+along the surface's normal and straight up; two diagnostics that are
+ignored and print, `where_the_ride_comes_from` and
+`how_long_a_finish_takes`; `dc_job` `tests/build.rs`:
 `a_surface_finish_is_generated_and_not_yet_exported`,
 `a_surface_finish_needs_its_tools_rates_and_speed`. The ridges of acc
 179 through the simulation wait for slice 19, which gives the
@@ -2233,7 +2370,7 @@ row in `docs/phase-7-worklog.md`. Tests first.
    split, no behaviour change. [—]
 10. **Surface Rough.** The generator, its warnings, its parity cases.
     [8, 9]
-11. **Surface Finish, Parallel.** The generator with `cliffs`, scallop
+11. **Surface Finish, Parallel.** The generator with the fine cells, scallop
     height, the three directions, tabs, all four cutters, its warnings,
     its parity cases. [8]
 12. **The safety pass and export.** `Material::Surface`, S23–S26 on
@@ -2296,7 +2433,7 @@ written.
 | 5 | The stored mesh is the file's `f32` numbers with the choices applied at load, not the placed mesh. | Yes: Units, Up and Turn stay editable, an update is a payload swap, and the file is half the size `f64` would make it. |
 | 6 | Polling file times every 2 s, or a watcher crate. | Polling: no dependency, no platform differences, and a change is seen within 2 s of the window having focus, which is when the user looks. |
 | 7 | FNV-1a as the fingerprint. | Yes: it tells a changed file from an unchanged one, which is all it is for, and it is already in the tree. |
-| 8 | Rough clears each level through DreamCarve's Pocket code, split to cut one level at a time (slice 9). | Yes (the maintainer, 2026-12-01). `dc_cam::pocket` is itself the port of the PureCutCNC code upstream's rough calls (`pocket.ts`, `pocketPatterns.ts`) and matches it in the Pocket goldens, so rough parity is held as those are: each level's rings as sets and its links by length, within 0.01 mm. The alternatives were a second copy of the clearing for rough alone, which would drift from Pocket's; running one hidden Pocket operation a level, which retracts and re-enters where a link would do; and roughing straight off the height grid, which has no upstream and no Offset strategy. |
+| 8 | Rough clears each level through DreamCarve's Pocket code, split to cut one level at a time (slice 9). | Yes (the maintainer, 2026-12-01). `dc_cam::pocket` is itself the port of the PureCutCNC code upstream's rough calls (`pocket.ts`, `pocketPatterns.ts`) and matches it in the Pocket goldens, so rough parity is held as those are: each level's rings as sets and its links by length, within 0.01 mm. The alternatives were a second copy of the clearing for rough alone, which would drift from Pocket's; running one hidden Pocket operation a level, which retracts and re-enters where a link would do; and roughing straight off the height grid, which has no upstream and no Offset strategy. **Parity as held (the maintainer, 2026-12-02):** DreamCarve's rings keep round corners, the true offset of the model, and no mitred kernel is built; the fixtures are compared in millimetres; levels exactly, wall rings' straight runs within 0.01 mm with corners left out, a ring in a recess within 0.02 mm. Rings inside the block's envelope are within 0.8 mm; what is held at 0.01 mm there is what each program clears, away from corners (`surface_block_rough_coverage`: PureCutCNC alone clears the tips of the envelope's four corners, 13.6 mm² a level and 1.08 mm deep; DreamCarve alone 0.9 mm² beside the model's corners, and on the five levels above the plate 1.9 mm² beside the boss, up to 0.32 mm outside any corner's neighbourhood, where PureCutCNC's ring leaves the boss's offset; DreamCarve's cuts are never nearer the model than the radius and the leave). |
 | 9 | `surface_finish_outside_rough` reads two operations, which no warning has done. | It is raised by `dc_job::build`, where every operation is in hand, and is a warning only. |
 | 10 | The Model layer shows the model in place of the stock, not over it. | In place: one height texture, no blending. Functional 133 is amended to say so. |
 | 11 | `tiff` is the one new dependency. | Taken, decode only, and it reads 32-bit float (the maintainer, 2026-12-01): elevation and depth data is usually published as float GeoTIFF, so a reader of 8 and 16 bits alone would carry the dependency and still refuse the files that are the reason for it. |

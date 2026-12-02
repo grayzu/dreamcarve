@@ -533,16 +533,21 @@ fn corners(regions: &[Region]) -> usize {
 /// This is not [`Surface::domain`], which is where a cutter's centre may
 /// be: the level code insets what it is given by the radius itself, and
 /// what it then cuts is inside the domain.
-fn body(surface: &Surface, clear_mm: f64, leave_mm: f64, shift_mm: f64) -> Vec<Region> {
+fn body(
+    surface: &Surface,
+    footprint: &[Region],
+    clear_mm: f64,
+    leave_mm: f64,
+    shift_mm: f64,
+) -> Vec<Region> {
     let reach = &surface.reach;
     let on_stock = boundary::grown(&reach.stock, leave_mm);
     let mut area = match &reach.within {
         Some(within) if reach.keep_out.is_empty() => within.clone(),
         Some(within) => difference(within, &reach.keep_out, BOUNDARY_TOLERANCE_MM),
-        None if reach.around_model => boundary::grown(
-            &surface.outline,
-            2.0 * clear_mm + ROUGH_RING_SLACK_MM + shift_mm,
-        ),
+        None if reach.around_model => {
+            boundary::grown(footprint, 2.0 * clear_mm + ROUGH_RING_SLACK_MM + shift_mm)
+        }
         None => on_stock.clone(),
     };
     if !reach.neighbours.is_empty() && !area.is_empty() {
@@ -694,19 +699,69 @@ fn cut_part(
     let mut deviation_mm = 0.0_f64;
     let mut reach: Option<(f64, Vec<Region>)> = None;
     let mut anchor: Option<Point> = None;
-    for level in levels {
-        // The section is taken at the surface the tip must stay above.
+    // Every level's section, taken at the surface the tip must stay
+    // above: the level lowered by what is left above the models.
+    let mut level_sections = Vec::with_capacity(levels.len());
+    for level in &levels {
         let protection_z_mm = level.z_mm - part.leave_axial_mm;
-        let section = sections.at(protection_z_mm, thinning_mm, ROUGH_SECTION_BUDGET)?;
+        level_sections.push(sections.at(protection_z_mm, thinning_mm, ROUGH_SECTION_BUDGET)?);
+    }
+    // What the ring round the models is grown from. In a Pocket's
+    // recess it is the models as they stand above the floor, every
+    // level's section together, and not their stored outline: what of a
+    // model is under the floor is stock, and must not widen the ring
+    // into a pass over ground the model does not stand on (upstream's
+    // `useModelFloorEnvelope`). With no section at all the outline
+    // stands in.
+    let pockets = &surface.reach.pockets;
+    let in_recess = surface.reach.around_model && !pockets.is_empty();
+    let standing: Vec<Region> = if in_recess {
+        level_sections
+            .iter()
+            .fold(Vec::new(), |all, section| joined(&all, &section.regions))
+    } else {
+        Vec::new()
+    };
+    let in_recess = in_recess && !standing.is_empty();
+    let footprint: &[Region] = if in_recess {
+        &standing
+    } else {
+        &surface.outline
+    };
+    for (level, section) in levels.into_iter().zip(level_sections) {
         for warning in &section.warnings {
             push_once(warnings, warning.clone());
         }
         deviation_mm = deviation_mm.max(section.deviation_mm);
         if reach.as_ref().is_none_or(|(d, _)| *d < deviation_mm) {
-            let area = body(&surface, clear_mm, part.leave_radial_mm, 2.0 * deviation_mm);
+            let area = body(
+                &surface,
+                footprint,
+                clear_mm,
+                part.leave_radial_mm,
+                2.0 * deviation_mm,
+            );
             reach = Some((deviation_mm, area));
         }
-        let outline: &[Region] = reach.as_ref().map_or(&[], |(_, area)| area);
+        let envelope: &[Region] = reach.as_ref().map_or(&[], |(_, area)| area);
+        // In a recess the ring is held to the Pockets whose floor the
+        // level is at or above: each bounds its own area (upstream's
+        // active subtracts).
+        let bounded: Vec<Region>;
+        let outline: &[Region] = if in_recess {
+            let active = pockets
+                .iter()
+                .filter(|(floor_mm, _)| level.z_mm >= floor_mm - 1e-9)
+                .fold(Vec::new(), |all, (_, area)| joined(&all, area));
+            bounded = if active.is_empty() || envelope.is_empty() {
+                Vec::new()
+            } else {
+                intersection(envelope, &active, BOUNDARY_TOLERANCE_MM)
+            };
+            &bounded
+        } else {
+            envelope
+        };
 
         let mut protected = joined(&protected_above, &section.regions);
         for (_, column) in tabs
@@ -772,11 +827,13 @@ fn cut_part(
         // What stays protected below. A section that is nearly the whole
         // outline is taken as the outline.
         if !section.regions.is_empty() {
-            let shadow = if area_mm2(&section.regions) > SOLID_FLOOR_FRACTION * outline_mm2 {
-                joined(&section.regions, &surface.outline)
-            } else {
-                section.regions
-            };
+            // (In a recess the sections themselves are the footprint.)
+            let shadow =
+                if !in_recess && area_mm2(&section.regions) > SOLID_FLOOR_FRACTION * outline_mm2 {
+                    joined(&section.regions, &surface.outline)
+                } else {
+                    section.regions
+                };
             protected_above = joined(&protected_above, &shadow);
         }
     }

@@ -558,7 +558,8 @@ exact answers.
      the wedge and the cone, no point of the cutter's shape is below
      the surface by more than 0.01 mm anywhere along any move, and on
      every pass the cutter comes within the sampling bound the design
-     spec states (one sampling cell's rise) of touching it.
+     spec states of touching it (0.10 mm along the surface's normal,
+     and straight up where the surface climbs at 45° or less).
 179. **Scallop height** (144). On a flat, a 6 mm ball at 0.05 mm
      scallop is spaced `2·√(2·r·h − h²)`; the simulated ridges are that
      high within a cell's error; zero and a height of the radius or

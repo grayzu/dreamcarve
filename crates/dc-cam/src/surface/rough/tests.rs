@@ -1427,3 +1427,92 @@ fn a_heightmap_is_roughed_from_its_grid() {
     // The same project gives the same toolpath.
     assert_eq!(generate(&project, &op).unwrap().0, toolpath);
 }
+
+/// Upstream's `testRoughSurfaceKeepsTheModelEnvelopeInsideThePocket` and
+/// `useModelFloorEnvelope`: where a model stands in a Pocket's recess,
+/// the ring cleared round it follows the model's footprint at the
+/// recess floor, not its stored outline. A plate with a boss, the plate
+/// under the floor: only the boss is ringed, a radius from it, and the
+/// stock over the plate, which the Pocket clears, is not cut again.
+/// Without the Pocket the outline is ringed and the plate cleared over.
+#[test]
+fn in_a_recess_the_ring_follows_the_model_at_the_floor() {
+    let mesh = TriMesh::concat(&[
+        shapes::block(Point3::new(0.0, 0.0, 0.0), Point3::new(60.0, 40.0, 6.0)),
+        shapes::block(Point3::new(25.0, 15.0, 6.0), Point3::new(35.0, 25.0, 16.0)),
+    ])
+    .unwrap();
+    let mut project = bare_project(100.0, 80.0, 16.0);
+    project.models.push(mesh_model("m1", &mesh));
+    place(
+        &mut project,
+        "s",
+        Some("m1"),
+        vec![rect(60.0, 40.0)],
+        Transform::translate(20.0, 20.0),
+        Some((0.0, 16.0)),
+    );
+    let boss = Polyline::rect(Point::new(45.0, 35.0), 10.0, 10.0);
+    let from_boss = |toolpath: &Toolpath| -> (f64, f64) {
+        cut_points(toolpath)
+            .iter()
+            .map(|p| nearest_point(&boss, p.xy()).unwrap().gap_mm)
+            .fold((f64::INFINITY, 0.0), |(low, high), d| {
+                (low.min(d), high.max(d))
+            })
+    };
+    // On the stock: the plate's outline is ringed, 25 mm from the boss.
+    let (toolpath, _) = generated(&project, &rough());
+    assert!(from_boss(&toolpath).1 > 25.0);
+
+    // In a recess 8 mm deep that holds the plate: the floor is at 8 mm,
+    // above the plate's top.
+    place(
+        &mut project,
+        "recess",
+        None,
+        vec![rect(80.0, 60.0)],
+        Transform::translate(10.0, 10.0),
+        None,
+    );
+    project.operations.push(Operation::Pocket(PocketOp {
+        id: OperationId::new("o1"),
+        targets: vec![InstanceId::new("recess")],
+        depth_mm: Some(8.0),
+        ..sample_pocket()
+    }));
+    let (toolpath, warnings) = generated(&project, &rough());
+    assert_eq!(warnings, []);
+    assert_eq!(levels_cut(&toolpath), [14.0, 12.0, 10.0, 8.0]);
+    let (nearest_mm, farthest_mm) = from_boss(&toolpath);
+    assert!(nearest_mm >= R - 0.01, "{nearest_mm}");
+    assert!(farthest_mm <= R + 0.01, "{farthest_mm}");
+    let top = |p: Point| {
+        let within =
+            |x0: f64, y0: f64, x1: f64, y1: f64| p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+        if within(45.0, 35.0, 55.0, 45.0) {
+            Some(16.0)
+        } else {
+            within(20.0, 20.0, 80.0, 60.0).then_some(6.0)
+        }
+    };
+    let (gouge_mm, at) = deepest_gouge(&toolpath, R, (0.0, 0.0), 16.0, &top);
+    assert!(gouge_mm <= 1e-6, "{gouge_mm} mm into the model at {at:?}");
+
+    // A recess smaller than the ring bounds it: the cutter's edge stays
+    // inside the Pocket's area.
+    let Operation::Pocket(pocket) = &mut project.operations[0] else {
+        panic!("the Pocket");
+    };
+    pocket.targets = vec![InstanceId::new("tight")];
+    place(
+        &mut project,
+        "tight",
+        None,
+        vec![rect(62.0, 42.0)],
+        Transform::translate(19.0, 19.0),
+        None,
+    );
+    let (toolpath, _) = generated(&project, &rough());
+    assert!(from_boss(&toolpath).1 <= R + 0.01);
+}

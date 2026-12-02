@@ -17,20 +17,28 @@ Captured from PureCutCNC commit `2ebab10e5e17c48281ff96805d5e936af135cb58` with
     end; and of the 188 links between them the same 162 stay down and
     the same 26 lift, at the two ends of the model, where the ends of
     neighbouring passes are more than two spacings apart.
-  - **Z: never below PureCutCNC, and at most 0.09 mm above it.**
-    Measured: 0.000 mm below, and 0.079 mm above at the most, at
-    (44.93, 37.67) mm on the cone's side. The model is a cylinder with
-    a 24-sided cone on it, whose faces rise 0.506 mm a millimetre
-    (19.05 mm over 37.97 mm, a face's middle being nearer the axis than
-    its corners). DreamCarve's cell is 0.1005 mm (`min(R / 8, stepover
-    / 4)`), and its cutter rides at most the rise across a cell's
-    diagonal above the true contact height, never below it:
-    `0.506 × √2 × 0.1005 = 0.072 mm`. The merging of points in a line
-    adds at most 0.004 mm. PureCutCNC reads the centres of cells
-    0.201 mm across (`min(R / 3, stepover / 2)` = 0.0079 in), which
-    puts a 3 mm ball at most 0.005 mm under the true contact height on
-    such a slope. Together 0.081 mm, stated as 0.09. Below, the bound
-    is what S24 allows a cutter in the model, 0.01 mm.
+  - **Z: never below PureCutCNC, and at most 0.08 mm above it.**
+    Measured: 0.000 mm below, and 0.075 mm above at the most, at
+    (51.22, 46.12) mm, 0.4 mm from the cone's apex; a millimetre and
+    more from the apex, 0.066 mm at the most (bound 0.07). The model is
+    a cylinder with a 24-sided cone on it, whose faces rise 0.506 mm a
+    millimetre (19.05 mm over 37.97 mm, a face's middle being nearer
+    the axis than its corners). DreamCarve's cutter is never under the
+    true contact height and at most `0.506 × (√2 × 0.0393 + 0.03) =
+    0.043 mm` above it on the faces: the rise across the diagonal of a
+    fine cell, 0.0393 mm here, and across one 0.03 mm step of the pass
+    (design, "Sampling" and "Surface Finish: Parallel"), with at most
+    0.004 mm more from the merging of points. The rest of the
+    difference is PureCutCNC's. It reads the centres of cells 0.201 mm
+    across (`min(R / 3, stepover / 2)` = 0.0079 in), which on a flat
+    face puts a 3 mm ball at most 0.005 mm under the true contact
+    height, and by the apex, where no cell's centre is as high as the
+    point between them, more. That DreamCarve's cutter is not in the
+    cone anywhere is tested against the model's own triangles
+    (`the_golden_models_are_never_cut_into` in
+    `crates/dc-cam/src/surface/parallel/tests.rs`). The bound was
+    0.09 mm, 0.079 measured on the cone's side, while DreamCarve rode a
+    0.1005 mm cell's diagonal of rise above the contact height.
 - **Units.** The fixture is in inches, and PureCutCNC's constants are
   in project units. None that a parallel finish reads binds here, so
   the case stays in inches: the cell is `min(R / 3, stepover / 2)` =
