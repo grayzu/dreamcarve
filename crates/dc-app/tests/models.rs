@@ -22,7 +22,7 @@
 mod common;
 
 use dc_app::test_support::Harness;
-use dc_app::{Command, CommandError, Selection};
+use dc_app::{App, Command, CommandError, Selection};
 use dc_geometry::assert_approx_eq;
 use dc_import::model::{ModelFormat, read_mesh};
 use std::sync::Arc;
@@ -642,4 +642,173 @@ fn a_scale_in_plan_scales_a_locked_model_as_a_whole() {
         })
         .expect("scaled");
     assert_eq!(heights(&harness, "i3"), (6.0, 3.0));
+}
+
+/// Whether nothing in `project` is an error to validation.
+fn no_errors(project: &Project) -> bool {
+    dc_project::validate(project)
+        .iter()
+        .all(|problem| !problem.is_error())
+}
+
+/// Deleting a model's last instance takes its definition and the model
+/// itself out of the project, in the one undo step; a model another
+/// instance still places stays. The operations that named the instance
+/// stay, without it, as they do for a shape.
+#[test]
+fn deleting_a_models_last_instance_removes_the_model() {
+    let mut harness = relief();
+    let block = InstanceId::new("i2");
+    harness
+        .run(Command::DuplicateInstances(vec![block.clone()]))
+        .expect("a linked copy");
+    let copy = harness.app.project().instances.last().unwrap().id.clone();
+    harness
+        .run(Command::DeleteInstances(vec![block.clone()]))
+        .expect("deleted");
+    let project = harness.app.project();
+    assert_eq!(project.models.len(), 2, "its copy still places the model");
+    assert!(
+        project
+            .definitions
+            .values()
+            .any(|d| d.model == Some(ModelId::new("m1")))
+    );
+
+    let before = harness.app.project().clone();
+    harness
+        .run(Command::DeleteInstances(vec![copy.clone()]))
+        .expect("deleted");
+    let project = harness.app.project();
+    assert_eq!(
+        project
+            .models
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>(),
+        ["m2"],
+        "the block's model went with its last instance"
+    );
+    assert!(
+        !project
+            .definitions
+            .values()
+            .any(|d| d.model == Some(ModelId::new("m1"))),
+        "and its definition"
+    );
+    assert!(project.instances.iter().all(|i| i.id != copy));
+    assert_eq!(project.operations.len(), before.operations.len());
+    harness.app.undo();
+    assert_eq!(
+        harness.app.project(),
+        &before,
+        "one undo restores the instance, the definition and the model"
+    );
+    assert!(Arc::ptr_eq(
+        block_payload(harness.app.project()),
+        block_payload(&before)
+    ));
+}
+
+/// Copy and paste of a model. In its own project the pasted instance
+/// has a definition of its own that names the same model: nothing is
+/// embedded twice. Cut takes the model out with its last instance, and
+/// a paste brings it back. In another project the model comes with the
+/// shape, its payload the very one copied, under an id that project has
+/// free; its Top is kept against that project's stock. A project whose
+/// stock has no thickness refuses it. Every project is valid.
+#[test]
+fn a_pasted_model_shares_its_model_here_and_brings_it_elsewhere() {
+    let mut app = relief().app;
+    let payload = Arc::clone(block_payload(app.project()));
+    app.select(Selection::Instances(vec![InstanceId::new("i2")]));
+    assert_eq!(app.copy_selection(), 1);
+    app.paste(None).expect("pasted");
+    let project = app.project();
+    assert_eq!(project.models.len(), 2, "no second copy of the model");
+    let pasted = project.instances.last().unwrap();
+    let definition = &project.definitions[&pasted.definition];
+    assert_eq!(definition.model, Some(ModelId::new("m1")));
+    assert_ne!(pasted.definition.as_str(), "d2", "a shape of its own");
+    assert_eq!(
+        (pasted.z_top_mm, pasted.z_bottom_mm),
+        (Some(6.0), Some(2.0))
+    );
+    assert!(no_errors(project));
+
+    // Cut both: the model goes. Paste: it is back, the same payload.
+    let both = vec![InstanceId::new("i2"), pasted.id.clone()];
+    app.select(Selection::Instances(both));
+    app.cut_selection().expect("cut");
+    assert_eq!(app.project().models.len(), 1);
+    app.paste(None).expect("pasted");
+    let project = app.project();
+    assert_eq!(project.models.len(), 2, "one model for the two shapes");
+    let back = project
+        .models
+        .iter()
+        .find(|m| m.name == "Block")
+        .expect("the block");
+    let ModelShape::Mesh(mesh) = &back.shape else {
+        panic!("a mesh");
+    };
+    assert!(Arc::ptr_eq(&mesh.data, &payload));
+    assert_eq!(
+        project
+            .definitions
+            .values()
+            .filter(|d| d.model == Some(back.id.clone()))
+            .count(),
+        2
+    );
+    assert!(no_errors(project));
+
+    // Another project, 10 mm thick, that has an `m1` of its own.
+    let mut other = relief_project();
+    other.stock.thickness_mm = Some(10.0);
+    other.models[0].name = "Slab".into();
+    let other = dc_project::save(&other).expect("saves");
+    app.open(other.as_bytes(), None).expect("opens");
+    app.paste(None).expect("pasted into another project");
+    let project = app.project();
+    assert_eq!(project.models.len(), 3);
+    let brought = project.models.last().unwrap();
+    assert_eq!(brought.name, "Block");
+    assert!(
+        !["m1", "m2"].contains(&brought.id.as_str()),
+        "a fresh id where its own is taken: {}",
+        brought.id
+    );
+    let ModelShape::Mesh(mesh) = &brought.shape else {
+        panic!("a mesh");
+    };
+    assert!(Arc::ptr_eq(&mesh.data, &payload), "the payload is shared");
+    let placed: Vec<_> = project
+        .instances
+        .iter()
+        .filter(|i| project.definitions[&i.definition].model == Some(brought.id.clone()))
+        .collect();
+    assert_eq!(placed.len(), 2);
+    for instance in placed {
+        // Top 0 in a 6 mm stock is Top 0 in a 10 mm one.
+        assert_eq!(
+            (instance.z_top_mm, instance.z_bottom_mm),
+            (Some(10.0), Some(6.0))
+        );
+    }
+    assert!(no_errors(project));
+    let before = project.clone();
+    app.undo();
+    assert_eq!(app.project().models.len(), 2, "one undo takes it all back");
+    app.redo();
+    assert_eq!(app.project(), &before);
+
+    // No thickness: nothing says where the stock top is.
+    let mut flat = App::new_project().expect("a new project");
+    flat.stock.thickness_mm = None;
+    let flat = dc_project::save(&flat).expect("saves");
+    app.open(flat.as_bytes(), None).expect("opens");
+    assert!(app.paste(None).is_err(), "refused, with the reason");
+    assert!(app.project().models.is_empty());
+    assert!(app.project().instances.is_empty());
 }
