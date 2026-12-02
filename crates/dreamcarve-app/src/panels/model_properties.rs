@@ -1,0 +1,385 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Properties of a model (phase 7 functional spec, capabilities 131 and
+//! 132; `docs/specs/phase-7/design.md`, "Visual design"): the section
+//! that stands above the placement fields while the one selected
+//! instance places a model, as a drawn shape's sizes do.
+//!
+//! A mesh shows its **Size** along X, Y and Z, with a lock at their
+//! right that scales the model as a whole while it is closed; **Top**,
+//! with **Bottom** read back under it; **Turn** about X and about Y,
+//! each with buttons a quarter turn either way, and *Reset*; and how it
+//! was stood when it was added: its units, its up axis and the flip. A
+//! heightmap shows its **Width** and **Height**, with the link that
+//! keeps the picture's proportions; **Top**; **White at** and **Black
+//! at** with *Invert*; its **Curve** and its **Smoothing**.
+//!
+//! The rows and their commands are `dc_app::models`'; each edit is one
+//! `SetModel`, and a value it refuses is said in the status bar, as a
+//! placement field's is. A model standing above the stock top or
+//! reaching below its bottom is allowed: validation's warning marks Top,
+//! or stands under Bottom.
+//!
+//! The model's file (its Source: path, state, Relink, Update
+//! automatically) is slice 14's section, which goes under this one, at
+//! the place marked in [`show`].
+
+use dc_app::models::{self, ModelSection, Row};
+use dc_app::{CommandError, StrKey};
+use dc_job::model::ModelEdit;
+use dc_project::{InstanceId, MeshUnits, UpAxis};
+use eframe::egui::{self, Id, Rect, Stroke, TextStyle, Ui, UiBuilder};
+
+use crate::shell::theme::{self, Palette};
+use crate::shell::window::{Action, FrameState};
+use crate::widgets::button::{ButtonSpec, Kind, button, text};
+use crate::widgets::icon::Icon;
+use crate::widgets::segmented::segmented;
+use crate::widgets::toggle::toggle;
+use crate::widgets::unit_field::{UnitField, field as unit_field, row};
+
+/// The lock's column right of the size fields, px, and its toggle.
+const LOCK_COLUMN_PX: f32 = 28.0;
+const LOCK_GAP_PX: f32 = 4.0;
+const BRACKET_TICK_PX: f32 = 6.0;
+/// A quarter-turn button, px wide and high: room for *+90°*.
+const TURN_BUTTON_PX: f32 = 40.0;
+const TURN_BUTTON_HEIGHT_PX: f32 = 28.0;
+
+/// Where the sizes' lock lives: view state, as the placement fields'
+/// proportion link is. Kept for the instance, so another model starts
+/// from how it is scaled.
+fn lock_id(instance: &InstanceId) -> Id {
+    Id::unique(("model_sizes_free", instance.as_str()))
+}
+
+/// Whether the sizes of `section`'s model are free of each other: as
+/// last set for this instance, else whether the model is not scaled as
+/// a whole.
+fn sizes_free(ctx: &egui::Context, section: &ModelSection) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(lock_id(&section.instance)))
+        .unwrap_or(!section.even)
+}
+
+/// Pushes what `result` came to: the command, or the refusal for the
+/// status bar.
+fn push(result: Result<dc_app::Command, CommandError>, out: &mut Vec<Action>) {
+    match result {
+        Ok(command) => out.push(Action::Run(Box::new(command))),
+        Err(CommandError::NothingToDo) => {}
+        Err(e) => out.push(Action::Refused(e.to_string())),
+    }
+}
+
+/// One field's row; the row's vertical middle, and whether its field is
+/// narrowed to leave `column_px` free at its right.
+fn field_row(
+    ui: &mut Ui,
+    state: &FrameState<'_>,
+    section: &ModelSection,
+    shown: &Row,
+    column_px: f32,
+    out: &mut Vec<Action>,
+) -> f32 {
+    let strings = state.app.strings();
+    let id = Id::unique(("model_field", shown.field.key()));
+    let (label, output) = row(ui, &shown.label, &shown.help, |ui| {
+        if column_px > 0.0 {
+            ui.set_max_width((ui.available_width() - column_px).max(0.0));
+        }
+        unit_field(
+            ui,
+            UnitField {
+                enabled: shown.enabled,
+                disabled_reason: (!shown.enabled).then(|| strings.get(StrKey::PlacementLockedNote)),
+                problems: Some(&shown.problems),
+                ..UnitField::new(id, &shown.label, &shown.text, shown.unit)
+            },
+        )
+    });
+    let _ = output.response.labelled_by(label.id);
+    if let Some(typed) = output.committed {
+        let free = sizes_free(ui.ctx(), section);
+        push(
+            models::typed(state.app, section, shown.field, &typed, free),
+            out,
+        );
+    }
+    label.rect.center().y
+}
+
+/// The lock right of the size rows: a bracket from the first row's
+/// middle to the last's, with a quiet toggle on it holding `lock`
+/// (the sizes scale together) or `lock-open` (each is its own).
+fn sizes_lock(
+    ui: &mut Ui,
+    state: &FrameState<'_>,
+    section: &ModelSection,
+    (top, bottom): (f32, f32),
+) {
+    let palette = Palette::current(ui);
+    let strings = state.app.strings();
+    let free = sizes_free(ui.ctx(), section);
+    let enabled = !section.locked;
+    let x = ui.max_rect().right() - LOCK_COLUMN_PX / 2.0;
+    let stroke = Stroke::new(1.0, palette.border_strong);
+    let painter = ui.painter();
+    for y in [top, bottom] {
+        painter.line_segment(
+            [egui::pos2(x - BRACKET_TICK_PX, y), egui::pos2(x, y)],
+            stroke,
+        );
+    }
+    painter.vline(x, top..=bottom, stroke);
+    let toggle = Rect::from_center_size(
+        egui::pos2(x, f32::midpoint(top, bottom)),
+        egui::vec2(LOCK_COLUMN_PX, LOCK_COLUMN_PX),
+    );
+    painter.rect_filled(
+        toggle.shrink(2.0),
+        theme::CONTROL_RADIUS_PX,
+        palette.surface_panel,
+    );
+    let name = strings.get(if section.mesh.is_some() {
+        StrKey::ModelLock
+    } else {
+        StrKey::ModelLockProportions
+    });
+    let (icon, colour) = match (free, enabled) {
+        (true, true) => (Icon::LockOpen, palette.text_secondary),
+        (false, true) => (Icon::Lock, palette.text_primary),
+        (true, false) => (Icon::LockOpen, palette.text_disabled),
+        (false, false) => (Icon::Lock, palette.text_disabled),
+    };
+    let spec = ButtonSpec::new(Kind::Quiet, "")
+        .width(LOCK_COLUMN_PX)
+        .height(LOCK_COLUMN_PX)
+        .named(name)
+        .tooltip(name)
+        .pressed(!free)
+        .enabled(enabled);
+    // A child of its own, placed over the rows: it takes no room.
+    let mut over = ui.new_child(UiBuilder::new().max_rect(toggle));
+    let clicked = button(&mut over, spec).clicked();
+    let glyph = icon.galley(ui, theme::ICON_SMALL_PX, colour);
+    ui.painter()
+        .galley(toggle.center() - glyph.size() / 2.0, glyph, colour);
+    if clicked {
+        ui.data_mut(|d| d.insert_temp(lock_id(&section.instance), !free));
+    }
+}
+
+/// A mesh's turn rows, each with a quarter turn either way, then
+/// *Reset*; and how it stands.
+fn mesh_rows(ui: &mut Ui, state: &FrameState<'_>, section: &ModelSection, out: &mut Vec<Action>) {
+    let Some(mesh) = &section.mesh else {
+        return;
+    };
+    let strings = state.app.strings();
+    for (shown, axis) in mesh
+        .turn
+        .iter()
+        .zip([StrKey::ModelAxisX, StrKey::ModelAxisY])
+    {
+        let column = 2.0 * TURN_BUTTON_PX + LOCK_GAP_PX + 2.0;
+        let middle = field_row(ui, state, section, shown, column, out);
+        // The two buttons, in the room the field left at its right.
+        let right = ui.max_rect().right();
+        let slots = Rect::from_center_size(
+            egui::pos2(right - TURN_BUTTON_PX - 1.0, middle),
+            egui::vec2(2.0 * TURN_BUTTON_PX + 2.0, TURN_BUTTON_HEIGHT_PX),
+        );
+        let mut over = ui.new_child(
+            UiBuilder::new()
+                .max_rect(slots)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        over.spacing_mut().item_spacing.x = 2.0;
+        for (by_deg, face, name) in [
+            (-90.0, StrKey::ModelTurnBackFace, StrKey::ModelTurnBack),
+            (90.0, StrKey::ModelTurnOnFace, StrKey::ModelTurnOn),
+        ] {
+            let name = strings.fmt(name, &[("axis", strings.get(axis))]);
+            let spec = ButtonSpec::new(Kind::Quiet, strings.get(face))
+                .width(TURN_BUTTON_PX)
+                .height(TURN_BUTTON_HEIGHT_PX)
+                .named(&name)
+                .tooltip(&name);
+            if button(&mut over, spec).clicked() {
+                push(
+                    models::turn_by(state.app, section, shown.field, by_deg),
+                    out,
+                );
+            }
+        }
+    }
+    ui.horizontal(|ui| {
+        ui.add_space(crate::widgets::row::FIELD_COLUMN_PX);
+        let reset = ButtonSpec::new(Kind::Secondary, strings.get(StrKey::ModelTurnReset))
+            .tooltip(strings.get(StrKey::ModelTurnResetHelp))
+            .enabled(mesh.turned);
+        if button(ui, reset).clicked() {
+            out.push(Action::run(models::set(
+                section,
+                ModelEdit::Turn {
+                    x_deg: 0.0,
+                    y_deg: 0.0,
+                },
+            )));
+        }
+    });
+    ui.add_space(4.0);
+    // How it was stood when it was added, to choose again.
+    let choice =
+        |ui: &mut Ui, label: StrKey, help: StrKey, salt: &str, options: &[&str], at: usize| {
+            let label_text = strings.get(label);
+            let label = crate::widgets::row::inline_label(ui, label_text, strings.get(help));
+            let shown = ui.scope(|ui| {
+                segmented(
+                    ui,
+                    Id::unique(("model_choice", salt)),
+                    options,
+                    at,
+                    ui.available_width(),
+                )
+            });
+            let _ =
+                crate::widgets::help::control(ui, shown.response, label_text).labelled_by(label.id);
+            ui.add_space(4.0);
+            shown.inner
+        };
+    const UNITS: [MeshUnits; 2] = [MeshUnits::Mm, MeshUnits::Inch];
+    let units = [
+        strings.get(StrKey::AppModelUnitsMm),
+        strings.get(StrKey::AppModelUnitsInch),
+    ];
+    let at = UNITS.iter().position(|u| *u == mesh.units).unwrap_or(0);
+    if let Some(units) = choice(
+        ui,
+        StrKey::AppModelUnits,
+        StrKey::AppModelUnitsHelp,
+        "units",
+        &units,
+        at,
+    )
+    .and_then(|chosen| UNITS.get(chosen))
+    {
+        out.push(Action::run(models::set(section, ModelEdit::Units(*units))));
+    }
+    const AXES: [UpAxis; 3] = [UpAxis::Z, UpAxis::Y, UpAxis::X];
+    let axes = [
+        strings.get(StrKey::AppModelUpZ),
+        strings.get(StrKey::AppModelUpY),
+        strings.get(StrKey::AppModelUpX),
+    ];
+    let at = AXES.iter().position(|a| *a == mesh.up).unwrap_or(0);
+    if let Some(up) = choice(
+        ui,
+        StrKey::AppModelUp,
+        StrKey::AppModelUpHelp,
+        "up",
+        &axes,
+        at,
+    )
+    .and_then(|chosen| AXES.get(chosen))
+    {
+        out.push(Action::run(models::set(section, ModelEdit::Up(*up))));
+    }
+    let flip = strings.get(StrKey::AppModelFlip);
+    let (label, switch) = row(ui, flip, strings.get(StrKey::AppModelFlipHelp), |ui| {
+        toggle(ui, mesh.flipped, flip)
+    });
+    if switch.labelled_by(label.id).clicked() {
+        out.push(Action::run(models::set(
+            section,
+            ModelEdit::Flipped(!mesh.flipped),
+        )));
+    }
+}
+
+/// A heightmap's rows: its two depths with *Invert*, its curve and its
+/// smoothing, and what its values were in a 32-bit file.
+fn heightmap_rows(
+    ui: &mut Ui,
+    state: &FrameState<'_>,
+    section: &ModelSection,
+    out: &mut Vec<Action>,
+) {
+    let Some(heightmap) = &section.heightmap else {
+        return;
+    };
+    let strings = state.app.strings();
+    for shown in &heightmap.depths {
+        field_row(ui, state, section, shown, 0.0, out);
+    }
+    ui.horizontal(|ui| {
+        ui.add_space(crate::widgets::row::FIELD_COLUMN_PX);
+        let invert = ButtonSpec::new(Kind::Secondary, strings.get(StrKey::AppModelInvert))
+            .tooltip(strings.get(StrKey::AppModelInvertHelp));
+        if button(ui, invert).clicked() {
+            out.push(Action::run(models::set(section, ModelEdit::Invert)));
+        }
+    });
+    ui.add_space(4.0);
+    field_row(ui, state, section, &heightmap.curve, 0.0, out);
+    field_row(ui, state, section, &heightmap.smoothing, 0.0, out);
+    if let Some(values) = &heightmap.values {
+        crate::widgets::row::hint(ui, values);
+    }
+}
+
+/// The Model section of the one selected instance `id`: nothing for an
+/// instance that places no model.
+pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &mut Vec<Action>) {
+    let Some(section) = models::section(state.app, id) else {
+        return;
+    };
+    let palette = Palette::current(ui);
+    text(
+        ui,
+        &section.title,
+        TextStyle::Name(theme::TITLE.into()),
+        palette.text_primary,
+    );
+    ui.add_space(4.0);
+    // The sizes, and the lock at their right.
+    let mut middles = Vec::with_capacity(section.sizes.len());
+    for shown in &section.sizes {
+        middles.push(field_row(
+            ui,
+            state,
+            &section,
+            shown,
+            LOCK_GAP_PX + LOCK_COLUMN_PX,
+            out,
+        ));
+    }
+    if let (Some(first), Some(last)) = (middles.first(), middles.last()) {
+        sizes_lock(ui, state, &section, (*first, *last));
+    }
+    // Top, and Bottom read back under it.
+    field_row(ui, state, &section, &section.top, 0.0, out);
+    if section.bottom_problems.is_empty() {
+        crate::widgets::row::hint(ui, &section.bottom);
+    } else {
+        // Below the stock: what is down there is not cut.
+        crate::widgets::row::derived(ui, true, &section.bottom);
+        crate::widgets::row::line(ui, true, &section.bottom_problems.text());
+    }
+    ui.add_space(4.0);
+    mesh_rows(ui, state, &section, out);
+    heightmap_rows(ui, state, &section, out);
+    // Slice 14: the model's Source goes here (its file's path and state,
+    // Show in folder, Open, Relink…, Update automatically), from
+    // `dc_app::links` and `ModelSection`.
+    ui.add_space(8.0);
+    let (rule, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
+    ui.painter().hline(
+        rule.x_range(),
+        rule.center().y,
+        Stroke::new(1.0, palette.border_default),
+    );
+    ui.add_space(8.0);
+}

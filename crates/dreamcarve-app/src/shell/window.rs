@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Instant;
 
-use dc_app::import::{Dropped, FileKind, PictureImport, Purpose};
+use dc_app::import::{Dropped, FileKind, ModelImport, PictureImport, Purpose};
 use dc_app::onboarding::Thumbnail;
 use dc_app::steps::{self, Step};
 use dc_app::{App, Command, Prefs, SnapshotId, StrKey, Strings};
@@ -66,11 +66,14 @@ pub enum Example {
     Plaque,
     /// The phase 3 sign, `tests/fixtures/sign.dcv`.
     Sign,
+    /// The phase 7 relief, `tests/fixtures/relief.dcv`: a project with a
+    /// model in it (functional spec, capability 154).
+    Relief,
 }
 
 impl Example {
     /// Every example, in the start screen's order.
-    pub const ALL: [Self; 3] = [Self::Coaster, Self::Plaque, Self::Sign];
+    pub const ALL: [Self; 4] = [Self::Coaster, Self::Plaque, Self::Sign, Self::Relief];
 
     /// Its name on its card.
     pub(crate) const fn name(self) -> StrKey {
@@ -78,6 +81,7 @@ impl Example {
             Self::Coaster => StrKey::AppEmptyCoaster,
             Self::Plaque => StrKey::AppEmptyPlaque,
             Self::Sign => StrKey::AppEmptySign,
+            Self::Relief => StrKey::AppEmptyRelief,
         }
     }
 
@@ -87,6 +91,7 @@ impl Example {
             Self::Coaster => StrKey::AppEmptyCoasterTeaches,
             Self::Plaque => StrKey::AppEmptyPlaqueTeaches,
             Self::Sign => StrKey::AppEmptySignTeaches,
+            Self::Relief => StrKey::AppEmptyReliefTeaches,
         }
     }
 
@@ -96,6 +101,7 @@ impl Example {
             Self::Coaster => COASTER_DCV,
             Self::Plaque => PLAQUE_DCV,
             Self::Sign => SIGN_DCV,
+            Self::Relief => RELIEF_DCV,
         }
     }
 
@@ -118,6 +124,8 @@ const COASTER_DCV: &[u8] = include_bytes!("../../../../tests/fixtures/coaster.dc
 const PLAQUE_DCV: &[u8] = include_bytes!("../../../../tests/fixtures/plaque.dcv");
 /// The sign the phase 3 quick start builds.
 const SIGN_DCV: &[u8] = include_bytes!("../../../../tests/fixtures/sign.dcv");
+/// The relief of phase 7: a small model on its stock, ready to look at.
+const RELIEF_DCV: &[u8] = include_bytes!("../../../../tests/fixtures/relief.dcv");
 
 /// A page of the published book that Help opens (capability 79).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,6 +168,11 @@ pub trait Dialogs {
     fn open_picture(&mut self, _title: &str) -> Option<PathBuf> {
         None
     }
+    /// Asks for a model to add: a mesh (STL, OBJ, 3MF) or a picture of
+    /// heights (PNG, JPEG, TIFF).
+    fn open_model(&mut self, _title: &str) -> Option<PathBuf> {
+        None
+    }
     /// Asks for a tool library to import: a Fusion `.tools` or `.json`,
     /// or a DreamCarve library.
     fn open_library(&mut self, _title: &str) -> Option<PathBuf> {
@@ -190,6 +203,7 @@ pub struct NativeDialogs {
     project_filter: String,
     drawing_filter: String,
     picture_filter: String,
+    model_filter: String,
     library_filter: String,
     setup_sheet_filter: String,
     font_filter: String,
@@ -203,6 +217,7 @@ impl NativeDialogs {
             project_filter: strings.get(StrKey::AppDialogProjectFilter).to_owned(),
             drawing_filter: strings.get(StrKey::AppDialogDrawingFilter).to_owned(),
             picture_filter: strings.get(StrKey::AppDialogPictureFilter).to_owned(),
+            model_filter: strings.get(StrKey::AppDialogModelFilter).to_owned(),
             library_filter: strings.get(StrKey::AppDialogLibraryFilter).to_owned(),
             setup_sheet_filter: strings.get(StrKey::ExportSetupSheetFilter).to_owned(),
             font_filter: strings.get(StrKey::AppDialogFontFilter).to_owned(),
@@ -237,6 +252,16 @@ impl Dialogs for NativeDialogs {
         rfd::FileDialog::new()
             .set_title(title)
             .add_filter(&self.picture_filter, &["png", "jpg", "jpeg"])
+            .pick_file()
+    }
+
+    fn open_model(&mut self, title: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .set_title(title)
+            .add_filter(
+                &self.model_filter,
+                &["stl", "obj", "3mf", "png", "jpg", "jpeg", "tif", "tiff"],
+            )
             .pick_file()
     }
 
@@ -343,6 +368,14 @@ pub(crate) enum Action {
     NewFromPicture,
     /// Something the Add picture sheet asked for.
     PictureSheet(panels::picture::Request),
+    /// File ▸ Add Model to Project…, the Design step's *Add model*
+    /// (phase 7, capability 128).
+    ImportModel,
+    /// File ▸ New Project from Model…, the start screen's *New from
+    /// model…*.
+    NewFromModel,
+    /// Something the model sheet asked for.
+    ModelSheet(panels::model::Request),
     Undo,
     Redo,
     Quit,
@@ -616,19 +649,32 @@ enum Pending {
     Example(Example),
     NewFromDrawing,
     NewFromPicture,
+    NewFromModel,
     /// A `.dcv` dropped on the window.
     Dropped(PathBuf),
 }
 
+/// What the import thread hands back.
+enum Landed {
+    /// A picture, decoded: the Add picture sheet's model.
+    Picture(PictureImport),
+    /// A model's file, read and parsed: the model sheet's model.
+    Model(Box<ModelImport>),
+    /// The file could not be read: why.
+    Failed(String),
+}
+
 /// A picture being decoded on its own thread, for the Add picture sheet
-/// to open over when it lands. Decoding is `dc-import`'s, as `image add`
-/// decodes; a large PNG or a camera's JPEG takes longer than a frame, so
-/// the window never waits for it.
+/// to open over when it lands, or a model's file being read and parsed
+/// there for the model sheet (phase 7). Decoding and parsing are
+/// `dc-import`'s, as `image add` and `model add` do them; a large PNG, a
+/// camera's JPEG or a mesh of a million triangles takes longer than a
+/// frame, so the window never waits for it.
 struct PictureOpening {
     /// Where the file is.
     path: PathBuf,
     /// The sheet's model, once decoded.
-    decoded: Receiver<PictureImport>,
+    decoded: Receiver<Landed>,
     /// What the status bar says meanwhile, taken back when it lands.
     reading: String,
 }
@@ -648,8 +694,11 @@ pub struct Shell {
     import: Option<panels::import::Sheet>,
     /// The Add picture sheet, while open.
     picture: Option<panels::picture::Sheet>,
-    /// The picture being decoded for that sheet, until it lands.
+    /// The picture being decoded for that sheet, or the model being read
+    /// for the model sheet, until it lands.
     picture_opening: Option<PictureOpening>,
+    /// The model sheet, while open (phase 7).
+    model: Option<panels::model::Sheet>,
     /// The Export step's choices, plan and last result, for the project
     /// that is open (#547).
     export: panels::export::Export,
@@ -802,6 +851,7 @@ impl Shell {
             import: None,
             picture: None,
             picture_opening: None,
+            model: None,
             export,
             setup_sheet: None,
             estimate,
@@ -946,11 +996,24 @@ impl Shell {
         self.step == Step::Export && self.export.planning(&self.app)
     }
 
-    /// Whether a picture is being decoded for the Add picture sheet,
-    /// which opens when it lands.
+    /// Whether a picture is being decoded for the Add picture sheet, or
+    /// a model read for the model sheet, which opens when it lands.
     #[must_use]
     pub fn opening_picture(&self) -> bool {
         self.picture_opening.is_some()
+    }
+
+    /// How many of the project's models have their picture for the 2D
+    /// Viewport made, and whether one is still being made on its thread.
+    #[must_use]
+    pub fn model_pictures(&self) -> (usize, bool) {
+        self.viewport.model_pictures()
+    }
+
+    /// The model sheet's state, while the sheet is open.
+    #[must_use]
+    pub fn model_sheet(&self) -> Option<&ModelImport> {
+        self.model.as_ref().map(panels::model::Sheet::model)
     }
 
     /// Whether the Warnings drawer is open.
@@ -1123,6 +1186,15 @@ impl Shell {
                     self.open_picture(&path, Purpose::New);
                 }
             }
+            Pending::NewFromModel => {
+                let title = self
+                    .strings()
+                    .get(StrKey::AppDialogNewFromModelTitle)
+                    .to_owned();
+                if let Some(path) = self.dialogs.open_model(&title) {
+                    self.open_model(&path, Purpose::New);
+                }
+            }
             Pending::Dropped(path) => self.drop_file(&path),
         }
     }
@@ -1184,9 +1256,20 @@ impl Shell {
     /// large one never holds a frame.
     fn drop_file(&mut self, path: &Path) {
         let name = files::file_name(path);
-        if let Some(FileKind::Picture(_)) = FileKind::of(&name) {
-            self.open_picture(path, Purpose::Import);
-            return;
+        match FileKind::of(&name) {
+            // A dropped picture is a picture, as it always was: the Add
+            // picture sheet, whose *Add as a model instead…* reads it as
+            // heights.
+            Some(FileKind::Picture(_)) => {
+                self.open_picture(path, Purpose::Import);
+                return;
+            }
+            // A mesh, or a TIFF, is a model and nothing else.
+            Some(FileKind::Model(_)) => {
+                self.open_model(path, Purpose::Import);
+                return;
+            }
+            _ => {}
         }
         let bytes = match files::read(path) {
             Ok(bytes) => bytes,
@@ -1202,12 +1285,19 @@ impl Shell {
             }
             Ok(Dropped::Drawing(model)) => {
                 self.picture = None;
+                self.model = None;
                 self.picture_opening = None;
                 self.import = Some(panels::import::Sheet::of(path, *model));
             }
             Ok(Dropped::Picture(model)) => {
                 self.import = None;
+                self.model = None;
                 self.picture = Some(panels::picture::Sheet::new(path, *model));
+            }
+            Ok(Dropped::Model(model)) => {
+                self.import = None;
+                self.picture = None;
+                self.model = Some(panels::model::Sheet::new(path, *model));
             }
             Err(dc_app::CommandError::Load(e)) => self.open_failed(path, &e.to_string()),
             Err(e) => self.message = Some(e.to_string()),
@@ -1331,6 +1421,7 @@ impl Shell {
                 // The newest file wins: a picture still being decoded is
                 // let go.
                 self.picture = None;
+                self.model = None;
                 self.picture_opening = None;
                 self.import = Some(panels::import::Sheet::new(
                     path, &name, format, bytes, purpose,
@@ -1375,7 +1466,9 @@ impl Shell {
             .spawn(move || {
                 // The window may have gone, or opened another file: then
                 // nobody is listening, and that is fine.
-                let _ = send.send(PictureImport::open(format, &name, &bytes, purpose));
+                let _ = send.send(Landed::Picture(PictureImport::open(
+                    format, &name, &bytes, purpose,
+                )));
             });
         match spawned {
             Ok(_) => {
@@ -1386,6 +1479,7 @@ impl Shell {
                 self.message = Some(reading.clone());
                 self.import = None;
                 self.picture = None;
+                self.model = None;
                 self.picture_opening = Some(PictureOpening {
                     path: path.to_path_buf(),
                     decoded,
@@ -1396,6 +1490,124 @@ impl Shell {
         }
     }
 
+    /// Opens the model sheet on the file at `path`, to add to the project
+    /// or, for `Purpose::New`, to make a new project round; or says why
+    /// not. A mesh, a TIFF, and a PNG or a JPEG too: whoever asks for a
+    /// model has said the picture is one of heights. The file is read
+    /// and parsed on the import thread, with what the project will
+    /// record of it; the sheet opens when it lands
+    /// ([`Shell::poll_picture`]).
+    fn open_model(&mut self, path: &Path, purpose: Purpose) {
+        let name = files::file_name(path);
+        let Some(format) = FileKind::as_model(&name) else {
+            self.message = Some(
+                self.strings()
+                    .fmt(StrKey::AppMessageNotAModel, &[("name", &name)]),
+            );
+            return;
+        };
+        // The project's own file, which a source beside it is recorded
+        // relative to. A project not saved yet, and a new one, has none:
+        // the source is then recorded where it is.
+        let project_file = match purpose {
+            Purpose::Import => self.app.source().map(Path::to_path_buf),
+            Purpose::New => None,
+        }
+        .unwrap_or_default();
+        let file = path.to_path_buf();
+        let (send, decoded) = mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("dreamcarve-model".to_owned())
+            .spawn(move || {
+                let landed = match dreamcarve_shell::model_source::read(&project_file, &file) {
+                    Ok((bytes, source)) => Landed::Model(Box::new(ModelImport::open(
+                        format,
+                        &name,
+                        &bytes,
+                        Some(source),
+                        purpose,
+                    ))),
+                    Err(e) => Landed::Failed(e.to_string()),
+                };
+                // Nobody listens once another file was opened: fine.
+                let _ = send.send(landed);
+            });
+        match spawned {
+            Ok(_) => {
+                let reading = self.strings().fmt(
+                    StrKey::AppMessageReadingPicture,
+                    &[("name", &files::file_name(path))],
+                );
+                self.message = Some(reading.clone());
+                self.import = None;
+                self.picture = None;
+                self.model = None;
+                self.picture_opening = Some(PictureOpening {
+                    path: path.to_path_buf(),
+                    decoded,
+                    reading,
+                });
+            }
+            Err(e) => self.message = Some(e.to_string()),
+        }
+    }
+
+    /// What the model sheet asked for.
+    fn model_request(&mut self, request: panels::model::Request) {
+        let Some(sheet) = self.model.take() else {
+            return;
+        };
+        match request {
+            panels::model::Request::Close => {}
+            panels::model::Request::Choose => {
+                let title = self.strings().get(StrKey::AppDialogModelTitle).to_owned();
+                let purpose = sheet.model().purpose();
+                match self.dialogs.open_model(&title) {
+                    Some(path) => {
+                        // The sheet stays until the new file lands, and
+                        // if the file is no model.
+                        self.open_model(&path, purpose);
+                        self.model = Some(sheet);
+                    }
+                    None => self.model = Some(sheet),
+                }
+            }
+            panels::model::Request::Confirm => {
+                let model = sheet.model();
+                let name = model.name().to_owned();
+                let count = model.count().to_string();
+                let result = match model.purpose() {
+                    Purpose::Import => self.app.import_model(model).map(|_| {
+                        // The model is on the Design step, selected.
+                        self.go_to(Step::Design);
+                        self.viewport.refit_if_fitted();
+                        self.strings().fmt(
+                            StrKey::AppMessageImportedModel,
+                            &[("count", &count), ("name", &name)],
+                        )
+                    }),
+                    Purpose::New => self.app.new_from_model(model).map(|()| {
+                        self.import_warnings = 0;
+                        self.viewport.fit_on_next_frame();
+                        self.strings()
+                            .fmt(StrKey::AppMessageNewFromModel, &[("name", &name)])
+                    }),
+                };
+                match result {
+                    Ok(message) => self.message = Some(message),
+                    Err(e) => {
+                        let reason = e.to_string();
+                        self.message = Some(self.strings().fmt(
+                            StrKey::AppMessageImportFailed,
+                            &[("name", &name), ("reason", &reason)],
+                        ));
+                        self.model = Some(sheet);
+                    }
+                }
+            }
+        }
+    }
+
     /// Opens the Add picture sheet once its picture is decoded; whether
     /// one is still on its way.
     fn poll_picture(&mut self) -> bool {
@@ -1403,15 +1615,32 @@ impl Shell {
             return false;
         };
         match opening.decoded.try_recv() {
-            Ok(model) => {
+            Ok(landed) => {
                 if self.message.as_deref() == Some(opening.reading.as_str()) {
                     self.message = None;
                 }
                 // A sheet opened meanwhile (the unsaved-changes one, the
                 // library) keeps the window: the picture is dropped.
-                if self.sheet.is_none() && self.library.is_none() {
-                    self.import = None;
-                    self.picture = Some(panels::picture::Sheet::new(&opening.path, model));
+                let free = self.sheet.is_none() && self.library.is_none();
+                match landed {
+                    Landed::Picture(model) if free => {
+                        self.import = None;
+                        self.model = None;
+                        self.picture = Some(panels::picture::Sheet::new(&opening.path, model));
+                    }
+                    Landed::Model(model) if free => {
+                        self.import = None;
+                        self.picture = None;
+                        self.model = Some(panels::model::Sheet::new(&opening.path, *model));
+                    }
+                    Landed::Failed(reason) => {
+                        let name = files::file_name(&opening.path);
+                        self.message = Some(self.strings().fmt(
+                            StrKey::AppMessageImportFailed,
+                            &[("name", &name), ("reason", &reason)],
+                        ));
+                    }
+                    Landed::Picture(_) | Landed::Model(_) => {}
                 }
                 false
             }
@@ -1432,6 +1661,11 @@ impl Shell {
         };
         match request {
             panels::picture::Request::Close => {}
+            // The picture is one of heights: the model sheet takes it.
+            panels::picture::Request::AsModel => {
+                let (path, purpose) = (sheet.path().to_path_buf(), sheet.model().purpose());
+                self.open_model(&path, purpose);
+            }
             panels::picture::Request::Choose => {
                 let title = self.strings().get(StrKey::AppDialogPictureTitle).to_owned();
                 let purpose = sheet.model().purpose();
@@ -1575,6 +1809,7 @@ impl Shell {
                 Some(FileKind::Project) => {
                     self.import = None;
                     self.picture = None;
+                    self.model = None;
                     self.request(ctx, Pending::Dropped(path));
                 }
                 _ => self.drop_file(&path),
@@ -1584,6 +1819,7 @@ impl Shell {
             || self.library.is_some()
             || self.import.is_some()
             || self.picture.is_some()
+            || self.model.is_some()
             || self.export.result_sheet().is_some();
         focus::begin(ctx, sheet_open);
         if self.app.target_editing().is_some() {
@@ -1773,6 +2009,14 @@ impl Shell {
             }
             Action::NewFromPicture => self.request(ctx, Pending::NewFromPicture),
             Action::PictureSheet(request) => self.picture_request(request),
+            Action::ImportModel => {
+                let title = self.strings().get(StrKey::AppDialogModelTitle).to_owned();
+                if let Some(path) = self.dialogs.open_model(&title) {
+                    self.open_model(&path, Purpose::Import);
+                }
+            }
+            Action::NewFromModel => self.request(ctx, Pending::NewFromModel),
+            Action::ModelSheet(request) => self.model_request(request),
             Action::Undo => {
                 self.app.undo();
             }
@@ -1845,6 +2089,11 @@ impl Shell {
                 self.app.prefs_mut().sections.insert(name, true);
             }
             Action::Refused(reason) => self.message = Some(reason),
+            // A tool that changes an outline is not for a model
+            // (capability 154): the reason, and the tool in hand stays.
+            Action::Arm(tool) if self.app.arm_refusal(tool).is_some() => {
+                self.message = self.app.arm_refusal(tool);
+            }
             Action::Arm(tool) => {
                 self.app.arm(tool);
                 if self.app.tool() != dc_app::Tool::Select {
@@ -2801,6 +3050,15 @@ impl eframe::App for Shell {
                 &ctx,
                 self.app.strings(),
                 self.app.project().display_units,
+                sheet,
+                &mut actions,
+            );
+        } else if let Some(sheet) = self.model.as_mut() {
+            panels::model::show(
+                &ctx,
+                self.app.strings(),
+                self.app.project(),
+                self.sim.render_state(),
                 sheet,
                 &mut actions,
             );

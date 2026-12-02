@@ -61,6 +61,7 @@ mod draft;
 mod layers;
 pub(crate) mod legend;
 mod lod;
+mod models;
 mod pictures;
 pub(crate) mod renderer;
 pub(crate) mod tab_tool;
@@ -286,6 +287,8 @@ pub(crate) struct ViewportState {
     picture_preview: Option<pictures::Preview>,
     /// The pictures' mip chains, built once per stored picture.
     picture_mips: pictures::Mips,
+    /// The models' pictures from above, made once per model (phase 7).
+    model_views: models::Views,
     /// The tab being dragged and where the release will put it, in
     /// definition space.
     tab_preview: Option<(TabId, f64, f64)>,
@@ -506,6 +509,12 @@ impl ViewportState {
     /// The operations whose toolpaths the last frame drew, bottom first.
     pub(crate) fn drawn(&self) -> &[OperationId] {
         &self.drawn
+    }
+
+    /// How many models' pictures are made and whether one is still on
+    /// its way: what the Viewport draws of the project's models.
+    pub(crate) fn model_pictures(&self) -> (usize, bool) {
+        (self.model_views.ready(), self.model_views.building())
     }
 
     /// The depth ramp, legend and extents of `app`'s Scene, computed once
@@ -1492,12 +1501,15 @@ fn frame(
     } else {
         theme::PICTURE_DIMMED
     };
-    let picture_quads = pictures::quads(
+    let mut picture_quads = pictures::quads(
         scene.bitmaps(),
         &view.picture_mips,
         view.picture_preview.as_ref(),
         strength,
     );
+    // The models, over the pictures and under the shapes: each its
+    // picture from above, where its instance places it.
+    picture_quads.extend(models::quads(scene.models(), &view.model_views, palette));
     let derived = view.derived(app);
     let toolpaths = toolpath_layers(state, view, band, &derived);
     let arrows_layer = arrow_layer(state, view, camera, band);
@@ -2335,6 +2347,10 @@ pub(crate) fn show(
             // The pictures' mip chains: a large one's is built on its own
             // thread, and the frame looks again until it lands.
             if view.picture_mips.follow(app.scene().bitmaps()) {
+                ui.ctx().request_repaint_after(crate::shell::worker::POLL);
+            }
+            // The models' pictures, each made on a thread of its own.
+            if view.model_views.follow(app.scene().models()) {
                 ui.ctx().request_repaint_after(crate::shell::worker::POLL);
             }
             let frame = frame(state, view, &camera, palette);

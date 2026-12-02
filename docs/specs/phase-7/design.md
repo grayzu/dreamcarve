@@ -713,7 +713,9 @@ pub struct Update { pub path: String, pub stamp: SourceStamp, pub changes: Vec<M
 pub fn update(project: &Project, path: &str, file: &Reread, stamp: SourceStamp) -> Result<Update, JobError>;
 pub fn apply_update(project: &Project, update: &Update) -> Result<Project, JobError>;   // UpdateModels, `model update`
 pub fn place_added(project: &Project, update: &Update) -> Result<Placed, JobError>;     // the new bodies, when asked for
-pub fn top_view(model: &Model, longest_px: u32) -> Result<Grayscale, JobError>;       // the 2D Viewport's picture
+pub struct TopView { pub plan: Rect, pub shade: Grayscale, pub heights: Option<Grayscale> }   // heights: 0 none, 1 low to 255 high
+pub fn top_view(model: &Model, longest_px: u32) -> Result<TopView, JobError>;         // the 2D Viewport's picture
+pub fn world_heights(project: &Project, instance: &InstanceId, area: Rect, cell_mm: f64) -> Result<HeightGrid, JobError>;
 pub enum SourceState { Same, Changed(SourceStamp), Missing, Unreadable(String), NotFollowed(NotFollowed) }
 pub enum NotFollowed { Network, Device, Outside }                                        // .reason()
 pub enum Located { File(PathBuf), NoFolder, NotFollowed(NotFollowed) }
@@ -817,6 +819,55 @@ As built in slice 6 (`dc_job::model`, `dc_app::command::models`,
 - **`init` reads a PNG or a JPEG as a model only when `--white-at` or
   `--black-at` is given**; without them it is the picture a Photo
   V-Carve carves, as before. A TIFF and a mesh are always a model.
+- **As built in slice 7** (`dc_sim::design`, `dc_job::model::view`,
+  `dc_app::{import, models, scene}`, the window):
+  - **`Design::keep` holds a height to the board**, from its bottom to
+    its top: what a model has above the stock is air. Where two models
+    overlap the higher stays, with its owner (`kept_by`), the model's
+    place in `Project::models`. **`kept()` is empty until something is
+    kept**, so a project with no model allocates nothing and its design
+    is what it was before models; once a model is kept it is a height a
+    cell, NaN off every model. `Design` compares NaN as equal to itself.
+    `Heightfield::standing` makes a stock of given heights, which is
+    how the Model layer and the sheet's preview are drawn by the
+    renderer that draws a cut stock.
+  - **`top_view` returns a `TopView`**, not a bare picture: the
+    rectangle of definition space it covers, the shade, and for a mesh
+    a second picture of heights (0 where the model has no surface, 1 to
+    255 from its lowest to its highest). The renderer needs the heights
+    to tint by, and to know where the model ends. The shade is made
+    from a `HeightGrid`'s slope with upstream's weights, not painted a
+    triangle at a time, and upstream's light is turned for Y-up: it
+    comes from the lesser X and the **greater** Y. A pixel with no
+    surface beside one that has takes its neighbour's shade, so the
+    edge is not blended with black. A heightmap's picture is its
+    brightness as the model reads it (smoothed and curved), white where
+    the file is white whichever end is high.
+  - **`world_heights`** is a placed model on a grid of the board: a
+    mesh's `HeightGrid::of_mesh` of `world_mesh`, a heightmap's height
+    at each cell's middle. `dc_job::simulate::design` keeps it for
+    every visible instance of a model. **`local_box` and
+    `placement_with`** split `placement`, so that the app reads a mesh
+    once for a model (`Scene`, by `Model::key`) and not once a frame.
+    **`standing`** is `top_view` with the size and the overhangs,
+    **`is_open`** finds a skin with holes, **`check_heightmap`** and
+    `project_from::heightmap_thickness_mm` are what placing a heightmap
+    checks without storing its picture: what the sheet asks every
+    frame.
+  - **`ModelImport` stands a mesh all six ways when it reads the
+    file**, on the import thread, so a choice of Up or the flip is a
+    look-up. Its button is disabled by cheap checks alone; the model is
+    placed when the button is pressed, since a `Placed` is for one
+    snapshot.
+  - **A shape's command on a model is refused in `Command::apply`**
+    (`SetOutline`, `ConvertToPath`, `ReplaceShapes`) with
+    `CommandError::ModelShape`, which carries validation's
+    `model_in_shape_command`; `App::arm_refusal` and
+    `edit::model_refusal` are the reason the window shows on each
+    disabled command.
+  - **`sim_blocked` is `NoOperations` only when the project shows no
+    model either.** A project with a model and no enabled operation is
+    simulated with no runs, and its design is built alone.
 
 ## Algorithms
 
@@ -1397,12 +1448,19 @@ are; a gouge's operation is the run that last cut its deepest cell
   upstream's weights [A, top view] and tinted by height through the
   theme's ramp at draw time; drawn by the existing picture pipeline
   under the instance's transform. A heightmap draws its own picture.
-  Built on a thread, cached by `Model::key`.
+  Built on a thread, cached by `Model::key`. The picture pipeline's
+  quad gained a placement (the instance's transform) and a second
+  texture, the heights, which the shader tints by between
+  `model.tint.low` and `model.tint.high` and takes its coverage from;
+  a bitmap binds its own picture there and is drawn as before. While
+  an instance is dragged its picture stays where it was until the
+  release; the outline moves with the drag.
 - **3D.** Layers ▸ Model shows `Design::kept` in place of the stock's
   heights, in `sim.model`, through the same renderer. With no
-  operations the Simulate step builds the design alone. `Design::keep`
-  and `kept` are therefore slice 7's; slice 19 adds `lower_to` and the
-  comparison.
+  operations the Simulate step builds the design alone, and then the
+  model is shown whether or not the layer is on: an uncut block says
+  nothing. `Design::keep` and `kept` are therefore slice 7's; slice 19
+  adds `lower_to` and the comparison.
 
 ## Module layout
 
@@ -1413,10 +1471,10 @@ crates/dc-import/src/model/{mod.rs, stl.rs, obj.rs (port), threemf.rs, heights.r
 crates/dc-cam/src/surface/{mod.rs (Surface), tip.rs (Tip), slice.rs (port), section.rs (port), drop.rs (port), heights.rs (a placed heightmap), boundary.rs, kept.rs (port), feed.rs, scallop.rs (port), cliffs.rs (port), parallel.rs (port), slope.rs (port), waterline.rs (port), field.rs (port), constant_scallop.rs (port), rough.rs (port), cleanup.rs (port)}
 crates/dc-cam/src/pocket.rs — plan_level / cut_level split out of Setup::cut
 crates/dc-gcode/src/material/surface.rs; error.rs
-crates/dc-sim/src/{design.rs (lower_to, keep), compare.rs (gouges)}
-crates/dc-job/src/{model.rs, build.rs (the two kinds, surface_finish_outside_rough), simulate/design.rs, simulate/report.rs}
-crates/dc-app/src/{command/models.rs, links.rs, import.rs (ModelImport: the sheet's state), scene.rs (a model's picture and outline), sim/ (the Model layer, gouges in ResultView), strings/en.toml}
-crates/dreamcarve-app/src/{panels/model.rs (the sheet), panels/inspector (Size, Top, Turn, Source), panels/operations (the two kinds), shell/links.rs (polling, the change line), sim/}
+crates/dc-sim/src/{design.rs (lower_to, keep), field.rs (standing), compare.rs (gouges)}
+crates/dc-job/src/{model.rs, model/view.rs (port: top_view; world_heights), build.rs (the two kinds, surface_finish_outside_rough), simulate/design.rs, simulate/report.rs}
+crates/dc-app/src/{command/models.rs, links.rs, import.rs (ModelImport: the sheet's state), models.rs (Properties of a model), scene.rs (SceneModel: a model's key, box and placement), sim/ (the Model layer, gouges in ResultView), strings/en.toml}
+crates/dreamcarve-app/src/{panels/model.rs (the sheet), panels/model_properties.rs (Size, Top, Turn; Source in slice 14), viewport/models.rs (the pictures), panels/operations (the two kinds), shell/links.rs (polling, the change line), sim/}
 crates/dreamcarve-shell/src/model_source.rs
 crates/dreamcarve/src/model.rs; cli.rs (Command::Model)
 tools/parity/{mesh-export.ts, cases/surface-*.camj}; tests/golden/surface-*/
@@ -1440,9 +1498,19 @@ them:
 
 - **The model sheet** follows the drawing sheet: facts on one line
   (*STL · 48 212 triangles · 1 body · 3.2 × 2.4 × 0.4, no units*), the
-  choices, a turning preview drawn by the Simulate renderer at Draft, a
+  choices, a preview drawn by the Simulate renderer at Draft, a
   primary button that says what it adds (*Add 1 model*). Units is
   outlined in red until chosen, with the reason inline.
+  As built: the preview is a second `StockRenderer` holding the model
+  as a stock of its own heights, in `sim.model`; **it turns by a drag
+  and does not turn by itself**, since a picture that never stops
+  moving keeps the window drawing and the test harness never settles.
+  Where the window has no GPU it is the shaded, tinted top view.
+  Units is a two-way control with neither side chosen, not a dropdown.
+  **A dropped PNG or JPEG is a picture**, for the Add picture sheet, as
+  before; that sheet's *Add as a model instead…* hands it to the model
+  sheet, and so does choosing it from *Add model*. A dropped mesh or
+  TIFF opens the model sheet.
 - **The change line** is in place, never a dialog (the maintainer's
   rule for phase 4 on): a `status.info` strip at the top of the Design
   step's panel and on the model's row, *tray.3mf has changed* with
@@ -1451,6 +1519,11 @@ them:
 - **Properties** of a model: Size (three fields and a lock), Top with
   Bottom read back, Turn (two fields, ±90° buttons, Reset), Source
   (path, state, Show in folder, Open, Relink…, Update automatically).
+  As built in slice 7: a mesh also shows the units, the up axis and
+  the flip it was added with, to choose again; a heightmap shows Width
+  and Height with the proportion link in place of the three sizes
+  (its depth is White at and Black at), then Curve and Smoothing.
+  Source is slice 14's, under the section.
 - **Operations.** A Surface Rough whose two stocks to leave are 0
   shows a hint offering a fifth of the radius of the finish tool that
   follows it (functional 143); it changes nothing until taken. Both
@@ -1646,7 +1719,9 @@ they land).
 `gouge_over_changes_the_report_and_not_the_picture` (acc 193).
 
 **The window (slices 7, 14, 20)** `dreamcarve_app` `tests/models.rs`:
-`the_sheet_waits_for_units`, `properties_show_size_top_turn_and_source`,
+`the_sheet_waits_for_units`, `properties_show_size_top_turn_and_source`
+(slice 7 has it as `properties_show_size_top_and_turn`; slice 14 adds
+Source),
 `the_change_line_updates_and_ignores`,
 `a_strategy_shows_only_its_fields`,
 `the_model_layer_and_the_gouge_list` (acc 194); the review pictures are

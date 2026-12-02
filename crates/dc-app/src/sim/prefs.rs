@@ -58,11 +58,14 @@ pub struct Layers {
     pub bed: bool,
     /// The machine origin's axes.
     pub origin: bool,
+    /// The project's models, as the pale surface they ask to stay, in
+    /// place of the cut stock (phase 7, capability 133).
+    pub model: bool,
 }
 
 impl Default for Layers {
-    /// The tool, the bed and the origin; the toolpath and its rapids
-    /// are off at first.
+    /// The tool, the bed and the origin; the toolpath, its rapids and
+    /// the model are off at first.
     fn default() -> Self {
         Self {
             tool: true,
@@ -70,6 +73,7 @@ impl Default for Layers {
             rapids: false,
             bed: true,
             origin: true,
+            model: false,
         }
     }
 }

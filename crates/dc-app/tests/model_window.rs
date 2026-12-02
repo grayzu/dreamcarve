@@ -805,7 +805,7 @@ fn shape_commands_refuse_a_model_with_the_reason() {
     ] {
         assert_eq!(
             harness.app.arm_refusal(tool).as_deref(),
-            Some(reason.replace("Block 1", "Block 1").as_str()),
+            Some(reason.as_str()),
             "{tool:?}"
         );
     }

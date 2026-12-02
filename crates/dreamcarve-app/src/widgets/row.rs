@@ -278,7 +278,7 @@ pub(crate) fn warning_banner(ui: &mut Ui, title: &str, reasons: &[String]) {
 
 /// Where the field column starts, px from the row's left: after the label
 /// and its gap.
-const FIELD_COLUMN_PX: f32 = LABEL_PX + GAP_PX;
+pub(crate) const FIELD_COLUMN_PX: f32 = LABEL_PX + GAP_PX;
 
 /// `icon` in `glyph` and `text` in `colour`, `indent` px in from the row's
 /// left ([`FIELD_COLUMN_PX`] puts it under the field).

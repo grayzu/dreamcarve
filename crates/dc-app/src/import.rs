@@ -33,6 +33,16 @@
 //! ([`crate::App::import_picture`]) or makes a new project round the
 //! picture ([`crate::App::new_from_picture`]).
 //!
+//! The model sheet's model is [`ModelImport`] (phase 7 functional spec,
+//! capabilities 128 to 134): a mesh (STL, OBJ, 3MF) or a picture of
+//! heights (PNG, JPEG, TIFF), read once by `dc_import::model` as
+//! `dreamcarve model add` reads it, with what the sheet asks: for a mesh
+//! its units, where the file does not state them, and which way is up;
+//! for a heightmap its size on the stock, how far below the stock top
+//! its brightest and its darkest pixel are, its curve and its smoothing.
+//! It adds models to the open project ([`crate::App::import_model`]) or
+//! makes a new project round one ([`crate::App::new_from_model`]).
+//!
 //! [`FileKind::of`] says what a file is by its name, and
 //! [`crate::App::drop_file`] what a file dropped on the window becomes
 //! ([`Dropped`]): the project opened, or the sheet for its kind.
@@ -41,13 +51,18 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use dc_geometry::{Point, Polyline, Rect};
+use dc_import::model::{Gray16, HeightsFile, MeshFile, ModelFormat};
 use dc_import::{
     DxfImportOptions, DxfLayer, DxfUnits, ImageFormat, ImportError, ImportWarning,
     JOIN_TOLERANCE_DEFAULT_MM, SvgImportOptions,
 };
+use dc_job::model::{HeightmapChoice, MeshChoice, Placed, SourceFile, Standing, TopView};
 use dc_job::picture::PictureSize;
-use dc_job::{Check, Drawing, JobError, checks};
-use dc_project::{Grayscale, Units};
+use dc_job::{Check, Drawing, JobError, Tier, checks};
+use dc_project::{
+    Grayscale, HeightmapModel, MeshData, MeshModel, MeshUnits, Model, ModelId, ModelShape,
+    PictureData, PostProcessorRef, Project, Units, UpAxis,
+};
 
 use crate::app::Opened;
 use crate::command::Command;
@@ -68,8 +83,14 @@ pub enum FileKind {
     Project,
     /// An `.svg` or `.dxf` drawing: the Add drawing sheet.
     Drawing(DrawingFormat),
-    /// A `.png`, `.jpg` or `.jpeg` picture: the Add picture sheet.
+    /// A `.png`, `.jpg` or `.jpeg` picture: the Add picture sheet. A
+    /// picture is a bitmap to trace or to carve as a Photo V-Carve
+    /// unless the user says it is a heightmap: by choosing it from *Add
+    /// model*, or with the picture sheet's *Add as a model*.
     Picture(ImageFormat),
+    /// A `.stl`, `.obj` or `.3mf` mesh, or a `.tif` or `.tiff` picture
+    /// of heights: the model sheet (phase 7, capabilities 128 and 132).
+    Model(ModelFormat),
 }
 
 impl FileKind {
@@ -86,9 +107,23 @@ impl FileKind {
             Some(Self::Drawing(DrawingFormat::Svg))
         } else if extension.eq_ignore_ascii_case("dxf") {
             Some(Self::Drawing(DrawingFormat::Dxf))
+        } else if let Some(picture) = ImageFormat::from_extension(extension) {
+            Some(Self::Picture(picture))
         } else {
-            ImageFormat::from_extension(extension).map(Self::Picture)
+            // What is left that `dc_import::model` knows by its name: a
+            // mesh, and a TIFF, which is a model and nothing else.
+            dc_import::model::sniff(name, &[])
+                .filter(|format| format.is_mesh() || *format == ModelFormat::Tiff)
+                .map(Self::Model)
         }
+    }
+
+    /// The model `name` is read as when the user says it is one (*Add
+    /// model*, *New from model…*): a mesh, a TIFF, and a PNG or a JPEG
+    /// too, as a picture of heights.
+    #[must_use]
+    pub fn as_model(name: &str) -> Option<ModelFormat> {
+        dc_import::model::sniff(name, &[])
     }
 }
 
@@ -101,6 +136,9 @@ pub enum Dropped {
     Drawing(Box<DrawingImport>),
     /// A picture: the Add picture sheet's model, for the window to show.
     Picture(Box<PictureImport>),
+    /// A mesh or a TIFF of heights: the model sheet's model, for the
+    /// window to show.
+    Model(Box<ModelImport>),
 }
 
 /// `name` without its last extension: a new project's name and a bitmap's,
@@ -746,6 +784,989 @@ impl PictureImport {
 /// the stock's (capability 56, "at the origin"; `image add` without
 /// `--at`).
 pub(crate) const PICTURE_CORNER: Point = Point::new(0.0, 0.0);
+
+/// The longer side of the model sheet's preview, pixels: as many cells
+/// as the Simulate step's Draft divides a board into.
+pub const MODEL_PREVIEW_PX: u32 = 512;
+
+/// The curve a heightmap has until another is typed: linear.
+const LINEAR_GAMMA: f64 = 1.0;
+
+/// The six ways a mesh can stand: each of the file's axes up, or down.
+const STANDS: [(UpAxis, bool); 6] = [
+    (UpAxis::Z, false),
+    (UpAxis::Z, true),
+    (UpAxis::Y, false),
+    (UpAxis::Y, true),
+    (UpAxis::X, false),
+    (UpAxis::X, true),
+];
+
+/// A field of the model sheet, for what is wrong at it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelField {
+    /// The file itself: it could not be read.
+    File,
+    /// A mesh's units.
+    Units,
+    /// A heightmap's width.
+    Width,
+    /// A heightmap's height.
+    Height,
+    /// A heightmap's White at.
+    WhiteAt,
+    /// A heightmap's Black at.
+    BlackAt,
+    /// A heightmap's curve.
+    Curve,
+    /// A heightmap's smoothing.
+    Smoothing,
+}
+
+/// Why the model sheet's button is disabled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelBlocked {
+    /// The field it is about, when it is about one.
+    pub field: Option<ModelField>,
+    /// The reason, as the reader or the placing words it.
+    pub reason: String,
+    /// Whether it only waits for something not typed yet (a heightmap's
+    /// width and depths): a hint under the fields, not a mark on one.
+    /// Units not chosen are not this: the control is marked until they
+    /// are.
+    pub waiting: bool,
+}
+
+/// One line the sheet says about the file before it is added.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelNote {
+    /// How it is marked.
+    pub tier: Tier,
+    /// What it says.
+    pub text: String,
+}
+
+/// What the sheet's preview draws: the model as the choices stand it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelPreview {
+    /// Its picture from above, with each pixel's height for a mesh.
+    pub view: Arc<TopView>,
+    /// Each pixel's height as the model will stand: 0 where there is no
+    /// surface, else 1 at its lowest to 255 at its highest. A mesh's is
+    /// its picture's own; a heightmap's follows White at and Black at.
+    pub relief: Arc<Grayscale>,
+    /// Its size along X, Y and Z, mm; for a mesh whose units are not
+    /// chosen yet, in the file's own numbers.
+    pub size: [f64; 3],
+}
+
+/// A mesh file, read, and what was worked out from it once.
+#[derive(Debug, Clone, PartialEq)]
+struct MeshRead {
+    file: Arc<MeshFile>,
+    triangles: usize,
+    /// Whether a body has holes in its skin.
+    open: bool,
+    /// The mesh standing each of the [`STANDS`] ways, or why it cannot.
+    stands: Vec<Result<Arc<Standing>, String>>,
+}
+
+/// A picture of heights, read, with a small copy for the preview.
+#[derive(Debug, Clone, PartialEq)]
+struct HeightsRead {
+    file: Arc<HeightsFile>,
+    /// The picture thinned to at most [`MODEL_PREVIEW_PX`] a side, as a
+    /// model stores one.
+    small: Arc<PictureData>,
+    /// How many of the file's pixels one of `small`'s stands for.
+    step: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ModelRead {
+    Mesh(MeshRead),
+    Heights(HeightsRead),
+}
+
+/// The model sheet's state (phase 7 functional spec, capabilities 128 to
+/// 134): the file, read once, and the choices.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelImport {
+    format: ModelFormat,
+    name: String,
+    purpose: Purpose,
+    /// Where the file is and what it held, for the model's source.
+    source: Option<SourceFile>,
+    read: Result<ModelRead, String>,
+    /// A mesh's units as chosen; `None` leaves them to the file.
+    units: Option<MeshUnits>,
+    up: UpAxis,
+    flipped: bool,
+    /// A heightmap's width, mm; never defaulted.
+    width_mm: Option<f64>,
+    /// Its height, mm, when the proportions are free.
+    height_mm: Option<f64>,
+    proportions_free: bool,
+    white_at_mm: Option<f64>,
+    black_at_mm: Option<f64>,
+    gamma: f64,
+    smoothing_px: f64,
+}
+
+/// A whole number with a narrow space between its thousands: *48 212*.
+fn grouped(count: usize) -> String {
+    let digits = count.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            out.push('\u{202f}');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// A file's own number, to four decimals with the zeros that say
+/// nothing dropped: *3.2*, *0.4*.
+fn plain_number(value: f64) -> String {
+    let text = format!("{value:.4}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text.is_empty() || text == "-0" {
+        "0".to_owned()
+    } else {
+        text.to_owned()
+    }
+}
+
+impl ModelImport {
+    /// The sheet over `bytes`, the file `name` (with its extension), a
+    /// model in `format` ([`FileKind::as_model`]), read at once as
+    /// `dreamcarve model add` reads it. `source` is what the project will
+    /// record of the file, when it came from one. The bytes are not kept.
+    ///
+    /// Reading a mesh stands it each of the six ways it can stand, so
+    /// that the sheet follows a choice without reading it again: this is
+    /// the long part, and the shell calls it on a thread of its own.
+    #[must_use]
+    pub fn open(
+        format: ModelFormat,
+        name: &str,
+        bytes: &[u8],
+        source: Option<SourceFile>,
+        purpose: Purpose,
+    ) -> Self {
+        let read = if format.is_mesh() {
+            dc_import::model::read_mesh(bytes, format)
+                .map_err(|e| e.to_string())
+                .map(|file| ModelRead::Mesh(mesh_read(name, file)))
+        } else {
+            dc_import::model::read_heights(bytes, format)
+                .map_err(|e| e.to_string())
+                .and_then(|file| heights_read(file).map(ModelRead::Heights))
+        };
+        Self {
+            format,
+            name: name.to_owned(),
+            purpose,
+            source,
+            read,
+            units: None,
+            up: UpAxis::Z,
+            flipped: false,
+            width_mm: None,
+            height_mm: None,
+            proportions_free: false,
+            white_at_mm: None,
+            black_at_mm: None,
+            gamma: LINEAR_GAMMA,
+            smoothing_px: 0.0,
+        }
+    }
+
+    /// The file's format.
+    #[must_use]
+    pub fn format(&self) -> ModelFormat {
+        self.format
+    }
+
+    /// The file's name, with its extension.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The file's name without its extension: the model's name, and a
+    /// new project's.
+    #[must_use]
+    pub fn stem(&self) -> &str {
+        stem(&self.name)
+    }
+
+    /// What the sheet's button does.
+    #[must_use]
+    pub fn purpose(&self) -> Purpose {
+        self.purpose
+    }
+
+    /// Whether the file is a mesh; `false` for a picture of heights.
+    #[must_use]
+    pub fn is_mesh(&self) -> bool {
+        self.format.is_mesh()
+    }
+
+    /// Whether the file was read.
+    #[must_use]
+    pub fn is_read(&self) -> bool {
+        self.read.is_ok()
+    }
+
+    fn mesh(&self) -> Option<&MeshRead> {
+        match &self.read {
+            Ok(ModelRead::Mesh(mesh)) => Some(mesh),
+            _ => None,
+        }
+    }
+
+    fn heights(&self) -> Option<&HeightsRead> {
+        match &self.read {
+            Ok(ModelRead::Heights(heights)) => Some(heights),
+            _ => None,
+        }
+    }
+
+    /// The mesh as the choices stand it, or why it cannot stand so.
+    fn stand(&self) -> Option<&Result<Arc<Standing>, String>> {
+        let at = STANDS
+            .iter()
+            .position(|stand| *stand == (self.up, self.flipped))?;
+        self.mesh()?.stands.get(at)
+    }
+
+    /// How many models the button adds: one a body of a mesh, one for a
+    /// picture. 0 while the file is not read.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        match &self.read {
+            Ok(ModelRead::Mesh(mesh)) => mesh.file.bodies.len(),
+            Ok(ModelRead::Heights(_)) => 1,
+            Err(_) => 0,
+        }
+    }
+
+    /// The units the file states: a 3MF's. `None` for an STL and an
+    /// OBJ, which state none, and for a picture.
+    #[must_use]
+    pub fn file_units(&self) -> Option<MeshUnits> {
+        self.mesh().and_then(|mesh| mesh.file.units)
+    }
+
+    /// Whether the user must choose the units before the model can be
+    /// added: a mesh whose file does not state them. DreamCarve does not
+    /// guess a size.
+    #[must_use]
+    pub fn units_required(&self) -> bool {
+        self.mesh().is_some_and(|mesh| mesh.file.units.is_none())
+    }
+
+    /// The units chosen; `None` until they are, and for a file that
+    /// states its own.
+    #[must_use]
+    pub fn units(&self) -> Option<MeshUnits> {
+        self.units
+    }
+
+    /// Chooses what a mesh's numbers are.
+    pub fn set_units(&mut self, units: Option<MeshUnits>) {
+        self.units = units;
+    }
+
+    /// Which of the file's axes points out of the stock.
+    #[must_use]
+    pub fn up(&self) -> UpAxis {
+        self.up
+    }
+
+    /// Chooses which of the file's axes is up.
+    pub fn set_up(&mut self, up: UpAxis) {
+        self.up = up;
+    }
+
+    /// Whether the mesh is turned upside down.
+    #[must_use]
+    pub fn flipped(&self) -> bool {
+        self.flipped
+    }
+
+    /// Turns the mesh upside down, or back.
+    pub fn set_flipped(&mut self, flipped: bool) {
+        self.flipped = flipped;
+    }
+
+    /// A heightmap's picture size, `(width_px, height_px)`.
+    #[must_use]
+    pub fn size_px(&self) -> Option<(u32, u32)> {
+        self.heights().map(|heights| {
+            (
+                heights.file.picture.width_px,
+                heights.file.picture.height_px,
+            )
+        })
+    }
+
+    /// The values black and white stand for in a 32-bit TIFF.
+    #[must_use]
+    pub fn value_range(&self) -> Option<(f64, f64)> {
+        self.heights().and_then(|heights| heights.file.value_range)
+    }
+
+    /// A heightmap's width as typed, mm.
+    #[must_use]
+    pub fn width_mm(&self) -> Option<f64> {
+        self.width_mm
+    }
+
+    /// A heightmap's height, mm: as typed while the proportions are
+    /// free, else what follows from the width and the pixels.
+    #[must_use]
+    pub fn height_mm(&self) -> Option<f64> {
+        if self.proportions_free {
+            return self.height_mm;
+        }
+        let (width_px, height_px) = self.size_px()?;
+        let width_mm = self.width_mm?;
+        (width_px > 0).then(|| {
+            dc_project::round_length_mm(width_mm * f64::from(height_px) / f64::from(width_px))
+        })
+    }
+
+    /// Sets a heightmap's width, mm; `None` when the field is emptied.
+    pub fn set_width_mm(&mut self, width_mm: Option<f64>) {
+        self.width_mm = width_mm;
+    }
+
+    /// Sets a heightmap's height, mm. With the proportions locked the
+    /// width follows the pixels.
+    pub fn set_height_mm(&mut self, height_mm: Option<f64>) {
+        if self.proportions_free {
+            self.height_mm = height_mm;
+            return;
+        }
+        self.width_mm = height_mm.zip(self.size_px()).and_then(|(mm, (w, h))| {
+            (h > 0).then(|| dc_project::round_length_mm(mm * f64::from(w) / f64::from(h)))
+        });
+    }
+
+    /// Whether the height is typed on its own, and not the picture's
+    /// proportion of the width.
+    #[must_use]
+    pub fn proportions_free(&self) -> bool {
+        self.proportions_free
+    }
+
+    /// Frees the height from the picture's proportions, or locks it to
+    /// them again. Freed, it starts as what it was.
+    pub fn set_proportions_free(&mut self, free: bool) {
+        if free && !self.proportions_free {
+            self.height_mm = self.height_mm();
+        }
+        self.proportions_free = free;
+    }
+
+    /// How far below the stock top the brightest pixel is, mm.
+    #[must_use]
+    pub fn white_at_mm(&self) -> Option<f64> {
+        self.white_at_mm
+    }
+
+    /// Sets White at, mm; `None` when the field is emptied.
+    pub fn set_white_at_mm(&mut self, depth_mm: Option<f64>) {
+        self.white_at_mm = depth_mm;
+    }
+
+    /// How far below the stock top the darkest pixel is, mm.
+    #[must_use]
+    pub fn black_at_mm(&self) -> Option<f64> {
+        self.black_at_mm
+    }
+
+    /// Sets Black at, mm; `None` when the field is emptied.
+    pub fn set_black_at_mm(&mut self, depth_mm: Option<f64>) {
+        self.black_at_mm = depth_mm;
+    }
+
+    /// **Invert**: White at and Black at change places.
+    pub fn invert(&mut self) {
+        std::mem::swap(&mut self.white_at_mm, &mut self.black_at_mm);
+    }
+
+    /// The curve: 1 is linear.
+    #[must_use]
+    pub fn gamma(&self) -> f64 {
+        self.gamma
+    }
+
+    /// Sets the curve. One outside 0.1 to 10 is refused when the model
+    /// is placed, shown as [`ModelImport::blocked`].
+    pub fn set_gamma(&mut self, gamma: f64) {
+        self.gamma = gamma;
+    }
+
+    /// The smoothing's radius, pixels.
+    #[must_use]
+    pub fn smoothing_px(&self) -> f64 {
+        self.smoothing_px
+    }
+
+    /// Sets the smoothing, pixels: 0 to 50.
+    pub fn set_smoothing_px(&mut self, smoothing_px: f64) {
+        self.smoothing_px = smoothing_px;
+    }
+
+    /// The units a mesh's numbers are in: the file's, else those chosen.
+    fn mesh_units(&self) -> Option<MeshUnits> {
+        self.file_units().or(self.units)
+    }
+
+    /// The sheet's one line of facts (capability 128): *STL · 48 212
+    /// triangles · 1 body · 3.2 × 2.4 × 0.4, no units* for a mesh, its
+    /// size in `display` units once its own are known; *PNG · 640 × 480
+    /// px* for a picture, with the values a 32-bit TIFF's black and
+    /// white stand for; or that the file could not be read.
+    #[must_use]
+    pub fn facts(&self, strings: &Strings, display: Units) -> String {
+        let format = self.format.name();
+        match &self.read {
+            Err(_) => strings.fmt(StrKey::AppImportSummaryUnread, &[("format", format)]),
+            Ok(ModelRead::Mesh(mesh)) => {
+                let size = match (self.stand(), self.mesh_units()) {
+                    (Some(Ok(standing)), Some(units)) => {
+                        let factor = match units {
+                            MeshUnits::Mm => 1.0,
+                            MeshUnits::Inch => 25.4,
+                        };
+                        let [x, y, z] = standing
+                            .size_mm
+                            .map(|side| crate::units::summary_text(side * factor, display));
+                        strings.fmt(
+                            StrKey::AppModelSize,
+                            &[
+                                ("x", &x),
+                                ("y", &y),
+                                ("z", &z),
+                                ("unit", crate::units::suffix(display)),
+                            ],
+                        )
+                    }
+                    (Some(Ok(standing)), None) => {
+                        let [x, y, z] = standing.size_mm.map(plain_number);
+                        strings.fmt(
+                            StrKey::AppModelSizeNoUnits,
+                            &[("x", &x), ("y", &y), ("z", &z)],
+                        )
+                    }
+                    _ => strings.get(StrKey::AppModelSizeUnknown).to_owned(),
+                };
+                strings.fmt(
+                    StrKey::AppModelFactsMesh,
+                    &[
+                        ("format", format),
+                        ("count", &grouped(mesh.triangles)),
+                        ("bodies", &mesh.file.bodies.len().to_string()),
+                        ("size", &size),
+                    ],
+                )
+            }
+            Ok(ModelRead::Heights(heights)) => {
+                let picture = &heights.file.picture;
+                let line = strings.fmt(
+                    StrKey::AppPictureSummary,
+                    &[
+                        ("format", format),
+                        ("width", &picture.width_px.to_string()),
+                        ("height", &picture.height_px.to_string()),
+                    ],
+                );
+                match heights.file.value_range {
+                    Some((low, high)) => strings.fmt(
+                        StrKey::AppModelFactsValues,
+                        &[
+                            ("facts", &line),
+                            ("low", &plain_number(low).replace('-', "\u{2212}")),
+                            ("high", &plain_number(high).replace('-', "\u{2212}")),
+                        ],
+                    ),
+                    None => line,
+                }
+            }
+        }
+    }
+
+    /// What the sheet says of the file before it is added (capabilities
+    /// 128, 130, 132 and 134): that a mesh has overhangs as it stands,
+    /// that its skin has holes, and each of the reader's notes (ignored
+    /// 3MF extensions, a colour picture read by its brightness, a
+    /// TIFF's cells with no data).
+    #[must_use]
+    pub fn notes(&self, strings: &Strings) -> Vec<ModelNote> {
+        let mut notes = Vec::new();
+        let said = |tier, key: StrKey| ModelNote {
+            tier,
+            text: strings.get(key).to_owned(),
+        };
+        let read: &[ImportWarning] = match &self.read {
+            Ok(ModelRead::Mesh(mesh)) => {
+                if matches!(self.stand(), Some(Ok(standing)) if standing.overhang) {
+                    notes.push(said(Tier::Hint, StrKey::AppModelNoteOverhang));
+                }
+                if mesh.open {
+                    notes.push(said(Tier::Warning, StrKey::AppModelNoteOpen));
+                }
+                &mesh.file.notes
+            }
+            Ok(ModelRead::Heights(heights)) => &heights.file.notes,
+            Err(_) => &[],
+        };
+        notes.extend(read.iter().map(|warning| ModelNote {
+            tier: Tier::Warning,
+            text: warning.to_string(),
+        }));
+        notes
+    }
+
+    /// The reader's notes as the Warnings panel lists them after the
+    /// model is added, each under the file's name with its code, as
+    /// `model add` prints it.
+    #[must_use]
+    pub fn panel_notes(&self, strings: &Strings) -> Vec<String> {
+        let read: &[ImportWarning] = match &self.read {
+            Ok(ModelRead::Mesh(mesh)) => &mesh.file.notes,
+            Ok(ModelRead::Heights(heights)) => &heights.file.notes,
+            Err(_) => &[],
+        };
+        read.iter()
+            .map(|warning| {
+                strings.fmt(
+                    StrKey::AppPictureNote,
+                    &[
+                        ("name", &self.name),
+                        ("code", warning.code()),
+                        ("note", &warning.to_string()),
+                    ],
+                )
+            })
+            .collect()
+    }
+
+    /// What the mesh is added with.
+    fn mesh_choice(&self) -> MeshChoice {
+        MeshChoice {
+            name: self.stem().to_owned(),
+            units: self.units,
+            up: self.up,
+            flipped: self.flipped,
+        }
+    }
+
+    /// What the heightmap is added with, once its width and its two
+    /// depths are typed.
+    fn heightmap_choice(&self) -> Option<HeightmapChoice> {
+        Some(HeightmapChoice {
+            name: self.stem().to_owned(),
+            width_mm: self.width_mm?,
+            height_mm: self.height_mm.filter(|_| self.proportions_free),
+            white_at_mm: self.white_at_mm?,
+            black_at_mm: self.black_at_mm?,
+            gamma: self.gamma,
+            smoothing_px: self.smoothing_px,
+        })
+    }
+
+    /// Why the sheet's button is disabled, for `project` (the open one;
+    /// a new project asks nothing of it): the reader's refusal of the
+    /// file, units not chosen, a size or a depth not typed yet, or what
+    /// placing the model would refuse. `None` when it is enabled.
+    /// Nothing is placed to find out: this is asked every frame.
+    #[must_use]
+    pub fn blocked(&self, strings: &Strings, project: &Project) -> Option<ModelBlocked> {
+        let refused = |field, reason: String| {
+            Some(ModelBlocked {
+                field,
+                reason,
+                waiting: false,
+            })
+        };
+        let waiting = |field, key: StrKey| {
+            Some(ModelBlocked {
+                field: Some(field),
+                reason: strings.get(key).to_owned(),
+                waiting: true,
+            })
+        };
+        // The open project's stock top is where a model stands.
+        let top_mm = match self.purpose {
+            Purpose::Import => project.stock.thickness_mm,
+            Purpose::New => None,
+        };
+        let no_top = || refused(None, JobError::ModelNeedsThickness.to_string());
+        match &self.read {
+            Err(reason) => refused(Some(ModelField::File), reason.clone()),
+            Ok(ModelRead::Mesh(_)) => {
+                if self.mesh_units().is_none() {
+                    return refused(
+                        Some(ModelField::Units),
+                        strings.get(StrKey::AppModelUnitsMissing).to_owned(),
+                    );
+                }
+                if let Some(Err(reason)) = self.stand() {
+                    return refused(None, reason.clone());
+                }
+                if self.purpose == Purpose::Import && top_mm.is_none() {
+                    return no_top();
+                }
+                None
+            }
+            Ok(ModelRead::Heights(heights)) => {
+                if self.width_mm.is_none() {
+                    return waiting(ModelField::Width, StrKey::AppModelWidthMissing);
+                }
+                if self.white_at_mm.is_none() || self.black_at_mm.is_none() {
+                    let field = if self.white_at_mm.is_none() {
+                        ModelField::WhiteAt
+                    } else {
+                        ModelField::BlackAt
+                    };
+                    return waiting(field, StrKey::AppModelDepthsMissing);
+                }
+                let choice = self.heightmap_choice()?;
+                let top_mm = match self.purpose {
+                    Purpose::Import => match top_mm {
+                        Some(top_mm) => Ok(top_mm),
+                        None => return no_top(),
+                    },
+                    Purpose::New => dc_job::project_from::heightmap_thickness_mm(&choice),
+                };
+                let picture = &heights.file.picture;
+                let checked = top_mm.and_then(|top_mm| {
+                    dc_job::model::check_heightmap(
+                        picture.width_px,
+                        picture.height_px,
+                        &choice,
+                        top_mm,
+                    )
+                });
+                match checked {
+                    Ok(_) => None,
+                    Err(error) => {
+                        let field = match &error {
+                            JobError::ModelSetting { field, .. } => match *field {
+                                "width_mm" => Some(ModelField::Width),
+                                "height_mm" => Some(ModelField::Height),
+                                "white_at_mm" => Some(ModelField::WhiteAt),
+                                "black_at_mm" => Some(ModelField::BlackAt),
+                                "gamma" => Some(ModelField::Curve),
+                                "smoothing_px" => Some(ModelField::Smoothing),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        refused(field, error.to_string())
+                    }
+                }
+            }
+        }
+    }
+
+    /// The models placed for `project` as it is now: what the button
+    /// adds. A [`Placed`] is for one snapshot, so this is asked when the
+    /// button is pressed and its result run at once.
+    ///
+    /// # Errors
+    ///
+    /// The reader's refusal of the file, or what placing refuses, as
+    /// [`ModelImport::blocked`] words it.
+    pub fn placed(&self, project: &Project) -> Result<Placed, String> {
+        let source = self.source.as_ref();
+        match &self.read {
+            Err(reason) => Err(reason.clone()),
+            Ok(ModelRead::Mesh(mesh)) => {
+                dc_job::model::place_mesh(project, &mesh.file, &self.mesh_choice(), source)
+                    .map_err(|e| e.to_string())
+            }
+            Ok(ModelRead::Heights(heights)) => {
+                let choice = self
+                    .heightmap_choice()
+                    .ok_or_else(|| JobError::ModelUnits.to_string())?;
+                dc_job::model::place_heightmap(project, &heights.file, &choice, source)
+                    .map_err(|e| e.to_string())
+            }
+        }
+    }
+
+    /// The command the button runs into `project`: one undo step, *Add
+    /// model “leaf”* or *Add 3 models*.
+    ///
+    /// # Errors
+    ///
+    /// As [`ModelImport::placed`].
+    pub fn command(&self, project: &Project) -> Result<Command, String> {
+        self.placed(project).map(Command::AddModels)
+    }
+
+    /// The project *New from model…* makes round the model, on
+    /// `post_processor`: what `dreamcarve init` writes for the file, its
+    /// stock sized round the model and as thick as the model is high. A
+    /// mesh in inches makes a project shown in inches.
+    ///
+    /// # Errors
+    ///
+    /// As [`ModelImport::placed`].
+    pub fn project(&self, post_processor: PostProcessorRef) -> Result<Project, String> {
+        let source = self.source.as_ref();
+        match &self.read {
+            Err(reason) => Err(reason.clone()),
+            Ok(ModelRead::Mesh(mesh)) => {
+                let display = match self.units {
+                    Some(MeshUnits::Inch) => Units::Inch,
+                    _ => Units::Mm,
+                };
+                dc_job::project_from::mesh(
+                    &mesh.file,
+                    &self.mesh_choice(),
+                    source,
+                    post_processor,
+                    display,
+                )
+                .map_err(|e| e.to_string())
+            }
+            Ok(ModelRead::Heights(heights)) => {
+                let choice = self
+                    .heightmap_choice()
+                    .ok_or_else(|| JobError::ModelUnits.to_string())?;
+                dc_job::project_from::heightmap(
+                    &heights.file,
+                    &choice,
+                    source,
+                    post_processor,
+                    Units::Mm,
+                )
+                .map_err(|e| e.to_string())
+            }
+        }
+    }
+
+    /// A number that changes when what [`ModelImport::preview`] draws
+    /// does, and on nothing else: the sheet makes its picture again only
+    /// then.
+    #[must_use]
+    pub fn preview_key(&self) -> u64 {
+        let mut hash = crate::generation::Fnv::new();
+        let mut number = |value: f64| hash.bytes(&value.to_bits().to_le_bytes());
+        if self.is_mesh() {
+            number(match self.up {
+                UpAxis::Z => 0.0,
+                UpAxis::Y => 1.0,
+                UpAxis::X => 2.0,
+            });
+            number(f64::from(u8::from(self.flipped)));
+            number(match self.mesh_units() {
+                None => 0.0,
+                Some(MeshUnits::Mm) => 1.0,
+                Some(MeshUnits::Inch) => 2.0,
+            });
+        } else {
+            for value in [
+                self.width_mm,
+                self.height_mm(),
+                self.white_at_mm,
+                self.black_at_mm,
+            ] {
+                number(value.unwrap_or(f64::NAN));
+            }
+            number(self.gamma);
+            number(self.smoothing_px);
+        }
+        hash.0
+    }
+
+    /// The model as the choices stand it, for the sheet's preview: a
+    /// mesh from the standing worked out when the file was read; a
+    /// heightmap from its small copy, curved and smoothed as the model
+    /// will be. `None` when there is nothing to show: the file was not
+    /// read, or the mesh cannot stand this way.
+    ///
+    /// A heightmap's is made on each call (a picture of at most
+    /// [`MODEL_PREVIEW_PX`] a side); the sheet asks when
+    /// [`ModelImport::preview_key`] changes.
+    #[must_use]
+    pub fn preview(&self) -> Option<ModelPreview> {
+        match self.read.as_ref().ok()? {
+            ModelRead::Mesh(_) => {
+                let standing = self.stand()?.as_ref().ok()?;
+                let factor = match self.mesh_units() {
+                    Some(MeshUnits::Inch) => 25.4,
+                    _ => 1.0,
+                };
+                Some(ModelPreview {
+                    view: Arc::new(standing.view.clone()),
+                    relief: Arc::new(standing.view.heights.clone()?),
+                    size: standing.size_mm.map(|side| side * factor),
+                })
+            }
+            ModelRead::Heights(heights) => {
+                let picture = &heights.file.picture;
+                // Before a width is typed the picture is shown a pixel
+                // a millimetre: its shape, not its size.
+                let width_mm = self.width_mm.unwrap_or(f64::from(picture.width_px));
+                let height_mm = self.height_mm().unwrap_or_else(|| {
+                    width_mm * f64::from(picture.height_px) / f64::from(picture.width_px.max(1))
+                });
+                let (white, black) = (
+                    self.white_at_mm.unwrap_or(0.0),
+                    self.black_at_mm.unwrap_or(1.0),
+                );
+                let white_is_high = white <= black;
+                let usable = |v: f64| v.is_finite() && v > 0.0;
+                if !(usable(width_mm) && usable(height_mm)) {
+                    return None;
+                }
+                let model = Model {
+                    id: ModelId::new("preview"),
+                    name: self.stem().to_owned(),
+                    source: None,
+                    shape: ModelShape::Heightmap(HeightmapModel {
+                        width_mm,
+                        height_mm,
+                        white_is_high,
+                        gamma: self.gamma,
+                        // The small copy's pixels are `step` of the
+                        // file's: the same blur on the stock.
+                        smoothing_px: self.smoothing_px / f64::from(heights.step.max(1)),
+                        value_range: None,
+                        picture: Arc::clone(&heights.small),
+                    }),
+                };
+                let view = dc_job::model::top_view(&model, MODEL_PREVIEW_PX).ok()?;
+                let relief = Grayscale {
+                    width_px: view.shade.width_px,
+                    height_px: view.shade.height_px,
+                    bytes: view
+                        .shade
+                        .bytes
+                        .iter()
+                        .map(|bright| {
+                            let high = if white_is_high {
+                                *bright
+                            } else {
+                                255 - *bright
+                            };
+                            high.max(1)
+                        })
+                        .collect(),
+                };
+                Some(ModelPreview {
+                    view: Arc::new(view),
+                    relief: Arc::new(relief),
+                    size: [width_mm, height_mm, (white - black).abs()],
+                })
+            }
+        }
+    }
+}
+
+/// A mesh file with what the sheet shows of it: its triangles, whether
+/// its skin has holes, and the whole file standing each of the six ways.
+fn mesh_read(name: &str, file: MeshFile) -> MeshRead {
+    let triangles = file
+        .bodies
+        .iter()
+        .map(|body| body.mesh_f32.triangles().len())
+        .sum();
+    let open = file
+        .bodies
+        .iter()
+        .any(|body| dc_job::model::is_open(&body.mesh_f32));
+    // The bodies as one mesh, where the file puts each.
+    let mut positions: Vec<[f32; 3]> = Vec::new();
+    let mut faces: Vec<[u32; 3]> = Vec::with_capacity(triangles);
+    for body in &file.bodies {
+        let first = u32::try_from(positions.len()).unwrap_or(u32::MAX);
+        positions.extend_from_slice(body.mesh_f32.positions());
+        faces.extend(
+            body.mesh_f32
+                .triangles()
+                .iter()
+                .map(|triangle| triangle.map(|corner| corner.saturating_add(first))),
+        );
+    }
+    let data = Arc::new(MeshData::from_buffers(&positions, &faces));
+    let stands = STANDS
+        .iter()
+        .map(|(up, flipped)| {
+            let model = Model {
+                id: ModelId::new("preview"),
+                name: stem(name).to_owned(),
+                source: None,
+                // The size is read in the file's own numbers: the units
+                // scale it and change nothing else.
+                shape: ModelShape::Mesh(MeshModel {
+                    units: MeshUnits::Mm,
+                    up: *up,
+                    flipped: *flipped,
+                    turn_x_deg: 0.0,
+                    turn_y_deg: 0.0,
+                    data: Arc::clone(&data),
+                }),
+            };
+            dc_job::model::standing(&model, MODEL_PREVIEW_PX)
+                .map_err(|e| e.to_string())
+                .and_then(|standing| {
+                    // A mesh with no height as it stands is refused when
+                    // it is placed: said here, before.
+                    if standing.size_mm[2] > 0.0 {
+                        Ok(Arc::new(standing))
+                    } else {
+                        Err(JobError::ModelFlat {
+                            name: stem(name).to_owned(),
+                        }
+                        .to_string())
+                    }
+                })
+        })
+        .collect();
+    MeshRead {
+        file: Arc::new(file),
+        triangles,
+        open,
+        stands,
+    }
+}
+
+/// A picture of heights with its small copy for the preview: every
+/// `step`-th sample of every `step`-th row.
+fn heights_read(file: HeightsFile) -> Result<HeightsRead, String> {
+    let picture = &file.picture;
+    let (width_px, height_px) = (picture.width_px.max(1), picture.height_px.max(1));
+    let step = width_px.max(height_px).div_ceil(MODEL_PREVIEW_PX).max(1);
+    let (small_w, small_h) = (width_px.div_ceil(step), height_px.div_ceil(step));
+    let mut samples = Vec::with_capacity(small_w as usize * small_h as usize);
+    for row in (0..height_px).step_by(step as usize) {
+        for column in (0..width_px).step_by(step as usize) {
+            let at = row as usize * width_px as usize + column as usize;
+            samples.push(picture.samples.get(at).copied().unwrap_or(0));
+        }
+    }
+    let small = Gray16 {
+        width_px: small_w,
+        height_px: small_h,
+        samples,
+    };
+    let stored = dc_import::model::stored_heights(&small).map_err(|e| e.to_string())?;
+    Ok(HeightsRead {
+        small: Arc::new(PictureData::new(stored)),
+        step,
+        file: Arc::new(file),
+    })
+}
 
 #[cfg(test)]
 mod tests {

@@ -386,6 +386,26 @@ pub fn mesh(
     )
 }
 
+/// The thickness of the stock a project started from a heightmap gets
+/// ([`heightmap`]): the deeper of White at and Black at, rounded up to
+/// 0.01 mm.
+///
+/// # Errors
+///
+/// [`JobError::ModelSetting`] when neither depth is below the stock top.
+pub fn heightmap_thickness_mm(choice: &HeightmapChoice) -> Result<f64, JobError> {
+    let deepest_mm = choice.white_at_mm.max(choice.black_at_mm);
+    if !(deepest_mm.is_finite() && deepest_mm > 0.0 && deepest_mm <= MAX_COORDINATE_MM) {
+        return Err(JobError::ModelSetting {
+            field: "black_at_mm",
+            value: deepest_mm,
+            expected: "a depth below the stock top, for one of White at and Black at: \
+                       the stock is as thick as the deeper",
+        });
+    }
+    Ok(round_up_mm(deepest_mm))
+}
+
 /// The project `dreamcarve init` writes for the picture of heights
 /// `file`, named `choice.name`: [`mesh`] for a heightmap. The thickness
 /// is the deeper of White at and Black at, rounded up to 0.01 mm, so the
@@ -403,16 +423,7 @@ pub fn heightmap(
     post_processor: PostProcessorRef,
     display_units: Units,
 ) -> Result<Project, JobError> {
-    let deepest_mm = choice.white_at_mm.max(choice.black_at_mm);
-    if !(deepest_mm.is_finite() && deepest_mm > 0.0 && deepest_mm <= MAX_COORDINATE_MM) {
-        return Err(JobError::ModelSetting {
-            field: "black_at_mm",
-            value: deepest_mm,
-            expected: "a depth below the stock top, for one of White at and Black at: \
-                       the stock is as thick as the deeper",
-        });
-    }
-    let thickness_mm = round_up_mm(deepest_mm);
+    let thickness_mm = heightmap_thickness_mm(choice)?;
     let blank = blank_project(&choice.name, thickness_mm, &post_processor, display_units);
     let placed = crate::model::place_heightmap(&blank, file, choice, source)?;
     model_project(

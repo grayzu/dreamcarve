@@ -32,7 +32,8 @@ pub struct SimSession {
 /// Why no simulation of the project as it stands can be made now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Blocked {
-    /// No operation is enabled: there is nothing to cut.
+    /// No operation is enabled and the project has no model to show:
+    /// there is nothing to cut and nothing to see.
     NoOperations,
     /// Validation refuses the project: this many errors.
     Errors(usize),
@@ -103,7 +104,9 @@ impl App {
     /// if anything does.
     #[must_use]
     pub fn sim_blocked(&self) -> Option<Blocked> {
-        if !self.project().operations.iter().any(|op| op.enabled()) {
+        // A model is shown before any operation exists (phase 7,
+        // capability 133): the design is then built alone, of no runs.
+        if !self.project().operations.iter().any(|op| op.enabled()) && !self.shows_a_model() {
             return Some(Blocked::NoOperations);
         }
         let errors = self.validation().errors.len();
@@ -117,6 +120,13 @@ impl App {
             return Some(Blocked::Held);
         }
         None
+    }
+
+    /// Whether the project places a visible model on the stock: what the
+    /// Simulate step's Model layer has to show.
+    #[must_use]
+    pub fn shows_a_model(&self) -> bool {
+        self.scene().models().iter().any(|model| model.visible)
     }
 
     /// The enabled operations an error left without runs, in the

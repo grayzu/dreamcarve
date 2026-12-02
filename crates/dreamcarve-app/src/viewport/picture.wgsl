@@ -16,6 +16,15 @@
 // along the footprint's top edge (its greatest y), so the texture's v
 // runs down as y runs up: v = 1 - t, the one place the picture's row
 // order meets the drawing's axis. u runs with x, so nothing mirrors.
+//
+// A model's picture (phase 7, capability 133) is drawn by the same quad:
+// its footprint is the model's own box in definition space, which the
+// quad's placement (the instance's transform) carries into project
+// space, turned, scaled or mirrored as the instance is. Beside its shade
+// it has a second texture of heights: 0 where the model has no surface,
+// which draws nothing, else 1/255 at its lowest to 1 at its highest; the
+// shade is multiplied by the colour that height picks between the
+// theme's two tints.
 
 struct Camera {
     // The project point at the pane's centre, mm.
@@ -36,14 +45,25 @@ struct Quad {
     // The footprint: its least corner, then its greatest, mm.
     rect_mm: vec4<f32>,
     // x: how strongly the picture draws, 0 to 1. y: 1 when the
-    // framebuffer is sRGB, so the gray is written in linear light.
+    // framebuffer is sRGB, so the gray is written in linear light. z: 1
+    // when the picture is tinted by its heights.
     params: vec4<f32>,
+    // What places the footprint in project space: (a, b, c, d) of
+    // x' = a x + c y + e, y' = b x + d y + f.
+    matrix: vec4<f32>,
+    // (e, f), then nothing.
+    offset: vec4<f32>,
+    // The tint of the lowest part of a model, sRGB; then of the highest.
+    low: vec4<f32>,
+    high: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> camera: Camera;
 @group(1) @binding(0) var<uniform> quad: Quad;
 @group(1) @binding(1) var picture: texture_2d<f32>;
 @group(1) @binding(2) var picture_sampler: sampler;
+@group(1) @binding(3) var heights: texture_2d<f32>;
+@group(1) @binding(4) var heights_sampler: sampler;
 
 struct VertexOut {
     @builtin(position) position: vec4<f32>,
@@ -56,7 +76,11 @@ fn vs_main(@builtin(vertex_index) vertex: u32) -> VertexOut {
     var xs = array<f32, 6>(0.0, 1.0, 0.0, 0.0, 1.0, 1.0);
     var ys = array<f32, 6>(0.0, 0.0, 1.0, 1.0, 0.0, 1.0);
     let t = vec2<f32>(xs[vertex], ys[vertex]);
-    let p_mm = mix(quad.rect_mm.xy, quad.rect_mm.zw, t);
+    let local = mix(quad.rect_mm.xy, quad.rect_mm.zw, t);
+    let p_mm = vec2<f32>(
+        quad.matrix.x * local.x + quad.matrix.z * local.y + quad.offset.x,
+        quad.matrix.y * local.x + quad.matrix.w * local.y + quad.offset.y,
+    );
     let p = (p_mm - camera.centre_mm) * camera.px_per_mm;
 
     var out: VertexOut;
@@ -76,6 +100,20 @@ fn to_linear(c: f32) -> f32 {
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     var gray = textureSample(picture, picture_sampler, in.uv).r;
+    // Sampled for every fragment, so the derivatives are defined; read
+    // only for a tinted picture.
+    let height = textureSample(heights, heights_sampler, in.uv).r * 255.0;
+    if (quad.params.z > 0.5) {
+        // 0 is no surface; 1 to 255 run from the lowest to the highest.
+        let cover = clamp(height, 0.0, 1.0);
+        let t = clamp((height - 1.0) / 254.0, 0.0, 1.0);
+        var rgb = mix(quad.low.rgb, quad.high.rgb, t) * gray;
+        if (quad.params.y > 0.5) {
+            rgb = vec3<f32>(to_linear(rgb.r), to_linear(rgb.g), to_linear(rgb.b));
+        }
+        let a = quad.params.x * cover;
+        return vec4<f32>(rgb * a, a);
+    }
     if (quad.params.y > 0.5) {
         gray = to_linear(gray);
     }

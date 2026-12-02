@@ -529,10 +529,39 @@ pub struct PictureQuad {
     /// Its mip chain ([`mips`]), once built; until then the quad samples
     /// `pixels` alone.
     pub mips: Option<Arc<Vec<MipLevel>>>,
-    /// The footprint: its least corner then its greatest, mm, Y-up.
+    /// The footprint: its least corner then its greatest, mm, Y-up. A
+    /// bitmap's is in project space; a model's is in its definition's,
+    /// and [`Self::placement`] places it.
     pub rect_mm: [f32; 4],
     /// How strongly it draws, 0 to 1.
     pub opacity: f32,
+    /// What places the footprint in project space, as
+    /// `dc_geometry::Transform::coeffs` gives it: `x′ = a·x + c·y + e`,
+    /// `y′ = b·x + d·y + f`. [`PLACED_AS_DRAWN`] for a bitmap.
+    pub placement: [f32; 6],
+    /// A model's heights and the two colours they tint its picture
+    /// between (phase 7, capability 133); `None` draws the picture as
+    /// its own gray.
+    pub tint: Option<PictureTint>,
+}
+
+/// The placement of a quad whose footprint is already in project space.
+pub const PLACED_AS_DRAWN: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+/// What tints a model's picture by height.
+#[derive(Debug, Clone)]
+pub struct PictureTint {
+    /// A key of the heights, as [`PictureQuad::key`] is of the picture:
+    /// their texture is uploaded once per key.
+    pub key: u64,
+    /// A height a pixel, as large as the picture: 0 where the model has
+    /// no surface, which draws nothing; else 1 at its lowest to 255 at
+    /// its highest.
+    pub heights: Arc<Grayscale>,
+    /// The colour of the lowest part, sRGB, 0 to 1.
+    pub low: [f32; 3],
+    /// The colour of the highest part.
+    pub high: [f32; 3],
 }
 
 /// What the GPU needs for one frame of the Viewport.
@@ -572,13 +601,14 @@ struct GpuPicture {
 struct GpuQuad {
     buffer: wgpu::Buffer,
     bind_group: Option<wgpu::BindGroup>,
-    /// The picture key the bind group shows, and whether through its mip
-    /// chain.
-    shows: Option<(u64, bool)>,
+    /// The picture key the bind group shows, whether through its mip
+    /// chain, and the key of the heights beside it.
+    shows: Option<(u64, bool, Option<u64>)>,
 }
 
-/// A picture quad's uniform, bytes: the footprint and its parameters.
-const QUAD_BYTES: usize = 32;
+/// A picture quad's uniform, bytes: the footprint, its parameters, its
+/// placement and the two colours of a tint, six `vec4<f32>`.
+const QUAD_BYTES: usize = 96;
 /// A picture texture's format: one 8-bit channel, filterable.
 const PICTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 
@@ -1075,6 +1105,44 @@ impl Renderer {
         Some(picture)
     }
 
+    /// The texture of a model's heights, `quad`'s pixels: one level, at
+    /// the picture's own size, which a model's is held to
+    /// (`dc_job::model::TOP_VIEW_MAX_PX`). `None` when the device cannot
+    /// hold it.
+    fn heights(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        quad: &PictureQuad,
+    ) -> Option<GpuPicture> {
+        let (width, height, _) = Self::level(quad, 0)?;
+        if width.max(height) > self.max_side_px {
+            return None;
+        }
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("viewport model heights"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: PICTURE_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let picture = GpuPicture {
+            view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
+            texture,
+            base: 0,
+            mipped: true,
+        };
+        Self::write_level(queue, &picture, quad, 0);
+        Some(picture)
+    }
+
     /// Writes the levels under `picture`'s base once the frame brings
     /// `quad`'s mips.
     fn write_mips(&self, queue: &wgpu::Queue, picture: &mut GpuPicture, quad: &PictureQuad) {
@@ -1098,7 +1166,11 @@ impl Renderer {
         quads: &[PictureQuad],
     ) {
         let mut pictures = std::mem::take(&mut self.pictures);
-        pictures.retain(|key, _| quads.iter().any(|q| q.key == *key));
+        pictures.retain(|key, _| {
+            quads
+                .iter()
+                .any(|q| q.key == *key || q.tint.as_ref().is_some_and(|tint| tint.key == *key))
+        });
         for quad in quads {
             match pictures.get_mut(&quad.key) {
                 Some(picture) => self.write_mips(queue, picture, quad),
@@ -1106,6 +1178,24 @@ impl Renderer {
                     if let Some(picture) = self.picture(device, queue, quad) {
                         pictures.insert(quad.key, picture);
                     }
+                }
+            }
+            // A model's heights are a picture of their own, with no mip
+            // chain: they say where the model is, and tint it.
+            if let Some(tint) = &quad.tint
+                && !pictures.contains_key(&tint.key)
+            {
+                let heights = PictureQuad {
+                    key: tint.key,
+                    pixels: Arc::clone(&tint.heights),
+                    mips: None,
+                    rect_mm: quad.rect_mm,
+                    opacity: 1.0,
+                    placement: PLACED_AS_DRAWN,
+                    tint: None,
+                };
+                if let Some(picture) = self.heights(device, queue, &heights) {
+                    pictures.insert(tint.key, picture);
                 }
             }
         }
@@ -1124,7 +1214,17 @@ impl Renderer {
         let linear = if self.linear_output { 1.0 } else { 0.0 };
         for (slot, quad) in self.quads.iter_mut().zip(quads) {
             let picture = pictures.get(&quad.key);
-            let shows = picture.map(|p| (quad.key, p.mipped));
+            // The heights beside the picture; a picture with none is
+            // bound again in their place, and not read.
+            let heights = quad.tint.as_ref().and_then(|tint| pictures.get(&tint.key));
+            let tinted = heights.is_some();
+            let shows = picture.map(|p| {
+                (
+                    quad.key,
+                    p.mipped,
+                    quad.tint.as_ref().filter(|_| tinted).map(|tint| tint.key),
+                )
+            });
             if slot.shows != shows {
                 slot.bind_group = picture.map(|p| {
                     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1147,12 +1247,28 @@ impl Renderer {
                                     &self.sampler
                                 }),
                             },
+                            wgpu::BindGroupEntry {
+                                binding: 3,
+                                resource: wgpu::BindingResource::TextureView(
+                                    &heights.unwrap_or(p).view,
+                                ),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 4,
+                                resource: wgpu::BindingResource::Sampler(&self.sampler),
+                            },
                         ],
                     })
                 });
                 slot.shows = shows;
             }
             let [x0, y0, x1, y1] = quad.rect_mm;
+            let [a, b, c, d, e, f] = quad.placement;
+            let (low, high) = quad
+                .tint
+                .as_ref()
+                .filter(|_| tinted)
+                .map_or(([0.0; 3], [0.0; 3]), |tint| (tint.low, tint.high));
             let uniform = [
                 x0,
                 y0,
@@ -1160,7 +1276,23 @@ impl Renderer {
                 y1,
                 quad.opacity.clamp(0.0, 1.0),
                 linear,
+                if tinted { 1.0 } else { 0.0 },
                 0.0,
+                a,
+                b,
+                c,
+                d,
+                e,
+                f,
+                0.0,
+                0.0,
+                low[0],
+                low[1],
+                low[2],
+                0.0,
+                high[0],
+                high[1],
+                high[2],
                 0.0,
             ];
             let bytes: Vec<u8> = uniform.iter().flat_map(|v| v.to_ne_bytes()).collect();
@@ -1253,6 +1385,24 @@ fn picture_pipeline(
             },
             wgpu::BindGroupLayoutEntry {
                 binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+            // A model's heights, which tint its picture and say where it
+            // ends, with a sampler of their own: they have one level.
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 4,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,

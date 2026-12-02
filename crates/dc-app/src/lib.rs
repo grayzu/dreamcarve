@@ -21,6 +21,7 @@ pub mod import;
 pub mod library;
 pub mod links;
 pub mod mixed;
+pub mod models;
 pub mod onboarding;
 pub mod operations;
 pub mod origin;

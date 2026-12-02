@@ -284,9 +284,9 @@ pub(crate) fn empty_sentence(ui: &mut Ui, sentence: &str) {
         });
 }
 
-/// The Design step: *Add drawing* and *Add picture*, the two ways
-/// geometry comes into the project (capabilities 55 and 56), over the
-/// Design Tree.
+/// The Design step: *Add drawing*, *Add picture* and *Add model*, the
+/// ways geometry comes into the project (capabilities 55, 56 and 128),
+/// over the Design Tree.
 fn design(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let strings = state.app.strings();
     let spacing = ui.spacing().item_spacing.y;
@@ -307,6 +307,20 @@ fn design(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             }
             if button(ui, add(StrKey::StepsDesignAddPicture, Icon::ImagePlus)).clicked() {
                 out.push(Action::ImportPicture);
+            }
+        });
+        // A model, under the two: a third beside them would cut their
+        // labels in a panel at its least width.
+        ui.add_space(GAP_PX - spacing);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = GAP_PX;
+            ui.add_space(MARGIN_PX);
+            let width = ((ui.available_width() - MARGIN_PX - GAP_PX) / 2.0).max(0.0);
+            let model = ButtonSpec::new(Kind::Secondary, strings.get(StrKey::StepsDesignAddModel))
+                .icon(Icon::Box, theme::ICON_SMALL_PX)
+                .width(width);
+            if button(ui, model).clicked() {
+                out.push(Action::ImportModel);
             }
         });
     });

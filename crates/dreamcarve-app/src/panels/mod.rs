@@ -19,6 +19,8 @@ pub(crate) mod export;
 pub(crate) mod export_step;
 pub(crate) mod import;
 pub(crate) mod library;
+pub(crate) mod model;
+pub(crate) mod model_properties;
 pub(crate) mod operations;
 pub(crate) mod picture;
 pub(crate) mod project;

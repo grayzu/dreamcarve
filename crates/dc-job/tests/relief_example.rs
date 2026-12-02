@@ -3,11 +3,15 @@
 
 //! The start screen's example with a model (phase 7 functional spec,
 //! capability 154; `docs/specs/phase-7/design.md`, "Slices → 7"):
-//! `tests/fixtures/relief.dcv`, a small relief on its stock. The
-//! project is built here, from arithmetic alone, and the committed file
-//! is held to the same bytes; nothing of it comes from a modelling
-//! program or from anyone's bench. To write it again after changing the
-//! builder:
+//! `tests/fixtures/relief.dcv`, a small relief on its stock, with the
+//! one operation phase 7 can cut round a model before its surface
+//! operations exist: a Profile outside the model's outline, with tabs
+//! (capability 134). The model is built here, from arithmetic alone;
+//! the tool and the Profile's settings are the plaque's own *1/4 end
+//! mill* and *Cut out*, read from `tests/fixtures/plaque.dcv`, so no
+//! feed is made up here. The committed file is held to the same bytes;
+//! nothing of it comes from a modelling program or from anyone's bench.
+//! To write it again after changing the builder:
 //!
 //! ```sh
 //! DC_BLESS=1 cargo test -p dc-job --test relief_example
@@ -26,9 +30,9 @@ mod common;
 use dc_import::model::{MeshBody, MeshFile, RawMesh};
 use dc_job::model::{MeshChoice, is_open, placement};
 use dc_job::project_from;
-use dc_project::{MeshUnits, PostProcessorRef, Project, Units, UpAxis, validate};
+use dc_project::{MeshUnits, Operation, PostProcessorRef, Project, Units, UpAxis, validate};
 
-use common::repo_root;
+use common::{load_dcv, repo_root};
 
 /// The tile's side, mm, and how many squares its top is divided into
 /// along each.
@@ -111,7 +115,9 @@ fn relief() -> RawMesh {
 }
 
 /// The example: what *New from model…* makes of the relief, in
-/// millimetres.
+/// millimetres, with the plaque's quarter-inch end mill and its *Cut
+/// out* turned on the relief: an Outside Profile through the stock,
+/// held by four tabs.
 fn example() -> Project {
     let file = MeshFile {
         bodies: vec![MeshBody {
@@ -128,14 +134,41 @@ fn example() -> Project {
         up: UpAxis::Z,
         flipped: false,
     };
-    project_from::mesh(
+    let mut project = project_from::mesh(
         &file,
         &choice,
         None,
         PostProcessorRef::latest("grblhal").expect("a bundled post"),
         Units::Mm,
     )
-    .expect("the relief makes a project")
+    .expect("the relief makes a project");
+
+    let plaque = load_dcv(&repo_root().join("tests/fixtures/plaque.dcv"));
+    let mut tool = plaque
+        .tools
+        .iter()
+        .find(|tool| tool.name == "1/4 end mill")
+        .expect("the plaque's end mill")
+        .clone();
+    tool.id = dc_project::ToolId::new("t1");
+    let Some(Operation::Profile(cut_out)) =
+        plaque.operations.iter().find(|op| op.name() == "Cut out")
+    else {
+        panic!("the plaque's Cut out is a Profile");
+    };
+    let mut cut_out = cut_out.clone();
+    cut_out.id = dc_project::OperationId::new("op1");
+    cut_out.tool = tool.id.clone();
+    cut_out.targets = vec![project.instances[0].id.clone()];
+    cut_out.depth_mm = project.stock.thickness_mm;
+    project.heights = plaque.heights.clone();
+    project.tools.push(tool);
+    project.operations.push(Operation::Profile(cut_out));
+    // Its tab request placed, as every command that saves places it.
+    let (placed, warnings) =
+        dc_cam::placed_tabs::place_requests(&project).expect("the tabs are placed");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    placed
 }
 
 /// The committed example is the one built here, byte for byte, and it
@@ -161,7 +194,14 @@ fn the_relief_example_is_built_from_code() {
     let problems = validate(&loaded.project);
     assert!(problems.is_empty(), "{problems:?}");
     assert_eq!(loaded.project.models.len(), 1);
-    assert!(loaded.project.operations.is_empty());
+    assert_eq!(loaded.project.operations.len(), 1, "the cut-out");
+    // Ready to look round: it builds with no error, as `check` has it.
+    let built = dc_job::build(
+        &loaded.project,
+        dc_job::ProgramSplit::ProjectDefault,
+        common::DATE,
+    );
+    assert!(!built.findings.has_errors(), "{:?}", built.findings.errors);
     assert!(
         loaded.project.models[0].source.is_none(),
         "no file behind it"

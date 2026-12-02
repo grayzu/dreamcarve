@@ -722,6 +722,28 @@ impl App {
         self.tool.tool
     }
 
+    /// Why `tool` is not for the selection, if it is not (phase 7,
+    /// capability 154): Edit nodes, Offset, Join and Fillet Corners
+    /// change an outline, and a model's is made from the model. The
+    /// window disables each with this as its reason, and says it in the
+    /// status bar when a key asks for one.
+    #[must_use]
+    pub fn arm_refusal(&self, tool: Tool) -> Option<String> {
+        let changes_outline = matches!(
+            tool,
+            Tool::Nodes | Tool::Adjust(Adjust::Offset | Adjust::Join | Adjust::FilletCorners)
+        );
+        changes_outline
+            .then(|| {
+                crate::edit::model_refusal(
+                    self.project(),
+                    self.strings(),
+                    self.selection().instances(),
+                )
+            })
+            .flatten()
+    }
+
     /// Arms `tool`, dropping whatever the tool in use had begun. A
     /// drawing tool becomes the one the Draw button holds
     /// ([`crate::Prefs::drawing_tool`]). While an operation's targets are

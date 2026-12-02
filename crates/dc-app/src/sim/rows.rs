@@ -220,6 +220,11 @@ pub fn summary(
             strings.get(StrKey::SimSummaryStarting).to_owned()
         }
         (None, SimState::Current | SimState::Stale) => match built {
+            // A model and no operation (phase 7, capability 133): the
+            // design was built alone, and the model is what is shown.
+            Some(built) if built.plan.runs.is_empty() && !built.design.kept().is_empty() => {
+                strings.get(StrKey::SimSummaryModelOnly).to_owned()
+            }
             Some(built) => {
                 let mut ops: Vec<usize> = built.plan.runs.iter().map(|r| r.op_index).collect();
                 ops.dedup();

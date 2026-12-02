@@ -208,10 +208,13 @@ fn transport(
     view: &mut SimView,
     out: &mut Vec<Action>,
 ) {
+    // A job of no runs (a model, and no operation yet) has nothing to
+    // play.
     let has_job = view
         .shown
         .as_ref()
-        .is_some_and(|shown| shown.built.is_some());
+        .and_then(|shown| shown.built.as_ref())
+        .is_some_and(|built| !built.plan.runs.is_empty());
     if !has_job {
         return;
     }

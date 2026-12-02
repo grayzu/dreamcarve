@@ -2415,8 +2415,8 @@ fn drop_of_png_opens_the_picture_sheet() {
     assert_eq!(
         h.state().message(),
         Some(
-            "notes.txt is not a project (.dcv), a drawing (.svg, .dxf) or a picture (.png, \
-             .jpg, .jpeg)"
+            "notes.txt is not a project (.dcv), a drawing (.svg, .dxf), a picture (.png, .jpg, \
+             .jpeg) or a model (.stl, .obj, .3mf, .tif)"
         )
     );
     assert_eq!(undo_steps(&h), 1);
@@ -8684,7 +8684,8 @@ fn button_named<'h>(
 /// Slice 34 (#626), capability 79 and acceptance 103 (`redesign.md`,
 /// "The start screen"): a project with nothing in it shows the start
 /// screen in the Viewport's card: a heading and one sentence; *New from
-/// drawing…*, *New from picture…* and *Open…* in a row; the three
+/// drawing…*, *New from picture…* and *New from model…* (phase 7) in a
+/// row, *Draw from scratch* and *Open…* in a row under them; the four
 /// examples as cards in a row, each with its line and a thumbnail of the
 /// example's own shapes; and the recent files. The copy is short and says
 /// nothing about phases or unsaved copies. The step panel shows the
@@ -8718,8 +8719,9 @@ fn start_screen_offers_a_drawing_the_examples_and_recent_files() {
         "the Design step's empty sentence"
     );
 
-    // The three ways in, in one row, left to right.
-    let actions: Vec<egui::Rect> = ["New from drawing…", "New from picture…", "Open…"]
+    // The ways in from a file, in one row, left to right: a drawing, a
+    // picture and a model (phase 7).
+    let actions: Vec<egui::Rect> = ["New from drawing…", "New from picture…", "New from model…"]
         .into_iter()
         .map(|label| button_named(&h, label).rect())
         .collect();
@@ -8728,6 +8730,20 @@ fn start_screen_offers_a_drawing_the_examples_and_recent_files() {
         assert_eq!(pair[0].center().y, pair[1].center().y, "one row");
     }
     assert!(heading.bottom() <= actions[0].top());
+    // Drawing from scratch and opening a project, in a row under them.
+    let second: Vec<egui::Rect> = ["Draw from scratch", "Open…"]
+        .into_iter()
+        .map(|label| button_named(&h, label).rect())
+        .collect();
+    assert!(actions[0].bottom() <= second[0].top(), "{second:?}");
+    assert_eq!(second[0].center().y, second[1].center().y, "one row");
+    assert!(second[0].right() <= second[1].left());
+    for button in actions.iter().chain(&second) {
+        assert!(
+            viewport.contains_rect(*button),
+            "{button:?} in {viewport:?}"
+        );
+    }
     assert!(
         !button_named(&h, "New from picture…")
             .accesskit_node()
@@ -8735,10 +8751,11 @@ fn start_screen_offers_a_drawing_the_examples_and_recent_files() {
         "a picture starts a project too (`new_from_picture_through_the_sheet`)"
     );
 
-    // The examples: three cards in a row under their heading.
+    // The examples: four cards in a row under their heading, the last
+    // the one with a model (phase 7, capability 154).
     let examples = h.get_by_label("Examples").rect();
-    assert!(actions[0].bottom() <= examples.top());
-    let cards: Vec<egui::Rect> = ["Coaster", "Plaque", "Sign"]
+    assert!(second[0].bottom() <= examples.top());
+    let cards: Vec<egui::Rect> = ["Coaster", "Plaque", "Sign", "Relief"]
         .into_iter()
         .map(|name| button_named(&h, name).rect())
         .collect();
@@ -8746,19 +8763,28 @@ fn start_screen_offers_a_drawing_the_examples_and_recent_files() {
         "Profile with tabs",
         "Pockets and holes",
         "V-carved lettering",
+        "A model in 3D",
     ];
     for (card, teaches) in cards.iter().zip(lines) {
         assert!(card.top() >= examples.bottom(), "{teaches}: under Examples");
         assert_eq!(card.top(), cards[0].top(), "one row");
-        assert_eq!(card.size(), cards[0].size(), "three cards of one size");
+        assert_eq!(card.size(), cards[0].size(), "four cards of one size");
         let line = h.get_by_label(teaches).rect();
         assert!(card.contains_rect(line), "{teaches} is on its card");
     }
-    assert!(cards[0].right() < cards[1].left() && cards[1].right() < cards[2].left());
+    assert!(
+        cards
+            .windows(2)
+            .all(|pair| pair[0].right() < pair[1].left())
+    );
+    assert!(
+        cards.iter().all(|card| viewport.contains_rect(*card)),
+        "every card is in the Viewport's card: {cards:?} in {viewport:?}"
+    );
 
     // Each card's thumbnail is the example's own shapes.
     let thumbnails = h.state().example_thumbnails();
-    assert_eq!(thumbnails.len(), 3, "three thumbnails");
+    assert_eq!(thumbnails.len(), 4, "four thumbnails");
     for (example, thumbnail) in thumbnails {
         assert!(
             !thumbnail.outlines.is_empty(),
@@ -8835,7 +8861,7 @@ fn the_coaster_example_opens_ready() {
 #[test]
 fn example_opens_untitled() {
     let dir = scratch("empty-example-untitled");
-    for example in ["Coaster", "Plaque", "Sign"] {
+    for example in ["Coaster", "Plaque", "Sign", "Relief"] {
         let dialogs = QueuedDialogs::default();
         let mut h = empty_window(&dir, &dialogs);
         button_named(&h, example).click();
@@ -8990,12 +9016,14 @@ fn file_menu_labels_in_order() {
             "New",
             "New Project from Drawing…",
             "New Project from Picture…",
+            "New Project from Model…",
             "Open…",
             "Open Recent",
             "Save",
             "Save As…",
             "Add Drawing to Project…",
             "Add Picture to Project…",
+            "Add Model to Project…",
             "Export G-code…",
             "Quit",
         ],

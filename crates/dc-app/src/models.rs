@@ -1,0 +1,541 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Properties of a model (phase 7 functional spec, capabilities 131 and
+//! 132; `docs/specs/phase-7/design.md`, "Visual design"): what the
+//! Inspector shows of the one selected instance of a model, and the
+//! command each of its fields makes.
+//!
+//! A mesh has its **Size** along X, Y and Z, locked together unless the
+//! lock is opened, its **Top** with **Bottom** read back, its **Turn**
+//! about X and about Y, and the units, the up axis and the flip chosen
+//! when it was added. A heightmap has its **Width** and **Height**, its
+//! **Top**, **White at** and **Black at**, its **Curve** and its
+//! **Smoothing**. Every edit is one [`Command::SetModel`], which is
+//! `dc_job::model::edit`, the function `dreamcarve model set` runs; a
+//! value that cannot be used comes back as the refusal the field shows.
+//!
+//! The numbers are the Scene's ([`crate::scene::SceneModel`]): nothing
+//! here reads a mesh. The warnings for a model that stands above the
+//! stock or reaches below it are validation's, shown at Top and Bottom.
+//!
+//! Where a model's file is (its Source, the change line, Update and
+//! Relink) is slice 14's, which adds its rows to [`ModelSection`].
+
+use dc_job::model::{ModelEdit, SizeAxis, SizeLock, depths};
+use dc_project::{InstanceId, MeshUnits, ModelId, ModelShape, UpAxis};
+
+use crate::app::App;
+use crate::command::Command;
+use crate::error::CommandError;
+use crate::problems::Problems;
+use crate::strings::{StrKey, Strings};
+use crate::units;
+
+/// A field of a model's Properties.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModelField {
+    /// A mesh's size along its X.
+    SizeX,
+    /// A mesh's size along its Y.
+    SizeY,
+    /// A mesh's height.
+    SizeZ,
+    /// How far the highest point is below the stock top.
+    Top,
+    /// A mesh's turn about X, degrees.
+    TurnX,
+    /// A mesh's turn about Y, degrees.
+    TurnY,
+    /// A heightmap's width on the stock.
+    Width,
+    /// A heightmap's height on the stock.
+    Height,
+    /// How far below the stock top a heightmap's brightest pixel is.
+    WhiteAt,
+    /// How far below the stock top its darkest pixel is.
+    BlackAt,
+    /// A heightmap's curve.
+    Curve,
+    /// A heightmap's smoothing, pixels.
+    Smoothing,
+}
+
+impl ModelField {
+    /// A name for the field that no other has, for a widget's id.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::SizeX => "size_x",
+            Self::SizeY => "size_y",
+            Self::SizeZ => "size_z",
+            Self::Top => "top",
+            Self::TurnX => "turn_x",
+            Self::TurnY => "turn_y",
+            Self::Width => "width",
+            Self::Height => "height",
+            Self::WhiteAt => "white_at",
+            Self::BlackAt => "black_at",
+            Self::Curve => "curve",
+            Self::Smoothing => "smoothing",
+        }
+    }
+
+    const fn label(self) -> StrKey {
+        match self {
+            Self::SizeX => StrKey::ModelSizeX,
+            Self::SizeY => StrKey::ModelSizeY,
+            Self::SizeZ => StrKey::ModelSizeZ,
+            Self::Top => StrKey::ModelTop,
+            Self::TurnX => StrKey::ModelTurnX,
+            Self::TurnY => StrKey::ModelTurnY,
+            Self::Width => StrKey::ModelWidth,
+            Self::Height => StrKey::ModelHeight,
+            Self::WhiteAt => StrKey::ModelWhiteAt,
+            Self::BlackAt => StrKey::ModelBlackAt,
+            Self::Curve => StrKey::ModelCurve,
+            Self::Smoothing => StrKey::ModelSmoothing,
+        }
+    }
+
+    const fn help(self) -> StrKey {
+        match self {
+            Self::SizeX => StrKey::ModelSizeXHelp,
+            Self::SizeY => StrKey::ModelSizeYHelp,
+            Self::SizeZ => StrKey::ModelSizeZHelp,
+            Self::Top => StrKey::ModelTopHelp,
+            Self::TurnX => StrKey::ModelTurnXHelp,
+            Self::TurnY => StrKey::ModelTurnYHelp,
+            Self::Width => StrKey::ModelWidthHelp,
+            Self::Height => StrKey::ModelHeightHelp,
+            Self::WhiteAt => StrKey::ModelWhiteAtHelp,
+            Self::BlackAt => StrKey::ModelBlackAtHelp,
+            Self::Curve => StrKey::ModelCurveHelp,
+            Self::Smoothing => StrKey::ModelSmoothingHelp,
+        }
+    }
+
+    /// Whether the field is one instance's placing, which a locked
+    /// instance refuses; the rest are the model's own.
+    const fn places(self) -> bool {
+        matches!(
+            self,
+            Self::SizeX | Self::SizeY | Self::SizeZ | Self::Top | Self::WhiteAt | Self::BlackAt
+        )
+    }
+}
+
+/// One field's row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// Which field.
+    pub field: ModelField,
+    /// Its label.
+    pub label: String,
+    /// Its help.
+    pub help: String,
+    /// Its value as the field shows it, without its unit.
+    pub text: String,
+    /// The unit after the value: `mm`, `in`, `°`, `px` or nothing.
+    pub unit: &'static str,
+    /// Whether it can be typed in: not while the instance is locked,
+    /// for a field that places it.
+    pub enabled: bool,
+    /// What validation says at it: a model above or below the stock.
+    pub problems: Problems,
+}
+
+/// What a mesh's Properties add: its turn, and how it was stood.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeshRows {
+    /// Turn about X, then about Y.
+    pub turn: [Row; 2],
+    /// Whether it is turned at all: what *Reset* undoes.
+    pub turned: bool,
+    /// What its stored numbers are.
+    pub units: MeshUnits,
+    /// Which of the file's axes is up.
+    pub up: UpAxis,
+    /// Whether it is upside down.
+    pub flipped: bool,
+}
+
+/// What a heightmap's Properties add.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeightmapRows {
+    /// White at, then Black at.
+    pub depths: [Row; 2],
+    /// Its curve.
+    pub curve: Row,
+    /// Its smoothing.
+    pub smoothing: Row,
+    /// The values black and white stood for in a 32-bit source, said in
+    /// a line.
+    pub values: Option<String>,
+}
+
+/// Properties of the one selected instance of a model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelSection {
+    /// The instance.
+    pub instance: InstanceId,
+    /// The model it places.
+    pub model: ModelId,
+    /// The section's heading: *Model* or *Heightmap*.
+    pub title: String,
+    /// The sizes: X, Y and Z of a mesh; Width and Height of a heightmap.
+    pub sizes: Vec<Row>,
+    /// Whether the sizes start locked together: a mesh scaled as a
+    /// whole. A heightmap's two are its picture's proportions.
+    pub even: bool,
+    /// Top.
+    pub top: Row,
+    /// Bottom, read back: *Bottom 4 mm below the stock top*.
+    pub bottom: String,
+    /// What validation says of the bottom: below the stock.
+    pub bottom_problems: Problems,
+    /// A mesh's rows.
+    pub mesh: Option<MeshRows>,
+    /// A heightmap's rows.
+    pub heightmap: Option<HeightmapRows>,
+    /// Whether the instance is locked: its placing is read-only.
+    pub locked: bool,
+}
+
+/// A number as a field shows it: to `decimals` places, the zeros that
+/// say nothing dropped.
+fn number_text(value: f64, decimals: usize) -> String {
+    let text = format!("{value:.decimals$}");
+    let text = if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        &text
+    };
+    if text.is_empty() || text == "-0" {
+        "0".to_owned()
+    } else {
+        text.to_owned()
+    }
+}
+
+/// The Properties of instance `id`, when it places a model.
+#[must_use]
+pub fn section(app: &App, id: &InstanceId) -> Option<ModelSection> {
+    let scene = app.scene().model(id)?;
+    let strings = app.strings();
+    let project = app.project();
+    let display = project.display_units;
+    let placement = scene.placement;
+    let unit = units::suffix(display);
+    let found = |path: String| {
+        Problems::found(
+            strings,
+            app.warnings()
+                .iter()
+                .filter(|finding| finding.field.as_deref() == Some(path.as_str())),
+        )
+    };
+    let row = |field: ModelField, text: String, unit: &'static str| Row {
+        field,
+        label: strings.get(field.label()).to_owned(),
+        help: strings.get(field.help()).to_owned(),
+        text,
+        unit,
+        enabled: !(scene.locked && field.places()),
+        problems: Problems::none(),
+    };
+    let length = |field: ModelField, mm: f64| row(field, units::field_text(mm, display), unit);
+    let [x, y, z] = placement.size_mm;
+    let is_mesh = matches!(scene.model.shape, ModelShape::Mesh(_));
+    let sizes = if is_mesh {
+        vec![
+            length(ModelField::SizeX, x),
+            length(ModelField::SizeY, y),
+            length(ModelField::SizeZ, z),
+        ]
+    } else {
+        vec![length(ModelField::Width, x), length(ModelField::Height, y)]
+    };
+    let mut top = row(
+        ModelField::Top,
+        placement
+            .top_mm
+            .map_or_else(String::new, |mm| units::field_text(mm, display)),
+        unit,
+    );
+    top.problems = found(format!("instances[{id}].z_top_mm"));
+    let bottom = placement.bottom_mm.map_or_else(
+        || strings.get(StrKey::ModelBottomUnknown).to_owned(),
+        |mm| {
+            strings.fmt(
+                StrKey::ModelBottom,
+                &[("depth", &units::format(mm, display, decimals_for(display)))],
+            )
+        },
+    );
+    let (mesh, heightmap) = match &scene.model.shape {
+        ModelShape::Mesh(mesh) => (
+            Some(MeshRows {
+                turn: [
+                    row(ModelField::TurnX, number_text(mesh.turn_x_deg, 3), "°"),
+                    row(ModelField::TurnY, number_text(mesh.turn_y_deg, 3), "°"),
+                ],
+                turned: mesh.turn_x_deg != 0.0 || mesh.turn_y_deg != 0.0,
+                units: mesh.units,
+                up: mesh.up,
+                flipped: mesh.flipped,
+            }),
+            None,
+        ),
+        ModelShape::Heightmap(heightmap) => {
+            let (white, black) = depths(project, id).ok().flatten().unzip();
+            let depth = |field: ModelField, mm: Option<f64>| {
+                row(
+                    field,
+                    mm.map_or_else(String::new, |mm| units::field_text(mm, display)),
+                    unit,
+                )
+            };
+            (
+                None,
+                Some(HeightmapRows {
+                    depths: [
+                        depth(ModelField::WhiteAt, white),
+                        depth(ModelField::BlackAt, black),
+                    ],
+                    curve: row(ModelField::Curve, number_text(heightmap.gamma, 3), ""),
+                    smoothing: row(
+                        ModelField::Smoothing,
+                        number_text(heightmap.smoothing_px, 2),
+                        "px",
+                    ),
+                    values: heightmap.value_range.map(|(low, high)| {
+                        strings.fmt(
+                            StrKey::ModelValues,
+                            &[
+                                ("low", &number_text(low, 4).replace('-', "\u{2212}")),
+                                ("high", &number_text(high, 4).replace('-', "\u{2212}")),
+                            ],
+                        )
+                    }),
+                }),
+            )
+        }
+    };
+    Some(ModelSection {
+        instance: id.clone(),
+        model: scene.model.id.clone(),
+        title: strings
+            .get(if is_mesh {
+                StrKey::ModelTitleMesh
+            } else {
+                StrKey::ModelTitleHeightmap
+            })
+            .to_owned(),
+        sizes,
+        even: placement.is_even(),
+        top,
+        bottom,
+        bottom_problems: found(format!("instances[{id}].z_bottom_mm")),
+        mesh,
+        heightmap,
+        locked: scene.locked,
+    })
+}
+
+/// The places a depth is read back to, in `display` units.
+const fn decimals_for(display: dc_project::Units) -> usize {
+    match display {
+        dc_project::Units::Mm => 2,
+        dc_project::Units::Inch => 3,
+    }
+}
+
+/// A plain number typed in a field, a `°` or a `px` after it allowed.
+fn parse_number(strings: &Strings, text: &str) -> Result<f64, CommandError> {
+    let trimmed = text.trim();
+    let bare = trimmed
+        .trim_end_matches('°')
+        .trim_end_matches("px")
+        .trim()
+        .replace('\u{2212}', "-");
+    bare.parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| CommandError::NotAQuantity {
+            text: trimmed.to_owned(),
+            reason: strings.get(StrKey::ModelNotANumber).to_owned(),
+        })
+}
+
+/// A turn held to one turn: over −180° and up to 180°.
+fn one_turn(deg: f64) -> f64 {
+    let turned = deg.rem_euclid(360.0);
+    if turned > 180.0 {
+        turned - 360.0
+    } else {
+        turned
+    }
+}
+
+/// The command typing `typed` in `field` of `section` makes: one
+/// [`Command::SetModel`]. `free` is the sizes' lock opened: a mesh's Z
+/// is then set alone, and a heightmap's width and height each on its
+/// own.
+///
+/// # Errors
+///
+/// [`CommandError::NotAQuantity`] when the text is not a length (a
+/// number, for a turn, a curve and the smoothing), and
+/// [`CommandError::NothingToDo`] for a field that is not this model's.
+/// What the value itself cannot be is the command's to refuse.
+pub fn typed(
+    app: &App,
+    section: &ModelSection,
+    field: ModelField,
+    typed: &str,
+    free: bool,
+) -> Result<Command, CommandError> {
+    let strings = app.strings();
+    let project = app.project();
+    let display = project.display_units;
+    let scene = app
+        .scene()
+        .model(&section.instance)
+        .ok_or(CommandError::NothingToDo)?;
+    let instance = section.instance.clone();
+    let lock = if free {
+        SizeLock::Unlocked
+    } else {
+        SizeLock::Locked
+    };
+    let size = |axis: SizeAxis| -> Result<ModelEdit, CommandError> {
+        Ok(ModelEdit::Size {
+            instance: instance.clone(),
+            axis,
+            size_mm: units::parse_length_mm(typed, display)?,
+            lock,
+        })
+    };
+    let edit = match field {
+        ModelField::SizeX => size(SizeAxis::X)?,
+        ModelField::SizeY => size(SizeAxis::Y)?,
+        ModelField::SizeZ => size(SizeAxis::Z)?,
+        ModelField::Top => ModelEdit::Top {
+            instance,
+            top_mm: units::parse_length_mm(typed, display)?,
+        },
+        ModelField::TurnX | ModelField::TurnY => {
+            let ModelShape::Mesh(mesh) = &scene.model.shape else {
+                return Err(CommandError::NothingToDo);
+            };
+            let deg = one_turn(parse_number(strings, typed)?);
+            if field == ModelField::TurnX {
+                ModelEdit::Turn {
+                    x_deg: deg,
+                    y_deg: mesh.turn_y_deg,
+                }
+            } else {
+                ModelEdit::Turn {
+                    x_deg: mesh.turn_x_deg,
+                    y_deg: deg,
+                }
+            }
+        }
+        ModelField::Width | ModelField::Height => {
+            let ModelShape::Heightmap(heightmap) = &scene.model.shape else {
+                return Err(CommandError::NothingToDo);
+            };
+            // The footprint is the model's own; the instance may scale
+            // it, and what is typed is the size as placed.
+            let mm = units::parse_length_mm(typed, display)?;
+            let [scale_x, scale_y, _] = scene.placement.scale;
+            let own = |mm: f64, scale: f64| if scale > 0.0 { mm / scale } else { mm };
+            match (field, free) {
+                (ModelField::Width, false) => ModelEdit::Footprint {
+                    width_mm: Some(own(mm, scale_x)),
+                    height_mm: None,
+                },
+                (ModelField::Width, true) => ModelEdit::Footprint {
+                    width_mm: Some(own(mm, scale_x)),
+                    height_mm: Some(heightmap.height_mm),
+                },
+                (_, false) => ModelEdit::Footprint {
+                    width_mm: None,
+                    height_mm: Some(own(mm, scale_y)),
+                },
+                (_, true) => ModelEdit::Footprint {
+                    width_mm: Some(heightmap.width_mm),
+                    height_mm: Some(own(mm, scale_y)),
+                },
+            }
+        }
+        ModelField::WhiteAt | ModelField::BlackAt => {
+            let (white_at_mm, black_at_mm) =
+                depths(project, &section.instance)?.ok_or(dc_job::JobError::ModelNeedsThickness)?;
+            let mm = units::parse_length_mm(typed, display)?;
+            if field == ModelField::WhiteAt {
+                ModelEdit::Depths {
+                    instance,
+                    white_at_mm: mm,
+                    black_at_mm,
+                }
+            } else {
+                ModelEdit::Depths {
+                    instance,
+                    white_at_mm,
+                    black_at_mm: mm,
+                }
+            }
+        }
+        ModelField::Curve => ModelEdit::Gamma(parse_number(strings, typed)?),
+        ModelField::Smoothing => ModelEdit::Smoothing {
+            smoothing_px: parse_number(strings, typed)?,
+        },
+    };
+    Ok(Command::SetModel {
+        id: section.model.clone(),
+        edit,
+    })
+}
+
+/// A quarter turn more or less about X or about Y (the ±90° buttons):
+/// `field` is [`ModelField::TurnX`] or [`ModelField::TurnY`].
+///
+/// # Errors
+///
+/// [`CommandError::NothingToDo`] for a heightmap, which is not turned.
+pub fn turn_by(
+    app: &App,
+    section: &ModelSection,
+    field: ModelField,
+    by_deg: f64,
+) -> Result<Command, CommandError> {
+    let scene = app
+        .scene()
+        .model(&section.instance)
+        .ok_or(CommandError::NothingToDo)?;
+    let ModelShape::Mesh(mesh) = &scene.model.shape else {
+        return Err(CommandError::NothingToDo);
+    };
+    let (x_deg, y_deg) = if field == ModelField::TurnY {
+        (mesh.turn_x_deg, one_turn(mesh.turn_y_deg + by_deg))
+    } else {
+        (one_turn(mesh.turn_x_deg + by_deg), mesh.turn_y_deg)
+    };
+    Ok(Command::SetModel {
+        id: section.model.clone(),
+        edit: ModelEdit::Turn { x_deg, y_deg },
+    })
+}
+
+/// A change of `section`'s model that is no typed value: *Reset* of its
+/// turn ([`ModelEdit::Turn`] to 0 and 0), its units, its up axis, its
+/// flip, a heightmap's *Invert*.
+#[must_use]
+pub fn set(section: &ModelSection, edit: ModelEdit) -> Command {
+    Command::SetModel {
+        id: section.model.clone(),
+        edit,
+    }
+}

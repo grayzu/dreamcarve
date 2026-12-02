@@ -2232,6 +2232,289 @@ fn phase6_review() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// Where phase 7's review pictures are committed.
+fn phase7_dir() -> PathBuf {
+    std::env::var_os("DC_REVIEW_DIR").map_or_else(
+        || common::repo_root().join("docs/specs/phase-7/review"),
+        PathBuf::from,
+    )
+}
+
+/// The relief example's mesh as a binary STL in `dir`: a model file to
+/// add, as a user's would be, with no units.
+fn relief_stl(dir: &Path) -> PathBuf {
+    let bytes = std::fs::read(fixture("relief.dcv")).unwrap();
+    let project = dc_project::load(&bytes).unwrap().project;
+    let mesh = project.models[0].local_mesh().unwrap().unwrap();
+    let mut stl = vec![0_u8; 80];
+    stl.extend_from_slice(&u32::try_from(mesh.triangles().len()).unwrap().to_le_bytes());
+    for corners in mesh.corners() {
+        stl.extend_from_slice(&[0_u8; 12]);
+        for corner in corners {
+            for value in [corner.x, corner.y, corner.z] {
+                #[allow(clippy::cast_possible_truncation, reason = "an STL's f32")]
+                stl.extend_from_slice(&(value as f32).to_le_bytes());
+            }
+        }
+        stl.extend_from_slice(&[0_u8; 2]);
+    }
+    std::fs::create_dir_all(dir).unwrap();
+    let path = dir.join("relief.stl");
+    std::fs::write(&path, stl).unwrap();
+    path
+}
+
+/// Drops `path` on the window and waits for the sheet it opens.
+fn drop_and_wait(h: &mut H, path: &Path) {
+    h.input_mut()
+        .dropped_files
+        .push(std::sync::Arc::new(Dropped(path.to_path_buf())));
+    common::settle_picture(h);
+}
+
+/// Draws frames until the models' pictures for the 2D Viewport are made.
+fn settle_model_pictures(h: &mut H) {
+    h.step();
+    while h.state().model_pictures().1 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.step();
+    }
+    h.run();
+}
+
+/// Types `text` over what the field `label` holds and leaves it.
+fn type_in_field(h: &mut H, label: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, label).focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run();
+    h.event(egui::Event::Text(text.to_owned()));
+    h.run();
+    h.key_press(egui::Key::Tab);
+    h.run();
+}
+
+/// The window with a model in it (phase 7 functional spec, acceptance
+/// 194; design, slice 7), in dark and light, written into
+/// `docs/specs/phase-7/review/`:
+///
+/// - `a`: the start screen, with *New from model…* and the Relief
+///   example.
+/// - `b`: the model sheet: an STL before and after its units are
+///   chosen, standing another way, a 3MF of two bodies, a file with
+///   notes, a file that cannot be read; a dropped picture's sheet with
+///   *Add as a model instead…*, and the heightmap's sheet waiting and
+///   ready.
+/// - `c`: the Design step with a model: its picture on the Viewport and
+///   its Properties, the lock opened, a model raised above the stock,
+///   and a heightmap's Properties.
+/// - `d`: the Shape menu and the tool strip with a model selected.
+/// - `e`: Simulate: the relief with no operation and with its cut-out,
+///   and the plaque with a model in it, the Model layer off and on.
+///
+/// ```sh
+/// cargo test -p dreamcarve-app --test review phase7_review -- --ignored
+/// ```
+#[test]
+#[ignore = "writes phase 7's committed review pictures; run by hand"]
+fn phase7_review() {
+    let out = phase7_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    SCALE.set(1.0);
+    let shots = Shots { out };
+    let dir = scratch("phase7-review");
+    let stl = relief_stl(&dir);
+
+    // a: the start screen.
+    let Some(mut h) = window(&dir, None, 1440.0, 900.0) else {
+        return;
+    };
+    common::settle(&mut h);
+    shots.take(&mut h, "a1-start-screen");
+    // A stock with a thickness, for a model to stand on.
+    let mut stock = h.state().app().project().stock.clone();
+    stock.width_mm = 120.0;
+    stock.height_mm = 100.0;
+    stock.thickness_mm = Some(12.0);
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::SetStock(stock))
+        .unwrap();
+    h.run();
+    common::settle(&mut h);
+
+    // b: the model sheet.
+    drop_and_wait(&mut h, &stl);
+    shots.take(&mut h, "b1-sheet-stl-units-not-chosen");
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::RadioButton, "Millimetres")
+        .click();
+    h.run();
+    shots.take(&mut h, "b2-sheet-stl-units-chosen");
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::RadioButton, "Y")
+        .click();
+    h.run();
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::Switch, "Flip over")
+        .click();
+    h.run();
+    shots.take(&mut h, "b3-sheet-stl-up-y-flipped");
+    h.get_by_role(Role::Dialog).get_by_label("Close").click();
+    h.run();
+
+    drop_and_wait(&mut h, &fixture("models/two-items-inch.3mf"));
+    shots.take(&mut h, "b4-sheet-3mf-two-bodies");
+    h.get_by_role(Role::Dialog).get_by_label("Close").click();
+    h.run();
+    drop_and_wait(&mut h, &fixture("models/extension.3mf"));
+    shots.take(&mut h, "b5-sheet-3mf-notes");
+    h.get_by_role(Role::Dialog).get_by_label("Close").click();
+    h.run();
+    let broken = dir.join("broken.stl");
+    std::fs::write(&broken, b"solid nothing\nfacet normal 0 0 0\n").unwrap();
+    drop_and_wait(&mut h, &broken);
+    shots.take(&mut h, "b6-sheet-unreadable");
+    h.get_by_role(Role::Dialog).get_by_label("Close").click();
+    h.run();
+
+    drop_and_wait(&mut h, &fixture("photo/radial.png"));
+    shots.take(&mut h, "b7-picture-sheet-offers-a-model");
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Add as a model instead…")
+        .click();
+    common::settle_picture(&mut h);
+    shots.take(&mut h, "b8-sheet-heightmap-waiting");
+    type_in_field(&mut h, "Width", "45");
+    type_in_field(&mut h, "White at", "0");
+    type_in_field(&mut h, "Black at", "8");
+    shots.take(&mut h, "b9-sheet-heightmap-ready");
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Add 1 model")
+        .click();
+    h.run();
+    settle_model_pictures(&mut h);
+    // The heightmap, moved to the right of where the mesh will stand.
+    let heightmap = h.state().app().selection().instances().to_vec();
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::TransformInstances {
+            ids: heightmap.clone(),
+            delta: dc_geometry::Transform::translate(68.0, 20.0),
+        })
+        .unwrap();
+    h.run();
+    common::settle(&mut h);
+    shots.take(&mut h, "c4-design-heightmap-properties");
+
+    // c: the mesh on the Design step.
+    drop_and_wait(&mut h, &stl);
+    h.get_by_role(Role::Dialog)
+        .get_by_role_and_label(Role::RadioButton, "Millimetres")
+        .click();
+    h.run();
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Add 1 model")
+        .click();
+    h.run();
+    settle_model_pictures(&mut h);
+    let mesh = h.state().app().selection().instances().to_vec();
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::TransformInstances {
+            ids: mesh.clone(),
+            delta: dc_geometry::Transform::translate(5.0, 20.0),
+        })
+        .unwrap();
+    h.run();
+    command_key(&h, egui::Key::Num0);
+    h.run();
+    common::settle(&mut h);
+    shots.take(&mut h, "c1-design-model-properties");
+    h.query_all_by_role(Role::Button)
+        .find(|n| n.accesskit_node().label().as_deref() == Some("Scale the model as a whole"))
+        .expect("the sizes' lock")
+        .click();
+    h.run();
+    type_in_field(&mut h, "Size Z", "5");
+    shots.take(&mut h, "c2-design-model-lock-open-z-alone");
+    type_in_field(&mut h, "Top", "-2");
+    shots.take(&mut h, "c3-design-model-above-the-stock");
+    type_in_field(&mut h, "Top", "0");
+
+    // d: a shape's commands on a model.
+    h.get_by_label("Shape").click();
+    h.run();
+    shots.take_as_is(&mut h, "d1-shape-menu-on-a-model");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    drop(h);
+
+    // e: Simulate.
+    let example = copy_fixture("relief.dcv", &dir);
+    if let Some(mut h) = window(&dir, Some(example), 1440.0, 900.0) {
+        common::settle(&mut h);
+        go_to(&mut h, "Design");
+        settle_model_pictures(&mut h);
+        shots.take(&mut h, "c5-design-relief-example");
+        command_key(&h, egui::Key::Num5);
+        h.run();
+        common::settle(&mut h);
+        shots.take(&mut h, "e5-simulate-relief-cut-out");
+        h.state_mut().app_mut().prefs_mut().sim.layers.model = true;
+        h.run();
+        shots.take(&mut h, "e6-simulate-relief-model-layer");
+        h.state_mut().app_mut().prefs_mut().sim.layers.model = false;
+        // With its one operation off, the model is what is shown.
+        let cut_out = h.state().app().project().operations[0].id().clone();
+        h.state_mut()
+            .app_mut()
+            .run(dc_app::Command::SetOperationEnabled {
+                id: cut_out,
+                enabled: false,
+            })
+            .unwrap();
+        h.run();
+        common::settle(&mut h);
+        shots.take(&mut h, "e1-simulate-relief-no-operation");
+        h.key_press(egui::Key::Num7);
+        h.run();
+        shots.take(&mut h, "e2-simulate-relief-top");
+    }
+    let plaque = copy_fixture("plaque.dcv", &dir);
+    if let Some(mut h) = window(&dir, Some(plaque), 1440.0, 900.0) {
+        common::settle(&mut h);
+        let mut sheet = dc_app::import::ModelImport::open(
+            dc_import::model::ModelFormat::Stl,
+            "relief.stl",
+            &std::fs::read(&stl).unwrap(),
+            None,
+            dc_app::import::Purpose::Import,
+        );
+        sheet.set_units(Some(dc_project::MeshUnits::Mm));
+        h.state_mut().app_mut().import_model(&sheet).unwrap();
+        let placed = h.state().app().selection().instances().to_vec();
+        h.state_mut()
+            .app_mut()
+            .run(dc_app::Command::TransformInstances {
+                ids: placed,
+                delta: dc_geometry::Transform::scale(0.4, 0.4)
+                    .then(dc_geometry::Transform::translate(8.0, 30.0)),
+            })
+            .unwrap();
+        h.run();
+        common::settle(&mut h);
+        command_key(&h, egui::Key::Num5);
+        h.run();
+        common::settle(&mut h);
+        shots.take(&mut h, "e3-simulate-plaque-with-a-model-stock");
+        h.state_mut().app_mut().prefs_mut().sim.layers.model = true;
+        h.run();
+        shots.take(&mut h, "e4-simulate-plaque-model-layer");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// Where the smoke-test pictures are committed.
 fn smoke_dir() -> PathBuf {
     common::repo_root().join("docs/specs/phase-4/review/smoke")

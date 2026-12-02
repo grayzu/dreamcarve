@@ -84,8 +84,9 @@ change is one undo step.
      | OBJ | Vertices and faces; faces of more than three corners are split into triangles. Names, groups, materials, normals and textures are ignored. No units |
      | 3MF | The core specification's meshes, its build items with their placements, and its unit. Materials, colours, textures and the extensions (slices, beam lattices, production) are ignored, with a note saying which were present |
 
-     A sheet shows the model turning before anything changes, with its
-     size, its triangle count and how many separate bodies it holds.
+     A sheet shows the model in 3D before anything changes, turned by
+     a drag, with its size, its triangle count and how many separate
+     bodies it holds.
      Its choices are in 129. The model is placed at the stock's
      bottom-left corner with its top at the stock top (131), selected.
      A file that cannot be read is refused whole, with the line and
@@ -133,7 +134,10 @@ change is one undo step.
 132. **Adding a heightmap.** *Add model* also takes a grayscale picture:
      PNG, JPEG or TIFF, 8 or 16 bits, and a TIFF of 32-bit
      floating-point values, which is how elevation and depth data is
-     usually published. Its sheet asks for:
+     usually published. A PNG or a JPEG **dropped** on the window is
+     still a picture, as before, since most are backdrops and
+     photographs; its sheet's *Add as a model instead…* reads it as
+     heights. A dropped TIFF is a model. The heightmap's sheet asks for:
 
      - **Width** (and height, locked to the picture's proportions
        unless unlocked);
@@ -168,6 +172,8 @@ change is one undo step.
      exists: Display ▸ Layers gains **Model**, which shows the model as a
      pale surface in place of the cut stock, so the user can see what
      they are about to carve and compare it with what the cut leaves.
+     While no operation is enabled the model is what the step shows,
+     whether or not the layer is on.
 
 134. **What a model can and cannot be.** A model has no undercuts as
      far as cutting goes: each operation works from the model's height

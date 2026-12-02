@@ -568,24 +568,19 @@ fn shape_commands_are_off_on_a_model_with_the_reason() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// Capabilities 133 and 154, acceptance 194, the Alex scenario: the
+/// Capabilities 133, 134 and 154, acceptance 194, the Alex scenario: the
 /// start screen has an example with a model, which opens untitled like
-/// the others and simulates before any operation exists: the Simulate
-/// step shows the model, says so, and has nothing to play. Display ▸
-/// Layers has **Model**, a preference that is kept.
+/// the others, with no error, and simulates: a Profile cuts the relief
+/// free of its stock. Display ▸ Layers has **Model**, a preference that
+/// is kept, which shows what the model asks to stay. With the Profile
+/// turned off, so that no operation is left, the step still shows the
+/// model, says so, and has nothing to play.
 #[test]
 fn the_example_with_a_model_opens_and_simulates() {
     let dir = scratch("model-example");
     let dialogs = QueuedDialogs::default();
     let mut h = harness(options(&dir.join("config"), None, &dialogs), 1280.0, 1500.0);
     assert!(h.query_by_label("Start with a drawing").is_some());
-    assert!(
-        button(&h, "New from model…")
-            .accesskit_node()
-            .label()
-            .is_some(),
-        "a project can start from a model"
-    );
     button(&h, "Relief").click();
     h.run();
     settle(&mut h);
@@ -593,12 +588,12 @@ fn the_example_with_a_model_opens_and_simulates() {
     assert_eq!(app.project().models.len(), 1, "the relief opened");
     assert!(app.source().is_none(), "untitled");
     assert_eq!(h.state().title(), "Untitled — DreamCarve");
-    assert!(app.project().operations.is_empty());
     assert!(
-        app.validation().errors.is_empty(),
-        "{:?}",
-        app.validation().errors
+        !app.findings().has_errors(),
+        "an example opens ready to look round: {:?}",
+        app.findings().errors
     );
+    go_to(&mut h, "Design");
     settle_pictures(&mut h);
     assert_eq!(
         h.state().model_pictures(),
@@ -609,10 +604,10 @@ fn the_example_with_a_model_opens_and_simulates() {
     go_to(&mut h, "Simulate");
     settle(&mut h);
     let app = h.state().app();
-    assert_eq!(app.sim_blocked(), None, "a model is something to simulate");
+    assert_eq!(app.sim_blocked(), None);
     assert_eq!(app.sim_state(), dc_app::sim::SimState::Current);
     let built = app.sim_built().expect("a simulation").clone();
-    assert!(built.plan.runs.is_empty(), "no operation, no run");
+    assert_eq!(built.plan.runs.len(), 1, "the cut-out");
     let grid = *built.design.grid();
     assert_eq!(built.design.kept().len(), grid.len());
     // The relief's middle is at the stock top, 8 mm; off it, nothing.
@@ -626,14 +621,7 @@ fn the_example_with_a_model_opens_and_simulates() {
         at(40.0, 40.0)
     );
     assert_eq!(at(3.0, 3.0), None);
-    assert!(
-        h.query_by_label_contains("this is the model").is_some(),
-        "the step says what it shows"
-    );
-    assert!(
-        h.query_by_role_and_label(Role::Button, "Play").is_none(),
-        "nothing to play"
-    );
+    assert!(h.query_by_role_and_label(Role::Button, "Play").is_some());
 
     // The Model layer: off until chosen, and kept.
     let layer = h.get_by_role_and_label(Role::CheckBox, "Model");
@@ -644,6 +632,34 @@ fn the_example_with_a_model_opens_and_simulates() {
     assert!(h.state().app().prefs().sim.layers.model);
     let written = std::fs::read_to_string(dir.join("config").join("gui.toml")).unwrap();
     assert!(written.contains("model = true"), "{written}");
+    h.get_by_role_and_label(Role::CheckBox, "Model").click();
+    h.run();
+
+    // No operation left: the model is what there is to see.
+    let cut_out = h.state().app().project().operations[0].id().clone();
+    h.state_mut()
+        .app_mut()
+        .run(dc_app::Command::SetOperationEnabled {
+            id: cut_out,
+            enabled: false,
+        })
+        .unwrap();
+    h.run();
+    settle(&mut h);
+    let app = h.state().app();
+    assert_eq!(app.sim_blocked(), None, "a model is something to simulate");
+    assert_eq!(app.sim_state(), dc_app::sim::SimState::Current);
+    let built = app.sim_built().expect("a simulation");
+    assert!(built.plan.runs.is_empty(), "no operation, no run");
+    assert!(!built.design.kept().is_empty());
+    assert!(
+        h.query_by_label_contains("this is the model").is_some(),
+        "the step says what it shows"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Play").is_none(),
+        "nothing to play"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -672,7 +688,7 @@ fn the_model_layer_is_off_without_a_model() {
 
 /// A rendered frame, where this machine has a GPU: on the Design step
 /// the relief's picture is drawn inside its outline, in the theme's
-/// tints; on Simulate, with no operation, the model stands in the
+/// tints; on Simulate, with the Model layer on, the model stands in the
 /// `sim.model` colour where the stock's grey-blue would be.
 #[test]
 fn a_frame_shows_the_model_in_2d_and_in_3d() {
@@ -720,6 +736,7 @@ fn a_frame_shows_the_model_in_2d_and_in_3d() {
         "the stock beside the model is not tinted: {stock:?}"
     );
 
+    h.state_mut().app_mut().prefs_mut().sim.layers.model = true;
     command_key(&h, egui::Key::Num5);
     h.run();
     settle(&mut h);
@@ -743,6 +760,47 @@ fn a_frame_shows_the_model_in_2d_and_in_3d() {
     assert!(
         warm > want / 3,
         "the model's warm surface, not the stock's: {centre:?}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Capability 128: *New from model…* on the start screen asks for a
+/// file and opens the sheet under its other title; its button is
+/// *Create project*, which makes a project round the model, the stock
+/// as thick as the model is high, with no file behind it.
+#[test]
+fn new_from_model_makes_a_project_round_the_model() {
+    let dir = scratch("model-new-from");
+    let dialogs = QueuedDialogs::default();
+    let mut h = harness(options(&dir.join("config"), None, &dialogs), 1280.0, 900.0);
+    dialogs.answer(&fixture("models/cube.stl"));
+    button(&h, "New from model…").click();
+    settle_picture(&mut h);
+    let sheet = h.get_by_role(Role::Dialog);
+    assert!(sheet.query_by_label("New project from model").is_some());
+    let create = sheet.get_by_label("Create project");
+    assert!(create.accesskit_node().is_disabled(), "units first");
+    sheet
+        .get_by_role_and_label(Role::RadioButton, "Inches")
+        .click();
+    h.run();
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Create project")
+        .click();
+    h.run();
+    assert!(h.query_by_role(Role::Dialog).is_none());
+    let app = h.state().app();
+    let project = app.project();
+    assert_eq!(project.name, "cube");
+    assert_eq!(project.models.len(), 1);
+    assert_eq!(project.display_units, dc_project::Units::Inch);
+    assert!((project.stock.thickness_mm.unwrap() - 254.0).abs() < 1e-6);
+    assert!(project.operations.is_empty() && project.tools.is_empty());
+    assert!(app.source().is_none(), "not saved yet");
+    assert!(!app.can_undo(), "a new project has no history");
+    assert!(
+        h.query_by_label("Start with a drawing").is_none(),
+        "the start screen goes when a model arrives"
     );
     std::fs::remove_dir_all(&dir).ok();
 }

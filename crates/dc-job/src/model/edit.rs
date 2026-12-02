@@ -20,8 +20,8 @@ use dc_project::{
 };
 
 use super::{
-    check_gamma, check_heights, check_smoothing, find, footprint_mm, heightmap_heights, heights_of,
-    instances_of, local_box, placed_model, plan_scales, setting, stood,
+    box_of, check_gamma, check_heights, check_smoothing, find, footprint_mm, heightmap_heights,
+    heights_of, instances_of, placed_model, plan_scales, setting, stood,
 };
 use crate::error::JobError;
 
@@ -356,7 +356,7 @@ fn resize(
     }
     let (plan, name) = {
         let (_, model) = placed_model(project, instance)?;
-        (local_box(model)?.0, model.name.clone())
+        (box_of(model)?.0, model.name.clone())
     };
     let instance = instance_mut(project, id, instance)?;
     let (scale_x, scale_y) = plan_scales(instance.transform);

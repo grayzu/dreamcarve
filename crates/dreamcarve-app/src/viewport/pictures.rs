@@ -344,6 +344,8 @@ pub(super) fn quads(
                     renderer::gpu_f32(rect.max.y),
                 ],
                 opacity: opacity * renderer::gpu_f32(bitmap.opacity_fraction),
+                placement: renderer::PLACED_AS_DRAWN,
+                tint: None,
             })
         })
         .collect()

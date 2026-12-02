@@ -202,6 +202,9 @@ enum Subject {
     Nothing,
     /// A shape that keeps its sizes, by name: to be converted first.
     Sized(String),
+    /// A model, by name: its outline is made from the model (phase 7,
+    /// capability 154), and has no nodes to edit.
+    Model(String),
     /// A path.
     Path(Box<Edited>),
 }
@@ -344,6 +347,9 @@ impl App {
         let Some(definition) = project.definitions.get(&instance.definition) else {
             return Subject::Nothing;
         };
+        if definition.model.is_some() {
+            return Subject::Model(instance.name.clone());
+        }
         let Some(paths) = paths_of(definition) else {
             return Subject::Sized(instance.name.clone());
         };
@@ -1217,6 +1223,10 @@ impl App {
                     NodeAction::Convert,
                     true,
                 ));
+                return bar;
+            }
+            Subject::Model(name) => {
+                bar.prompt = strings.fmt(StrKey::EditRefusedModel, &[("name", &name)]);
                 return bar;
             }
             Subject::Path(edited) => edited,

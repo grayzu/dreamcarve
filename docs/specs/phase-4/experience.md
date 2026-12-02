@@ -126,7 +126,8 @@ what to press next.
   nothing, what to do in it. Then the step's content, to the card's
   foot:
   - **Design**: *Add drawing* and *Add picture*, two equal secondary
-    buttons, over the Design Tree (Shapes, Tabs, Pictures).
+    buttons, and under them *Add model* (phase 7), as wide as one of
+    them, over the Design Tree (Shapes, Tabs, Pictures).
   - **Stock**: Units, the stock's width, height and thickness with
     *Fit to shapes*, and the Origin section. The stock's own fields have
     no section header: the step's title names them.
@@ -332,7 +333,7 @@ and the window less 24 px all round, its right (editing) pane
 320 wide;
 Import drawing sheet 560 wide and as tall as its content until the
 user drags it, then between 440 × 320 and the window less 24 px all
-round; Add picture sheet 560 wide; unsaved-changes sheet
+round; Add picture sheet and model sheet 560 wide; unsaved-changes sheet
 420 wide; the Export step's panel 440 wide; the start screen's content
 624 wide.
 
@@ -480,6 +481,9 @@ shade off white in light.
 | sim.bed (the surface the simulated stock stands on) | `#DDE2E5` | `#1D2226` | viewport.grid.major's values: a shade off the background, so a through cut reads as a hole |
 | sim.tool (the cutting part of the tool) | `#8899A6` | `#D9DDE3` | PureCutCNC's |
 | sim.tool.shank (the plain shank above it) | `#5A6470` | `#7D8591` | PureCutCNC's |
+| sim.model (a model shown in place of the cut stock; phase 7) | `#E4DAC6` | `#D9CEB8` | a pale, warm surface, so that the model is not taken for the grey-blue stock it is compared with |
+| model.tint.low (the lowest part of a model's picture on the 2D Viewport) | `#345C76` | `#345C76` | PureCutCNC's top view, its dark end; the picture's shade multiplies it |
+| model.tint.high (the highest part of it) | `#7CACCE` | `#7CACCE` | PureCutCNC's top view, its light end |
 
 The light Viewport's background is a shade darker than it was, which
 leaves the male board, a locked shape, the extents' edge box and rapids a
@@ -596,7 +600,8 @@ Header: Undo `undo-2`, Redo `redo-2`, Continue `arrow-right`, Export
 G-code `download`. Rail: Design `shapes`, Stock `box`, Tools `drill`,
 Operations `route`, Export `file-output`, Warnings `triangle-alert`,
 Appearance `sun-moon`, Help `circle-question-mark`. Design step: Add
-drawing `file-input`, Add picture `image-plus`. Arrange group: Rotate
+drawing `file-input`, Add picture `image-plus`, Add model `box`
+(phase 7). Arrange group: Rotate
 `rotate-cw-square` (its chevron `chevron-down`), Flip horizontal
 `flip-horizontal-2`, Flip vertical `flip-vertical-2`. Viewport's
 floating controls: Select `mouse-pointer-2`, Tab tool `bookmark-plus`,
@@ -1032,7 +1037,13 @@ Controls:
   sheet is as tall as its content until its height is dragged, and
   keeps each side it was dragged to. A sheet that asks one
   question (unsaved changes) or holds one form (Add
-  picture) keeps its fixed size. Never a second sheet above a
+  picture, and the model sheet of phase 7) keeps its fixed size. The
+  model sheet is the Add picture sheet's form with a preview 200 px
+  high: the model drawn as the Simulate step draws a stock, in
+  `sim.model`, turned by a drag. A choice the file does not make and
+  the sheet cannot (a mesh's units) is a control with nothing chosen,
+  outlined in `status.error`, with the reason in words under it until
+  it is made. Never a second sheet above a
   sheet: the tool picker from an editor is a popover, the import review
   replaces the Tool Library's panes in place with a *Back*, and so does
   *Delete*'s question, with *Cancel*. Export is not a sheet: it is the
@@ -1456,7 +1467,8 @@ follows.
 18. The current step's button is filled with `accent.soft`, its icon and
     label in `accent`.
 19. Design: *Add drawing* and *Add picture*, two equal secondary
-    buttons, over the Design Tree (Shapes, Tabs, Pictures).
+    buttons, with *Add model* under them at the width of one, over the
+    Design Tree (Shapes, Tabs, Pictures).
 20. Stock: Units first, then the stock's fields with *Fit to shapes*,
     then Origin; no Inspector.
 21. Tools: *New tool* and *Add from library…*, the list, *Duplicate* and

@@ -49,7 +49,7 @@ pub struct QueuedDialogs {
     answers: Arc<Mutex<VecDeque<Option<PathBuf>>>>,
     /// What each dialog was asked, in order: `open_project`,
     /// `save_project <file name>`, `open_drawing`, `open_picture`,
-    /// `open_library`,
+    /// `open_model`, `open_library`,
     /// `save_library <file name>`, `export_folder`,
     /// `save_setup_sheet <suggested path>`.
     pub asked: Arc<Mutex<Vec<String>>>,
@@ -90,6 +90,10 @@ impl Dialogs for QueuedDialogs {
 
     fn open_picture(&mut self, _title: &str) -> Option<PathBuf> {
         self.next("open_picture".to_owned())
+    }
+
+    fn open_model(&mut self, _title: &str) -> Option<PathBuf> {
+        self.next("open_model".to_owned())
     }
 
     fn open_library(&mut self, _title: &str) -> Option<PathBuf> {

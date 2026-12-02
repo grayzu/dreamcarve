@@ -1,0 +1,80 @@
+<!--
+Copyright 2026 The DreamCarve Contributors
+SPDX-License-Identifier: Apache-2.0
+-->
+# Phase 7's review pictures (slice 7: the window, models)
+
+The window with a model in it, as the build draws it. The pictures are
+written by the app, through wgpu, not drawn:
+
+```sh
+cargo test -p dreamcarve-app --test review phase7_review -- --ignored
+```
+
+22 scenes, each twice (`-dark-1x.png`, `-light-1x.png`), in a
+1440 × 900 window. The mesh in them is the start screen's relief
+(`tests/fixtures/relief.dcv`), written out as an STL for the sheet to
+read; the picture of heights is `tests/fixtures/photo/radial.png`.
+
+| Scenes | Show |
+| --- | --- |
+| `a1` | The start screen: *New from model…* in the first row of buttons, *Draw from scratch* and *Open…* in a second, and the Relief example as a fourth card |
+| `b1` to `b3` | The model sheet on an STL: before its units are chosen (Units outlined, the reason under it, *Add 1 model* off), after, and standing with Y up and flipped |
+| `b4`, `b5` | A 3MF of two build items (*Add 2 models*, units from the file), and one whose extensions were ignored, with its notes |
+| `b6` | A file that cannot be read: the reader's message |
+| `b7` | A dropped PNG: still the Add picture sheet, with *Add as a model instead…* at its foot |
+| `b8`, `b9` | The heightmap's sheet: waiting for a width, and ready, with its preview |
+| `c1` to `c3` | The Design step with a mesh selected: its picture on the Viewport and its Properties; the lock opened and Z typed alone; and raised above the stock, Top marked with the warning |
+| `c4`, `c5` | A heightmap's Properties, and the relief example as it opens |
+| `d1` | The Shape menu and the tool strip with a model selected: the commands that change an outline are off |
+| `e1`, `e2` | Simulate with the relief's one operation turned off: the model, from Home and from the top, and nothing to play |
+| `e5`, `e6` | Simulate on the relief example: the stock its cut-out leaves, and the Model layer on |
+| `e3`, `e4` | The plaque with a model standing in it: the cut stock, and the Model layer on |
+
+## What was looked at
+
+Slice 7 was built by an agent, which read ten of these pictures (`a1`
+light; `b1`, `b9`, `c3`, `d1` and `e1` dark; `c1`, `c2`, `e4` and `e6`
+light) and checked the rest of the window's behaviour through the
+accessibility tree (`crates/dreamcarve-app/tests/models.rs`). In those
+ten:
+
+- **The sheet reads in the Add picture sheet's idiom.** One line of
+  facts, the preview, the choices, one primary button that says what it
+  adds. Units' outline and its reason are in `status.error`, and the
+  reason is under the control it is about. `b1`.
+- **The preview is the model, lit as the Simulate step lights a
+  stock**, in `sim.model`. `b1`, `b9`.
+- **A mesh on the Viewport is its picture, tinted by height**, inside
+  its outline, with the selection's handles on the outline. A heightmap
+  is its own gray. `c1`, `c2`.
+- **Properties fit the Inspector** at its docked width: the three sizes
+  with their lock and its bracket, Top with Bottom under it, the two
+  turns with their quarter-turn buttons, Reset, and how the mesh
+  stands, above the placement fields. `c1`, `c3`.
+- **The start screen holds five buttons and four cards** inside the
+  Viewport's card, in two rows of buttons. `a1`.
+- **The Model layer** shows the model alone, pale, on the bed. `e4`,
+  `e6`.
+
+## What a person still has to look at
+
+- The other 34 pictures, and every one of them against
+  `experience.md`'s review checklist: the agent read pictures, it did
+  not measure spacing, radii or contrast in them.
+- **The relief is faint.** Its three-by-three of rises is 6 mm over
+  60 mm, and reads weakly both in the 2D tint and in 3D. Whether the
+  example should be a bolder shape is a matter of taste.
+- **The sheet's preview while it is dragged**: turning is by a drag,
+  which no still shows. The preview does not turn by itself (design,
+  "Visual design").
+- **Hovers**: the reason on a disabled Shape command, on the tool
+  strip's buttons and on the Model layer with no model is a tooltip,
+  checked by a test for the status bar's line and for the disabled
+  state, not seen.
+- **A model's picture while its instance is dragged** stays where it
+  was until the release; the outline moves. And a corner handle scales
+  a model in plan and not in Z, so the sizes' lock opens: both are as
+  slice 6 left placing, and are in slice 7's report.
+- **Windows and Linux**, which CI renders when the branch reaches
+  `main`.

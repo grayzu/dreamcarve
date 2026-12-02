@@ -13,8 +13,9 @@
 //! name.
 
 use dc_job::model::{ModelEdit, Placed, Update, add, apply_update, edit, relink};
-use dc_project::{ModelId, ModelSource, Project};
+use dc_project::{InstanceId, ModelId, ModelSource, Problem, Project};
 
+use super::Edit;
 use super::instances::require_unlocked;
 use crate::error::CommandError;
 use crate::strings::{StrKey, Strings};
@@ -175,4 +176,51 @@ pub(super) fn set_label(
 /// `“{name}”`, one named thing as a label's subject.
 fn one(strings: &Strings, name: &str) -> String {
     strings.fmt(StrKey::CommandSubjectOne, &[("name", name)])
+}
+
+/// What a shape's command asks of a model, after "it cannot", for the
+/// refusal ([`refuse_shape_command`]).
+pub(super) const fn shape_command(what: Edit) -> &'static str {
+    match what {
+        Edit::Offset => "be offset",
+        Edit::Weld | Edit::Subtract | Edit::Intersect => "be used in a boolean",
+        Edit::Join | Edit::JoinEnds | Edit::CloseEnds | Edit::Extend => "be joined to a path",
+        Edit::Fillet { .. } | Edit::Chamfer { .. } => "have its corners rounded or cut",
+        Edit::Trim => "be trimmed",
+        _ => "have its nodes or its sizes edited",
+    }
+}
+
+/// Refuses a shape's command on a model (functional spec, capability
+/// 154): the first of `ids` that places a model, with validation's own
+/// problem for a model asked to be a drawn shape. A model's outline is
+/// made from the model and from nothing else.
+pub(crate) fn refuse_shape_command(
+    project: &Project,
+    ids: &[InstanceId],
+    command: &'static str,
+) -> Result<(), CommandError> {
+    match model_among(project, ids, command) {
+        Some(problem) => Err(CommandError::ModelShape(Box::new(problem))),
+        None => Ok(()),
+    }
+}
+
+/// The problem of the first of `ids` that places a model, were it asked
+/// to `command`.
+pub(crate) fn model_among(
+    project: &Project,
+    ids: &[InstanceId],
+    command: &'static str,
+) -> Option<Problem> {
+    ids.iter().find_map(|id| {
+        let instance = project.instances.iter().find(|i| i.id == *id)?;
+        let definition = project.definitions.get(&instance.definition)?;
+        definition.model.as_ref()?;
+        Some(Problem::ModelInShapeCommand {
+            definition: definition.id.clone(),
+            name: instance.name.clone(),
+            command,
+        })
+    })
 }

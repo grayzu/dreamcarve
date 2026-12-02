@@ -30,6 +30,7 @@ pub use instances::Placing;
 pub(crate) use instances::{
     about, bounds as selection_bounds, centre, copy_name, find as find_instance, next_free_id,
 };
+pub(crate) use models::model_among;
 pub(crate) use shapes::keeps_sizes;
 pub use shapes::{Edit, NewShape, next_name};
 
@@ -703,16 +704,29 @@ impl Command {
                 instance,
                 shape,
                 profiles,
-                ..
-            } => next = shapes::set_outline(project, instance, shape.as_ref(), profiles)?,
-            Self::ConvertToPath(ids) => next = shapes::convert_to_path(project, ids)?,
+                what,
+            } => {
+                models::refuse_shape_command(
+                    project,
+                    std::slice::from_ref(instance),
+                    models::shape_command(*what),
+                )?;
+                next = shapes::set_outline(project, instance, shape.as_ref(), profiles)?;
+            }
+            Self::ConvertToPath(ids) => {
+                models::refuse_shape_command(project, ids, "be converted to a path")?;
+                next = shapes::convert_to_path(project, ids)?;
+            }
             Self::ReplaceShapes {
                 from,
                 keep,
                 add,
                 inherit,
-                ..
-            } => next = shapes::replace(project, from, *keep, add, inherit)?,
+                what,
+            } => {
+                models::refuse_shape_command(project, from, models::shape_command(*what))?;
+                next = shapes::replace(project, from, *keep, add, inherit)?;
+            }
             Self::CentreOnStock(ids) => next = instances::centre_on_stock(project, ids)?,
             Self::FitStockToShapes { margin_mm } => {
                 next = instances::fit_stock(project, *margin_mm)?;

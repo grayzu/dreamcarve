@@ -195,6 +195,13 @@ pub enum CommandError {
     /// moved"): *Done* or *Cancel* comes first.
     #[error("finish editing the targets first: Done or Cancel")]
     EditingTargets,
+    /// A model was asked to be what only a drawn shape can be (phase 7
+    /// functional spec, capability 154): its nodes edited, its outline
+    /// offset, joined, filleted or used in a boolean. The message is
+    /// validation's own for a model in a shape's command
+    /// ([`dc_project::Problem::ModelInShapeCommand`]).
+    #[error("{0}")]
+    ModelShape(Box<dc_project::Problem>),
     /// *Fit stock to shapes* with no visible shape to fit round.
     #[error("there are no visible shapes to fit the stock to")]
     NoShapes,

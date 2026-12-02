@@ -526,6 +526,23 @@ fn display(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             ] {
                 let _ = checkbox(ui, salt, on, strings.get(key));
             }
+            // Model (phase 7, capability 133): the project's models in
+            // place of the cut stock; off, with the reason, while the
+            // project shows none.
+            let has_model = app.shows_a_model();
+            ui.add_enabled_ui(has_model, |ui| {
+                let row = checkbox(
+                    ui,
+                    "dc.sim.layer.model",
+                    &mut set.model,
+                    strings.get(StrKey::SimLayersModel),
+                );
+                let _ = if has_model {
+                    row.on_hover_text(strings.get(StrKey::SimLayersModelHelp))
+                } else {
+                    row.on_disabled_hover_text(strings.get(StrKey::SimLayersModelNone))
+                };
+            });
             if set != layers {
                 out.push(Action::SetSimPrefs(SimPrefs {
                     layers: Layers { ..set },
