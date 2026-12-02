@@ -1768,10 +1768,11 @@ Ports of [E] and [F] on `Surface::section` and the grid, with:
   `a_tapered_ball_nose_uses_its_tip_radius`): Parallel and Constant
   scallop share `parallel::Setup`, whose spacing follows this rule, and
   the hint is `surface_scallop_not_used` with the height the ball ends
-  at. Waterline's step-down does not yet: it takes a scallop height
-  from a plain ball nose alone, and for a tapered ball nose needs the
-  same bound on its spacing before `spacing · sin(slope)`, and the hint
-  past it.
+  at. Waterline's step-down follows it too (after the merge of slices
+  17 and 18): a tapered ball nose's spacing is bounded the same way
+  before `spacing · sin(slope)`, and past the bound the step-down is
+  the field's, with the same hint
+  (`a_tapered_ball_nose_steps_down_by_its_tip_radius`).
 - Constant scallop's piece order sorts by `(level, min y, min x)` in
   Y-up; it differs from upstream's only in which edge is first [M13].
 
@@ -1823,8 +1824,9 @@ As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
   (`MIN_WATERLINE_STEP_DOWN_MM`), typed or from a scallop height at a
   slope of a degree or so, is `CamError::SurfaceStepDownTooSmall`.
   While the scallop height sets it, the editor's Step-down field is
-  read-only and shows that step-down in its place (`scallop height's:
-  0.3841 mm`, `editor::surface::step_down_set_by_scallop` its tooltip),
+  read-only and shows that step-down in its place (`scallop's:
+  0.3841 mm`, shortened from `scallop height's:` so it fits the field
+  at the panel's width, `editor::surface::step_down_set_by_scallop` its tooltip),
   as the Stepover gives way to the spacing the scallop height sets.
 
 As built for Constant scallop in slice 17

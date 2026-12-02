@@ -126,16 +126,18 @@ and is short, and otherwise lifts to safe Z.
 Its settings:
 
 - **Step-down.** The height between levels. Empty takes the tool's
-  Step-down. With a **ball nose** and a **Scallop height**, the scallop
-  height sets it instead: the spacing the scallop height gives (as for
+  Step-down. With a **ball nose** or a **tapered ball nose** and a
+  **Scallop height**, the scallop height sets it instead: the spacing the scallop height gives (as for
   a Parallel), times the sine of *Slope from*, or of 30° when *Slope
   from* is empty or 0°. For the 1/8 in ball at 0.02 mm that is 0.25 mm, or
   0.36 mm with *Slope from* at 45°. A step-down under 0.01 mm is
   refused by name: raise the scallop height or *Slope from*. The field
-  then shows the step-down the scallop height sets, *scallop height's:
+  then shows the step-down the scallop height sets, *scallop's:
   0.3552 mm*, and cannot be typed in; its tooltip says why. A value it
-  held before is kept for when Scallop height is cleared. A
-  tapered ball nose takes the Step-down field or the tool's.
+  held before is kept for when Scallop height is cleared. A tapered
+  ball nose's scallop height counts only while the ridge is inside its
+  ball, as for a Parallel; past that the Step-down field or the tool's
+  is used, and a warning says so.
 - **Scallop height** and **Stepover.** The spacing of the rings
   *Adaptive* adds, as of a Parallel's passes.
 - **Direction.** *Conventional* or *Climb*. A ring goes one way round

@@ -941,7 +941,7 @@ tools_unset = "tool's: not set"
 # A Waterline's Step-down while a ball nose's scallop height sets it
 # (phase 7, the book's writer's finding): the step-down cut with, in the
 # field's place, and why, as its tooltip.
-scallop_step_down = "scallop height's: {value}"
+scallop_step_down = "scallop's: {value}"
 scallop_step_down_help = "Set by the Scallop height: {value}, the spacing it gives times the sine of Slope from (of 30° while Slope from is empty or 0). A step-down typed here is not used until Scallop height is cleared."
 reset = "Use the tool's value"
 # Slice 27 (#619; capability 67): Setup's Targets row is one line, its

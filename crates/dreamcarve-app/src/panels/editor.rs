@@ -819,7 +819,7 @@ fn replaced(
 
 /// A Waterline's Step-down while its scallop height sets the step-down:
 /// a disabled field with that step-down in its place
-/// (`scallop height's: 0.38 mm`), `why` as its tooltip, and a value of
+/// (`scallop's: 0.38 mm`), `why` as its tooltip, and a value of
 /// its own, if the file holds one, greyed. It writes nothing.
 fn set_by_scallop(
     ui: &mut Ui,
