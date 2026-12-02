@@ -8,6 +8,14 @@ before that; its changes are those under Unreleased.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
+Phases 3 to 6: V-Carve and Inlay, the desktop app, drawing and editing in
+it, and the simulation of the cut. Phases 3 to 5 had no release of their
+own; the pre-releases for testers (`0.4.0-alpha.2`, `0.5.0-alpha.1` and
+`0.6.0-alpha.1`) recorded their changes under Unreleased, and they are all
+here.
+
 ### Added
 
 - **Copies are cut as the original is, and linked copies change
@@ -1938,7 +1946,8 @@ Phase 1: cut a real part from an SVG with one Profile operation.
 - User guide and the quick start "Your first cut from an SVG". The phase 1 test
   part was cut on a grblHAL machine ([#17]).
 
-[Unreleased]: https://github.com/grayzu/dreamcarve/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/grayzu/dreamcarve/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/grayzu/dreamcarve/compare/v0.2.0...v0.6.0
 [0.2.0]: https://github.com/grayzu/dreamcarve/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/grayzu/dreamcarve/releases/tag/v0.1.0
 [#17]: https://github.com/grayzu/dreamcarve/issues/17
