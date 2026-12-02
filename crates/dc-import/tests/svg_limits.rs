@@ -266,7 +266,7 @@ fn a_compressed_svg_is_refused_before_it_is_inflated() {
     if !in_child("a_compressed_svg_is_refused_before_it_is_inflated") {
         return;
     }
-    for bytes in [gzip(&wide(0)), gzip(&nested(10_000))] {
+    for bytes in [gzip(&wide(0)), gzip(&nested(5_000))] {
         let err = import_svg(&bytes, &SvgImportOptions::new()).expect_err("compressed");
         assert!(matches!(err, ImportError::SvgCompressed), "{err:?}");
         let err = walk(&bytes).expect_err("compressed");

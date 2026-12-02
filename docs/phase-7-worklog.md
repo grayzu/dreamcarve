@@ -650,6 +650,37 @@ spec it belongs to.
   while a scallop height sets it; a scallop height with Slope from 0
   gives a step-down of 0.
 
+- SVG import and deep input (the maintainer's decision of 2026-12-02,
+  "fix it now"). **Confirmed first**: an SVG nested 100,000 groups deep
+  overflowed the stack and aborted the process, on a 256 KiB thread and
+  on an 8 MiB one alike; an element of 60,000 attributes imported in
+  7.8 s (5,000 in 0.05 s, 20,000 in 0.73 s: pairwise); ten DTD entities
+  each holding 50 groups and a reference to the next made a file 51
+  deep in its text and 500 deep parsed, and it imported. The deep cases
+  run in a child process (the test binary run again on one test), so a
+  stack overflow is a failed test and not a lost run. **Fixed with one
+  scan before every parse of an SVG's bytes** (`svg::within_xml_limits`,
+  run by `import_svg`, image prep's `walk` and `inspect_root`; the
+  3MF reader's `over_limits`, moved to `xml_limits.rs` and shared,
+  which never recurses): elements nested more than 256 deep
+  (`MAX_SVG_DEPTH`, the root and every element that holds others) and
+  an element of more than 256 attributes (`MAX_SVG_ATTRIBUTES`) are
+  refused as `SvgTooDeep` and `SvgTooManyAttributes`; every SVG in the
+  repository is 4 deep at most with 9 attributes at most, Inkscape's
+  `sodipodi:namedview` about twenty. **A DTD entity whose quoted value
+  holds `<` or a character reference is refused** (`SvgEntityMarkup`),
+  since `roxmltree` parses an entity's value as content, up to ten
+  references deep; text entities, as Illustrator declares its
+  namespaces, still import; an external entity is not loaded by
+  `roxmltree` and is let be. **SVGZ is refused by name**
+  (`SvgCompressed`) before anything inflates it: it was never read (the
+  root was read as UTF-8 after usvg had inflated and parsed it), no
+  sheet or filter offers it, and the decision not to support it needs
+  no inflation limit. Nothing else parses XML from a user's file: DXF
+  is text of its own, the tool library is Fusion's JSON (`serde_json`, which stops at 128 levels), and the 3MF
+  reader has its own limits (128 deep, 96 attributes). `CHANGELOG.md`
+  says it under Fixed.
+
 ## Where it stands
 
 Baseline before the first slice, on macOS at `60026ff9`: 3,997 tests pass, 50 are

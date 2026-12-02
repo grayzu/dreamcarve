@@ -76,6 +76,7 @@ use dc_geometry::{Affine3, MAX_COORDINATE_MM, MAX_TRIANGLES};
 use roxmltree::{Document, Node, ParsingOptions};
 
 use super::{MeshBody, MeshFile, MeshUnits, ModelFormat, RawMesh, narrow};
+use crate::xml_limits::{Over, over_limits};
 use crate::{ImportError, ImportWarning};
 
 /// The most a package's parts may unpack to, bytes, together: 512 MB
@@ -336,93 +337,6 @@ enum XmlRefusal {
     TooManyNodes,
     /// Anything else, as a reason.
     Unreadable(String),
-}
-
-/// A limit [`over_limits`] found the text over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Over {
-    /// Elements nest deeper than allowed.
-    Depth,
-    /// An element has more attributes than allowed.
-    Attributes,
-}
-
-/// Whether elements nest more than `max_depth` deep anywhere in `text`,
-/// or one has more than `max_attributes` attributes; the first found.
-///
-/// A scan of the tags alone, which never recurses: comments, CDATA
-/// sections and processing instructions are stepped over whole, a quoted
-/// attribute value may hold `>` or `=`, a tag ending `/>` opens nothing,
-/// an end tag closes one level, and an attribute is an `=` outside a
-/// value. Where the text is not well-formed the counts may be off, and
-/// the parser then refuses the text at that place, before it goes any
-/// deeper.
-fn over_limits(text: &str, max_depth: usize, max_attributes: usize) -> Option<Over> {
-    let bytes = text.as_bytes();
-    // The index just past the first `end` at or after `from`, or the
-    // length when there is none.
-    let past = |from: usize, end: &[u8]| {
-        bytes
-            .get(from..)
-            .and_then(|rest| rest.windows(end.len()).position(|w| w == end))
-            .map_or(bytes.len(), |at| from + at + end.len())
-    };
-    let mut depth = 0usize;
-    let mut i = 0;
-    while let Some(open) = bytes
-        .get(i..)
-        .and_then(|rest| rest.iter().position(|b| *b == b'<'))
-    {
-        let start = i + open;
-        let tag = bytes.get(start..).unwrap_or_default();
-        i = if tag.starts_with(b"<!--") {
-            past(start + 4, b"-->")
-        } else if tag.starts_with(b"<![CDATA[") {
-            past(start + 9, b"]]>")
-        } else if tag.starts_with(b"<?") {
-            past(start + 2, b"?>")
-        } else if tag.starts_with(b"<!") {
-            past(start + 2, b">")
-        } else if tag.starts_with(b"</") {
-            depth = depth.saturating_sub(1);
-            past(start + 2, b">")
-        } else {
-            // A start tag: to its `>`, outside any quoted value.
-            let mut quote = None;
-            let mut previous = b'<';
-            let mut end = bytes.len();
-            let mut empty = false;
-            let mut attributes = 0usize;
-            for (offset, &b) in tag.iter().enumerate().skip(1) {
-                match quote {
-                    Some(q) if b == q => quote = None,
-                    Some(_) => {}
-                    None if b == b'"' || b == b'\'' => quote = Some(b),
-                    None if b == b'=' => {
-                        attributes += 1;
-                        if attributes > max_attributes {
-                            return Some(Over::Attributes);
-                        }
-                    }
-                    None if b == b'>' => {
-                        empty = previous == b'/';
-                        end = start + offset + 1;
-                        break;
-                    }
-                    None => {}
-                }
-                previous = b;
-            }
-            if !empty {
-                depth += 1;
-                if depth > max_depth {
-                    return Some(Over::Depth);
-                }
-            }
-            end
-        };
-    }
-    None
 }
 
 /// The name of the 3D model part: the target of the package's StartPart

@@ -21,6 +21,7 @@ pub mod model;
 pub mod prep;
 mod round;
 pub mod svg;
+mod xml_limits;
 
 pub use bitmap::{BITMAP_PNG_COMPRESSION, ImageFormat};
 pub use dxf::{
@@ -38,7 +39,7 @@ pub use svg::{
 #[derive(Debug, thiserror::Error)]
 pub enum ImportError {
     /// The bytes are not an SVG document usvg can read (not UTF-8, not
-    /// well-formed XML, compressed SVGZ, or no valid size).
+    /// well-formed XML, or no valid size).
     #[error("SVG could not be read: {0}")]
     Svg(#[from] usvg::Error),
     /// The SVG's elements nest more than [`MAX_SVG_DEPTH`] deep, found by

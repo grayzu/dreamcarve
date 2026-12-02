@@ -159,6 +159,7 @@ pub struct Walk {
 /// [`ImportError`] when the bytes are not a readable SVG or the page size
 /// is not usable, as for the importer.
 pub fn walk(bytes: &[u8]) -> Result<Walk, ImportError> {
+    svg::within_xml_limits(bytes)?;
     let tree = usvg::Tree::from_data(bytes, &svg::usvg_options())?;
     let root = svg::inspect_root(bytes)?;
     let (page_width_mm, page_height_mm) = svg::page_size_mm(&tree)?;

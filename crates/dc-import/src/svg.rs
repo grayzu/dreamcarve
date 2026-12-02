@@ -27,6 +27,7 @@
 
 mod arc;
 
+use crate::xml_limits::{Over, entity_holds_markup, over_limits};
 use crate::{ImportError, ImportWarning, round};
 use arc::ArcPiece;
 use dc_geometry::{
@@ -188,6 +189,7 @@ pub fn import_svg(
         return Err(ImportError::InvalidTolerance { tolerance_mm });
     }
 
+    within_xml_limits(bytes)?;
     let tree = usvg::Tree::from_data(bytes, &usvg_options())?;
     let root = inspect_root(bytes)?;
 
@@ -256,6 +258,39 @@ pub(crate) fn page_size_mm(tree: &usvg::Tree) -> Result<(f64, f64), ImportError>
         });
     }
     Ok((page_width_mm, page_height_mm))
+}
+
+/// Refuses, before any XML parser sees them, bytes that would make the
+/// parse costly or unbounded: compressed bytes (SVGZ, which usvg would
+/// inflate and parse unseen), elements nested more than
+/// [`MAX_SVG_DEPTH`] deep, an element with more than
+/// [`MAX_SVG_ATTRIBUTES`] attributes, and a DTD entity whose value holds
+/// markup. A scan of the bytes that never recurses
+/// (`crate::xml_limits`). Every parse of an SVG's bytes runs it first:
+/// [`import_svg`], image prep's [`crate::prep::walk::walk`] and
+/// [`inspect_root`].
+///
+/// # Errors
+///
+/// [`ImportError::SvgCompressed`], [`ImportError::SvgTooDeep`],
+/// [`ImportError::SvgTooManyAttributes`], [`ImportError::SvgEntityMarkup`],
+/// or [`ImportError::Svg`] for bytes that are not UTF-8.
+pub(crate) fn within_xml_limits(bytes: &[u8]) -> Result<(), ImportError> {
+    // The gzip magic number (RFC 1952, 2.3.1).
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        return Err(ImportError::SvgCompressed);
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| usvg::Error::NotAnUtf8Str)?;
+    match over_limits(text, MAX_SVG_DEPTH, MAX_SVG_ATTRIBUTES) {
+        Some(Over::Depth) => Err(ImportError::SvgTooDeep {
+            limit: MAX_SVG_DEPTH,
+        }),
+        Some(Over::Attributes) => Err(ImportError::SvgTooManyAttributes {
+            limit: MAX_SVG_ATTRIBUTES,
+        }),
+        None if entity_holds_markup(text) => Err(ImportError::SvgEntityMarkup),
+        None => Ok(()),
+    }
 }
 
 /// usvg options that keep the importer free of I/O: image references
@@ -415,6 +450,7 @@ fn display_none(doc: &usvg::roxmltree::Document<'_>) -> Vec<DisplayNone> {
 /// image elements usvg drops. Uses the same XML parser and options as usvg,
 /// so it accepts exactly what usvg accepted.
 pub(crate) fn inspect_root(bytes: &[u8]) -> Result<RootInfo, ImportError> {
+    within_xml_limits(bytes)?;
     let text = std::str::from_utf8(bytes).map_err(|_| usvg::Error::NotAnUtf8Str)?;
     let xml_options = usvg::roxmltree::ParsingOptions {
         allow_dtd: true,

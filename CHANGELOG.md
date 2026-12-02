@@ -834,6 +834,15 @@ before that; its changes are those under Unreleased.
 
 ### Fixed
 
+- **SVG import no longer crashes on a deeply nested file.** A file
+  nested 100,000 groups deep overflowed the stack and closed DreamCarve,
+  and an element with tens of thousands of attributes took seconds to
+  minutes to read (60,000 took 7.8 s). Import and image prep now scan
+  the file before reading it and refuse, by name, elements nested more
+  than 256 deep, an element with more than 256 attributes, a DTD entity
+  that holds markup (which could expand into a far deeper file), and a
+  compressed SVGZ, which was never read but was inflated and parsed
+  before being refused.
 - **Fit to shapes moves the pictures too.** It moved the shapes and left
   every picture where it was, so a trace no longer sat on its photo and
   a Photo V-Carve moved against the shapes cut beside it.
