@@ -618,14 +618,18 @@ pub(super) fn terraces(
     op: &SurfaceRoughOp,
 ) -> Result<(Vec<Vec<Terrace>>, f64), CamError> {
     let setup = Setup::of(project, op)?;
+    let rough_parts = parts_of(op);
+    // The terraces are the rough's own levels: a part of a by-area
+    // rough keeps above every target's sections, as it does when cut.
+    let whole = whole_of(project, op, &rough_parts)?;
     let mut parts = Vec::new();
-    for part in parts_of(op) {
+    for part in rough_parts {
         let surface = Surface::of_rough(project, &part)?;
         if !surface.warnings().is_empty() {
             continue;
         }
         let floor_mm = surface.floor_z_mm();
-        let levels = level_areas(&setup, &surface, &part)?;
+        let levels = level_areas(&setup, &surface, whole.as_ref(), &part)?;
         parts.push(
             levels
                 .into_iter()
