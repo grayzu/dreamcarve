@@ -51,7 +51,7 @@ use dc_project::{
 use crate::error::JobError;
 use crate::import::next_free;
 
-pub use edit::{ModelEdit, SizeAxis, SizeLock, edit, keep_tops};
+pub use edit::{ModelEdit, SizeAxis, SizeLock, edit, keep_tops, scale_height};
 pub use source::{
     FileStat, Located, NotFollowed, Recorded, SOURCE_CHANGED_CODE, SourceState, classify, locate,
     plain_name, relink, relinked, source_lines,

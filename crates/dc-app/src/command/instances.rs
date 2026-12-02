@@ -129,12 +129,31 @@ fn shift_all(project: &Project, ids: &[InstanceId], change: Transform) -> Projec
     next
 }
 
-/// `TransformInstances`: `delta` about the selection's bounding-box centre
-/// (capability 58).
+/// Whether `id` places a mesh, and one whose sizes are locked together:
+/// as `whole` says, or, with none said, a mesh scaled as a whole.
+fn sized_whole(project: &Project, id: &InstanceId, whole: Option<&[InstanceId]>) -> bool {
+    let mesh = find(project, id)
+        .ok()
+        .and_then(|instance| project.definitions.get(&instance.definition))
+        .and_then(|definition| definition.model.as_ref())
+        .and_then(|model| project.models.iter().find(|m| m.id == *model))
+        .is_some_and(|model| matches!(model.shape, dc_project::ModelShape::Mesh(_)));
+    mesh && whole.map_or_else(
+        || dc_job::model::placement(project, id).is_ok_and(|placed| placed.is_even()),
+        |whole| whole.contains(id),
+    )
+}
+
+/// `TransformInstances` and `TransformSized`: `delta` about the
+/// selection's bounding-box centre (capability 58). An even scale also
+/// scales the height of each mesh whose sizes are locked together, from
+/// its top (phase 7, capability 131): those of `whole`, or, with none
+/// said, each that is scaled as a whole.
 pub(super) fn transform(
     project: &Project,
     ids: &[InstanceId],
     delta: Transform,
+    whole: Option<&[InstanceId]>,
 ) -> Result<Project, CommandError> {
     require_all(project, ids)?;
     require_unlocked(project, ids)?;
@@ -169,6 +188,13 @@ pub(super) fn transform(
     // past the coordinate limit) is refused here rather than saved as a
     // project every generator rejects; `bounds` places each profile.
     bounds(&next, ids)?;
+    if let Some(factor) = crate::shape::even_scale(delta).filter(|factor| *factor != 1.0) {
+        for id in ids {
+            if sized_whole(project, id, whole) {
+                next = dc_job::model::scale_height(&next, id, factor)?;
+            }
+        }
+    }
     Ok(next)
 }
 

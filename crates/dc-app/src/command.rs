@@ -201,6 +201,20 @@ pub enum Command {
         /// The change, about the selection's centre.
         delta: Transform,
     },
+    /// [`Command::TransformInstances`] with each model's size lock said
+    /// (phase 7 functional spec, capability 131): an even scale also
+    /// scales the height of each mesh instance in `whole`, from its top,
+    /// and of no other. `TransformInstances` itself takes a mesh that is
+    /// scaled as a whole (`dc_job::model::Placement::is_even`, where the
+    /// lock starts) as locked; the window says the lock as it shows it.
+    TransformSized {
+        /// The instances, in selection order.
+        ids: Vec<InstanceId>,
+        /// The change, about the selection's centre.
+        delta: Transform,
+        /// The instances of a model whose sizes are locked together.
+        whole: Vec<InstanceId>,
+    },
     /// Turn instances about their joint bounding-box centre (the Arrange
     /// group's Rotate, capability 58a). Refused when any is locked.
     RotateInstances {
@@ -570,7 +584,10 @@ impl Command {
                 width_mm,
             } => bitmaps::place(&mut next, id, *x_mm, *y_mm, *width_mm)?,
             Self::TransformInstances { ids, delta } => {
-                next = instances::transform(project, ids, *delta)?;
+                next = instances::transform(project, ids, *delta, None)?;
+            }
+            Self::TransformSized { ids, delta, whole } => {
+                next = instances::transform(project, ids, *delta, Some(whole))?;
             }
             Self::RotateInstances { ids, angle_deg } => {
                 finite("rotation", *angle_deg)?;
@@ -584,14 +601,14 @@ impl Command {
                     return Err(CommandError::NothingToDo);
                 }
                 let delta = Transform::rotate(angle_deg.to_radians());
-                next = instances::transform(project, ids, delta)?;
+                next = instances::transform(project, ids, delta, None)?;
             }
             Self::FlipInstances { ids, flip } => {
                 let delta = match flip {
                     Flip::Horizontal => Transform::scale(-1.0, 1.0),
                     Flip::Vertical => Transform::scale(1.0, -1.0),
                 };
-                next = instances::transform(project, ids, delta)?;
+                next = instances::transform(project, ids, delta, None)?;
             }
             Self::SetInstanceFlags {
                 ids,
@@ -850,7 +867,7 @@ impl Command {
                 StrKey::CommandLabelScale,
                 &bitmaps::subject(strings, before, std::slice::from_ref(id)),
             ),
-            Self::TransformInstances { ids, delta } => {
+            Self::TransformInstances { ids, delta } | Self::TransformSized { ids, delta, .. } => {
                 let key = match instances::classify(*delta) {
                     instances::TransformKind::Move => StrKey::CommandLabelMove,
                     instances::TransformKind::Rotate => StrKey::CommandLabelRotate,

@@ -2055,7 +2055,9 @@ impl Shell {
             }
             Action::Answer(answer) => self.answer(ctx, answer),
             Action::Run(command) => {
-                if let Err(e) = self.app.run(*command) {
+                // A scale of a model follows its size lock.
+                let command = panels::model_properties::sized(ctx, &self.app, *command);
+                if let Err(e) = self.app.run(command) {
                     self.message = Some(e.to_string());
                 }
             }

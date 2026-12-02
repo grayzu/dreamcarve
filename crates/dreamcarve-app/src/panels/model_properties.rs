@@ -58,8 +58,42 @@ fn lock_id(instance: &InstanceId) -> Id {
 /// last set for this instance, else whether the model is not scaled as
 /// a whole.
 fn sizes_free(ctx: &egui::Context, section: &ModelSection) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(lock_id(&section.instance)))
-        .unwrap_or(!section.even)
+    free(ctx, &section.instance, section.even)
+}
+
+/// Whether the lock of `instance`, whose model is scaled as a whole when
+/// `even`, is open.
+fn free(ctx: &egui::Context, instance: &InstanceId, even: bool) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(lock_id(instance)))
+        .unwrap_or(!even)
+}
+
+/// `command` with the models' size locks said, when it scales models
+/// (functional spec, capability 131): a resize handle's drag and the W
+/// and H fields scale a model as a whole while its lock is closed, and
+/// in plan only while it is open. Every other command is as it was.
+pub(crate) fn sized(
+    ctx: &egui::Context,
+    app: &dc_app::App,
+    command: dc_app::Command,
+) -> dc_app::Command {
+    let dc_app::Command::TransformInstances { ids, delta } = command else {
+        return command;
+    };
+    let scene = app.scene();
+    if !ids.iter().any(|id| scene.model(id).is_some()) {
+        return dc_app::Command::TransformInstances { ids, delta };
+    }
+    let whole = ids
+        .iter()
+        .filter(|id| {
+            scene
+                .model(id)
+                .is_some_and(|model| !free(ctx, id, model.placement.is_even()))
+        })
+        .cloned()
+        .collect();
+    dc_app::Command::TransformSized { ids, delta, whole }
 }
 
 /// Pushes what `result` came to: the command, or the refusal for the
