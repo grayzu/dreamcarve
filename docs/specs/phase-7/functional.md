@@ -82,7 +82,7 @@ change is one undo step.
      | --- | --- |
      | STL | Binary and ASCII. Triangles only; the file has no units |
      | OBJ | Vertices and faces; faces of more than three corners are split into triangles. Names, groups, materials, normals and textures are ignored. No units |
-     | 3MF | The core specification's meshes, its build items with their placements, and its unit. Materials, colours, textures and the extensions (slices, beam lattices, production) are ignored, with a note saying which were present |
+     | 3MF | The core specification's meshes, its build items with their placements, and its unit. Materials, colours, textures and the extensions (slices, beam lattices, production) are ignored, with a note saying which were present. A file that *requires* an extension DreamCarve does not read is refused, naming the extension, its namespace and the prefix the file uses, as the 3MF specification says (3.4; decided 2026-12-02); the core is the one namespace read |
 
      A sheet shows the model in 3D before anything changes, turned by
      a drag, with its size, its triangle count and how many separate
@@ -485,9 +485,10 @@ exact answers.
      refuses the file.
 161. **3MF** (128, 130). A file in inches with two build items, one
      rotated, imports as two models at the file's placements, 25.4
-     times the numbers; a file with an extension DreamCarve ignores
-     imports with the note naming it; a file that is not a 3MF package
-     is refused.
+     times the numbers; a file that declares an extension DreamCarve
+     ignores and does not require it imports with the note naming it; a
+     file that requires one is refused, naming it; a file that is not a
+     3MF package is refused.
 162. **Units and up** (129). An STL cannot be added until units are
      chosen. A 10 × 20 × 30 block imported with Up as Z, Y and X, each
      with and without the flip, has the bounds each should, and a

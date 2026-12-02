@@ -659,17 +659,14 @@ pub enum ImportWarning {
         /// [`dc_geometry::MAX_BODIES`].
         limit: usize,
     },
-    /// A 3MF declares an extension, which is not read: the core mesh
-    /// is, and what the extension adds (slices, beam lattices, colours,
-    /// parts in other files of the package) is left out (functional 128,
-    /// `mesh_extension_ignored`).
+    /// A 3MF declares an extension and does not require it, which is not
+    /// read: the core mesh is, and what the extension adds (slices, beam
+    /// lattices, colours, parts in other files of the package) is left
+    /// out (functional 128, `mesh_extension_ignored`). A required one
+    /// refuses the file ([`ImportError::MeshExtensionRequired`]).
     MeshExtensionIgnored {
-        /// The extension's XML namespace, or its prefix when the file
-        /// requires a prefix it never declares.
+        /// The extension's XML namespace.
         namespace: String,
-        /// Whether the file lists it in `requiredextensions`: its writer
-        /// says the model loses key meaning without it.
-        required: bool,
     },
     /// A 3MF has base materials, which are not read (functional 128,
     /// `mesh_materials_ignored`).
@@ -1011,23 +1008,11 @@ impl std::fmt::Display for ImportWarning {
                 f,
                 "the mesh has {bodies} separate pieces, more than the {limit} a file is split into, so it was added as one model"
             ),
-            Self::MeshExtensionIgnored {
-                namespace,
-                required,
-            } => {
-                let name = model::extension_name(namespace);
-                if *required {
-                    write!(
-                        f,
-                        "the 3MF requires the {name}, which is not read: the plain mesh was read, and the model may be missing what the extension adds"
-                    )
-                } else {
-                    write!(
-                        f,
-                        "the 3MF uses the {name}, which is not read; the plain mesh was read"
-                    )
-                }
-            }
+            Self::MeshExtensionIgnored { namespace } => write!(
+                f,
+                "the 3MF uses the {}, which is not read; the plain mesh was read",
+                model::extension_name(namespace)
+            ),
             Self::MeshMaterialsIgnored => {
                 f.write_str("the 3MF has materials or colours, which are not read")
             }

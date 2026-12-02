@@ -151,9 +151,9 @@ spec it belongs to.
   elements or with more than 96 attributes on one is refused before it
   is parsed, since `roxmltree` recurses without a bound and compares
   attributes pairwise; at most 64 extension namespaces and 64 required
-  prefixes. **A required extension the reader does not know is a note,
-  not a refusal**, where the specification says to refuse: waiting for
-  the maintainer. `MeshUnits` is declared in `dc_import::model` as well
+  prefixes. **A required extension the reader does not know is refused**,
+  as the specification says (the maintainer's decision of 2026-12-02;
+  it was a note until then; see the bullet at the end). `MeshUnits` is declared in `dc_import::model` as well
   as in `dc-project`; slice 6 joins them. Not read yet: a file written
   by a real modelling program (slice 14). To look at outside the
   slices: SVG import reads through the same XML library and may
@@ -680,6 +680,22 @@ spec it belongs to.
   is text of its own, the tool library is Fusion's JSON (`serde_json`, which stops at 128 levels), and the 3MF
   reader has its own limits (128 deep, 96 attributes). `CHANGELOG.md`
   says it under Fixed.
+- A 3MF that requires an extension (the maintainer's decision of
+  2026-12-02). **Refused, as the specification says** (3.4):
+  `MeshExtensionRequired` names each required extension by its
+  published name, namespace and the prefix the file lists. The core is
+  the one namespace the reader supports; it reads nothing of the
+  Production, Beam Lattice, Slice or Materials extensions, so none is
+  listed as supported (a prefix of the core namespace itself, listed as
+  required, reads). A listed prefix the model never declares makes the
+  file invalid and is refused first (`MeshRequiredPrefixUndeclared`).
+  An extension only declared is still a note, `MeshExtensionIgnored`,
+  which lost its `required` field. The limits stand (64 namespaces, 64
+  prefixes). `tests/fixtures/models/extension.3mf`, which requires the
+  production extension, is now the refused file; its old role went to a
+  new fixture, `extensions-declared.3mf`, the same file with nothing
+  required, which the app's sheet test and the review's `b5` picture
+  use (`b5` not taken again here).
 
 ## Where it stands
 

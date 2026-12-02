@@ -2371,7 +2371,7 @@ fn phase7_review() {
     shots.take(&mut h, "b4-sheet-3mf-two-bodies");
     h.get_by_role(Role::Dialog).get_by_label("Close").click();
     h.run();
-    drop_and_wait(&mut h, &fixture("models/extension.3mf"));
+    drop_and_wait(&mut h, &fixture("models/extensions-declared.3mf"));
     shots.take(&mut h, "b5-sheet-3mf-notes");
     h.get_by_role(Role::Dialog).get_by_label("Close").click();
     h.run();

@@ -930,8 +930,11 @@ seen from +Z. Angles are counter-clockwise from +X.
   `triangles/triangle@v1,v2,v3`) or `components`, and `build/item` with
   its `transform` (twelve numbers, row-major 4 × 3 as the specification
   writes it). One body a build item, components flattened. Any other
-  namespace on the model element or a `requiredextensions` entry is a
-  note naming it, and the core mesh is still read. Zip limits: 512 MB
+  namespace on the model element is a note naming it, and the core mesh
+  is still read; a `requiredextensions` prefix of any namespace but the
+  core's refuses the file (`MeshExtensionRequired`, each extension by
+  its name, namespace and prefix), and one the model never declares
+  refuses it as invalid (`MeshRequiredPrefixUndeclared`). Zip limits: 512 MB
   unpacked, one model part. Ported from SolidCraft's reader and checked
   against the published core specification (ISO/IEC 25422); both are
   cited in the module's header. As built: a package with no StartPart
@@ -949,9 +952,12 @@ seen from +Z. Angles are counter-clockwise from +X.
   `roxmltree`, which recurses without a bound and compares an element's
   attributes pairwise, parses it; a model may declare 64 namespaces
   beyond the core's and require 64 prefixes; the triangle limit is on
-  the file's triangles as defined and again as placed. The specification has a consumer refuse a file
-  whose required extension it does not support (3.4); the note is this
-  design's choice, and says the extension is required.
+  the file's triangles as defined and again as placed. A file whose
+  required extension the reader does not support is refused, as the
+  specification has a consumer do (3.4; the maintainer's decision of
+  2026-12-02, which replaced a note): the reader supports the core
+  alone, and reads nothing of the Production, Beam Lattice, Slice or
+  Materials extensions.
 - Refusals name the line for ASCII STL and OBJ and the element for 3MF.
   More than `MAX_TRIANGLES` triangles is refused with advice to reduce
   the mesh.
@@ -2385,7 +2391,8 @@ to rounding.
 `a_truncated_file_is_refused`, `solid_at_the_start_can_be_binary`;
 `obj::` the ports of `importedMesh.test.ts`'s OBJ cases (acc 160);
 `threemf::` `units_and_build_items_place_two_bodies` (acc 161),
-`components_are_flattened`, `an_extension_is_noted_and_the_mesh_read`,
+`components_are_flattened`, `a_declared_extension_is_noted_and_the_mesh_read`,
+`a_required_extension_is_refused_naming_it`, `a_required_prefix_never_declared_is_refused`,
 `a_zip_that_is_no_package_is_refused`, `a_zip_bomb_is_refused`;
 `heights::` `sixteen_bits_keep_their_levels`,
 `png_jpeg_and_tiff_agree` (acc 166), `colour_is_read_by_brightness`,

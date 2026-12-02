@@ -56,10 +56,12 @@
 //! - A file is refused whole when a build item cannot be placed, where
 //!   SolidCraft keeps the items it could place (functional 128).
 //!
-//! One rule is the design's and not the specification's: a required
-//! extension that is not supported means a consumer must not process the
-//! file (3.4). DreamCarve reads the core mesh and says so in a note
-//! naming the extension, since the mesh is what a cut needs.
+//! - A required extension that is not supported means a consumer must
+//!   not process the file (3.4), and the file is refused naming it
+//!   (the maintainer's decision of 2026-12-02). The core is the one
+//!   namespace the reader supports: it reads none of an extension, the
+//!   Production, Beam Lattice and Slice extensions included. An
+//!   extension only declared, not required, is passed over with a note.
 //!
 //! A package is untrusted. Its entries are counted and a part's stated
 //! size is checked before it is inflated, the inflating stops at the
@@ -824,11 +826,16 @@ impl Body {
     }
 }
 
-/// A note for each namespace the `<model>` element declares beyond the
-/// core's, and for each prefix `requiredextensions` lists that it does
-/// not declare (3.4); a namespace or a prefix given twice is one note.
-/// More than [`MAX_EXTENSIONS`] of either refuses the file. Membership
-/// is by ordered sets, so a long list costs no more than its length.
+/// The extensions of the `<model>` element (3.4). A prefix that
+/// `requiredextensions` lists and the model does not declare makes the
+/// file invalid, and is refused; a listed prefix of any namespace but the
+/// core's is an extension the reader does not support, and the file is
+/// refused naming each (the specification: a consumer must not process
+/// it; the maintainer's decision of 2026-12-02). Otherwise a note for
+/// each namespace declared beyond the core's, once however many prefixes
+/// name it. More than [`MAX_EXTENSIONS`] declared namespaces or listed
+/// prefixes refuses the file. Membership is by ordered sets, so a long
+/// list costs no more than its length.
 fn extensions(root: Node<'_, '_>) -> Result<Vec<ImportWarning>, ImportError> {
     const TOO_MANY: ImportError = ImportError::MeshTooManyExtensions {
         limit: MAX_EXTENSIONS,
@@ -837,7 +844,7 @@ fn extensions(root: Node<'_, '_>) -> Result<Vec<ImportWarning>, ImportError> {
     for prefix in root
         .attribute("requiredextensions")
         .unwrap_or_default()
-        .split_whitespace()
+        .split_ascii_whitespace()
     {
         required.insert(prefix);
         if required.len() > MAX_EXTENSIONS {
@@ -845,41 +852,50 @@ fn extensions(root: Node<'_, '_>) -> Result<Vec<ImportWarning>, ImportError> {
         }
     }
     let mut notes = Vec::new();
-    let mut declared = BTreeSet::new();
-    // Where in `notes` each namespace's note is.
-    let mut noted: BTreeMap<&str, usize> = BTreeMap::new();
+    // Each declared prefix's namespace.
+    let mut declared: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut noted = BTreeSet::new();
     for namespace in root.namespaces() {
         let uri = namespace.uri();
-        if uri == CORE_NS || uri == XML_NS {
+        if let Some(prefix) = namespace.name() {
+            declared.insert(prefix, uri);
+        }
+        if uri == CORE_NS || uri == XML_NS || noted.contains(uri) {
             continue;
         }
-        let is_required = namespace.name().is_some_and(|n| required.contains(n));
-        declared.extend(namespace.name());
-        match noted.get(uri).and_then(|at| notes.get_mut(*at)) {
-            // Two prefixes may name one namespace; it is required when
-            // either is.
-            Some(ImportWarning::MeshExtensionIgnored { required, .. }) => {
-                *required |= is_required;
-            }
-            _ => {
-                if noted.len() >= MAX_EXTENSIONS {
-                    return Err(TOO_MANY);
-                }
-                noted.insert(uri, notes.len());
-                notes.push(ImportWarning::MeshExtensionIgnored {
-                    namespace: uri.to_owned(),
-                    required: is_required,
-                });
-            }
+        if noted.len() >= MAX_EXTENSIONS {
+            return Err(TOO_MANY);
         }
-    }
-    for prefix in required.difference(&declared) {
+        noted.insert(uri);
         notes.push(ImportWarning::MeshExtensionIgnored {
-            namespace: (*prefix).to_owned(),
-            required: true,
+            namespace: uri.to_owned(),
         });
     }
-    Ok(notes)
+    if let Some(prefix) = required.iter().find(|p| !declared.contains_key(*p)) {
+        return Err(ImportError::MeshRequiredPrefixUndeclared {
+            prefix: (*prefix).to_owned(),
+        });
+    }
+    let mut unsupported = Vec::new();
+    let mut named = BTreeSet::new();
+    for prefix in &required {
+        let Some(uri) = declared.get(prefix) else {
+            continue;
+        };
+        if *uri != CORE_NS && named.insert(*uri) {
+            unsupported.push(super::RequiredExtension {
+                prefix: (*prefix).to_owned(),
+                namespace: (*uri).to_owned(),
+            });
+        }
+    }
+    if unsupported.is_empty() {
+        Ok(notes)
+    } else {
+        Err(ImportError::MeshExtensionRequired {
+            extensions: unsupported,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -1275,7 +1291,6 @@ mod tests {
         assert_bounds(&body.mesh_f32, [0.0; 3], [10.0; 3]);
         let extension = |namespace: &str| ImportWarning::MeshExtensionIgnored {
             namespace: namespace.to_owned(),
-            required: false,
         };
         assert_eq!(
             file.notes,
@@ -1351,7 +1366,7 @@ mod tests {
         ))
         .expect_err("refused");
         assert!(
-            matches!(&err, ImportError::MeshRequiredPrefixUndeclared { prefix } if *prefix == "s".to_owned()),
+            matches!(&err, ImportError::MeshRequiredPrefixUndeclared { prefix } if prefix == "s"),
             "{err:?}"
         );
         assert!(err.to_string().contains("`s`"), "{err}");
@@ -1918,7 +1933,7 @@ mod tests {
         let many = format!(r#"requiredextensions="{}""#, "s t ".repeat(100_000));
         let err = read_model(&model(&many, &cube, item)).expect_err("refused");
         assert!(
-            matches!(&err, ImportError::MeshRequiredPrefixUndeclared { prefix } if *prefix == "s".to_owned()),
+            matches!(&err, ImportError::MeshRequiredPrefixUndeclared { prefix } if prefix == "s"),
             "{err:?}"
         );
         let twice = read_model(&model(
