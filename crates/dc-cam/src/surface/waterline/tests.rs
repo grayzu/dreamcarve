@@ -1747,3 +1747,47 @@ fn added_rings_are_held_to_their_limits() {
     assert_eq!(pieces.iter().filter(|p| p.added).count(), 7);
     assert_approx_eq!(length_mm(&toolpath, &pieces, false), level_mm, 1e-6);
 }
+
+/// After slice 21: a ring's corners within 0.002 mm of the chord
+/// between the corners kept either side are one move, as Constant
+/// scallop's curves' are. A drum of 1440 sides, radius 12 and 10 high,
+/// has a ring of as many corners at every level, a nineteenth of a
+/// millimetre apart and nearly in line; beside its wall an end mill's
+/// ring is level, so its moves are its corners in plan, and a circle of
+/// the ring's radius is within 0.002 mm of chords of half a millimetre,
+/// about 200 of them.
+/// Each ring's points are still on its circle, the cutter's radius and
+/// the stand-off off the wall (within 0.012 mm, as acceptance 180 holds
+/// a cone's), and every move is held to the drop over every step of it
+/// ([`cut`]'s contract).
+#[test]
+fn a_rings_corners_in_line_are_one_chord() {
+    let sides = 1440;
+    let drum = stood(
+        shapes::stepped_mesa(&[(12.0, 10.0)], sides),
+        Point::new(50.0, 40.0),
+        5.0,
+        24.0,
+    );
+    let op = levels_only("s", "t1", 0.4, 2.0);
+    let (toolpath, _, pieces) = cut(&drum.project, &op);
+    let surface = Surface::of_finish(&drum.project, &op).unwrap();
+    let (fine, _) = surface
+        .refined(surface_finish_cell_mm(&drum.project, &op).unwrap())
+        .unwrap();
+    let want_mm = 12.0 + surface.tip().radius_mm() + stand_off_mm(fine.fine_cell_mm());
+    let rings: Vec<&Piece> = pieces
+        .iter()
+        .filter(|p| !p.added && p.closed && p.bound_mm > 5.5)
+        .collect();
+    assert!(rings.len() >= 4, "{}", rings.len());
+    for piece in rings {
+        let points = points_of(&toolpath, piece);
+        // 318 before; a circle of its radius within 0.002 mm of its
+        // chords needs 194.
+        assert!(points.len() <= 220, "a ring of {} points", points.len());
+        for p in &points {
+            assert_approx_eq!(p.xy().distance_to(drum.at), want_mm, 0.012);
+        }
+    }
+}
