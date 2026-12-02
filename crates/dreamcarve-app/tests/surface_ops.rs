@@ -1295,3 +1295,67 @@ fn the_cleanup_is_switched_on_after_roughing() {
     assert!(!switch(&h, "Walls") && !switch(&h, "Floors"));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Capability 146: a ball nose cleans walls only (a ball's floor pass
+/// leaves scallops; the generator refuses it, `surface_cleanup_cutter`),
+/// so with a ball nose the panel does not offer Floors: *After roughing*
+/// switched on asks for the walls alone, and Floors is absent, as a
+/// field a tool does not use is (`experience.md`; the design's "absent,
+/// not disabled"). Choosing a ball nose while Floors is on turns Floors
+/// off in the same undo step. The finish is not refused.
+#[test]
+fn a_ball_nose_is_not_offered_the_floors() {
+    let (mut h, dir) = window("surface-cleanup-ball");
+    let id = add(&mut h, "Surface Finish");
+    let cleanup = |h: &H| {
+        let Operation::SurfaceFinish(op) = operation(h, &id) else {
+            panic!("a finish");
+        };
+        op.cleanup
+    };
+    let switch = |h: &H, label: &str| {
+        h.query_all_by_label(label)
+            .find(|n| matches!(n.accesskit_node().role(), Role::Switch | Role::CheckBox))
+            .is_some()
+    };
+    let click = |h: &mut H, label: &str| {
+        h.query_all_by_label(label)
+            .find(|n| matches!(n.accesskit_node().role(), Role::Switch | Role::CheckBox))
+            .unwrap_or_else(|| panic!("no switch {label}"))
+            .click();
+        h.run();
+        settle(h);
+    };
+    let walls_only = Some(dc_project::Cleanup {
+        walls: true,
+        floors: false,
+    });
+
+    pick_tool(&mut h, "3 mm ball nose (T2)");
+    let steps = undo_steps(&h);
+    click(&mut h, "After roughing");
+    assert_eq!(undo_steps(&h), steps + 1, "one step");
+    assert_eq!(cleanup(&h), walls_only, "a ball nose asks for the walls");
+    assert!(switch(&h, "Walls"));
+    assert!(!switch(&h, "Floors"), "Floors is not offered a ball nose");
+    assert!(!has(&h, "Floors"));
+
+    // An end mill cleans both: Floors is there, and can be asked for.
+    pick_tool(&mut h, "1/4 end mill (T1)");
+    assert!(switch(&h, "Floors"));
+    click(&mut h, "Floors");
+    assert_eq!(
+        cleanup(&h),
+        Some(dc_project::Cleanup {
+            walls: true,
+            floors: true
+        })
+    );
+    // Back to the ball nose: Floors goes off with the tool, one step.
+    let steps = undo_steps(&h);
+    pick_tool(&mut h, "3 mm ball nose (T2)");
+    assert_eq!(undo_steps(&h), steps + 1, "one step");
+    assert_eq!(cleanup(&h), walls_only);
+    assert!(!switch(&h, "Floors"));
+    std::fs::remove_dir_all(&dir).ok();
+}
