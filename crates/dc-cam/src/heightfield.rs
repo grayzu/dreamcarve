@@ -39,6 +39,52 @@ use dc_geometry::{Arc, Point, Point3, Rect};
 use dc_sim::sweep::disc_low_mm;
 pub(crate) use dc_sim::sweep::{cone_low_mm, profile_low_mm};
 
+/// The heights a ball of `radius_mm` leaves after the straight cutting
+/// moves `cuts`, in a block `top_z_mm` high over `bounds`, in cells of
+/// `cell_mm`, by the simulation itself (`dc_sim`, phase 7's acceptance
+/// 181): each cell's middle with its height, row by row from the lowest
+/// Y. Empty when the simulation cannot lay the grid out.
+pub(crate) fn ball_cut_mm(
+    cuts: &[(Point3, Point3)],
+    radius_mm: f64,
+    bounds: Rect,
+    cell_mm: f64,
+    top_z_mm: f64,
+) -> Vec<(Point, f64)> {
+    use dc_sim::{CellSpec, Cutter as SimCutter, Grid, Heightfield as SimField, SimMove};
+    let low = bounds.min;
+    let Ok(grid) = Grid::of(
+        bounds.width_mm(),
+        bounds.height_mm(),
+        CellSpec::CellMm(cell_mm),
+    ) else {
+        return Vec::new();
+    };
+    let Ok(mut field) = SimField::uncut(grid, top_z_mm) else {
+        return Vec::new();
+    };
+    let cutter = SimCutter::Ball { radius_mm };
+    let moved = |p: Point3| Point3::new(p.x - low.x, p.y - low.y, p.z);
+    for &(a, b) in cuts {
+        field.cut(
+            &SimMove::cut(moved(a), moved(b), 0.0),
+            (0.0, 1.0),
+            &cutter,
+            0,
+        );
+    }
+    let mut out = Vec::new();
+    for j in 0..grid.ny() {
+        for i in 0..grid.nx() {
+            let c = grid.centre(i, j);
+            if let Some(z) = field.z_mm(i, j) {
+                out.push((Point::new(c.x + low.x, c.y + low.y), z));
+            }
+        }
+    }
+    out
+}
+
 /// How far an arc's chords may stray from it, mm.
 const CHORD_MM: f64 = 0.001;
 

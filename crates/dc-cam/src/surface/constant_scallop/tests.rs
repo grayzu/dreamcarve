@@ -1055,7 +1055,9 @@ fn a_scallop_height_the_tool_cannot_use_is_warned_of() {
 // ── Acceptance 181, through dc-sim ──────────────────────────────────
 
 /// The ridges left on `region` of the shape, inside `bounds`, mm,
-/// measured along its normal: the stock simulated after the moves of
+/// measured along its normal: the stock simulated (by `dc-sim`, through
+/// the crate's test heightfield, the one module that may name it) after
+/// the moves of
 /// `toolpath` that come near `bounds` with a ball of `radius_mm`, in
 /// cells of 0.02 mm over `bounds` alone, less the shape's own height,
 /// times the cosine of its slope there; the crests less the troughs, as
@@ -1070,57 +1072,42 @@ fn ridges_mm(
     top_mm: &dyn Fn(Point) -> Option<f64>,
     region: &dyn Fn(Point) -> bool,
 ) -> f64 {
-    use dc_sim::{CellSpec, Cutter, Grid, Heightfield, SimMove};
-    // A board over `bounds` and the cutter's reach round them, its
-    // corner at `low` of the project's space.
+    // A board over `bounds` and the cutter's reach round them.
     let reach_mm = radius_mm + 0.1;
-    let low = Point::new(bounds.min.x - reach_mm, bounds.min.y - reach_mm);
-    let (width_mm, height_mm) = (
-        bounds.width_mm() + 2.0 * reach_mm,
-        bounds.height_mm() + 2.0 * reach_mm,
-    );
-    let grid = Grid::of(width_mm, height_mm, CellSpec::CellMm(0.02)).unwrap();
-    let mut field = Heightfield::uncut(grid, 100.0).unwrap();
-    let cutter = Cutter::Ball { radius_mm };
-    let moved = |p: Point3| Point3::new(p.x - low.x, p.y - low.y, p.z);
-    for (a, b, _) in cuts(toolpath) {
-        let near = a.x.max(b.x) >= low.x
-            && a.x.min(b.x) <= low.x + width_mm
-            && a.y.max(b.y) >= low.y
-            && a.y.min(b.y) <= low.y + height_mm;
-        if near {
-            field.cut(
-                &SimMove::cut(moved(a), moved(b), 0.0),
-                (0.0, 1.0),
-                &cutter,
-                0,
-            );
-        }
-    }
+    let board = dc_geometry::Rect {
+        min: Point::new(bounds.min.x - reach_mm, bounds.min.y - reach_mm),
+        max: Point::new(bounds.max.x + reach_mm, bounds.max.y + reach_mm),
+    };
+    let near: Vec<(Point3, Point3)> = cuts(toolpath)
+        .into_iter()
+        .filter(|(a, b, _)| {
+            a.x.max(b.x) >= board.min.x
+                && a.x.min(b.x) <= board.max.x
+                && a.y.max(b.y) >= board.min.y
+                && a.y.min(b.y) <= board.max.y
+        })
+        .map(|(a, b, _)| (a, b))
+        .collect();
     let mut left: Vec<f64> = Vec::new();
-    for j in 0..grid.ny() {
-        for i in 0..grid.nx() {
-            let c = grid.centre(i, j);
-            let p = Point::new(c.x + low.x, c.y + low.y);
-            if !region(p) {
-                continue;
-            }
-            let (Some(top), Some(z)) = (top_mm(p), field.z_mm(i, j)) else {
-                continue;
-            };
-            let e = 0.01;
-            let slope = |dx: f64, dy: f64| {
-                let (Some(a), Some(b)) = (
-                    top_mm(Point::new(p.x + dx, p.y + dy)),
-                    top_mm(Point::new(p.x - dx, p.y - dy)),
-                ) else {
-                    return 0.0;
-                };
-                (a - b) / (2.0 * e)
-            };
-            let gradient = slope(e, 0.0).hypot(slope(0.0, e));
-            left.push((z - top) / gradient.hypot(1.0));
+    for (p, z) in crate::heightfield::ball_cut_mm(&near, radius_mm, board, 0.02, 100.0) {
+        if !region(p) {
+            continue;
         }
+        let Some(top) = top_mm(p) else {
+            continue;
+        };
+        let e = 0.01;
+        let slope = |dx: f64, dy: f64| {
+            let (Some(a), Some(b)) = (
+                top_mm(Point::new(p.x + dx, p.y + dy)),
+                top_mm(Point::new(p.x - dx, p.y - dy)),
+            ) else {
+                return 0.0;
+            };
+            (a - b) / (2.0 * e)
+        };
+        let gradient = slope(e, 0.0).hypot(slope(0.0, e));
+        left.push((z - top) / gradient.hypot(1.0));
     }
     assert!(left.len() > 1000, "{} cells", left.len());
     left.sort_by(f64::total_cmp);
