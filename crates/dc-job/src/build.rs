@@ -38,9 +38,15 @@ use dc_project::{
 };
 
 use crate::names::program_names;
+
+mod surface;
+
 use crate::summary::{
     EstimateConfig, Estimates, before_you_start, by_board, describe_export_warning, edge_extents,
     largest_tool_radius_mm, tool_radius_mm,
+};
+pub use surface::{
+    FINISH_OUTSIDE_ROUGH_CODE, FinishOutsideRough, REACH_TOLERANCE_MM, finish_outside_rough,
 };
 
 /// How much a finding matters, as a shell presents it.
@@ -575,6 +581,12 @@ pub fn project_checks(project: &Project, ops: &[EmitOp]) -> Findings {
                 .on_shape(w.shape().cloned()),
         );
     }
+    // `surface_finish_outside_rough` reads a finish and everything cut
+    // before it, so it is raised here, where every operation is in hand
+    // (phase 7 design spec, open question 9).
+    for finding in surface::findings(project) {
+        findings.push(finding);
+    }
     findings
 }
 
@@ -587,6 +599,16 @@ fn emit(
     date: &str,
     findings: &mut Findings,
 ) -> Vec<Program> {
+    // PHASE 7, SLICE 12 (THE SAFETY PASS): delete this block with
+    // `surface::export_closed` when the safety pass knows a surface
+    // operation's material.
+    let closed = surface::export_closed(ops.iter().map(|entry| &entry.op));
+    if !closed.is_empty() {
+        for finding in closed {
+            findings.push(finding);
+        }
+        return Vec::new();
+    }
     match emit_programs(project, ops, split, date) {
         Ok((programs, warnings)) => {
             for w in &warnings {

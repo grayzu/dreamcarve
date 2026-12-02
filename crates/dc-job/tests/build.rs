@@ -238,15 +238,17 @@ fn a_surface_rough_is_generated_and_not_yet_exported() {
     let runs = built.generated.expect("every operation generates");
     assert!(runs.iter().any(|run| run.op.id() == &rough));
     assert!(built.programs.is_empty(), "nothing is exported yet");
-    // One error, the safety pass's, at the rough's first cutting line.
+    // One error, that it cannot be exported yet.
     let [error] = &built.findings.errors[..] else {
         panic!("{:?}", built.findings.errors);
     };
+    // In plain words, on the operation, until the safety pass knows
+    // a surface operation's material.
+    assert_eq!(error.op.as_ref(), Some(&OperationId::new("o2")));
     assert!(
-        error.message.starts_with("emitted line ")
-            && error
-                .message
-                .ends_with(" takes operation `o2`'s tool outside the material it may cut"),
+        error.message.starts_with(
+            "operation `o2` is a Surface Rough, and this build of DreamCarve cannot export surface operations yet"
+        ),
         "{}",
         error.message
     );
@@ -287,11 +289,13 @@ fn a_surface_finish_is_generated_and_not_yet_exported() {
     let [error] = &built.findings.errors[..] else {
         panic!("{:?}", built.findings.errors);
     };
+    // In plain words, on the operation, until the safety pass knows
+    // a surface operation's material.
+    assert_eq!(error.op.as_ref(), Some(&OperationId::new("o3")));
     assert!(
-        error.message.starts_with("emitted line ")
-            && error
-                .message
-                .ends_with(" takes operation `o3`'s tool outside the material it may cut"),
+        error.message.starts_with(
+            "operation `o3` is a Surface Finish, and this build of DreamCarve cannot export surface operations yet"
+        ),
         "{}",
         error.message
     );
@@ -355,4 +359,299 @@ fn a_surface_finish_needs_its_tools_rates_and_speed() {
             built.findings.errors
         );
     }
+}
+
+/// The relief with a rectangle `id` of `width_mm` × `height_mm` at
+/// (`x`, `y`): a Pocket's shape.
+fn with_rect(project: &mut dc_project::Project, id: &str, at: (f64, f64), size: (f64, f64)) {
+    use dc_geometry::{Point, Polyline, Transform};
+    let definition = dc_project::FeatureDefinition {
+        id: dc_project::DefinitionId::new(format!("d-{id}")),
+        name: id.to_owned(),
+        shape: None,
+        profiles: vec![Polyline::rect(Point::new(0.0, 0.0), size.0, size.1)],
+        model: None,
+    };
+    project.instances.push(dc_project::FeatureInstance {
+        id: dc_project::InstanceId::new(id),
+        definition: definition.id.clone(),
+        transform: Transform::translate(at.0, at.1),
+        name: id.to_owned(),
+        visible: true,
+        locked: false,
+        construction: false,
+        group: None,
+        z_top_mm: None,
+        z_bottom_mm: None,
+    });
+    project
+        .definitions
+        .insert(definition.id.clone(), definition);
+}
+
+fn surface_rough(project: &mut dc_project::Project) -> &mut dc_project::SurfaceRoughOp {
+    project
+        .operations
+        .iter_mut()
+        .find_map(|op| match op {
+            Operation::SurfaceRough(rough) => Some(rough),
+            _ => None,
+        })
+        .expect("a rough")
+}
+
+fn surface_finish(project: &mut dc_project::Project) -> &mut dc_project::SurfaceFinishOp {
+    project
+        .operations
+        .iter_mut()
+        .find_map(|op| match op {
+            Operation::SurfaceFinish(finish) => Some(finish),
+            _ => None,
+        })
+        .expect("a finish")
+}
+
+/// The `surface_finish_outside_rough` warnings of `project`, as `build`
+/// reports them.
+fn outside_rough(project: &dc_project::Project) -> Vec<Finding> {
+    dc_job::build(project, ProgramSplit::ProjectDefault, DATE)
+        .findings
+        .warnings
+        .into_iter()
+        .filter(|w| w.code.as_deref() == Some(dc_job::FINISH_OUTSIDE_ROUGH_CODE))
+        .collect()
+}
+
+/// Phase 7, slice 12 (`docs/specs/phase-7/design.md`, "The safety pass";
+/// functional spec, capability 148): a Surface Finish whose cutter can
+/// be where no Surface Rough before it has cleared is warned of, on the
+/// finish, with how far past the rough it reaches, which rough, and how
+/// deep the stock it would meet is. The relief's rough goes round its
+/// models (their outlines grown by twice its 3.175 mm radius and its
+/// 0.5 mm skin, 7.35 mm); its finish over the whole stock reaches the
+/// stock's far corner at (100, 0), which is 53.85 mm from the terrain's
+/// corner at (80, 50), so 46.5 mm past the ring.
+#[test]
+fn a_finish_past_its_rough_is_warned() {
+    let mut project = relief_project();
+    surface_finish(&mut project).boundary = dc_project::Boundary::WholeStock;
+    let [typed] = &dc_job::finish_outside_rough(&project)[..] else {
+        panic!("{:?}", dc_job::finish_outside_rough(&project));
+    };
+    assert_eq!(typed.finish, OperationId::new("o3"));
+    assert_eq!(typed.roughs, [OperationId::new("o2")]);
+    let past_mm = typed.past_mm.expect("something is cleared");
+    let expected_mm = 20.0_f64.hypot(50.0) - 7.35;
+    assert!((past_mm - expected_mm).abs() < 0.05, "{past_mm}");
+    // The stock is 6 mm thick and the lower model stands on 2 mm.
+    assert!((typed.depth_mm - 4.0).abs() < 1e-9, "{}", typed.depth_mm);
+
+    let [warning] = &outside_rough(&project)[..] else {
+        panic!("{:?}", outside_rough(&project));
+    };
+    assert_eq!(warning.tier, Tier::Warning);
+    assert_eq!(warning.op.as_ref(), Some(&OperationId::new("o3")));
+    assert_eq!(
+        warning.message,
+        "operation `o3`: its tool reaches 46.5 mm past what operation `o2` clears, where it would meet uncut stock up to 4 mm deep; widen the rough's boundary or narrow this operation's"
+    );
+    // The app raises it too, from the half of the pipeline it runs when
+    // an operation failed.
+    let checks = dc_job::project_checks(&project, &[]);
+    assert!(
+        checks
+            .warnings
+            .iter()
+            .any(|w| w.code.as_deref() == Some(dc_job::FINISH_OUTSIDE_ROUGH_CODE)),
+        "{checks:?}"
+    );
+}
+
+/// A finish with no rough before it would meet the whole depth of the
+/// stock, and is told so: none at all, a rough that is switched off, a
+/// rough after it in the list, and a rough of another model are all no
+/// rough.
+#[test]
+fn a_finish_with_no_rough_before_it_is_warned() {
+    let none = "operation `o3`: no Surface Rough before it cuts its models, so its tool would meet uncut stock up to 4 mm deep; add a Surface Rough of the same models above it in the list";
+    let message = |project: &dc_project::Project| {
+        let [warning] = &outside_rough(project)[..] else {
+            panic!("{:?}", outside_rough(project));
+        };
+        warning.message.clone()
+    };
+
+    let mut removed = relief_project();
+    removed
+        .operations
+        .retain(|op| !matches!(op, Operation::SurfaceRough(_)));
+    assert_eq!(message(&removed), none);
+
+    let mut off = relief_project();
+    surface_rough(&mut off).enabled = false;
+    assert_eq!(message(&off), none);
+
+    let mut after = relief_project();
+    let last = after.operations.len() - 1;
+    after.operations.swap(last - 1, last);
+    assert_eq!(message(&after), none);
+
+    // The rough cuts the block alone, the finish the terrain alone.
+    let mut other = relief_project();
+    surface_rough(&mut other).targets = vec![dc_project::InstanceId::new("i2")];
+    surface_finish(&mut other).targets = vec![dc_project::InstanceId::new("i3")];
+    assert!(message(&other).starts_with("operation `o3`: no Surface Rough before it"));
+
+    // A finish that is switched off is not cut, and not warned of.
+    let mut unticked = removed;
+    surface_finish(&mut unticked).enabled = false;
+    assert!(outside_rough(&unticked).is_empty());
+}
+
+/// A finish inside what its rough cleared is not warned of: the relief
+/// as it is (a rough round the models leaves the ring a finish of no
+/// larger a tool needs); the same with one tool for both and no skin,
+/// where the ring is a thousandth wider than the finish's reach; both
+/// over the whole stock; both inside one shape, where the rough's cutter
+/// reaches the shape's edge as the finish's does; and two roughs that
+/// clear it between them.
+#[test]
+fn a_finish_inside_its_rough_is_not_warned() {
+    let relief = relief_project();
+    assert!(
+        outside_rough(&relief).is_empty(),
+        "{:?}",
+        outside_rough(&relief)
+    );
+
+    let mut same_tool = relief_project();
+    surface_finish(&mut same_tool).tool = ToolId::new("t1");
+    let rough = surface_rough(&mut same_tool);
+    rough.leave_radial_mm = 0.0;
+    rough.leave_axial_mm = 0.0;
+    assert!(
+        outside_rough(&same_tool).is_empty(),
+        "{:?}",
+        outside_rough(&same_tool)
+    );
+
+    let mut whole = relief_project();
+    surface_rough(&mut whole).boundary = dc_project::Boundary::WholeStock;
+    surface_finish(&mut whole).boundary = dc_project::Boundary::WholeStock;
+    assert!(
+        outside_rough(&whole).is_empty(),
+        "{:?}",
+        outside_rough(&whole)
+    );
+
+    let mut shaped = relief_project();
+    with_rect(&mut shaped, "bed", (5.0, 40.0), (85.0, 40.0));
+    let bed = dc_project::Boundary::Shapes {
+        within: vec![dc_project::InstanceId::new("bed")],
+        keep_out: Vec::new(),
+    };
+    surface_rough(&mut shaped).boundary = bed.clone();
+    surface_finish(&mut shaped).boundary = bed;
+    assert!(
+        outside_rough(&shaped).is_empty(),
+        "{:?}",
+        outside_rough(&shaped)
+    );
+
+    // A rough of each model, and a finish of both.
+    let mut two = relief_project();
+    surface_rough(&mut two).targets = vec![dc_project::InstanceId::new("i2")];
+    let mut second = surface_rough(&mut two).clone();
+    second.id = OperationId::new("o4");
+    second.name = "Rough the terrain".into();
+    second.targets = vec![dc_project::InstanceId::new("i3")];
+    let at = two.operations.len() - 1;
+    two.operations.insert(at, Operation::SurfaceRough(second));
+    assert!(outside_rough(&two).is_empty(), "{:?}", outside_rough(&two));
+    // Without the second, the finish reaches the terrain's ring, which
+    // the first does not clear: both roughs that share a target are
+    // named when there are two.
+    surface_rough(&mut two).boundary = dc_project::Boundary::AroundModel;
+    surface_finish(&mut two).boundary = dc_project::Boundary::WholeStock;
+    let [warning] = &outside_rough(&two)[..] else {
+        panic!("{:?}", outside_rough(&two));
+    };
+    assert!(
+        warning
+            .message
+            .contains("past what operation `o2` and operation `o4` clear, where"),
+        "{}",
+        warning.message
+    );
+}
+
+/// What a Pocket cleared counts as cleared down to the Pocket's floor
+/// (`dc_job::build`'s rule): a finish with no rough, round a block that
+/// stands in a Pocket's recess, is not warned of when the recess is
+/// wide enough for its cutter, and is when the recess is tight. The
+/// block is 20 × 10 at (10, 50); the ball's 1.5875 mm radius, round the
+/// model, takes its cutter 3.175 mm past the outline.
+#[test]
+fn a_finish_in_a_tight_pocket_is_warned() {
+    let in_recess = |at: (f64, f64), size: (f64, f64), depth_mm: f64| {
+        let mut project = relief_project();
+        project
+            .operations
+            .retain(|op| !matches!(op, Operation::SurfaceRough(_) | Operation::Profile(_)));
+        with_rect(&mut project, "recess", at, size);
+        project.operations.insert(
+            0,
+            Operation::Pocket(dc_project::PocketOp {
+                id: OperationId::new("p1"),
+                name: "Recess".into(),
+                targets: vec![dc_project::InstanceId::new("recess")],
+                depth_mm: Some(depth_mm),
+                ..dc_project::test_support::sample_pocket()
+            }),
+        );
+        surface_finish(&mut project).targets = vec![dc_project::InstanceId::new("i2")];
+        project
+    };
+    // Walls 6 mm from the block all round, the recess 2 mm deep: the
+    // finish's floor is the recess's, 4 mm, and everything its cutter
+    // can be over was cleared to there.
+    let roomy = in_recess((4.0, 44.0), (32.0, 22.0), 2.0);
+    assert!(
+        outside_rough(&roomy).is_empty(),
+        "{:?}",
+        outside_rough(&roomy)
+    );
+
+    // Walls 2 mm from the block: the cutter reaches 1.175 mm past them
+    // along the sides, and farther where the Pocket's own 3.175 mm
+    // cutter left its corners round.
+    let tight = in_recess((8.0, 48.0), (24.0, 14.0), 2.0);
+    let [typed] = &dc_job::finish_outside_rough(&tight)[..] else {
+        panic!("{:?}", dc_job::finish_outside_rough(&tight));
+    };
+    assert!(typed.roughs.is_empty());
+    let past_mm = typed.past_mm.expect("the Pocket cleared something");
+    assert!((1.175..1.75).contains(&past_mm), "{past_mm}");
+    // No deeper than the recess: the floor is the Pocket's.
+    assert!((typed.depth_mm - 2.0).abs() < 1e-9, "{}", typed.depth_mm);
+    let [warning] = &outside_rough(&tight)[..] else {
+        panic!("{:?}", outside_rough(&tight));
+    };
+    assert!(
+        warning.message.starts_with(
+            "operation `o3`: no Surface Rough before it cuts its models, and its tool reaches 1."
+        ) && warning
+            .message
+            .contains(" mm past what the Pockets before it clear, where it would meet uncut stock up to 2 mm deep"),
+        "{}",
+        warning.message
+    );
+
+    // A Pocket after the finish has cleared nothing when the finish
+    // runs, and one that is switched off never does.
+    let mut late = in_recess((4.0, 44.0), (32.0, 22.0), 2.0);
+    let pocket = late.operations.remove(0);
+    late.operations.push(pocket);
+    assert_eq!(dc_job::finish_outside_rough(&late).len(), 1);
+    assert_eq!(dc_job::finish_outside_rough(&late)[0].past_mm, None);
 }
