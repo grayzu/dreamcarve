@@ -321,12 +321,13 @@ fn refuse_unbuilt(op: &SurfaceFinishOp) -> Result<(), CamError> {
     Ok(())
 }
 
-/// The height between the levels of `op`, mm: for a ball nose with a
-/// scallop height, the rise of a surface at the least slope cut over
-/// one spacing along it ([`scallop::waterline_step_down_mm`], upstream's
+/// The height between the levels of `op`, mm: for a ball nose or a
+/// tapered ball nose with a scallop height that sets a spacing, the
+/// rise of a surface at the least slope cut over one spacing along it
+/// ([`scallop::waterline_step_down_mm`], upstream's
 /// `finishScallopWaterlineStepdown`); else the operation's step-down,
-/// or the tool's. A tapered ball nose's is the operation's or the
-/// tool's until its scallop rule is built (slice 18).
+/// or the tool's. A tapered ball nose's scallop height past its ball is
+/// not used, and [`Setup`] has said so (`surface_scallop_not_used`).
 ///
 /// A step-down that is not a positive number is
 /// [`CamError::InvalidStepDown`]; one under
@@ -360,17 +361,22 @@ fn step_down_of(op: &SurfaceFinishOp, setup: &Setup<'_>) -> Result<f64, CamError
 }
 
 /// The step-down a Waterline Surface Finish's scallop height sets with
-/// `tool`, mm: for a ball nose with a scallop height that gives a
+/// `tool`, mm: for a ball nose, or a tapered ball nose while the ridge
+/// is inside its ball (`h < r_tip · (1 − sin taper)`,
+/// [`scallop::scallop_spacing_mm`]), with a scallop height that gives a
 /// spacing, the spacing times the sine of the least slope
 /// ([`scallop::waterline_step_down_mm`]). `None` for any other strategy
 /// or tool, with no height, or a height that gives no spacing, when the
-/// Step-down field or the tool's step-down is used. A tapered ball
-/// nose's is the field's until its scallop rule is built (slice 18).
-/// What the generator cuts with, and what the editor's Step-down field
-/// shows while it is so.
+/// Step-down field or the tool's step-down is used. What the generator
+/// cuts with, and what the editor's Step-down field shows while it is
+/// so.
 #[must_use]
 pub fn scallop_step_down_mm(tool: &Tool, op: &SurfaceFinishOp) -> Option<f64> {
-    if op.strategy != FinishStrategy::Waterline || !matches!(tool.cutter, ToolKind::BallNose) {
+    let ball = matches!(
+        tool.cutter,
+        ToolKind::BallNose | ToolKind::TaperedBallNose { .. }
+    );
+    if op.strategy != FinishStrategy::Waterline || !ball {
         return None;
     }
     let tip = Tip::of(tool).ok()?;

@@ -723,9 +723,9 @@ fn the_same_project_gives_the_same_surface() {
 /// fine tapered ball nose: a 1.143 mm ball, 6.7° a side, so the ball
 /// ends 1.0096 mm up; its shank is 6.35 mm.
 ///
-/// A Waterline's step-down still takes its scallop height from a plain
-/// ball nose alone (`waterline::step_down_of`); the tapered ball nose
-/// there is the step-down's to build.
+/// A Waterline's step-down follows the same rule
+/// (`a_tapered_ball_nose_steps_down_by_its_tip_radius`, in
+/// `waterline`'s tests).
 #[test]
 fn a_tapered_ball_nose_uses_its_tip_radius() {
     let project = wedge_at_20_30();
