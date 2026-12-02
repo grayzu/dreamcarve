@@ -19,8 +19,9 @@
 //!
 //! Surface Rough is cut by the `rough` module, and Surface Finish's
 //! Parallel strategy by `parallel`, every move of it held above what
-//! [`Refined`] finds along it. The Waterline and Constant scallop
-//! strategies, the slope range and the cleanup are not built yet:
+//! [`Refined`] finds along it, and only where its slope range lets it
+//! cut when it sets one ([`SlopeDomain`]). The Waterline and Constant
+//! scallop strategies and the cleanup are not built yet:
 //! [`generate_surface_finish`] refuses each by name.
 //!
 //! Frames: project space, Y-up, Z-up, millimetres, Z = 0 at the stock's
@@ -105,18 +106,25 @@ pub fn generate_surface_rough(
 /// `op.angle_deg`, counter-clockwise from +X, a spacing apart, each
 /// following the models with the tool's own shape and what the
 /// operation leaves on them (`docs/specs/phase-7/design.md`, "Surface
-/// Finish: Parallel"). No cutting point is below the operation's floor
-/// or the stock's bottom (S23), no part of the cutter is in a model
-/// (S24) or in material it must keep (S25), and every move that goes
-/// down is fed so it falls no faster than the plunge rate (S26).
+/// Finish: Parallel"). With a slope range (`slope_min_deg`,
+/// `slope_max_deg`) a pass is cut only where the cutter's path over the
+/// surface is that steep, and a range no surface is in cuts nothing,
+/// with [`Warning::SurfaceSlopeEmpty`]. No cutting point is below the
+/// operation's floor or the stock's bottom (S23), no part of the cutter
+/// is in a model (S24) or in material it must keep (S25), and every
+/// move that goes down is fed so it falls no faster than the plunge
+/// rate (S26).
 ///
 /// # Errors
 ///
 /// No toolpath is returned when:
 /// - its strategy is Waterline or Constant scallop
-///   ([`CamError::SurfaceNotBuilt`]), or it sets a slope range or the
-///   cleanup after roughing ([`CamError::SurfaceOptionNotBuilt`]):
-///   none of those is built yet, and none is passed over;
+///   ([`CamError::SurfaceNotBuilt`]), or it sets the cleanup after
+///   roughing ([`CamError::SurfaceOptionNotBuilt`]): none of those is
+///   built yet, and none is passed over;
+/// - its slope range is not one ([`CamError::SurfaceSlopeInvalid`]), or
+///   picks out too many separate patches
+///   ([`CamError::SurfaceSlopeTooComplex`]);
 /// - it names no target, or one that is not a model that can be read
 ///   and placed ([`CamError::SurfaceNoTargets`],
 ///   [`CamError::SurfaceTarget`]);

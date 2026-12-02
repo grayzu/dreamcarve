@@ -347,7 +347,9 @@ change is one undo step.
      leaves nowhere to cut, or no level to cut at; a tool without feed,
      plunge rate or spindle speed (as ever); a scallop height that is
      zero or not smaller than the ball's radius; a slope range that is
-     not within 0–90° or is upside down; a stock to leave taller than
+     not within 0–90° or is upside down, or that picks out more
+     separate patches of the surface than can be cut, with what to do;
+     a stock to leave taller than
      the model; a constant scallop spacing finer than the surface can
      be sampled; a mesh too detailed to cut at some level, with what to
      do; a finish whose passes are too close for the area it cuts, or
@@ -573,8 +575,10 @@ exact answers.
      simulated ridge height is the same within 20 % on the steep and
      the shallow parts, where Parallel's differs by more than twice.
 182. **Slope range** (144). On the hemisphere, 0–45° and 45–90° cut
-     complementary parts that meet along the 45° circle within a cell;
-     an empty range warns; an upside-down one is the error.
+     complementary parts, with no gap and no overlap on any pass, that
+     meet along the 45° circle of the tool's path within a cell and a
+     half of the grid the slope is measured on (0.3 mm for a 3.175 mm
+     ball); an empty range warns; an upside-down one is the error.
 183. **Finish parity** (144). For each PureCutCNC finish fixture
      (`3d-imported-block-test3`, `issue-401-cone-finish`) the toolpath
      matches the golden within the fixture's tolerance.

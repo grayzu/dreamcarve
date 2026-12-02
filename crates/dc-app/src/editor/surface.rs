@@ -52,7 +52,7 @@ pub struct Built {
 pub const BUILT: Built = Built {
     waterline: false,
     constant_scallop: false,
-    slope_range: false,
+    slope_range: true,
     cleanup: false,
 };
 

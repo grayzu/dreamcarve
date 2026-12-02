@@ -475,6 +475,14 @@ const NOT_RAISED_YET: [(&str, &str); 3] = [
     ),
 ];
 
+/// The items of functional 148 that no small project raises, and the
+/// test that holds each instead.
+const NO_SMALL_PROJECT: [(&str, &str); 1] = [(
+    "a slope range that picks out too many separate patches",
+    "over 50 000 patches of a surface need some hundred thousand cells of it: \
+     dc-cam's `surface::slope::tests::a_mask_of_too_many_pieces_is_refused`",
+)];
+
 /// The findings of `built` that are a surface operation's: the warnings
 /// coded `surface_…`, and the errors that name a surface operation's
 /// rule. That no program is written for a surface operation in this
@@ -547,6 +555,7 @@ fn each_surface_problem_has_its_smallest_project() {
         }
     }
     assert_eq!(NOT_RAISED_YET.len(), 3, "the rows later slices add");
+    assert_eq!(NO_SMALL_PROJECT.len(), 1, "held by a test of their own");
 
     // The phase's fixtures raise none.
     let root = repo_root();

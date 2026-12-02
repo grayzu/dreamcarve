@@ -1489,8 +1489,8 @@ fn a_tool_without_a_rate_is_refused() {
 
 /// Design, "Data model": the strategies and options that are not built
 /// are refused by name with a typed error, never passed over. Waterline
-/// and Constant scallop wait for slices 16 and 17, a slope range for
-/// slice 15 and the cleanup for slice 18.
+/// and Constant scallop wait for slices 16 and 17 and the cleanup for
+/// slice 18. (A slope range is cut: `tests/slope.rs`.)
 #[test]
 fn what_is_not_built_is_refused_by_name() {
     let project = wedge_at_20_30();
@@ -1516,22 +1516,6 @@ fn what_is_not_built_is_refused_by_name() {
             format!(
                 "operation `Finish` (`o3`) is a Surface Finish with the {named} strategy, which this build of DreamCarve cannot cut yet; nothing is exported while it is enabled"
             )
-        );
-    }
-    for sloped in [
-        SurfaceFinishOp {
-            slope_min_deg: Some(30.0),
-            ..op.clone()
-        },
-        SurfaceFinishOp {
-            slope_max_deg: Some(45.0),
-            ..op.clone()
-        },
-    ] {
-        let refused = generate(&project, &sloped).unwrap_err();
-        assert_eq!(
-            refused.to_string(),
-            "operation `Finish` (`o3`) sets a slope range (slope_min_deg, slope_max_deg), which this build of DreamCarve cannot cut yet; clear it to cut the operation without it"
         );
     }
     for cleanup in [

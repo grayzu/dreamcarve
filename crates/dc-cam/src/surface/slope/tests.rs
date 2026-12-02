@@ -148,7 +148,11 @@ fn planes_are_classed_at_every_angle_and_rotation() {
                 let shallow = of_heights(&heights, cell_mm, range(None, Some(30.0)));
                 assert_eq!(shallow.contains(middle), degrees < 30.0, "{what}");
                 let narrow = of_heights(&heights, cell_mm, range(Some(24.0), Some(26.0)));
-                assert_eq!(narrow.contains(middle), degrees == 25.0, "{what}");
+                assert_eq!(
+                    narrow.contains(middle),
+                    (degrees - 25.0).abs() < 1e-9,
+                    "{what}"
+                );
                 let whole = of_heights(&heights, cell_mm, range(Some(0.0), Some(90.0)));
                 assert!(whole.contains(middle), "{what}");
                 // Both ends are in the range.
@@ -316,8 +320,35 @@ fn a_segment_is_cut_at_the_cells_edges() {
     assert_eq!(islands.spans(p(8.5, 4.0), p(11.0, 9.0)), [(0.0, 1.0)]);
     assert!(islands.spans(p(5.5, 4.0), p(7.5, 9.0)).is_empty());
     assert!(islands.spans(p(-5.0, -5.0), p(1.0, 20.0)).is_empty());
-    // Along the edge between a column that is in and one that is out.
-    assert_eq!(islands.spans(p(5.0, 4.0), p(5.0, 9.0)), [(0.0, 1.0)]);
+    // Along an edge between a column that is in and one that is out,
+    // a point is in the column to its right: one cell only, so that
+    // two ranges that share no slope share no stretch of a pass.
+    assert!(islands.spans(p(5.0, 4.0), p(5.0, 9.0)).is_empty());
+    assert_eq!(islands.spans(p(8.0, 4.0), p(8.0, 9.0)), [(0.0, 1.0)]);
+    // A link is asked with the edges: it may run along either.
+    assert!(islands.segment_stays_inside(p(5.0, 4.0), p(5.0, 9.0)));
+    assert!(islands.segment_stays_inside(p(8.0, 4.0), p(8.0, 9.0)));
+    // The complement's stretches are what is left, exactly.
+    let rest = mask(&|i, _| (3..6).contains(&i));
+    for (a, b) in [
+        (p(0.0, 5.0), p(14.0, 5.0)),
+        (p(2.0, 3.0), p(12.0, 13.0)),
+        (p(5.0, 4.0), p(5.0, 9.0)),
+        (p(3.0, 8.0), p(11.0, 8.0)),
+    ] {
+        let both: f64 = islands
+            .spans(a, b)
+            .iter()
+            .chain(&rest.spans(a, b))
+            .map(|(from, to)| to - from)
+            .sum();
+        let on_grid: f64 = mask(&|_, _| true)
+            .spans(a, b)
+            .iter()
+            .map(|(from, to)| to - from)
+            .sum();
+        assert!((both - on_grid).abs() < 1e-12, "{a:?} to {b:?}");
+    }
     // What is not a number is nowhere.
     assert!(islands.spans(p(f64::NAN, 4.0), p(5.0, 9.0)).is_empty());
 }

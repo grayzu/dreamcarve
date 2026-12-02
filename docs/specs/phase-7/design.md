@@ -574,7 +574,10 @@ New `Warning`s (codes as written): `surface_open_mesh`,
 `surface_no_depth`, `surface_floor_collapsed { z_mm }`,
 `surface_refinement_coarsened`, `surface_refinement_truncated`,
 `surface_below_stock`, `surface_beyond_flute { by_mm }`,
-`surface_finish_outside_rough`. New `CamError`s: `SurfaceTooDense {
+`surface_finish_outside_rough`. `surface_slope_empty` carries the
+range as read, `{ slope_min_deg, slope_max_deg }`. New `CamError`s:
+`SurfaceSlopeInvalid` and `SurfaceSlopeTooComplex { limit }` (slice 15,
+"The slope range"), `SurfaceTooDense {
 z_mm, vertices, budget }`, `ScallopSpacingTooFine { spacing_mm, cell_mm
 }`, `SurfaceNoLevels`, `SurfaceEmptyBoundary`.
 
@@ -1577,6 +1580,65 @@ it differs from the bullets above or adds to them:
   radius past it. The fixtures are in inches; none of the constants a
   parallel finish reads in project units binds in either.
 
+### The slope range
+
+As built in slice 15 (`dc_cam::surface::slope`, a port of
+`finishSurfaceSlope.ts` [F2]; read by `parallel`, and by slices 16 and
+17).
+
+- **The range.** `SlopeRange::of(op, slope_min_deg, slope_max_deg)`:
+  neither end set is no filter, one end unset is 0 or 90, both ends
+  are included (to 10⁻⁸°). Anything else is
+  `CamError::SurfaceSlopeInvalid`, validation's `surface_slope_invalid`
+  as the generator refuses it; it is never read as no range.
+- **What is measured** is the slope of the cutter-location surface, on
+  the surface's own grid (`Surface::grid`, the cell `asked_cell_mm(R,
+  spacing)` gives): one height a cell, the cutter's location over the
+  cell's middle by upstream's kernel (each cell weighed by the distance
+  to its middle; not `drop_tip_mm`, whose nearest-point rule is for
+  never cutting the model and would put the mask's edge a cell's
+  diagonal further uphill). A cell's slope is `atan(hypot(dx, dy))`,
+  each the larger one-sided difference on its axis; a cell beside one
+  with no height has none and is out. Not the fine cells of `Refined`:
+  their cells are not placed alike under the points a slope is read
+  at, which is ±5° of noise at 45°, and reading them would make every
+  tile of the area, the ones the range leaves out among them. The
+  module's notes have the argument.
+- **The mask is whole cells**, kept as the cells and as upstream's
+  merged rectangles on the cells' edges (`SlopeDomain::rectangles`).
+  More than 50 000 rectangles is `CamError::SurfaceSlopeTooComplex`
+  (upstream warns `finishSlopeTooComplex` and cuts nothing). No polygon
+  is made of them: a point is in the domain when it is in a cell that
+  is (`contains`, `holds` with a slack), and a segment when every cell
+  it crosses is (`segment_stays_inside`, `link_inside`), each cell
+  taken with its edges.
+- **Parallel.** The passes are laid out over the boundary's domain as
+  without a range (upstream lays them out over the mask's bounds), and
+  each stretch of a pass is cut down to `SlopeDomain::spans`, where
+  alone a point on a cell's edge is in one cell only, the one above or
+  to its right: passes a whole number of cells apart run along the
+  grid's lines, and the two halves of a range must not both cut one. A
+  pass breaks where it leaves the range; it is never clamped, ridden
+  or lifted across. A link stays down only if `link_inside` holds as
+  well as every test it already passed; else the tool retracts.
+  Nothing else changes: the heights are the fine cells' as before.
+- **Empty.** No cell in the range, or none where the cutter's centre
+  may be, is `surface_slope_empty { slope_min_deg, slope_max_deg }` and
+  no moves. A boundary that leaves nowhere to cut whatever the range
+  is still `SurfaceEmptyBoundary`.
+- **Measured.** On a hemisphere of radius 12 with the 3.175 mm ball
+  (cell 0.198 mm), 0–45° and 45–90° share every pass line with no gap
+  and no overlap, and meet from 0.59 of a cell inside the 45° circle of
+  the cutter's location to 1.13 outside it (0.12 and 0.22 mm). With
+  0–30°, no cutting point is where an independent centred-difference
+  slope of the ball's location, from the dome's closed form, exceeds
+  30° within two cells. The S24 sweep with a range set is under the
+  shape nowhere (10⁻⁶ mm) and within 0.075 mm of it, as without one.
+- **The safety pass** asks, beside `Surface::domain`,
+  `surface.slope_domain(op, asked_cell_mm)?`: `None` for no range,
+  else `SlopeDomain::holds(p, slack)` at every cutting point, links
+  among them (S25).
+
 ### Surface Finish: Waterline and Constant scallop
 
 Ports of [E] and [F] on `Surface::section` and the grid, with:
@@ -2390,7 +2452,8 @@ row in `docs/phase-7-worklog.md`. Tests first.
 
 **7.4 The other strategies**
 
-15. **The slope range.** [11]
+15. **The slope range.** `dc_cam::surface::slope`; Parallel reads it;
+    *Slope from* and *Slope to* in the Operations panel. [11]
 16. **Waterline.** [8, 15]
 17. **Constant scallop.** [8, 15]
 18. **Cleanup, and the tapered ball nose's scallop rule** in Waterline

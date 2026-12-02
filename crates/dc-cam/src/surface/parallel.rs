@@ -20,6 +20,9 @@
 //! cutter's radius), sampled along its length. Each sample is put
 //! through upstream's chain, in upstream's order:
 //!
+//! 0. the pass is cut down to what the slope range lets it cut, when
+//!    one is set ([`SlopeDomain`]): it breaks where it leaves the
+//!    range, and is never ridden or lifted across what is left out;
 //! 1. the pass is split where the floor under it changes (a tab);
 //! 2. its pieces are put in cutting order;
 //! 3. each point is asked the lowest the cutter may be there
@@ -52,7 +55,12 @@
 //!   line would run under it, as a pass does. Whether it stays down is
 //!   upstream's test, with the stock to leave in it, which upstream
 //!   leaves out; and it must stay inside the domain, which upstream
-//!   asks only of a slope range.
+//!   asks only of a slope range. With a slope range it must stay
+//!   inside that too, as upstream's must.
+//! - *A slope range leaves the passes where they are.* They are laid
+//!   out over the boundary's domain whatever the range, so the two
+//!   halves of a range cut the same lines; upstream lays them out over
+//!   what the range leaves.
 //! - *Conventional and Climb cut every pass one way.* Upstream cuts
 //!   both ways whatever the direction.
 //! - *Points in a line are merged*, so a flat is two points. Upstream
@@ -89,7 +97,8 @@
 //!   on the tool's right.
 
 use super::{
-    Refined, Surface, Tip, asked_cell_mm, check_leave, descent_feed_mm_min, drop_tip_mm, scallop,
+    Refined, SlopeDomain, SlopeRange, Surface, Tip, asked_cell_mm, check_leave,
+    descent_feed_mm_min, drop_tip_mm, scallop,
 };
 use crate::context::{OpContext, check_safe_z, rates_of, thickness_mm, tool_of};
 use crate::error::CamError;
@@ -182,9 +191,9 @@ pub(super) fn generate(
 }
 
 /// Refuses what of `op` is not built yet, by name: the two other
-/// strategies (slices 16 and 17), a slope range (slice 15) and the
-/// cleanup after roughing (slice 18). None is ever passed over: a
-/// toolpath that ignored one would not be the one asked for.
+/// strategies (slices 16 and 17) and the cleanup after roughing
+/// (slice 18). None is ever passed over: a toolpath that ignored one
+/// would not be the one asked for.
 fn refuse_unbuilt(op: &SurfaceFinishOp) -> Result<(), CamError> {
     let kind = match op.strategy {
         FinishStrategy::Parallel => None,
@@ -200,13 +209,10 @@ fn refuse_unbuilt(op: &SurfaceFinishOp) -> Result<(), CamError> {
             kind,
         });
     }
-    let option = if op.slope_min_deg.is_some() || op.slope_max_deg.is_some() {
-        Some("a slope range (slope_min_deg, slope_max_deg)")
-    } else if op.cleanup.is_some_and(|c| c.walls || c.floors) {
-        Some("the cleanup after roughing (cleanup)")
-    } else {
-        None
-    };
+    let option = op
+        .cleanup
+        .is_some_and(|c| c.walls || c.floors)
+        .then_some("the cleanup after roughing (cleanup)");
     match option {
         Some(option) => Err(CamError::SurfaceOptionNotBuilt {
             op: op.id.clone(),
@@ -686,7 +692,9 @@ fn count_of(value: f64) -> u64 {
 }
 
 /// How the passes are laid out.
-struct Layout {
+struct Layout<'d> {
+    /// What the slope range lets the cutter cut, when one is set.
+    slope: Option<&'d SlopeDomain>,
     frame: Frame,
     sweep: Sweep,
     /// The lowest `v` a pass may be at.
@@ -700,7 +708,7 @@ struct Layout {
     sample_mm: f64,
 }
 
-impl Layout {
+impl Layout<'_> {
     /// `v` of pass `k`: half a spacing above the lowest, and a spacing
     /// more each pass (upstream's `rotMinY + stepover / 2`).
     fn v_of(&self, k: u64) -> f64 {
@@ -709,8 +717,9 @@ impl Layout {
         self.v_min + (k + 0.5) * self.spacing_mm
     }
 
-    /// The stretches of the pass at `v` the cutter's centre may be on.
-    fn stretches(&self, sweep: &Sweep, v: f64) -> Vec<(f64, f64)> {
+    /// The stretches of the pass at `v` the cutter's centre may be on,
+    /// whatever the slope range.
+    fn covered(&self, sweep: &Sweep, v: f64) -> Vec<(f64, f64)> {
         let Some((from, to)) = within_area(self.frame, self.on_stock, v) else {
             return Vec::new();
         };
@@ -720,6 +729,26 @@ impl Layout {
             .map(|(a, b)| (a.max(from), b.min(to)))
             .filter(|(a, b)| b - a > MIN_INTERVAL_MM)
             .collect()
+    }
+
+    /// The stretches of the pass at `v` that are cut: [`Self::covered`],
+    /// and with a slope range what of each is in it. A pass breaks
+    /// where it leaves the range.
+    fn stretches(&self, sweep: &Sweep, v: f64) -> Vec<(f64, f64)> {
+        let covered = self.covered(sweep, v);
+        let Some(slope) = self.slope else {
+            return covered;
+        };
+        let mut out = Vec::new();
+        for (a, b) in covered {
+            for (from, to) in slope.spans(self.frame.xy(a, v), self.frame.xy(b, v)) {
+                let stretch = (a + (b - a) * from, a + (b - a) * to);
+                if stretch.1 - stretch.0 > MIN_INTERVAL_MM {
+                    out.push(stretch);
+                }
+            }
+        }
+        out
     }
 
     /// How many points the stretch `from..to` is sampled at, less one:
@@ -739,6 +768,8 @@ struct Cut<'s> {
     cell_mm: f64,
     spacing_mm: f64,
     frame: Frame,
+    /// What the slope range lets the cutter cut, when one is set.
+    slope: Option<&'s SlopeDomain>,
     moves: Vec<Move>,
     /// Where the tool is; `None` before the first move.
     at: Option<Point3>,
@@ -779,9 +810,10 @@ impl Cut<'_> {
     /// The points of a link from `from` to `to` that stays down, after
     /// `from`; `None` when it may not stay down (design, "Surface
     /// Finish: Parallel"): it is longer than two spacings, or leaves the
-    /// domain, or its straight line runs more than the cushion under
-    /// the surface with the stock to leave on it, or puts the cutter in
-    /// kept material. A link that may stay down then follows the
+    /// domain or what a slope range lets it cut, or its straight line
+    /// runs more than the cushion under the surface with the stock to
+    /// leave on it, or puts the cutter in kept material. A link that
+    /// may stay down then follows the
     /// surface wherever its line would run under it, as a pass does.
     fn link(
         &mut self,
@@ -791,6 +823,13 @@ impl Cut<'_> {
     ) -> Result<Option<Vec<Point3>>, CamError> {
         let length_mm = (to.x - from.x).hypot(to.y - from.y);
         if length_mm > LINK_SPACINGS * self.spacing_mm + EPS_MM {
+            return Ok(None);
+        }
+        // Across what the slope range leaves out is surface the
+        // operation was told not to cut: the tool lifts over it.
+        if let Some(slope) = self.slope
+            && !slope.link_inside(from.xy(), to.xy())
+        {
             return Ok(None);
         }
         let steps = (length_mm / (self.cell_mm / 2.0)).ceil().max(1.0);
@@ -1084,6 +1123,7 @@ fn pick(chunks: &[Vec<Sample>], direction: FinishDirection, at: Option<Point3>) 
 fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warning>), CamError> {
     refuse_unbuilt(op)?;
     let setup = Setup::of(project, op)?;
+    let range = SlopeRange::of(&op.id, op.slope_min_deg, op.slope_max_deg)?;
     let surface = Surface::of_finish(project, op)?;
     let mut warnings = setup.hints.clone();
     let nothing_to_cut = !surface.warnings().is_empty();
@@ -1145,7 +1185,29 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
 
     let asked_mm = asked_cell_mm(radius_mm, spacing_mm);
     let cell_mm = super::limited_cell_mm(surface.area(), asked_mm);
+    // The slope range: measured on the surface's own grid, which the
+    // fine cells are then made over. No surface in it is a warning and
+    // no moves, never a cut of everything.
+    let nothing_in_range = |mut warnings: Vec<Warning>, range: SlopeRange| {
+        warnings.push(Warning::SurfaceSlopeEmpty {
+            op: op.id.clone(),
+            slope_min_deg: range.min_deg(),
+            slope_max_deg: range.max_deg(),
+        });
+        (Toolpath::default(), warnings)
+    };
+    let mut sloped = None;
+    if let Some(range) = range {
+        let (grid, reduced) = surface.grid(asked_mm)?;
+        let slope = surface.slope_domain_on(&grid, range)?;
+        if slope.is_empty() {
+            warnings.extend(reduced);
+            return Ok(nothing_in_range(warnings, range));
+        }
+        sloped = Some((slope, grid, reduced));
+    }
     let layout = Layout {
+        slope: sloped.as_ref().map(|(slope, ..)| slope),
         frame,
         sweep,
         v_min,
@@ -1162,10 +1224,13 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
         .saturating_pow(2)
         .max(1);
     let mut reads = 0_u64;
+    // Whether the cutter may be anywhere at all, whatever the range.
+    let mut anywhere = false;
     let mut ahead = layout.sweep.clone();
     for k in 0..layout.passes {
         let v = layout.v_of(k);
         ahead.advance(v, v);
+        anywhere = anywhere || (layout.slope.is_some() && !layout.covered(&ahead, v).is_empty());
         for (from, to) in layout.stretches(&ahead, v) {
             reads = reads
                 .saturating_add(count_of(layout.steps(from, to)) + 1)
@@ -1176,6 +1241,12 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
         }
     }
     if reads == 0 {
+        // The range's surface is all where the boundary keeps the
+        // cutter's centre out of.
+        if let (true, Some(range)) = (anywhere, range) {
+            warnings.extend(sloped.and_then(|(_, _, reduced)| reduced));
+            return Ok(nothing_in_range(warnings, range));
+        }
         return Err(nowhere());
     }
     let cells = reads.saturating_mul(cells_a_read);
@@ -1183,7 +1254,10 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
         return Err(too_fine("surface samples", cells));
     }
 
-    let (fine, reduced) = surface.refined(asked_mm)?;
+    let (fine, reduced) = match &sloped {
+        Some((_, grid, reduced)) => (Refined::new(&surface, grid), reduced.clone()),
+        None => surface.refined(asked_mm)?,
+    };
     warnings.extend(reduced);
     // The floor is above the models' own bottom: a Pocket's, or the
     // stock's. A pass is then broken where the models are under it.
@@ -1207,6 +1281,7 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
         cell_mm,
         spacing_mm,
         frame,
+        slope: layout.slope,
         moves: Vec::new(),
         at: None,
         lowest_mm: f64::INFINITY,

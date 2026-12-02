@@ -26,27 +26,29 @@
 //!
 //! It is measured on **the surface's own grid** ([`Surface::grid`]: an
 //! eighth of the tool's radius or a quarter of the spacing, whichever
-//! is finer), one height a cell: [`drop_tip_mm`] at the cell's middle.
-//! A cell's slope is from the differences to its four neighbours, the
-//! larger of the two on each axis, so it is the slope over the two
-//! cells either side of its middle; the mask is whole cells.
+//! is finer), one height a cell: the cutter's location over the cell's
+//! middle, by upstream's own kernel (`location_mm`). A cell's slope is
+//! from the differences to its four neighbours, the larger of the two
+//! on each axis, so it is the slope over the two cells either side of
+//! its middle; the mask is whole cells.
 //!
 //! Why that grid and not the fine cells the heights of a pass are read
-//! from:
+//! from ([`super::Refined`]):
 //!
-//! - *Accuracy at the boundary.* A height on a conservative grid is the
-//!   true cutter-location height of a point up to a cell's diagonal
-//!   uphill (`drop.rs`, "Not far above"), and the middles of the cells
-//!   are all placed alike on their cells, so on a plane every height is
-//!   over by the same amount and the slope is exact, at any angle to
-//!   the grid. On a curved surface the mask's edge is within a cell of
-//!   where the grid's slope crosses the range's end, and that is up to
-//!   a cell's diagonal uphill of where the true slope does. The fine
-//!   cells would bring the second down to 0.06 mm, but their cells are
-//!   not placed alike under the points a slope would be read at: the
+//! - *Accuracy at the boundary.* The middles of the cells are all
+//!   placed alike on their cells, so on a plane every height is over by
+//!   the same amount and the slope is exact, at any angle to the grid.
+//!   On a curved surface the mask's edge is a cell's step from where
+//!   the grid's slope crosses the range's end, and a cell holding its
+//!   highest puts that up to half a cell's diagonal uphill: on a
+//!   hemisphere the two halves of a range meet from 0.6 of a cell
+//!   inside the 45° circle to 1.1 outside it (0.2 mm for a 3.175 mm
+//!   ball). The fine cells are five times finer, but they are not
+//!   placed alike under the points a slope would be read at: their
 //!   heights would be over by different amounts, up to 0.04 mm in a
-//!   0.2 mm step, which is ±5° at 45°.
-//! - *Cost.* The grid is made already, and a drop on it reads a few
+//!   0.2 mm step, which is ±5° at 45°, a ragged edge where this one is
+//!   a clean one a cell out.
+//! - *Cost.* The grid is made already, and a height on it reads a few
 //!   hundred cells: one or two hundredths of what the passes cost. On
 //!   the fine cells it would be a third to a half more drops than the
 //!   passes make, and every tile of the area made, the ones the range
@@ -54,10 +56,15 @@
 //!
 //! # Changed from upstream
 //!
-//! - *The heights are conservative*, as every height of a surface is
-//!   here, and include the floor beside the models and the stock top
-//!   over them: every cell has a slope, and the floor beside a model is
-//!   flat.
+//! - *The grid is conservative*, each cell the highest the models
+//!   reach over it, and holds the floor beside the models and the stock
+//!   top over them: every cell has a slope, and the floor beside a
+//!   model is flat.
+//! - *A pass keeps its line.* The passes are laid out as without a
+//!   range and each is cut down to the cells that are in
+//!   ([`SlopeDomain::spans`]), where upstream lays its passes out over
+//!   the mask's own bounds. Two ranges that share no slope then cut the
+//!   same lines and share no stretch of them.
 //! - *The domain's questions are asked of the cells*, not of polygons
 //!   made from them: a point is inside when it is in a cell that is,
 //!   and a segment when every cell it crosses is. The same answers as
@@ -73,7 +80,7 @@
 //! Nothing here depends on Y-up or Y-down: the differences are absolute
 //! and the same on both axes.
 
-use super::{Surface, Tip, drop_tip_mm};
+use super::{Surface, Tip};
 use crate::error::CamError;
 use dc_geometry::{HeightGrid, Point, Rect};
 use dc_project::{OperationId, SurfaceFinishOp};
@@ -214,7 +221,7 @@ impl SlopeDomain {
                 // cutter stands on beside it (upstream).
                 let z_mm = grid
                     .z_mm(i, j)
-                    .and_then(|_| drop_tip_mm(grid, tip, middle))
+                    .and_then(|_| location_mm(grid, tip, middle))
                     .unwrap_or(f64::NAN);
                 heights_mm.push(z_mm);
             }
@@ -324,9 +331,6 @@ impl SlopeDomain {
             nx,
             ny,
         } = lattice;
-        // Not built yet: no cell is in, until the generator reads the
-        // domain (the commit after this one).
-        eligible.clear();
         eligible.resize(nx as usize * ny as usize, false);
         let is_in = |i: u32, j: u32| {
             eligible
@@ -503,9 +507,33 @@ impl SlopeDomain {
     /// in the domain, each as the fractions of the way along it where
     /// it starts and ends, in order; they do not touch. The segment is
     /// cut where it crosses a cell's edge, and each piece is in when
-    /// its middle is.
+    /// its middle is. What a pass is cut down to.
+    ///
+    /// Here, and here alone, a point on a cell's edge is in one cell
+    /// only, the one above it or to its right: a pass that runs along a
+    /// line of the grid, as passes a whole number of cells apart do, is
+    /// then cut by one of two ranges that share no slope, never by
+    /// both and never by neither.
     #[must_use]
     pub fn spans(&self, a: Point, b: Point) -> Vec<(f64, f64)> {
+        self.spans_where(a, b, |p| {
+            let i = ((p.x - self.origin.x) / self.cell_mm).floor();
+            let j = ((p.y - self.origin.y) / self.cell_mm).floor();
+            // False off the grid, and for what is not a number.
+            let on_grid = i >= 0.0 && j >= 0.0 && i < f64::from(self.nx) && j < f64::from(self.ny);
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "whole numbers within the grid's cells"
+            )]
+            let is_in = on_grid && self.cell_is_in(i as u32, j as u32);
+            is_in
+        })
+    }
+
+    /// [`SlopeDomain::spans`], with `is_in` saying whether a point is
+    /// in the domain.
+    fn spans_where(&self, a: Point, b: Point, is_in: impl Fn(Point) -> bool) -> Vec<(f64, f64)> {
         let mut cuts = vec![0.0, 1.0];
         for (from, to, origin_mm, count) in [
             (a.x, b.x, self.origin.x, self.nx),
@@ -538,7 +566,7 @@ impl SlopeDomain {
                 continue;
             }
             let middle = (from + to) / 2.0;
-            let inside = self.contains(Point::new(
+            let inside = is_in(Point::new(
                 a.x + (b.x - a.x) * middle,
                 a.y + (b.y - a.y) * middle,
             ));
@@ -554,14 +582,16 @@ impl SlopeDomain {
     }
 
     /// True when the straight segment from `a` to `b` never leaves the
-    /// domain (upstream's `segmentStaysInside`). A segment of no length
-    /// does not: its one point is [`SlopeDomain::contains`]' to say.
+    /// domain (upstream's `segmentStaysInside`), a cell taken with its
+    /// edges: a link may run along the domain's own edge, where passes
+    /// end. A segment of no length does not leave it: its one point is
+    /// [`SlopeDomain::contains`]' to say.
     #[must_use]
     pub fn segment_stays_inside(&self, a: Point, b: Point) -> bool {
-        if a.x == b.x && a.y == b.y {
+        if b.x - a.x == 0.0 && b.y - a.y == 0.0 {
             return true;
         }
-        match self.spans(a, b).as_slice() {
+        match self.spans_where(a, b, |p| self.contains(p)).as_slice() {
             [(from, to)] => *from <= MIN_SPAN && *to >= 1.0 - MIN_SPAN,
             _ => false,
         }
@@ -601,6 +631,59 @@ impl SlopeDomain {
             },
         )
     }
+}
+
+/// The cutter-location height of `tip` over `p` on `grid`, mm, for a
+/// slope: upstream's kernel as it is (`safeToolTipZAt`), each cell
+/// under the cutter weighed by the distance to its **middle**, the
+/// highest of `z − h(d)`. `None` when no cell with a height is under
+/// the cutter.
+///
+/// Not [`super::drop_tip_mm`], which measures to a cell's nearest point
+/// so that no height is ever under the model: that puts the surface a
+/// cell's diagonal further uphill than it is, and the edge of a slope's
+/// mask with it. A slope sets no height, so it has no need of that
+/// margin, and measured to the middles its mask's edge is within a cell
+/// of where the surface's own slope crosses the range's end.
+fn location_mm(grid: &HeightGrid, tip: &Tip, p: Point) -> Option<f64> {
+    let cell_mm = grid.cell_mm();
+    let origin = grid.origin();
+    let reach_mm = tip.radius_mm() + cell_mm;
+    // The cells from `low` to `high` along an axis of `count` cells.
+    let cells = |low_mm: f64, high_mm: f64, origin_mm: f64, count: u32| {
+        let first = ((low_mm - origin_mm) / cell_mm).floor();
+        let last = ((high_mm - origin_mm) / cell_mm).floor();
+        if count == 0 || first.is_nan() || last.is_nan() {
+            return None;
+        }
+        let (first, last) = (first.max(0.0), last.min(f64::from(count - 1)));
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to the grid's cells above"
+        )]
+        (first <= last).then_some((first as u32, last as u32))
+    };
+    let (i0, i1) = cells(p.x - reach_mm, p.x + reach_mm, origin.x, grid.nx())?;
+    let (j0, j1) = cells(p.y - reach_mm, p.y + reach_mm, origin.y, grid.ny())?;
+    let mut highest: Option<f64> = None;
+    for j in j0..=j1 {
+        for i in i0..=i1 {
+            let Some(z_mm) = grid.z_mm(i, j) else {
+                continue;
+            };
+            let dx = origin.x + (f64::from(i) + 0.5) * cell_mm - p.x;
+            let dy = origin.y + (f64::from(j) + 0.5) * cell_mm - p.y;
+            // `None` past the radius: the cell is not under the cutter.
+            let Some(under_mm) = tip.height_mm((dx * dx + dy * dy).sqrt()) else {
+                continue;
+            };
+            if highest.is_none_or(|h| z_mm - under_mm > h) {
+                highest = Some(z_mm - under_mm);
+            }
+        }
+    }
+    highest
 }
 
 impl Surface {
@@ -653,7 +736,7 @@ impl Surface {
         )]
         {
             let reads = f64::from(grid.nx()) * f64::from(grid.ny()) * across * across;
-            if !(reads <= limit as f64) {
+            if reads > limit as f64 {
                 return Err(CamError::SurfaceTooFine {
                     op: self.op.clone(),
                     what: "surface samples",

@@ -259,7 +259,7 @@ fn a_finish_with_no_range_is_cut_as_it_was() {
     let expected: [(usize, u64); 3] = [
         (1275, 0x1810_77ef_ba00_6d5d),
         (36, 0x0ee0_f1ae_70e0_a3ae),
-        (32, 0xc698_0170_cc56_ef5e),
+        (35, 0xd5b0_2df3_d1e7_f0e7),
     ];
     let mut found = Vec::new();
     for (name, project, op) in plain_finishes() {
@@ -303,14 +303,15 @@ fn the_whole_range_cuts_what_no_range_cuts() {
 /// with a ball of radius R the slope begins where the ball touches both
 /// faces of the lower kink, `R·sin(27.5°)/cos(17.5°)` before it, and
 /// the ball rolling over the upper kink comes down to 30° `R·sin(30°)`
-/// before that one. Each edge is held within two cells: one the mask's
-/// own step, one the conservative grid's reach uphill.
+/// before that one. Each edge is held within a cell and a half: the
+/// mask's own step, and the half a cell's diagonal that a cell holding
+/// its highest puts the surface uphill.
 #[test]
 fn a_range_selects_its_bands() {
     let project = mixed_slopes();
     let op = mixed_finish();
     let cell_mm = cell_of(&project, &op);
-    let allowed_mm = 2.0 * cell_mm;
+    let allowed_mm = 1.5 * cell_mm;
     let begins = MIXED_X + 20.0 - BALL * 27.5_f64.to_radians().sin() / 17.5_f64.to_radians().cos();
     let ends = MIXED_X + 40.0 - BALL * 30.0_f64.to_radians().sin();
 
@@ -549,9 +550,10 @@ impl Oracle<'_> {
 
 /// How many of the oracle's nodes round a cutting point may be looked
 /// at for one that is in the range: upstream's 3 × 3 cells is one node
-/// each way, for the mask's own step of a cell; one more for the
-/// conservative grid, whose heights are the surface's from up to a
-/// cell's diagonal uphill.
+/// each way, for the mask's own step of a cell, on an oracle that reads
+/// the generator's own height map; one more here, for an oracle on a
+/// lattice of its own, which is up to a cell from the generator's, and
+/// for the generator's grid holding each cell's highest.
 const ORACLE_REACH: i64 = 2;
 
 /// The idea of `finishSurfaceSlopeGuitar.test.ts`, on the dome: with 0°
@@ -676,9 +678,11 @@ fn length_mm(spans: &[(f64, f64)]) -> f64 {
 /// what the finish with no range cuts, with no gap between them and no
 /// overlap; and where they meet is the 45° circle of the cutter's
 /// location, `(r + R)·sin 45°` from the dome's axis, where the ball
-/// touches the dome's own 45° circle, within two cells of the grid the
-/// slope is measured on (the mask's own step, and the conservative
-/// grid's reach uphill).
+/// touches the dome's own 45° circle, within a cell and a half of the
+/// grid the slope is measured on: the mask's own step along a pass that
+/// crosses it aslant, and the half a cell's diagonal that a cell
+/// holding its highest puts the surface uphill. Measured: from 0.59 of
+/// a cell inside the circle to 1.13 outside it, 0.12 and 0.22 mm.
 ///
 /// The dome is cut inside a circle that keeps the ball on it, so there
 /// is one meeting and no floor.
@@ -754,7 +758,7 @@ fn slope_halves_meet_at_forty_five() {
     assert!(overlap_mm <= 1e-6, "an overlap of {overlap_mm} mm");
     assert!(beyond_mm <= 1e-6, "{beyond_mm} mm the whole does not cut");
     assert!(
-        inmost >= -2.0 * cell_mm && outmost <= 2.0 * cell_mm,
+        inmost >= -1.5 * cell_mm && outmost <= 1.5 * cell_mm,
         "the halves meet {inmost} to {outmost} mm off the 45° circle; the cell is {cell_mm}"
     );
     // Each half's passes are on its own side of the circle.
@@ -768,9 +772,9 @@ fn slope_halves_meet_at_forty_five() {
                 let off = Point::new(x, y).distance_to(centre) - circle_mm;
                 assert!(
                     if inside_it {
-                        off <= 2.0 * cell_mm
+                        off <= 1.5 * cell_mm
                     } else {
-                        off >= -2.0 * cell_mm
+                        off >= -1.5 * cell_mm
                     },
                     "the {half} half cuts {off} mm off the 45° circle"
                 );
@@ -784,13 +788,14 @@ fn slope_halves_meet_at_forty_five() {
 /// Where the stepped sheet stands: its Y = 0 is the project's 20.
 const STEP_Y: f64 = 20.0;
 
-/// A flat with a step down 0.5 mm in 0.5 mm across it, 45° steep, at
-/// Y = 16 of a 40 × 40 mm sheet at (30, 20). The ball rolls over the
-/// step's edge from 16 to 17.16, steeper than 20° from 16.54 on: a
-/// strip 0.6 mm wide about 16.85, between the passes at 15.56 and
-/// 18.10 that a stepover of 0.8 gives.
+/// A flat with a step down 0.25 mm in 0.25 mm across it, 45° steep, at
+/// Y = 16 of a 40 × 40 mm sheet at (30, 20): low enough that a link
+/// across it may stay down. The ball rolls over the step's edge from 16
+/// to 16.86, steeper than 10° from 16.28 on: a strip 0.58 mm wide
+/// about 16.57, between the passes at 15.56 and 18.10 that a stepover
+/// of 0.8 gives.
 fn stepped() -> Project {
-    let height = |_: f64, y: f64| 0.5 - ((y - 16.0) / 0.5).clamp(0.0, 1.0) * 0.5;
+    let height = |_: f64, y: f64| 0.25 - ((y - 16.0) / 0.25).clamp(0.0, 1.0) * 0.25;
     sheet_project(
         &sheet(&height, 40.0, 40.0, 0.25),
         40.0,
@@ -801,8 +806,8 @@ fn stepped() -> Project {
 
 /// Port of "links reject holes and gaps", through the generator: a
 /// link that stays down never crosses what the range leaves out. Over a
-/// step 0.5 mm high the finish with no range links one pass to the next
-/// across the step, following it down; with 0° to 20° the strip where
+/// step 0.25 mm high the finish with no range links one pass to the next
+/// across the step, following it down; with 0° to 10° the strip where
 /// the ball rolls over the step is left out, the passes either side of
 /// it are still cut, and the tool goes from one to the other at safe Z.
 /// Every point of every cutting move, link or pass, is in the slope
@@ -815,7 +820,7 @@ fn no_link_crosses_what_the_range_leaves_out() {
         direction: FinishDirection::BothWays,
         ..finish("s", "t2", 0.8)
     };
-    let strip = STEP_Y + 16.85;
+    let strip = STEP_Y + 16.57;
     let crossing = |toolpath: &Toolpath| {
         cuts(toolpath)
             .iter()
@@ -829,7 +834,7 @@ fn no_link_crosses_what_the_range_leaves_out() {
     );
     assert_eq!(plunges(&whole, 40.0 + op.safe_z_mm), 1);
 
-    let shallow = sloped(op, None, Some(20.0));
+    let shallow = sloped(op, None, Some(10.0));
     let (toolpath, warnings) = cut(&project, &shallow);
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(crossing(&toolpath), 0, "a cutting move crosses the strip");
@@ -951,7 +956,17 @@ fn the_cutter_never_enters_an_exact_shape_with_a_range_set() {
                 let (probes, profile) = (probes(&tip), profile_of(&tip));
                 let mut last = Point::new(f64::INFINITY, f64::INFINITY);
                 let (mut normal_mm, mut gentle_mm) = (0.0_f64, 0.0_f64);
-                for at in positions(&toolpath) {
+                // How near, on the moves across the surface: a plunge
+                // starts at safe Z, which is not near.
+                let across = Toolpath {
+                    moves: toolpath
+                        .moves
+                        .windows(2)
+                        .filter(|w| w[1].is_cut() && w[0].to.xy().distance_to(w[1].to.xy()) > 1e-9)
+                        .flat_map(|w| [Move::rapid(w[0].to), w[1]])
+                        .collect(),
+                };
+                for at in positions(&across) {
                     if stood.top_mm(at.xy()).is_none() || at.xy().distance_to(last) < 0.1 {
                         continue;
                     }
