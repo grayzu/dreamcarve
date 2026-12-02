@@ -182,9 +182,10 @@ different bytes were put back as they were committed.
   choices arrive within the phase. The Add menu with a model shows
   *Select shapes to add an operation* above two kinds that need no
   shape selected (`h2`): true of the kinds below the divider, odd above
-  the two it does not apply to. The refusal's tooltip names the file's
+  the two it does not apply to. The refusal's tooltip named the file's
   field (`boundary.shapes.keep_out cannot be set: …`) before the
-  reason, as every refused field's does (`h7`). The target-editing bar's
+  reason, with the help stacked under it (`h7`): fixed, the reason
+  alone, and `h7` taken again. The target-editing bar's
   refusal replaces its instruction until the next click (`h12`):
   whether both should show. A drag-marquee in target editing, the
   picker's hover states and the lists' keyboard use are not in a still.
@@ -192,9 +193,9 @@ different bytes were put back as they were committed.
 - **Slice 20.** Whether the tint is strong enough on a shallow gouge
   seen from Home in the light theme (`g6`), and whether a red patch on
   a wall reads as a gouge of the wall or of the floor beside it (`g2`).
-  The threshold's two tooltips, the reason and the label's help, stand
-  one under the other over the row below (`g5`): right in content,
-  crowded to the eye. *No gouges.* and the note stand in the field's
+  The threshold's two tooltips, the reason and the label's help, stood
+  one under the other over the row below (`g5`): fixed, a marked field
+  has one tooltip, its problems, and `g5` taken again. *No gouges.* and the note stand in the field's
   column under the threshold, as uncut material's do (`g7`, `e5`):
   whether the pair should start at the panel's left edge instead.
   Whether a model with no operation should show the Gouges group at
