@@ -6,16 +6,17 @@ surface and never enters it. It usually follows a [Surface
 Rough](surface-rough.md), which has cleared the stock to an even skin
 above the model; the finish takes that skin off in one pass.
 
-A finish lays its passes one of two ways, its **strategy**:
+A finish lays its passes one of three ways, its **strategy**:
 **Parallel**, straight passes at an angle, rising and falling over the
-surface; or **Waterline**, level rings round the model, best on its
-steep sides ([below](#strategy)). A **slope range** limits either to
-the parts of the surface that are steep or shallow enough, so a
-Waterline can finish the steep parts and a Parallel the rest ([The
-slope range](#the-slope-range)). **Constant scallop**, a third
-strategy, lays passes a spacing apart along the surface, so the ridges
-are as high on a slope as on a flat; this chapter does not describe it
-yet.
+surface; **Waterline**, level rings round the model, best on its steep
+sides; or **Constant scallop**, passes a spacing apart along the
+surface, so the ridges are as high on a slope as on a flat
+([below](#strategy)). A **slope range** limits any of them to the parts
+of the surface that are steep or shallow enough, so a Waterline can
+finish the steep parts and a Parallel the rest ([The slope
+range](#the-slope-range)). **After roughing** begins the finish with a
+pass along the walls and over the floors of the terraces the rough
+left ([After roughing](#after-roughing)).
 
 A complete Surface Finish, as [Carve a
 relief](../quick-start/relief.md) uses it:
@@ -59,53 +60,49 @@ with its true shape.
 | --- | --- | --- | --- | --- |
 | **Setup** | **Targets** | the selected models, or the only one | `targets` | Instances of models, cut as one surface |
 | | **Tool** | none chosen | `tool` | Ball nose, tapered ball nose, end mill or V-bit |
-| | **Strategy** | Parallel | `strategy` | `"parallel"` or `"waterline"` ([Strategy](#strategy)). `"constant_scallop"` is refused by this build |
+| | **Strategy** | Parallel | `strategy` | `"parallel"`, `"waterline"` or `"constant_scallop"` ([Strategy](#strategy)) |
 | **Depth** | **Step-down** | the tool's | `step_down_mm` | Waterline only: the height between one level's ring and the next. With a ball nose and a scallop height, the scallop height sets it ([Waterline](#waterline)) |
 | | **Stock to leave** | 0 | `leave_mm` | Material left on the surface for a second, finer finish |
 | **Strategy** | **Scallop height** | empty | `scallop_height_mm` | The ridge a ball leaves between passes. Set, it sets the spacing, shown under the field. Only for a bit with a ball |
-| | **Stepover** | the tool's | `step_over_fraction` | The spacing as a fraction of the bit's diameter, where no scallop height sets it. Absent while one does. A Waterline spaces the rings it adds by it |
+| | **Stepover** | the tool's | `step_over_fraction` | The spacing as a fraction of the bit's diameter, where no scallop height sets it. Absent while one does. A Waterline spaces the rings it adds by it, a Constant scallop its passes along the surface |
 | | **Angle** | 0° | `angle_deg` | Parallel only: the passes' direction, counter-clockwise from the X axis: 0 runs them along X, 90 along Y |
-| | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"` cuts every pass the same way and lifts to come back; `"both_ways"`, Parallel only, cuts there and back, which halves the travel |
+| | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"` cuts every pass the same way and lifts to come back; `"both_ways"`, Parallel only, cuts there and back, which halves the travel. Choosing Waterline or Constant scallop for a finish set to Both ways sets it to Conventional |
 | | **Adaptive** | on | `adaptive` | Waterline only: adds rings where the surface between two levels is shallow. Flats and tops get their rings either way |
 | | **Slope from**, **Slope to** | empty | `slope_min_deg`, `slope_max_deg` | Cut only where the surface is this steep, 0° flat to 90° upright ([below](#the-slope-range)) |
+| | **After roughing** | off | `cleanup` | A pass along the walls and over the floors of the rough's terraces before the strategy's passes ([below](#after-roughing)). `null` is off. Not shown for a V-bit or a tapered ball nose, which clean neither |
+| | **Walls**, **Floors** | both on | `cleanup.walls`, `cleanup.floors` | Which of the two passes: `{ "walls": true, "floors": true }`. A ball nose has no Floors |
 | **Boundary** | **Boundary** | Around the model | `boundary` | Where it cuts ([below](#boundary)) |
 | **Heights** | **Safe Z** | the project's | `safe_z_mm` | Retract height above the stock top |
 
 A row a strategy does not use is not shown: a Parallel has no
-Step-down or Adaptive, a Waterline no Angle. Their values stay in the
-file and do nothing. `cleanup`, the *After roughing* switch, begins
-the finish with a pass along the walls and over the floors of the
-terraces the rough before it left; this chapter does not describe it
-yet, and `null` leaves it off. Only the passes the tool can cut are
-offered: an end mill cleans walls and floors, a ball nose the walls
-alone (its pass over a floor would leave scallops), so with a ball
-nose there is no Floors switch and choosing one turns Floors off; a
-V-bit or a tapered ball nose cleans neither, and has no *After
-roughing* switch.
+Step-down or Adaptive, a Waterline no Angle, and a Constant scallop
+none of the three. Their values stay in the file and do nothing.
 
 ## Strategy
 
-Both strategies follow the surface with the bit's own shape and never
-enter it; they differ in how they cover it.
+All three strategies follow the surface with the bit's own shape and
+never enter it; they differ in how they cover it.
 
-| | Parallel | Waterline |
-| --- | --- | --- |
-| The passes | Straight lines at an angle, each rising and falling over the surface | Closed rings at level heights, one level a step-down below the last, each ring following the model round at its level |
-| Good at | Gentle surfaces, tops and broad slopes: the passes are evenly spaced seen from above | Steep sides and walls: the rings lie close together where the surface is steep, as contour lines on a map do |
-| Weak at | Steep sides, above all ones that face along the passes' ends: passes spaced evenly in plan lie far apart across a steep surface, so the ridges between them are higher | Shallow surfaces, where levels a step apart lie far apart in plan. *Adaptive* fills those with added rings, at the cost of time |
-| Direction | Conventional, Climb or Both ways | Conventional or Climb |
+| | Parallel | Waterline | Constant scallop |
+| --- | --- | --- | --- |
+| The passes | Straight lines at an angle, each rising and falling over the surface | Closed rings at level heights, one level a step-down below the last, each ring following the model round at its level | Curves a spacing apart along the surface, working in from the edge of the area it cuts, as rings close round a dome's middle |
+| Good at | Gentle surfaces, tops and broad slopes: the passes are evenly spaced seen from above | Steep sides and walls: the rings lie close together where the surface is steep, as contour lines on a map do | A model with steep and shallow parts in one finish: the ridges between passes are about as high on both |
+| Weak at | Steep sides, above all ones that face along the passes' ends: passes spaced evenly in plan lie far apart across a steep surface, so the ridges between them are higher | Shallow surfaces, where levels a step apart lie far apart in plan. *Adaptive* fills those with added rings, at the cost of time | Time: its passes are curves of many short moves, with more links between them than a Parallel's, and it takes longer to work out |
+| Direction | Conventional, Climb or Both ways | Conventional or Climb | Conventional or Climb |
 
 On the relief of [Carve a relief](../quick-start/relief.md), with the
 1/8 in ball at a scallop height of 0.02 mm, a Parallel finish is a
 program of about nine minutes; a Waterline over the whole relief takes
 about twenty: the pillowed top is shallow, and *Adaptive* fills it ring
-by ring. At a scallop of 0.02 mm the two look alike from a
-distance; the passes' pattern is what differs. The two from above in
-the Simulate step:
+by ring. <!-- slice 21: time --> At a scallop of 0.02 mm the three look
+alike from a distance; the passes' pattern is what differs. The three
+from above in the Simulate step:
 
 ![The relief from above in the Simulate step after a Parallel finish: faint straight lines along X across the whole tile; Finish 8 min 45 s](figures/app/surface-finish-parallel.png)
 
 ![The same relief after a Waterline finish: faint rings round the pillowed top's crown, each rise and the tile's edge; Finish 20 min 23 s](figures/app/surface-finish-waterline.png)
+
+![The same relief after a Constant scallop finish: faint rings that follow the tile's edge inwards and close round the pillowed top's middle, as even on the rises' sides as on the top](figures/app/surface-finish-constant-scallop.png)
 
 The usual answer for a model with both steep and shallow parts is
 both: a Waterline on the steep parts and a Parallel on the rest, each
@@ -123,8 +120,17 @@ at that level grown by the bit's radius and a stand-off of about
 0.07 mm; in height, the bit comes down until it touches the surface,
 so a ball on a slope rides on it, a little below the level, rather
 than hanging at the level with its tip in the air. A ring is never let
-down further than where the bit's rim is at its level, so beside an
-upright wall a flat bit stays at its level.
+down more than the bit's radius below its level, nor further than
+where the bit's rim is at its level, so beside an upright wall a flat
+bit stays at its level.
+
+A bit **taller than it is wide**, a tapered ball nose or a V-bit
+narrower than 90°, would reach far down a wall on its long flank. Its
+ring stands further out instead: where the flank, with the tip at the
+ring's height, clears everything of the model above it. So on a steep
+side it still cuts a ring a level, a step-down apart, rather than every
+ring falling to the foot of the wall. A ball nose, an end mill and a
+90° V-bit are not affected.
 
 The rings of one rise are cut from its top down to where it joins the
 next, before the next rise is begun, and within a level the added
@@ -191,6 +197,123 @@ also warned of (`surface_refinement_coarsened`). Both say what to do:
 a smaller boundary, or the shallow parts to a Parallel finish with a
 slope range.
 
+## Constant scallop
+
+A Constant scallop spaces its passes **along the surface**, where a
+Parallel spaces them seen from above. On a slope a Parallel's passes
+are further apart along the surface than in plan, and the ridges
+between them grow with that; a Constant scallop's passes stay a spacing
+apart however steep the surface is, so the ridges are about as high on
+the steep parts as on the shallow ones. On DreamCarve's test wedge, in
+the simulation, the ridges on its steep and its shallow face were
+within 8 % of each other, where a Parallel finish's differed about
+fourfold; on a hemisphere within about 12 %, where a Parallel's
+differed more than twice. Nothing of this has been measured on a
+machine.
+
+The first pass runs round the edge of the area the bit may cut (the
+boundary, a hair inside it). Each next pass is a spacing further in
+along the surface, so the passes follow the edge's shape inwards and
+close round the middle of a dome or a rise. A pass breaks where the
+bit may not cut, beside kept material, off the stock or outside a
+slope range, and is entered again past it, the bit staying down only
+where the link between clears the surface.
+
+Its settings are a Parallel's without Angle, and with two directions:
+
+- **Scallop height** and **Stepover**: the spacing along the surface,
+  as of a Parallel's passes ([Scallop height and
+  stepover](#scallop-height-and-stepover)).
+- **Direction.** *Conventional* or *Climb*: each pass is one curve cut
+  one way. Climb goes anticlockwise round a dome's middle, Conventional
+  clockwise. A pass that does not close is cut from the same end it
+  starts at, so it keeps the direction too. *Both ways* is not offered:
+  a Constant scallop set to `"both_ways"` in the file is refused, *is a
+  Constant scallop set to cut both ways, which only a Parallel finish
+  can*.
+- **Stock to leave**, **Slope from** and **Slope to**, **After
+  roughing** and **Boundary**, as for any finish. There is no Step-down
+  and no Adaptive.
+
+**At the edges.** A boundary's edge is cut, by the first pass. A slope
+range's edge is not: the first pass inside a range lies a spacing in
+from its edge, as if the pass of the finish on the other side of the
+edge were on it, and a Constant scallop can be paired by slope with a
+Waterline as a Parallel can ([below](#the-slope-range)).
+
+**More, shorter moves.** A Parallel pass is a straight line in plan;
+a Constant scallop pass is a curve, written as many short straight
+moves. On a 150 × 100 mm relief it made about three times as many
+moves as a Parallel at the same spacing, and it takes longer to work
+out. <!-- slice 21: time --> Read the estimate before you choose it for
+a large model.
+
+**Its limits.** It samples the surface on a grid of cells an eighth of
+the bit's radius or half the spacing across, whichever is finer. A
+spacing finer than the cells of a large area can be sampled at is
+refused before any work, *spaces its passes … mm apart, finer than its
+surface can be sampled*: raise the scallop height or the stepover, or
+cut a smaller area with a boundary. So is a finish whose passes or
+points would be more than one operation may hold.
+
+## After roughing
+
+**After roughing** (`cleanup`, off by default) begins the finish with
+one pass along the **walls** and over the **floors** of the terraces a
+Surface Rough left, each at its final level, before the strategy's
+passes follow the surface. It is for models that are mostly flats and
+walls, a tray or raised lettering, where a rough leaves its skin on
+every wall and floor and a finish's passes over them leave steps
+along the walls.
+
+![A Surface Finish of the tray with After roughing on, Walls and Floors ticked, in the Strategy group under Slope from and Slope to; beside it the toolpaths: a ring round the tray's outside, rings round the pocket's walls and over its floor, and the Parallel passes](figures/app/surface-finish-cleanup.png)
+
+**Which tool.** The cleanup is cut with the finish's own tool, and
+only the passes it can cut are offered:
+
+| Tool | Walls | Floors |
+| --- | --- | --- |
+| End mill | Yes | Yes |
+| Ball nose | Yes | No: a ball over a floor leaves scallops, which the finish is for |
+| Tapered ball nose, V-bit | No | No: neither is offered, and the finish has no *After roughing* |
+
+So with a ball nose there is no Floors switch, and choosing a ball nose
+for a finish that cleans floors turns Floors off in the same step. A
+file that still asks a tool for a pass it cannot cut shows that switch,
+so you can clear it, and the finish is refused until you do: *the
+walls take an end mill or a ball nose, the floors an end mill*.
+
+**Where its levels come from.** The terraces are the rough's: those of
+the nearest enabled Surface Rough above the finish in the list that
+cuts one of the same models, with that rough's step-down, its flats
+and its stock to leave. With no such rough they are the levels a rough
+with the finish's own tool would cut: the finish's step-down (the
+Step-down field of a Waterline, otherwise the tool's) and its own stock
+to leave.
+
+- **Walls.** Each wall the rough left is cut once, at the deepest level
+  the rough found it, the terrace's final level: the bit's radius and
+  the finish's stock to leave from the model, so the rough's skin on
+  the wall comes off.
+- **Floors.** A terrace's floor is a flat of the model, or the floor
+  beside it, where it meets the model. It is cleared in rings from its
+  edge inwards, the finish's spacing apart; the edge is not cut again
+  where a wall pass runs along it.
+- **Heights.** Every pass is at the model's surface at its level, with
+  the finish's stock to leave, and rises where the surface asks.
+- **What is not cleaned:** the walls of a recess a Pocket cut, and the
+  boundary's own edge. A pass never reaches stock the rough did not
+  clear.
+- **Order.** The levels from the top down; at each level the walls,
+  then the floor's rings, the bit staying down between them only over
+  that floor and lifting to safe Z between levels. A Parallel set to
+  Both ways cuts its cleanup Conventional.
+
+With *After roughing* on, *Around the model* reaches as far past the
+model as a Waterline's, the bit's diameter and the stand-off. On
+DreamCarve's stepped test mesa the cleanup cuts each terrace's wall and
+floor once, at its final level, and nowhere else.
+
 ## Scallop height and stepover
 
 A ball leaves a small ridge, a **scallop**, between two passes. Its
@@ -209,7 +332,9 @@ and the spacing follows:
 Halving the scallop height brings the passes about 30 % closer and the
 program as much longer. On a slope the ridges between parallel passes
 are higher than on a flat, since the passes are spaced in plan; a
-second finish at another angle, or a finer scallop height, evens them.
+second finish at another angle, a finer scallop height, or a
+[Constant scallop](#constant-scallop) finish, which spaces its passes
+along the surface, evens them.
 0.02 to 0.05 mm sands off easily in hardwood.
 
 A scallop height must be above 0 and below the ball's radius
@@ -248,7 +373,7 @@ warning is so you do not bury a 1/8 in ball in a full-depth cut.
 **Slope from** and **Slope to** (`slope_min_deg`, `slope_max_deg`)
 limit a finish to where the surface is at least and at most that
 steep, in degrees from 0 (flat) to 90 (upright); both ends are
-included. Either strategy takes them.
+included. Every strategy takes them.
 
 - **Both empty** is no limit: the whole surface is cut.
 - **One empty** is that end open: *Slope from* 45 with *Slope to*
@@ -310,7 +435,9 @@ slopes and beside a vertical wall a point of the bit's edge stands a
 little further off, as any sampled surface does. A Waterline's rings,
 on the same shapes and bits, came within 0.08 mm of the surface
 everywhere along them, and its rings on a cone were within 0.05 mm of
-the height the bit touches at. Seen from above, a Waterline's ring
+the height the bit touches at. A Constant scallop's passes, on the
+same shapes and bits, were never below them and at most 0.066 mm off.
+Seen from above, a Waterline's ring
 stands about 0.07 mm further out than the bit's radius alone would put
 it, on purpose; on a PureCutCNC test cone its rings were 0.04 to
 0.07 mm outside PureCutCNC's own. Nothing of this has been measured on

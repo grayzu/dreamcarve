@@ -632,7 +632,11 @@ dreamcarve export relief.dcv
 ```
 
 [Surface Finish](../user-guide/surface-finish.md#the-slope-range) says
-more about slope ranges, and what each Waterline setting does.
+more about slope ranges, and what each Waterline setting does. A
+single [Constant scallop](../user-guide/surface-finish.md#constant-scallop)
+finish is the other way to even the ridges: its passes are spaced along
+the surface, so they lie as close across the steep edge as over the
+top, at the cost of many more, shorter moves.
 
 ## In the app
 
