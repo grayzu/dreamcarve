@@ -350,7 +350,7 @@ fn switched_field_row(
                     out.extend(command.map(Action::run));
                 }
                 Err(e) => {
-                    ui.data_mut(|d| d.insert_temp(refused_id, e.to_string()));
+                    ui.data_mut(|d| d.insert_temp(refused_id, e.at_field()));
                 }
             }
         }
@@ -490,7 +490,7 @@ fn fit_row(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
             match project::fit_stock(cx.project, &margin) {
                 Ok(command) => out.push(Action::run(command)),
                 Err(e) => {
-                    ui.data_mut(|d| d.insert_temp(refused_id, e.to_string()));
+                    ui.data_mut(|d| d.insert_temp(refused_id, e.at_field()));
                 }
             }
         }

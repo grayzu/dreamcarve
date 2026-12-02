@@ -735,14 +735,14 @@ pub(crate) fn tool_fields(ui: &mut Ui, spec: &ToolFields<'_>) -> FieldsOutput {
                     result.edit = Some(FieldEdit::Set(Box::new(next), field));
                 }
                 Some(Ok(_)) => result.hold = Some(false),
-                Some(Err(e)) => result.edit = Some(FieldEdit::Refused(field, e.to_string())),
+                Some(Err(e)) => result.edit = Some(FieldEdit::Refused(field, e.at_field())),
                 None if left => result.hold = Some(false),
                 None => {}
             }
         } else if let Some(typed) = output.committed {
             result.edit = Some(match tools::set_field(tool, field, &typed, units) {
                 Ok(next) => FieldEdit::Set(Box::new(next), field),
-                Err(e) => FieldEdit::Refused(field, e.to_string()),
+                Err(e) => FieldEdit::Refused(field, e.at_field()),
             });
         }
         if field == ToolField::Name {

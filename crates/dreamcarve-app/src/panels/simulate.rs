@@ -388,7 +388,7 @@ fn gouges(ui: &mut Ui, state: &FrameState<'_>, built: &sim::Built, out: &mut Vec
                 ui.data_mut(|d| d.insert_temp(refused_id, reason));
             }
             Err(e) => {
-                ui.data_mut(|d| d.insert_temp(refused_id, e.to_string()));
+                ui.data_mut(|d| d.insert_temp(refused_id, e.at_field()));
             }
         }
     });

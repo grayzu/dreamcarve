@@ -728,3 +728,96 @@ fn unfocus_in_sheet(h: &mut Harness<'_, Shell>) {
     let title = h.get_by_label("Tool Library").rect().center();
     common::click_at(h, title, egui::Modifiers::NONE);
 }
+
+/// The window on [`common::surface_job`] with a new Surface Rough open
+/// whose Boundary is *Inside shapes*, and the open `scratch` taken from
+/// the selection for *Keep out of*, which refuses it.
+fn keep_out_refused(name: &str) -> (Harness<'static, Shell>, std::path::PathBuf) {
+    use dc_app::editor::Group;
+    use dc_app::operations::Kind;
+    let dir = scratch(name);
+    let dialogs = QueuedDialogs::default();
+    let mut h = harness(
+        options(
+            &dir.join("config"),
+            Some(common::surface_job(&dir)),
+            &dialogs,
+        ),
+        1280.0,
+        1400.0,
+    );
+    common::settle(&mut h);
+    go_to(&mut h, "Operations");
+    let press = |h: &Harness<'_, Shell>, label: &str| {
+        h.query_all_by_role(Role::Button)
+            .find(|n| n.accesskit_node().label().as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("no button {label}"))
+            .click();
+    };
+    press(&h, "Add");
+    h.run();
+    h.get_by_role_and_label(Role::MenuItem, "Surface Rough")
+        .click();
+    h.run();
+    let sections = &mut h.state_mut().app_mut().prefs_mut().sections;
+    for group in Group::ALL {
+        sections.insert(group.section(Kind::SurfaceRough), true);
+    }
+    h.run();
+    common::settle(&mut h);
+    h.get_by_role_and_label(Role::ComboBox, "Boundary").click();
+    h.run();
+    h.get_by_label("Inside shapes").click();
+    h.run();
+    common::settle(&mut h);
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![
+            dc_project::InstanceId::new("scratch"),
+        ]));
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Keep out of")
+        .click();
+    h.run();
+    press(&h, "Use the selected shapes (1)");
+    h.run();
+    common::settle(&mut h);
+    (h, dir)
+}
+
+/// The phase 7 review (`h7`): a refusal at a row says why, and not the
+/// file's key path, which the row's label already stands for; nothing
+/// the window shows names it.
+#[test]
+fn a_refused_shape_list_says_the_reason_alone() {
+    let (mut h, dir) = keep_out_refused("problem-keep-out-key");
+    let said = h
+        .get_by_role_and_label(Role::ComboBox, "Keep out of")
+        .accesskit_node()
+        .description()
+        .unwrap_or_default();
+    assert!(
+        said.starts_with("error: “scratch” has an open path"),
+        "the reason leads: {said}"
+    );
+    let at = h
+        .get_by_role_and_label(Role::ComboBox, "Keep out of")
+        .rect()
+        .center();
+    h.hover_at(at);
+    wait_for_tooltip(&mut h);
+    assert!(
+        h.query_all_by_label_contains("“scratch” has an open path")
+            .next()
+            .is_some(),
+        "the tooltip says why"
+    );
+    for key in ["boundary.shapes.keep_out", "cannot be set"] {
+        assert!(!said.contains(key), "the description names no key: {said}");
+        assert!(
+            h.query_all_by_label_contains(key).next().is_none(),
+            "nothing shown says `{key}`"
+        );
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

@@ -37,7 +37,10 @@
 //! What this does not cover: `dc-app`'s own refusals (`CommandError`'s
 //! `Display` and its reasons), which the window shows as it shows the
 //! engine's warnings and errors, in the CLI's words. The design spec's
-//! "Strings" leaves error text to phase 8.
+//! "Strings" leaves error text to phase 8. A refusal marked at a field
+//! is said by `CommandError::at_field`, which leaves out the file's key
+//! path the CLI's words lead with (`field_problems`'s
+//! `a_refused_shape_list_says_the_reason_alone`).
 
 #![allow(
     clippy::panic,

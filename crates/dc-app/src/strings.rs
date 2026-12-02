@@ -205,6 +205,8 @@ mod tests {
         for &key in StrKey::ALL {
             assert!(!key.key().is_empty());
             assert!(!key.english().is_empty(), "{}", key.key());
+            // A text that is its own key reads as a key in the window.
+            assert_ne!(key.english(), key.key(), "{} is its own text", key.key());
         }
     }
 }

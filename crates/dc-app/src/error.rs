@@ -226,6 +226,21 @@ pub enum CommandError {
     Library(#[from] dc_library::LibraryError),
 }
 
+impl CommandError {
+    /// The refusal as the control it concerns says it, marked with it
+    /// (phase 7 review, `h7`): a [`CommandError::FieldRefused`]'s reason
+    /// alone, since the row's label already names the field, and its key
+    /// path (`boundary.shapes.keep_out`) is the file's word, not the
+    /// window's; every other refusal as [`std::fmt::Display`] says it.
+    #[must_use]
+    pub fn at_field(&self) -> String {
+        match self {
+            Self::FieldRefused { reason, .. } => reason.clone(),
+            other => other.to_string(),
+        }
+    }
+}
+
 /// `shape “A” is locked` or `shapes “A” and “B” are locked`, for a `what`
 /// of `shape`; a picture's the same.
 fn locked_text(what: &str, names: &[String]) -> String {
@@ -282,6 +297,21 @@ mod tests {
             pictures.to_string(),
             "pictures “portrait” and “frame” are locked"
         );
+    }
+
+    /// A field's refusal is said at the field (phase 7 review, `h7`):
+    /// the reason alone, since the row already names the field; the
+    /// file's key path stays in the CLI's words.
+    #[test]
+    fn a_refusal_said_at_its_field_does_not_name_the_field() {
+        let refused = CommandError::FieldRefused {
+            field: "boundary.shapes.keep_out".into(),
+            reason: "“scratch” has an open path".into(),
+        };
+        assert_eq!(refused.at_field(), "“scratch” has an open path");
+        assert!(refused.to_string().contains("boundary.shapes.keep_out"));
+        let other = CommandError::EditingTargets;
+        assert_eq!(other.at_field(), other.to_string());
     }
 
     #[test]
