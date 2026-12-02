@@ -350,7 +350,7 @@ fn block_corners(golden: &[BlockCut], ours: &[Point3]) -> Vec<(Point, f64)> {
         let pairs = run
             .windows(2)
             .map(|w| (w[0], w[1]))
-            .chain(closed.then(|| (run[run.len() - 1], run[0])).into_iter());
+            .chain(closed.then(|| (run[run.len() - 1], run[0])));
         for ((a, b), (c, d)) in pairs {
             let (u, v) = (b.xy() - a.xy(), d.xy() - c.xy());
             if u.length() < 1e-9 || v.length() < 1e-9 {
