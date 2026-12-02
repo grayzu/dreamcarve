@@ -60,6 +60,7 @@ pub use section::{
 pub use slice::{MAX_STITCHED_CHAINS, Slice, SliceIndex};
 pub use slope::{MAX_SLOPE_RECTANGLES, SlopeDomain, SlopeRange};
 pub use tip::Tip;
+pub use waterline::scallop_step_down_mm;
 
 use crate::context::{check_diameter, thickness_mm, tool_of};
 use crate::{CamError, Toolpath, Warning};

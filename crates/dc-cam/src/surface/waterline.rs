@@ -128,14 +128,15 @@ use super::parallel::{
 };
 use super::rough::{LevelsRefused, MAX_LEVELS, flats_mm, levels_of};
 use super::{
-    Refined, SlopeDomain, SlopeRange, Surface, WATERLINE_SECTION_BUDGET, boundary, kept, scallop,
+    Refined, SlopeDomain, SlopeRange, Surface, Tip, WATERLINE_SECTION_BUDGET, boundary, kept,
+    scallop,
 };
 use crate::context::OpContext;
 use crate::error::CamError;
 use crate::toolpath::Toolpath;
 use crate::warning::Warning;
 use dc_geometry::{EPS_MM, Point, Point3, Rect, Region, area_mm2, difference, union};
-use dc_project::{FinishDirection, Project, SurfaceFinishOp, ToolKind};
+use dc_project::{FinishDirection, FinishStrategy, Project, SurfaceFinishOp, Tool, ToolKind};
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
@@ -326,12 +327,12 @@ fn refuse_unbuilt(op: &SurfaceFinishOp) -> Result<(), CamError> {
 /// `finishScallopWaterlineStepdown`); else the operation's step-down,
 /// or the tool's. A tapered ball nose's is the operation's or the
 /// tool's until its scallop rule is built (slice 18).
+///
+/// A step-down that is not a positive number is
+/// [`CamError::InvalidStepDown`]; one under
+/// [`MIN_WATERLINE_STEP_DOWN_MM`] is [`CamError::SurfaceStepDownTooSmall`].
 fn step_down_of(op: &SurfaceFinishOp, setup: &Setup<'_>) -> Result<f64, CamError> {
-    let from_scallop = match (&setup.tool.cutter, op.scallop_height_mm) {
-        (ToolKind::BallNose, Some(height_mm)) => scallop::scallop_spacing_mm(&setup.tip, height_mm)
-            .map(|spacing_mm| scallop::waterline_step_down_mm(spacing_mm, op.slope_min_deg)),
-        _ => None,
-    };
+    let from_scallop = scallop_step_down_mm(setup.tool, op);
     let step_down_mm = match from_scallop {
         Some(step_down_mm) => step_down_mm,
         None => op.step_down_mm.or(setup.tool.step_down_mm).ok_or_else(|| {
@@ -342,14 +343,42 @@ fn step_down_of(op: &SurfaceFinishOp, setup: &Setup<'_>) -> Result<f64, CamError
             }
         })?,
     };
-    if step_down_mm.is_finite() && step_down_mm > 0.0 {
-        Ok(step_down_mm)
-    } else {
+    if !(step_down_mm.is_finite() && step_down_mm > 0.0) {
         Err(CamError::InvalidStepDown {
             op: op.id.clone(),
             step_down_mm,
         })
+    } else if step_down_mm < MIN_WATERLINE_STEP_DOWN_MM {
+        Err(CamError::SurfaceStepDownTooSmall {
+            op: op.id.clone(),
+            step_down_mm,
+            min_mm: MIN_WATERLINE_STEP_DOWN_MM,
+        })
+    } else {
+        Ok(step_down_mm)
     }
+}
+
+/// The step-down a Waterline Surface Finish's scallop height sets with
+/// `tool`, mm: for a ball nose with a scallop height that gives a
+/// spacing, the spacing times the sine of the least slope
+/// ([`scallop::waterline_step_down_mm`]). `None` for any other strategy
+/// or tool, with no height, or a height that gives no spacing, when the
+/// Step-down field or the tool's step-down is used. A tapered ball
+/// nose's is the field's until its scallop rule is built (slice 18).
+/// What the generator cuts with, and what the editor's Step-down field
+/// shows while it is so.
+#[must_use]
+pub fn scallop_step_down_mm(tool: &Tool, op: &SurfaceFinishOp) -> Option<f64> {
+    if op.strategy != FinishStrategy::Waterline || !matches!(tool.cutter, ToolKind::BallNose) {
+        return None;
+    }
+    let tip = Tip::of(tool).ok()?;
+    let spacing_mm = scallop::scallop_spacing_mm(&tip, op.scallop_height_mm?)?;
+    Some(scallop::waterline_step_down_mm(
+        spacing_mm,
+        op.slope_min_deg,
+    ))
 }
 
 /// The heights a Waterline cuts rings at, highest first: `top_mm`, then

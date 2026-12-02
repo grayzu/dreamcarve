@@ -297,7 +297,7 @@ change is one undo step.
      | --- | --- | --- |
      | Tool | none chosen | Ball nose, tapered ball nose, end mill or V-bit; each is cut with its true shape |
      | Strategy | Parallel | **Parallel**: straight passes at an angle, rising and falling over the surface. **Waterline**: level rings round the model, best on steep sides. **Constant scallop**: passes spaced so the ridges between them are the same height on slopes as on flats |
-     | Scallop height | from the tool's stepover | Ball-ended tools: the height of the ridge left between passes. Setting it sets the spacing |
+     | Scallop height | empty: the Stepover spaces the passes | Ball-ended tools: the height of the ridge left between passes. Setting it sets the spacing |
      | Stepover | the tool's | The spacing, where Scallop height does not set it |
      | Stepdown | the tool's | Waterline: the height between rings |
      | Angle | 0° | Parallel: the direction of the passes |

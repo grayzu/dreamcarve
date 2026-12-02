@@ -725,6 +725,25 @@ spec it belongs to.
   the cone's acceptance 180) now count the levels' own rings; the boss's
   flat top is filled as well. The cone golden (`surface-cone-waterline`)
   and every Waterline in the book have Adaptive on and are unchanged.
+- Waterline, a scallop height with *Slope from* 0 (the book's writer's
+  finding, confirmed: `spacing · sin 0° = 0`, refused as an invalid
+  step-down). **A least slope of 0° is taken as none: the step-down is
+  reckoned at 30°.** Upstream (`scallopHeight.ts`,
+  `finishScallopWaterlineStepdown`: `finishSlopeMin ?? 30`) takes 0 as
+  it is and comes to 0, then falls back to the operation's step-down
+  only for a null; a range from 0° is every slope, which is what no
+  range means, and Waterline fills flats with rings of its own, so no
+  slope of 0 is a reason to space levels. Any other least slope is its
+  own. **A step-down under 0.01 mm (`MIN_WATERLINE_STEP_DOWN_MM`),
+  typed or from a scallop height at a degree or so, is refused** as
+  `SurfaceStepDownTooSmall`, naming the step-down and the least; one
+  that is not a positive number is `InvalidStepDown` as before.
+  `surface::scallop_step_down_mm` is the one place the step-down a
+  scallop height sets is worked out: the generator cuts with it and the
+  editor's Step-down field shows it. The design spec also takes the
+  book's finding that the scallop height is empty by default (the
+  stepover spaces the passes), where functional 144's table said "from
+  the tool's stepover".
 
 ## Where it stands
 

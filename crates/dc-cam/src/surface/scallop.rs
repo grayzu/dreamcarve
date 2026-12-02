@@ -91,10 +91,18 @@ pub fn scallop_spacing_mm(tip: &Tip, height_mm: f64) -> Option<f64> {
 /// `spacing_mm` apart: `spacing · sin(slope)`, the rise of a surface at
 /// `slope_min_deg` over one spacing along it, at
 /// [`DEFAULT_WATERLINE_STEEP_SLOPE_DEG`] when the operation names no
-/// least slope (upstream's `finishScallopWaterlineStepdown`).
+/// least slope (upstream's `finishScallopWaterlineStepdown`) **or names
+/// 0°**. Upstream's `finishSlopeMin ?? 30` takes 0° as it is and comes
+/// to a step-down of 0; a least slope of 0° cuts every slope from flat
+/// up, which is what no least slope means, and a flat is no slope to
+/// space levels by (a Waterline fills flats with rings of its own). A
+/// least slope above 0 is taken as it is; the caller holds the result
+/// to a least step-down.
 #[must_use]
 pub fn waterline_step_down_mm(spacing_mm: f64, slope_min_deg: Option<f64>) -> f64 {
-    let slope_deg = slope_min_deg.unwrap_or(DEFAULT_WATERLINE_STEEP_SLOPE_DEG);
+    let slope_deg = slope_min_deg
+        .filter(|deg| *deg > 0.0)
+        .unwrap_or(DEFAULT_WATERLINE_STEEP_SLOPE_DEG);
     spacing_mm * slope_deg.to_radians().sin()
 }
 

@@ -129,8 +129,9 @@ Its settings:
   Step-down. With a **ball nose** and a **Scallop height**, the scallop
   height sets it instead: the spacing the scallop height gives (as for
   a Parallel), times the sine of *Slope from*, or of 30° when *Slope
-  from* is empty. For the 1/8 in ball at 0.02 mm that is 0.25 mm, or
-  0.36 mm with *Slope from* at 45°. The field still shows the tool's
+  from* is empty or 0°. For the 1/8 in ball at 0.02 mm that is 0.25 mm, or
+  0.36 mm with *Slope from* at 45°. A step-down under 0.01 mm is
+  refused by name: raise the scallop height or *Slope from*. The field still shows the tool's
   Step-down in grey then, and a value typed in it is not used. A
   tapered ball nose takes the Step-down field or the tool's.
 - **Scallop height** and **Stepover.** The spacing of the rings

@@ -407,7 +407,7 @@ pub struct SurfaceRoughOp {
 pub struct SurfaceFinishOp {
     /* id, name, enabled, targets, tool as above; safe_z_mm last */
     pub strategy: FinishStrategy,                         // Parallel | Waterline | ConstantScallop
-    pub scallop_height_mm: Option<f64>,
+    pub scallop_height_mm: Option<f64>,                   // None by default: the stepover spaces
     pub step_over_fraction: Option<f64>, pub step_down_mm: Option<f64>,
     pub angle_deg: f64,                                   // counter-clockwise from +X
     pub direction: FinishDirection,                       // Conventional | Climb | BothWays
@@ -1778,7 +1778,14 @@ As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
   (`surface_refinement_truncated`).
 - **Both ways is refused** (`SurfaceRingDirection`) and not offered by
   the panel for a Waterline; a ball nose with a scallop height takes
-  its step-down from it (`spacing · sin(slope from, or 30°)`).
+  its step-down from it (`spacing · sin(slope from)`, at 30° when
+  *Slope from* is empty **or 0°**: upstream's `finishSlopeMin ?? 30`
+  takes 0° as it is and comes to a step-down of 0, which was refused
+  as invalid; a least slope of 0° is every slope, as none is, and the
+  flats have rings of their own; `surface::scallop_step_down_mm`, which
+  the editor's Step-down field shows). A step-down under 0.01 mm
+  (`MIN_WATERLINE_STEP_DOWN_MM`), typed or from a scallop height at a
+  slope of a degree or so, is `CamError::SurfaceStepDownTooSmall`.
 
 ### Cleanup
 
