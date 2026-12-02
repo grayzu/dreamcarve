@@ -1,42 +1,72 @@
 // Copyright 2026 The DreamCarve Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! A scan of XML text for what would make parsing it costly, run before
-//! `roxmltree` sees the text: elements nested deeper than a limit, since
-//! the parse recurses once a level with no bound of its own and a stack
-//! overflow aborts the process, and an element with more attributes than
-//! a limit, since they are compared pairwise. The 3MF reader
-//! (`model::threemf`) and SVG import (`svg`, through `usvg`) both run it,
-//! each with its own limits.
+//! A scan of XML text for what would make parsing it costly or
+//! unbounded, run before `roxmltree` sees the text: elements nested
+//! deeper than a limit, since the parse recurses once a level with no
+//! bound of its own and a stack overflow aborts the process; an element
+//! with more attributes than a limit, since they are compared pairwise;
+//! and any document type rules, since `roxmltree` expands an entity's
+//! markup into elements (ten references deep, with no bound on how many
+//! references stand at the top level), so a DTD could make a file far
+//! deeper or larger than its text. The 3MF reader (`model::threemf`) and
+//! SVG import (`svg`, through `usvg`) both run it, each with its own
+//! limits.
+//!
+//! The scan fails closed: it reads no DTD, and refuses what it does not
+//! recognise rather than stepping over it, so what it counted is what
+//! the parser will see.
 
-/// A limit [`over_limits`] found the text over.
+/// What [`over_limits`] found; the first found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Over {
     /// Elements nest deeper than allowed.
     Depth,
     /// An element has more attributes than allowed.
     Attributes,
+    /// A document type declaration with an internal subset, or an
+    /// `<!ENTITY`, `<!ATTLIST`, `<!ELEMENT` or `<!NOTATION` anywhere.
+    Declarations,
+    /// Markup the scan does not recognise, starting at the `<` at this
+    /// byte offset: a comment, CDATA section, processing instruction,
+    /// DOCTYPE or tag that never ends, a `<` inside a tag outside a
+    /// quoted value, or a `<` that starts none of them.
+    Malformed {
+        /// The byte offset of the `<`.
+        offset: usize,
+    },
 }
 
-/// Whether elements nest more than `max_depth` deep anywhere in `text`,
-/// or one has more than `max_attributes` attributes; the first found.
+/// The declarations of a DTD, each refused wherever it stands, even in
+/// a comment: no file DreamCarve reads needs one.
+const DECLARATIONS: [&str; 4] = ["<!ENTITY", "<!ATTLIST", "<!ELEMENT", "<!NOTATION"];
+
+/// Whether `text` has what [`Over`] names: elements nested more than
+/// `max_depth` deep, an element of more than `max_attributes`
+/// attributes, document type rules, or markup the scan does not read.
 ///
-/// A scan of the tags alone, which never recurses: comments, CDATA
-/// sections and processing instructions are stepped over whole, a quoted
-/// attribute value may hold `>` or `=`, a tag ending `/>` opens nothing,
-/// an end tag closes one level, and an attribute is an `=` outside a
-/// value. Where the text is not well-formed the counts may be off, and
-/// the parser then refuses the text at that place, before it goes any
-/// deeper.
+/// A scan of the bytes, which never recurses. After each `<`, exactly
+/// one of: a comment to its `-->`, a CDATA section to its `]]>`, a
+/// processing instruction to its `?>`, a DOCTYPE to its first `>`
+/// outside a quoted literal (refused at a `[` outside one: an internal
+/// subset), an end tag to its `>` (which closes a level), or a start tag
+/// whose name starts with a letter, `_`, `:` or a non-ASCII character,
+/// to its first `>` outside a quoted value, in which each `=` outside a
+/// value is an attribute and a closing `/>` opens no level. Anything
+/// else after a `<`, an end that never comes, and a `<` inside a tag
+/// outside a value are [`Over::Malformed`]. The depth counts the root
+/// and every element that holds others.
 pub(crate) fn over_limits(text: &str, max_depth: usize, max_attributes: usize) -> Option<Over> {
+    if DECLARATIONS.iter().any(|d| text.contains(d)) {
+        return Some(Over::Declarations);
+    }
     let bytes = text.as_bytes();
-    // The index just past the first `end` at or after `from`, or the
-    // length when there is none.
+    // The index just past the first `end` at or after `from`.
     let past = |from: usize, end: &[u8]| {
         bytes
             .get(from..)
             .and_then(|rest| rest.windows(end.len()).position(|w| w == end))
-            .map_or(bytes.len(), |at| from + at + end.len())
+            .map(|at| from + at + end.len())
     };
     let mut depth = 0usize;
     let mut i = 0;
@@ -45,104 +75,134 @@ pub(crate) fn over_limits(text: &str, max_depth: usize, max_attributes: usize) -
         .and_then(|rest| rest.iter().position(|b| *b == b'<'))
     {
         let start = i + open;
+        let malformed = Some(Over::Malformed { offset: start });
         let tag = bytes.get(start..).unwrap_or_default();
-        i = if tag.starts_with(b"<!--") {
+        let end = if tag.starts_with(b"<!--") {
             past(start + 4, b"-->")
         } else if tag.starts_with(b"<![CDATA[") {
             past(start + 9, b"]]>")
         } else if tag.starts_with(b"<?") {
             past(start + 2, b"?>")
-        } else if tag.starts_with(b"<!") {
-            past(start + 2, b">")
+        } else if tag.starts_with(b"<!DOCTYPE") {
+            match doctype_end(tag) {
+                Doctype::End(length) => Some(start + length),
+                Doctype::Subset => return Some(Over::Declarations),
+                Doctype::Unterminated => None,
+            }
         } else if tag.starts_with(b"</") {
             depth = depth.saturating_sub(1);
-            past(start + 2, b">")
-        } else {
-            // A start tag: to its `>`, outside any quoted value.
-            let mut quote = None;
-            let mut previous = b'<';
-            let mut end = bytes.len();
-            let mut empty = false;
-            let mut attributes = 0usize;
-            for (offset, &b) in tag.iter().enumerate().skip(1) {
-                match quote {
-                    Some(q) if b == q => quote = None,
-                    Some(_) => {}
-                    None if b == b'"' || b == b'\'' => quote = Some(b),
-                    None if b == b'=' => {
-                        attributes += 1;
-                        if attributes > max_attributes {
-                            return Some(Over::Attributes);
+            let close = past(start + 2, b">");
+            // An end tag holds a name and spaces, never a `<`.
+            close.filter(|close| {
+                bytes
+                    .get(start + 2..*close)
+                    .is_some_and(|inside| !inside.contains(&b'<'))
+            })
+        } else if tag
+            .get(1)
+            .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_' || *b == b':' || *b >= 0x80)
+        {
+            match start_tag(tag, max_attributes) {
+                StartTag::End { length, empty } => {
+                    if !empty {
+                        depth += 1;
+                        if depth > max_depth {
+                            return Some(Over::Depth);
                         }
                     }
-                    None if b == b'>' => {
-                        empty = previous == b'/';
-                        end = start + offset + 1;
-                        break;
-                    }
-                    None => {}
+                    Some(start + length)
                 }
-                previous = b;
+                StartTag::TooManyAttributes => return Some(Over::Attributes),
+                StartTag::Malformed => None,
             }
-            if !empty {
-                depth += 1;
-                if depth > max_depth {
-                    return Some(Over::Depth);
-                }
-            }
-            end
+        } else {
+            None
         };
+        match end {
+            Some(end) => i = end,
+            None => return malformed,
+        }
     }
     None
 }
 
-/// Whether a document type declaration in `text` declares an entity whose
-/// quoted value holds markup: a `<`, or a character reference (`&#`),
-/// which XML expands when the entity is declared and so could be one.
-/// `roxmltree` parses such an entity's value as content where it is
-/// referenced, up to ten references deep, so an entity can make a file
-/// far deeper than its text; [`over_limits`] sees only the text.
-///
-/// Every `<!ENTITY` in the text is looked at, general and parameter
-/// entities alike, wherever it stands; one in a comment can only make
-/// the answer `true`. A value with no closing quote is `true`: what
-/// cannot be read is not trusted. An external entity (`SYSTEM` or
-/// `PUBLIC`, no quoted value) is not looked into: `roxmltree` does not
-/// load one.
-pub(crate) fn entity_holds_markup(text: &str) -> bool {
-    const DECLARATION: &str = "<!ENTITY";
-    let mut rest = text;
-    while let Some(at) = rest.find(DECLARATION) {
-        rest = rest.get(at + DECLARATION.len()..).unwrap_or_default();
-        // `%`, the name, and the spaces round them, up to the value.
-        let after_name = rest
-            .trim_start()
-            .trim_start_matches('%')
-            .trim_start()
-            .trim_start_matches(|c: char| !c.is_whitespace() && c != '"' && c != '\'' && c != '>')
-            .trim_start();
-        let Some(quote) = after_name
-            .chars()
-            .next()
-            .filter(|c| *c == '"' || *c == '\'')
-        else {
-            continue;
-        };
-        let value = after_name.get(1..).unwrap_or_default();
-        let Some(end) = value.find(quote) else {
-            return true;
-        };
-        let value = value.get(..end).unwrap_or_default();
-        if value.contains('<') || value.contains("&#") {
-            return true;
+/// How a DOCTYPE ends, for [`over_limits`].
+enum Doctype {
+    /// At its `>`, this many bytes from its `<`.
+    End(usize),
+    /// At a `[` outside a quoted literal: it has an internal subset.
+    Subset,
+    /// Never.
+    Unterminated,
+}
+
+/// Where the DOCTYPE at the start of `tag` ends: its first `>` outside a
+/// quoted literal, either quote; a `[` outside one first is a subset.
+fn doctype_end(tag: &[u8]) -> Doctype {
+    let mut quote = None;
+    for (offset, &b) in tag.iter().enumerate() {
+        match quote {
+            Some(q) if b == q => quote = None,
+            Some(_) => {}
+            None if b == b'"' || b == b'\'' => quote = Some(b),
+            None if b == b'[' => return Doctype::Subset,
+            None if b == b'>' => return Doctype::End(offset + 1),
+            None => {}
         }
     }
-    false
+    Doctype::Unterminated
+}
+
+/// How a start tag ends, for [`over_limits`].
+enum StartTag {
+    /// At its `>`, this many bytes from its `<`; `empty` when it closes
+    /// with `/>`.
+    End {
+        /// Bytes from the `<` to just past the `>`.
+        length: usize,
+        /// Whether the tag is self-closing.
+        empty: bool,
+    },
+    /// It has more attributes than allowed.
+    TooManyAttributes,
+    /// It never ends, or has a `<` outside a quoted value.
+    Malformed,
+}
+
+/// Reads the start tag at the start of `tag` to its first `>` outside a
+/// quoted value, counting each `=` outside a value as an attribute.
+fn start_tag(tag: &[u8], max_attributes: usize) -> StartTag {
+    let mut quote = None;
+    let mut previous = b'<';
+    let mut attributes = 0usize;
+    for (offset, &b) in tag.iter().enumerate().skip(1) {
+        match quote {
+            Some(q) if b == q => quote = None,
+            Some(_) => {}
+            None if b == b'"' || b == b'\'' => quote = Some(b),
+            None if b == b'<' => return StartTag::Malformed,
+            None if b == b'=' => {
+                attributes += 1;
+                if attributes > max_attributes {
+                    return StartTag::TooManyAttributes;
+                }
+            }
+            None if b == b'>' => {
+                return StartTag::End {
+                    length: offset + 1,
+                    empty: previous == b'/',
+                };
+            }
+            None => {}
+        }
+        previous = b;
+    }
+    StartTag::Malformed
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Over, entity_holds_markup, over_limits};
+    use super::{Over, over_limits};
 
     /// A property, over 5,000 documents made from a fixed seed: elements
     /// nested at random, with attributes whose values hold `>`, `=` and
@@ -205,29 +265,6 @@ mod tests {
                 Some(Over::Depth),
                 "case {case}, {deepest} deep: `{text}`"
             );
-        }
-    }
-
-    /// Markup or a character reference in a quoted value, of a general or
-    /// a parameter entity, in either quote, is found; a value of text, an
-    /// external entity and no DTD are not; an unclosed value is.
-    #[test]
-    fn an_entity_value_with_markup_is_found() {
-        for (text, holds) in [
-            ("<svg/>", false),
-            (r#"<!DOCTYPE s [<!ENTITY a "http://x">]>"#, false),
-            (r#"<!DOCTYPE s [<!ENTITY a SYSTEM "a.xml">]>"#, false),
-            (r#"<!DOCTYPE s [<!ENTITY a "<g/>">]>"#, true),
-            ("<!DOCTYPE s [<!ENTITY a '<g/>'>]>", true),
-            (r#"<!DOCTYPE s [<!ENTITY  %  p "<!ENTITY a 'b'>">]>"#, true),
-            (r#"<!DOCTYPE s [<!ENTITY a "&#60;g/&#62;">]>"#, true),
-            (
-                r#"<!DOCTYPE s [<!ENTITY a "x"><!ENTITY b "&a;<g>">]>"#,
-                true,
-            ),
-            (r#"<!DOCTYPE s [<!ENTITY a "never closed>]><svg/>"#, true),
-        ] {
-            assert_eq!(entity_holds_markup(text), holds, "`{text}`");
         }
     }
 }

@@ -667,12 +667,29 @@ spec it belongs to.
   an element of more than 256 attributes (`MAX_SVG_ATTRIBUTES`) are
   refused as `SvgTooDeep` and `SvgTooManyAttributes`; every SVG in the
   repository is 4 deep at most with 9 attributes at most, Inkscape's
-  `sodipodi:namedview` about twenty. **A DTD entity whose quoted value
-  holds `<` or a character reference is refused** (`SvgEntityMarkup`),
-  since `roxmltree` parses an entity's value as content, up to ten
-  references deep; text entities, as Illustrator declares its
-  namespaces, still import; an external entity is not loaded by
-  `roxmltree` and is let be. **SVGZ is refused by name**
+  `sodipodi:namedview` about twenty. **The scan fails closed** (after a
+  security review found that a quoted `>` in a DTD let it resync in the
+  wrong place and hide depth): **an internal DTD subset, and any
+  `<!ENTITY`, `<!ATTLIST`, `<!ELEMENT` or `<!NOTATION` anywhere, is
+  refused** (`SvgDeclarations`); a plain DOCTYPE is stepped over to its
+  first `>` outside a quoted literal; comments, CDATA and processing
+  instructions end at their exact terminators; and an unterminated one,
+  a `<` inside a tag outside a value, or anything else after a `<` is
+  refused where it starts (`SvgMalformed`, with the byte offset). Why it
+  matters: `usvg` parses with `allow_dtd: true`, and `roxmltree` expands
+  an internal entity's markup into elements, ten references deep and
+  255 references under each, with no bound on references at the top
+  level, so a DTD can make a file far deeper and larger than its text;
+  it loads no external entity. No SVG in the repository has a DOCTYPE
+  or an entity. Older Illustrator saves that declare their namespaces as
+  entities in an internal subset are refused now; Inkscape writes no
+  DOCTYPE. A property test holds the scan's depth to the depth 5,000
+  generated documents were built with, with comments, CDATA, processing
+  instructions and quoted `>` among them. `malformed_svg_is_an_error`
+  now expects the scan's `SvgMalformed` for `<svg`, and usvg's error
+  for XML the scan reads and the parser refuses. The 3MF reader shares
+  the scan and refuses the same (as unreadable, naming the byte).
+  **SVGZ is refused by name**
   (`SvgCompressed`) before anything inflates it: it was never read (the
   root was read as UTF-8 after usvg had inflated and parsed it), no
   sheet or filter offers it, and the decision not to support it needs

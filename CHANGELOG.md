@@ -839,8 +839,9 @@ before that; its changes are those under Unreleased.
   and an element with tens of thousands of attributes took seconds to
   minutes to read (60,000 took 7.8 s). Import and image prep now scan
   the file before reading it and refuse, by name, elements nested more
-  than 256 deep, an element with more than 256 attributes, a DTD entity
-  that holds markup (which could expand into a far deeper file), and a
+  than 256 deep, an element with more than 256 attributes, a file that
+  declares its own entities or document type rules (which could expand
+  into a far deeper or larger file), markup that never ends, and a
   compressed SVGZ, which was never read but was inflated and parsed
   before being refused.
 - **Fit to shapes moves the pictures too.** It moved the shapes and left

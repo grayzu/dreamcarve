@@ -27,7 +27,7 @@
 
 mod arc;
 
-use crate::xml_limits::{Over, entity_holds_markup, over_limits};
+use crate::xml_limits::{Over, over_limits};
 use crate::{ImportError, ImportWarning, round};
 use arc::ArcPiece;
 use dc_geometry::{
@@ -264,8 +264,9 @@ pub(crate) fn page_size_mm(tree: &usvg::Tree) -> Result<(f64, f64), ImportError>
 /// parse costly or unbounded: compressed bytes (SVGZ, which usvg would
 /// inflate and parse unseen), elements nested more than
 /// [`MAX_SVG_DEPTH`] deep, an element with more than
-/// [`MAX_SVG_ATTRIBUTES`] attributes, and a DTD entity whose value holds
-/// markup. A scan of the bytes that never recurses
+/// [`MAX_SVG_ATTRIBUTES`] attributes, an internal DTD subset or any
+/// entity or document type rule, and markup the scan does not
+/// recognise. A scan of the bytes that never recurses and fails closed
 /// (`crate::xml_limits`). Every parse of an SVG's bytes runs it first:
 /// [`import_svg`], image prep's [`crate::prep::walk::walk`] and
 /// [`inspect_root`].
@@ -274,7 +275,8 @@ pub(crate) fn page_size_mm(tree: &usvg::Tree) -> Result<(f64, f64), ImportError>
 ///
 /// [`ImportError::SvgCompressed`], [`ImportError::SvgTooDeep`],
 /// [`ImportError::SvgTooManyAttributes`], [`ImportError::SvgDeclarations`],
-/// or [`ImportError::Svg`] for bytes that are not UTF-8.
+/// [`ImportError::SvgMalformed`], or [`ImportError::Svg`] for bytes that
+/// are not UTF-8.
 pub(crate) fn within_xml_limits(bytes: &[u8]) -> Result<(), ImportError> {
     // The gzip magic number (RFC 1952, 2.3.1).
     if bytes.starts_with(&[0x1f, 0x8b]) {
@@ -288,7 +290,8 @@ pub(crate) fn within_xml_limits(bytes: &[u8]) -> Result<(), ImportError> {
         Some(Over::Attributes) => Err(ImportError::SvgTooManyAttributes {
             limit: MAX_SVG_ATTRIBUTES,
         }),
-        None if entity_holds_markup(text) => Err(ImportError::SvgDeclarations),
+        Some(Over::Declarations) => Err(ImportError::SvgDeclarations),
+        Some(Over::Malformed { offset }) => Err(ImportError::SvgMalformed { offset }),
         None => Ok(()),
     }
 }
@@ -1589,9 +1592,17 @@ mod tests {
 
     // ── errors ───────────────────────────────────────────────────────────
 
+    /// A tag that never ends is refused by the scan before parsing
+    /// (`within_xml_limits`, which fails closed); XML the scan reads and
+    /// the parser does not is usvg's error.
     #[test]
     fn malformed_svg_is_an_error() {
         let err = import_svg(b"<svg", &SvgImportOptions::new()).unwrap_err();
+        assert!(
+            matches!(err, ImportError::SvgMalformed { offset: 0 }),
+            "{err:?}"
+        );
+        let err = import_svg(b"<svg></g>", &SvgImportOptions::new()).unwrap_err();
         assert!(matches!(err, ImportError::Svg(_)), "{err:?}");
     }
 

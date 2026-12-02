@@ -321,6 +321,16 @@ fn parse_xml(text: &str, nodes_limit: u32) -> Result<Document<'_>, XmlRefusal> {
                 "an element of its XML has more than {MAX_ATTRIBUTES} attributes"
             )));
         }
+        Some(Over::Declarations) => {
+            return Err(XmlRefusal::Unreadable(
+                "its XML has a document type declaration (2.3.2)".to_owned(),
+            ));
+        }
+        Some(Over::Malformed { offset }) => {
+            return Err(XmlRefusal::Unreadable(format!(
+                "it is not XML that can be read: the markup at byte {offset} is not well-formed"
+            )));
+        }
         None => {}
     }
     let options = ParsingOptions {
@@ -1772,8 +1782,13 @@ mod tests {
             ("<a t='/'><b></b></a>", 2, 1),
             ("<a t='a=b=c' u = \"=\"/><b v='1'/>", 0, 2),
             ("<a><b><c><d>", 4, 0),
-            ("<a><b t='", 2, 1),
         ];
+        // What the scan cannot read is refused where it starts, not
+        // counted (`xml_limits`, which fails closed).
+        assert_eq!(
+            over_limits("<a><b t='", 9, 9),
+            Some(Over::Malformed { offset: 3 })
+        );
         for (text, depth, attributes) in cases {
             assert_eq!(over_limits(text, depth, attributes), None, "`{text}`");
             if depth > 0 {
