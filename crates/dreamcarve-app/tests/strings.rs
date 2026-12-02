@@ -297,6 +297,11 @@ const NAMES: &[(&str, &str, &str)] = &[
         "-R",
         "a flag of macOS's `open`: show the file in the Finder",
     ),
+    (
+        "shell/links.rs",
+        "url.dll,FileProtocolHandler",
+        "Windows' handler that opens a document with its program",
+    ),
 ];
 
 /// The file that carries the book's Keyboard chapter.

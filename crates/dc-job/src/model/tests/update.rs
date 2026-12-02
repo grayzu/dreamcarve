@@ -897,3 +897,62 @@ fn a_path_is_recorded_relative_only_when_it_will_be_followed() {
         );
     }
 }
+
+/// Capability 136, security review of slice 14: *Open* hands a file to
+/// the program the system opens it with, and the system runs a file
+/// that is a program. So it is offered only for a recorded path that
+/// is followed, whose name ends in a model format's extension (the
+/// last one, whatever its case), and that this session has read as a
+/// model. A project from a stranger that records `tray.command` beside
+/// itself gets no Open.
+#[test]
+fn open_is_offered_only_for_a_model_file_that_was_read() {
+    use crate::model::{is_model_name, may_open};
+    for hostile in [
+        "tray.command",
+        "tray.app",
+        "tray.exe",
+        "tray.lnk",
+        "tray.desktop",
+        "tray.scpt",
+        "tray.stl.command",
+        "tray.stl.",
+        "tray.stl ",
+        "tray",
+        ".stl/tray.sh",
+        "stl",
+        "",
+    ] {
+        assert!(!is_model_name(hostile), "{hostile:?}");
+        assert!(!may_open(hostile, true), "{hostile:?}");
+    }
+    for model in [
+        "tray.stl",
+        "tray.STL",
+        "models/tray.Obj",
+        "a.b.3mf",
+        "relief.png",
+        "relief.JPG",
+        "relief.jpeg",
+        "dem.tif",
+        "dem.TIFF",
+        "/home/jo/tray.stl",
+        r"C:\work\tray.stl",
+    ] {
+        assert!(is_model_name(model), "{model}");
+    }
+    assert!(may_open("tray.STL", true));
+    assert!(
+        !may_open("tray.stl", false),
+        "a model's name on a file that did not read as one"
+    );
+    // A path that is never followed is never opened, whatever it names.
+    for refused in [
+        "//host/share/tray.stl",
+        r"\\host\share\tray.stl",
+        "../tray.stl",
+        "models/NUL.stl",
+    ] {
+        assert!(!may_open(refused, true), "{refused}");
+    }
+}

@@ -513,7 +513,7 @@ fn properties_show_size_top_turn_and_source() {
     h.run();
     button(&h, "Show in folder").click();
     h.run();
-    let file = dreamcarve_shell::model_source::project_dir(&dir.join("job.dcv")).join("tray.stl");
+    let file = std::fs::canonicalize(dir.join("tray.stl")).unwrap();
     let asked = sources.asked();
     let handed: Vec<&String> = asked.iter().filter(|a| *a != "stat tray.stl").collect();
     assert_eq!(
@@ -524,8 +524,6 @@ fn properties_show_size_top_turn_and_source() {
         ],
         "the file, once it is found to be there, and nothing else: {asked:?}"
     );
-    let opened = asked.iter().position(|a| a.starts_with("open ")).unwrap();
-    assert_eq!(asked[opened - 1], "stat tray.stl", "looked at first");
 
     // Changed: the state says so, and Update is here too.
     std::fs::write(dir.join("tray.stl"), box_stl(30.0, 20.0, 12.0)).unwrap();
@@ -997,6 +995,73 @@ fn delete_and_paste_keep_a_models_project_whole() {
     let pasted = project.instances[0].id.clone();
     assert_eq!(field_value(&h, "Top"), "0", "its Top, in this stock");
     let _ = pasted;
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Security review of slice 14, capability 136: a project from a
+/// stranger records a program beside itself as a model's file. *Open*
+/// hands a file to the system, which runs a program, so it is offered
+/// only for a model file that was read as one: here it is off, with the
+/// reason, and nothing is launched. The file can be shown in its
+/// folder, which opens nothing. A model's name on a file that does not
+/// read as a model is not opened either.
+#[test]
+fn open_is_never_offered_for_a_file_that_is_no_model() {
+    let dir = scratch("links-hostile");
+    std::fs::write(dir.join("tray.stl"), box_stl(30.0, 20.0, 10.0)).unwrap();
+    std::fs::write(dir.join("tray.command"), "#!/bin/sh\ntouch pwned\n").unwrap();
+    std::fs::write(dir.join("fake.stl"), "#!/bin/sh\ntouch pwned\n").unwrap();
+    let mut project = dc_app::App::new_project().expect("a new project");
+    project.stock.thickness_mm = Some(20.0);
+    let mut project = with_model(&project, &dir.join("tray.stl"), "tray", "tray.command");
+    project = with_model(&project, &dir.join("tray.stl"), "fake", "fake.stl");
+    let job = dir.join("job.dcv");
+    std::fs::write(&job, dc_project::save(&project).unwrap()).unwrap();
+    let (dialogs, sources) = (QueuedDialogs::default(), RecordedSources::default());
+    let mut h = harness(
+        options_with(&dir.join("config"), Some(job), &dialogs, &sources),
+        1280.0,
+        1300.0,
+    );
+    settle(&mut h);
+    go_to(&mut h, "Design");
+    for _ in 0..3 {
+        look_twice(&mut h);
+    }
+    for (at, path) in [(0, "tray.command"), (1, "fake.stl")] {
+        let placed = h.state().app().project().instances[at].id.clone();
+        h.state_mut()
+            .app_mut()
+            .select(Selection::Instances(vec![placed]));
+        h.run();
+        assert!(h.query_by_label(path).is_some(), "{path}");
+        let open = button(&h, "Open");
+        assert!(open.accesskit_node().is_disabled(), "{path}: Open is off");
+        // A click on it does nothing, as on any disabled button.
+        sources.clear();
+        open.click();
+        h.run();
+        assert!(
+            sources.asked().iter().all(|a| !a.starts_with("open")),
+            "{:?}",
+            sources.asked()
+        );
+        assert!(
+            !button(&h, "Show in folder").accesskit_node().is_disabled(),
+            "{path}: it can be shown where it is"
+        );
+    }
+    button(&h, "Show in folder").click();
+    h.run();
+    let shown = std::fs::canonicalize(dir.join("fake.stl")).unwrap();
+    assert!(
+        sources
+            .asked()
+            .contains(&format!("show {}", shown.display())),
+        "{:?}",
+        sources.asked()
+    );
+    assert!(!dir.join("pwned").exists());
     std::fs::remove_dir_all(&dir).ok();
 }
 

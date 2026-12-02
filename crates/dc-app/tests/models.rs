@@ -947,6 +947,7 @@ fn a_models_source_reads_its_path_and_its_state() {
         (SourceShown::Changed, "Changed")
     );
     assert!(shown.on_disk);
+    assert!(shown.can_open, "a model's name, read as a model");
 
     harness
         .app
@@ -974,7 +975,59 @@ fn a_models_source_reads_its_path_and_its_state() {
     let shown = source(&harness, &block);
     assert_eq!(shown.shown, SourceShown::Unreadable);
     assert_eq!(shown.state, "Cannot be read: it ends early");
-    assert!(shown.on_disk, "it is there to open and look at");
+    assert!(shown.on_disk, "it is there, to be shown in its folder");
+    assert!(
+        !shown.can_open,
+        "a model's name on a file that did not read as one is not opened"
+    );
+
+    // A project can record any name. One that is no model's is never
+    // handed to the system to open, even once it has been read: the
+    // system runs a `.command`.
+    for hostile in [
+        "tray.command",
+        "tray.app",
+        "tray.exe",
+        "tray.lnk",
+        "tray.desktop",
+    ] {
+        let model = harness.app.project().models[0].clone();
+        harness
+            .run(Command::RelinkModel {
+                id: model.id.clone(),
+                source: Some(dc_project::ModelSource {
+                    path: hostile.into(),
+                    ..model.source.clone().unwrap()
+                }),
+            })
+            .expect("relinked");
+        for _ in 0..2 {
+            harness
+                .app
+                .links_mut()
+                .seen(hostile, Some(later), || Ok(found.stamp));
+        }
+        let shown = source(&harness, &block);
+        assert!(shown.on_disk, "{hostile} is there");
+        assert!(!shown.can_open, "{hostile} is not opened");
+    }
+    let model = harness.app.project().models[0].clone();
+    harness
+        .run(Command::RelinkModel {
+            id: model.id.clone(),
+            source: Some(dc_project::ModelSource {
+                path: "tray.STL".into(),
+                ..model.source.clone().unwrap()
+            }),
+        })
+        .expect("relinked");
+    for _ in 0..2 {
+        harness
+            .app
+            .links_mut()
+            .seen("tray.STL", Some(later), || Ok(found.stamp));
+    }
+    assert!(source(&harness, &block).can_open, "whatever its case");
 
     // The switch.
     harness

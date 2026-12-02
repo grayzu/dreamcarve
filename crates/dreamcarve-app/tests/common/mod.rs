@@ -133,8 +133,10 @@ pub fn options(config: &Path, open: Option<PathBuf>, dialogs: &QueuedDialogs) ->
 
 /// What a test's window asked of the file system for its models' links,
 /// in order: `stat <recorded path>`, `read <recorded path>`, `named
-/// <file>`, `open <file>` and `show <file>`. The answers are the
-/// computer's own, but nothing is opened or shown.
+/// <file>`, and `open <file>` and `show <file>` with the checked path
+/// the system would be handed (`open refused <recorded path>` when the
+/// check refuses it). The answers are the computer's own, but nothing
+/// is launched.
 #[derive(Debug, Clone, Default)]
 pub struct RecordedSources {
     asked: Arc<Mutex<Vec<String>>>,
@@ -183,12 +185,31 @@ impl dreamcarve_app::Sources for RecordedSources {
         dreamcarve_app::NativeSources.read_named(project_file, file)
     }
 
-    fn open(&self, file: &Path) {
-        self.note("open", &file.display().to_string());
+    fn open(&self, project_dir: Option<&Path>, recorded: &str) -> bool {
+        // What the computer's own would launch, and launches nothing.
+        match dreamcarve_app::vetted(project_dir, recorded, dreamcarve_app::Wanted::Open) {
+            Some(file) => {
+                self.note("open", &file.display().to_string());
+                true
+            }
+            None => {
+                self.note("open refused", recorded);
+                false
+            }
+        }
     }
 
-    fn show(&self, file: &Path) {
-        self.note("show", &file.display().to_string());
+    fn show(&self, project_dir: Option<&Path>, recorded: &str) -> bool {
+        match dreamcarve_app::vetted(project_dir, recorded, dreamcarve_app::Wanted::Show) {
+            Some(file) => {
+                self.note("show", &file.display().to_string());
+                true
+            }
+            None => {
+                self.note("show refused", recorded);
+                false
+            }
+        }
     }
 }
 
