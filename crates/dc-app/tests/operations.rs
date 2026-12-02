@@ -218,11 +218,17 @@ fn add_targets_the_selection_with_cli_defaults() {
             continue;
         };
         assert!(new.enabled(), "{kind:?} starts enabled");
-        assert_eq!(
-            new.targets(),
-            letters.as_slice(),
-            "{kind:?} targets the selection"
-        );
+        if matches!(kind, Kind::SurfaceRough | Kind::SurfaceFinish) {
+            // A surface operation cuts models, and the sign has none
+            // (`a_surface_operation_needs_a_model_and_takes_no_tool`).
+            assert!(new.targets().is_empty(), "{kind:?} targets models alone");
+        } else {
+            assert_eq!(
+                new.targets(),
+                letters.as_slice(),
+                "{kind:?} targets the selection"
+            );
+        }
         let record = fields::record(&new).unwrap();
         for depth in ["depth_mm", "flat_depth_mm", "glue_gap_mm", "plug_depth_mm"] {
             if let Some(value) = fields::get(&record, depth) {
@@ -243,8 +249,20 @@ fn add_targets_the_selection_with_cli_defaults() {
 fn add_menu_partitions_by_eligibility() {
     let strings = Strings::english();
     let plaque = common::plaque();
-    let available =
-        |selected: &[&str]| operations::add_menu(&plaque, &strings, &ids(selected), &[]);
+    let available = |selected: &[&str]| {
+        let mut menu = operations::add_menu(&plaque, &strings, &ids(selected), &[]);
+        // The plaque has no model, so the two surface kinds are listed
+        // last with that reason whatever is selected
+        // (`a_surface_operation_needs_a_model_and_takes_no_tool`).
+        let surface = |kind: &Kind| matches!(kind, Kind::SurfaceRough | Kind::SurfaceFinish);
+        assert!(!menu.available.iter().any(surface));
+        assert_eq!(
+            menu.unavailable.iter().filter(|(k, _)| surface(k)).count(),
+            2
+        );
+        menu.unavailable.retain(|(kind, _)| !surface(kind));
+        menu
+    };
 
     // Circles take every kind with a record.
     let holes = available(&["i5", "i6"]);
@@ -783,4 +801,107 @@ fn a_shape_clicked_shows_an_operation_that_cuts_it() {
         None,
         "nothing cuts it: the editor closes"
     );
+}
+
+/// Phase 7, slice 12 (capabilities 143, 144 and 150): the two surface
+/// kinds are in the Add menu after the others. A project with no model
+/// lists each with that reason, whatever is selected; a project with a
+/// model offers both, with nothing selected too. A new one has the
+/// settings of its capability's table, targets the selected models (not
+/// the shapes selected with them), or the project's only model, or none
+/// when there are several to choose from, and takes **no tool**, though
+/// the project has tools it could cut with: its feeds and its spacing
+/// follow from the tool, so the user picks it.
+#[test]
+fn a_surface_operation_needs_a_model_and_takes_no_tool() {
+    use dc_project::test_support::relief_project;
+    use dc_project::{Boundary, FinishStrategy};
+    let strings = Strings::english();
+    assert_eq!(
+        Kind::ALL[8..],
+        [Kind::SurfaceRough, Kind::SurfaceFinish],
+        "the last two of the menu"
+    );
+
+    let plaque = common::plaque();
+    for selected in [ids(&[]), ids(&["i4"])] {
+        let menu = operations::add_menu(&plaque, &strings, &selected, &[]);
+        let reasons: Vec<(Kind, Option<&str>)> = menu
+            .unavailable
+            .iter()
+            .filter(|(kind, _)| matches!(kind, Kind::SurfaceRough | Kind::SurfaceFinish))
+            .map(|(kind, reason)| (*kind, reason.as_deref()))
+            .collect();
+        assert_eq!(
+            reasons,
+            [
+                (Kind::SurfaceRough, Some("A Surface Rough needs a model")),
+                (Kind::SurfaceFinish, Some("A Surface Finish needs a model")),
+            ]
+        );
+        assert!(operations::add(&plaque, &strings, Kind::SurfaceRough, &selected, &[]).is_none());
+    }
+
+    // The relief: a rectangle `i1` and two models, `i2` and `i3`.
+    let mut relief = relief_project();
+    relief.operations.clear();
+    for selected in [ids(&[]), ids(&["i1"]), ids(&["i2"])] {
+        let menu = operations::add_menu(&relief, &strings, &selected, &[]);
+        for kind in [Kind::SurfaceRough, Kind::SurfaceFinish] {
+            assert!(menu.available.contains(&kind), "{kind:?} with {selected:?}");
+        }
+    }
+    let new = |project: &Project, kind, selected: &[&str]| {
+        let command = operations::add(project, &strings, kind, &ids(selected), &[])
+            .expect("offered with a model");
+        let Command::AddOperation(op) = command else {
+            panic!("an AddOperation");
+        };
+        op
+    };
+    // The selected models, and not the shape selected with them.
+    let rough = new(&relief, Kind::SurfaceRough, &["i1", "i3"]);
+    assert_eq!(rough.targets(), ids(&["i3"]).as_slice());
+    assert_eq!(rough.name(), "Surface Rough 1");
+    // Two models and none selected: the user says which.
+    assert!(new(&relief, Kind::SurfaceFinish, &[]).targets().is_empty());
+    assert!(
+        new(&relief, Kind::SurfaceFinish, &["i1"])
+            .targets()
+            .is_empty()
+    );
+    // One model: that one.
+    let mut one = relief.clone();
+    one.instances
+        .retain(|instance| instance.id.as_str() != "i3");
+    assert_eq!(
+        new(&one, Kind::SurfaceFinish, &[]).targets(),
+        ids(&["i2"]).as_slice()
+    );
+
+    // No tool, with an end mill and a ball nose in the project.
+    assert_eq!(operations::fitting_tool(&relief, Kind::SurfaceRough), None);
+    assert_eq!(operations::fitting_tool(&relief, Kind::SurfaceFinish), None);
+    let Operation::SurfaceRough(rough) = rough else {
+        panic!("a Surface Rough");
+    };
+    assert_eq!(rough.tool.as_str(), "");
+    assert_eq!(rough.boundary, Boundary::AroundModel);
+    assert_eq!((rough.leave_radial_mm, rough.leave_axial_mm), (0.0, 0.0));
+    let Operation::SurfaceFinish(finish) = new(&relief, Kind::SurfaceFinish, &["i2"]) else {
+        panic!("a Surface Finish");
+    };
+    assert_eq!(finish.tool.as_str(), "");
+    assert_eq!(finish.strategy, FinishStrategy::Parallel);
+    assert_eq!(finish.cleanup, None);
+    assert!(finish.adaptive, "on by default, for Waterline");
+    // Its picker lists what it cuts with, and nothing else.
+    let offered = |op: &Operation| -> Vec<String> {
+        dc_app::editor::offered_tools(&relief, op)
+            .iter()
+            .map(|tool| tool.id.as_str().to_owned())
+            .collect()
+    };
+    assert_eq!(offered(&Operation::SurfaceRough(rough)), ["t1", "t2"]);
+    assert_eq!(offered(&Operation::SurfaceFinish(finish)), ["t1", "t2"]);
 }

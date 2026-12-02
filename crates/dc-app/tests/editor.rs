@@ -94,10 +94,32 @@ fn still_to_come(kind: Kind) -> &'static [&'static str] {
         Kind::Inlay => &[],
         // Complete in slice 15 (#544).
         Kind::PhotoVCarve => &[],
-        // Format 33: no rows yet, and not in `Kind::ALL`, so nothing is
-        // asked of them here until phase 7's slices 10 and 11.
+        // Complete in phase 7's slice 12.
         Kind::SurfaceRough | Kind::SurfaceFinish => &[],
     }
+}
+
+/// The rows of a Surface Finish that no record reaches yet, because the
+/// cutting they set is not built (`editor::surface::BUILT`): Waterline's
+/// Step-down and Adaptive, the slope range, the cleanup after roughing.
+/// Their rows are in the table, behind the flags; the slice that sets a
+/// flag takes its rows out of this list by doing so, and from then on
+/// each must be reached like any other.
+fn not_built(kind: Kind) -> Vec<&'static str> {
+    let built = editor::surface::BUILT;
+    let mut rows = Vec::new();
+    if kind == Kind::SurfaceFinish {
+        if !built.waterline {
+            rows.extend(["step_down_mm", "adaptive"]);
+        }
+        if !built.slope_range {
+            rows.extend(["slope_min_deg", "slope_max_deg"]);
+        }
+        if !built.cleanup {
+            rows.extend(["cleanup", "cleanup.walls", "cleanup.floors"]);
+        }
+    }
+    rows
 }
 
 /// A project with every kind's tools and targets: the phase 3 sign (end
@@ -173,7 +195,8 @@ fn explore(project: &Project, op: &Operation, known: &[&str], found: &mut Vec<Op
 /// The records one of `row`'s choices or switches makes of `op`.
 fn one_step(project: &Project, op: &Operation, row: &fields::Row) -> Vec<Operation> {
     match row.kind {
-        FieldKind::Choice(options) => (0..options.len())
+        // A strategy that is not built is refused, and so not reached.
+        FieldKind::Choice(options) | FieldKind::Strategy(options) => (0..options.len())
             .filter_map(|i| editor::choose(project, op, row, i).ok().flatten())
             .filter_map(updated)
             .collect(),
@@ -325,10 +348,11 @@ fn fields_table_matches_the_records() {
                 );
             }
         }
+        let waiting = not_built(kind);
         for row in table {
             assert!(
-                reached.contains(row.key),
-                "{kind:?}: row `{}` applies to no record the table reaches",
+                reached.contains(row.key) != waiting.contains(&row.key),
+                "{kind:?}: row `{}` applies to no record the table reaches, or is listed as not built and is reached",
                 row.key
             );
             assert!(
@@ -482,6 +506,7 @@ fn groups_render_in_the_fixed_order() {
             Group::Depth,
             Group::MaleBoard,
             Group::Strategy,
+            Group::Boundary,
             Group::EntryAndLeads,
             Group::CornersAndTabs,
             Group::CutOut,
@@ -4362,8 +4387,10 @@ mod fields {
             // The Picture in the targets' place (the record's `image`),
             // the V-bit, the maximum depth (slice 15, #544).
             Kind::PhotoVCarve => &["image", "tool", "max_depth_mm"],
-            // Format 33: no rows until phase 7's slices 10 and 11.
-            Kind::SurfaceRough | Kind::SurfaceFinish => &[],
+            // Phase 7, slice 12: a rough needs its models and a tool;
+            // a finish its strategy too.
+            Kind::SurfaceRough => &["targets", "tool"],
+            Kind::SurfaceFinish => &["targets", "tool", "strategy"],
         }
     }
 

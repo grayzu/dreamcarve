@@ -703,3 +703,83 @@ pub fn gouged_plaque(dir: &Path) -> PathBuf {
     std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
     path
 }
+
+/// A project for the surface operations' window tests and review
+/// pictures (phase 7, slice 12), written into `dir`: the relief example
+/// (an 80 × 80 × 8 mm stock, the model `relief` on
+/// it, the 1/4 in end mill `t1`) with no operation, and added to it: a
+/// 3 mm ball nose `t2`, a 60° V-bit `t3`, a 3 mm drill `t4`; a closed
+/// `frame` round the model, a closed `island` on it, and an open
+/// `scratch`.
+pub fn surface_job(dir: &Path) -> PathBuf {
+    use dc_geometry::{Point, Polyline, Transform, Vertex};
+    use dc_project::{FeatureDefinition, FeatureInstance, InstanceId, ToolId, ToolKind};
+    let bytes = std::fs::read(fixture("relief.dcv")).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    project.operations.clear();
+    // The example's tabs hold its cut-out, which is gone.
+    project.tabs.clear();
+    let mill = project.tools[0].clone();
+    for (id, name, cutter, diameter_mm) in [
+        ("t2", "3 mm ball nose", ToolKind::BallNose, 3.0),
+        (
+            "t3",
+            "60° V-bit",
+            ToolKind::VBit {
+                included_angle_deg: 60.0,
+            },
+            6.35,
+        ),
+        ("t4", "3 mm drill", ToolKind::Drill, 3.0),
+    ] {
+        let mut tool = mill.clone();
+        tool.id = ToolId::new(id);
+        tool.name = name.to_owned();
+        tool.cutter = cutter;
+        tool.diameter_mm = diameter_mm;
+        tool.number = None;
+        tool.step_down_mm = Some(1.0);
+        tool.step_over_fraction = Some(0.1);
+        project.tools.push(tool);
+    }
+    let open = Polyline::new(vec![Vertex::line(0.0, 0.0), Vertex::line(20.0, 5.0)], false);
+    for (id, profile, at) in [
+        (
+            "frame",
+            Polyline::rect(Point::new(0.0, 0.0), 76.0, 76.0),
+            (2.0, 2.0),
+        ),
+        (
+            "island",
+            Polyline::rect(Point::new(0.0, 0.0), 10.0, 10.0),
+            (35.0, 35.0),
+        ),
+        ("scratch", open, (5.0, 74.0)),
+    ] {
+        let definition = FeatureDefinition {
+            id: dc_project::DefinitionId::new(format!("d-{id}")),
+            name: id.to_owned(),
+            shape: None,
+            profiles: vec![profile],
+            model: None,
+        };
+        project.instances.push(FeatureInstance {
+            id: InstanceId::new(id),
+            definition: definition.id.clone(),
+            transform: Transform::translate(at.0, at.1),
+            name: id.to_owned(),
+            visible: true,
+            locked: false,
+            construction: false,
+            group: None,
+            z_top_mm: None,
+            z_bottom_mm: None,
+        });
+        project
+            .definitions
+            .insert(definition.id.clone(), definition);
+    }
+    let path = dir.join("surface.dcv");
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    path
+}
