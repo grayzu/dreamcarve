@@ -424,23 +424,25 @@ fn contains(outer: &[Region], inner: &[Region]) -> bool {
     dc_geometry::area_mm2(&outside) <= noise_mm2(inner)
 }
 
-/// The floor a Pocket has cut round the targets, mm above the stock
-/// bottom: the stock top less the depth of the deepest enabled Pocket
-/// whose area, its targets' closed outlines nested as it cuts them,
-/// contains every part of `outline`. A Pocket under only part of it
-/// does not count: the rest of the model stands on uncut stock. `None`
-/// when there is no such Pocket.
+/// Every enabled Pocket whose area, its targets' closed outlines nested
+/// as it cuts them, contains every part of `outline`: each as its
+/// floor, mm above the stock bottom (the stock top less its depth), and
+/// its area. The lowest of the floors is the floor a surface operation
+/// is raised to; each area bounds a Surface Rough's levels at and above
+/// its floor (upstream's related subtracts). A Pocket under only part of
+/// the outline does not count: the rest of the model stands on uncut
+/// stock.
 ///
 /// A Pocket whose own targets cannot be resolved is passed over: it
 /// fails its own generation, and passing it over leaves this
 /// operation's floor lower, at the models' own bottom, never below it.
-pub(crate) fn pocket_floor_mm(
+pub(crate) fn containing_pockets(
     project: &Project,
     outline: &[Region],
     thickness_mm: f64,
-) -> Option<f64> {
+) -> Vec<(f64, Vec<Region>)> {
     if outline.is_empty() {
-        return None;
+        return Vec::new();
     }
     project
         .operations
@@ -457,10 +459,9 @@ pub(crate) fn pocket_floor_mm(
                 .collect::<Result<_, _>>()
                 .ok()?;
             let (area, _) = nest(contours).ok()?;
-            contains(&area, outline).then_some(depth_mm)
+            contains(&area, outline).then_some((thickness_mm - depth_mm, area))
         })
-        .reduce(f64::max)
-        .map(|deepest_mm| thickness_mm - deepest_mm)
+        .collect()
 }
 
 /// Which side of its outline a Profile's cutter runs, and so where a

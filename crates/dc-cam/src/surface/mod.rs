@@ -180,6 +180,9 @@ struct Reach {
     within: Option<Vec<Region>>,
     /// Whether the boundary is *Around the model*.
     around_model: bool,
+    /// The enabled Pockets whose area contains every target's outline,
+    /// each as its floor, mm above the stock bottom, and its area.
+    pockets: Vec<(f64, Vec<Region>)>,
 }
 
 /// What of an operation a surface is made from.
@@ -326,7 +329,11 @@ impl Surface {
             .iter()
             .map(|t| t.z_top_mm)
             .fold(f64::NEG_INFINITY, f64::max);
-        let pocket_mm = boundary::pocket_floor_mm(project, &outline, stock_top_z_mm);
+        let pockets = boundary::containing_pockets(project, &outline, stock_top_z_mm);
+        let pocket_mm = pockets
+            .iter()
+            .map(|(floor_mm, _)| *floor_mm)
+            .reduce(f64::min);
         let floor_z_mm =
             lowest_mm.max(pocket_mm.unwrap_or(0.0)).max(0.0) + asked.leave_above_floor_mm;
         let mut warnings = Vec::new();
@@ -359,6 +366,7 @@ impl Surface {
             keep_out: keep_out.clone(),
             within: within.clone(),
             around_model: matches!(asked.boundary, Boundary::AroundModel),
+            pockets,
         };
         let kept = if keep_out.is_empty() && within.is_none() {
             Kept::none(asked.tip, stock_top_z_mm)

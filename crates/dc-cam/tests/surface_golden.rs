@@ -75,13 +75,14 @@ fn by_level(cuts: impl Iterator<Item = Cut>) -> Levels {
 }
 
 /// PureCutCNC's level cuts for case `name`, mapped to DreamCarve's
-/// project space: `x = 25.4 · x`, `y = 25.4 · (3 − y)`, `z = 25.4 · z`.
+/// project space. The cases are in millimetres, Y-down with the
+/// origin's Y at the stock's far edge, 76.2 mm: `y = 76.2 − y`.
 fn golden(name: &str) -> Levels {
     let text = std::fs::read_to_string(golden_dir(name).join("toolpath.json")).unwrap();
     let json: serde_json::Value = serde_json::from_str(&text).unwrap();
     let point = |v: &serde_json::Value| {
         let of = |axis: &str| v[axis].as_f64().expect("a coordinate");
-        Point3::new(of("x") * 25.4, (3.0 - of("y")) * 25.4, of("z") * 25.4)
+        Point3::new(of("x"), 76.2 - of("y"), of("z"))
     };
     let moves = json[0]["toolpath"]["moves"].as_array().expect("moves");
     by_level(
@@ -171,45 +172,110 @@ fn levels(name: &str) -> (Levels, Levels) {
     (golden, ours)
 }
 
-/// Each level's cuts as sets, both ways, within `allowed_mm`, and the
-/// lengths cut within `length_fraction` of each other.
-fn compare(name: &str, allowed_mm: f64, length_fraction: f64) -> Result<(), String> {
+/// Each level's cuts as sets, both ways, within `allowed_mm` outside
+/// the corners' neighbourhoods ([`corner_discs`]).
+fn compare(name: &str, levels_compared: &[i64], allowed_mm: f64) -> Result<(), String> {
     let (golden, ours) = levels(name);
-    for (level, golden_cuts) in &golden {
-        let ours_cuts = &ours[level];
-        let (out, back) = (
-            farthest_mm(golden_cuts, ours_cuts),
-            farthest_mm(ours_cuts, golden_cuts),
-        );
+    for level in levels_compared {
+        let (golden_cuts, ours_cuts) = (&golden[level], &ours[level]);
+        let discs = corner_discs(golden_cuts, ours_cuts);
+        let (out, at_out) = farthest_outside(golden_cuts, ours_cuts, &discs);
+        let (back, at_back) = farthest_outside(ours_cuts, golden_cuts, &discs);
         if out > allowed_mm || back > allowed_mm {
             return Err(format!(
-                "{name}, level {level}: PureCutCNC's cuts are up to {out:.4} mm from DreamCarve's and DreamCarve's up to {back:.4} mm from PureCutCNC's, over {allowed_mm}"
-            ));
-        }
-        let (g, o) = (length_mm(golden_cuts), length_mm(ours_cuts));
-        if (g - o).abs() > length_fraction * g {
-            return Err(format!(
-                "{name}, level {level}: PureCutCNC cuts {g:.2} mm and DreamCarve {o:.2} mm"
+                "{name}, level {level}: away from corners PureCutCNC's cuts are up to {out:.4} mm from DreamCarve's (at {at_out:?}) and DreamCarve's up to {back:.4} mm from PureCutCNC's (at {at_back:?}), over {allowed_mm}"
             ));
         }
     }
     Ok(())
 }
 
-/// The block: the same 19 levels, and at each the two programs' cuts
-/// within 1.2 mm of each other with their lengths within 2.5 %. The
-/// 1.2 mm is the envelope's corners, round here and square upstream
-/// (the case's README).
+/// The block's levels where only the ring along the model's wall is cut,
+/// in tenths of a micron: 6.35 mm and below.
+const BLOCK_WALL_LEVELS: [i64; 6] = [63_500, 50_800, 38_100, 25_400, 12_700, 10_160];
+
+/// How far apart the two programs' rings are inside the block's
+/// envelope, where rings stepping in from the wall and out from the
+/// model close on each other, mm: three quarters of a step-over. The
+/// case's README says why.
+const BLOCK_INTERIOR_MM: f64 = 0.8;
+
+/// The block (maintainer's decision of 2026-12-02: round corners stay,
+/// corners are not compared).
+///
+/// - The same 19 levels.
+/// - On the six levels where only the ring along the model's wall is
+///   cut, each program's cuts are within 0.01 mm of the other's outside
+///   the corners' neighbourhoods, and inside one DreamCarve's ring is
+///   never farther from the model's outline than PureCutCNC's corner
+///   is: the difference is only that DreamCarve stays closer.
+/// - On the thirteen levels that clear the envelope's inside, the same
+///   comparison holds within [`BLOCK_INTERIOR_MM`] and the lengths cut
+///   agree within 2.5 %.
 #[test]
 fn surface_block_rough() {
-    assert_eq!(levels("surface-block-rough").0.len(), 19);
-    compare("surface-block-rough", 1.2, 0.025).unwrap();
+    let name = "surface-block-rough";
+    let (golden, ours) = levels(name);
+    assert_eq!(golden.len(), 19);
+    compare(name, &BLOCK_WALL_LEVELS, STRICT_MM).unwrap();
+    // The model's outline, which its mesh's bounds are.
+    let (low, high) = (Point::new(12.7, 12.7), Point::new(88.9, 57.15));
+    let from_outline = |p: Point| {
+        let dx = (low.x - p.x).max(p.x - high.x).max(0.0);
+        let dy = (low.y - p.y).max(p.y - high.y).max(0.0);
+        dx.hypot(dy)
+    };
+    for level in BLOCK_WALL_LEVELS {
+        let discs = corner_discs(&golden[&level], &ours[&level]);
+        assert_eq!(discs.len(), 8, "level {level}: two rings' corners");
+        for (corner, radius_mm) in discs {
+            // (√2 − 1) of the ring's offset from the outline, and 2.42
+            // times that round the corner.
+            assert!(radius_mm < 2.7, "level {level}: {radius_mm}");
+            for &(a, b) in &ours[&level] {
+                for p in [a.xy(), b.xy()] {
+                    if corner.distance_to(p) <= radius_mm {
+                        assert!(
+                            from_outline(p) <= from_outline(corner) + STRICT_MM,
+                            "level {level}: at {p:?} DreamCarve is farther from the model than PureCutCNC's corner {corner:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    let clearing: Vec<i64> = golden
+        .keys()
+        .copied()
+        .filter(|level| !BLOCK_WALL_LEVELS.contains(level))
+        .collect();
+    assert_eq!(clearing.len(), 13);
+    compare(name, &clearing, BLOCK_INTERIOR_MM).unwrap();
+    for level in clearing {
+        let (g, o) = (length_mm(&golden[&level]), length_mm(&ours[&level]));
+        assert!((g - o).abs() <= 0.025 * g, "level {level}: {g} and {o} mm");
+    }
 }
 
+/// How far a cut of PureCutCNC's is from DreamCarve's ring round the
+/// boss, mm: twice what thinning a section may move it (0.0159 mm for
+/// this cutter), since each program rings its own thinned section.
+/// Measured 0.0188.
+const IN_POCKET_RING_MM: f64 = 0.02;
+
+/// How far a cut of DreamCarve's ring is from the nearest piece of the
+/// ring PureCutCNC cuts, mm: half the widest gap between its pieces.
+/// Measured 2.129.
+const IN_POCKET_GAP_MM: f64 = 2.2;
+
 /// The model in a pocket: the same 5 levels, the lowest the Pocket's
-/// floor and what is left above it, and every cut of PureCutCNC's within
-/// 0.1 mm of one of DreamCarve's at its level. DreamCarve cuts more: it
-/// clears round the model's whole outline (the case's README).
+/// floor and what is left above it, and at each one ring round the boss
+/// that stands above the floor. Every cut of PureCutCNC's is within
+/// [`IN_POCKET_RING_MM`] of DreamCarve's ring. PureCutCNC cuts its ring
+/// in twelve pieces with gaps between them (the band it cuts in is a
+/// thousandth of a millimetre wide and breaks up); DreamCarve cuts all
+/// of it, so its cuts are within [`IN_POCKET_GAP_MM`] of PureCutCNC's,
+/// along the ring.
 #[test]
 fn surface_model_in_pocket_rough() {
     let name = "surface-model-in-pocket-rough";
@@ -218,23 +284,19 @@ fn surface_model_in_pocket_rough() {
     assert_eq!(golden.keys().next(), Some(&137_160));
     for (level, golden_cuts) in &golden {
         let out = farthest_mm(golden_cuts, &ours[level]);
-        assert!(out <= 0.1, "{name}, level {level}: {out} mm");
+        assert!(out <= IN_POCKET_RING_MM, "{name}, level {level}: {out} mm");
+        let back = farthest_mm(&ours[level], golden_cuts);
+        assert!(back <= IN_POCKET_GAP_MM, "{name}, level {level}: {back} mm");
     }
 }
 
-/// What the design's open question 8 asks: each level's rings as sets
-/// within 0.01 mm.
+/// The block's thirteen clearing levels at 0.01 mm outside the corners.
 #[test]
-#[ignore = "the ring round the model has round corners here and mitred ones in PureCutCNC, up to 1.08 mm apart (tests/golden/surface-block-rough/README.md); the maintainer's to settle"]
+#[ignore = "inside the envelope the rings differ by up to 0.75 mm away from any corner: round rings from the model meet the rings from the wall elsewhere than mitred ones do, and the ring tree's own thinning moves the innermost ring (tests/golden/surface-block-rough/README.md); not matched as decided, the maintainer's to settle"]
 fn surface_block_rough_strict() {
-    compare("surface-block-rough", STRICT_MM, 0.001).unwrap();
-}
-
-/// As [`surface_block_rough_strict`], for the model in a pocket.
-#[test]
-#[ignore = "DreamCarve's envelope is the model's stored outline, PureCutCNC's its section at the pocket's floor, so DreamCarve clears round the whole plate (tests/golden/surface-model-in-pocket-rough/README.md); the maintainer's to settle"]
-fn surface_model_in_pocket_rough_strict() {
-    compare("surface-model-in-pocket-rough", STRICT_MM, 0.001).unwrap();
+    let name = "surface-block-rough";
+    let all: Vec<i64> = levels(name).0.keys().copied().collect();
+    compare(name, &all, STRICT_MM).unwrap();
 }
 
 /// Surface Finish with the Parallel strategy against PureCutCNC's two
@@ -613,4 +675,56 @@ fn surface_cone_parallel() {
     eprintln!("{name}: {heights:?}");
     assert!(heights.above_mm <= CONE_PARALLEL_ABOVE_MM, "{heights:?}");
     assert!(heights.below_mm <= CONE_PARALLEL_BELOW_MM, "{heights:?}");
+}
+
+/// The corners of `golden`'s cuts, each with the radius of its
+/// neighbourhood: a point where consecutive cuts turn by more than 20°,
+/// and round it the disc of radius `2.42 · g + 0.05` mm, `g` being how
+/// far the corner is from `ours`.
+fn corner_discs(golden: &[Cut], ours: &[Cut]) -> Vec<(Point, f64)> {
+    let mut discs = Vec::new();
+    for pair in golden.windows(2) {
+        let ((a, b), (c, d)) = (pair[0], pair[1]);
+        if b.xy().distance_to(c.xy()) > 1e-6 {
+            continue;
+        }
+        let (u, v) = (b.xy() - a.xy(), d.xy() - c.xy());
+        let turn = u.cross(v).atan2(u.dot(v)).abs();
+        if turn > 20.0_f64.to_radians() {
+            let gap = ours
+                .iter()
+                .map(|cut| distance_mm(b.xy(), *cut))
+                .fold(f64::INFINITY, f64::min);
+            discs.push((b.xy(), 2.42 * gap + 0.05));
+        }
+    }
+    discs
+}
+
+/// [`farthest_mm`], leaving out the points in a corner's neighbourhood.
+fn farthest_outside(from: &[Cut], to: &[Cut], discs: &[(Point, f64)]) -> (f64, Point) {
+    let mut farthest = (0.0_f64, Point::default());
+    for &(a, b) in from {
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a few hundred samples"
+        )]
+        let steps = (a.xy().distance_to(b.xy()) / SAMPLE_MM).ceil().max(1.0) as u32;
+        for k in 0..=steps {
+            let t = f64::from(k) / f64::from(steps);
+            let p = Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            if discs.iter().any(|(at, r)| at.distance_to(p) <= *r) {
+                continue;
+            }
+            let nearest = to
+                .iter()
+                .map(|cut| distance_mm(p, *cut))
+                .fold(f64::INFINITY, f64::min);
+            if nearest > farthest.0 {
+                farthest = (nearest, p);
+            }
+        }
+    }
+    farthest
 }

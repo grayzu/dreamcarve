@@ -1267,13 +1267,29 @@ the steps above:
 - **Each level is checked as a Pocket's passes are** (S9): the cutter's
   footprint along its cuts in the level's own area, its centre on every
   ramp and helix in the level's tool-centre area.
-- **Parity** is compared at the toolpath until slice 12 writes a
-  program (`crates/dc-cam/tests/surface_golden.rs`). The levels of both
-  fixtures match. The rings do not yet match within 0.01 mm: upstream
-  mitres the envelope's corners where every growth here is round, and
-  under a pocket it takes the envelope from the model's section at the
-  floor where this takes the stored outline. Each case's README has the
-  figures; both are the maintainer's to settle (open question 8).
+- **Under a Pocket the ring follows the model at the floor**
+  (upstream's `useModelFloorEnvelope`): when an enabled Pocket's area
+  contains every target's outline, the envelope is grown from the
+  models' sections at the operation's levels, joined (what stands above
+  the floor), not from the stored outline, and each level is held to
+  the areas of the Pockets whose floor it is at or above. What of a
+  model is under the floor is stock and does not widen the ring.
+- **Parity** (the maintainer, 2026-12-02; open question 8) is compared
+  at the toolpath until slice 12 writes a program
+  (`crates/dc-cam/tests/surface_golden.rs`), on the two fixtures
+  converted to millimetres, since upstream's margins and thinning
+  tolerance are in project units. Round corners stay: corners are not
+  compared, a corner's neighbourhood being the disc of `2.42 · g +
+  0.05` mm round a turn of upstream's of over 20°, `g` its distance
+  from DreamCarve's cuts. Asserted: the levels exactly; the rings along
+  the model's wall within 0.01 mm outside corners, and never farther
+  from the model inside one; the ring round a model in a recess within
+  0.02 mm (twice the thinning tolerance). Not matched: inside the
+  block's envelope the rings differ by up to 0.75 mm away from corners
+  (where round rings from the model meet the rings from the wall, and
+  where the ring tree's thinning moves the innermost ring), held at
+  0.8 mm with the 0.01 mm comparison ignored. Each case's README has
+  the figures.
 
 ### Surface Finish: Parallel
 
@@ -1970,7 +1986,7 @@ written.
 | 5 | The stored mesh is the file's `f32` numbers with the choices applied at load, not the placed mesh. | Yes: Units, Up and Turn stay editable, an update is a payload swap, and the file is half the size `f64` would make it. |
 | 6 | Polling file times every 2 s, or a watcher crate. | Polling: no dependency, no platform differences, and a change is seen within 2 s of the window having focus, which is when the user looks. |
 | 7 | FNV-1a as the fingerprint. | Yes: it tells a changed file from an unchanged one, which is all it is for, and it is already in the tree. |
-| 8 | Rough clears each level through DreamCarve's Pocket code, split to cut one level at a time (slice 9). | Yes (the maintainer, 2026-12-01). `dc_cam::pocket` is itself the port of the PureCutCNC code upstream's rough calls (`pocket.ts`, `pocketPatterns.ts`) and matches it in the Pocket goldens, so rough parity is held as those are: each level's rings as sets and its links by length, within 0.01 mm. The alternatives were a second copy of the clearing for rough alone, which would drift from Pocket's; running one hidden Pocket operation a level, which retracts and re-enters where a link would do; and roughing straight off the height grid, which has no upstream and no Offset strategy. |
+| 8 | Rough clears each level through DreamCarve's Pocket code, split to cut one level at a time (slice 9). | Yes (the maintainer, 2026-12-01). `dc_cam::pocket` is itself the port of the PureCutCNC code upstream's rough calls (`pocket.ts`, `pocketPatterns.ts`) and matches it in the Pocket goldens, so rough parity is held as those are: each level's rings as sets and its links by length, within 0.01 mm. The alternatives were a second copy of the clearing for rough alone, which would drift from Pocket's; running one hidden Pocket operation a level, which retracts and re-enters where a link would do; and roughing straight off the height grid, which has no upstream and no Offset strategy. **Parity as held (the maintainer, 2026-12-02):** DreamCarve's rings keep round corners, the true offset of the model, and no mitred kernel is built; the fixtures are compared in millimetres; levels exactly, wall rings' straight runs within 0.01 mm with corners left out, a ring in a recess within 0.02 mm. Rings inside the block's envelope are within 0.8 mm, which is open ("Surface Rough", as built). |
 | 9 | `surface_finish_outside_rough` reads two operations, which no warning has done. | It is raised by `dc_job::build`, where every operation is in hand, and is a warning only. |
 | 10 | The Model layer shows the model in place of the stock, not over it. | In place: one height texture, no blending. Functional 133 is amended to say so. |
 | 11 | `tiff` is the one new dependency. | Taken, decode only, and it reads 32-bit float (the maintainer, 2026-12-01): elevation and depth data is usually published as float GeoTIFF, so a reader of 8 and 16 bits alone would carry the dependency and still refuse the files that are the reason for it. |
