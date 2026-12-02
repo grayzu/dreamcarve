@@ -311,13 +311,16 @@ fn mesa() -> Stood {
     )
 }
 
-/// Acceptance 180 and ports of `testWaterlineGeneratesContourMoves` and
-/// `testReachablePlateauTopIsMachined`: with only its levels' rings, a
-/// Waterline cuts a ring at the top, at each step, at the floor and at
-/// each flat's own height, where the cutter stands on the flat with its
-/// side the stand-off from the wall above; with rings added, every
-/// point of each flat and of the top is under the flat cutter at the
-/// flat's own height.
+/// Acceptance 180, functional 144 and ports of
+/// `testWaterlineGeneratesContourMoves` and
+/// `testReachablePlateauTopIsMachined`: a Waterline cuts a ring at the
+/// top, at each step, at the floor and at each flat's own height, where
+/// the cutter stands on the flat with its side the stand-off from the
+/// wall above; and, Adaptive on or off, every point of each flat and of
+/// the top is under the flat cutter at the flat's own height
+/// (functional 144: "Waterline adds rings on flats and at the model's
+/// top"; only the rings between levels are Adaptive's). With Adaptive
+/// off, rings are added at the top and the flats alone.
 #[test]
 fn flats_and_the_top_get_their_rings() {
     let mesa = mesa();
@@ -325,10 +328,41 @@ fn flats_and_the_top_get_their_rings() {
     let op = levels_only("s", "t1", 0.4, 4.0);
     let (toolpath, warnings, pieces) = cut(&mesa.project, &op);
     assert!(warnings.is_empty(), "{warnings:?}");
-    let mut found: Vec<f64> = pieces.iter().map(|p| p.bound_mm).collect();
+    let mut found: Vec<f64> = pieces
+        .iter()
+        .filter(|p| !p.added)
+        .map(|p| p.bound_mm)
+        .collect();
     found.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
     assert_eq!(found, vec![14.0, 11.0, 10.0, 8.0, 6.0, 5.0]);
-    assert!(pieces.iter().all(|p| p.closed && !p.added));
+    assert!(pieces.iter().all(|p| p.closed));
+    for piece in pieces.iter().filter(|p| p.added) {
+        assert!(
+            [14.0, 11.0, 8.0]
+                .iter()
+                .any(|flat| (piece.bound_mm - flat).abs() < 1e-9),
+            "a ring added off the top and the flats with Adaptive off, at {}",
+            piece.bound_mm
+        );
+    }
+    let flats_cut = |toolpath: &Toolpath, adaptive: &str| {
+        let at = positions(toolpath);
+        for (flat_mm, from_mm, to_mm) in [(14.0, 0.0, 3.9), (11.0, 4.1, 8.9), (8.0, 9.1, 13.9)] {
+            for ring in 0..=12 {
+                let r = from_mm + (to_mm - from_mm) * f64::from(ring) / 12.0;
+                for spoke in 0..24 {
+                    let a = f64::from(spoke) * std::f64::consts::TAU / 24.0;
+                    let q = Point::new(centre.x + r * a.cos(), centre.y + r * a.sin());
+                    assert!(
+                        at.iter().any(|p| (p.z - flat_mm).abs() < 0.01
+                            && p.xy().distance_to(q) <= 3.175),
+                        "Adaptive {adaptive}: the flat at {flat_mm} mm is not cut at {q:?}"
+                    );
+                }
+            }
+        }
+    };
+    flats_cut(&toolpath, "off");
     let surface = Surface::of_finish(&mesa.project, &op).unwrap();
     let (fine, _) = surface
         .refined(surface_finish_cell_mm(&mesa.project, &op).unwrap())
@@ -350,21 +384,7 @@ fn flats_and_the_top_get_their_rings() {
     let (toolpath, warnings, pieces) = cut(&mesa.project, &waterline("s", "t1", 0.4, 4.0));
     assert!(warnings.is_empty(), "{warnings:?}");
     assert!(pieces.iter().any(|p| p.added));
-    let at = positions(&toolpath);
-    for (flat_mm, from_mm, to_mm) in [(14.0, 0.0, 3.9), (11.0, 4.1, 8.9), (8.0, 9.1, 13.9)] {
-        for ring in 0..=12 {
-            let r = from_mm + (to_mm - from_mm) * f64::from(ring) / 12.0;
-            for spoke in 0..24 {
-                let a = f64::from(spoke) * std::f64::consts::TAU / 24.0;
-                let q = Point::new(centre.x + r * a.cos(), centre.y + r * a.sin());
-                assert!(
-                    at.iter()
-                        .any(|p| (p.z - flat_mm).abs() < 0.01 && p.xy().distance_to(q) <= 3.175),
-                    "the flat at {flat_mm} mm is not cut at {q:?}"
-                );
-            }
-        }
-    }
+    flats_cut(&toolpath, "on");
 }
 
 // ── Rings ───────────────────────────────────────────────────────────
@@ -425,10 +445,32 @@ fn rings_on_a_cone_are_circles() {
             .refined(surface_finish_cell_mm(&cone.project, &op).unwrap())
             .unwrap();
         let off_mm = radius_mm + stand_off_mm(fine.fine_cell_mm());
-        assert_eq!(pieces.len(), 11, "{name}: a ring a level, 15 down to 5");
+        let level_rings: Vec<&Piece> = pieces.iter().filter(|p| !p.added).collect();
+        assert_eq!(
+            level_rings.len(),
+            11,
+            "{name}: a ring a level, 15 down to 5"
+        );
+        // Functional 144: the top gets its rings with Adaptive off, and
+        // only the top: the cone has no flat.
+        let top_mm = level_rings[0].bound_mm;
+        assert!(
+            pieces.iter().any(|p| p.added),
+            "{name}: the cone's top has no rings"
+        );
+        for piece in pieces.iter().filter(|p| p.added) {
+            assert_approx_eq!(piece.bound_mm, top_mm, 1e-9);
+        }
+        let spacing_mm = step_over * 2.0 * radius_mm;
+        assert!(
+            positions(&toolpath)
+                .iter()
+                .any(|p| p.xy().distance_to(cone.at) <= spacing_mm),
+            "{name}: nothing is cut within a spacing of the apex"
+        );
         let (mut worst_over_mm, mut offsets) = (0.0_f64, Vec::new());
-        for piece in &pieces {
-            assert!(piece.closed && !piece.added);
+        for piece in level_rings {
+            assert!(piece.closed);
             let level_mm = piece.bound_mm + rim_mm;
             let want_mm = 12.0 * (15.0 - level_mm) / 10.0 + off_mm;
             let points = points_of(&toolpath, piece);
@@ -538,6 +580,7 @@ fn adaptive_rings_cover_a_domes_crown() {
     assert!(widest_plan_mm <= spacing_mm + 0.01, "{widest_plan_mm}");
     assert!(widest_across_mm <= spacing_mm * 1.02, "{widest_across_mm}");
 
+    let adaptive_rings = found.len();
     let (toolpath, _, pieces) = cut(
         &dome.project,
         &SurfaceFinishOp {
@@ -545,13 +588,36 @@ fn adaptive_rings_cover_a_domes_crown() {
             ..op
         },
     );
-    assert!(pieces.iter().all(|p| !p.added));
-    let found = rings(&toolpath, &pieces);
+    // Functional 144: the top is filled with Adaptive off too, to its
+    // middle, which is touched; nothing is added below the top's level.
+    let top_mm = pieces
+        .iter()
+        .filter(|p| !p.added)
+        .map(|p| p.bound_mm)
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(pieces.iter().any(|p| p.added), "the crown has no rings");
+    for piece in pieces.iter().filter(|p| p.added) {
+        assert_approx_eq!(piece.bound_mm, top_mm, 1e-9);
+    }
+    assert!(
+        cuts(&toolpath)
+            .iter()
+            .any(|(_, b, _)| b.xy().distance_to(dome.at) < 0.01 && (b.z - 17.0).abs() < 0.05),
+        "the crown's middle is not touched with Adaptive off"
+    );
+    let level_only: Vec<Piece> = pieces.iter().filter(|p| !p.added).cloned().collect();
+    let found = rings(&toolpath, &level_only);
     // The top's own ring is the cutter's radius and the stand-off out,
     // three spacings from the middle and more.
     assert!(found[0].0 > 3.0 * spacing_mm, "{}", found[0].0);
     // A level 0.251 mm apart: 12 mm of dome and its top.
     assert_eq!(found.len(), 49);
+    let all = rings(&toolpath, &pieces);
+    assert!(
+        all.len() < adaptive_rings,
+        "the bands between levels are Adaptive's: {} rings, {adaptive_rings} with Adaptive",
+        all.len()
+    );
 }
 
 /// Design, "Surface Finish: Waterline": for a spindle turning clockwise
