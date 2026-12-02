@@ -220,6 +220,15 @@ bar's green, as its instruction did. `h10` still breaks the end mill's
 Parallel passes over the relief's rises with a plunge circle at each
 start, as noted above.
 
+Fixed after that review, and `h9` and `h12` taken again (read light and
+dark, whole): with a ball nose *After roughing* asks for the walls
+alone and the panel has no Floors switch, so `h9` shows the finish's
+passes and no error (the status bar: 2 warnings, 2 hints); and the
+target-editing bar draws a refused click in the error colours, its
+tint, rule, `circle-x` and red sentence, in place of the accent's
+green. The run's other pictures differed only by antialiasing and
+were put back.
+
 ## What a person still has to look at
 
 - **Slice 12.** Whether the three diagrams read as their strategies at
