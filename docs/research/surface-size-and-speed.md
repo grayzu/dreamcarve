@@ -154,11 +154,87 @@ with `cmp`, but for Constant scallop, whose change is meant.
   export: "emitted line 77734 takes operation `finish`'s cutter into
   material it must keep, at X 156.370 Y 80.025 Z 0.000", outside the
   operation's boundary. The safety pass catches it, so no program is
-  written; the cleanup's wall pass is the one to look at. Before and
-  after this slice alike.
+  written. Before and after this slice alike. Found and fixed after
+  it (below): a Parallel link, not the cleanup's wall pass.
 - The benchmark's mushroom field comes out two moves different in a
   plain build and in the tests' build (89 339 and 89 341 for Parallel),
   before and after this slice. Its own mesh is made in the unoptimised
   test crate with `f32` sine and cosine of one angle, which an
-  optimised build may compute together; the engine is not suspected,
-  but it was not proved.
+  optimised build may compute together. Confirmed and fixed after it
+  (below): the engine was given two different meshes.
+
+## After the slice
+
+Three follow-ups, measured the same way (the tests' build, a load of 4
+to 15; the "before" column is the phase branch with the benchmark's
+parts already made the same in every build, item 2).
+
+**1. The refused cleanup was a Parallel link.** The move at X 156.370
+Y 80.025 is a link that stays down on the floor from the end of one
+Parallel pass to the start of the next, 0.85 mm long. A link was tried
+against the domain (with its 0.005 mm of slack) at every half cell,
+0.099 mm on this part, nine points. The domain's edge there, the
+mushrooms' outline grown by the radius and the cleanup's reach, has a
+shallow inside corner a tenth of a millimetre wide (the outline's own
+corners, from the caps' 160 sides in single precision, are kept sharp
+by an outward offset), and the link crossed it 0.0063 mm outside,
+between two of its points; the safety pass, which reads every
+0.03 mm and allows 0.006 mm and the rounding, refused it. The cleanup
+only made the domain wider, so that the passes ended on that edge.
+The generator's test and the safety pass's now agree by construction:
+`Surface::domain_holds_along` holds a straight move to the same
+`domain_holds` the safety pass asks, all along and not at points (the
+distance to the edge changes no faster than a point moves, so a
+stretch is halved until its middle's distance settles it), and
+`Cut::link` asks it. The smallest field found that is refused is ten
+of the 48 mushrooms where they stand in the field (its first row and
+two of its last column; `crates/dc-job/tests/surface_links.rs`).
+mushrooms +cleanup now exports: generate 5.99 s, export 19.1 s,
+103 256 moves, 3 056 827 bytes. On the parts as slice 21 made them,
+Parallel alone keeps a few links fewer down (89 341 → 89 357 moves),
+and +cleanup was 103 321 moves before it was refused, 103 345 after.
+
+**2. The two builds were given different meshes.** In the tests'
+build (`opt-level = 2`) the benchmark called `__sincosf_stret`, a sine
+and cosine together, where the plain build calls `sinf` and `cosf`
+apart; 158 numbers of each mushroom came out one unit of the last
+place apart. Each is a value close to half-way between two `f32`s: the
+cosine of 0.811578 rad (a cap ring) is 0.68835458093; the tests' build
+gave 0.68835455179 (`0x3f303801`) and the plain build 0.68835461140
+(`0x3f303802`); the cosine of 1.295907 rad (a segment), 0.27144040082,
+came out 0.27144038677 and 0.27144041657. The engine's crates are
+built at `opt-level = 2` in both profiles since slice 21, so it was the
+input, not a decision of the engine, that differed. The parts are now
+made from series of additions and multiplications
+(`crates/dc-job/tests/parts/mod.rs`), and
+`the_parts_are_the_same_on_every_build` holds the three parts to their
+digests. The programs of mushrooms Parallel, mushrooms +cleanup,
+relief Parallel and lake Parallel are byte for byte the same from a
+plain build and from the tests'. Across platforms: the standard
+library's sine, cosine, `hypot`, `atan2` and the rest are the
+platform's and may differ in their last bit (the engine uses them in
+about 60 files); the committed programs and goldens, compared byte for
+byte on CI's three platforms, have not shown it, and the benchmark's
+parts no longer depend on it. `mul_add` is a single rounding on every
+platform.
+
+**3. Waterline's rings as chords.** A ring's corners within 0.002 mm
+in plan of the chord between the corners kept either side are left out
+(`RING_CHORD_MM`, Constant scallop's `simplified`), its arcs flattened
+to 0.003 mm instead of 0.005 mm so the two together stay within the
+0.005 mm the stand-off allows. Heights are read over the chords as
+before. Most of what is left is the 0.03 mm steps where a ring follows
+a slope, not its corners.
+
+| Part | Moves before → after | Bytes before → after | Generate (s) | Export (s) |
+| --- | --- | --- | --- | --- |
+| relief Waterline | 48 441 → 36 631 (−24 %) | 993 893 → 767 239 (−23 %) | 3.39 → 3.37 | 6.06 → 6.00 |
+| lake Waterline | 55 490 → 46 070 (−17 %) | 1 165 303 → 984 890 (−15 %) | 7.50 → 7.47 | 12.8 → 12.7 |
+| mushrooms Waterline | 427 333 → 328 906 (−23 %) | 8 011 595 → 6 430 916 (−20 %) | 7.32 → 7.06 | 15.0 → 14.2 |
+
+The never-below sweeps, the safety pass's tests and acceptance 180's
+rings on the cone (within 0.012 mm of their circle) pass unchanged;
+`a_rings_corners_in_line_are_one_chord` holds a 1440-sided drum's ring
+to 220 points (318 before). No committed Waterline program changed;
+the relief quick start's simulated uncut place beside a tab is
+0.911 mm where it was 0.900 mm.

@@ -930,6 +930,59 @@ spec it belongs to.
   exit: slice 21's figures in the book (those two places, and the
   estimates the relief and lake quick starts and the strategy pictures
   already quote); the exit-criteria audit; the test parts' table.
+- Slice 21, size and speed, built in its own worktree and merged at
+  `b4972c66` (recorded here after the merge: its agent was told to
+  leave the worklog alone; the measurements and the reasons are in
+  `docs/research/surface-size-and-speed.md`). **Same output, faster**:
+  `Region::contains_point` leaves out contours whose bounds are out of
+  reach (the mushrooms' cleanup 72 → 6 s), a heightmap's fine cells
+  are made without allocating and the drop sorts its four cells by
+  insertion (the lake's Parallel 18.5 → 8.0 s, acceptance 188
+  38.5 → 28.2 s), and the engine's crates are `opt-level = 2` in the
+  dev profile too (a relief's finish 47 → 3.9 s in a plain build); the
+  committed programs, goldens and sweeps byte for byte. **Smaller**:
+  Constant scallop cuts its field curves as chords within 0.002 mm
+  (87 to 91 % fewer moves). Parallel's merge left as it is (no more
+  than 15 % of its points within 0.005 mm of a line). The preview
+  marks a finish's start where it comes down from a rapid. Found and
+  left: the mushrooms' cleaned finish refused at export, and the
+  benchmark two moves apart in the two builds (both below).
+- After slice 21: **a finish's link is held to its domain all along**.
+  The benchmark's refused cleanup was a Parallel link on the floor,
+  tried against the domain every half cell (0.099 mm there), that
+  crossed a tenth-of-a-millimetre inside corner of the domain's edge
+  (the mushrooms' outline corners, kept sharp by the outward offset)
+  0.0063 mm outside, between two tries; the safety pass reads every
+  0.03 mm. `Surface::domain_holds_along` holds a straight move to the
+  safety pass's own `domain_holds` everywhere along it (the distance to
+  the edge is 1-Lipschitz, so a stretch is halved until its middle's
+  distance settles it) and `Cut::link` asks it, so the two agree by
+  construction; the safety pass is unchanged. The smallest refused
+  field found is ten of the 48 mushrooms in their places
+  (`surface_links.rs`: it exports, and every point every 0.002 mm is in
+  the domain within the link's 0.005 mm). The full field's cleaned
+  finish now exports in 19.1 s. No committed program changed.
+- After slice 21: **the benchmark's two builds were given different
+  meshes.** The tests' build computed a mushroom's `f32` sine and
+  cosine of one angle together (`__sincosf_stret`), the plain build
+  apart; 158 of each mushroom's numbers were a unit of the last place
+  apart, each a value near half-way between two `f32`s (the cosine of
+  0.811578 rad, 0.68835458093, came out 0.68835455179 and
+  0.68835461140). The engine is built alike in both profiles since
+  slice 21. The parts are now made from series of additions and
+  multiplications (`dc-job/tests/parts/`), held to their digests by a
+  test that runs, and the plain and the tests' builds write the same
+  programs byte for byte. Across platforms the engine's own `sin`,
+  `cos`, `hypot` and `atan2` are the platform's and may differ in their
+  last bit; CI's byte-for-byte comparisons on three platforms have not
+  shown it, and nothing here was changed for it.
+- After slice 21: **Waterline's rings are cut as chords** within
+  0.002 mm in plan, as Constant scallop's curves, their arcs flattened
+  to 0.003 mm so the two stay within the stand-off's 0.005 mm. Moves
+  −24 % (relief), −17 % (lake), −23 % (mushrooms); the rest are the
+  0.03 mm steps up a slope. No committed Waterline program changed;
+  the relief quick start's simulated uncut place by a tab is 0.911 mm
+  (was 0.900 mm).
 
 ## Where it stands
 
@@ -1004,5 +1057,5 @@ With slices 17 and 18 merged on them, and the merge's follow-ups:
 | 18 | Cleanup, and the tapered ball nose's scallop rule. `surface/cleanup.rs`: walls and floors of the nearest rough's terraces before the passes; the rule held in all three strategies (built in the second worktree; Waterline's step-down at the merge) | done |
 | 19 | Gouges. Found against the model, and uncut material after a finish (built in the second worktree) | done |
 | 20 | The window, the check. Gouges on the Simulate step: the tint, the list, the count (built in the second worktree) | done |
-| 21 | Size and speed | |
+| 21 | Size and speed. `docs/research/surface-size-and-speed.md`: the benchmark (`dc-job/tests/surface_bench.rs`), a region's point test, a heightmap's fine cells without allocating, the engine optimised in the dev profile, Constant scallop's chords, the preview's start marks (built in its own worktree). After it: links held to the domain all along, the benchmark's parts the same in every build, Waterline's chords | done |
 | 22 | The book and the exit. First part done: the three quick starts (run by `quick_start.rs`, pictures by `book::models_screenshots`), Models, Linked models, Surface Rough and Surface Finish, the chapters brought up to models, `CONTEXT.md`, ADR-0003 amended, the contributing pages. Left for the second part: Waterline, Constant scallop, the slope range and Cleanup in the Surface Finish chapter, with pictures of each; the exit audit; the test parts' table. Waterline and the slope range written up after slices 15 and 16: Surface Finish's Strategy, Waterline and Slope range sections with two pictures, section 9 of Carve a relief (a Waterline 45–90° and a Parallel 0–45°, run by `quick_start.rs`), `CONTEXT.md`, and the review's `h8` to `h10` taken again. Second part: Constant scallop and After roughing with a picture each, the phase's pages checked against the build. Left: slice 21's figures, the exit audit, the test parts' table | second part done |

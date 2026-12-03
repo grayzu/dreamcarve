@@ -1805,9 +1805,11 @@ As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
   (`every_cutter_cuts_a_ring_a_level_on_steep_sides`).
 - **The ring stands off the section** by `R + leave` and by what the
   fine cells may overstate a wall in plan (`√2 · fine cell`), the
-  thinning (0.005 mm), the flattening (0.005 mm) and 0.003 mm: about
-  0.07 mm. Without it a ring beside a vertical wall is held up by the
-  wall's top. *Around the model* reaches that much further for a
+  thinning (0.005 mm), the flattening (0.005 mm; after slice 21 the
+  arcs' chords within 0.003 mm and the ring's corners in line within
+  0.002 mm of the chord they are left out of, as Constant scallop's
+  curves) and 0.003 mm: about 0.07 mm. Without it a ring beside a
+  vertical wall is held up by the wall's top. *Around the model* reaches that much further for a
   Waterline. Round joins, not upstream's mitres.
 - **Added rings, one scheme**: a level's area less the areas of the
   level above inside it is a band, filled from its outer ring inwards a
@@ -2863,7 +2865,12 @@ row in `docs/phase-7-worklog.md`. Tests first.
     to 91 % fewer moves on the test parts. Parallel's merge is
     unchanged: no more than 15 % of its points are within 0.005 mm of
     a line. The preview marks a finish's start only where it comes
-    down from a rapid.
+    down from a rapid. After it: Waterline's rings take the same
+    chords (15 to 24 % fewer moves); a finish's link that stays down is
+    held to the domain all along it (`Surface::domain_holds_along`),
+    not every half cell, which let the mushroom field's cleaned finish
+    be refused at export; and the benchmark's parts are made the same
+    in every build.
 22. **The book and the exit.** The three quick starts, the four
     chapters and the updated ones, `CONTEXT.md`, ADR-0003's amendment,
     `docs/plan.md`, the changelog, the test parts' table, the
