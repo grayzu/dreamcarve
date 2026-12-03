@@ -94,7 +94,12 @@ On the relief of [Carve a relief](../quick-start/relief.md), with the
 1/8 in ball at a scallop height of 0.02 mm, a Parallel finish is a
 program of about nine minutes; a Waterline over the whole relief takes
 about twenty: the pillowed top is shallow, and *Adaptive* fills it ring
-by ring. <!-- slice 21: time --> At a scallop of 0.02 mm the three look
+by ring. Working a finish out takes far less time than cutting it: on
+a test build on an Apple-silicon Mac, each of the three strategies made
+the finish of a larger relief, 150 × 100 mm and 10 mm deep, with the
+same ball at a scallop height of 0.05 mm, in three and a half to four
+and a half seconds, and exported it in six to eight, since export makes it again and checks
+every move. At a scallop of 0.02 mm the three look
 alike from a distance; the passes' pattern is what differs. The three
 from above in the Simulate step:
 
@@ -243,10 +248,12 @@ Waterline as a Parallel can ([below](#the-slope-range)).
 
 **More, shorter moves.** A Parallel pass is a straight line in plan;
 a Constant scallop pass is a curve, written as many short straight
-moves. On a 150 × 100 mm relief it made about three times as many
-moves as a Parallel at the same spacing, and it takes longer to work
-out. <!-- slice 21: time --> Read the estimate before you choose it for
-a large model.
+moves. On a 150 × 100 mm relief it made about a third more moves than
+a Parallel at the same spacing, and it takes a little longer to work
+out: on a test build on an Apple-silicon Mac, about four and a half
+seconds against four, and on a 200 × 150 mm lake bed about nine and a
+half against eight. Read the estimate before you choose it for a large
+model.
 
 **Its limits.** It samples the surface on a grid of cells an eighth of
 the bit's radius or half the spacing across, whichever is finer. A
