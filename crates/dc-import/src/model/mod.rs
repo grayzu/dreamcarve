@@ -22,7 +22,7 @@
 //!
 //! A picture of heights is read by [`read_heights`] (`heights.rs`: PNG,
 //! JPEG and TIFF to 16-bit gray, "Algorithms → Reading a picture",
-//! functional 132), and [`outline`] (`outline.rs`, "The outline") is what
+//! functional 132), and [`outline()`] (`outline.rs`, "The outline") is what
 //! a mesh covers seen from above.
 
 mod encode;

@@ -7,7 +7,7 @@
 //! what `check`, `export` and the Export step say of a file that has
 //! changed. Nothing here touches a disk: a shell stats and reads, and
 //! hands over what it found as a [`FileStat`], a
-//! [`SourceStamp`](super::SourceStamp) and a [`SourceState`].
+//! [`SourceStamp`] and a [`SourceState`].
 
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;

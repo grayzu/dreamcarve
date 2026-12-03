@@ -7,9 +7,9 @@
 //! `dc_import::model` has read it. [`place_mesh`] and [`place_heightmap`]
 //! make the models, the definitions that hold their outlines and the
 //! instances that place them; [`add`] appends them to a project;
-//! [`edit`] changes one afterwards (its size, its Top, how it stands,
+//! [`edit()`] changes one afterwards (its size, its Top, how it stands,
 //! what a heightmap's brightness means); [`keep_tops`] is what a change
-//! of the stock's thickness does to them; [`update`] and
+//! of the stock's thickness does to them; [`update()`] and
 //! [`apply_update`] take a file that has changed (capability 138), and
 //! [`source_lines`] warns of one that has not been taken (S27).
 //! `dreamcarve model` and the app's `Command::AddModels`,

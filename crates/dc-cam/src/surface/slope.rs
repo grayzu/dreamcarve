@@ -195,8 +195,8 @@ struct Lattice {
 impl SlopeDomain {
     /// The domain of `range` for `tip` on `grid`, for operation `op`:
     /// each cell with a height is given the cutter-location height at
-    /// its middle ([`drop_tip_mm`]), and is in when its slope is in the
-    /// range.
+    /// its middle ([`drop_tip_mm`](super::drop_tip_mm)), and is in when
+    /// its slope is in the range.
     ///
     /// # Errors
     ///

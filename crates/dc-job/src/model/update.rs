@@ -8,8 +8,9 @@
 //! and what `dreamcarve model update` saves; [`place_added`] places the
 //! bodies the file has gained, when the user asks for them.
 //!
-//! A model is matched to its body by [`ModelSource::body`]. Everything
-//! the user did stays: each instance keeps its transform, its top and
+//! A model is matched to its body by
+//! [`ModelSource::body`](dc_project::ModelSource::body). Everything the
+//! user did stays: each instance keeps its transform, its top and
 //! its Z scale, so a tray made 4 mm deeper in the modeller is 4 mm
 //! deeper here; a mesh keeps its units, Up, flip and turns; a heightmap
 //! keeps its width, its depths, its curve and its smoothing.
