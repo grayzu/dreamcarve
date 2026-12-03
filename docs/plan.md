@@ -370,7 +370,20 @@ with). ADR-0003 was re-examined here and kept (amended 2026-12-02):
 retained-material math needs no CSG, since kept material is outlines and
 heights; SolidCore (`tangency-labs/solidcore`, Apache-2.0, a Rust port
 of NVIDIA's SMLib) was surveyed and is not a dependency, and stays a
-candidate for STEP after 1.0.
+candidate for STEP after 1.0. Settled while it was specified and
+built: the linked file is the only modeller integration; STL and 3MF
+are read by readers ported from SolidCraft's (a reference, not a
+dependency), OBJ from PureCutCNC's; TIFF is read with 32-bit float
+(`tiff`), and outside a heightmap's picture the surface continues at
+its edge height; a finish samples conservatively on a finer grid
+than upstream's; a rough clears through the Pocket code a level at a
+time; Waterline, Constant scallop, the slope range and the cleanup are
+in, with the tapered ball nose.
+
+**Sub-phases:** delivered in order on one branch: 7.1 Models, 7.2
+First surface cut, 7.3 Linked models, 7.4 The other strategies, 7.5
+Checking against the model, 7.6 Release. The slice list is in the
+phase 7 design spec; the exit audit is in `docs/phase-7-worklog.md`.
 
 **Out:** STEP; any modeller integration beyond the linked file (a send-to
 hand-over, converting a modeller's design file, a live connection).
