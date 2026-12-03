@@ -229,6 +229,23 @@ tint, rule, `circle-x` and red sentence, in place of the accent's
 green. The run's other pictures differed only by antialiasing and
 were put back.
 
+### Slice 21, taken again
+
+`h8` to `h15` were taken again at the exit audit (2026-12-02), since
+slice 21 changed where the preview marks a finish's start: only where
+the finish comes down from a rapid, where every step down a slope was
+one before. The agent read `h8` light, `h9` dark, `h10` light, `h13`
+dark and `h15` light, whole. The clusters of circles over the relief's
+rises in `h9` and `h10` are gone: `h9`'s Constant scallop shows two
+starts, and `h10`'s end mill Parallel no longer breaks its passes over
+the rises. The column of circles left along the left edge in `h8`,
+`h10`, `h13` and `h15` is one start a pass: Direction is
+*Conventional*, so every pass is cut from the same end and the bit
+lifts and comes down again for each, as the program does. `h11`, `h12`
+and `h14` show the same finish beside other panels. The run's other
+pictures differed only by antialiasing of text and were put back as
+they were committed.
+
 ## What a person still has to look at
 
 - **Slice 12.** Whether the three diagrams read as their strategies at
