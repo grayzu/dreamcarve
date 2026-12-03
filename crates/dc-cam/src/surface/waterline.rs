@@ -126,6 +126,7 @@
 //! Conventional cuts each outline as it is wound and Climb reversed.
 //! This is the 2.5D Profile's rule.
 
+use super::constant_scallop::simplified;
 use super::parallel::{
     Cut, DOMAIN_SLACK_MM, FOLLOW_STEP_MM, MAX_CELL_READS, MAX_HEIGHTS, MAX_POINTS, Probe, Setup,
     count_of, merged,
@@ -149,7 +150,19 @@ use std::hash::{Hash, Hasher};
 const THINNING_MM: f64 = 0.005;
 
 /// The arcs of a ring are cut as chords this near them, mm.
-const RING_FLATTEN_MM: f64 = 0.005;
+const RING_FLATTEN_MM: f64 = 0.003;
+
+/// How far a ring's straight moves may run from its outline in plan,
+/// beyond the flattening, mm (after slice 21): an outline is a level's
+/// section grown, and its corners, most of them the mesh's own a few
+/// hundredths of a millimetre apart and nearly in line, were each a
+/// move. Points within this of the chord between the points kept either
+/// side are left out, as Constant scallop's curves' are
+/// ([`super::constant_scallop`]'s `CURVE_TOLERANCE_MM`). With the
+/// flattening it is the 0.005 mm the stand-off allows a ring's outline
+/// to come nearer the section. The heights are read over the chords
+/// themselves, as over any ring, so no move is under the surface for it.
+const RING_CHORD_MM: f64 = 0.002;
 
 /// What a ring stands off its section by beyond what is reckoned (a
 /// fine cell's diagonal, the thinning and the flattening), mm: the
@@ -182,7 +195,11 @@ pub(super) fn beyond_mm(op: &SurfaceFinishOp) -> f64 {
 /// outline, and [`STAND_OFF_MARGIN_MM`]. Without it a ring beside a
 /// wall would be held up by the wall's own top.
 pub(super) fn stand_off_mm(fine_cell_mm: f64) -> f64 {
-    std::f64::consts::SQRT_2 * fine_cell_mm + THINNING_MM + RING_FLATTEN_MM + STAND_OFF_MARGIN_MM
+    std::f64::consts::SQRT_2 * fine_cell_mm
+        + THINNING_MM
+        + RING_FLATTEN_MM
+        + RING_CHORD_MM
+        + STAND_OFF_MARGIN_MM
 }
 
 /// Most rings one level may have. A level's areas are matched to the
@@ -485,8 +502,9 @@ impl Allowed<'_> {
     /// slope range lets it cut, as runs with `bound_mm`.
     fn runs(&self, points: &[Point], closed: bool, bound_mm: f64, added: bool) -> Vec<Run> {
         let inside = |p: Point| self.holds(p, 0.0);
+        let points = simplified(points, closed, RING_CHORD_MM);
         let mut out = Vec::new();
-        for (piece, whole) in clipped(points, closed, &inside) {
+        for (piece, whole) in clipped(&points, closed, &inside) {
             let piece = spaced(&piece, whole);
             if piece.len() < 2 {
                 continue;

@@ -871,7 +871,7 @@ fn lift(
 /// last; a closed curve, whose last point is joined to its first, keeps
 /// at least three. Deterministic: the farthest point of a stretch, the
 /// first of equals, splits it.
-fn simplified(points: &[Point], closed: bool, tolerance_mm: f64) -> Vec<Point> {
+pub(super) fn simplified(points: &[Point], closed: bool, tolerance_mm: f64) -> Vec<Point> {
     let mut path: Vec<Point> = points.to_vec();
     if closed && let Some(&first) = points.first() {
         path.push(first);

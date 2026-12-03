@@ -607,7 +607,7 @@ Cut through: 1444.6 mm² by `Cut out` (op4).
 Removed: 27.48 cm³.
 Uncut material, more than 0.300 mm above what the shapes ask for:
   `Steep sides` (op2): 2 places, 9.0 mm², up to 0.869 mm
-  `Top` (op3): 2 places, 10.4 mm², up to 0.900 mm
+  `Top` (op3): 2 places, 10.4 mm², up to 0.911 mm
 A place narrower than about two cells (0.156 mm) is not found.
 No gouges: nowhere is the stock more than 0.100 mm below what must stay.
 ```
