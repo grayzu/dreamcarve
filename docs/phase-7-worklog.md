@@ -1032,6 +1032,10 @@ With slices 17 and 18 merged on them, and the merge's follow-ups:
 4,587 pass, 0 fail, 55 ignored (`cargo test --workspace
 --no-fail-fast`, the doc tests among them).
 
+With slice 21 merged (`b4972c66`): 4,597 pass, 0 fail, 59 ignored (the
+benchmark's four). After its three follow-ups: 4,602 pass, 0 fail, 59
+ignored.
+
 ## Slices
 
 | # | Slice | State |
