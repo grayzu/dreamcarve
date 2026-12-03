@@ -3697,6 +3697,11 @@ fn models_screenshots() {
     let Some(mut h) = window(&dir, None, &dialogs) else {
         return;
     };
+    // The start screen behind the sheet lists the recent files, which
+    // are the projects the scenes above opened: forgotten, so the
+    // picture does not change when a scene is added or taken away.
+    h.state_mut().app_mut().prefs_mut().recent.clear();
+    h.run();
     dialogs.answer(&png);
     click_button(&mut h, "New from model…");
     for (label, value) in [
