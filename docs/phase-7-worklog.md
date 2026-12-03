@@ -1036,6 +1036,141 @@ With slice 21 merged (`b4972c66`): 4,597 pass, 0 fail, 59 ignored (the
 benchmark's four). After its three follow-ups: 4,602 pass, 0 fail, 59
 ignored.
 
+After the exit audit (slice 22's end): 4,602 pass, 0 fail, 59 ignored; fmt, clippy, the headers and `mdbook build` clean.
+
+### Exit criteria (functional spec)
+
+| Criterion | Where it stands |
+| --- | --- |
+| Acceptance tests 159–194 (173 and 175 withdrawn) green on Windows, macOS and Linux | **macOS: green.** All 34 are carried by tests that run in the normal suite and pass, but for 188's time budget, which is an ignored test, run by hand at the audit (28.4 s against 60 s; the warning half runs in the suite), and 174, whose test runs and skips all five modellers, no exported pair being committed (the table below). **Windows and Linux: not yet**, CI runs them when the branch reaches `main` |
+| Parity with PureCutCNC's surface fixtures (177, 183) and its ported unit tests | Green within the bounds the maintainer settled on 2026-12-01 and 2026-12-02 (design, open questions 2 and 8): rough levels exactly, wall rings within 0.01 mm outside corners, the ring in a recess within 0.02 mm, what the block's rough clears compared by area; finish layouts exactly, heights within each case's stated bound; the two Waterline cases' levels exactly. One strict comparison is ignored and **waits for the maintainer**: `surface_block_parallel_strict`, the pass at Y 42.926 mm where PureCutCNC cuts 0.06 mm into the boss and DreamCarve climbs it, 5.08 mm apart (fails as recorded when run) |
+| S23–S26 each have a test on emitted programs for all six post-processors; S27 its tests on `check` and the Export step | Done (the S23–S27 table below) |
+| Both test parts cut and the table filled; the round trip timed | **The maintainer's.** The functional spec's table is empty |
+| The three quick starts and the four chapters, with screenshots from the build | Done: Carve a relief, Carve a lake from a picture, Design in a 3D modeller (run by `quick_start.rs`); Models, Linked models, Surface Rough, Surface Finish; pictures by `book::models_screenshots`. At the audit every time and size the three quick starts print was compared with the build, including the blocks the runner does not compare (all agree), and the Surface Finish chapter was given slice 21's times |
+| ADR-0003 amended; `CONTEXT.md` updated; `NOTICE` for any new dependency | Done: ADR-0003's amendment of 2026-12-02; `CONTEXT.md` has every term the functional spec lists; `NOTICE` has SolidCraft and `tiff` 0.11 |
+| The maintainer's review of the working build | **Not done.** The review pictures are in `docs/specs/phase-7/review/`, with what a person still has to look at |
+| `v0.7.0-alpha.1`, then `v0.7.0` | **The maintainer's** |
+
+### Acceptance tests
+
+Each test, where it lives and how it runs on macOS at the audit. "Suite"
+is `cargo test --workspace`; every one listed passed there.
+
+| # | Carried by | Runs |
+| --- | --- | --- |
+| 159 | `dc_import::model::stl` `binary_and_ascii_cubes_are_the_same_mesh`, `a_truncated_file_is_refused` | suite |
+| 160 | `dc_import::model::obj` `faces_of_any_corner_count_and_syntax_become_fans`, `a_cube_of_quads_is_twelve_triangles`, `a_continued_line_is_one_line`, `a_face_naming_a_missing_vertex_is_skipped_with_a_note`, `a_bad_vertex_refuses_the_file` | suite |
+| 161 | `dc_import::model::threemf` `units_and_build_items_place_two_bodies`, `a_declared_extension_is_noted_and_the_mesh_read`, `a_required_extension_is_refused_naming_it`, `a_zip_that_is_no_package_is_refused`; `dc-app` `model_window::a_3mf_states_its_units_and_adds_a_model_a_body` | suite |
+| 162 | `dc_project::model_data` `up_and_flip_give_each_blocks_bounds_and_no_mirror`; `dc_job::model` `a_mesh_lands_at_the_corner_with_its_top_at_the_stock_top`, `standing_a_mesh_another_way_remakes_the_outline_and_keeps_the_top`; `the_sheet_waits_for_units` (`dc-app` and the window); `the_preview_follows_up_and_flip` | suite |
+| 163 | `dc_geometry::mesh::one_two_and_three_cubes_are_that_many_bodies`; `dc_import::model` `separate_cubes_in_a_file_are_separate_bodies`, `cubes_sharing_an_edge_are_one_body`, `sixty_five_bodies_are_one_with_a_note`; `dc_job::model::several_bodies_make_a_group` | suite |
+| 164 | `dc_project::model_data` `quarter_turns_are_exact_and_four_make_none`, `inches_are_25_4`; `dc_job::model` `size_locked_scales_three_and_unlocked_one`, `top_is_measured_from_the_stock_top_and_follows_the_thickness`, the five transforms of `imported_transform`; `properties_show_size_top_and_turn`, `properties_show_size_top_turn_and_source` | suite |
+| 165 | `dc_project::model_data` `a_half_pixel_is_the_blend`, `gamma_and_smoothing_shape_the_heights_and_not_the_picture`; `dc_import::model::heights::sixteen_bits_keep_their_levels`; `dc_job::model::white_at_and_black_at_are_the_two_heights_and_invert_swaps_them`; `model_window::a_heightmap_sheet_asks_for_width_and_depths` | suite |
+| 166 | `dc_import::model::heights` `png_jpeg_and_tiff_agree`, `colour_is_read_by_brightness`, `a_float_tiff_spans_its_least_and_greatest_value`, `no_data_and_nan_are_the_lowest_and_counted`, `a_flat_tiff_is_refused` | suite |
+| 167 | `dc_import::model::outline` `a_cones_outline_is_its_base`, `a_mushrooms_outline_is_its_cap`, `a_heightmaps_outline_is_its_rectangle`; `dc_geometry::mesh::a_mushroom_has_an_overhang_and_a_cone_has_none`; `model_window::a_models_outline_is_picked_snapped_to_and_measured` | suite |
+| 168 | `dc_project::migrate` `relief_v33_loads_and_saves_the_same`, `v32_to_v33_adds_no_models` | suite |
+| 169 | `dc_app::links` `the_same_bytes_offer_nothing`, `a_change_is_offered_after_two_equal_stats`, `a_missing_source_is_missing`; `dc_job::model::a_model_records_its_source_relative_to_the_project`, `a_changed_source_is_a_warning_and_a_missing_one_is_not`; `dreamcarve-shell` `a_source_is_the_same_changed_or_missing`; the window's `the_change_line_updates_and_ignores` | suite |
+| 170 | `dc_job::model::update_keeps_placement_turn_scale_and_operations`; `dc-app` `updating_a_model_is_one_undo_step_that_keeps_the_work`, `updated_toolpaths_are_a_fresh_projects`; `dreamcarve` `cli::model::update_equals_the_apps_update` | suite |
+| 171 | `dc_job::model` `the_second_body_alone_is_updated`, `a_new_body_is_offered_and_a_gone_one_listed`; the window's `a_new_body_is_offered_and_a_gone_one_listed`; `cli::model::update_with_several_bodies_and_relink` | suite |
+| 172 | `dc_app::links::following_waits_for_an_export`; the window's `following_waits_for_an_export` | suite |
+| 174 | `dreamcarve` `modellers::each_modellers_file_imports_at_its_size_and_updates`, with `the_check_holds_a_pair_to_its_sizes` | suite, but **carried in name only**: no exported pair is committed, so all five programs are skipped by name. It needs the maintainer's exports (`tests/fixtures/modellers/README.md`) |
+| 176 | `surface::rough` `a_flat_gets_its_own_level`, `nothing_is_cut_under_an_overhang`, `offset_and_raster_clear_the_same_area`, `by_area_and_by_level_cut_the_same_moves`, `no_point_is_inside_the_model_grown_by_the_leave` | suite |
+| 177 | `dc-cam` `surface_golden::{surface_block_rough, surface_model_in_pocket_rough, surface_block_rough_coverage}`; `dc-gcode` `golden::surface_rough_cases_cut_at_the_golden_levels` | suite |
+| 178 | `the_cutter_never_enters_an_exact_shape` (Parallel, Constant scallop and `refined`), `the_cutter_never_enters_an_exact_shape_with_a_range_set` | suite |
+| 179 | `surface::scallop::a_six_millimetre_ball_at_a_twentieth`, `surface::parallel` `scallop_spacing_on_a_flat`, `a_scallop_height_out_of_range_is_refused` | suite. The simulated ridges are measured for Constant scallop and Parallel by 181's test, not on a flat by this one |
+| 180 | `surface::waterline` `rings_on_a_cone_are_circles`, `flats_and_the_top_get_their_rings`, `adaptive_rings_cover_a_domes_crown`, `every_cutter_cuts_a_ring_a_level_on_steep_sides`, `a_rings_corners_in_line_are_one_chord` | suite |
+| 181 | `surface::constant_scallop::scallops_are_even_on_steep_and_shallow` (through `dc-sim`) | suite |
+| 182 | `surface::parallel::slope` `slope_halves_meet_at_forty_five`, `an_empty_range_warns_and_cuts_nothing`, `an_upside_down_range_is_the_error` | suite |
+| 183 | `surface_golden::{surface_block_parallel, surface_cone_parallel}`, `waterline::parity::{surface_cone_waterline, surface_block_waterline}` | suite; `surface_block_parallel_strict` ignored, the maintainer's (above) |
+| 184 | `surface::boundary` `around_the_model_reaches_one_diameter`, `the_whole_stock_reaches_the_stocks_edges`, `inside_shapes_keeps_the_cutter_inside`; `surface::rough` `the_envelope_is_one_ring`, `a_region_bounds_the_cut`; `surface::parallel::the_boundary_bounds_the_cut` | suite |
+| 185 | `surface::cleanup::cleanup_cuts_each_terrace_once` | suite |
+| 186 | `surface::boundary` `a_pocket_round_the_model_raises_the_floor`, `a_neighbouring_model_is_kept_out_of`; `the_cutters_body_stays_out_of_kept_material` (Waterline, Constant scallop), `the_cutters_body_stays_out_of_a_kept_shape` and `a_neighbouring_model_is_kept_out_of` (Parallel); `surface::rough` `a_neighbour_is_kept_out_of`, `nothing_is_cut_below_the_floor`; `dc-gcode` `safety::tests::surface::a_program_into_kept_material_is_refused` | suite |
+| 187 | `dc-job` `surface_problems::each_surface_problem_has_its_smallest_project`; `surface::rough::what_cannot_be_cut_is_refused` | suite |
+| 188 | `surface::drop::a_surface_too_large_is_sampled_more_coarsely_and_says_so` (the warning naming both cells); `dc-job` `surface_bench::a_4000_square_heightmap_generates_in_budget` (the time) | the warning in the suite; **the time budget ignored** (28 s, too long for every run): run by hand at the audit, 28.4 s generating, 63,730 moves, the warning 0.153 for 0.126 mm. To carry it in CI it would need a job that runs it with `--ignored` |
+| 189 | `surface::parallel::a_wedge_as_mesh_and_as_picture_cut_alike` | suite |
+| 190 | `dc-job` `surface_programs::surface_programs_are_the_committed_ones` (66 committed programs); `dc-gcode` `safety::tests::surface::{every_surface_fixture_passes_on_six_posts, a_relief_above_and_through_the_stock_is_cut_only_in_it}`; `gui_equality::simulating_changes_no_program_of_a_surface_operation` | suite (macOS; "on the three platforms" is CI's) |
+| 191 | `dc-job` `simulate::a_groove_too_narrow_is_uncut` | suite |
+| 192 | `dc_sim::compare` `a_wall_one_cell_off_is_not_a_gouge`, `a_pocket_across_a_model_is_a_gouge_by_that_pocket`, `gouges_follow_the_threshold`; `dc-job` `simulate::{a_finish_on_a_hemisphere_has_no_gouge, a_rough_with_no_leave_does_not_gouge_a_wedge_and_a_pocket_does}` | suite |
+| 193 | `cli::model::{add_list_set, update_equals_the_apps_update, update_with_several_bodies_and_relink}`; `cli::simulate::gouge_over_changes_the_report_and_not_the_picture` | suite |
+| 194 | `dreamcarve-app` `models::{the_sheet_waits_for_units, properties_show_size_top_turn_and_source, the_change_line_updates_and_ignores, the_model_layer_and_the_gouge_list, shape_commands_are_off_on_a_model_with_the_reason, the_example_with_a_model_opens_and_simulates, a_frame_tints_a_gouge_and_the_gouge_wins}`, `surface_ops::{a_surface_rough_shows_its_settings_by_choice, a_surface_finish_shows_its_settings_by_strategy_and_tool, the_add_menu_offers_both_kinds_when_there_is_a_model, the_cleanup_is_switched_on_after_roughing}`; the pictures by `review::phase7_review` (ignored, a generator) | suite (the rendering tests found a wgpu adapter here) |
+
+So: 34 acceptance tests, 32 carried by tests that run and pass; 188's
+time carried by an ignored test that passes by hand; 174 carried in
+name only until the modeller fixtures exist. None is missing a test.
+
+### Safety requirements on emitted programs
+
+| Rule | Tests on written programs | Post-processors and splits |
+| --- | --- | --- |
+| S23 below the stock or the floor | `safety::tests::surface::a_program_below_the_floor_is_refused` (a block lowered 0.05 mm, refused), `a_program_into_the_margin_round_a_heightmap_is_refused`, `a_relief_above_and_through_the_stock_is_cut_only_in_it`; `surface_programs_are_the_committed_ones` (the deepest cut of each program from its extents) | the refusals on the safety pass; the relief raised and sunk on all six, millimetres and inches, a program a tool; the committed programs on all six, each one's own split and a program a tool on grblHAL and LinuxCNC |
+| S24 into the model | `a_program_into_the_model_is_refused`, `a_program_into_a_bulge_between_two_levels_is_refused`; with the sweeps on the toolpaths (`the_cutter_never_enters_an_exact_shape`, `no_point_is_inside_the_model_grown_by_the_leave`, `the_golden_models_are_never_cut_into`) | every program of `every_surface_fixture_passes_on_six_posts` passes the whole safety pass: 18 fixtures (wedge, dome, ball, relief raised and sunk, a recess, a neighbour, a fence, entries, and Waterline and Constant scallop on three of them), all six, both units, every split the post-processor has (its own, a program a tool, one program where it changes tools) |
+| S25 kept material | `a_program_into_kept_material_is_refused` (a keep-out shape, a neighbour, the boundary's edge, a Pocket's wall; rough and finish) | as S24 |
+| S26 descents fed as plunges | `descents_are_fed_as_plunges_in_the_written_program` (every cutting move's fall rate against the plunge rate, by the numbers written; a tool with no spindle speed writes no program) | the 18 fixtures on all six, both units, each operation's own program |
+| S27 an update never silent | `cli::model::check_warns_of_a_changed_source`, `dc_job::model::a_changed_source_is_a_warning_and_a_missing_one_is_not`; `dc-app` `models::a_changed_source_is_the_export_steps_warning_until_it_is_taken` (the Export step's warning and its mark) | not per post-processor: the warning is `check`'s and the Export step's |
+
+`no_arc_is_fitted_to_a_surface_pass` (functional 150) runs on all six
+too.
+
+### The checks CI runs and the local gate does not (2026-12-02)
+
+- `cargo doc --no-deps --workspace`, with `RUSTDOCFLAGS="-D warnings"`,
+  with and without `--document-private-items`: **failed first**, on six
+  doc links of phase 7's code (an unresolved `drop_tip_mm` and
+  `ModelSource::body`, `outline`, `edit` and `update` each both a
+  function and a module, one redundant target); mended, both pass.
+- `cargo deny check licenses advisories` (CI's command): pass. The full
+  `cargo deny check` fails on bans (wildcard path dependencies of
+  `tools/grbl-sim-motion` and `tools/linuxcnc-sim`, older than this
+  phase), which CI does not check.
+- `mdbook build docs/book`: pass.
+- The third-party licences test (`third_party_licenses_cover_lockfile`,
+  cargo-about 0.9.2): pass. Its neighbour that builds a release archive
+  was not run (a release build).
+- `dist plan` and `dist generate --check`: pass.
+- Clippy for `x86_64-pc-windows-msvc` and `x86_64-unknown-linux-gnu`:
+  **not run**. This machine's Rust is now Homebrew's 1.99.1 with only
+  `aarch64-apple-darwin`, and no rustup to add targets; CI runs clippy
+  on all three platforms.
+- `gcode-conformance` needs LinuxCNC and runs in CI only.
+
+### Build against spec, at the exit
+
+Every difference the slices recorded is in the spec it belongs to (the
+amendments are in the commits that made them), but these, which need
+the maintainer:
+
+- **The block's parallel pass at Y 42.926 mm** (acceptance 183): which
+  program is right where PureCutCNC cuts 0.06 mm into the boss.
+- **The test parts' models.** The functional spec has the relief from
+  "a free, permissively licensed relief STL (chosen in the design
+  spec)" and the lake bed from "a public-domain bathymetry picture"; the
+  design spec chose neither. The book uses DreamCarve's own relief and
+  a made-up depth chart, and the benchmark makes its parts from
+  arithmetic. Which files are cut is the maintainer's.
+- **The modeller fixtures** (acceptance 174) and the recipes marked *Not
+  yet verified* in Linked models.
+- **Windows**: the source-path rules and Open and Show in folder have
+  not run there.
+
+### Part A of the exit, 2026-12-02
+
+- The Surface Finish chapter's two `slice 21: time` places hold the
+  research's figures, said as test-build times on an Apple-silicon Mac:
+  the three strategies on the 150 × 100 mm relief at 0.05 mm, 3.4 to
+  4.5 s to make and 6 to 8 s to export; Constant scallop against
+  Parallel, a third more moves (27,529 and 20,712, where it had said
+  three times as many before the chords), 4.5 s against 3.9 and on the
+  lake 9.4 against 8.0.
+- The book's surface pictures were taken again (six changed with
+  slice 21's start marks and Waterline's chords; their captions' times
+  agree), and the review's `h8` to `h15`.
+- `lake-01-sheet` came out the same on every run here; what changed it
+  was the start screen behind the sheet, whose recent files are the
+  projects the generator's earlier scenes opened, so each scene added
+  before it (f35fbf07, 65ed65c1) moved the background. The generator now
+  forgets the recent files before that window; two runs after it were
+  byte-identical. The sheet's File row still shows the machine's
+  temporary folder, as `relief-01-sheet` does.
+
 ## Slices
 
 | # | Slice | State |
@@ -1047,14 +1182,14 @@ ignored.
 | 4 | 3MF. `threemf.rs` (from SolidCraft, checked against the core specification): units, objects, components, build items; limits on what a file may cost to read | done |
 | 5 | Heightmap pictures and the outline. `read_heights` for PNG, JPEG and TIFF (8 and 16 bits, 32-bit float and signed with no-data) to 16-bit gray; `outline` of a mesh from above; `tiff` 0.11, decode only | done |
 | 6 | Placing, and `dreamcarve model add \| list \| set`. `dc_job::model` (`place_mesh`, `place_heightmap`, the edits), `AddModels` and `SetModel` as undo steps, `init` on a model, the 16-bit PNG encoder; one `MeshUnits` | done |
-| 7 | The window, models | |
+| 7 | The window, models. The model sheet, the 2D picture and outline, Properties, the Model layer on Simulate, *New from model…*, the start screen's example with a model (`dc-app` `model_window.rs`, the window's `models.rs`; review pictures `a` to `e`) | done |
 | 8 | The surface. `dc_cam::surface`: `Tip` for the four cutters, `slice`, `section` (meshes and heightmaps, the budgets), `drop_tip_mm` with its two bounds and the cell rule, `Surface::of_rough` and `of_finish` (targets placed, domain, floor, tabs), `Kept`, `descent_feed_mm_min`, `scallop`; three warnings, seven errors; `tools/parity/mesh-export.ts` | done |
 | 9 | Pocket, a level at a time. `pocket::level::{plan_level, cut_level}`; Pocket and V-Carve's clearing call them a pass at a time; the 29 golden cases unchanged | done |
 | 10 | Surface Rough. `dc_cam::surface::rough`: levels with flats, each level's area cleared by `pocket::level`, both strategies, directions and orders, entries from safe Z; `surface_floor_collapsed`, `surface_below_stock`, three errors; generated by `dc-job` and not exported until slice 12; the two PureCutCNC rough cases, in millimetres, compared at the toolpath: levels exactly, wall rings within 0.01 mm outside corners, the ring in a recess within 0.02 mm; the envelope under a Pocket from the model at the floor | done |
 | 11 | Surface Finish, Parallel. `dc_cam::surface::{parallel, refined}`: passes at an angle laid out as PureCutCNC's, each following the surface within 0.1 mm with the tool's own shape for all four cutters, the three directions, links that stay down only where they clear, the floor, tabs and kept material; `surface_beyond_flute`, `surface_scallop_not_used`, four errors and three bounds on the work; Waterline, Constant scallop, the slope range and cleanup refused by name; generated by `dc-job` and not exported until slice 12; the two PureCutCNC parallel cases, compared at the toolpath | done |
 | 12 | The safety pass and export. `Material::Surface` (S23 to S25 on the written program), no arc fitted, three errors, export open on six post-processors, acceptance 190's committed programs; a finish in a recess keeps its walls | done (the safety pass and export; the Operations panel for both kinds, `surface_finish_outside_rough` and the surface problems, built in the second worktree; joined) |
 | 13 | Update. `dc_job::model::update` and `apply_update`, `UpdateModels` and `RelinkModel` as undo steps, `dc_app::links`, `dreamcarve model update \| relink`, the changed-source warning of `check` and `export` (S27); a recorded source path classified part by part before any file is touched | done |
-| 14 | The window, links | |
+| 14 | The window, links. Probing, the change line, Source in Properties, following; the modeller fixtures' recipe (`tests/fixtures/modellers/README.md`), with no exported pair yet (review pictures `f`) | done (the fixtures the maintainer's) |
 | 15 | The slope range. `surface/slope.rs`: the slope of the cutter-location surface on the operation's grid, the mask, `SlopeDomain`; Parallel cut only inside it, links kept inside it; the panel's Slope fields | done |
 | 16 | Waterline. `surface/waterline.rs`: levels and flats, rings from cumulative sections held at contact, adaptive bands and filled tops; cone parity (the block's was captured in slice 17); the panel | done |
 | 17 | Constant scallop. `surface/{field.rs, constant_scallop.rs}`: a geodesic field on the surface's grid, passes a spacing apart held to the fine cells; the block's Waterline parity captured (built in the second worktree) | done |
@@ -1062,4 +1197,4 @@ ignored.
 | 19 | Gouges. Found against the model, and uncut material after a finish (built in the second worktree) | done |
 | 20 | The window, the check. Gouges on the Simulate step: the tint, the list, the count (built in the second worktree) | done |
 | 21 | Size and speed. `docs/research/surface-size-and-speed.md`: the benchmark (`dc-job/tests/surface_bench.rs`), a region's point test, a heightmap's fine cells without allocating, the engine optimised in the dev profile, Constant scallop's chords, the preview's start marks (built in its own worktree). After it: links held to the domain all along, the benchmark's parts the same in every build, Waterline's chords | done |
-| 22 | The book and the exit. First part done: the three quick starts (run by `quick_start.rs`, pictures by `book::models_screenshots`), Models, Linked models, Surface Rough and Surface Finish, the chapters brought up to models, `CONTEXT.md`, ADR-0003 amended, the contributing pages. Left for the second part: Waterline, Constant scallop, the slope range and Cleanup in the Surface Finish chapter, with pictures of each; the exit audit; the test parts' table. Waterline and the slope range written up after slices 15 and 16: Surface Finish's Strategy, Waterline and Slope range sections with two pictures, section 9 of Carve a relief (a Waterline 45–90° and a Parallel 0–45°, run by `quick_start.rs`), `CONTEXT.md`, and the review's `h8` to `h10` taken again. Second part: Constant scallop and After roughing with a picture each, the phase's pages checked against the build. Left: slice 21's figures, the exit audit, the test parts' table | second part done |
+| 22 | The book and the exit. First part done: the three quick starts (run by `quick_start.rs`, pictures by `book::models_screenshots`), Models, Linked models, Surface Rough and Surface Finish, the chapters brought up to models, `CONTEXT.md`, ADR-0003 amended, the contributing pages. Left for the second part: Waterline, Constant scallop, the slope range and Cleanup in the Surface Finish chapter, with pictures of each; the exit audit; the test parts' table. Waterline and the slope range written up after slices 15 and 16: Surface Finish's Strategy, Waterline and Slope range sections with two pictures, section 9 of Carve a relief (a Waterline 45–90° and a Parallel 0–45°, run by `quick_start.rs`), `CONTEXT.md`, and the review's `h8` to `h10` taken again. Second part: Constant scallop and After roughing with a picture each, the phase's pages checked against the build. The exit: slice 21's figures, the pictures taken again, the doc links rustdoc refused, the exit audit ("Where it stands"); the test parts' table is the maintainer's | done |
