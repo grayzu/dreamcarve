@@ -1090,3 +1090,183 @@ fn a_models_source_reads_its_path_and_its_state() {
         SourceShown::None
     );
 }
+
+/// The ids of the instances operation `op` of `project` cuts.
+fn cut_by(project: &Project, op: &str) -> Vec<InstanceId> {
+    project
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == op)
+        .expect("the operation")
+        .targets()
+        .to_vec()
+}
+
+/// The definition instance `id` of `project` places.
+fn definition_of(project: &Project, id: &InstanceId) -> dc_project::DefinitionId {
+    project
+        .instances
+        .iter()
+        .find(|i| i.id == *id)
+        .expect("the instance")
+        .definition
+        .clone()
+}
+
+/// Phase 6's copies that carry their operations (capability 127a) and
+/// phase 7's clip that carries its model, together: a copied model is
+/// pasted with its model and joins the Surface Rough and Surface Finish
+/// that cut it, as a pasted shape joins its Profile. With Linked Copies
+/// on it shares its source's definition, and so its model; off, its
+/// definition is its own and names the same model. Cut and pasted, the
+/// model comes back and the surface operations take the pasted shape
+/// again. In another project the model comes with it and no operation
+/// there takes it, though that project has an `o2` and an `o3` of its
+/// own.
+#[test]
+fn a_pasted_model_joins_the_surface_operations_that_cut_it() {
+    let block = InstanceId::new("i2");
+    for link in [dc_app::CopyLink::Linked, dc_app::CopyLink::Own] {
+        let mut app = relief().app;
+        app.prefs_mut().copy_link = link;
+        app.select(Selection::Instances(vec![block.clone()]));
+        assert_eq!(app.copy_selection(), 1);
+        app.paste(None).expect("pasted");
+        let pasted = app.selection().instances()[0].clone();
+        let project = app.project();
+        for op in ["o2", "o3"] {
+            assert_eq!(
+                cut_by(project, op),
+                [block.clone(), InstanceId::new("i3"), pasted.clone()],
+                "{op}, {link:?}"
+            );
+        }
+        assert_eq!(project.models.len(), 2, "{link:?}: one model");
+        let shared = definition_of(project, &pasted) == definition_of(project, &block);
+        assert_eq!(shared, link == dc_app::CopyLink::Linked, "{link:?}");
+        assert_eq!(
+            project.definitions[&definition_of(project, &pasted)].model,
+            Some(ModelId::new("m1"))
+        );
+        assert!(no_errors(project), "{link:?}");
+
+        // Cut with its copy: the model goes, and so do the targets.
+        app.select(Selection::Instances(vec![block.clone(), pasted]));
+        app.cut_selection().expect("cut");
+        let project = app.project();
+        assert_eq!(project.models.len(), 1, "{link:?}");
+        assert_eq!(cut_by(project, "o2"), [InstanceId::new("i3")]);
+        app.paste(None).expect("pasted back");
+        let back = app.selection().instances().to_vec();
+        let project = app.project();
+        assert_eq!(project.models.len(), 2, "{link:?}: the model is back");
+        for op in ["o2", "o3"] {
+            let mut want = vec![InstanceId::new("i3")];
+            want.extend(back.iter().cloned());
+            assert_eq!(cut_by(project, op), want, "{op}, {link:?}");
+        }
+        assert!(no_errors(project), "{link:?}");
+
+        // Another project: the model, and no operation.
+        let mut other = relief_project();
+        other.models[0].name = "Slab".into();
+        let other = dc_project::save(&other).expect("saves");
+        app.open(other.as_bytes(), None).expect("opens");
+        app.paste(None).expect("pasted into another project");
+        let project = app.project();
+        assert_eq!(project.models.len(), 3, "{link:?}: the block came too");
+        for op in ["o2", "o3"] {
+            assert_eq!(
+                cut_by(project, op),
+                [InstanceId::new("i2"), InstanceId::new("i3")],
+                "{op}, {link:?}: nothing joined"
+            );
+        }
+        assert!(no_errors(project), "{link:?}");
+    }
+}
+
+/// An Alt-drag of a model is a linked copy whatever the option (phase
+/// 6): it shares the definition, so the model, and is cut by the same
+/// surface operations. A Top set on one linked copy is the other's too,
+/// as linked copies share their top and bottom.
+#[test]
+fn an_alt_drag_of_a_model_is_a_linked_copy_cut_as_it_is() {
+    let block = InstanceId::new("i2");
+    let mut harness = relief();
+    harness.app.prefs_mut().copy_link = dc_app::CopyLink::Own;
+    harness
+        .run(Command::drag_copy(
+            vec![block.clone()],
+            dc_geometry::Transform::translate(0.0, -40.0),
+        ))
+        .expect("an Alt-drag copy");
+    let copy = harness.app.selection().instances()[0].clone();
+    let project = harness.app.project();
+    assert_eq!(
+        definition_of(project, &copy),
+        definition_of(project, &block)
+    );
+    assert_eq!(project.models.len(), 2);
+    for op in ["o2", "o3"] {
+        assert!(cut_by(project, op).contains(&copy), "{op}");
+    }
+    assert_eq!(heights(&harness, copy.as_str()), (6.0, 2.0));
+    assert!(no_errors(project));
+
+    harness
+        .run(Command::SetModel {
+            id: ModelId::new("m1"),
+            edit: ModelEdit::Top {
+                instance: copy.clone(),
+                top_mm: 1.0,
+            },
+        })
+        .expect("a new Top");
+    assert_eq!(heights(&harness, copy.as_str()), (5.0, 1.0));
+    assert_eq!(
+        heights(&harness, "i2"),
+        (5.0, 1.0),
+        "the linked copy follows"
+    );
+}
+
+/// Deleting copies of a model: the model stays while any copy, linked
+/// or with a definition of its own, still places it, and the surface
+/// operations keep the copies that are left; with the last one the
+/// model goes, and the operations stay, without it.
+#[test]
+fn a_models_last_copy_takes_the_model_with_it() {
+    let block = InstanceId::new("i2");
+    for link in [dc_app::CopyLink::Linked, dc_app::CopyLink::Own] {
+        let mut harness = relief();
+        let operations = harness.app.project().operations.len();
+        harness
+            .run(Command::DuplicateInstances {
+                ids: vec![block.clone()],
+                link,
+            })
+            .expect("a copy");
+        let copy = harness.app.project().instances.last().unwrap().id.clone();
+        harness
+            .run(Command::DeleteInstances(vec![block.clone()]))
+            .expect("deleted");
+        let project = harness.app.project();
+        assert_eq!(project.models.len(), 2, "{link:?}: the copy keeps it");
+        assert_eq!(
+            cut_by(project, "o2"),
+            [InstanceId::new("i3"), copy.clone()],
+            "{link:?}"
+        );
+        assert!(no_errors(project), "{link:?}");
+        harness
+            .run(Command::DeleteInstances(vec![copy]))
+            .expect("deleted");
+        let project = harness.app.project();
+        assert_eq!(project.models.len(), 1, "{link:?}: gone with the last");
+        assert_eq!(project.operations.len(), operations, "{link:?}");
+        for op in ["o2", "o3"] {
+            assert_eq!(cut_by(project, op), [InstanceId::new("i3")], "{link:?}");
+        }
+    }
+}
