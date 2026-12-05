@@ -355,6 +355,15 @@ view_top = "Top View"
 view_front = "Front View"
 view_right = "Right View"
 appearance = "Appearance"
+# View ▸ Inspector (`experience.md`, section 2, "Inspector", amended
+# 2026-12-04): how the Inspector shows, each row with what it does.
+inspector = "Inspector"
+inspector_with_selection = "Opens with Selection"
+inspector_with_selection_help = "The Inspector opens beside the drawing when something is selected, and the drawing makes room for it."
+inspector_always = "Always Shown"
+inspector_always_help = "The Inspector stays beside the drawing on Design, Tools and Operations, selected or not, so the drawing never changes size."
+inspector_floating = "Floating"
+inspector_floating_help = "The Inspector floats over the drawing's right side when something is selected; the drawing keeps its size and does not move."
 theme_system = "System"
 theme_light = "Light"
 theme_dark = "Dark"
@@ -387,9 +396,17 @@ warnings = "Warnings: {counts}"
 appearance = "Appearance: {theme}"
 help = "Help and About"
 
-# The Inspector's close button.
+# The Inspector's close button, and what it shows with nothing selected
+# while View ▸ Inspector is Always Shown: a title and one sentence.
 [inspector]
 close = "Close the Inspector"
+empty_properties = "Properties"
+empty_shapes = "Select a shape to see its properties."
+empty_drawing = "Properties show when you put the drawing tool down."
+empty_tool = "Tool"
+empty_tools = "Select a tool to see its settings."
+empty_operation = "Operation"
+empty_operations = "Select an operation to edit it."
 
 # A step's empty sentences (capability 79).
 [app.panel]

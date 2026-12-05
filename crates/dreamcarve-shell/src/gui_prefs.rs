@@ -386,7 +386,7 @@ impl Default for WindowGeometry {
 }
 
 /// The side panels' widths and whether each is open, in logical pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Panels {
     /// The left panel's width.
@@ -399,6 +399,11 @@ pub struct Panels {
     pub right_open: bool,
     /// Whether the Warnings drawer is open.
     pub warnings_open: bool,
+    /// How the Inspector shows (View ▸ Inspector): `with_selection`,
+    /// `always` or `floating`. A file from before the choice has no key
+    /// and reads `with_selection`; a name this build does not know is
+    /// that default too.
+    pub inspector: String,
 }
 
 impl Default for Panels {
@@ -409,6 +414,7 @@ impl Default for Panels {
             right_width: 328.0,
             right_open: true,
             warnings_open: false,
+            inspector: "with_selection".to_owned(),
         }
     }
 }
@@ -797,6 +803,7 @@ mod tests {
                 right_width: 360.0,
                 right_open: true,
                 warnings_open: true,
+                inspector: "floating".to_owned(),
             },
             sections: [("project.stock".to_owned(), false)].into_iter().collect(),
             visibility: Visibility {
@@ -1016,6 +1023,27 @@ mod tests {
         let loaded = parse("[simulation]\nstock_opacity_percent = 35\n", path);
         assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
         assert_eq!(loaded.prefs.simulation.stock_opacity_percent, 35);
+    }
+
+    /// View ▸ Inspector (`experience.md`, section 2, "Inspector", amended
+    /// 2026-12-04): a file from before the choice has no
+    /// `panels.inspector` and reads `with_selection`, today's behaviour,
+    /// with no note; the default is written, and each of the three reads
+    /// back as written.
+    #[test]
+    fn inspector_mode_defaults_to_with_selection_when_missing() {
+        let path = Path::new("/somewhere/gui.toml");
+        let loaded = parse("[panels]\nleft_width = 300.0\nright_open = true\n", path);
+        assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
+        assert_eq!(loaded.prefs.panels.inspector, "with_selection");
+        assert_eq!(GuiPrefs::default().panels.inspector, "with_selection");
+        let text = to_toml(&GuiPrefs::default());
+        assert!(text.contains("inspector = \"with_selection\""), "{text}");
+        for mode in ["with_selection", "always", "floating"] {
+            let loaded = parse(&format!("[panels]\ninspector = \"{mode}\"\n"), path);
+            assert!(loaded.notes.is_empty(), "{mode}: {:?}", loaded.notes);
+            assert_eq!(loaded.prefs.panels.inspector, mode);
+        }
     }
 
     /// Phase 5: a file from before the drawing tools has no `[snap]` and

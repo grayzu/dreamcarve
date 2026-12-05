@@ -484,7 +484,7 @@ impl Default for WindowGeometry {
 /// The step panel's and the Inspector's widths, in logical pixels, and
 /// whether the step panel shows. `left` is the step panel and `right` the
 /// Inspector, which shows whenever its step has something selected
-/// (`redesign.md`, "The window").
+/// (`redesign.md`, "The window"), or as [`Panels::inspector`] says.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Panels {
     /// The left panel's width.
@@ -497,6 +497,8 @@ pub struct Panels {
     pub right_open: bool,
     /// Whether the Warnings drawer is open.
     pub warnings_open: bool,
+    /// How the Inspector shows: View ▸ Inspector.
+    pub inspector: InspectorMode,
 }
 
 impl Default for Panels {
@@ -507,6 +509,69 @@ impl Default for Panels {
             right_width: 328.0,
             right_open: true,
             warnings_open: false,
+            inspector: InspectorMode::default(),
+        }
+    }
+}
+
+/// How the Inspector shows (View ▸ Inspector; `experience.md`, section 2,
+/// "Inspector", amended 2026-12-04). A tester found the card snapping in
+/// and narrowing the drawing jarring, so the maintainer asked for the two
+/// other ways to be tried side by side in one build: an A/B setting until
+/// one is picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InspectorMode {
+    /// Beside the Viewport while the step has something selected, the
+    /// Viewport giving it its room: the app as it was, and the default.
+    #[default]
+    WithSelection,
+    /// Beside the Viewport on every step that has an Inspector, selection
+    /// or not (an empty state with nothing selected), so the Viewport's
+    /// size never changes with the selection.
+    Always,
+    /// Over the Viewport's right side while the step has something
+    /// selected; the Viewport keeps its size and its view.
+    Floating,
+}
+
+impl InspectorMode {
+    /// Every choice, in the menu's order.
+    pub const ALL: [Self; 3] = [Self::WithSelection, Self::Always, Self::Floating];
+
+    /// Its name in `gui.toml`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::WithSelection => "with_selection",
+            Self::Always => "always",
+            Self::Floating => "floating",
+        }
+    }
+
+    /// The choice `name` names in `gui.toml`; `None` for a name this
+    /// build does not know.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.as_str() == name)
+    }
+
+    /// Its row in View ▸ Inspector.
+    #[must_use]
+    pub const fn label(self) -> crate::StrKey {
+        match self {
+            Self::WithSelection => crate::StrKey::AppMenuInspectorWithSelection,
+            Self::Always => crate::StrKey::AppMenuInspectorAlways,
+            Self::Floating => crate::StrKey::AppMenuInspectorFloating,
+        }
+    }
+
+    /// The row's tooltip: what the choice does.
+    #[must_use]
+    pub const fn help(self) -> crate::StrKey {
+        match self {
+            Self::WithSelection => crate::StrKey::AppMenuInspectorWithSelectionHelp,
+            Self::Always => crate::StrKey::AppMenuInspectorAlwaysHelp,
+            Self::Floating => crate::StrKey::AppMenuInspectorFloatingHelp,
         }
     }
 }

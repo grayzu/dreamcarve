@@ -9175,6 +9175,7 @@ fn file_menu_labels_in_order() {
         "View",
         &[
             "Step Panel",
+            "Inspector",
             "Go to Design",
             "Go to Stock",
             "Go to Tools",
