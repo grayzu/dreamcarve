@@ -309,7 +309,11 @@ impl Ready {
         };
         if summary.runs.len() < 2 {
             let first = &summary.program.first_tool;
-            return tool_name(strings, first.number, &first.name);
+            return tool_name(
+                strings,
+                first.number,
+                &dc_job::summary::numbered_name(&first.name, first.numbered),
+            );
         }
         strings.fmt(
             StrKey::ExportRuns,
@@ -344,7 +348,11 @@ impl Ready {
             .iter()
             .enumerate()
             .map(|(at, run)| ToolRun {
-                tool: tool_name(strings, run.number, &run.name),
+                tool: tool_name(
+                    strings,
+                    run.number,
+                    &dc_job::summary::numbered_name(&run.name, run.numbered),
+                ),
                 operations: self.operation_names(&run.operations),
                 time: times
                     .as_ref()

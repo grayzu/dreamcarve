@@ -19,6 +19,7 @@ Profile. A complete Engrave:
   "tool": "t2",
   "depth_mm": 1.0,
   "step_down_mm": 0.5,
+  "depth_passes": "even",
   "alternate_direction": true,
   "enter": "auto",
   "leave": "auto",
@@ -36,7 +37,7 @@ Operations step
 one of the two kinds the menu offers for an open path; the other is a
 Profile.
 
-![The plaque's Border and squiggle Engrave in the Inspector: Targets 2 shapes, Tool 1/8 end mill (T2), Depth 1 mm; the Depth group open with Step-down 1 mm and Through-cut allowance 0 mm; the Strategy group open with Alternate direction unticked and Enter at and Leave at both Auto; the Order group open with Machining order Full depth first; and the Heights group open with Safe Z 15 mm; on the Viewport the red cut follows the border and the squiggle](figures/app/op-engrave.png)
+![The plaque's Border and squiggle Engrave in the Inspector: Targets 2 shapes, Tool 1/8 end mill (T2), Depth 1 mm; the Depth group open with Step-down 1 mm, Depth passes Even and Through-cut allowance 0 mm; the Strategy group open with Alternate direction unticked and Enter at and Leave at both Auto; the Order group open with Machining order Full depth first; and the Heights group open with Safe Z 15 mm; on the Viewport the red cut follows the border and the squiggle](figures/app/op-engrave.png)
 
 The editor's rows, and the field of the project file each one sets:
 
@@ -46,6 +47,7 @@ The editor's rows, and the field of the project file each one sets:
 | | **Tool** | `tool` |
 | | **Depth** | `depth_mm` |
 | **Depth** | **Step-down** | `step_down_mm`. Empty is `null`, the tool's |
+| | **Depth passes**: Even, Full steps first | `depth_passes` |
 | | **Through-cut allowance** | `through_cut_allowance_mm` |
 | **Strategy** | **Alternate direction** | `alternate_direction`. Not shown while **Enter at** or **Leave at** is other than Auto |
 | | **Enter at**, **Leave at**: Auto, Percentage along, From the start, From the end, Near a point | `enter`, `leave` ([Where the bit enters and leaves](#where-the-bit-enters-and-leaves)) |
@@ -67,6 +69,7 @@ The editor's rows, and the field of the project file each one sets:
 | `tool` | The id of the tool to cut with. Any cutter: a V-bit, an engraving bit, a ball nose or an end mill. |
 | `depth_mm` | How deep to cut, measured down from the stock top. **Required.** |
 | `step_down_mm` | The most to cut in one pass. `null` uses the tool's `step_down_mm`; if both are `null`, `check` reports it and export refuses. |
+| `depth_passes` | `"even"`, a new Engrave's: every pass the same depth, no deeper than the step-down. `"full_steps_first"`: full step-downs, the remainder last, as a project from before format 32 keeps. As for [Profile](profile.md#depth-and-passes). |
 | `alternate_direction` | `true` cuts the passes of an open path back and forth. See [Alternating direction](#alternating-direction). Default `false`. |
 | `enter` | Where the bit goes into each path: `"auto"`, the path's own end; `{ "fraction": { "length_fraction": 0.25 } }`, a fraction of its length from its first point, 0 to 1; `{ "from_start": { "distance_mm": 10 } }` or `{ "from_end": { "distance_mm": 10 } }`, a distance from its first or back from its last point, 0 or more; or `{ "near": { "x_mm": 40, "y_mm": 20 } }`, its point nearest that one. See [Where the bit enters and leaves](#where-the-bit-enters-and-leaves). From format version 31 (version 30 had `enter_fraction`). |
 | `leave` | Where the bit comes out of each path, the same way. `"auto"` is where the cut ends of itself. |
@@ -87,9 +90,12 @@ For each path, nearest first from the first one drawn:
    had this one.
 5. Rapid back up to safe Z.
 
-The passes step down as Profile's do: each at most `step_down_mm` deeper,
-only the last one shallower. 1 mm deep in 0.5 mm steps on 12 mm stock cuts
-at Z 11.5 and 11 above the stock bottom.
+The passes step down as [Profile's](profile.md#depth-and-passes) do:
+each at most `step_down_mm` deeper, all the same depth with **Even**, or
+full steps and the last one shallower with **Full steps first**. 1 mm
+deep in 0.5 mm steps on 12 mm stock cuts at Z 11.5 and 11 above the
+stock bottom either way; 1 mm in 0.4 mm steps is three passes of
+0.333 mm with Even, and 0.4, 0.4 and 0.2 mm with Full steps first.
 
 A closed path ends at its start, so the tool plunges straight to the next
 pass there. An open path ends at its far end. By default the tool then

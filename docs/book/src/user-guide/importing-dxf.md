@@ -31,10 +31,10 @@ space layout is left out.
 | `LINE` | An open shape of one segment. |
 | `ARC`, `CIRCLE` | Arcs. They stay arcs in the project, with the centre and radius the file states, and are written as `G2`/`G3` where the post-processor allows. An arc of more than a half turn, in an `ARC` or a polyline's bulge, is stored as its two halves, one more vertex, so every part of DreamCarve measures it exactly (#694). |
 | `LWPOLYLINE`, `POLYLINE` | A shape with the polyline's vertices and bulges (arc segments). The polyline's closed flag closes the shape. Polygon and polyface meshes are skipped. A polyline smoothed with "spline fit" imports as the smoothed curve, not the frame it was fitted to; one smoothed with "curve fit" keeps its fitted arcs. |
-| `SPLINE` | Short straight lines within the project's tolerance (0.01 mm) of the curve. Rational splines and fit-point-only splines are read. |
-| `ELLIPSE` | Short straight lines within the tolerance of the ellipse or elliptical arc. |
+| `SPLINE` | Arcs that meet smoothly, each within the project's tolerance (0.01 mm) of the curve; a sharp corner in the spline stays a corner. Rational splines are read; a spline given only by fit points is read as straight lines through them. |
+| `ELLIPSE` | Arcs that meet smoothly, each within the tolerance of the ellipse or elliptical arc, as an ellipse drawn in DreamCarve is. |
 | `HATCH` | One shape from the hatch's boundary, its fill ignored: see [Hatches](#hatches). |
-| `INSERT` | The block's contents, moved, rotated and scaled as the insert says, up to 12 blocks deep. A mirrored insert mirrors its arcs; an insert scaled differently in X and Y turns arcs into short lines. An array insert (`MINSERT`, rows and columns of one block) places the block in every cell. |
+| `INSERT` | The block's contents, moved, rotated and scaled as the insert says, up to 12 blocks deep. A mirrored insert mirrors its arcs; an insert scaled differently in X and Y turns arcs into the ellipses they become, imported as arcs as an `ELLIPSE` is. An array insert (`MINSERT`, rows and columns of one block) places the block in every cell. |
 
 Everything else, `TEXT`, `MTEXT`, `DIMENSION`, block attributes
 (`ATTRIB`), 3D solids and meshes, images, points, is **skipped and
@@ -76,8 +76,8 @@ cut.
 
 - A boundary can be a polyline, with arcs, or a chain of lines, arcs,
   elliptic arcs and splines, in either direction. Arcs stay arcs;
-  elliptic arcs and splines become short lines within the tolerance, as
-  the `ELLIPSE` and `SPLINE` entities do.
+  elliptic arcs and splines become arcs within the tolerance, as the
+  `ELLIPSE` and `SPLINE` entities do.
 - A hatch with several loops is one shape whose loops alternate filled
   and empty from the outside in, so a pocket with an island imports as
   one shape with a hole, and a Pocket of it leaves the island standing.

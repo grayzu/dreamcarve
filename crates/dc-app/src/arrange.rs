@@ -15,9 +15,17 @@
 //! locked, nothing selected, or only pictures (which cannot turn, 56), the
 //! group is [`Disabled`] with a reason. The angle follows the Y-up file:
 //! positive anticlockwise.
+//!
+//! Shapes and pictures selected together (capability 58b; after the
+//! maintainer's testing, 2026-11-29) are [`arrange_items`]: the turns are
+//! [`Disabled::WithPictures`], since a picture never turns and turning
+//! the shapes alone would leave the pictures behind; Centre on Stock,
+//! Align and Distribute move each shape by its box and each picture by
+//! its footprint, as one [`Command::Together`]. [`disabled_for`] says
+//! which actions such a selection can take.
 
-use dc_geometry::Transform;
-use dc_project::{InstanceId, Project};
+use dc_geometry::{Rect, Transform};
+use dc_project::{BitmapId, InstanceId, Project};
 
 pub use crate::align::{Align, Axis, Spacing};
 use crate::command::{Command, Placing, find_instance};
@@ -83,6 +91,9 @@ pub enum Disabled {
     AllLocked,
     /// Only pictures are selected, and a picture cannot turn.
     OnlyPictures,
+    /// Pictures are selected with the shapes, and a picture cannot turn
+    /// (capability 58b): the turns and flips are disabled.
+    WithPictures,
     /// Distribute was asked of fewer than three unlocked shapes.
     TooFewToDistribute,
 }
@@ -95,6 +106,7 @@ impl Disabled {
             Self::NothingSelected => StrKey::ArrangeDisabledNothing,
             Self::AllLocked => StrKey::ArrangeDisabledLocked,
             Self::OnlyPictures => StrKey::ArrangeDisabledPictures,
+            Self::WithPictures => StrKey::ArrangeDisabledWithPictures,
             Self::TooFewToDistribute => StrKey::ArrangeDisabledDistribute,
         }
     }
@@ -110,8 +122,9 @@ pub struct Arranged {
     pub locked: Vec<String>,
 }
 
-/// Whether the group is disabled for a selection of `instances` and
-/// `pictures` pictures, and why.
+/// Whether the group (its turns and flips) is disabled for a selection
+/// of `instances` and `pictures` pictures, and why: pictures alone, or
+/// with the shapes, cannot turn (capability 58b).
 #[must_use]
 pub fn disabled(project: &Project, instances: &[InstanceId], pictures: usize) -> Option<Disabled> {
     if instances.is_empty() {
@@ -121,11 +134,218 @@ pub fn disabled(project: &Project, instances: &[InstanceId], pictures: usize) ->
             Disabled::NothingSelected
         });
     }
-    let all_locked = instances
+    if pictures > 0 {
+        return Some(Disabled::WithPictures);
+    }
+    all_locked(project, instances).then_some(Disabled::AllLocked)
+}
+
+/// Whether every one of `instances` is locked.
+fn all_locked(project: &Project, instances: &[InstanceId]) -> bool {
+    instances
         .iter()
         .filter_map(|id| find_instance(project, id).ok())
-        .all(|i| i.locked);
-    all_locked.then_some(Disabled::AllLocked)
+        .all(|i| i.locked)
+}
+
+/// Whether a turn or a flip: what a picture never takes.
+const fn turns(action: Action) -> bool {
+    matches!(
+        action,
+        Action::RotateClockwise
+            | Action::RotateAnticlockwise
+            | Action::Rotate { .. }
+            | Action::FlipHorizontal
+            | Action::FlipVertical
+    )
+}
+
+/// Whether `action` is disabled for a selection of the shapes
+/// `instances` and the pictures `bitmaps`, and why. Shapes alone are
+/// [`disabled`]'s; pictures alone take none of it
+/// ([`Disabled::OnlyPictures`]); shapes and pictures together take
+/// Centre on Stock, Align and Distribute but no turn or flip
+/// ([`Disabled::WithPictures`]; capability 58b), and nothing when every
+/// one of them is locked.
+#[must_use]
+pub fn disabled_for(
+    project: &Project,
+    instances: &[InstanceId],
+    bitmaps: &[BitmapId],
+    action: Action,
+) -> Option<Disabled> {
+    if bitmaps.is_empty() || instances.is_empty() || turns(action) {
+        return disabled(project, instances, bitmaps.len());
+    }
+    let pictures_locked = project
+        .bitmaps
+        .iter()
+        .filter(|b| bitmaps.contains(&b.id))
+        .all(|b| b.locked);
+    (all_locked(project, instances) && pictures_locked).then_some(Disabled::AllLocked)
+}
+
+/// A shape or a picture, by its id: what Align and Distribute move
+/// together (capability 58b).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Item {
+    Shape(InstanceId),
+    Picture(BitmapId),
+}
+
+/// An item and how far it moves, X then Y, mm.
+type Shift = (Item, (f64, f64));
+
+/// [`arrange_about`] for the shapes `instances` and the pictures
+/// `bitmaps` (capability 58b): shapes alone are [`arrange_about`]'s; with
+/// pictures, a turn or a flip is [`Disabled::WithPictures`], and Centre
+/// on Stock, Align and Distribute are one [`Command::Together`] of the
+/// shapes' `PlaceInstances` and the pictures' `MoveBitmaps`, over each
+/// one's box: a shape's outlines, a picture's footprint. Locked items
+/// stay, count toward the box Align aligns to, and are named in
+/// [`Arranged::locked`].
+///
+/// # Errors
+///
+/// [`Disabled`] when nothing in the selection can take `action`.
+pub fn arrange_items(
+    project: &Project,
+    instances: &[InstanceId],
+    bitmaps: &[BitmapId],
+    action: Action,
+    origin: Origin,
+) -> Result<Arranged, Disabled> {
+    if bitmaps.is_empty() {
+        return arrange_about(project, instances, 0, action, origin);
+    }
+    if let Some(why) = disabled_for(project, instances, bitmaps, action) {
+        return Err(why);
+    }
+    let mut shapes = Vec::new();
+    let mut pictures = Vec::new();
+    let mut locked = Vec::new();
+    for id in instances {
+        match find_instance(project, id) {
+            Ok(i) if i.locked => locked.push(i.name.clone()),
+            _ => shapes.push(id.clone()),
+        }
+    }
+    for id in bitmaps {
+        match project.bitmaps.iter().find(|b| b.id == *id) {
+            Some(b) if b.locked => locked.push(b.name.clone()),
+            _ => pictures.push(id.clone()),
+        }
+    }
+    let shape_box =
+        |id: &InstanceId| crate::command::selection_bounds(project, std::slice::from_ref(id)).ok();
+    let picture_box = |id: &BitmapId| crate::pictures::bounds(project, std::slice::from_ref(id));
+    // Each movable item with its box, the shapes first.
+    let boxes: Vec<(Item, Rect)> = shapes
+        .iter()
+        .filter_map(|id| Some((Item::Shape(id.clone()), shape_box(id)?)))
+        .chain(
+            pictures
+                .iter()
+                .filter_map(|id| Some((Item::Picture(id.clone()), picture_box(id)?))),
+        )
+        .collect();
+    let (verb, what, moves): (StrKey, Placing, Vec<Shift>) = match action {
+        Action::CentreOnStock => {
+            let Some(joint) = crate::items::bounds(project, &shapes, &pictures) else {
+                return Err(Disabled::NothingSelected);
+            };
+            let to = crate::command::centre(crate::align::stock_box(project));
+            let from = crate::command::centre(joint);
+            let shift = (
+                crate::align::settled(to.x - from.x),
+                crate::align::settled(to.y - from.y),
+            );
+            (
+                StrKey::CommandLabelCentreOnStock,
+                Placing::Align,
+                boxes.into_iter().map(|(item, _)| (item, shift)).collect(),
+            )
+        }
+        Action::Align { side, to_stock } => {
+            let reference = if to_stock || instances.len() + bitmaps.len() < 2 {
+                Some(crate::align::stock_box(project))
+            } else {
+                crate::items::bounds(project, instances, bitmaps)
+            };
+            let Some(reference) = reference else {
+                return Err(Disabled::NothingSelected);
+            };
+            (
+                StrKey::CommandLabelAlign,
+                Placing::Align,
+                boxes
+                    .into_iter()
+                    .map(|(item, bounds)| (item, crate::align::shift(side, bounds, reference)))
+                    .collect(),
+            )
+        }
+        Action::Distribute { axis, spacing } => {
+            if boxes.len() < 3 {
+                return Err(Disabled::TooFewToDistribute);
+            }
+            (
+                StrKey::CommandLabelDistribute,
+                Placing::Distribute,
+                crate::align::spread(boxes, axis, spacing)
+                    .into_iter()
+                    .map(|(item, delta)| match axis {
+                        Axis::Horizontal => (item, (delta, 0.0)),
+                        Axis::Vertical => (item, (0.0, delta)),
+                    })
+                    .collect(),
+            )
+        }
+        // `disabled_for` refused every turn.
+        Action::RotateClockwise
+        | Action::RotateAnticlockwise
+        | Action::Rotate { .. }
+        | Action::FlipHorizontal
+        | Action::FlipVertical => return Err(Disabled::WithPictures),
+    };
+    let mut shape_moves = Vec::new();
+    let mut picture_steps = Vec::new();
+    for (item, (dx, dy)) in moves {
+        match item {
+            Item::Shape(id) => shape_moves.push((id, Transform::translate(dx, dy))),
+            Item::Picture(id) => {
+                // A picture in place already makes no step of its own.
+                if dx.abs() > 0.0 || dy.abs() > 0.0 {
+                    picture_steps.push(Command::MoveBitmaps {
+                        ids: vec![id],
+                        dx_mm: dx,
+                        dy_mm: dy,
+                    });
+                }
+            }
+        }
+    }
+    // Shapes all in place already make no step either; `PlaceInstances`
+    // names every shape asked of, moved or not.
+    let mut steps = Vec::new();
+    if shape_moves
+        .iter()
+        .any(|(_, moved)| *moved != Transform::IDENTITY)
+    {
+        steps.push(Command::PlaceInstances {
+            moves: shape_moves,
+            what,
+        });
+    }
+    steps.extend(picture_steps);
+    Ok(Arranged {
+        command: Command::Together {
+            verb,
+            instances: shapes,
+            bitmaps: pictures,
+            steps,
+        },
+        locked,
+    })
 }
 
 /// The command `action` makes of the selection: the unlocked instances

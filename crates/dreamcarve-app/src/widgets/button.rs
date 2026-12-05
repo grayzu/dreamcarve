@@ -58,6 +58,8 @@ pub struct ButtonSpec<'a> {
     pub kind: Kind,
     /// The icon left of the label.
     pub icon: Option<Icon>,
+    /// A drawn mark in place of the icon, where the font has none.
+    pub drawn: Option<crate::widgets::icon::Drawn>,
     /// The icon's size, px.
     pub icon_px: f32,
     /// Whether the icon follows the label: the arrow of *Continue*.
@@ -90,6 +92,7 @@ impl<'a> ButtonSpec<'a> {
         Self {
             kind,
             icon: None,
+            drawn: None,
             icon_px: theme::ICON_SMALL_PX,
             icon_after: false,
             label,
@@ -106,6 +109,17 @@ impl<'a> ButtonSpec<'a> {
     #[must_use]
     pub const fn icon(mut self, icon: Icon, px: f32) -> Self {
         self.icon = Some(icon);
+        self.icon_px = px;
+        self
+    }
+
+    /// With `mark` at `px`: a glyph, or a mark drawn as one.
+    #[must_use]
+    pub const fn mark(mut self, mark: crate::widgets::icon::Mark, px: f32) -> Self {
+        match mark {
+            crate::widgets::icon::Mark::Glyph(icon) => self.icon = Some(icon),
+            crate::widgets::icon::Mark::Drawn(drawn) => self.drawn = Some(drawn),
+        }
         self.icon_px = px;
         self
     }
@@ -236,7 +250,11 @@ pub fn button(ui: &mut Ui, spec: ButtonSpec<'_>) -> Response {
     let painter = ui.painter().clone();
     let label = (!spec.label.is_empty())
         .then(|| painter.layout_no_wrap(spec.label.to_owned(), body.clone(), theme::PAINT_TIME));
-    let icon_w = spec.icon.map_or(0.0, |_| spec.icon_px);
+    let icon_w = if spec.icon.is_some() || spec.drawn.is_some() {
+        spec.icon_px
+    } else {
+        0.0
+    };
     let text_w = label.as_ref().map_or(0.0, |g| g.size().x);
     let inner = icon_w
         + if icon_w > 0.0 && text_w > 0.0 {
@@ -281,6 +299,10 @@ pub fn button(ui: &mut Ui, spec: ButtonSpec<'_>) -> Response {
         }
         let mut x = rect.center().x - inner / 2.0;
         let paint_icon = |x: f32| {
+            if let Some(drawn) = spec.drawn {
+                let centre = egui::pos2(x + spec.icon_px / 2.0, rect.center().y);
+                drawn.paint(&painter, centre, spec.icon_px, text);
+            }
             if let Some(icon) = spec.icon {
                 let glyph = icon.galley(ui, spec.icon_px, text);
                 let at = egui::pos2(
@@ -290,7 +312,7 @@ pub fn button(ui: &mut Ui, spec: ButtonSpec<'_>) -> Response {
                 painter.galley(at, glyph, text);
             }
         };
-        if spec.icon.is_some() && !spec.icon_after {
+        if (spec.icon.is_some() || spec.drawn.is_some()) && !spec.icon_after {
             paint_icon(x);
             x += spec.icon_px + gap;
         }

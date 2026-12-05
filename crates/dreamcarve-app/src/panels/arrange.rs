@@ -8,7 +8,8 @@
 //! 90° clockwise; its chevron opens a 240-px popover with an *Angle*
 //! field, positive anticlockwise, and a *Rotate* button, Enter applying
 //! it), then Flip horizontal and Flip vertical. Disabled, with the reason
-//! in the tooltip, when nothing can turn ([`dc_app::arrange::disabled`]).
+//! in the tooltip, when nothing can turn ([`dc_app::arrange::disabled`]),
+//! as with pictures selected among the shapes (capability 58b).
 
 use dc_app::StrKey;
 use dc_app::arrange::{self, Action as Arrange};
@@ -56,7 +57,9 @@ pub(crate) fn group(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) 
     let strings = state.app.strings();
     let palette = Palette::current(ui);
     let selected = state.app.selection().instances();
-    let disabled = arrange::disabled(state.app.project(), selected, 0);
+    // With pictures among the shapes the turns are disabled (58b).
+    let pictures = state.app.selected_pictures().len();
+    let disabled = arrange::disabled(state.app.project(), selected, pictures);
     let reason = disabled.map(|why| strings.get(why.reason()));
     let enabled = disabled.is_none();
     let icon_button = |icon: Icon, px: f32, width: f32, key: StrKey| {
@@ -129,8 +132,12 @@ fn rotate_popover(
 ) {
     let palette = Palette::current(ui);
     let strings = state.app.strings();
-    let enabled =
-        arrange::disabled(state.app.project(), state.app.selection().instances(), 0).is_none();
+    let enabled = arrange::disabled(
+        state.app.project(),
+        state.app.selection().instances(),
+        state.app.selected_pictures().len(),
+    )
+    .is_none();
     let popup = egui::Popup::from_toggle_button_response(chevron)
         .id(rotate_popover_id())
         .align(egui::RectAlign::BOTTOM_END)

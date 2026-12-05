@@ -575,6 +575,8 @@ fn turning(
         uncut: None,
         gouge: None,
         tool: (palette.sim_tool, palette.sim_tool_shank),
+        // The preview is the model alone, solid.
+        stock_opacity_percent: 100,
     };
     // The renderer's edge: lengths are narrowed here.
     #[expect(clippy::cast_possible_truncation, reason = "narrowed for the GPU")]

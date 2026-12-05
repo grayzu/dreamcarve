@@ -14,6 +14,7 @@
 //! Coordinates are millimetres, Y-up (ADR-0001). A [`Span::Arc`]'s bulge
 //! is a [`Vertex`]'s: positive is counter-clockwise.
 
+mod corner;
 mod edit;
 mod spline;
 

@@ -14,13 +14,15 @@
 //! does not lay its last copy on it. Where it leaves PureCutCNC: a grid's
 //! spacing can be the gap between copies as well as their pitch; a
 //! positive angle turns anticlockwise (ADR-0001: Y-up); the copies are
-//! always linked and arrive in one group with their source; and a taper
+//! linked or not as the Linked Copies option says, are cut as their
+//! source is (phase 6, capability 127a), and arrive in one group with
+//! their source; and a taper
 //! of sizes and an array along a path are not ported.
 
 use dc_geometry::{Point, Rect, Transform};
 use dc_project::{InstanceId, Project};
 
-use crate::command::{Command, find_instance, selection_bounds};
+use crate::command::{Command, CopyLink, find_instance, selection_bounds};
 use crate::error::CommandError;
 use crate::strings::{StrKey, Strings};
 
@@ -208,9 +210,9 @@ fn circular_placements(circular: &Circular, bounds: Rect) -> Result<Vec<Transfor
         .collect())
 }
 
-/// The command that makes `array` of the instances `ids`: linked copies,
-/// in one new group named for the first of them, which their sources
-/// join.
+/// The command that makes `array` of the instances `ids`: copies, linked
+/// as `link` says, in one new group named for the first of them, which
+/// their sources join.
 ///
 /// # Errors
 ///
@@ -221,6 +223,7 @@ pub fn command(
     strings: &Strings,
     ids: &[InstanceId],
     array: &Array,
+    link: CopyLink,
 ) -> Result<Command, CommandError> {
     let Some(first) = ids.first() else {
         return Err(CommandError::NothingSelected);
@@ -232,5 +235,6 @@ pub fn command(
         ids: ids.to_vec(),
         placements,
         group: Some(strings.fmt(StrKey::ArrayName, &[("name", name)])),
+        link,
     })
 }

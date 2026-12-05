@@ -44,17 +44,21 @@ drag on empty stock draws a box and selects every shape it touches, and
 so does a drag that starts inside a shape that is not selected, away from
 its outline: you can box the holes inside a board without moving the
 board.
-Ctrl A (⌘A) selects every visible shape, and Escape clears the selection.
-[The app](the-app.md#selecting) has the full rules.
+Ctrl A (⌘A) selects every visible shape, and every visible picture that
+is not locked; Escape clears the selection.
+[The app](the-app.md#selecting) has the full rules, and
+[Shapes and pictures together](#shapes-and-pictures-together) what you
+can do with both selected.
 
 A selected shape is drawn in the accent colour inside a box with a handle
 at each corner and one more above it, and the **Inspector** opens at the
 right with the selection's **Properties**:
 
-![The plaque with the square selected: a box round it on the Viewport with a handle at each corner and a round handle above; in the Inspector, "Properties · square", the Arrange buttons, X 85 mm, Y 33 mm, W 30 mm, H 30 mm with a link between W and H, and "Targeted by: Square recess"](figures/app/place-selected.png)
+![The plaque with the square selected: a box round it on the Viewport with a handle at each corner and a round handle above; in the Inspector, "Properties · square", the Arrange buttons, the heading "Path", X 85 mm, Y 33 mm, W 30 mm, H 30 mm with a link between W and H, and "Targeted by: Square recess"](figures/app/place-selected.png)
 
 | Field | What it is |
 | --- | --- |
+| The heading | What the shape is: **Rectangle**, **Circle**, **Hexagon**, **Text** and the other [shapes that keep their sizes](drawing-shapes.md#shapes-that-keep-their-sizes); **Line**, **Arc** or **Spline** for one open path drawn all of lines, arcs or curves; **Path** for any other path, such as an imported outline or a converted shape. Several shapes are headed with the kind they share (**Rectangles**), the family (**Polygons**, **Paths**), or **Mixed shapes** |
 | **X**, **Y** | Where the selection's [origin](#the-origin) is, measured from the stock's bottom-left corner: the middle of its box, until you choose another of the nine points |
 | **W**, **H** | The box's width (along X) and height (along Y) |
 | The link beside W and H | **Keep proportions**. Closed, typing one of W and H changes the other to match. Click it to open it |
@@ -83,6 +87,38 @@ commands.
 
 To make the stock fit the shapes instead, use **Fit to shapes** on the
 [Stock step](stock-and-origin.md#fit-to-shapes).
+
+## Shapes and pictures together
+
+A selection can hold shapes and [pictures](images.md) at once. Shift-click
+or Ctrl-click (⌘-click) a picture to add it to the shapes selected, or a
+shape to add it to the pictures, on the Viewport or in the step panel's
+lists. A box drawn on the Viewport takes the shapes and the pictures it
+touches together, and Ctrl A takes every visible shape and picture. A
+locked picture is left out of all three: it is a backdrop to draw over
+([Tracing a picture](tracing.md)), and its row still selects it.
+
+With both selected:
+
+- **Drag** any of them, or press an **arrow key**, and they all move by
+  the same distance, as one step for Undo.
+- Type **X** or **Y** in the Inspector: they say where the
+  [origin](#the-origin) of the box round all of them is, and typing one
+  moves them all.
+- **W** and **H** show the size of that box but cannot be typed. A
+  picture keeps its proportions and is resized about its own centre, so
+  shapes and pictures cannot be scaled as one; select only the shapes to
+  scale them, or one picture to resize it. There are no corner handles
+  on the Viewport either.
+- **Rotate** and the flips are greyed out, since a picture cannot turn.
+  **Centre on Stock**, **Align** and **Distribute** work, each picture
+  moving by its own outline as a shape does.
+- **Delete**, **Hide** (H), **Show** (Shift H) and **Lock** (L) act on
+  all of them, as one step for Undo. Duplicate, Cut, Copy and Group act
+  on the shapes, as a picture has none of them.
+
+If a shape or a picture in the selection is locked, nothing moves and
+the status bar names it.
 
 ## The origin
 
@@ -132,6 +168,10 @@ box, unless you chose another point.
   side stays where it is, whatever the link and the origin say. A side
   too short on screen to carry a handle has none: zoom in.
 
+A [linked copy](copies-and-arrays.md#linked-copies) resizes with its
+others, each about its own counterpart of the origin and the way it
+faces.
+
 Resizing changes what is cut: a 20 mm square pocket is a different
 pocket. A circle stretched with the link open is no longer a circle, so a
 Drill or a Bore skips it, with a warning.
@@ -164,6 +204,57 @@ Ctrl Shift H and Ctrl Shift V (⇧⌘H and ⇧⌘V on macOS).
 Flip lettering only when you mean to: mirrored text cuts mirrored. An
 [Inlay](inlay.md) mirrors its own male board; you do not flip anything
 for it.
+
+## Mirroring
+
+**Arrange ▸ Mirror…** mirrors the selection about a line you give. It
+is how you draw half of a symmetric design and make the other half.
+
+1. Select the shapes and choose **Arrange ▸ Mirror…**. The tool bar
+   shows Mirror.
+2. Click two points on the Viewport: the line runs through both. Each
+   click snaps as any point does, so a line through two nodes of a
+   shape, the centre of a circle, the middle of the stock or a grid
+   point is easy to hit. After the first click the mirrored shapes and
+   the line follow the pointer; the second click mirrors.
+
+For the common cases there are two buttons in the bar. **Vertical**
+mirrors left to right about the upright line through the selection's
+[origin](#the-origin), and **Horizontal** top to bottom about the level
+one, at once. With the origin on the right side, Vertical lays the
+mirrored half against the selection's right edge.
+
+To give the line by numbers, type **X** and **Y** for a point it runs
+through, measured from the origin of the project, and an **Angle** in
+degrees, anticlockwise from +X: 90 is upright, 0 is level. Press Enter
+or click **Done**. With only the Angle typed, one click on the Viewport
+gives the point and mirrors.
+
+![The Mirror tool bar over the plaque: Original Keep, X 110, Y 15, Angle 90, the Vertical and Horizontal buttons and Done; on the Viewport a dashed upright line right of the square, and the mirrored square previewed on its other side](figures/app/place-mirror.png)
+
+**Original** chooses what happens to the shapes you selected:
+
+- **Keep** (the first time) leaves them where they are and adds the
+  mirrored shapes as new copies, named as Duplicate names them
+  (`square (2)`) and selected. They are in the same groups. Like any
+  [copy](#copies), they are cut by the operations that cut the
+  originals and have their tabs. While Keep is chosen the tool bar also
+  has **Linked Copies**: **Linked** makes them linked copies,
+  **Independent** shapes of their own. It starts at the Linked Copies
+  setting of Sketch options and is for this mirror alone
+  ([Linked copies](copies-and-arrays.md#linked-copies)).
+- **Move** mirrors the shapes themselves.
+
+The choice stays for the next mirror while the app runs. Escape takes
+back the first point, and a second Escape leaves the tool with nothing
+changed.
+
+A mirror keeps a shape what it was: an arc stays an arc, turning the
+other way, and a rectangle, a circle or a text keeps its sizes. A
+mirrored linked copy is still linked to the others. Locked shapes stay
+where they are and the status bar names them (`“square (2)” is locked,
+so it was not mirrored`). Pictures do not mirror: with a picture
+selected, Mirror… is greyed, as the flips are.
 
 ## Renaming
 
@@ -204,25 +295,32 @@ stayed where it was`.
 shape, 10 mm to the right and 10 mm up, and selects it. The copy of
 `square` is named `square (2)`.
 
-The copy is a **linked copy**: it shares its outline with the original,
-and both rows carry the linked-copy mark. Each has its own place, size,
-rotation, name, eye and padlock, so you can move and turn one without the
-other.
+The copy is cut as the original is: every operation that cuts the
+original cuts it too, so its row counts the same operations, and it has
+the original's tabs.
 
-No operation cuts a new copy: its row counts 0. Add it to an operation's
-targets, or select it and add an operation for it
-([Adding an operation](operations.md#adding-an-operation)).
+While **Linked Copies** is ticked, as it is until you untick it, the
+copy is a **linked copy**: it shares its outline with the original, and
+both rows carry the linked-copy mark. A resize, a change to the
+operations that cut it, its tabs or **Construction** is made to both.
+Each has its own place, rotation, name, eye and padlock, so you can move
+and turn one without the other
+([Linked copies](copies-and-arrays.md#linked-copies)).
 
 To change one copy without the others, choose **Shape ▸ Make Unique**.
-**Alt**-drag a shape to drag a linked copy out of it. Cut, copy and
+**Alt**-drag a shape to drag a linked copy out of it, whether Linked
+Copies is ticked or not. Cut, copy and
 paste, copies in rows and rings, and **Align** and **Distribute**, which
 line shapes up with each other or with the stock, are in
 [Copies, arrays and alignment](copies-and-arrays.md).
 
 A copy 10 mm from its original lies over it, unless the shape is smaller
-than that. The app says so while it does: a `shapes_overlap` warning in
-the Warnings drawer, and an amber dot on the Design step. Drag the copy
-clear of the original and both go
+than that. The app says so while it does. Because the copy is cut by
+the same operations, two outlines one operation cuts that cross are an
+error, which the Warnings drawer names (*shapes `square` … and
+`square (2)` … cross each other*), with a red dot on the Design step;
+a `shapes_overlap` warning lists it with any other shape it lies over.
+Drag the copy clear of the original and both go
 ([Warnings](warnings.md#what-the-drawing-holds)).
 
 ## Deleting
@@ -265,6 +363,7 @@ macOS), and the **Edit** menu names the step it would take back:
 | Clicked Rotate 90° clockwise | *Undo Rotate “square” 90° clockwise* |
 | Typed an angle of 30 | *Undo Rotate “square” 30° anticlockwise* |
 | Flipped it | *Undo Flip “square” horizontally* |
+| Mirrored it, or two shapes | *Undo Mirror “square”*, *Undo Mirror 2 shapes* |
 | Centred it | *Undo Centre “square” on stock* |
 | Duplicated it | *Undo Duplicate “square”* |
 | Hid or locked it | *Undo Hide “square”*, *Undo Lock “square”* |

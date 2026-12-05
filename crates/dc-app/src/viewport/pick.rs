@@ -472,9 +472,10 @@ pub fn touching(scene: &Scene, rect: Rect) -> Vec<InstanceId> {
 
 /// The pictures a marquee over `rect` (mm) touches: every visible picture
 /// that is not locked ([`picture_at`]) and whose footprint overlaps the
-/// rectangle, in file order. The Viewport
-/// selects them only when the marquee touches no shape ([`touching`]),
-/// since pictures are selected on their own (capability 57).
+/// rectangle, in file order. The Viewport selects them with the shapes
+/// the marquee touches ([`touching`]; capability 58b,
+/// [`crate::Selection::boxed_items`]); until 2026-11-29 it took them only
+/// where it touched no shape, pictures being selected on their own.
 #[must_use]
 pub fn pictures_touching(scene: &Scene, rect: Rect) -> Vec<BitmapId> {
     scene

@@ -54,8 +54,11 @@ fn app_with(shapes: Vec<NewShape>, selected: &[&str]) -> App {
 /// A square, `i1`, and its linked copy `i2`, 10 mm off.
 fn linked() -> App {
     let mut app = app_with(vec![rectangle("square", (10.0, 10.0), (20.0, 20.0))], &[]);
-    app.run(Command::DuplicateInstances(vec![id("i1")]))
-        .unwrap();
+    app.run(Command::DuplicateInstances {
+        ids: vec![id("i1")],
+        link: dc_app::CopyLink::Linked,
+    })
+    .unwrap();
     app.select(Selection::Nothing);
     app
 }
@@ -148,8 +151,11 @@ fn make_unique_clones_the_definition() {
 #[test]
 fn make_unique_of_all_the_copies_keeps_one_definition() {
     let mut app = linked();
-    app.run(Command::DuplicateInstances(vec![id("i1")]))
-        .unwrap();
+    app.run(Command::DuplicateInstances {
+        ids: vec![id("i1")],
+        link: dc_app::CopyLink::Linked,
+    })
+    .unwrap();
     let label = app
         .run(Command::MakeUnique(vec![id("i1"), id("i2"), id("i3")]))
         .unwrap();
@@ -210,14 +216,18 @@ fn copy_changes_nothing_and_cut_is_one_step() {
 }
 
 /// Port of *paste should create one feature per clipboard feature* and
-/// *independent paste should assign a cloned definition id*: pasted
-/// shapes are new, selected, shapes of their own, one undo step; with no
+/// *independent paste should assign a cloned definition id*: with Linked
+/// Copies off, pasted shapes are new, selected, shapes of their own, one
+/// undo step; with no
 /// pointer they land 10 mm off the originals, and 10 mm further each
 /// time; with a pointer, their middle is under it. The clipboard
 /// outlives the project.
 #[test]
 fn paste_is_unlinked_and_crosses_projects() {
     let mut app = linked();
+    // Linked Copies off: what is pasted is a shape of its own (phase 6,
+    // capability 127a; `tests/linked_copies.rs` has the paste with it on).
+    app.prefs_mut().copy_link = dc_app::CopyLink::Own;
     app.select(Selection::Instances(vec![id("i1"), id("i2")]));
     assert_eq!(app.copy_selection(), 2);
     assert_eq!(app.paste(None).unwrap(), "Paste 2 shapes");
@@ -302,6 +312,7 @@ fn copy_instances_places_linked_copies() {
             ids: vec![id("i1")],
             placements: vec![Transform::translate(40.0, 5.0)],
             group: None,
+            link: dc_app::CopyLink::Linked,
         })
         .unwrap();
     assert_eq!(label, "Copy “square”");
@@ -322,6 +333,7 @@ fn copy_instances_places_linked_copies() {
             Transform::translate(0.0, 60.0),
         ],
         group: None,
+        link: dc_app::CopyLink::Linked,
     })
     .unwrap();
     assert_eq!(
@@ -337,6 +349,7 @@ fn copy_instances_places_linked_copies() {
             ids: vec![id("i1")],
             placements: Vec::new(),
             group: None,
+            link: dc_app::CopyLink::Linked,
         }),
         Err(CommandError::NothingToDo)
     ));

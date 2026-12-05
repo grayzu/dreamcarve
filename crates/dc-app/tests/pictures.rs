@@ -509,10 +509,10 @@ fn a_click_inside_a_footprint_picks_the_picture_under_everything_else() {
     }
 }
 
-/// Capability 57 ("pictures are selected on their own, as tabs are"): a
-/// marquee takes every visible picture whose footprint it touches, in
-/// file order, and the selection it makes holds pictures alone: those,
-/// those added with Shift, each toggled with Ctrl. One that touches no
+/// Capability 57: a marquee takes every visible picture whose footprint
+/// it touches, in file order: those, those added with Shift, each
+/// toggled with Ctrl. (Pictures were selected on their own until
+/// capability 58b, 2026-11-29; `together.rs`.) One that touches no
 /// picture clears. b1 is 100 × 50 at (10, 10); b2 is 20 × 20 at the
 /// origin.
 #[test]
@@ -548,18 +548,28 @@ fn a_marquee_takes_the_pictures_it_touches() {
         Selection::Bitmaps(vec![b("b1")]),
         "b1 in, b2 out"
     );
-    // A click on a picture is a click among pictures: shapes selected go.
+    // A plain click on a picture selects it alone; Shift adds it to the
+    // shapes selected (capability 58b, 2026-11-29: until then pictures
+    // were selected among pictures only; `together.rs` has the rules).
     let shapes = Selection::Instances(vec![dc_project::InstanceId::new("i1")]);
     assert_eq!(
-        shapes.clicked(&Hit::Bitmap(b("b1")), ClickMode::Add),
+        shapes.clicked(&Hit::Bitmap(b("b1")), ClickMode::Replace),
         Selection::Bitmaps(vec![b("b1")])
+    );
+    assert_eq!(
+        shapes.clicked(&Hit::Bitmap(b("b1")), ClickMode::Add),
+        Selection::Mixed {
+            instances: vec![dc_project::InstanceId::new("i1")],
+            bitmaps: vec![b("b1")],
+        }
     );
 }
 
 /// Slice 15 (#544); capability 57: clicking a picture's row or the
-/// picture selects it; Shift adds, Ctrl toggles. Pictures are selected
-/// alone, as tabs are: selecting one drops the shapes, tabs or operation
-/// selected, and selecting any of those drops the pictures. Selecting is
+/// picture selects it; Shift adds, Ctrl toggles. A plain click on one
+/// drops the shapes, tabs or operation selected, and selecting tabs or an
+/// operation drops the pictures (with Shift or Ctrl shapes and pictures
+/// are selected together since capability 58b: `together.rs`). Selecting is
 /// view state, never an undo step, and a picture that goes leaves the
 /// selection.
 #[test]
@@ -1207,4 +1217,58 @@ fn fit_to_shapes_moves_the_pictures_with_the_shapes() {
     );
     assert_eq!((is.width_mm, is.height_mm), (was.width_mm, was.height_mm));
     assert!(is.locked, "and stays locked");
+}
+
+/// The maintainer's testing (2026-11-29): *Fit to shapes* sizes the
+/// stock round everything visible on it, the pictures with the shapes. A
+/// photo larger than the plaque's shapes ends up inside the fitted stock,
+/// the margin in from its edges; a project of a picture alone fits too;
+/// a hidden picture is left out of the size, as a hidden shape is.
+#[test]
+fn fit_to_shapes_takes_in_the_pictures() {
+    let mut harness = Harness::open(&common::plaque_bytes()).expect("the plaque opens");
+    harness
+        .app
+        .import_picture(&sheet("gradient.png", 300.0, Purpose::Import))
+        .expect("a picture wider than the plaque");
+    let margin = 10.0;
+    harness
+        .run(Command::FitStockToShapes { margin_mm: margin })
+        .expect("fits");
+    let project = harness.app.project();
+    let picture = &project.bitmaps[0];
+    assert!((picture.width_mm - 300.0).abs() < 1e-9);
+    assert!(
+        (picture.x_mm - margin).abs() < 1e-6 && (picture.y_mm - margin).abs() < 1e-6,
+        "the picture is the margin in: {}, {}",
+        picture.x_mm,
+        picture.y_mm
+    );
+    assert!((project.stock.width_mm - (300.0 + 2.0 * margin)).abs() < 1e-6);
+
+    // Hidden, it counts for nothing: the stock fits the shapes again.
+    let id = picture.id.clone();
+    harness
+        .run(Command::SetBitmapFlags {
+            ids: vec![id],
+            visible: Some(false),
+            locked: None,
+        })
+        .expect("hidden");
+    harness
+        .run(Command::FitStockToShapes { margin_mm: margin })
+        .expect("fits");
+    assert!(harness.app.project().stock.width_mm < 300.0);
+
+    // A picture alone.
+    let mut alone = Harness::from_project(App::new_project().expect("a new project"));
+    alone
+        .app
+        .import_picture(&sheet("gradient.png", 60.0, Purpose::Import))
+        .expect("a picture");
+    alone
+        .run(Command::FitStockToShapes { margin_mm: margin })
+        .expect("a picture alone fits");
+    let stock = &alone.app.project().stock;
+    assert!((stock.width_mm - 80.0).abs() < 1e-6, "{stock:?}");
 }

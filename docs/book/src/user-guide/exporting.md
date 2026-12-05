@@ -149,7 +149,7 @@ gets a second program.
 With **One program for all tools** there is one file, and Program
 Details lists every tool it uses:
 
-![The plaque's Export step with Programs set to "One program for all tools" and Program Details open: one file, plaque.nc, 3 min 39 s, Z −12..15; under it "2 tools, 1 tool change", then T2 1/8 end mill, 45 s, Screw holes, Border and squiggle, and T1 1/4 end mill, 2 min 54 s, Panel, Square recess, Cut out; then "Before: fit T2 1/8 end mill and set work zero with it."; at the foot, "Ready to write 1 program."](figures/app/export-one-program.png)
+![The plaque's Export step with Programs set to "One program for all tools" and Program Details open: one file, plaque.nc, 3 min 39 s, Z −12..15; under it "2 tools, 1 tool change", then T1 1/8 end mill, numbered 2, 45 s, Screw holes, Border and squiggle, and T2 1/4 end mill, numbered 1, 2 min 54 s, Panel, Square recess, Cut out; then "Before: fit T1 1/8 end mill, numbered 2 and set work zero with it."; at the foot, "Ready to write 1 program."](figures/app/export-one-program.png)
 
 The file's line has the time and the Z range of the whole program. The
 line under it, *2 tools, 1 tool change*, says how many bits the program
@@ -157,7 +157,10 @@ uses and how many times it stops for you to fit the next one. Then comes
 each tool in the order the program uses it, with its time and the
 operations it cuts. The tools' times add up to the file's. The time you
 take to change a bit is not counted. A tool that is needed again later
-is listed again, and is one more tool change. The line at the end says
+is listed again, and is one more tool change. The tools are numbered as
+the program writes them, T1 and T2 in the order it uses them by default,
+with each bit's own number beside it ([Tool
+numbers](post-processors.md#tool-numbers)). The line at the end says
 what to do before you start: fit the first bit and set work zero with
 it.
 

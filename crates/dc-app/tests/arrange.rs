@@ -178,10 +178,17 @@ fn disabled_with_a_reason() {
         Some(Disabled::AllLocked)
     );
     assert_eq!(Disabled::AllLocked.reason(), StrKey::ArrangeDisabledLocked);
+    // Pictures beside the shapes: nothing can turn, and the reason is
+    // the pictures' since capability 58b (2026-11-29), which a lock
+    // would not change.
     assert_eq!(
         arrange::disabled(&locked, &both, 1),
-        Some(Disabled::AllLocked),
+        Some(Disabled::WithPictures),
         "pictures beside locked shapes: still nothing can turn"
+    );
+    assert_eq!(
+        Disabled::WithPictures.reason(),
+        StrKey::ArrangeDisabledWithPictures
     );
 
     // Every action refuses with the same reason, and the strings say it.

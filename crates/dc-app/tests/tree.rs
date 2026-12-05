@@ -39,7 +39,10 @@ fn id(s: &str) -> InstanceId {
 fn rows_follow_file_order_with_badges() {
     let mut harness = Harness::open(&plaque_bytes()).expect("the plaque opens");
     harness
-        .run(Command::DuplicateInstances(vec![id("i4")]))
+        .run(Command::DuplicateInstances {
+            ids: vec![id("i4")],
+            link: dc_app::CopyLink::Linked,
+        })
         .expect("duplicates");
     harness
         .run(Command::SetInstanceFlags {

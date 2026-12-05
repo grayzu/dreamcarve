@@ -23,6 +23,7 @@ Profile. A complete Pocket:
   "wall_pass": "last",
   "depth_mm": 3.0,
   "step_down_mm": null,
+  "depth_passes": "even",
   "step_over_fraction": 0.4,
   "direction": "climb",
   "stock_to_leave_mm": 0.0,
@@ -57,6 +58,7 @@ The editor's rows, and the field of the project file each one sets:
 | | **Depth** | `depth_mm` |
 | | **Strategy**: Offset, Raster | `strategy` ([How the pocket is cleared](#how-the-pocket-is-cleared)) |
 | **Depth** | **Step-down** | `step_down_mm`. Empty is `null`, the tool's |
+| | **Depth passes**: Even, Full steps first | `depth_passes` ([Depth passes](#depth-passes)) |
 | | **Stock to leave** | `stock_to_leave_mm` ([Stock to leave](#stock-to-leave)) |
 | | **Through-cut allowance** | `through_cut_allowance_mm` |
 | **Strategy** | **Raster angle**, with Raster | `strategy.raster.angle_deg` ([Raster](#raster)) |
@@ -86,6 +88,7 @@ The **Strategy** row in Setup chooses how the pocket is cleared; the
 | `wall_pass` | `"last"` (as `init` would write it), `"first"` or `"none"`. See [Wall pass](#wall-pass). |
 | `depth_mm` | How deep to cut, measured down from the stock top. **Required.** |
 | `step_down_mm` | The most to cut in one pass. `null` uses the tool's `step_down_mm`; if both are `null`, export refuses. |
+| `depth_passes` | `"even"`, a new Pocket's: every pass the same depth, no deeper than the step-down. `"full_steps_first"`: full step-downs, the remainder last, as a project from before format 32 keeps ([Depth passes](#depth-passes)). |
 | `step_over_fraction` | The stepover as a fraction of the tool diameter, more than 0 and at most 1. `null` uses the tool's `step_over_fraction`; if both are `null`, export refuses. See [Stepover](#stepover). |
 | `direction` | `"climb"` or `"conventional"`, for the rings. Raster lines ignore it. See [Direction](#direction). |
 | `stock_to_leave_mm` | Material to leave on the walls and round the islands, mm, 0 or more. See [Stock to leave](#stock-to-leave). |
@@ -95,6 +98,17 @@ The **Strategy** row in Setup chooses how the pocket is cleared; the
 | `machining_order` | `"full_depth_first"` or `"pass_first"`. See [Machining order](machining-order.md#machining-order). |
 | `through_cut_allowance_mm` | How far below the stock bottom a pocket as deep as the stock goes, as for [Profile](profile.md#cutting-through). |
 | `safe_z_mm` | The height above the stock top for moves between cuts. |
+
+## Depth passes
+
+The pocket is cleared in passes, each at most the step-down deeper than
+the last, as a [Profile's](profile.md#depth-and-passes) are, and
+**Depth passes** says how they share the depth: **Even** (`"even"`, a
+new Pocket's) cuts every pass the same depth, so a 10 mm pocket at
+4 mm per pass is three passes of 3.33 mm; **Full steps first**
+(`"full_steps_first"`) cuts 4, 4 and 2. Each pass clears its rings and
+cuts its wall ring at its own depth, so the wall pass and any
+[corner relief](#corner-relief) follow the same passes.
 
 ## How the pocket is cleared
 

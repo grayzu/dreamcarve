@@ -522,6 +522,8 @@ pub(crate) enum Action {
         selection: Option<dc_app::Selection>,
         op: Option<dc_project::OperationId>,
         field: Option<String>,
+        /// Where on the stock the row is, framed on the Viewport.
+        at_mm: Option<dc_geometry::Point>,
     },
     /// *Place tabs* on a Profile (the editor's button, the operation's
     /// menu): its request placed, what placing found in the Warnings
@@ -578,6 +580,18 @@ pub(crate) enum Action {
     /// Properties panel's switch, Arrange ▸ Align ▸ To Stock; capability
     /// 98a).
     SetAlignToStock(bool),
+    /// Whether Weld, Subtract and Intersect keep every selected shape but
+    /// the first (Shape ▸ Keep Tool Shapes; capability 95).
+    SetKeepToolShapes(bool),
+    /// Whether copies are linked copies (Sketch options, Shape ▸ Linked
+    /// Copies; phase 6, capability 127a).
+    SetLinkedCopies(bool),
+    /// Whether the shapes drawn next are construction geometry (the
+    /// Sketch options; capability 100).
+    SetDrawingConstruction(bool),
+    /// A command of the tool strip's modify section, from its group's
+    /// button or list: held by its group and done.
+    Modify(dc_app::tool::Modify),
     /// Choose the point of a selection's box that a resize, a turn and a
     /// flip are made about (`dc_app::origin`).
     SetOrigin(dc_app::origin::Origin),
@@ -997,6 +1011,14 @@ impl Shell {
         self.sim.camera()
     }
 
+    /// The Simulate step's last picture of the stock, read back from the
+    /// GPU as its bytes are (sRGB-encoded, with their alpha), for tests
+    /// of what the renderer draws; `None` before one is drawn.
+    #[must_use]
+    pub fn sim_picture(&self) -> Option<egui::ColorImage> {
+        self.sim.picture()
+    }
+
     /// Whether the Export step is building its plan, or will once
     /// generation is over (#547): only while the step shows.
     #[must_use]
@@ -1349,8 +1371,16 @@ impl Shell {
     /// nothing.
     fn arrange(&mut self, action: dc_app::arrange::Action) {
         let selected = self.app.selection().instances().to_vec();
+        // Shapes and pictures together (capability 58b).
+        let pictures = self.app.selected_pictures().to_vec();
         let origin = self.app.prefs().origin;
-        match dc_app::arrange::arrange_about(self.app.project(), &selected, 0, action, origin) {
+        match dc_app::arrange::arrange_items(
+            self.app.project(),
+            &selected,
+            &pictures,
+            action,
+            origin,
+        ) {
             Ok(arranged) => match self.app.run(arranged.command) {
                 Ok(_) => {
                     if let Some(line) =
@@ -1364,6 +1394,57 @@ impl Shell {
             },
             Err(why) => self.message = Some(self.strings().get(why.reason()).to_owned()),
         }
+    }
+
+    /// Does `command` of the tool strip's modify section and makes it the
+    /// one its group's button holds: a tool armed (the Fillet or Chamfer
+    /// tool set to the cut it names), or a command run on the selection,
+    /// whose refusal the status bar says.
+    fn modify(&mut self, ctx: &egui::Context, command: dc_app::tool::Modify) {
+        use dc_app::tool::{Adjust, Modify};
+        self.app.hold_modify(command);
+        let selected = self.app.selection().instances().to_vec();
+        let boolean = |app: &App, op| match dc_app::edit::boolean(
+            app.project(),
+            app.strings(),
+            &selected,
+            op,
+            app.prefs().keep_tool_shapes,
+        ) {
+            Ok(command) => Action::run(command),
+            Err(e) => Action::Refused(e.to_string()),
+        };
+        let follow = match command {
+            Modify::Weld => boolean(&self.app, dc_app::edit::Boolean::Weld),
+            Modify::Subtract => boolean(&self.app, dc_app::edit::Boolean::Subtract),
+            Modify::Intersect => boolean(&self.app, dc_app::edit::Boolean::Intersect),
+            Modify::Repair => {
+                match dc_app::edit::repair(self.app.project(), self.app.strings(), &selected) {
+                    Ok(command) => Action::run(command),
+                    Err(e) => Action::Refused(e.to_string()),
+                }
+            }
+            Modify::Chamfer | Modify::Fillet => {
+                self.run(
+                    ctx,
+                    Action::Arm(dc_app::Tool::Adjust(Adjust::FilletCorners)),
+                );
+                let cut = if command == Modify::Chamfer {
+                    dc_app::edit::CornerCut::Chamfer
+                } else {
+                    dc_app::edit::CornerCut::Fillet
+                };
+                Action::Tool(dc_app::tool::Event::Option(
+                    dc_app::tool::ToolOption::CornerCut(cut),
+                ))
+            }
+            Modify::Array => Action::Arm(dc_app::Tool::Adjust(Adjust::Array)),
+            Modify::Mirror => Action::Arm(dc_app::Tool::Adjust(Adjust::Mirror)),
+            Modify::Join => Action::Arm(dc_app::Tool::Adjust(Adjust::Join)),
+            Modify::Offset => Action::Arm(dc_app::Tool::Adjust(Adjust::Offset)),
+            Modify::Trim => Action::Arm(dc_app::Tool::Trim),
+        };
+        self.run(ctx, follow);
     }
 
     /// Saves to the project's file, or asks where when `as_new` or when
@@ -2150,6 +2231,12 @@ impl Shell {
             }
             Action::SetSnap(snap) => self.app.prefs_mut().snap = snap.normalized(),
             Action::SetAlignToStock(on) => self.app.prefs_mut().adjust.align_to_stock = on,
+            Action::SetKeepToolShapes(on) => self.app.prefs_mut().keep_tool_shapes = on,
+            Action::SetLinkedCopies(on) => {
+                self.app.prefs_mut().copy_link = dc_app::CopyLink::from_linked(on);
+            }
+            Action::SetDrawingConstruction(on) => self.app.set_drawing_construction(on),
+            Action::Modify(command) => self.modify(ctx, command),
             Action::SetOrigin(origin) => self.app.prefs_mut().origin = origin,
             Action::AddFont => self.add_font(),
             Action::EditText(edit) => self.edit_text(&edit),
@@ -2259,11 +2346,15 @@ impl Shell {
             Action::ZoomToSelection => {
                 let selected = self.app.selection().instances();
                 let pictures = self.app.selected_pictures();
-                let bounds = self
-                    .app
-                    .scene()
-                    .bounds_of(selected)
-                    .or_else(|| dc_app::pictures::bounds(self.app.project(), pictures));
+                // Shapes and pictures together frame their joint box.
+                let shapes = self.app.scene().bounds_of(selected);
+                let bounds = match (
+                    shapes,
+                    dc_app::pictures::bounds(self.app.project(), pictures),
+                ) {
+                    (Some(a), Some(b)) => Some(a.including(b.min).including(b.max)),
+                    (one, other) => one.or(other),
+                };
                 if let Some(bounds) = bounds {
                     let ways = self.viewport.fit_ways();
                     self.app.view_mut().camera.fit_clear(bounds, &ways);
@@ -2280,9 +2371,15 @@ impl Shell {
                 selection,
                 op,
                 field,
+                at_mm,
             } => {
                 // The user is at a row of their own choosing now.
                 self.finding = None;
+                // A row at a point frames it: where an outline crosses
+                // itself is seen, not read as coordinates.
+                if let Some(at) = at_mm {
+                    self.viewport.frame_point(at);
+                }
                 let owner = selection.as_ref().and_then(steps::owner);
                 if let Some(selection) = selection {
                     self.app.select(selection);
@@ -2664,6 +2761,7 @@ fn user_set(file: &GuiPrefs) -> impl PartialEq + '_ {
         &file.snap,
         &file.drawing,
         &file.text,
+        file.shape,
         &file.machine,
     )
 }
@@ -2707,15 +2805,19 @@ fn modifier_count(modifiers: Modifiers) -> usize {
 pub(crate) fn shortcut_action(app: &App, command: Shortcut) -> Option<Action> {
     let project = app.project();
     let selected = app.selection().instances();
-    // Pictures are selected on their own (capability 57): then the
-    // selection's commands are the Pictures rows'.
+    // Pictures alone take the Pictures rows' commands; with shapes, Hide,
+    // Show, Lock and Delete take both, and what only shapes have takes
+    // the shapes (capability 58b).
     let pictures = app.selected_pictures();
     let on_selection = |item: dc_app::tree::MenuItem| {
-        if pictures.is_empty() {
-            dc_app::tree::menu_command(project, item, selected).map(Action::run)
-        } else {
-            dc_app::tree::bitmap_menu_command(project, item, pictures).map(Action::run)
-        }
+        dc_app::items::menu_command(project, item, selected, pictures)
+            .or_else(|| {
+                (!selected.is_empty())
+                    .then(|| dc_app::tree::menu_command(project, item, selected))
+                    .flatten()
+            })
+            // Duplicate makes copies as Linked Copies says.
+            .map(|command| Action::run(command.linking(app.prefs().copy_link)))
     };
     // The Arrange group's own action on a selection; with every shape
     // locked it runs to say so in the status bar (acceptance 66).
@@ -2731,14 +2833,11 @@ pub(crate) fn shortcut_action(app: &App, command: Shortcut) -> Option<Action> {
         Shortcut::Quit => Some(Action::Quit),
         Shortcut::Undo => app.can_undo().then_some(Action::Undo),
         Shortcut::Redo => app.can_redo().then_some(Action::Redo),
+        // The visible shapes and the visible, unlocked pictures
+        // (capability 58b).
         Shortcut::SelectAll => {
-            let visible: Vec<_> = project
-                .instances
-                .iter()
-                .filter(|i| i.visible)
-                .map(|i| i.id.clone())
-                .collect();
-            (!visible.is_empty()).then_some(Action::Select(dc_app::Selection::Instances(visible)))
+            let all = dc_app::items::select_all(project);
+            (!all.is_empty()).then_some(Action::Select(all))
         }
         Shortcut::Cut => (!selected.is_empty()).then_some(Action::Cut),
         Shortcut::Copy => (!selected.is_empty()).then_some(Action::Copy),
@@ -2764,7 +2863,7 @@ pub(crate) fn shortcut_action(app: &App, command: Shortcut) -> Option<Action> {
         Shortcut::Hide => on_selection(dc_app::tree::MenuItem::Hide),
         Shortcut::Show => on_selection(dc_app::tree::MenuItem::Show),
         Shortcut::Lock if !pictures.is_empty() => {
-            dc_app::tree::toggle_bitmap_locked(project, pictures).map(Action::run)
+            dc_app::items::toggle_locked(project, selected, pictures).map(Action::run)
         }
         Shortcut::Lock => dc_app::tree::toggle_locked(project, selected).map(Action::run),
         Shortcut::Rename => selected

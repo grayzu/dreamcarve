@@ -200,6 +200,7 @@ fn copies_are_linked_and_grouped() {
         &strings,
         &[id("i1")],
         &grid(3, 1, 30.0, 0.0, GridSpacing::Pitch),
+        dc_app::CopyLink::Linked,
     )
     .unwrap();
     assert_eq!(app.run(command).unwrap(), "Array “square”");
@@ -231,7 +232,8 @@ fn copies_are_linked_and_grouped() {
             app.project(),
             &strings,
             &[],
-            &grid(3, 1, 30.0, 0.0, GridSpacing::Pitch)
+            &grid(3, 1, 30.0, 0.0, GridSpacing::Pitch),
+            dc_app::CopyLink::Linked,
         ),
         Err(CommandError::NothingSelected)
     ));
@@ -240,6 +242,7 @@ fn copies_are_linked_and_grouped() {
         &strings,
         &[id("i1")],
         &grid(1, 1, 30.0, 0.0, GridSpacing::Pitch),
+        dc_app::CopyLink::Linked,
     );
     assert_eq!(
         refused.unwrap_err().to_string(),

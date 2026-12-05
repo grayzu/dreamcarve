@@ -646,9 +646,18 @@ fn operation_names(project: &Project, ids: &[OperationId]) -> String {
 /// diameter, a V-bit's angle, and its vendor and product where it has
 /// them.
 fn tool(page: &mut Page<'_>, project: &Project, id: &ToolId, number: u32, name: &str) {
+    // The tool's own set number beside the written one, when they differ
+    // (`tool_numbers` `"in_cut_order"`), so the bit is found.
+    let numbered = project
+        .tools
+        .iter()
+        .find(|t| &t.id == id)
+        .and_then(|t| t.number)
+        .filter(|&own| own != number);
+    let name = crate::summary::numbered_name(name, numbered);
     let value = fill(
         &(page.text)(Label::ToolValue),
-        &[("number", &number.to_string()), ("name", name)],
+        &[("number", &number.to_string()), ("name", &name)],
     );
     page.row(Label::Tool, &value);
     let Some(tool) = project.tools.iter().find(|t| &t.id == id) else {

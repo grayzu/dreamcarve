@@ -445,6 +445,30 @@ Inputs: project, op. Output: toolpath in project space.
    states a depth). The passes step through the depth that is in the
    stock, and the last of them goes on to `depth`, so the stretch below
    the bottom has no pass of its own.
+   (changed 2026-11-29, after the maintainer's request: "Even steps for
+   depths.") The operation's `depth_passes` (format 32; a
+   `dc_project::DepthPasses`) says how the passes divide that depth `D`
+   in the stock. The count is the same either way, the fewest steps of at
+   most `step` that reach `D`: `n`, the first `k` with `D − k·step ≤
+   EPS_MM`. `"full_steps_first"` is the rule above, `d_k = min(k·step,
+   D)`, whole steps and the remainder last (12 mm at 4.5 mm: 4.5, 9, 12);
+   every operation before format 32 had it, and migration keeps it, so an
+   older project's programs do not change. `"even"` is `d_k = k·D/n`,
+   every pass the same depth and none deeper than `step` (12 mm at
+   4.5 mm: 4, 8, 12); `init` and the app's *Add* write it. Each `d_k`
+   is computed from `k`, never summed; the last pass is still Z
+   `thickness − depth`, and `MAX_PASSES`, `InvalidDepth`,
+   `InvalidStepDown` and `BelowMaterialBottom` are unchanged. The
+   setting is on every operation that steps down: Profile, Pocket and
+   Engrave (their passes, a Profile's last pass with a thickness, whose
+   earlier passes divide `depth − thickness`, and a Pocket's or a
+   Profile's corner relief levels, at the tool's step-down), and V-Carve
+   and Inlay (their clearing passes, and an Inlay's cut-out). A Drill's
+   pecks stay whole pecks with the remainder last: a canned `G83`/`G73`
+   pecks by a fixed `Q`, and the expanded moves are that motion. A Bore
+   descends in one helix at its pitch and has no passes. PureCutCNC has
+   no even option: its `generateStepLevels` (`pocket.ts`) is
+   `"full_steps_first"`.
 6. Emission per contour, per pass: rapid to (start.xy, safe Z); linear
    descent to pass Z at plunge feed; traverse the contour at feed, ending at
    the start vertex; after the final pass of a contour, rapid to safe Z.
@@ -728,7 +752,17 @@ can reach.
    polylines; open stay open. Zero-area closed polylines are dropped with a
    warning. (Changed in phase 2, #70: the cubics usvg makes of circular
    arcs are recognised exactly and kept as bulges, and only other curves
-   are flattened; see `crates/dc-import/src/svg/arc.rs`.)
+   are flattened; see `crates/dc-import/src/svg/arc.rs`. Changed again
+   2026-12-01, after the maintainer's request that an oval behave the
+   same however it was made: every other curve, an ellipse, an elliptical
+   `A` arc or a free Bézier, a quadratic raised to its cubic, is fitted
+   with tangent arcs within the tolerance, `dc_geometry::biarc::cubic_arcs`,
+   not flattened: each cubic split where it stops (a cusp, which stays a
+   corner) and where it changes the way it turns, then biarcs halved
+   until within the tolerance, so the arcs meet tangent where the
+   drawing is smooth and at an angle where it has a corner. A straight
+   cubic is one line. The vertex limit is still charged at what
+   flattening would take, before the fit.)
 4. Each definition gets one instance with identity transform and
    `z_top_mm`, `z_bottom_mm` unset (`None`, #99).
 
@@ -868,6 +902,7 @@ Names are `crate::module::test`. "(port)" marks a PureCutCNC test to port;
 - `passes::depth_beyond_bottom_is_error`.
 - `passes::through_cut_allowance_permits_exactly_that_much` — 12.2 with allowance 0.2 ok, passes 8, 4, −0.2; 12.3 error.
 - `passes::a_depth_that_reaches_the_bottom_is_a_through_cut`; `profile::a_cut_as_deep_as_the_stock_goes_the_allowance_further`, and its like for Pocket, Engrave, Drill and Bore (2026-11-24).
+- Depth passes (2026-11-29): `passes::even_passes_divide_the_depth_equally` (12 at 4.5 → [8, 4, 0]; full steps [7.5, 3, 0]), `passes::even_passes_of_an_exact_multiple_are_full_steps`, `passes::even_passes_with_a_remainder_share_it`, `passes::even_depth_smaller_than_one_step_is_one_pass`, `passes::even_through_cut_divides_the_stock_and_goes_on_through` (12.2 with allowance 0.2 at 4.5 → [8, 4, −0.2]), `passes::even_passes_keep_the_errors`; `profile::tests::profile_even_passes_cut_equal_depths`, `profile_even_passes_share_what_the_last_pass_leaves`, `pocket::tests::pocket_even_passes_cut_rings_and_wall_at_equal_depths`, `engrave::tests::engrave_even_passes_cut_equal_depths`, `relief::tests::relief_levels_follow_the_operations_depth_passes`, `vcarve::tests::clearing_passes::clearing_pass_levels_follow_the_carves_depth_passes`, `inlay::tests::cut_out_laps_follow_the_inlays_depth_passes`; `migrate::v31_to_v32_keeps_full_steps_on_every_operation_with_passes`, `migrate::depth_passes_round_trip`, `migrate::depth_passes_belongs_to_format_32`; CLI `init_coaster_cuts_even_depth_passes` (safe Z, feeds, plunge rate, laps no deeper than the step-down) and `version_31_project_keeps_full_step_passes` (byte for byte); app `editor::depth_passes_row_switches_even_and_full_steps`.
 - `profile::outside_rect_offsets_outward` — tool-centre bounds 106.35×56.35.
 - `profile::inside_rect_offsets_inward`.
 - `profile::ring_cuts_outer_outside_and_hole_inside` — two contours, outer bounds grow, hole bounds shrink.

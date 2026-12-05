@@ -6,11 +6,16 @@
 //! (functional spec, capability 52): selecting is never an undo step. When
 //! a snapshot drops what was selected, the selection drops it too.
 //!
-//! Pictures are selected too (slice 15, #544; capability 57), alone, as
-//! tabs are: [`Selection::Bitmaps`], read through
-//! [`crate::App::selected_pictures`] and changed by a click
-//! ([`Selection::clicked`] on a [`Hit::Bitmap`], [`pictures_clicked`]) or
-//! a marquee ([`Selection::boxed_pictures`]).
+//! Pictures are selected too (slice 15, #544; capability 57):
+//! [`Selection::Bitmaps`], read through [`crate::App::selected_pictures`]
+//! and changed by a click ([`Selection::clicked`] on a [`Hit::Bitmap`],
+//! [`pictures_clicked`]) or a marquee ([`Selection::boxed_pictures`]).
+//! They were selected alone, as tabs are, until the maintainer's testing
+//! of 2026-11-29 ("a user should be able to select them all and modify
+//! them together"; capability 58b): shapes and pictures are now one
+//! selection, [`Selection::Mixed`], which Shift and Ctrl/⌘ build across
+//! the two kinds ([`Selection::clicked`]) and a marquee takes at once
+//! ([`Selection::boxed_items`]). What acts on both is [`crate::items`].
 
 use dc_project::{BitmapId, InstanceId, OperationId, Project, TabId};
 
@@ -72,24 +77,58 @@ pub enum Selection {
     Operation(OperationId),
     /// One or more pictures, in selection order (capability 57).
     Bitmaps(Vec<BitmapId>),
+    /// Shapes and pictures selected together, each kind in selection
+    /// order (capability 58b, 2026-11-29). Neither list is empty:
+    /// [`Selection::of_items`] makes [`Selection::Instances`] or
+    /// [`Selection::Bitmaps`] when one is, so those two still mean one
+    /// kind alone.
+    Mixed {
+        /// The shapes.
+        instances: Vec<InstanceId>,
+        /// The pictures.
+        bitmaps: Vec<BitmapId>,
+    },
 }
 
 impl Selection {
-    /// The selected instances, or none.
+    /// The selected instances, alone or with pictures; or none.
     #[must_use]
     pub fn instances(&self) -> &[InstanceId] {
         match self {
-            Self::Instances(ids) => ids,
+            Self::Instances(ids) | Self::Mixed { instances: ids, .. } => ids,
             _ => &[],
         }
     }
 
-    /// The selected pictures, or none.
+    /// The selected pictures, alone or with shapes; or none.
     #[must_use]
     pub fn bitmaps(&self) -> &[BitmapId] {
         match self {
-            Self::Bitmaps(ids) => ids,
+            Self::Bitmaps(ids) | Self::Mixed { bitmaps: ids, .. } => ids,
             _ => &[],
+        }
+    }
+
+    /// The selection of the shapes `instances` and the pictures
+    /// `bitmaps`: both together, the one kind that has some alone, or
+    /// nothing (capability 58b).
+    #[must_use]
+    pub fn of_items(instances: Vec<InstanceId>, bitmaps: Vec<BitmapId>) -> Self {
+        match (instances.is_empty(), bitmaps.is_empty()) {
+            (true, true) => Self::Nothing,
+            (false, true) => Self::Instances(instances),
+            (true, false) => Self::Bitmaps(bitmaps),
+            (false, false) => Self::Mixed { instances, bitmaps },
+        }
+    }
+
+    /// The selection after a click that changed its shapes to `ids`: a
+    /// plain click's are alone; Shift's and Ctrl/⌘'s keep the pictures
+    /// selected (capability 58b).
+    fn with_instances(&self, ids: Vec<InstanceId>, mode: ClickMode) -> Self {
+        match mode {
+            ClickMode::Replace => Self::of_items(ids, Vec::new()),
+            ClickMode::Add | ClickMode::Toggle => Self::of_items(ids, self.bitmaps().to_vec()),
         }
     }
 
@@ -102,6 +141,7 @@ impl Selection {
             Self::Tabs(ids) => ids.is_empty(),
             Self::Operation(_) => false,
             Self::Bitmaps(ids) => ids.is_empty(),
+            Self::Mixed { instances, bitmaps } => instances.is_empty() && bitmaps.is_empty(),
         }
     }
 
@@ -119,9 +159,11 @@ impl Selection {
     /// nothing clears; Shift or Ctrl on nothing keeps what there is. Adding
     /// or toggling an instance to a selection of tabs or an operation
     /// starts an instance selection. A shape on the male inlay board
-    /// selects its Inlay, whatever the modifier (capability 72). A
-    /// picture is selected among pictures, as a tab among tabs
-    /// (capability 57).
+    /// selects its Inlay, whatever the modifier (capability 72). A plain
+    /// click on a shape or a picture selects it alone; Shift adds and
+    /// Ctrl/⌘ toggles it among the shapes and pictures selected, which
+    /// stay (capability 58b; until 2026-11-29 a picture was selected among
+    /// pictures only, as a tab among tabs).
     #[must_use]
     pub fn clicked(&self, hit: &Hit, mode: ClickMode) -> Self {
         if let Hit::MaleBoardShape(op) = hit {
@@ -131,7 +173,13 @@ impl Selection {
             return self.tab_clicked(tab, mode);
         }
         if let Hit::Bitmap(id) = hit {
-            return Self::of_bitmaps(pictures_clicked(self.bitmaps(), id, mode));
+            let bitmaps = pictures_clicked(self.bitmaps(), id, mode);
+            return match mode {
+                ClickMode::Replace => Self::of_bitmaps(bitmaps),
+                ClickMode::Add | ClickMode::Toggle => {
+                    Self::of_items(self.instances().to_vec(), bitmaps)
+                }
+            };
         }
         // A toolpath opens its operation in the editor (`App::edit`);
         // the shapes stay selected (#576).
@@ -144,12 +192,7 @@ impl Selection {
                 ClickMode::Add | ClickMode::Toggle => self.clone(),
             };
         };
-        let ids = clicked_among(self.instances(), id, mode);
-        if ids.is_empty() {
-            Self::Nothing
-        } else {
-            Self::Instances(ids)
-        }
+        self.with_instances(clicked_among(self.instances(), id, mode), mode)
     }
 
     /// [`Selection::clicked`] on the Viewport, where a click on a shape
@@ -183,11 +226,7 @@ impl Selection {
                 ids
             }
         };
-        if ids.is_empty() {
-            Self::Nothing
-        } else {
-            Self::Instances(ids)
-        }
+        self.with_instances(ids, mode)
     }
 
     /// [`Selection::boxed`] on the Viewport: a marquee that touches a
@@ -231,10 +270,8 @@ impl Selection {
         }
     }
 
-    /// The selection after a marquee that touched no shape took the
-    /// pictures `ids` (capability 57: pictures are selected on their own,
-    /// so a marquee selects them only where it touches no shape): those
-    /// alone, those added, or each toggled.
+    /// The selection after a marquee took the pictures `ids` and no
+    /// shape: those alone, those added, or each toggled.
     #[must_use]
     pub fn boxed_pictures(&self, ids: &[BitmapId], mode: ClickMode) -> Self {
         match mode {
@@ -242,6 +279,28 @@ impl Selection {
             ClickMode::Add | ClickMode::Toggle => ids.iter().fold(self.clone(), |sel, id| {
                 sel.clicked(&Hit::Bitmap(id.clone()), mode)
             }),
+        }
+    }
+
+    /// The selection after a marquee on the Viewport touched the shapes
+    /// `instances` and the pictures `bitmaps` (capability 58b; until
+    /// 2026-11-29 it took pictures only where it touched no shape): both
+    /// alone, a shape of a group taking its group; both added; or each
+    /// toggled.
+    #[must_use]
+    pub fn boxed_items(
+        &self,
+        project: &Project,
+        instances: &[InstanceId],
+        bitmaps: &[BitmapId],
+        mode: ClickMode,
+    ) -> Self {
+        let instances = crate::tree::with_groups(project, instances);
+        match mode {
+            ClickMode::Replace => Self::of_items(instances, bitmaps.to_vec()),
+            ClickMode::Add | ClickMode::Toggle => {
+                self.boxed(&instances, mode).boxed_pictures(bitmaps, mode)
+            }
         }
     }
 
@@ -261,6 +320,11 @@ impl Selection {
             }
             Self::Bitmaps(ids) => {
                 ids.retain(|id| project.bitmaps.iter().any(|b| b.id == *id));
+            }
+            Self::Mixed { instances, bitmaps } => {
+                instances.retain(|id| project.instances.iter().any(|i| i.id == *id));
+                bitmaps.retain(|id| project.bitmaps.iter().any(|b| b.id == *id));
+                *self = Self::of_items(std::mem::take(instances), std::mem::take(bitmaps));
             }
         }
         if self.is_empty() {

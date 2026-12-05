@@ -658,7 +658,10 @@ fn deleting_a_models_last_instance_removes_the_model() {
     let mut harness = relief();
     let block = InstanceId::new("i2");
     harness
-        .run(Command::DuplicateInstances(vec![block.clone()]))
+        .run(Command::DuplicateInstances {
+            ids: vec![block.clone()],
+            link: dc_app::CopyLink::Linked,
+        })
         .expect("a linked copy");
     let copy = harness.app.project().instances.last().unwrap().id.clone();
     harness
@@ -709,8 +712,9 @@ fn deleting_a_models_last_instance_removes_the_model() {
 }
 
 /// Copy and paste of a model. In its own project the pasted instance
-/// has a definition of its own that names the same model: nothing is
-/// embedded twice. Cut takes the model out with its last instance, and
+/// is a linked copy, as Linked Copies says (phase 6, capability 127a),
+/// or, with the option off, has a definition of its own that names the
+/// same model: either way nothing is embedded twice. Cut takes the model out with its last instance, and
 /// a paste brings it back. In another project the model comes with the
 /// shape, its payload the very one copied, under an id that project has
 /// free; its Top is kept against that project's stock. A project whose
@@ -721,6 +725,12 @@ fn a_pasted_model_shares_its_model_here_and_brings_it_elsewhere() {
     let payload = Arc::clone(block_payload(app.project()));
     app.select(Selection::Instances(vec![InstanceId::new("i2")]));
     assert_eq!(app.copy_selection(), 1);
+    app.paste(None).expect("pasted");
+    let linked = app.project().instances.last().unwrap();
+    assert_eq!(linked.definition.as_str(), "d2", "a linked copy");
+    assert_eq!(app.project().models.len(), 2);
+    app.undo();
+    app.prefs_mut().copy_link = dc_app::CopyLink::Own;
     app.paste(None).expect("pasted");
     let project = app.project();
     assert_eq!(project.models.len(), 2, "no second copy of the model");

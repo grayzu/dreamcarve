@@ -95,7 +95,10 @@ takes the click: a tab, a toolpath, or a closed shape, which is selected
 by a click anywhere inside it. In a project that has shapes over the
 picture, as the plaque above has, use the row.
 
-Pictures are selected on their own, never together with shapes.
+Shift-click or Ctrl-click (⌘-click) adds a picture to the shapes
+selected, and a box drawn on the Viewport takes the shapes and the
+pictures it touches together: they then move together
+([Shapes and pictures together](placing-shapes.md#shapes-and-pictures-together)).
 
 ### A picture's Properties
 
@@ -120,7 +123,9 @@ Pictures are selected on their own, never together with shapes.
   left and to the right and 10 mm taller at the top and at the bottom.
 
 A picture has no rotate handle and no Arrange buttons: it cannot be
-turned or flipped. Turn it in an image editor before you add it.
+turned or flipped. Turn it in an image editor before you add it. With
+shapes selected beside it the Arrange group's rotate and flips are
+greyed out, and W and H cannot be typed.
 
 A locked picture is a backdrop to draw over
 ([Tracing a picture](tracing.md)): a click or a drag on it on the

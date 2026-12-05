@@ -158,6 +158,7 @@ impl App {
                 at_mm,
                 selected: false,
                 smooth: true,
+                blocked: false,
             })
             .collect();
         let to = scale

@@ -12,6 +12,7 @@
 //! that place them ([`Affine3`]) and height grids ([`HeightGrid`]).
 
 mod affine3;
+pub mod biarc;
 #[cfg(test)]
 mod big_arcs;
 mod boolean;
@@ -140,7 +141,7 @@ pub enum GeometryError {
     /// neighbours meet, or neighbours overlap beyond their shared vertex.
     /// Which area is material is then ambiguous, so it cannot be cut.
     #[error(
-        "the outline crosses itself at ({x:.3}, {y:.3}) mm; redraw it so no edge crosses another (in Inkscape, Path → Break Apart separates joined shapes)",
+        "the outline crosses itself at ({x:.3}, {y:.3}) mm; redraw it so no edge crosses another (in the app, Shape ▸ Repair Outline untangles it; in Inkscape, Path → Break Apart separates joined shapes)",
         x = .at.x,
         y = .at.y
     )]

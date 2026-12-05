@@ -319,6 +319,66 @@ job type and its own worker.
 
 No project type changes. `CURRENT_VERSION` stays 29.
 
+#### Copies (functional 127a; added 2026-12-01)
+
+```rust
+// dc_app::command
+pub enum CopyLink { Linked, Own }                 // Default: Linked
+Command::DuplicateInstances { ids, link }        // were a tuple, always linked
+Command::CopyInstances { ids, placements, group, link }
+Command::PasteShapes { clips, link }             // was a tuple, never linked
+impl Command { pub fn linking(self, link: CopyLink) -> Self; }   // the menus' Duplicate takes the preference
+// dc_app::clipboard
+pub struct Clip { pub definition, pub instance,
+                  pub operations: Vec<OperationId>, pub boundaries: Vec<OperationId>, pub tabs: Vec<PlacedTab> }
+// dc_app::Prefs
+pub copy_link: CopyLink                          // `[shape] linked_copies` in gui.toml, true when missing
+// dc_app::tool
+ToolOption::LinkedCopies(bool)                   // the Array and Mirror bars' choice, for that task alone
+```
+
+- `command/copies.rs` makes every copy through one helper: the copy's
+  definition (the source's, or a clone under the next free `d<n>`), its
+  joining of each operation's targets and each Inlay's boundary that
+  hold the source (appended, as `nestApply.ts` appends), and its tabs
+  (clones under the next free `tab<n>`). A paste joins the operations
+  its clip names that the project has; `App::paste` empties a clip's
+  operations and tabs when the project was replaced since the copy
+  (`App::replaced`).
+- `command/linked.rs` holds the sharing: `share(before, &mut after)`
+  runs at the end of `Command::apply` (beside `groups::settle`) and of
+  `App::place_tabs`. For each set of instances that share a definition
+  in `after` and for each kind of shared state (top and bottom;
+  construction; the operations whose targets or boundary hold it;
+  its tabs), the members whose state differs between `before` and
+  `after` are the changed ones. When some but not all members changed,
+  the first changed one in the project's order leads and every other
+  member takes its state: its membership of every operation (a
+  construction member is never added), and its tabs, each carried to
+  the member at the same point, a member's own tab ids kept for the
+  tabs at the places the leader's were. When every member changed, or
+  none, nothing is done. A copy made by the command is not in `before`
+  and never leads. So an old project's differing copies are left until
+  one of them is changed, and a command that changes every copy itself
+  (`SetOutline`'s re-seated tabs) is not second-guessed.
+- `instances::transform` scales linked copies: when the change is a
+  scale (`classify` gives `Scale`), each linked copy of a transformed
+  instance that is not in the selection takes the same change in
+  definition space, `L = T.then(change).then(T⁻¹)` of the first
+  selected instance of its definition, composed before its own
+  transform; a stretch a sized shape takes as new sizes (`shape::stretch`,
+  no longer refused for a linked copy) changes the shared definition,
+  every copy's tabs are re-seated, and each copy stays centred where it
+  was. A locked linked copy refuses the scale with `CommandError::Locked`.
+- `App::toggle_target` and `App::box_targets` take a shape's linked
+  copies with it into or out of the draft.
+- Amended 2026-12-02, after the maintainer's request: the Viewport's
+  Alt-drag runs `Command::drag_copy(ids, placement)`, a `CopyInstances`
+  that is always `CopyLink::Linked`. The tool session (`tool::Session`)
+  holds `copy_link`, set from `Prefs::copy_link` when a tool is armed;
+  the Array and Mirror bars show and change it (`ToolOption::LinkedCopies`
+  sets the session's, not the preference), and their commands take it.
+
 ## Algorithms
 
 Conventions for all of them: project space, Y-up, Z-up, millimetres, Z
@@ -658,6 +718,33 @@ vertex's number and the instance's. Draws, in order, in one shader
    cut's path is not lost in its own floor. The buffer is made again
    only when the operation shown, the layers or the theme change.
 
+**Stock opacity** (capability 117a; added 2026-12-01). At 100 % the
+draws are the five above, in that order, with the pipelines they had,
+so the picture is the one it was. Below 100 % the order is the bed,
+the lines, the tool, and then the stock twice:
+
+- a **depth pass**: tops and walls with no colour written, depth
+  written, `Less`, which leaves the depth of the nearest stock surface
+  at every sample;
+- a **colour pass**: the same draws with depth `Equal` and no depth
+  written, blended by a blend constant of the opacity (`Constant` and
+  `OneMinusConstant` on the colour). The alpha keeps the target's 1
+  (`Zero` and `One`): egui would show the card's colour through an
+  alpha under 1.
+
+Only the nearest surface passes `Equal`, so each sample is blended once
+whatever order the walls and tops come in; plain alpha blending would
+lay a wall seen through another over it, darker where more overlap, and
+differ with the order of the instances. Both passes use a second module
+of `stock.wgsl` whose clip position is `@invariant`, so they place every
+vertex alike and `Equal` holds; the 100 % pipelines keep the module
+they had, so nothing about them changes. The blend is in the encoded
+colours, as the light is. The bed, the lines and the tool are opaque and
+drawn first, so they are what shows through; a line still lifts off the
+floor it lies on, which the depth pass then leaves uncovered, as at
+100 %. `Look` carries the opacity as a whole percentage, so a change
+draws again.
+
 Light: upstream's rig turned to this world, ambient 0.7, a white key of
 0.9 from `(120, −120, 180)` and a blue-white fill of 0.35 from `(−120,
 80, 80)`, diffuse only; darkening `1 − 0.12 · depth / thickness`. The
@@ -698,7 +785,7 @@ crates/dc-sim/src/{lib.rs, error.rs, grid.rs (port), field.rs, cutter.rs (port),
 crates/dc-cam/src/heightfield.rs — keeps `Heightfield`'s mirror and the seat check for its tests, on dc-sim's `Cutter::low_over_mm`
 crates/dc-job/src/simulate.rs (plan, design, report, heightmap_png) and `pub use dc_sim as sim`
 crates/dc-app/src/sim.rs and sim/{job.rs (SimJob, Simulation, execute), session.rs (the app's hand-over of jobs and results, what blocks a simulation), transport.rs, camera.rs (port), mat.rs, probe.rs, shade.rs (port), tool.rs (port: the tool's mesh), rows.rs (the rows, the summary, the Result's lines, the read-out), prefs.rs}; steps.rs, prefs.rs, generation.rs (`current_runs`), strings/en.toml
-crates/dreamcarve-app/src/sim/{mod.rs (the step's Viewport: the view's state, the gestures, the keys), renderer.rs (port), stock.wgsl (port: the bed, the tops and the walls), controls.rs (the views, Colour, the transport, the read-out)}, panels/simulate.rs (the step panel), shell/sim_worker.rs, shell/rail.rs, keyboard.rs
+crates/dreamcarve-app/src/sim/{mod.rs (the step's Viewport: the view's state, the gestures, the keys), renderer.rs (port), stock.wgsl (port: the bed, the tops and the walls), controls.rs (the views, Colour, the transport, the read-out)}, panels/simulate.rs (the step panel), widgets/slider.rs (Stock opacity, 117a), shell/sim_worker.rs, shell/rail.rs, keyboard.rs
 crates/dreamcarve/src/simulate.rs; cli.rs
 crates/dreamcarve-shell/src/gui_prefs.rs ([simulation])
 tools/parity/sim-capture.ts and tests/golden/sim-*/ (slice 5)
@@ -749,6 +836,16 @@ them:
 - **The step panel** follows section 2's rule for a step: the summary
   line, then the rows, then two sections, Result and Display, with
   their values as summaries when closed.
+- **Stock opacity** (117a) is a row of Display between Colour and
+  Layers: its label in the label column with its help, a slider in the
+  scrubber's style (a 4-px `border.default` track, `accent` up to the
+  knob, a 6-px `surface.raised` knob ringed in `accent`, the focus ring
+  round it while it has the keyboard), and the value at its right in
+  `text.secondary` (*60 %*). egui's own slider is not used: its value is
+  a drag field and its handle a rectangle, and the scrubber is the app's
+  one slider so far. It is `widgets::slider`, a slider with the accessible
+  role, name and value, the range and the step a screen reader reads,
+  the arrow keys and a screen reader's increment, decrement and set.
 
 The review checklist of `experience.md` is applied to every slice's
 pictures.
@@ -882,10 +979,13 @@ view, the perspective and the product; `sim::probe::`
 `the_scrubber_and_the_rows_place_the_job`; `sim::rows::`
 `a_row_is_ahead_cutting_or_done`, `the_clock_reads_minutes_and_seconds`,
 `a_fraction_is_a_whole_percentage_that_never_reads_done_early`;
-`sim::prefs::` its three; `dreamcarve_shell::gui_prefs::`
-`simulation_defaults_when_missing` and `round_trip`;
+`sim::prefs::` its three and `stock_opacity_is_whole_and_held_to_its_range`
+(117a); `dreamcarve_shell::gui_prefs::`
+`simulation_defaults_when_missing` (with Stock opacity at 100 %) and
+`round_trip`;
 `dreamcarve_app::files::` `prefs_round_trip_through_the_file_record`,
-`simulation_from_a_file_is_held_to_what_the_app_can_use`;
+`simulation_from_a_file_is_held_to_what_the_app_can_use` (an opacity
+out of range is held to it);
 `dreamcarve::gui_equality::simulating_changes_no_program` (acc 156: the
 plaque, the sign and the inlay pair, built, stopped and never opened).
 
@@ -904,7 +1004,11 @@ ports of `heightfieldShader.test.ts`:
 `the_globals_match_the_shader`, `the_class_bits_match_the_shader`,
 `one_top_a_cell_and_a_wall_an_edge` (the counts upstream's
 `gpuMesh.test.ts` and `instancedBoundary.test.ts` hold, here the draws'
-vertex and instance counts), `only_the_changed_rectangle_is_sent`;
+vertex and instance counts), `only_the_changed_rectangle_is_sent`,
+`an_opaque_stock_is_drawn_as_before_and_a_veil_last` and
+`the_veil_has_an_invariant_position_and_keeps_alpha` (117a);
+`widgets::slider::` `a_value_is_held_to_the_range_and_the_step`
+(117a);
 `tests/simulate.rs`: `simulate_lists_the_operations_in_cut_order`,
 `play_advances_and_pause_holds`, `a_row_click_dims_the_rows_after_it`,
 `quality_colour_and_layers_are_preferences`,
@@ -913,7 +1017,9 @@ vertex and instance counts), `only_the_changed_rectangle_is_sent`;
 `space_plays_and_pauses` (Space after a click, and a control reached
 with Tab keeping it),
 `a_frame_of_the_plaque_is_not_blank_and_changes` (acc 157, through
-wgpu); `tests/kittest.rs`:
+wgpu), `stock_opacity_is_a_preference_set_by_click_and_keys` and
+`a_toolpath_under_the_stock_shows_through_a_veil` (acc 157a, the second
+through wgpu); `tests/kittest.rs`:
 `the_rail_has_six_steps_and_a_project_opens_on_its_first_incomplete_one`,
 `continue_goes_to_the_next_step_and_export_is_the_primary_on_export`
 (acc 155 in the window), `keyboard_shortcuts_reach_their_commands` (acc
@@ -995,6 +1101,12 @@ row in `docs/phase-6-worklog.md`. Tests first.
     and the updated ones, the screenshots, `CONTEXT.md`, the changelog,
     the bench check's table as far as it can be filled, the checks CI
     runs that the gate does not, the exit-criteria audit. [1–13]
+
+**Added 2026-12-01**
+15. **Linked copies** (functional 127a). The copies carry their
+    operations and tabs, the Linked Copies option in its three places,
+    the sharing, the scale of linked copies, the book's Copies and
+    arrays chapter and the pages that said a copy is cut by nothing. [—]
 
 ## Open questions
 

@@ -283,6 +283,12 @@ impl SimView {
         self.camera
     }
 
+    /// The stock's last picture, read back from the GPU
+    /// ([`StockRenderer::picture`]).
+    pub(crate) fn picture(&self) -> Option<egui::ColorImage> {
+        self.renderer.as_ref()?.picture()
+    }
+
     /// The speed the transport plays at, when there is a job.
     pub(crate) fn speed(&self) -> Option<Speed> {
         self.shown.as_ref().map(|shown| shown.transport.speed())
@@ -714,6 +720,7 @@ impl SimView {
             gouge: (finished && !shows_model && shown.built.as_deref().is_some_and(checks_gouges))
                 .then_some(palette.status_gouge),
             tool: (palette.sim_tool, palette.sim_tool_shank),
+            stock_opacity_percent: prefs.stock_opacity_percent(),
         };
         // The bed reaches past the board: the far plane must hold it.
         let margin = (grid.width_mm().max(grid.height_mm()) * 0.05).max(10.0);

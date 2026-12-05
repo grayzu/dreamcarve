@@ -100,6 +100,7 @@ pub(super) fn pass_z(
         depth_mm,
         step_down_mm,
         op.through_cut_allowance_mm,
+        op.depth_passes,
     )?;
     let Some(last_mm) = last_pass.and_then(|l| l.thickness_mm) else {
         return Ok(full);
@@ -112,6 +113,7 @@ pub(super) fn pass_z(
             rough_mm,
             step_down_mm,
             op.through_cut_allowance_mm,
+            op.depth_passes,
         )?
     } else {
         Vec::new()

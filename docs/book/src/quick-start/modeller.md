@@ -122,6 +122,7 @@ line `"operations": [],` with this, and save:
     "side": "outside",
     "depth_mm": 12.0,
     "step_down_mm": null,
+    "depth_passes": "even",
     "direction": "climb",
     "through_cut_allowance_mm": 0.2,
     "safe_z_mm": 15.0,

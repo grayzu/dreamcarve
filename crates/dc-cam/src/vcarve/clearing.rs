@@ -40,8 +40,8 @@ use crate::warning::Warning;
 use dc_geometry::profile::BitProfile;
 use dc_geometry::{Contour, Region, nest};
 use dc_project::{
-    ClearingPass, CornerRelief, InlayOp, MachiningOrder, OperationId, PocketOp, Project, Tool,
-    VCarveOp, WallPass,
+    ClearingPass, CornerRelief, DepthPasses, InlayOp, MachiningOrder, OperationId, PocketOp,
+    Project, Tool, VCarveOp, WallPass,
 };
 
 /// What the clearing passes need of the operation that carves: a V-Carve
@@ -59,6 +59,8 @@ pub(crate) struct Passes<'a> {
     pub start_depth_mm: f64,
     /// Its machining order.
     pub machining_order: MachiningOrder,
+    /// How each clearing pass divides its depth (format 32).
+    pub depth_passes: DepthPasses,
     /// How far below the stock bottom it may cut, mm.
     pub through_cut_allowance_mm: f64,
     /// Its safe Z above the stock top, mm.
@@ -74,6 +76,7 @@ impl<'a> Passes<'a> {
             clearing: &op.clearing,
             start_depth_mm: op.start_depth_mm,
             machining_order: op.machining_order,
+            depth_passes: op.depth_passes,
             through_cut_allowance_mm: op.through_cut_allowance_mm,
             safe_z_mm: op.safe_z_mm,
         }
@@ -89,6 +92,7 @@ impl<'a> Passes<'a> {
             clearing: &op.clearing,
             start_depth_mm,
             machining_order: op.machining_order,
+            depth_passes: op.depth_passes,
             through_cut_allowance_mm: op.through_cut_allowance_mm,
             safe_z_mm: op.safe_z_mm,
         }
@@ -229,6 +233,7 @@ pub(crate) fn runs(
                 wall_pass: WallPass::Last,
                 depth_mm: Some(passes.start_depth_mm + flat_depth_mm),
                 step_down_mm: None,
+                depth_passes: passes.depth_passes,
                 step_over_fraction: None,
                 direction: pass.direction,
                 stock_to_leave_mm: 0.0,

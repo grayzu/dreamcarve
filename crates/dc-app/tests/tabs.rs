@@ -345,11 +345,23 @@ fn hollow_when_no_profile_crosses() {
         enabled: true,
     })
     .expect("enabled");
-    // A copy of the coaster no Profile targets: a tab on its outline is
-    // hollow, and the Profile's own stay crossed.
-    let original = h.app.project().instances[0].id.clone();
-    h.run(Command::DuplicateInstances(vec![original]))
-        .expect("duplicated");
+    // The coaster's outline again as a shape no Profile targets: a tab on
+    // its outline is hollow, and the Profile's own stay crossed. (A copy
+    // would be cut as the coaster is, with its tabs: phase 6, capability
+    // 127a.)
+    let coaster = h.app.project().instances[0].clone();
+    let outline = h.app.project().definitions[&coaster.definition]
+        .profiles
+        .clone();
+    h.run(Command::AddShapes(vec![dc_app::command::NewShape {
+        name: "loose".to_owned(),
+        shape: None,
+        profiles: outline,
+        transform: coaster.transform,
+        construction: false,
+        group: None,
+    }]))
+    .expect("added a shape");
     let project = h.app.project().clone();
     let copy = project.instances.last().unwrap();
     let outline = &project.definitions[&copy.definition].profiles[0];

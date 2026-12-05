@@ -523,10 +523,17 @@ fn one_program_lists_each_tool_run_with_its_time() {
     assert_eq!(
         listed,
         [
-            ("T2 1/8 end mill", "Screw holes, Border and squiggle"),
-            ("T1 1/4 end mill", "Panel, Square recess, Cut out"),
+            (
+                "T1 1/8 end mill, numbered 2",
+                "Screw holes, Border and squiggle"
+            ),
+            (
+                "T2 1/4 end mill, numbered 1",
+                "Panel, Square recess, Cut out"
+            ),
         ],
-        "each tool run, in the order they are cut"
+        "each tool run, in the order they are cut, numbered in cut order \
+         (the plaque is a new project, format 32) with its own number beside"
     );
 
     // The times: the program's own estimate, divided at its tool change.

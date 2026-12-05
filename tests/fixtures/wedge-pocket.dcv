@@ -49,6 +49,7 @@
       "wall_pass": "last",
       "depth_mm": 1.5,
       "step_down_mm": null,
+      "depth_passes": "full_steps_first",
       "step_over_fraction": null,
       "direction": "climb",
       "stock_to_leave_mm": 0.0,
@@ -134,7 +135,9 @@
       "inch": 4
     },
     "use_canned_cycles": false,
-    "first_tool": "set_current"
+    "first_tool": "set_current",
+    "tool_numbers": "as_numbered",
+    "max_tool_number": null
   },
   "definitions": {
     "d1": {

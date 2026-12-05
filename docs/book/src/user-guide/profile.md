@@ -16,6 +16,7 @@ bit's centre on it without an entry or tabs, use [Engrave](engrave.md).
   "side": "outside",
   "depth_mm": 12.0,
   "step_down_mm": null,
+  "depth_passes": "even",
   "direction": "climb",
   "through_cut_allowance_mm": 0.2,
   "safe_z_mm": 5.0,
@@ -46,7 +47,7 @@ Select the shapes, then choose **Add ▸ Profile** on the Operations step
 Profile is the one above, with its **Depth** still to set: outside the
 line, climb, a 15° ramp, and a request for four tabs.
 
-![The plaque's Cut out Profile in the Inspector: Targets outline, Tool 1/4 end mill (T1), Side Outside, Depth 12 mm, Tab request on with Place tabs beside it, Placement Count and Count 4; the Depth group open with Step-down showing "tool's: 4 mm" and Through-cut allowance 0.2 mm; and the closed groups Strategy "Climb, start auto, last pass off", Entry and leads "Ramp 15°, lead", Corners and tabs, Order "Full depth first" and Heights "Safe Z 15 mm"; on the Viewport the orange cut runs round the outline with four white tab marks](figures/app/op-profile.png)
+![The plaque's Cut out Profile in the Inspector: Targets outline, Tool 1/4 end mill (T1), Side Outside, Depth 12 mm, Tab request on with Place tabs beside it, Placement Count and Count 4; the Depth group open with Step-down showing "tool's: 4 mm", Depth passes Even and Through-cut allowance 0.2 mm; and the closed groups Strategy "Climb, start auto, last pass off", Entry and leads "Ramp 15°, lead", Corners and tabs and Order "Full depth first"; on the Viewport the orange cut runs round the outline with four white tab marks](figures/app/op-profile.png)
 
 The editor's rows, and the field of the project file each one sets. A row
 indented under a switch or a choice shows only while that switch is on
@@ -61,6 +62,7 @@ or that choice is made.
 | | **Tab request**, a switch, with **Place tabs** beside it | `tabs`; off is `null` ([Tabs](tabs.md#in-the-app)) |
 | | **Placement**: Count or Distances; then **Count**, or **Distances** | `tabs.placement` |
 | **Depth** | **Step-down** | `step_down_mm`. Empty is `null`, the tool's |
+| | **Depth passes**: Even, Full steps first | `depth_passes` ([Depth and passes](#depth-and-passes)) |
 | | **Through-cut allowance** | `through_cut_allowance_mm` ([Cutting through](#cutting-through)) |
 | **Strategy** | **Direction**: Climb, Conventional | `direction` ([Direction](#direction)) |
 | | **Start point**: Auto, First vertex, Near a point | `start` ([Start point](#start-point)) |
@@ -91,6 +93,7 @@ tick box on its row in the list.
 | `side` | `"outside"`, `"inside"`, or `"on_line"`; for open paths also `"left"` or `"right"`. See [Side](#side). |
 | `depth_mm` | How deep to cut, measured down from the stock top. **Required:** `init` leaves it `null`, and export refuses until you set it. To cut through, use the stock's `thickness_mm`: the cut then goes `through_cut_allowance_mm` further. |
 | `step_down_mm` | The most to cut in one pass. `null`, as `init` writes it, uses the tool's `step_down_mm`; if both are `null`, `check` reports the tool's as not set and export refuses. More than the tool's diameter is a warning. |
+| `depth_passes` | `"even"`, as `init` writes it: every pass the same depth, no deeper than the step-down. `"full_steps_first"`: full step-downs, the remainder last, as a project from before format 32 keeps ([Depth and passes](#depth-and-passes)). |
 | `direction` | `"climb"` or `"conventional"`. See [Direction](#direction). |
 | `through_cut_allowance_mm` | How far below the stock bottom a through cut goes, and the most any cut may. 0 by default. See [Cutting through](#cutting-through). |
 | `safe_z_mm` | The height above the stock top for moves between cuts. Must be more than 0. |
@@ -134,22 +137,41 @@ A 100 × 50 mm rectangle cut outside with a 6.35 mm bit gives a tool path
 Offsetting a corner outward rounds it, so an outside path has a small arc at
 each corner of the outline. A circle or circular arc in the drawing stays
 an arc, and its path is the arc offset by the bit's radius. Other curves,
-such as ellipses and Bézier curves, reach DreamCarve as many short straight
-lines, so an outside cut of one is many short lines joined by tiny arcs
-(`G1` and `G2` moves in turn) until
+such as ellipses and Bézier curves, drawn in the app or imported, are
+made of arcs that meet smoothly, so their paths are arcs too. A curve
+saved as many short straight lines (a project made before 2026-12-01, or
+a drawing that is lines itself) is cut as many short lines joined by tiny
+arcs (`G1` and `G2` moves in turn) until
 [arc fitting](project-file.md#arc-fitting) writes runs of them as arcs.
 
 ## Depth and passes
 
 A bit cannot safely cut the whole depth at once. The cut goes down in
-**passes**, each at most `step_down_mm` deeper than the last. Only the
-final pass can be shallower than a full step; it is never deeper.
+**passes**, each at most `step_down_mm` deeper than the last: as few
+passes as that allows. **Depth passes** (`depth_passes`) says how they
+share the depth:
 
-| Stock | `depth_mm` | `step_down_mm` | Passes, Z above the stock bottom |
-| --- | --- | --- | --- |
-| 12 mm | 12 | 4 | 8, 4, 0 |
-| 12 mm | 12 | 5 | 7, 2, 0 |
-| 12 mm | 10 | 4 | 8, 4, 2 |
+- **Even** (`"even"`, a new operation's): every pass the same depth.
+  12 mm at 4.5 mm per pass is three passes of 4 mm.
+- **Full steps first** (`"full_steps_first"`): every pass a full
+  step-down, and the last whatever is left. 12 mm at 4.5 mm per pass is
+  4.5, 4.5 and 3 mm. A project saved before format 32 keeps this, so
+  its programs do not change.
+
+Either way the number of passes is the same, no pass is deeper than the
+step-down, and a depth the step-down divides exactly is cut the same.
+
+| Stock | `depth_mm` | `step_down_mm` | Even: passes, Z above the stock bottom | Full steps first |
+| --- | --- | --- | --- | --- |
+| 12 mm | 12 | 4 | 8, 4, 0 | 8, 4, 0 |
+| 12 mm | 12 | 5 | 8, 4, 0 | 7, 2, 0 |
+| 12 mm | 12 | 4.5 | 8, 4, 0 | 7.5, 3, 0 |
+| 12 mm | 10 | 4 | 8.667, 5.333, 2 | 8, 4, 2 |
+
+Even passes load the bit the same on every pass, and leave no thin last
+pass to rub. With a [last pass](#last-pass) that sets its own depth, the
+passes above it share the rest of the depth; corner relief notches step
+down the same way.
 
 ## Cutting through
 
@@ -173,7 +195,8 @@ cut goes.
   whatever the allowance.
 - What is below the stock is taken with the last pass: 12 mm stock in
   4 mm steps with an allowance of 0.2 is passes at 8, 4 and −0.2, not
-  a fourth pass of 0.2 mm.
+  a fourth pass of 0.2 mm. Even passes divide the stock's 12 mm, and the
+  last goes on through.
 - A depth greater than the thickness plus the allowance is an error,
   and nothing is written.
 
@@ -713,8 +736,9 @@ no further than the smallest hole the last pass cuts needs,
 corner rounded to less than the bit's radius plus the stock to leave (a 3.5 mm
 corner radius with a 6.35 mm bit at 0.5 mm) needs more, so there the
 edge moves faster than the feed, and `last_pass_edge_faster` says so.
-Only true arcs are slowed: a curve drawn as many short lines (an ellipse
-or spline from a DXF, an SVG curve that is not a circle) runs at the feed.
+Only true arcs are slowed: a curve drawn as many short lines (in a
+project saved before curves were imported as arcs, or a drawing that is
+short lines itself) runs at the feed.
 Where such a curve bends so tightly that the cutting edge moves more than
 1.5 times the feed, the operation warns `last_pass_flattened_curve`,
 naming the shape and about where: in a 12 × 8 mm ellipse cut Inside with

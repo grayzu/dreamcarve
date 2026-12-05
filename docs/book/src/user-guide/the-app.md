@@ -95,12 +95,24 @@ Rules divide the strip into four parts:
   gear tools), each a button with a list beside it, and **Text**
   ([Drawing shapes](drawing-shapes.md#the-tools)). The **Draw** menu
   lists them too.
-- **Trim**, **Join**, **Weld**, **Subtract**, **Intersect** and
-  **Array**, which change what is already drawn
-  ([Changing shapes](changing-shapes.md)).
+- The tools that change what is already drawn, grouped as the drawing
+  tools are: **Weld**, **Subtract** and **Intersect**; **Chamfer** and
+  **Fillet**; **Array** and **Mirror**; **Join**, **Trim** and **Repair
+  Outline**; and **Offset** ([Changing shapes](changing-shapes.md)).
 - **Measure** (K), and **Snapping**, which turns snapping on and off
   and lists what a point snaps to
   ([Snapping and the grid](snapping.md)).
+- **Sketch options**, the options that hold for whatever you draw or
+  change next: **Draw as Construction**
+  ([Drawing shapes](drawing-shapes.md#construction-geometry)),
+  **Keep Tool Shapes** ([Changing shapes](changing-shapes.md)) and
+  **Linked Copies**, whether copies change together
+  ([Copies, arrays and alignment](copies-and-arrays.md#linked-copies)).
+
+An option in a menu or a list, such as **Keep Tool Shapes** or a kind
+of snap, has a box at its left, empty or ticked. Clicking it leaves
+the menu open, so you can set several in turn; click elsewhere or press
+Escape to close it.
 
 The **Tab tool** (T) is in the **Shape** menu ([Tabs](tabs.md)).
 
@@ -109,8 +121,9 @@ The pill above the strip is the view's: **Fit** and the zoom.
 While any tool but Select is in hand, a **tool bar** at the top of the
 Viewport says what the next click does and holds the tool's fields, and the
 Inspector stays closed. Some menu commands take their values in the
-same bar: **Shape ▸ Offset…**, **Fillet Corners…** and **Join…**, and
-**Arrange ▸ Array…**. **V**, or **Escape**, gives you Select back.
+same bar: **Shape ▸ Offset…**, **Fillet or Chamfer Corners…** and
+**Join…**, and **Arrange ▸ Array…** and **Mirror…**. **V**, or
+**Escape**, gives you Select back.
 
 ## Selecting
 
@@ -123,13 +136,17 @@ Inspector.
 - **Shift-click** adds to the selection. Ctrl-click (⌘-click on macOS)
   adds a shape or takes it out.
 - **Drag** on empty stock, or from inside a shape that is not selected,
-  to draw a box: every shape it touches is selected.
+  to draw a box: every shape it touches is selected, and every picture
+  that is not locked.
+- **Ctrl A** (⌘A) selects every visible shape and every visible picture
+  that is not locked.
 - **Escape** clears the selection.
 
 A selected shape is drawn in the accent colour with handles: drag it to
 move it, drag a corner to resize it, drag the handle above it to rotate
-it. The Inspector's **Properties** show its **X**, **Y**, **W** and
-**H**, and its header has the **Arrange** buttons (rotate, flip). A
+it. The Inspector's **Properties** say what it is (**Rectangle**,
+**Line**, **Path**, …) and show its **X**, **Y**, **W** and **H**, and
+its header has the **Arrange** buttons (rotate, flip). A
 hidden shape cannot be selected. A locked one can, but it cannot be
 moved, resized, rotated or flipped; operations still cut it.
 [Placing shapes](placing-shapes.md) is the chapter on all of this.
@@ -141,9 +158,12 @@ Clicking a row on the Tools or Operations step selects that tool or
 operation and opens it in the Inspector. Clicking a cut on the Viewport
 selects its operation. The × at the Inspector's top right closes it.
 
-Pictures and placed tabs are selected the same way, each among its own
-kind: a picture from its row or with a click inside it where no shape
-is, a tab with a click on its mark.
+Pictures are selected the same way, from their row or with a click
+inside one where no shape is, and they can be selected together with
+shapes: Shift-click or Ctrl-click adds one kind to the other, and they
+move together ([Placing shapes](placing-shapes.md#shapes-and-pictures-together)).
+Placed tabs are selected among their own kind, with a click on a tab's
+mark.
 
 ## Editing
 

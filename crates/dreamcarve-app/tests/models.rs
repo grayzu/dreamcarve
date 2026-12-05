@@ -595,10 +595,14 @@ fn a_width_typed_scales_a_locked_model_as_a_whole() {
 }
 
 /// Capability 154, acceptance 194: with a model selected, the commands
-/// that change an outline are off, each with the reason: Edit nodes,
-/// Offset and Join on the tool strip, and the Shape menu's Fillet
-/// Corners…, Offset…, Weld, Subtract, Intersect and Join…. The key for
-/// one says the reason in the status bar and arms nothing.
+/// that change an outline are off, each with the reason: on the tool
+/// strip Edit nodes, Offset, and the Combine shapes and Corner tools
+/// groups, none of whose commands can act; in the Path tools group
+/// Join and Repair Outline are dimmed, while Trim, which picks on the
+/// Viewport, and the Copy tools stay on (phase 6 grouped the strip's
+/// modify tools); and the Shape menu's Fillet or Chamfer Corners…,
+/// Offset…, Weld, Subtract, Intersect, Repair Outline and Join…. The
+/// key for one says the reason in the status bar and arms nothing.
 #[test]
 fn shape_commands_are_off_on_a_model_with_the_reason() {
     let dir = scratch("model-shape-commands");
@@ -625,24 +629,37 @@ fn shape_commands_are_off_on_a_model_with_the_reason() {
         .select(Selection::Instances(vec![id("i1"), id("i2")]));
     h.run();
     let reason = "“relief” is a model";
-    for name in [
-        "Edit nodes",
-        "Offset",
-        "Join",
-        "Weld",
-        "Subtract",
-        "Intersect",
-    ] {
-        let strip = h
-            .query_all_by_role(Role::Button)
+    let off = |h: &H, name: &str| {
+        h.query_all_by_role(Role::Button)
             .find(|n| n.accesskit_node().label().as_deref() == Some(name))
-            .unwrap_or_else(|| panic!("no {name} on the tool strip"));
-        assert!(strip.accesskit_node().is_disabled(), "{name} is off");
+            .unwrap_or_else(|| panic!("no {name} on the tool strip"))
+            .accesskit_node()
+            .is_disabled()
+    };
+    for name in ["Edit nodes", "Offset", "Combine shapes", "Corner tools"] {
+        assert!(off(&h, name), "{name} is off");
     }
+    for name in ["Copy tools", "Path tools"] {
+        assert!(!off(&h, name), "{name} has a command a model takes");
+    }
+    button(&h, "Path tools").click();
+    h.run();
+    for name in ["Join", "Repair Outline"] {
+        assert!(off(&h, name), "{name} is dimmed in the list");
+    }
+    assert!(!off(&h, "Trim"), "Trim picks on the Viewport");
+    h.key_press(egui::Key::Escape);
+    h.run();
     // The Shape menu's rows, each off.
     h.get_by_label("Shape").click();
     h.run();
-    for row in ["Fillet Corners…", "Weld", "Subtract", "Intersect"] {
+    for row in [
+        "Fillet or Chamfer Corners…",
+        "Weld",
+        "Subtract",
+        "Intersect",
+        "Repair Outline",
+    ] {
         let item = h
             .query_all_by_role(Role::Button)
             .find(|n| n.accesskit_node().label().as_deref() == Some(row))
@@ -939,20 +956,23 @@ fn delete_and_paste_keep_a_models_project_whole() {
         .app_mut()
         .select(Selection::Instances(vec![id("i1")]));
     h.run();
-    // Copy, paste: two shapes of one model.
+    // Copy, paste: two shapes of one model, linked copies as Linked
+    // Copies is on at first (phase 6, capability 127a).
     h.event(egui::Event::Copy);
     h.run();
     h.event(egui::Event::Paste(String::new()));
     h.run();
     let project = h.state().app().project();
     assert_eq!(project.models.len(), 1, "nothing embedded twice");
+    assert_eq!(project.instances.len(), 2);
     assert_eq!(
         project
             .definitions
             .values()
             .filter(|d| d.model.is_some())
             .count(),
-        2
+        1,
+        "a linked copy"
     );
     assert!(valid(&h));
     command_key(&h, egui::Key::Z);

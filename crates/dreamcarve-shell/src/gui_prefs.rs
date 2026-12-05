@@ -7,7 +7,8 @@
 //! settings, the recent files, where each project last exported, the
 //! theme, the Tool Library's display units, the sizes the user dragged
 //! a sheet or a table's columns to, the snapping and drawing-tool
-//! settings, and what the Simulate step shows. View state, never project state: nothing here changes a program
+//! settings, whether the Shape menu keeps tool shapes, and what the
+//! Simulate step shows. View state, never project state: nothing here changes a program
 //! or reaches the `.dcv`, but for `[machine]`, the controller a new
 //! project starts with (phase 4, capability 51a), which reaches only a
 //! project not yet made.
@@ -70,6 +71,9 @@ pub struct GuiPrefs {
     pub drawing: Drawing,
     /// What the Text tool sets a text in (phase 5, capability 91).
     pub text: Text,
+    /// What the Shape menu's commands remember (phase 5, capability
+    /// 95).
+    pub shape: ShapeMenu,
     /// What the Simulate step shows and how finely (phase 6, capability
     /// 124).
     pub simulation: Simulation,
@@ -117,6 +121,10 @@ pub struct Simulation {
     /// 5, 25, 100 or 500. Missing until one is chosen: a job then opens
     /// at the speed that plays it in about half a minute.
     pub speed: Option<u32>,
+    /// How opaque the stock is drawn, percent: 10 to 100, 100 being a
+    /// solid stock (phase 6, capability 117a). A file from before it
+    /// reads 100.
+    pub stock_opacity_percent: u32,
 }
 
 impl Default for Simulation {
@@ -134,6 +142,29 @@ impl Default for Simulation {
             uncut_mm: 0.3,
             gouges_mm: 0.1,
             speed: None,
+            stock_opacity_percent: 100,
+        }
+    }
+}
+
+/// What the Shape menu remembers between sessions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShapeMenu {
+    /// Whether Weld, Subtract and Intersect keep every selected shape
+    /// but the first (**Keep Tool Shapes**); off when the key is
+    /// missing.
+    pub keep_tool_shapes: bool,
+    /// Whether copies are linked copies of their sources (**Linked
+    /// Copies**, phase 6, capability 127a); on when the key is missing.
+    pub linked_copies: bool,
+}
+
+impl Default for ShapeMenu {
+    fn default() -> Self {
+        Self {
+            keep_tool_shapes: false,
+            linked_copies: true,
         }
     }
 }
@@ -231,6 +262,27 @@ pub struct Drawing {
     pub polygon_sides: u32,
     /// What the Polygon tool's radius reaches: `corners` or `flats`.
     pub polygon_measured: String,
+    /// The Gear tool's teeth, 6 to 200.
+    pub gear_teeth: u32,
+    /// The Gear tool's flanks: `involute` or `straight`.
+    pub gear_flanks: String,
+    /// The Gear tool's pressure angle, 10 to 35 degrees.
+    pub gear_pressure_angle_deg: f64,
+    /// The Gear tool's root: `rounded`, `flat` or `sharp`.
+    pub gear_root: String,
+    /// The Gear tool's crest: `flat` or `rounded`.
+    pub gear_crest: String,
+    /// The Gear tool's whole depth, mm; missing follows each gear's
+    /// module.
+    pub gear_whole_depth_mm: Option<f64>,
+    /// The Gear tool's root fillet, mm; missing follows each gear's
+    /// module.
+    pub gear_root_fillet_mm: Option<f64>,
+    /// The Gear tool's crest radius, mm; missing follows each gear's
+    /// module.
+    pub gear_crest_radius_mm: Option<f64>,
+    /// The Gear tool's bore diameter, mm; missing for no bore.
+    pub gear_bore_mm: Option<f64>,
 }
 
 impl Default for Drawing {
@@ -242,6 +294,15 @@ impl Default for Drawing {
             corner_mm: None,
             polygon_sides: 6,
             polygon_measured: "corners".to_owned(),
+            gear_teeth: 24,
+            gear_flanks: "involute".to_owned(),
+            gear_pressure_angle_deg: 20.0,
+            gear_root: "rounded".to_owned(),
+            gear_crest: "flat".to_owned(),
+            gear_whole_depth_mm: None,
+            gear_root_fillet_mm: None,
+            gear_crest_radius_mm: None,
+            gear_bore_mm: None,
         }
     }
 }
@@ -463,20 +524,26 @@ pub fn load(paths: &Paths) -> Loaded {
     }
 }
 
-/// `machine`, a `[machine]` table, with `first_tool = "set_current"` when
-/// it has no `first_tool`: a table kept before the post-processor
-/// reference gained it (format 32). Anything else is as it was, so a
-/// table that does not read still fails, naming what is wrong.
-fn with_first_tool(mut machine: toml::Value) -> toml::Value {
-    if let Some(table) = machine.as_table_mut()
-        && !table.contains_key("first_tool")
-    {
-        table.insert(
-            "first_tool".to_owned(),
-            toml::Value::String("set_current".to_owned()),
-        );
+/// The post-processor reference a `[machine]` table holds. It is read
+/// through JSON: TOML has no `null`, so an unset setting
+/// (`max_tool_number`) is written as no key, and read as `null`. A table
+/// kept before the reference gained format 32's settings has none of
+/// them, and reads with `first_tool` `"set_current"`, as every program
+/// then started, and `tool_numbers` `"in_cut_order"`, what a new project
+/// gets now. Anything else is as it was, so a table that does not read
+/// still fails, naming what is wrong.
+fn read_machine(machine: toml::Value) -> Result<dc_project::PostProcessorRef, String> {
+    let mut json = serde_json::to_value(&machine).map_err(|e| e.to_string())?;
+    if let Some(table) = json.as_object_mut() {
+        for (key, value) in [
+            ("first_tool", serde_json::Value::from("set_current")),
+            ("tool_numbers", serde_json::Value::from("in_cut_order")),
+            ("max_tool_number", serde_json::Value::Null),
+        ] {
+            table.entry(key).or_insert(value);
+        }
     }
-    machine
+    serde_json::from_value(json).map_err(|e| e.to_string())
 }
 
 /// Parses `text`, the contents of `gui.toml` at `path`. A key this build
@@ -500,24 +567,15 @@ pub fn parse(text: &str, path: &Path) -> Loaded {
     }
     // The machine is a project's post-processor reference, whose keys
     // are all required: one that does not read is dropped alone. One
-    // kept before the reference had `first_tool` (format 32) has the
-    // value every program then had, `set_current`, as a project of that
-    // time migrates to.
-    let machine = table
-        .remove("machine")
-        .map(with_first_tool)
-        .and_then(|value| {
-            value
-                .try_into::<dc_project::PostProcessorRef>()
-                .map_err(|e| {
-                    notes.push(format!(
-                        "{}: `[machine]` ignored: {}",
-                        path.display(),
-                        e.message()
-                    ));
-                })
-                .ok()
-        });
+    // kept before format 32 has that format's settings filled in
+    // ([`read_machine`]).
+    let machine = table.remove("machine").and_then(|value| {
+        read_machine(value)
+            .map_err(|e| {
+                notes.push(format!("{}: `[machine]` ignored: {e}", path.display()));
+            })
+            .ok()
+    });
     let (prefs, unread) = match table.try_into::<GuiPrefs>() {
         Ok(prefs) => (GuiPrefs { machine, ..prefs }, None),
         Err(e) => {
@@ -564,6 +622,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "snap",
         "drawing",
         "text",
+        "shape",
         "simulation",
         "machine",
     ];
@@ -595,6 +654,15 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "corner_mm",
         "polygon_sides",
         "polygon_measured",
+        "gear_teeth",
+        "gear_flanks",
+        "gear_pressure_angle_deg",
+        "gear_root",
+        "gear_crest",
+        "gear_whole_depth_mm",
+        "gear_root_fillet_mm",
+        "gear_crest_radius_mm",
+        "gear_bore_mm",
     ];
     const TEXT: &[&str] = &[
         "family",
@@ -604,6 +672,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "line_spacing",
         "align",
     ];
+    const SHAPE: &[&str] = &["keep_tool_shapes", "linked_copies"];
     const SIMULATION: &[&str] = &[
         "quality",
         "colour",
@@ -617,6 +686,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "uncut_mm",
         "gouges_mm",
         "speed",
+        "stock_opacity_percent",
     ];
     let mut unknown = Vec::new();
     for (key, value) in table {
@@ -632,6 +702,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
             "snap" => SNAP,
             "drawing" => DRAWING,
             "text" => TEXT,
+            "shape" => SHAPE,
             "simulation" => SIMULATION,
             _ => continue,
         };
@@ -768,6 +839,15 @@ mod tests {
                 corner_mm: Some(3.0),
                 polygon_sides: 8,
                 polygon_measured: "flats".to_owned(),
+                gear_teeth: 30,
+                gear_flanks: "straight".to_owned(),
+                gear_pressure_angle_deg: 25.0,
+                gear_root: "sharp".to_owned(),
+                gear_crest: "rounded".to_owned(),
+                gear_whole_depth_mm: Some(2.8),
+                gear_root_fillet_mm: None,
+                gear_crest_radius_mm: Some(0.1),
+                gear_bore_mm: Some(6.0),
             },
             text: Text {
                 family: "Source Serif 4".to_owned(),
@@ -776,6 +856,10 @@ mod tests {
                 letter_spacing: 0.1,
                 line_spacing: 1.2,
                 align: "centre".to_owned(),
+            },
+            shape: ShapeMenu {
+                keep_tool_shapes: true,
+                linked_copies: false,
             },
             simulation: Simulation {
                 quality: "fine".to_owned(),
@@ -790,6 +874,7 @@ mod tests {
                 uncut_mm: 0.5,
                 gouges_mm: 0.25,
                 speed: Some(100),
+                stock_opacity_percent: 40,
             },
             machine: Some({
                 let mut post = dc_project::PostProcessorRef::latest("grbl").unwrap();
@@ -831,13 +916,15 @@ mod tests {
         assert!(!to_toml(&loaded.prefs).contains("machine"));
     }
 
-    /// A `[machine]` kept before the post-processor reference had
-    /// `first_tool` (format 32) reads with `"set_current"`, the value its
-    /// programs had then, with no note; written back, it holds the key.
-    /// One that has it keeps it, and a machine that asks for the tool
-    /// change round-trips.
+    /// A `[machine]` kept before the post-processor reference had format
+    /// 32's settings reads with `first_tool` `"set_current"`, the start
+    /// its programs had then, `tool_numbers` `"in_cut_order"`, what a new
+    /// project gets, and no tool-number limit, with no note; written
+    /// back, it holds the first two (TOML has no `null`, so an unset
+    /// limit is no key). Every setting a machine may hold round-trips: a
+    /// tool change for the first tool, each tool's own number, a limit.
     #[test]
-    fn a_machine_kept_before_first_tool_reads_with_set_current() {
+    fn a_machine_kept_before_format_32_reads_with_its_defaults() {
         let path = Path::new("/somewhere/gui.toml");
         let mut post = dc_project::PostProcessorRef::latest("grblhal").unwrap();
         post.tool_change_mode = dc_project::ToolChangeMode::M6;
@@ -847,28 +934,67 @@ mod tests {
         };
         let text = to_toml(&prefs);
         assert!(text.contains("first_tool = \"set_current\""), "{text}");
-        let old = text.replace("first_tool = \"set_current\"\n", "");
-        assert!(!old.contains("first_tool"), "{old}");
+        assert!(text.contains("tool_numbers = \"in_cut_order\""), "{text}");
+        assert!(!text.contains("max_tool_number"), "{text}");
+        assert_eq!(parse(&text, path).prefs.machine.as_ref(), Some(&post));
+        let old = text
+            .replace("first_tool = \"set_current\"\n", "")
+            .replace("tool_numbers = \"in_cut_order\"\n", "");
+        assert!(
+            !old.contains("first_tool") && !old.contains("tool_numbers"),
+            "{old}"
+        );
         let loaded = parse(&old, path);
         assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
         assert_eq!(loaded.prefs.machine.as_ref(), Some(&post));
         assert!(to_toml(&loaded.prefs).contains("first_tool = \"set_current\""));
 
         post.first_tool = dc_project::FirstToolMode::ToolChange;
+        post.tool_numbers = dc_project::ToolNumbering::AsNumbered;
+        post.max_tool_number = Some(8);
         let prefs = GuiPrefs {
             machine: Some(post.clone()),
             ..GuiPrefs::default()
         };
         let text = to_toml(&prefs);
         assert!(text.contains("first_tool = \"tool_change\""), "{text}");
-        assert_eq!(parse(&text, path).prefs.machine, Some(post));
+        assert!(text.contains("tool_numbers = \"as_numbered\""), "{text}");
+        assert!(text.contains("max_tool_number = 8"), "{text}");
+        let loaded = parse(&text, path);
+        assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
+        assert_eq!(loaded.prefs.machine, Some(post));
+    }
+
+    /// Phase 6, capability 127a: a file from before Linked Copies has no
+    /// `linked_copies` and reads as on; Keep Tool Shapes stays off. Off is
+    /// written and read back.
+    #[test]
+    fn linked_copies_default_on_when_missing() {
+        let path = Path::new("/somewhere/gui.toml");
+        let loaded = parse("[shape]\nkeep_tool_shapes = true\n", path);
+        assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
+        assert!(loaded.prefs.shape.linked_copies);
+        assert!(loaded.prefs.shape.keep_tool_shapes);
+        assert!(parse("", path).prefs.shape.linked_copies);
+        let off = GuiPrefs {
+            shape: ShapeMenu {
+                keep_tool_shapes: false,
+                linked_copies: false,
+            },
+            ..GuiPrefs::default()
+        };
+        let text = to_toml(&off);
+        assert!(text.contains("linked_copies = false"), "{text}");
+        assert!(!parse(&text, path).prefs.shape.linked_copies);
     }
 
     /// Phase 6 (capability 124): a file from before the Simulate step has
     /// no `[simulation]` and reads as its defaults: Standard, the
     /// material's colour, the toolpath and rapids off, uncut material
-    /// off with its threshold at 0.3 mm, and no speed chosen. An unknown key inside the
-    /// table is noted like any other.
+    /// off with its threshold at 0.3 mm, no speed chosen, and a solid
+    /// stock (capability 117a: a `[simulation]` written before Stock
+    /// opacity has no `stock_opacity_percent`, and reads 100). An
+    /// unknown key inside the table is noted like any other.
     #[test]
     fn simulation_defaults_when_missing() {
         let path = Path::new("/somewhere/gui.toml");
@@ -883,21 +1009,27 @@ mod tests {
         assert!((simulation.uncut_mm - 0.3).abs() < 1e-9);
         assert!((simulation.gouges_mm - 0.1).abs() < 1e-9);
         assert_eq!(simulation.speed, None);
+        assert_eq!(simulation.stock_opacity_percent, 100);
         let text = to_toml(&GuiPrefs::default());
         assert!(text.contains("[simulation]"), "{text}");
         assert!(!text.contains("speed"), "{text}");
+        assert!(text.contains("stock_opacity_percent = 100"), "{text}");
         let loaded = parse(
             "[simulation]\nquality = \"draft\"\nspeed = 25\ngrain = true\n",
             path,
         );
         assert_eq!(loaded.prefs.simulation.quality, "draft");
         assert_eq!(loaded.prefs.simulation.speed, Some(25));
+        assert_eq!(loaded.prefs.simulation.stock_opacity_percent, 100);
         assert_eq!(loaded.notes.len(), 1, "{:?}", loaded.notes);
         assert!(
             loaded.notes[0].contains("unknown key `simulation.grain`"),
             "{:?}",
             loaded.notes
         );
+        let loaded = parse("[simulation]\nstock_opacity_percent = 35\n", path);
+        assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
+        assert_eq!(loaded.prefs.simulation.stock_opacity_percent, 35);
     }
 
     /// Phase 5: a file from before the drawing tools has no `[snap]` and

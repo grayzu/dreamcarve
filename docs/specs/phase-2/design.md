@@ -2800,13 +2800,22 @@ Option<Vec<String>> }`.
    from start to end angle; sweep normalised to (0, 2π]); `LWPOLYLINE`
    and `POLYLINE`/`VERTEX` → vertices with bulges (bulge on the vertex it
    starts from; flag 1 = closed; mesh flags 16/64 skipped with a warning);
-   `SPLINE` → rational B-spline evaluated by de Boor into a `kurbo`
-   `BezPath` (degree, knots, weights; fit points as fallback) then
-   `flatten` at the project tolerance; `ELLIPSE` → `kurbo::Ellipse` arc
-   flattened; `INSERT` → block entities under `T(insert) · R(rotation) ·
-   S(xscale, yscale) · T(−base)`, recursively (depth ≤ 12, else a
-   warning), arcs under a non-uniform scale flattened (as SVG), under a
-   mirror their bulges negated; a MINSERT (INSERT with 70/71 column and
+   `SPLINE` → rational B-spline evaluated by de Boor (degree, knots,
+   weights; fit points, else the control polygon, as fallback) and each
+   knot span fitted with tangent arcs within the project tolerance
+   (`dc_geometry::biarc::fit_arcs`, its direction at each end a
+   second-order one-sided difference inside the span, so a smooth knot
+   joins smoothly and a corner at a repeated knot stays one), straight
+   runs merged; `ELLIPSE` → the elliptic arc `c + u·cos θ + v·sin θ`
+   placed in mm (an affine image of an ellipse is one, its semi-diameters
+   mapped) and fitted with tangent arcs, `elliptic_arcs`, in quarter
+   turns or less (amended 2026-12-01, after the maintainer's request that
+   an oval behave the same however it was made: both were flattened to
+   short lines before); `INSERT` → block entities under `T(insert) ·
+   R(rotation) · S(xscale, yscale) · T(−base)`, recursively (depth ≤ 12,
+   else a warning), arcs under a non-uniform scale the elliptic arcs they
+   become, fitted the same way (flattened before), under a mirror their
+   bulges negated; a MINSERT (INSERT with 70/71 column and
    row counts, 44/45 spacings) once per cell, the cell offset rotated with
    the insert and not scaled (all expansion together places at most
    `max_vertices / 10` block entities, skipped ones included, else
@@ -2839,7 +2848,8 @@ Option<Vec<String>> }`.
    follow the MIT-licensed ezdxf's reading of AutoCAD's files, where the
    reference is silent. Edges are placed in mm one by one (arcs stay
    bulges under a transform that keeps them, ellipses and splines are
-   flattened in mm as the ELLIPSE and SPLINE entities are), then chained
+   fitted with tangent arcs in mm as the ELLIPSE and SPLINE entities are),
+   then chained
    end to end within the join tolerance (an edge may run backwards), and
    the chain must close. Vertices within the join tolerance of the
    closing point are that point (a curve that overshoots and curls back
@@ -2877,15 +2887,16 @@ Option<Vec<String>> }`.
    **Curve caps (#668 security review), for HATCH edges and the SPLINE
    and ELLIPSE entities alike:** a spline's degree is at most
    `MAX_SPLINE_DEGREE` (11; a hatch edge past it is malformed, a SPLINE
-   entity falls back to its control polygon), and sampling stops as soon
+   entity falls back to its control polygon), and its fit stops as soon
    as it would pass what is left of the vertex limit
    (`TooManyVertices`), so its work is bounded before it runs. An
    ellipse's ratio must be in (0, 1] (a hatch edge outside it is
    malformed, an ELLIPSE entity is counted as `ELLIPSE (malformed)`); its
    centre and axes, placed, must lie within the coordinate limit
-   (`CoordinateOutOfRange`), and its flattening, a circle of its larger
-   placed radius cut into chords within the tolerance, is charged to the
-   vertex limit, all before kurbo builds its path.
+   (`CoordinateOutOfRange`), and what flattening it would take, a circle
+   of its larger placed radius cut into chords within the tolerance, more
+   than its arcs, is charged to the vertex limit, all before it is
+   fitted; the fit too stops at what is left of the limit.
 3. **No Y flip.** Coordinates are already Y-up; `y' = y × scale`.
 4. **Layers:** the entity's layer, inheriting the INSERT's for layer `0`
    inside a block; `options.layers` filters by name (layer `0` shapes
@@ -4251,8 +4262,10 @@ pass; and a cut of only one pass, whose stock to leave nothing leaves, warns
    to 0.95 of a straight wall's.
 8. **Curves drawn as straight segments** (added in #350,
    `last_pass::EdgeFeed::flattened_bend`, `profile::own_edge_feeds`). The
-   importers flatten a DXF `ELLIPSE` or `SPLINE`, or an SVG Bézier that is
-   not a circle, to short lines, which item 7 does not slow, so the edge
+   importers flattened a DXF `ELLIPSE` or `SPLINE`, or an SVG Bézier that
+   was not a circle, to short lines (until 2026-12-01: they are tangent
+   arcs now, which item 7 slows as any arc; text glyphs and a `.dcv`
+   written before still have such lines), which item 7 does not slow, so the edge
    there moves faster than the feed. The maintainer chose to warn, not
    slow down, in phase 2: one vertex cannot tell a flattened bend from a
    sharp corner, which #324 leaves at the feed, and the rectangle's last

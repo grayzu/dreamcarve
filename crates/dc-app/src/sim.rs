@@ -28,7 +28,10 @@ pub use camera::{
 };
 pub use job::{Built, SimJob, SimResult, SimSettings, SimState, Simulation, execute};
 pub use mat::{Mat4, Vec3};
-pub use prefs::{Colouring, Layers, SimPrefs, quality_name, quality_named};
+pub use prefs::{
+    Colouring, Layers, STOCK_OPACITY_PERCENT, STOCK_OPACITY_STEP_PERCENT, SimPrefs, quality_name,
+    quality_named,
+};
 pub use probe::{Hit, probe};
 pub use rows::{
     GougeRow, Reached, Row, Rows, RunRow, UncutRow, checks_gouges, clock, facts_lines, gouge_lines,

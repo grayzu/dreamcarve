@@ -456,6 +456,7 @@ fn with_tool(
     let mut init = dc_job::project_from::default_profile(targets.clone(), tool.clone());
     let (safe_z_mm, through_cut_allowance_mm) = (init.safe_z_mm, init.through_cut_allowance_mm);
     let (direction, machining_order) = (init.direction, init.machining_order);
+    let depth_passes = init.depth_passes;
     Some(match kind {
         Kind::Profile => {
             init.id = id;
@@ -472,6 +473,7 @@ fn with_tool(
             wall_pass: WallPass::Last,
             depth_mm: None,
             step_down_mm: None,
+            depth_passes,
             step_over_fraction: None,
             direction,
             stock_to_leave_mm: 0.0,
@@ -517,6 +519,7 @@ fn with_tool(
             tool,
             depth_mm: None,
             step_down_mm: None,
+            depth_passes,
             alternate_direction: false,
             enter: dc_project::PathPoint::Auto,
             leave: dc_project::PathPoint::Auto,
@@ -532,6 +535,7 @@ fn with_tool(
             tool,
             strategy: VCarveStrategy::Medial,
             clearing: Vec::new(),
+            depth_passes,
             flat_depth_mm: None,
             start_depth_mm: 0.0,
             start_plane_cleared_externally: false,
@@ -554,6 +558,7 @@ fn with_tool(
             outline_rounding_mm: None,
             boundary: Vec::new(),
             clearing: Vec::new(),
+            depth_passes,
             step_over_fraction: None,
             machining_order,
             through_cut_allowance_mm,

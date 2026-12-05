@@ -90,6 +90,7 @@ fn tapered_inlay_regions_are_the_rounded_design() {
         tool: female.tool.clone(),
         strategy: VCarveStrategy::Medial,
         clearing: Vec::new(),
+        depth_passes: dc_project::DepthPasses::FullStepsFirst,
         flat_depth_mm: female.depth_mm,
         start_depth_mm: 0.0,
         start_plane_cleared_externally: false,

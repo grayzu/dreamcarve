@@ -14,8 +14,12 @@
 //! taken through its object coordinate system and the accumulated
 //! transform (block inserts and the unit scale) into millimetres. Changed
 //! from upstream: no Y flip and no arc flip (DXF is Y-up, ADR-0001); arcs
-//! stay bulges instead of being sampled, and are flattened only under a
-//! transform no bulge can carry; an arc past a half turn (|bulge| > 1)
+//! stay bulges instead of being sampled, and under a transform no bulge
+//! can carry (a stretch) become the elliptic arcs they are, fitted with
+//! tangent arcs; `ELLIPSE` and `SPLINE` are fitted with tangent arcs within
+//! the tolerance (`dc_geometry::biarc`; after the maintainer's request of
+//! 2026-12-01: an imported oval is arcs, as a drawn one is), not flattened
+//! to lines; an arc past a half turn (|bulge| > 1)
 //! is stored as its two halves (#694), and the vertex that adds is
 //! charged to the vertex limit; `ELLIPSE` is read; the extrusion
 //! direction is applied (−Z mirrors) and entities out of the XY plane are
@@ -24,18 +28,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use dc_geometry::biarc::elliptic_arcs;
 use dc_geometry::{
     Contour, EPS_MM, GeometryError, GeometryWarning, MAX_COORDINATE_MM, Point, Polyline, Transform,
-    Vec2, Vertex, flatten, nest,
+    Vec2, Vertex, nest,
 };
-use kurbo::{BezPath, PathEl, Shape as _};
 
 use super::document::{Block, Entity};
 use super::hatch::{self, Boundary, Edge, Failure};
 use super::spline::BSpline;
 use super::{HatchProblem, MAX_BLOCKS_NAMED, MAX_INSERT_DEPTH};
 use crate::ImportError;
-use crate::svg::{element_is_finite, element_is_within_limit, estimated_vertices};
 
 /// A shape in millimetres with the layer it belongs to.
 #[derive(Debug, Clone, PartialEq)]
@@ -307,14 +310,13 @@ impl<'a> Walker<'a> {
                 let degree = usize::try_from(entity.int(71)).unwrap_or(0);
                 let knots = entity.reals(40);
                 let weights = entity.reals(41);
-                let points = match BSpline::new(degree, &knots, &control, &weights) {
-                    Some(curve) => self.sample(&curve)?,
+                let vertices = match BSpline::new(degree, &knots, &control, &weights) {
+                    Some(curve) => self.arcs(&curve)?,
                     // Upstream's fallback: the fit points, else the control
                     // polygon.
-                    None if fit.len() >= 2 => fit,
-                    None => control,
+                    None if fit.len() >= 2 => lines(&fit),
+                    None => lines(&control),
                 };
-                let vertices = points.into_iter().map(|p| Vertex::line(p.x, p.y)).collect();
                 let polyline = Polyline::new(vertices, entity.int(70) & FLAG_CLOSED != 0);
                 self.add_mm_polyline(polyline, &layer, "SPLINE")
             }
@@ -421,27 +423,113 @@ impl<'a> Walker<'a> {
         let sweep = if full { std::f64::consts::TAU } else { sweep };
         self.charge_ellipse(centre, major, ratio, sweep, transform, layer)?;
         // Under a mirrored OCS the minor axis is mirrored too: the point at
-        // parameter t is the +Z ellipse's point at −t.
-        let direction = if ocs == Transform::IDENTITY {
-            1.0
+        // parameter t is the +Z ellipse's point at −t, which is the point
+        // at t of the ellipse whose minor axis is turned round.
+        let minor = Vec2::new(-major.y * ratio, major.x * ratio);
+        let minor = if ocs == Transform::IDENTITY {
+            minor
         } else {
-            -1.0
+            -minor
         };
-        let arc = kurbo::Arc::new(
-            (centre.x, centre.y),
-            (a, b),
-            direction * start,
-            direction * sweep,
-            major.y.atan2(major.x),
-        );
-        // kurbo transforms the arc exactly (an ellipse under an affine map
-        // is an ellipse), so the Bézier approximation and the flattening
-        // both happen in millimetres.
-        let mut path = (kurbo::Affine::new(transform.coeffs()) * arc).to_path(self.tolerance_mm);
-        if full {
-            path.close_path();
+        let polyline = self.ellipse_mm(
+            Elliptic {
+                centre,
+                u: major,
+                v: minor,
+                start_rad: start,
+                sweep_rad: sweep,
+            },
+            full,
+            transform,
+            layer,
+        )?;
+        self.add_mm_polyline(polyline, layer, "ELLIPSE")
+    }
+
+    /// The elliptic arc `arc` (entity coordinates) through `place` into
+    /// millimetres, where it is fitted with tangent arcs within the
+    /// tolerance: an affine image of an elliptic arc is one, its
+    /// semi-diameters `u` and `v` mapped. Closed for a whole ellipse,
+    /// else open, ending where the arc does. One `place` collapses is an
+    /// empty polyline.
+    fn ellipse_mm(
+        &self,
+        arc: Elliptic,
+        closed: bool,
+        place: Transform,
+        layer: &str,
+    ) -> Result<Polyline, ImportError> {
+        let centre = place.apply(arc.centre);
+        let (u, v) = (linear(place, arc.u), linear(place, arc.v));
+        if u.cross(v).abs() <= EPS_MM * EPS_MM {
+            return Ok(Polyline::new(Vec::new(), closed));
         }
-        self.add_path(path, layer)
+        let left = self.max_vertices.saturating_sub(self.vertex_count);
+        let mut vertices = elliptic_arcs(
+            centre,
+            u,
+            v,
+            arc.start_rad,
+            arc.sweep_rad,
+            self.tolerance_mm,
+            left,
+        )
+        .ok_or(ImportError::TooManyVertices {
+            limit: self.max_vertices,
+        })?;
+        if !closed {
+            let (sin, cos) = (arc.start_rad + arc.sweep_rad).sin_cos();
+            vertices.push(line_vertex(centre + u * cos + v * sin));
+        }
+        let polyline = Polyline::new(vertices, closed);
+        check_reach(&polyline, layer)?;
+        Ok(polyline)
+    }
+
+    /// `polyline` (entity coordinates) through `place`, which bends its
+    /// arcs into elliptic arcs, into millimetres: lines placed, each arc
+    /// the elliptic arc it becomes, fitted with tangent arcs.
+    fn bent_mm(
+        &self,
+        polyline: &Polyline,
+        place: Transform,
+        layer: &str,
+    ) -> Result<Polyline, ImportError> {
+        let mut vertices: Vec<Vertex> = Vec::new();
+        for segment in polyline.segments() {
+            let arc = segment.arc().filter(|arc| {
+                let (u, v) = (
+                    linear(place, Vec2::new(arc.radius_mm, 0.0)),
+                    linear(place, Vec2::new(0.0, arc.radius_mm)),
+                );
+                u.cross(v).abs() > EPS_MM * EPS_MM
+            });
+            let Some(arc) = arc else {
+                vertices.push(line_vertex(place.apply(segment.start)));
+                continue;
+            };
+            let bent = self.ellipse_mm(
+                Elliptic {
+                    centre: arc.centre,
+                    u: Vec2::new(arc.radius_mm, 0.0),
+                    v: Vec2::new(0.0, arc.radius_mm),
+                    start_rad: arc.start_angle_rad,
+                    sweep_rad: arc.sweep_rad,
+                },
+                true,
+                place,
+                layer,
+            )?;
+            vertices.extend(bent.vertices());
+        }
+        if !polyline.is_closed()
+            && let Some(last) = polyline.vertices().last()
+        {
+            vertices.push(line_vertex(place.apply(last.point())));
+        }
+        let bent = Polyline::new(vertices, polyline.is_closed());
+        check_reach(&bent, layer)?;
+        Ok(bent)
     }
 
     /// An INSERT (2 block name, 10/20 insertion point, 41/42 X and Y
@@ -704,15 +792,19 @@ impl<'a> Walker<'a> {
                 }
                 let (start, sweep) = ellipse_edge_params(*ratio, *start_deg, *end_deg, *ccw);
                 self.charge_ellipse(*centre, *major, *ratio, sweep, place, layer)?;
-                let arc = kurbo::Arc::new(
-                    (centre.x, centre.y),
-                    (a, b),
-                    start,
-                    sweep,
-                    major.y.atan2(major.x),
-                );
-                let path = (kurbo::Affine::new(place.coeffs()) * arc).to_path(self.tolerance_mm);
-                self.flatten_one(&path, layer)
+                let minor = Vec2::new(-major.y * ratio, major.x * ratio);
+                self.ellipse_mm(
+                    Elliptic {
+                        centre: *centre,
+                        u: *major,
+                        v: minor,
+                        start_rad: start,
+                        sweep_rad: sweep,
+                    },
+                    false,
+                    place,
+                    layer,
+                )
             }
             Edge::Spline {
                 degree,
@@ -729,22 +821,21 @@ impl<'a> Walker<'a> {
                 // Sampled in millimetres, as a SPLINE entity is.
                 let control: Vec<Point> = control.iter().map(|p| place.apply(*p)).collect();
                 let fit: Vec<Point> = fit.iter().map(|p| place.apply(*p)).collect();
-                let points = match BSpline::new(*degree, knots, &control, weights) {
-                    Some(curve) => self.sample(&curve)?,
-                    None if fit.len() >= 2 => fit,
-                    None => control,
+                let vertices = match BSpline::new(*degree, knots, &control, weights) {
+                    Some(curve) => self.arcs(&curve)?,
+                    None if fit.len() >= 2 => lines(&fit),
+                    None => lines(&control),
                 };
-                self.count_vertices(points.len())?;
-                let vertices = points.into_iter().map(|p| Vertex::line(p.x, p.y)).collect();
+                self.count_vertices(vertices.len())?;
                 Ok(Polyline::new(vertices, false))
             }
         }
     }
 
     /// `polyline` (entity coordinates) through `place` into millimetres:
-    /// arcs kept under a transform that keeps them, else flattened within
-    /// the tolerance. A transform that collapses it gives an empty
-    /// polyline.
+    /// arcs kept under a transform that keeps them, else the elliptic arcs
+    /// they become, fitted with tangent arcs. A transform that collapses
+    /// it gives an empty polyline.
     fn place_mm(
         &mut self,
         polyline: &Polyline,
@@ -765,11 +856,9 @@ impl<'a> Walker<'a> {
             // Arcs past a half turn as their halves (#694); the hatch's
             // loops are charged once they are built.
             Ok(placed) => Ok(placed.with_arcs_within_half_turns()),
-            Err(GeometryError::ArcUnderNonUniformTransform) => {
-                let path =
-                    kurbo::Affine::new(place.coeffs()) * to_bez_path(&polyline, self.tolerance_mm);
-                self.flatten_one(&path, layer)
-            }
+            Err(GeometryError::ArcUnderNonUniformTransform) => Ok(self
+                .bent_mm(&polyline, place, layer)?
+                .with_arcs_within_half_turns()),
             Err(GeometryError::CoordinateOutOfRange { limit_mm, .. }) => {
                 Err(ImportError::CoordinateOutOfRange {
                     path: layer.to_owned(),
@@ -778,28 +867,6 @@ impl<'a> Walker<'a> {
             }
             Err(_) => Ok(Polyline::new(Vec::new(), polyline.is_closed())),
         }
-    }
-
-    /// The one subpath of `path`, in millimetres, flattened within the
-    /// tolerance; refused before flattening when it would pass the vertex
-    /// limit.
-    fn flatten_one(&mut self, path: &BezPath, layer: &str) -> Result<Polyline, ImportError> {
-        if !path.elements().iter().all(element_is_finite) {
-            return Err(ImportError::NonFinite {
-                path: layer.to_owned(),
-            });
-        }
-        if !path.elements().iter().all(element_is_within_limit) {
-            return Err(ImportError::CoordinateOutOfRange {
-                path: layer.to_owned(),
-                limit_mm: MAX_COORDINATE_MM,
-            });
-        }
-        self.count_vertices(estimated_vertices(path, self.tolerance_mm))?;
-        Ok(flatten(path, self.tolerance_mm)
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| Polyline::new(Vec::new(), false)))
     }
 
     /// Counts a skipped entity on `layer`; `Ok` so a `walk` arm can
@@ -823,8 +890,8 @@ impl<'a> Walker<'a> {
 
     /// Adds a bulge polyline given in entity coordinates, through
     /// `transform`. Arcs survive rotation, uniform scale, translation and
-    /// mirroring (which negates their bulges); under anything else the
-    /// polyline is flattened to lines within the tolerance.
+    /// mirroring (which negates their bulges); under anything else each
+    /// becomes the elliptic arc it is, fitted with tangent arcs.
     fn add_polyline(
         &mut self,
         polyline: Polyline,
@@ -848,9 +915,8 @@ impl<'a> Walker<'a> {
         match transform.apply_polyline(&polyline) {
             Ok(placed) => self.add_mm_polyline(placed, layer, kind),
             Err(GeometryError::ArcUnderNonUniformTransform) => {
-                let path = kurbo::Affine::new(transform.coeffs())
-                    * to_bez_path(&polyline, self.tolerance_mm);
-                self.add_path(path, layer)
+                let placed = self.bent_mm(&polyline, transform, layer)?;
+                self.add_mm_polyline(placed, layer, kind)
             }
             Err(GeometryError::CoordinateOutOfRange { limit_mm, .. }) => {
                 Err(ImportError::CoordinateOutOfRange {
@@ -895,33 +961,12 @@ impl<'a> Walker<'a> {
         Ok(())
     }
 
-    /// Flattens a Bézier path in millimetres and adds its subpaths.
-    fn add_path(&mut self, path: BezPath, layer: &str) -> Result<(), ImportError> {
-        if !path.elements().iter().all(element_is_finite) {
-            return Err(ImportError::NonFinite {
-                path: layer.to_owned(),
-            });
-        }
-        if !path.elements().iter().all(element_is_within_limit) {
-            return Err(ImportError::CoordinateOutOfRange {
-                path: layer.to_owned(),
-                limit_mm: MAX_COORDINATE_MM,
-            });
-        }
-        // Refuse before flattening, so a runaway curve is never allocated.
-        self.count_vertices(estimated_vertices(&path, self.tolerance_mm))?;
-        for polyline in flatten(&path, self.tolerance_mm) {
-            self.add_mm_polyline(polyline, layer, "flattened")?;
-        }
-        Ok(())
-    }
-
-    /// `curve` sampled within the tolerance, stopping as soon as it would
-    /// pass what is left of the vertex limit.
-    fn sample(&self, curve: &BSpline) -> Result<Vec<Point>, ImportError> {
+    /// `curve` (mm) as tangent arcs within the tolerance, stopping as
+    /// soon as it would pass what is left of the vertex limit.
+    fn arcs(&self, curve: &BSpline) -> Result<Vec<Vertex>, ImportError> {
         let left = self.max_vertices.saturating_sub(self.vertex_count);
         curve
-            .sample(self.tolerance_mm, left)
+            .arcs(self.tolerance_mm, left)
             .ok_or(ImportError::TooManyVertices {
                 limit: self.max_vertices,
             })
@@ -932,9 +977,9 @@ impl<'a> Walker<'a> {
     /// within [`MAX_COORDINATE_MM`], and the vertices flattening its
     /// `sweep` (radians) could make, a circle of its larger placed radius
     /// cut into chords within the tolerance, are charged to the vertex
-    /// limit. kurbo's Bézier fit of an arc grows with its radius, so an
-    /// axis of 1e300 would otherwise build an unbounded path. `ratio` is
-    /// already in (0, 1].
+    /// limit, more than fitting it with arcs takes. The fit's work grows
+    /// with its size, so an axis of 1e300 would otherwise build an
+    /// unbounded outline. `ratio` is already in (0, 1].
     fn charge_ellipse(
         &mut self,
         centre: Point,
@@ -1265,35 +1310,26 @@ fn without_repeats(polyline: Polyline) -> Polyline {
     Polyline::new(vertices, closed)
 }
 
-/// The polyline as a Bézier path, each arc as the cubics kurbo fits within
-/// `tolerance_mm`, for flattening under a transform that bends arcs.
-fn to_bez_path(polyline: &Polyline, tolerance_mm: f64) -> BezPath {
-    let mut path = BezPath::new();
-    let Some(first) = polyline.vertices().first() else {
-        return path;
-    };
-    path.move_to((first.x, first.y));
-    for seg in polyline.segments() {
-        match seg.arc() {
-            Some(arc) => {
-                let kurbo_arc = kurbo::Arc::new(
-                    (arc.centre.x, arc.centre.y),
-                    (arc.radius_mm, arc.radius_mm),
-                    arc.start_angle_rad,
-                    arc.sweep_rad,
-                    0.0,
-                );
-                for el in kurbo_arc.append_iter(tolerance_mm) {
-                    path.push(el);
-                }
-            }
-            None => path.line_to((seg.end.x, seg.end.y)),
-        }
-    }
-    if polyline.is_closed() {
-        path.push(PathEl::ClosePath);
-    }
-    path
+/// An elliptic arc `centre + u·cos θ + v·sin θ` for θ from `start_rad`
+/// round `sweep_rad`, in entity coordinates.
+#[derive(Debug, Clone, Copy)]
+struct Elliptic {
+    centre: Point,
+    u: Vec2,
+    v: Vec2,
+    start_rad: f64,
+    sweep_rad: f64,
+}
+
+/// `v` through the linear part of `place`.
+fn linear(place: Transform, v: Vec2) -> Vec2 {
+    let [a, b, c, d, _, _] = place.coeffs();
+    Vec2::new(a * v.x + c * v.y, b * v.x + d * v.y)
+}
+
+/// `points` joined straight.
+fn lines(points: &[Point]) -> Vec<Vertex> {
+    points.iter().map(|p| line_vertex(*p)).collect()
 }
 
 #[cfg(test)]

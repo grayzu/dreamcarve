@@ -175,8 +175,11 @@ fn groups_file_rows() {
 
     // A copy of a row in a group is filed with it, beside the group's
     // other rows, not at the end of the file.
-    app.run(Command::DuplicateInstances(vec![id("i3")]))
-        .unwrap();
+    app.run(Command::DuplicateInstances {
+        ids: vec![id("i3")],
+        link: dc_app::CopyLink::Linked,
+    })
+    .unwrap();
     assert_eq!(
         listed(&app),
         ["A", "{Group 1}", "  B", "  C", "  C (2)", "D"]

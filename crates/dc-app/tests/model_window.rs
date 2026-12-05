@@ -848,6 +848,7 @@ fn shape_commands_refuse_a_model_with_the_reason() {
         &strings,
         &[id("i1"), id("i2")],
         dc_app::edit::Boolean::Weld,
+        false,
     );
     let refused = match boolean {
         Ok(command) => harness.run(command).unwrap_err(),

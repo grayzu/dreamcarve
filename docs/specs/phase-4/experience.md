@@ -180,7 +180,9 @@ what to press next.
   that deselects; with nothing selected there is no card and the
   Viewport takes the room. On Design: *Properties · square* in 13-px
   SemiBold, the Arrange group (section 7, "Split button") before the
-  close button, and the placement fields. On Tools: the tool's type
+  close button, then what the selection is (*Path*, *Rectangle*,
+  *Mixed shapes*; functional 58) at the title size, and the placement
+  fields. On Tools: the tool's type
   glyph and name, its fields, and *Save to library* in a footer that
   stays in view. On Operations: the operation editor with its own
   header (section 7, "Editor header").
@@ -919,8 +921,11 @@ Controls:
 - **Selection.** One selection, shared by the Design Tree, the Viewport
   and the Inspector's Properties. Click selects; Shift-click adds (tree: range);
   Ctrl/⌘-click toggles; a marquee on empty stock, or from inside a shape
-  not selected and clear of its outline, selects what it touches;
-  Escape clears. The tree scrolls to show the first selected row when the
+  not selected and clear of its outline, selects what it touches,
+  shapes and unlocked pictures together; Escape clears. Shapes and
+  pictures share one selection (functional 58b, 2026-11-29, after the
+  maintainer's testing): a drag from any of them moves them all, and the
+  transform handles are drawn only while no picture is with the shapes. The tree scrolls to show the first selected row when the
   Viewport selects. An operation row's selection is a second, independent
   selection (what the editor shows); clicking a toolpath sets it, and on
   the Operations step clicking a shape sets it to an operation that cuts

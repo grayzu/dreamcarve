@@ -48,6 +48,7 @@ start](../quick-start/inlay.md):
   "clearing": [
     { "tool": "t2", "strategy": "offset", "direction": "climb", "entry": { "ramp": { "angle_deg": 15.0 } } }
   ],
+  "depth_passes": "even",
   "step_over_fraction": 0.1,
   "machining_order": "full_depth_first",
   "through_cut_allowance_mm": 0.0,
@@ -83,6 +84,7 @@ The editor's rows, and the field of the project file each one sets:
 | | **Band margin** | `margin_mm`. Off while a **Boundary** is chosen |
 | | **Outline rounding**, a switch and a radius | `outline_rounding_mm`; off is `null` ([The band's outer edge](#the-bands-outer-edge)). Off while a **Boundary** is chosen |
 | | **Through-cut allowance** | `through_cut_allowance_mm` |
+| | **Depth passes**: Even, Full steps first; while there are clearing passes or a cut-out | `depth_passes` ([Clearing passes](#clearing-passes)) |
 | | **Derived**: lines you read, not rows you set | The male's start plane and band floor, and how deep the bit's flank engages |
 | **Male board** | **Board thickness**, with the base left under the band beneath it | `male_board.thickness_mm` ([The male board](#the-male-board)) |
 | | **Board width**, **Board height** | `male_board.width_mm`, `height_mm`. Empty is `null`, the same as the stock |
@@ -149,6 +151,7 @@ shows it.
 | `outline_rounding_mm` | `null`, or how much the male's band is rounded, above 0: its outer edge curves in no tighter than this radius, and gaps narrower than about twice it fill. The female ignores it. See [The band's outer edge](#the-bands-outer-edge). |
 | `boundary` | `[]`, or a list of instance ids such as `["i3"]`: closed shapes whose union is the band's outer edge, in place of `margin_mm` and `outline_rounding_mm`, which are then ignored. The design must lie strictly inside them, and they are not targets. The female ignores it. See [The boundary](#the-boundary). |
 | `clearing` | End-mill clearing passes for the flat floor, as a [V-Carve's](v-carve.md#clearing-passes), largest end mill first, on both boards. `[]` for none. On the male, the first whose end mill fits the band's floor also cuts the band's outer edge upright. |
+| `depth_passes` | How the clearing passes and the cut-out share their depth among their passes: `"even"`, a new Inlay's, every pass the same depth; `"full_steps_first"`, full step-downs and the remainder last, as a project from before format 32 keeps. As a [Pocket's](pocket.md#depth-passes). |
 | `step_over_fraction` | How far apart the V-bit's rings are where it clears floor itself, as a fraction of its cut width at the floor, above 0 and at most 1. `null` uses the tool's. Always needed: both boards have a floor. Use 0.1. See [The V-bit floor](v-carve.md#the-v-bit-floor). |
 | `machining_order` | `"full_depth_first"` or `"pass_first"`. An Inlay is cut in one pass, so both give the same program. |
 | `through_cut_allowance_mm` | As every operation has. 0 for an inlay. |
@@ -663,7 +666,9 @@ wider margin, or `"cut_out": null` and a saw.
 glue_gap_mm + plug_depth_mm` below the male board's top, so none cuts
 the air the carve has removed: the first lap is one step-down below the
 floor, and each goes a step-down deeper, through the male board to
-`through_cut_allowance_mm` below it. The end mill gets there from the
+`through_cut_allowance_mm` below it. With `depth_passes` `"even"`, a
+new Inlay's, the laps share that depth equally instead, each at most a
+step-down. The end mill gets there from the
 male board's top plus 1 mm at its plunge rate. The tabs' heights count
 from the bottom of the male board, as a Profile's do from the stock's, so they must be below the floor:
 on a 12 mm board with a 5 mm deep floor, below 7 mm. Each pass below a

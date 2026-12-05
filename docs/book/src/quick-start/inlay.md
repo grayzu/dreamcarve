@@ -236,6 +236,7 @@ its closing `],`, with this, and save:
     "clearing": [
       { "tool": "t2", "strategy": "offset", "direction": "climb", "entry": { "ramp": { "angle_deg": 15.0 } } }
     ],
+    "depth_passes": "even",
     "step_over_fraction": 0.1,
     "machining_order": "full_depth_first",
     "through_cut_allowance_mm": 0.0,
@@ -524,12 +525,12 @@ G54
 G0 Z10.000
 M3 S18000
 G4 P3.000
-X89.362 Y24.099
+X89.343 Y24.099
 Z1.000
 G1 Z-5.000 F300.000
 ```
 
-The bit comes down at (89.362, 24.099), at the floor depth, Z −5, in the
+The bit comes down at (89.343, 24.099), at the floor depth, Z −5, in the
 corner of the floor between the reversed D's stem and its bottom serif,
 where the end mill's round end could not reach. It clears the corners like it, and the 3 mm
 strip of floor between the reversed C on the left and the reversed D on
@@ -541,8 +542,11 @@ end mill cut that upright in the first program, out to 8 mm beyond the
 letters and round the dips between them in curves no tighter than
 10 mm.
 
-The cut-out comes down onto the floor at the band's left edge, beside
-the reversed C, and cuts its first lap 2 mm below the floor, Z −7:
+The cut-out comes down onto the floor near the top of the band's left
+end, over the reversed C, and cuts its first lap 1.75 mm below the floor, Z −6.75:
+the Inlay's depth passes are even, so the 7 mm from the floor to the
+board's bottom is four laps of 1.75 mm, none deeper than the end mill's
+2 mm step-down, the last going on 0.2 mm into the spoilboard.
 
 <!-- doc-test: contains dc-male-3-T2.nc -->
 ```text
@@ -551,16 +555,16 @@ the reversed C, and cuts its first lap 2 mm below the floor, Z −7:
 G0 Z10.000
 M3 S18000
 G4 P3.000
-X13.550 Y32.215
+X19.202 Y64.687
 Z1.000
-G1 Z-7.000 F300.000
+G1 Z-6.750 F300.000
 ```
 
 It runs along the band's outer edge, its cutter's edge on the wall the
 end mill cut in the first program, all the way round both letters as
 one loop: across the gap between the letters it follows the edge's
 smooth curve over the dip. It never runs round the D's counter: that hole
-stays in the plug. On its last two passes, at Z −11 and Z −12.2, it
+stays in the plug. On its last two passes, at Z −10.25 and Z −12.2, it
 rises to Z −9, 3 mm above the bottom of the board, over each of the four
 tabs.
 

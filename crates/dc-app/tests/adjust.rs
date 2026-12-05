@@ -3,7 +3,7 @@
 
 //! Slice 17 of phase 5 (`docs/specs/phase-5/design.md`, "The window
 //! (slice 17)"): the Shape menu's commands that take a value first,
-//! **Offset…**, **Fillet Corners…** and **Join**, as modes of the
+//! **Offset…**, **Fillet or Chamfer Corners…** and **Join**, as modes of the
 //! Viewport with the tool bar for their popover (functional capabilities
 //! 93, 94 and 97). What each command makes is `dc_app::edit`'s and is
 //! tested in `tests/edit.rs` and `tests/nodes.rs`; these tests hold the
@@ -191,7 +191,8 @@ fn offset_previews_and_commits() {
     assert!(!bar.can_finish);
 }
 
-/// Capabilities 93 and 97: Fillet Corners… takes a radius and one shape;
+/// Capabilities 93 and 97: Fillet or Chamfer Corners… takes a radius,
+/// every corner of the selected shapes;
 /// An open path has no inside: its sides are named Left and Right (of
 /// its direction), which is what Outward and Inward mean for it. A
 /// selection with a closed shape in it keeps Outward and Inward.
@@ -238,30 +239,31 @@ fn fillet_corners_and_join_take_a_value() {
         ],
         &["i1"],
     );
+    // Armed with a shape selected, the Fillet or Chamfer tool takes
+    // every corner of it (`tests/corners.rs` holds the rest).
     app.arm(Tool::Adjust(Adjust::FilletCorners));
     let bar = app.tool_bar().unwrap();
     assert_eq!(
         bar.prompt,
-        "Round every corner of the shape that can take the radius, then Done"
+        "Every corner of the selected shapes: set the size, then Done"
     );
     assert_eq!(
         (bar.fields[0].field, bar.fields[0].text.as_str()),
         (SizeField::Radius, "5")
     );
-    assert!(bar.choices.is_empty() && bar.can_finish);
+    assert!(bar.can_finish);
     type_value(&mut app, SizeField::Radius, "3");
     let reply = app.tool_event(Event::Key(Key::Enter));
     assert_eq!(reply.ran.as_deref(), Some("Fillet 4 corners of “Plate”"));
     assert_eq!(app.tool(), Tool::Select);
-    // Two shapes: one at a time.
+    // Two shapes, since the maintainer's request of 2026-11-29: both.
+    app.undo();
     app.select(Selection::Instances(vec![id("i1"), id("i2")]));
     app.arm(Tool::Adjust(Adjust::FilletCorners));
     let bar = app.tool_bar().unwrap();
-    assert!(!bar.can_finish);
-    assert_eq!(
-        bar.fields[0].problem.as_deref(),
-        Some("Fillet Corners takes one shape at a time: select one.")
-    );
+    assert!(bar.can_finish);
+    let reply = app.tool_event(Event::Done);
+    assert_eq!(reply.ran.as_deref(), Some("Fillet corners of 2 shapes"));
 
     let mut app = app_with(
         vec![

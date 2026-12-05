@@ -200,6 +200,24 @@ nothing there is an undo step.
      in the operation's colour), *Rapids* (its rapids, dashed), *Bed*
      and *Origin*. Toolpath and Rapids are off at first.
 
+117a. **Stock opacity** (added 2026-12-01, after the maintainer's
+     request: *option to set stock opacity for simulation. This will
+     allow the user to more easily see deep tool paths in the stock to
+     help them understand and make decisions*). Display ▸ **Stock
+     opacity** is a slider from 10 % to 100 % in steps of 5 %, 100 % at
+     first, its value beside it (*60 %*); a click or a drag sets it,
+     and with the keyboard on it the arrow keys step it. Below 100 % the
+     stock's nearest surface is laid over what lies behind it at that
+     opacity: the bed, the tool, and the lines of Toolpath, Rapids and
+     Origin show through it, so the path at the bottom of a deep cut, or
+     under stock not yet cut, can be followed. Only the nearest surface
+     is laid over them; a face of the stock behind another does not show
+     through it, so the stock reads as one clear veil and not as a
+     tangle of walls. Colour (116) and the uncut tint (120) are the
+     stock's at any opacity, and at 100 % the picture is the one it was
+     before the slider. PureCutCNC has no stock opacity; this is
+     DreamCarve's own.
+
 118. **The male board.** With an Inlay in the project, a two-way choice
      at the top of the panel, **Stock** and **Male board**, says which
      board is shown. Each is simulated by the runs that cut it. The
@@ -265,10 +283,11 @@ nothing there is an undo step.
      the first changed one are simulated again. Toolpath generation
      keeps its priority: a simulation waits for it.
 
-124. **Preferences, and no format change.** Quality, Colour, Layers, the
-     Uncut material switch, the threshold and the last Speed are
-     preferences of the app, in `gui.toml`. The project file holds
-     nothing of the simulation and stays at format 29.
+124. **Preferences, and no format change.** Quality, Colour, Layers,
+     Stock opacity (amended 2026-12-01, with 117a), the Uncut material
+     switch, the threshold and the last Speed are preferences of the
+     app, in `gui.toml`. The project file holds nothing of the
+     simulation and stays at format 29.
 
 125. **`dreamcarve simulate`.** `dreamcarve simulate <project.dcv>`
      prints the report of 122 with the uncut material list, and with
@@ -300,6 +319,96 @@ nothing there is an undo step.
      step and the simulation follows them. Units, themes, the Warnings
      drawer, the status bar and the header are as on every step. The
      start screen's examples and the quick starts open and simulate.
+
+### Copies
+
+Added 2026-12-01, after the maintainer's request: "more intelligent
+copies. eg. copying (any type of copy including array, mirror, etc.) a
+shape that has tool operations should carry those with it, provide an
+option to make the copies instances of the source so changes made to
+any instance affect all of them including adding operations, resizing,
+etc." It changes phase 5's capabilities 84, 98 and 98c and its decision
+9, each amended where it stands. It changes no toolpath, warning or
+program: what is cut is still each operation's targets, and the
+project file stays at format 32.
+
+127a. **Copies carry their cuts, and linked copies share them.**
+     - **Every copy carries what cuts its source.** Duplicate, Paste,
+       an Alt-drag, Array… and Mirror… with Original *Keep* each join
+       every copy to every operation that targets its source, after the
+       targets it has (as PureCutCNC's nesting joins its copies,
+       `nestApply.ts`), and to every Inlay's boundary its source is in,
+       and give it a copy of each tab placed on its source, at the same
+       point of its outline. It is one undo step, as before. A copy of
+       construction geometry is cut by nothing, as its source. A paste
+       carries what its source had when it was cut or copied, into the
+       project it was copied from; pasted into another project it
+       carries no operation and no tab, since that project's operations
+       are others.
+     - **Linked Copies**, one option, on by default, an app preference
+       kept in `gui.toml` (`[shape] linked_copies`). On, Duplicate,
+       Paste, Array… and Mirror… make linked copies of their sources
+       (CONTEXT: Linked Copy): each shares its source's feature
+       definition. Off, each copy has a definition of its own, equal to
+       its source's. A paste is linked when the option is on and the
+       project still has the outline it was copied from, unchanged;
+       else it has its own. The option is a box in the tool strip's
+       **Sketch options** list, beside Draw as Construction and Keep
+       Tool Shapes, with a tooltip, and **Shape ▸ Linked Copies**, a
+       tick under Make Unique: one setting.
+     - **An Alt-drag always makes a linked copy**, whatever the option
+       says (amended 2026-12-02, the maintainer: "Doing an alt-copy
+       should ignore the linked copies global setting and create a
+       linked copy"). It still carries what cuts its source.
+     - **Each array and mirror can choose** (amended 2026-12-02, the
+       maintainer: "expose linked-copy in the mirror and array
+       properties so a user can disable globally but can easily enable
+       for an individual task"). The Array tool bar, and the Mirror
+       tool bar while Original is Keep, have a **Linked Copies** choice,
+       *Linked* or *Independent* (the circular array's *Copies* choice
+       is whether its copies turn). Each time the tool is armed it
+       starts at the option; changing it decides that array or mirror
+       alone and leaves the option, and `gui.toml`, as they were. Its
+       tooltip says so: *For this array: … The default is set in Sketch
+       options.* It was the option itself until then.
+     - **What linked copies share.** A linked copy is still an instance
+       that shares a feature definition, and nothing more is saved. A
+       change made to one is made to all, in the same undo step:
+       - the outline and its sizes (84, 92, 96), as before;
+       - a **resize**: Properties' W or H, or a handle drag that
+         scales, scales every linked copy alike, each in its own frame
+         about its own counterpart of the point the resize was made
+         about, so each keeps its place, turn and mirror side. A
+         stretch of a rectangle, circle, ellipse or slot changes the
+         sizes they share (84), so every copy takes it about its own
+         centre. A locked copy holds the resize back and is named, as a
+         locked copy holds back a typed size (84). Moving, turning and
+         flipping stay each copy's own;
+       - the feature's **top and bottom** (`z_top_mm`, `z_bottom_mm`);
+       - the **operations that cut them**: adding one copy to an
+         operation's targets, or to an Inlay's boundary, adds them all,
+         and removing one removes them all, however it is done (target
+         editing, where a click or a marquee takes the copies together
+         and the draft shows them; the Design Tree's Add to and Remove
+         from; Use selection and Add selection; a new operation made
+         from the selection; Duplicate operation);
+       - their **tabs**: a tab placed, moved, resized or deleted on one
+         copy is so on every copy, at the same point of its outline;
+       - **Construction**.
+
+       Each keeps its own position, rotation, mirror side, name,
+       visibility, lock and group. A change made to every copy at once,
+       such as a new outline re-seating each copy's tabs, leaves each
+       as that change made it.
+     - **Make Unique** separates a copy: it gets a definition of its
+       own, keeps the operations and tabs it has at that moment, and
+       from then on changes alone.
+     - **Projects made before.** Nothing changes when a project is
+       opened. Linked copies that already differ (in the operations that
+       cut them, their tabs, their construction mark or their top and
+       bottom) stay as they are until one of them is changed in that
+       respect; then the others take that one's operations, tabs, mark
+       or top and bottom.
 
 ## Out of scope
 
@@ -449,8 +558,43 @@ within 0.001 mm.
      the plaque rendered through wgpu is not blank and differs between
      the start and the end of the job. Pictures of every state are in
      `docs/specs/phase-6/review/`.
+157a. **Stock opacity** (117a, 124; added 2026-12-01). Display has a
+     slider named *Stock opacity* at 100 %; a click sets it and the
+     arrow keys step it by 5 %, held to 10 % and 100 %, and the value
+     is written to `gui.toml` and read back by the next window; a file
+     without it reads 100 %. With the plaque one move into its Cut out
+     and Toolpath on, the Cut out's path lies under stock not yet cut:
+     at 100 % it changes few pixels of the picture and at 20 % more than
+     three times as many. The picture's alpha is 1 everywhere at any opacity, and
+     back at 100 % the picture is, byte for byte, the one drawn before
+     the opacity was changed.
 158. **Keyboard** (126). Each key does what 126 says and is in the
      Keyboard chapter and its menu item.
+158a. **Copies** (127a; added 2026-12-01). On a square cut by a Profile
+     with two tabs and in an Inlay's boundary, Duplicate, Alt-drag,
+     Array, Mirror (Keep) and Paste each give copies that the Profile
+     and the Inlay name and that have the two tabs, at the same points
+     of their outline, with Linked Copies on and off, in one undo step
+     each; on, the copies share the square's definition, off each has
+     its own; a paste into another project carries no operation. On one
+     of three linked copies, one turned 90° and one mirrored, a typed W
+     scales all three, each keeping its centre, turn and mirror side; a
+     corner handle's drag likewise; a stretch of a linked rectangle
+     stretches all three. Setting one copy's top and bottom sets all;
+     adding one to a Pocket's targets, by target editing and by the
+     Design Tree, adds all, and removing one removes all; a tab placed,
+     moved and deleted on one is so on all; Construction on one marks
+     all. Make Unique keeps the copy's operations and tabs, and a change
+     to the others then leaves it. A project whose linked copies differ
+     opens unchanged. The option round-trips through `gui.toml`, and
+     the window shows its box in Sketch options and the Shape menu and
+     its choice in the Array and Mirror bars. Amended 2026-12-02: with
+     the option off an Alt-drag still makes a linked copy; the Array
+     and Mirror bars' choice starts at the option each time the tool is
+     armed, and *Linked* chosen there links that array's or mirror's
+     copies and leaves the option and `gui.toml` off. **Safety:** an arrayed and a mirrored
+     square under a Profile export a program that cuts every copy,
+     each within `assert_safe`'s rules (safe Z, plunge, feeds).
 
 ## Safety requirements
 
@@ -522,7 +666,7 @@ is (open question 9).
 
 ## Exit criteria
 
-- [ ] Acceptance tests 131–158 green on macOS locally, then on Windows,
+- [ ] Acceptance tests 131–158a green on macOS locally, then on Windows,
       macOS and Linux in CI when the branch reaches `main`.
 - [ ] S22's two tests (142, 156) cover all six post-processors and both
       program splits.

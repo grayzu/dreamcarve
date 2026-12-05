@@ -814,14 +814,16 @@ fn one_program_lists_every_tool_under_its_file() {
     h.get_by_label("Program Details").click();
     h.run();
 
+    // The plaque numbers its tools in cut order (a new project's default,
+    // format 32), with each one's own number beside it.
     const TOOLS: [(&str, &str, &str); 2] = [
         (
-            "T2 1/8 end mill",
+            "T1 1/8 end mill, numbered 2",
             "Screw holes, Border and squiggle",
             "45 s",
         ),
         (
-            "T1 1/4 end mill",
+            "T2 1/4 end mill, numbered 1",
             "Panel, Square recess, Cut out",
             "2 min 54 s",
         ),
@@ -866,13 +868,14 @@ fn one_program_lists_every_tool_under_its_file() {
         above = cuts.bottom();
     }
     let before = h
-        .query_all_by_label_contains("Before: fit T2 1/8 end mill")
+        .query_all_by_label_contains("Before: fit T1 1/8 end mill, numbered 2")
         .map(|node| node.rect())
         .find(|rect| panel.contains_rect(*rect))
         .expect("the step before the program");
     assert!(before.top() >= above - 1.0, "after the tool runs");
     assert!(
-        h.query_by_label_contains("T2 1/8 end mill · ").is_none(),
+        h.query_by_label_contains("T1 1/8 end mill, numbered 2 · ")
+            .is_none(),
         "the file is not listed with its first tool alone"
     );
 
@@ -881,8 +884,11 @@ fn one_program_lists_every_tool_under_its_file() {
     h.run();
     common::settle(&mut h);
     assert!(h.query_by_label_contains("tool change").is_none());
-    for (tool, operations, _) in TOOLS {
-        let line = format!("{tool} · {operations}");
+    // A program per tool writes no T word, so each names its bit by the
+    // bit's own number, whatever the numbering.
+    let own = ["T2 1/8 end mill", "T1 1/4 end mill"];
+    for ((tool, operations, _), own) in TOOLS.into_iter().zip(own) {
+        let line = format!("{own} · {operations}");
         label_in(&h, panel, &line);
         assert!(h.query_by_label(tool).is_none(), "{tool}: no run line");
     }
@@ -949,12 +955,12 @@ fn one_program_lists_every_tool_under_its_file() {
     let sheet = h.get_by_role(Role::Dialog);
     assert!(
         sheet
-            .query_by_label_contains("Before you start: fit T2 1/8 end mill")
+            .query_by_label_contains("Before you start: fit T1 1/8 end mill, numbered 2")
             .is_some()
     );
     assert!(
         sheet
-            .query_by_label_contains("Fit T1 1/4 end mill. Set Z zero, then resume.")
+            .query_by_label_contains("Fit T2 1/4 end mill, numbered 1. Set Z zero, then resume.")
             .is_some(),
         "the tool change, with its line"
     );

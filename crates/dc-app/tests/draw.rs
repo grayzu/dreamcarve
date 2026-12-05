@@ -506,8 +506,21 @@ fn polygon_sides_and_flats() {
         })
     );
 
+    // The bar's choice names the two as a polygon about a circle.
+    let bar = app.tool_bar().unwrap();
+    let measure = bar.choices.iter().find(|c| c.label == "Measure").unwrap();
+    let labels: Vec<&str> = measure.options.iter().map(|o| o.label.as_str()).collect();
+    assert_eq!(labels, ["Inscribed", "Circumscribed"]);
+    assert_eq!(
+        measure.options[1].option,
+        ToolOption::Measured(Measured::Flats)
+    );
     app.tool_event(Event::Option(ToolOption::Measured(Measured::Flats)));
     click(&mut app, centre);
+    assert_eq!(
+        app.tool_bar().unwrap().prompt,
+        "Click the middle of a side, or type its radius"
+    );
     click(&mut app, pt(60.0, 50.0));
     let flats = placed(&app);
     let middles: Vec<Point> = flats

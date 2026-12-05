@@ -94,8 +94,8 @@ operation.
 A target outline is a hole when it is closed and every point of it lies
 on one circle, within the project's `flatten_tolerance_mm`. That takes a
 circle however it was drawn: an SVG `<circle>`, a DXF `CIRCLE`, four
-quarter arcs, or a polygon of many short lines from a curve that was
-flattened on import. The hole is drilled at the circle's centre.
+quarter arcs, the arcs a drawing program's Bézier circle is imported
+as, or a polygon of many short lines. The hole is drilled at the circle's centre.
 
 Anything else, a rectangle, a slot, an ellipse or an open path, is skipped
 and `check` warns `drill_target_not_circle`, naming it. The circles of the

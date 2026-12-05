@@ -238,7 +238,11 @@ fn one_program_lists_every_tool_in_run_order() {
         .runs
         .iter()
         .map(|run| {
-            let tool = row("Tool", &escaped(&format!("T{} {}", run.number, run.name)));
+            // The plaque numbers its tools in cut order (a new project's
+            // default), so each name has its own number beside it.
+            assert!(run.numbered.is_some(), "{}", run.name);
+            let name = dc_job::summary::numbered_name(&run.name, run.numbered);
+            let tool = row("Tool", &escaped(&format!("T{} {name}", run.number)));
             html.find(&tool)
                 .unwrap_or_else(|| panic!("{tool} is on the sheet:\n{html}"))
         })

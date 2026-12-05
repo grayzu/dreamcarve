@@ -26,7 +26,7 @@ use crate::history::LabelledHistory;
 use crate::import::{DrawingImport, Dropped, FileKind, ModelImport, PictureImport, Purpose};
 use crate::prefs::Prefs;
 use crate::scene::{Scene, TargetMarks};
-use crate::selection::{ClickMode, Selection, pictures_clicked};
+use crate::selection::{ClickMode, Selection};
 use crate::strings::{StrKey, Strings};
 use crate::view::{ColourMode, View, Visibility};
 
@@ -676,7 +676,8 @@ impl App {
         if self.target_edit.is_some() {
             return Err(CommandError::EditingTargets);
         }
-        let (after, warnings) = dc_job::tabs::place_request(self.history.current(), op)?;
+        let (mut after, warnings) = dc_job::tabs::place_request(self.history.current(), op)?;
+        crate::command::share_linked(self.history.current(), &mut after);
         let label = self.commit(&Command::PlaceTabs { op: op.clone() }, after);
         for w in &warnings {
             let message = match w.op() {
@@ -952,8 +953,9 @@ impl App {
         &self.selection
     }
 
-    /// Selects `selection`, less anything the project does not have: one
-    /// kind of thing is selected at a time. Not an undo step. Nothing while an
+    /// Selects `selection`, less anything the project does not have:
+    /// shapes and pictures, alone or together (capability 58b), placed
+    /// tabs alone, or one operation. Not an undo step. Nothing while an
     /// operation's targets are being edited: a click there toggles a
     /// target ([`App::toggle_target`]).
     pub fn select(&mut self, selection: Selection) {
@@ -972,7 +974,8 @@ impl App {
     /// 15, #544): what the Pictures rows and the Viewport highlight, what
     /// Properties shows ([`crate::pictures::properties`]) and what *Add ▸
     /// Photo V-Carve* carves ([`crate::operations::add`]): the selection's
-    /// [`Selection::Bitmaps`]. Empty whenever shapes, tabs or an operation
+    /// [`Selection::Bitmaps`], or the pictures of a [`Selection::Mixed`]
+    /// (capability 58b). Empty whenever tabs, an operation or shapes alone
     /// are selected.
     #[must_use]
     pub fn selected_pictures(&self) -> &[BitmapId] {
@@ -989,10 +992,13 @@ impl App {
 
     /// A click on picture `id`, on its row in the Design Tree or on the
     /// Viewport ([`crate::viewport::pick::Hit::Bitmap`]): it alone, added
-    /// with Shift, or in or out with Ctrl/⌘ ([`pictures_clicked`]).
+    /// with Shift, or in or out with Ctrl/⌘, the shapes selected staying
+    /// with Shift and Ctrl/⌘ ([`Selection::clicked`]; capability 58b).
     pub fn click_picture(&mut self, id: &BitmapId, mode: ClickMode) {
-        let ids = pictures_clicked(self.selection.bitmaps(), id, mode);
-        self.select_pictures(ids);
+        let next = self
+            .selection
+            .clicked(&crate::viewport::pick::Hit::Bitmap(id.clone()), mode);
+        self.select(next);
     }
 
     /// The operation the editor shows, when one is (capability 66).
@@ -1071,7 +1077,8 @@ impl App {
     }
 
     /// A click on shape `id` while target editing: in the draft or out of
-    /// it. The marks follow; nothing is written.
+    /// it, with its linked copies, which share what cuts them (phase 6,
+    /// capability 127a). The marks follow; nothing is written.
     pub fn toggle_target(&mut self, id: &InstanceId) {
         // Construction geometry is no target (capability 100).
         if crate::operations::cuttable(self.project(), std::slice::from_ref(id)).is_empty() {
@@ -1086,19 +1093,24 @@ impl App {
                 .err()
                 .map(|_| crate::editor::surface::not_a_model(project, self.strings(), id))
         });
+        let copies = self.with_linked_copies(std::slice::from_ref(id));
         if let Some(editing) = self.target_edit.as_mut() {
             match refusal {
                 Some(reason) => editing.refuse(reason),
-                None => editing.toggle(id),
+                None => {
+                    let remove = editing.targets().contains(id);
+                    editing.boxed(&copies, remove);
+                }
             }
             self.refresh_marks();
         }
     }
 
     /// A marquee over `ids` while target editing: each added to the
-    /// draft, or with Alt held (`remove`) taken out of it.
+    /// draft with its linked copies, or with Alt held (`remove`) taken
+    /// out of it with them.
     pub fn box_targets(&mut self, ids: &[InstanceId], remove: bool) {
-        let mut ids = crate::operations::cuttable(self.project(), ids);
+        let mut ids = self.with_linked_copies(ids);
         // A marquee over a surface operation's models and the shapes
         // round them takes the models.
         let surface = self.target_edit.as_ref().is_some_and(|editing| {
@@ -1116,6 +1128,21 @@ impl App {
             editing.boxed(ids, remove);
             self.refresh_marks();
         }
+    }
+
+    /// `ids` and then the linked copies of each that are not among them,
+    /// less construction geometry.
+    fn with_linked_copies(&self, ids: &[InstanceId]) -> Vec<InstanceId> {
+        let project = self.project();
+        let mut all = ids.to_vec();
+        for id in ids {
+            for copy in crate::command::linked_copies(project, id) {
+                if !all.contains(&copy) {
+                    all.push(copy);
+                }
+            }
+        }
+        crate::operations::cuttable(project, &all)
     }
 
     /// The fonts on hand: what the Text tool and a text's Properties
@@ -1388,8 +1415,11 @@ mod tests {
         let Some(first) = first else {
             return;
         };
-        app.run(Command::DuplicateInstances(vec![first.clone()]))
-            .unwrap_or_default();
+        app.run(Command::DuplicateInstances {
+            ids: vec![first.clone()],
+            link: crate::CopyLink::Linked,
+        })
+        .unwrap_or_default();
         let selected = app.selection().instances();
         assert_eq!(selected.len(), 1);
         assert_ne!(selected.first(), Some(&first));

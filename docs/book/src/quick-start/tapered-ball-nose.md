@@ -250,6 +250,7 @@ its closing `],`, with this, and save:
     "clearing": [
       { "tool": "t3", "strategy": "offset", "direction": "climb", "entry": { "ramp": { "angle_deg": 15.0 } } }
     ],
+    "depth_passes": "even",
     "step_over_fraction": 0.1,
     "machining_order": "full_depth_first",
     "through_cut_allowance_mm": 0.0,
@@ -428,6 +429,7 @@ Replace the `"operations"` block with this:
     "tool": "t2",
     "strategy": "medial",
     "clearing": [],
+    "depth_passes": "even",
     "flat_depth_mm": 2.0,
     "start_depth_mm": 0.0,
     "start_plane_cleared_externally": false,
@@ -509,6 +511,7 @@ the inlay's female board. Replace the `"operations"` block again:
     "tool": "t2",
     "strategy": "medial",
     "clearing": [],
+    "depth_passes": "even",
     "flat_depth_mm": 2.0,
     "start_depth_mm": 0.0,
     "start_plane_cleared_externally": false,
@@ -534,6 +537,7 @@ the inlay's female board. Replace the `"operations"` block again:
     "clearing": [
       { "tool": "t4", "strategy": "offset", "direction": "climb", "entry": { "ramp": { "angle_deg": 15.0 } } }
     ],
+    "depth_passes": "even",
     "step_over_fraction": 0.1,
     "machining_order": "full_depth_first",
     "through_cut_allowance_mm": 0.0,

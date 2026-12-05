@@ -48,6 +48,7 @@
       "side": "outside",
       "depth_mm": 6.0,
       "step_down_mm": null,
+      "depth_passes": "full_steps_first",
       "direction": "climb",
       "through_cut_allowance_mm": 0.0,
       "safe_z_mm": 5.0,
@@ -303,7 +304,9 @@
       "inch": 4
     },
     "use_canned_cycles": false,
-    "first_tool": "set_current"
+    "first_tool": "set_current",
+    "tool_numbers": "as_numbered",
+    "max_tool_number": null
   },
   "definitions": {
     "d1": {
