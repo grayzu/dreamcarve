@@ -17,13 +17,29 @@ select and edit things. For a first job from start to finish, do
 | **Rail** | Left edge | The five **steps** of a job, then **Warnings**, **Appearance** and **Help** |
 | **Step panel** | Beside the rail | What the current step holds: the drawing's shapes, the stock, the tools, the operations, or the export |
 | **Viewport** | The middle | The stock from above, with the shapes, the pictures, the tabs and the toolpaths. Its controls float over it |
-| **Inspector** | Right edge | The editor of what is selected in the current step. It is there only while something is selected |
+| **Inspector** | Right edge | The editor of what is selected in the current step. It is there only while something is selected, unless you choose otherwise ([below](#how-the-inspector-shows)) |
 | **Status bar** | Along the bottom | The units, the problem counts, the last message, and the program's estimated time |
 
 Drag the gap between two panels to make one wider. **View ▸ Step Panel**
 hides the step panel and shows it again. The window works down to
 1280 × 768; in a narrower one the Inspector lies over the Viewport's
 right side.
+
+### How the Inspector shows
+
+**View ▸ Inspector** chooses how the Inspector comes and goes. Rest the
+pointer on a choice to read what it does. The choice applies at once and
+is remembered (in `gui.toml`, as `inspector` under `[panels]`;
+[Configuration](configuration.md#the-apps-preferences)).
+
+| Choice | The Inspector |
+| --- | --- |
+| **Opens with Selection** | Opens beside the Viewport when you select something and closes when you deselect; the Viewport gets narrower to make room, and a drawing fitted to the view is fitted again. This is what a new installation uses |
+| **Always Shown** | Stays beside the Viewport on the Design, Tools and Operations steps, selected or not, so the Viewport never changes size when the selection does. With nothing selected it says what to select: *Select a shape to see its properties.* Drag its edge to make it wider, as before. It is not shown beside the start screen |
+| **Floating** | Opens when you select something, as a card over the right side of the Viewport, and closes when you deselect. The Viewport keeps its size and the drawing does not move. The Viewport's controls at the top right move left to stay beside the card, and **Fit** (F) fits the drawing into the part of the Viewport the card leaves. Clicks and the wheel on the card are the card's, not the drawing's |
+
+The three are on trial: one of them will become the only way in a later
+release.
 
 With an empty project, the Viewport's place is taken by the **start
 screen**: **New from drawing…**, **New from picture…**, **Open…**, three
@@ -156,7 +172,8 @@ its shapes: select them, then **Add** on the Operations step.
 
 Clicking a row on the Tools or Operations step selects that tool or
 operation and opens it in the Inspector. Clicking a cut on the Viewport
-selects its operation. The × at the Inspector's top right closes it.
+selects its operation. The × at the Inspector's top right closes it
+(with **Always Shown**, it deselects and the Inspector stays, empty).
 
 Pictures are selected the same way, from their row or with a click
 inside one where no shape is, and they can be selected together with
