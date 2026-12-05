@@ -983,6 +983,27 @@ spec it belongs to.
   0.03 mm steps up a slope. No committed Waterline program changed;
   the relief quick start's simulated uncut place by a tab is 0.911 mm
   (was 0.900 mm).
+- 2026-12-05: **`main` (0.6.0, `a5e6a34e`) and the file dialogs fix
+  (#735, `040a057c`, still open) merged in**, as two merge commits
+  (`62e44e68`, `d230de17`), for the maintainer to test the build with
+  both. Format: main's 32 (depth passes, tool numbers) is released, so
+  it stays; phase 7's v32 → v33 follows it unchanged and no number
+  moved. Phase 7's format 33 fixtures and goldens gained format 32's
+  keys at their upgrade values (`as_numbered`, `full_steps_first`), so
+  no committed program changed; `relief.dcv` and `coaster.dcv` were
+  blessed by their tests (new projects' `even` and `in_cut_order`, the
+  version and `models`). Copies: a pasted model carries its model and
+  joins the operations that cut it (its Surface Rough and Finish) in
+  the project it came from, none in another; a linked paste shares the
+  definition only when it names the same model; linked copies of a
+  model share its Top, as linked copies share top and bottom. The
+  modify groups and the Shape menu's Repair Outline are off on a model,
+  with the reason; Array, Mirror and Trim are not. Simulation keeps the
+  Model layer, the gouges and Stock opacity, which veils the models
+  too. A model's Properties are headed *Model*. Every phase 7 file
+  dialog (Add model, New from model, the model sheet's Choose,
+  Relink, Update from file) asks through `Shell::ask`. The workspace
+  version stays main's `0.6.0`.
 
 ## Where it stands
 
@@ -1037,6 +1058,11 @@ benchmark's four). After its three follow-ups: 4,602 pass, 0 fail, 59
 ignored.
 
 After the exit audit (slice 22's end): 4,602 pass, 0 fail, 59 ignored; fmt, clippy, the headers and `mdbook build` clean.
+
+With `main` (0.6.0) merged (`62e44e68`): 4,736 pass, 0 fail, 59
+ignored. With its follow-ups and #735 merged (`d230de17`): 4,752 pass,
+0 fail, 59 ignored; fmt, clippy, the headers, `mdbook build` and
+`cargo doc -D warnings` clean.
 
 ### Exit criteria (functional spec)
 
