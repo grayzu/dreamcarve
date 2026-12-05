@@ -26,6 +26,13 @@
 //! deselects, and the Viewport takes the room. In a window narrower than
 //! 1280 px it lies over the Viewport's right side instead of beside it.
 //!
+//! View ▸ Inspector (`experience.md`, section 2, "Inspector", amended
+//! 2026-12-04; [`dc_app::InspectorMode`]) changes that: *Always Shown*
+//! keeps the card on every step that has one ([`has_inspector`]), with
+//! an empty state while nothing is selected ([`empty`]), and *Floating*
+//! lays it over the Viewport's right side, 8 px in, whatever the
+//! window's width ([`inspector_over`]).
+//!
 //! Each panel resizes by its inner edge: the 8-px gap between two cards
 //! is the handle, and shows a 2-px `accent` line while the pointer is on
 //! it. The widths are remembered in `gui.toml`.
@@ -384,6 +391,22 @@ pub(crate) fn inspecting<'a>(state: &FrameState<'a>) -> Option<Inspecting<'a>> {
     }
 }
 
+/// Whether the current step has an Inspector card at all, selected or
+/// not: what View ▸ Inspector ▸ *Always Shown* keeps on screen. Design
+/// (but not its start screen, which has nothing to select and needs the
+/// room), Tools and Operations; and any step while an operation's
+/// targets are edited, whose editor it is.
+pub(crate) fn has_inspector(state: &FrameState<'_>) -> bool {
+    if state.app.target_editing().is_some() {
+        return true;
+    }
+    match state.step {
+        Step::Design => !state.show_empty,
+        Step::Tools | Step::Operations => true,
+        Step::Stock | Step::Simulate | Step::Export => false,
+    }
+}
+
 /// The Inspector as a panel beside the Viewport, in a window of `window`
 /// whose step panel is `step_px` wide (when it shows).
 pub(crate) fn inspector(
@@ -443,20 +466,37 @@ pub(crate) fn overlay_width(state: &FrameState<'_>) -> f32 {
     px(state.prefs.panels.right_width).max(theme::INSPECTOR_MIN_PX)
 }
 
+/// Where the Inspector lies over the Viewport's card.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Over {
+    /// How far in from the card's top, right and bottom edges, px: none
+    /// for a window too narrow to hold it beside the Viewport, the 8-px
+    /// gap for View ▸ Inspector ▸ *Floating*.
+    pub inset_px: f32,
+    /// What it stays under at the card's top, px: the target-editing
+    /// bar, whose buttons are at its right, for the floating card.
+    pub top_px: f32,
+}
+
 /// The Inspector over the right side of the Viewport's card `viewport`,
-/// for a window too narrow to hold it beside the Viewport; its
-/// rectangle. It takes every click on it, so none reaches the drawing
-/// under it.
+/// for a window too narrow to hold it beside the Viewport or while View
+/// ▸ Inspector is *Floating*; its rectangle. It takes every click, drag
+/// and wheel on it, so none reaches the drawing under it.
 pub(crate) fn inspector_over(
     ui: &Ui,
     state: &FrameState<'_>,
     viewport: Rect,
+    over: Over,
     out: &mut Vec<Action>,
 ) -> Rect {
-    let width = overlay_width(state).min(viewport.width());
+    let inset = over.inset_px;
+    let width = overlay_width(state).min((viewport.width() - 2.0 * inset).max(0.0));
     let rect = Rect::from_min_max(
-        egui::pos2(viewport.right() - width, viewport.top()),
-        viewport.max,
+        egui::pos2(
+            viewport.right() - inset - width,
+            viewport.top() + over.top_px + inset,
+        ),
+        viewport.max - egui::vec2(inset, inset),
     );
     egui::Area::new(Id::unique("dc.inspector.over"))
         .order(egui::Order::Middle)
@@ -481,6 +521,7 @@ pub(crate) fn inspector_over(
 /// button.
 fn body(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let Some(what) = inspecting(state) else {
+        empty(ui, state);
         return;
     };
     // Target editing leaves the Viewport and the Design Tree live and
@@ -541,6 +582,48 @@ fn body(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     if button(&mut over, spec).clicked() {
         out.push(Action::CloseInspector);
     }
+}
+
+/// The Inspector with nothing selected, while View ▸ Inspector is
+/// *Always Shown*: the title of what it would show and one sentence in
+/// text.secondary saying what fills it; no close button, since there is
+/// nothing to close (`experience.md`, section 2, "Inspector").
+fn empty(ui: &mut Ui, state: &FrameState<'_>) {
+    let strings = state.app.strings();
+    let drawing = matches!(
+        state.app.tool(),
+        dc_app::Tool::Draw(_) | dc_app::Tool::Adjust(_)
+    );
+    let (title, sentence) = match state.step {
+        Step::Tools => (StrKey::InspectorEmptyTool, StrKey::InspectorEmptyTools),
+        Step::Operations => (
+            StrKey::InspectorEmptyOperation,
+            StrKey::InspectorEmptyOperations,
+        ),
+        _ if drawing => (
+            StrKey::InspectorEmptyProperties,
+            StrKey::InspectorEmptyDrawing,
+        ),
+        _ => (
+            StrKey::InspectorEmptyProperties,
+            StrKey::InspectorEmptyShapes,
+        ),
+    };
+    header(ui, strings.get(title), 0.0, |_| {});
+    let palette = Palette::current(ui);
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::symmetric(16, 0))
+        .show(ui, |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(strings.get(sentence))
+                        .text_style(TextStyle::Body)
+                        .color(palette.text_secondary),
+                )
+                .wrap()
+                .selectable(false),
+            );
+        });
 }
 
 /// `body` in a scroll area that fills what is left of the card.

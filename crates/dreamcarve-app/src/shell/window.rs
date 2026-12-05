@@ -308,8 +308,10 @@ pub struct Layout {
     pub rail: egui::Rect,
     /// The step panel; `None` while View ▸ Step Panel is off.
     pub step_panel: Option<egui::Rect>,
-    /// The Inspector; `None` while the step has nothing selected. In a
-    /// window narrower than [`MIN_WINDOW`] it lies over the Viewport.
+    /// The Inspector; `None` while the step has nothing selected (with
+    /// View ▸ Inspector *Always Shown*, while the step has no Inspector).
+    /// In a window narrower than [`MIN_WINDOW`], or while it is
+    /// *Floating*, it lies over the Viewport.
     pub inspector: Option<egui::Rect>,
     /// The Viewport.
     pub viewport: egui::Rect,
@@ -357,6 +359,8 @@ pub(crate) enum Action {
     Continue,
     /// View ▸ Step Panel: the step panel shown or hidden.
     ToggleStepPanel,
+    /// View ▸ Inspector: how the Inspector shows.
+    SetInspector(dc_app::InspectorMode),
     /// The Inspector's close button: what it edits is no longer selected.
     CloseInspector,
     PruneRecent,
@@ -1867,6 +1871,7 @@ impl Shell {
                 }
             }
             Action::SetTheme(theme) => self.app.prefs_mut().theme = theme,
+            Action::SetInspector(mode) => self.app.prefs_mut().panels.inspector = mode,
             Action::GoTo(step) => self.go_to(step),
             Action::Continue => self.go_to(steps::next(&self.states, self.step)),
             Action::ToggleStepPanel => {
@@ -2459,7 +2464,7 @@ impl Shell {
 }
 
 /// The part of `gui.toml`'s record only the user's own choices change:
-/// the appearance, what the Viewport draws and how it colours it, the
+/// the appearance, how the Inspector shows, what the Viewport draws and how it colours it, the
 /// last tab size, the Tool Library's units, where each project exports,
 /// the sizes dragged, the snapping and drawing-tool settings, and the
 /// machine new projects start with. The rest (the recent files, the
@@ -2467,7 +2472,8 @@ impl Shell {
 /// itself.
 fn user_set(file: &GuiPrefs) -> impl PartialEq + '_ {
     (
-        file.theme,
+        // A tuple compares up to twelve: the two looks share one.
+        (file.theme, &file.panels.inspector),
         file.visibility,
         file.colour,
         file.tab,
@@ -2839,22 +2845,39 @@ impl eframe::App for Shell {
             panels::side::step_panel(ui, &state, size, &mut actions)
         });
         regions.extend(step_panel.map(|shown| (Region::Step, shown.card)));
-        // In a window too narrow for all four regions the Inspector lies
-        // over the Viewport, drawn after it.
-        let inspecting = panels::side::inspecting(&state).is_some();
-        let overlaid = size.x < MIN_WINDOW.x;
-        let docked = (inspecting && !overlaid).then(|| {
+        // How the Inspector shows is View ▸ Inspector's (the maintainer's
+        // A/B setting, 2026-12-04): with the selection, beside the
+        // Viewport; always, on every step that has one; or floating over
+        // the Viewport, drawn after it. In a window too narrow for all
+        // four regions it lies over the Viewport whatever the choice.
+        let mode = state.prefs.panels.inspector;
+        let floats = mode == dc_app::InspectorMode::Floating;
+        let shows = panels::side::inspecting(&state).is_some()
+            || (mode == dc_app::InspectorMode::Always && panels::side::has_inspector(&state));
+        let overlaid = floats || size.x < MIN_WINDOW.x;
+        let docked = (shows && !overlaid).then(|| {
             focus::mark(ui, Region::Inspector);
             panels::side::inspector(ui, &state, size, step_panel.map(|s| s.width), &mut actions)
         });
-        let margins = viewport::Margins {
-            left: step_panel.map_or(theme::GAP_PX, |_| panels::side::HALF_GAP_PX),
-            right: docked.map_or(theme::GAP_PX, |_| panels::side::HALF_GAP_PX),
-            overlay_right: if inspecting && overlaid {
-                panels::side::overlay_width(&state)
+        // The floating card stands 8 px in from the Viewport's edges, and
+        // under the target-editing bar, whose buttons are at its right.
+        let over = panels::side::Over {
+            inset_px: if floats { theme::GAP_PX } else { 0.0 },
+            top_px: if floats && state.inert() {
+                viewport::TARGET_BAR_PX
             } else {
                 0.0
             },
+        };
+        let margins = viewport::Margins {
+            left: step_panel.map_or(theme::GAP_PX, |_| panels::side::HALF_GAP_PX),
+            right: docked.map_or(theme::GAP_PX, |_| panels::side::HALF_GAP_PX),
+            overlay_right: if shows && overlaid {
+                panels::side::overlay_width(&state) + over.inset_px
+            } else {
+                0.0
+            },
+            overlay_refits: !floats,
             overlay_bottom: if self.warnings_open {
                 panels::warnings::reserve(&ctx)
             } else {
@@ -2876,9 +2899,9 @@ impl eframe::App for Shell {
             panels::warnings::drawer(ui, &state, viewport, margins.overlay_right, &mut actions)
         });
         regions.extend(drawer.map(|card| (Region::Drawer, card)));
-        let floating = (inspecting && overlaid).then(|| {
+        let floating = (shows && overlaid).then(|| {
             focus::mark(ui, Region::Inspector);
-            panels::side::inspector_over(ui, &state, viewport, &mut actions)
+            panels::side::inspector_over(ui, &state, viewport, over, &mut actions)
         });
         let inspector = docked.map(|shown| shown.card).or(floating);
         regions.extend(inspector.map(|card| (Region::Inspector, card)));

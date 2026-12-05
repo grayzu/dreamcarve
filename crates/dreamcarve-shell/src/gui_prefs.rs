@@ -631,6 +631,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "right_width",
         "right_open",
         "warnings_open",
+        "inspector",
     ];
     const VISIBILITY: &[&str] = &[
         "cuts",

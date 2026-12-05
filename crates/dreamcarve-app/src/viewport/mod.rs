@@ -113,9 +113,15 @@ pub(crate) struct Margins {
     /// Right of the card.
     pub right: f32,
     /// How much of the card's right side an Inspector lies over, px: in a
-    /// window too narrow to hold it beside the Viewport. The floating
-    /// controls and Fit keep clear of it.
+    /// window too narrow to hold it beside the Viewport, or while View ▸
+    /// Inspector is *Floating*. The floating controls and Fit keep clear
+    /// of it.
     pub overlay_right: f32,
+    /// Whether a fitted view refits when that Inspector comes or goes: it
+    /// does in a narrow window, as it always has, and not while it is
+    /// *Floating*, whose point is that the drawing holds still (the
+    /// maintainer, 2026-12-04). Fit stands clear of it either way.
+    pub overlay_refits: bool,
     /// How much of the card's bottom the Warnings drawer lies over, px,
     /// while it is open. The read-out and Fit keep clear of it.
     pub overlay_bottom: f32,
@@ -158,7 +164,7 @@ const CROSSHAIR_GAP_PX: f32 = 3.0;
 const MALE_CROSSHAIR_ARM_PX: f32 = 8.0;
 const MALE_CROSSHAIR_GAP_PX: f32 = 2.0;
 /// The target-editing bar's height, px (`experience.md`, section 3).
-const TARGET_BAR_PX: f32 = 48.0;
+pub(crate) const TARGET_BAR_PX: f32 = 48.0;
 /// The park point's radius, px.
 const PARK_RADIUS_PX: f32 = 6.0;
 /// The radius of the ring round a point where an outline crosses itself,
@@ -283,6 +289,9 @@ pub(crate) struct ViewportState {
     /// The ways Fit can stand clear of what floats over the pane, as the
     /// last frame laid it out ([`controls::ways`]).
     ways: Vec<Insets>,
+    /// [`Self::ways`] as far as a change in them refits a fitted view:
+    /// without a floating Inspector's room ([`Margins::overlay_refits`]).
+    refit_ways: Vec<Insets>,
     /// How much of the pane's bottom the Warnings drawer lay over in the
     /// last frame, px: the pointer there is the drawer's, not the
     /// drawing's.
@@ -2332,10 +2341,11 @@ pub(crate) fn show(
                 || (camera.viewport_px.y - size.y).abs() > 0.5;
             camera.viewport_px = size;
             // What floats over the pane besides its pills: an Inspector
-            // over its right in a narrow window, the Warnings drawer over
-            // its bottom, and the depth legend while By depth is on. Fit
-            // stands clear of them, and a fitted view refits when one
-            // comes or goes. The target-editing bar only moves the pills
+            // over its right in a narrow window or while it floats, the
+            // Warnings drawer over its bottom, and the depth legend while
+            // By depth is on. Fit stands clear of them, and a fitted view
+            // refits when one comes or goes, but for the floating
+            // Inspector. The target-editing bar only moves the pills
             // down.
             let bar_px = if app.target_editing().is_some() {
                 TARGET_BAR_PX
@@ -2358,7 +2368,15 @@ pub(crate) fn show(
                 0.0
             };
             let ways = controls::ways(over, legend_size, tool_bar_px);
-            let ways_changed = view.ways != ways;
+            // A floating Inspector is stood clear of by Fit, but its
+            // coming and going refits nothing: the drawing holds still.
+            let refit_ways = if margins.overlay_refits {
+                ways.clone()
+            } else {
+                controls::ways((0.0, over.1), legend_size, tool_bar_px)
+            };
+            let ways_changed = view.refit_ways != refit_ways;
+            view.refit_ways = refit_ways;
             view.ways = ways;
             if view.fit_pending || (view.fitted && (resized || ways_changed)) {
                 camera.fit_clear(camera::fit_bounds(app.project(), app.scene()), &view.ways);
@@ -2374,9 +2392,17 @@ pub(crate) fn show(
             // wheel scrolls the rows and does not zoom the drawing.
             view.covered_bottom = margins.overlay_bottom;
             let clear = pane.bottom() - margins.overlay_bottom;
-            let at = ui
-                .input(|i| i.pointer.hover_pos())
-                .filter(|p| pane.contains(*p) && p.y < clear && response.contains_pointer());
+            // So is the pointer over an Inspector lying over the pane (a
+            // narrow window, or Floating): its wheel scrolls the card.
+            let at = ui.input(|i| i.pointer.hover_pos()).filter(|p| {
+                pane.contains(*p)
+                    && p.y < clear
+                    && response.contains_pointer()
+                    && ui
+                        .ctx()
+                        .layer_id_at(*p)
+                        .is_none_or(|layer| layer.order == egui::Order::Background)
+            });
             let mut moved = false;
             if let Some(at) = at {
                 moved |= scroll_and_pinch(ui, pane, pane_pos(pane, at), &mut camera);

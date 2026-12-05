@@ -11,7 +11,8 @@
 //! View and Project menus are capability 79a's (mock-up 14): new-project
 //! and add-to-project apart, *Export G-code…* in its own group, View ▸
 //! *Go to* each of the five steps, and View ▸ Appearance a choice of
-//! three with a check. The rail's Appearance and Help buttons open the
+//! three with a check, as is View ▸ Inspector (how the Inspector shows;
+//! `experience.md`, section 2, amended 2026-12-04). The rail's Appearance and Help buttons open the
 //! same rows ([`appearance_items`], [`help_items`]). Phase 5 adds
 //! **Draw**, the drawing tools with their keys (capability 81), **Shape**
 //! with *Convert to Path* (84), and under View the **Snapping** switch,
@@ -814,6 +815,11 @@ fn view(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     if option_item(ui, strings.get(StrKey::AppMenuStepPanel), panel).clicked() {
         out.push(Action::ToggleStepPanel);
     }
+    // How the Inspector shows, a choice of three (the maintainer's A/B
+    // setting, 2026-12-04), each row saying what it does.
+    ui.menu_button(strings.get(StrKey::AppMenuInspector), |ui| {
+        inspector_items(ui, state, out);
+    });
     ui.separator();
     // The six steps, each with its key (capability 54; phase 6, 126).
     for command in [
@@ -950,6 +956,25 @@ pub(crate) fn appearance_items(ui: &mut Ui, state: &FrameState<'_>, out: &mut Ve
         let label = strings.get(theme_label(theme));
         if checked_item(ui, label, state.prefs.theme == theme).clicked() {
             out.push(Action::SetTheme(theme));
+            ui.close();
+        }
+    }
+}
+
+/// View ▸ Inspector's three choices, the current one checked, each with
+/// a tooltip saying what it does (`experience.md`, section 2,
+/// "Inspector").
+fn inspector_items(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
+    let strings = state.app.strings();
+    for mode in dc_app::InspectorMode::ALL {
+        let row = checked_item(
+            ui,
+            strings.get(mode.label()),
+            state.prefs.panels.inspector == mode,
+        )
+        .on_hover_text(strings.get(mode.help()));
+        if row.clicked() {
+            out.push(Action::SetInspector(mode));
             ui.close();
         }
     }

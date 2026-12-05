@@ -148,7 +148,7 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
             right_width: file.panels.right_width,
             right_open: file.panels.right_open,
             warnings_open: file.panels.warnings_open,
-            inspector: dc_app::InspectorMode::default(),
+            inspector: dc_app::InspectorMode::parse(&file.panels.inspector).unwrap_or_default(),
         },
         sections: file.sections.clone(),
         visibility: dc_app::Visibility {
@@ -320,7 +320,7 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
             right_width: prefs.panels.right_width,
             right_open: prefs.panels.right_open,
             warnings_open: prefs.panels.warnings_open,
-            inspector: dc_app::InspectorMode::default().as_str().to_owned(),
+            inspector: prefs.panels.inspector.as_str().to_owned(),
         },
         sections: prefs.sections.clone(),
         visibility: gui_prefs::Visibility {
