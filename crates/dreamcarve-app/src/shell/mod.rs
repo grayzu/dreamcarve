@@ -5,6 +5,7 @@
 //! the shell itself, its header, rail and status bar, its files, and the
 //! theme.
 
+pub mod dialogs;
 pub mod files;
 pub mod focus;
 pub(crate) mod header;

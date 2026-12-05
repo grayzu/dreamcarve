@@ -123,6 +123,13 @@ before that; its changes are those under Unreleased.
 
 ### Fixed
 
+- **The app no longer aborts on macOS while a file dialog is open.**
+  Dragging a file or moving the pointer over the part of the window the
+  dialog did not cover, or resizing the window, could stop the app with
+  "tried to handle event while another event is currently being
+  handled". Every file dialog now runs on a thread of its own, outside
+  the window's frame; the window is dimmed and takes no input until the
+  dialog closes (#731).
 - **SVG import no longer crashes on a deeply nested file.** A file
   nested 100,000 groups deep overflowed the stack and closed DreamCarve,
   and an element with tens of thousands of attributes took seconds to

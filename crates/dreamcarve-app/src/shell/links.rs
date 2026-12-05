@@ -49,8 +49,6 @@ use dc_job::model::{
 use dc_project::{ModelId, ModelSource};
 use dreamcarve_shell::model_source::{self, Reread};
 
-use super::window::Dialogs;
-
 /// How often the files are looked at while the window has the focus,
 /// seconds.
 pub(crate) const PERIOD_S: f64 = 2.0;
@@ -365,6 +363,15 @@ impl Notice {
 struct Held {
     stamp: SourceStamp,
     file: Arc<Model>,
+}
+
+/// What a file the user named in a dialog is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Named {
+    /// *Relink…* of this model.
+    Relink(ModelId),
+    /// *Update from file…* for this model.
+    UpdateFrom(ModelId),
 }
 
 /// Why a file is being read.
@@ -912,7 +919,6 @@ impl Poller {
     pub(crate) fn request(
         &mut self,
         app: &mut App,
-        dialogs: &mut dyn Dialogs,
         request: Request,
         now_s: f64,
     ) -> Option<String> {
@@ -956,26 +962,19 @@ impl Poller {
             }
             Request::Show(id) => self.hand_over(app, &id, Wanted::Show),
             Request::Open(id) => self.hand_over(app, &id, Wanted::Open),
-            Request::Relink(id) => {
-                let title = app.strings().get(StrKey::AppDialogRelinkTitle).to_owned();
-                let file = dialogs.open_model(&title)?;
-                self.named(app, &file, Purpose::Relink(id));
-                None
-            }
-            Request::UpdateFrom(id) => {
-                let title = app
-                    .strings()
-                    .get(StrKey::AppDialogUpdateFromTitle)
-                    .to_owned();
-                let file = dialogs.open_model(&title)?;
-                self.named(app, &file, Purpose::UpdateFrom(id));
-                None
-            }
+            // The shell asks for the file, off the frame (#731), and
+            // hands it to [`Poller::named`].
+            Request::Relink(_) | Request::UpdateFrom(_) => None,
         }
     }
 
-    /// Starts reading `file`, which the user named.
-    fn named(&mut self, app: &App, file: &Path, purpose: Purpose) {
+    /// Starts reading `file`, which the user named in the file dialog of
+    /// *Relink…* or *Update from file…*, for what `named` says.
+    pub(crate) fn named(&mut self, app: &App, file: &Path, named: Named) {
+        let purpose = match named {
+            Named::Relink(id) => Purpose::Relink(id),
+            Named::UpdateFrom(id) => Purpose::UpdateFrom(id),
+        };
         // A project not saved yet has no folder: the file is recorded
         // where it is.
         let project_file = app.source().map(Path::to_path_buf).unwrap_or_default();
