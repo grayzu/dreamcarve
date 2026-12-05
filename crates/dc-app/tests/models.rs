@@ -1270,3 +1270,19 @@ fn a_models_last_copy_takes_the_model_with_it() {
         }
     }
 }
+
+/// Properties head a selection with what it is (phase 6): a model is a
+/// *Model*, not the *Path* its outline would be read as; two are
+/// *Models*, and a model with a drawn shape is *Mixed shapes*.
+#[test]
+fn a_models_properties_are_headed_model() {
+    let project = relief_project();
+    let strings = dc_app::Strings::english();
+    let kind = |ids: &[&str]| {
+        let ids: Vec<InstanceId> = ids.iter().map(|id| InstanceId::new(*id)).collect();
+        dc_app::shape::kind(&project, &strings, &ids)
+    };
+    assert_eq!(kind(&["i2"]).as_deref(), Some("Model"));
+    assert_eq!(kind(&["i2", "i3"]).as_deref(), Some("Models"));
+    assert_eq!(kind(&["i1", "i2"]).as_deref(), Some("Mixed shapes"));
+}
