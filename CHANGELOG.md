@@ -8,6 +8,16 @@ before that; its changes are those under Unreleased.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The app no longer aborts on macOS while a file dialog is open.**
+  Dragging a file or moving the pointer over the part of the window the
+  dialog did not cover, or resizing the window, could stop the app with
+  "tried to handle event while another event is currently being
+  handled". Every file dialog now runs on a thread of its own, outside
+  the window's frame; the window is dimmed and takes no input until the
+  dialog closes (#731).
+
 ## [0.6.0] - 2026-12-02
 
 Phases 3 to 6: V-Carve and Inlay, the desktop app, drawing and editing in

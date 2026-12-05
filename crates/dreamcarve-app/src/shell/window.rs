@@ -47,6 +47,7 @@ use dreamcarve_shell::{GuiPrefs, Paths, StagedFile, commit_all, config, gui_pref
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Rect, Vec2, ViewportCommand};
 
 use crate::keyboard::{self, Command as Shortcut};
+use crate::shell::dialogs::{Ask, Dialogs, Reply};
 use crate::shell::focus::{self, Region};
 use crate::shell::sim_worker::SimWorker;
 use crate::shell::worker::{self, Worker};
@@ -147,139 +148,6 @@ impl BookPage {
 /// 50; `redesign.md`, "The window"): in a narrower one the Inspector lies
 /// over the Viewport.
 pub const MIN_WINDOW: Vec2 = egui::vec2(1280.0, 768.0);
-
-/// The native file dialogs, or a test's stand-ins.
-pub trait Dialogs {
-    /// Asks for a project to open.
-    fn open_project(&mut self, title: &str) -> Option<PathBuf>;
-    /// Asks where to save the project, suggesting `file_name`.
-    fn save_project(&mut self, title: &str, file_name: &str) -> Option<PathBuf>;
-    /// Asks for a drawing to import.
-    fn open_drawing(&mut self, title: &str) -> Option<PathBuf>;
-    /// Asks for a picture to add: a PNG or a JPEG.
-    fn open_picture(&mut self, _title: &str) -> Option<PathBuf> {
-        None
-    }
-    /// Asks for a tool library to import: a Fusion `.tools` or `.json`,
-    /// or a DreamCarve library.
-    fn open_library(&mut self, _title: &str) -> Option<PathBuf> {
-        None
-    }
-    /// Asks for a font file to add: a `.ttf` or an `.otf`.
-    fn open_font(&mut self, _title: &str) -> Option<PathBuf> {
-        None
-    }
-    /// Asks where to export the tool library, suggesting `file_name`.
-    fn save_library(&mut self, _title: &str, _file_name: &str) -> Option<PathBuf> {
-        None
-    }
-    /// Asks for the folder to export G-code to, starting in `start`.
-    fn export_folder(&mut self, _title: &str, _start: Option<&Path>) -> Option<PathBuf> {
-        None
-    }
-    /// Asks where to save the setup sheet, suggesting `file_name` in
-    /// `dir`, beside the programs (capability 77b).
-    fn save_setup_sheet(&mut self, _title: &str, _dir: &Path, _file_name: &str) -> Option<PathBuf> {
-        None
-    }
-}
-
-/// The OS's open and save dialogs, through `rfd` (design open question 3).
-#[derive(Debug, Clone)]
-pub struct NativeDialogs {
-    project_filter: String,
-    drawing_filter: String,
-    picture_filter: String,
-    library_filter: String,
-    setup_sheet_filter: String,
-    font_filter: String,
-}
-
-impl NativeDialogs {
-    /// Dialogs whose filters are named from `strings`.
-    #[must_use]
-    pub fn new(strings: &Strings) -> Self {
-        Self {
-            project_filter: strings.get(StrKey::AppDialogProjectFilter).to_owned(),
-            drawing_filter: strings.get(StrKey::AppDialogDrawingFilter).to_owned(),
-            picture_filter: strings.get(StrKey::AppDialogPictureFilter).to_owned(),
-            library_filter: strings.get(StrKey::AppDialogLibraryFilter).to_owned(),
-            setup_sheet_filter: strings.get(StrKey::ExportSetupSheetFilter).to_owned(),
-            font_filter: strings.get(StrKey::AppDialogFontFilter).to_owned(),
-        }
-    }
-}
-
-impl Dialogs for NativeDialogs {
-    fn open_project(&mut self, title: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .set_title(title)
-            .add_filter(&self.project_filter, &["dcv"])
-            .pick_file()
-    }
-
-    fn save_project(&mut self, title: &str, file_name: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .set_title(title)
-            .add_filter(&self.project_filter, &["dcv"])
-            .set_file_name(file_name)
-            .save_file()
-    }
-
-    fn open_drawing(&mut self, title: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .set_title(title)
-            .add_filter(&self.drawing_filter, &["svg", "dxf"])
-            .pick_file()
-    }
-
-    fn open_picture(&mut self, title: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .set_title(title)
-            .add_filter(&self.picture_filter, &["png", "jpg", "jpeg"])
-            .pick_file()
-    }
-
-    fn open_library(&mut self, title: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .set_title(title)
-            .add_filter(&self.library_filter, &["tools", "json"])
-            .pick_file()
-    }
-
-    fn open_font(&mut self, title: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .set_title(title)
-            .add_filter(&self.font_filter, &["ttf", "otf"])
-            .pick_file()
-    }
-
-    fn save_library(&mut self, title: &str, file_name: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .set_title(title)
-            .add_filter(&self.library_filter, &["json"])
-            .set_file_name(file_name)
-            .save_file()
-    }
-
-    fn export_folder(&mut self, title: &str, start: Option<&Path>) -> Option<PathBuf> {
-        let dialog = rfd::FileDialog::new().set_title(title);
-        match start {
-            Some(dir) => dialog.set_directory(dir),
-            None => dialog,
-        }
-        .pick_folder()
-    }
-
-    fn save_setup_sheet(&mut self, title: &str, dir: &Path, file_name: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .set_title(title)
-            .add_filter(&self.setup_sheet_filter, &["html"])
-            .set_directory(dir)
-            .set_file_name(file_name)
-            .save_file()
-    }
-}
 
 /// How the shell starts.
 pub struct Options {
@@ -647,6 +515,55 @@ struct PictureOpening {
     reading: String,
 }
 
+/// The scrim over the whole window while a file dialog is open (#731):
+/// it takes the pointer, so nothing under it is clicked or dragged.
+fn dialog_scrim(ctx: &egui::Context) {
+    egui::Area::new(egui::Id::unique("file_dialog_scrim"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(egui::Pos2::ZERO)
+        .show(ctx, |ui| {
+            let rect = ctx.content_rect();
+            ui.allocate_rect(rect, egui::Sense::click_and_drag());
+            let scrim = theme::Palette::current(ui).scrim;
+            ui.painter().rect_filled(rect, 0.0, scrim);
+        });
+}
+
+/// What a file dialog's answer is for: the rest of the command that
+/// asked, run when the answer lands ([`Shell::answered`]).
+#[derive(Debug, Clone, PartialEq)]
+enum Then {
+    /// Open the project chosen.
+    OpenProject,
+    /// Save the project there, then go on with what waited on the
+    /// unsaved-changes sheet, if anything did.
+    SaveProject(Option<Pending>),
+    /// Open the Import drawing sheet on the drawing chosen.
+    OpenDrawing(Purpose),
+    /// Open the Add picture sheet on the picture chosen.
+    OpenPicture(Purpose),
+    /// Add the font chosen.
+    AddFont,
+    /// Show the review of the tool library chosen.
+    ImportLibrary,
+    /// Export the tool library there.
+    ExportLibrary,
+    /// Export to the folder chosen, or only choose it.
+    ExportFolder {
+        /// Run the export once the folder is chosen.
+        export: bool,
+    },
+    /// Write the last export's setup sheet there.
+    SaveSetupSheet,
+}
+
+/// A file dialog open on a thread of its own, and what its answer is
+/// for. While one is open the window runs no action (#731).
+struct Asking {
+    then: Then,
+    answer: Receiver<Option<PathBuf>>,
+}
+
 /// The app's window.
 pub struct Shell {
     app: App,
@@ -664,6 +581,8 @@ pub struct Shell {
     picture: Option<panels::picture::Sheet>,
     /// The picture being decoded for that sheet, until it lands.
     picture_opening: Option<PictureOpening>,
+    /// The file dialog open, if one is.
+    asking: Option<Asking>,
     /// The Export step's choices, plan and last result, for the project
     /// that is open (#547).
     export: panels::export::Export,
@@ -816,6 +735,7 @@ impl Shell {
             import: None,
             picture: None,
             picture_opening: None,
+            asking: None,
             export,
             setup_sheet: None,
             estimate,
@@ -975,6 +895,12 @@ impl Shell {
         self.picture_opening.is_some()
     }
 
+    /// Whether a file dialog is open, its answer still to come.
+    #[must_use]
+    pub fn asking(&self) -> bool {
+        self.asking.is_some()
+    }
+
     /// Whether the Warnings drawer is open.
     #[must_use]
     pub fn warnings_open(&self) -> bool {
@@ -1119,9 +1045,7 @@ impl Shell {
             },
             Pending::Open => {
                 let title = self.strings().get(StrKey::AppDialogOpenTitle).to_owned();
-                if let Some(path) = self.dialogs.open_project(&title) {
-                    self.open_path(&path);
-                }
+                self.ask(ctx, Ask::OpenProject { title }, Then::OpenProject);
             }
             Pending::OpenPath(path) => {
                 self.open_path(&path);
@@ -1132,18 +1056,22 @@ impl Shell {
                     .strings()
                     .get(StrKey::AppDialogNewFromDrawingTitle)
                     .to_owned();
-                if let Some(path) = self.dialogs.open_drawing(&title) {
-                    self.open_import(&path, Purpose::New);
-                }
+                self.ask(
+                    ctx,
+                    Ask::OpenDrawing { title },
+                    Then::OpenDrawing(Purpose::New),
+                );
             }
             Pending::NewFromPicture => {
                 let title = self
                     .strings()
                     .get(StrKey::AppDialogNewFromPictureTitle)
                     .to_owned();
-                if let Some(path) = self.dialogs.open_picture(&title) {
-                    self.open_picture(&path, Purpose::New);
-                }
+                self.ask(
+                    ctx,
+                    Ask::OpenPicture { title },
+                    Then::OpenPicture(Purpose::New),
+                );
             }
             Pending::Dropped(path) => self.drop_file(&path),
         }
@@ -1335,49 +1263,72 @@ impl Shell {
     }
 
     /// Saves to the project's file, or asks where when `as_new` or when
-    /// it has none. Whether it was written.
-    fn save(&mut self, as_new: bool) -> bool {
-        let path = match self.app.source() {
-            Some(path) if !as_new => path.to_path_buf(),
+    /// it has none; once it is written, goes on with `next`.
+    fn save(&mut self, ctx: &egui::Context, as_new: bool, next: Option<Pending>) {
+        match self.app.source() {
+            Some(path) if !as_new => {
+                let path = path.to_path_buf();
+                if self.write_project(&path)
+                    && let Some(next) = next
+                {
+                    self.perform(ctx, next);
+                }
+            }
             source => {
                 let file_name = source.map_or_else(
                     || format!("{}.dcv", self.app.project().name),
                     files::file_name,
                 );
                 let title = self.strings().get(StrKey::AppDialogSaveTitle).to_owned();
-                let Some(asked) = self.dialogs.save_project(&title, &file_name) else {
-                    return false;
-                };
-                // A project is a `.dcv`. A file the dialog was not asked
-                // about is never replaced unseen.
-                let path = files::with_extension(&asked, "dcv");
-                if path != asked && path.exists() {
-                    self.message = Some(self.strings().fmt(
-                        StrKey::AppMessageSaveExists,
-                        &[("name", &files::file_name(&path))],
-                    ));
-                    return false;
-                }
-                path
+                self.ask(
+                    ctx,
+                    Ask::SaveProject { title, file_name },
+                    Then::SaveProject(next),
+                );
             }
-        };
-        let name = files::file_name(&path);
+        }
+    }
+
+    /// Saves where the save dialog answered, then goes on with `next`.
+    fn save_as(&mut self, ctx: &egui::Context, asked: &Path, next: Option<Pending>) {
+        // A project is a `.dcv`. A file the dialog was not asked about is
+        // never replaced unseen.
+        let path = files::with_extension(asked, "dcv");
+        if path != asked && path.exists() {
+            self.message = Some(self.strings().fmt(
+                StrKey::AppMessageSaveExists,
+                &[("name", &files::file_name(&path))],
+            ));
+            return;
+        }
+        if self.write_project(&path)
+            && let Some(next) = next
+        {
+            self.perform(ctx, next);
+        }
+    }
+
+    /// Writes the project to `path`, named after it; whether it was
+    /// written.
+    fn write_project(&mut self, path: &Path) -> bool {
+        let name = files::file_name(path);
         // The project is named after its file (capability 51).
-        self.app.name_after_file(&files::stem(&path));
+        self.app.name_after_file(&files::stem(path));
         let written = self
             .app
             .serialize()
             .map_err(|e| e.to_string())
             .and_then(|text| {
-                files::write(&path, text.as_bytes())
+                files::write(path, text.as_bytes())
                     .map(|()| text)
                     .map_err(|e| e.to_string())
             });
         match written {
             Ok(text) => {
-                self.app.mark_saved(text.as_bytes(), Some(path.clone()));
-                let name = files::stem(&path);
-                self.app.prefs_mut().push_recent(path);
+                self.app
+                    .mark_saved(text.as_bytes(), Some(path.to_path_buf()));
+                let name = files::stem(path);
+                self.app.prefs_mut().push_recent(path.to_path_buf());
                 self.message = Some(
                     self.strings()
                         .fmt(StrKey::AppMessageSaved, &[("name", &name)]),
@@ -1507,7 +1458,7 @@ impl Shell {
     }
 
     /// What the Add picture sheet asked for.
-    fn picture_request(&mut self, request: panels::picture::Request) {
+    fn picture_request(&mut self, ctx: &egui::Context, request: panels::picture::Request) {
         let Some(sheet) = self.picture.take() else {
             return;
         };
@@ -1516,15 +1467,10 @@ impl Shell {
             panels::picture::Request::Choose => {
                 let title = self.strings().get(StrKey::AppDialogPictureTitle).to_owned();
                 let purpose = sheet.model().purpose();
-                match self.dialogs.open_picture(&title) {
-                    Some(path) => {
-                        // The sheet stays until the new picture lands,
-                        // and if the file is no picture.
-                        self.open_picture(&path, purpose);
-                        self.picture = Some(sheet);
-                    }
-                    None => self.picture = Some(sheet),
-                }
+                // The sheet stays while the dialog is open, until the new
+                // picture lands, and if the file is no picture.
+                self.picture = Some(sheet);
+                self.ask(ctx, Ask::OpenPicture { title }, Then::OpenPicture(purpose));
             }
             panels::picture::Request::Confirm => {
                 let model = sheet.model();
@@ -1560,7 +1506,7 @@ impl Shell {
     }
 
     /// What the Import drawing sheet asked for.
-    fn import_request(&mut self, request: panels::import::Request) {
+    fn import_request(&mut self, ctx: &egui::Context, request: panels::import::Request) {
         // A drag of the sheet's edge: its size, kept; the sheet stays.
         if let panels::import::Request::Resize { asked, was, screen } = request {
             panels::import::resize(self.app.prefs_mut(), asked, was, screen);
@@ -1574,10 +1520,10 @@ impl Shell {
             panels::import::Request::Choose => {
                 let title = self.strings().get(StrKey::AppDialogDrawingTitle).to_owned();
                 let purpose = sheet.model().purpose();
-                match self.dialogs.open_drawing(&title) {
-                    Some(path) => self.open_import(&path, purpose),
-                    None => self.import = Some(sheet),
-                }
+                // The sheet stays while the dialog is open; the drawing
+                // chosen opens a new one in its place.
+                self.import = Some(sheet);
+                self.ask(ctx, Ask::OpenDrawing { title }, Then::OpenDrawing(purpose));
             }
             panels::import::Request::Confirm => {
                 let model = sheet.model();
@@ -1621,6 +1567,15 @@ impl Shell {
     /// What the window's close button, dropped files and the keyboard ask
     /// for, before the frame is drawn.
     fn read_input(&mut self, ctx: &egui::Context, actions: &mut Vec<Action>) {
+        // A file dialog is open (#731): the window waits for its answer,
+        // as under a sheet, and takes no close, drop or key meanwhile.
+        if self.asking.is_some() {
+            if ctx.input(|i| i.viewport().close_requested()) {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            }
+            focus::begin(ctx, true);
+            return;
+        }
         // The window's close button and a dropped file open a sheet, and
         // a sheet's buttons do not run under target editing: either one
         // is Cancel first (capability 67).
@@ -1748,19 +1703,21 @@ impl Shell {
     /// font, copied to the user's fonts folder, and chosen: for the Text
     /// tool while it is armed, else for the one text selected. A file
     /// that is no font is refused with the reason, and not copied.
-    fn add_font(&mut self) {
+    fn add_font(&mut self, ctx: &egui::Context) {
         let title = self.strings().get(StrKey::AppDialogFontTitle).to_owned();
-        let Some(path) = self.dialogs.open_font(&title) else {
-            return;
-        };
-        let name = files::file_name(&path);
+        self.ask(ctx, Ask::OpenFont { title }, Then::AddFont);
+    }
+
+    /// *Add font…*, answered with the file at `path`.
+    fn add_font_from(&mut self, path: &Path) {
+        let name = files::file_name(path);
         let failed = |strings: &Strings, reason: String| {
             strings.fmt(
                 StrKey::AppMessageFontFailed,
                 &[("name", &name), ("reason", &reason)],
             )
         };
-        let bytes = match dreamcarve_shell::fonts::read(&path) {
+        let bytes = match dreamcarve_shell::fonts::read(path) {
             Ok(bytes) => bytes,
             Err(e) => {
                 self.message = Some(failed(self.strings(), e.to_string()));
@@ -1832,28 +1789,28 @@ impl Shell {
             Action::Open => self.request(ctx, Pending::Open),
             Action::OpenRecent(path) => self.request(ctx, Pending::OpenPath(path)),
             Action::OpenExample(example) => self.request(ctx, Pending::Example(example)),
-            Action::Save => {
-                self.save(false);
-            }
-            Action::SaveAs => {
-                self.save(true);
-            }
+            Action::Save => self.save(ctx, false, None),
+            Action::SaveAs => self.save(ctx, true, None),
             Action::ImportDrawing => {
                 let title = self.strings().get(StrKey::AppDialogDrawingTitle).to_owned();
-                if let Some(path) = self.dialogs.open_drawing(&title) {
-                    self.open_import(&path, Purpose::Import);
-                }
+                self.ask(
+                    ctx,
+                    Ask::OpenDrawing { title },
+                    Then::OpenDrawing(Purpose::Import),
+                );
             }
             Action::NewFromDrawing => self.request(ctx, Pending::NewFromDrawing),
-            Action::ImportSheet(request) => self.import_request(request),
+            Action::ImportSheet(request) => self.import_request(ctx, request),
             Action::ImportPicture => {
                 let title = self.strings().get(StrKey::AppDialogPictureTitle).to_owned();
-                if let Some(path) = self.dialogs.open_picture(&title) {
-                    self.open_picture(&path, Purpose::Import);
-                }
+                self.ask(
+                    ctx,
+                    Ask::OpenPicture { title },
+                    Then::OpenPicture(Purpose::Import),
+                );
             }
             Action::NewFromPicture => self.request(ctx, Pending::NewFromPicture),
-            Action::PictureSheet(request) => self.picture_request(request),
+            Action::PictureSheet(request) => self.picture_request(ctx, request),
             Action::Undo => {
                 self.app.undo();
             }
@@ -1954,7 +1911,7 @@ impl Shell {
             Action::SetDrawingConstruction(on) => self.app.set_drawing_construction(on),
             Action::Modify(command) => self.modify(ctx, command),
             Action::SetOrigin(origin) => self.app.prefs_mut().origin = origin,
-            Action::AddFont => self.add_font(),
+            Action::AddFont => self.add_font(ctx),
             Action::EditText(edit) => self.edit_text(&edit),
             Action::Copy => {
                 if self.app.copy_selection() > 0 {
@@ -2005,29 +1962,34 @@ impl Shell {
                 );
             }
             Action::Library(panels::library::Request::Close) => self.library = None,
-            Action::Library(request) => {
-                let adding = matches!(request, panels::library::Request::Add);
-                if let Some(sheet) = self.library.as_mut() {
-                    if let Some(message) = panels::library::perform(
-                        sheet,
-                        request,
-                        &mut self.app,
-                        self.config.as_ref(),
-                        self.dialogs.as_mut(),
-                    ) {
-                        self.message = Some(message);
-                    }
-                    // *Add to project* is the sheet's primary action and
-                    // its last: with the tools in the project the sheet
-                    // closes, and the status bar says what was added.
-                    // Left open, its scrim took the next click, wherever
-                    // it was aimed. A refusal keeps the sheet, which
-                    // shows the reason.
-                    if adding && sheet.succeeded() {
-                        self.library = None;
-                    }
+            // The library's file dialogs are the shell's: it asks, and
+            // hands the sheet the answer.
+            Action::Library(panels::library::Request::Import) => {
+                if self.config.is_some() && self.library.is_some() {
+                    let title = self
+                        .strings()
+                        .get(StrKey::AppDialogLibraryImportTitle)
+                        .to_owned();
+                    self.ask(ctx, Ask::OpenLibrary { title }, Then::ImportLibrary);
                 }
             }
+            Action::Library(panels::library::Request::Export) => {
+                if self
+                    .library
+                    .as_ref()
+                    .is_some_and(panels::library::Sheet::readable)
+                {
+                    let ask = Ask::SaveLibrary {
+                        title: self
+                            .strings()
+                            .get(StrKey::AppDialogLibraryExportTitle)
+                            .to_owned(),
+                        file_name: dreamcarve_shell::config_dir::LIBRARY_FILE_NAME.to_owned(),
+                    };
+                    self.ask(ctx, ask, Then::ExportLibrary);
+                }
+            }
+            Action::Library(request) => self.library_request(request),
             Action::SaveToLibrary(id) => {
                 self.message = panels::library::save_to_library(
                     &self.app,
@@ -2243,8 +2205,8 @@ impl Shell {
                 self.app.cancel_targets();
                 ctx.request_repaint();
             }
-            Action::Export(request) => self.export_request(request),
-            Action::SaveSetupSheet => self.save_setup_sheet(),
+            Action::Export(request) => self.export_request(ctx, request),
+            Action::SaveSetupSheet => self.save_setup_sheet(ctx),
             Action::PlaceTabs(op) => {
                 let notes = self.app.notes().len();
                 match self.app.place_tabs(&op) {
@@ -2260,22 +2222,29 @@ impl Shell {
     /// Writes the last export's setup sheet where the user picks, beside
     /// the programs by default, through the staged write (capability
     /// 77b). Writing it is not an export: no program, no project change.
-    fn save_setup_sheet(&mut self) {
+    fn save_setup_sheet(&mut self, ctx: &egui::Context) {
+        let Some(setup) = &self.setup_sheet else {
+            return;
+        };
+        let ask = Ask::SaveSetupSheet {
+            title: self.strings().get(StrKey::ExportSetupSheetTitle).to_owned(),
+            dir: setup.dir.clone(),
+            file_name: setup.file_name.clone(),
+        };
+        self.ask(ctx, ask, Then::SaveSetupSheet);
+    }
+
+    /// Writes the last export's setup sheet where the save dialog
+    /// answered.
+    fn write_setup_sheet(&mut self, asked: &Path) {
         let Some(setup) = self.setup_sheet.clone() else {
             return;
         };
         let strings = self.strings().clone();
-        let title = strings.get(StrKey::ExportSetupSheetTitle);
-        let Some(asked) = self
-            .dialogs
-            .save_setup_sheet(title, &setup.dir, &setup.file_name)
-        else {
-            return;
-        };
         // A setup sheet is an `.html` page, which a double-click opens in
         // a browser; a file the dialog was not asked about is never
         // replaced unseen.
-        let path = files::with_extension(&asked, "html");
+        let path = files::with_extension(asked, "html");
         if path != asked && path.exists() {
             self.message = Some(strings.fmt(
                 StrKey::ExportSetupSheetExists,
@@ -2297,47 +2266,142 @@ impl Shell {
         });
     }
 
+    /// What the Tool Library sheet asked for, but its file dialogs.
+    fn library_request(&mut self, request: panels::library::Request) {
+        let adding = matches!(request, panels::library::Request::Add);
+        let Some(sheet) = self.library.as_mut() else {
+            return;
+        };
+        if let Some(message) =
+            panels::library::perform(sheet, request, &mut self.app, self.config.as_ref())
+        {
+            self.message = Some(message);
+        }
+        // *Add to project* is the sheet's primary action and its last:
+        // with the tools in the project the sheet closes, and the status
+        // bar says what was added. Left open, its scrim took the next
+        // click, wherever it was aimed. A refusal keeps the sheet, which
+        // shows the reason.
+        if adding && sheet.succeeded() {
+            self.library = None;
+        }
+    }
+
+    /// Shows file dialog `ask`, `then` saying what its answer is for. A
+    /// dialog that answers later is polled each frame
+    /// ([`Shell::poll_dialog`]); one at a time, so while one is open
+    /// another is not shown.
+    fn ask(&mut self, ctx: &egui::Context, ask: Ask, then: Then) {
+        if self.asking.is_some() {
+            return;
+        }
+        match self.dialogs.ask(ask) {
+            Reply::Now(answer) => self.answered(ctx, then, answer),
+            Reply::Later(answer) => {
+                self.asking = Some(Asking { then, answer });
+                ctx.request_repaint();
+            }
+            Reply::Failed(reason) => self.message = Some(reason),
+        }
+    }
+
+    /// Finishes what the open file dialog asked for once its answer has
+    /// landed; whether a dialog is still open.
+    fn poll_dialog(&mut self, ctx: &egui::Context) -> bool {
+        let Some(asking) = self.asking.take() else {
+            return false;
+        };
+        match asking.answer.try_recv() {
+            Ok(answer) => self.answered(ctx, asking.then, answer),
+            Err(TryRecvError::Empty) => self.asking = Some(asking),
+            // The dialog's thread ended with no answer: a cancel.
+            Err(TryRecvError::Disconnected) => self.answered(ctx, asking.then, None),
+        }
+        // The answer may have asked again (Save, then Open).
+        self.asking.is_some()
+    }
+
+    /// The rest of the command that showed a file dialog, with its
+    /// answer. A cancelled dialog does nothing more.
+    fn answered(&mut self, ctx: &egui::Context, then: Then, answer: Option<PathBuf>) {
+        let Some(path) = answer else {
+            return;
+        };
+        match then {
+            Then::OpenProject => {
+                self.open_path(&path);
+            }
+            Then::SaveProject(next) => self.save_as(ctx, &path, next),
+            Then::OpenDrawing(purpose) => self.open_import(&path, purpose),
+            Then::OpenPicture(purpose) => {
+                // An Add picture sheet that chose again stays until the
+                // new picture lands, and if the file is no picture.
+                let sheet = self.picture.take();
+                self.open_picture(&path, purpose);
+                if sheet.is_some() {
+                    self.picture = sheet;
+                }
+            }
+            Then::AddFont => self.add_font_from(&path),
+            Then::ImportLibrary => self.library_request(panels::library::Request::ImportFile(path)),
+            Then::ExportLibrary => self.library_request(panels::library::Request::ExportFile(path)),
+            Then::ExportFolder { export } => {
+                self.export.set_dir(path);
+                if export {
+                    self.export_now();
+                }
+            }
+            Then::SaveSetupSheet => self.write_setup_sheet(&path),
+        }
+    }
+
     /// Asks for the folder to export to with the native dialog, starting
-    /// in the one chosen; whether one was picked.
-    fn choose_export_folder(&mut self) -> bool {
+    /// in the one chosen; with `export`, the export runs once it is
+    /// chosen.
+    fn choose_export_folder(&mut self, ctx: &egui::Context, export: bool) {
         let title = self.strings().get(StrKey::ExportChooseTitle).to_owned();
         let start = self.export.dir().map(Path::to_path_buf);
-        match self.dialogs.export_folder(&title, start.as_deref()) {
-            Some(dir) => {
-                self.export.set_dir(dir);
-                true
-            }
-            None => false,
+        self.ask(
+            ctx,
+            Ask::ExportFolder { title, start },
+            Then::ExportFolder { export },
+        );
+    }
+
+    /// Writes the programs to the folder chosen, unless the step refuses.
+    fn export_now(&mut self) {
+        // The command of the header's button, which the step's refusal
+        // disables: nothing runs past it another way.
+        if self.export.refusal(&self.app).is_some() {
+            return;
+        }
+        if let Some(message) = panels::export::export(&mut self.export, &mut self.app) {
+            self.message = Some(message);
+            self.setup_sheet = self.export.setup_sheet().cloned();
+            self.exported = Some(self.app.snapshot());
         }
     }
 
     /// What the Export step asked for.
-    fn export_request(&mut self, request: panels::export::Request) {
+    fn export_request(&mut self, ctx: &egui::Context, request: panels::export::Request) {
         use panels::export::Request;
         match request {
             Request::Done => self.export.show_result(false),
             Request::ShowResult => self.export.show_result(true),
-            Request::ChooseFolder => {
-                self.choose_export_folder();
-            }
+            Request::ChooseFolder => self.choose_export_folder(ctx, false),
             Request::SetStem(stem) => self.export.set_stem(stem),
             Request::SetBoards(boards) => self.export.set_boards(boards),
             Request::ToggleInstructions => self.export.toggle_instructions(),
             Request::Export => {
-                // The command of the header's button, which the step's
-                // refusal disables: nothing runs past it another way.
                 if self.export.refusal(&self.app).is_some() {
                     return;
                 }
                 // A project never saved has no folder yet: ask first, and
                 // write nothing when the dialog is cancelled.
-                if self.export.dir().is_none() && !self.choose_export_folder() {
-                    return;
-                }
-                if let Some(message) = panels::export::export(&mut self.export, &mut self.app) {
-                    self.message = Some(message);
-                    self.setup_sheet = self.export.setup_sheet().cloned();
-                    self.exported = Some(self.app.snapshot());
+                if self.export.dir().is_none() {
+                    self.choose_export_folder(ctx, true);
+                } else {
+                    self.export_now();
                 }
             }
             Request::Copied => {
@@ -2378,11 +2442,7 @@ impl Shell {
         match answer {
             Answer::Cancel => {}
             Answer::DontSave => self.perform(ctx, pending),
-            Answer::Save => {
-                if self.save(false) {
-                    self.perform(ctx, pending);
-                }
-            }
+            Answer::Save => self.save(ctx, false, Some(pending)),
         }
     }
 
@@ -2746,6 +2806,10 @@ impl eframe::App for Shell {
         if self.poll_picture() {
             ctx.request_repaint_after(worker::POLL);
         }
+        // The open file dialog's answer, likewise (#731).
+        if self.poll_dialog(&ctx) {
+            ctx.request_repaint_after(worker::POLL);
+        }
         self.follow_project(&ctx);
         self.disarm_hidden_picks(&ctx);
         let mut actions = Vec::new();
@@ -2955,9 +3019,18 @@ impl eframe::App for Shell {
             actions.rotate_left(keyed);
         }
         for action in actions {
+            // While a file dialog is open the window runs nothing: the
+            // answer finishes the command that asked, on the project as
+            // it was (#731).
+            if self.asking.is_some() {
+                break;
+            }
             if !editing_targets || action.in_target_editing() {
                 self.run(&ctx, action);
             }
+        }
+        if self.asking.is_some() {
+            dialog_scrim(&ctx);
         }
         // The operation row under the pointer previews its targets.
         let hovered = panels::operations::take_hovered(&ctx);
