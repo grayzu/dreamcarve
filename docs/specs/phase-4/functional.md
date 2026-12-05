@@ -1,7 +1,9 @@
 # Phase 4: GUI, CAM only — Functional Spec
 
 **Status:** accepted (merged in #460, 2026-11-03); amended by the
-screenshot review of #549 (2026-11-10, see "Review redesign" below)
+screenshot review of #549 (2026-11-10, see "Review redesign" below);
+capability 50's Inspector amended 2026-12-04 (View ▸ *Inspector*, an A/B
+setting pending a decision)
 **Mock-ups:** `mockups/` (wireframes referenced from the capabilities below;
 `mockups/README.md` lists them and how they are rendered)
 
@@ -133,6 +135,18 @@ folder are app preferences, kept outside the project.
       group (58a) in its header; on Tools the selected tool's editor
       (63); on Operations the selected operation's (66). Its close button
       deselects, and with nothing selected the Viewport takes the room.
+      (Amended 2026-12-04, the maintainer: a tester found the card
+      snapping in and resizing the drawing "jarring". View ▸
+      *Inspector* chooses how it shows, an A/B setting kept in
+      `gui.toml` until one is picked: *Opens with Selection*, the
+      above and the default; *Always Shown*, docked on Design, Tools
+      and Operations whether or not anything is selected, an empty
+      state saying what to select, so the Viewport's size never
+      changes with the selection; *Floating*, coming and going with the
+      selection over the Viewport's right side, which keeps its size
+      and is not refitted, its floating controls moving clear of the
+      card and Fit framing the room it leaves. `experience.md`,
+      section 2, "Inspector", designs the three.)
     - A status bar along the bottom (50b), whose warning and error counts
       also open the **Warnings** panel, a drawer over the Viewport's
       bottom: a card on the Viewport's card, which keeps its size under

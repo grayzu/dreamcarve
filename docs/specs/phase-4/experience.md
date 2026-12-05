@@ -10,7 +10,10 @@ section 12 are the redesign's. Amended 2026-11-19 by the redesign's
 review (slice D5): section 13 is the checklist for the design as built,
 ticked against the pictures in `review/final/`, and what the first
 review added (it was section 15) is folded into the sections it
-belongs to. It
+belongs to. Amended 2026-12-04 at the maintainer's request: a tester
+found the Inspector "jarring" as it snaps in and resizes the drawing,
+so View ▸ *Inspector* chooses how it shows (section 2, "Inspector"),
+an A/B setting kept until the maintainer picks one. It
 designs how the app in `functional.md` looks and behaves, inside that
 spec's capabilities (50–80); it adds no feature and renames none. The
 wireframes in `mockups/` show the window before the redesign and are
@@ -185,6 +188,41 @@ what to press next.
   glyph and name, its fields, and *Save to library* in a footer that
   stays in view. On Operations: the operation editor with its own
   header (section 7, "Editor header").
+
+  *How it shows* (amended 2026-12-04; an A/B setting pending the
+  maintainer's decision, functional 50). A tester found the card
+  "jarring": selecting a shape snapped it in, the Viewport narrowed
+  and a fitted drawing refitted. View ▸ *Inspector* is a choice of
+  three, a submenu of checked rows like Appearance, kept in `gui.toml`
+  (`[panels] inspector`) and applied at once:
+  - **Opens with Selection** (`with_selection`, the default while the
+    choice is open): as above, the card comes and goes with the
+    selection and the Viewport gives it its room.
+  - **Always Shown** (`always`): the card is docked on every step that
+    has an Inspector (Design, Tools, Operations), selection or not, so
+    the Viewport's size never changes with the selection. With nothing
+    selected it is calm: its header (*Properties*, *Tool*,
+    *Operation*) and one sentence in text.secondary, 16 px in, saying
+    what fills it (*Select a shape to see its properties.*; while a
+    drawing tool is armed, *Properties show when you put the drawing
+    tool down.*; *Select a tool to see its settings.*; *Select an
+    operation to edit it.*), with no close button. Its `x` still
+    deselects, which leaves that empty card. It resizes by its gap and
+    its width is remembered, as above. It stands aside for the start
+    screen, which has nothing to select and needs the room.
+  - **Floating** (`floating`): the card comes and goes with the
+    selection, but over the Viewport's right side, 8 px in from its
+    top, right and bottom edges, `surface.panel` with a hairline and
+    the one shadow (the same card as in a small window). The Viewport
+    keeps its size and its drawing holds still: the card's coming and
+    going neither resizes nor refits it, and nothing pans. Every click,
+    drag and wheel on the card is the card's. The top-right pill and
+    the depth legend move left to stand 12 px clear of the card while
+    it shows, and the Warnings drawer stops 8 px short of it, so
+    nothing the Viewport floats is under it; Fit (F, the pill's Fit,
+    Shift F) frames the drawing in the room the card leaves. The card
+    is the remembered Inspector width (at least 300 px) and does not
+    resize by dragging.
 - **Hierarchy.** Three levels only: step title (18 px), section header
   (Shapes, Origin, Setup, Depth, Strategy), row. No fourth. An
   Inspector's header sits at the section-header size, 13-px SemiBold;
@@ -246,11 +284,14 @@ what to press next.
   the Viewport (520) and the Inspector (300) with their five 8-px gaps.
   In a narrower window the Inspector lies over the Viewport's right
   side, a card with a hairline and the one shadow, instead of beside it.
+  (Always Shown keeps it there with nothing selected; Floating is
+  already over the Viewport, 8 px in.)
 - **Persistent vs transient.** Persistent: the header, the rail, the
   step panel, the Viewport and its floating controls, the status bar,
   the depth legend while By depth is on (section 9), the target-editing
   bar while target editing is on (section 8). The Inspector comes and
-  goes with the selection. Transient: menus, the Add-operation menu, the
+  goes with the selection (with View ▸ *Inspector* ▸ *Always Shown* it
+  is persistent on the steps that have one). Transient: menus, the Add-operation menu, the
   tool picker popover, the **toolpath view popover** (opened from the
   Viewport's *Layers*), the Rotate popover, tooltips, the help line, the
   marquee, insertion indicators, toasts for Undo. Sheets (Import
@@ -1128,7 +1169,10 @@ Controls:
   stock clear of them: 60 px at the top, 64 px at the bottom (the
   read-out and, over it, the origin's `0,0`) and 40 px at
   each side, more where the Warnings drawer or an Inspector lies over
-  the card. Where the pane is too narrow for both top pills, *Layers* is
+  the card. A fitted view refits when the drawer or a small window's
+  Inspector comes or goes, but not for the Floating Inspector
+  (section 2, "Inspector"): F frames clear of it, and its coming and
+  going leaves the drawing where it is. Where the pane is too narrow for both top pills, *Layers* is
   its icon alone (the Viewport at its least width, 520 px), and in a
   narrower one still the zoom controls go, leaving *Fit* and the wheel.
   Under the target-editing bar the top pills sit below it, and the
@@ -1439,7 +1483,8 @@ follows.
 9. The step panel is 312 px wide (440 on Export): the step's name in
    18-px SemiBold, one 12-px summary line, then its content.
 10. The Inspector is there only while the step has something selected
-    that has an editor; without it the Viewport takes the room.
+    that has an editor; without it the Viewport takes the room (View ▸
+    *Inspector* at its default, *Opens with Selection*; section 2).
 11. The status bar is 28 px on the backdrop, each cell a quiet 24-px
     pill.
 12. At 1280 × 768 the rail, the step panel and the Inspector are at no

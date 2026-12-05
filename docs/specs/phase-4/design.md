@@ -1377,7 +1377,7 @@ each moves as follows.
 | CAM panel: Tools tab, its editor | The Tools step; the Inspector, on Tools |
 | CAM panel: Operations tab, its editor | The Operations step; the Inspector, on Operations |
 | Empty-state card | The start screen, in the Viewport's card |
-| Panels collapsing to strips | View ▸ *Step Panel*; the Inspector comes and goes with the selection, and lies over the Viewport under 1280 px |
+| Panels collapsing to strips | View ▸ *Step Panel*; the Inspector comes and goes with the selection, and lies over the Viewport under 1280 px; View ▸ *Inspector* (2026-12-04, an A/B setting) keeps it docked or floats it over the Viewport (`experience.md`, section 2) |
 
 D3. **The steps, the header, the rail, the step panel, the Inspector
     and the start screen** (functional 50, 50a, 60, 79; acceptance 50,

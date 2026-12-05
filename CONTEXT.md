@@ -627,7 +627,8 @@ _Avoid_: Side panel, Project Settings, CAM panel (the panels it replaced)
 **Inspector**:
 The panel at the window's right that edits what is selected in the current
 step: a selection's Properties, a tool, or an operation. Absent when nothing
-is selected.
+is selected, unless View ▸ Inspector is Always Shown (docked, with an empty
+state) or Floating (over the Viewport's right side, which keeps its size).
 _Avoid_: Properties panel (Properties is what it shows for shapes), editor
 panel, sidebar
 
