@@ -2160,7 +2160,13 @@ polygon_9 = "Nonagons"
 polygon_10 = "Decagons"
 polygon_11 = "Hendecagons"
 polygon_12 = "Dodecagons"
+model = "Models"
 mixed = "Mixed shapes"
+
+# Properties' heading for one model (phase 7), which no drawing tool
+# draws, so [draw.name] has no word for it.
+[shape.one]
+model = "Model"
 
 # Properties' Shape section (capability 84): a width and a height in
 # full, since the placement's W and H are beside them.

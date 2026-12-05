@@ -345,11 +345,16 @@ enum Kind {
     Slot,
     Gear,
     Text,
+    /// A model (phase 7): its outline is made from the model.
+    Model,
 }
 
 impl Kind {
     /// What `definition` is.
     fn of(definition: &FeatureDefinition) -> Self {
+        if definition.model.is_some() {
+            return Self::Model;
+        }
         definition.shape.as_ref().map_or_else(
             || {
                 let paths: Vec<Path> = definition
@@ -420,6 +425,7 @@ impl Kind {
             Self::Slot => StrKey::DrawNameSlot,
             Self::Gear => StrKey::DrawNameGear,
             Self::Text => StrKey::DrawNameText,
+            Self::Model => StrKey::ShapeOneModel,
         }
     }
 
@@ -449,6 +455,7 @@ impl Kind {
             Self::Slot => StrKey::ShapeManySlot,
             Self::Gear => StrKey::ShapeManyGear,
             Self::Text => StrKey::ShapeManyText,
+            Self::Model => StrKey::ShapeManyModel,
         }
     }
 
@@ -467,7 +474,7 @@ impl Kind {
 /// What the shapes `ids` are, as the Inspector's Properties head them
 /// (`docs/specs/phase-4/functional.md`, 58; the maintainer's testing,
 /// 2026-11-30): one shape's kind, *Rectangle*, *Hexagon*, *Line*,
-/// *Spline*, *Path*; several shapes' kind when they share one,
+/// *Spline*, *Path*, or *Model* (phase 7); several shapes' kind when they share one,
 /// *Rectangles*, else the family they share, *Polygons* or *Paths*,
 /// else *Mixed shapes*. `None` for no shape, or an id the project does
 /// not have.
