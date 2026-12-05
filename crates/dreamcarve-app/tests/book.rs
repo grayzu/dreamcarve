@@ -1061,6 +1061,59 @@ fn the_app_screenshots() {
     std::fs::remove_dir_all(dir.parent().unwrap()).ok();
 }
 
+/// Not the book's: pictures for the maintainer's A/B choice of View ▸
+/// Inspector (`experience.md`, section 2, "Inspector", amended
+/// 2026-12-04). The plaque on the Design step in each of the three ways,
+/// with nothing selected and then with the square selected (and, for
+/// Floating, after F), the whole window in the dark appearance, written to `DC_INSPECTOR_AB_DIR`
+/// (nothing is written without it, so the book's folders never get them).
+#[test]
+#[ignore = "writes the Inspector A/B pictures to DC_INSPECTOR_AB_DIR; run by hand"]
+fn inspector_modes_screenshots() {
+    let Some(out) = std::env::var_os("DC_INSPECTOR_AB_DIR").map(PathBuf::from) else {
+        println!("inspector_modes_screenshots: set DC_INSPECTOR_AB_DIR to write them");
+        return;
+    };
+    std::fs::create_dir_all(&out).expect("the pictures' folder");
+    let dialogs = QueuedDialogs::default();
+    let Some((mut h, dir)) = plaque_window("dreamcarve-book-inspector-ab", &dialogs) else {
+        return;
+    };
+    for mode in dc_app::InspectorMode::ALL {
+        let name = mode.as_str().replace('_', "-");
+        h.state_mut().app_mut().prefs_mut().panels.inspector = mode;
+        h.state_mut().app_mut().select(dc_app::Selection::Nothing);
+        go_to(&mut h, "Design");
+        h.key_press(egui::Key::F);
+        h.run();
+        shoot(
+            &mut h,
+            &out,
+            &format!("inspector-{name}-nothing-selected"),
+            Crop::Window,
+        );
+        h.get_by_role_and_label(Role::TreeItem, "square").click();
+        h.run();
+        shoot(
+            &mut h,
+            &out,
+            &format!("inspector-{name}-square-selected"),
+            Crop::Window,
+        );
+    }
+    // The floating card does not refit what it lies over; F does.
+    h.key_press(egui::Key::F);
+    h.run();
+    shoot(
+        &mut h,
+        &out,
+        "inspector-floating-square-selected-after-fit",
+        Crop::Window,
+    );
+    drop(h);
+    std::fs::remove_dir_all(dir.parent().unwrap()).ok();
+}
+
 /// The plaque's square recess with its corner relief off: what the
 /// quick start "Check the cut in 3D" has the reader set in the
 /// Inspector.

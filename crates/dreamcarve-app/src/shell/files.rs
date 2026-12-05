@@ -148,6 +148,7 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
             right_width: file.panels.right_width,
             right_open: file.panels.right_open,
             warnings_open: file.panels.warnings_open,
+            inspector: dc_app::InspectorMode::parse(&file.panels.inspector).unwrap_or_default(),
         },
         sections: file.sections.clone(),
         visibility: dc_app::Visibility {
@@ -319,6 +320,7 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
             right_width: prefs.panels.right_width,
             right_open: prefs.panels.right_open,
             warnings_open: prefs.panels.warnings_open,
+            inspector: prefs.panels.inspector.as_str().to_owned(),
         },
         sections: prefs.sections.clone(),
         visibility: gui_prefs::Visibility {
@@ -483,6 +485,7 @@ mod tests {
         };
         prefs.panels.left_open = false;
         prefs.panels.right_width = 333.0;
+        prefs.panels.inspector = dc_app::InspectorMode::Floating;
         prefs.visibility.arrows = true;
         prefs.tab.width_mm = 12.0;
         prefs.tab.shape = dc_project::TabShape::Smooth;
@@ -589,6 +592,33 @@ mod tests {
         assert_eq!(prefs_to_file(&wide).simulation.stock_opacity_percent, 100);
         wide.sim.stock_opacity_percent = 1;
         assert_eq!(prefs_to_file(&wide).simulation.stock_opacity_percent, 10);
+    }
+
+    /// View ▸ Inspector (amended 2026-12-04): each choice is its own name
+    /// in `gui.toml` and reads back as itself; a name this build does not
+    /// know, or none, is *Opens with Selection*, the app as it was.
+    #[test]
+    fn inspector_mode_from_a_file_is_held_to_what_the_app_knows() {
+        let mut file = GuiPrefs::default();
+        assert_eq!(
+            prefs_from_file(&file).panels.inspector,
+            dc_app::InspectorMode::WithSelection
+        );
+        for (name, mode) in [
+            ("with_selection", dc_app::InspectorMode::WithSelection),
+            ("always", dc_app::InspectorMode::Always),
+            ("floating", dc_app::InspectorMode::Floating),
+            ("sideways", dc_app::InspectorMode::WithSelection),
+            ("", dc_app::InspectorMode::WithSelection),
+        ] {
+            file.panels.inspector = name.to_owned();
+            assert_eq!(prefs_from_file(&file).panels.inspector, mode, "{name:?}");
+        }
+        for mode in dc_app::InspectorMode::ALL {
+            let mut prefs = Prefs::default();
+            prefs.panels.inspector = mode;
+            assert_eq!(prefs_to_file(&prefs).panels.inspector, mode.as_str());
+        }
     }
 
     /// What `gui.toml` holds for snapping and drawing is held to what the

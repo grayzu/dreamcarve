@@ -101,7 +101,7 @@ closes. You never need to edit it. This is what it holds:
 | --- | --- |
 | `theme` | The [appearance](#appearance): `"dark"`, `"light"` or `"system"` |
 | `[window]` | The window's size and place on the screen |
-| `[panels]` | The widths of the step panel and the Inspector, and whether the step panel shows |
+| `[panels]` | The widths of the step panel and the Inspector, whether the step panel shows, and how the Inspector shows (`inspector`: `"with_selection"`, `"always"` or `"floating"`, **View ▸ Inspector**; [The app](the-app.md#how-the-inspector-shows)). A file without `inspector` opens the Inspector with the selection |
 | `[sections]` | Which groups you left open: in the operation editor, for each kind of operation, and on the Export step |
 | `[visibility]`, `colour` | The **Layers** ticks, and **By operation** or **By depth** |
 | `recent` | The last ten projects you opened, for the start screen and **File ▸ Open Recent** |
@@ -124,6 +124,7 @@ left_width = 312.0
 left_open = true
 right_width = 328.0
 right_open = true
+inspector = "with_selection"
 
 [sections]
 "operation.pocket.depth" = true

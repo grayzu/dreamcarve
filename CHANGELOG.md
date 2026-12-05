@@ -8,6 +8,17 @@ before that; its changes are those under Unreleased.
 
 ## [Unreleased]
 
+### Added
+
+- **View ▸ Inspector** chooses how the Inspector shows, so the ways can
+  be tried side by side before one is kept: **Opens with Selection**
+  (as before, and the default), **Always Shown** (docked on Design, Tools
+  and Operations with an empty state, so the drawing never changes size
+  when the selection does) and **Floating** (a card over the drawing's
+  right side; the drawing keeps its size and is not refitted, its
+  controls move beside the card, and Fit fits into the room the card
+  leaves). Kept in `gui.toml` as `inspector` under `[panels]`.
+
 ## [0.6.0] - 2026-12-02
 
 Phases 3 to 6: V-Carve and Inlay, the desktop app, drawing and editing in

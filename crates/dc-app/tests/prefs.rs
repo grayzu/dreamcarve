@@ -111,6 +111,8 @@ fn prefs_defaults_match_the_file_defaults() {
     assert_eq!(prefs.panels.right_width.to_bits(), 328.0_f64.to_bits());
     assert!(prefs.panels.left_open && prefs.panels.right_open);
     assert!(!prefs.panels.warnings_open);
+    // View ▸ Inspector starts as the app was: with the selection.
+    assert_eq!(prefs.panels.inspector, dc_app::InspectorMode::WithSelection);
     assert_eq!(
         prefs.visibility,
         Visibility {
