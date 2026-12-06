@@ -199,22 +199,6 @@ fn cases() -> Vec<(&'static str, Raised, Project)> {
             };
         },
     );
-    case(
-        "no level to cut at",
-        Raised::Error("has no level to cut at"),
-        &|p| {
-            // Held to the block's own outline, where there is nothing
-            // but the block, which stands to the stock top.
-            place(p, "own", None, vec![rect(20.0, 10.0)], (10.0, 50.0), None);
-            let rough = rough(p);
-            rough.targets = vec![InstanceId::new("i2")];
-            rough.boundary = Boundary::Shapes {
-                within: vec![InstanceId::new("own")],
-                keep_out: Vec::new(),
-            };
-            finish(p).enabled = false;
-        },
-    );
     for (name, field) in [
         ("a tool without a feed", "feed_mm_min"),
         ("a tool without a plunge rate", "plunge_mm_min"),
@@ -325,6 +309,24 @@ fn cases() -> Vec<(&'static str, Raised, Project)> {
     );
 
     // ── Warnings, which do not. ──
+    case(
+        "no level its tool fits at",
+        // (An error until 2026-12-06: an operation with nothing to cut
+        // is no reason to stop the others' export.)
+        Raised::Warning("surface_no_room"),
+        &|p| {
+            // Held to the block's own outline, where there is nothing
+            // but the block, which stands to the stock top.
+            place(p, "own", None, vec![rect(20.0, 10.0)], (10.0, 50.0), None);
+            let rough = rough(p);
+            rough.targets = vec![InstanceId::new("i2")];
+            rough.boundary = Boundary::Shapes {
+                within: vec![InstanceId::new("own")],
+                keep_out: Vec::new(),
+            };
+            finish(p).enabled = false;
+        },
+    );
     case(
         "a model with holes in its skin",
         Raised::Warning("surface_open_mesh"),

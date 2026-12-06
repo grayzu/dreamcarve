@@ -11,6 +11,8 @@
     reason = "test code reports failure by panicking"
 )]
 
+mod toothed;
+
 use super::*;
 use crate::WarningCode;
 use crate::error::{SurfaceCutterProblem, SurfaceTargetProblem};

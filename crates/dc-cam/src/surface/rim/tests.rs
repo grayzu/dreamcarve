@@ -32,7 +32,7 @@ use crate::surface::parallel::tests::{NEVER_UNDER_MM, cuts, swept};
 use crate::surface::tests::{Stood, finish_of, rough_of, stood, within};
 use crate::surface::{ROUGH_SECTION_BUDGET, Surface};
 use crate::toolpath::Toolpath;
-use crate::{CamError, generate_surface_finish, generate_surface_rough};
+use crate::{generate_surface_finish, generate_surface_rough};
 use dc_geometry::mesh::shapes;
 use dc_geometry::{Point, Point3, Rect};
 use dc_project::test_support::relief_project;
@@ -307,10 +307,11 @@ fn a_block_with_upright_sides_has_nothing_cut_round_it() {
     // As thick as its stock: nothing for a rough, nothing below the
     // stock top for a finish.
     let full = full_block();
-    let refused = generate_surface_rough(&full.project, &rough);
+    let (nothing, said) = generate_surface_rough(&full.project, &rough).unwrap();
+    assert!(nothing.moves.is_empty(), "nothing to rough");
     assert!(
-        matches!(refused, Err(CamError::SurfaceNoLevels { .. })),
-        "{refused:?}"
+        said.iter().any(|w| w.code().as_str() == "surface_no_room"),
+        "{said:?}"
     );
     for (name, finish) in finishes().into_iter().take(3) {
         let (toolpath, _) = generate_surface_finish(&full.project, &finish)
@@ -412,12 +413,11 @@ fn nothing_is_cut_through_and_the_stock_holds_the_part() {
         let finish = finishes().remove(0).1;
         let project = with_ops(&stood.project, &finish);
         let mut runs = Vec::new();
-        match generate_surface_rough(&project, &rough) {
-            Ok((toolpath, _)) => runs.push((toolpath, "t1")),
-            // Nothing to rough round a block as thick as its stock.
-            Err(CamError::SurfaceNoLevels { .. }) => {}
-            Err(e) => panic!("{name}: {e}"),
-        }
+        // (Nothing to rough round a block as thick as its stock: no
+        // move, and a warning.)
+        let (toolpath, _) =
+            generate_surface_rough(&project, &rough).unwrap_or_else(|e| panic!("{name}: {e}"));
+        runs.push((toolpath, "t1"));
         runs.push((generate_surface_finish(&project, &finish).unwrap().0, "t2"));
         for (toolpath, tool) in &runs {
             if let Some(z_mm) = lowest_outside(toolpath, beyond.as_ref(), 0.0) {
@@ -578,4 +578,121 @@ fn a_heightmap_is_cut_as_it_was() {
     .unwrap();
     assert!(!old.moves.is_empty());
     assert_eq!(old, new, "the finish");
+}
+
+/// A cone 10 mm high on a base of radius 12 mm, its foot `lift_mm`
+/// above the bottom of 12 mm stock: widest at its very foot, so its
+/// rim is there.
+fn cone(lift_mm: f64) -> Stood {
+    stood(shapes::cone(12.0, 10.0, 48), BALL_AT, lift_mm, 12.0)
+}
+
+/// The models a surface operation's warnings say it cuts free
+/// (`surface_frees_model`), by instance.
+fn freed(warnings: &[crate::Warning]) -> Vec<String> {
+    warnings
+        .iter()
+        .filter(|w| w.code().as_str() == "surface_frees_model")
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// What the rough and the Parallel finish of `stood` say they cut free,
+/// each with `boundary` and leaving nothing.
+fn freed_by(stood: &Stood, boundary: &Boundary) -> (Vec<String>, Vec<String>) {
+    let rough = SurfaceRoughOp {
+        boundary: boundary.clone(),
+        ..rough_of(&["s"])
+    };
+    let finish = SurfaceFinishOp {
+        boundary: boundary.clone(),
+        step_over_fraction: Some(0.4),
+        ..finish_of(&["s"], "t2")
+    };
+    let mut project = stood.project.clone();
+    project.operations = vec![
+        Operation::SurfaceRough(rough.clone()),
+        Operation::SurfaceFinish(finish.clone()),
+    ];
+    let (_, by_rough) = generate_surface_rough(&project, &rough).unwrap();
+    let (_, by_finish) = generate_surface_finish(&project, &finish).unwrap();
+    (freed(&by_rough), freed(&by_finish))
+}
+
+/// A surface operation that cuts round a model down to the stock's
+/// bottom, all the way round, frees it with nothing holding it, and
+/// says so (`surface_frees_model`; the maintainer's complaint of
+/// 2026-12-06, worked out from the surface and not from a simulation).
+/// To the model's edge that is a model widest at its very foot: the
+/// cone standing on the stock's bottom, whose rim is the bottom. The
+/// warning names the model and says what to do.
+#[test]
+fn a_cone_on_the_stock_bottom_is_cut_free_and_said_so() {
+    let (by_rough, by_finish) = freed_by(&cone(0.0), &Boundary::ToModelEdge);
+    for (name, said) in [("rough", by_rough), ("finish", by_finish)] {
+        assert_eq!(said.len(), 1, "{name}: {said:?}");
+        let text = &said[0];
+        assert!(
+            text.contains("`s`") && text.contains("nothing holding it"),
+            "{name}: {text}"
+        );
+        assert!(
+            text.contains("Top") && text.contains("Profile") && text.contains("tabs"),
+            "{name} says what to do: {text}"
+        );
+    }
+}
+
+/// The same cone raised 1 mm has a skin of stock under its foot and
+/// under the cut round it: it is held, and nothing is said.
+#[test]
+fn a_cone_raised_off_the_stock_bottom_is_held() {
+    let (by_rough, by_finish) = freed_by(&cone(1.0), &Boundary::ToModelEdge);
+    assert!(by_rough.is_empty(), "{by_rough:?}");
+    assert!(by_finish.is_empty(), "{by_finish:?}");
+}
+
+/// To the model's edge a block with upright sides has its top for a
+/// rim, and a ball its equator: the stock stands round both, whether
+/// or not they reach the stock's bottom, and nothing is said.
+#[test]
+fn upright_sides_and_a_ball_are_held_to_the_models_edge() {
+    for stood in [low_block(), full_block(), ball()] {
+        let name = stood.shape.name();
+        let (by_rough, by_finish) = freed_by(&stood, &Boundary::ToModelEdge);
+        assert!(by_rough.is_empty(), "{name}: {by_rough:?}");
+        assert!(by_finish.is_empty(), "{name}: {by_finish:?}");
+    }
+}
+
+/// *Around the model, down to its base* cuts the ring round a model to
+/// the model's bottom: for one standing on the stock's bottom that is
+/// through the stock all round, the same hazard and the original
+/// complaint, and it is said of the block, the ball and the cone
+/// alike. Raised 1 mm, each is held.
+#[test]
+fn down_to_its_base_a_model_on_the_stock_bottom_is_cut_free() {
+    for stood in [low_block(), full_block(), ball(), cone(0.0)] {
+        let name = stood.shape.name();
+        let (by_rough, by_finish) = freed_by(&stood, &Boundary::AroundModel);
+        assert_eq!(by_rough.len(), 1, "{name}, rough: {by_rough:?}");
+        assert_eq!(by_finish.len(), 1, "{name}, finish: {by_finish:?}");
+    }
+    let raised = stood(shapes::cube(BLOCK_MM), BLOCK_AT, 1.0, 20.0);
+    let (by_rough, by_finish) = freed_by(&raised, &Boundary::AroundModel);
+    assert!(by_rough.is_empty(), "{by_rough:?}");
+    assert!(by_finish.is_empty(), "{by_finish:?}");
+}
+
+/// A rough that leaves a skin above its floor does not cut through,
+/// and says nothing; the finish after it, which does, says it.
+#[test]
+fn a_rough_that_leaves_a_skin_under_its_cut_frees_nothing() {
+    let stood = low_block();
+    let rough = SurfaceRoughOp {
+        leave_axial_mm: 0.3,
+        ..rough_of(&["s"])
+    };
+    let (_, warnings) = generate_surface_rough(&stood.project, &rough).unwrap();
+    assert!(freed(&warnings).is_empty(), "{warnings:?}");
 }
