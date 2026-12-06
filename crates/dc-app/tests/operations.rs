@@ -1000,3 +1000,50 @@ fn a_crossing_outline_is_located_where_it_crosses() {
     );
     assert_eq!(dc_app::warnings::fault_points(&harness.app), [at]);
 }
+
+/// Capability 145 (the maintainer's decision of 2026-12-06): both
+/// surface operations offer the four boundaries, *To the model's edge*
+/// first, and the old default under the name that says what it does.
+/// Each is the file's own word, and the help says of each how deep it
+/// cuts outside the model's outline.
+#[test]
+fn the_boundary_offers_four_choices_the_models_edge_first() {
+    let strings = Strings::english();
+    for kind in [Kind::SurfaceRough, Kind::SurfaceFinish] {
+        let row = fields::table(kind)
+            .iter()
+            .find(|row| row.key == "boundary")
+            .expect("a Boundary row");
+        let dc_app::editor::FieldKind::Choice(options) = row.kind else {
+            panic!("the Boundary is a choice");
+        };
+        let offered: Vec<(&str, &str)> = options
+            .iter()
+            .map(|option| (strings.get(option.label), option.tag))
+            .collect();
+        assert_eq!(
+            offered,
+            [
+                ("To the model's edge", "to_model_edge"),
+                ("Around the model, down to its base", "around_model"),
+                ("The whole stock", "whole_stock"),
+                ("Inside shapes", "shapes"),
+            ]
+        );
+        let help = strings.get(row.help);
+        for said in [
+            "To the model's edge:",
+            "no lower than the model's rim",
+            "Around the model, down to its base:",
+            "The whole stock:",
+            "Inside shapes:",
+        ] {
+            assert!(help.contains(said), "the help lacks {said:?}: {help}");
+        }
+    }
+    // The file's word for each is one the project reads.
+    for tag in ["to_model_edge", "around_model", "whole_stock"] {
+        let boundary: dc_project::Boundary = serde_json::from_value(Value::from(tag)).expect(tag);
+        assert_eq!(serde_json::to_value(&boundary).unwrap(), Value::from(tag));
+    }
+}
