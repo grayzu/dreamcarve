@@ -183,21 +183,25 @@ impl HeightGrid {
     ) {
         let [a, b, c] = *triangle;
         let (origin, cell_mm) = (self.origin, self.cell_mm);
-        let rows = cell_range(
+        let rows_span = (
             (a.y.min(b.y).min(c.y) - origin.y) / cell_mm,
             (a.y.max(b.y).max(c.y) - origin.y) / cell_mm,
-            self.ny,
         );
-        let columns = cell_range(
+        let columns_span = (
             (a.x.min(b.x).min(c.x) - origin.x) / cell_mm,
             (a.x.max(b.x).max(c.x) - origin.x) / cell_mm,
-            self.nx,
         );
+        let rows = cell_range(rows_span.0, rows_span.1, self.ny);
+        let columns = cell_range(columns_span.0, columns_span.1, self.nx);
         let (Some((j0, j1)), Some((i0, i1))) = (rows, columns) else {
             return;
         };
-        if (i0, j0) == (i1, j1) {
+        if (i0, j0) == (i1, j1) && on_grid(rows_span, self.ny) && on_grid(columns_span, self.nx) {
             // The whole triangle is over one cell: most of a fine mesh.
+            // Only when all of it is on the grid: the cells it reaches
+            // are held to the grid, and a triangle that hangs off it
+            // with one cell of its part on it is not over that cell
+            // alone, so its highest corner is not that cell's height.
             self.raise(i0, j0, a.z.max(b.z).max(c.z));
             return;
         }
@@ -536,6 +540,15 @@ fn cell_range(from_cells: f64, to_cells: f64, count: u32) -> Option<(u32, u32)> 
     let first = (from_cells + OVERLAP_MIN_CELLS).floor().max(0.0);
     let last = ((to_cells - OVERLAP_MIN_CELLS).ceil() - 1.0).min(f64::from(count) - 1.0);
     (first <= last).then(|| (whole(first), whole(last)))
+}
+
+/// True when a span from `from_cells` to `to_cells` along a row of
+/// `count` cells reaches into no cell off either end of the row, by
+/// [`cell_range`]'s own measure: what [`cell_range`] holds to the row
+/// was on it already.
+fn on_grid((from_cells, to_cells): (f64, f64), count: u32) -> bool {
+    (from_cells + OVERLAP_MIN_CELLS).floor() >= 0.0
+        && (to_cells - OVERLAP_MIN_CELLS).ceil() - 1.0 <= f64::from(count) - 1.0
 }
 
 /// Which side of a line a clip keeps.
