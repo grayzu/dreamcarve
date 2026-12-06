@@ -412,7 +412,7 @@ fn the_cleanup_comes_first_then_the_passes() {
     let project = mesa_after_a_rough(&op);
     let (cleanup, _) = cleaned(&project, &op);
     let (whole, warnings) = generate_surface_finish(&project, &op).unwrap();
-    assert_eq!(warnings, []);
+    assert_eq!(crate::surface::tests::but_freed(&warnings), []);
     assert_safe(&whole, &project, &Operation::SurfaceFinish(op.clone()));
     assert!(!cleanup.moves.is_empty());
     assert!(whole.moves.len() > cleanup.moves.len());

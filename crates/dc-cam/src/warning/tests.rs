@@ -991,6 +991,44 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
             },
             "it stopped adding rings between its levels after 20000, the most one operation may add, so some shallow parts of the surface, the lowest, have only their levels' rings; cut a smaller area with a boundary, or finish the shallow parts with a Parallel finish and a slope range",
         ),
+        (
+            Warning::SurfaceNoRoom {
+                op: op(),
+                tool: "1/4 end mill".into(),
+                tool_id: ToolId::new("t1"),
+                diameter_mm: 6.35,
+                to_edge: true,
+            },
+            "tool `1/4 end mill` (6.35 mm) has no room at any of its levels: nothing above its models inside their outline is wide enough for it, and to the model's edge nothing is cut outside the outline below the models' rim, so it cuts nothing; use a smaller tool or leave less, or switch it off and let the finish cut it",
+        ),
+        (
+            Warning::SurfaceNoRoom {
+                op: op(),
+                tool: "1/4 end mill".into(),
+                tool_id: ToolId::new("t1"),
+                diameter_mm: 6.35,
+                to_edge: false,
+            },
+            "tool `1/4 end mill` (6.35 mm) has no room at any of its levels between its models and its boundary, so it cuts nothing; widen the boundary, leave less, or use a smaller tool",
+        ),
+        (
+            Warning::SurfaceFreesModel {
+                op: op(),
+                instance: InstanceId::new("i2"),
+                instance_name: "Cone 1".into(),
+                to_edge: true,
+            },
+            "its cut round model `Cone 1` (instance `i2`) reaches the stock bottom all the way round, so it frees the model with nothing holding it; raise the model in the stock with Top so a skin is left under it, or cut it out with a Profile and tabs instead",
+        ),
+        (
+            Warning::SurfaceFreesModel {
+                op: op(),
+                instance: InstanceId::new("i2"),
+                instance_name: "Block 1".into(),
+                to_edge: false,
+            },
+            "its cut round model `Block 1` (instance `i2`) reaches the stock bottom all the way round, so it frees the model with nothing holding it; raise the model in the stock with Top so a skin is left under it, or cut it out with a Profile and tabs instead (the boundary To the model's edge leaves the cut round a model to the Profile)",
+        ),
     ]
 }
 
@@ -1077,7 +1115,9 @@ const fn next_code(code: WarningCode) -> Option<WarningCode> {
         C::SurfaceScallopNotUsed => C::SurfaceSlopeEmpty,
         C::SurfaceSlopeEmpty => C::SurfaceRefinementCoarsened,
         C::SurfaceRefinementCoarsened => C::SurfaceRefinementTruncated,
-        C::SurfaceRefinementTruncated => return None,
+        C::SurfaceRefinementTruncated => C::SurfaceNoRoom,
+        C::SurfaceNoRoom => C::SurfaceFreesModel,
+        C::SurfaceFreesModel => return None,
     })
 }
 
@@ -1114,7 +1154,7 @@ fn every_warning_code_has_a_variant() {
         count += 1;
         code = next_code(c);
     }
-    assert_eq!(count, 72);
+    assert_eq!(count, 74);
 }
 
 #[test]

@@ -40,6 +40,7 @@ mod drop;
 mod feed;
 mod field;
 mod heights;
+mod held;
 mod kept;
 mod parallel;
 mod refined;
@@ -83,7 +84,9 @@ use dc_project::{
 /// levels from the stock top down to the operation's floor, each level
 /// by the Pocket code, leaving the models standing with what the
 /// operation leaves on them (`docs/specs/phase-7/design.md`, "Surface
-/// Rough"). What cannot be cut as asked is skipped with a [`Warning`].
+/// Rough"). What cannot be cut as asked is skipped with a [`Warning`]:
+/// a tool that fits at no level cuts nothing, with
+/// [`Warning::SurfaceNoRoom`].
 ///
 /// # Errors
 ///
@@ -98,8 +101,7 @@ use dc_project::{
 ///   or the step-down is unset or out of range, or it leaves more above
 ///   a model than the model is high;
 /// - the boundary leaves nowhere to cut
-///   ([`CamError::SurfaceEmptyBoundary`]) or the tool fits at no level
-///   ([`CamError::SurfaceNoLevels`]);
+///   ([`CamError::SurfaceEmptyBoundary`]);
 /// - a level's outlines have more corners than can be worked with
 ///   ([`CamError::SurfaceTooDense`]);
 /// - the cutter would leave the stock or a level's own material, which
@@ -264,6 +266,14 @@ pub struct Surface {
     warnings: Vec<Warning>,
     /// What a Surface Rough makes its levels from.
     reach: Reach,
+    /// How far from the models' sides the cutter's centre runs, mm: its
+    /// radius and what the operation leaves beside the models.
+    beside_mm: f64,
+    /// What a rough leaves above the models, mm, and so above the
+    /// surface continued beside them; 0 for a finish.
+    leave_above_mm: f64,
+    /// Whether the boundary is *To the model's edge*.
+    to_edge: bool,
 }
 
 /// The areas a surface's domain was made from, before the cutter's
@@ -519,6 +529,9 @@ impl Surface {
             kept,
             warnings,
             reach,
+            beside_mm: radius_mm + asked.leave_beside_mm,
+            leave_above_mm: asked.leave_above_floor_mm,
+            to_edge: *asked.boundary == Boundary::ToModelEdge,
         })
     }
 

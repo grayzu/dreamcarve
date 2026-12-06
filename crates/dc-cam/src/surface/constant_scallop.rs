@@ -371,6 +371,9 @@ fn finish(
     if nothing_to_cut {
         return Ok((Toolpath::default(), warnings, Vec::new()));
     }
+    // A cut round a model that goes through the stock all the way
+    // round frees it (`surface_frees_model`).
+    warnings.extend(surface.frees());
     let stock = &project.stock;
     let on_stock = Rect {
         min: Point::new(radius_mm, radius_mm),

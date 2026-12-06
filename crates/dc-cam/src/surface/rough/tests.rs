@@ -41,7 +41,7 @@ use super::*;
 use crate::heightfield::{Cutter, Heightfield};
 use crate::run::{RunLabel, ToolRun};
 use crate::surface::tests::{
-    bare_project, mesh_model, place, rect, rough_of, stood, wedge_at_20_30,
+    bare_project, but_freed, mesh_model, place, rect, rough_of, stood, wedge_at_20_30,
 };
 use crate::test_support::assert_safe;
 use crate::{FeedField, WarningCode};
@@ -355,7 +355,7 @@ fn a_flat_gets_its_own_level() {
     // and 15 mm, none on a 2 mm step from 18.
     let stood = stood(mesa(), Point::new(50.0, 40.0), 0.0, 18.0);
     let (toolpath, warnings) = generated(&stood.project, &rough());
-    assert_eq!(warnings, []);
+    assert_eq!(but_freed(&warnings), []);
     assert_eq!(
         levels_cut(&toolpath),
         [16.0, 15.0, 14.0, 12.0, 10.0, 9.0, 8.0, 6.0, 4.0, 2.0, 0.0]
@@ -455,7 +455,7 @@ fn recessed_block(side_mm: f64, split_mm: f64) -> TriMesh {
 fn nothing_is_cut_under_an_overhang() {
     let stood = stood(mushroom(), Point::new(50.0, 40.0), 0.0, 18.0);
     let (toolpath, warnings) = generated(&stood.project, &rough());
-    assert_eq!(warnings, []);
+    assert_eq!(but_freed(&warnings), []);
     // The cap is 14 mm in radius from 10 mm up; the stem 5 mm below.
     let under_the_cap: Vec<Point3> = cut_points(&toolpath)
         .into_iter()
@@ -991,7 +991,7 @@ fn nothing_is_cut_below_the_floor() {
     let through_bottom = stood(cone(), Point::new(50.0, 40.0), -5.0, 20.0);
     let (toolpath, warnings) = generated(&through_bottom.project, &rough());
     assert_eq!(
-        warnings,
+        but_freed(&warnings),
         [Warning::SurfaceBelowStock {
             op: OperationId::new("o2"),
             by_mm: 5.0
@@ -1062,6 +1062,7 @@ fn feeds_and_rapids_are_safe() {
             ..rough()
         };
         let (toolpath, warnings) = generated(&stood.project, &op);
+        let warnings = but_freed(&warnings);
         // The one ring round the mesa's foot has no room for a ramp or
         // a helix, which is said and plunged.
         assert!(
@@ -1260,8 +1261,9 @@ fn what_cannot_be_cut_is_refused() {
         CamError::MissingStepDown { .. }
     ));
 
-    // No level the tool fits at: the model fills the shape it is cut
-    // within but for a rim narrower than the tool.
+    // No level the tool fits at is not refused: the model fills the
+    // shape it is cut within but for a rim narrower than the tool, so
+    // nothing is cut, and that is said (a warning since 2026-12-06).
     let cube = self::stood(shapes::cube(20.0), Point::new(40.0, 30.0), 0.0, 20.0);
     let mut tight = cube.project;
     place(
@@ -1272,19 +1274,24 @@ fn what_cannot_be_cut_is_refused() {
         Transform::translate(38.0, 28.0),
         None,
     );
-    let error = refused(
+    let (nothing, said) = generate(
         &tight,
-        SurfaceRoughOp {
+        &SurfaceRoughOp {
             boundary: Boundary::Shapes {
                 within: vec![InstanceId::new("rim")],
                 keep_out: Vec::new(),
             },
             ..rough()
         },
-    );
+    )
+    .unwrap();
+    assert!(nothing.moves.is_empty());
+    let [said] = &said[..] else {
+        panic!("{said:?}");
+    };
     assert_eq!(
-        error.to_string(),
-        "operation `o2` has no level to cut at: at every level its tool has no room between its models and its boundary; widen the boundary, leave less, or use a smaller tool (to the model's edge, a model with upright sides as thick as its stock leaves nothing to rough: a Profile cuts it out)"
+        said.to_string(),
+        "tool `6.35 mm upcut` (6.35 mm) has no room at any of its levels between its models and its boundary, so it cuts nothing; widen the boundary, leave less, or use a smaller tool"
     );
 }
 

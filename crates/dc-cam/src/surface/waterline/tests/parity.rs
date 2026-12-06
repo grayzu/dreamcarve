@@ -155,6 +155,8 @@ fn surface_cone_waterline() {
         panic!("a finish");
     };
     let (toolpath, warnings, pieces) = traced(&project, &op, &Limits::DEFAULT).unwrap();
+    // (Upstream's cone stands on the stock's bottom and is cut free.)
+    let warnings = crate::surface::tests::but_freed(&warnings);
     assert!(warnings.is_empty(), "{warnings:?}");
     let lattice = lattice();
     let on = |set: &[f64], z: f64| set.iter().any(|l| (l - z).abs() < 1e-6);
@@ -429,6 +431,8 @@ fn surface_block_waterline() {
         panic!("a finish");
     };
     let (toolpath, warnings, pieces) = traced(&project, &op, &Limits::DEFAULT).unwrap();
+    // (Upstream's block stands on the stock's bottom and is cut free.)
+    let warnings = crate::surface::tests::but_freed(&warnings);
     assert!(warnings.is_empty(), "{warnings:?}");
     let lattice = block_lattice();
     let on = |set: &[f64], z: f64| set.iter().any(|l| (l - z).abs() < 1e-5);

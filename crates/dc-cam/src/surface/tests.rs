@@ -232,6 +232,18 @@ pub(super) fn rough_of(targets: &[&str]) -> SurfaceRoughOp {
     }
 }
 
+/// `warnings` but for `surface_frees_model`: most of the tests' shapes
+/// stand on the stock's bottom and are cut round down to their base,
+/// which frees them and is said (2026-12-06; `rim::tests` and
+/// `boundary::tests` hold that warning itself).
+pub(super) fn but_freed(warnings: &[Warning]) -> Vec<Warning> {
+    warnings
+        .iter()
+        .filter(|w| w.code() != WarningCode::SurfaceFreesModel)
+        .cloned()
+        .collect()
+}
+
 /// True when `p` is in one of `regions`.
 pub(super) fn within(regions: &[Region], p: Point) -> bool {
     regions.iter().any(|r| r.contains_point(p))

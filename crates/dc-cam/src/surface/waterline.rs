@@ -1438,6 +1438,9 @@ fn finish(
     if nothing_to_cut {
         return Ok((Toolpath::default(), warnings, Vec::new()));
     }
+    // A cut round a model that goes through the stock all the way
+    // round frees it (`surface_frees_model`).
+    warnings.extend(surface.frees());
 
     let radius_mm = setup.tip.radius_mm();
     let spacing_mm = setup.spacing_mm;

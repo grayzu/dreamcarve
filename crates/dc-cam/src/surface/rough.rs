@@ -422,7 +422,7 @@ fn rough(project: &Project, op: &SurfaceRoughOp) -> Result<(Toolpath, Vec<Warnin
     let mut warnings = Vec::new();
     let mut entry_warnings = EntryWarnings::default();
     let mut blocks = Vec::new();
-    let mut nothing_to_cut = false;
+    let mut no_room = false;
     for part in &parts {
         let cut = cut_part(
             &setup,
@@ -431,7 +431,8 @@ fn rough(project: &Project, op: &SurfaceRoughOp) -> Result<(Toolpath, Vec<Warnin
             &mut warnings,
             &mut entry_warnings,
         )?;
-        nothing_to_cut |= cut.is_none();
+        // (A part whose floor leaves nothing has said so.)
+        no_room |= cut.as_ref().is_some_and(Vec::is_empty);
         for level in cut.into_iter().flatten() {
             check_level(&setup, op, &level)?;
             blocks.extend(level.blocks);
@@ -441,13 +442,23 @@ fn rough(project: &Project, op: &SurfaceRoughOp) -> Result<(Toolpath, Vec<Warnin
         push_once(&mut warnings, warning);
     }
     if blocks.is_empty() {
-        // A floor that leaves nothing has said so; anything else is a
-        // tool that fits nowhere.
-        return if nothing_to_cut {
-            Ok((Toolpath::default(), warnings))
-        } else {
-            Err(CamError::SurfaceNoLevels { op: op.id.clone() })
-        };
+        // Nothing to cut is no error: a floor that leaves nothing has
+        // said so, and a tool that fits at no level is said here, as a
+        // Pocket with no room is (`pocket_no_room`). An error would
+        // stop the export of every other operation.
+        if no_room {
+            push_once(
+                &mut warnings,
+                Warning::SurfaceNoRoom {
+                    op: op.id.clone(),
+                    tool: setup.tool.name.clone(),
+                    tool_id: setup.tool.id.clone(),
+                    diameter_mm: setup.tool.diameter_mm,
+                    to_edge: op.boundary == dc_project::Boundary::ToModelEdge,
+                },
+            );
+        }
+        return Ok((Toolpath::default(), warnings));
     }
 
     let ctx = OpContext::new(
@@ -886,6 +897,14 @@ fn cut_part(
                     z_mm: level.z_mm,
                 },
             );
+        }
+    }
+    // A ring round a model cut through the stock all the way round
+    // frees it (`surface_frees_model`); a part that cut nothing frees
+    // nothing.
+    if !cut.is_empty() {
+        for warning in surface.frees() {
+            push_once(warnings, warning);
         }
     }
     Ok(Some(cut))

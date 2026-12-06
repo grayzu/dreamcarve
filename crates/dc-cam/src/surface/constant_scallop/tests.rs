@@ -428,6 +428,7 @@ fn flat_domed_and_sloped_fields_generate_and_repeat() {
         let op = scallop("s", "t2", STEPOVER);
         let (first, warnings, _) = cut(&project, &op);
         assert!(cuts(&first).len() > 100, "{name}");
+        let warnings = crate::surface::tests::but_freed(&warnings);
         assert!(warnings.is_empty(), "{name}: {warnings:?}");
         assert_eq!(generate(&project, &op).unwrap().0, first, "{name}");
     }

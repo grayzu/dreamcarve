@@ -61,6 +61,10 @@ pub(crate) enum Cut {
 /// A target model as its instance places it on the stock.
 #[derive(Debug, Clone)]
 pub(crate) struct Target {
+    /// The instance.
+    pub instance: InstanceId,
+    /// Its name, for a warning that is about it.
+    pub name: String,
     /// The model's outline in project space, holes filled.
     pub outline: Vec<Region>,
     /// Where the model's lowest point is, mm above the stock bottom.
@@ -174,6 +178,8 @@ pub(crate) fn target_of(
         }
     };
     Ok(Target {
+        instance: instance.id.clone(),
+        name: instance.name.clone(),
         outline: model_outline(project, op, instance_id)?,
         z_bottom_mm,
         z_top_mm,

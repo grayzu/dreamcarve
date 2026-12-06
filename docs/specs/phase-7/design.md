@@ -579,7 +579,9 @@ range as read, `{ slope_min_deg, slope_max_deg }`. New `CamError`s:
 `SurfaceSlopeInvalid` and `SurfaceSlopeTooComplex { limit }` (slice 15,
 "The slope range"), `SurfaceTooDense {
 z_mm, vertices, budget }`, `ScallopSpacingTooFine { spacing_mm, cell_mm
-}`, `SurfaceNoLevels`, `SurfaceEmptyBoundary`.
+}`, `SurfaceEmptyBoundary`. (`SurfaceNoLevels` was an error until
+2026-12-06; it is the warning `surface_no_room`, below, with
+`surface_frees_model`.)
 
 As built in slice 8 (`dc_cam::surface`, a public module; the listing
 above is the draft, and where the two differ this is what the code
@@ -1308,8 +1310,9 @@ operation's toolpath.
   not a gouge. The plan is *Around the model*'s exactly: the cutter
   still travels the margin, and never goes below the rim there. Upright
   sides: the rim is the top, nothing is cut round the model, and a
-  rough of a model as thick as its stock has no level
-  (`SurfaceNoLevels`). A rounded edge: the rim is the widest line. A
+  rough of a model as thick as its stock has no level its tool fits
+  at unless the model has a hollow wide enough (`surface_no_room`, a
+  warning). A rounded edge: the rim is the widest line. A
   model widest at its foot (a cone, a drafted wall) has its rim at its
   bottom and is cut round to there, as *Around the model* cuts it. The
   rim is read from the faces at the outline, so on a faceted round
@@ -1520,8 +1523,28 @@ the steps above:
 - **The budget of corners** counts the protected area as it is used,
   joined (the section, what is protected above, the tabs), where
   upstream sums the parts.
-- **No level the tool fits at** is `CamError::SurfaceNoLevels`; a floor
-  at or above the top is `surface_no_depth` and no move. A rough takes
+- **No level the tool fits at** is `surface_no_room` and no move, a
+  warning (an error, `SurfaceNoLevels`, until 2026-12-06: an operation
+  with nothing to cut is no reason to stop the others' export, and a
+  Pocket with no room is a warning too); it carries the tool and
+  whether the boundary is *To the model's edge*, where what is too
+  narrow is what is above the models inside their outline. A floor
+  at or above the top is `surface_no_depth` and no move.
+- **A model cut free is `surface_frees_model`** (`surface/held.rs`,
+  `Surface::frees`; 2026-12-06), raised by the rough for each part
+  that cut something and by each finish strategy. Round the outer
+  edge of each piece of the targets' united outline, every 0.5 mm, the
+  point where the cutter's centre runs beside the model (the outline
+  moved out by the radius and the leave beside) is asked: off the
+  stock nothing joins the model; where `domain_holds` is false the
+  stock stands and holds it; else the lowest the tip may be there is
+  the floor, a tab's top (`floor_within`) and the continued surface
+  with what a rough leaves above (`continued_at`), and less than
+  `FREE_SKIN_MM` (0.2 mm) of stock under it holds nothing. A piece is
+  free when every point asked is cut through, and each target in it
+  is named. The project's own measure of a through cut is exact
+  (`EPS_MM`), which a rim read from a mesh's faces never is: hence the
+  0.2 mm. From the `Surface` alone, never a simulation (S22). A rough takes
   no tool that records a flute length, so `surface_beyond_flute` is the
   finish's.
 - **Each level is checked as a Pocket's passes are** (S9): the cutter's

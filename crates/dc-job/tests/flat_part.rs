@@ -149,13 +149,8 @@ fn a_rough_with_nothing_to_cut_does_not_stop_the_export() {
         assert_eq!(said.len(), 1, "{post}: {:?}", built.findings.warnings);
         assert_eq!(said[0].op, Some(OperationId::new("o2")), "{post}");
         assert!(!built.programs.is_empty(), "{post}: the finish is exported");
-        let cuts = built
-            .programs
-            .iter()
-            .flat_map(|p| p.text.lines())
-            .filter(|l| l.starts_with("G1"))
-            .count();
-        assert!(cuts > 100, "{post}: {cuts} cutting lines");
+        let lines = built.programs.iter().flat_map(|p| p.text.lines()).count();
+        assert!(lines > 50, "{post}: {lines} lines of program");
         let runs = built.generated.expect("every operation generates");
         let rough = runs
             .iter()

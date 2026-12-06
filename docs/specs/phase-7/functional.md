@@ -408,7 +408,7 @@ change is one undo step.
      Warnings drawer and in `check`, on the operation it concerns.
      Errors, which stop export: no model named, or a target that is not
      a model; a boundary shape that is not closed; a boundary that
-     leaves nowhere to cut, or no level to cut at; a tool without feed,
+     leaves nowhere to cut; a tool without feed,
      plunge rate or spindle speed (as ever); a scallop height that is
      zero or not smaller than the ball's radius; a slope range that is
      not within 0–90° or is upside down, or that picks out more
@@ -432,10 +432,21 @@ change is one undo step.
      or the ridge would be above a tapered ball nose's, with the
      spacing used; a Surface
      Finish reaches past what the Surface Roughs before it clear, or
-     has none before it, so it would meet uncut stock at full depth
+     has none before it, so it would meet uncut stock, with how deep
+     its tool goes there
      (what a Pocket before it cleared, down to that Pocket's floor,
      counts as cleared: a finish in a recess wide enough for its
-     cutter is not warned of).
+     cutter is not warned of); a Surface Rough whose tool fits at no
+     level, which then cuts nothing (`surface_no_room`; an error until
+     2026-12-06, when the maintainer's flat part as thick as its stock
+     had its whole export stopped by a rough with nothing to cut: it
+     is a warning, as a Pocket with no room is); a surface operation
+     whose cut round a model reaches the stock's bottom along the
+     model's whole outline, so that nothing holds it
+     (`surface_frees_model`, decided 2026-12-06: worked out from the
+     surface, the floor and the rim round the outline, not from a
+     simulation; a tab of a Profile round the model, a skin of 0.2 mm
+     or more under the cut, or stock kept beside it, holds it).
 
 149. **How fine the surface is sampled.** The user does not set it: an
      operation samples the model finely enough for its tool and

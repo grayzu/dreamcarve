@@ -296,6 +296,17 @@ pub enum WarningCode {
     /// A Waterline stopped adding rings between its levels at the most
     /// one operation may add (capability 148).
     SurfaceRefinementTruncated,
+    /// A Surface Rough's tool fits at none of its levels: nothing above
+    /// its models is wide enough for it, so it cuts nothing (capability
+    /// 148). An error until 2026-12-06; a warning since, as
+    /// [`WarningCode::PocketNoRoom`] is: an operation with nothing to
+    /// cut is no reason to stop the others' export.
+    SurfaceNoRoom,
+    /// A surface operation cuts round a model down to the stock's
+    /// bottom all the way round its outline, so the model comes free
+    /// with nothing holding it (capability 148; the maintainer's
+    /// decision of 2026-12-06).
+    SurfaceFreesModel,
 }
 
 impl WarningCode {
@@ -375,6 +386,8 @@ impl WarningCode {
             Self::SurfaceSlopeEmpty => "surface_slope_empty",
             Self::SurfaceRefinementCoarsened => "surface_refinement_coarsened",
             Self::SurfaceRefinementTruncated => "surface_refinement_truncated",
+            Self::SurfaceNoRoom => "surface_no_room",
+            Self::SurfaceFreesModel => "surface_frees_model",
         }
     }
 }
@@ -1279,6 +1292,32 @@ pub enum Warning {
         /// How many rings were added before it stopped.
         rings: u64,
     },
+    /// [`WarningCode::SurfaceNoRoom`].
+    SurfaceNoRoom {
+        /// The Surface Rough.
+        op: OperationId,
+        /// The tool's name.
+        tool: String,
+        /// The tool's id.
+        tool_id: ToolId,
+        /// The tool's diameter, mm.
+        diameter_mm: f64,
+        /// Whether its boundary is *To the model's edge*, where nothing
+        /// is cut outside the models' outline below their rim: what is
+        /// too narrow is then what is above the models inside it.
+        to_edge: bool,
+    },
+    /// [`WarningCode::SurfaceFreesModel`].
+    SurfaceFreesModel {
+        /// The surface operation.
+        op: OperationId,
+        /// The model's instance.
+        instance: InstanceId,
+        /// Its name.
+        instance_name: String,
+        /// Whether the operation's boundary is *To the model's edge*.
+        to_edge: bool,
+    },
 }
 
 impl Warning {
@@ -1387,6 +1426,8 @@ impl Warning {
             Self::SurfaceSlopeEmpty { .. } => WarningCode::SurfaceSlopeEmpty,
             Self::SurfaceRefinementCoarsened { .. } => WarningCode::SurfaceRefinementCoarsened,
             Self::SurfaceRefinementTruncated { .. } => WarningCode::SurfaceRefinementTruncated,
+            Self::SurfaceNoRoom { .. } => WarningCode::SurfaceNoRoom,
+            Self::SurfaceFreesModel { .. } => WarningCode::SurfaceFreesModel,
         }
     }
 
@@ -1457,6 +1498,8 @@ impl Warning {
             | Self::SurfaceSlopeEmpty { op, .. }
             | Self::SurfaceRefinementCoarsened { op, .. }
             | Self::SurfaceRefinementTruncated { op, .. }
+            | Self::SurfaceNoRoom { op, .. }
+            | Self::SurfaceFreesModel { op, .. }
             | Self::InlayMaleBoardUnset { op } => Some(op),
             Self::OpenPathSkipped { .. }
             | Self::SideNeedsOpenPath { .. }
@@ -1545,6 +1588,8 @@ impl Warning {
             | Self::SurfaceSlopeEmpty { .. }
             | Self::SurfaceRefinementCoarsened { .. }
             | Self::SurfaceRefinementTruncated { .. }
+            | Self::SurfaceNoRoom { .. }
+            | Self::SurfaceFreesModel { .. }
             | Self::InlayMaleBoardUnset { .. } => None,
         }
     }
@@ -2514,6 +2559,40 @@ impl fmt::Display for Warning {
             Self::SurfaceRefinementTruncated { rings, .. } => write!(
                 f,
                 "it stopped adding rings between its levels after {rings}, the most one operation may add, so some shallow parts of the surface, the lowest, have only their levels' rings; cut a smaller area with a boundary, or finish the shallow parts with a Parallel finish and a slope range"
+            ),
+            Self::SurfaceNoRoom {
+                tool,
+                diameter_mm,
+                to_edge: true,
+                ..
+            } => write!(
+                f,
+                "tool `{tool}` ({} mm) has no room at any of its levels: nothing above its models inside their outline is wide enough for it, and to the model's edge nothing is cut outside the outline below the models' rim, so it cuts nothing; use a smaller tool or leave less, or switch it off and let the finish cut it",
+                diameter(*diameter_mm)
+            ),
+            Self::SurfaceNoRoom {
+                tool,
+                diameter_mm,
+                to_edge: false,
+                ..
+            } => write!(
+                f,
+                "tool `{tool}` ({} mm) has no room at any of its levels between its models and its boundary, so it cuts nothing; widen the boundary, leave less, or use a smaller tool",
+                diameter(*diameter_mm)
+            ),
+            Self::SurfaceFreesModel {
+                instance,
+                instance_name,
+                to_edge,
+                ..
+            } => write!(
+                f,
+                "its cut round model `{instance_name}` (instance `{instance}`) reaches the stock bottom all the way round, so it frees the model with nothing holding it; raise the model in the stock with Top so a skin is left under it, or cut it out with a Profile and tabs instead{}",
+                if *to_edge {
+                    ""
+                } else {
+                    " (the boundary To the model's edge leaves the cut round a model to the Profile)"
+                }
             ),
             Self::InlayMarginIgnored { field, .. } => write!(
                 f,

@@ -14,11 +14,11 @@
     reason = "test code reports failure by panicking"
 )]
 
-use crate::CamError;
 use crate::surface::tests::{
     finish_of, mesh_model, place, rect, rough_of, wedge, wedge_at_20_30, within,
 };
 use crate::surface::{Surface, drop_tip_mm};
+use crate::{CamError, WarningCode};
 use dc_geometry::{Point, Point3, Polyline, Transform, Vertex, assert_approx_eq};
 use dc_project::test_support::{sample_pocket, sample_project, sample_tab};
 use dc_project::{
@@ -440,6 +440,38 @@ fn a_pocket_under_part_of_it_does_not() {
         5.0,
         1e-12
     );
+}
+
+/// `surface_frees_model`: a model standing on the stock's bottom is cut
+/// free by a finish *Around the model, down to its base*, and held by
+/// one tab of a Profile round it, which the finish rides over: a
+/// stretch of the outline is then left joined to the stock. A tab no
+/// enabled Profile cuts stands for nothing and holds nothing.
+#[test]
+fn a_tab_holds_a_model_that_would_be_cut_free() {
+    let mut project = wedge_at_20_30();
+    project.instances[0].z_bottom_mm = Some(0.0);
+    project.instances[0].z_top_mm = Some(10.0);
+    let finish = finish_of(&["w"], "t2");
+    let frees = |project: &Project| Surface::of_finish(project, &finish).unwrap().frees();
+    let [freed] = &frees(&project)[..] else {
+        panic!("{:?}", frees(&project));
+    };
+    assert_eq!(freed.code(), WarningCode::SurfaceFreesModel);
+
+    let mut tab = sample_tab("tab1", 15.0, 0.0);
+    tab.instance = InstanceId::new("w");
+    tab.height_mm = 3.0;
+    project.tabs.push(tab);
+    assert_eq!(
+        frees(&project).len(),
+        1,
+        "no Profile cuts the tab's outline"
+    );
+    project
+        .operations
+        .push(Operation::Profile(profile(&["w"], Side::Outside)));
+    assert!(frees(&project).is_empty(), "{:?}", frees(&project));
 }
 
 /// Design, "Floor": under a point the floor also rises to a placed

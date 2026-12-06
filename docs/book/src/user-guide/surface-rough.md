@@ -116,8 +116,10 @@ at the nearest point of its outline.
 
 - **Upright sides** (a block, a part cut from a plate): the rim is the
   top, so nothing is cut round the model. A model as thick as its stock
-  with upright sides leaves a rough nothing to cut at all, and it says
-  so (*no level to cut at*): such a part needs a Profile, not a rough.
+  with upright sides leaves a rough only what is above it inside its
+  outline: a hollow, or nothing at all. Where the bit fits in none of
+  that, the rough cuts nothing and says so (`surface_no_room`), a
+  warning: the finish and the Profile are exported as they are.
 - **A rounded edge** (a spoon, a dome on a plate): the rim is the
   model's widest line, so the ring round it is cut down to there and
   no lower. The bit still travels outside the outline, because it must
@@ -136,6 +138,12 @@ stock's bottom. Cut it out with a
 model's bottom. Where the model is as thick as the stock that is
 through the stock, all round, with no tabs: use it where the model
 stands on stock that stays, a relief on a plate.
+
+An operation that would cut a model free, with either boundary, is
+warned of (`surface_frees_model`): the cut round the model reaches the
+stock's bottom along its whole outline, and nothing holds it. Raise the
+model with **Top** so a skin is left under it, or cut it out with a
+Profile and tabs, which a surface operation rides over.
 
 The cutter's edge never passes the stock's edge, whatever the boundary.
 
