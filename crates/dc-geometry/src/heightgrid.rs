@@ -994,6 +994,50 @@ mod tests {
         }
     }
 
+    /// A triangle that hangs off the grid gives a cell only what it has
+    /// over that cell. A ramp 4 mm long rising 8 mm, read on a grid of
+    /// one cell over its low first millimetre, is 2 mm high there, not
+    /// its own top: the cells a triangle reaches were counted after they
+    /// were held to the grid, so a triangle whose part on the grid was
+    /// one cell gave that cell its highest corner, wherever that was.
+    /// (Found on the relief quick start, 2026-12-06: a finish's fine
+    /// tile held 4.13 mm in its corner cell, over a surface 3.67 mm
+    /// high, from a triangle that crossed the corner.) A grid over the
+    /// whole ramp agrees with it cell for cell.
+    #[test]
+    fn a_triangle_hanging_off_the_grid_raises_only_what_it_is_over() {
+        let ramp = shapes::wedge(4.0, 1.0, 8.0);
+        let whole = HeightGrid::of_mesh(
+            ramp.mesh(),
+            Rect {
+                min: Point::new(0.0, 0.0),
+                max: Point::new(4.0, 1.0),
+            },
+            1.0,
+        )
+        .unwrap();
+        for i in 0..4 {
+            let area = Rect {
+                min: Point::new(f64::from(i), 0.0),
+                max: Point::new(f64::from(i + 1), 1.0),
+            };
+            let one = HeightGrid::of_mesh(ramp.mesh(), area, 1.0).unwrap();
+            assert_eq!((one.nx(), one.ny()), (1, 1));
+            assert_approx_eq!(one.z_mm(0, 0).unwrap(), whole.z_mm(i, 0).unwrap(), 1e-12);
+        }
+        // And a corner cell of a grid the mesh passes diagonally.
+        let corner = HeightGrid::of_mesh(
+            ramp.mesh(),
+            Rect {
+                min: Point::new(0.0, 0.0),
+                max: Point::new(0.5, 0.5),
+            },
+            0.5,
+        )
+        .unwrap();
+        assert_approx_eq!(corner.z_mm(0, 0).unwrap(), 1.0, 1e-12);
+    }
+
     /// Where no triangle is there is no height, on the grid and off it;
     /// and a wall standing exactly on a line between cells does not make
     /// the cell beyond it as high.
