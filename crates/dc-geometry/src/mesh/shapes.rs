@@ -4,7 +4,8 @@
 //! Exact shapes for tests, in this crate and, with the `test-support`
 //! feature, in the crates above it (`docs/specs/phase-7/design.md`, "Test
 //! plan"): a cube, a cone, a hemisphere, a wedge, a stepped mesa and a
-//! mushroom with an overhanging cap; and a ball, apart from those. Each is a closed mesh wound
+//! mushroom with an overhanging cap; and a ball and a toothed bar, apart
+//! from those. Each is a closed mesh wound
 //! counter-clockwise seen from outside, with the height of its top
 //! surface as a closed form, so a test can say what a grid or a toolpath
 //! should hold without a second sampler to trust.
@@ -43,6 +44,16 @@ enum Top {
     /// Rising along X from 0 at `plan`'s lowest X to `height_mm` at its
     /// highest.
     Ramp { plan: Rect, height_mm: f64 },
+    /// A toothed bar's: `height_mm` over the first `end_mm` of `plan`
+    /// along X, then teeth `pitch_mm` long, each rising from
+    /// `height_mm − rise_mm` to `height_mm`.
+    Teeth {
+        plan: Rect,
+        end_mm: f64,
+        pitch_mm: f64,
+        rise_mm: f64,
+        height_mm: f64,
+    },
     /// A profile turned about the vertical through `centre` in
     /// `segments` flat sectors; `profile` is (radius, height) pairs from
     /// the foot of the axis round the outside to its top.
@@ -77,6 +88,22 @@ impl ExactShape {
                 let along = (p.x - plan.min.x) / plan.width_mm();
                 height_mm * along.clamp(0.0, 1.0)
             }),
+            Top::Teeth {
+                plan,
+                end_mm,
+                pitch_mm,
+                rise_mm,
+                height_mm,
+            } => within(*plan, p).then(|| {
+                let along_mm = p.x - plan.min.x - end_mm;
+                let up = (along_mm / pitch_mm).rem_euclid(1.0);
+                // On a tooth's wall, and on the block, it is the top.
+                if along_mm <= 0.0 || up <= EDGE_SLACK || up >= 1.0 - EDGE_SLACK {
+                    *height_mm
+                } else {
+                    height_mm - rise_mm * (1.0 - up)
+                }
+            }),
             Top::Turned {
                 centre,
                 profile,
@@ -93,6 +120,9 @@ impl ExactShape {
         match &self.top {
             Top::Flat { .. } => 0.0,
             Top::Ramp { plan, height_mm } => height_mm / plan.width_mm(),
+            Top::Teeth {
+                pitch_mm, rise_mm, ..
+            } => rise_mm / pitch_mm,
             Top::Turned {
                 profile, segments, ..
             } => {
@@ -358,6 +388,99 @@ pub fn mushroom(
     )
 }
 
+/// A flat bar with a row of shallow teeth along its top, as a ratchet's
+/// rack has: from the origin, a block `end_mm` long and `base_mm +
+/// rise_mm` high, then `teeth` teeth along X, each `pitch_mm` long,
+/// rising from `base_mm` to the bar's full height and ending in a wall;
+/// `width_mm` along Y, the teeth running its whole width. One closed
+/// mesh, no face inside it. The valleys between the teeth are as wide
+/// at a height as the height is above `base_mm`, by `pitch_mm /
+/// rise_mm`: what a tool wider than that cannot enter. It is not one of
+/// [`all`].
+#[must_use]
+pub fn toothed_bar(
+    teeth: u32,
+    pitch_mm: f64,
+    width_mm: f64,
+    base_mm: f64,
+    rise_mm: f64,
+    end_mm: f64,
+) -> ExactShape {
+    let height_mm = base_mm + rise_mm;
+    let mut positions: Vec<Point3> = Vec::new();
+    let mut at = |x: f64, y: f64, z: f64| {
+        let p = Point3::new(x, y, z);
+        let found = positions.iter().position(|q| *q == p);
+        let index = found.unwrap_or_else(|| {
+            positions.push(p);
+            positions.len() - 1
+        });
+        u32::try_from(index).expect("a fixture is small")
+    };
+    let mut triangles: Vec<[u32; 3]> = Vec::new();
+    // A column is the block, then each tooth: from `left` to `right`
+    // along X, its top `left_top` high at its left and the bar's full
+    // height at its right, where a wall drops to the next one's left.
+    let mut columns = vec![(0.0, end_mm, height_mm)];
+    columns.extend((0..teeth).map(|k| {
+        let left = end_mm + f64::from(k) * pitch_mm;
+        (left, left + pitch_mm, base_mm)
+    }));
+    let last = columns.len() - 1;
+    for (index, (left, right, left_top)) in columns.into_iter().enumerate() {
+        // The five corners of the column's side, at each side of the bar.
+        let side = |at: &mut dyn FnMut(f64, f64, f64) -> u32, y: f64| {
+            [
+                at(left, y, 0.0),
+                at(right, y, 0.0),
+                at(right, y, base_mm),
+                at(right, y, height_mm),
+                at(left, y, left_top),
+            ]
+        };
+        let [bl0, br0, mr0, tr0, tl0] = side(&mut at, 0.0);
+        let [bl1, br1, mr1, tr1, tl1] = side(&mut at, width_mm);
+        // The side at the lowest Y, seen from −Y, and at the highest.
+        triangles.push([bl0, br0, mr0]);
+        triangles.push([bl0, mr0, tr0]);
+        triangles.push([bl0, tr0, tl0]);
+        triangles.push([bl1, mr1, br1]);
+        triangles.push([bl1, tr1, mr1]);
+        triangles.push([bl1, tl1, tr1]);
+        let mut quad = |a: u32, b: u32, c: u32, d: u32| {
+            triangles.push([a, b, c]);
+            triangles.push([a, c, d]);
+        };
+        // Bottom, top, and the wall at the right from the next
+        // column's top up.
+        quad(bl0, bl1, br1, br0);
+        quad(tl0, tr0, tr1, tl1);
+        quad(mr0, mr1, tr1, tr0);
+        if index == 0 {
+            quad(bl0, tl0, tl1, bl1);
+        }
+        if index == last {
+            quad(br0, br1, mr1, mr0);
+        }
+    }
+    let length_mm = end_mm + f64::from(teeth) * pitch_mm;
+    let plan = Rect {
+        min: Point::default(),
+        max: Point::new(length_mm, width_mm),
+    };
+    ExactShape {
+        name: "toothed bar",
+        mesh: TriMesh::new(positions, triangles).expect("a toothed bar is a mesh"),
+        top: Top::Teeth {
+            plan,
+            end_mm,
+            pitch_mm,
+            rise_mm,
+            height_mm,
+        },
+    }
+}
+
 /// `profile` turned about the Z axis in `segments` flat sectors, the
 /// first corner of each ring on +X. The profile runs from the foot of
 /// the axis round the outside to its top, the solid on its left, so
@@ -517,5 +640,44 @@ mod tests {
         assert_approx_eq!(ball.top_mm(Point::new(10.0, 0.0)).unwrap(), 10.0, 1e-9);
         assert!(ball.top_mm(Point::new(10.1, 0.0)).is_none());
         assert!(ball.mesh().has_overhang());
+    }
+
+    /// The toothed bar is one closed mesh wound outwards: its volume is
+    /// the block's and the teeth's, every edge is shared by two faces
+    /// that run along it opposite ways, and its top is the closed form.
+    #[test]
+    fn the_toothed_bar_is_closed_and_its_top_is_its_teeth() {
+        let bar = toothed_bar(5, 12.0, 12.0, 3.0, 3.0, 6.0);
+        let block_mm3 = 6.0 * 12.0 * 6.0;
+        let teeth_mm3 = 5.0 * 12.0 * 12.0 * (3.0 + 1.5);
+        assert_approx_eq!(
+            six_volumes_mm3(bar.mesh()),
+            6.0 * (block_mm3 + teeth_mm3),
+            1e-6
+        );
+        let mut edges = std::collections::HashMap::new();
+        for [a, b, c] in bar.mesh().triangles() {
+            for (from, to) in [(a, b), (b, c), (c, a)] {
+                *edges.entry((*from, *to)).or_insert(0_u32) += 1;
+            }
+        }
+        for ((from, to), count) in &edges {
+            assert_eq!(*count, 1, "edge {from} to {to}");
+            assert_eq!(edges.get(&(*to, *from)), Some(&1), "edge {to} to {from}");
+        }
+        let bounds = bar.mesh().bounds();
+        assert_approx_eq!(bounds.max.x, 66.0, 1e-12);
+        assert_approx_eq!(bounds.max.y, 12.0, 1e-12);
+        assert_approx_eq!(bounds.max.z, 6.0, 1e-12);
+        assert!(!bar.mesh().has_overhang());
+        // The block, a valley's foot, half way up a tooth, a wall.
+        assert_approx_eq!(bar.top_mm(Point::new(3.0, 6.0)).unwrap(), 6.0, 1e-12);
+        assert_approx_eq!(bar.top_mm(Point::new(6.0 + 1e-6, 6.0)).unwrap(), 3.0, 1e-6);
+        assert_approx_eq!(bar.top_mm(Point::new(12.0, 6.0)).unwrap(), 4.5, 1e-12);
+        assert_approx_eq!(bar.top_mm(Point::new(18.0, 6.0)).unwrap(), 6.0, 1e-12);
+        assert!(bar.top_mm(Point::new(66.1, 6.0)).is_none());
+        for p in bar.mesh().positions() {
+            assert!(bar.top_mm(p.xy()).unwrap() >= p.z - 1e-9, "{p:?}");
+        }
     }
 }
