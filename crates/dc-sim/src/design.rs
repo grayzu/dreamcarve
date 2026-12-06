@@ -77,6 +77,10 @@ pub struct Design {
     kept_mm: Vec<f64>,
     /// The model that asks for each kept cell; as long as `kept_mm`.
     kept_by: Vec<u16>,
+    /// The cells an operation asked lower and then raised to a tab's
+    /// top ([`Design::raise_near`]): cut on purpose, whatever height is
+    /// asked of them now. Empty until the first tab.
+    tabbed: Vec<bool>,
 }
 
 impl PartialEq for Design {
@@ -88,6 +92,7 @@ impl PartialEq for Design {
             && self.z_mm == other.z_mm
             && self.asked_by == other.asked_by
             && self.kept_by == other.kept_by
+            && self.tabbed == other.tabbed
             && self.kept_mm.len() == other.kept_mm.len()
             && self
                 .kept_mm
@@ -108,6 +113,7 @@ impl Design {
             asked_by: vec![NO_OP; grid.len()],
             kept_mm: Vec::new(),
             kept_by: Vec::new(),
+            tabbed: Vec::new(),
         }
     }
 
@@ -158,8 +164,12 @@ impl Design {
     /// beyond its rectangle (phase 7; the maintainer's decision of
     /// 2026-12-02): kept as a model's height is, except in a cell this
     /// design asks lower than it, where an operation cuts the margin on
-    /// purpose (a cut-out, a Pocket) and nothing is kept. Call it after
-    /// every operation's ask.
+    /// purpose (a cut-out, a Pocket) and nothing is kept; nor in a cell
+    /// of a trench that was raised to a tab's top, which is as much cut
+    /// on purpose as the trench beside it (what is raised reaches past
+    /// the tab the cutter leaves, and a continued surface kept there,
+    /// lower than the tab, made the trench at the tab's ends a gouge).
+    /// Call it after every operation's ask.
     pub fn keep_unless_asked_lower(&mut self, heights: &HeightGrid, owner: u16) {
         self.keep_cells(heights, owner, true);
     }
@@ -193,10 +203,11 @@ impl Design {
                 };
                 let z_mm = z_mm.clamp(0.0, self.top_z_mm);
                 if unless_asked_lower
-                    && self
-                        .z_mm
-                        .get(k)
-                        .is_some_and(|asked| *asked < z_mm - ASKED_LOWER_MM)
+                    && (self.tabbed.get(k).copied().unwrap_or(false)
+                        || self
+                            .z_mm
+                            .get(k)
+                            .is_some_and(|asked| *asked < z_mm - ASKED_LOWER_MM))
                 {
                     continue;
                 }
@@ -361,6 +372,12 @@ impl Design {
         for k in self.cells_near(paths, reach_mm) {
             if self.asked_by[k] == op && self.z_mm[k] < z_mm {
                 self.z_mm[k] = z_mm;
+                if self.tabbed.is_empty() {
+                    self.tabbed = vec![false; self.grid.len()];
+                }
+                if let Some(tabbed) = self.tabbed.get_mut(k) {
+                    *tabbed = true;
+                }
             }
         }
     }
