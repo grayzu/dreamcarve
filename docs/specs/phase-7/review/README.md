@@ -11,13 +11,15 @@ written by the app, through wgpu, not drawn:
 cargo test -p dreamcarve-app --test review phase7_review -- --ignored
 ```
 
-56 scenes, each twice (`-dark-1x.png`, `-light-1x.png`), in a
-1440 × 900 window (`a` to `e`, `g`, `h1`), a 1440 × 1100 one (`f`, so
+64 scenes, each twice (`-dark-1x.png`, `-light-1x.png`), in a
+1440 × 900 window (`a` to `e`, `g`, `h1`, `i`), a 1440 × 1100 one (`f`, so
 the whole of a model's Properties shows) or a 1440 × 1250 one (`h2` to
 `h15`, so the whole of an operation's editor shows with every group
 open). The mesh in them is the start screen's relief
 (`tests/fixtures/relief.dcv`), written out as an STL for the sheet to
-read; the picture of heights is `tests/fixtures/photo/radial.png`.
+read; the picture of heights is `tests/fixtures/photo/radial.png`. The
+spoon of `i` is built by the tests (`common::spoon`): a dished bowl and
+a handle with a rounded underside.
 
 | Scenes | Show |
 | --- | --- |
@@ -30,9 +32,9 @@ read; the picture of heights is `tests/fixtures/photo/radial.png`.
 | `c1` to `c3` | The Design step with a mesh selected: its picture on the Viewport and its Properties; the lock opened and Z typed alone; and raised above the stock, Top marked with the warning |
 | `c4`, `c5` | A heightmap's Properties, and the relief example as it opens |
 | `d1` | The Shape menu and the tool strip with a model selected: the commands that change an outline are off |
-| `e1`, `e2` | Simulate with the relief's one operation turned off: the model, from Home and from the top, and nothing to play |
-| `e5`, `e6` | Simulate on the relief example: the stock its cut-out leaves, and the Model layer on |
-| `e3`, `e4` | The plaque with a model standing in it: the cut stock, and the Model layer on |
+| `e1`, `e2` | Simulate with the relief's one operation turned off: the model in the stock's outline, from Home and from the top, and nothing to play (taken again 2026-12-06) |
+| `e5`, `e6` | Simulate on the relief example: the stock its cut-out leaves, and the Model layer on. Since 2026-12-06 the layer draws the model with the stock, so `e6` is the uncut slab with the model showing in the cut-out's slot and where its highest point meets the stock's top |
+| `e3`, `e4` | The plaque with a model standing in it: the cut stock, and the Model layer on (`e4` taken again 2026-12-06: the block stands through the panel the Pocket cut into it) |
 | `f1`, `f1b` | Links (slice 14). A model's file has changed: the change line at the top of the Design step's panel, *tray.stl has changed* with **Update** and **Ignore**, the mark on the model's row, and *Changed* with **Update** under Source in Properties. Then ignored: no line and no mark, Source still *Changed*, and the status bar still counts S27's warning |
 | `f2` | After **Update**: the line reads what changed (*tray.stl: Z 12.0 → 16.5 mm · outline changed*) with **Undo**; Source is *Up to date* |
 | `f3`, `f3b` | A file of several bodies: one it gained is offered (*1 new body*, **Add**, **Dismiss**), and two it lost are listed, their models left as they are |
@@ -41,7 +43,7 @@ read; the picture of heights is `tests/fixtures/photo/radial.png`.
 | `f8`, `f9` | *Update automatically* waiting: the Export step's warning that the file has changed and is taken when the step is left, and the same warning's row in the Warnings drawer |
 | `g1` | Gouges (slice 20). The plaque with a block standing across half of its square recess, which a Pocket cuts into: Result ▸ **Gouges** with its threshold and the row *Square recess · 1 place · 648.8 mm² · up to 6 mm*, the tint on the stock from Home, and *· 1 gouge* at the end of the step's summary line, in the error colour |
 | `g2`, `g3` | The row clicked: its places framed from the Top; and with Uncut material on beside it, the recess's corners off the block in the warning colour and the two over the block, which are both, as gouges |
-| `g4` | Layers ▸ Model on: the block as it was to stay, with no tint; the list and the count stay |
+| `g4` | Layers ▸ Model on (taken again 2026-12-06): the block as it was to stay, with no tint, standing through the stock cut below it; the list and the count stay |
 | `g5` | The threshold refusing 5 mm: the field keeps 0.1, outlined in `status.error` with its glyph, and the reason is its tooltip |
 | `g6`, `g7` | The wedge with a Pocket across it: its gouge, and at a threshold of 2 mm *No gouges.* and a summary line that says nothing of them |
 | `h1`, `h2` | Surface operations (slice 12). The Operations step's *Add* menu: in a project with no model, *Surface Rough* and *Surface Finish* listed, off, each with *needs a model* under it; with a model, both at the head of the menu |
@@ -52,6 +54,11 @@ read; the picture of heights is `tests/fixtures/photo/radial.png`.
 | `h12` | Target editing on the rough: a click on *frame*, which is no model, changes nothing and the bar says why |
 | `h13`, `h14` | The finish set to *The whole stock*, past what the rough clears: the warning's count on its row and in its editor's header, and `surface_finish_outside_rough` in the Warnings drawer, on the finish |
 | `h15` | The Export step with the two operations enabled: *Ready to export*, the finish-past-rough warning among its three, an estimated time, and the two programs it writes, one a tool |
+
+| `i1`, `i2` | A model drawn as its own triangles (2026-12-06). The model sheet on a spoon: its preview from above, the bowl dished, and dragged to look from below, the bowl's and the handle's undersides rounded |
+| `i3`, `i4` | Simulate with no operation: the spoon standing in the stock's outline, from Home and from under the bed |
+| `i5`, `i6` | The spoon with a cut-out round it and Layers ▸ Model on: at 100 % Stock opacity the stock hides the spoon but for its rim and the top of its handle, which lie in the stock's top, and the uncut stock still fills its bowl; at 30 % the whole spoon is seen in the veil |
+| `i7`, `i8` | The same from under the bed: through the veil, the spoon's rounded underside; and at 100 % the stock's own underside, with the cut-out's slot through it and the spoon hidden inside |
 
 ## What was looked at
 
@@ -81,6 +88,34 @@ ten:
   round. *New from model…* is under it. `a1`.
 - **The Model layer** shows the model alone, pale, on the bed. `e4`,
   `e6`.
+
+### A model as its own mesh (2026-12-06)
+
+The agent that built it read `i1` dark, `i2` light, `i3` dark, `i4`
+light, `i5` dark, `i6` light, `i7` dark, `i8` light, `e1` dark, `e4`
+light, `e6` dark and `g4` light, and the book's `relief-01-sheet`.
+
+- **The underside is there.** `i2` and `i4` show the bowl as the lower
+  half of an egg and the handle as a round bar, lit from below so the
+  curve reads; `i1` and `i3` show the dish from above. The maintainer's
+  own spoon (`Salad_Spoon_v3c.stl`, 36 864 triangles, not in the
+  repository) was drawn through the same harness: from the Front its
+  profile is a shallow S with no flat anywhere, and from below it is
+  the back of a spoon.
+- **With the stock, the picture is what is left against what was
+  wanted.** `i5`: the slot of the cut-out, the stock's grey-blue top,
+  and in it the pale rim and handle; `i6`: the spoon whole in a veil.
+- **Looks wrong, or might.** In `i5` the edge between the pale rim and
+  the stock over the bowl is ragged for a cell or two: there the dish
+  falls away from the stock's top through the cell and a half within
+  which stock is drawn as the model (design, "Seeing a model"). In
+  `e6` the Model layer on a job that only cuts the model out shows
+  almost no model, because the uncut slab covers it: true, but a
+  person turning the layer on to *see the model* has to lower Stock
+  opacity, which the layer's tooltip and the book now say. In `i7`,
+  dark, the veil over the dark card is itself dark, and the spoon is
+  the only light thing in it. From below the stock's underside is one
+  flat shade, since no light of the rig reaches it.
 
 ### Slice 14
 
@@ -247,6 +282,15 @@ pictures differed only by antialiasing of text and were put back as
 they were committed.
 
 ## What a person still has to look at
+
+- **A model as its own mesh (2026-12-06)**: turning the sheet's
+  preview and the Simulate view with a real pointer, under the bed and
+  back, which no still shows; whether the Model layer at 100 % Stock
+  opacity (the stock hides the model: `e6`, `i5`) is the reading wanted
+  or the layer should lower the stock's opacity by itself; the ragged
+  rim in `i5`; a large file (the tests' largest is 9 120 triangles, the
+  maintainer's spoon 36 864; the cap is 2 000 000) for the pause when
+  its triangles are first sent; and a GPU other than this Mac's.
 
 - **Slice 12.** Whether the three diagrams read as their strategies at
   40 px, the Waterline's most of all (`h8`). Whether *Not available

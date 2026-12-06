@@ -200,8 +200,8 @@ pub struct Palette {
     pub sim_tool: Color32,
     /// The tool's shank above it.
     pub sim_tool_shank: Color32,
-    /// A model on the Simulate step, shown in place of the cut stock
-    /// (phase 7): a pale surface.
+    /// A model on the Simulate step and in the model sheet's preview
+    /// (phase 7): a pale, warm colour, not the stock's.
     pub sim_model: Color32,
     /// A gouge on the simulated stock (phase 7, capability 152): the
     /// error colour at 60 %, which is how much of it tints a cell.

@@ -2532,6 +2532,7 @@ male = "Male board"
 name = "Simulation"
 no_stock = "Set the stock's thickness to see it here."
 too_fine = "This Quality is finer than the graphics device can draw. Choose a coarser one."
+model_too_large = "The models have more triangles than the graphics device can draw. Turn off Layers ▸ Model to see the stock."
 home = "Home"
 home_help = "Look from the front right, above"
 top = "Top"
@@ -2617,7 +2618,7 @@ origin = "Origin"
 # Phase 7, capability 133: the project's models as a pale surface in
 # place of the cut stock.
 model = "Model"
-model_help = "Shows the project's models as a pale surface in place of the cut stock: what you are about to carve, to compare with what the cut leaves."
+model_help = "Shows the project's models as they are, in a pale colour, with the cut stock: what you are about to carve, to compare with what the cut leaves. Lower Stock opacity to see them inside the stock. Drag to look from underneath."
 model_none = "The project has no model to show."
 
 

@@ -217,14 +217,14 @@ impl OrbitCamera {
     /// underside is there to be looked at (phase 7, capability 133). A
     /// drag up lowers the eye.
     pub fn orbit_free(&mut self, dx_px: f64, dy_px: f64) {
-        // Not yet: as the plain drag.
-        self.orbit(dx_px, dy_px);
+        self.yaw_rad = (self.yaw_rad - dx_px * ORBIT_RAD_PER_PX).rem_euclid(std::f64::consts::TAU);
+        self.pitch_rad = (self.pitch_rad + dy_px * ORBIT_RAD_PER_PX).clamp(-FRAC_PI_2, FRAC_PI_2);
     }
 
     /// Brings an eye that is under its target back level with it, the
     /// turn kept: what a view does when it stops showing a model.
     pub fn hold_above(&mut self) {
-        // Not yet.
+        self.pitch_rad = self.pitch_rad.max(0.0);
     }
 
     /// How many millimetres a pixel is at the target's depth.

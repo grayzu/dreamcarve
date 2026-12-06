@@ -483,7 +483,7 @@ shade off white in light.
 | sim.bed (the surface the simulated stock stands on) | `#DDE2E5` | `#1D2226` | viewport.grid.major's values: a shade off the background, so a through cut reads as a hole |
 | sim.tool (the cutting part of the tool) | `#8899A6` | `#D9DDE3` | PureCutCNC's |
 | sim.tool.shank (the plain shank above it) | `#5A6470` | `#7D8591` | PureCutCNC's |
-| sim.model (a model shown in place of the cut stock; phase 7) | `#E4DAC6` | `#D9CEB8` | a pale, warm surface, so that the model is not taken for the grey-blue stock it is compared with |
+| sim.model (a model drawn with the cut stock, and in the model sheet's preview; phase 7) | `#E4DAC6` | `#D9CEB8` | a pale, warm surface, so that the model is not taken for the grey-blue stock it is compared with |
 | status.gouge (a gouge on the simulated stock: the tint over a cell cut below what a model asks to stay; phase 7) | `#C62E2799` | `#F2726A99` | status.error's stroke at 60 %, the share uncut material's status.warning takes; where a cell is both, the gouge is drawn |
 | model.tint.low (the lowest part of a model's picture on the 2D Viewport) | `#345C76` | `#345C76` | PureCutCNC's top view, its dark end; the picture's shade multiplies it |
 | model.tint.high (the highest part of it) | `#7CACCE` | `#7CACCE` | PureCutCNC's top view, its light end |
@@ -1047,8 +1047,9 @@ Controls:
   question (unsaved changes) or holds one form (Add
   picture, and the model sheet of phase 7) keeps its fixed size. The
   model sheet is the Add picture sheet's form with a preview 200 px
-  high: the model drawn as the Simulate step draws a stock, in
-  `sim.model`, turned by a drag. A choice the file does not make and
+  high: the model drawn by the Simulate step's renderer, in
+  `sim.model`, turned by a drag (a mesh as its own triangles, which a
+  drag turns over to show its underside). A choice the file does not make and
   the sheet cannot (a mesh's units) is a control with nothing chosen,
   outlined in `status.error`, with the reason in words under it until
   it is made. Never a second sheet above a

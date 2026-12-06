@@ -23,8 +23,12 @@
 //! The model is `dc_app::import::ModelImport`, which read the file once,
 //! on the import thread, before the sheet opened; nothing here reads or
 //! parses. The preview is the model drawn by the Simulate step's
-//! renderer, as a stock of its own heights in the `sim.model` colour, at
-//! the Draft quality's cell count; dragging it turns it. Where the
+//! renderer in the `sim.model` colour; dragging it turns it. A mesh is
+//! drawn as its own triangles, underside and overhangs with them, and a
+//! drag turns it over to look from underneath (capability 133;
+//! ADR-0003's amendment of 2026-12-06). A picture of heights is a
+//! surface and nothing under it, so it is drawn as a stock of its own
+//! heights at the Draft quality's cell count, seen from above. Where the
 //! window has no GPU (egui's CPU harness) it is the model's picture
 //! from above, shaded and tinted by height, as the 2D Viewport draws it.
 //! Either is made again only when a choice changes what it shows
@@ -37,7 +41,7 @@ use dc_app::import::{ModelBlocked, ModelField, ModelImport, ModelPreview, Purpos
 use dc_app::problems::Problems;
 use dc_app::sim::{Box3, Colouring, OrbitCamera, Shading};
 use dc_app::{StrKey, Strings};
-use dc_geometry::Point3;
+use dc_geometry::{Affine3, Point3};
 use dc_job::Tier;
 use dc_job::sim::{CellSpec, Grid, Heightfield, Quality};
 use dc_project::{MeshUnits, Project, Units, UpAxis};
@@ -46,7 +50,7 @@ use eframe::egui_wgpu;
 
 use crate::shell::theme::{self, Palette};
 use crate::shell::window::Action;
-use crate::sim::renderer::{Extent, Look, Shot, StockRenderer};
+use crate::sim::renderer::{Extent, Look, Placed, Shot, StockRenderer};
 use crate::widgets::button::{ButtonSpec, Kind, button, text};
 use crate::widgets::icon::Icon;
 use crate::widgets::row;
@@ -68,7 +72,8 @@ const PREVIEW_MARGIN_PX: f32 = 12.0;
 /// The proportion link's column right of the two size fields, px.
 const LINK_COLUMN_PX: f32 = 32.0;
 /// The longest side of the model in the preview's own space, mm: the
-/// preview shows a shape, whatever size its file gives it.
+/// preview shows a shape, whatever size its file gives it. A mesh's
+/// height counts as a side; a heightmap's does not, as before.
 const PREVIEW_SIDE_MM: f64 = 100.0;
 /// The least height a surface stands at in the preview, mm. The
 /// Simulate step's renderer draws a cell at the stock's bottom as cut
@@ -86,8 +91,15 @@ struct Preview {
     picture: Option<egui::TextureHandle>,
     /// Which theme the picture was tinted for.
     dark: bool,
-    /// The model as a stock of its own heights, and its shading.
+    /// A picture of heights as a stock of its own heights, and its
+    /// shading.
     field: Option<(Heightfield, Shading)>,
+    /// [`ModelImport::preview_key`] of the mesh whose triangles are on
+    /// the GPU.
+    solid_key: Option<u64>,
+    /// The box of that mesh as it is drawn; `None` when the device
+    /// could not take it.
+    solid: Option<Box3>,
     /// The Simulate step's renderer, with a stock of its own.
     renderer: Option<StockRenderer>,
     /// Whether the field is on the GPU.
@@ -221,9 +233,12 @@ fn refresh(ctx: &egui::Context, sheet: &mut Sheet, palette: &Palette) {
     if preview.key != Some(key) {
         preview.key = Some(key);
         preview.shown = sheet.model.preview();
+        // A mesh is drawn as its triangles, made where there is a GPU
+        // to draw them ([`turning_mesh`]).
         preview.field = preview
             .shown
             .as_ref()
+            .filter(|_| !sheet.model.is_mesh())
             .and_then(standing)
             .map(|field| (Shading::of(&field), field))
             .map(|(shading, field)| (field, shading));
@@ -481,8 +496,14 @@ fn preview(
             StrokeKind::Inside,
         );
     };
-    let preview = &mut sheet.preview;
-    let drawn = render_state.and_then(|state| turning(ui, rect, &response, state, preview));
+    let Sheet { model, preview, .. } = sheet;
+    let drawn = render_state.and_then(|state| {
+        if model.is_mesh() {
+            turning_mesh(ui, rect, &response, state, model, preview)
+        } else {
+            turning(ui, rect, &response, state, preview)
+        }
+    });
     if let Some(texture) = drawn {
         painter.image(
             texture,
@@ -529,9 +550,123 @@ fn preview(
     );
 }
 
-/// The model drawn by the Simulate step's renderer into `rect`, turned
-/// by a drag of `response`: egui's handle to the picture, or `None` when
-/// there is nothing to draw or the device cannot hold it.
+/// A mesh drawn as its own triangles into `rect`, turned by a drag of
+/// `response`, under it too: egui's handle to the picture, or `None`
+/// when there is nothing to draw or the device cannot hold it, and the
+/// picture from above is shown.
+fn turning_mesh(
+    ui: &Ui,
+    rect: egui::Rect,
+    response: &egui::Response,
+    state: &egui_wgpu::RenderState,
+    model: &ModelImport,
+    preview: &mut Preview,
+) -> Option<egui::TextureId> {
+    let palette = Palette::current(ui);
+    let renderer = preview
+        .renderer
+        .get_or_insert_with(|| StockRenderer::new(state));
+    if preview.solid_key != preview.key {
+        preview.solid_key = preview.key;
+        preview.solid = None;
+        renderer.keep_meshes(&[]);
+        if let (Some(key), Some(mesh)) = (preview.key, model.preview_mesh()) {
+            let bounds = mesh.bounds();
+            let longest = (bounds.max.x - bounds.min.x)
+                .max(bounds.max.y - bounds.min.y)
+                .max(bounds.max.z - bounds.min.z);
+            if longest.is_finite() && longest > 0.0 && renderer.set_mesh(key, &mesh).is_ok() {
+                let scale = PREVIEW_SIDE_MM / longest;
+                let place = Affine3::scale(scale, scale, scale);
+                let drawn = Box3 {
+                    min: place.apply(bounds.min),
+                    max: place.apply(bounds.max),
+                };
+                renderer.set_models(key, || vec![Placed::of(key, place)]);
+                preview.solid = Some(drawn);
+                // The camera frames the new shape from where it looked.
+                if let Some(camera) = preview.camera.as_mut() {
+                    camera.fit(drawn);
+                }
+            }
+        }
+    }
+    let bounds = preview.solid?;
+    let viewport_px = (f64::from(rect.width()), f64::from(rect.height()));
+    let camera = preview
+        .camera
+        .get_or_insert_with(|| OrbitCamera::framing(bounds, viewport_px));
+    camera.viewport_px = viewport_px;
+    if response.dragged() {
+        let delta = response.drag_delta();
+        camera.orbit_free(f64::from(delta.x), f64::from(delta.y));
+    }
+    let look = Look {
+        model: Some(palette.sim_model),
+        stock_drawn: false,
+        ..look(palette)
+    };
+    // There is no stock: nothing of its size is read.
+    let extent = Extent {
+        cell_mm: 0.0,
+        top_mm: 0.0,
+        width_mm: 0.0,
+        height_mm: 0.0,
+        deepest_mm: 0.0,
+    };
+    let shot = shot(ui, rect, camera, bounds);
+    renderer.draw(state, shot, &look, extent)
+}
+
+/// What the preview is drawn with: the model's colour, alone and solid.
+fn look(palette: &Palette) -> Look {
+    Look {
+        background: palette.viewport_bg,
+        stock: palette.sim_model,
+        bed: None,
+        colouring: Colouring::Material,
+        runs: Vec::new(),
+        ramp: palette.depth_ramp,
+        uncut: None,
+        gouge: None,
+        tool: (palette.sim_tool, palette.sim_tool_shank),
+        // The preview is the model alone, solid.
+        stock_opacity_percent: 100,
+        model: None,
+        stock_drawn: true,
+    }
+}
+
+/// The picture `camera` takes of `bounds` in `rect`.
+fn shot(ui: &Ui, rect: egui::Rect, camera: &OrbitCamera, bounds: Box3) -> Shot {
+    let pixels_per_point = ui.ctx().pixels_per_point();
+    // Whole pixels, a preview being a few hundred.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a preview's size in pixels, never negative"
+    )]
+    let size_px = [
+        (rect.width() * pixels_per_point).round().max(0.0) as u32,
+        (rect.height() * pixels_per_point).round().max(0.0) as u32,
+    ];
+    let eye = camera.eye();
+    // The renderer's edge: the eye is narrowed here.
+    #[expect(clippy::cast_possible_truncation, reason = "narrowed for the GPU")]
+    let eye = [eye.x as f32, eye.y as f32, eye.z as f32];
+    Shot {
+        view_projection: camera.view_projection(bounds).to_columns_f32(),
+        eye,
+        size_px,
+        tool_tip: None,
+        pixels_per_point,
+    }
+}
+
+/// A picture of heights drawn by the Simulate step's renderer into
+/// `rect`, as a stock of its own heights, turned by a drag of
+/// `response`: egui's handle to the picture, or `None` when there is
+/// nothing to draw or the device cannot hold it.
 fn turning(
     ui: &Ui,
     rect: egui::Rect,
@@ -559,30 +694,7 @@ fn turning(
         camera.orbit(f64::from(delta.x), f64::from(delta.y));
     }
     let grid = field.grid();
-    let pixels_per_point = ui.ctx().pixels_per_point();
-    // Whole pixels, a preview being a few hundred.
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a preview's size in pixels, never negative"
-    )]
-    let size_px = [
-        (rect.width() * pixels_per_point).round().max(0.0) as u32,
-        (rect.height() * pixels_per_point).round().max(0.0) as u32,
-    ];
-    let look = Look {
-        background: palette.viewport_bg,
-        stock: palette.sim_model,
-        bed: None,
-        colouring: Colouring::Material,
-        runs: Vec::new(),
-        ramp: palette.depth_ramp,
-        uncut: None,
-        gouge: None,
-        tool: (palette.sim_tool, palette.sim_tool_shank),
-        // The preview is the model alone, solid.
-        stock_opacity_percent: 100,
-    };
+    let look = look(palette);
     // The renderer's edge: lengths are narrowed here.
     #[expect(clippy::cast_possible_truncation, reason = "narrowed for the GPU")]
     let extent = Extent {
@@ -592,12 +704,7 @@ fn turning(
         height_mm: grid.height_mm() as f32,
         deepest_mm: 0.0,
     };
-    let shot = Shot {
-        view_projection: camera.view_projection(bounds).to_columns_f32(),
-        size_px,
-        tool_tip: None,
-        pixels_per_point,
-    };
+    let shot = shot(ui, rect, camera, bounds);
     renderer.draw(state, shot, &look, extent)
 }
 

@@ -10,6 +10,22 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **A model is drawn as it is.** The model sheet's preview and the
+  Simulate step draw a mesh as its own triangles, with its underside
+  and its overhangs, where they drew what could be seen from above (a
+  spoon had a flat bottom). **Layers ▸ Model** now draws the models
+  together with the cut stock: an opaque stock hides what it covers, a
+  model shows where the cut has reached it, and with **Stock opacity**
+  lowered the whole model is seen inside what is left. With no
+  operation enabled the models stand in the stock's outline. A view
+  that shows a model can be dragged under the bed to look from below.
+  What is cut is unchanged, and so is every program: an operation
+  still works from a model's height seen from above, and an overhang
+  is still cut as a wall
+  ([Models](docs/book/src/user-guide/models.md),
+  [Simulation](docs/book/src/user-guide/simulation.md#the-model-layer),
+  [ADR-0003](docs/adr/0003-heightfield-only-3d.md)).
+
 - **Surface Rough and Surface Finish: carve a 3D model.** A Surface
   Rough clears the stock above one or more models in levels, adding a
   level at every flat, and leaves a skin for the finish; a Surface

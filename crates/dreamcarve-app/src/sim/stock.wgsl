@@ -225,6 +225,34 @@ fn fs_stock(in: Varyings) -> @location(0) vec4<f32> {
     return vec4(clamp(colour * lit(normal) * darken * 0.62, vec3(0.0), vec3(1.0)), 1.0);
 }
 
+// The stock's underside, DreamCarve's own (phase 7): drawn only for an
+// eye under the bed, which a view that shows a model may be. A quad a
+// cell at the bottom, as the tops are at their heights, and none where
+// the cell is cut through; it is the material's colour, since no run
+// cut it.
+@vertex
+fn vs_bottom(@builtin(vertex_index) vertex: u32, @builtin(instance_index) row: u32) -> Varyings {
+    let i = vertex / 6u;
+    let c = corner(vertex);
+    let cell = globals.size.x;
+    let xy = on_board((f32(i) + c.x) * cell, (f32(row) + c.y) * cell);
+    var out: Varyings;
+    out.world = vec3(xy, 0.0);
+    out.cell = vec2(i, row);
+    out.cut_cell = out.cell;
+    out.face = vec3(0.0, 0.0, -1.0);
+    out.clip = globals.view_proj * vec4(out.world, 1.0);
+    if height_at(i32(i), i32(row)) <= THROUGH {
+        out.clip = vec4(0.0, 0.0, 2.0, 1.0);
+    }
+    return out;
+}
+
+@fragment
+fn fs_bottom(in: Varyings) -> @location(0) vec4<f32> {
+    return vec4(clamp(globals.stock.rgb * lit(in.face) * 0.62, vec3(0.0), vec3(1.0)), 1.0);
+}
+
 // The bed: a quad at the bottom, a margin wider than the board.
 @vertex
 fn vs_bed(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4<f32> {

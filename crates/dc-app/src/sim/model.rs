@@ -24,10 +24,11 @@
 //! simulation keeps and compares (`dc_sim::Design::kept`), is still the
 //! model's height seen from above. Nothing here reaches a program (S22).
 
-use dc_geometry::{Affine3, Point3, Transform, TriMesh};
-use dc_project::{HeightSamples, Model, Project};
+use dc_geometry::{Affine3, Point, Point3, Transform, TriMesh};
+use dc_project::{HeightSamples, Model, ModelShape, Project};
 
 use super::camera::Box3;
+use crate::generation::Fnv;
 use crate::scene::SceneModel;
 
 /// The most cells along a side of a heightmap's drawn surface: at most
@@ -60,9 +61,14 @@ pub fn model_place(
     z_top_mm: f64,
     z_bottom_mm: f64,
 ) -> Affine3 {
-    // Not yet.
-    let _ = (transform, natural_height_mm, z_top_mm, z_bottom_mm);
-    Affine3::IDENTITY
+    let z_scale = if natural_height_mm > 0.0 {
+        (z_top_mm - z_bottom_mm) / natural_height_mm
+    } else {
+        1.0
+    };
+    Affine3::scale(1.0, 1.0, z_scale)
+        .then(Affine3::translate(0.0, 0.0, z_bottom_mm))
+        .then(Affine3::from_plan(transform))
 }
 
 /// The visible instances of models in `project`, in file order, from
@@ -71,9 +77,41 @@ pub fn model_place(
 /// heights (a stock with no thickness) stands nowhere.
 #[must_use]
 pub fn drawn_models<'a>(project: &Project, models: &'a [SceneModel]) -> Vec<DrawnModel<'a>> {
-    // Not yet.
-    let _ = (project, models);
-    Vec::new()
+    models
+        .iter()
+        .filter(|placed| placed.visible)
+        .filter_map(|placed| {
+            let instance = project
+                .instances
+                .iter()
+                .find(|instance| instance.id == placed.instance)?;
+            let (top, bottom) = (instance.z_top_mm?, instance.z_bottom_mm?);
+            let natural = placed.local.natural_height_mm;
+            let place = model_place(placed.transform, natural, top, bottom);
+            let plan = placed.local.plan;
+            let mut corners = [plan.min.x, plan.max.x].into_iter().flat_map(|x| {
+                [plan.min.y, plan.max.y].into_iter().flat_map(move |y| {
+                    [0.0, natural]
+                        .into_iter()
+                        .map(move |z| Point3::new(x, y, z))
+                })
+            });
+            let first = place.apply(corners.next()?);
+            let mut bounds = Box3 {
+                min: first,
+                max: first,
+            };
+            for corner in corners {
+                bounds = grown(bounds, place.apply(corner));
+            }
+            Some(DrawnModel {
+                model: &placed.model,
+                key: placed.key,
+                place,
+                bounds,
+            })
+        })
+        .collect()
 }
 
 /// `bounds` grown to hold `p`.
@@ -103,9 +141,15 @@ pub fn joined(a: Box3, b: Box3) -> Box3 {
 /// build.
 #[must_use]
 pub fn drawn_key(drawn: &[DrawnModel<'_>]) -> u64 {
-    // Not yet.
-    let _ = drawn;
-    0
+    let mut hash = Fnv::new();
+    hash.bytes(&(drawn.len() as u64).to_le_bytes());
+    for model in drawn {
+        hash.bytes(&model.key.to_le_bytes());
+        for weight in model.place.rows().iter().flatten() {
+            hash.bytes(&weight.to_bits().to_le_bytes());
+        }
+    }
+    hash.0
 }
 
 /// How `place` maps a surface's direction: the rows of the inverse of
@@ -115,9 +159,31 @@ pub fn drawn_key(drawn: &[DrawnModel<'_>]) -> u64 {
 /// that flattens.
 #[must_use]
 pub fn normal_map(place: Affine3) -> [[f64; 3]; 3] {
-    // Not yet.
-    let _ = place;
-    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let [[a, b, c, _], [d, e, f, _], [g, h, i, _]] = place.rows();
+    let det = place.determinant();
+    if !(det.is_finite() && det != 0.0) {
+        return [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    }
+    // The cofactors are the inverse's transpose times the determinant:
+    // its sign is taken out, so a mirror does not turn a face inside out.
+    let s = det.signum();
+    [
+        [
+            s * (e * i - f * h),
+            s * (f * g - d * i),
+            s * (d * h - e * g),
+        ],
+        [
+            s * (c * h - b * i),
+            s * (a * i - c * g),
+            s * (b * g - a * h),
+        ],
+        [
+            s * (b * f - c * e),
+            s * (c * d - a * f),
+            s * (a * e - b * d),
+        ],
+    ]
 }
 
 /// `model`'s triangles in its own space, as [`model_place`] reads them:
@@ -130,9 +196,12 @@ pub fn normal_map(place: Affine3) -> [[f64; 3]; 3] {
 /// [`Model::key`].
 #[must_use]
 pub fn model_surface(model: &Model) -> Option<TriMesh> {
-    // Not yet.
-    let _ = model;
-    None
+    match &model.shape {
+        ModelShape::Mesh(_) => model.local_mesh().ok()?,
+        ModelShape::Heightmap(_) => {
+            heights_mesh(&model.local_heights().ok()??, HEIGHTMAP_MESH_CELLS)
+        }
+    }
 }
 
 /// The solid under a heightmap's surface: over its footprint, from 0 up
@@ -143,9 +212,63 @@ pub fn model_surface(model: &Model) -> Option<TriMesh> {
 /// or a footprint of no size.
 #[must_use]
 pub fn heights_mesh(samples: &HeightSamples, most_cells: u32) -> Option<TriMesh> {
-    // Not yet.
-    let _ = (samples, most_cells);
-    None
+    let (width_mm, height_mm) = (samples.width_mm, samples.height_mm);
+    let usable = |side: f64| side.is_finite() && side > 0.0;
+    if !(usable(width_mm) && usable(height_mm)) || samples.width_px == 0 || samples.height_px == 0 {
+        return None;
+    }
+    let most = most_cells.max(1);
+    let (nx, ny) = (samples.width_px.min(most), samples.height_px.min(most));
+    let node = |i: u32, j: u32| j * (nx + 1) + i;
+    let mut positions = Vec::with_capacity((nx as usize + 1) * (ny as usize + 1));
+    for j in 0..=ny {
+        for i in 0..=nx {
+            let (x, y) = (
+                width_mm * f64::from(i) / f64::from(nx),
+                height_mm * f64::from(j) / f64::from(ny),
+            );
+            let z = samples.at_nearest(Point::new(x, y)).unwrap_or(0.0);
+            positions.push(Point3::new(x, y, z.clamp(0.0, 1.0)));
+        }
+    }
+    let mut triangles =
+        Vec::with_capacity(2 * nx as usize * ny as usize + 6 * (nx as usize + ny as usize));
+    for j in 0..ny {
+        for i in 0..nx {
+            let (a, b, c, d) = (
+                node(i, j),
+                node(i + 1, j),
+                node(i + 1, j + 1),
+                node(i, j + 1),
+            );
+            triangles.push([a, b, c]);
+            triangles.push([a, c, d]);
+        }
+    }
+    // The footprint's edge, counter-clockwise seen from above.
+    let edge: Vec<u32> = (0..nx)
+        .map(|i| node(i, 0))
+        .chain((0..ny).map(|j| node(nx, j)))
+        .chain((0..nx).map(|i| node(nx - i, ny)))
+        .chain((0..ny).map(|j| node(0, ny - j)))
+        .collect();
+    let first_foot = u32::try_from(positions.len()).ok()?;
+    for &top in &edge {
+        let at = *positions.get(top as usize)?;
+        positions.push(Point3::new(at.x, at.y, 0.0));
+    }
+    let centre = u32::try_from(positions.len()).ok()?;
+    positions.push(Point3::new(width_mm / 2.0, height_mm / 2.0, 0.0));
+    let count = u32::try_from(edge.len()).ok()?;
+    for k in 0..count {
+        let next = (k + 1) % count;
+        let (top_a, top_b) = (*edge.get(k as usize)?, *edge.get(next as usize)?);
+        let (foot_a, foot_b) = (first_foot + k, first_foot + next);
+        triangles.push([top_a, foot_a, foot_b]);
+        triangles.push([top_a, foot_b, top_b]);
+        triangles.push([centre, foot_b, foot_a]);
+    }
+    TriMesh::new(positions, triangles).ok()
 }
 
 #[cfg(test)]

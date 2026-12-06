@@ -670,8 +670,8 @@ fn display(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             ] {
                 let _ = checkbox(ui, salt, on, strings.get(key));
             }
-            // Model (phase 7, capability 133): the project's models in
-            // place of the cut stock; off, with the reason, while the
+            // Model (phase 7, capability 133): the project's models,
+            // drawn with the cut stock; off, with the reason, while the
             // project shows none.
             let has_model = app.shows_a_model();
             ui.add_enabled_ui(has_model, |ui| {

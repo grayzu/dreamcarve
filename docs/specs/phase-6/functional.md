@@ -529,7 +529,9 @@ within 0.001 mm.
 152. **Looking around** (111). Top's view has +X to the right and +Y up
      the screen; Fit frames the stock and the bed in every preset with
      the same margin; the read-out over a Pocket's floor reads its
-     depth and its name; no drag takes the eye under the bed.
+     depth and its name; no drag takes the eye under the bed (but
+     while the view shows a model: phase 7's capability 133, as
+     amended 2026-12-06).
 153. **`dreamcarve simulate`** (125). For each of the coaster, the
      plaque, the sign and the hook plate, every pixel of the PNG is
      within one level of the committed one and the report's numbers

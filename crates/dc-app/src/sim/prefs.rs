@@ -61,8 +61,8 @@ pub struct Layers {
     pub bed: bool,
     /// The machine origin's axes.
     pub origin: bool,
-    /// The project's models, as the pale surface they ask to stay, in
-    /// place of the cut stock (phase 7, capability 133).
+    /// The project's models, as their own triangles in a pale colour,
+    /// drawn with the cut stock (phase 7, capability 133).
     pub model: bool,
 }
 

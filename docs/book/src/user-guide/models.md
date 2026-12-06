@@ -34,7 +34,9 @@ The file's extension says what it is:
 
 Both kinds open the **model sheet**: the file, a line of facts (*STL ·
 2 432 triangles · 1 body · 60 × 60 × 8 mm*), the model in 3D as it will
-stand (drag to turn it), and what the file does not say. Its one
+stand, and what the file does not say. Drag the preview to turn it; a
+mesh is drawn as it is, so you can turn it over and look at its
+underside. Its one
 button says what it adds: *Add 1 model*, *Add 2 models*, or *Create
 project*. It is off, with the reason as its tooltip, until everything
 it needs is set.
@@ -168,8 +170,11 @@ with no model part are refused as unreadable.
 
 ## What a model cannot be
 
-DreamCarve cuts from above, with three axes. A model is what can be
-seen from straight above; ADR-0003 records why.
+DreamCarve cuts from above, with three axes. What is cut of a model is
+what can be seen from straight above; ADR-0003 records why. What is
+*drawn* is the whole model: the preview and the
+[Simulate step](simulation.md#the-model-layer) show its underside and
+its overhangs as they are, so you can see what the cut will not reach.
 
 - **Overhangs are cut as walls.** Whatever is under an overhang, the
   underside of a mushroom's cap or the space under a bridge, cannot be
