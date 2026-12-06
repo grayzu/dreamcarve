@@ -877,6 +877,9 @@ struct MeshRead {
     open: bool,
     /// The mesh standing each of the [`STANDS`] ways, or why it cannot.
     stands: Vec<Result<Arc<Standing>, String>>,
+    /// The bodies as one mesh, in the file's own numbers: what the
+    /// preview's triangles are made from ([`ModelImport::preview_mesh`]).
+    data: Arc<MeshData>,
 }
 
 /// A picture of heights, read, with a small copy for the preview.
@@ -1593,6 +1596,25 @@ impl ModelImport {
         }
     }
 
+    /// A mesh's own triangles as the choices stand it, in the file's
+    /// numbers, its lowest point at 0: what the preview draws where the
+    /// window has a GPU, underside and overhangs with them (capability
+    /// 133). `None` for a picture of heights, which is drawn as its
+    /// surface, and for a file that is not read or cannot stand this
+    /// way.
+    ///
+    /// It reads every triangle; the sheet asks when
+    /// [`ModelImport::preview_key`] changes.
+    #[must_use]
+    pub fn preview_mesh(&self) -> Option<dc_geometry::TriMesh> {
+        // A way it cannot stand has no picture either.
+        self.stand()?.as_ref().ok()?;
+        let mesh = self.mesh()?;
+        standing_model(self.stem(), &mesh.data, self.up, self.flipped)
+            .local_mesh()
+            .ok()?
+    }
+
     /// A number that changes when what [`ModelImport::preview`] draws
     /// does, and on nothing else: the sheet makes its picture again only
     /// then.
@@ -1705,6 +1727,25 @@ impl ModelImport {
     }
 }
 
+/// The file's mesh `data` as a model standing `up`, flipped or not, for
+/// the sheet to look at. The size is read in the file's own numbers:
+/// the units scale it and change nothing else.
+fn standing_model(name: &str, data: &Arc<MeshData>, up: UpAxis, flipped: bool) -> Model {
+    Model {
+        id: ModelId::new("preview"),
+        name: name.to_owned(),
+        source: None,
+        shape: ModelShape::Mesh(MeshModel {
+            units: MeshUnits::Mm,
+            up,
+            flipped,
+            turn_x_deg: 0.0,
+            turn_y_deg: 0.0,
+            data: Arc::clone(data),
+        }),
+    }
+}
+
 /// A mesh file with what the sheet shows of it: its triangles, whether
 /// its skin has holes, and the whole file standing each of the six ways.
 fn mesh_read(name: &str, file: MeshFile) -> MeshRead {
@@ -1734,21 +1775,7 @@ fn mesh_read(name: &str, file: MeshFile) -> MeshRead {
     let stands = STANDS
         .iter()
         .map(|(up, flipped)| {
-            let model = Model {
-                id: ModelId::new("preview"),
-                name: stem(name).to_owned(),
-                source: None,
-                // The size is read in the file's own numbers: the units
-                // scale it and change nothing else.
-                shape: ModelShape::Mesh(MeshModel {
-                    units: MeshUnits::Mm,
-                    up: *up,
-                    flipped: *flipped,
-                    turn_x_deg: 0.0,
-                    turn_y_deg: 0.0,
-                    data: Arc::clone(&data),
-                }),
-            };
+            let model = standing_model(stem(name), &data, *up, *flipped);
             dc_job::model::standing(&model, MODEL_PREVIEW_PX)
                 .map_err(|e| e.to_string())
                 .and_then(|standing| {
@@ -1770,6 +1797,7 @@ fn mesh_read(name: &str, file: MeshFile) -> MeshRead {
         triangles,
         open,
         stands,
+        data,
     }
 }
 

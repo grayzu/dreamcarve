@@ -2311,6 +2311,8 @@ fn type_in_field(h: &mut H, label: &str, text: &str) {
 /// - `d`: the Shape menu and the tool strip with a model selected.
 /// - `e`: Simulate: the relief with no operation and with its cut-out,
 ///   and the plaque with a model in it, the Model layer off and on.
+/// - `i`: a model drawn as its own triangles ([`phase7_meshes`]): a
+///   spoon in the sheet and on Simulate, from above and from below.
 /// - `f`: links ([`phase7_links`]): the change line, what an update
 ///   changed, Source in each state, and the Export step's warning.
 /// - `g`: gouges ([`phase7_gouges`]): the list, the tint, the summary
@@ -2514,6 +2516,97 @@ fn phase7_review() {
     phase7_links(&shots);
     phase7_gouges(&shots);
     phase7_surface(&shots);
+    phase7_meshes(&shots);
+}
+
+/// Scenes `i` of [`phase7_review`] (2026-12-06): a model drawn as its
+/// own triangles. A spoon ([`common::spoon`]), whose underside is
+/// rounded and whose bowl is dished: in the model sheet's preview from
+/// above and turned to look from below; on the Simulate step with no
+/// operation, in the stock's outline, from above and from below; and
+/// with its cut-out and the Model layer on, the stock opaque, the stock
+/// a veil, and the veil from below.
+fn phase7_meshes(shots: &Shots) {
+    let dir = scratch("phase7-meshes");
+    let drag_up = |h: &mut H, rect: egui::Rect, by: f32| {
+        let from = rect.center();
+        common::drag(
+            h,
+            from,
+            from + egui::vec2(-40.0, -by),
+            egui::PointerButton::Primary,
+        );
+    };
+
+    // The sheet.
+    let file = dir.join("spoon.stl");
+    std::fs::write(&file, common::stl_of(&common::spoon(160.0))).unwrap();
+    if let Some(mut h) = window(&dir, None, 1440.0, 900.0) {
+        let mut stock = h.state().app().project().stock.clone();
+        stock.width_mm = 200.0;
+        stock.height_mm = 80.0;
+        stock.thickness_mm = Some(20.0);
+        h.state_mut()
+            .app_mut()
+            .run(dc_app::Command::SetStock(stock))
+            .unwrap();
+        h.run();
+        drop_and_wait(&mut h, &file);
+        h.get_by_role(Role::Dialog)
+            .get_by_role_and_label(Role::RadioButton, "Millimetres")
+            .click();
+        h.run();
+        shots.take(&mut h, "i1-sheet-spoon-from-above");
+        let preview = h
+            .get_by_role(Role::Dialog)
+            .get_by_role_and_label(Role::Image, "Preview")
+            .rect();
+        drag_up(&mut h, preview, 110.0);
+        shots.take(&mut h, "i2-sheet-spoon-from-below");
+    }
+
+    // Simulate, with no operation: the spoon in the stock's outline.
+    let alone = common::spoon_job(&dir, false);
+    if let Some(mut h) = window(&dir, Some(alone), 1440.0, 900.0) {
+        common::settle(&mut h);
+        command_key(&h, egui::Key::Num5);
+        h.run();
+        common::settle(&mut h);
+        shots.take(&mut h, "i3-simulate-spoon-no-operation");
+        let pane = h.state().layout().viewport;
+        drag_up(&mut h, pane, 110.0);
+        shots.take(&mut h, "i4-simulate-spoon-no-operation-from-below");
+    }
+
+    // With its cut-out: the Model layer draws the spoon with the stock.
+    let cut = common::spoon_job(&dir, true);
+    if let Some(mut h) = window(&dir, Some(cut), 1440.0, 900.0) {
+        common::settle(&mut h);
+        command_key(&h, egui::Key::Num5);
+        h.run();
+        common::settle(&mut h);
+        h.state_mut().app_mut().prefs_mut().sim.layers.model = true;
+        h.run();
+        shots.take(&mut h, "i5-simulate-spoon-model-layer");
+        h.state_mut()
+            .app_mut()
+            .prefs_mut()
+            .sim
+            .stock_opacity_percent = 30;
+        h.run();
+        shots.take(&mut h, "i6-simulate-spoon-model-layer-veil");
+        let pane = h.state().layout().viewport;
+        drag_up(&mut h, pane, 110.0);
+        shots.take(&mut h, "i7-simulate-spoon-model-layer-veil-from-below");
+        h.state_mut()
+            .app_mut()
+            .prefs_mut()
+            .sim
+            .stock_opacity_percent = 100;
+        h.run();
+        shots.take(&mut h, "i8-simulate-spoon-model-layer-from-below");
+    }
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// Scenes `h` of [`phase7_review`] (slice 12): the two surface

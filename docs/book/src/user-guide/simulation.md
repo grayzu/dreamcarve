@@ -71,7 +71,9 @@ The pill at the Viewport's top left has four views and **Fit**.
 | **Front** | 1 | The operator's side |
 | **Right** | 3 | The right |
 
-The view is in perspective, and it cannot go under the bed.
+The view is in perspective, and it cannot go under the bed, except
+while it shows a model ([the Model layer](#the-model-layer)): then a
+drag takes it on down, as far as straight below.
 
 When the pointer is over the stock, the read-out at the bottom left
 gives the X, Y and Z of the surface under it, measured from the origin
@@ -213,12 +215,27 @@ material.
 
 ### The Model layer
 
-**Layers ▸ Model** draws the project's models, pale, in place of the
+**Layers ▸ Model** draws the project's models, pale, together with the
 cut stock: what you are about to carve, to compare with what the cut
-leaves. While it is on the gouge tint is not drawn; the list and the
-count stay. A project with no enabled operation shows its models as they
-stand in the stock, so a model can be looked at before any operation
-exists.
+leaves. A model is drawn as it is, with its underside and its
+overhangs, not as the cut will leave it: the stock beside it still
+shows the wall the cut leaves under an overhang.
+
+The stock hides what it covers. At a **Stock opacity** of 100 % a model
+shows only where the cut has reached it, or gone below it: a finished
+surface turns pale, and material still to come off stays the stock's
+colour. Lower **Stock opacity** and the stock becomes a veil with the
+whole model inside it. Stock that stands within a cell and a half of the
+model is drawn as the model, since the grid cannot tell them apart. The
+gouge and uncut-material tints stay on the stock; where a gouge has cut
+below a model, the model stands through the stock there.
+
+While **Model** is on you can drag the view under the bed and look at
+the model, and the stock, from below.
+
+A project with no enabled operation shows its models standing in the
+outline of the stock, so a model can be looked at, from every side,
+before any operation exists.
 
 ## Display
 
@@ -226,8 +243,8 @@ exists.
 | --- | --- |
 | **Quality** | How finely the stock is divided: **Draft**, **Standard** or **Fine**, 512, 1024 or 2048 cells along its longer side. The cell size is shown under it |
 | **Colour** | **Material**: one colour. **By operation**: each cut place takes the colour of the operation that cut it last. **By depth**: each cut place takes its depth's colour, from the stock top to the deepest cut. The uncut top keeps the material's colour in all three |
-| **Stock opacity** | How solid the stock is drawn, from 10 % to 100 % (the default), in steps of 5 %. Below 100 % the toolpath, the tool, the bed and the origin show through the stock, or through the models while **Model** is on. Drag the slider or click along it; with the keyboard on it, the arrow keys step it |
-| **Layers** | What is drawn besides the stock: the tool, the toolpath of the operation being shown, its rapids, the bed and the origin; and **Model**, the models in place of the stock ([above](#the-model-layer)) |
+| **Stock opacity** | How solid the stock is drawn, from 10 % to 100 % (the default), in steps of 5 %. Below 100 % the toolpath, the tool, the bed and the origin show through the stock, and so do the models while **Model** is on. Drag the slider or click along it; with the keyboard on it, the arrow keys step it |
+| **Layers** | What is drawn besides the stock: the tool, the toolpath of the operation being shown, its rapids, the bed and the origin; and **Model**, the project's models as they are ([above](#the-model-layer)) |
 
 The stock is divided into square **cells**, each holding one height. A
 wall's position is true to within one cell, and a depth is true at a

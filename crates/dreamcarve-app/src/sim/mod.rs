@@ -14,6 +14,16 @@
 //! dimmed. Nothing here is saved, and nothing here reaches a program
 //! (S22).
 //!
+//! A model is drawn as its own triangles, with the stock (phase 7,
+//! capability 133; ADR-0003's amendment of 2026-12-06): the Model layer
+//! adds the project's models to the picture and changes nothing else of
+//! it. The stock is still the heightfield the cut leaves, its tints,
+//! the tool and the read-out are still its own, and Stock opacity says
+//! how much of the models it hides: all it covers at 100 %, and below
+//! that it is a veil over them. While nothing is cut (a model and no
+//! operation) the models stand in the stock's outline. A view that
+//! shows a model may look at it from under the bed.
+//!
 //! Without a wgpu device (egui's CPU test harness) there is no picture:
 //! the card, the pills and the transport are drawn all the same, so the
 //! window's tests read them.
@@ -28,7 +38,7 @@ use std::sync::Arc;
 use dc_app::App;
 use dc_app::sim::{
     Blocked, Box3, Built, Hit, Layers, OrbitCamera, Shading, SimState, Speed, Transport, View3,
-    checks_gouges, probe, tool_mesh,
+    checks_gouges, drawn_key, drawn_models, joined, model_surface, probe, tool_mesh,
 };
 use dc_app::{StrKey, operations};
 use dc_geometry::Point3;
@@ -43,7 +53,7 @@ use crate::shell::theme::{self, Palette};
 use crate::shell::window::{Action, FrameState, shortcut_action};
 use crate::viewport::{self, Margins};
 use crate::widgets::card::mask_corners;
-use renderer::{Extent, Line, Look, RenderError, Shot, StockRenderer};
+use renderer::{Extent, Line, Look, Placed, RenderError, Shot, StockRenderer};
 
 /// Zoom per scrolled point: PureCutCNC's `exp(Δ · 0.0015)` (design,
 /// "The camera and the read-out").
@@ -78,16 +88,35 @@ const fn narrowed(p: Point3) -> [f32; 3] {
 
 /// The lines drawn over the stock (capability 117): the cutting moves of
 /// the runs `shown` of `built` in their operation's colour and their
-/// rapids dashed, as `layers` has them on, and the origin's three axes
-/// from `origin`.
+/// rapids dashed, as `layers` has them on, the origin's three axes from
+/// `origin`, and the twelve edges of `outline`, the stock's box, while
+/// the stock itself is not drawn.
 fn lines(
     built: Option<&Built>,
     shown: std::ops::Range<usize>,
     layers: Layers,
     palette: &Palette,
     origin: Option<(Point3, f64)>,
+    outline: Option<Box3>,
 ) -> Vec<Line> {
     let mut lines = Vec::new();
+    if let Some(stock) = outline {
+        let corners = stock.corners();
+        // Two corners a bit apart are an edge: their numbers differ in
+        // one of X, Y and Z.
+        for (a, from) in corners.iter().enumerate() {
+            for (b, to) in corners.iter().enumerate().skip(a + 1) {
+                if (a ^ b).is_power_of_two() {
+                    lines.push(Line {
+                        a: narrowed(*from),
+                        b: narrowed(*to),
+                        colour: palette.viewport_stock,
+                        dashed: false,
+                    });
+                }
+            }
+        }
+    }
     if let Some(built) = built.filter(|_| layers.toolpath || layers.rapids) {
         for (planned, run) in built
             .plan
@@ -209,12 +238,6 @@ struct Shown {
     shading: Shading,
     /// Whether every cell is on the GPU.
     uploaded: bool,
-    /// The project's models as a stock of the heights they ask to stay,
-    /// with its shading (phase 7, capability 133): made when the Model
-    /// layer first shows them.
-    model: Option<(Heightfield, Shading)>,
-    /// Whether the GPU holds the models, not the stock.
-    model_on_gpu: bool,
 }
 
 /// The Simulate step's view state.
@@ -235,6 +258,12 @@ pub(crate) struct SimView {
     hover: Option<Hit>,
     /// Why the stock cannot be drawn, when it cannot.
     error: Option<RenderError>,
+    /// What the models on the GPU were made of
+    /// ([`dc_app::sim::drawn_key`]): they are sent again only when a
+    /// model or where it stands changes.
+    models_key: Option<u64>,
+    /// Why the models cannot be drawn, when they cannot.
+    model_error: Option<RenderError>,
     /// Whether the stock is being dragged, for the floating controls.
     dragging: bool,
 }
@@ -321,8 +350,6 @@ impl SimView {
                     transport: Transport::new(playback, speed),
                     shading: Shading::default(),
                     uploaded: false,
-                    model: None,
-                    model_on_gpu: false,
                 });
             }
             return;
@@ -366,8 +393,6 @@ impl SimView {
                 transport: Transport::new(playback, Speed::default()),
                 shading: Shading::default(),
                 uploaded: false,
-                model: None,
-                model_on_gpu: false,
             })
         });
     }
@@ -486,40 +511,53 @@ impl SimView {
             ui.ctx().request_repaint();
         }
         let dirty = shown.transport.take_dirty();
-        // The Model layer (phase 7, capability 133): the models in place
-        // of the cut stock. With no run to show, the models are what
-        // there is to see, whatever the layer says.
-        let shows_model = shown.built.as_ref().is_some_and(|built| {
-            !built.design.kept().is_empty() && (prefs.layers.model || built.plan.runs.is_empty())
-        });
-        if shows_model && shown.model.is_none() {
-            shown.model = shown
-                .built
-                .as_ref()
-                .and_then(|built| {
-                    let field = Heightfield::standing(
-                        *built.design.grid(),
-                        built.finished.top_z_mm(),
-                        built.design.kept(),
-                    )
-                    .ok()?;
-                    Some((Shading::of(&field), field))
-                })
-                .map(|(shading, field)| (field, shading));
+        // The Model layer (phase 7, capability 133): the models, as
+        // their own triangles, with the stock. With no run to show the
+        // models are what there is to see, whatever the layer says, and
+        // the stock is only its outline: an uncut block would hide them
+        // and says nothing.
+        let alone = shown
+            .built
+            .as_ref()
+            .is_some_and(|built| built.plan.runs.is_empty());
+        let shows_model = state.app.shows_a_model() && (prefs.layers.model || alone);
+        let stock_drawn = !(shows_model && alone);
+        let mut models_box = None;
+        if !shows_model && self.model_error.take().is_some() {
+            // Asked for again, they are tried again.
+            self.models_key = None;
         }
-        let shows_model = shows_model && shown.model.is_some();
-        if shows_model != shown.model_on_gpu {
-            shown.model_on_gpu = shows_model;
-            shown.uploaded = false;
-        }
-        if let (Some(renderer), true, Some((field, shading))) =
-            (self.renderer.as_mut(), shows_model, shown.model.as_ref())
-        {
-            if !shown.uploaded {
-                shown.uploaded = true;
-                self.error = renderer.upload(field, shading, None, None).err();
+        if let (true, Some(renderer)) = (shows_model, self.renderer.as_mut()) {
+            let drawn = drawn_models(state.app.project(), state.app.scene().models());
+            models_box = drawn.iter().map(|model| model.bounds).reduce(joined);
+            let models_key = drawn_key(&drawn);
+            if self.models_key != Some(models_key) {
+                self.models_key = Some(models_key);
+                self.model_error = None;
+                let keys: Vec<u64> = drawn.iter().map(|model| model.key).collect();
+                renderer.keep_meshes(&keys);
+                for model in &drawn {
+                    if renderer.has_mesh(model.key) {
+                        continue;
+                    }
+                    // A model that cannot be read is not drawn:
+                    // validation says what is wrong with it.
+                    let Some(mesh) = model_surface(model.model) else {
+                        continue;
+                    };
+                    if let Err(error) = renderer.set_mesh(model.key, &mesh) {
+                        self.model_error = Some(error);
+                    }
+                }
+                renderer.set_models(models_key, || {
+                    drawn
+                        .iter()
+                        .map(|model| Placed::of(model.key, model.place))
+                        .collect()
+                });
             }
-        } else if let Some(renderer) = self.renderer.as_mut() {
+        }
+        if let Some(renderer) = self.renderer.as_mut() {
             let flags = shown
                 .built
                 .as_ref()
@@ -546,6 +584,10 @@ impl SimView {
         let resized = (camera.viewport_px.0 - viewport_px.0).abs() > 0.5
             || (camera.viewport_px.1 - viewport_px.1).abs() > 0.5;
         camera.viewport_px = viewport_px;
+        // Only a view that shows a model looks from under the bed.
+        if !shows_model {
+            camera.hold_above();
+        }
         if self.fit_pending || (self.fitted && (resized || self.framed != Some(bounds))) {
             camera.fit(bounds);
             self.fit_pending = false;
@@ -567,6 +609,9 @@ impl SimView {
                 || ui.input(|i| i.modifiers.shift);
             if slides {
                 camera.pan(dx, dy);
+            } else if shows_model {
+                // A model's underside is there to be looked at.
+                camera.orbit_free(dx, dy);
             } else {
                 camera.orbit(dx, dy);
             }
@@ -604,13 +649,16 @@ impl SimView {
 
         // What the pointer is over, for the read-out.
         let field = shown.transport.field();
-        // The read-out is the stock's: over the models it says nothing.
+        // The read-out is the stock's, a model in front of it or not:
+        // it reads where the cut left the stock. With no stock drawn it
+        // says nothing.
         self.hover = at
-            .filter(|_| !response.dragged() && !shows_model)
+            .filter(|_| !response.dragged() && stock_drawn)
             .and_then(|at| probe(field, camera.ray(at)));
 
         // The picture.
-        let Some(renderer) = self.renderer.as_mut().filter(|_| self.error.is_none()) else {
+        let drawable = self.error.is_none() && self.model_error.is_none();
+        let Some(renderer) = self.renderer.as_mut().filter(|_| drawable) else {
             return;
         };
         let Some(render_state) = &self.render_state else {
@@ -619,11 +667,11 @@ impl SimView {
         let grid = field.grid();
         let finished = shown.transport.playback().is_finished();
         // The tool, where the playback has it (capability 115).
-        // The tool cuts the stock: over the models it is not drawn.
+        // The tool cuts the stock: with no stock drawn it is not either.
         let pose = shown
             .transport
             .pose()
-            .filter(|_| prefs.layers.tool && !shows_model);
+            .filter(|_| prefs.layers.tool && stock_drawn);
         let tool_tip = pose.zip(shown.built.as_ref()).and_then(|(pose, built)| {
             let cutter = built.runs.get(pose.run)?.cutter.cutter;
             renderer.set_tool(key((Arc::as_ptr(built) as usize, pose.run)), || {
@@ -682,24 +730,30 @@ impl SimView {
             run_range.start,
             (layers.toolpath, layers.rapids, layers.origin, palette.dark),
             (zero.x.to_bits(), zero.y.to_bits(), zero.z.to_bits()),
+            stock_drawn,
+            (
+                bounds.max.x.to_bits(),
+                bounds.max.y.to_bits(),
+                bounds.max.z.to_bits(),
+            ),
         ));
+        // The stock that is not drawn is still where the models stand.
+        let outline = (!stock_drawn).then_some(bounds);
         renderer.set_lines(lines_key, || {
-            lines(built, run_range, layers, palette, Some((zero, axis_mm)))
+            lines(
+                built,
+                run_range,
+                layers,
+                palette,
+                Some((zero, axis_mm)),
+                outline,
+            )
         });
         let look = Look {
             background: palette.viewport_bg,
-            stock: if shows_model {
-                palette.sim_model
-            } else {
-                palette.sim_stock
-            },
+            stock: palette.sim_stock,
             bed: prefs.layers.bed.then_some(palette.sim_bed),
-            // A model is one pale surface: no operation cut it.
-            colouring: if shows_model {
-                dc_app::sim::Colouring::Material
-            } else {
-                prefs.colouring
-            },
+            colouring: prefs.colouring,
             runs: shown.built.as_ref().map_or_else(Vec::new, |built| {
                 built
                     .plan
@@ -710,17 +764,19 @@ impl SimView {
             }),
             ramp: palette.depth_ramp,
             // The check is of the finished stock (capability 120).
-            uncut: (prefs.uncut_shown && finished && shown.built.is_some() && !shows_model)
+            uncut: (prefs.uncut_shown && finished && shown.built.is_some())
                 .then_some(palette.status_warning.stroke),
             // Gouges need no switch (phase 7, capability 152): on the
             // finished stock whenever the simulation checks for them.
-            // The models shown in its place are what was to stay, and
-            // carry no tint: the Result section's list and the summary
-            // line still say what was found.
-            gouge: (finished && !shows_model && shown.built.as_deref().is_some_and(checks_gouges))
+            // The tints are the stock's, the Model layer on or off; a
+            // model drawn with it carries none, and where the stock is
+            // cut below a model the model stands through it.
+            gouge: (finished && shown.built.as_deref().is_some_and(checks_gouges))
                 .then_some(palette.status_gouge),
             tool: (palette.sim_tool, palette.sim_tool_shank),
             stock_opacity_percent: prefs.stock_opacity_percent(),
+            model: shows_model.then_some(palette.sim_model),
+            stock_drawn,
         };
         // The bed reaches past the board: the far plane must hold it.
         let margin = (grid.width_mm().max(grid.height_mm()) * 0.05).max(10.0);
@@ -728,6 +784,8 @@ impl SimView {
             min: Point3::new(-margin, -margin, 0.0),
             max: Point3::new(bounds.max.x + margin, bounds.max.y + margin, bounds.max.z),
         };
+        // And a model that stands past the board.
+        let scene = models_box.map_or(scene, |models| joined(scene, models));
         let pixels_per_point = ui.ctx().pixels_per_point();
         // Whole pixels, a card being a few thousand at most.
         #[expect(
@@ -764,6 +822,7 @@ impl SimView {
         };
         let shot = Shot {
             view_projection: camera.view_projection(scene).to_columns_f32(),
+            eye: narrowed(camera.eye()),
             size_px,
             tool_tip,
             pixels_per_point,
@@ -865,6 +924,8 @@ pub(crate) fn show(
                 sentence(ui, pane, strings.get(StrKey::SimViewNoStock));
             } else if view.error.is_some() {
                 sentence(ui, pane, strings.get(StrKey::SimViewTooFine));
+            } else if view.model_error.is_some() {
+                sentence(ui, pane, strings.get(StrKey::SimViewModelTooLarge));
             } else if !matches!(state.app.sim_state(), SimState::Current)
                 && view
                     .shown

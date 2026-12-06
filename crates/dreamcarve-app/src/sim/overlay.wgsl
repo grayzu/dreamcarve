@@ -8,8 +8,9 @@
 
 // What is drawn over the simulated stock, in the same pass and against
 // the same depth buffer (phase 6 design, "The renderer", draws 4 and 5):
-// the tool where the playback has it, and lines in the world (the
-// toolpath of the operation being shown, its rapids, the origin's axes).
+// the tool where the playback has it, lines in the world (the toolpath
+// of the operation being shown, its rapids, the origin's axes), and the
+// project's models as their own triangles (phase 7, capability 133).
 //
 // From upstream: the tool is a cutting part and a plain shank, each its
 // own colour, lit by the stock's two lights. Changed: the mesh is one
@@ -17,7 +18,9 @@
 // and moved by a uniform, where upstream moves a scene node. The lines
 // are DreamCarve's: upstream draws no toolpath over its simulation. A
 // line is a quad a segment, widened on the screen so it is as wide at
-// the back of the stock as at the front, as the 2D Viewport's are.
+// the back of the stock as at the front, as the 2D Viewport's are. The
+// models are DreamCarve's too: upstream previews a model with its solid
+// modeller, which DreamCarve does not have (ADR-0003).
 
 struct Overlay {
     view_proj: mat4x4<f32>,
@@ -29,6 +32,10 @@ struct Overlay {
     screen: vec4<f32>,
     // A dashed line's dash and its gap, px; two spare.
     gap: vec4<f32>,
+    // The models' colour.
+    model: vec4<f32>,
+    // The eye, mm; and in w how far toward it a model is drawn, mm.
+    eye: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> overlay: Overlay;
@@ -144,4 +151,64 @@ fn fs_line(in: LineVaryings) -> @location(0) vec4<f32> {
         }
     }
     return vec4(in.colour, 1.0);
+}
+
+// A corner of a model's triangle, in the model's own space, mm, with its
+// face's direction: three a triangle, none shared, so a face is flat.
+struct ModelCorner {
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+}
+
+// Where an instance puts the model: a matrix's four columns, and the
+// three columns of the map of its faces' directions (the inverse's
+// transpose, so a direction stays outward under a scale or a mirror).
+struct ModelPlace {
+    @location(2) x: vec4<f32>,
+    @location(3) y: vec4<f32>,
+    @location(4) z: vec4<f32>,
+    @location(5) w: vec4<f32>,
+    @location(6) nx: vec3<f32>,
+    @location(7) ny: vec3<f32>,
+    @location(8) nz: vec3<f32>,
+}
+
+struct ModelVaryings {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) normal: vec3<f32>,
+    @location(1) world: vec3<f32>,
+}
+
+@vertex
+fn vs_model(corner: ModelCorner, place: ModelPlace) -> ModelVaryings {
+    let world = (mat4x4(place.x, place.y, place.z, place.w) * vec4(corner.position, 1.0)).xyz;
+    var out: ModelVaryings;
+    out.world = world;
+    out.normal = mat3x3(place.nx, place.ny, place.nz) * corner.normal;
+    // Drawn a little toward the eye, along the line of sight, so it
+    // stays under the same pixel: stock that stands less than that
+    // proud of the model is drawn as the model, where a grid of flat
+    // cells and a smooth surface would otherwise fight for each pixel.
+    let to_eye = overlay.eye.xyz - world;
+    let reach = max(length(to_eye), 0.0001);
+    let drawn = world + to_eye / reach * min(overlay.eye.w, reach * 0.5);
+    out.clip = overlay.view_proj * vec4(drawn, 1.0);
+    return out;
+}
+
+@fragment
+fn fs_model(in: ModelVaryings) -> @location(0) vec4<f32> {
+    // Lit from the side it is seen from: a file's faces are not always
+    // wound one way, and an open skin is seen from inside.
+    var normal = normalize(in.normal);
+    if dot(normal, overlay.eye.xyz - in.world) < 0.0 {
+        normal = -normal;
+    }
+    // The stock's rig lights from above only, which would leave every
+    // face that looks down one flat shade; a third light, the key's
+    // image under the bed at half its strength, gives an underside its
+    // shape.
+    let under = normalize(vec3(120.0, -120.0, -180.0));
+    let light = lit(normal) + vec3(0.45) * max(dot(normal, under), 0.0);
+    return vec4(clamp(overlay.model.rgb * light * 0.62, vec3(0.0), vec3(1.0)), 1.0);
 }

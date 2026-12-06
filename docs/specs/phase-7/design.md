@@ -863,8 +863,9 @@ As built in slice 6 (`dc_job::model`, `dc_app::command::models`,
     is what it was before models; once a model is kept it is a height a
     cell, NaN off every model. `Design` compares NaN as equal to itself.
     `Heightfield::standing` makes a stock of given heights, which is
-    how the Model layer and the sheet's preview are drawn by the
-    renderer that draws a cut stock.
+    how the sheet's preview of a heightmap is drawn by the renderer
+    that draws a cut stock (and, until 2026-12-06, the Model layer and
+    a mesh's preview: "Seeing a model").
   - **`top_view` returns a `TopView`**, not a bare picture: the
     rectangle of definition space it covers, the shade, and for a mesh
     a second picture of heights (0 where the model has no surface, 1 to
@@ -2376,7 +2377,8 @@ rows}`, `dreamcarve simulate`):
   `KEPT_SHAPE` (`u16::MAX − 1`): they are no model's. Both surface
   kinds' keep-out shapes are kept, enabled operations only.
 - **A hidden model is not kept**, even when an enabled operation cuts
-  it: the kept surface is what the Model layer shows. Its finish still
+  it: what is kept is what is shown (the Model layer draws the visible
+  models, as amended 2026-12-06 their own triangles). Its finish still
   asks for its surface, so uncut material is still found on it.
 - **A gouge's `Place::op` is a tool run** of the board's plan, where an
   uncut place's is the operation's place in the project's list; a
@@ -2424,6 +2426,11 @@ panels::side}`, `dc_app::sim::rows`):
   stay, a row's click still frames its places, and turning the layer
   off brings the stock back with its tints. Uncut material's tint has
   been hidden the same way since slice 7.
+  *Amended 2026-12-06:* the models are drawn with the stock, so the
+  tints are drawn as they always are, on the stock; a model carries
+  none. A gouge is stock cut below a model, so with the layer on the
+  model stands through the stock there and covers the tint, which says
+  the same thing in the model's colour.
 - **Result ▸ Gouges** is between the facts and Uncut material: a
   caption, the threshold (*Deeper than*), the rows or *No gouges.*, and
   a note of what is not found (*Within one cell (0.17 mm) of a model's
@@ -2461,6 +2468,67 @@ panels::side}`, `dc_app::sim::rows`):
   model is shown whether or not the layer is on: an uncut block says
   nothing. `Design::keep` and `kept` are therefore slice 7's; slice 19
   adds `lower_to` and the comparison.
+- **3D, as amended 2026-12-06: a model is drawn as its own mesh**
+  (ADR-0003's amendment of that day). `Design::kept` is still what the
+  checks compare; it is no longer what is drawn.
+  - **A mesh pass in the Simulate renderer** (`sim/renderer.rs`,
+    `overlay.wgsl` `vs_model`/`fs_model`), in the stock's pass and
+    against its depth buffer. A model's triangles are sent once, in
+    the model's own space, as a vertex buffer kept by `Model::key`:
+    three corners a triangle, none shared, each a place and its face's
+    direction (`f32`, narrowed at the renderer's edge; 72 bytes a
+    triangle). Each visible instance is one row of a second,
+    instance-rate buffer: the matrix `dc_app::sim::model_place` gives
+    (the instance's plan transform and its two heights, the map of
+    `dc_job::model::world_mesh`) and the map of its faces' directions
+    (`normal_map`, the inverse's transpose, so a scaled or mirrored
+    copy is lit as it stands). Copies share their triangles, and moving
+    a model sends a matrix and no triangle; the buffers are made again
+    only when `drawn_key` changes. A heightmap is
+    `dc_app::sim::heights_mesh`: the solid under its surface on at most
+    512 cells a side.
+  - **Nothing is culled and a face is lit from the side it is seen
+    from**, since a file's faces are not always wound one way and an
+    open skin is seen from inside. The light is the stock's rig, and a
+    third light from under the bed (the key's mirror image at half its
+    strength) for a model alone, without which every face that looks
+    down would be one flat shade.
+  - **Sizes.** The largest model a file may hold (2 000 000 triangles,
+    144 MB) fits one buffer of wgpu's default limit (256 MiB); at most
+    1 GiB of models' triangles is kept at once
+    (`MODELS_BYTES_MOST`). Past either, nothing is sent and the card
+    says *The models have more triangles than the graphics device can
+    draw*, as it says of a grid finer than the device's largest
+    texture.
+  - **With the stock, not in place of it** (open question 10's answer
+    is superseded). The draws are: the bed, the models, the stock, the
+    lines, the tool; with Stock opacity under 100 % the stock is still
+    last, its veil laid over the models as over the lines. So an opaque
+    stock hides what it covers of a model, and a model shows where the
+    cut has reached it. The stock is a grid of flat cells and the model
+    is smooth, so where a finish has reached the model the two lie
+    within a cell of each other; a model is therefore drawn a cell and
+    a half toward the eye (`MODEL_PROUD_CELLS`, along the line of
+    sight), and stock that stands less than that proud of it is drawn
+    as the model. The stock's colouring, its tints, the tool and the
+    read-out (which probes the stock, a model in front of it or not)
+    are as they are without the layer.
+  - **With no run to show** the stock is not drawn: the models stand in
+    its outline (twelve lines in `viewport.stock`), with the bed and
+    the origin. The read-out and the tool, being the stock's, are
+    absent.
+  - **Under the bed.** `OrbitCamera::orbit_free` lets the pitch run to
+    −90°; the Simulate view uses it while it shows a model, and
+    `hold_above` brings the eye back level when it stops. From under
+    the bed the bed is not drawn, and the stock gains an underside
+    (`vs_bottom`: a quad a cell at Z 0, none where the cell is cut
+    through), so it is a solid from there too. The presets are the
+    four they were; there is no *Bottom*.
+  - **The sheet's preview** of a mesh is the same pass with no stock:
+    `ModelImport::preview_mesh`, scaled so its longest side is 100 mm,
+    turned by a drag as far as straight below. A heightmap's preview is
+    as it was, a stock of its own heights seen from above; without a
+    GPU both are the picture from above.
 
 ## Module layout
 
@@ -2502,7 +2570,9 @@ them:
   primary button that says what it adds (*Add 1 model*). Units is
   outlined in red until chosen, with the reason inline.
   As built: the preview is a second `StockRenderer` holding the model
-  as a stock of its own heights, in `sim.model`; **it turns by a drag
+  as a stock of its own heights (since 2026-12-06 a mesh is drawn as
+  its own triangles and can be turned over: "Seeing a model"), in
+  `sim.model`; **it turns by a drag
   and does not turn by itself**, since a picture that never stops
   moving keeps the window drawing and the test harness never settles.
   Where the window has no GPU it is the shaded, tinted top view.
@@ -2941,6 +3011,6 @@ written.
 | 7 | FNV-1a as the fingerprint. | Yes: it tells a changed file from an unchanged one, which is all it is for, and it is already in the tree. |
 | 8 | Rough clears each level through DreamCarve's Pocket code, split to cut one level at a time (slice 9). | Yes (the maintainer, 2026-12-01). `dc_cam::pocket` is itself the port of the PureCutCNC code upstream's rough calls (`pocket.ts`, `pocketPatterns.ts`) and matches it in the Pocket goldens, so rough parity is held as those are: each level's rings as sets and its links by length, within 0.01 mm. The alternatives were a second copy of the clearing for rough alone, which would drift from Pocket's; running one hidden Pocket operation a level, which retracts and re-enters where a link would do; and roughing straight off the height grid, which has no upstream and no Offset strategy. **Parity as held (the maintainer, 2026-12-02):** DreamCarve's rings keep round corners, the true offset of the model, and no mitred kernel is built; the fixtures are compared in millimetres; levels exactly, wall rings' straight runs within 0.01 mm with corners left out, a ring in a recess within 0.02 mm. Rings inside the block's envelope are within 0.8 mm; what is held at 0.01 mm there is what each program clears, away from corners (`surface_block_rough_coverage`: PureCutCNC alone clears the tips of the envelope's four corners, 13.6 mm² a level and 1.08 mm deep; DreamCarve alone 0.9 mm² beside the model's corners, and on the five levels above the plate 1.9 mm² beside the boss, up to 0.32 mm outside any corner's neighbourhood, where PureCutCNC's ring leaves the boss's offset; DreamCarve's cuts are never nearer the model than the radius and the leave). |
 | 9 | `surface_finish_outside_rough` reads two operations, which no warning has done. | It is raised by `dc_job::build`, where every operation is in hand, and is a warning only. |
-| 10 | The Model layer shows the model in place of the stock, not over it. | In place: one height texture, no blending. Functional 133 is amended to say so. |
+| 10 | The Model layer shows the model in place of the stock, not over it. | In place: one height texture, no blending. Functional 133 is amended to say so. **Superseded 2026-12-06:** the model is its own triangles, drawn with the stock against one depth buffer ("Seeing a model"); there is still no blending but Stock opacity's veil. |
 | 11 | `tiff` is the one new dependency. | Taken, decode only, and it reads 32-bit float (the maintainer, 2026-12-01): elevation and depth data is usually published as float GeoTIFF, so a reader of 8 and 16 bits alone would carry the dependency and still refuse the files that are the reason for it. |
 | 12 | SolidCraft as a second upstream, beside PureCutCNC, for the three file readers. | Yes (the maintainer, 2026-12-01), as a reference to port from and never a dependency; SolidCore not at all in this phase. `AGENTS.md` and `NOTICE` gain their lines in slice 3. |

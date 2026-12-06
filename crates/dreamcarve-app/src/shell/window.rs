@@ -957,6 +957,13 @@ impl Shell {
         self.model.as_ref().map(panels::model::Sheet::model)
     }
 
+    /// Where the model sheet's preview looks from, once it has drawn the
+    /// model in 3D: for tests of what the preview draws.
+    #[must_use]
+    pub fn model_sheet_camera(&self) -> Option<dc_app::sim::OrbitCamera> {
+        self.model.as_ref().and_then(panels::model::Sheet::camera)
+    }
+
     /// Whether a model's file is being read for its link: after a poll
     /// that found it changed, or for *Update*, *Relink…* or *Update from
     /// file…*.

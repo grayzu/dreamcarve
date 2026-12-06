@@ -631,6 +631,197 @@ pub fn box_stl(x: f32, y: f32, z: f32) -> Vec<u8> {
     stl
 }
 
+/// `mesh` as a binary STL, its numbers as they are: a model file to
+/// add, as a user's would be, with no units.
+pub fn stl_of(mesh: &dc_geometry::TriMesh) -> Vec<u8> {
+    let mut stl = vec![0_u8; 80];
+    let triangles = u32::try_from(mesh.triangles().len()).expect("an STL's count");
+    stl.extend_from_slice(&triangles.to_le_bytes());
+    for corners in mesh.corners() {
+        stl.extend_from_slice(&[0_u8; 12]);
+        for corner in corners {
+            for value in [corner.x, corner.y, corner.z] {
+                #[allow(clippy::cast_possible_truncation, reason = "an STL's f32")]
+                stl.extend_from_slice(&(value as f32).to_le_bytes());
+            }
+        }
+        stl.extend_from_slice(&[0_u8; 2]);
+    }
+    stl
+}
+
+/// A mushroom, the shape with an underside the tests of how a model is
+/// drawn look under: a stem 5 mm in radius and 12 mm high, and on it a
+/// cap 15 mm in radius whose flat underside overhangs the stem, 20 mm
+/// high in all, its axis on the file's origin.
+pub fn mushroom() -> dc_geometry::TriMesh {
+    dc_geometry::mesh::shapes::mushroom(5.0, 12.0, 15.0, 3.0, 5.0, 48)
+        .mesh()
+        .clone()
+}
+
+/// A spoon `length_mm` long, lying along +X with its bowl up and its
+/// rim at Z 0: the shape the maintainer imported on 2026-12-06 and saw
+/// with a flat bottom. Its underside is rounded (the bowl is the lower
+/// half of an ellipsoid, the handle half a round bar) and its bowl is
+/// dished, so it reads differently from above and from below. A closed
+/// skin, counter-clockwise seen from outside.
+pub fn spoon(length_mm: f64) -> dc_geometry::TriMesh {
+    use dc_geometry::Point3;
+    const STATIONS: u32 = 96;
+    const ACROSS: u32 = 24;
+    let s = length_mm / 160.0;
+    // In a spoon 160 long: the bowl's ellipse about X 32, the handle's
+    // half-width and its rounded end.
+    let bowl = |x: f64| (1.0 - ((x - 32.0) / 32.0).powi(2)).max(0.0).sqrt();
+    let handle = |x: f64| {
+        if x < 56.0 {
+            0.0
+        } else if x > 154.5 {
+            (1.0 - ((x - 154.5) / 5.5).powi(2)).max(0.0).sqrt()
+        } else {
+            1.0
+        }
+    };
+    let half_width = |x: f64| (22.0 * bowl(x)).max(5.5 * handle(x));
+    let depth = |x: f64| (16.0 * bowl(x)).max(5.0 * handle(x));
+    let dish = |x: f64, y: f64| {
+        13.5 * (1.0 - ((x - 32.0) / 29.5).powi(2) - (y / 19.5).powi(2))
+            .max(0.0)
+            .sqrt()
+    };
+    let mut positions = Vec::new();
+    // Each station's corners: the top's, then the bottom's between its
+    // two edges, which the top's ends are.
+    let mut tops: Vec<Vec<u32>> = Vec::new();
+    let mut bottoms: Vec<Vec<u32>> = Vec::new();
+    for i in 0..=STATIONS {
+        let x = 160.0 * f64::from(i) / f64::from(STATIONS);
+        let w = half_width(x);
+        let mut push = |p: Point3| {
+            positions.push(Point3::new(p.x * s, p.y * s, p.z * s));
+            u32::try_from(positions.len() - 1).expect("a small mesh")
+        };
+        if w <= 1e-9 {
+            let tip = push(Point3::new(x, 0.0, 0.0));
+            tops.push(vec![tip; ACROSS as usize + 1]);
+            bottoms.push(vec![tip; ACROSS as usize + 1]);
+            continue;
+        }
+        let (mut top, mut bottom) = (Vec::new(), Vec::new());
+        for j in 0..=ACROSS {
+            let across = (std::f64::consts::PI * (f64::from(j) / f64::from(ACROSS) - 0.5)).sin();
+            let y = w * across;
+            let edge = j == 0 || j == ACROSS;
+            let at = push(Point3::new(x, y, if edge { 0.0 } else { -dish(x, y) }));
+            top.push(at);
+            bottom.push(if edge {
+                at
+            } else {
+                push(Point3::new(
+                    x,
+                    y,
+                    -depth(x) * (1.0 - across * across).max(0.0).sqrt(),
+                ))
+            });
+        }
+        tops.push(top);
+        bottoms.push(bottom);
+    }
+    let mut triangles = Vec::new();
+    let mut face = |a: u32, b: u32, c: u32| {
+        if a != b && b != c && a != c {
+            triangles.push([a, b, c]);
+        }
+    };
+    for i in 0..STATIONS as usize {
+        for j in 0..ACROSS as usize {
+            let (t, b) = (&tops, &bottoms);
+            face(t[i][j], t[i + 1][j], t[i + 1][j + 1]);
+            face(t[i][j], t[i + 1][j + 1], t[i][j + 1]);
+            face(b[i][j], b[i + 1][j + 1], b[i + 1][j]);
+            face(b[i][j], b[i][j + 1], b[i + 1][j + 1]);
+        }
+    }
+    dc_geometry::TriMesh::new(positions, triangles).expect("a spoon")
+}
+
+/// The relief example's stock made 100 × 50 × 12 mm, its tool, and on
+/// it a spoon 80 mm long ([`spoon`]) in place of the relief, its rim at
+/// the stock's top; with `cut_out`, the example's Profile round the
+/// model's outline, and without it no operation. Written into `dir`.
+pub fn spoon_job(dir: &Path, cut_out: bool) -> PathBuf {
+    let bytes = std::fs::read(fixture("relief.dcv")).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    let mut operations = std::mem::take(&mut project.operations);
+    project.tabs.clear();
+    project.instances.clear();
+    project.definitions.clear();
+    project.models.clear();
+    project.stock.width_mm = 100.0;
+    project.stock.height_mm = 50.0;
+    project.stock.thickness_mm = Some(12.0);
+    let mesh = spoon(80.0);
+    let height_mm = mesh.bounds().height_mm();
+    std::fs::write(dir.join("spoon.stl"), stl_of(&mesh)).unwrap();
+    let mut project = with_model(&project, &dir.join("spoon.stl"), "spoon", "spoon.stl");
+    let placed = project.instances.last_mut().expect("the spoon");
+    placed.transform = dc_geometry::Transform::translate(10.0, 25.0);
+    placed.z_top_mm = Some(12.0);
+    placed.z_bottom_mm = Some(12.0 - height_mm);
+    let id = placed.id.clone();
+    if cut_out {
+        for operation in &mut operations {
+            if let dc_project::Operation::Profile(profile) = operation {
+                profile.targets = vec![id.clone()];
+                profile.depth_mm = Some(12.0);
+            }
+        }
+        project.operations = operations;
+    }
+    let path = dir.join(if cut_out {
+        "spoon-cut-out.dcv"
+    } else {
+        "spoon.dcv"
+    });
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    path
+}
+
+/// The plaque's stock and tools with nothing drawn and no operation,
+/// 20 mm thick, and on it two mushrooms ([`mushroom`]) from the bed to
+/// the stock's top: one with its axis at (40, 60), and a mirror image
+/// of it at (120, 60). Written into `dir`.
+pub fn mushrooms(dir: &Path) -> PathBuf {
+    let bytes = std::fs::read(fixture("plaque.dcv")).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    project.operations.clear();
+    project.tabs.clear();
+    project.instances.clear();
+    project.definitions.clear();
+    project.stock.thickness_mm = Some(20.0);
+    std::fs::write(dir.join("mushroom.stl"), stl_of(&mushroom())).unwrap();
+    let mut project = with_model(
+        &project,
+        &dir.join("mushroom.stl"),
+        "mushroom",
+        "mushroom.stl",
+    );
+    let first = project.instances.last_mut().expect("the mushroom");
+    first.transform = dc_geometry::Transform::translate(40.0, 60.0);
+    first.z_top_mm = Some(20.0);
+    first.z_bottom_mm = Some(0.0);
+    let mut mirrored = first.clone();
+    mirrored.id = dc_project::InstanceId::new("mirrored");
+    mirrored.name = "mirrored".to_owned();
+    mirrored.transform = dc_geometry::Transform::scale(-1.0, 1.0)
+        .then(dc_geometry::Transform::translate(120.0, 60.0));
+    project.instances.push(mirrored);
+    let path = dir.join("mushrooms.dcv");
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    path
+}
+
 /// `project` with the mesh file `file` added to it as a model named
 /// `name`, in millimetres, recorded as `recorded` with the fingerprint
 /// of the file's bytes: what *Add model* writes for a file beside the

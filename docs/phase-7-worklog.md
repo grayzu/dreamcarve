@@ -1085,6 +1085,41 @@ spec it belongs to.
   picture. The sheet outlines the dropdown and writes
   the reason under it; a model over 6 m from the origin is still
   refused when it is added, by the limit there was.
+- **A model is drawn as its own mesh (2026-12-06).** The maintainer
+  imported a spoon and saw it with a flat bottom: the sheet's preview
+  and the Model layer drew `Design::kept`, the model's heights from
+  above, through the stock's renderer. Now a mesh pass in that
+  renderer draws a model's own triangles (`sim/renderer.rs`
+  `set_mesh`/`set_models`, `overlay.wgsl` `vs_model`): one vertex
+  buffer a model in its own space, kept by `Model::key`, and one
+  instance row a visible instance (`dc_app::sim::{drawn_models,
+  model_place, normal_map}`), so copies share triangles and a move
+  sends a matrix. Nothing is culled; a face is lit from the side it is
+  seen from. A heightmap is the solid under its surface
+  (`heights_mesh`). **The Model layer draws the models with the stock,
+  not in place of it** (design open question 10, superseded): the
+  models first, then the stock, opaque or as Stock opacity's veil, so
+  the stock hides what it covers and a model shows where the cut has
+  reached it; a model is drawn a cell and a half toward the eye so a
+  finished surface does not flicker between the two. The tints, the
+  tool and the read-out are the stock's as without the layer. With no
+  run the stock is its outline. **The eye may go under the bed** while
+  a model is shown (`OrbitCamera::orbit_free`, `hold_above`), where
+  the bed is not drawn and the stock has an underside (`vs_bottom`).
+  The sheet's preview of a mesh is the same pass with no stock
+  (`ModelImport::preview_mesh`); a heightmap's, and the no-GPU
+  picture, are as they were. `Design::kept` is unchanged and still
+  what the checks compare; `SimView` no longer builds a heightfield of
+  it. ADR-0003 has a second amendment; functional 133 and 134, design
+  "Seeing a model", the book's Models and Simulation and the changelog
+  say so. Tests: `dreamcarve-app/tests/model_mesh.rs` (rendered
+  frames), `dc-app` `sim::model`, `sim::camera`, the renderer's unit
+  tests; review pictures `i1` to `i8`, with `b1` to `b5`, `e1`, `e2`,
+  `e4`, `e6` and `g4` taken again. Not done, and said in the review
+  README: a *Bottom* view preset; triangles are made on the window's
+  thread when a model is first shown (about a tenth of a second for
+  the maintainer's 36 864-triangle spoon, more for a file at the
+  2 000 000 cap).
 
 ## Where it stands
 

@@ -49,6 +49,8 @@ egui_kittest.workspace = true
 arboard.workspace = true
 # `book` writes the book's screenshots, cropped (#550).
 png.workspace = true
+# The exact shapes: a model with an underside to draw (phase 7).
+dc-geometry = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

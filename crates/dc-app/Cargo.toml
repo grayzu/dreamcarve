@@ -47,6 +47,8 @@ toml.workspace = true
 # see `test_support` through this dependency on the crate itself.
 dc-app = { path = ".", features = ["test-support"] }
 dc-project = { workspace = true, features = ["test-support"] }
+# The exact shapes (`sim::model`'s tests).
+dc-geometry = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

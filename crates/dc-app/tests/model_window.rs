@@ -242,6 +242,7 @@ fn a_3mf_states_its_units_and_adds_a_model_a_body() {
     assert!(!refused.reason.is_empty());
     assert_eq!(broken.count(), 0);
     assert!(broken.preview().is_none());
+    assert!(broken.preview_mesh().is_none());
 }
 
 fn sheet_of_bytes(name: &str, bytes: &[u8]) -> ModelImport {
@@ -279,6 +280,15 @@ fn the_preview_follows_up_and_flip() {
             let (w, h) = (preview.relief.width_px, preview.relief.height_px);
             assert_eq!(w.max(h), dc_app::import::MODEL_PREVIEW_PX);
             assert!(preview.relief.bytes.iter().all(|height| *height == 255));
+            // Its own triangles, as it stands: what the preview draws
+            // in 3D (capability 133), underside and all.
+            let solid = sheet.preview_mesh().expect("its triangles");
+            assert_eq!(solid.triangles().len(), 12);
+            let bounds = solid.bounds();
+            assert_approx_eq!(bounds.max.x - bounds.min.x, want[0], 1e-4);
+            assert_approx_eq!(bounds.max.y - bounds.min.y, want[1], 1e-4);
+            assert_approx_eq!(bounds.min.z, 0.0, 1e-9);
+            assert_approx_eq!(bounds.max.z, want[2], 1e-4);
             keys.push(sheet.preview_key());
         }
     }
@@ -322,6 +332,10 @@ fn a_heightmap_sheet_asks_for_width_and_depths() {
     let project = harness.app.project().clone();
     let mut sheet = fixture_sheet("models/gradient.png");
     assert!(!sheet.is_mesh());
+    assert!(
+        sheet.preview_mesh().is_none(),
+        "a heightmap is drawn as its surface"
+    );
     assert!(!sheet.units_required());
     assert_eq!(sheet.size_px(), Some((64, 16)));
     assert_eq!(sheet.facts(&strings, Units::Mm), "PNG · 64 × 16 px");

@@ -8,7 +8,10 @@ integration is the linked file alone, and the rest stand as taken. On
 2026-12-01 the design review added to it: a TIFF's 32-bit values (132),
 the limit on a mesh's size (128), the warning for a finish past its
 rough (148), the Model layer shown in place of the stock (133) and the
-wording of acceptance 178. Written against `main` at `d59d3e76` (format 32, capability 127, acceptance 158,
+wording of acceptance 178. On 2026-12-06, after the maintainer imported
+a spoon and saw it with a flat bottom, 133 and 134 were amended: a
+model is drawn in 3D as its own mesh, with the stock and not in place
+of it (ADR-0003's amendment of that day). Written against `main` at `d59d3e76` (format 32, capability 127, acceptance 158,
 S22); if phase 6's last changes move those numbers, this spec is
 renumbered when the work begins.
 **Design spec:** `design.md`
@@ -187,13 +190,32 @@ change is one undo step.
      **outline** (its silhouette from above) as the line that is
      picked, snapped to and measured. On the Simulate step a model is
      shown in 3D as soon as it is in the project, before any operation
-     exists: Display ▸ Layers gains **Model**, which shows the model as a
-     pale surface in place of the cut stock, so the user can see what
-     they are about to carve and compare it with what the cut leaves.
+     exists: Display ▸ Layers gains **Model**, which draws the model in
+     a pale colour with the cut stock, so the user can see what they
+     are about to carve and compare it with what the cut leaves.
      While no operation is enabled the model is what the step shows,
      whether or not the layer is on.
 
-134. **What a model can and cannot be.** A model has no undercuts as
+     *Amended 2026-12-06.* **In 3D a model is drawn as it is**: its own
+     triangles, underside and overhangs with them, in the model sheet's
+     preview and on the Simulate step. (It was drawn from its heights
+     seen from above, so a spoon had a flat bottom.) A heightmap is the
+     solid under its surface. The Model layer draws the models *with*
+     the stock, in one picture: the stock at 100 % Stock opacity (117a)
+     hides what it covers of a model, and a model shows where the cut
+     has reached it or gone below it; below 100 % the stock is a veil
+     and the model is seen inside what is left. The stock's tints (120,
+     152), the tool and the read-out stay the stock's. While no
+     operation is enabled the models stand in the stock's outline, the
+     uncut block not being drawn. A view that shows a model can be
+     turned to look at it from under the bed, as far as straight below
+     (111 had no drag go under the bed, and that still holds for a view
+     of the stock alone); the sheet's preview of a mesh turns the same
+     way. The 2D Viewport's picture of a model is unchanged.
+
+134. **What a model can and cannot be.** (*Amended 2026-12-06:* this
+     is about what is cut. What is drawn is the model as it is, 133.)
+     A model has no undercuts as
      far as cutting goes: each operation works from the model's height
      seen from above, and what lies under an overhang is left as a
      vertical wall. The sheet says so when the model has overhangs
@@ -446,9 +468,10 @@ change is one undo step.
      2 places · 14 mm² · up to 0.8 mm*). A click frames them. It is on
      whenever the project has a model that is not hidden, with no
      switch; a threshold typed outside its range is refused in the
-     field. While Layers ▸ Model shows the models in place of the
-     stock the highlight is not drawn, and the list and the count
-     stay. Beside a
+     field. While Layers ▸ Model draws the models (133, as amended
+     2026-12-06) the highlight stays on the stock, and where the stock
+     is cut below a model the model stands through it, over the
+     highlight; the list and the count stay. Beside a
      steep wall the model's height is taken as the lowest within one
      cell, so a wall that is true to within a cell (112) is not called
      a gouge, and nor is the cell along a model's own edge. Only

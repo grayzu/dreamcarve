@@ -32,14 +32,27 @@
 //! only the nearest surface over the bed, the lines and the tool, blended
 //! by the opacity ([`plan`]). At 100 % the draws are the ones they were.
 //!
+//! A model is drawn as its own triangles (phase 7, capability 133;
+//! ADR-0003's amendment of 2026-12-06), underside and overhangs with
+//! them, in the same pass and against the same depth buffer: a vertex
+//! buffer a model ([`StockRenderer::set_mesh`]), kept by the model's
+//! key, and one small buffer of where each instance puts it
+//! ([`StockRenderer::set_models`]), so copies share their triangles and
+//! a move sends no triangle. Nothing is culled and a face is lit from
+//! the side it is seen from, since a file's faces are not always wound
+//! one way. The stock stays a heightfield.
+//!
 //! A wgpu object's debug label is an id (`sim.tops`), never words: the
 //! string scan reads every literal as something a user might see.
 //!
 //! Geometry is `f64` up to here; `f32` appears only in the bytes written
 //! to the GPU (`docs/rust-guidelines.md`, "Types").
 
-use dc_app::sim::{Colouring, Shading, ToolMesh, ToolPart};
+use std::collections::HashMap;
+
+use dc_app::sim::{Colouring, Shading, ToolMesh, ToolPart, normal_map};
 use dc_app::view::DEPTH_STEPS;
+use dc_geometry::{Affine3, TriMesh};
 use dc_job::sim::{CellRect, GOUGE_FLAG, Heightfield, UNCUT_FLAG};
 use eframe::egui::{self, Color32};
 use eframe::egui_wgpu::{self, wgpu};
@@ -61,8 +74,24 @@ const UNCUT_BIT: u8 = 4;
 const GOUGE_BIT: u8 = 8;
 /// The fewest run colours the table holds.
 const MIN_RUN_COLOURS: usize = 64;
-/// `Overlay` of `overlay.wgsl`: a matrix, then five rows of four.
-const OVERLAY_BYTES: usize = 64 + 5 * 16;
+/// `Overlay` of `overlay.wgsl`: a matrix, then seven rows of four.
+const OVERLAY_BYTES: usize = 64 + 7 * 16;
+/// A corner of a model's triangle: a place and its face's direction.
+const MODEL_VERTEX_BYTES: usize = 24;
+/// Where an instance puts a model: a matrix's four columns, then the
+/// three columns of the map of its faces' directions.
+const PLACED_BYTES: usize = 4 * 16 + 3 * 12;
+/// The most bytes of models' triangles kept on the GPU at once: 1 GiB,
+/// which is nearly fifteen million triangles, seven models of the
+/// largest size a file may have (`dc_geometry::MAX_TRIANGLES`).
+const MODELS_BYTES_MOST: u64 = 1 << 30;
+/// How far toward the eye a model is drawn while the stock is drawn with
+/// it, in cells of the stock's grid. The stock is a grid of flat cells
+/// and the model is its own triangles, so where a cut has reached the
+/// model the two lie within a cell of each other and neither would win
+/// cleanly; stock that stands no more than this proud of the model is
+/// drawn as the model.
+pub const MODEL_PROUD_CELLS: f32 = 1.5;
 /// A corner of the tool's mesh: a place, a normal and its part.
 const TOOL_VERTEX_BYTES: usize = 28;
 /// A line: its two ends and its colour.
@@ -96,6 +125,11 @@ pub struct Look {
     pub tool: (Color32, Color32),
     /// How opaque the stock is, percent, 10 to 100 (capability 117a).
     pub stock_opacity_percent: u32,
+    /// The models' colour; `None` while they are not shown.
+    pub model: Option<Color32>,
+    /// Whether the stock is drawn: not while nothing is cut and the
+    /// models are what there is to see, nor for a model on its own.
+    pub stock_drawn: bool,
 }
 
 /// How a pass draws the stock's tops and walls (`design.md`, "The
@@ -116,7 +150,10 @@ enum StockPass {
 enum Draw {
     /// The bed under the stock.
     Bed,
-    /// The stock's tops and walls.
+    /// The models' own triangles.
+    Models,
+    /// The stock's tops and walls, and its underside for an eye under
+    /// the bed.
     Stock(StockPass),
     /// The toolpath, its rapids and the origin's axes.
     Lines,
@@ -124,21 +161,26 @@ enum Draw {
     Tool,
 }
 
-/// The draws of a picture with `look`, in order.
-fn plan(look: &Look) -> Vec<Draw> {
-    let mut draws = Vec::with_capacity(5);
-    if look.bed.is_some() {
+/// The draws of a picture with `look`, in order, for an eye that is
+/// `below` the bed or not. The bed is not drawn from under it, where it
+/// would hide everything. The models are solid and come before the
+/// stock, so an opaque stock hides what it covers of them and a veil is
+/// laid over them, as over the lines and the tool.
+fn plan(look: &Look, below: bool) -> Vec<Draw> {
+    let mut draws = Vec::with_capacity(6);
+    if look.bed.is_some() && !below {
         draws.push(Draw::Bed);
     }
-    if look.stock_opacity_percent >= 100 {
-        draws.extend([Draw::Stock(StockPass::Opaque), Draw::Lines, Draw::Tool]);
-    } else {
-        draws.extend([
-            Draw::Lines,
-            Draw::Tool,
-            Draw::Stock(StockPass::Depth),
-            Draw::Stock(StockPass::Veil),
-        ]);
+    if look.model.is_some() {
+        draws.push(Draw::Models);
+    }
+    let veiled = look.stock_opacity_percent < 100;
+    if look.stock_drawn && !veiled {
+        draws.push(Draw::Stock(StockPass::Opaque));
+    }
+    draws.extend([Draw::Lines, Draw::Tool]);
+    if look.stock_drawn && veiled {
+        draws.extend([Draw::Stock(StockPass::Depth), Draw::Stock(StockPass::Veil)]);
     }
     draws
 }
@@ -182,11 +224,114 @@ fn veil_constant(look: &Look) -> wgpu::Color {
     }
 }
 
-/// The stock's three draws, with one pass's pipelines.
+/// The stock's draws, with one pass's pipelines.
 struct StockPipelines {
     tops: wgpu::RenderPipeline,
     walls_x: wgpu::RenderPipeline,
     walls_y: wgpu::RenderPipeline,
+    /// Its underside, drawn for an eye under the bed.
+    bottom: wgpu::RenderPipeline,
+}
+
+/// Where an instance puts a model's triangles, as the shader takes it:
+/// narrowed here, at the renderer's edge.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placed {
+    /// Which triangles: the key they were sent under
+    /// ([`StockRenderer::set_mesh`]).
+    pub mesh: u64,
+    /// The model's own space to the world, column by column.
+    place: [[f32; 4]; 4],
+    /// How a face's direction goes with it, column by column.
+    directions: [[f32; 3]; 3],
+}
+
+impl Placed {
+    /// The triangles sent as `mesh`, put where `place` says.
+    #[must_use]
+    pub fn of(mesh: u64, place: Affine3) -> Self {
+        // The renderer's edge: the map is narrowed here.
+        #[expect(clippy::cast_possible_truncation, reason = "narrowed for the GPU")]
+        let narrow = |v: f64| v as f32;
+        let [x, y, z] = place.rows();
+        let [nx, ny, nz] = normal_map(place);
+        let column = |k: usize, w: f32| {
+            let at = |row: [f64; 4]| narrow(row.get(k).copied().unwrap_or(0.0));
+            [at(x), at(y), at(z), w]
+        };
+        let direction = |k: usize| {
+            let at = |row: [f64; 3]| narrow(row.get(k).copied().unwrap_or(0.0));
+            [at(nx), at(ny), at(nz)]
+        };
+        Self {
+            mesh,
+            place: [
+                column(0, 0.0),
+                column(1, 0.0),
+                column(2, 0.0),
+                column(3, 1.0),
+            ],
+            directions: [direction(0), direction(1), direction(2)],
+        }
+    }
+
+    /// Its bytes, as `overlay.wgsl`'s `ModelPlace` reads them.
+    fn bytes(&self, out: &mut Vec<u8>) {
+        for v in self.place.iter().flatten() {
+            out.extend_from_slice(&v.to_ne_bytes());
+        }
+        for v in self.directions.iter().flatten() {
+            out.extend_from_slice(&v.to_ne_bytes());
+        }
+    }
+}
+
+/// How many triangles a model may have to be sent to a device whose
+/// largest buffer is `max_buffer` bytes, when `held` bytes of models'
+/// triangles are on the GPU already: what one buffer holds, and no more
+/// than [`MODELS_BYTES_MOST`] leaves.
+fn triangles_that_fit(max_buffer: u64, held: u64) -> usize {
+    let room = max_buffer.min(MODELS_BYTES_MOST.saturating_sub(held));
+    usize::try_from(room / (3 * MODEL_VERTEX_BYTES) as u64).unwrap_or(usize::MAX)
+}
+
+/// `mesh`'s triangles as the GPU takes them: three corners a triangle,
+/// none shared, each a place and its face's direction, one long and
+/// outward by the face's winding. A triangle of no area has no
+/// direction and is left out.
+fn mesh_bytes(mesh: &TriMesh) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(mesh.triangles().len() * 3 * MODEL_VERTEX_BYTES);
+    for [a, b, c] in mesh.corners() {
+        let (u, v) = (
+            [b.x - a.x, b.y - a.y, b.z - a.z],
+            [c.x - a.x, c.y - a.y, c.z - a.z],
+        );
+        let n = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if !(length.is_finite() && length > 0.0) {
+            continue;
+        }
+        for p in [a, b, c] {
+            // The renderer's edge: the mesh is narrowed here.
+            #[expect(clippy::cast_possible_truncation, reason = "narrowed for the GPU")]
+            let corner = [
+                p.x as f32,
+                p.y as f32,
+                p.z as f32,
+                (n[0] / length) as f32,
+                (n[1] / length) as f32,
+                (n[2] / length) as f32,
+            ];
+            for v in corner {
+                bytes.extend_from_slice(&v.to_ne_bytes());
+            }
+        }
+    }
+    bytes
 }
 
 /// One line in the world, drawn over the stock.
@@ -207,6 +352,9 @@ pub struct Line {
 pub struct Shot {
     /// World to clip space, column by column.
     pub view_projection: [[f32; 4]; 4],
+    /// Where the eye is, mm: a model's face is lit from the side it is
+    /// seen from, and an eye under the bed sees the stock's underside.
+    pub eye: [f32; 3],
     /// The card, physical pixels.
     pub size_px: [u32; 2],
     /// Where the tool's tip is, mm, while the tool is drawn.
@@ -243,6 +391,14 @@ pub enum RenderError {
         cells: u32,
         /// The device's largest texture side.
         most: u32,
+    },
+    /// A model has more triangles than the graphics device has a buffer
+    /// for, or the models together more than are kept at once.
+    ModelTooLarge {
+        /// The model's triangles.
+        triangles: usize,
+        /// The most that could be sent.
+        most: usize,
     },
 }
 
@@ -403,6 +559,15 @@ pub struct StockRenderer {
     tool: Option<(u64, wgpu::Buffer, u32)>,
     /// The lines on the GPU, likewise.
     lines: Option<(u64, wgpu::Buffer, u32)>,
+    model_pipeline: wgpu::RenderPipeline,
+    /// The device's largest buffer, bytes.
+    max_buffer: u64,
+    /// Each model's triangles on the GPU, by the key they were sent
+    /// under, with their count of corners.
+    meshes: HashMap<u64, (wgpu::Buffer, u32)>,
+    /// Where the instances put them: what it was made of, the buffer,
+    /// and each instance's triangles in the buffer's order.
+    models: Option<(u64, wgpu::Buffer, Vec<u64>)>,
 }
 
 impl std::fmt::Debug for StockRenderer {
@@ -567,10 +732,15 @@ impl StockRenderer {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let (tool_pipeline, line_pipeline, overlay, overlay_bind) = Self::overlays(&device);
+        let (tool_pipeline, line_pipeline, model_pipeline, overlay, overlay_bind) =
+            Self::overlays(&device);
         Self {
             tool_pipeline,
             line_pipeline,
+            model_pipeline,
+            max_buffer: device.limits().max_buffer_size,
+            meshes: HashMap::new(),
+            models: None,
             overlay,
             overlay_bind,
             tool: None,
@@ -580,6 +750,7 @@ impl StockRenderer {
                 tops: pipeline("sim.tops", "vs_top", "fs_stock", StockPass::Opaque),
                 walls_x: pipeline("sim.walls.x", "vs_wall_x", "fs_stock", StockPass::Opaque),
                 walls_y: pipeline("sim.walls.y", "vs_wall_y", "fs_stock", StockPass::Opaque),
+                bottom: pipeline("sim.bottom", "vs_bottom", "fs_bottom", StockPass::Opaque),
             },
             depth: StockPipelines {
                 tops: pipeline("sim.tops.depth", "vs_top", "fs_stock", StockPass::Depth),
@@ -595,11 +766,18 @@ impl StockRenderer {
                     "fs_stock",
                     StockPass::Depth,
                 ),
+                bottom: pipeline(
+                    "sim.bottom.depth",
+                    "vs_bottom",
+                    "fs_bottom",
+                    StockPass::Depth,
+                ),
             },
             veil: StockPipelines {
                 tops: pipeline("sim.tops.veil", "vs_top", "fs_stock", StockPass::Veil),
                 walls_x: pipeline("sim.walls.x.veil", "vs_wall_x", "fs_stock", StockPass::Veil),
                 walls_y: pipeline("sim.walls.y.veil", "vs_wall_y", "fs_stock", StockPass::Veil),
+                bottom: pipeline("sim.bottom.veil", "vs_bottom", "fs_bottom", StockPass::Veil),
             },
             run_colours: Self::run_buffer(&device, MIN_RUN_COLOURS),
             run_capacity: MIN_RUN_COLOURS,
@@ -617,11 +795,12 @@ impl StockRenderer {
         }
     }
 
-    /// The pipelines of `overlay.wgsl`, the tool's and the lines', with
-    /// the uniform they share.
+    /// The pipelines of `overlay.wgsl`, the tool's, the lines' and the
+    /// models', with the uniform they share.
     fn overlays(
         device: &wgpu::Device,
     ) -> (
+        wgpu::RenderPipeline,
         wgpu::RenderPipeline,
         wgpu::RenderPipeline,
         wgpu::Buffer,
@@ -649,61 +828,85 @@ impl StockRenderer {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = |label, vertex, fragment, buffer: wgpu::VertexBufferLayout<'_>| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(vertex),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(buffer)],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fragment),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: TARGET_FORMAT,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::Less),
-                    stencil: wgpu::StencilState::default(),
-                    bias: wgpu::DepthBiasState::default(),
-                }),
-                multisample: wgpu::MultisampleState {
-                    count: SAMPLES,
-                    ..wgpu::MultisampleState::default()
-                },
-                multiview_mask: None,
-                cache: None,
-            })
-        };
+        let pipeline =
+            |label, vertex, fragment, buffers: &[Option<wgpu::VertexBufferLayout<'_>>]| {
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some(vertex),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        buffers,
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(fragment),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: TARGET_FORMAT,
+                            blend: None,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: wgpu::PrimitiveState::default(),
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: DEPTH_FORMAT,
+                        depth_write_enabled: Some(true),
+                        depth_compare: Some(wgpu::CompareFunction::Less),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: wgpu::MultisampleState {
+                        count: SAMPLES,
+                        ..wgpu::MultisampleState::default()
+                    },
+                    multiview_mask: None,
+                    cache: None,
+                })
+            };
         let tool = pipeline(
             "sim.tool",
             "vs_tool",
             "fs_tool",
-            wgpu::VertexBufferLayout {
+            &[Some(wgpu::VertexBufferLayout {
                 array_stride: TOOL_VERTEX_BYTES as u64,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32],
-            },
+            })],
         );
         let line = pipeline(
             "sim.lines",
             "vs_line",
             "fs_line",
-            wgpu::VertexBufferLayout {
+            &[Some(wgpu::VertexBufferLayout {
                 array_stride: LINE_BYTES as u64,
                 step_mode: wgpu::VertexStepMode::Instance,
                 attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x4],
-            },
+            })],
+        );
+        // A model: its corners, and an instance where one puts them.
+        // Nothing is culled (the pipeline's default), so a face is drawn
+        // from either side.
+        let model = pipeline(
+            "sim.model",
+            "vs_model",
+            "fs_model",
+            &[
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: MODEL_VERTEX_BYTES as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3],
+                }),
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: PLACED_BYTES as u64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![
+                        2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4,
+                        6 => Float32x3, 7 => Float32x3, 8 => Float32x3
+                    ],
+                }),
+            ],
         );
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("sim.overlay"),
@@ -719,7 +922,7 @@ impl StockRenderer {
                 resource: uniform.as_entire_binding(),
             }],
         });
-        (tool, line, uniform, bind)
+        (tool, line, model, uniform, bind)
     }
 
     /// A vertex buffer holding `bytes`.
@@ -784,8 +987,65 @@ impl StockRenderer {
         self.stale = true;
     }
 
-    /// The overlay's uniform for `shot` and `look`.
-    fn overlay_bytes(shot: &Shot, look: &Look) -> Vec<u8> {
+    /// Whether the triangles sent as `key` are on the GPU.
+    #[must_use]
+    pub fn has_mesh(&self, key: u64) -> bool {
+        self.meshes.contains_key(&key)
+    }
+
+    /// Forgets every model's triangles but those sent as one of `keys`.
+    pub fn keep_meshes(&mut self, keys: &[u64]) {
+        self.meshes.retain(|key, _| keys.contains(key));
+    }
+
+    /// Sends `mesh`'s triangles to the GPU as `key`, in the model's own
+    /// space: [`Self::set_models`] says where they are drawn.
+    ///
+    /// # Errors
+    ///
+    /// [`RenderError::ModelTooLarge`] for more triangles than the device
+    /// has a buffer for, or than may be kept with those already there;
+    /// nothing is sent.
+    pub fn set_mesh(&mut self, key: u64, mesh: &TriMesh) -> Result<(), RenderError> {
+        let triangles = mesh.triangles().len();
+        let held: u64 = self.meshes.values().map(|(buffer, _)| buffer.size()).sum();
+        let most = triangles_that_fit(self.max_buffer, held);
+        if triangles > most {
+            return Err(RenderError::ModelTooLarge { triangles, most });
+        }
+        let bytes = mesh_bytes(mesh);
+        let corners = count(bytes.len() / MODEL_VERTEX_BYTES);
+        let buffer = self.vertex_buffer("sim.model", &bytes);
+        self.meshes.insert(key, (buffer, corners));
+        self.stale = true;
+        Ok(())
+    }
+
+    /// Where the models are drawn, made and sent only when `key` is not
+    /// the one on the GPU. One whose triangles were not sent is not
+    /// drawn.
+    pub fn set_models(&mut self, key: u64, models: impl FnOnce() -> Vec<Placed>) {
+        if self
+            .models
+            .as_ref()
+            .is_some_and(|(have, _, _)| *have == key)
+        {
+            return;
+        }
+        let models = models();
+        let mut bytes = Vec::with_capacity(models.len() * PLACED_BYTES);
+        for placed in &models {
+            placed.bytes(&mut bytes);
+        }
+        let buffer = self.vertex_buffer("sim.models", &bytes);
+        let meshes = models.iter().map(|placed| placed.mesh).collect();
+        self.models = Some((key, buffer, meshes));
+        self.stale = true;
+    }
+
+    /// The overlay's uniform for `shot` and `look` over a stock of
+    /// `extent`.
+    fn overlay_bytes(shot: &Shot, look: &Look, extent: Extent) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(OVERLAY_BYTES);
         for v in shot.view_projection.iter().flatten() {
             bytes.extend_from_slice(&v.to_ne_bytes());
@@ -795,12 +1055,22 @@ impl StockRenderer {
         #[expect(clippy::cast_precision_loss, reason = "a card's size in pixels")]
         let (width, height) = (shot.size_px[0] as f32, shot.size_px[1] as f32);
         let scale = shot.pixels_per_point;
+        // Beside the stock a model is drawn a little toward the eye
+        // (`MODEL_PROUD_CELLS`); alone it is drawn where it is.
+        let proud_mm = if look.stock_drawn {
+            MODEL_PROUD_CELLS * extent.cell_mm
+        } else {
+            0.0
+        };
+        let [eye_x, eye_y, eye_z] = shot.eye;
         for v in [
             [x, y, z, 0.0],
             encoded(look.tool.0),
             encoded(look.tool.1),
             [width, height, 1.5 * scale, 0.0],
             [DASH_PT.0 * scale, DASH_PT.1 * scale, 0.0, 0.0],
+            encoded(look.model.unwrap_or(look.stock)),
+            [eye_x, eye_y, eye_z, proud_mm],
         ]
         .iter()
         .flatten()
@@ -1168,9 +1438,10 @@ impl StockRenderer {
         );
     }
 
-    /// Draws the stock as `shot` sees it, unless the target already
-    /// shows exactly that, and returns egui's handle to the picture.
-    /// `None` when there is no stock or no room to draw.
+    /// Draws the stock and the models as `shot` sees them, unless the
+    /// target already shows exactly that, and returns egui's handle to
+    /// the picture. `None` when there is no room to draw, or `look` asks
+    /// for a stock or a bed and none was sent.
     pub fn draw(
         &mut self,
         state: &egui_wgpu::RenderState,
@@ -1182,7 +1453,8 @@ impl StockRenderer {
             shot.size_px[0].min(self.max_side),
             shot.size_px[1].min(self.max_side),
         ];
-        if size_px[0] == 0 || size_px[1] == 0 || self.grid.is_none() {
+        let needs_grid = look.stock_drawn || look.bed.is_some();
+        if size_px[0] == 0 || size_px[1] == 0 || (needs_grid && self.grid.is_none()) {
             return None;
         }
         let id = self.target(state, size_px);
@@ -1196,14 +1468,16 @@ impl StockRenderer {
         if self.drawn.as_ref().is_none_or(|(_, l, _)| l != look) {
             self.write_look(look);
         }
-        let (gpu, target) = (self.grid.as_ref()?, self.target.as_ref()?);
-        self.queue.write_buffer(
-            &self.globals,
-            0,
-            &Self::globals_bytes(&shot, look, [gpu.nx, gpu.ny], extent),
-        );
+        let (gpu, target) = (self.grid.as_ref(), self.target.as_ref()?);
+        if let Some(gpu) = gpu {
+            self.queue.write_buffer(
+                &self.globals,
+                0,
+                &Self::globals_bytes(&shot, look, [gpu.nx, gpu.ny], extent),
+            );
+        }
         self.queue
-            .write_buffer(&self.overlay, 0, &Self::overlay_bytes(&shot, look));
+            .write_buffer(&self.overlay, 0, &Self::overlay_bytes(&shot, look, extent));
         let [r, g, b, _] = look.background.to_normalized_gamma_f32();
         // Encoded, as every colour in the target is.
         let clear = wgpu::Color {
@@ -1242,18 +1516,41 @@ impl StockRenderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            let draws = Draws::of(gpu.nx, gpu.ny);
+            // The eye under the bed sees the stock's underside.
+            let below = shot.eye[2] < 0.0;
             // Against one depth buffer, in `plan`'s order: at 100 % the
             // lines and the tool over the stock; below it the stock last,
             // a veil over them.
-            for draw in plan(look) {
+            for draw in plan(look, below) {
                 match draw {
                     Draw::Bed => {
+                        let Some(gpu) = gpu else { continue };
                         pass.set_bind_group(0, &gpu.bind_group, &[]);
                         pass.set_pipeline(&self.bed);
                         pass.draw(0..6, 0..1);
                     }
+                    Draw::Models => {
+                        let Some((_, placed, meshes)) = &self.models else {
+                            continue;
+                        };
+                        pass.set_bind_group(0, &self.overlay_bind, &[]);
+                        pass.set_pipeline(&self.model_pipeline);
+                        pass.set_vertex_buffer(1, placed.slice(..));
+                        for (at, mesh) in meshes.iter().enumerate() {
+                            let Some((buffer, corners)) = self.meshes.get(mesh) else {
+                                continue;
+                            };
+                            if *corners == 0 {
+                                continue;
+                            }
+                            let at = count(at);
+                            pass.set_vertex_buffer(0, buffer.slice(..));
+                            pass.draw(0..*corners, at..at + 1);
+                        }
+                    }
                     Draw::Stock(kind) => {
+                        let Some(gpu) = gpu else { continue };
+                        let draws = Draws::of(gpu.nx, gpu.ny);
                         let set = match kind {
                             StockPass::Opaque => &self.solid,
                             StockPass::Depth => &self.depth,
@@ -1269,6 +1566,11 @@ impl StockRenderer {
                         pass.draw(0..draws.walls_x.0, 0..draws.walls_x.1);
                         pass.set_pipeline(&set.walls_y);
                         pass.draw(0..draws.walls_y.0, 0..draws.walls_y.1);
+                        if below {
+                            // A quad a cell, as the tops are.
+                            pass.set_pipeline(&set.bottom);
+                            pass.draw(0..draws.tops.0, 0..draws.tops.1);
+                        }
                     }
                     Draw::Lines => {
                         if let Some((_, buffer, lines)) = &self.lines
@@ -1377,6 +1679,8 @@ mod tests {
             gouge: Some(palette.status_gouge),
             tool: (palette.sim_tool, palette.sim_tool_shank),
             stock_opacity_percent: 100,
+            model: None,
+            stock_drawn: true,
         }
     }
 
@@ -1391,17 +1695,17 @@ mod tests {
         use Draw::{Bed, Lines, Stock, Tool};
         let mut look = look();
         assert_eq!(
-            plan(&look),
+            plan(&look, false),
             [Bed, Stock(StockPass::Opaque), Lines, Tool],
             "as before at 100 %"
         );
         look.bed = None;
-        assert_eq!(plan(&look), [Stock(StockPass::Opaque), Lines, Tool]);
+        assert_eq!(plan(&look, false), [Stock(StockPass::Opaque), Lines, Tool]);
         look.bed = Some(crate::theme::DARK.sim_bed);
         for percent in [10, 40, 95, 99] {
             look.stock_opacity_percent = percent;
             assert_eq!(
-                plan(&look),
+                plan(&look, false),
                 [
                     Bed,
                     Lines,
@@ -1463,13 +1767,21 @@ mod tests {
     fn the_globals_match_the_shader() {
         let shot = Shot {
             view_projection: [[1.0, 0.0, 0.0, 0.0]; 4],
+            eye: [7.0, -8.0, 9.0],
             size_px: [640, 480],
             tool_tip: Some([10.0, 20.0, 3.0]),
             pixels_per_point: 2.0,
         };
         // The overlay's uniform: the matrix, the tip, two colours, the
         // picture's size with the line's width, the dashes.
-        let overlay = StockRenderer::overlay_bytes(&shot, &look());
+        let extent = Extent {
+            cell_mm: 0.166,
+            top_mm: 11.8,
+            width_mm: 170.0,
+            height_mm: 120.0,
+            deepest_mm: 11.8,
+        };
+        let overlay = StockRenderer::overlay_bytes(&shot, &look(), extent);
         assert_eq!(overlay.len(), OVERLAY_BYTES);
         let float = |at: usize| {
             let mut four = [0u8; 4];
@@ -1479,13 +1791,56 @@ mod tests {
         assert!((float(64) - 10.0).abs() < 1e-6 && (float(72) - 3.0).abs() < 1e-6);
         assert!((float(112) - 640.0).abs() < 1e-6 && (float(120) - 3.0).abs() < 1e-6);
         assert!((float(128) - 10.0).abs() < 1e-6 && (float(132) - 8.0).abs() < 1e-6);
-        let extent = Extent {
-            cell_mm: 0.166,
-            top_mm: 11.8,
-            width_mm: 170.0,
-            height_mm: 120.0,
-            deepest_mm: 11.8,
+        // The eye, and beside a stock how far toward it a model is
+        // drawn: a cell and a half.
+        assert!((float(160) - 7.0).abs() < 1e-6 && (float(168) - 9.0).abs() < 1e-6);
+        assert!((float(172) - 1.5 * 0.166).abs() < 1e-6);
+        // With no model shown the colour's row holds the stock's; with
+        // one, the model's, and alone it is drawn where it is.
+        let alone = Look {
+            model: Some(crate::theme::DARK.sim_model),
+            stock_drawn: false,
+            ..look()
         };
+        let overlay = StockRenderer::overlay_bytes(&shot, &alone, extent);
+        let float = |at: usize| {
+            let mut four = [0u8; 4];
+            four.copy_from_slice(&overlay[at..at + 4]);
+            f32::from_ne_bytes(four)
+        };
+        let model = crate::theme::DARK.sim_model.to_array();
+        for (k, want) in model.iter().take(3).enumerate() {
+            let got = float(144 + 4 * k);
+            assert!((got - f32::from(*want) / 255.0).abs() < 0.01, "{k}: {got}");
+        }
+        assert!(float(172).abs() < 1e-9, "a model alone is not moved");
+        let fields = |source: &str, name: &str| -> Vec<String> {
+            source
+                .split(&format!("struct {name} {{"))
+                .nth(1)
+                .and_then(|rest| rest.split('}').next())
+                .map(|body| {
+                    body.lines()
+                        .map(str::trim)
+                        .filter(|l| !l.is_empty() && !l.starts_with("//"))
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        assert_eq!(
+            fields(include_str!("overlay.wgsl"), "Overlay"),
+            [
+                "view_proj: mat4x4<f32>,",
+                "tip: vec4<f32>,",
+                "cutter: vec4<f32>,",
+                "shank: vec4<f32>,",
+                "screen: vec4<f32>,",
+                "gap: vec4<f32>,",
+                "model: vec4<f32>,",
+                "eye: vec4<f32>,",
+            ]
+        );
         let bytes = StockRenderer::globals_bytes(&shot, &look(), [1024, 723], extent);
         assert_eq!(bytes.len(), GLOBALS_BYTES);
         let word = |at: usize| {
@@ -1644,6 +1999,212 @@ mod tests {
         };
         assert_eq!(Patch::of(&field, &shading, None, empty), None);
         assert_eq!(Patch::of(&field, &Shading::default(), None, rect), None);
+    }
+
+    /// Phase 7, capability 133, and ADR-0003's amendment of 2026-12-06:
+    /// the models are solid and drawn before the stock, so an opaque
+    /// stock hides what it covers of them and a veil is laid over them;
+    /// with nothing cut the stock is not drawn at all; and from under
+    /// the bed the bed is not drawn, where it would hide everything.
+    #[test]
+    fn the_models_are_drawn_before_the_stock_and_no_bed_from_below() {
+        use Draw::{Bed, Lines, Models, Stock, Tool};
+        let mut look = Look {
+            model: Some(crate::theme::DARK.sim_model),
+            ..look()
+        };
+        assert_eq!(
+            plan(&look, false),
+            [Bed, Models, Stock(StockPass::Opaque), Lines, Tool]
+        );
+        assert_eq!(
+            plan(&look, true),
+            [Models, Stock(StockPass::Opaque), Lines, Tool]
+        );
+        look.stock_opacity_percent = 40;
+        assert_eq!(
+            plan(&look, false),
+            [
+                Bed,
+                Models,
+                Lines,
+                Tool,
+                Stock(StockPass::Depth),
+                Stock(StockPass::Veil)
+            ]
+        );
+        look.stock_drawn = false;
+        assert_eq!(plan(&look, false), [Bed, Models, Lines, Tool]);
+        look.bed = None;
+        look.stock_opacity_percent = 100;
+        assert_eq!(plan(&look, true), [Models, Lines, Tool], "a model alone");
+    }
+
+    /// The numbers of `bytes`, as the GPU reads them.
+    fn floats(bytes: &[u8]) -> Vec<f32> {
+        bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|four| f32::from_ne_bytes(*four))
+            .collect()
+    }
+
+    /// A model's triangles as they are sent: three corners a triangle,
+    /// none shared, each with its face's direction, one long and
+    /// outward; the corners span the mesh's own box. A mirrored mesh's
+    /// faces still look outward (`TriMesh::map` reverses their winding),
+    /// and a triangle of no area is left out.
+    #[test]
+    fn a_models_triangles_are_sent_with_their_faces_directions() {
+        use dc_geometry::Point3;
+        use dc_geometry::mesh::shapes;
+
+        let ball = shapes::ball(10.0, 24, 12);
+        let mirrored = ball
+            .mesh()
+            .map(&Affine3::scale(-1.0, 1.0, 1.0).then(Affine3::translate(3.0, 0.0, 0.0)))
+            .unwrap();
+        for (mesh, centre) in [
+            (ball.mesh(), [0.0, 0.0, 10.0]),
+            (&mirrored, [3.0, 0.0, 10.0]),
+        ] {
+            let bytes = mesh_bytes(mesh);
+            let triangles = mesh.triangles().len();
+            assert_eq!(bytes.len(), triangles * 3 * MODEL_VERTEX_BYTES);
+            let numbers = floats(&bytes);
+            let corners: Vec<[f32; 6]> = numbers.as_chunks::<6>().0.to_vec();
+            assert_eq!(corners.len(), triangles * 3);
+            let (mut low, mut high) = ([f32::MAX; 3], [f32::MIN; 3]);
+            for [x, y, z, nx, ny, nz] in &corners {
+                let length = (nx * nx + ny * ny + nz * nz).sqrt();
+                assert!((length - 1.0).abs() < 1e-5, "one long: {length}");
+                let out = [x - centre[0], y - centre[1], z - centre[2]];
+                let facing = out[0] * nx + out[1] * ny + out[2] * nz;
+                assert!(facing > 0.0, "a face of a ball looks away from its centre");
+                for (k, v) in [x, y, z].into_iter().enumerate() {
+                    low[k] = low[k].min(*v);
+                    high[k] = high[k].max(*v);
+                }
+            }
+            for [a, b, c] in corners.as_chunks::<3>().0 {
+                assert_eq!(a[3..], b[3..], "a face is flat");
+                assert_eq!(a[3..], c[3..]);
+            }
+            let bounds = mesh.bounds();
+            #[expect(clippy::cast_possible_truncation, reason = "as the renderer narrows")]
+            let want = (
+                [
+                    bounds.min.x as f32,
+                    bounds.min.y as f32,
+                    bounds.min.z as f32,
+                ],
+                [
+                    bounds.max.x as f32,
+                    bounds.max.y as f32,
+                    bounds.max.z as f32,
+                ],
+            );
+            assert_eq!((low, high), want);
+        }
+
+        // One triangle with an area and one with none.
+        let sliver = TriMesh::new(
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(4.0, 0.0, 0.0),
+                Point3::new(0.0, 4.0, 0.0),
+                Point3::new(8.0, 0.0, 0.0),
+            ],
+            vec![[0, 1, 2], [0, 1, 3]],
+        )
+        .unwrap();
+        let bytes = mesh_bytes(&sliver);
+        assert_eq!(bytes.len(), 3 * MODEL_VERTEX_BYTES);
+        assert_eq!(floats(&bytes)[3..6], [0.0, 0.0, 1.0], "wound from above");
+    }
+
+    /// The largest model a file may hold fits a buffer of wgpu's default
+    /// limit, 256 MiB, with room to spare, and seven of them are kept at
+    /// once; past either the model is refused, and the Simulate step
+    /// says so in place of the picture (`sim.view.model_too_large`), as
+    /// it does for a grid finer than the device's largest texture. A
+    /// heightmap's drawn surface is far under both.
+    #[test]
+    fn the_largest_model_fits_a_default_device() {
+        let triangle = (3 * MODEL_VERTEX_BYTES) as u64;
+        assert_eq!(triangle, 72);
+        let default_limit = wgpu::Limits::default().max_buffer_size;
+        assert_eq!(default_limit, 256 << 20);
+        let largest = dc_geometry::MAX_TRIANGLES;
+        assert!(triangles_that_fit(default_limit, 0) >= largest);
+        assert!(triangles_that_fit(default_limit, 6 * largest as u64 * triangle) >= largest);
+        assert!(triangles_that_fit(default_limit, 7 * largest as u64 * triangle) < largest);
+        assert_eq!(triangles_that_fit(default_limit, MODELS_BYTES_MOST), 0);
+        // A device with a small buffer takes what the buffer holds.
+        assert_eq!(triangles_that_fit(72_000, 0), 1000);
+        let cells = dc_app::sim::HEIGHTMAP_MESH_CELLS as usize;
+        assert!(2 * cells * cells + 12 * cells < largest);
+    }
+
+    /// An instance is sent as `overlay.wgsl`'s `ModelPlace` reads it:
+    /// the map's columns, the move last with a 1, then the columns of
+    /// the map of its faces' directions; and a corner as `ModelCorner`.
+    #[test]
+    fn an_instance_is_sent_as_the_shader_reads_it() {
+        let place = Affine3::scale(2.0, 3.0, 4.0).then(Affine3::translate(5.0, 6.0, 7.0));
+        let placed = Placed::of(9, place);
+        assert_eq!(placed.mesh, 9);
+        let mut bytes = Vec::new();
+        placed.bytes(&mut bytes);
+        assert_eq!(bytes.len(), PLACED_BYTES);
+        let got = floats(&bytes);
+        assert_eq!(got[0..4], [2.0, 0.0, 0.0, 0.0]);
+        assert_eq!(got[4..8], [0.0, 3.0, 0.0, 0.0]);
+        assert_eq!(got[8..12], [0.0, 0.0, 4.0, 0.0]);
+        assert_eq!(got[12..16], [5.0, 6.0, 7.0, 1.0]);
+        // A face that looks along X is squeezed least by the scales
+        // along Y and Z: 3 × 4, and so on.
+        assert_eq!(got[16..19], [12.0, 0.0, 0.0]);
+        assert_eq!(got[19..22], [0.0, 8.0, 0.0]);
+        assert_eq!(got[22..25], [0.0, 0.0, 6.0]);
+
+        let source = include_str!("overlay.wgsl");
+        for (name, wanted) in [
+            (
+                "ModelCorner",
+                vec![
+                    "@location(0) position: vec3<f32>,",
+                    "@location(1) normal: vec3<f32>,",
+                ],
+            ),
+            (
+                "ModelPlace",
+                vec![
+                    "@location(2) x: vec4<f32>,",
+                    "@location(3) y: vec4<f32>,",
+                    "@location(4) z: vec4<f32>,",
+                    "@location(5) w: vec4<f32>,",
+                    "@location(6) nx: vec3<f32>,",
+                    "@location(7) ny: vec3<f32>,",
+                    "@location(8) nz: vec3<f32>,",
+                ],
+            ),
+        ] {
+            let body = source
+                .split(&format!("struct {name} {{"))
+                .nth(1)
+                .and_then(|rest| rest.split('}').next())
+                .unwrap_or_default();
+            let fields: Vec<&str> = body
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.starts_with("//"))
+                .collect();
+            assert_eq!(fields, wanted, "{name}");
+        }
+        assert_eq!(MODEL_VERTEX_BYTES, 2 * 12);
+        assert_eq!(PLACED_BYTES, 100);
     }
 
     /// The shader's bits are the app's.

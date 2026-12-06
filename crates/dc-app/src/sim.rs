@@ -6,7 +6,8 @@
 //! job the shell hands its simulation worker and the bookkeeping round
 //! it, the transport that plays a finished simulation, the 3D camera and
 //! what the pointer is over, the data the renderer lights the stock
-//! with, the tool's shape as triangles, the step's rows and result as text, and its preferences.
+//! with, the tool's shape as triangles, the models' own triangles and
+//! where each instance puts them, the step's rows and result as text, and its preferences.
 //!
 //! Everything here is a reader (S22): it takes the runs generation made
 //! and the project as it stands, and gives nothing back to either. The
@@ -15,6 +16,7 @@
 mod camera;
 mod job;
 mod mat;
+mod model;
 mod prefs;
 mod probe;
 mod rows;
@@ -28,6 +30,10 @@ pub use camera::{
 };
 pub use job::{Built, SimJob, SimResult, SimSettings, SimState, Simulation, execute};
 pub use mat::{Mat4, Vec3};
+pub use model::{
+    DrawnModel, HEIGHTMAP_MESH_CELLS, drawn_key, drawn_models, heights_mesh, joined, model_place,
+    model_surface, normal_map,
+};
 pub use prefs::{
     Colouring, Layers, STOCK_OPACITY_PERCENT, STOCK_OPACITY_STEP_PERCENT, SimPrefs, quality_name,
     quality_named,
