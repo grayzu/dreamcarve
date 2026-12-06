@@ -64,7 +64,6 @@ pub use view::{
 };
 
 /// Millimetres in an inch.
-const MM_PER_INCH: f64 = 25.4;
 
 /// Two scales nearer than this, as a fraction of the larger, are one:
 /// what [`Placement::is_even`] calls a model scaled as a whole.
@@ -323,10 +322,7 @@ fn mesh_units(file: &MeshFile, choice: &MeshChoice) -> Result<MeshUnits, JobErro
 /// model at 0, which is how the bodies of one file keep their heights
 /// relative to each other.
 fn stood_range_mm(body: &MeshBody, units: MeshUnits, choice: &MeshChoice) -> (f64, f64) {
-    let factor = match units {
-        MeshUnits::Mm => 1.0,
-        MeshUnits::Inch => MM_PER_INCH,
-    };
+    let factor = units.mm_per_unit();
     let sign = if choice.flipped { -1.0 } else { 1.0 };
     let mut range = (f64::INFINITY, f64::NEG_INFINITY);
     for &[x, y, z] in body.mesh_f32.positions() {

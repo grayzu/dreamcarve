@@ -201,7 +201,7 @@ pub fn placement_failure(path: &Path, error: JobError) -> Failure {
     match error {
         JobError::ModelUnits => Failure::usage(format!(
             "{} does not say what its units are, and DreamCarve does not guess a size: pass \
-             `--units mm` or `--units inch`",
+             `--units` with `mm`, `cm`, `m`, `inch` or `ft`",
             path.display()
         )),
         JobError::ModelSetting { .. } => Failure::usage(error),

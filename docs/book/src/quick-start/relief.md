@@ -48,7 +48,7 @@ Run every command below from that folder.
 ## 2. Create the project
 
 An STL file holds triangles and nothing else: it does not say whether
-its numbers are millimetres or inches. DreamCarve does not guess a size,
+its numbers are millimetres, inches or something else. DreamCarve does not guess a size,
 so a first try is refused:
 
 <!-- doc-test: run, exit 2 -->
@@ -58,7 +58,7 @@ dreamcarve init relief.stl
 
 <!-- doc-test: prints -->
 ```text
-error: relief.stl does not say what its units are, and DreamCarve does not guess a size: pass `--units mm` or `--units inch`
+error: relief.stl does not say what its units are, and DreamCarve does not guess a size: pass `--units` with `mm`, `cm`, `m`, `inch` or `ft`
 ```
 
 This model was made in millimetres. Say so:

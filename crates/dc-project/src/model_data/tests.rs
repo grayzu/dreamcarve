@@ -311,6 +311,63 @@ fn quarter_turns_are_exact_and_four_make_none() {
     assert!(matches!(broken.local_mesh(), Err(LoadError::Model { id, .. }) if id.as_str() == "m1"));
 }
 
+/// Capability 129 (the maintainer's decision of 2026-12-06): a mesh's
+/// numbers are millimetres, centimetres, metres, inches or feet, and
+/// each is every stored number times exactly 1, 10, 1000, 25.4 or
+/// 304.8, in every direction. Each unit saves as its own word and
+/// reads back, and two models that differ only in their unit have
+/// different keys.
+#[test]
+fn each_unit_is_its_exact_factor() {
+    let mut keys = Vec::new();
+    for (units, factor, word) in [
+        (MeshUnits::Mm, 1.0, "mm"),
+        (MeshUnits::Cm, 10.0, "cm"),
+        (MeshUnits::M, 1000.0, "m"),
+        (MeshUnits::Inch, 25.4, "inch"),
+        (MeshUnits::Ft, 304.8, "ft"),
+    ] {
+        assert_eq!(
+            units.mm_per_unit().to_bits(),
+            f64::to_bits(factor),
+            "{word}"
+        );
+        assert_eq!(units.tag(), word);
+        assert_eq!(
+            serde_json::to_value(units).unwrap(),
+            serde_json::Value::from(word)
+        );
+        assert_eq!(
+            serde_json::from_value::<MeshUnits>(serde_json::Value::from(word)).unwrap(),
+            units
+        );
+        let mut model = box_model(1.0, 2.0, 3.0);
+        mesh_settings(&mut model).units = units;
+        let mesh = mesh_of_model(&model);
+        let top = [factor, 2.0 * factor, 3.0 * factor];
+        let bounds = mesh.bounds();
+        for (got, want) in [
+            (bounds.max.x - bounds.min.x, top[0]),
+            (bounds.max.y - bounds.min.y, top[1]),
+            (bounds.max.z - bounds.min.z, top[2]),
+        ] {
+            assert!(
+                (got - want).abs() <= 1e-12 * factor,
+                "{word}: {got} for {want}"
+            );
+        }
+        assert!(
+            (model.natural_height_mm().unwrap() - 3.0 * factor).abs() <= 1e-12 * factor,
+            "{word}"
+        );
+        keys.push(model.key());
+    }
+    assert_eq!(MeshUnits::ALL.len(), keys.len());
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), 5, "each unit is a different model");
+}
+
 /// Capability 129: a mesh in inches is every stored number × 25.4, in
 /// every direction, and the stored numbers stay the file's.
 #[test]

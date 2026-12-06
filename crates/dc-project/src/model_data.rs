@@ -129,14 +129,58 @@ pub struct ModelSource {
     pub follow: bool,
 }
 
-/// What a mesh's stored numbers are.
+/// What a mesh's stored numbers are (capability 129). Saved as `"mm"`,
+/// `"cm"`, `"m"`, `"inch"` or `"ft"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MeshUnits {
     /// Millimetres.
     Mm,
+    /// Centimetres: every number is multiplied by 10.
+    Cm,
+    /// Metres: every number is multiplied by 1000.
+    M,
     /// Inches: every number is multiplied by 25.4.
     Inch,
+    /// Feet: every number is multiplied by 304.8.
+    Ft,
+}
+
+impl MeshUnits {
+    /// Every unit a mesh's numbers may be in, in the order they are
+    /// offered: the metric ones, then the imperial.
+    pub const ALL: [Self; 5] = [Self::Mm, Self::Cm, Self::M, Self::Inch, Self::Ft];
+
+    /// How many millimetres one of the unit is, exactly: 1, 10, 1000,
+    /// 25.4 and 304.8. The one place a mesh's numbers become
+    /// millimetres by.
+    #[must_use]
+    pub const fn mm_per_unit(self) -> f64 {
+        match self {
+            Self::Mm | Self::Cm | Self::M => 1.0,
+            Self::Inch | Self::Ft => MM_PER_INCH,
+        }
+    }
+
+    /// The unit as a file and the command line write it: `mm`, `cm`,
+    /// `m`, `inch` or `ft`.
+    #[must_use]
+    pub const fn tag(self) -> &'static str {
+        match self {
+            Self::Mm => "mm",
+            Self::Cm => "cm",
+            Self::M => "m",
+            Self::Inch => "inch",
+            Self::Ft => "ft",
+        }
+    }
+
+    /// True for the imperial units, inches and feet: a project made
+    /// round a mesh in them is shown in inches.
+    #[must_use]
+    pub const fn is_imperial(self) -> bool {
+        matches!(self, Self::Inch | Self::Ft)
+    }
 }
 
 /// Which of a mesh file's axes points out of the stock (capability
@@ -759,6 +803,9 @@ impl Model {
                 digest.u64(match mesh.units {
                     MeshUnits::Mm => 0,
                     MeshUnits::Inch => 1,
+                    MeshUnits::Cm => 2,
+                    MeshUnits::M => 3,
+                    MeshUnits::Ft => 4,
                 });
                 digest.u64(match mesh.up {
                     UpAxis::Z => 0,
@@ -795,10 +842,7 @@ impl MeshModel {
     /// The map from the file's frame that the units, Up and the flip
     /// make, in that order: a scale and quarter turns, so exact.
     fn stand(&self) -> Affine3 {
-        let factor = match self.units {
-            MeshUnits::Mm => 1.0,
-            MeshUnits::Inch => MM_PER_INCH,
-        };
+        let factor = self.units.mm_per_unit();
         let up = match self.up {
             UpAxis::Z => Affine3::IDENTITY,
             // (x, y, z) → (x, −z, y): +Y to +Z.

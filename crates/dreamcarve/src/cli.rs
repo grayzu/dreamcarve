@@ -333,8 +333,9 @@ pub struct ModelAddArgs {
     /// The model: a mesh (.stl, .obj, .3mf) or a picture of heights
     /// (.png, .jpg, .jpeg, .tif, .tiff).
     pub file: PathBuf,
-    /// Mesh only: what the file's numbers are. Required for an STL or an
-    /// OBJ, which do not say; a 3MF states its own.
+    /// Mesh only: what the file's numbers are: mm, cm, m, inch or ft.
+    /// Required for an STL or an OBJ, which do not say; a 3MF states
+    /// its own.
     #[arg(long, value_enum)]
     pub units: Option<UnitsArg>,
     /// The model's name in the project [default: the file's name without
@@ -383,7 +384,7 @@ pub struct ModelSetArgs {
     /// How far the model's highest point is below the stock top, mm.
     #[arg(long, value_name = "MM", allow_negative_numbers = true)]
     pub top: Option<f64>,
-    /// Mesh only: what the stored numbers are.
+    /// Mesh only: what the stored numbers are: mm, cm, m, inch or ft.
     #[arg(long, value_enum)]
     pub units: Option<UnitsArg>,
     /// Mesh only: which of the file's axes points out of the stock.
@@ -454,7 +455,10 @@ impl From<UnitsArg> for dc_project::MeshUnits {
     fn from(units: UnitsArg) -> Self {
         match units {
             UnitsArg::Mm => Self::Mm,
+            UnitsArg::Cm => Self::Cm,
+            UnitsArg::M => Self::M,
             UnitsArg::Inch => Self::Inch,
+            UnitsArg::Ft => Self::Ft,
         }
     }
 }
@@ -540,7 +544,8 @@ pub struct InitArgs {
     /// else mm]. For a DXF, also the units the drawing is in: required when
     /// the file declares none, overriding it when it does. For an STL or
     /// an OBJ, also the units the mesh is in, and required: neither file
-    /// says, and a size is not guessed.
+    /// says, and a size is not guessed. A mesh may also be in cm, m or
+    /// ft; its project is then shown in mm (cm, m) or inch (ft).
     #[arg(long, value_enum)]
     pub units: Option<UnitsArg>,
     /// DXF only: join open segments whose ends are within this distance,
@@ -726,29 +731,62 @@ impl From<BoardArg> for dc_project::Board {
     }
 }
 
-/// `--units` values.
+/// `--units` values. A project, a drawing and a picture are in
+/// millimetres or inches; a mesh's numbers may also be centimetres,
+/// metres or feet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum UnitsArg {
     /// Millimetres.
     Mm,
+    /// Centimetres: a mesh (.stl, .obj) only.
+    Cm,
+    /// Metres: a mesh (.stl, .obj) only.
+    M,
     /// Inches.
     Inch,
+    /// Feet: a mesh (.stl, .obj) only.
+    Ft,
+}
+
+impl UnitsArg {
+    /// The units as a project's, a drawing's or a picture's, which are
+    /// millimetres or inches.
+    ///
+    /// # Errors
+    ///
+    /// A usage error for centimetres, metres and feet, which only a
+    /// mesh's numbers may be in.
+    pub fn of_project(self) -> Result<dc_project::Units, Failure> {
+        match self {
+            Self::Mm => Ok(dc_project::Units::Mm),
+            Self::Inch => Ok(dc_project::Units::Inch),
+            Self::Cm | Self::M | Self::Ft => Err(Failure::usage(format!(
+                "--units {self} is for a mesh (.stl, .obj) only: a drawing, a picture and a \
+                 project are in mm or inch"
+            ))),
+        }
+    }
 }
 
 impl fmt::Display for UnitsArg {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Mm => "mm",
+            Self::Cm => "cm",
+            Self::M => "m",
             Self::Inch => "inch",
+            Self::Ft => "ft",
         })
     }
 }
 
+/// The units a project made round a model in `units` is shown in:
+/// inches for a mesh in inches or feet, millimetres for the rest.
 impl From<UnitsArg> for dc_project::Units {
     fn from(units: UnitsArg) -> Self {
         match units {
-            UnitsArg::Mm => Self::Mm,
-            UnitsArg::Inch => Self::Inch,
+            UnitsArg::Mm | UnitsArg::Cm | UnitsArg::M => Self::Mm,
+            UnitsArg::Inch | UnitsArg::Ft => Self::Inch,
         }
     }
 }

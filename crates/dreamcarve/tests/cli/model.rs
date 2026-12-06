@@ -86,7 +86,7 @@ fn add_list_set() {
     assert_eq!(
         stderr(&out),
         "error: cube.stl does not say what its units are, and DreamCarve does not guess a size: \
-         pass `--units mm` or `--units inch`\n"
+         pass `--units` with `mm`, `cm`, `m`, `inch` or `ft`\n"
     );
     assert_eq!(std::fs::read(&dcv).expect("dcv readable"), untouched);
 
@@ -1174,4 +1174,103 @@ fn a_network_path_is_not_followed_and_update_from_reads_a_named_file() {
         "the recorded path stays"
     );
     assert_eq!(states(&dir), ["outside the project's folder, not followed"]);
+}
+
+/// Capability 129 (the maintainer's decision of 2026-12-06): an STL's
+/// numbers may be millimetres, centimetres, metres, inches or feet,
+/// and each is multiplied by exactly 1, 10, 1000, 25.4 or 304.8. The
+/// 10-unit cube, made a project by `init --units`, is that many
+/// millimetres a side, in a stock that thick, its model recorded in
+/// that unit; the project is shown in inches for inches and feet and in
+/// millimetres for the rest. `model add` and `model set` take the same
+/// five. A drawing is in millimetres or inches: the other three are
+/// refused for one, and nothing is written.
+#[test]
+fn a_mesh_is_in_one_of_five_units() {
+    let dir = work_dir("a_mesh_is_in_one_of_five_units");
+    copy_model(&dir, "cube.stl", "cube.stl");
+    for (units, stored, factor, shown) in [
+        ("mm", MeshUnits::Mm, 1.0, dc_project::Units::Mm),
+        ("cm", MeshUnits::Cm, 10.0, dc_project::Units::Mm),
+        ("m", MeshUnits::M, 1000.0, dc_project::Units::Mm),
+        ("inch", MeshUnits::Inch, 25.4, dc_project::Units::Inch),
+        ("ft", MeshUnits::Ft, 304.8, dc_project::Units::Inch),
+    ] {
+        let name = format!("cube-{units}.dcv");
+        let out = run(&dir, &["init", "cube.stl", "--units", units, "-o", &name]);
+        assert_eq!(out.status.code(), Some(0), "{units}: {}", stderr(&out));
+        let side = format!("{0:.3} × {0:.3} × {0:.3} mm", 10.0 * factor);
+        assert!(stdout(&out).contains(&side), "{units}: {}", stdout(&out));
+        let project = load_file(&dir.join(&name)).project;
+        assert_eq!(project.display_units, shown, "{units}");
+        let thickness_mm = project.stock.thickness_mm.expect("a thickness");
+        assert!(
+            (thickness_mm - 10.0 * factor).abs() < 1e-9 * factor,
+            "{units}: the stock is {thickness_mm} mm thick"
+        );
+        let dc_project::ModelShape::Mesh(mesh) = &project.models[0].shape else {
+            panic!("a mesh");
+        };
+        assert_eq!(mesh.units, stored, "{units}");
+        let size = project.models[0]
+            .local_mesh()
+            .expect("it reads")
+            .expect("a mesh")
+            .bounds();
+        for side_mm in [
+            size.max.x - size.min.x,
+            size.max.y - size.min.y,
+            size.max.z - size.min.z,
+        ] {
+            assert!(
+                (side_mm - 10.0 * factor).abs() < 1e-9 * factor,
+                "{units}: a side of {side_mm} mm"
+            );
+        }
+    }
+
+    // `model add` and `model set` take the same five.
+    let dcv = init_coaster(&dir);
+    let mut project = load_file(&dcv).project;
+    project.stock.thickness_mm = Some(120.0);
+    project.stock.width_mm = 400.0;
+    project.stock.height_mm = 400.0;
+    std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
+    let out = run(
+        &dir,
+        &["model", "add", "coaster.dcv", "cube.stl", "--units", "cm"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains("mesh, 100.000 × 100.000 × 100.000 mm"),
+        "{}",
+        stdout(&out)
+    );
+    let out = run(
+        &dir,
+        &["model", "set", "coaster.dcv", "cube", "--units", "inch"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let project = load_file(&dcv).project;
+    let dc_project::ModelShape::Mesh(mesh) = &project.models[0].shape else {
+        panic!("a mesh");
+    };
+    assert_eq!(mesh.units, MeshUnits::Inch);
+    let height_mm = project.models[0].natural_height_mm().expect("a height");
+    assert!((height_mm - 254.0).abs() < 1e-9, "{height_mm}");
+
+    // A drawing is in millimetres or inches.
+    for units in ["cm", "m", "ft"] {
+        let out = run(
+            &dir,
+            &["init", "coaster.svg", "--units", units, "-o", "refused.dcv"],
+        );
+        assert_eq!(out.status.code(), Some(2), "{units}: {}", stderr(&out));
+        assert!(
+            stderr(&out).contains("is for a mesh (.stl, .obj) only"),
+            "{units}: {}",
+            stderr(&out)
+        );
+        assert!(!dir.join("refused.dcv").exists(), "{units}");
+    }
 }

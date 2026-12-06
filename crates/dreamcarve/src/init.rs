@@ -73,6 +73,8 @@ pub fn run(args: &InitArgs) -> Result<ExitCode, Failure> {
     if is_model(args) {
         return init_model(args, post);
     }
+    // A drawing and a picture are in millimetres or inches.
+    let project_units = args.units.map(UnitsArg::of_project).transpose()?;
     let options = &args.model;
     if options.up.is_some()
         || options.flip
@@ -116,7 +118,7 @@ pub fn run(args: &InitArgs) -> Result<ExitCode, Failure> {
             pixels.height_px,
             args.drawing.display()
         )?;
-        let display_units = args.units.unwrap_or(UnitsArg::Mm).into();
+        let display_units = project_units.unwrap_or(dc_project::Units::Mm);
         let project = project_from::picture(
             &picture_name(&args.drawing),
             &pixels,
@@ -155,11 +157,7 @@ pub fn run(args: &InitArgs) -> Result<ExitCode, Failure> {
         Drawing::Dxf(dxf) => dxf.units.map(DxfUnits::display_units),
         Drawing::Svg(_) => None,
     };
-    let display_units = args
-        .units
-        .map(Into::into)
-        .or(declared)
-        .unwrap_or(dc_project::Units::Mm);
+    let display_units = project_units.or(declared).unwrap_or(dc_project::Units::Mm);
     let project =
         project_from::drawing(&name, import, post, display_units, true).map_err(|e| match e {
             JobError::NoShapes => Failure::error(format!(
@@ -228,7 +226,11 @@ fn init_model(args: &InitArgs, post: dc_project::PostProcessorRef) -> Result<Exi
         }
         ModelFile::Heights(heights) => {
             let choice = model::heightmap_choice(name, args.width, args.height, &args.model)?;
-            let display_units = args.units.map_or(dc_project::Units::Mm, Into::into);
+            let display_units = args
+                .units
+                .map(UnitsArg::of_project)
+                .transpose()?
+                .unwrap_or(dc_project::Units::Mm);
             project_from::heightmap(heights, &choice, Some(&source), post, display_units)
                 .map_err(refused)?
         }
@@ -309,7 +311,11 @@ fn import_dxf_drawing(
     bytes: &[u8],
 ) -> Result<(Drawing, Vec<ImportWarning>), Failure> {
     let options = DxfImportOptions {
-        units: args.units.map(Into::into),
+        units: args
+            .units
+            .map(UnitsArg::of_project)
+            .transpose()?
+            .map(Into::into),
         join_tolerance_mm: args.join_tolerance.unwrap_or(JOIN_TOLERANCE_DEFAULT_MM),
         layers: (!args.layers.is_empty()).then(|| args.layers.clone()),
         ..DxfImportOptions::new()

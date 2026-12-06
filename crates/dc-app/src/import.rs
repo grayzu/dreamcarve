@@ -1240,10 +1240,7 @@ impl ModelImport {
             Ok(ModelRead::Mesh(mesh)) => {
                 let size = match (self.stand(), self.mesh_units()) {
                     (Some(Ok(standing)), Some(units)) => {
-                        let factor = match units {
-                            MeshUnits::Mm => 1.0,
-                            MeshUnits::Inch => 25.4,
-                        };
+                        let factor = units.mm_per_unit();
                         let [x, y, z] = standing
                             .size_mm
                             .map(|side| crate::units::summary_text(side * factor, display));
@@ -1526,7 +1523,7 @@ impl ModelImport {
             Err(reason) => Err(reason.clone()),
             Ok(ModelRead::Mesh(mesh)) => {
                 let display = match self.units {
-                    Some(MeshUnits::Inch) => Units::Inch,
+                    Some(units) if units.is_imperial() => Units::Inch,
                     _ => Units::Mm,
                 };
                 dc_job::project_from::mesh(
@@ -1568,11 +1565,7 @@ impl ModelImport {
                 UpAxis::X => 2.0,
             });
             number(f64::from(u8::from(self.flipped)));
-            number(match self.mesh_units() {
-                None => 0.0,
-                Some(MeshUnits::Mm) => 1.0,
-                Some(MeshUnits::Inch) => 2.0,
-            });
+            number(self.mesh_units().map_or(0.0, MeshUnits::mm_per_unit));
         } else {
             for value in [
                 self.width_mm,
@@ -1602,10 +1595,7 @@ impl ModelImport {
         match self.read.as_ref().ok()? {
             ModelRead::Mesh(_) => {
                 let standing = self.stand()?.as_ref().ok()?;
-                let factor = match self.mesh_units() {
-                    Some(MeshUnits::Inch) => 25.4,
-                    _ => 1.0,
-                };
+                let factor = self.mesh_units().map_or(1.0, MeshUnits::mm_per_unit);
                 Some(ModelPreview {
                     view: Arc::new(standing.view.clone()),
                     relief: Arc::new(standing.view.heights.clone()?),
