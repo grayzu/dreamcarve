@@ -916,6 +916,40 @@ mod tests {
         assert_eq!(at(&design, 22.0, 9.0), (TOP_MM, None), "outside the trench");
     }
 
+    /// A continued surface is not kept under a tab in a trench. A
+    /// Profile's trench through the margin a surface continues in is cut
+    /// on purpose, tabs and all: the cells its tabs stand in were asked
+    /// lower first and raised after, and the round ends of what is
+    /// raised reach past the tab the cutter leaves. Kept there, at a
+    /// continued surface lower than the tab's top, the trench at each
+    /// end of each tab was a gouge as deep as the surface is high (the
+    /// relief quick start, 2026-12-06: 8 places, 2 mm). Beside the
+    /// trench the surface is kept as before.
+    #[test]
+    fn a_continued_surface_is_not_kept_under_a_tab() {
+        let mut design = design(40.0, 30.0, 0.5);
+        let trench = regions(vec![Polyline::rect(Point::new(5.0, 10.0), 30.0, 6.0)]);
+        design.lower_regions(&trench, 0.0, 7);
+        let ride = Polyline::new(
+            vec![
+                dc_geometry::Vertex::new(15.0, 13.0, 0.0),
+                dc_geometry::Vertex::new(29.0, 13.0, 0.0),
+            ],
+            false,
+        );
+        design.raise_near(&[ride], 3.5, 3.0, 7);
+        assert_eq!(at(&design, 22.0, 13.0), (3.0, Some(7)), "the tab");
+        // A surface that continues 2 mm high over the whole board.
+        design.keep_unless_asked_lower(&slab(Point::new(0.0, 0.0), 80, 60, 0.5, 2.0), 0);
+        assert_eq!(kept_at(&design, 22.0, 13.0).0, None, "under the tab");
+        assert_eq!(kept_at(&design, 14.0, 13.0).0, None, "at the tab's end");
+        assert_eq!(kept_at(&design, 8.0, 13.0).0, None, "in the trench");
+        assert_eq!(kept_at(&design, 22.0, 20.0).0, Some(2.0), "beside it");
+        // A model's own height is kept whatever was asked.
+        design.keep(&slab(Point::new(0.0, 0.0), 80, 60, 0.5, 1.0), 1);
+        assert_eq!(kept_at(&design, 22.0, 13.0).0, Some(1.0));
+    }
+
     /// Acceptance 146: a V-Carve asks for `depth = distance ÷ tan(α/2)`
     /// from the nearest edge, no deeper than the flat depth. On a bar
     /// 12 mm wide with a 90° bit: a cell `d` from the nearer long edge is
