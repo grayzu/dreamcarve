@@ -1085,15 +1085,20 @@ fn level_areas(
         });
 
         // What stays protected below. A section that is nearly the whole
-        // outline is taken as the outline.
+        // outline is taken as the outline: the models' own section, not
+        // the margin that continues at their rim beside them, which is
+        // in every level's section under the rim and is no part of the
+        // outline.
         if !section.regions.is_empty() {
+            let standing_mm2 = section
+                .models_mm2
+                .unwrap_or_else(|| area_mm2(&section.regions));
             // (In a recess the sections themselves are the footprint.)
-            let shadow =
-                if !in_recess && area_mm2(&section.regions) > SOLID_FLOOR_FRACTION * outline_mm2 {
-                    joined(&section.regions, &surface.outline)
-                } else {
-                    section.regions
-                };
+            let shadow = if !in_recess && standing_mm2 > SOLID_FLOOR_FRACTION * outline_mm2 {
+                joined(&section.regions, &surface.outline)
+            } else {
+                section.regions
+            };
             protected_above = joined(&protected_above, &shadow);
         }
         if !overhang.is_empty() {

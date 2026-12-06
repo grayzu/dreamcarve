@@ -77,6 +77,12 @@ pub struct Section {
     /// The farthest thinning moved any outline, mm: what a reader that
     /// must stay clear of the model adds to its clearance.
     pub deviation_mm: f64,
+    /// With the boundary *To the model's edge*, the area of the models'
+    /// own sections, mm², before the margin that continues at their rim
+    /// was joined to `regions`: what a reader weighs against the
+    /// models' outline. `None` when nothing of the meshes' rim is in
+    /// `regions`, and their area is the models'.
+    pub models_mm2: Option<f64>,
     /// How many chains of the meshes' slices did not close.
     pub open_chains: usize,
     /// What the user should know of how the section was made:
@@ -128,6 +134,7 @@ impl Sections<'_> {
         let mut section = Section {
             regions: Vec::new(),
             deviation_mm: 0.0,
+            models_mm2: None,
             open_chains: 0,
             warnings: Vec::new(),
         };
@@ -167,6 +174,9 @@ impl Sections<'_> {
             return Err(self.too_dense(z_mm, corners, budget));
         }
         if let Some(grid) = &self.grid {
+            if self.rim {
+                section.models_mm2 = Some(dc_geometry::area_mm2(&section.regions));
+            }
             let level_mm = z_mm + hair_mm(low_mm, high_mm);
             let mut coarser: Option<HeightGrid> = None;
             let mut tries = 0;
