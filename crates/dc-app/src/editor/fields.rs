@@ -1967,6 +1967,7 @@ fn cleanup_template(_: &Project) -> Value {
 
 /// Where a surface operation cuts (capability 145).
 const BOUNDARIES: &[ChoiceOption] = &[
+    tag(StrKey::EditorChoiceToModelEdge, "to_model_edge"),
     tag(StrKey::EditorChoiceAroundModel, "around_model"),
     tag(StrKey::EditorChoiceWholeStock, "whole_stock"),
     variant(

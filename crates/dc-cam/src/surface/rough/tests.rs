@@ -1284,7 +1284,7 @@ fn what_cannot_be_cut_is_refused() {
     );
     assert_eq!(
         error.to_string(),
-        "operation `o2` has no level to cut at: at every level its tool has no room between its models and its boundary; widen the boundary, leave less, or use a smaller tool"
+        "operation `o2` has no level to cut at: at every level its tool has no room between its models and its boundary; widen the boundary, leave less, or use a smaller tool (to the model's edge, a model with upright sides as thick as its stock leaves nothing to rough: a Profile cuts it out)"
     );
 }
 

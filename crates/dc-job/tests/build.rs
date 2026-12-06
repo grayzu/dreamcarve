@@ -662,6 +662,55 @@ fn a_finish_inside_its_rough_is_not_warned() {
     );
 }
 
+/// "A finish past its rough" with the boundary *To the model's edge*
+/// (the maintainer's decision of 2026-12-06). A rough to the model's
+/// edge leaves the stock outside the outline standing at the model's
+/// rim. A finish that stops there too meets nothing, and is not warned
+/// of, with either boundary on the rough. A finish *Around the model,
+/// down to its base* after a rough to the edge goes on down the ring
+/// the rough left whole: it is warned of, by the ball's diameter, the
+/// ring its cutter needs round the outline.
+#[test]
+fn a_finish_down_to_the_base_after_a_rough_to_the_edge_is_warned() {
+    use dc_project::Boundary::{AroundModel, ToModelEdge};
+    let with = |rough: dc_project::Boundary, finish: dc_project::Boundary| {
+        let mut project = relief_project();
+        // The block a millimetre under the stock top, so that a rough
+        // to its edge has a level: the stock over it and round it.
+        let block = project
+            .instances
+            .iter_mut()
+            .find(|i| i.id.as_str() == "i2")
+            .expect("the block");
+        (block.z_bottom_mm, block.z_top_mm) = (Some(1.0), Some(5.0));
+        surface_rough(&mut project).targets = vec![dc_project::InstanceId::new("i2")];
+        surface_rough(&mut project).boundary = rough;
+        surface_finish(&mut project).targets = vec![dc_project::InstanceId::new("i2")];
+        surface_finish(&mut project).boundary = finish;
+        project
+    };
+    for (rough, finish) in [
+        (ToModelEdge, ToModelEdge),
+        (AroundModel, ToModelEdge),
+        (AroundModel, AroundModel),
+    ] {
+        let project = with(rough.clone(), finish.clone());
+        assert!(
+            outside_rough(&project).is_empty(),
+            "{rough:?} then {finish:?}: {:?}",
+            outside_rough(&project)
+        );
+    }
+    let project = with(ToModelEdge, AroundModel);
+    let [warning] = &dc_job::finish_outside_rough(&project)[..] else {
+        panic!("{:?}", dc_job::finish_outside_rough(&project));
+    };
+    assert_eq!(warning.roughs, [OperationId::new("o2")]);
+    let past_mm = warning.past_mm.expect("the rough cleared the outline");
+    // The ring is the ball's diameter wide, and farthest at its corners.
+    assert!((past_mm - 3.175 * 2.0_f64.sqrt()).abs() < 0.1, "{past_mm}");
+}
+
 /// What a Pocket cleared counts as cleared down to the Pocket's floor
 /// (`dc_job::build`'s rule): a finish with no rough, round a block that
 /// stands in a Pocket's recess, is not warned of when the recess is

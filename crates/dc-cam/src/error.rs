@@ -1307,7 +1307,7 @@ pub enum CamError {
     /// no room. Upstream's `surface3dNoLevels`, which there is a
     /// toolpath with no moves.
     #[error(
-        "operation `{op}` has no level to cut at: at every level its tool has no room between its models and its boundary; widen the boundary, leave less, or use a smaller tool"
+        "operation `{op}` has no level to cut at: at every level its tool has no room between its models and its boundary; widen the boundary, leave less, or use a smaller tool (to the model's edge, a model with upright sides as thick as its stock leaves nothing to rough: a Profile cuts it out)"
     )]
     SurfaceNoLevels {
         /// The operation.

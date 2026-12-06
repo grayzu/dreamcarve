@@ -584,7 +584,7 @@ fn with_tool(
             leave_radial_mm: 0.0,
             leave_axial_mm: 0.0,
             entry: Entry::Plunge,
-            boundary: Boundary::AroundModel,
+            boundary: Boundary::ToModelEdge,
             safe_z_mm,
         }),
         // Capability 144's table.
@@ -605,7 +605,7 @@ fn with_tool(
             slope_max_deg: None,
             adaptive: true,
             cleanup: None,
-            boundary: Boundary::AroundModel,
+            boundary: Boundary::ToModelEdge,
             safe_z_mm,
         }),
     })

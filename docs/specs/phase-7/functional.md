@@ -291,7 +291,7 @@ change is one undo step.
      | Order | By area | Or by level: finish one hollow before moving on, or one level everywhere |
      | Stock to leave | 0 across, 0 down | The skin left for Surface Finish; the operation suggests the finish tool's radius ÷ 5 when both are 0 and says so |
      | Entry | Plunge | Ramp and helix, as a Pocket's |
-     | Boundary | Around the model | 145 |
+     | Boundary | To the model's edge | 145 |
 
      Levels run from the stock top to the model's bottom (the stock
      over a model whose top is lower is cleared too), and a level is added at every flat of the
@@ -313,7 +313,7 @@ change is one undo step.
      | Direction | Conventional | Or Climb; Parallel also offers both ways, which halves the travel |
      | Stock to leave | 0 | For a second, finer finish |
      | Slope from / to | blank | Cut only where the surface is this steep, 0° flat to 90° vertical: a Waterline for the steep parts and a Parallel for the rest |
-     | Boundary | Around the model | 145 |
+     | Boundary | To the model's edge | 145 |
      | After roughing | off | 146: walls (end mill, ball nose) and floors (end mill) of the rough's terraces, before the passes |
 
      Waterline adds rings on flats and at the model's top, and adds
@@ -326,10 +326,23 @@ change is one undo step.
      outline, and a Surface Rough clears a ring one pass wide round it,
      wide enough for a finish with a tool no larger than its own. Where
      the model stands in a recess a Pocket cut, the margin stops at the
-     recess's walls: the stock beside it is kept (147). **Boundary** changes that:
-     *Around the model* (the default), *The whole stock*, or *Inside
-     shapes*, which names closed shapes from the Design step to cut
-     within, and others to keep out of. Several surface operations on
+     recess's walls: the stock beside it is kept (147). **Boundary** says
+     where, and how deep outside the outline (decided 2026-12-06):
+
+     | Boundary | Where | Outside the model's outline |
+     | --- | --- | --- |
+     | **To the model's edge** (the default) | The outline and the margin for the tool | No lower than the model's **rim**: each point takes the height the model has, seen from above, at the nearest point of its outline. Nothing is cut round upright sides; a rounded edge is cut round down to its widest line. A Profile cuts the part out |
+     | **Around the model, down to its base** | The same | Down to the floor (147): the model's bottom, which is through the stock when the model is as thick as it |
+     | **The whole stock** | To the stock's edges | Down to the floor |
+     | **Inside shapes** | Within closed shapes from the Design step, and out of others | Down to the floor |
+
+     *To the model's edge* cuts nothing through: a surface operation
+     shapes the model and leaves the perimeter to a Profile, with tabs.
+     The cutter still passes outside the outline, as it must to finish a
+     rounded edge, but never below the rim there. (A model widest at
+     its very bottom has its rim there, and is cut round to its base as
+     before.) A heightmap continues at its edge with every boundary
+     (132). Several surface operations on
      one model, each with its own shapes, tool and strategy, are how a
      large relief is finished coarsely overall and finely on its
      detail.
@@ -350,7 +363,10 @@ change is one undo step.
      the floor of any Pocket whose region contains the model, so a
      relief can sit in a recess a Pocket cut first; and outside a
      heightmap's rectangle no lower than the heightmap's edge, which
-     continues there (132). Shapes named to
+     continues there (132); and with the boundary *To the model's edge*
+     no lower outside a mesh's outline than its rim (145), which the
+     simulation keeps where a finish reaches unless another operation,
+     the Profile that cuts the part out, asks lower. Shapes named to
      keep out of stay at the stock top with vertical sides, and the
      cutter's whole body stays out of them, not only its tip. Another
      model that the operation does not name is kept out of by its
@@ -604,10 +620,18 @@ exact answers.
 183. **Finish parity** (144). For each PureCutCNC finish fixture
      (`3d-imported-block-test3`, `issue-401-cone-finish`) the toolpath
      matches the golden within the fixture's tolerance.
-184. **Boundary** (145). *Around the model*: a finish's cutter reaches
+184. **Boundary** (145). *To the model's edge* and *Around the model,
+     down to its base*: a finish's cutter reaches
      its diameter past the outline and no farther, and a rough's centre
      runs one ring out, its radius and its stock to leave from the
-     outline; *The whole stock* reaches the
+     outline. *To the model's edge*: round a block with upright sides
+     no rough, finish or cleanup has a cutting point below the block's
+     top outside its outline; round a ball they have none below its
+     equator, and come down to it; a model standing on the stock's
+     bottom is not cut free, and the simulated stock outside its
+     outline is nowhere below its rim; a program lowered below the rim
+     there is refused by the safety pass; a heightmap is cut the same
+     with either. *The whole stock* reaches the
      stock's edges; a shape to cut within and one to keep out of bound
      every cutting point, by the cutter's radius.
 185. **Cleanup** (146). After a rough on the mesa, the option cuts each

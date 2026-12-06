@@ -246,6 +246,9 @@ pub struct Surface {
     tip: Tip,
     /// The targets' outlines, united.
     outline: Vec<Region>,
+    /// The mesh targets' rim, which the surface continues at outside
+    /// the outline: for the boundary *To the model's edge* alone.
+    rim: Option<rim::Rim>,
     domain: Vec<Region>,
     /// The domain's edges, for [`Surface::domain_holds`]; `None` for a
     /// domain that encloses nothing.
@@ -479,6 +482,13 @@ impl Surface {
         } else {
             Some(TriMesh::concat(&meshes)?)
         };
+        // *To the model's edge*: outside the outline the surface is the
+        // meshes' rim. (A heightmap continues at its edge by its own
+        // rule, whatever the boundary.)
+        let rim = match (&mesh, asked.boundary) {
+            (Some(mesh), Boundary::ToModelEdge) => rim::Rim::of(&outline, mesh),
+            _ => None,
+        };
         let reach = Reach {
             stock: boundary::stock_area(project),
             neighbours,
@@ -499,6 +509,7 @@ impl Surface {
             mesh,
             tip: asked.tip,
             outline,
+            rim,
             domain_edges: kept::Outline::of(&domain, DOMAIN_REACH_MM),
             domain,
             area,
@@ -638,21 +649,44 @@ impl Surface {
     /// top when that is higher. A tab counts for each enabled Profile
     /// that names its target. Off a heightmap target's rectangle, the
     /// heightmap's surface continued flat at its edge height (the
-    /// maintainer's decision of 2026-12-02) when that is higher, and
-    /// never above the stock top, above which nothing is material: the
-    /// tip of any cutter is its lowest point, and is never under the
-    /// surface at its own centre.
+    /// maintainer's decision of 2026-12-02) when that is higher; and
+    /// with the boundary *To the model's edge*, outside the models'
+    /// outline, the mesh targets' rim ([`Surface::continued_at`], the
+    /// decision of 2026-12-06). Never above the stock top, above which
+    /// nothing is material: the tip of any cutter is its lowest point,
+    /// and is never under the surface at its own centre.
     #[must_use]
     pub fn floor_at(&self, p: Point) -> f64 {
         let floor_mm = self.floor_within(p, 0.0);
+        self.continued_at(p)
+            .map_or(floor_mm, |z_mm| z_mm.max(floor_mm))
+    }
+
+    /// The height the surface continues at beside its models at `p`,
+    /// mm above the stock bottom, and never above the stock top; `None`
+    /// where it does not continue, and the operation's floor is all
+    /// there is. The one definition of both rules, which every reader
+    /// has from here or from the grids made with it:
+    ///
+    /// - off a heightmap target's rectangle, the heightmap's height at
+    ///   the nearest point of the rectangle (2026-12-02), whatever the
+    ///   boundary;
+    /// - with the boundary *To the model's edge*, outside the targets'
+    ///   outline, the height the mesh targets have, seen from above, at
+    ///   the nearest point of the outline: their rim (2026-12-06).
+    ///
+    /// The simulation keeps this where a Surface Finish reaches.
+    #[must_use]
+    pub fn continued_at(&self, p: Point) -> Option<f64> {
         self.targets
             .iter()
             .filter_map(|t| match &t.placed {
                 Placed::Picture(picture) => picture.beyond_at(p),
                 Placed::Mesh { .. } => None,
             })
+            .chain(self.rim.as_ref().and_then(|rim| rim.at(p)))
             .map(|z_mm| z_mm.min(self.stock_top_z_mm))
-            .fold(floor_mm, f64::max)
+            .reduce(f64::max)
     }
 
     /// The highest [`Surface::floor_at`] is at `p` or within `extra_mm`
@@ -714,19 +748,33 @@ impl Surface {
             Some(mesh) => Some(HeightGrid::of_mesh(mesh, area, cell_mm)?),
             None => None,
         };
-        if pictures.is_empty()
-            && let Some(grid) = of_mesh
-        {
-            return Ok(grid);
+        let Some(of_mesh) = of_mesh else {
+            return Ok(HeightGrid::from_fn(area, cell_mm, |cell| {
+                self.beside_over(&pictures, cell)
+            })?);
+        };
+        if pictures.is_empty() && self.rim.is_none() {
+            return Ok(of_mesh);
         }
         Ok(HeightGrid::from_fn(area, cell_mm, |cell| {
-            let of_mesh = of_mesh.as_ref().and_then(|grid| height_in(grid, cell));
-            pictures
-                .iter()
-                .filter_map(|picture| picture.highest_over(cell))
-                .chain(of_mesh)
+            self.beside_over(&pictures, cell)
+                .into_iter()
+                .chain(height_in(&of_mesh, cell))
                 .reduce(f64::max)
         })?)
+    }
+
+    /// The highest over `cell` of what is not a mesh's own triangles:
+    /// the heightmaps `pictures`, each continued beyond its rectangle,
+    /// and the meshes' rim outside the outline, when the boundary
+    /// continues the surface there ([`Surface::continued_at`]). Never
+    /// below either at any point of the cell.
+    fn beside_over(&self, pictures: &[&heights::Picture], cell: Rect) -> Option<f64> {
+        pictures
+            .iter()
+            .filter_map(|picture| picture.highest_over(cell))
+            .chain(self.rim.as_ref().and_then(|rim| rim.highest_over(cell)))
+            .reduce(f64::max)
     }
 
     /// The models' heights over [`Surface::area`], and nothing where no
@@ -823,16 +871,18 @@ impl Surface {
         &self,
         asked_cell_mm: f64,
     ) -> Result<(Sections<'_>, Option<Warning>), CamError> {
-        let pictures: Vec<Region> = self
+        // What continues beside the models: the heightmaps, beyond their
+        // rectangles, and with the boundary *To the model's edge* the
+        // meshes' rim outside the outline. A section takes it in
+        // wherever a level is under it, so the grid covers the
+        // heightmaps' rectangles and all of the surface's area.
+        let continues: Vec<Region> = self
             .targets
             .iter()
-            .filter(|t| matches!(t.placed, Placed::Picture(_)))
+            .filter(|t| self.rim.is_some() || matches!(t.placed, Placed::Picture(_)))
             .flat_map(|t| t.outline.clone())
             .collect();
-        // The pictures' rectangles and all of the surface's area: beside a
-        // heightmap its surface continues at its edge's height, so a
-        // section takes it in wherever a level is under that edge.
-        let (grid, warning) = match boundary::bounds_grown(&pictures, 0.0) {
+        let (grid, warning) = match boundary::bounds_grown(&continues, 0.0) {
             None => (None, None),
             Some(own) => {
                 let area = Rect {
@@ -854,12 +904,8 @@ impl Surface {
                         Placed::Mesh { .. } => None,
                     })
                     .collect();
-                let grid = HeightGrid::from_fn(area, cell_mm, |cell| {
-                    pictures
-                        .iter()
-                        .filter_map(|picture| picture.highest_over(cell))
-                        .reduce(f64::max)
-                })?;
+                let grid =
+                    HeightGrid::from_fn(area, cell_mm, |cell| self.beside_over(&pictures, cell))?;
                 (Some(grid), self.reduced(asked_cell_mm, cell_mm))
             }
         };
@@ -868,6 +914,7 @@ impl Surface {
                 op: &self.op,
                 targets: &self.targets,
                 grid,
+                rim: self.rim.is_some(),
                 asked_cell_mm,
             },
             warning,

@@ -24,9 +24,17 @@ before that; its changes are those under Unreleased.
   a Waterline and a Parallel can share a model with no gap and no
   overlap, and **After roughing** begins a finish with a pass along the
   walls and over the floors of the rough's terraces (walls with an end
-  mill or a ball nose, floors with an end mill). Both take a boundary (*Around the
-  model*, *The whole stock*, *Inside shapes* with shapes to keep out
-  of), keep other models, a recess's walls and a cut-out's tabs, and
+  mill or a ball nose, floors with an end mill). Both take a boundary (*To the
+  model's edge*, the default; *Around the model, down to its base*;
+  *The whole stock*; *Inside shapes* with shapes to keep out
+  of). **To the model's edge** cuts the model and the margin its tool
+  needs round it, and outside the model's outline never below the
+  model's rim, the height it has at its edge seen from above: nothing
+  is cut round upright sides, a rounded edge is cut round down to its
+  widest line, and no surface operation cuts a part out of its stock;
+  a Profile with tabs does that. *Around the model, down to its base*
+  is the boundary that cuts the margin to the model's bottom. Both
+  keep other models, a recess's walls and a cut-out's tabs, and
   export on all six post-processors with no arcs fitted. The safety pass
   reads every written line again: never below the stock bottom or the
   floor, never into the model, never into kept material, and no move

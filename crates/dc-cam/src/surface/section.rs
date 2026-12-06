@@ -90,9 +90,13 @@ pub struct Section {
 pub struct Sections<'s> {
     pub(crate) op: &'s OperationId,
     pub(crate) targets: &'s [Target],
-    /// The heightmap targets' heights, and nothing off them; `None`
-    /// when no target is a heightmap.
+    /// The heights of what a section reads from a grid: the heightmap
+    /// targets, continued beyond their rectangles, and the mesh
+    /// targets' rim outside the outline when the surface continues
+    /// there (`rim`). `None` when there is neither.
     pub(crate) grid: Option<HeightGrid>,
+    /// Whether `grid` holds the meshes' rim.
+    pub(crate) rim: bool,
     /// The cell the tool asked for, mm, for the warning.
     pub(crate) asked_cell_mm: f64,
 }
@@ -134,6 +138,11 @@ impl Sections<'_> {
                 (low_mm, high_mm) = (low_mm.min(target.z_bottom_mm), high_mm.max(target.z_top_mm));
                 continue;
             };
+            if self.rim {
+                // The grid holds this mesh's rim: contoured the same
+                // hair above the level as its slice is cut.
+                (low_mm, high_mm) = (low_mm.min(target.z_bottom_mm), high_mm.max(target.z_top_mm));
+            }
             let rings = mesh_rings(index, z_mm, tolerance_mm);
             section.deviation_mm = section.deviation_mm.max(rings.deviation_mm);
             section.open_chains += rings.open_chains;

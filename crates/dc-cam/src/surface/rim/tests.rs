@@ -370,14 +370,18 @@ fn a_rounded_edge_is_cut_round_down_to_its_widest_line() {
         );
     }
 
-    // *Around the model, down to its base* still finishes to the foot.
+    // *Around the model, down to its base* still goes under the
+    // equator, as far as its ball fits beside the ball's own.
     let old = SurfaceFinishOp {
         step_over_fraction: Some(0.4),
         ..finish_of(&["s"], "t2")
     };
     let (toolpath, _) = generate_surface_finish(&ball.project, &old).unwrap();
     let outside = lowest_outside(&toolpath, &beyond_ball, 0.0).unwrap();
-    assert!(outside < 0.5, "the old boundary stops at {outside}");
+    assert!(
+        outside < BALL_MM - 0.5,
+        "the old boundary stops at {outside}"
+    );
 }
 
 /// No through cut: a model whose bottom is the stock's bottom is not cut

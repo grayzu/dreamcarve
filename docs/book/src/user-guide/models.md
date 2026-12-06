@@ -123,7 +123,10 @@ picture at the edge's height rather than cutting it down to the
 model's bottom, and the simulation counts the margin a finish reaches
 as model, except where another operation, a cut-out or a Pocket, cuts
 it on purpose. A
-mesh is not continued: its outline is where it ends.
+mesh continues the same way, at its rim, for a surface operation whose
+boundary is *To the model's edge*, the default ([Surface
+Rough](surface-rough.md#boundary)); with the other boundaries its
+outline is where it ends.
 
 The stored picture is never changed: the curve and the smoothing are
 applied whenever the model is read. A 16-bit picture has 65,536 levels

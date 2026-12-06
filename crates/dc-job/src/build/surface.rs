@@ -38,7 +38,12 @@
 //!   boundary could be widened to reach. Every other edge is: a
 //!   boundary's shape, a neighbouring model and a recess's wall are
 //!   reached by the rough's cutter along their sides and left round,
-//!   by its radius, in their inside corners. A rough
+//!   by its radius, in their inside corners. A rough *To the model's
+//!   edge* leaves the stock outside its models' outline standing at
+//!   their rim: for a finish that stops there too that is the surface
+//!   itself and the rule is as above, and for a finish with any other
+//!   boundary, which goes on down there, the rough's bounds count only
+//!   inside the outline. A rough
 //!   whose levels cannot be made, or that has no level with anything
 //!   to clear at or above the finish's floor, clears nothing.
 //! - **What a Pocket clears** counts when the Pocket is enabled, is
@@ -62,7 +67,7 @@ use dc_geometry::{
     Contour, Point, Polyline, Region, area_mm2, difference, intersection, nearest_point, nest,
     union,
 };
-use dc_project::{Operation, OperationId, PocketOp, Project, SurfaceRoughOp};
+use dc_project::{Boundary, Operation, OperationId, PocketOp, Project, SurfaceRoughOp};
 
 use super::Finding;
 
@@ -172,12 +177,14 @@ const LEVEL_TOLERANCE_MM: f64 = 1e-6;
 
 /// What Surface Rough `rough` clears for a finish whose floor is
 /// `floor_z_mm`, on `stock` (the module's rule), or nothing when its
-/// levels cannot be made: it has its own error.
+/// levels cannot be made: it has its own error. `to_edge` is whether
+/// the finish, too, stops at the models' rim outside their outline.
 fn rough_cleared(
     project: &Project,
     rough: &SurfaceRoughOp,
     floor_z_mm: f64,
     stock: &[Region],
+    to_edge: bool,
 ) -> Vec<Region> {
     let Ok(areas) = surface_rough_areas(project, rough) else {
         return Vec::new();
@@ -204,6 +211,18 @@ fn rough_cleared(
     .unwrap_or_default();
     let off_stock = difference(&around, stock, TOLERANCE_MM);
 
+    // A rough *To the model's edge* leaves the stock outside its models'
+    // outline standing at their rim. A finish that stops there too has
+    // nothing to meet; for one that goes on down, to the models' base
+    // or a boundary's floor, the rough cleared the outline and no more.
+    let outline = if rough.boundary == Boundary::ToModelEdge && !to_edge {
+        match Surface::of_rough(project, rough) {
+            Ok(surface) => Some(surface.outline().to_vec()),
+            Err(_) => return Vec::new(),
+        }
+    } else {
+        None
+    };
     let mut cleared = Vec::new();
     // A rough's levels mostly share their bounds: each distinct one is
     // worked out once.
@@ -215,7 +234,14 @@ fn rough_cleared(
             continue;
         }
         last = Some(area);
-        let open = union(&area.bounds, &off_stock, TOLERANCE_MM);
+        let bounds = match &outline {
+            Some(outline) => intersection(&area.bounds, outline, TOLERANCE_MM),
+            None => area.bounds.clone(),
+        };
+        if bounds.is_empty() {
+            continue;
+        }
+        let open = union(&bounds, &off_stock, TOLERANCE_MM);
         let centres: Vec<Region> = open
             .iter()
             .flat_map(|region| inset_region(region, reach_mm, TOLERANCE_MM))
@@ -347,7 +373,13 @@ pub fn finish_outside_rough(project: &Project) -> Vec<FinishOutsideRough> {
                         && rough.targets.iter().any(|t| finish.targets.contains(t)) =>
                 {
                     roughs.push(rough.id.clone());
-                    cleared.extend(rough_cleared(project, rough, surface.floor_z_mm(), &stock));
+                    cleared.extend(rough_cleared(
+                        project,
+                        rough,
+                        surface.floor_z_mm(),
+                        &stock,
+                        finish.boundary == Boundary::ToModelEdge,
+                    ));
                 }
                 Operation::Pocket(pocket) => {
                     cleared.extend(pocket_cleared(

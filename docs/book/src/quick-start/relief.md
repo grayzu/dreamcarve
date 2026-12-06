@@ -192,7 +192,7 @@ save:
     "leave_radial_mm": 0.3,
     "leave_axial_mm": 0.3,
     "entry": "plunge",
-    "boundary": "around_model",
+    "boundary": "to_model_edge",
     "safe_z_mm": 15.0
   },
   {
@@ -213,7 +213,7 @@ save:
     "slope_max_deg": null,
     "adaptive": true,
     "cleanup": null,
-    "boundary": "around_model",
+    "boundary": "to_model_edge",
     "safe_z_mm": 15.0
   },
   {
@@ -461,7 +461,7 @@ Paste these operations over the ones in `relief.dcv`, as in step 4:
     "leave_radial_mm": 0.3,
     "leave_axial_mm": 0.3,
     "entry": "plunge",
-    "boundary": "around_model",
+    "boundary": "to_model_edge",
     "safe_z_mm": 15.0
   },
   {
@@ -482,7 +482,7 @@ Paste these operations over the ones in `relief.dcv`, as in step 4:
     "slope_max_deg": 90.0,
     "adaptive": true,
     "cleanup": null,
-    "boundary": "around_model",
+    "boundary": "to_model_edge",
     "safe_z_mm": 15.0
   },
   {
@@ -503,7 +503,7 @@ Paste these operations over the ones in `relief.dcv`, as in step 4:
     "slope_max_deg": 45.0,
     "adaptive": true,
     "cleanup": null,
-    "boundary": "around_model",
+    "boundary": "to_model_edge",
     "safe_z_mm": 15.0
   },
   {

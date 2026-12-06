@@ -58,7 +58,7 @@ and ball noses, and says so.
 | **Strategy** | **Clearance** | Offset | `clearance` | How each level is cleared: rings stepping in from the edge (`"offset"`), or parallel lines at an angle (`{ "raster": { "angle_deg": 45.0 } }`), as a [Pocket's](pocket.md#how-the-pocket-is-cleared) |
 | | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"` |
 | | **Stepover** | the tool's | `step_over_fraction` | Between the passes of a level, as a fraction of the bit's diameter; the distance is shown under the field |
-| **Boundary** | **Boundary** | Around the model | `boundary` | Where it cuts ([below](#boundary)) |
+| **Boundary** | **Boundary** | To the model's edge | `boundary` | Where it cuts ([below](#boundary)) |
 | **Entry and leads** | **Entry** | Plunge | `entry` | How each level is reached: plunge, ramp or helix, as a Pocket's |
 | **Order** | **Order** | By area | `order` | `"by_area"` takes one hollow down to its bottom before the next, which keeps the moves between cuts short; `"by_level"` cuts one level everywhere before going deeper |
 | **Heights** | **Safe Z** | the project's | `safe_z_mm` | Retract height above the stock top |
@@ -99,13 +99,43 @@ the bit.
 
 ## Boundary
 
-Where a surface operation cuts:
+Where a surface operation cuts, and how deep outside the models'
+outline:
 
-| Boundary | Field | Cuts |
-| --- | --- | --- |
-| **Around the model** | `"around_model"` | Over the models' outline and a ring round it one pass wide, wide enough for a finish with a bit no larger than the rough's |
-| **The whole stock** | `"whole_stock"` | To the stock's edges |
-| **Inside shapes** | `{ "shapes": { "within": ["i3"], "keep_out": ["i4"] } }` | Within the closed shapes of **Cut within**, and out of those of **Keep out of** |
+| Boundary | Field | Cuts | Outside the outline |
+| --- | --- | --- | --- |
+| **To the model's edge** (the default) | `"to_model_edge"` | Over the models' outline and a ring round it one pass wide, wide enough for a finish with a bit no larger than the rough's | No lower than the model's rim |
+| **Around the model, down to its base** | `"around_model"` | The same | Down to the floor: the model's bottom |
+| **The whole stock** | `"whole_stock"` | To the stock's edges | Down to the floor |
+| **Inside shapes** | `{ "shapes": { "within": ["i3"], "keep_out": ["i4"] } }` | Within the closed shapes of **Cut within**, and out of those of **Keep out of** | Down to the floor |
+
+**To the model's edge** shapes the model and leaves its perimeter
+alone. Outside the outline the surface continues at the model's
+**rim**: each point takes the height the model has, seen from above,
+at the nearest point of its outline.
+
+- **Upright sides** (a block, a part cut from a plate): the rim is the
+  top, so nothing is cut round the model. A model as thick as its stock
+  with upright sides leaves a rough nothing to cut at all, and it says
+  so (*no level to cut at*): such a part needs a Profile, not a rough.
+- **A rounded edge** (a spoon, a dome on a plate): the rim is the
+  model's widest line, so the ring round it is cut down to there and
+  no lower. The bit still travels outside the outline, because it must
+  to reach the edge.
+- **Widest at its foot** (a cone, a wall with draft): the rim is the
+  bottom, and the ring is cut to the base, as *Around the model, down
+  to its base* cuts it.
+
+So no surface operation cuts a part out of its stock with this
+boundary, unless the part is widest at a foot that stands on the
+stock's bottom. Cut it out with a
+[Profile](profile.md) round the model's outline, with
+[tabs](tabs.md), after the finish.
+
+**Around the model, down to its base** cuts the same ring down to the
+model's bottom. Where the model is as thick as the stock that is
+through the stock, all round, with no tabs: use it where the model
+stands on stock that stays, a relief on a plate.
 
 The cutter's edge never passes the stock's edge, whatever the boundary.
 
@@ -117,11 +147,10 @@ model. The bit's whole body stays inside **Cut within** and out of
 own shapes and bit, are how a large relief is cut coarsely overall and
 finely in its detail.
 
-Outside a mesh's outline there is no model, so *Around the model* and
-the others cut there down to the floor. A heightmap is different:
-outside its picture the surface continues flat at the picture's edge
-height, so the margin round a picture is cut at the edge's height, and
-round a heightmap whose edge is at the stock top it is not cut at all.
+A heightmap continues with every boundary: outside its picture the
+surface is flat at the picture's edge height, so the margin round a
+picture is cut at the edge's height, and round a heightmap whose edge
+is at the stock top it is not cut at all.
 
 ## The floor and a recess
 
@@ -130,7 +159,8 @@ bottom, never below the stock's bottom, raised by Leave down. Where the
 models stand in a recess that a Pocket before it cut, the floor is that
 Pocket's floor, and the rough rings what of the model stands above it.
 So a relief can sit in a recess: Pocket the recess first, then rough
-and finish the relief inside it. A finish *Around the model* in a
+and finish the relief inside it. A finish *To the model's edge* or
+*Around the model, down to its base* in a
 recess keeps out of the recess's walls ([Surface
 Finish](surface-finish.md#boundary)).
 

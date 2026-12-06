@@ -417,8 +417,8 @@ pub struct SurfaceFinishOp {
     pub cleanup: Option<Cleanup>,                         // { walls: bool, floors: bool }
     pub boundary: Boundary,
 }
-#[serde(rename_all = "snake_case")]                       // "around_model", { "shapes": { … } }
-pub enum Boundary { AroundModel, WholeStock, Shapes { within: Vec<InstanceId>, keep_out: Vec<InstanceId> } }
+#[serde(rename_all = "snake_case")]                       // "to_model_edge", "around_model", { "shapes": { … } }
+pub enum Boundary { ToModelEdge, AroundModel, WholeStock, Shapes { within: Vec<InstanceId>, keep_out: Vec<InstanceId> } }
 ```
 
 Neither kind has `through_cut_allowance_mm` or a depth:
@@ -1235,7 +1235,8 @@ operation's toolpath.
   z_bottom + local_z × (z_top − z_bottom) / h`. A mirrored transform
   reverses winding (`TriMesh::map`). Several targets are one surface.
 - **Domain** (where the tool's centre may cut):
-  - *Around the model*: the targets' outlines, grown by `R` for a
+  - *To the model's edge* (the default, 2026-12-06) and *Around the
+    model, down to its base*: the targets' outlines, grown by `R` for a
     finish and by `2·(R + leave) + 0.001` for a rough (upstream's
     one-ring envelope [H]). A finish thus reaches a tool's diameter past
     the outline and a rough clears the ring a finish of no larger tool
@@ -1274,7 +1275,49 @@ operation's toolpath.
   the margin is never material above it. A heightmap whose rectangle
   is partly off the stock continues the same way; nothing is cut off
   the stock, which every operation keeps to. A mesh's outline is where
-  its material ends: beside it the floor is as before.
+  its material ends: beside it the floor is as before, but for the
+  boundary below.
+- **To the model's edge** (the maintainer's decision of 2026-12-06,
+  after a rough *Around the model* cut a part as thick as its stock
+  free all round: "3D roughing should not cut the perimeter, the
+  profile should do that"). Outside the targets' united outline the
+  surface continues at the meshes' **rim**: a point takes the height
+  the meshes have, seen from above, at the nearest point of the
+  outline. It is the heightmap's rule, for meshes, and is built the
+  same way, once (`surface/rim.rs`): the outline is cut into stretches
+  of 0.25 mm or less, each holding the highest the meshes reach over
+  it within 0.002 mm in plan (looked for four times wider, and again,
+  up to 2.5 mm, where a simplified or gridded outline stands off the
+  mesh; a stretch no mesh is near, a heightmap's, holds nothing and
+  that heightmap's own rule continues there). `Rim::at(p)` is the
+  nearest stretch's height outside the outline; `Rim::highest_over(cell)`
+  the highest of every stretch within `d(c) + 2h` of the cell's middle
+  `c`, `h` its half diagonal, which holds the nearest stretch of every
+  point of the cell, so a cell is never below the rule at any point of
+  it and a fine cell never above the coarse one over it. Every reader
+  has it from `Surface`: the strategies' grid and fine cells
+  (`models_from`), the grid the sections are contoured from
+  (`Surface::sections`, so a rough's levels, `surface_rough_areas`, a
+  Waterline's rings and a cleanup's terraces keep above it),
+  `Surface::floor_at` and `continued_at`; the safety pass makes the
+  same `Surface`; the simulation asks `surface.grid` in the finish's
+  domain and keeps `continued_at` where a finish *To the model's edge*
+  reaches, unless another operation asks a cell lower
+  (`keep_unless_asked_lower`), so the Profile that cuts the part out is
+  not a gouge. The plan is *Around the model*'s exactly: the cutter
+  still travels the margin, and never goes below the rim there. Upright
+  sides: the rim is the top, nothing is cut round the model, and a
+  rough of a model as thick as its stock has no level
+  (`SurfaceNoLevels`). A rounded edge: the rim is the widest line. A
+  model widest at its foot (a cone, a drafted wall) has its rim at its
+  bottom and is cut round to there, as *Around the model* cuts it. The
+  rim is read from the faces at the outline, so on a faceted round
+  edge it is up to a facet's rise across 0.002 mm (and across the
+  outline's 0.01 mm simplification where that cut a corner) above the
+  widest line: 0.015 mm on a ball of 24 bands. `surface_finish_outside_rough`
+  takes a rough *To the model's edge* as having cleared only the
+  outline for a finish with another boundary, which goes on down the
+  ring the rough left.
 - **Kept material.** `Kept` holds the `keep_out` regions as columns
   from the bottom to the stock top, and everything outside *Inside
   shapes*' `within`. `Kept::clear_at(tip: Point3)` is upstream's exact
@@ -1323,8 +1366,8 @@ As built in slice 8:
 - **`surface_no_depth`** is a floor at or above the lower of the
   models' top and the stock top, since nothing above the stock is
   material either.
-- **A finish *Around the model* in a recess keeps the recess's walls**
-  (slice 12). Where a Pocket's area contains the models, the margin
+- **A finish *Around the model* (and *To the model's edge*) in a recess
+  keeps the recess's walls** (slice 12). Where a Pocket's area contains the models, the margin
   round them is of the recess: the domain is also held the cutter's
   radius inside the area of the deepest such Pockets, and everything
   outside that area is kept material, a column to the stock top, as

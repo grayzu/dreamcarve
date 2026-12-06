@@ -429,10 +429,15 @@ _Avoid_: Plug cutout, profile (it is part of the Inlay, not an operation)
 
 **Boundary**:
 Two uses, both naming shapes the user draws. A surface operation's
-`boundary` (format 33) is where it cuts: *Around the model* (the models'
-outline and a margin for the tool), *The whole stock*, or *Inside shapes*,
-within the closed shapes of **Cut within** and out of those of **Keep out
-of**. An Inlay's is the edge of its male band:
+`boundary` (format 33) is where it cuts, and how deep outside the models'
+outline: *To the model's edge* (the default: the models' outline and a
+margin for the tool, the margin no lower than the models' **rim**, the
+height they have, seen from above, at the nearest point of their outline;
+so nothing is cut round upright sides, a rounded edge is cut round down to
+its widest line, and a Profile cuts the part out), *Around the model, down
+to its base* (the same margin, cut down to the **Floor**), *The whole
+stock*, or *Inside shapes*, within the closed shapes of **Cut within** and
+out of those of **Keep out of**. An Inlay's is the edge of its male band:
 the closed shapes an Inlay's `boundary` lists (format 26): instances, drawn
 by the user round the design, whose union is the outer edge of the male's
 band in place of the computed edge (`margin_mm` and `outline_rounding_mm`,
@@ -539,16 +544,20 @@ _Avoid_: Cusp height, stepover (the spacing itself), surface finish
 The lowest a surface operation cuts: its models' bottom, never below the
 stock's bottom, raised to the floor of a Pocket whose area holds the
 models (a relief in a recess), by a Surface Rough's `leave_axial_mm`,
-over a tab to the tab's top, and beside a Heightmap to the height its
-picture continues at (its nearest edge's), never above the stock top.
+over a tab to the tab's top, beside a Heightmap to the height its
+picture continues at (its nearest edge's), and with the **Boundary** *To
+the model's edge* outside a mesh's outline to its rim, never above the
+stock top.
 _Avoid_: Bottom (of the stock or a model), depth, base
 
 **Kept Material**:
 What a surface operation leaves standing: everything outside its
 boundary, the shapes it keeps out of (at the stock top, vertical sides,
 the tool's whole body kept out), the models it does not name (by their
-outline), a recess's walls, and a Profile's tabs. Outlines and heights,
-no solid modelling (ADR-0003).
+outline), a recess's walls, a Profile's tabs, and with the **Boundary**
+*To the model's edge* the stock outside the models' outline below their
+rim, which holds the part until a Profile cuts it out. Outlines and
+heights, no solid modelling (ADR-0003).
 _Avoid_: Protected area, mask, keep-out zone, island (a Pocket's)
 
 **Engrave**:

@@ -193,7 +193,7 @@ fn a_program_lowered_below_the_rim_is_refused() {
                 .unwrap_or_else(|e| panic!("{fixture}: the good program: {e}"));
             let (line, _, to) = written.pick(|_, to| {
                 let d = beyond_ball(to);
-                (d > 0.3 && d < 1.4 && to.z < BALL_MM + 0.2).then_some(to.z)
+                (d > 0.3 && to.z < BALL_MM + 0.5).then_some(to.z)
             });
             let low = Point3::new(to.x, to.y, BALL_MM - 0.05);
             let result = written.held(&written.with_end(line, low));

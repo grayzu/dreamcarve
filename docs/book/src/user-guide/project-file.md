@@ -498,8 +498,10 @@ so it has `kind`, `id`, `name`, `enabled`, `tool`,
 | `"surface_rough"` | Clears the stock above models in level steps. `targets` are instances of [models](#models). No `depth_mm` and no `through_cut_allowance_mm`: it cuts down to its models and never below the stock bottom. `step_down_mm` and `step_over_fraction` (`null` for the tool's); `clearance`: `"offset"` or `{ "raster": { "angle_deg": 45.0 } }`, as a Pocket's `strategy`; `direction`; `order`: `"by_area"` or `"by_level"`; `leave_radial_mm` and `leave_axial_mm` (0 or more), the skin left on the models' sides and above them for the finish; `entry`, as a Pocket's; `boundary` (below). |
 | `"surface_finish"` | Follows the models' surface with the tool's own shape. `targets`, and no depth, as a Surface Rough. `strategy`: `"parallel"`, `"waterline"` or `"constant_scallop"`; `scallop_height_mm`, the ridge a ball leaves between passes (`null`, or above 0 and below the ball's radius; `surface_scallop_out_of_range` otherwise); `step_over_fraction` and `step_down_mm` (`null` for the tool's); `angle_deg`, the direction of Parallel passes, counter-clockwise from +X; `direction`: `"conventional"`, `"climb"` or `"both_ways"`; `leave_mm` (0 or more); `slope_min_deg` and `slope_max_deg`, each `null` or from 0 (flat) to 90 (vertical), the least no greater than the greatest (`surface_slope_invalid`); `adaptive`, `true` or `false`; `cleanup`: `null` (off) or `{ "walls": true, "floors": true }`, either `false` to leave that pass out; `boundary`. |
 
-A surface operation's `boundary` is where it cuts: `"around_model"`, the
-models' outline and a margin for the tool; `"whole_stock"`; or `{ "shapes":
+A surface operation's `boundary` is where it cuts: `"to_model_edge"`, the
+models' outline and a margin for the tool, the margin no lower than the
+models' rim (the default in the app); `"around_model"`, the same margin
+cut down to the models' bottom; `"whole_stock"`; or `{ "shapes":
 { "within": ["i3"], "keep_out": [] } }`, inside the closed shapes of
 `within` and out of those of `keep_out` (`boundary_shape_open` for a
 shape with an open path). Enabled, a surface operation must name a model

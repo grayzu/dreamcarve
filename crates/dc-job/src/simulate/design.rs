@@ -20,7 +20,7 @@
 //! | Profile | A trench its tool's width wide beside its outlines (Inside, Outside), or what its tool sweeps along them (On line, Left, Right), at its depth, less its tabs |
 //! | Bore | Its circles at its depth |
 //! | V-Carve | In its regions, as deep as a sharp V of its bit's angle reaches from the nearest edge, no deeper than its flat depth |
-//! | Surface Finish | Its models' surface where its cutter's centre may be, raised by what it leaves, and its floor beside them |
+//! | Surface Finish | Its models' surface where its cutter's centre may be, raised by what it leaves, and beside them its floor, or what its boundary continues the surface at |
 //! | Drill, Engrave, Inlay, Photo V-Carve, Surface Rough | Nothing |
 //!
 //! A Surface Finish's surface is the one its generator follows
@@ -39,7 +39,11 @@
 //! and that is kept too where a Surface Finish of the heightmap reaches,
 //! except in a cell an operation asks lower on purpose, a cut-out or a
 //! Pocket through the margin
-//! ([`dc_sim::Design::keep_unless_asked_lower`]). A hidden model is
+//! ([`dc_sim::Design::keep_unless_asked_lower`]). Round a mesh a finish
+//! *To the model's edge* continues the surface at the model's rim (the
+//! decision of 2026-12-06), and that is kept by the same rule: where
+//! the finish reaches, unless an operation, the Profile that cuts the
+//! part out, asks lower. A hidden model is
 //! not kept, even when an operation cuts it: the kept surface is what
 //! the Model layer shows, and what is hidden is not shown. The shapes an
 //! enabled surface operation keeps out of stay at the stock's top
@@ -230,14 +234,101 @@ fn keep_models(project: &Project, board: &BoardPlan, design: &mut Design) {
         // as the surface operations cut it: kept where a Surface Finish
         // of it reaches, except where an operation cuts the margin on
         // purpose.
-        if matches!(
-            project.models.get(usize::from(owner)).map(|m| &m.shape),
-            Some(dc_project::ModelShape::Heightmap(_))
-        ) && let Some(heights) = finished_beside(project, &instance.id, area, cell_mm)
-        {
+        // Round a mesh the surface continues at its rim for a finish
+        // *To the model's edge* (the decision of 2026-12-06), and is
+        // kept by the same rule.
+        let beside = match project.models.get(usize::from(owner)).map(|m| &m.shape) {
+            Some(dc_project::ModelShape::Heightmap(_)) => {
+                finished_beside(project, &instance.id, area, cell_mm)
+            }
+            Some(dc_project::ModelShape::Mesh(_)) => {
+                finished_to_edge(project, &instance.id, area, cell_mm)
+            }
+            None => None,
+        };
+        if let Some(heights) = beside {
             design.keep_unless_asked_lower(&heights, owner);
         }
     }
+}
+
+/// True when `p` is where the cutter of the finish whose surface is
+/// `surface` can be over: its centre in the finish's domain, or within
+/// its radius of it.
+fn reached(surface: &Surface, p: Point) -> bool {
+    let radius_mm = surface.tip().radius_mm();
+    surface.domain().iter().any(|region| {
+        region.contains_point(p)
+            || std::iter::once(region.outer())
+                .chain(region.holes())
+                .filter_map(|contour| nearest_point(contour.polyline(), p))
+                .any(|nearest| nearest.gap_mm <= radius_mm)
+    })
+}
+
+/// The surfaces of the enabled Surface Finishes that name `instance`
+/// and that `wanted` takes.
+fn finishes_of(
+    project: &Project,
+    instance: &InstanceId,
+    wanted: impl Fn(&dc_project::SurfaceFinishOp) -> bool,
+) -> Vec<Surface> {
+    project
+        .operations
+        .iter()
+        .filter_map(|op| match op {
+            Operation::SurfaceFinish(finish)
+                if finish.enabled && finish.targets.contains(instance) && wanted(finish) =>
+            {
+                Surface::of_finish(project, finish).ok()
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The surface mesh instance `instance` continues with outside its
+/// outline, over `area` in cells of `cell_mm`, where an enabled Surface
+/// Finish *To the model's edge* that names it reaches ([`reached`]):
+/// each such cell holds what the finish's own surface continues at
+/// over its middle ([`Surface::continued_at`], the one definition the
+/// generators and the safety pass read), the models' rim. That is where
+/// the finish follows the continued surface, so where a cut below it
+/// is a gouge; farther out it is stock any operation may cut. `None`
+/// when no such finish names it.
+fn finished_to_edge(
+    project: &Project,
+    instance: &InstanceId,
+    area: Rect,
+    cell_mm: f64,
+) -> Option<dc_geometry::HeightGrid> {
+    let finishes = finishes_of(project, instance, |finish| {
+        finish.boundary == Boundary::ToModelEdge
+    });
+    if finishes.is_empty() {
+        return None;
+    }
+    dc_geometry::HeightGrid::from_fn(area, cell_mm, |cell| {
+        let middle = Point::new(
+            f64::midpoint(cell.min.x, cell.max.x),
+            f64::midpoint(cell.min.y, cell.max.y),
+        );
+        finishes
+            .iter()
+            // The box round everything the cutter can be over first:
+            // most of a board is far from any model.
+            .filter(|surface| {
+                let area = surface.area();
+                middle.x >= area.min.x
+                    && middle.x <= area.max.x
+                    && middle.y >= area.min.y
+                    && middle.y <= area.max.y
+                    && reached(surface, middle)
+            })
+            .filter_map(|surface| surface.continued_at(middle))
+            .reduce(f64::max)
+    })
+    .ok()
 }
 
 /// The surface heightmap instance `instance` continues with beyond its
@@ -254,33 +345,11 @@ fn finished_beside(
     area: Rect,
     cell_mm: f64,
 ) -> Option<dc_geometry::HeightGrid> {
-    let reaches: Vec<(Vec<Region>, f64)> = project
-        .operations
-        .iter()
-        .filter_map(|op| match op {
-            Operation::SurfaceFinish(finish)
-                if finish.enabled && finish.targets.contains(instance) =>
-            {
-                let surface = Surface::of_finish(project, finish).ok()?;
-                Some((surface.domain().to_vec(), surface.tip().radius_mm()))
-            }
-            _ => None,
-        })
-        .collect();
-    if reaches.is_empty() {
+    let finishes = finishes_of(project, instance, |_| true);
+    if finishes.is_empty() {
         return None;
     }
-    let near = |p: Point| {
-        reaches.iter().any(|(domain, radius_mm)| {
-            domain.iter().any(|region| {
-                region.contains_point(p)
-                    || std::iter::once(region.outer())
-                        .chain(region.holes())
-                        .filter_map(|contour| nearest_point(contour.polyline(), p))
-                        .any(|nearest| nearest.gap_mm <= *radius_mm)
-            })
-        })
-    };
+    let near = |p: Point| finishes.iter().any(|surface| reached(surface, p));
     let continued = world_surface(project, instance, area, cell_mm).ok()?;
     dc_geometry::HeightGrid::from_fn(area, cell_mm, |cell| {
         let middle = Point::new(

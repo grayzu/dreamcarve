@@ -71,7 +71,7 @@ with its true shape.
 | | **Slope from**, **Slope to** | empty | `slope_min_deg`, `slope_max_deg` | Cut only where the surface is this steep, 0° flat to 90° upright ([below](#the-slope-range)) |
 | | **After roughing** | off | `cleanup` | A pass along the walls and over the floors of the rough's terraces before the strategy's passes ([below](#after-roughing)). `null` is off. Not shown for a V-bit or a tapered ball nose, which clean neither |
 | | **Walls**, **Floors** | both on | `cleanup.walls`, `cleanup.floors` | Which of the two passes: `{ "walls": true, "floors": true }`. A ball nose has no Floors |
-| **Boundary** | **Boundary** | Around the model | `boundary` | Where it cuts ([below](#boundary)) |
+| **Boundary** | **Boundary** | To the model's edge | `boundary` | Where it cuts ([below](#boundary)) |
 | **Heights** | **Safe Z** | the project's | `safe_z_mm` | Retract height above the stock top |
 
 A row a strategy does not use is not shown: a Parallel has no
@@ -191,9 +191,11 @@ What a Waterline will not do:
   slope is left in terraces a step-down high.
 - **No *Both ways*.**
 
-*Around the model* reaches the bit's diameter past the model's outline
-and, for a Waterline, the stand-off further, so the lowest ring goes
-round the model's foot.
+*To the model's edge* and *Around the model, down to its base* reach
+the bit's diameter past the model's outline and, for a Waterline, the
+stand-off further. With the second the lowest ring goes round the
+model's foot; with the first no ring is below the model's rim outside
+its outline.
 
 **Limits.** A Waterline may add 20,000 rings; one that reaches that is
 warned of (`surface_refinement_truncated`), and one whose added rings
@@ -316,8 +318,8 @@ to leave.
   that floor and lifting to safe Z between levels. A Parallel set to
   Both ways cuts its cleanup Conventional.
 
-With *After roughing* on, *Around the model* reaches as far past the
-model as a Waterline's, the bit's diameter and the stand-off. On
+With *After roughing* on, the two boundaries round the model reach as
+far past the model as a Waterline's, the bit's diameter and the stand-off. On
 DreamCarve's stepped test mesa the cleanup cuts each terrace's wall and
 floor once, at its final level, and nowhere else.
 
@@ -359,10 +361,17 @@ the model is tall.
 
 ## Boundary
 
-A finish takes the same three boundaries as a rough ([Surface
-Rough](surface-rough.md#boundary)). *Around the model* reaches the
-bit's diameter past the outline, so a model's sides are finished down
-to their foot. Beside a heightmap there is no foot: its surface
+A finish takes the same four boundaries as a rough ([Surface
+Rough](surface-rough.md#boundary)). *To the model's edge*, the
+default, and *Around the model, down to its base* both reach the
+bit's diameter past the outline. With the first the bit goes no lower
+there than the model's rim, the height the model has at its edge seen
+from above: a rounded edge is finished round to its widest line, the
+stock beside upright sides is not touched below their top, and the
+part stays in its stock until a [Profile](profile.md) with tabs cuts
+it out. With the second the model's sides are finished down to their
+foot, which is through the stock for a model as thick as it. Beside a
+heightmap there is no foot with either: its surface
 continues flat at the picture's edge height, and the finish follows it
 there. Where the model stands in a recess a Pocket cut, the
 finish keeps the recess's walls: its bit stays inside the Pocket's area.
