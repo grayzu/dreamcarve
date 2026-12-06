@@ -46,6 +46,7 @@
 //! in the project's history.
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 use dc_app::library::{self as model, Cell, Column, Filter, KindFilter, LibraryEdit};
 use dc_app::prefs::SheetSize;
@@ -60,7 +61,7 @@ use eframe::egui::{self, Align, Id, Layout, Rect, Sense, Stroke, StrokeKind, Tex
 use crate::panels::tools::{FieldEdit, ToolFields, tool_fields};
 use crate::shell::files;
 use crate::shell::theme::{self, Palette};
-use crate::shell::window::{Action, Dialogs};
+use crate::shell::window::Action;
 use crate::widgets::button::{ButtonSpec, Kind, button, focus_ring_round, text};
 use crate::widgets::checkbox::paint_box;
 use crate::widgets::help::{self, Scope};
@@ -168,11 +169,18 @@ struct ImportReview {
 /// What the sheet asks the shell to do.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Request {
-    /// *Import…*: choose a file and review it.
+    /// *Import…*: choose a file and review it. The shell shows the file
+    /// dialog and answers with [`Request::ImportFile`].
     Import,
+    /// Review the library file chosen for *Import…*.
+    ImportFile(PathBuf),
     /// The review's *Import*: write the chosen import.
     ImportReviewed,
+    /// *Export library…*: the shell shows the save dialog and answers
+    /// with [`Request::ExportFile`].
     Export,
+    /// Export the library to the file chosen.
+    ExportFile(PathBuf),
     Remove,
     Add,
     Close,
@@ -194,6 +202,12 @@ pub(crate) enum Request {
 }
 
 impl Sheet {
+    /// Whether the library file could be read: what *Export library…*
+    /// needs.
+    pub(crate) fn readable(&self) -> bool {
+        self.library.is_ok()
+    }
+
     /// Whether the last action did what it was asked: it left a message
     /// that is not an error.
     pub(crate) fn succeeded(&self) -> bool {
@@ -1807,15 +1821,15 @@ fn footer(ui: &mut Ui, app: &App, project_name: &str, sheet: &mut Sheet, out: &m
     );
 }
 
-/// Runs `request` on the open sheet: the file dialogs, the library file,
-/// the preference and the project command. Returns the status bar's
-/// message.
+/// Runs `request` on the open sheet: the library file, the preference
+/// and the project command. The file dialogs are the shell's, which
+/// answers [`Request::Import`] and [`Request::Export`] with the file
+/// chosen. Returns the status bar's message.
 pub(crate) fn perform(
     sheet: &mut Sheet,
     request: Request,
     app: &mut App,
     config: Option<&Paths>,
-    dialogs: &mut dyn Dialogs,
 ) -> Option<String> {
     let message = match request {
         Request::Close => return None,
@@ -1840,9 +1854,10 @@ pub(crate) fn perform(
             );
             return None;
         }
-        Request::Import => import(sheet, app.strings(), config, dialogs),
+        Request::Import | Request::Export => return None,
+        Request::ImportFile(path) => import(sheet, app.strings(), config, &path),
         Request::ImportReviewed => import_reviewed(sheet, app.strings(), config),
-        Request::Export => export(sheet, app.strings(), dialogs),
+        Request::ExportFile(path) => export(sheet, app.strings(), &path),
         Request::Remove => remove(sheet, app.strings(), config),
         Request::Add => add(sheet, app),
         Request::NewTool => new_tool(sheet, app.strings(), config),
@@ -2002,17 +2017,17 @@ fn revert(sheet: &mut Sheet, strings: &Strings, config: Option<&Paths>) -> Optio
     })
 }
 
-/// *Import…*: asks for the file, reads it and the library as it is on
-/// disk now, and shows the review (capability 64b). Nothing is written.
+/// *Import…*, answered with the file at `path`: reads it and the library
+/// as it is on disk now, and shows the review (capability 64b). Nothing
+/// is written.
 fn import(
     sheet: &mut Sheet,
     strings: &Strings,
     config: Option<&Paths>,
-    dialogs: &mut dyn Dialogs,
+    path: &Path,
 ) -> Option<(String, bool)> {
     let paths = config?;
-    let path = dialogs.open_library(strings.get(StrKey::AppDialogLibraryImportTitle))?;
-    let name = files::file_name(&path);
+    let name = files::file_name(path);
     let failed = |reason: String| {
         Some((
             strings.fmt(
@@ -2022,7 +2037,7 @@ fn import(
             true,
         ))
     };
-    let bytes = match files::read(&path) {
+    let bytes = match files::read(path) {
         Ok(bytes) => bytes,
         Err(reason) => return failed(reason),
     };
@@ -2102,18 +2117,14 @@ fn import_reviewed(
     None
 }
 
-/// *Export library…*: the library as DreamCarve JSON wherever the user
-/// says.
-fn export(sheet: &Sheet, strings: &Strings, dialogs: &mut dyn Dialogs) -> Option<(String, bool)> {
+/// *Export library…*, answered with `path`: the library as DreamCarve
+/// JSON there.
+fn export(sheet: &Sheet, strings: &Strings, path: &Path) -> Option<(String, bool)> {
     let Ok(library) = &sheet.library else {
         return None;
     };
-    let path = dialogs.save_library(
-        strings.get(StrKey::AppDialogLibraryExportTitle),
-        dreamcarve_shell::config_dir::LIBRARY_FILE_NAME,
-    )?;
-    let name = files::file_name(&path);
-    Some(match dreamcarve_shell::library::export(library, &path) {
+    let name = files::file_name(path);
+    Some(match dreamcarve_shell::library::export(library, path) {
         Ok(()) => (
             strings.fmt(
                 StrKey::AppLibraryExported,
