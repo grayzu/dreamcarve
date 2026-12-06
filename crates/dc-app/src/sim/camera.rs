@@ -25,7 +25,10 @@
 //! Right looks from +X, and Top looks straight down with +Y up the
 //! screen, as the 2D Viewport draws the stock. Upstream's polar angle
 //! from the vertical is an elevation here, held from level with the bed
-//! to straight down, so the eye is never under the bed.
+//! to straight down, so the eye is never under the bed; but for a view
+//! that shows a model (phase 7), which may turn on to straight below it
+//! ([`OrbitCamera::orbit_free`]), a model's underside being there to be
+//! looked at.
 
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_6};
 
@@ -207,6 +210,21 @@ impl OrbitCamera {
     pub fn orbit(&mut self, dx_px: f64, dy_px: f64) {
         self.yaw_rad = (self.yaw_rad - dx_px * ORBIT_RAD_PER_PX).rem_euclid(std::f64::consts::TAU);
         self.pitch_rad = (self.pitch_rad + dy_px * ORBIT_RAD_PER_PX).clamp(0.0, FRAC_PI_2);
+    }
+
+    /// [`Self::orbit`] with the eye free to go under the target, as far
+    /// as straight below it: for a view that shows a model, whose
+    /// underside is there to be looked at (phase 7, capability 133). A
+    /// drag up lowers the eye.
+    pub fn orbit_free(&mut self, dx_px: f64, dy_px: f64) {
+        // Not yet: as the plain drag.
+        self.orbit(dx_px, dy_px);
+    }
+
+    /// Brings an eye that is under its target back level with it, the
+    /// turn kept: what a view does when it stops showing a model.
+    pub fn hold_above(&mut self) {
+        // Not yet.
     }
 
     /// How many millimetres a pixel is at the target's depth.
@@ -458,6 +476,68 @@ mod tests {
         camera.orbit(10.0, 0.0);
         assert!(camera.eye().x < camera.target.x);
         assert_eq!(camera.view(), None);
+    }
+
+    /// Phase 7, capability 133: a view that shows a model turns under
+    /// it, as far as straight below, where +X is still to the right and
+    /// +Y runs down the screen; a fit from below frames the same eight
+    /// corners, each in front of the eye and inside the clip planes.
+    /// When the model is no longer shown the eye comes back level, its
+    /// turn kept, and an eye that was above stays where it was.
+    #[test]
+    fn a_free_drag_goes_under_and_stops_straight_below() {
+        let mut camera = camera(View3::Home);
+        let yaw = camera.yaw_rad;
+        camera.orbit_free(0.0, -100.0);
+        assert_approx_eq!(camera.pitch_rad, FRAC_PI_6 - 1.0, 1e-12);
+        assert!(camera.eye().z < 0.0, "under the bed: {:?}", camera.eye());
+        assert_approx_eq!(camera.yaw_rad, yaw, 0.0);
+
+        camera.fit(stock());
+        let scene = stock();
+        let vp = camera.view_projection(scene);
+        for corner in scene.corners() {
+            let (x, y) = camera.to_screen(corner).expect("in front of the eye");
+            assert!((0.0..=800.0).contains(&x) && (0.0..=600.0).contains(&y));
+            let clip = vp.apply(corner);
+            let depth = clip[2] / clip[3];
+            assert!((0.0..=1.0).contains(&depth), "depth {depth}");
+        }
+
+        camera.orbit_free(0.0, -10_000.0);
+        assert_approx_eq!(camera.pitch_rad, -FRAC_PI_2, 0.0);
+        let mut below = super::tests::camera(View3::Top);
+        below.orbit_free(0.0, -10_000.0);
+        below.fit(stock());
+        let centre = stock().centre();
+        assert!(below.eye().z < -100.0);
+        assert_approx_eq!(below.eye().x, centre.x, 1e-9);
+        let at = |p: Point3| below.to_screen(p).unwrap();
+        let (x0, y0) = at(centre);
+        let (x1, y1) = at(Point3::new(centre.x + 10.0, centre.y, centre.z));
+        assert!(x1 - x0 > 1.0 && (y1 - y0).abs() < 1e-9, "+X to the right");
+        let (x1, y1) = at(Point3::new(centre.x, centre.y + 10.0, centre.z));
+        assert!(
+            y1 - y0 > 1.0 && (x1 - x0).abs() < 1e-9,
+            "+Y down the screen"
+        );
+
+        camera.orbit_free(0.0, 10_000.0);
+        assert_approx_eq!(camera.pitch_rad, FRAC_PI_2, 0.0);
+
+        // Back above the bed when there is no model to look under.
+        let mut camera = super::tests::camera(View3::Right);
+        camera.orbit_free(0.0, -40.0);
+        assert_approx_eq!(camera.pitch_rad, -0.4, 1e-12);
+        camera.hold_above();
+        assert_approx_eq!(camera.pitch_rad, 0.0, 0.0);
+        assert_eq!(camera.view(), Some(View3::Right), "the turn is kept");
+        let mut home = super::tests::camera(View3::Home);
+        home.hold_above();
+        assert_eq!(home.view(), Some(View3::Home), "an eye above stays");
+        // The plain drag still stops level.
+        home.orbit(0.0, -10_000.0);
+        assert_approx_eq!(home.pitch_rad, 0.0, 0.0);
     }
 
     /// A pan keeps what was under the pointer under it; a zoom keeps the

@@ -141,6 +141,11 @@ impl Sheet {
     pub(crate) fn model(&self) -> &ModelImport {
         &self.model
     }
+
+    /// Where the preview looks from, once it has drawn the model in 3D.
+    pub(crate) const fn camera(&self) -> Option<OrbitCamera> {
+        self.preview.camera
+    }
 }
 
 /// `preview`'s picture from above as egui draws it: each pixel its shade

@@ -1554,6 +1554,18 @@ impl ModelImport {
         }
     }
 
+    /// A mesh's own triangles as the choices stand it, in the file's
+    /// numbers, its lowest point at 0: what the preview draws where the
+    /// window has a GPU, underside and overhangs with them (capability
+    /// 133). `None` for a picture of heights, which is drawn as its
+    /// surface, and for a file that is not read or cannot stand this
+    /// way.
+    #[must_use]
+    pub fn preview_mesh(&self) -> Option<dc_geometry::TriMesh> {
+        // Not yet.
+        None
+    }
+
     /// A number that changes when what [`ModelImport::preview`] draws
     /// does, and on nothing else: the sheet makes its picture again only
     /// then.

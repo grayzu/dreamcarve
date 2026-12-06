@@ -821,8 +821,10 @@ fn the_model_layer_is_off_without_a_model() {
 
 /// A rendered frame, where this machine has a GPU: on the Design step
 /// the relief's picture is drawn inside its outline, in the theme's
-/// tints; on Simulate, with the Model layer on, the model stands in the
-/// `sim.model` colour where the stock's grey-blue would be.
+/// tints; on Simulate, with the Model layer on, the model is drawn in
+/// the `sim.model` colour with the stock: where its highest point
+/// meets the stock's top it shows, where the stock stands over it the
+/// stock hides it, and through a veil of the stock it shows again.
 #[test]
 fn a_frame_shows_the_model_in_2d_and_in_3d() {
     let dir = scratch("model-frame");
@@ -887,12 +889,47 @@ fn a_frame_shows_the_model_in_2d_and_in_3d() {
         .0;
     // Lit from above, the model's top is its own colour or a little
     // darker; never the stock's grey-blue.
-    let warm = i16::from(centre[0]) - i16::from(centre[2]);
+    let warmth = |pixel: [u8; 4]| i16::from(pixel[0]) - i16::from(pixel[2]);
     let model = palette.sim_model.to_array();
     let want = i16::from(model[0]) - i16::from(model[2]);
     assert!(
-        warm > want / 3,
+        warmth(centre) > want / 3,
         "the model's warm surface, not the stock's: {centre:?}"
+    );
+    // A third of the way out the relief is lower, under stock that the
+    // cut-out leaves standing: hidden at 100 %, seen through a veil.
+    let lower = |h: &mut H| {
+        let camera = h.state().sim_camera().expect("a camera");
+        let (x, y) = camera
+            .to_screen(dc_geometry::Point3::new(22.0, 22.0, 8.0))
+            .expect("in front of the eye");
+        let image = h.render().expect("a frame renders");
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a pixel inside the window"
+        )]
+        let at = (
+            (f64::from(pane.min.x) + x * f64::from(pane.width()) / camera.viewport_px.0) as u32,
+            (f64::from(pane.min.y) + y * f64::from(pane.height()) / camera.viewport_px.1) as u32,
+        );
+        image.get_pixel(at.0, at.1).0
+    };
+    let covered = lower(&mut h);
+    assert!(
+        warmth(covered) <= want / 3,
+        "the stock over the model hides it: {covered:?}"
+    );
+    h.state_mut()
+        .app_mut()
+        .prefs_mut()
+        .sim
+        .stock_opacity_percent = 20;
+    h.run();
+    let veiled = lower(&mut h);
+    assert!(
+        warmth(veiled) > want / 3,
+        "the model shows through a veil: {veiled:?}"
     );
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -1856,8 +1893,8 @@ fn the_model_layer_and_the_gouge_list() {
         camera.target
     );
 
-    // The Model layer shows the model in place of the stock; the list
-    // and the count stay, and come back to the stock unchanged.
+    // The Model layer draws the model with the stock; the list and
+    // the count stay, and are unchanged with it off again.
     h.get_by_role_and_label(Role::CheckBox, "Model").click();
     h.run();
     assert!(h.state().app().prefs().sim.layers.model);
@@ -2077,8 +2114,9 @@ fn a_frame_tints_a_gouge_and_the_gouge_wins() {
     let pixel = sample(&mut h, uncut);
     assert!(near(pixel, stock_colour), "{pixel:?}");
 
-    // The Model layer shows what was to stay, untinted; off, the stock
-    // and its tint are back.
+    // The Model layer draws the model, untinted, and it stands
+    // through the stock that was cut below it; off, the stock and its
+    // tint are back.
     h.state_mut().app_mut().prefs_mut().sim.layers.model = true;
     h.run();
     let top = dc_geometry::Point3::new(gouged.x, gouged.y, built.finished.top_z_mm());
