@@ -473,6 +473,85 @@ fn nothing_is_cut_through_and_the_stock_holds_the_part() {
     }
 }
 
+/// A hollow in a model as thick as its stock is still roughed out. A
+/// tray 40 × 30 × 12 mm in 12 mm stock, its pocket 24 × 14 mm down to
+/// 3 mm: to the model's edge the rough cuts nothing outside the tray's
+/// outline, and clears the pocket level by level down to its floor at
+/// 3 mm, as *Around the model, down to its base* does inside it. (The
+/// margin round the tray is in every level's section; counted as part
+/// of the model, it made the first level's section "the whole outline"
+/// and nothing below it was cut: found on the book's tray, 2026-12-06.)
+#[test]
+fn a_hollow_in_a_model_as_thick_as_its_stock_is_roughed_out() {
+    use crate::surface::tests::{bare_project, mesh_model, place, rect};
+    use dc_geometry::{Transform, TriMesh};
+    let block = |x: (f64, f64), y: (f64, f64), top_mm: f64| {
+        shapes::block(Point3::new(x.0, y.0, 0.0), Point3::new(x.1, y.1, top_mm))
+    };
+    // Four walls and the pocket's floor, side by side.
+    let tray = TriMesh::concat(&[
+        block((0.0, 8.0), (0.0, 30.0), 12.0),
+        block((32.0, 40.0), (0.0, 30.0), 12.0),
+        block((8.0, 32.0), (0.0, 8.0), 12.0),
+        block((8.0, 32.0), (22.0, 30.0), 12.0),
+        block((8.0, 32.0), (8.0, 22.0), 3.0),
+    ])
+    .unwrap();
+    let mut project = bare_project(100.0, 80.0, 12.0);
+    project.models.push(mesh_model("m1", &tray));
+    place(
+        &mut project,
+        "s",
+        Some("m1"),
+        vec![rect(40.0, 30.0)],
+        Transform::translate(30.0, 25.0),
+        Some((0.0, 12.0)),
+    );
+    let at = Point::new(30.0, 25.0);
+    let beyond = |p: Point| {
+        let dx = (at.x - p.x).max(p.x - at.x - 40.0);
+        let dy = (at.y - p.y).max(p.y - at.y - 30.0);
+        dx.max(dy)
+    };
+    let in_pocket = |p: Point| p.x > 38.0 && p.x < 62.0 && p.y > 33.0 && p.y < 47.0;
+    let lowest_in_pocket = |toolpath: &Toolpath| {
+        cut_points(toolpath)
+            .into_iter()
+            .filter(|p| in_pocket(p.xy()))
+            .map(|p| p.z)
+            .fold(f64::INFINITY, f64::min)
+    };
+    let (old, _) = generate_surface_rough(&project, &rough_of(&["s"])).unwrap();
+    assert!(
+        (lowest_in_pocket(&old) - 3.0).abs() < 1e-6,
+        "the old boundary"
+    );
+    let (new, _) = generate_surface_rough(&project, &rough_to_edge(rough_of(&["s"]))).unwrap();
+    let floor = lowest_in_pocket(&new);
+    assert!(
+        (floor - 3.0).abs() < 1e-6,
+        "the pocket is cut down to {floor}, its floor is at 3"
+    );
+    for p in cut_points(&new) {
+        assert!(
+            beyond(p.xy()) < -3.0,
+            "a cut at {p:?}, not in the pocket: nothing else is to be cut"
+        );
+    }
+    // The pocket's levels are the old boundary's, move for move inside it.
+    let levels = |toolpath: &Toolpath| {
+        let mut z: Vec<i64> = cut_points(toolpath)
+            .into_iter()
+            .filter(|p| in_pocket(p.xy()))
+            .map(|p| (p.z * 1e6).round() as i64)
+            .collect();
+        z.sort_unstable();
+        z.dedup();
+        z
+    };
+    assert_eq!(levels(&new), levels(&old));
+}
+
 /// A heightmap already continued at its edge's height (2026-12-02), for
 /// every boundary: the relief's terrain is cut the same to the model's
 /// edge as around the model, move for move, by a rough and a finish.
