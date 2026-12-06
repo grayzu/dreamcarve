@@ -941,3 +941,72 @@ fn a_model_is_simulated_before_any_operation() {
     assert!(!harness.app.shows_a_model());
     assert_eq!(harness.app.sim_blocked(), Some(Blocked::NoOperations));
 }
+
+/// Capability 129 (the maintainer's decision of 2026-12-06): the sheet's
+/// facts line gives the size the chosen unit comes to, in the project's
+/// units, for each of the five; and when that is under 1 mm or over
+/// 10 m on the longest side the sheet says so, as a hint that stops
+/// nothing. A spoon modelled in metres, 0.321 × 0.075 × 0.026 units:
+/// as millimetres it is a third of a millimetre long and hinted; as
+/// metres it is 321 × 75 × 26 mm and nothing is said. With no unit
+/// chosen nothing is hinted: there is no size yet.
+#[test]
+fn the_sheet_shows_the_size_each_unit_comes_to_and_hints_at_a_wrong_one() {
+    let strings = Strings::english();
+    let harness = stocked();
+    let mut spoon = sheet("spoon.stl", &block_stl(0.321, 0.075, 0.026));
+    assert_eq!(spoon.size_hint(&strings, Units::Mm), None, "no unit yet");
+    for (units, size, hint) in [
+        (
+            MeshUnits::Mm,
+            "0.32 × 0.08 × 0.03 mm",
+            Some(
+                "In these units the longest side of the model is 0.32 mm, under 1 mm. Check the units.",
+            ),
+        ),
+        (MeshUnits::Cm, "3.21 × 0.75 × 0.26 mm", None),
+        (MeshUnits::M, "321 × 75 × 26 mm", None),
+        (MeshUnits::Inch, "8.15 × 1.91 × 0.66 mm", None),
+        (MeshUnits::Ft, "97.84 × 22.86 × 7.92 mm", None),
+    ] {
+        spoon.set_units(Some(units));
+        assert_eq!(
+            spoon.facts(&strings, Units::Mm),
+            format!("STL · 12 triangles · 1 body · {size}"),
+            "{units:?}"
+        );
+        assert_eq!(
+            spoon.size_hint(&strings, Units::Mm).as_deref(),
+            hint,
+            "{units:?}"
+        );
+        // A hint is not a refusal: the sheet's button is as it was.
+        assert_eq!(
+            spoon.blocked(&strings, harness.app.project()),
+            None,
+            "{units:?}"
+        );
+    }
+    // Too large the other way: 20 units in metres is 20 m.
+    let mut large = sheet("hall.stl", &block_stl(20.0, 4.0, 3.0));
+    large.set_units(Some(MeshUnits::Mm));
+    assert_eq!(large.size_hint(&strings, Units::Mm), None);
+    large.set_units(Some(MeshUnits::M));
+    assert_eq!(
+        large.size_hint(&strings, Units::Mm).as_deref(),
+        Some(
+            "In these units the longest side of the model is 20000 mm, over 10 m. Check the units."
+        )
+    );
+    // The preview and its key follow the unit.
+    let mut keys: Vec<u64> = MeshUnits::ALL
+        .iter()
+        .map(|units| {
+            large.set_units(Some(*units));
+            large.preview_key()
+        })
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), 5);
+}

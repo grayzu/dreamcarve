@@ -99,8 +99,17 @@ change is one undo step.
 
 129. **Units and which way is up.** The sheet asks two things. *Units*:
      taken from a 3MF; for an STL or OBJ the user must choose
-     millimetres or inches, outlined in red until they do, as a DXF
-     without units is (DreamCarve does not guess a size). *Up*: which
+     millimetres, centimetres, metres, inches or feet (a dropdown,
+     nothing chosen at first), outlined in red until they do, as a DXF
+     without units is (DreamCarve does not guess a size). The mesh's
+     numbers are multiplied by exactly 1, 10, 1000, 25.4 or 304.8
+     (decided 2026-12-06: a mesh modelled in metres read as millimetres
+     is a thousandth its size). The sheet's facts line gives the size
+     the chosen unit comes to, in the project's units, and says so when
+     it is under 1 mm or over 10 m on its longest side: a hint that the
+     unit is wrong, not a refusal. `--units mm|cm|m|inch|ft` on `init`,
+     `model add` and `model set`; a project made by `init` from a mesh
+     in inches or feet is shown in inches, the rest in millimetres. *Up*: which
      of the file's axes points out of the stock: Z (the default), Y or
      X, with a flip. The preview follows both. A DreamCarve model is
      Y-up in plan and Z-up in height like everything else (ADR-0001);

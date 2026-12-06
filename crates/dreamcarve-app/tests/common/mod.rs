@@ -793,3 +793,19 @@ pub fn surface_job(dir: &Path) -> PathBuf {
     std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
     path
 }
+
+/// Chooses `units` (*Millimetres*, *Centimetres*, *Metres*, *Inches* or
+/// *Feet*) in the Units dropdown on show: the model sheet's, or a
+/// model's Properties'.
+#[allow(dead_code, reason = "not every test binary adds a mesh")]
+pub fn choose_units(harness: &mut Harness<'_, Shell>, units: &str) {
+    use egui_kittest::kittest::Queryable as _;
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::ComboBox, "Units")
+        .click();
+    harness.run();
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::Button, units)
+        .click();
+    harness.run();
+}

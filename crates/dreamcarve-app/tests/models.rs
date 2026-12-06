@@ -180,14 +180,12 @@ fn the_sheet_waits_for_units() {
         add.accesskit_node().is_disabled(),
         "nothing is added until the units are chosen"
     );
-    for units in ["Millimetres", "Inches"] {
-        let choice = sheet.get_by_role_and_label(Role::RadioButton, units);
-        assert_ne!(
-            choice.accesskit_node().toggled(),
-            Some(Toggled::True),
-            "{units} is not chosen for the user"
-        );
-    }
+    // Units is a dropdown of five, and none is chosen for the user.
+    assert_eq!(
+        sheet.get_by_role_and_label(Role::ComboBox, "Units").value(),
+        Some("Choose the units".to_owned()),
+        "no unit is chosen for the user"
+    );
     // Which way is up is asked too, Z until another is chosen.
     assert_eq!(
         sheet
@@ -207,9 +205,16 @@ fn the_sheet_waits_for_units() {
     );
     assert!(h.state().app().project().models.is_empty());
 
-    h.get_by_role(Role::Dialog)
-        .get_by_role_and_label(Role::RadioButton, "Millimetres")
-        .click();
+    // The five units, in a dropdown: an STL may be modelled in any.
+    h.get_by_role_and_label(Role::ComboBox, "Units").click();
+    h.run();
+    for units in ["Millimetres", "Centimetres", "Metres", "Inches", "Feet"] {
+        assert!(
+            h.query_by_role_and_label(Role::Button, units).is_some(),
+            "{units} is offered"
+        );
+    }
+    h.get_by_role_and_label(Role::Button, "Millimetres").click();
     h.run();
     let sheet = h.get_by_role(Role::Dialog);
     assert!(
@@ -464,10 +469,8 @@ fn properties_show_size_top_turn_and_source() {
 
     // How it stands can be chosen again: inches, another axis, the flip.
     assert_eq!(
-        h.get_by_role_and_label(Role::RadioButton, "Millimetres")
-            .accesskit_node()
-            .toggled(),
-        Some(Toggled::True)
+        h.get_by_role_and_label(Role::ComboBox, "Units").value(),
+        Some("Millimetres".to_owned())
     );
     h.get_by_role_and_label(Role::Switch, "Flip over").click();
     h.run();
@@ -913,10 +916,7 @@ fn new_from_model_makes_a_project_round_the_model() {
     assert!(sheet.query_by_label("New project from model").is_some());
     let create = sheet.get_by_label("Create project");
     assert!(create.accesskit_node().is_disabled(), "units first");
-    sheet
-        .get_by_role_and_label(Role::RadioButton, "Inches")
-        .click();
-    h.run();
+    common::choose_units(&mut h, "Inches");
     h.get_by_role(Role::Dialog)
         .get_by_label("Create project")
         .click();

@@ -49,11 +49,27 @@ model, with a 10 mm margin, and make it as thick as the model is tall.
 ## Units and up
 
 An STL and an OBJ hold numbers with no unit. DreamCarve does not guess
-a size: **Units** is outlined in the sheet until you choose
-**Millimetres** or **Inches**, and `model add` and `init` refuse such a
-file without `--units mm` or `--units inch`. A 3MF states its unit, and
-the sheet shows *From the file*. Look at the facts line: a part 3.2
-units wide is likely inches, one 80 units wide millimetres.
+a size: **Units** is outlined in the sheet until you choose one of
+**Millimetres**, **Centimetres**, **Metres**, **Inches** and **Feet**,
+and `model add` and `init` refuse such a file without `--units`:
+
+| Units | `--units` | Each number of the file is |
+| --- | --- | --- |
+| Millimetres | `mm` | 1 mm |
+| Centimetres | `cm` | 10 mm |
+| Metres | `m` | 1000 mm |
+| Inches | `inch` | 25.4 mm |
+| Feet | `ft` | 304.8 mm |
+
+A 3MF states its unit, and the sheet shows *From the file*. Look at
+the facts line, which gives the size the unit you chose comes to: a
+part 3.2 units wide is likely inches, one 80 units wide millimetres,
+and one 0.32 units long, from a program that models in metres, is
+320 mm. When the size comes to less than 1 mm or more than 10 m on its
+longest side the sheet says so under Units; it is a hint that the unit
+is wrong, and the model can still be added. A project `init` makes
+round a mesh in inches or feet is shown in inches, and round the
+others in millimetres.
 
 **Up** is which of the file's axes points out of the stock: Z, as
 DreamCarve's is, or Y or X for a file that comes in lying on its side.

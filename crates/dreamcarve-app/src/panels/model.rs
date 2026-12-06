@@ -320,7 +320,7 @@ fn body(
             if sheet.model.is_mesh() {
                 if sheet.model.is_read() {
                     heading(ui, strings.get(StrKey::AppModelStand));
-                    stand(ui, strings, sheet, blocked.as_ref());
+                    stand(ui, strings, sheet, blocked.as_ref(), project.display_units);
                 }
             } else if sheet.model.is_read() {
                 heading(ui, strings.get(StrKey::AppModelSizeHeading));
@@ -597,7 +597,13 @@ fn turning(
 }
 
 /// A mesh's choices: its units, which way is up, and the flip.
-fn stand(ui: &mut Ui, strings: &Strings, sheet: &mut Sheet, blocked: Option<&ModelBlocked>) {
+fn stand(
+    ui: &mut Ui,
+    strings: &Strings,
+    sheet: &mut Sheet,
+    blocked: Option<&ModelBlocked>,
+    display: Units,
+) {
     let palette = Palette::current(ui);
     let model = &mut sheet.model;
     // Units: a 3MF says; an STL and an OBJ do not, and the control is
@@ -614,48 +620,53 @@ fn stand(ui: &mut Ui, strings: &Strings, sheet: &mut Sheet, blocked: Option<&Mod
             text(ui, &said, TextStyle::Body, palette.text_secondary);
         });
     } else {
+        // Five units are a dropdown (`experience.md`: a segmented
+        // control is for two to four). None is chosen until the user
+        // chooses, and until then it is outlined in the error's colour,
+        // with the reason written under it.
+        let mut chosen = model.units();
         ui.horizontal(|ui| {
             let row_label = row::label(ui, label, strings.get(StrKey::AppModelUnitsHelp), None);
-            let options = [
-                strings.get(StrKey::AppModelUnitsMm),
-                strings.get(StrKey::AppModelUnitsInch),
-            ];
-            // Neither is chosen until the user chooses.
-            let selected = match model.units() {
-                Some(MeshUnits::Mm) => 0,
-                Some(MeshUnits::Inch) => 1,
-                None => usize::MAX,
-            };
+            let selected = strings.get(chosen.map_or(StrKey::AppModelUnitsChoose, units_name));
             let width = ui.available_width();
-            let before = ui.cursor().min;
-            let chosen = segmented(
-                ui,
-                egui::Id::unique("add_model_units"),
-                &options,
-                selected,
-                width,
-            );
-            let track = egui::Rect::from_min_size(before, egui::vec2(width, theme::CONTROL_PX));
+            let dropdown = egui::ComboBox::from_id_salt("add_model_units")
+                .icon(crate::widgets::icon::combo_chevron)
+                .width(width)
+                .selected_text(selected)
+                .show_ui(ui, |ui| {
+                    for units in MeshUnits::ALL {
+                        ui.selectable_value(
+                            &mut chosen,
+                            Some(units),
+                            strings.get(units_name(units)),
+                        );
+                    }
+                })
+                .response
+                .labelled_by(row_label.id);
             if missing.is_some() {
                 ui.painter().rect_stroke(
-                    track,
-                    theme::pill(theme::CONTROL_PX),
+                    dropdown.rect,
+                    theme::CONTROL_RADIUS_PX,
                     Stroke::new(1.0, palette.status_error.stroke),
                     StrokeKind::Inside,
                 );
             }
-            let _ = row_label;
-            match chosen {
-                Some(0) => model.set_units(Some(MeshUnits::Mm)),
-                Some(1) => model.set_units(Some(MeshUnits::Inch)),
-                _ => {}
-            }
         });
+        if chosen != model.units() {
+            model.set_units(chosen);
+        }
         // The reason, in words, under the control it is about.
         if let Some(missing) = missing {
             row::derived(ui, true, &missing.reason);
         }
     }
+    // A size that says the units are likely wrong: a hint, in the
+    // warning's words, that stops nothing.
+    if let Some(hint) = sheet.model.size_hint(strings, display) {
+        row::derived(ui, false, &hint);
+    }
+    let model = &mut sheet.model;
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         row::label(
@@ -698,10 +709,13 @@ fn stand(ui: &mut Ui, strings: &Strings, sheet: &mut Sheet, blocked: Option<&Mod
 }
 
 /// The name of `units`.
-const fn units_name(units: MeshUnits) -> StrKey {
+pub(crate) const fn units_name(units: MeshUnits) -> StrKey {
     match units {
         MeshUnits::Mm => StrKey::AppModelUnitsMm,
+        MeshUnits::Cm => StrKey::AppModelUnitsCm,
+        MeshUnits::M => StrKey::AppModelUnitsM,
         MeshUnits::Inch => StrKey::AppModelUnitsInch,
+        MeshUnits::Ft => StrKey::AppModelUnitsFt,
     }
 }
 

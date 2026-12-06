@@ -283,23 +283,34 @@ fn mesh_rows(ui: &mut Ui, state: &FrameState<'_>, section: &ModelSection, out: &
             ui.add_space(4.0);
             shown.inner
         };
-    const UNITS: [MeshUnits; 2] = [MeshUnits::Mm, MeshUnits::Inch];
-    let units = [
-        strings.get(StrKey::AppModelUnitsMm),
-        strings.get(StrKey::AppModelUnitsInch),
-    ];
-    let at = UNITS.iter().position(|u| *u == mesh.units).unwrap_or(0);
-    if let Some(units) = choice(
-        ui,
-        StrKey::AppModelUnits,
-        StrKey::AppModelUnitsHelp,
-        "units",
-        &units,
-        at,
-    )
-    .and_then(|chosen| UNITS.get(chosen))
+    // Five units: a dropdown, as the model sheet's.
     {
-        out.push(Action::run(models::set(section, ModelEdit::Units(*units))));
+        let label_text = strings.get(StrKey::AppModelUnits);
+        let label = crate::widgets::row::inline_label(
+            ui,
+            label_text,
+            strings.get(StrKey::AppModelUnitsHelp),
+        );
+        let mut picked: MeshUnits = mesh.units;
+        let dropdown = egui::ComboBox::from_id_salt(("model_choice", "units"))
+            .icon(crate::widgets::icon::combo_chevron)
+            .width(ui.available_width())
+            .selected_text(strings.get(super::model::units_name(mesh.units)))
+            .show_ui(ui, |ui| {
+                for units in MeshUnits::ALL {
+                    ui.selectable_value(
+                        &mut picked,
+                        units,
+                        strings.get(super::model::units_name(units)),
+                    );
+                }
+            })
+            .response;
+        let _ = crate::widgets::help::control(ui, dropdown, label_text).labelled_by(label.id);
+        ui.add_space(4.0);
+        if picked != mesh.units {
+            out.push(Action::run(models::set(section, ModelEdit::Units(picked))));
+        }
     }
     const AXES: [UpAxis; 3] = [UpAxis::Z, UpAxis::Y, UpAxis::X];
     let axes = [

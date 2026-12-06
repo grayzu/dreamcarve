@@ -62,7 +62,10 @@ before that; its changes are those under Unreleased.
   **Add model** on the Design step, the File menu's two model items and
   a dropped STL, OBJ, 3MF or TIFF open the **model sheet**: the file's
   facts, the model in 3D as it will stand (drag to turn it), and what
-  the file does not say: units for an STL or OBJ (never guessed), which
+  the file does not say: units for an STL or OBJ (never guessed:
+  millimetres, centimetres, metres, inches or feet, `--units
+  mm|cm|m|inch|ft`, with the size the choice comes to and a hint when
+  it is under 1 mm or over 10 m), which
   axis is up and a flip, and for a picture of heights its width, White
   at, Black at, Invert, Curve and Smoothing. A PNG or JPEG is a model
   only when asked (*Add as a model instead…*). A file of several bodies

@@ -540,12 +540,12 @@ fn a_hollow_in_a_model_as_thick_as_its_stock_is_roughed_out() {
     }
     // The pocket's levels are the old boundary's, move for move inside it.
     let levels = |toolpath: &Toolpath| {
-        let mut z: Vec<i64> = cut_points(toolpath)
+        let mut z: Vec<f64> = cut_points(toolpath)
             .into_iter()
             .filter(|p| in_pocket(p.xy()))
-            .map(|p| (p.z * 1e6).round() as i64)
+            .map(|p| (p.z * 1e6).round() / 1e6)
             .collect();
-        z.sort_unstable();
+        z.sort_by(f64::total_cmp);
         z.dedup();
         z
     };

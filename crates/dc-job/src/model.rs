@@ -63,8 +63,6 @@ pub use view::{
     Standing, TOP_VIEW_MAX_PX, TopView, is_open, standing, top_view, world_heights, world_surface,
 };
 
-/// Millimetres in an inch.
-
 /// Two scales nearer than this, as a fraction of the larger, are one:
 /// what [`Placement::is_even`] calls a model scaled as a whole.
 const SAME_SCALE: f64 = 1e-9;

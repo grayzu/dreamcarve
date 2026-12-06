@@ -3591,10 +3591,7 @@ fn models_screenshots() {
     };
     dialogs.answer(&stl);
     click_button(&mut h, "New from model…");
-    h.get_by_role(Role::Dialog)
-        .get_by_role_and_label(Role::RadioButton, "Millimetres")
-        .click();
-    h.run();
+    common::choose_units(&mut h, "Millimetres");
     shoot(&mut h, &quick, "relief-01-sheet", Crop::Sheet);
     click_in_sheet(&mut h, "Create project");
     settle(&mut h);

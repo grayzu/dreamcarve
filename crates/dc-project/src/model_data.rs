@@ -157,8 +157,11 @@ impl MeshUnits {
     #[must_use]
     pub const fn mm_per_unit(self) -> f64 {
         match self {
-            Self::Mm | Self::Cm | Self::M => 1.0,
-            Self::Inch | Self::Ft => MM_PER_INCH,
+            Self::Mm => 1.0,
+            Self::Cm => 10.0,
+            Self::M => 1000.0,
+            Self::Inch => MM_PER_INCH,
+            Self::Ft => 304.8,
         }
     }
 

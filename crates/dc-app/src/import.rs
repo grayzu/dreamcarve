@@ -823,6 +823,14 @@ pub enum ModelField {
     Smoothing,
 }
 
+/// A mesh whose longest side comes to less than this, mm, is likely in
+/// the wrong units, and the model sheet says so.
+pub const MESH_SMALL_MM: f64 = 1.0;
+
+/// A mesh whose longest side comes to more than this, mm (10 m), is
+/// likely in the wrong units, and the model sheet says so.
+pub const MESH_LARGE_MM: f64 = 10_000.0;
+
 /// Why the model sheet's button is disabled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelBlocked {
@@ -1215,6 +1223,40 @@ impl ModelImport {
     #[must_use]
     pub fn smoothing_px(&self) -> f64 {
         self.smoothing_px
+    }
+
+    /// A hint that the units chosen for a mesh are likely wrong
+    /// (capability 129; the maintainer's decision of 2026-12-06): what
+    /// the model's longest side comes to, in `display` units, when that
+    /// is under [`MESH_SMALL_MM`] or over [`MESH_LARGE_MM`]. Not a
+    /// refusal: the model can still be added. `None` for a size between
+    /// the two, for a mesh whose units are not known yet, and for a
+    /// picture.
+    #[must_use]
+    pub fn size_hint(&self, strings: &Strings, display: Units) -> Option<String> {
+        if !self.is_mesh() {
+            return None;
+        }
+        let standing = self.stand()?.as_ref().ok()?;
+        let factor = self.mesh_units()?.mm_per_unit();
+        let longest_mm = standing
+            .size_mm
+            .iter()
+            .map(|side| side * factor)
+            .fold(0.0, f64::max);
+        let key = if longest_mm < MESH_SMALL_MM {
+            StrKey::AppModelSizeSmall
+        } else if longest_mm > MESH_LARGE_MM {
+            StrKey::AppModelSizeLarge
+        } else {
+            return None;
+        };
+        let size = format!(
+            "{} {}",
+            crate::units::summary_text(longest_mm, display),
+            crate::units::suffix(display)
+        );
+        Some(strings.fmt(key, &[("size", &size)]))
     }
 
     /// Sets the smoothing, pixels: 0 to 50.

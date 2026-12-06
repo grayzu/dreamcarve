@@ -2350,10 +2350,7 @@ fn phase7_review() {
     // b: the model sheet.
     drop_and_wait(&mut h, &stl);
     shots.take(&mut h, "b1-sheet-stl-units-not-chosen");
-    h.get_by_role(Role::Dialog)
-        .get_by_role_and_label(Role::RadioButton, "Millimetres")
-        .click();
-    h.run();
+    common::choose_units(&mut h, "Millimetres");
     shots.take(&mut h, "b2-sheet-stl-units-chosen");
     h.get_by_role(Role::Dialog)
         .get_by_role_and_label(Role::RadioButton, "Y")
@@ -2413,10 +2410,7 @@ fn phase7_review() {
 
     // c: the mesh on the Design step.
     drop_and_wait(&mut h, &stl);
-    h.get_by_role(Role::Dialog)
-        .get_by_role_and_label(Role::RadioButton, "Millimetres")
-        .click();
-    h.run();
+    common::choose_units(&mut h, "Millimetres");
     h.get_by_role(Role::Dialog)
         .get_by_label("Add 1 model")
         .click();
@@ -2638,7 +2632,7 @@ fn phase7_surface(shots: &Shots) {
     h.state_mut()
         .app_mut()
         .select(dc_app::Selection::Operation(rough));
-    choose(&mut h, "Boundary", "Around the model");
+    choose(&mut h, "Boundary", "Around the model, down to its base");
 
     // A Surface Finish with a ball nose: the Strategy control, a
     // scallop height and its spacing.

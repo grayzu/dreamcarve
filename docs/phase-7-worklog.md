@@ -1072,6 +1072,20 @@ spec it belongs to.
   hollows the pocket, 1 min 36 s from 3 min 3 s, and its arc warning
   is gone with the ring); the lake's is unchanged but for the name. The
   pictures that show *Boundary Around the model* were not taken again.
+- 2026-12-06: **five units for an STL or an OBJ** (the maintainer's
+  decision: `Salad_Spoon_v3c.stl` is in metres and read 0.321 × 0.075 ×
+  0.026 mm): millimetres, centimetres, metres, inches and feet, by
+  exactly 1, 10, 1000, 25.4 and 304.8 (`MeshUnits::mm_per_unit`, the
+  one place). Five choices are a dropdown, as `experience.md` has it
+  for more than four, with nothing chosen and the error's outline until
+  one is. The sheet says when the size comes to under 1 mm or over
+  10 m; it is a hint and does not stop the model being added.
+  `--units mm|cm|m|inch|ft`; `init` shows a project made from a mesh in
+  inches or feet in inches, and refuses cm, m and ft for a drawing or a
+  picture. The sheet outlines the dropdown and writes
+  the reason under it; a model over 6 m from the origin is still
+  refused when it is added, by the limit there was.
+
 ## Where it stands
 
 Baseline before the first slice, on macOS at `60026ff9`: 3,997 tests pass, 50 are

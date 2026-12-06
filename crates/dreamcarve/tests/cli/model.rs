@@ -1179,8 +1179,8 @@ fn a_network_path_is_not_followed_and_update_from_reads_a_named_file() {
 /// Capability 129 (the maintainer's decision of 2026-12-06): an STL's
 /// numbers may be millimetres, centimetres, metres, inches or feet,
 /// and each is multiplied by exactly 1, 10, 1000, 25.4 or 304.8. The
-/// 10-unit cube, made a project by `init --units`, is that many
-/// millimetres a side, in a stock that thick, its model recorded in
+/// cube a quarter of a unit a side, made a project by `init --units`,
+/// is that many millimetres a side, in a stock that thick, its model recorded in
 /// that unit; the project is shown in inches for inches and feet and in
 /// millimetres for the rest. `model add` and `model set` take the same
 /// five. A drawing is in millimetres or inches: the other three are
@@ -1188,7 +1188,9 @@ fn a_network_path_is_not_followed_and_update_from_reads_a_named_file() {
 #[test]
 fn a_mesh_is_in_one_of_five_units() {
     let dir = work_dir("a_mesh_is_in_one_of_five_units");
-    copy_model(&dir, "cube.stl", "cube.stl");
+    // A cube a quarter of a unit a side, as a text STL: small enough to
+    // stand on a stock in metres too.
+    std::fs::write(dir.join("cube.stl"), cube_stl(0.25)).expect("the cube written");
     for (units, stored, factor, shown) in [
         ("mm", MeshUnits::Mm, 1.0, dc_project::Units::Mm),
         ("cm", MeshUnits::Cm, 10.0, dc_project::Units::Mm),
@@ -1199,13 +1201,13 @@ fn a_mesh_is_in_one_of_five_units() {
         let name = format!("cube-{units}.dcv");
         let out = run(&dir, &["init", "cube.stl", "--units", units, "-o", &name]);
         assert_eq!(out.status.code(), Some(0), "{units}: {}", stderr(&out));
-        let side = format!("{0:.3} × {0:.3} × {0:.3} mm", 10.0 * factor);
+        let side = format!("{0:.3} × {0:.3} × {0:.3} mm", 0.25 * factor);
         assert!(stdout(&out).contains(&side), "{units}: {}", stdout(&out));
         let project = load_file(&dir.join(&name)).project;
         assert_eq!(project.display_units, shown, "{units}");
         let thickness_mm = project.stock.thickness_mm.expect("a thickness");
         assert!(
-            (thickness_mm - 10.0 * factor).abs() < 1e-9 * factor,
+            (thickness_mm - 0.25 * factor).abs() < 1e-9 * factor,
             "{units}: the stock is {thickness_mm} mm thick"
         );
         let dc_project::ModelShape::Mesh(mesh) = &project.models[0].shape else {
@@ -1223,7 +1225,7 @@ fn a_mesh_is_in_one_of_five_units() {
             size.max.z - size.min.z,
         ] {
             assert!(
-                (side_mm - 10.0 * factor).abs() < 1e-9 * factor,
+                (side_mm - 0.25 * factor).abs() < 1e-9 * factor,
                 "{units}: a side of {side_mm} mm"
             );
         }
@@ -1232,9 +1234,7 @@ fn a_mesh_is_in_one_of_five_units() {
     // `model add` and `model set` take the same five.
     let dcv = init_coaster(&dir);
     let mut project = load_file(&dcv).project;
-    project.stock.thickness_mm = Some(120.0);
-    project.stock.width_mm = 400.0;
-    project.stock.height_mm = 400.0;
+    project.stock.thickness_mm = Some(12.0);
     std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
     let out = run(
         &dir,
@@ -1242,7 +1242,7 @@ fn a_mesh_is_in_one_of_five_units() {
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     assert!(
-        stdout(&out).contains("mesh, 100.000 × 100.000 × 100.000 mm"),
+        stdout(&out).contains("mesh, 2.500 × 2.500 × 2.500 mm"),
         "{}",
         stdout(&out)
     );
@@ -1257,7 +1257,7 @@ fn a_mesh_is_in_one_of_five_units() {
     };
     assert_eq!(mesh.units, MeshUnits::Inch);
     let height_mm = project.models[0].natural_height_mm().expect("a height");
-    assert!((height_mm - 254.0).abs() < 1e-9, "{height_mm}");
+    assert!((height_mm - 6.35).abs() < 1e-9, "{height_mm}");
 
     // A drawing is in millimetres or inches.
     for units in ["cm", "m", "ft"] {
@@ -1273,4 +1273,37 @@ fn a_mesh_is_in_one_of_five_units() {
         );
         assert!(!dir.join("refused.dcv").exists(), "{units}");
     }
+}
+
+/// A cube of `side` units with a corner at the origin, as a text STL.
+fn cube_stl(side: f64) -> String {
+    let corner = |k: usize| {
+        [
+            if k & 1 == 0 { 0.0 } else { side },
+            if k & 2 == 0 { 0.0 } else { side },
+            if k & 4 == 0 { 0.0 } else { side },
+        ]
+    };
+    // Each face as two triangles, wound outwards.
+    let faces: [[usize; 4]; 6] = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
+    let mut text = String::from("solid cube\n");
+    for [a, b, c, d] in faces {
+        for triangle in [[a, b, c], [a, c, d]] {
+            text.push_str("facet normal 0 0 0\nouter loop\n");
+            for k in triangle {
+                let [x, y, z] = corner(k);
+                text.push_str(&format!("vertex {x} {y} {z}\n"));
+            }
+            text.push_str("endloop\nendfacet\n");
+        }
+    }
+    text.push_str("endsolid cube\n");
+    text
 }

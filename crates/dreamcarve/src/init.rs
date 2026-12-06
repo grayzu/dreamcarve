@@ -311,11 +311,7 @@ fn import_dxf_drawing(
     bytes: &[u8],
 ) -> Result<(Drawing, Vec<ImportWarning>), Failure> {
     let options = DxfImportOptions {
-        units: args
-            .units
-            .map(UnitsArg::of_project)
-            .transpose()?
-            .map(Into::into),
+        units: args.units.map(UnitsArg::of_project).transpose()?,
         join_tolerance_mm: args.join_tolerance.unwrap_or(JOIN_TOLERANCE_DEFAULT_MM),
         layers: (!args.layers.is_empty()).then(|| args.layers.clone()),
         ..DxfImportOptions::new()
