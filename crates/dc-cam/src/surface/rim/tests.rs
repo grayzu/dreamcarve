@@ -1,0 +1,498 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The boundary *To the model's edge* (the maintainer's decision of
+//! 2026-12-06; phase 7 functional spec, capability 145): outside the
+//! models' outline the surface continues at the height of their rim, so
+//! nothing is cut round a model below its widest line.
+//!
+//! The shapes are DreamCarve's own exact ones, standing on the stock's
+//! bottom, which is where a cut round a model's foot would go through:
+//!
+//! - a **block** with upright sides, lower than the stock and as thick
+//!   as it: its rim is its top, so nothing is cut round it below that;
+//! - a **ball**, widest half way up: its rim is its equator, so it is
+//!   cut round down to there and no lower;
+//! - the relief's **heightmap**, which already continued at its edge
+//!   (2026-12-02) and is cut the same with either boundary.
+//!
+//! Every claim is made of the moves a generator emits: the rough, the
+//! three finish strategies and the cleanup after roughing.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test code reports failure by panicking"
+)]
+
+use crate::heightfield::{Cutter, Heightfield};
+use crate::run::{RunLabel, ToolRun};
+use crate::surface::parallel::tests::{NEVER_UNDER_MM, cuts, swept};
+use crate::surface::tests::{Stood, finish_of, rough_of, stood, within};
+use crate::surface::{ROUGH_SECTION_BUDGET, Surface};
+use crate::toolpath::Toolpath;
+use crate::{CamError, generate_surface_finish, generate_surface_rough};
+use dc_geometry::mesh::shapes;
+use dc_geometry::{Point, Point3, Rect};
+use dc_project::test_support::relief_project;
+use dc_project::{
+    Board, Boundary, Cleanup, FinishStrategy, Operation, Project, SurfaceFinishOp, SurfaceRoughOp,
+    ToolId,
+};
+
+/// The ball's radius, mm: it stands on the stock's bottom, so its
+/// equator, its widest line, is this high.
+const BALL_MM: f64 = 10.0;
+
+/// Where the ball's axis is.
+const BALL_AT: Point = Point::new(50.0, 40.0);
+
+/// The low block's side, mm: it stands on the stock's bottom in 20 mm
+/// stock, so its top is this high.
+const BLOCK_MM: f64 = 12.0;
+
+/// The low block's corner.
+const BLOCK_AT: Point = Point::new(44.0, 34.0);
+
+/// How far above the true rim a mesh's facets may put the continued
+/// surface, mm: the rim is read from the faces at the outline, and the
+/// ball's first band above its equator leans.
+const RIM_RISE_MM: f64 = 0.05;
+
+/// A ball of radius 10 mm on the bottom of 20 mm stock: its equator at
+/// 10 mm, its top at the stock top.
+fn ball() -> Stood {
+    stood(shapes::ball(BALL_MM, 48, 12), BALL_AT, 0.0, 20.0)
+}
+
+/// A 12 mm cube on the bottom of 20 mm stock.
+fn low_block() -> Stood {
+    stood(shapes::cube(BLOCK_MM), BLOCK_AT, 0.0, 20.0)
+}
+
+/// A 20 mm cube in 20 mm stock: as thick as its stock.
+fn full_block() -> Stood {
+    stood(shapes::cube(20.0), Point::new(40.0, 30.0), 0.0, 20.0)
+}
+
+/// How far `p` is outside the ball's outline, mm; below 0 inside.
+fn beyond_ball(p: Point) -> f64 {
+    p.distance_to(BALL_AT) - BALL_MM
+}
+
+/// How far `p` is outside the square of `side_mm` at `at`, mm; 0 or
+/// less inside.
+fn beyond_square(p: Point, at: Point, side_mm: f64) -> f64 {
+    let dx = (at.x - p.x).max(p.x - at.x - side_mm);
+    let dy = (at.y - p.y).max(p.y - at.y - side_mm);
+    if dx > 0.0 && dy > 0.0 {
+        dx.hypot(dy)
+    } else {
+        dx.max(dy)
+    }
+}
+
+/// `op` to the model's edge.
+fn rough_to_edge(op: SurfaceRoughOp) -> SurfaceRoughOp {
+    SurfaceRoughOp {
+        boundary: Boundary::ToModelEdge,
+        ..op
+    }
+}
+
+/// The finishes every claim is made of, by name, each to the model's
+/// edge: Parallel, Waterline and Constant scallop with the ball nose,
+/// and Parallel with the end mill after a cleanup of walls and floors.
+fn finishes() -> Vec<(&'static str, SurfaceFinishOp)> {
+    let to_edge = |tool: &str| SurfaceFinishOp {
+        boundary: Boundary::ToModelEdge,
+        step_over_fraction: Some(0.4),
+        ..finish_of(&["s"], tool)
+    };
+    vec![
+        ("parallel", to_edge("t2")),
+        (
+            "waterline",
+            SurfaceFinishOp {
+                strategy: FinishStrategy::Waterline,
+                step_down_mm: Some(1.0),
+                adaptive: true,
+                ..to_edge("t2")
+            },
+        ),
+        (
+            "constant scallop",
+            SurfaceFinishOp {
+                strategy: FinishStrategy::ConstantScallop,
+                ..to_edge("t2")
+            },
+        ),
+        (
+            "cleanup",
+            SurfaceFinishOp {
+                cleanup: Some(Cleanup {
+                    walls: true,
+                    floors: true,
+                }),
+                ..to_edge("t1")
+            },
+        ),
+    ]
+}
+
+/// `project` with a rough to the model's edge and `finish` after it,
+/// which is what a cleanup reads its terraces from.
+fn with_ops(project: &Project, finish: &SurfaceFinishOp) -> Project {
+    let mut project = project.clone();
+    project.operations = vec![
+        Operation::SurfaceRough(rough_to_edge(rough_of(&["s"]))),
+        Operation::SurfaceFinish(finish.clone()),
+    ];
+    project
+}
+
+/// Every point a cutting move of `toolpath` starts from or ends at.
+fn cut_points(toolpath: &Toolpath) -> Vec<Point3> {
+    cuts(toolpath)
+        .into_iter()
+        .flat_map(|(a, b, _)| [a, b])
+        .collect()
+}
+
+/// The lowest cutting point of `toolpath` more than `by_mm` outside the
+/// outline `beyond` measures from; `None` when none is.
+fn lowest_outside(toolpath: &Toolpath, beyond: &dyn Fn(Point) -> f64, by_mm: f64) -> Option<f64> {
+    cut_points(toolpath)
+        .into_iter()
+        .filter(|p| beyond(p.xy()) > by_mm)
+        .map(|p| p.z)
+        .reduce(f64::min)
+}
+
+/// The decision itself, on the surface every reader makes: outside the
+/// outline the surface is the rim. For the ball, whose rim is its
+/// equator at 10 mm, and the low block, whose rim is its top at 12 mm:
+/// `floor_at` is the rim there; the grid a strategy drops its cutter on
+/// holds it, never lower; a section under the rim takes in the margin
+/// and one above it does not. *Around the model, down to its base* is as
+/// it was: the floor, the models' own bottom.
+#[test]
+fn outside_the_outline_the_surface_is_the_rim() {
+    type Beyond = fn(Point) -> f64;
+    let beyond_block: Beyond = |p| beyond_square(p, BLOCK_AT, BLOCK_MM);
+    for (stood, rim_mm, rise_mm, beyond) in [
+        (ball(), BALL_MM, RIM_RISE_MM, beyond_ball as Beyond),
+        (low_block(), BLOCK_MM, 1e-9, beyond_block),
+    ] {
+        let name = stood.shape.name();
+        let op = SurfaceFinishOp {
+            boundary: Boundary::ToModelEdge,
+            ..finish_of(&["s"], "t2")
+        };
+        let surface = Surface::of_finish(&stood.project, &op).unwrap();
+        let old = Surface::of_finish(&stood.project, &finish_of(&["s"], "t2")).unwrap();
+        // The plan is the old boundary's: the same margin for the tool.
+        assert_eq!(surface.domain(), old.domain(), "{name}");
+        let cell_mm = 0.2;
+        let (seen, _) = surface.grid(cell_mm).unwrap();
+        let area = surface.area();
+        let mut outside = 0;
+        for a in 0..=80 {
+            for b in 0..=80 {
+                let p = Point::new(
+                    area.min.x + (area.max.x - area.min.x) * f64::from(a) / 80.0,
+                    area.min.y + (area.max.y - area.min.y) * f64::from(b) / 80.0,
+                );
+                if beyond(p) < 0.05 {
+                    continue;
+                }
+                outside += 1;
+                let floor_mm = surface.floor_at(p);
+                assert!(
+                    floor_mm >= rim_mm - 1e-9 && floor_mm <= rim_mm + rise_mm,
+                    "{name}: floor_at {p:?} is {floor_mm}, the rim {rim_mm}"
+                );
+                let (i, j) = seen.cell_at(p).unwrap();
+                let z_mm = seen.z_mm(i, j).unwrap();
+                assert!(
+                    z_mm >= floor_mm - 1e-9,
+                    "{name}: the grid at {p:?} is {z_mm}, under the rim {floor_mm}"
+                );
+                if beyond(p) > 2.0 * cell_mm {
+                    assert!(
+                        z_mm <= rim_mm + rise_mm,
+                        "{name}: the grid at {p:?} is {z_mm}, over the rim {rim_mm}"
+                    );
+                }
+                assert!(old.floor_at(p).abs() < 1e-12, "{name}: the old floor");
+            }
+        }
+        assert!(outside > 500, "{name}: {outside} points outside");
+        // A level under the rim is all material outside the outline; one
+        // over it is the model alone.
+        let (sections, _) = surface.sections(cell_mm).unwrap();
+        let under = sections
+            .at(rim_mm - 0.5, 0.01, ROUGH_SECTION_BUDGET)
+            .unwrap();
+        let over = sections
+            .at(rim_mm + 0.5, 0.01, ROUGH_SECTION_BUDGET)
+            .unwrap();
+        let (old_sections, _) = old.sections(cell_mm).unwrap();
+        let old_under = old_sections
+            .at(rim_mm - 0.5, 0.01, ROUGH_SECTION_BUDGET)
+            .unwrap();
+        let middle = stood.shape.mesh().bounds().centre();
+        let middle = Point::new(stood.at.x + middle.x, stood.at.y + middle.y);
+        for (dx, dy) in [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.7, -0.7)] {
+            // A point 1.5 mm outside the outline, on a ray from the middle.
+            let reach_mm = (0..4000)
+                .map(|k| f64::from(k) * 0.01)
+                .find(|t| beyond(Point::new(middle.x + dx * t, middle.y + dy * t)) > 1.5)
+                .unwrap();
+            let p = Point::new(middle.x + dx * reach_mm, middle.y + dy * reach_mm);
+            assert!(within(&under.regions, p), "{name}: under the rim, {p:?}");
+            assert!(!within(&over.regions, p), "{name}: over the rim, {p:?}");
+            assert!(!within(&old_under.regions, p), "{name}: the old, {p:?}");
+        }
+    }
+}
+
+/// A block with upright sides has nothing cut round it: its rim is its
+/// top. The rough of the low block clears the stock over it and round
+/// it down to its top, 12 mm, and no cutting point anywhere is lower;
+/// with the old boundary it rings the block down to the stock's bottom.
+/// Each finish and the cleanup stay at or above the top outside the
+/// outline. A block as thick as its stock leaves a rough nothing at
+/// all, which it says, and a finish no point below the stock top.
+#[test]
+fn a_block_with_upright_sides_has_nothing_cut_round_it() {
+    let low = low_block();
+    let beyond = |p: Point| beyond_square(p, BLOCK_AT, BLOCK_MM);
+    let rough = rough_to_edge(rough_of(&["s"]));
+    let (toolpath, _) = generate_surface_rough(&low.project, &rough).unwrap();
+    let lowest = cut_points(&toolpath)
+        .into_iter()
+        .map(|p| p.z)
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        (lowest - BLOCK_MM).abs() < 1e-6,
+        "the rough's lowest cut is at {lowest}, the block's top is {BLOCK_MM}"
+    );
+    // It does clear the ring round the block, down to the top.
+    let ring = lowest_outside(&toolpath, &beyond, 1.0).expect("cuts round the block");
+    assert!((ring - BLOCK_MM).abs() < 1e-6, "the ring is at {ring}");
+    // The old boundary, kept: the ring goes to the block's base.
+    let (old, _) = generate_surface_rough(&low.project, &rough_of(&["s"])).unwrap();
+    let old_ring = lowest_outside(&old, &beyond, 1.0).unwrap();
+    assert!(old_ring.abs() < 1e-6, "the old ring is at {old_ring}");
+
+    for (name, finish) in finishes() {
+        let project = with_ops(&low.project, &finish);
+        let (toolpath, _) =
+            generate_surface_finish(&project, &finish).unwrap_or_else(|e| panic!("{name}: {e}"));
+        if let Some(z_mm) = lowest_outside(&toolpath, &beyond, 0.0) {
+            assert!(
+                z_mm >= BLOCK_MM - 1e-9,
+                "{name}: {z_mm} outside the block, under its top"
+            );
+        }
+        let lowest = cut_points(&toolpath)
+            .into_iter()
+            .map(|p| p.z)
+            .fold(f64::INFINITY, f64::min);
+        assert!(lowest >= BLOCK_MM - 1e-9, "{name}: lowest at {lowest}");
+    }
+
+    // As thick as its stock: nothing for a rough, nothing below the
+    // stock top for a finish.
+    let full = full_block();
+    let refused = generate_surface_rough(&full.project, &rough);
+    assert!(
+        matches!(refused, Err(CamError::SurfaceNoLevels { .. })),
+        "{refused:?}"
+    );
+    for (name, finish) in finishes().into_iter().take(3) {
+        let (toolpath, _) = generate_surface_finish(&full.project, &finish)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        for p in cut_points(&toolpath) {
+            assert!(p.z >= 20.0 - 1e-9, "{name}: a cut at {p:?} in the stock");
+        }
+    }
+}
+
+/// A rounded edge is cut round down to its widest line and no lower.
+/// The ball's is its equator, 10 mm up. The rough has no cutting point
+/// below it anywhere (above it, it clears the ring: within a step-down
+/// of the equator); each finish and the cleanup have none below it
+/// outside the outline, and do come down to it there; and no point of
+/// the cutter's true shape is under the ball, or under the equator's
+/// height outside it, anywhere along any move.
+#[test]
+fn a_rounded_edge_is_cut_round_down_to_its_widest_line() {
+    let ball = ball();
+    let rough = rough_to_edge(rough_of(&["s"]));
+    let (toolpath, _) = generate_surface_rough(&ball.project, &rough).unwrap();
+    let lowest = cut_points(&toolpath)
+        .into_iter()
+        .map(|p| p.z)
+        .fold(f64::INFINITY, f64::min);
+    assert!(lowest >= BALL_MM - 1e-6, "the rough cuts at {lowest}");
+    let ring = lowest_outside(&toolpath, &beyond_ball, 1.0).expect("cuts round the ball");
+    // The end mill steps down 2 mm.
+    assert!(
+        ring <= BALL_MM + 2.0 + 1e-6,
+        "the rough's ring stops at {ring}"
+    );
+
+    for (name, finish) in finishes() {
+        let project = with_ops(&ball.project, &finish);
+        let (toolpath, _) =
+            generate_surface_finish(&project, &finish).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let outside = lowest_outside(&toolpath, &beyond_ball, 0.0)
+            .unwrap_or_else(|| panic!("{name}: nothing outside the outline"));
+        assert!(
+            outside >= BALL_MM - 1e-9,
+            "{name}: {outside} outside the ball, under its equator"
+        );
+        assert!(
+            outside <= BALL_MM + RIM_RISE_MM + 0.1,
+            "{name}: comes down only to {outside} outside the ball"
+        );
+        let surface = Surface::of_finish(&project, &finish).unwrap();
+        let ground = |q: Point| ball.top_mm(q).unwrap_or(BALL_MM);
+        let found = swept(&toolpath, surface.tip(), &ground);
+        assert!(
+            found.deepest_mm <= NEVER_UNDER_MM,
+            "{name}: {} mm under the ball or its rim at {:?}",
+            found.deepest_mm,
+            found.at
+        );
+    }
+
+    // *Around the model, down to its base* still finishes to the foot.
+    let old = SurfaceFinishOp {
+        step_over_fraction: Some(0.4),
+        ..finish_of(&["s"], "t2")
+    };
+    let (toolpath, _) = generate_surface_finish(&ball.project, &old).unwrap();
+    let outside = lowest_outside(&toolpath, &beyond_ball, 0.0).unwrap();
+    assert!(outside < 0.5, "the old boundary stops at {outside}");
+}
+
+/// No through cut: a model whose bottom is the stock's bottom is not cut
+/// free. For the ball (rim at 10 mm) and the block as thick as its
+/// stock (rim at 20 mm), a rough and a finish to the model's edge have
+/// no cutting point within 9.9 mm of the stock's bottom outside the
+/// outline, and what they leave of the stock, cut with each tool's own
+/// shape, is at least the rim's height everywhere outside the outline:
+/// the part is held all round.
+#[test]
+fn nothing_is_cut_through_and_the_stock_holds_the_part() {
+    /// The least any point outside the outline is from the stock's
+    /// bottom, mm.
+    const MARGIN_MM: f64 = 9.9;
+    type Beyond = Box<dyn Fn(Point) -> f64>;
+    let full_at = Point::new(40.0, 30.0);
+    let cases: Vec<(Stood, f64, Beyond)> = vec![
+        (ball(), BALL_MM, Box::new(beyond_ball)),
+        (
+            full_block(),
+            20.0,
+            Box::new(move |p| beyond_square(p, full_at, 20.0)),
+        ),
+    ];
+    for (stood, rim_mm, beyond) in cases {
+        let name = stood.shape.name();
+        let rough = rough_to_edge(rough_of(&["s"]));
+        let finish = finishes().remove(0).1;
+        let project = with_ops(&stood.project, &finish);
+        let mut runs = Vec::new();
+        match generate_surface_rough(&project, &rough) {
+            Ok((toolpath, _)) => runs.push((toolpath, "t1")),
+            // Nothing to rough round a block as thick as its stock.
+            Err(CamError::SurfaceNoLevels { .. }) => {}
+            Err(e) => panic!("{name}: {e}"),
+        }
+        runs.push((generate_surface_finish(&project, &finish).unwrap().0, "t2"));
+        for (toolpath, tool) in &runs {
+            if let Some(z_mm) = lowest_outside(toolpath, beyond.as_ref(), 0.0) {
+                assert!(
+                    z_mm >= MARGIN_MM,
+                    "{name}, {tool}: a cut {z_mm} mm from the stock's bottom outside the outline"
+                );
+            }
+        }
+        let bounds = Rect {
+            min: Point::new(20.0, 10.0),
+            max: Point::new(80.0, 70.0),
+        };
+        let mut field = Heightfield::new(bounds, 0.25, 20.0, None);
+        let tool_runs: Vec<ToolRun> = runs
+            .iter()
+            .map(|(toolpath, tool)| ToolRun {
+                label: RunLabel::Main,
+                tool: ToolId::new(*tool),
+                toolpath: toolpath.clone(),
+                board: Board::Female,
+            })
+            .collect();
+        field.cut_runs(&tool_runs, |run| {
+            if run.tool.as_str() == "t1" {
+                Cutter::Flat { radius_mm: 3.175 }
+            } else {
+                // A ball nose: a ball with upright sides above it.
+                Cutter::TaperedBall {
+                    tip_radius_mm: 1.5875,
+                    slope: 0.0,
+                    cap_radius_mm: 1.5875,
+                }
+            }
+        });
+        let (nx, ny) = field.size();
+        let mut outside = 0;
+        for j in 0..ny {
+            for i in 0..nx {
+                if beyond(field.cell(i, j)) <= 0.0 {
+                    continue;
+                }
+                outside += 1;
+                let z_mm = field.z_mm(i, j);
+                assert!(
+                    z_mm >= rim_mm - 1e-6,
+                    "{name}: the stock at {:?} is cut to {z_mm}, under the rim {rim_mm}",
+                    field.cell(i, j)
+                );
+            }
+        }
+        assert!(outside > 10_000, "{name}: {outside} cells outside");
+    }
+}
+
+/// A heightmap already continued at its edge's height (2026-12-02), for
+/// every boundary: the relief's terrain is cut the same to the model's
+/// edge as around the model, move for move, by a rough and a finish.
+#[test]
+fn a_heightmap_is_cut_as_it_was() {
+    let project = relief_project();
+    let rough = SurfaceRoughOp {
+        targets: vec![dc_project::InstanceId::new("i3")],
+        ..rough_of(&["i3"])
+    };
+    let (old, _) = generate_surface_rough(&project, &rough).unwrap();
+    let (new, _) = generate_surface_rough(&project, &rough_to_edge(rough)).unwrap();
+    assert!(!old.moves.is_empty());
+    assert_eq!(old, new, "the rough");
+    let finish = finish_of(&["i3"], "t2");
+    let (old, _) = generate_surface_finish(&project, &finish).unwrap();
+    let (new, _) = generate_surface_finish(
+        &project,
+        &SurfaceFinishOp {
+            boundary: Boundary::ToModelEdge,
+            ..finish
+        },
+    )
+    .unwrap();
+    assert!(!old.moves.is_empty());
+    assert_eq!(old, new, "the finish");
+}

@@ -886,12 +886,24 @@ pub struct SurfaceFinishOp {
 }
 
 /// Where a surface operation cuts (format 33; phase 7 functional spec,
-/// capability 145). Saved as `"around_model"`, `"whole_stock"`, or
+/// capability 145). Saved as `"to_model_edge"`, `"around_model"`,
+/// `"whole_stock"`, or
 /// `{ "shapes": { "within": ["i3"], "keep_out": [] } }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Boundary {
-    /// Over the models' outline and a margin round it for the tool.
+    /// *To the model's edge*, the default (the maintainer's decision of
+    /// 2026-12-06): over the models' outline and the same margin round
+    /// it as [`Boundary::AroundModel`], but outside the outline no lower
+    /// than the models' rim. There the surface continues at the height
+    /// the models have, seen from above, at the nearest point of their
+    /// outline, so a model with upright sides has nothing cut round it,
+    /// one with a rounded edge is cut round down to its widest line, and
+    /// cutting it out of the stock is left to a Profile.
+    ToModelEdge,
+    /// *Around the model, down to its base*: over the models' outline
+    /// and a margin round it for the tool, the margin cut down to the
+    /// operation's floor, the models' own bottom.
     AroundModel,
     /// Over the whole stock.
     WholeStock,
@@ -905,12 +917,21 @@ pub enum Boundary {
 }
 
 impl Boundary {
+    /// True for the two boundaries that follow the models' outline with
+    /// a margin for the tool: *To the model's edge* and *Around the
+    /// model, down to its base*. They cut the same plan and differ in
+    /// how low the margin is cut.
+    #[must_use]
+    pub fn follows_outline(&self) -> bool {
+        matches!(self, Self::ToModelEdge | Self::AroundModel)
+    }
+
     /// The instances the boundary names, with whether each is one to
     /// keep out of: `within` first, then `keep_out`. None for the two
     /// boundaries that name no shape.
     pub fn shapes(&self) -> impl Iterator<Item = (&InstanceId, bool)> {
         let (within, keep_out): (&[InstanceId], &[InstanceId]) = match self {
-            Self::AroundModel | Self::WholeStock => (&[], &[]),
+            Self::ToModelEdge | Self::AroundModel | Self::WholeStock => (&[], &[]),
             Self::Shapes { within, keep_out } => (within, keep_out),
         };
         within

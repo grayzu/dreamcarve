@@ -1564,3 +1564,120 @@ fn a_shape_kept_out_of_stays_at_the_stock_top() {
     assert_approx_eq!(z_mm.unwrap(), 10.0, 1e-6);
     assert_eq!(owner, Some(0));
 }
+
+/// The boundary *To the model's edge* in the simulation (the
+/// maintainer's decision of 2026-12-06; capabilities 145, 151 and 152).
+/// A ball of radius 10 mm stands on the bottom of 20 mm stock: its
+/// widest line, its rim, is 10 mm up. Roughed and finished to its
+/// edge, the simulated stock is at least that high everywhere outside
+/// its outline, so the part is held all round and nothing is cut
+/// through; nothing is a gouge; and the design keeps the rim's height
+/// where the finish reaches outside the outline. A Profile round the
+/// outline with tabs then cuts it out: its trench is asked lower on
+/// purpose, so nothing is kept there and the cut-out is no gouge.
+#[test]
+fn a_part_cut_to_its_edge_is_held_until_a_profile_cuts_it_out() {
+    use dc_geometry::mesh::shapes;
+    let (centre, radius_mm, rim_mm) = (Point::new(30.0, 30.0), 10.0, 10.0);
+    let ball = shapes::ball(radius_mm, 48, 12);
+    let (mut project, id) = model_project((60.0, 60.0, 20.0), ball.mesh(), centre, 3.175);
+    let to_edge = dc_project::Boundary::ToModelEdge;
+    project
+        .operations
+        .push(Operation::SurfaceRough(dc_project::SurfaceRoughOp {
+            boundary: to_edge.clone(),
+            ..rough_of(&id)
+        }));
+    project
+        .operations
+        .push(Operation::SurfaceFinish(dc_project::SurfaceFinishOp {
+            boundary: to_edge,
+            step_over_fraction: Some(0.3),
+            ..finish_of(&id)
+        }));
+    let beyond = |p: Point| p.distance_to(centre) - radius_mm;
+    let surfaced = Checked::of(&project);
+    let grid = *surfaced.field.grid();
+    let (mut outside, mut kept) = (0_u32, 0_u32);
+    for j in 0..grid.ny() {
+        for i in 0..grid.nx() {
+            let c = grid.centre(i, j);
+            if !grid.on_board(i, j) || beyond(c) < 0.1 {
+                continue;
+            }
+            outside += 1;
+            let z_mm = surfaced.field.z_mm(i, j).unwrap();
+            assert!(
+                z_mm >= rim_mm - 1e-6,
+                "the stock at {c:?} is cut to {z_mm}, under the rim"
+            );
+            // Within the ball nose's radius of the outline the finish's
+            // centre passes: the rim is kept there.
+            if beyond(c) < 1.4 {
+                let got = surfaced
+                    .asked
+                    .kept_mm(i, j)
+                    .unwrap_or_else(|| panic!("nothing kept beside the ball at {c:?}"));
+                assert!(
+                    got >= rim_mm - 1e-9 && got <= rim_mm + 0.05,
+                    "kept {got} at {c:?}"
+                );
+                kept += 1;
+            }
+        }
+    }
+    assert!(
+        outside > 10_000 && kept > 500,
+        "{outside} outside, {kept} kept"
+    );
+    let compared = surfaced.compared(GOUGE_MM);
+    assert!(compared.gouges.is_empty(), "{:?}", compared.gouges);
+
+    // The cut-out: the sample Profile, outside the model's outline,
+    // through the stock, on four tabs.
+    let Some(Operation::Profile(sample)) = dc_project::test_support::sample_project()
+        .operations
+        .into_iter()
+        .next()
+    else {
+        panic!("the sample's Profile");
+    };
+    project
+        .operations
+        .push(Operation::Profile(dc_project::ProfileOp {
+            id: dc_project::OperationId::new("cut-out"),
+            targets: vec![id],
+            depth_mm: Some(20.0),
+            ..sample
+        }));
+    let cut_out = Checked::of(&project);
+    let compared = cut_out.compared(GOUGE_MM);
+    assert!(
+        compared.gouges.is_empty(),
+        "the cut-out is reported as a gouge: {:?}",
+        compared.gouges
+    );
+    // Where the Profile's trench is, half way across its 6.35 mm kerf,
+    // nothing is kept.
+    let (mut trench, mut through) = (0_u32, 0_u32);
+    for j in 0..grid.ny() {
+        for i in 0..grid.nx() {
+            let c = grid.centre(i, j);
+            if (beyond(c) - 3.175).abs() < 1.0 {
+                trench += 1;
+                assert_eq!(
+                    cut_out.asked.kept_mm(i, j),
+                    None,
+                    "kept in the trench at {c:?}"
+                );
+                if cut_out.field.z_mm(i, j).unwrap() < 1e-6 {
+                    through += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        trench > 1000 && through > trench / 2,
+        "{through} of {trench}"
+    );
+}

@@ -4120,6 +4120,7 @@ fn relief_v33_loads_and_saves_the_same() {
 fn every_boundary_round_trips() {
     use crate::{Boundary, InstanceId};
     for (boundary, text) in [
+        (Boundary::ToModelEdge, json!("to_model_edge")),
         (Boundary::AroundModel, json!("around_model")),
         (Boundary::WholeStock, json!("whole_stock")),
         (

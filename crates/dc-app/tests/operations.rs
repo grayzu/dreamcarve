@@ -886,13 +886,14 @@ fn a_surface_operation_needs_a_model_and_takes_no_tool() {
         panic!("a Surface Rough");
     };
     assert_eq!(rough.tool.as_str(), "");
-    assert_eq!(rough.boundary, Boundary::AroundModel);
+    assert_eq!(rough.boundary, Boundary::ToModelEdge);
     assert_eq!((rough.leave_radial_mm, rough.leave_axial_mm), (0.0, 0.0));
     let Operation::SurfaceFinish(finish) = new(&relief, Kind::SurfaceFinish, &["i2"]) else {
         panic!("a Surface Finish");
     };
     assert_eq!(finish.tool.as_str(), "");
     assert_eq!(finish.strategy, FinishStrategy::Parallel);
+    assert_eq!(finish.boundary, Boundary::ToModelEdge);
     assert_eq!(finish.cleanup, None);
     assert!(finish.adaptive, "on by default, for Waterline");
     // Its picker lists what it cuts with, and nothing else.

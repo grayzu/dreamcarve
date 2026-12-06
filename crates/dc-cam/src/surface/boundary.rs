@@ -357,7 +357,7 @@ pub(crate) fn bounds_of(
 ) -> Result<Bounds, CamError> {
     let clear_mm = radius_mm + leave_mm;
     let (reach, keep_out, within) = match boundary {
-        Boundary::AroundModel => {
+        Boundary::ToModelEdge | Boundary::AroundModel => {
             let by_mm = match cut {
                 Cut::Finish => radius_mm + beyond_mm.max(0.0),
                 Cut::Rough => 2.0 * clear_mm + ROUGH_RING_SLACK_MM,

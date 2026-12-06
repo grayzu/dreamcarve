@@ -222,7 +222,7 @@ fn the_add_menu_offers_both_kinds_when_there_is_a_model() {
     assert_eq!(op.order, dc_project::SurfaceOrder::ByArea);
     assert_eq!((op.leave_radial_mm, op.leave_axial_mm), (0.0, 0.0));
     assert_eq!(op.entry, dc_project::Entry::Plunge);
-    assert_eq!(op.boundary, Boundary::AroundModel);
+    assert_eq!(op.boundary, Boundary::ToModelEdge);
 
     let finish = add(&mut h, "Surface Finish");
     let Operation::SurfaceFinish(op) = operation(&h, &finish) else {
@@ -239,7 +239,7 @@ fn the_add_menu_offers_both_kinds_when_there_is_a_model() {
     assert_eq!((op.slope_min_deg, op.slope_max_deg), (None, None));
     assert!(op.adaptive);
     assert_eq!(op.cleanup, None);
-    assert_eq!(op.boundary, Boundary::AroundModel);
+    assert_eq!(op.boundary, Boundary::ToModelEdge);
 
     // Each row: its name, its kind and that it has no tool yet; and an
     // undo takes the last one away again.

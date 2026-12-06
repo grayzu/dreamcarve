@@ -43,6 +43,7 @@ mod heights;
 mod kept;
 mod parallel;
 mod refined;
+mod rim;
 mod rough;
 pub mod scallop;
 mod section;
@@ -428,7 +429,7 @@ impl Surface {
         // cut. (A rough holds each of its levels to the Pockets itself.)
         let pockets = boundary::containing_pockets(project, &outline, stock_top_z_mm);
         if asked.cut == Cut::Finish
-            && matches!(asked.boundary, Boundary::AroundModel)
+            && asked.boundary.follows_outline()
             && let Some(recess) = boundary::recess(&pockets)
         {
             domain = boundary::within_walls(&domain, &recess, radius_mm);
@@ -483,7 +484,7 @@ impl Surface {
             neighbours,
             keep_out: keep_out.clone(),
             within: within.clone(),
-            around_model: matches!(asked.boundary, Boundary::AroundModel),
+            around_model: asked.boundary.follows_outline(),
             pockets,
         };
         let kept = if keep_out.is_empty() && within.is_none() {

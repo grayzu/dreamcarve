@@ -42,6 +42,8 @@ use dc_project::{
 use proptest::prelude::*;
 use std::sync::{Arc, OnceLock};
 
+/// The same pass on the boundary *To the model's edge*.
+mod edge;
 /// The same pass on a slope range's and a Waterline's programs.
 mod strategies;
 
@@ -416,6 +418,17 @@ fn fixtures() -> Vec<(&'static str, Project)> {
             strategies::constant_scallop(relief(0.0)),
         ),
         ("mesa cleanup", strategies::mesa_cleanup()),
+        ("ball to edge", edge::ball()),
+        ("block to edge", edge::block()),
+        (
+            "ball to edge waterline",
+            strategies::waterline(edge::ball()),
+        ),
+        (
+            "ball to edge constant scallop",
+            strategies::constant_scallop(edge::ball()),
+        ),
+        ("ball to edge cleanup", edge::cleaned(edge::ball())),
     ]
 }
 
