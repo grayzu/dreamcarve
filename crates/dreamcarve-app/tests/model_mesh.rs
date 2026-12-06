@@ -361,10 +361,8 @@ fn the_sheets_preview_turns_a_mesh_over() {
         .dropped_files
         .push(std::sync::Arc::new(Dropped(file)));
     settle_picture(&mut h);
-    h.get_by_role(Role::Dialog)
-        .get_by_role_and_label(Role::RadioButton, "Millimetres")
-        .click();
-    h.run();
+    // Units is a dropdown of five since 2026-12-06.
+    common::choose_units(&mut h, "Millimetres");
     let palette = theme::Palette::of(h.ctx.theme());
     let preview = |h: &H| {
         h.get_by_role(Role::Dialog)

@@ -2552,10 +2552,7 @@ fn phase7_meshes(shots: &Shots) {
             .unwrap();
         h.run();
         drop_and_wait(&mut h, &file);
-        h.get_by_role(Role::Dialog)
-            .get_by_role_and_label(Role::RadioButton, "Millimetres")
-            .click();
-        h.run();
+        common::choose_units(&mut h, "Millimetres");
         shots.take(&mut h, "i1-sheet-spoon-from-above");
         let preview = h
             .get_by_role(Role::Dialog)
