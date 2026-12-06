@@ -250,12 +250,17 @@ save:
 
 | Operation | What it does |
 | --- | --- |
-| `op1` Surface Rough "Rough" | Clears the stock above the model in levels 2 mm apart (the end mill's `step_down_mm`), each level cleared as a Pocket clears its floor, and adds a level at every flat wide enough for the bit. It leaves a skin of 0.3 mm on the model's sides (`leave_radial_mm`) and above it (`leave_axial_mm`) for the finish. *Around the model* clears the model's outline and a ring round it one pass wide. See [Surface Rough](../user-guide/surface-rough.md). |
+| `op1` Surface Rough "Rough" | Clears the stock above the model in levels 2 mm apart (the end mill's `step_down_mm`), each level cleared as a Pocket clears its floor, and adds a level at every flat wide enough for the bit. It leaves a skin of 0.3 mm on the model's sides (`leave_radial_mm`) and above it (`leave_axial_mm`) for the finish. *To the model's edge* (`"boundary": "to_model_edge"`, the default in the app) clears the model's outline and a ring round it one pass wide, the ring no lower than the tile's rim: the top of its upright edge, 2 mm above the stock's bottom. So the rough goes 4 mm deep at most and cuts nothing through. See [Surface Rough](../user-guide/surface-rough.md). |
 | `op2` Surface Finish "Finish" | Follows the surface with the ball nose in straight passes along X (`angle_deg` 0), there and back (`both_ways`). `scallop_height_mm` 0.02 spaces the passes so the ridge left between two of them is 0.02 mm high: about 0.50 mm apart with this ball. The bit touches the surface and never enters it. See [Surface Finish](../user-guide/surface-finish.md). |
 | `op3` Profile "Cut out" | Cuts round the model's outline, outside it, through the board and 0.2 mm into the spoilboard, held by four tabs 3 mm high. A Profile cuts round a model's outline as it cuts round a shape. See [Profile operation](../user-guide/profile.md) and [Tabs](../user-guide/tabs.md). |
 
 The order matters: the rough, then the finish, then the cut-out, while
-the part is still held by the whole board. If your end mill is not
+the part is still held by the whole board. Neither surface operation
+cuts the tile out: with the boundary *To the model's edge* they shape
+the tile and stop, outside its outline, at the height of its rim, so
+the board holds the tile all round until the Profile cuts it out on its
+tabs. (The other boundary round a model, *Around the model, down to its
+base*, cuts that ring to the model's bottom: here, through the board.) If your end mill is not
 1/4 in, change `diameter_mm` in the tools; if your finishing bit is a
 1/16 in ball nose, the same scallop height gives passes closer together
 and a longer program.
@@ -285,18 +290,18 @@ dreamcarve check relief.dcv
 ```text
 warning: tool_change_avoidable: tool `t1` (`1/4 end mill`) is used by operations `op1`, `op3`, which do not run one after another, so it is fitted more than once; put those operations next to each other to save a tool change (operations always run in the order listed)
 Program 1 (T1):
-  Extents (machine coordinates, mm, tool centre): X 6.505..73.495, Y 6.505..73.495, Z -7.700..15.000
+  Extents (machine coordinates, mm, tool centre): X 6.505..73.495, Y 6.505..73.495, Z -4.000..15.000
     The cutter's edge reaches X 3.330..76.670, Y 3.330..76.670; keep clamps outside that.
-  Estimated time: 2 min 16 s (cutting 2 min 13 s, dwells 3 s); 1.7 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+  Estimated time: 1 min 52 s (cutting 1 min 49 s, dwells 3 s); 906 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 2 (T2):
-  Extents (machine coordinates, mm, tool centre): X 8.413..71.587, Y 8.664..71.463, Z -7.251..15.000
+  Extents (machine coordinates, mm, tool centre): X 8.413..71.587, Y 8.664..71.463, Z -6.000..15.000
     The cutter's edge reaches X 6.825..73.175, Y 7.076..73.050; keep clamps outside that.
-  Estimated time: 8 min 48 s (cutting 8 min 45 s, dwells 3 s); 110 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+  Estimated time: 8 min 31 s (cutting 8 min 28 s, dwells 3 s); 106 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 3 (T1):
   Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..73.175, Z -8.200..15.000
     The cutter's edge reaches X 0.650..76.350, Y 3.650..76.350; keep clamps outside that.
   Estimated time: 53 s (cutting 50 s, dwells 3 s); 169 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
-Estimated total time: 11 min 57 s (cutting 11 min 48 s, dwells 9 s); 1.9 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+Estimated total time: 11 min 16 s (cutting 11 min 7 s, dwells 9 s); 1.2 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 relief.dcv: 0 error(s), 1 warning(s)
 ```
 
@@ -304,7 +309,7 @@ No errors. The warning is right: the end mill is fitted twice, once for
 the rough and again for the cut-out. Here that is on purpose, since the
 finish must come between them.
 
-The finish is most of the job, nearly nine minutes of an eleven-minute
+The finish is most of the job, eight and a half minutes of an eleven-minute
 cut on a 60 mm tile. A surface finish is a long program, and a larger
 relief or a finer scallop height makes it longer: read the estimate
 before you export.
@@ -318,12 +323,12 @@ dreamcarve simulate relief.dcv
 
 ```text
 Simulated the stock, 80.000 mm × 80.000 mm × 8.000 mm, as 1024 × 1024 cells of 0.078 mm.
-3 operations in 3 tool runs, 11 min 48 s of moves.
+3 operations in 3 tool runs, 11 min 7 s of moves.
 Deepest cut: 8.000 mm by `Cut out` (op3).
 Cut through: 1444.6 mm² by `Cut out` (op3).
-Removed: 27.48 cm³.
+Removed: 27.31 cm³.
 Uncut material, more than 0.300 mm above what the shapes ask for:
-  `Finish` (op2): 4 places, 19.5 mm², up to 0.901 mm
+  `Finish` (op2): 4 places, 19.6 mm², up to 0.901 mm
 A place narrower than about two cells (0.156 mm) is not found.
 No gouges: nowhere is the stock more than 0.100 mm below what must stay.
 ```
@@ -358,22 +363,22 @@ Wrote 3 programs; run them in this order:
 This program does not change the tool length offset (G43.1). If your sender sets one, set it before you set Z zero.
 If you used G51 on this controller, soft-reset it and check that $G shows G50 before you start: grblHAL's G50 does not clear a scale that leaves X at 1, such as G51 Z-1.
 Post-processor grblhal.
-  op1 `Rough`: tool `t1` (1/4 end mill), 1 target(s), cut 7.700 mm deep at most
-  op2 `Finish`: tool `t2` (1/8 ball nose), 1 target(s), cut 7.251 mm deep at most
+  op1 `Rough`: tool `t1` (1/4 end mill), 1 target(s), cut 4.000 mm deep at most
+  op2 `Finish`: tool `t2` (1/8 ball nose), 1 target(s), cut 6.000 mm deep at most
   op3 `Cut out`: tool `t1` (1/4 end mill), 1 target(s), 8.200 mm deep
-relief-1-T1.nc (2865 lines):
-  Extents (machine coordinates, mm, tool centre): X 6.505..73.495, Y 6.505..73.495, Z -7.700..15.000
+relief-1-T1.nc (2289 lines):
+  Extents (machine coordinates, mm, tool centre): X 6.505..73.495, Y 6.505..73.495, Z -4.000..15.000
     The cutter's edge reaches X 3.330..76.670, Y 3.330..76.670; keep clamps outside that.
-  Estimated time: 2 min 16 s (cutting 2 min 13 s, dwells 3 s); 1.7 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
-relief-2-T2.nc (11996 lines):
-  Extents (machine coordinates, mm, tool centre): X 8.413..71.587, Y 8.664..71.463, Z -7.251..15.000
+  Estimated time: 1 min 52 s (cutting 1 min 49 s, dwells 3 s); 906 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+relief-2-T2.nc (9930 lines):
+  Extents (machine coordinates, mm, tool centre): X 8.413..71.587, Y 8.664..71.463, Z -6.000..15.000
     The cutter's edge reaches X 6.825..73.175, Y 7.076..73.050; keep clamps outside that.
-  Estimated time: 8 min 48 s (cutting 8 min 45 s, dwells 3 s); 110 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+  Estimated time: 8 min 31 s (cutting 8 min 28 s, dwells 3 s); 106 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 relief-3-T1.nc (121 lines):
   Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..73.175, Z -8.200..15.000
     The cutter's edge reaches X 0.650..76.350, Y 3.650..76.350; keep clamps outside that.
   Estimated time: 53 s (cutting 50 s, dwells 3 s); 169 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
-Estimated total time: 11 min 57 s (cutting 11 min 48 s, dwells 9 s); 1.9 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+Estimated total time: 11 min 16 s (cutting 11 min 7 s, dwells 9 s); 1.2 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 ```
 
 The finish's program starts like this:
@@ -381,7 +386,7 @@ The finish's program starts like this:
 <!-- doc-test: excerpt relief-2-T2.nc -->
 ```text
 ( Project: relief )
-( Generated by DreamCarve on 2026-12-02 )
+( Generated by DreamCarve on 2026-12-06 )
 G90
 G17
 G94
@@ -396,16 +401,18 @@ G0 Z15.000
 M3 S18000
 G4 P3.000
 X9.145 Y8.664
-G1 Z-7.135 F300.000
-X9.174 Z-7.086 F1000.000
-X9.204 Z-7.043
-X9.234 Z-7.005
+G1 Z-6.000 F300.000
+X11.354 F1000.000
+X11.653
+X12.155
 ```
 
-The ball nose comes down at the plunge rate beside the tile, then runs
-along the surface at the feed rate, rising and falling with it. A move
+The ball nose comes down at the plunge rate beside the tile, to the
+height of the tile's rim and no lower (`Z-6.000`, 2 mm above the
+stock's bottom), then runs along the surface at the feed rate, rising
+and falling with it. A move
 that goes down is slowed, so the bit never descends faster than the
-plunge rate (later in the program you will see feeds such as `F443.967`),
+plunge rate (later in the program you will see feeds such as `F494.682`),
 and a finish is straight lines only:
 no arcs are fitted to a surface pass. Before writing, `export` checked
 every line against the model again: the bit never goes below the stock
@@ -572,23 +579,23 @@ dreamcarve check relief.dcv
 ```text
 warning: tool_change_avoidable: tool `t1` (`1/4 end mill`) is used by operations `op1`, `op4`, which do not run one after another, so it is fitted more than once; put those operations next to each other to save a tool change (operations always run in the order listed)
 Program 1 (T1):
-  Extents (machine coordinates, mm, tool centre): X 6.505..73.495, Y 6.505..73.495, Z -7.700..15.000
+  Extents (machine coordinates, mm, tool centre): X 6.505..73.495, Y 6.505..73.495, Z -4.000..15.000
     The cutter's edge reaches X 3.330..76.670, Y 3.330..76.670; keep clamps outside that.
-  Estimated time: 2 min 16 s (cutting 2 min 13 s, dwells 3 s); 1.7 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+  Estimated time: 1 min 52 s (cutting 1 min 49 s, dwells 3 s); 906 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 2 (T2):
-  Extents (machine coordinates, mm, tool centre): X 8.344..71.656, Y 8.344..71.656, Z -8.000..15.000
-    The cutter's edge reaches X 6.756..73.244, Y 6.756..73.244; keep clamps outside that.
-  Estimated time: 20 min 17 s (cutting 20 min 14 s, dwells 3 s); 5.1 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+  Extents (machine coordinates, mm, tool centre): X 8.413..71.587, Y 8.611..71.463, Z -6.000..15.000
+    The cutter's edge reaches X 6.825..73.175, Y 7.024..73.050; keep clamps outside that.
+  Estimated time: 14 min 39 s (cutting 14 min 36 s, dwells 3 s); 3.6 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 3 (T1):
   Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..73.175, Z -8.200..15.000
     The cutter's edge reaches X 0.650..76.350, Y 3.650..76.350; keep clamps outside that.
   Estimated time: 53 s (cutting 50 s, dwells 3 s); 169 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
-Estimated total time: 23 min 26 s (cutting 23 min 17 s, dwells 9 s); 6.9 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+Estimated total time: 17 min 24 s (cutting 17 min 15 s, dwells 9 s); 4.7 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 relief.dcv: 0 error(s), 1 warning(s)
 ```
 
 Both finishes use the ball nose, so they are one program, the second.
-It is longer: about twenty minutes, against nearly nine for the one
+It is longer: about fifteen minutes, against eight and a half for the one
 Parallel. Some of that is the rings, and much of it is the air between
 them: the steep parts of this tile are many small patches, and each
 piece of a ring or a pass is entered by lifting to safe Z and plunging
@@ -603,10 +610,10 @@ dreamcarve simulate relief.dcv
 <!-- doc-test: prints -->
 ```text
 Simulated the stock, 80.000 mm × 80.000 mm × 8.000 mm, as 1024 × 1024 cells of 0.078 mm.
-4 operations in 4 tool runs, 23 min 17 s of moves.
+4 operations in 4 tool runs, 17 min 15 s of moves.
 Deepest cut: 8.000 mm by `Cut out` (op4).
 Cut through: 1444.6 mm² by `Cut out` (op4).
-Removed: 27.48 cm³.
+Removed: 27.31 cm³.
 Uncut material, more than 0.300 mm above what the shapes ask for:
   `Steep sides` (op2): 2 places, 9.0 mm², up to 0.869 mm
   `Top` (op3): 2 places, 10.4 mm², up to 0.911 mm

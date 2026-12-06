@@ -193,7 +193,7 @@ In `lake.dcv`, replace the line `"operations": [],` with this, and save:
     "leave_radial_mm": 0.3,
     "leave_axial_mm": 0.3,
     "entry": "plunge",
-    "boundary": "around_model",
+    "boundary": "to_model_edge",
     "safe_z_mm": 15.0
   },
   {
@@ -214,7 +214,7 @@ In `lake.dcv`, replace the line `"operations": [],` with this, and save:
     "slope_max_deg": null,
     "adaptive": true,
     "cleanup": null,
-    "boundary": "around_model",
+    "boundary": "to_model_edge",
     "safe_z_mm": 15.0
   },
   {
@@ -257,7 +257,7 @@ cut-out goes through the 12 mm board.
 A heightmap's outline is its picture's rectangle, and outside it the
 surface continues flat at the picture's edge height
 ([Models](../user-guide/models.md#heightmaps)). The lake's shore is
-white, at the stock top, so *Around the model* leaves the margin round
+white, at the stock top, so the surface operations leave the margin round
 the picture as it is: the rough and the finish cut only the lake. The
 cut-out runs round the picture through that margin.
 

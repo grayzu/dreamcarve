@@ -3394,7 +3394,7 @@ fn relief_with_surface_operations() -> dc_project::Project {
         leave_radial_mm: 0.3,
         leave_axial_mm: 0.3,
         entry: Entry::Plunge,
-        boundary: Boundary::AroundModel,
+        boundary: Boundary::ToModelEdge,
         safe_z_mm: 15.0,
     };
     let finish = SurfaceFinishOp {
@@ -3414,7 +3414,7 @@ fn relief_with_surface_operations() -> dc_project::Project {
         slope_max_deg: None,
         adaptive: true,
         cleanup: None,
-        boundary: Boundary::AroundModel,
+        boundary: Boundary::ToModelEdge,
         safe_z_mm: 15.0,
     };
     project
@@ -3496,7 +3496,7 @@ fn tray_cleaned_up(file: &Path) -> dc_project::Project {
         leave_radial_mm: 0.3,
         leave_axial_mm: 0.3,
         entry: Entry::Plunge,
-        boundary: Boundary::AroundModel,
+        boundary: Boundary::ToModelEdge,
         safe_z_mm: 15.0,
     };
     let finish = SurfaceFinishOp {
@@ -3519,7 +3519,7 @@ fn tray_cleaned_up(file: &Path) -> dc_project::Project {
             walls: true,
             floors: true,
         }),
-        boundary: Boundary::AroundModel,
+        boundary: Boundary::ToModelEdge,
         safe_z_mm: 15.0,
     };
     project.operations = vec![

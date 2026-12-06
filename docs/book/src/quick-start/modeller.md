@@ -109,7 +109,7 @@ line `"operations": [],` with this, and save:
     "leave_radial_mm": 0.0,
     "leave_axial_mm": 0.0,
     "entry": "plunge",
-    "boundary": "around_model",
+    "boundary": "to_model_edge",
     "safe_z_mm": 15.0
   },
   {
@@ -151,17 +151,18 @@ dreamcarve check tray.dcv
 ```
 
 ```text
-warning: arcs_flattened: operation `op1`: 1 arc(s) written as short straight moves because the controller would reject them once rounded
-Extents (machine coordinates, mm, tool centre): X 3.825..73.176, Y 6.824..53.176, Z -12.200..15.000
-  The cutter's edge reaches X 0.650..76.351, Y 3.649..56.351; keep clamps outside that.
-Estimated time: 3 min 3 s (cutting 3 min 0 s, dwells 3 s); 1.3 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
-tray.dcv: 0 error(s), 1 warning(s)
+Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..53.175, Z -12.200..15.000
+  The cutter's edge reaches X 0.650..76.350, Y 3.650..56.350; keep clamps outside that.
+Estimated time: 1 min 36 s (cutting 1 min 33 s, dwells 3 s); 543 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+tray.dcv: 0 error(s), 0 warning(s)
 ```
 
-The tray stands from the stock's bottom to its top, so *Around the
-model* clears the ring round it down to the stock's bottom, except over
-the tabs, whose tops every surface operation keeps; the cut-out then
-cuts the outline itself. The pocket's corners are round, with the bit's
+The tray stands from the stock's bottom to its top with upright sides,
+so with the boundary *To the model's edge* (`"to_model_edge"`, the
+default in the app) the rough cuts nothing round it: it hollows the
+pocket, and the board holds the tray all round until the cut-out cuts
+the outline on its tabs. (*Around the model, down to its base* would
+clear a ring round the tray down to the stock's bottom first.) The pocket's corners are round, with the bit's
 radius: a model's square inside corner is left as the bit leaves it, and
 [uncut material](../user-guide/simulation.md#uncut-material) in the
 Simulate step shows where.
@@ -201,12 +202,11 @@ dreamcarve check tray.dcv
 ```
 
 ```text
-warning: arcs_flattened: operation `op1`: 1 arc(s) written as short straight moves because the controller would reject them once rounded
 warning: model_source_changed: tray.stl has changed since `tray` was read from it. The program is made from the model in the project, not from the file: run `dreamcarve model update` to take the file's.
-Extents (machine coordinates, mm, tool centre): X 3.825..73.176, Y 6.824..53.176, Z -12.200..15.000
-  The cutter's edge reaches X 0.650..76.351, Y 3.649..56.351; keep clamps outside that.
-Estimated time: 3 min 3 s (cutting 3 min 0 s, dwells 3 s); 1.3 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
-tray.dcv: 0 error(s), 2 warning(s)
+Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..53.175, Z -12.200..15.000
+  The cutter's edge reaches X 0.650..76.350, Y 3.650..56.350; keep clamps outside that.
+Estimated time: 1 min 36 s (cutting 1 min 33 s, dwells 3 s); 543 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
+tray.dcv: 0 error(s), 1 warning(s)
 ```
 
 ## 3. Update

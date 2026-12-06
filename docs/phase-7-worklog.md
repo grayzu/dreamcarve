@@ -1004,7 +1004,74 @@ spec it belongs to.
   dialog (Add model, New from model, the model sheet's Choose,
   Relink, Update from file) asks through `Shell::ask`. The workspace
   version stays main's `0.6.0`.
-
+- 2026-12-06: **the boundary *To the model's edge*, the default** (the
+  maintainer's decision, after testing the build: a rough *Around the
+  model* cut `linear_ratchet.3mf`, 6.35 mm thick in 6.35 mm stock, free
+  all round with no tabs; "3D roughing should not cut the perimeter,
+  the profile should do that", and of the new boundary "that sounds
+  perfect … it should be the default"). **The rule**: outside the
+  targets' united outline the surface continues at the meshes' rim, the
+  height they have, seen from above, at the nearest point of the
+  outline; the plan is *Around the model*'s. **One definition**,
+  `surface/rim.rs` (`Rim::at`, `Rim::highest_over`), read through
+  `Surface` by everything: the strategies' grid and fine tiles
+  (`models_from`), the sections' grid (the rough's levels,
+  `surface_rough_areas`, Waterline, the cleanup's terraces),
+  `floor_at`, and `Surface::continued_at`, which the simulation keeps
+  where a finish reaches (`finished_to_edge`); the safety pass makes
+  the same `Surface` and needed no change. The old boundary is *Around
+  the model, down to its base* and keeps `"around_model"`; every sample
+  operation, golden and committed program uses it and is byte for
+  byte as it was. **Format 33 is unreleased** (`main` writes 32 and no
+  tag holds 33), so `"to_model_edge"` joins it with no migration.
+  Measured on the tests' shapes: round a 12 mm block in 20 mm stock the
+  rough's lowest cut anywhere is 12.000 mm and no finish (Parallel,
+  Waterline, Constant scallop, a cleanup) has a point below it outside
+  the outline; round a ball of radius 10 on the stock's bottom none is
+  below 10.000 mm (the rim reads at most 0.05 mm above it: the facets), each
+  finish comes down to within 0.15 mm of it, and the simulated stock is
+  nowhere under the rim outside the outline; a block as thick as its
+  stock gives a rough `SurfaceNoLevels`, whose message now says why. A
+  program lowered 0.05 mm (finish) or 0.5 mm (rough) under the rim
+  outside the outline is refused. **Not what the words "no through
+  cut" promise in one case**: a model widest at its very foot (a cone,
+  a drafted wall) has its rim at its bottom and is still cut round to
+  its base; the spec and the book say so. `surface_finish_outside_rough`
+  counts a rough to the edge as clearing only the outline for a finish
+  with another boundary. The panel's Boundary has the four choices, the
+  default first, and one help text that says how deep each cuts outside
+  the outline. **Three defects it uncovered, each fixed test-first**:
+  (1) `HeightGrid::of_mesh` gave a cell a triangle's highest corner when
+  the triangle hung off the grid and its part on the grid was one cell
+  (the single-cell shortcut ran on the range already held to the grid);
+  a fine tile's corner cell then stood above every coarse cell over it,
+  `Refined`'s bounds were wrong, and a drop along a 0.03 mm step came
+  out 0.41 mm lower than the drop at its own end: the relief quick
+  start's finish, laid out from a different first sample, was refused
+  by the safety pass (0.203 mm into its own surface). It failed
+  closed; nothing was ever written lower. No golden and none of the 66
+  committed programs changed with the fix. (2) What a tab is raised in
+  reaches past the tab the cutter leaves, so a continued surface kept
+  there, lower than the tab's top, made the cut-out's trench a gouge at
+  both ends of every tab (the relief: 8 places, 2.0 mm): a cell raised
+  to a tab is cut on purpose and keeps no continued surface
+  (`Design::keep_unless_asked_lower`). (3) The rough's "a section over
+  95 % of the outline is the whole outline below" counted the margin
+  at the rim as section, so a tray as thick as its stock had its pocket
+  cut one level deep; it weighs the models' own section now
+  (`Section::models_mm2`). **To look at, not changed**: a heightmap's
+  sections have held its continued margin since 2026-12-02 and are
+  weighed the same way, which may be why the lake's rough became "one
+  level of the hollow" then; changing it would change the twelve
+  committed lake programs. **The book**: the relief and the tray quick
+  starts use the new default with their Profile and tabs (relief: the
+  rough 4.000 mm deep at most where it was 7.700, the finish 6.000
+  where it was 7.251, 11 min 16 s where it was 11 min 57 s, the split
+  finish 17 min 24 s from 23 min 26 s since no Waterline ring goes
+  round the tile's upright edge below its rim; the tray's rough only
+  hollows the pocket, 1 min 36 s from 3 min 3 s, and its arc warning
+  is gone with the ring); the lake's is unchanged but for the name. The
+  pictures that show *Boundary Around the model* were not taken again.
 ## Where it stands
 
 Baseline before the first slice, on macOS at `60026ff9`: 3,997 tests pass, 50 are
