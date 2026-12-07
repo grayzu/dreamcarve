@@ -2,14 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Two-sided machining through the pipeline
-//! (`docs/specs/phase-7/two-sided-design.md`, "Test plan"). Slice 23
-//! holds the project format, so the first tests here are the refusal: a
-//! project with two sides, or with an operation on the bottom side,
-//! writes no program until the slices that cut a side are built (26 and
-//! 28). Each of them replaces its part of this file with its tests.
-//! Slice 25 is the mirror, and its tests here are of the model: placed
-//! by the pipeline's own `world_mesh` from the bottom view, each
-//! generated shape is the same solid turned over (S30).
+//! (`docs/specs/phase-7/two-sided-design.md`, "Test plan"). Slice 25 is
+//! the mirror, and its tests here are of the model: placed by the
+//! pipeline's own `world_mesh` from the bottom view, each generated shape
+//! is the same solid turned over (S30). Slice 26 is the programs of a
+//! side for the 2.5D operations, in `sides/programs.rs`. A surface
+//! operation of a two-sided project is still refused, until slice 28.
 
 #![allow(
     clippy::panic,
@@ -20,6 +18,8 @@
 )]
 
 mod common;
+#[path = "sides/programs.rs"]
+mod programs;
 
 use dc_geometry::mesh::shapes::{self, ExactShape};
 use dc_geometry::{Point, Point3, Polyline, Transform, TriMesh, assert_approx_eq};
@@ -35,12 +35,6 @@ use std::sync::Arc;
 
 use common::DATE;
 
-const SPLITS: [ProgramSplit; 3] = [
-    ProgramSplit::ProjectDefault,
-    ProgramSplit::ProgramPerTool,
-    ProgramSplit::OneProgram,
-];
-
 /// The error findings of a build, as (operation, message).
 fn errors(built: &dc_job::Built) -> Vec<(Option<OperationId>, String)> {
     built
@@ -51,67 +45,60 @@ fn errors(built: &dc_job::Built) -> Vec<(Option<OperationId>, String)> {
         .collect()
 }
 
-/// The two-sided fixture is a valid project, and nothing is written for
-/// it, on either board and with every split: each of its enabled
-/// operations, top and bottom, has an error that names the slice that
-/// will cut it, and there is no program and no generated run.
+/// A project with one side made two-sided, with nothing on its bottom,
+/// is cut from its top as it was: the same moves, in programs that are
+/// now the top side's, named after it and saying so (S28), with every
+/// split. A two-sided project with a surface operation still writes
+/// nothing: slice 28 cuts those (`programs::
+/// what_a_two_sided_project_still_refuses`).
 #[test]
-fn a_two_sided_project_writes_nothing_until_a_side_can_be_cut() {
-    let project = two_sided_project();
-    assert!(!dc_job::validation(&project).has_errors());
-    for split in SPLITS {
-        let built = dc_job::build(&project, split, DATE);
-        assert!(built.programs.is_empty(), "{split:?}");
-        assert!(built.generated.is_none(), "{split:?}");
-        let errors = errors(&built);
-        let refused: Vec<(String, &str)> = errors
-            .iter()
-            .map(|(op, message)| {
-                let slice = message
-                    .split_once("slice ")
-                    .and_then(|(_, rest)| rest.get(..2))
-                    .unwrap_or_else(|| panic!("no slice in {message}"));
-                assert!(message.contains("cannot cut a two-sided project yet"));
-                (op.clone().expect("on its operation").to_string(), slice)
-            })
-            .collect();
-        assert_eq!(
-            refused,
-            vec![
-                ("o1".to_owned(), "26"),
-                ("o2".to_owned(), "28"),
-                ("o3".to_owned(), "28"),
-                ("o4".to_owned(), "28"),
-                ("o5".to_owned(), "28"),
-            ],
-            "{split:?}"
-        );
+fn the_top_side_alone_is_cut_as_it_was_and_says_its_side() {
+    let one = sample_project();
+    // GRBL has no `M6`, so no one program with tool changes.
+    for split in [ProgramSplit::ProjectDefault, ProgramSplit::ProgramPerTool] {
+        let before = dc_job::build(&one, split, DATE);
+        for flip in [Flip::LeftToRight, Flip::FrontToBack] {
+            let mut two = one.clone();
+            two.stock.sides = Sides::Two { flip };
+            let built = dc_job::build(&two, split, DATE);
+            assert!(errors(&built).is_empty(), "{split:?}: {:?}", errors(&built));
+            assert_eq!(built.programs.len(), before.programs.len(), "{split:?}");
+            for (program, was) in built.programs.iter().zip(&before.programs) {
+                assert_eq!(program.face, Some(Face::Top));
+                assert_eq!(was.face, None);
+                let side_lines = ["; Side 1 of 2: top", "; Stock as set up, top face up"];
+                let without: Vec<&str> = program
+                    .text
+                    .lines()
+                    .filter(|line| !side_lines.contains(line))
+                    .collect();
+                assert_eq!(without, was.text.lines().collect::<Vec<_>>(), "{split:?}");
+                assert_eq!(
+                    program.text.lines().count(),
+                    was.text.lines().count() + 2,
+                    "{split:?}"
+                );
+            }
+            assert_eq!(
+                dc_job::program_names(&two, "sample", &built.programs),
+                ["sample-top-1-T1.nc"]
+            );
+            assert_eq!(
+                dc_job::program_names(&one, "sample", &before.programs),
+                ["sample.nc"]
+            );
+        }
     }
-    for id in ["o1", "o4"] {
-        let generated = dc_job::generate_operation(&project, &OperationId::new(id));
-        assert!(generated.runs.is_empty(), "{id}");
-        assert!(generated.findings.has_errors(), "{id}");
-    }
-}
-
-/// A project with one side made two-sided, with nothing on its bottom:
-/// its top operations are not cut as before either, since their programs
-/// would lack the side's name and its header (S28).
-#[test]
-fn the_top_side_alone_writes_nothing_either() {
-    for mut project in [sample_project(), relief_project()] {
-        assert!(
-            !dc_job::build(&project, ProgramSplit::ProjectDefault, DATE)
-                .programs
-                .is_empty()
-        );
+    let relief = {
+        let mut project = relief_project();
         project.stock.sides = Sides::Two {
             flip: Flip::FrontToBack,
         };
-        let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
-        assert!(built.programs.is_empty(), "{}", project.name);
-        assert!(built.findings.has_errors(), "{}", project.name);
-    }
+        project
+    };
+    let built = dc_job::build(&relief, ProgramSplit::ProjectDefault, DATE);
+    assert!(built.programs.is_empty());
+    assert!(built.findings.has_errors());
 }
 
 /// An operation on the bottom side of a project with one side is
