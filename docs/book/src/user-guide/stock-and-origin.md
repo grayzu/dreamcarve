@@ -9,6 +9,9 @@ the app the first two are the **Stock** step; the heights are on the
 
 ![The Stock step of the plaque: Units mm, Width 170, Height 120, Thickness 11.8, Margin 10 with Fit to shapes, and under Origin, XY zero Bottom-left and Z zero Top; on the Viewport the stock is the dashed rectangle and "0,0" marks its bottom-left corner](figures/app/stock-step.png)
 
+<!-- TODO(slice 36, pictures): retake stock-step.png; since slice 27 the step has a Sides row (reading One), which this picture predates. -->
+
+
 **Project ▸ Project Settings…** opens this step too.
 
 ## Units
@@ -59,6 +62,22 @@ Leave a margin. A Profile that cuts round the outside of a part runs its
 bit, and its ramp or lead, in the margin, and DreamCarve refuses a cut
 that leaves the stock.
 
+### Sides
+
+**Sides**, under Thickness, says whether the stock is cut from its top
+face alone (**One**, the default) or turned over once and cut from both
+faces (**Two**). With Two, **Turned over** says how: **Left to right**,
+about the stock's centre line that runs front to back, or **Front to
+back**, about the one that runs left to right. Two sides need the
+thickness.
+
+With two sides the step also says, under Turned over, what must stay
+put between the sides for the origin you chose (always X and Y zero;
+Z zero is set again after turning), and has **Hole diameter** and **Add
+alignment holes**. Sides cannot be set back to One while anything in
+the project belongs to two sides only; the line under the row says
+what. [Two-sided machining](two-sided.md) explains it all.
+
 ## The origin
 
 The **origin** is the point on the stock the machine treats as X0 Y0 Z0:
@@ -89,6 +108,16 @@ The origin in the project must be the work zero you set at the machine.
 If the project says bottom-left and you zero at the centre, every move is
 half a stock away from where the Viewport shows it. Run an air cut after
 you change it: [Safety](safety.md#before-every-cut).
+
+In a project with two sides the origin is set once for both: the bottom
+side's programs are written from the same point of the table, with the
+stock lying turned over on the same rectangle. Set X and Y zero with
+the first top-side program and do not touch them again; set Z zero
+again on the face that is up after turning. With XY zero at the
+**Centre** the turn leaves it where it was. With a corner, the corner
+is the machine's, the same corner of the table on both sides, so the
+stock must go back exactly where it was ([Two-sided
+machining](two-sided.md#work-zero-across-the-turn)).
 
 ## The heights
 

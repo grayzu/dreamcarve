@@ -146,6 +146,18 @@ zero with it, or fit the next bit and set Z zero only. Operations run in
 the order of the Operations list, and a tool that is needed again later
 gets a second program.
 
+A project cut from [two sides](two-sided.md) is written as two sets of
+programs, named `<name>-top-…` and `<name>-bottom-…`; no program holds
+moves of both sides. Program Details lists both sides whatever the
+side switch says: under *Top side, the stock as set up, …* the top
+side's programs, then a line *Turn the stock over, left to right, and
+put it back in the same place. Keep X and Y zero; set Z zero again.*,
+then under *Bottom side, the stock turned over left to right, …* the
+bottom side's, each side counted from 1. The bottom side's first
+program says to set Z zero and keep X and Y. The export's result and
+the setup sheet have the same turn line between the sides
+([Programs by side](post-processors.md#programs-by-side)).
+
 A tool that cuts nothing is not asked for. When an operation cuts
 nothing (a Surface Rough whose bit fits at none of its levels, a Pocket
 too narrow for its bit) and no operation beside it in the list cuts with

@@ -77,7 +77,15 @@ An update replaces the model's geometry and nothing else:
   size, and a tray made 4 mm deeper in the modeller is 4 mm deeper on
   the stock, grown down from its top;
 - for a heightmap, its width, White at, Black at, curve and smoothing;
-- every operation that cuts it, which is made again from the new shape.
+- every operation that cuts it, on either side of a two-sided project,
+  which is made again from the new shape;
+- in a two-sided project, its [model tabs](two-sided.md#tabs-on-a-model),
+  each at the same fraction of the way round the new outline, counted
+  from the point nearest where the old outline started, so a part made
+  larger keeps its tabs where they were on it. A tab whose place cannot
+  be worked out (the new outline is empty or has no length) is left
+  where it was, never dropped; `check` reports one that no longer names
+  an outline of the model (`model_tab_not_on_model`).
 
 A file that has become something else, a picture where it was a mesh,
 or a file that no longer reads, is refused and the model left alone.

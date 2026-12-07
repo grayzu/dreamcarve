@@ -59,9 +59,12 @@ and ball noses, and says so.
 | | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"` |
 | | **Stepover** | the tool's | `step_over_fraction` | Between the passes of a level, as a fraction of the bit's diameter; the distance is shown under the field |
 | **Boundary** | **Boundary** | To the model's edge | `boundary` | Where it cuts ([below](#boundary)) |
+| | **Past the edge line** | 0 | `past_edge_mm` | In a two-sided project, with *To the model's edge*: how far below the model's edge line the cut goes round the model, to overlap the other side; less than 0 stops short ([Two-sided machining](two-sided.md#past-the-edge-line)) |
 | **Entry and leads** | **Entry** | Plunge | `entry` | How each level is reached: plunge, ramp or helix, as a Pocket's |
 | **Order** | **Order** | By area | `order` | `"by_area"` takes one hollow down to its bottom before the next, which keeps the moves between cuts short; `"by_level"` cuts one level everywhere before going deeper |
 | **Heights** | **Safe Z** | the project's | `safe_z_mm` | Retract height above the stock top |
+
+<!-- TODO(slice 34): the Past the edge line row in the Boundary group; verify its name, place and help against the build. -->
 
 ## Levels and flats
 
@@ -160,6 +163,17 @@ model. The bit's whole body stays inside **Cut within** and out of
 own shapes and bit, are how a large relief is cut coarsely overall and
 finely in its detail.
 
+**With two sides** ([Two-sided machining](two-sided.md)), *To the
+model's edge* cuts round the model down to its **edge line**, half way
+between the highest and the lowest the model reaches at its outline,
+and no lower; the other side cuts up to the same line from below, so
+the stock round the model is cut through. **Past the edge line**
+(`past_edge_mm`, 0 by default) takes each side that much further, to
+overlap, or stops it short of the line when negative. A rough's ring
+stops at its last level above the line, up to a step-down short of it;
+the finish takes the rest. The other boundaries do on two sides what
+they do on one. ([The edge line](two-sided.md#the-edge-line).)
+
 A heightmap continues with every boundary: outside its picture the
 surface is flat at the picture's edge height, so the margin round a
 picture is cut at the edge's height, and round a heightmap whose edge
@@ -201,7 +215,12 @@ before every export (S25, [Safety](safety.md) rule 17).
   overhang stays, as a wall down to the floor ([Models](models.md#what-a-model-cannot-be)).
 - **Hold the part.** It has no tabs of its own. A cut-out after it, a
   Profile round the model with tabs, holds the part, and the rough keeps
-  those tabs.
+  those tabs. With two sides, a model's own tabs hold it, and every
+  surface operation of both sides leaves them standing ([Tabs on a
+  model](two-sided.md#tabs-on-a-model)).
+- **Cut the underside.** It cuts what is seen from the face that is up.
+  To cut a model's underside, put a Surface Rough on the bottom side of
+  a two-sided project ([Two-sided machining](two-sided.md)).
 - **Finish.** It leaves steps. A Surface Finish follows the surface.
 
 ## Problems

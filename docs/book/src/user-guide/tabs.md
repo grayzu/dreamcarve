@@ -674,8 +674,27 @@ prints those it finds while placing.
 warning: tab_not_crossed: tab `tab3` on `Shape` (instance `i1`, profile 2) is crossed by no enabled Profile operation, so it holds nothing; cut that outline with a Profile, or remove the tab (`dreamcarve tabs clear <dcv> --tab tab3`)
 ```
 
+## Two sides
+
+In a project cut from two sides ([Two-sided
+machining](two-sided.md)), a tab placed for a Profile belongs to a
+side, the side of the Profiles it is for (`face` in the file), and is
+shown on that side. The Tab tool places a tab on the side shown, and a
+Profile moved to the other side takes its own tabs with it. A tab's
+height is above the bed with its own side's face up, so a bottom-side
+tab 3 mm high stands 3 mm up from the bottom face.
+
+A **model tab** is another thing: a bridge of stock from a model to the
+stock round it, which the surface operations of both sides leave
+standing, with a width and a **thickness** about the model's edge line
+and no side. It holds a model that both sides cut round. [Tabs on a
+model](two-sided.md#tabs-on-a-model) explains it.
+
+<!-- TODO(slice 34): the Tab tool on a model in a two-sided project places a model tab, with Width and Thickness in its panel. Until slice 34 it places a Profile's tab on the side shown. Verify this section against the build. -->
+
 ## Cutting the tabs off
 
 Cut each tab with a sharp knife, a chisel, or a flush-cut saw, then sand
 the stub flush. Tabs on thin or brittle material can be lower; tabs on a
-heavy part can be wider or more numerous.
+heavy part can be wider or more numerous. A model's tabs are thick: cut
+them with a hand saw, with the machine stopped.

@@ -62,6 +62,20 @@ The order matters. Cut the inside of a part before you cut the part
 free, and cut holes and pockets while the stock is still held all round.
 [Machining order and cut order](machining-order.md) says more.
 
+### Two sides
+
+In a project whose stock is cut from two sides
+([Two-sided machining](two-sided.md)), every operation belongs to the
+**top side** or the **bottom side**. The switch at the right of the
+step's title, **Top** and **Bottom**, says which side the list shows:
+the list holds that side's operations in their order, **Add** adds to
+that side, and the Viewport shows the stock as it lies for that side.
+A row's right-click menu has **Move to the bottom side** (or **Move to
+the top side**), which keeps every setting, one undo step. Every
+top-side operation is cut before any bottom-side one, whatever their
+places in the file; drag rows to order a side. A Photo V-Carve is cut
+from the top side only. A project with one side has no switch.
+
 ## Adding an operation
 
 1. Select the shapes the operation is to cut: on the Viewport, or from

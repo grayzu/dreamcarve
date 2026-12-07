@@ -541,6 +541,54 @@ program does what the project says. They are not a substitute for the
 steps under [Before every cut](#before-every-cut): an air cut, clamps
 outside the extents, and staying at the machine.
 
+## Turning the stock over
+
+A project cut from [two sides](two-sided.md) has the top side's
+programs and the bottom side's. What DreamCarve checks for them:
+
+- **Every rule above holds on each side**, measured from the face that
+  is up: a bottom-side program never goes below the bed the stock then
+  lies on (by more than an operation's through-cut allowance), and its
+  cutter stays out of the model as the model lies turned over.
+- **A program belongs to one side** (S28). No program holds moves of
+  both sides; each says its side, and for the bottom side how the stock
+  is turned, in two comment lines after its header. The safety pass
+  reads those lines back from every written file.
+- **The bottom side is the mirror, exactly** (S30). One function turns
+  the project over, and the programs, the preview, the simulation and
+  the safety pass all use it. A hole drilled from both sides meets
+  itself.
+- **Model tabs stand.** No written move of any surface operation, on
+  either side, goes into a model's tab.
+- **The part stays held** (S29), worked out from the project before
+  anything is written: a model that both sides cut round, with no tab
+  and no skin, stops the export for both sides
+  ([What holds the part](two-sided.md#what-holds-the-part)).
+  <!-- TODO(slice 30): S29's never-loose check is not merged yet; until it is, nothing stops a two-sided model with no tab and no skin from being exported. Verify this item against the build. -->
+
+What it does not check, so you must:
+
+- **That the stock went back where it was.** DreamCarve cannot measure
+  it. Hold the stock with dowels or screws through the [alignment
+  holes](two-sided.md#alignment-holes), or against a fence on two
+  sides; never change X or Y zero between the sides; set Z zero again
+  on the face that is up, with the bottom side's first bit.
+- **That it was turned the right way.** Left to right is end over end
+  about the line that runs front to back; front to back is about the
+  line that runs left to right. Turned the other way, every bottom-side
+  move is in the wrong place.
+- **Finish each side before you turn.** Rough and finish the top side,
+  then turn. After the bottom side's rough the part is held only by its
+  tabs.
+- **Parts made only of 2D shapes.** The check that a part stays held is
+  for models. A part cut out by Profiles from both sides is not checked:
+  give the Profiles tabs, or leave an onion skin.
+- **Whether a tab is strong enough.** A tab counts when it leaves 0.2 mm
+  of stock over 2 mm of outline; whether it holds against your bit in
+  your wood is yours to judge.
+- **Cut the tabs with the machine stopped**, with a hand saw or a
+  flush-cut saw. Nothing DreamCarve writes cuts them.
+
 ## What DreamCarve cannot check
 
 - **Clamps and fixtures.** DreamCarve has no idea where they are. The bit
@@ -635,7 +683,10 @@ outside the extents, and staying at the machine.
    programs in the order `export` lists them. Before each later one, fit
    the bit it names and set Z zero with it; keep X and Y zero. An
    Inlay's male board is a setup of its own: its first program says to
-   set work zero (X, Y and Z) again, on the male board.
+   set work zero (X, Y and Z) again, on the male board. In a two-sided
+   project, turn the stock over where `export` says, put it back in the
+   same place, keep X and Y zero and set Z zero again
+   ([Turning the stock over](#turning-the-stock-over)).
 7. **Do an air cut.** Set Z zero well above the stock: more than the cut
    depth plus a margin, for example 20 mm for a 12 mm cut. Run the whole
    program and watch where the bit goes. Then set Z zero back on the stock.

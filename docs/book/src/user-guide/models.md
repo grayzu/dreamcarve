@@ -112,6 +112,15 @@ air and is not cut, and a warning says so (`model_above_stock`). So is a
 bottom below the stock bottom (`model_below_stock`): no operation cuts
 below the stock bottom, so that part of the model is not made.
 
+In a project cut from [two sides](two-sided.md) both are errors
+(`model_outside_stock`), since both faces of the model are cut: the
+model must lie inside the stock. Its Properties then add, under the
+bottom's depth, **Centre in thickness**, which moves the model up or
+down so that its edge line is half way up the stock, and a line that
+reads back the stock above the model and below it
+([Placing a model in the thickness](two-sided.md#placing-a-model-in-the-thickness)).
+A heightmap is its own flat base when seen from the bottom side.
+
 When you change the stock's thickness on the Stock step, each model
 keeps its top where it is. A hand edit of `thickness_mm` in the file
 does not: models are placed from the stock's bottom, so run `dreamcarve
@@ -199,7 +208,9 @@ its overhangs as they are, so you can see what the cut will not reach.
   underside of a mushroom's cap or the space under a bridge, cannot be
   reached from above and is left standing to the stock below it. The
   sheet says *Parts of this model are hidden from above and will be cut
-  as walls*. Turn the model so the face you want is up.
+  as walls*. Turn the model so the face you want is up, or cut it from
+  [two sides](two-sided.md): the bottom side cuts what is seen from
+  below. What neither face can see is still left as walls.
 - **Holes in the skin.** A mesh with missing faces is cut as it is seen
   from above, and where a level's outline does not close the whole
   outline is kept, so nothing is cut into the model; more is left than

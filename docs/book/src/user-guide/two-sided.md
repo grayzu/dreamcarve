@@ -1,0 +1,524 @@
+# Two-sided machining
+
+Some parts have shape on both faces: a spoon, a spatula, a handle, a
+bowl with a foot, a plaque with a pocket on its back. DreamCarve cuts
+them from one piece of stock in two goes. You cut the **top side**,
+turn the stock over about one of its centre lines, put it back in the
+same place, and cut the **bottom side**. Tabs you place hold the part
+in the stock until you cut it free by hand.
+
+This chapter explains each part of that: the sides and the turn, work
+zero, placing a model in the thickness, alignment holes, operations on
+each side, how far each side cuts round a model, tabs on a model, what
+holds the part, the simulation, and the programs. [Carve a spoon from
+both sides](../quick-start/spoon.md) walks through a whole job.
+
+What it does not do: more than two sides, a rotary axis, turning the
+stock about any line but its two centre lines, a different stock or
+work zero for each side, and anything neither face can see (a hollow
+under an overhang on both faces is left as walls). Nothing DreamCarve
+writes cuts the tabs or the part free.
+
+<!-- TODO(slice 36, pictures): a picture of the Stock step of the generated spoon with Sides Two, Turned over Left to right, the work-zero lines, and Hole diameter with Add alignment holes. -->
+
+## Sides and the turn
+
+A project has one side, as every project had before this, or two. On
+the **Stock** step, under Thickness:
+
+| Row | Choices | Means |
+| --- | --- | --- |
+| **Sides** | **One** (the default), **Two** | Whether the stock is cut from its top face alone, or turned over once and cut from both faces |
+| **Turned over** | **Left to right** (the default), **Front to back** | Shown with Two. How the stock is turned over between the sides: left to right turns it about its centre line that runs front to back; front to back, about the one that runs left to right. Each choice has a small drawing of the stock and its line |
+
+The line the stock is turned over about is the **flip line**. A point
+on it is where it was after the turn; every other point goes to its
+mirror image across it. Two sides need the stock's thickness, since the
+stock is turned about the middle of it: without one the row is marked
+with the error `two_sided_needs_thickness`.
+
+Turning on Two is one step for **Undo**. Turning it off again is
+refused while anything in the project means something only with two
+sides, and the reason is under the row, with the control off: an
+operation on the bottom side (*move it to the top side, or delete it*),
+a tab on the bottom side, a tab on a model, or a *Past the edge line*
+that is not 0. Nothing is deleted for you.
+
+A two-sided project is still one project. The shapes, the models and
+the tools belong to the project; each **operation** belongs to one
+side, and so does each tab placed for a Profile. A shape or a model is
+one thing on both sides: move it while you look at the bottom side and
+it has moved on the top side too.
+
+## Work zero across the turn
+
+Work zero is set once, with the first top-side program, and must not
+be touched again in X and Y. The bottom side's programs are written
+for the stock lying turned over on the same rectangle of the table,
+measured from the same work zero. Under **Turned over** the Stock step
+says what must stay put for the origin you chose:
+
+| XY zero | The Stock step says |
+| --- | --- |
+| **Centre** | *Work zero is on the flip line. Put the stock back on the same holes; do not touch X and Y zero.* |
+| A corner | *Work zero stays at the table's bottom-left corner. The stock must go back in the same place: use the alignment holes. Do not touch X and Y zero.* (with the corner you chose) |
+| **Custom** | *Work zero stays at the same point of the table. The stock must go back in the same place: use the alignment holes. Do not touch X and Y zero.* |
+
+and always *Set Z zero again after turning.*
+
+With zero at the centre the turn leaves it where it was, so it is the
+easiest to keep. With zero at a corner, the corner is the machine's:
+bottom-left stays bottom-left, which is a different corner of the
+wood once it is turned over, and it is the same point of the table
+only if the stock goes back exactly where it was.
+
+Z zero is set again on the bottom side, on the face that is then up
+(or on the bed, with Z zero at the stock's Bottom). Everything the
+bottom side's programs do is measured from that face: a depth of 3 mm
+on the bottom side is 3 mm into the bottom face.
+
+## Placing a model in the thickness
+
+A model's **Top** (its Properties, [Models](models.md#placing-a-model))
+says where it is in the stock's thickness. In a two-sided project the
+model must lie wholly inside the stock: a top above the stock top or a
+bottom below the stock bottom is the error `model_outside_stock`
+(with one side these are warnings), since both faces are cut. Leave a
+little stock above and below the model, a millimetre or two, so each
+side has something to finish into.
+
+In a two-sided project the model's Properties have, under the bottom's
+depth, **Centre in thickness** and a line that reads back the stock
+above the model and below it (*… of stock above the model, … below
+it*). **Centre in thickness** moves the model up or down, keeping its
+height, so that its **edge line** (below) is half way up
+the stock. Both sides then cut to the middle of the stock round the
+model. For a model whose edge line is half way up the model, a ball,
+that is the model centred. For one whose edge is not half way up, or
+climbs along it, the model is not as much above as below. If centring
+it so would put part of it outside the stock, the button refuses, by
+name: *model `spoon` would stand … mm above the stock top and … mm
+below its bottom with its edge line half way up: make the stock
+thicker, or the model smaller*. Set **Top** yourself instead.
+
+<!-- Centre in thickness puts the edge line, not the model's middle, at half the thickness (slice 33, the coordinator's brief of 2026-12-07); the maintainer has not confirmed it. -->
+
+A **heightmap** in a two-sided project is a picture of a surface with
+nothing under it: seen from below it is its own flat base. A surface
+operation on the bottom side cuts it as a plane. It has no edge line,
+so Centre in thickness refuses it (*no edge line*), and it cannot
+carry tabs of its own.
+
+## Alignment holes
+
+The bottom side is cut right only if the stock goes back exactly where
+it was. The usual way is **alignment holes**: pairs of holes, each the
+mirror image of the other across the flip line, through the stock and
+into the board under it. Dowels or screws through them hold the stock,
+and because each hole has its partner where the turn puts it, the same
+dowels hold it in the same place both ways up.
+
+On the Stock step, with two sides, type the **Hole diameter** (your
+dowel's or screw's; it starts at the diameter of the first end mill or
+drill in the project, or 1/4 in) and click **Add alignment holes**. In
+one undo step DreamCarve adds:
+
+- two pairs of circles, in a group named *Alignment holes*. Each hole
+  and its partner are mirror images across the flip line. They are
+  kept clear of the stock's edge, and of every model's and every
+  closed shape's outline (construction geometry aside), by half the
+  diameter and then the diameter or 6 mm, whichever is more. The pairs
+  are far apart along the flip line and as far from it as there is
+  room, which holds the stock best against turning. Where there is
+  room for only one pair, there is one.
+- one **Drill** on the top side for all of them, as deep as the stock
+  is thick, with the tool a new Drill takes (the project's first end
+  mill or drill) and its through-cut allowance, 0 for a new Drill: so
+  it stops at the bed. It is added after the top side's last operation.
+
+They are ordinary circles and an ordinary Drill: move them, add more,
+draw your own, or change the Drill. Where there is no room the field
+says so and nothing is added: make the stock larger, or the holes
+smaller. Drag the Drill to the head of the list if you want the holes
+drilled first, while the stock is held all round; then the dowels can
+hold it for the top side too. Check that the Drill's tool fits the
+hole: a Drill skips a circle smaller than its bit, with a warning
+([Drill](drill.md#holes-smaller-than-the-bit)).
+
+While a two-sided project has no pair of holes of one diameter, drilled
+from the top side and mirror images across the flip line, the Stock
+step says so under the button: *No pair of holes is drilled from the
+top side as mirror images across the flip line. Add alignment holes,
+or set the stock against a fence on both sides.* It is a hint, not an
+error: a fence or stops on two sides of the stock also put it back.
+<!-- TODO(slice 30): the hint `no_alignment_holes` joins `check` and the Warnings drawer when slice 30 is merged; today only the Stock step says it. Verify against the build. -->
+
+**The holes in the board under the stock.** DreamCarve never drills
+below the stock bottom by more than the Drill's through-cut allowance
+([Safety](safety.md), rule 1), so it does not drill the holes into the
+board under it. Two ways to get them there:
+
+- **Finish them by hand.** Run the Drill program, then, without moving
+  the stock, drill on down into the board through each hole with a
+  hand drill, the stock's own holes guiding the bit. Put the dowels in.
+- **Drill the board first.** Give the Drill a through-cut allowance as
+  deep as the dowels need to go into the board, run its program with no
+  stock on the table and Z zero set where the stock's top will be, then
+  set the allowance back and clamp the stock down on the dowels. A
+  through-cut allowance that deep cuts into your spoilboard on purpose:
+  check it twice.
+
+## Operations on each side
+
+### The side switch
+
+In a two-sided project a two-way control, **Top** and **Bottom**, says
+which side you are looking at. It is in the title row of the
+Operations, Simulate and Export steps, at the right, and over the
+Viewport as a pill at its bottom right on every step that shows the 2D
+Viewport. They are one switch: change it in one place and it changes
+everywhere. A project with one side shows no switch.
+
+<!-- TODO(slice 36, pictures): a picture of the 2D Viewport on the Bottom side of the spoon: the cooler stock fill, the dashed flip line, the chip "Bottom side · turned over left to right" and the switch at the bottom right. -->
+
+On **Bottom** the 2D Viewport draws the stock as it will lie on the
+machine once it is turned over: mirrored across the flip line, models
+seen from below, shapes where they will be. The stock is a cooler
+tint, the flip line is drawn dashed across it, and a chip beside the
+switch reads *Bottom side · turned over left to right*. The pointer's
+read-out, the origin mark, the grid and the grid snap are the
+machine's for the side shown. You can draw, move, edit nodes and place
+tabs on the bottom side as on the top.
+
+What you see on the bottom side is what is cut there. Text drawn on
+the top side reads backwards on the bottom side, as it would be
+carved into the bottom face. To carve readable text on the back, look
+at the bottom side and flip the text so that it reads there: **Arrange
+▸ Flip Horizontal** for a stock turned left to right, **Flip Vertical**
+for one turned front to back.
+
+### The Operations list
+
+The list shows the operations of the side shown, in their order.
+**Add** adds an operation to the side shown. A row's right-click menu
+has **Move to the bottom side** (or **Move to the top side**), one undo
+step, which keeps every setting; a Profile takes with it the tabs
+placed on its outlines that no other Profile of the side it leaves
+cuts round. Moved across, an operation is cut in the same
+place of the stock from the other face. A Profile's side, a raster's
+or a Parallel finish's angle and a path's left and right are read as
+the machine sees the stock on that side, so the same angle lies
+mirrored in the wood on the other side.
+
+A side with no operations says *Nothing is cut from this side yet. Add
+an operation here, or move one over from the other side.*
+
+**Cut order** is every top-side operation, in its order, then every
+bottom-side one, whatever the list says: there is one turn. Drag rows
+to order the operations within a side.
+
+### What each kind does on the bottom side
+
+Every kind of operation may be on either side, with two exceptions:
+
+- **A Photo V-Carve** is cut from the top side only: a picture has no
+  mirrored form. On the bottom side it is the error
+  `photo_on_bottom_side`; move it to the top side.
+- **A rest Pocket** (one that rests on another Pocket) cannot rest on
+  a Pocket of the other side: what that Pocket left is on the other
+  face. It is an error on the rest Pocket.
+
+A 2.5D operation on the bottom side cuts its shapes where they lie
+once the stock is turned over, with its depth measured from the bottom
+face: a pocket on the back of a part profiled from the top lands under
+the part. A hole drilled from both sides meets itself. A climb cut is
+a climb cut on either side. A Pocket cleared on one side does not
+count as a cleared floor for a V-Carve on the other side.
+
+### Surface operations from both faces
+
+A Surface Rough or a Surface Finish on the top side cuts the model as
+it is seen from above; on the bottom side, as it is seen from below.
+Every setting means what it means with one side
+([Surface Rough](surface-rough.md), [Surface
+Finish](surface-finish.md)). With two sides, the boundary *To the
+model's edge* works differently round the model: each side cuts down
+to the model's edge line and stops, so that after both sides the
+stock round the model is cut through (below).
+
+## The edge line
+
+The **edge line** is where the two sides meet round a model. Along
+each stretch of the model's outline it is half way between the highest
+and the lowest the model reaches there:
+
+- on a rounded edge (a spoon, a lens), where the two faces meet at the
+  model's widest line, it is that line;
+- on an upright edge (a slab, a part with a vertical wall at its
+  outline) it is half way down the wall, so each side cuts to the
+  middle of the wall.
+
+<!-- The upright-edge rule (the middle of the wall) is what the build does; the maintainer has not decided it (functional spec, open question 11; design, open question 7). Do not present it as settled. -->
+
+With the boundary *To the model's edge*, outside the model's outline
+each side's surface operations go down to the edge line and no lower,
+never below their floor and never above the stock top. The other side
+reads the same line from its face, so the two meet at it. The other
+boundaries (*Around the model, down to its base*, *The whole stock*,
+*Inside shapes*) do on two sides what they do on one: they cut to the
+model's lowest point as that side sees it, so the two sides overlap by
+the model's whole height.
+
+### Past the edge line
+
+**Past the edge line** (`past_edge_mm`, 0 by default) lets a side's
+surface operation go that much further down round the model than the
+edge line: more than 0 overlaps the two sides, less than 0 stops short
+and leaves a band of stock in the middle. It is read with the boundary
+*To the model's edge* in a two-sided project only, and may go no
+further than the tool's flute length where the tool records one (a
+tapered ball nose), or the stock's thickness otherwise, nor further
+back than the thickness. A side whose tool cannot reach the edge line
+can stay at 0, or stop short with a negative value; Simulate then
+shows the band left as uncut material on both faces.
+
+<!-- TODO(slice 34): the row Past the edge line in the Boundary group, with its help "0 meets the other side at the model's widest line. More overlaps the two sides. Less leaves a ridge to sand." Verify the row's name, place and help against the build. Today the value is set in the project file. -->
+
+In the app the field is in the surface operation's **Boundary** group,
+under *To the model's edge*. In the project file it is
+`past_edge_mm`, after `boundary` ([The project
+file](project-file.md#two-sides)).
+
+**Why not 0?** At 0 the two sides meet exactly at the line, and a ball
+nose leaves a thin **fin** there: the ridges between passes where the
+edge is rounded, and a fillet of the ball's radius beside an upright
+edge, since a ball cannot cut a square corner. Measured with a 1/8 in
+(3.175 mm) ball nose: 0.04 mm on a model whose edge is rounded all
+round, up to 0.76 mm beside an upright edge, and 0.43 mm round
+DreamCarve's own test spoon. With the tip's radius and a little more
+on each side, about 1.6 to 1.8 mm with that ball, nothing is left. A
+fin of a few tenths breaks off with the tabs and sands away; set a
+value when you want the edge clean off the machine and your bit is
+long enough.
+
+A **Parallel** finish reaches the foot of an upright wall only where a
+pass's centre happens to be a radius out from it, and leaves up to
+1.5 mm there whatever *Past the edge line* says. A Waterline finish, or
+the cleanup of *After roughing*, follows the wall and finishes it, as
+with one side ([Surface Finish](surface-finish.md#strategy)).
+
+A Surface Rough's ring round the model stops at its last level above
+the edge line, up to a step-down short of it; the finish takes the
+rest.
+
+## Tabs on a model
+
+A Profile's tabs ([Tabs](tabs.md)) hold a part a Profile cuts out. A
+model cut from both sides is freed by the surface operations
+themselves, where the two sides meet round it, so it needs tabs of its
+own: a **model tab** is a bridge of stock from the model across the
+cut round it to the stock standing beyond. It belongs to the model,
+not to a side: the surface operations of both sides leave it standing.
+It has:
+
+| Setting | Default | Means |
+| --- | --- | --- |
+| **Width** | 10 mm | How wide the bridge is, along the outline |
+| **Thickness** | 6 mm | How thick it is, half above the edge line and half below. At most the stock's thickness |
+
+<!-- TODO(slice 34): the Tab tool on a model (hover, click to place, drag along the outline, Add evenly with a count) and its Width and Thickness in the tab's panel; model tabs drawn across the cut on both sides. Verify every step against the build, and add a picture of four tabs round the spoon. Until slice 34, a model tab is written in the project file (`model_tabs`), and the Tab tool on a model places a Profile's tab on the side shown, as it does with one side. -->
+
+Place model tabs with the **Tab tool** on the model's outline, as you
+place a Profile's: hover to see where it goes, click to place it, drag
+it along the outline. Its panel has **Width** and **Thickness**. A
+model tab is drawn across the cut round the model, on both sides. Four
+tabs spaced round the outline are usual: one tab lets the part swing.
+
+In the project file model tabs are the list `model_tabs`, each with
+its instance, outline, point, width and thickness ([The project
+file](project-file.md#two-sides)).
+
+**What is left.** Every surface operation of either side, with every
+strategy and every boundary, leaves each of its models' tabs standing
+as a straight bar: as wide as the tab, square to its stretch of the
+outline, from the model outward across the whole cut, and as thick as
+the tab about the edge line where it stands. The cutter rides over it
+and comes no nearer its sides than its own radius, so the bar is left
+about a cutter's diameter wider than asked, never narrower. With a
+1/8 in ball nose the thickness left was measured within 0.06 mm of the
+tab's, and the width up to the cutter's diameter and 1 mm more. A
+ball nose leaves a small fillet along the bar's sides. The safety pass
+refuses any written move into a tab.
+
+A surface operation is not cut at all, with an error that names the
+tab, when one of its models' tabs cannot stand: a width or thickness
+that is no size or a thickness above the stock's, a tab on no closed
+outline of its model, a tab as wide as the whole outline (to hold the
+part all round, leave a skin with a negative *Past the edge line*
+instead), or a tab on a model with no edge line where it stands. A
+heightmap has none, so it cannot carry model tabs: delete them.
+
+Other operations do not know a model's tabs: a Profile or a Pocket
+that crosses one cuts it away.
+
+A model's tabs move with it, and through an update from its file each
+tab keeps its place round the outline, as a fraction of the way round
+([Linked models](linked-models.md#what-an-update-keeps)). A copy of the
+model (Duplicate, an array, Paste) gets tabs of its own at the same
+places, in a two-sided project.
+
+## What holds the part
+
+<!-- TODO(slice 30): this section is written from the design. Verify every message, code and threshold against the build once slice 30 (the never-loose check) is merged. -->
+
+After the bottom side's cuts, a model that both sides cut round must
+still be joined to the standing stock: by tabs, or by a **skin**, a
+web of stock round the model that the two sides leave between them (a
+negative *Past the edge line* on the bottom side's surface operations,
+or a Profile that leaves an onion skin). DreamCarve works this out
+from the project before anything is written, never from the
+simulation:
+
+- **Nothing holds it**: an error on the operation that would free the
+  part, *this cut would leave `spoon` loose: add tabs round it, or
+  leave a skin*. Nothing is written for either side, with or without
+  `--side`, until there are tabs or a skin.
+- **One place holds it**: the warning `part_on_one_tab`. The part can
+  swing on one tab. It exports.
+- **Two places or more, or a skin all round**: nothing is said.
+
+It walks round the model's outline and asks each operation of both
+sides that names the model (its surface operations, a Profile round
+it, a Pocket it is an island in) what it leaves there. A place holds
+where at least 0.2 mm of stock stands between the two sides and the
+stock beyond it is not cut away; a stretch that holds must be 2 mm
+long or more. One stretch shorter than a quarter of the outline is one
+place.
+
+What it does not check, so you must:
+
+- **A cut that does not name the model.** A Profile round a larger
+  shape that encloses the model, or a Pocket across a tab, can cut the
+  part free without this check seeing it. The simulation shows it.
+- **How strong a tab is.** 0.2 mm and 2 mm are the least that counts;
+  whether your tabs hold the part against your bit in your wood is
+  yours to judge. Keep them thick and wide.
+- **Parts made only of 2D shapes.** The check is for models. A part
+  cut out by a Profile from the top part-way and another from the
+  bottom the rest of the way is not checked for coming loose: give
+  those Profiles tabs, or leave an onion skin.
+
+The order warning `side_order` says when the list puts a bottom-side
+rough of a model before the top side's finish of it: the top side is
+cut first all the same, so the list shows an order that is not the one
+cut. Roughing the bottom before the top is finished would leave only
+the tabs holding the part while the top is finished, which is not
+offered.
+
+## Seeing both sides
+
+The Simulate step cuts the top side's operations into the stock from
+above and the bottom side's from below, and shows what is left between
+them, open where the two sides meet. Playback stops at a mark, *Turn
+the stock over*, before the bottom side; the **Bottom** view (key 9)
+looks up at the underside; gouges and uncut material are listed for
+each side. [Simulation](simulation.md#a-two-sided-project) has the
+details, and `dreamcarve simulate` reports both sides
+([Overview](overview.md#a-two-sided-project)).
+
+## The programs
+
+Export writes the top side's programs and the bottom side's as
+separate files: no program holds moves of both sides, even when one
+tool cuts both. They are named after their side,
+`<stem>-top-<k>-T<n>.<ext>` and `<stem>-bottom-<k>-T<n>.<ext>`, each
+side split by tool as the project's **Programs** setting says. Each
+program's header says its side and how the stock lies:
+
+```gcode
+( Side 2 of 2: bottom )
+( Stock turned over left to right )
+```
+
+The Export step's **Program Details**, the export's result, `export`'s
+list and the setup sheet give the programs in the order to run them,
+with the turn between the sides as its own line: *Turn the stock over,
+left to right, and put it back in the same place. Keep X and Y zero;
+set Z zero again.* The bottom side's first program says to set Z zero
+and keep X and Y. `dreamcarve export --side top` or `--side bottom`
+writes one side's programs; both sides are still built and checked.
+[Post-processors](post-processors.md#programs-by-side) has the rest.
+
+## At the machine
+
+1. Mount a board under the stock that the dowels can go into, and
+   clamp the stock, clamps outside the top side's extents.
+2. Fit the first bit and set work zero (X, Y and Z) where the project's
+   origin says.
+3. Run the alignment holes' Drill, and take the holes into the board
+   ([above](#alignment-holes)). Put in the dowels.
+4. Run the top side's programs in order, setting Z zero with each new
+   bit. Rough and finish this side completely.
+5. Stop the spindle. Take the stock off and turn it over the way the
+   project says, left to right or front to back, and put it back on
+   the same dowels. Do not touch X and Y zero.
+6. Set Z zero on the face that is now up, with the bottom side's first
+   bit.
+7. Run the bottom side's programs in order. Clamp only where the
+   bottom side's extents are clear.
+8. With the machine stopped, cut the tabs with a hand saw or a
+   flush-cut saw, and sand the stubs and any fin at the edge line.
+
+Air-cut the first program of each side ([Safety](safety.md#before-every-cut)).
+
+## Troubleshooting
+
+**A fin or a ridge round the edge.** The two sides met at the edge line
+and a ball nose left its fillet or its ridges there
+([Past the edge line](#past-the-edge-line)). Sand it, or raise *Past
+the edge line* on both sides' finishes if your bit reaches. Beside an
+upright wall, finish with a Waterline, or *After roughing*: a Parallel
+pass leaves up to 1.5 mm there.
+
+**A step at the edge line.** The two faces do not meet: the stock did
+not go back where it was, or Z zero was set on a different surface.
+A step all along one side, or one that changes from one end to the
+other, is a stock shifted or turned on the table; DreamCarve cannot
+measure how well the stock went back. Use alignment holes with
+close-fitting dowels, and keep X and Y zero; with zero at a corner,
+the stock must go back exactly. A step the same all round is Z: set Z
+zero on the face that is up, with the bit you cut with.
+
+**The bottom side cuts in the wrong place.** Check that the stock was
+turned the way the project says (left to right is about the line that
+runs front to back), and that X and Y zero were not changed.
+
+**A part refused as loose.** The operation named would cut the model
+free ([What holds the part](#what-holds-the-part)). Add tabs round it,
+or give the bottom side's surface operations a negative *Past the edge
+line* to leave a skin. A tab that a Profile or a Pocket crosses holds
+nothing: that operation cuts it away.
+<!-- TODO(slice 30): the loose part's error and its button Place tabs (slice 34) are not built yet; verify this entry against the build. -->
+
+**Centre in thickness is refused.** The model, with its edge line half
+way up the stock, would stand out of it. Use thicker stock, or set
+**Top** so the model is inside the stock with its edge line where it
+falls.
+
+**Sides cannot go back to One.** Something in the project belongs to
+two sides only; the line under the row names it. Move or delete it.
+
+**The bit does not reach.** Each side cuts from its own face to the
+edge line and past it, and where the edge line climbs (along a
+handle, say) one side cuts much deeper than the other. Read each
+program's Z range in `export`'s output, or on the Export step, and
+check it against your bits' cutting length.
+
+## The command line
+
+`dreamcarve export --side` and `dreamcarve simulate --side` work on one
+side ([Overview](overview.md#dreamcarve-export-dcv)); `check`, `export`
+and `simulate` cover both sides otherwise. There is no command to set
+the sides, place alignment holes or move an operation to a side: edit
+the project file ([The project file](project-file.md#two-sides)) or
+use the app.

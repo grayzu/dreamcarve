@@ -70,10 +70,12 @@ The pill at the Viewport's top left has four views and **Fit**.
 | **Top** | 7 | Straight above, with +Y up the screen, as the other steps draw the stock |
 | **Front** | 1 | The operator's side |
 | **Right** | 3 | The right |
+| **Bottom** | 9 | Straight up at the underside, as the stock lies turned over. Only in a project cut from two sides ([below](#a-two-sided-project)) |
 
 The view is in perspective, and it cannot go under the bed, except
-while it shows a model ([the Model layer](#the-model-layer)): then a
-drag takes it on down, as far as straight below.
+while it shows a model ([the Model layer](#the-model-layer)), or the
+stock of a two-sided project: then a drag takes it on down, as far as
+straight below.
 
 When the pointer is over the stock, the read-out at the bottom left
 gives the X, Y and Z of the surface under it, measured from the origin
@@ -239,6 +241,52 @@ the model, and the stock, from below.
 A project with no enabled operation shows its models standing in the
 outline of the stock, so a model can be looked at, from every side,
 before any operation exists.
+
+## A two-sided project
+
+A project cut from [two sides](two-sided.md) is simulated as the
+machine cuts it: the top side's operations from above, then the
+stock turned over and the bottom side's from below, into the same
+stock. What is shown is what is left between the two faces, open
+where the two sides' cuts meet or pass each other.
+
+<!-- TODO(slice 36, pictures): the Simulate step of the spoon stopped at the turn (the mark on the scrubber and its chip), and the finished spoon from the Bottom view. -->
+
+- **The list** has the top side's operations, then a row with the turn
+  (*Turn the stock over, left to right, and put it back in the same
+  place. Keep X and Y zero; set Z zero again.*), then the bottom
+  side's.
+- **The turn.** The scrubber has a mark where the top side ends, with
+  the label *Turn the stock over*. Playing stops there once, with the
+  stock as the top side leaves it; **Play** goes on with the bottom
+  side. Click the label for the stock at the turn. Scrubbing back
+  before the turn shows the bottom face uncut again.
+- **The side switch** over the step follows the playback: it reads
+  **Top** while the top side is being cut and **Bottom** while the
+  bottom side is. Pressing it moves the playback: **Top** to the turn,
+  **Bottom** to the end of the job.
+- **The view.** **Bottom** on the switch, or the playback reaching the
+  bottom side, takes the view to the **Bottom** view, looking straight
+  up at the underside, and **Top** puts back the view you had. Once you
+  turn, slide or zoom the view yourself, or choose a view, the playback
+  leaves it where you put it until you next press the switch. The
+  bottom side's tool is drawn coming from below.
+- **The underside** is lit as if the stock lay turned over, coloured by
+  the bottom side's operations, and tinted by its own uncut material
+  and gouges. The read-out reads the top face, and says nothing while
+  the view looks from below.
+- **Result** is a side at a time: the facts, the uncut material and
+  the gouges under *Top side* and *Bottom side*, each measured from the
+  face that is up on that side and checked against the models as that
+  side sees them, then *Both sides together*: where the stock is open
+  through, the thinnest it is left between the two faces where it is
+  not open (a web, a tab), and the wood removed with each bit counted
+  once. A click on a bottom-side place takes the Bottom view and frames
+  it.
+
+The command line's `dreamcarve simulate` reports the same, a side at a
+time, and writes a picture a side
+([Overview](overview.md#a-two-sided-project)).
 
 ## Display
 

@@ -462,6 +462,52 @@ project's own copy.
 | `model_source_changed` | <a id="model_source_changed"></a>A model's file no longer holds what the model was made from: it was exported again from the modelling program, or replaced. The file and its models are named. | `dreamcarve model update <dcv>` takes the file and keeps each model's placement, size and operations. To go on cutting the model as it is, do nothing, or `model relink <dcv> <model> --none` to forget the file. |
 | `model_source_not_followed` | <a id="model_source_not_followed"></a>A model records its file at a path that DreamCarve never opens by itself: a network path (`\\host\share\…`, `//host/…`), a device path, or a relative path that leaves the project's folder. A project file can come from anyone, so such a path is opened only when you name the file. The model is the project's own copy and cuts as it is, but a change to its file is not noticed. | *Relink…* in the model's Properties, or `dreamcarve model relink <dcv> <model> <file>`, points the model at a file on this computer. To take a file on such a path once, *Update from file…* or `model update <dcv> <model> --from <file>`. |
 
+## Two-sided machining
+
+A project whose stock is cut from [two sides](two-sided.md). These
+errors come from checking the project file, start with the value's
+position, and stop export:
+
+| Code | Message says | What to do |
+| --- | --- | --- |
+| `bottom_side_in_one_sided` | <a id="bottom_side_in_one_sided"></a>"the project has one side, but …" and the first thing that belongs to two sides: an operation or a placed tab on the bottom side, a *Past the edge line* that is not 0, or a model tab | A project with one side holds something only two sides mean. Set the stock's `sides` to two, or move the operation to the top side, set `past_edge_mm` to 0, or delete the tab. The app refuses to set Sides back to One while any of these is there. |
+| `two_sided_needs_thickness` | <a id="two_sided_needs_thickness"></a>"the stock is cut from two sides, which needs its thickness …" | The stock is turned over about the middle of its thickness. Set the thickness. |
+| `model_outside_stock` | <a id="model_outside_stock"></a>"`<model>` (`<instance>`) reaches from … mm to … mm, outside the stock, which is … mm thick, and both of its faces are cut …" | A model reaches above the stock top or below its bottom. With one side these are the warnings `model_above_stock` and `model_below_stock`. Set its **Top**, make the model shallower, or the stock thicker. |
+| `past_edge_needs_model_edge` | <a id="past_edge_needs_model_edge"></a>"operation … has Past the edge line set to … mm, which only the boundary To the model's edge reads …" | Set `past_edge_mm` to 0, or the boundary to *To the model's edge*. |
+| `past_edge_out_of_range` | <a id="past_edge_out_of_range"></a>"operation … has Past the edge line set to … mm; it must be from … to … mm, …" | *Past the edge line* goes no further than the tool's flute length where the tool records one, or the stock's thickness, nor further back than the thickness. |
+| `model_tab_not_on_model` | <a id="model_tab_not_on_model"></a>"model tab `<id>` is on …" | The tab names an instance that does not exist or is a shape, or an outline its model does not have. Delete the tab, or place it again. |
+| `model_tab_size` | <a id="model_tab_size"></a>"model tab `<id>` has … mm; it must be greater than 0 …" | A model tab's width and thickness must be above 0, and its thickness no more than the stock's. |
+| `photo_on_bottom_side` | <a id="photo_on_bottom_side"></a>"operation … is a Photo V-Carve on the bottom side, and a picture is carved from the top side only; move it to the top side" | A picture has no mirrored form. Move the Photo V-Carve to the top side. |
+
+`duplicate_tab_id` covers the tabs of both lists, `tabs` and
+`model_tabs`. Two more errors stop an operation when its toolpath is
+made:
+
+- *operation … cannot leave tab … of instance … standing: …; nothing is
+  cut round a model whose tab would be cut away*: a surface operation
+  whose model has a tab it cannot leave, one as wide as the whole
+  outline (leave a skin with a negative *Past the edge line* instead),
+  or one where the model has no edge line, which is any tab on a
+  heightmap ([Tabs on a model](two-sided.md#tabs-on-a-model)).
+- *operation … rests on …, which is cut from the … side; a rest Pocket
+  and the Pocket it rests on are cut from one side*: move one of them.
+
+<!-- TODO(slice 30): the rows below are written from the design (two-sided-design.md, "The part is never left loose"). Verify each code, message and tier against the build once slice 30 is merged; `every_warning_code_has_a_variant` will hold the warning codes to this chapter. -->
+
+What holds the part ([What holds the part](two-sided.md#what-holds-the-part)):
+
+| Code | Message says | What to do |
+| --- | --- | --- |
+| `part_on_one_tab` | <a id="part_on_one_tab"></a>"… is held by one tab …" | After the bottom side's cuts the model is joined to the stock in one place only, and can swing on it. Add tabs round it. A warning. |
+| `model_tab_not_cut_round` | <a id="model_tab_not_cut_round"></a>"tab … holds nothing: no enabled surface operation cuts round it …" | No surface operation of either side reaches the tab, so nothing is cut there for it to hold. Delete it, or move it to where the model is cut round. A warning. |
+| `side_order` | <a id="side_order"></a>"… the bottom side's rough … is listed before the top side's finish …" | The list puts a bottom-side Surface Rough of a model before the top side's Surface Finish of it. Every top-side operation is cut first all the same, so the list shows an order that is not the one cut. Drag the rough below the finish. A warning. |
+| `no_alignment_holes` | <a id="no_alignment_holes"></a>"No pair of holes is drilled from the top side as mirror images across the flip line. Add alignment holes, or set the stock against a fence on both sides." | A hint: nothing in the project puts the stock back where it was after the turn. Add alignment holes on the Stock step, or use a fence. Today the Stock step says it under **Add alignment holes**. |
+
+A model that both sides cut round and that nothing holds is an error on
+the operation that would free it: *this cut would leave `spoon` loose:
+add tabs round it, or leave a skin*. Nothing is written for either
+side until there are tabs or a skin.
+
 ## Import
 
 `init` prints what it found in the drawing before it writes the project, as

@@ -128,7 +128,9 @@ are in the table: **Space** plays and pauses, **[** and **]** go to the
 end of the operation before and the next one, **,** and **.** step one
 cutting move back and forward (ten with Shift), **-** and **=** change
 the speed, **Home**, **7**, **1** and **3** are the Home, Top, Front and
-Right views, and **F** fits the stock in the view. They are read while
+Right views, **9** is the Bottom view of a project cut from [two
+sides](two-sided.md) (with one side it does nothing), and **F** fits the
+stock in the view. The side switch has no key. They are read while
 the 3D view, or nothing, has the keyboard focus: with a button or a
 checkbox focused, Space presses it as it does everywhere.
 

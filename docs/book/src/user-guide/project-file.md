@@ -568,15 +568,9 @@ A project cut from both faces of one stock holds four things more.
 Each is left out of the file when it says nothing, so a project with
 one side has none of them and is the file it was before they existed.
 
-> This build cuts the flat operations of a two-sided project from
-> either side (Profile, Pocket, Drill, Bore, Engrave, V-Carve and
-> Inlay), from the command line: `export` writes one set of programs a
-> side ([Programs by side](post-processors.md#programs-by-side)). It
-> does not yet cut a model from both sides: `check` and `export` refuse
-> a Surface Rough or a Surface Finish of a project whose stock has two
-> sides, by name, and then write nothing for either side. `simulate`
-> refuses a two-sided project, and the app does not show the bottom
-> side yet. Those arrive with the rest of two-sided machining.
+[Two-sided machining](two-sided.md) says what each of them does; this
+section says how the file holds them. `export` writes one set of
+programs a side ([Programs by side](post-processors.md#programs-by-side)).
 
 **The stock's `sides`**, after its `thickness_mm`:
 

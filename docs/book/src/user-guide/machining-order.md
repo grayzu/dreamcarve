@@ -35,6 +35,11 @@ more than one tool](post-processors.md#projects-with-more-than-one-tool).
 
 A disabled operation is left out and does not split a tool run.
 
+A project cut from [two sides](two-sided.md) is the one exception to
+list order: every top-side operation is cut, in list order, before any
+bottom-side one, since the stock is turned over once. Within a side the
+list's order holds, and no tool run joins the two sides.
+
 ## Machining order
 
 `machining_order` is a setting of each Profile, Pocket and Engrave. It says

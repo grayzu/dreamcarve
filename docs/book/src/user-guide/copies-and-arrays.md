@@ -18,7 +18,9 @@ from:
   the shapes it cuts already. A shape in an Inlay's drawn boundary puts
   its copy in the boundary too.
 - Each copy gets the original's [tabs](tabs.md), at the same places on
-  its outline.
+  its outline. In a two-sided project a copy of a model also gets its
+  own [model tabs](two-sided.md#tabs-on-a-model), and Paste brings
+  them into any two-sided project.
 
 So a part with its Profile and its tabs, arrayed into a row of five,
 is five parts ready to cut. The copies are made in one step, which one

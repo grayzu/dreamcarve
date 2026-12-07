@@ -20,6 +20,7 @@
 - [Carve a relief](quick-start/relief.md)
 - [Carve a lake from a picture](quick-start/lake.md)
 - [Design in a 3D modeller](quick-start/modeller.md)
+- [Carve a spoon from both sides](quick-start/spoon.md)
 
 # User guide
 
@@ -57,6 +58,7 @@
 - [Photo V-Carve operation](user-guide/photo-v-carve.md)
 - [Surface Rough operation](user-guide/surface-rough.md)
 - [Surface Finish operation](user-guide/surface-finish.md)
+- [Two-sided machining](user-guide/two-sided.md)
 - [Machining order and cut order](user-guide/machining-order.md)
 - [Toolpath preview](user-guide/toolpath-preview.md)
 - [Simulation](user-guide/simulation.md)
