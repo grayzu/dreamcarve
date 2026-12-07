@@ -196,16 +196,18 @@ fn fixtures() -> Vec<(&'static str, Project)> {
 }
 
 /// The lake bed's rough clears every level its cutter fits at, down to
-/// the bed. The stock is 8 mm, the hollow 5 mm deep, the end mill
-/// steps down 2 mm and leaves half a millimetre: the levels are 6, 4
-/// and the floor at 3.5 mm above the stock's bottom, and the hollow is
-/// 42 × 32 mm where the first must keep above it and 19 × 14 mm at the
-/// second, wide enough for the 6.35 mm cutter at both (at the floor it
-/// is a point). The rough cut the first alone from 2026-12-02 to
-/// 2026-12-06: the margin that continues at the picture's edge is in
-/// every level's section, and weighed with the picture's own it made
-/// the first level's section "the whole outline", under which nothing
-/// is cut.
+/// the bed. The stock is 8 mm, the hollow 5 mm deep, and the end mill
+/// leaves half a millimetre. With its own 4 mm step-down the levels are
+/// 4 mm and the floor at 3.5 mm above the stock's bottom, and the
+/// hollow is wide enough for the 6.35 mm cutter at the first alone (at
+/// the floor it is a point): the committed programs' one level. In
+/// steps of 2 mm they are 6, 4 and 3.5 mm, the hollow 42 × 32 mm where
+/// the first must keep above it and 19 × 14 mm at the second, and both
+/// are cut. The second was not, from 2026-12-02 to 2026-12-06: the
+/// margin that continues at the picture's edge is in every level's
+/// section, and weighed with the picture's own it made the first
+/// level's section "the whole outline", under which nothing is cut
+/// (the lake quick start's rough was one level of three).
 #[test]
 fn the_lake_beds_rough_reaches_every_level() {
     let project = lake_bed();
@@ -217,17 +219,28 @@ fn the_lake_beds_rough_reaches_every_level() {
             _ => None,
         })
         .expect("the rough");
-    let (toolpath, warnings) = dc_cam::generate_surface_rough(&project, rough).expect("it cuts");
-    assert!(warnings.is_empty(), "{warnings:?}");
-    let mut levels: Vec<f64> = toolpath
-        .moves
-        .windows(2)
-        .filter(|pair| pair[1].feed_mm_min.is_some() && (pair[0].to.z - pair[1].to.z).abs() < 1e-9)
-        .map(|pair| (pair[1].to.z * 1e6).round() / 1e6)
-        .collect();
-    levels.sort_by(f64::total_cmp);
-    levels.dedup();
-    assert_eq!(levels, [4.0, 6.0], "the levels it cuts along");
+    let levels = |rough: &SurfaceRoughOp| {
+        let (toolpath, warnings) =
+            dc_cam::generate_surface_rough(&project, rough).expect("it cuts");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let mut levels: Vec<f64> = toolpath
+            .moves
+            .windows(2)
+            .filter(|pair| {
+                pair[1].feed_mm_min.is_some() && (pair[0].to.z - pair[1].to.z).abs() < 1e-9
+            })
+            .map(|pair| (pair[1].to.z * 1e6).round() / 1e6)
+            .collect();
+        levels.sort_by(f64::total_cmp);
+        levels.dedup();
+        levels
+    };
+    assert_eq!(levels(rough), [4.0], "its own 4 mm step-down");
+    let finer = SurfaceRoughOp {
+        step_down_mm: Some(2.0),
+        ..rough.clone()
+    };
+    assert_eq!(levels(&finer), [4.0, 6.0], "in steps of 2 mm");
 }
 
 /// Each project is one a user could have: it validates with no error,
@@ -281,10 +294,10 @@ fn surface_programs_are_the_committed_ones() {
                 let estimate = estimates
                     .estimate(k)
                     .unwrap_or_else(|| panic!("{name} on {post}: program {k} has no estimate"));
-                // The lake bed's rough is two levels of its hollow and
-                // nothing round it: its rim is at the stock top and the
-                // margin round the picture stands at the rim (the
-                // maintainer's decision of 2026-12-02).
+                // The lake bed's rough is one level, 170 mm² of its
+                // hollow: its rim is at the stock top and the margin
+                // round the picture stands at the rim (the maintainer's
+                // decision of 2026-12-02), so 35 mm of path.
                 assert!(
                     estimate.feed_s > 1.0 && estimate.feed_mm > 30.0,
                     "{name} on {post}, program {k}: {estimate:?}"
