@@ -246,6 +246,21 @@ pub enum JobError {
         /// not.
         below_mm: f64,
     },
+    /// *Centre in thickness* was asked of a model taller than the stock
+    /// is thick ([`crate::model::ModelEdit::CentreInThickness`]): it
+    /// cannot be inside the stock however it is placed.
+    #[error(
+        "model `{name}` is {height_mm:.3} mm tall, taller than the stock's {thickness_mm:.3} mm: \
+         make the stock thicker, or the model smaller"
+    )]
+    ModelTallerThanStock {
+        /// The model's name.
+        name: String,
+        /// Its height as placed, mm.
+        height_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+    },
     /// An alignment hole's diameter is not a length above 0
     /// ([`crate::sides::alignment_holes`]).
     #[error("an alignment hole's diameter must be a length above 0 mm, not {diameter_mm}")]

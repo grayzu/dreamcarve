@@ -3,49 +3,26 @@
 
 //! *Centre in thickness* (two-sided functional spec, capability 158;
 //! `docs/specs/phase-7/two-sided-design.md`, "Linked models and
-//! copies"): a model moved in Z, keeping its height, so that its edge
-//! line, the line both sides cut to, is half way up the stock. Held on
-//! the three generated two-faced shapes against their closed forms.
+//! copies"): a model moved in Z, keeping its height, so that as much
+//! stock is left above it as below it: its overall height, its bottom to
+//! its top, centred in the stock's thickness (the maintainer's decision
+//! of 2026-12-07). It always succeeds when the model is no taller than
+//! the stock, and is refused by name when it is taller. Held on the three
+//! generated two-faced shapes and on a heightmap.
 
 use dc_geometry::Point;
 use dc_geometry::mesh::shapes::{self, TwoFaced};
 use dc_job::JobError;
 use dc_job::model::{ModelEdit, edit};
-use dc_project::{Flip, Project, SideError, Sides};
+use dc_project::test_support::relief_project;
+use dc_project::{Flip, InstanceId, ModelId, Project, SideError, Sides};
 
 use crate::common::{SPOON_AT, two_faced_project};
 
-/// How near half the stock's thickness the closed form's edge line is
-/// after centring, mm. The edge line is read from the mesh by
-/// `dc_cam::surface::rim` (the rule both sides cut to) and the heights
-/// are rounded to 10⁻⁶ mm. Measured: 0.0006 mm on the lens, under
-/// 10⁻⁴ on the ball and 0.0035 on the spoon, whose two faces lean
-/// differently beside the outline.
-const CENTRED_MM: f64 = 0.01;
+/// How equal the stock above and below the centred model is, and how
+/// near its old height its height stays, mm.
+const EQUAL_MM: f64 = 1e-9;
 
-/// The closed form's edge line as one height, mm above the shape's own
-/// lowest point: the mean of its height round the outline, each stretch
-/// of the outline weighted by its length (the edge is straight between
-/// two corners, so a stretch's mean is its ends' mean).
-fn mean_edge_mm(shape: &TwoFaced) -> f64 {
-    let edge = shape.edge_line();
-    let lowest_mm = shape
-        .mesh()
-        .positions()
-        .iter()
-        .map(|p| p.z)
-        .fold(f64::INFINITY, f64::min);
-    let (mut sum, mut length_mm) = (0.0, 0.0);
-    for (a, b) in edge.iter().zip(edge.iter().cycle().skip(1)) {
-        let long_mm = a.xy().distance_to(b.xy());
-        sum += long_mm * f64::midpoint(a.z, b.z);
-        length_mm += long_mm;
-    }
-    sum / length_mm - lowest_mm
-}
-
-/// The three shapes, each in a stock with room to centre it, its model
-/// placed `low_mm` above the bed: (what, shape, stock, where in plan).
 /// A case: its name, the shape, the stock's size and where in plan.
 type Case = (&'static str, TwoFaced, (f64, f64, f64), Point);
 
@@ -62,7 +39,7 @@ fn cases() -> Vec<Case> {
         (
             "spoon",
             shapes::two_sided_spoon(),
-            (270.0, 80.0, 36.0),
+            (270.0, 80.0, 25.0),
             Point::new(SPOON_AT.0, SPOON_AT.1),
         ),
     ]
@@ -74,128 +51,182 @@ fn placed(shape: &TwoFaced, stock: (f64, f64, f64), at: Point, low_mm: f64, flip
     two_faced_project(shape, stock, at, low_mm, flip, 0.0)
 }
 
-fn centred(project: &Project) -> Result<Project, JobError> {
+/// The relief's heightmap (`Terrain 1`, 3 mm high) in a two-sided stock
+/// 12 mm thick, from `low_mm` above the bed.
+fn heightmap(flip: Flip, low_mm: f64) -> (Project, ModelId, InstanceId) {
+    let mut project = relief_project();
+    project.stock.thickness_mm = Some(12.0);
+    project.stock.sides = Sides::Two { flip };
+    let instance = InstanceId::new("i3");
+    let model = project.models[1].id.clone();
+    let terrain = project
+        .instances
+        .iter_mut()
+        .find(|i| i.id == instance)
+        .expect("the terrain");
+    terrain.z_bottom_mm = Some(low_mm);
+    terrain.z_top_mm = Some(low_mm + 3.0);
+    (project, model, instance)
+}
+
+fn centre(project: &Project, model: &ModelId, instance: &InstanceId) -> Result<Project, JobError> {
     edit(
         project,
-        &project.models[0].id,
+        model,
         &ModelEdit::CentreInThickness {
-            instance: project.instances[0].id.clone(),
+            instance: instance.clone(),
         },
     )
 }
 
-/// Capability 158, as the coordinator's brief has it: after *Centre in
-/// thickness* the model's edge line (the closed form's, as one height)
-/// is half way up the stock within [`CENTRED_MM`], so there is as much
-/// stock above the line as below it; the model keeps its height; and a
-/// second centring changes nothing. From a model low in the stock and
-/// from one high in it, both flips.
+fn centred(project: &Project) -> Result<Project, JobError> {
+    centre(project, &project.models[0].id, &project.instances[0].id)
+}
+
+/// Holds one centring of instance `id` of `before` that gave `after`:
+/// as much stock above the model as below it, its height kept, nothing
+/// else moved, and a second centring changes nothing.
+fn assert_centred(case: &str, before: &Project, after: &Project, model: &ModelId, id: &InstanceId) {
+    let thickness_mm = after.stock.thickness_mm.unwrap();
+    let height = |p: &Project| {
+        let i = p.instances.iter().find(|i| i.id == *id).unwrap();
+        (i.z_top_mm.unwrap(), i.z_bottom_mm.unwrap())
+    };
+    let ((top, bottom), (was_top, was_bottom)) = (height(after), height(before));
+    let (above_mm, below_mm) = (thickness_mm - top, bottom);
+    println!("measured: {case}: {above_mm:.9} above, {below_mm:.9} below");
+    assert!(
+        (above_mm - below_mm).abs() <= EQUAL_MM,
+        "{case}: {above_mm} above, {below_mm} below"
+    );
+    assert!(
+        ((top - bottom) - (was_top - was_bottom)).abs() <= EQUAL_MM,
+        "{case}: the height is kept: {} for {}",
+        top - bottom,
+        was_top - was_bottom
+    );
+    assert!(top <= thickness_mm && bottom >= 0.0, "{case}: in the stock");
+    let mut same = after.clone();
+    let at = same.instances.iter().position(|i| i.id == *id).unwrap();
+    same.instances[at] = before.instances[at].clone();
+    assert_eq!(&same, before, "{case}: only the heights change");
+    assert_eq!(
+        &centre(after, model, id).unwrap(),
+        after,
+        "{case}: idempotent"
+    );
+}
+
+/// Capability 158, as the maintainer decided on 2026-12-07: after
+/// *Centre in thickness* the stock above the model and below it are
+/// equal within 10⁻⁹ mm, the model keeps its height within 10⁻⁹ mm,
+/// nothing else moves, and a second centring changes nothing. The lens,
+/// the ball, the spoon (in 25 mm stock, 1.5 mm each way) and a
+/// heightmap; from low in the stock and from high in it; both flips.
 #[test]
-fn centring_puts_the_edge_line_half_way_up_and_is_idempotent() {
+fn centring_leaves_as_much_stock_above_the_model_as_below_it() {
     for flip in [Flip::LeftToRight, Flip::FrontToBack] {
         for (what, shape, stock, at) in cases() {
-            let thickness_mm = stock.2;
-            let edge_mm = mean_edge_mm(&shape);
-            for low_mm in [0.5, 2.0] {
+            for low_mm in [0.25, 2.0] {
                 let mut project = placed(&shape, stock, at, low_mm, flip);
                 let height_mm = {
                     let i = &project.instances[0];
                     i.z_top_mm.unwrap() - i.z_bottom_mm.unwrap()
                 };
-                // From above the middle too: the model as high as the
-                // stock lets it stand.
                 if low_mm > 1.0 {
-                    let top = thickness_mm - 0.25;
+                    let top = stock.2 - 0.25;
                     project.instances[0].z_top_mm = Some(top);
                     project.instances[0].z_bottom_mm = Some(top - height_mm);
                 }
                 let case = format!("{what}, {flip:?}, from {low_mm}");
                 let after = centred(&project).unwrap_or_else(|e| panic!("{case}: {e}"));
-                let i = &after.instances[0];
-                let (top, bottom) = (i.z_top_mm.unwrap(), i.z_bottom_mm.unwrap());
-                let line_mm = bottom + edge_mm;
-                let (above_mm, below_mm) = (thickness_mm - line_mm, line_mm);
-                println!(
-                    "measured: {case}: edge line at {line_mm:.4} of {thickness_mm}, \
-                     {above_mm:.4} above and {below_mm:.4} below"
+                let (model, id) = (
+                    project.models[0].id.clone(),
+                    project.instances[0].id.clone(),
                 );
-                assert!(
-                    (line_mm - thickness_mm / 2.0).abs() <= CENTRED_MM,
-                    "{case}: the edge line is at {line_mm}"
-                );
-                assert!(
-                    (above_mm - below_mm).abs() <= 2.0 * CENTRED_MM,
-                    "{case}: {above_mm} above, {below_mm} below"
-                );
-                assert!(
-                    ((top - bottom) - height_mm).abs() <= 2e-6,
-                    "{case}: the height is kept: {} for {height_mm}",
-                    top - bottom
-                );
-                assert!(top <= thickness_mm && bottom >= 0.0, "{case}: in the stock");
-                // Nothing else moved.
-                let mut same = after.clone();
-                same.instances[0] = project.instances[0].clone();
-                assert_eq!(same, project, "{case}: only the heights change");
-                // Again: nothing to do.
-                assert_eq!(centred(&after).unwrap(), after, "{case}: idempotent");
+                assert_centred(&case, &project, &after, &model, &id);
             }
+        }
+        for low_mm in [0.0, 8.5] {
+            let (project, model, id) = heightmap(flip, low_mm);
+            let case = format!("heightmap, {flip:?}, from {low_mm}");
+            let after = centre(&project, &model, &id).unwrap_or_else(|e| panic!("{case}: {e}"));
+            assert_centred(&case, &project, &after, &model, &id);
+            let i = after.instances.iter().find(|i| i.id == id).unwrap();
+            assert_eq!(
+                (i.z_bottom_mm, i.z_top_mm),
+                (Some(4.5), Some(7.5)),
+                "{case}"
+            );
         }
     }
 }
 
-/// What *Centre in thickness* refuses, with nothing changed: a project
-/// with one side (the command is not offered there), a stock too thin
-/// for the model centred on its edge line (the lens's edge is a third of
-/// the way up it, so centred in 10 mm it would stand 1 mm above the
-/// top), and an instance that is not the model's.
+/// It always succeeds when the model is no taller than the stock: the
+/// lens, 9 mm high, in stock 9 mm thick (nothing left either way) and
+/// 10 mm thick (half a millimetre each way). Refused by name, with
+/// nothing changed, only when the model is taller (in 8 mm), with one
+/// side (the command is not offered there) and for an instance that is
+/// not the model's.
 #[test]
-fn centring_is_refused_with_one_side_and_where_the_model_would_not_fit() {
+fn centring_succeeds_whenever_the_model_fits_and_refuses_one_taller() {
     let lens = shapes::lens(14.0, 6.0, 3.0, 48, 8);
-    let mut one_sided = placed(
-        &lens,
-        (40.0, 40.0, 15.0),
-        Point::new(20.0, 20.0),
-        0.5,
-        Flip::LeftToRight,
+    let in_stock = |thickness_mm: f64| {
+        placed(
+            &lens,
+            (40.0, 40.0, thickness_mm),
+            Point::new(20.0, 20.0),
+            0.0,
+            Flip::LeftToRight,
+        )
+    };
+    let height_mm = {
+        let i = &in_stock(15.0).instances[0];
+        i.z_top_mm.unwrap() - i.z_bottom_mm.unwrap()
+    };
+    assert!((height_mm - 9.0).abs() < 1e-3, "{height_mm}");
+    for (thickness_mm, each_mm) in [(height_mm, 0.0), (10.0, (10.0 - height_mm) / 2.0)] {
+        let project = in_stock(thickness_mm);
+        let after = centred(&project).unwrap_or_else(|e| panic!("{thickness_mm}: {e}"));
+        let i = &after.instances[0];
+        assert!(
+            (i.z_bottom_mm.unwrap() - each_mm).abs() <= EQUAL_MM,
+            "{i:?}"
+        );
+        assert!(
+            (thickness_mm - i.z_top_mm.unwrap() - each_mm).abs() <= EQUAL_MM,
+            "{i:?}"
+        );
+    }
+
+    let thin = in_stock(8.0);
+    let refused = centred(&thin).unwrap_err();
+    let JobError::ModelTallerThanStock {
+        name,
+        height_mm: tall_mm,
+        thickness_mm,
+    } = &refused
+    else {
+        panic!("{refused:?}");
+    };
+    assert!((tall_mm - height_mm).abs() < 1e-9 && (*thickness_mm - 8.0).abs() < 1e-12);
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "model `{name}` is {tall_mm:.3} mm tall, taller than the stock's 8.000 mm: make the \
+             stock thicker, or the model smaller"
+        )
     );
+
+    let mut one_sided = in_stock(15.0);
     one_sided.stock.sides = Sides::One;
     assert!(matches!(
         centred(&one_sided),
         Err(JobError::Side(SideError::OneSided))
     ));
 
-    let thin = placed(
-        &lens,
-        (40.0, 40.0, 10.0),
-        Point::new(20.0, 20.0),
-        0.5,
-        Flip::LeftToRight,
-    );
-    let refused = centred(&thin).unwrap_err();
-    let JobError::CentredOutOfStock {
-        above_mm, below_mm, ..
-    } = refused
-    else {
-        panic!("{refused:?}");
-    };
-    assert!((above_mm - 1.0).abs() < 0.01, "{above_mm}");
-    assert!(below_mm.abs() < 1e-9, "{below_mm}");
-
-    let project = placed(
-        &lens,
-        (40.0, 40.0, 15.0),
-        Point::new(20.0, 20.0),
-        0.5,
-        Flip::LeftToRight,
-    );
-    let other = edit(
-        &project,
-        &project.models[0].id,
-        &ModelEdit::CentreInThickness {
-            instance: dc_project::InstanceId::new("nowhere"),
-        },
-    );
+    let project = in_stock(15.0);
+    let other = centre(&project, &project.models[0].id, &InstanceId::new("nowhere"));
     assert!(
         matches!(other, Err(JobError::NotAnInstanceOf { .. })),
         "{other:?}"
