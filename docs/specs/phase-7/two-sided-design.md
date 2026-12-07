@@ -939,9 +939,10 @@ where it departs from the above:*
   hundredth of a millimetre outside the outline. The other view takes
   the highest of `T −` the same readings, so between the two views the
   body is `thickness` plus what the line climbs across half a
-  millimetre, never less. Measured: the two views' floors are
-  `thickness` apart within 10⁻⁹ mm on the lens and the ball, and at
-  most 0.015 mm more on the spoon.
+  millimetre, never less. Measured: the stock left is the thickness
+  within 0.001 mm at its thinnest on the lens, the ball and three of
+  the spoon's tabs, and 0.04 mm more at the spoon's neck, where the
+  line climbs.
 - **The edge line is read for a tab whatever the boundary.** *Around
   the model*, *The whole stock* and *Inside shapes* read no edge line
   for their own cut, and cut far below it from both sides: a `Rim` is
@@ -957,13 +958,16 @@ where it departs from the above:*
 - **What is left** (`surface::tests::tabs`, two heightfields cut with
   the cutters' shapes). Thickness, over the whole body: 4.000 to 4.027
   of 4 on the lens (Parallel), 6.000 to 6.061 of 6 on the ball
-  (Waterline; 6.000 after the rough alone), 5.000 to 5.029 of 5 on the
+  (Waterline; 6.000 after the rough alone), 5.000 to 5.056 of 5 on the
   spoon. Width at that thickness: the width and a cutter's diameter,
-  within the cells measured in (8.0 to 8.4 of 5, 9.0 to 9.4 of 6, 10.4
-  to 11.4 of 8, ball nose 3.175 mm): the cutter comes no nearer the
-  bar's sides than its radius. Away from the tabs the web is what
-  slice 28 measured (0.043 mm on the lens, 0.75 on the ball, 0.43 on
-  the spoon).
+  within the cells measured in and less where a line across the bar
+  leaves the ring (8.0 to 8.4 of 5, 8.25 to 9.4 of 6, 8.75 to 11.1 of
+  8, ball nose 3.175 mm): the cutter comes no nearer the bar's sides
+  than its radius. One of the spoon's tabs is at its neck, where the
+  outline bends inward most: its whole body stands, and no line across
+  it is clear of the model to measure more. Away from the tabs the web
+  is what slice 28 measured (0.043 mm on the lens, 0.75 on the ball,
+  0.43 on the spoon).
 - **A tab that cannot stand stops its operations**
   (`CamError::SurfaceModelTab { op, tab, instance, problem }`): a width
   or a thickness that is no size, or a thickness above the stock's

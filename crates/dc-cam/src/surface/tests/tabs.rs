@@ -285,10 +285,48 @@ fn tabbed_ball(flip: Flip) -> Tabbed {
     Tabbed::new(ball(flip), &[0.03, 0.28, 0.53, 0.78], 6.0, 6.0)
 }
 
-/// The two-sided spoon with four tabs 8 mm wide and 5 mm thick: on its
-/// bowl, each side of its handle, and by its neck.
+/// How far behind its chord a stretch `width_mm` long, with its middle
+/// `at_mm` round `ring`, reaches, mm: above 0 where the outline bends
+/// inward, so that the model is hollow there seen from outside.
+fn inward_mm(ring: &Ring, at_mm: f64, width_mm: f64) -> f64 {
+    let (from, to) = (
+        ring.at(at_mm - width_mm / 2.0),
+        ring.at(at_mm + width_mm / 2.0),
+    );
+    let chord_mm = from.distance_to(to);
+    let out = ((to.y - from.y) / chord_mm, -(to.x - from.x) / chord_mm);
+    (0..=40)
+        .map(|k| ring.at(at_mm - width_mm / 2.0 + width_mm * f64::from(k) / 40.0))
+        .map(|p| -((p.x - from.x) * out.0 + (p.y - from.y) * out.1))
+        .fold(0.0, f64::max)
+}
+
+/// The two-sided spoon with four tabs 8 mm wide and 5 mm thick: three
+/// round its bowl and its handle, and one at its neck, where its
+/// outline bends inward most. There the points whose nearest point of
+/// the outline is on the tab's stretch narrow as they go outward, and a
+/// tab must not: its body is a bar, as wide out at the stock as at the
+/// model.
 fn tabbed_spoon(flip: Flip) -> Tabbed {
-    Tabbed::new(spoon(flip), &[0.08, 0.33, 0.52, 0.86], 8.0, 5.0)
+    const WIDTH_MM: f64 = 8.0;
+    let sided = spoon(flip);
+    let ring = Ring::of(sided.shape.outline());
+    let (hollow_mm, neck) = (0..600)
+        .map(|k| f64::from(k) / 600.0)
+        .map(|place| (inward_mm(&ring, place * ring.length_mm(), WIDTH_MM), place))
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .unwrap();
+    assert!(
+        hollow_mm > 0.05,
+        "the spoon's neck bends inward by {hollow_mm} mm over a tab"
+    );
+    let tabbed = Tabbed::new(sided, &[0.08, 0.33, 0.52, neck], WIDTH_MM, 5.0);
+    assert!(
+        tabbed.bars[3].back_mm > 0.05,
+        "the tab at the neck, {neck} of the way round: {:?}",
+        tabbed.bars[3]
+    );
+    tabbed
 }
 
 /// Where a cutter is put down along `toolpath`: both ends of each
@@ -788,9 +826,14 @@ struct Left {
     thinnest_mm: f64,
     thickest_mm: f64,
     cells: usize,
+    /// How far across the bar those cells reach, mm: all of them are
+    /// that thick.
+    across_mm: f64,
     /// How wide the stock is left at the tab's full thickness, across
     /// the bar, at the narrowest of the lines across it that were
-    /// measured, mm; and at the widest.
+    /// measured, mm; and at the widest. No line is measured where the
+    /// outline bends inward so far that every line across the bar runs
+    /// into the model.
     narrowest_mm: f64,
     widest_mm: f64,
 }
@@ -856,10 +899,12 @@ fn left_by(
             thinnest_mm: f64::INFINITY,
             thickest_mm: f64::NEG_INFINITY,
             cells: 0,
+            across_mm: 0.0,
             narrowest_mm: f64::INFINITY,
             widest_mm: 0.0,
         })
         .collect();
+    let mut sides = vec![(f64::INFINITY, f64::NEG_INFINITY); tabbed.bars.len()];
     let mut away = Away {
         most_mm: f64::NEG_INFINITY,
         least_mm: f64::INFINITY,
@@ -876,12 +921,15 @@ fn left_by(
             if beyond_mm < 2.0 * cell_mm || beyond_mm > reach_mm {
                 continue;
             }
-            for (bar, left) in tabbed.bars.iter().zip(&mut lefts) {
+            for ((bar, left), side) in tabbed.bars.iter().zip(&mut lefts).zip(&mut sides) {
                 if bar.holds(p, cell_mm) {
                     let web_mm = web_mm(i, j);
                     left.cells += 1;
                     left.thinnest_mm = left.thinnest_mm.min(web_mm);
                     left.thickest_mm = left.thickest_mm.max(web_mm);
+                    let (_, across_mm) = bar.offsets_mm(p);
+                    *side = (side.0.min(across_mm), side.1.max(across_mm));
+                    left.across_mm = side.1 - side.0;
                 }
             }
             if tabbed.off_bars_mm(p) >= clear_mm
@@ -895,8 +943,9 @@ fn left_by(
             }
         }
     }
-    // Across each bar, on lines a cell apart in the nearer half of the
-    // ring: how wide the stock stands at the tab's whole thickness.
+    // Across each bar, on lines a cell apart in the nearer two thirds
+    // of the ring: how wide the stock stands at the tab's whole
+    // thickness.
     for (bar, left) in tabbed.bars.iter().zip(&mut lefts) {
         #[allow(
             clippy::cast_possible_truncation,
@@ -906,15 +955,16 @@ fn left_by(
         let index = |v: f64, count: usize| ((v / cell_mm).floor().max(0.0) as usize).min(count - 1);
         let (i_of, j_of) = (|x: f64| index(x, nx), |y: f64| index(y, ny));
         let step_mm = cell_mm / 2.0;
-        let mut outward_mm = 0.0;
+        // From where the stretch is farthest behind its chord.
+        let mut outward_mm = -bar.back_mm;
         while outward_mm < reach_mm + bar.width_mm {
             outward_mm += cell_mm;
             let on_line = bar.point(outward_mm, 0.0);
             let beyond_mm = sided.beyond_mm(on_line);
-            if beyond_mm < 2.0 * cell_mm || beyond_mm > reach_mm / 2.0 {
+            if beyond_mm < 2.0 * cell_mm || beyond_mm > 0.65 * reach_mm {
                 continue;
             }
-            let mut wide_mm = 0.0;
+            let (mut wide_mm, mut into_model) = (0.0, false);
             for sign in [1.0, -1.0] {
                 let mut across_mm = 0.0;
                 loop {
@@ -924,8 +974,14 @@ fn left_by(
                     // To where the stock is thinner, or the line leaves
                     // the ring both sides' cutters go round in.
                     let beyond_mm = sided.beyond_mm(p);
+                    if beyond_mm < cell_mm {
+                        // Where the outline bends inward a line across
+                        // the bar runs into the model: no width is read
+                        // from it.
+                        into_model = true;
+                        break;
+                    }
                     if !on_stock
-                        || beyond_mm < cell_mm
                         || beyond_mm > reach_mm
                         || web_mm(i_of(p.x), j_of(p.y)) < bar.thickness_mm - 0.02
                     {
@@ -935,8 +991,10 @@ fn left_by(
                 }
                 wide_mm += across_mm - step_mm;
             }
-            left.narrowest_mm = left.narrowest_mm.min(wide_mm);
-            left.widest_mm = left.widest_mm.max(wide_mm);
+            if !into_model {
+                left.narrowest_mm = left.narrowest_mm.min(wide_mm);
+                left.widest_mm = left.widest_mm.max(wide_mm);
+            }
         }
     }
     (lefts, away)
@@ -961,10 +1019,14 @@ fn wider_mm(radius_mm: f64) -> f64 {
 /// over front to back), all with the ball nose at 0 past the edge line.
 ///
 /// - **At each tab the stock left is at least the tab asked for**:
-///   over the whole body it is nowhere thinner than the thickness
+///   over the whole body, from a cell inside one side of the bar to a
+///   cell inside the other, it is nowhere thinner than the thickness
 ///   (within the reading of the edge line, which both sides share), and
-///   at that thickness it is at least the width wide all the way
-///   across the cut. It is thicker by the ridges between passes and the
+///   on every line across the bar that is clear of the model it stands
+///   at that thickness at least the width wide. (The spoon's tab at its
+///   neck, on an inward bend, has no such line in the finish's narrow
+///   ring: its whole body stands, and `no_move_of_any_strategy_enters_
+///   a_tab` holds every cutter out of it.) It is thicker by the ridges between passes and the
 ///   reading at most (a rough leaves up to its step-down more on each
 ///   face), and wider by [`wider_mm`] at most.
 /// - **Away from the tabs** (a cutter's diameter and a millimetre from
@@ -1049,6 +1111,20 @@ fn each_tab_is_left_at_its_width_and_thickness() {
                     left.thickest_mm,
                     bar.thickness_mm
                 );
+                // The whole body stands, from a cell inside one side
+                // of the bar to a cell inside the other.
+                assert!(
+                    left.across_mm >= bar.width_mm - 2.0 * width_cells_mm,
+                    "{case}: the body stands {} mm across, of {} asked",
+                    left.across_mm,
+                    bar.width_mm
+                );
+                // On an inward bend no line across the bar is clear of
+                // the model in so narrow a ring.
+                assert!(
+                    left.narrowest_mm.is_finite() || bar.back_mm > 0.05,
+                    "{case}: no line across the bar was measured"
+                );
                 assert!(
                     left.narrowest_mm >= bar.width_mm - width_cells_mm,
                     "{case}: left {} mm wide, of {} asked",
@@ -1099,7 +1175,8 @@ fn each_tab_is_left_at_its_width_and_thickness() {
                     bar.thickness_mm
                 );
                 assert!(
-                    left.narrowest_mm >= bar.width_mm - width_cells_mm,
+                    left.narrowest_mm.is_finite()
+                        && left.narrowest_mm >= bar.width_mm - width_cells_mm,
                     "{case}: left {} mm wide, of {} asked",
                     left.narrowest_mm,
                     bar.width_mm
