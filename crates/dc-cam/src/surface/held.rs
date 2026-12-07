@@ -92,7 +92,6 @@ impl Surface {
             .map(|target| Warning::SurfaceFreesModel {
                 op: self.op.clone(),
                 instance: target.instance.clone(),
-                instance_name: target.name.clone(),
                 to_edge: self.to_edge,
             })
             .collect()

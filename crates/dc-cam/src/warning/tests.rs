@@ -1015,19 +1015,17 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
             Warning::SurfaceFreesModel {
                 op: op(),
                 instance: InstanceId::new("i2"),
-                instance_name: "Cone 1".into(),
                 to_edge: true,
             },
-            "its cut round model `Cone 1` (instance `i2`) reaches the stock bottom all the way round, so it frees the model with nothing holding it; raise the model in the stock with Top so a skin is left under it, or cut it out with a Profile and tabs instead",
+            "its cut round the model of instance `i2` reaches the stock bottom all the way round, so it frees the model with nothing holding it; raise the model in the stock with Top so a skin is left under it, or cut it out with a Profile and tabs instead",
         ),
         (
             Warning::SurfaceFreesModel {
                 op: op(),
                 instance: InstanceId::new("i2"),
-                instance_name: "Block 1".into(),
                 to_edge: false,
             },
-            "its cut round model `Block 1` (instance `i2`) reaches the stock bottom all the way round, so it frees the model with nothing holding it; raise the model in the stock with Top so a skin is left under it, or cut it out with a Profile and tabs instead (the boundary To the model's edge leaves the cut round a model to the Profile)",
+            "its cut round the model of instance `i2` reaches the stock bottom all the way round, so it frees the model with nothing holding it; raise the model in the stock with Top so a skin is left under it, or cut it out with a Profile and tabs instead (the boundary To the model's edge leaves the cut round a model to the Profile)",
         ),
     ]
 }

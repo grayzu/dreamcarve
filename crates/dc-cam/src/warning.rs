@@ -1313,8 +1313,6 @@ pub enum Warning {
         op: OperationId,
         /// The model's instance.
         instance: InstanceId,
-        /// Its name.
-        instance_name: String,
         /// Whether the operation's boundary is *To the model's edge*.
         to_edge: bool,
     },
@@ -2581,13 +2579,10 @@ impl fmt::Display for Warning {
                 diameter(*diameter_mm)
             ),
             Self::SurfaceFreesModel {
-                instance,
-                instance_name,
-                to_edge,
-                ..
+                instance, to_edge, ..
             } => write!(
                 f,
-                "its cut round model `{instance_name}` (instance `{instance}`) reaches the stock bottom all the way round, so it frees the model with nothing holding it; raise the model in the stock with Top so a skin is left under it, or cut it out with a Profile and tabs instead{}",
+                "its cut round the model of instance `{instance}` reaches the stock bottom all the way round, so it frees the model with nothing holding it; raise the model in the stock with Top so a skin is left under it, or cut it out with a Profile and tabs instead{}",
                 if *to_edge {
                     ""
                 } else {
