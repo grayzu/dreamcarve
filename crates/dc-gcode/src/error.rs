@@ -36,25 +36,20 @@ pub enum ExportError {
         /// The operation.
         op: OperationId,
     },
-    /// A surface operation of a project cut from two sides: its programs
-    /// are not built yet (two-sided design addendum, `docs/specs/phase-7/
-    /// two-sided-design.md`, slice 28: surfaces from below, and the edge
-    /// line each side stops at). Refused by the emitter whatever its
-    /// caller checked, so that a two-sided model is never written as if
-    /// it had one side.
+    /// A surface operation of a project cut from two sides cuts round a
+    /// model with tabs, and leaving a model's tabs standing is not built
+    /// yet (two-sided design addendum, `docs/specs/phase-7/
+    /// two-sided-design.md`, slice 29). Refused by the emitter whatever
+    /// its caller checked, so that no program is written that cuts away
+    /// tabs the project holds.
     #[error(
-        "operation `{op}` is a surface operation {what}, and this build of DreamCarve cannot write a two-sided project's surface programs yet (two-sided machining, slice 28); nothing is exported",
-        what = if *.bottom {
-            "on the bottom side"
-        } else {
-            "in a project cut from two sides"
-        }
+        "operation `{op}` cuts round instance `{instance}`, a model with tabs, and this build of DreamCarve cannot leave a model's tabs standing yet (two-sided machining, slice 29); nothing is exported"
     )]
-    SidesNotBuilt {
+    ModelTabsNotBuilt {
         /// The surface operation.
         op: OperationId,
-        /// Whether it is on the bottom side.
-        bottom: bool,
+        /// The first of its targets that has a tab.
+        instance: dc_project::InstanceId,
     },
     /// One program would hold moves of both sides (S28): the stock is
     /// turned over between them, so each side is cut by programs of its

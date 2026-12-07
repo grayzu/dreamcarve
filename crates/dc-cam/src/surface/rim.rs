@@ -39,6 +39,20 @@
 //! the grids a strategy drops its cutter on, the grid the sections are
 //! contoured from, and `floor_at`.
 //!
+//! **The edge line.** A stock cut from both sides is cut round a model
+//! down to the model's edge line from each, and no further
+//! (`docs/specs/phase-7/two-sided-design.md`, "The edge line, from both
+//! faces"). For that a stretch also holds the lowest the meshes reach
+//! over it, found the same way, and its edge is [`edge_of_band`] of the
+//! two: with what the design takes until its open question 7 is
+//! settled, their middle. [`Rim::edge_at`] and [`Rim::edge_over`] are
+//! to the edge what [`Rim::at`] and [`Rim::highest_over`] are to the
+//! rim. The other side's view holds the same mesh turned over, so it
+//! reads `T − lowest` and `T − highest` at the same stretch, and its
+//! edge is this one's turned: the two sides meet without either knowing
+//! the other. A project with one side reads no lowest and no edge, and
+//! its rim is what it was.
+//!
 //! Y-up: an outline's rings are read by the even-odd rule and by
 //! distance, so no winding is read.
 
@@ -193,6 +207,32 @@ struct Stretch {
     /// The rim's height here, mm above the stock bottom; `None` where
     /// no mesh is near.
     z_mm: Option<f64>,
+    /// The lowest the meshes reach here, mm above the stock bottom:
+    /// read for a stock cut from both sides alone, and `None` otherwise
+    /// and where no mesh is near.
+    low_mm: Option<f64>,
+}
+
+/// The edge line's height at a stretch of the outline where the meshes
+/// reach from `lowest_mm` to `highest_mm`, mm.
+///
+/// On a model with a rounded edge the two are one height but for the
+/// lean of the facets beside the outline, and that is the line where
+/// the model is widest. On a model with an upright wall at its outline
+/// they are the wall's foot and its top, and "the line where the model
+/// is widest" (functional capability 162) is a band of heights, not a
+/// line.
+///
+/// **Open question 7 of the two-sided design addendum
+/// (`docs/specs/phase-7/two-sided-design.md`; functional open question
+/// 11) is not settled.** Until the maintainer decides, this takes what
+/// the design takes: the middle of the band, so each side cuts half
+/// the wall and after both the stock is cut through. This function is
+/// the one place that choice is made: every reader of the edge line
+/// has it from here, through [`Rim::edge_at`] and [`Rim::edge_over`].
+/// A project with one side never asks, and keeps its rim.
+pub(crate) fn edge_of_band(highest_mm: f64, lowest_mm: f64) -> f64 {
+    f64::midpoint(highest_mm, lowest_mm)
 }
 
 impl Stretch {
@@ -209,6 +249,12 @@ impl Stretch {
 
     fn bounds(&self) -> Rect {
         Rect::from_point(self.a).including(self.b)
+    }
+
+    /// The edge line's height here ([`edge_of_band`]); `None` where no
+    /// mesh is near, and for a rim that read no lowest.
+    fn edge_mm(&self) -> Option<f64> {
+        Some(edge_of_band(self.z_mm?, self.low_mm?))
     }
 }
 
@@ -235,8 +281,12 @@ pub(crate) struct Rim {
 
 impl Rim {
     /// The rim of the meshes `mesh`, placed, along `outline`, the
-    /// models' outline; `None` when the outline has no stretch.
-    pub(crate) fn of(outline: &[Region], mesh: &TriMesh) -> Option<Self> {
+    /// models' outline; `None` when the outline has no stretch. With
+    /// `edge`, each stretch also holds the lowest the meshes reach over
+    /// it, for the edge line of a stock cut from both sides (module
+    /// docs); without, the rim alone, as a project with one side reads
+    /// it.
+    pub(crate) fn of(outline: &[Region], mesh: &TriMesh, edge: bool) -> Option<Self> {
         let mut stretches = Vec::new();
         for contour in outline
             .iter()
@@ -266,7 +316,12 @@ impl Rim {
                 };
                 for k in 0..pieces {
                     if let (Some(a), Some(b)) = (point(k), point(k + 1)) {
-                        stretches.push(Stretch { a, b, z_mm: None });
+                        stretches.push(Stretch {
+                            a,
+                            b,
+                            z_mm: None,
+                            low_mm: None,
+                        });
                     }
                 }
             }
@@ -277,7 +332,13 @@ impl Rim {
             .reduce(|all, r| all.including(r.min).including(r.max))?;
         let faces = Faces::of(mesh);
         for stretch in &mut stretches {
-            stretch.z_mm = faces.highest_along(stretch.a, stretch.b);
+            if edge {
+                let span = faces.span_along(stretch.a, stretch.b, true);
+                stretch.z_mm = span.map(|(_, highest_mm)| highest_mm);
+                stretch.low_mm = span.map(|(lowest_mm, _)| lowest_mm);
+            } else {
+                stretch.z_mm = faces.highest_along(stretch.a, stretch.b);
+            }
         }
         let boxes: Vec<Rect> = stretches.iter().map(Stretch::bounds).collect();
         let index = Buckets::of(bounds, &boxes);
@@ -495,6 +556,59 @@ impl Rim {
         highest
     }
 
+    /// The lowest and the highest edge line of the stretches within
+    /// `within_mm` of `p` that hold one, in that order; `None` when
+    /// none does.
+    fn edges_within(&self, p: Point, within_mm: f64) -> Option<(f64, f64)> {
+        let index = &self.index;
+        let ((i0, i1), (j0, j1)) = index.span(Rect {
+            min: Point::new(p.x - within_mm, p.y - within_mm),
+            max: Point::new(p.x + within_mm, p.y + within_mm),
+        });
+        let mut found: Option<(f64, f64)> = None;
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                for &id in index.held(i, j) {
+                    let Some(s) = self.stretches.get(id as usize) else {
+                        continue;
+                    };
+                    if let Some(edge_mm) = s.edge_mm()
+                        && found.is_none_or(|(low, high)| edge_mm < low || edge_mm > high)
+                        && s.distance_mm(p) <= within_mm
+                    {
+                        found = Some(found.map_or((edge_mm, edge_mm), |(low, high)| {
+                            (low.min(edge_mm), high.max(edge_mm))
+                        }));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// The edge line's height beside the models at `p`, mm above the
+    /// stock bottom: at the nearest point of the outline. `None` inside
+    /// the outline, where the nearest of the outline has no mesh at it,
+    /// and for a rim made without the edge.
+    ///
+    /// Where two stretches are as near (off a corner of the outline, to
+    /// every point of the wedge outside it) the line is the middle of
+    /// theirs, not the higher as [`Rim::at`] has it: the other side's
+    /// view reads each stretch at `T −` this one's, so it finds the
+    /// same two and the same middle, turned, and the two sides agree
+    /// where a higher of two would have each stop short of the other.
+    pub(crate) fn edge_at(&self, p: Point) -> Option<f64> {
+        if self.inside(p) {
+            return None;
+        }
+        let nearest_mm = self.nearest_mm(p);
+        if !nearest_mm.is_finite() {
+            return None;
+        }
+        self.edges_within(p, nearest_mm + SAME_MM)
+            .map(|(low_mm, high_mm)| f64::midpoint(low_mm, high_mm))
+    }
+
     /// The continued surface's height at `p`, mm above the stock
     /// bottom: the rim at the nearest point of the outline. `None`
     /// inside the outline, where the models themselves are, and where
@@ -514,6 +628,24 @@ impl Rim {
     /// below [`Rim::at`] at any point of it (module docs). `None` for a
     /// cell wholly inside the outline.
     pub(crate) fn highest_over(&self, cell: Rect) -> Option<f64> {
+        let (middle, within_mm) = self.gathered_over(cell)?;
+        self.highest_within(middle, within_mm)
+    }
+
+    /// The highest the edge line is beside `cell`, mm: never below
+    /// [`Rim::edge_at`] at any point of it, by the stretches
+    /// [`Rim::highest_over`] gathers. `None` for a cell wholly inside
+    /// the outline, and for a rim made without the edge.
+    pub(crate) fn edge_over(&self, cell: Rect) -> Option<f64> {
+        let (middle, within_mm) = self.gathered_over(cell)?;
+        self.edges_within(middle, within_mm)
+            .map(|(_, high_mm)| high_mm)
+    }
+
+    /// The middle of `cell` and how near it every stretch is that is
+    /// nearest to some point of the cell (module docs); `None` for a
+    /// cell wholly inside the outline.
+    fn gathered_over(&self, cell: Rect) -> Option<(Point, f64)> {
         let middle = Point::new(
             f64::midpoint(cell.min.x, cell.max.x),
             f64::midpoint(cell.min.y, cell.max.y),
@@ -534,7 +666,7 @@ impl Rim {
         if nearest_mm > half_mm && self.inside(middle) {
             return None;
         }
-        self.highest_within(middle, nearest_mm + 2.0 * half_mm + SAME_MM)
+        Some((middle, nearest_mm + 2.0 * half_mm + SAME_MM))
     }
 }
 
@@ -563,6 +695,16 @@ impl Faces {
     /// and within [`REACH_MM`] of it in plan; with none there, within
     /// four times that, and so on up to [`WIDEST_REACH_MM`].
     fn highest_along(&self, a: Point, b: Point) -> Option<f64> {
+        self.span_along(a, b, false)
+            .map(|(_, highest_mm)| highest_mm)
+    }
+
+    /// The lowest and the highest the meshes reach over the stretch
+    /// from `a` to `b`, in that order, as [`Faces::highest_along`]
+    /// looks for the highest: both within the reach that first finds
+    /// any. The lowest is looked for only with `lowest_too`; without,
+    /// what stands for it is not to be read.
+    fn span_along(&self, a: Point, b: Point, lowest_too: bool) -> Option<(f64, f64)> {
         let index = self.index.as_ref()?;
         let length_mm = a.distance_to(b);
         if !(length_mm.is_finite() && length_mm > 0.0) {
@@ -579,18 +721,26 @@ impl Faces {
                 max: Point::new(around.max.x + reach_mm, around.max.y + reach_mm),
             });
             let mut highest: Option<f64> = None;
+            let mut lowest: Option<f64> = None;
             for j in j0..=j1 {
                 for i in i0..=i1 {
                     for &id in index.held(i, j) {
                         let Some(corners) = self.corners.get(id as usize) else {
                             continue;
                         };
-                        // A face wholly below what is found adds nothing.
+                        // A face wholly below what is found adds nothing
+                        // to the highest, and one wholly above nothing
+                        // to the lowest.
                         let top_mm = corners
                             .iter()
                             .map(|p| p.z)
                             .fold(f64::NEG_INFINITY, f64::max);
-                        if highest.is_some_and(|h| top_mm <= h) {
+                        let adds_low = lowest_too && {
+                            let bottom_mm =
+                                corners.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
+                            lowest.is_none_or(|l| bottom_mm < l)
+                        };
+                        if highest.is_some_and(|h| top_mm <= h) && !adds_low {
                             continue;
                         }
                         polygon.clear();
@@ -609,12 +759,15 @@ impl Faces {
                             if p.z.is_finite() && highest.is_none_or(|h| p.z > h) {
                                 highest = Some(p.z);
                             }
+                            if lowest_too && p.z.is_finite() && lowest.is_none_or(|l| p.z < l) {
+                                lowest = Some(p.z);
+                            }
                         }
                     }
                 }
             }
-            if highest.is_some() {
-                return highest;
+            if let Some(highest_mm) = highest {
+                return Some((lowest.unwrap_or(highest_mm), highest_mm));
             }
             reach_mm *= 4.0;
         }

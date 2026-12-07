@@ -1249,4 +1249,4 @@ fn check_level(setup: &Setup<'_>, op: &SurfaceRoughOp, level: &CutLevel) -> Resu
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

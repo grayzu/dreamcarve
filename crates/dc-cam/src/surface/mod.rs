@@ -28,6 +28,16 @@
 //! walls and over the floors of the terraces a Surface Rough left, held
 //! to the same surface.
 //!
+//! **Two sides.** A surface operation of a project cut from two sides
+//! is given its side's view ([`dc_project::Project::on_side`]): the
+//! stock as it lies with that side up, the model seen from that side,
+//! every operation on the top. Nothing here knows which face is up. One
+//! thing is read of the stock's two sides: with the boundary *To the
+//! model's edge* the surface beside the models continues at their edge
+//! line less *Past the edge line*, where a project with one side has
+//! their rim ([`Surface::continued_at`]; the `rim` module says what the
+//! edge line is).
+//!
 //! Frames: project space, Y-up, Z-up, millimetres, Z = 0 at the stock's
 //! bottom (ADR-0001). The files ported from PureCutCNC say what was
 //! re-derived for Y-up; most of this is distances and heights, which do
@@ -54,6 +64,7 @@ mod slope;
 mod tip;
 mod waterline;
 
+pub use crate::context::tabbed_target;
 pub use drop::{
     MAX_SURFACE_CELLS, MIN_SURFACE_CELL_MM, asked_cell_mm, drop_tip_mm, limited_cell_mm,
 };
@@ -105,18 +116,17 @@ use dc_project::{
 /// - a level's outlines have more corners than can be worked with
 ///   ([`CamError::SurfaceTooDense`]);
 /// - the cutter would leave the stock or a level's own material, which
-///   is a defect ([`CamError::OffStock`], [`CamError::OffMaterial`]).
+///   is a defect ([`CamError::OffStock`], [`CamError::OffMaterial`]);
+/// - it is on the bottom side and was not given as its side's view has
+///   it ([`CamError::NotASideView`]), or it cuts round a model with
+///   tabs in a project cut from two sides
+///   ([`CamError::ModelTabsNotBuilt`]).
 #[must_use = "the toolpath is the whole point"]
 pub fn generate_surface_rough(
     project: &Project,
     op: &SurfaceRoughOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    crate::context::one_sided(
-        project,
-        &op.id,
-        op.face,
-        crate::context::SLICE_SURFACES_FROM_BELOW,
-    )?;
+    crate::context::surface_from_above(project, &op.id, op.face, &op.targets)?;
     rough::generate(project, op)
 }
 
@@ -175,18 +185,17 @@ pub fn generate_surface_rough(
 ///   may ([`CamError::SurfaceTooFine`]; a Constant scallop also more
 ///   cells of its field, curves or points of them), or a Waterline more levels
 ///   ([`CamError::SurfaceTooManyLevels`]) or a level with more corners
-///   ([`CamError::SurfaceTooDense`]).
+///   ([`CamError::SurfaceTooDense`]);
+/// - it is on the bottom side and was not given as its side's view has
+///   it ([`CamError::NotASideView`]), or it cuts round a model with
+///   tabs in a project cut from two sides
+///   ([`CamError::ModelTabsNotBuilt`]).
 #[must_use = "the toolpath is the whole point"]
 pub fn generate_surface_finish(
     project: &Project,
     op: &SurfaceFinishOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    crate::context::one_sided(
-        project,
-        &op.id,
-        op.face,
-        crate::context::SLICE_SURFACES_FROM_BELOW,
-    )?;
+    crate::context::surface_from_above(project, &op.id, op.face, &op.targets)?;
     let (passes, mut warnings) = match op.strategy {
         // A Waterline's surface is the same with or without the cleanup
         // (`cleanup::beyond_mm`), which it is not given.
@@ -263,6 +272,11 @@ pub struct Surface {
     /// The mesh targets' rim, which the surface continues at outside
     /// the outline: for the boundary *To the model's edge* alone.
     rim: Option<rim::Rim>,
+    /// *Past the edge line*, mm, when the surface continues outside the
+    /// outline at the models' edge line and not at their rim: for the
+    /// boundary *To the model's edge* in a project cut from two sides.
+    /// `None` with one side and for every other boundary.
+    past_edge_mm: Option<f64>,
     domain: Vec<Region>,
     /// The domain's edges, for [`Surface::domain_holds`]; `None` for a
     /// domain that encloses nothing.
@@ -323,6 +337,9 @@ struct Asked<'a> {
     /// *Around the model* reaches, mm: a Waterline's rings stand off the
     /// models' walls ([`waterline::beyond_mm`]).
     beyond_mm: f64,
+    /// *Past the edge line*, mm: read with the boundary *To the model's
+    /// edge* in a project cut from two sides, and nowhere else.
+    past_edge_mm: f64,
 }
 
 /// Checks that `leave_mm`, the `field` of operation `op`, is 0 or more.
@@ -375,6 +392,7 @@ impl Surface {
                 leave_beside_mm: op.leave_radial_mm,
                 leave_above_floor_mm: op.leave_axial_mm,
                 beyond_mm: 0.0,
+                past_edge_mm: op.past_edge_mm,
             },
         )
         .map_err(|e| e.for_op(&op.id))
@@ -397,7 +415,9 @@ impl Surface {
     /// - an outline cannot be placed, or a boundary shape is open
     ///   ([`CamError::InvalidTarget`]);
     /// - the boundary leaves the cutter nowhere to go
-    ///   ([`CamError::SurfaceEmptyBoundary`]).
+    ///   ([`CamError::SurfaceEmptyBoundary`]);
+    /// - *Past the edge line* is read and is not a number
+    ///   ([`CamError::SurfacePastEdge`]).
     pub fn of_finish(project: &Project, op: &SurfaceFinishOp) -> Result<Self, CamError> {
         let tool = tool_of(project, &op.id, &op.tool)?;
         let tip = Tip::of(tool)?;
@@ -413,6 +433,7 @@ impl Surface {
                 leave_beside_mm: op.leave_mm,
                 leave_above_floor_mm: 0.0,
                 beyond_mm: waterline::beyond_mm(op).max(cleanup::beyond_mm(op)),
+                past_edge_mm: op.past_edge_mm,
             },
         )
         .map_err(|e| e.for_op(&op.id))
@@ -505,10 +526,25 @@ impl Surface {
             Some(TriMesh::concat(&meshes)?)
         };
         // *To the model's edge*: outside the outline the surface is the
-        // meshes' rim. (A heightmap continues at its edge by its own
-        // rule, whatever the boundary.)
+        // meshes' rim, and in a stock cut from both sides their edge
+        // line, less what the operation goes past it. (A heightmap
+        // continues at its edge by its own rule, whatever the boundary.)
+        let past_edge_mm = (project.stock.sides.is_two()
+            && *asked.boundary == Boundary::ToModelEdge)
+            .then_some(asked.past_edge_mm);
+        if let Some(past_edge_mm) = past_edge_mm
+            && !past_edge_mm.is_finite()
+        {
+            // Not a number, it would be read as no stop at all.
+            return Err(CamError::SurfacePastEdge {
+                op: op.clone(),
+                past_edge_mm,
+            });
+        }
         let rim = match (&mesh, asked.boundary) {
-            (Some(mesh), Boundary::ToModelEdge) => rim::Rim::of(&outline, mesh),
+            (Some(mesh), Boundary::ToModelEdge) => {
+                rim::Rim::of(&outline, mesh, past_edge_mm.is_some())
+            }
             _ => None,
         };
         let reach = Reach {
@@ -532,6 +568,7 @@ impl Surface {
             tip: asked.tip,
             outline,
             rim,
+            past_edge_mm,
             domain_edges: kept::Outline::of(&domain, DOMAIN_REACH_MM),
             domain,
             area,
@@ -676,8 +713,9 @@ impl Surface {
     /// heightmap's surface continued flat at its edge height (the
     /// maintainer's decision of 2026-12-02) when that is higher; and
     /// with the boundary *To the model's edge*, outside the models'
-    /// outline, the mesh targets' rim ([`Surface::continued_at`], the
-    /// decision of 2026-12-06). Never above the stock top, above which
+    /// outline, the mesh targets' rim, or in a stock cut from both sides
+    /// their edge line less *Past the edge line*
+    /// ([`Surface::continued_at`], the decision of 2026-12-06). Never above the stock top, above which
     /// nothing is material: the tip of any cutter is its lowest point,
     /// and is never under the surface at its own centre.
     #[must_use]
@@ -698,20 +736,89 @@ impl Surface {
     ///   boundary;
     /// - with the boundary *To the model's edge*, outside the targets'
     ///   outline, the height the mesh targets have, seen from above, at
-    ///   the nearest point of the outline: their rim (2026-12-06).
+    ///   the nearest point of the outline: their rim (2026-12-06);
+    /// - with that boundary in a project cut from two sides, in place
+    ///   of the rim: the models' edge line there
+    ///   ([`Surface::edge_at`]) less the operation's *Past the edge
+    ///   line*, and never below the operation's floor. Each side cuts
+    ///   down to it and no further, so the two sides' cuts are `−(past
+    ///   of one + past of the other)` apart: they meet at 0 and 0
+    ///   (two-sided functional spec, capability 162).
     ///
     /// The simulation keeps this where a Surface Finish reaches.
     #[must_use]
     pub fn continued_at(&self, p: Point) -> Option<f64> {
+        let beside = match (&self.rim, self.past_edge_mm) {
+            (None, _) => None,
+            (Some(rim), None) => rim.at(p),
+            (Some(rim), Some(past_edge_mm)) => rim
+                .edge_at(p)
+                .map(|edge_mm| self.stops_mm(edge_mm, past_edge_mm)),
+        };
         self.targets
             .iter()
             .filter_map(|t| match &t.placed {
                 Placed::Picture(picture) => picture.beyond_at(p),
                 Placed::Mesh { .. } => None,
             })
-            .chain(self.rim.as_ref().and_then(|rim| rim.at(p)))
+            .chain(beside)
             .map(|z_mm| z_mm.min(self.stock_top_z_mm))
             .reduce(f64::max)
+    }
+
+    /// The models' edge line beside them at `p`, mm above the stock
+    /// bottom: the middle of the highest and the lowest the mesh
+    /// targets reach at the nearest point of their outline (the `rim`
+    /// module's `edge_of_band`, which holds what is taken for a model
+    /// with an upright wall there). It is what this side and the other
+    /// both cut down to: the other side's view reads `thickness −` this
+    /// at the same place of the stock.
+    ///
+    /// `None` where [`Surface::continued_at`] reads no edge line: with
+    /// one side, with any boundary but *To the model's edge*, inside
+    /// the outline, and where the nearest of the outline is no mesh's.
+    #[must_use]
+    pub fn edge_at(&self, p: Point) -> Option<f64> {
+        self.past_edge_mm?;
+        self.rim.as_ref()?.edge_at(p)
+    }
+
+    /// Where the surface continues beside an edge line at `edge_mm`,
+    /// for an operation that goes `past_edge_mm` past it: that much
+    /// below the line (above it, when negative), and never below the
+    /// operation's floor before what a rough leaves above it, nor above
+    /// the stock top.
+    fn stops_mm(&self, edge_mm: f64, past_edge_mm: f64) -> f64 {
+        (edge_mm - past_edge_mm)
+            .max(self.floor_z_mm - self.leave_above_mm)
+            .min(self.stock_top_z_mm)
+    }
+
+    /// The floor a pass along the surface is broken at where it
+    /// changes, mm: a step in it (a tab's side) is no surface to follow,
+    /// so a strategy cuts up to it and starts again beyond it.
+    ///
+    /// With one side it is [`Surface::floor_at`], as it was. In a stock
+    /// cut from both sides, where the surface continues beside the
+    /// models at their edge line, it is the floor without that line:
+    /// the edge line is part of the surface a cutter is dropped on, it
+    /// rises and falls along an outline as a model's edge does, and a
+    /// pass follows it across the outline in one piece. (Broken at
+    /// every change of it, a pass beside a model whose edge line is not
+    /// level is left in pieces too short to cut.)
+    pub(crate) fn floor_step_at(&self, p: Point) -> f64 {
+        if self.past_edge_mm.is_none() {
+            return self.floor_at(p);
+        }
+        let floor_mm = self.floor_within(p, 0.0);
+        self.targets
+            .iter()
+            .filter_map(|t| match &t.placed {
+                Placed::Picture(picture) => picture.beyond_at(p),
+                Placed::Mesh { .. } => None,
+            })
+            .map(|z_mm| z_mm.min(self.stock_top_z_mm))
+            .fold(floor_mm, f64::max)
     }
 
     /// The highest [`Surface::floor_at`] is at `p` or within `extra_mm`
@@ -791,14 +898,22 @@ impl Surface {
 
     /// The highest over `cell` of what is not a mesh's own triangles:
     /// the heightmaps `pictures`, each continued beyond its rectangle,
-    /// and the meshes' rim outside the outline, when the boundary
-    /// continues the surface there ([`Surface::continued_at`]). Never
-    /// below either at any point of the cell.
+    /// and the meshes' rim outside the outline, or their edge line less
+    /// what the operation goes past it, when the boundary continues the
+    /// surface there ([`Surface::continued_at`]). Never below either at
+    /// any point of the cell.
     fn beside_over(&self, pictures: &[&heights::Picture], cell: Rect) -> Option<f64> {
+        let beside = match (&self.rim, self.past_edge_mm) {
+            (None, _) => None,
+            (Some(rim), None) => rim.highest_over(cell),
+            (Some(rim), Some(past_edge_mm)) => rim
+                .edge_over(cell)
+                .map(|edge_mm| self.stops_mm(edge_mm, past_edge_mm)),
+        };
         pictures
             .iter()
             .filter_map(|picture| picture.highest_over(cell))
-            .chain(self.rim.as_ref().and_then(|rim| rim.highest_over(cell)))
+            .chain(beside)
             .reduce(f64::max)
     }
 

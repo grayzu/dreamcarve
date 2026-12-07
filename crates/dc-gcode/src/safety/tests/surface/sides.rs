@@ -26,8 +26,12 @@ use dc_project::{Face, Flip, Sides, Turn};
 const PAST_MM: f64 = 0.5;
 
 /// How far the edge line read from a mesh may be from the shape's
-/// closed form, mm (`dc_cam`'s `surface::tests::sides::EDGE_READ_MM`).
-const EDGE_READ_MM: f64 = 0.02;
+/// closed form, mm (`dc_cam`'s `surface::tests::sides::edge_read_mm`,
+/// which says why): under a thousandth on the lens and the ball, up to
+/// 0.06 mm round the spoon's bowl.
+fn edge_read_mm(name: &str) -> f64 {
+    if name == "spoon" { 0.08 } else { 0.002 }
+}
 
 /// A shape with two faces in a stock cut from both sides, with its four
 /// operations, and its closed forms in project space.
@@ -134,7 +138,7 @@ impl Part {
     }
 
     /// How far the view's point `q` is from the outline, mm.
-    fn from_outline_mm(&self, face: Face, q: Point) -> f64 {
+    fn off_outline_mm(&self, face: Face, q: Point) -> f64 {
         let q = self.local(face, q);
         let outline = self.shape.outline();
         outline
@@ -246,8 +250,8 @@ fn the_ball_and_the_spoon_pass_on_six_posts_and_both_splits() {
                         assert!(cuts.len() > 50, "{case}: {} cutting moves", cuts.len());
                         for (_, to, _) in cuts {
                             assert!(to.z >= -tolerance_mm, "{case}: {to:?} is under the bed");
-                            let from_outline_mm = part.from_outline_mm(face, to.xy());
-                            if from_outline_mm < 0.05 {
+                            let off_outline_mm = part.off_outline_mm(face, to.xy());
+                            if off_outline_mm < 0.05 {
                                 continue;
                             }
                             match part.seen_mm(face, to.xy()) {
@@ -260,11 +264,11 @@ fn the_ball_and_the_spoon_pass_on_six_posts_and_both_splits() {
                                 None => {
                                     let stops_mm = part.edge_seen_mm(face, to.xy()) - PAST_MM;
                                     assert!(
-                                        to.z >= stops_mm - EDGE_READ_MM - tolerance_mm,
+                                        to.z >= stops_mm - edge_read_mm(part.name) - tolerance_mm,
                                         "{case}, the {} side: {to:?} is past where it stops, {stops_mm}",
                                         face.as_str()
                                     );
-                                    if from_outline_mm > 1.0 {
+                                    if off_outline_mm > 1.0 {
                                         let side = usize::from(face == Face::Bottom);
                                         reached[side] = reached[side].min(to.z - stops_mm);
                                     }
@@ -339,7 +343,7 @@ fn a_bottom_program_into_the_underside_is_refused() {
     // Over the lens, well inside its outline, where it is nearly level.
     let (line, _, to) = written.pick(|_, to| {
         let face_mm = part.seen_mm(Face::Bottom, to.xy())?;
-        (part.from_outline_mm(Face::Bottom, to.xy()) > 8.0).then_some(to.z - face_mm)
+        (part.off_outline_mm(Face::Bottom, to.xy()) > 8.0).then_some(to.z - face_mm)
     });
     let face_mm = part.seen_mm(Face::Bottom, to.xy()).unwrap();
     let low = Point3::new(to.x, to.y, face_mm - 0.05);
@@ -355,7 +359,7 @@ fn a_bottom_program_into_the_underside_is_refused() {
     // Beside it.
     let (line, _, to) = written.pick(|_, to| {
         (part.seen_mm(Face::Bottom, to.xy()).is_none()
-            && part.from_outline_mm(Face::Bottom, to.xy()) > 0.5)
+            && part.off_outline_mm(Face::Bottom, to.xy()) > 0.5)
             .then_some(to.z)
     });
     let stops_mm = part.edge_seen_mm(Face::Bottom, to.xy()) - PAST_MM;

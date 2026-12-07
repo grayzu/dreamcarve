@@ -204,10 +204,16 @@ fn the_ball_is_cut_to_its_equator_from_both_sides() {
                     assert!(cutting > 500, "{case}: {cutting} cutting moves");
                 }
                 // Each side comes down to where it stops, and so the web
-                // between the two is what the two settings say.
+                // between the two is what the two settings say. Past the
+                // line a ball is beside the equator as beside a wall,
+                // and at the bottom only where its centre is far enough
+                // out: within 0.3 mm of it, as a Parallel pass falls.
                 let web_mm = lowest[0] + lowest[1] - T;
+                let short_mm = if past_edge_mm > 0.0 { 0.6 } else { 0.0 };
+                let tolerance_mm = 2.0 * (EDGE_READ_MM + WRITTEN_MM);
                 assert!(
-                    (web_mm + 2.0 * past_edge_mm).abs() <= 2.0 * (EDGE_READ_MM + WRITTEN_MM),
+                    web_mm >= -2.0 * past_edge_mm - tolerance_mm
+                        && web_mm <= -2.0 * past_edge_mm + short_mm + tolerance_mm,
                     "{case}: the two sides are {web_mm} mm apart at the edge line"
                 );
             }

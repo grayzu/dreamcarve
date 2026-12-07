@@ -565,6 +565,10 @@ struct Sample {
     at: Point,
     /// The floor under it, mm ([`Surface::floor_at`]).
     floor_mm: f64,
+    /// The floor a pass is split at where it changes, mm
+    /// ([`Surface::floor_step_at`]): `floor_mm`, but in a stock cut from
+    /// both sides without the edge line, which a pass follows.
+    step_mm: f64,
 }
 
 /// What answers for heights, and counts what they cost.
@@ -1332,16 +1336,21 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
                 let at = frame.xy(from + (to - from) * (step / steps), v);
                 step += 1.0;
                 let floor_mm = surface.floor_at(at);
+                let step_mm = surface.floor_step_at(at);
                 if current
                     .last()
-                    .is_some_and(|last| (last.floor_mm - floor_mm).abs() > FLOOR_CHANGE_MM)
+                    .is_some_and(|last| (last.step_mm - step_mm).abs() > FLOOR_CHANGE_MM)
                 {
                     if current.len() >= 2 {
                         chunks.push(std::mem::take(&mut current));
                     }
                     current.clear();
                 }
-                current.push(Sample { at, floor_mm });
+                current.push(Sample {
+                    at,
+                    floor_mm,
+                    step_mm,
+                });
             }
             if current.len() >= 2 {
                 chunks.push(current);

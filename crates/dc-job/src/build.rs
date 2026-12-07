@@ -443,21 +443,15 @@ fn generate_in(
         return out;
     }
     let project = view;
-    let mut out = generate_on(project, operation, face, board);
+    let mut out = generate_on(project, operation, board);
     for run in &mut out.runs {
         run.face = face;
     }
     out
 }
 
-/// [`generate_in`]'s generation: `project` is the view, and `face` the
-/// side it is of, which only an error's wording reads.
-fn generate_on(
-    project: &Project,
-    operation: &Operation,
-    face: Face,
-    board: Option<Board>,
-) -> Generated {
+/// [`generate_in`]'s generation: `project` is the view.
+fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -> Generated {
     let mut out = Generated::default();
     let id = operation.id();
     let Some(tool) = project.tools.iter().find(|t| &t.id == operation.tool()) else {
@@ -543,14 +537,6 @@ fn generate_on(
             out.runs.extend(runs);
         }
         Err(e) => {
-            // A view's operations are all on its top; the refusal names
-            // the side the operation is on in the project.
-            let e = match e {
-                CamError::SidesNotBuilt { op, slice, .. } => {
-                    CamError::SidesNotBuilt { op, face, slice }
-                }
-                e => e,
-            };
             out.findings.push(
                 Finding::error(e.to_string())
                     .for_op(Some(id.clone()))
