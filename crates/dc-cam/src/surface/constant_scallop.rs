@@ -816,7 +816,7 @@ fn lift(
                 // surface here to cut.
                 z_mm = None;
             }
-            let floor_here = surface.floor_at(from);
+            let floor_here = surface.floor_step_at(from);
             let broken = floor_before.is_some_and(|f| (f - floor_here).abs() > FLOOR_CHANGE_MM);
             floor_before = Some(floor_here);
             leaves.push((

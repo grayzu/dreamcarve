@@ -6,8 +6,9 @@
 //! the mirror, and its tests here are of the model: placed by the
 //! pipeline's own `world_mesh` from the bottom view, each generated shape
 //! is the same solid turned over (S30). Slice 26 is the programs of a
-//! side for the 2.5D operations, in `sides/programs.rs`. A surface
-//! operation of a two-sided project is still refused, until slice 28.
+//! side for the 2.5D operations, in `sides/programs.rs`. Slice 28 is
+//! the surface operations from below and the edge line, in
+//! `sides/surfaces.rs`.
 
 #![allow(
     clippy::panic,
@@ -20,8 +21,10 @@
 mod common;
 #[path = "sides/programs.rs"]
 mod programs;
+#[path = "sides/surfaces.rs"]
+mod surfaces;
 
-use dc_geometry::mesh::shapes::{self, ExactShape};
+use dc_geometry::mesh::shapes::{self, ExactShape, TwoFaced};
 use dc_geometry::{Point, Point3, Polyline, Transform, TriMesh, assert_approx_eq};
 use dc_job::ProgramSplit;
 use dc_job::model::world_mesh;
@@ -48,9 +51,8 @@ fn errors(built: &dc_job::Built) -> Vec<(Option<OperationId>, String)> {
 /// A project with one side made two-sided, with nothing on its bottom,
 /// is cut from its top as it was: the same moves, in programs that are
 /// now the top side's, named after it and saying so (S28), with every
-/// split. A two-sided project with a surface operation still writes
-/// nothing: slice 28 cuts those (`programs::
-/// what_a_two_sided_project_still_refuses`).
+/// split. So is the relief, with its two surface operations *Around
+/// the model*, which read no edge line (slice 28).
 #[test]
 fn the_top_side_alone_is_cut_as_it_was_and_says_its_side() {
     let one = sample_project();
@@ -89,16 +91,28 @@ fn the_top_side_alone_is_cut_as_it_was_and_says_its_side() {
             );
         }
     }
-    let relief = {
-        let mut project = relief_project();
-        project.stock.sides = Sides::Two {
-            flip: Flip::FrontToBack,
-        };
-        project
-    };
-    let built = dc_job::build(&relief, ProgramSplit::ProjectDefault, DATE);
-    assert!(built.programs.is_empty());
-    assert!(built.findings.has_errors());
+    let relief = relief_project();
+    let before = dc_job::build(&relief, ProgramSplit::ProjectDefault, DATE);
+    assert!(errors(&before).is_empty(), "{:?}", errors(&before));
+    for flip in [Flip::LeftToRight, Flip::FrontToBack] {
+        let mut two = relief.clone();
+        two.stock.sides = Sides::Two { flip };
+        let built = dc_job::build(&two, ProgramSplit::ProjectDefault, DATE);
+        assert!(errors(&built).is_empty(), "{:?}", errors(&built));
+        assert_eq!(built.programs.len(), before.programs.len());
+        assert!(built.programs.len() >= 2, "a program a tool");
+        for (program, was) in built.programs.iter().zip(&before.programs) {
+            assert_eq!(program.face, Some(Face::Top));
+            let without: Vec<&str> = program
+                .text
+                .lines()
+                .filter(|line| {
+                    !line.starts_with("; Side 1 of 2") && !line.starts_with("; Stock as")
+                })
+                .collect();
+            assert_eq!(without, was.text.lines().collect::<Vec<_>>());
+        }
+    }
 }
 
 /// An operation on the bottom side of a project with one side is
@@ -132,11 +146,60 @@ const STOCK_MM: (f64, f64, f64) = (120.0, 90.0, 40.0);
 /// The bottom of every placed shape, mm above the bed on the top side.
 const Z_BOTTOM_MM: f64 = 4.0;
 
+/// A generated shape to turn over: its mesh, standing on Z = 0, the
+/// closed form of its top face and, where it has one, of its underside,
+/// and how its plan is scaled before it is placed.
+struct Shape {
+    name: &'static str,
+    mesh: TriMesh,
+    top: Box<dyn Fn(Point) -> Option<f64>>,
+    under: Option<Box<dyn Fn(Point) -> Option<f64>>>,
+    plan_scale: f64,
+}
+
+impl Shape {
+    fn of(shape: ExactShape) -> Self {
+        Self {
+            name: shape.name(),
+            mesh: shape.mesh().clone(),
+            top: Box::new(move |p| shape.top_mm(p)),
+            under: None,
+            plan_scale: 1.0,
+        }
+    }
+
+    fn two_faced(shape: &TwoFaced, plan_scale: f64) -> Self {
+        let (above, below) = (shape.clone(), shape.clone());
+        Self {
+            name: shape.name(),
+            mesh: shape.mesh().clone(),
+            top: Box::new(move |p| above.top_mm(p)),
+            under: Some(Box::new(move |p| below.under_mm(p))),
+            plan_scale,
+        }
+    }
+}
+
+/// The eight shapes with one closed form (a cube, a cone, a dome, a
+/// wedge, a stepped mesa, a mushroom, a ball and a toothed bar) and the
+/// two with a closed form for each face: the lens, and the two-sided
+/// spoon at two fifths of its size in plan, 100 mm long, so it lies in
+/// the stock however it is placed.
+fn shapes_to_turn() -> Vec<Shape> {
+    let mut all: Vec<Shape> = shapes::all().into_iter().map(Shape::of).collect();
+    all.push(Shape::of(shapes::ball(12.0, 24, 8)));
+    all.push(Shape::of(shapes::toothed_bar(5, 8.0, 12.0, 4.0, 3.0, 6.0)));
+    assert_eq!(all.len(), 8);
+    all.push(Shape::two_faced(&shapes::lens(14.0, 6.0, 3.0, 24, 6), 1.0));
+    all.push(Shape::two_faced(&shapes::two_sided_spoon(), 0.4));
+    all
+}
+
 /// `shape` as the one model of a two-sided project, placed by
 /// `transform` from [`Z_BOTTOM_MM`] up, `stretch` times its own height.
 /// A model's positions are stored as `f32`, so the placed mesh is the
 /// shape's within a few millionths of a millimetre, not to the bit.
-fn shape_project(shape: &ExactShape, flip: Flip, transform: Transform, stretch: f64) -> Project {
+fn shape_project(shape: &Shape, flip: Flip, transform: Transform, stretch: f64) -> Project {
     let mut project = two_sided_project();
     project.stock.width_mm = STOCK_MM.0;
     project.stock.height_mm = STOCK_MM.1;
@@ -144,14 +207,14 @@ fn shape_project(shape: &ExactShape, flip: Flip, transform: Transform, stretch: 
     project.stock.sides = Sides::Two { flip };
     #[allow(clippy::cast_possible_truncation, reason = "a model stores f32")]
     let positions: Vec<[f32; 3]> = shape
-        .mesh()
+        .mesh
         .positions()
         .iter()
         .map(|p| [p.x as f32, p.y as f32, p.z as f32])
         .collect();
     project.models = vec![Model {
         id: ModelId::new("m1"),
-        name: shape.name().into(),
+        name: shape.name.into(),
         source: None,
         shape: ModelShape::Mesh(MeshModel {
             units: MeshUnits::Mm,
@@ -159,13 +222,13 @@ fn shape_project(shape: &ExactShape, flip: Flip, transform: Transform, stretch: 
             flipped: false,
             turn_x_deg: 0.0,
             turn_y_deg: 0.0,
-            data: Arc::new(MeshData::from_buffers(&positions, shape.mesh().triangles())),
+            data: Arc::new(MeshData::from_buffers(&positions, shape.mesh.triangles())),
         }),
         seen_from: Face::Top,
     }];
     let definition = FeatureDefinition {
         id: project.instances[0].definition.clone(),
-        name: shape.name().into(),
+        name: shape.name.into(),
         shape: None,
         profiles: vec![Polyline::rect(Point::new(-1.0, -1.0), 2.0, 2.0)],
         model: Some(ModelId::new("m1")),
@@ -173,7 +236,7 @@ fn shape_project(shape: &ExactShape, flip: Flip, transform: Transform, stretch: 
     project.instances.truncate(1);
     project.instances[0].transform = transform;
     project.instances[0].z_bottom_mm = Some(Z_BOTTOM_MM);
-    project.instances[0].z_top_mm = Some(Z_BOTTOM_MM + stretch * shape.mesh().bounds().height_mm());
+    project.instances[0].z_top_mm = Some(Z_BOTTOM_MM + stretch * shape.mesh.bounds().height_mm());
     project.definitions = BTreeMap::from([(definition.id.clone(), definition)]);
     project.model_tabs.clear();
     project
@@ -237,10 +300,10 @@ fn underside_over(mesh: &TriMesh, p: Point) -> Option<f64> {
 }
 
 /// S30 on the generated shapes (a cube, a cone, a dome, a wedge, a
-/// stepped mesa, a mushroom with its overhang, a ball and a toothed
-/// bar), both flips, an instance turned and moved and one already
-/// mirrored and stretched: the mesh the pipeline places from the bottom
-/// view is the top view's turned over.
+/// stepped mesa, a mushroom with its overhang, a ball, a toothed bar,
+/// the lens and the spoon), both flips, an instance turned and moved and
+/// one already mirrored and stretched: the mesh the pipeline places from
+/// the bottom view is the top view's turned over.
 ///
 /// - Corner for corner it is [`Turn::affine3`] of the top's, with the
 ///   same triangles: a rotation, so nothing is rewound.
@@ -251,15 +314,15 @@ fn underside_over(mesh: &TriMesh, p: Point) -> Option<f64> {
 ///   is up.
 /// - By the shape's closed form, which knows nothing of meshes: its
 ///   underside over the mirrored point is the thickness less where the
-///   shape's top is on the top side.
+///   shape's top is on the top side; and for the lens and the spoon,
+///   which have a closed form for their underside too, its top over the
+///   mirrored point is the thickness less where that underside is.
 /// - Turned twice the model gives the mesh it gave, bit for bit, and is
 ///   placed where it was within 10⁻⁹ mm.
 #[test]
 fn a_turned_shape_is_the_same_solid_with_its_underside_up() {
-    let mut all = shapes::all();
-    all.push(shapes::ball(12.0, 24, 8));
-    all.push(shapes::toothed_bar(5, 8.0, 12.0, 4.0, 3.0, 6.0));
-    assert_eq!(all.len(), 8);
+    let all = shapes_to_turn();
+    assert_eq!(all.len(), 10);
     let placings = [
         (
             Transform::rotate(0.35).then(Transform::translate(52.0, 41.0)),
@@ -275,8 +338,9 @@ fn a_turned_shape_is_the_same_solid_with_its_underside_up() {
     let id = InstanceId::new("i1");
     for shape in &all {
         for flip in [Flip::LeftToRight, Flip::FrontToBack] {
-            for (transform, stretch) in placings {
-                let case = format!("{} {flip:?} ×{stretch}", shape.name());
+            for (placing, stretch) in placings {
+                let transform = Transform::scale(shape.plan_scale, shape.plan_scale).then(placing);
+                let case = format!("{} {flip:?} ×{stretch}", shape.name);
                 let project = shape_project(shape, flip, transform, stretch);
                 let turn = Turn::of(&project).unwrap();
                 let view = project.on_side(Face::Bottom).unwrap();
@@ -307,10 +371,10 @@ fn a_turned_shape_is_the_same_solid_with_its_underside_up() {
 
                 // The faces, by the sampler and by the closed form.
                 let inverse = transform.inverse().unwrap();
-                let height_mm = shape.mesh().bounds().height_mm();
+                let height_mm = shape.mesh.bounds().height_mm();
                 let on_top_side =
-                    |q: Point| shape.top_mm(q).map(|top_mm| Z_BOTTOM_MM + stretch * top_mm);
-                let (mut sampled, mut by_form) = (0, 0);
+                    |q: Point| (shape.top)(q).map(|top_mm| Z_BOTTOM_MM + stretch * top_mm);
+                let (mut sampled, mut by_form, mut by_under_form) = (0, 0, 0);
                 let mut y = 0.317;
                 while y < STOCK_MM.1 {
                     let mut x = 0.123;
@@ -356,6 +420,20 @@ fn a_turned_shape_is_the_same_solid_with_its_underside_up() {
                                 by_form += 1;
                                 assert_approx_eq!(top, *expected_top, 1e-4);
                                 assert_approx_eq!(turned_under, STOCK_MM.2 - expected_top, 1e-4);
+                                // The face that is up once turned, by
+                                // its own closed form.
+                                if let Some(expected_under) =
+                                    shape.under.as_ref().and_then(|under_mm| under_mm(q))
+                                {
+                                    by_under_form += 1;
+                                    let expected_under = Z_BOTTOM_MM + stretch * expected_under;
+                                    assert_approx_eq!(under, expected_under, 1e-4);
+                                    assert_approx_eq!(
+                                        turned_top,
+                                        STOCK_MM.2 - expected_under,
+                                        1e-4
+                                    );
+                                }
                             }
                         }
                         x += 1.871;
@@ -364,6 +442,12 @@ fn a_turned_shape_is_the_same_solid_with_its_underside_up() {
                 }
                 assert!(sampled > 60, "{case}: only {sampled} points over the shape");
                 assert!(by_form > 40, "{case}: only {by_form} by the closed form");
+                if shape.under.is_some() {
+                    assert!(
+                        by_under_form > 40,
+                        "{case}: only {by_under_form} by the underside's closed form"
+                    );
+                }
 
                 // The underside is up: what stood on the top side's
                 // `Z_BOTTOM_MM` is the highest thing of the bottom view.
@@ -401,17 +485,17 @@ fn a_turned_shape_is_the_same_solid_with_its_underside_up() {
 /// `Model::local_mesh` adds reverses the winding as it mirrors.
 #[test]
 fn a_shapes_own_mesh_seen_from_below_is_wound_outward() {
-    for shape in shapes::all() {
+    for shape in shapes_to_turn() {
         let project = shape_project(&shape, Flip::LeftToRight, Transform::IDENTITY, 1.0);
         let above = project.models[0].local_mesh().unwrap().unwrap();
         let below = project.turned().unwrap().models[0]
             .local_mesh()
             .unwrap()
             .unwrap();
-        assert!(is_closed(&below), "{}", shape.name());
+        assert!(is_closed(&below), "{}", shape.name);
         let (was, now) = (six_volumes(&above), six_volumes(&below));
-        assert!(was > 1.0, "{}", shape.name());
-        assert!((now - was).abs() <= 1e-9 * was, "{}: {now}", shape.name());
+        assert!(was > 1.0, "{}", shape.name);
+        assert!((now - was).abs() <= 1e-9 * was, "{}: {now}", shape.name);
         assert_approx_eq!(below.bounds().min.z, 0.0, 0.0);
         assert_approx_eq!(below.bounds().max.z, above.bounds().max.z, 0.0);
     }

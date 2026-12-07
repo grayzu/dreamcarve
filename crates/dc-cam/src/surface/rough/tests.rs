@@ -1647,7 +1647,7 @@ const SWEEP_STEP_MM: f64 = 0.05;
 /// at its ends and every [`SWEEP_STEP_MM`] or less between, an arc
 /// along its curve and not its chord, the height taken evenly along
 /// either.
-fn cutter_positions(toolpath: &Toolpath) -> Vec<Point3> {
+pub(in crate::surface) fn cutter_positions(toolpath: &Toolpath) -> Vec<Point3> {
     let mut out = Vec::new();
     for w in toolpath.moves.windows(2) {
         let (from, to) = (w[0].to, w[1].to);

@@ -518,9 +518,9 @@ pub enum ProgramSplit {
 /// [`ExportError::NotOnMaleBoard`] or [`ExportError::MaleBoardsDiffer`] for
 /// male board entries with no one male board to hold them to.
 /// [`ExportError::SideView`], [`ExportError::NotOnSide`],
-/// [`ExportError::PhotoOnBottom`] and [`ExportError::SidesNotBuilt`] for
-/// an entry that is not its side's: the emitter holds each to its side's
-/// view of the project.
+/// [`ExportError::PhotoOnBottom`] and [`ExportError::ModelTabsNotBuilt`]
+/// for an entry that is not its side's, or that this build cannot write:
+/// the emitter holds each to its side's view of the project.
 /// Otherwise as for [`emit`]; the first program that fails fails the whole
 /// call, so a caller never has some of the programs.
 pub fn emit_programs(
@@ -591,14 +591,17 @@ pub fn emit_programs(
 /// view has it, to the last number: that is what says its toolpath was
 /// made in the view's frame and not in the project's as drawn. A Photo
 /// V-Carve on the bottom is refused (a picture has no mirrored form),
-/// and so is a surface operation of either side until slice 28 builds
-/// the edge line.
+/// and so is a surface operation that cuts round a model with tabs,
+/// until slice 29 builds the tabs into the surface. A surface operation
+/// is otherwise written as any other: the pass holds it to the surface
+/// made from this view, the model as that side sees it and the edge
+/// line each side stops at.
 ///
 /// # Errors
 ///
 /// [`ExportError::SideView`], [`ExportError::NotOnSide`],
-/// [`ExportError::PhotoOnBottom`], [`ExportError::SidesNotBuilt`], and
-/// as [`male_project`].
+/// [`ExportError::PhotoOnBottom`], [`ExportError::ModelTabsNotBuilt`],
+/// and as [`male_project`].
 fn setup_project<'p>(
     project: &'p Project,
     setup: Setup,
@@ -613,10 +616,20 @@ fn setup_project<'p>(
         let view = project.on_side(setup.face).map_err(no_view)?;
         for entry in in_setup {
             let id = entry.op.id();
-            if safety::is_surface(&entry.op) {
-                return Err(ExportError::SidesNotBuilt {
+            let targets = match &entry.op {
+                Operation::SurfaceRough(op) => op.targets.as_slice(),
+                Operation::SurfaceFinish(op) => op.targets.as_slice(),
+                _ => &[],
+            };
+            // Asked of the project here, and of no generator (S17).
+            if let Some(tab) = project
+                .model_tabs
+                .iter()
+                .find(|tab| targets.contains(&tab.instance))
+            {
+                return Err(ExportError::ModelTabsNotBuilt {
                     op: id.clone(),
-                    bottom: setup.face == Face::Bottom,
+                    instance: tab.instance.clone(),
                 });
             }
             if setup.face == Face::Bottom && matches!(entry.op, Operation::PhotoVCarve(_)) {

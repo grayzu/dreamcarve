@@ -289,27 +289,30 @@ pub enum CamError {
         /// The kind in words: `Surface Rough` or `Surface Finish`.
         kind: &'static str,
     },
-    /// A surface operation of a project cut from two sides, or on the
-    /// bottom side: cutting a surface from below, and to the edge line,
-    /// is not built yet (two-sided design addendum,
-    /// `docs/specs/phase-7/two-sided-design.md`, slice 28). An error,
-    /// like any that stops generation, so that a two-sided model is
-    /// never cut as if it had one side.
+    /// A surface operation of a project cut from two sides cuts round a
+    /// model with tabs ([`dc_project::ModelTab`]), and leaving a
+    /// model's tabs standing is not built yet (two-sided design
+    /// addendum, `docs/specs/phase-7/two-sided-design.md`, slice 29).
+    /// An error, like any that stops generation, so that tabs the
+    /// project holds are never cut away with the stock round them.
     #[error(
-        "operation `{op}` is {what}, and this build of DreamCarve cannot cut a surface operation of a two-sided project yet (two-sided machining, slice {slice}); nothing is exported",
-        what = match .face {
-            dc_project::Face::Top => "in a project cut from two sides",
-            dc_project::Face::Bottom => "on the bottom side",
-        }
+        "operation `{op}` cuts round instance `{instance}`, a model with tabs, and this build of DreamCarve cannot leave a model's tabs standing yet (two-sided machining, slice 29); nothing is exported"
     )]
-    SidesNotBuilt {
+    ModelTabsNotBuilt {
         /// The operation.
         op: OperationId,
-        /// The side it is on.
-        face: dc_project::Face,
-        /// The slice of the two-sided design addendum that builds it:
-        /// 28, surfaces from below.
-        slice: u8,
+        /// The first of its targets that has a tab.
+        instance: InstanceId,
+    },
+    /// A surface operation's *Past the edge line* is not a number, where
+    /// it is read: with the boundary *To the model's edge* in a project
+    /// cut from two sides. Validation reports it first (`non_finite`).
+    #[error("operation `{op}` has past_edge_mm {past_edge_mm}; it must be a number")]
+    SurfacePastEdge {
+        /// The operation.
+        op: OperationId,
+        /// The value.
+        past_edge_mm: f64,
     },
     /// A bottom-side operation was given to a generator as the project
     /// holds it, not as its side's view has it

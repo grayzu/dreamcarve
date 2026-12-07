@@ -330,16 +330,16 @@ pub(in crate::surface) const FOUR_TOOLS: [(&str, &str, f64); 4] = [
 
 /// How near the true cutter is to a shape at one place, and how.
 #[derive(Debug, Clone, Copy, Default)]
-struct Ride {
+pub(in crate::surface) struct Ride {
     /// The least height of the cutter's underside above the ground
     /// straight below it, mm: how far the cutter could still come down.
-    up_mm: f64,
+    pub up_mm: f64,
     /// The least distance from the ground to the cutter, mm, in space:
     /// what is left on the surface, measured along its normal.
-    normal_mm: f64,
+    pub normal_mm: f64,
     /// How steeply the ground climbs where the cutter is nearest it
     /// straight down, mm a mm.
-    slope: f64,
+    pub slope: f64,
 }
 
 /// The distance from a point `d_mm` from a cutter's axis and `up_mm`
@@ -400,7 +400,7 @@ pub(in crate::surface) fn least_near(start: Point, value: &dyn Fn(Point) -> f64)
 /// least found by looking closely round the nearest of [`probes`] and
 /// along the rim beside it, so it is at or above the true one: a bound
 /// on it holds the true one.
-fn ride(
+pub(in crate::surface) fn ride(
     tip: &Tip,
     probes: &[(f64, f64, f64)],
     profile: &[(f64, f64)],

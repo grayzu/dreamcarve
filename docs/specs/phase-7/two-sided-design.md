@@ -406,6 +406,22 @@ surface generators (a view keeps its stock's two sides, so it holds in
 a view too), and `ExportError::SidesNotBuilt` from the emitter for a
 surface run of a two-sided project.
 
+*As built (slice 28):* the surface half is gone too. A surface
+generator cuts the view it is given, refuses an operation still on the
+bottom as every generator does (`CamError::NotASideView`), and the
+emitter writes a surface run of either side. One refusal is new, and
+slice 29 takes it away: a surface operation of a two-sided project that
+cuts round a model with tabs is refused by name
+(`CamError::ModelTabsNotBuilt { op, instance }` from
+`dc_cam::context::surface_from_above`; `ExportError::ModelTabsNotBuilt`
+from the emitter, whatever its caller checked, which asks the project
+itself and no generator: S17). Until the surface raises its floor
+over a model's tab, the cut would take the tabs away with the stock
+round them, and the file says they stand. The two `SidesNotBuilt`
+variants are removed. **Nothing yet says a part is loose** (slice 30):
+a two-sided model with no tab, cut to its edge line from both sides, is
+written, and comes free.
+
 - `dc_cam::CamError::SidesNotBuilt { op, face, slice }`, from
   `dc_cam::context::one_sided`, the first thing each of the eleven
   generator entries asks (`generate_profile`, `generate_pocket`,
@@ -829,6 +845,70 @@ functional 162 asks: after both sides the stock is cut through.
 generator reads it through `Surface` and nowhere else. The model below
 the edge line recedes from this side's view, so the cutter goes down
 beside it along a wall, as *Around the model* does.
+
+*As built (slice 28), in `dc-cam` `surface/rim.rs` and
+`surface/mod.rs`:*
+
+- **The rule.** `stops = clamp(edge − past_edge_mm, floor, stock top)`,
+  with `edge = edge_of_band(highest, lowest)` of the nearest stretch
+  and `floor` the operation's floor before what a rough leaves above
+  it. `Surface::continued_at` and the grids (`beside_over`) have it
+  from `Surface::stops_mm`; `Surface::edge_at` (public) is the line
+  itself, without *Past the edge line*. Read only when the stock has
+  two sides and the boundary is *To the model's edge*: `Rim::of` takes
+  a flag, and without it reads no lowest, so a one-sided rim is the
+  numbers it was.
+- **The band, in one place.** `rim::edge_of_band(highest, lowest)` is
+  the only place the middle is taken, with open question 7 named in
+  its rustdoc. Another answer is that function's body.
+- **Where two stretches are as near** (off a corner of the outline)
+  `Rim::edge_at` is the middle of their edges, where `Rim::at` is the
+  higher. The other side reads each stretch at `T −` this one's, so a
+  higher of two would have each side stop short of the other by their
+  difference; the middle is the same line from both. `Rim::edge_over`,
+  for a cell, is still the highest near it: each side errs towards
+  leaving stock, by the line's climb across a cell and a stretch.
+- **A pass follows the edge line.** Parallel and Constant scallop
+  break a pass where the floor under it changes by 10⁻⁹ mm
+  (`FLOOR_CHANGE_MM`: a tab's side). The edge line is in `floor_at`,
+  and it is never level to 10⁻⁹ from stretch to stretch, so a pass
+  beside a model was left in pieces of one sample, which are not cut.
+  `Surface::floor_step_at` is what a pass is broken at: `floor_at`
+  with one side, as it was, and the floor without the edge line with
+  two. (With one side a rim that is not level breaks a pass the same
+  way today; left alone here, since a one-sided project is cut byte
+  for byte as it was. For the maintainer.)
+- ***Past the edge line* that is not a number** is refused where it is
+  read (`CamError::SurfacePastEdge`): read as it stands it would be no
+  stop at all. Its range is validation's (slice 23); any finite value
+  is held between the floor and the stock top.
+- **The other boundaries** read no edge line and no *Past the edge
+  line*, with two sides as with one: *Around the model, down to its
+  base*, *The whole stock* and *Inside shapes* cut to the operation's
+  floor, the model's lowest point as that side sees it, from either
+  face. None is refused. With them the two sides overlap by the
+  model's whole height; what holds the part is slice 30's to say.
+- **What was measured** (`surface::tests::sides`, ball nose 3.175 mm).
+  The line is read within 0.0006 mm of the closed form on the lens,
+  10⁻⁶ on the ball and 0.054 mm round the spoon's bowl (half the
+  difference of the two faces' lean beside the outline); the two views
+  agree within 10⁻⁹ everywhere. At 0 and 0 the lens, whose edge is not
+  upright, is left a fin of 0.043 mm (the ridges between passes).
+  Beside an upright edge a ball leaves a fillet of its tip's radius at
+  most: 0.76 mm between the sides on the ball, 0.43 on the spoon, with
+  a Waterline. With each side the tip's radius, the ridge and the
+  reading past the line (1.62 mm; 1.82 on the spoon) nothing is left.
+  A Parallel pass reaches the foot of an upright edge only where its
+  centre is a radius out, the edge of where it may be, and on the ball
+  leaves up to 1.5 mm whatever is past the line: a Waterline or the
+  cleanup's walls finish an upright edge, as with one side.
+- **A rough's levels are not moved to the edge line.** Its ring round
+  a model stops at the last level above the line, up to a step-down
+  short of it; the finish takes the rest.
+- **Sanity on a view.** A rough's shadow, kept material and
+  `surface_frees_model` read the view as any project: the last says
+  what this side's own cut frees as the stock lies, and nothing of the
+  two sides together.
 
 ### Model tabs
 
@@ -1474,7 +1554,26 @@ tips; acc 198, S24), `past_the_edge_line_overlaps_or_leaves_a_band`
 spoon, move for move within 10⁻⁶ mm, and turned twice the top's own); `dc_gcode`
 `safety/tests/sides.rs`: `the_ball_and_the_spoon_pass_on_six_posts_
 and_both_splits` (acc 204), `a_bottom_program_into_the_underside_is_
-refused` (sabotage, S24 from below).
+refused` (sabotage, S24 from below). As built: the `dc_cam` tests are
+all in `surface/tests/sides.rs` (the rim is read through `Surface`),
+with `no_finish_gouges_the_face_it_sees_or_passes_the_edge_line`,
+`a_rough_from_below_never_cuts_the_model`,
+`a_boundarys_shapes_are_kept_from_below_where_they_are_drawn`,
+`a_side_view_says_what_its_own_cut_frees`,
+`the_other_boundaries_cut_to_the_floor_from_either_side`,
+`what_a_surface_generator_still_refuses` and
+`a_past_the_edge_line_that_is_no_number_is_refused` beside the planned
+ones. `a_bottom_surface_operation_is_the_top_one_of_the_turned_model`
+is on the lens and holds the two toolpaths within 0.05 mm of each
+other in space, not move for move: the model turned by hand is stored
+in single precision a second time, so the moves need not pair. The
+`dc_gcode` tests are in `safety/tests/surface/sides.rs`, beside the
+surface harness they use, with
+`a_top_surface_toolpath_written_for_the_bottom_is_refused`; `dc_job`
+`tests/sides/surfaces.rs` holds
+`the_ball_is_cut_to_its_equator_from_both_sides` (acc 199 on the
+written programs) and `a_top_rough_clears_nothing_for_a_bottom_finish`;
+`dc_cam` `tests/sides.rs` holds that every generator cuts a view.
 
 **Model tabs (slice 29)** `dc_cam::surface::boundary::`
 `a_model_tab_is_one_body_from_both_faces` (its top in each view, the
@@ -1668,7 +1767,7 @@ The rest stand as taken until someone asks.
 | 4 | **Functional 160 and 165 disagree.** 160 and 168 fix the cut order: all of the top, one turn, all of the bottom. Then a bottom rough can never be cut before a top finish, and the sequence 165 warns of (and open question 7 allows) cannot be written at all: it needs two turns. | **Settled 2026-12-06** as taken; functional 165, its open question 7 and acceptance 202 now say it. One turn, as 160 and 168 say. `side_order` is raised from the list's order, where a file can still say it, and tells the user the top is cut first. Acceptance 202 is carried in that reading. Either drop 165's second half, or allow more than one turn (a larger change: programs, the simulation and S29 all count turns). |
 | 5 | **Functional 155 and 163 disagree** on tabs: "every placed tab belongs to one side", and a model's tab is left by both sides. And an Inlay's male board has no side, though S28 has every program name one. | **Settled 2026-12-06** for the tabs, as taken; functional 155 and 163 now say it: a tab on a model belongs to the model, a bridge both sides leave. A Profile's tab has a side; a model tab has none. A male program is of neither side, named `-male-` as now, with no side line. |
 | 6 | **Functional 160: "every kind works on either side."** A Photo V-Carve carves a picture, and a bitmap is a rectangle with pixels and no transform: mirroring it means a mirrored reading of its pixels in every reader, or a second picture. A surface operation on a heightmap from below sees a flat face. | **Settled 2026-12-06** as taken; functional 160 now says it. Photo V-Carve on the bottom is refused (`photo_on_bottom_side`) in this sub-phase; every other kind works. A heightmap from below is its flat underside, which is true and is cut as a plane. The cost of the picture is a pixel rule with a flip in `dc-project`'s bitmap reader and its two users. |
-| 7 | **Functional 162 on an upright edge.** "The line where the model is widest" is a band on a model with a wall at its outline. Read as the one-sided rim, neither side would cut the wall and the part would never come through. | **Open.** The maintainer has asked what this means and has not decided (functional open question 11). Taken until they do: the edge line is the middle of the band; each side cuts half the wall. A one-sided project keeps its rim. |
+| 7 | **Functional 162 on an upright edge.** "The line where the model is widest" is a band on a model with a wall at its outline. Read as the one-sided rim, neither side would cut the wall and the part would never come through. | **Open.** The maintainer has asked what this means and has not decided (functional open question 11). Taken until they do: the edge line is the middle of the band; each side cuts half the wall. A one-sided project keeps its rim. Built so in slice 28, in one function, `dc_cam::surface::rim::edge_of_band`: another answer changes that function and the tests that name the band (`a_slab_is_cut_half_way_down_its_wall_from_each_side`). |
 | 8 | What `holding` does not see. | It counts surface operations, Profiles and Pockets that name the model. A cut that severs the part without naming it (a Profile round a larger shape that encloses it, a Pocket across its tab) is not counted, and a tab's strength is not judged beyond 0.2 mm of web and 2 mm of length. The simulation shows such a case (`Solid::pieces`), but S22 forbids export to read it. Is a piece count in the Simulate step's Result, as a fact, wanted? |
 | 9 | One held stretch: when is it "one tab"? | **Agreed 2026-12-06**, with the other thresholds of the never-loose check. When it is shorter than a quarter of the perimeter. A part held along half its outline by standing stock does not swing. The quarter is a judgement. |
 | 10 | Does the 3D view turn the stock over at the marker? | No: the picture stays in project space and the bottom's tool comes from below. A view that moves by itself loses the user's place; *Bottom* is one click. The maintainer may prefer the stock shown as it lies. |

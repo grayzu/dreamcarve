@@ -28,12 +28,7 @@ use crate::stock::{stock_overhang, swept_bounds};
 use crate::tabs::LapRates;
 use crate::toolpath::Toolpath;
 use dc_geometry::Rect;
-use dc_project::{Face, OperationId, Project, Tool, ToolId};
-
-/// The slice that lets a surface operation be cut in a two-sided project
-/// (`docs/specs/phase-7/two-sided-design.md`, "Slices"): surfaces from
-/// below, and the edge line.
-pub(crate) const SLICE_SURFACES_FROM_BELOW: u8 = 28;
+use dc_project::{Face, InstanceId, OperationId, Project, Tool, ToolId};
 
 /// Refuses operation `op` when it is on the bottom `face`: the first
 /// thing every 2.5D generator asks. A generator cuts from above, and a
@@ -53,29 +48,51 @@ pub(crate) fn from_above(op: &OperationId, face: Face) -> Result<(), CamError> {
     }
 }
 
-/// Refuses surface operation `op`, on `face`, of a project cut from two
-/// sides, and any on the bottom side, until `slice` builds what cuts it:
-/// the first thing each surface generator asks. A side view keeps its
-/// stock's two sides, so this refuses a surface operation of either
-/// side in a two-sided project, which has no edge line to stop at yet.
+/// Refuses surface operation `op`, of `targets`, when it cannot be cut
+/// from above as given: the first thing each surface generator asks.
+///
+/// As [`from_above`] for an operation still on the bottom `face`. And
+/// in a project cut from two sides, an operation that cuts round a
+/// model with tabs ([`dc_project::ModelTab`]): a model's tab is a
+/// bridge both sides leave, and until the surface raises its floor over
+/// one (two-sided design addendum, slice 29) the cut would take the
+/// tabs away with the rest ([`tabbed_target`]). A project with one side
+/// reads no model tab, and is cut as it was.
 ///
 /// # Errors
 ///
-/// [`CamError::SidesNotBuilt`] for such an operation.
-pub(crate) fn one_sided(
+/// [`CamError::NotASideView`], [`CamError::ModelTabsNotBuilt`].
+pub(crate) fn surface_from_above(
     project: &Project,
     op: &OperationId,
     face: Face,
-    slice: u8,
+    targets: &[InstanceId],
 ) -> Result<(), CamError> {
-    if project.stock.sides.is_two() || face == Face::Bottom {
-        return Err(CamError::SidesNotBuilt {
+    from_above(op, face)?;
+    match tabbed_target(project, targets) {
+        Some(instance) => Err(CamError::ModelTabsNotBuilt {
             op: op.clone(),
-            face,
-            slice,
-        });
+            instance: instance.clone(),
+        }),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// The first of `targets` that a model tab of `project` stands on, when
+/// the project is cut from two sides: what a surface operation is
+/// refused for until slice 29 of the two-sided design addendum builds a
+/// model's tabs into the surface. `dc-gcode`'s emitter asks the same of
+/// the project for every surface run it is handed, whatever its caller
+/// checked.
+fn tabbed_target<'p>(project: &'p Project, targets: &[InstanceId]) -> Option<&'p InstanceId> {
+    if !project.stock.sides.is_two() {
+        return None;
+    }
+    project
+        .model_tabs
+        .iter()
+        .map(|tab| &tab.instance)
+        .find(|instance| targets.contains(instance))
 }
 
 /// The tool `tool` names in `project`, for operation `op`.

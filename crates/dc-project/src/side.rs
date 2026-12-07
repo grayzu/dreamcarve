@@ -11,13 +11,13 @@
 //! space is [`Turn`], and the project as each side's machine sees it is
 //! [`Project::on_side`](crate::Project::on_side), both in `side/turn.rs`:
 //! the one mirror every reader of the bottom side goes through (S30).
-//! Every reader of a side is given its view: the 2.5D generators, the
+//! Every reader of a side is given its view: the generators, the
 //! emitter and the safety pass cut and check each side so
-//! (`dc_job::build`, `dc_gcode::emit_programs`). A surface operation of
-//! a two-sided project is still refused by name
-//! (`dc_cam::CamError::SidesNotBuilt`,
-//! `dc_gcode::ExportError::SidesNotBuilt`) until the edge line each side
-//! stops at is built.
+//! (`dc_job::build`, `dc_gcode::emit_programs`). A surface operation
+//! that cuts round a model with tabs is still refused by name
+//! (`dc_cam::CamError::ModelTabsNotBuilt`,
+//! `dc_gcode::ExportError::ModelTabsNotBuilt`) until a model's tabs are
+//! built into the surface.
 //!
 //! Each of these is absent from a file at its default, so a project with
 //! one side saves what it saved before they existed (capability 169).
