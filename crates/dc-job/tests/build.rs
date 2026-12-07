@@ -508,8 +508,21 @@ fn a_finish_past_its_rough_is_warned() {
     let past_mm = typed.past_mm.expect("something is cleared");
     let expected_mm = 20.0_f64.hypot(50.0) - 7.35;
     assert!((past_mm - expected_mm).abs() < 0.05, "{past_mm}");
-    // The stock is 6 mm thick and the lower model stands on 2 mm.
-    assert!((typed.depth_mm - 4.0).abs() < 1e-9, "{}", typed.depth_mm);
+    // How deep its tool goes there, and not the stock top above its
+    // floor (4 mm: the stock is 6 mm thick and the block stands on
+    // 2 mm): beside the terrain the surface continues at the terrain's
+    // edge, 3 mm up, over the whole stock, so the finish is nowhere
+    // deeper than 3 mm, which is what it is told (2026-12-06).
+    assert!((typed.depth_mm - 3.0).abs() < 1e-9, "{}", typed.depth_mm);
+    let (finish_path, _) =
+        dc_cam::generate_surface_finish(&project, surface_finish(&mut project.clone())).unwrap();
+    let lowest = finish_path
+        .moves
+        .iter()
+        .filter(|mv| mv.feed_mm_min.is_some())
+        .map(|mv| mv.to.z)
+        .fold(f64::INFINITY, f64::min);
+    assert!((6.0 - lowest - typed.depth_mm).abs() < 1e-6, "{lowest}");
 
     let [warning] = &outside_rough(&project)[..] else {
         panic!("{:?}", outside_rough(&project));
@@ -518,7 +531,7 @@ fn a_finish_past_its_rough_is_warned() {
     assert_eq!(warning.op.as_ref(), Some(&OperationId::new("o3")));
     assert_eq!(
         warning.message,
-        "operation `o3`: its tool reaches 46.47 mm past what operation `o2` clears, where it would meet uncut stock up to 4 mm deep; widen the rough's boundary or narrow this operation's"
+        "operation `o3`: its tool reaches 46.47 mm past what operation `o2` clears, where it would meet uncut stock up to 3 mm deep; widen the rough's boundary or narrow this operation's"
     );
     // The app raises it too, from the half of the pipeline it runs when
     // an operation failed.
@@ -532,13 +545,14 @@ fn a_finish_past_its_rough_is_warned() {
     );
 }
 
-/// A finish with no rough before it would meet the whole depth of the
-/// stock, and is told so: none at all, a rough that is switched off, a
+/// A finish with no rough before it would meet the stock as deep as it
+/// cuts (3 mm: the surface continues at the terrain's edge beside the
+/// models), and is told so: none at all, a rough that is switched off, a
 /// rough after it in the list, and a rough of another model are all no
 /// rough.
 #[test]
 fn a_finish_with_no_rough_before_it_is_warned() {
-    let none = "operation `o3`: no Surface Rough before it cuts its models, so its tool would meet uncut stock up to 4 mm deep; add a Surface Rough of the same models above it in the list";
+    let none = "operation `o3`: no Surface Rough before it cuts its models, so its tool would meet uncut stock up to 3 mm deep; add a Surface Rough of the same models above it in the list";
     let message = |project: &dc_project::Project| {
         let [warning] = &outside_rough(project)[..] else {
             panic!("{:?}", outside_rough(project));
@@ -786,8 +800,18 @@ fn a_finish_in_a_tight_pocket_is_warned() {
     let past_mm = typed.past_mm.expect("the Pocket cleared something");
     let expected_mm = (3.175 - 1.5875) * (2.0_f64.sqrt() - 1.0);
     assert!((past_mm - expected_mm).abs() < 0.02, "{past_mm}");
-    // No deeper than the recess: the floor is the Pocket's.
-    assert!((typed.depth_mm - 2.0).abs() < 1e-9, "{}", typed.depth_mm);
+    // As deep as the ball goes in those corners, which is hardly at
+    // all: its centre keeps its radius from both walls, 2 mm from the
+    // block, so it rests on the block's top corner (2 − r)√2 from its
+    // axis, r − √(r² − 2(2 − r)²) = 0.111 mm down. (The recess's
+    // depth, 2 mm, was said until 2026-12-06.)
+    let radius_mm = 1.5875_f64;
+    let resting_mm = radius_mm - (radius_mm * radius_mm - 2.0 * (2.0 - radius_mm).powi(2)).sqrt();
+    assert!(
+        typed.depth_mm <= resting_mm + 1e-6 && typed.depth_mm > resting_mm - 0.03,
+        "{} mm, where the ball rests {resting_mm} mm down",
+        typed.depth_mm
+    );
     let [warning] = &outside_rough(&tight)[..] else {
         panic!("{:?}", outside_rough(&tight));
     };
@@ -796,7 +820,7 @@ fn a_finish_in_a_tight_pocket_is_warned() {
             "operation `o3`: no Surface Rough before it cuts its models, and its tool reaches 0.66"
         ) && warning
             .message
-            .contains(" mm past what the Pockets before it clear, where it would meet uncut stock up to 2 mm deep"),
+            .contains(" mm past what the Pockets before it clear, where it would meet uncut stock up to 0.1 mm deep"),
         "{}",
         warning.message
     );

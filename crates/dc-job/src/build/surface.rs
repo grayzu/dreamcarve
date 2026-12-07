@@ -59,15 +59,36 @@
 //! The finish is warned of when part of what it needs is more than
 //! [`REACH_TOLERANCE_MM`] outside the union of those. The warning says
 //! how far, and how deep the stock it would meet is.
+//!
+//! # How deep
+//!
+//! The depth is the deepest the finish's tool goes below the stock top
+//! with any part of itself over what is not cleared, read from the
+//! surface the finish is cut on ([`Surface::grid`], its boundary's
+//! floor, rim and tabs with it) with its own tool's shape
+//! ([`drop_tip_mm`]), and not the stock top above the operation's
+//! floor: to the model's edge a finish of a part as thick as its stock
+//! cuts no deeper than the part's hollows, and was told the whole
+//! thickness (the maintainer's ratchet, 2026-12-06: 6.35 mm said, 2.54
+//! cut). The tool is dropped on every cell of a grid of at most
+//! [`DEPTH_CELLS`] cells whose middle is where its centre may cut and
+//! within its radius of what is not cleared; round the lowest of those
+//! the drop is made again on the finish's own refined surface
+//! ([`Surface::refined`]), so the figure is the generator's within its
+//! own tolerance and never deeper than it cuts.
 
 use dc_cam::pocket::rest::grow_region;
 use dc_cam::pocket::rings::inset_region;
-use dc_cam::surface::{RoughArea, Surface, surface_rough_areas};
+use dc_cam::surface::{
+    RoughArea, Surface, drop_tip_mm, limited_cell_mm, surface_finish_cell_mm, surface_rough_areas,
+};
 use dc_geometry::{
     Contour, Point, Polyline, Region, area_mm2, difference, intersection, nearest_point, nest,
     union,
 };
-use dc_project::{Boundary, Operation, OperationId, PocketOp, Project, SurfaceRoughOp};
+use dc_project::{
+    Boundary, Operation, OperationId, PocketOp, Project, SurfaceFinishOp, SurfaceRoughOp,
+};
 
 use super::Finding;
 
@@ -97,8 +118,9 @@ pub struct FinishOutsideRough {
     /// How far past what is cleared its cutter reaches, mm; `None` when
     /// nothing at all is cleared before it.
     pub past_mm: Option<f64>,
-    /// How deep the stock it would meet is, mm: the stock top above its
-    /// floor.
+    /// How deep the stock it would meet is, mm: the deepest its tool
+    /// goes below the stock top over what is not cleared (the module's
+    /// "How deep").
     pub depth_mm: f64,
 }
 
@@ -334,6 +356,79 @@ fn farthest_mm(outside: &[Region], cleared: &[Region]) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// The most cells of the grid the depth is first read on: a drop on
+/// each takes the cells under the tool, so a few hundred thousand keep
+/// the warning a fraction of the finish's own work.
+const DEPTH_CELLS: f64 = 250_000.0;
+
+/// How deep below the stock top `finish`'s tool goes with any part of
+/// itself over `outside`, mm (the module's "How deep"); the stock top
+/// above the operation's floor, the most it could be, when its surface
+/// cannot be read.
+fn deepest_mm(
+    project: &Project,
+    finish: &SurfaceFinishOp,
+    surface: &Surface,
+    outside: &[Region],
+) -> f64 {
+    let top_mm = surface.stock_top_z_mm();
+    let most_mm = (top_mm - surface.floor_z_mm()).max(0.0);
+    let tip = *surface.tip();
+    let radius_mm = tip.radius_mm();
+    let area = surface.area();
+    let Ok(asked_mm) = surface_finish_cell_mm(project, finish) else {
+        return most_mm;
+    };
+    let within_budget_mm = (area.width_mm() * area.height_mm() / DEPTH_CELLS).sqrt();
+    let cell_mm = limited_cell_mm(area, asked_mm.max(within_budget_mm));
+    let Ok((grid, _)) = surface.grid(cell_mm) else {
+        return most_mm;
+    };
+    // The tool's body is over `outside` when its centre is this near.
+    let near = grown(outside, radius_mm);
+    let mut lowest: Option<(f64, Point)> = None;
+    for j in 0..grid.ny() {
+        for i in 0..grid.nx() {
+            let cell = grid.cell_rect(i, j);
+            let p = Point::new(
+                f64::midpoint(cell.min.x, cell.max.x),
+                f64::midpoint(cell.min.y, cell.max.y),
+            );
+            if !near.iter().any(|region| region.contains_point(p)) || !surface.domain_holds(p, 0.0)
+            {
+                continue;
+            }
+            if let Some(z_mm) = drop_tip_mm(&grid, &tip, p)
+                && lowest.is_none_or(|(least_mm, _)| z_mm < least_mm)
+            {
+                lowest = Some((z_mm, p));
+            }
+        }
+    }
+    let Some((mut lowest_mm, at)) = lowest else {
+        return most_mm;
+    };
+    // Again round there on the surface the finish is cut on, which is
+    // never above the grid's: half a cell apart, two cells each way.
+    if let Ok((mut refined, _)) = surface.refined(asked_mm) {
+        for b in -4_i32..=4 {
+            for a in -4_i32..=4 {
+                let p = Point::new(
+                    at.x + f64::from(a) * cell_mm / 2.0,
+                    at.y + f64::from(b) * cell_mm / 2.0,
+                );
+                if !surface.domain_holds(p, 0.0) {
+                    continue;
+                }
+                if let Ok(Some(z_mm)) = refined.drop_mm(&tip, p) {
+                    lowest_mm = lowest_mm.min(z_mm);
+                }
+            }
+        }
+    }
+    (top_mm - (lowest_mm + finish.leave_mm.max(0.0))).clamp(0.0, most_mm)
+}
+
 /// Every enabled Surface Finish of `project` that reaches past what is
 /// cleared before it (the module's rule), in cut order. A finish whose
 /// surface cannot be made, or whose floor leaves it nothing to cut, is
@@ -405,7 +500,7 @@ pub fn finish_outside_rough(project: &Project) -> Vec<FinishOutsideRough> {
             finish: finish.id.clone(),
             roughs,
             past_mm: (!cleared.is_empty()).then(|| farthest_mm(&outside, &cleared)),
-            depth_mm: (surface.stock_top_z_mm() - surface.floor_z_mm()).max(0.0),
+            depth_mm: deepest_mm(project, finish, &surface, &outside),
         });
     }
     found

@@ -2163,7 +2163,12 @@ As built in slice 12 (the window half; `dc_job::build::surface`):
   failed-operation path all run, as a `Finding` coded
   `dc_job::FINISH_OUTSIDE_ROUGH_CODE`, from the typed
   `dc_job::finish_outside_rough(project) -> Vec<FinishOutsideRough>`
-  (the finish, the roughs counted, how far past, how deep). It needs
+  (the finish, the roughs counted, how far past, how deep: since
+  2026-12-06 the deepest the finish's tool goes below the stock top
+  over what is not cleared, dropped on `Surface::grid` and again on
+  `Surface::refined` round the lowest place, not the stock top above
+  the floor, which overstated it wherever the surface continues beside
+  the models or the tool does not reach the floor). It needs
   nothing of `dc-cam` but `Surface::of_finish`, `domain`, `tip`,
   `floor_z_mm`, `stock_top_z_mm` and `warnings`, and
   `surface_rough_areas`.
