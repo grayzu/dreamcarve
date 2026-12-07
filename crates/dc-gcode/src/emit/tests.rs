@@ -4773,3 +4773,87 @@ fn canned_motion_from_the_clearance_height_equals_plain_program() {
         }
     }
 }
+
+/// An entry that cuts nothing (decided 2026-12-06): no move of its
+/// toolpath has a feed, whether it has no move at all or only rapids.
+#[test]
+fn an_entry_with_no_feed_move_cuts_nothing() {
+    let project = sample_project();
+    let mut ops = ops_for(&project);
+    assert!(!ops[0].cuts_nothing());
+    ops[0].toolpath.moves.retain(|mv| mv.feed_mm_min.is_none());
+    assert!(!ops[0].toolpath.moves.is_empty(), "its rapids are left");
+    assert!(ops[0].cuts_nothing());
+    ops[0].toolpath = Toolpath::default();
+    assert!(ops[0].cuts_nothing());
+}
+
+/// An operation that cuts nothing is left out of what is written, on
+/// every bundled post-processor and both splits: wherever its entry is
+/// among two that cut, the programs are those the two write alone, so
+/// it has no program of its own, no `T` word and no `M6`, and its tool
+/// is named nowhere. Nothing is warned of here: the operation's own
+/// warning says why it cuts nothing, and the summary that it was left
+/// out. When no entry cuts anything there is no program, and that is
+/// an error.
+#[test]
+fn an_operation_that_cuts_nothing_is_left_out_of_every_program() {
+    for post in ["grblhal", "grbl", "linuxcnc", "mach3", "uccnc", "generic"] {
+        let mut project = project_with(post);
+        let ops = two_tool_ops(&mut project);
+        let wide = Tool {
+            id: ToolId::new("t3"),
+            name: "25 mm surfacing bit".into(),
+            diameter_mm: 25.0,
+            ..tool_6_35_upcut()
+        };
+        project.tools.push(wide.clone());
+        let mut idle = profile_op(&project);
+        idle.id = OperationId::new("o3");
+        idle.name = "Idle".into();
+        idle.tool = wide.id.clone();
+        project.operations.push(Operation::Profile(idle.clone()));
+        let nothing: EmitOp = (Operation::Profile(idle), wide, Toolpath::default()).into();
+        let mut splits = vec![ProgramSplit::ProgramPerTool];
+        if post_of(&project).tool_change.has_m6() {
+            splits.push(ProgramSplit::OneProgram);
+        }
+        for split in splits {
+            let (expected, expected_warnings) = emit_programs(&project, &ops, split, DATE).unwrap();
+            for place in 0..=ops.len() {
+                let mut with = ops.clone();
+                with.insert(place, nothing.clone());
+                let (programs, warnings) = emit_programs(&project, &with, split, DATE).unwrap();
+                let said = format!("{post}, {split:?}, at {place}");
+                assert_eq!(programs.len(), expected.len(), "{said}");
+                assert_eq!(programs, expected, "{said}");
+                assert_eq!(warnings, expected_warnings, "{said}");
+                for program in &programs {
+                    assert!(
+                        !program.text.contains("surfacing"),
+                        "{said}: {}",
+                        program.text
+                    );
+                    assert!(
+                        !program.text.lines().any(|l| has_word(l, "T3")),
+                        "{said}: {}",
+                        program.text
+                    );
+                }
+            }
+            let only = [nothing.clone(), nothing.clone()];
+            assert!(
+                matches!(
+                    emit_programs(&project, &only, split, DATE),
+                    Err(ExportError::NothingCut)
+                ),
+                "{post}, {split:?}"
+            );
+        }
+        // One program for one entry, as `emit` writes it.
+        assert!(matches!(
+            emit(&project, std::slice::from_ref(&nothing), DATE),
+            Err(ExportError::NothingCut)
+        ));
+    }
+}

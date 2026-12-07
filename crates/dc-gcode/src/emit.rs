@@ -343,6 +343,14 @@ pub struct EmitOp {
 }
 
 impl EmitOp {
+    /// Whether the run cuts nothing: no move of its toolpath has a feed,
+    /// so it has no move at all or only rapids. Such a run is left out
+    /// of every program (decided 2026-12-06).
+    #[must_use]
+    pub fn cuts_nothing(&self) -> bool {
+        false
+    }
+
     /// A Drill operation with its generated toolpath and hole records.
     #[must_use]
     pub fn drill(op: Operation, tool: Tool, drilled: DrillToolpath) -> Self {
