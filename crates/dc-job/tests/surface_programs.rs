@@ -195,6 +195,41 @@ fn fixtures() -> Vec<(&'static str, Project)> {
     ]
 }
 
+/// The lake bed's rough clears every level its cutter fits at, down to
+/// the bed. The stock is 8 mm, the hollow 5 mm deep, the end mill
+/// steps down 2 mm and leaves half a millimetre: the levels are 6, 4
+/// and the floor at 3.5 mm above the stock's bottom, and the hollow is
+/// 42 × 32 mm where the first must keep above it and 19 × 14 mm at the
+/// second, wide enough for the 6.35 mm cutter at both (at the floor it
+/// is a point). The rough cut the first alone from 2026-12-02 to
+/// 2026-12-06: the margin that continues at the picture's edge is in
+/// every level's section, and weighed with the picture's own it made
+/// the first level's section "the whole outline", under which nothing
+/// is cut.
+#[test]
+fn the_lake_beds_rough_reaches_every_level() {
+    let project = lake_bed();
+    let rough = project
+        .operations
+        .iter()
+        .find_map(|op| match op {
+            Operation::SurfaceRough(rough) => Some(rough),
+            _ => None,
+        })
+        .expect("the rough");
+    let (toolpath, warnings) = dc_cam::generate_surface_rough(&project, rough).expect("it cuts");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let mut levels: Vec<f64> = toolpath
+        .moves
+        .windows(2)
+        .filter(|pair| pair[1].feed_mm_min.is_some() && (pair[0].to.z - pair[1].to.z).abs() < 1e-9)
+        .map(|pair| (pair[1].to.z * 1e6).round() / 1e6)
+        .collect();
+    levels.sort_by(f64::total_cmp);
+    levels.dedup();
+    assert_eq!(levels, [4.0, 6.0], "the levels it cuts along");
+}
+
 /// Each project is one a user could have: it validates with no error,
 /// and what it warns of is the model's place in the stock.
 #[test]
@@ -246,10 +281,10 @@ fn surface_programs_are_the_committed_ones() {
                 let estimate = estimates
                     .estimate(k)
                     .unwrap_or_else(|| panic!("{name} on {post}: program {k} has no estimate"));
-                // The lake bed's rough is one level, 170 mm² of its
-                // hollow: its rim is at the stock top and the margin
-                // round the picture stands at the rim (the maintainer's
-                // decision of 2026-12-02), so 35 mm of path.
+                // The lake bed's rough is two levels of its hollow and
+                // nothing round it: its rim is at the stock top and the
+                // margin round the picture stands at the rim (the
+                // maintainer's decision of 2026-12-02).
                 assert!(
                     estimate.feed_s > 1.0 && estimate.feed_mm > 30.0,
                     "{name} on {post}, program {k}: {estimate:?}"
