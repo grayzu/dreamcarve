@@ -7,10 +7,24 @@
 //! operation, where the stock is cut through, the volume removed, and the
 //! tools shown as plain cylinders; then the uncut material, and, for a
 //! project with a model, the gouges (phase 7, capability 152).
+//!
+//! A two-sided stock is reported a side at a time (two-sided functional
+//! spec, capabilities 166 and 168; `docs/specs/phase-7/two-sided-design.md`,
+//! "The report and the picture"): one line for the stock
+//! ([`describe_stock`]), then under each side's heading
+//! ([`face_heading`]) the lines a one-sided stock has, of that face
+//! alone ([`describe_face`], and its uncut material and gouges, measured
+//! from the face that is up), with the turn's instruction
+//! ([`crate::summary::turn_instruction`]) between the sides, and last
+//! what only both faces can say ([`describe_solid`]). A depth, a "cut
+//! through" and a volume under a side's heading are that face's own: a
+//! face is cut through where its own cut reaches the bed it lies on,
+//! and the two sides' volumes together count twice what both removed,
+//! which the last part's volume does not.
 
 use dc_geometry::{Point, Rect};
-use dc_project::{Project, Units};
-use dc_sim::{Comparison, Facts, Heightfield, Timeline};
+use dc_project::{Face, Project, Units};
+use dc_sim::{Comparison, Facts, Grid, Heightfield, SolidFacts, Timeline};
 
 use super::{BoardPlan, PlannedRun};
 use crate::summary::describe_length;
@@ -27,22 +41,65 @@ pub fn describe(
     runs_cut: usize,
     facts: &Facts,
 ) -> Vec<String> {
-    let runs = board.runs.get(..runs_cut).unwrap_or(&board.runs);
-    let grid = field.grid();
+    let mut lines = vec![describe_stock(project, board, field.grid())];
+    lines.extend(describe_face(project, board, runs_cut, facts));
+    lines
+}
+
+/// The report's first line: the board, its size and its cells on
+/// `grid`. A board cut from both sides ([`BoardPlan::turn`]) says so,
+/// and that each face has those cells.
+#[must_use]
+pub fn describe_stock(project: &Project, board: &BoardPlan, grid: &Grid) -> String {
     let name = match board.board {
         dc_project::Board::Female => "the stock",
         dc_project::Board::Male => "the male board",
     };
-    let mut lines = vec![format!(
-        "Simulated {name}, {} × {} × {}, as {} × {} cells of {}.",
+    let (sides, a_face) = if board.turn.is_some() {
+        (", cut from both sides", " a face")
+    } else {
+        ("", "")
+    };
+    format!(
+        "Simulated {name}, {} × {} × {}{sides}, as {} × {} cells of {}{a_face}.",
         describe_length(project, board.width_mm),
         describe_length(project, board.height_mm),
         describe_length(project, board.thickness_mm),
         grid.nx(),
         grid.ny(),
         describe_length(project, grid.cell_mm()),
-    )];
+    )
+}
 
+/// The heading of a side's part of a two-sided stock's report: `Top
+/// side, the stock as set up:` or `Bottom side, the stock turned over
+/// left to right:`, in the words of the programs' headings
+/// ([`crate::summary::setup_heading`]).
+#[must_use]
+pub fn face_heading(project: &Project, face: Face) -> String {
+    match (face, project.stock.sides.flip()) {
+        (Face::Top, _) => "Top side, the stock as set up:".to_owned(),
+        (Face::Bottom, Some(flip)) => {
+            format!("Bottom side, the stock turned over {}:", flip.describe())
+        }
+        (Face::Bottom, None) => "Bottom side, the stock turned over:".to_owned(),
+    }
+}
+
+/// What the first `runs_cut` runs of `board` cut, with their `facts`:
+/// [`describe`] less its first line. For one face of a two-sided stock,
+/// `board` is that face's plan ([`BoardPlan::on_face`]) and `facts`
+/// those of its field, so every depth is from the face that is up and
+/// "cut through" is to the bed that face lies on.
+#[must_use]
+pub fn describe_face(
+    project: &Project,
+    board: &BoardPlan,
+    runs_cut: usize,
+    facts: &Facts,
+) -> Vec<String> {
+    let runs = board.runs.get(..runs_cut).unwrap_or(&board.runs);
+    let mut lines = Vec::new();
     let mut ops: Vec<usize> = runs.iter().map(|r| r.op_index).collect();
     ops.dedup();
     ops.sort_unstable();
@@ -115,6 +172,37 @@ pub fn describe(
             plain.join(", ")
         ));
     }
+    lines
+}
+
+/// What only both faces of a two-sided stock can say (`facts`, from
+/// [`dc_sim::Solid::facts`]): where the stock is open, because the two
+/// sides' cuts meet or one side cuts through alone, the thinnest that
+/// is left between the faces where it is not, and the volume removed
+/// from both sides, counted once.
+#[must_use]
+pub fn describe_solid(project: &Project, facts: &SolidFacts) -> Vec<String> {
+    let mut lines = vec!["Both sides together:".to_owned()];
+    if facts.open_mm2 > 0.0 {
+        lines.push(format!(
+            "Open through the stock: {}.",
+            describe_area(project, facts.open_mm2)
+        ));
+    } else {
+        lines.push("Open nowhere: the two sides do not meet, and neither cuts through.".to_owned());
+    }
+    if facts.thinnest_mm > 0.0 {
+        lines.push(format!(
+            "Thinnest left between the two sides: {}.",
+            describe_length(project, facts.thinnest_mm)
+        ));
+    } else {
+        lines.push("Nothing is left between the two sides.".to_owned());
+    }
+    lines.push(format!(
+        "Removed from both sides, counted once: {}.",
+        volume(project, facts.removed_mm3)
+    ));
     lines
 }
 

@@ -19,6 +19,12 @@
 //! millimetres, Z = 0 at the board's bottom (ADR-0001). The grid has no
 //! flip and no handedness rule.
 //!
+//! A stock cut from both sides is two such fields, one a face, each cut
+//! from above in its own side's frame; a [`Solid`] reads the pair and
+//! says what is left between them (two-sided design addendum, "The
+//! stock from both faces"). It is still heights and no solid model
+//! (ADR-0003).
+//!
 //! The crate is a reader (S22): it knows `dc-geometry` and `dc-project`
 //! and nothing above them, takes its own plain moves, and nothing in a
 //! generator or a post-processor reads what it finds. It does no I/O,
@@ -37,6 +43,7 @@ mod facts;
 mod field;
 mod grid;
 mod playback;
+mod solid;
 pub mod sweep;
 mod timeline;
 
@@ -54,6 +61,7 @@ pub use facts::{Facts, facts};
 pub use field::{Heightfield, UNCUT};
 pub use grid::{CellRect, CellSpec, Grid, MAX_CELLS, MIN_CELL_MM, Quality};
 pub use playback::{Playback, Pose};
+pub use solid::{OPEN_MM, Piece, Solid, SolidFacts};
 pub use timeline::{Cursor, Timeline};
 
 /// Why a simulation cannot be set up.
@@ -96,14 +104,11 @@ pub enum SimError {
     /// first.
     #[error("the board's thickness is not set")]
     NoThickness,
-    /// The project is cut from two sides, and the stock from both faces
-    /// is not built yet (two-sided design addendum,
-    /// `docs/specs/phase-7/two-sided-design.md`, slice 31). Refused so
-    /// that a bottom side's cuts are never shown in the top face.
-    #[error(
-        "the stock is cut from two sides, and this build of DreamCarve cannot simulate a two-sided project yet (two-sided machining, slice 31)"
-    )]
-    TwoSidesNotBuilt,
+    /// Two fields are not the two faces of one stock: they are on
+    /// different grids or of different thicknesses, or the turn between
+    /// them is of a stock of another size ([`Solid::new`]).
+    #[error("the two faces are not of one stock: their cells, their thickness or the turn differ")]
+    FacesDiffer,
     /// More runs than a cell can name the last of.
     #[error("{runs} tool runs are more than a simulation holds")]
     TooManyRuns {

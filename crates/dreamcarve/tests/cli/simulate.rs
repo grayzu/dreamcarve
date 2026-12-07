@@ -6,7 +6,10 @@
 //! projects, the files it will and will not write over, what it refuses,
 //! `--until`, `--board` and `--cell`; and, for a project with a model,
 //! its gouges and `--gouge-over` (phase 7 functional spec, capability
-//! 153; acceptance 193).
+//! 153; acceptance 193). For a two-sided project (two-sided functional
+//! spec, capabilities 166 and 168): the report a side with the turn
+//! between and what is left between the faces, a picture a face, and
+//! `--side`.
 
 use super::*;
 
@@ -510,5 +513,230 @@ fn gouges_are_reported_only_of_a_project_with_a_model() {
         ),
         "{}",
         stdout(&out)
+    );
+}
+
+/// The level of the pixel over the point (`x_mm`, `y_mm`) of a picture
+/// of a 100 mm square board, `size` pixels: its first row is the
+/// highest Y.
+fn level_at(size: (u32, u32), samples: &[u16], x_mm: f64, y_mm: f64) -> u16 {
+    let cell_mm = 100.0 / f64::from(size.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a place on the board"
+    )]
+    let (i, j) = ((x_mm / cell_mm) as u32, (y_mm / cell_mm) as u32);
+    *samples
+        .get(((size.1 - 1 - j) * size.0 + i) as usize)
+        .expect("a pixel of the picture")
+}
+
+/// Two-sided capabilities 166 and 168: `simulate` of a two-sided project
+/// cuts each side's runs into its own face. The report has the stock,
+/// the top side, the turn's instruction, the bottom side, and then what
+/// is left between them; every depth under a side's heading is from the
+/// face that is up. `--out plaque.png` writes `plaque-top.png` and
+/// `plaque-bottom.png` and no `plaque.png`: each face as the machine
+/// sees it, so the bottom's pocket is at its mirror image, at its depth
+/// below the face that is up.
+///
+/// The numbers, by hand: the top's Profile cuts a trench 6.35 mm wide
+/// round the 50 × 30 mm rectangle through the 6 mm stock, less its four
+/// tabs, which stand 2 mm: the thinnest left. The bottom's Pocket is
+/// the rectangle 3 mm deep, 4.5 cm³ less its four round corners, which
+/// are its uncut material. The trench is outside the rectangle and the
+/// pocket inside it, so nothing is removed twice and the two sides'
+/// volumes add up to the whole.
+#[test]
+fn a_two_sided_project_is_reported_and_pictured_a_side() {
+    let dir = work_dir("simulate_two_sided");
+    super::sides::two_sided(&dir);
+    let out = run(
+        &dir,
+        &[
+            "simulate",
+            "plaque.dcv",
+            "--quality",
+            "draft",
+            "--out",
+            "plaque.png",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let report = stdout(&out);
+    let lines: Vec<&str> = report.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "Simulated the stock, 100.000 mm × 100.000 mm × 6.000 mm, cut from both sides, as 512 × 512 cells of 0.195 mm a face.",
+            "Top side, the stock as set up:",
+            "1 operation in 1 tool run, 37 s of moves.",
+            "Deepest cut: 6.000 mm by `Cut out` (o1).",
+            "Cut through: 947.5 mm² by `Cut out` (o1).",
+            "Removed: 6.42 cm³.",
+            "No uncut material: nowhere is the stock more than 0.300 mm above what the shapes ask for.",
+            "Turn the stock over, left to right, and put it back in the same place. Keep X and Y zero; set Z zero again.",
+            "Bottom side, the stock turned over left to right:",
+            "1 operation in 1 tool run, 59 s of moves.",
+            "Deepest cut: 3.000 mm by `Pocket` (o2).",
+            "Not cut through anywhere.",
+            "Removed: 4.48 cm³.",
+            "Uncut material, more than 0.300 mm above what the shapes ask for:",
+            "  `Pocket` (o2): 4 places, 5.2 mm², up to 3.000 mm",
+            "A place narrower than about two cells (0.391 mm) is not found.",
+            "Both sides together:",
+            "Open through the stock: 947.5 mm².",
+            "Thinnest left between the two sides: 2.000 mm.",
+            "Removed from both sides, counted once: 10.91 cm³.",
+            "Wrote heightmap plaque-top.png (512 × 512 px, 16-bit, the top side as the machine sees it: white is the face that is up, black the bed).",
+            "Wrote heightmap plaque-bottom.png (512 × 512 px, 16-bit, the bottom side as the machine sees it: white is the face that is up, black the bed).",
+        ],
+        "{report}"
+    );
+    assert!(!dir.join("plaque.png").exists());
+
+    // The rectangle is x 10 to 60, y 10 to 40. In the top's picture its
+    // middle is uncut and the trench round it is black; in the bottom's
+    // the pocket is where the stock turned over has it, x 40 to 90,
+    // half the thickness down.
+    let (size, top) = gray16(&dir.join("plaque-top.png"));
+    assert_eq!(size, (512, 512));
+    assert_eq!(level_at(size, &top, 35.0, 25.0), u16::MAX);
+    assert_eq!(level_at(size, &top, 35.0, 43.0), 0, "the trench");
+    let (size, bottom) = gray16(&dir.join("plaque-bottom.png"));
+    assert_eq!(size, (512, 512));
+    assert_eq!(level_at(size, &bottom, 85.0, 25.0), 32_768, "the pocket");
+    assert_eq!(level_at(size, &bottom, 65.0, 25.0), 32_768);
+    assert_eq!(level_at(size, &bottom, 15.0, 25.0), u16::MAX);
+    assert_eq!(level_at(size, &bottom, 65.0, 43.0), u16::MAX, "no trench");
+}
+
+/// Two-sided capability 168: `simulate --side` reports and writes one
+/// face. Its picture is the bytes the whole run writes for that side,
+/// the other side's is not written, and the report has that side's
+/// heading and lines, no turn and nothing of both sides. `--until`
+/// names a run of either side: stopped in the top, the bottom is
+/// uncut. A side of a project with one side is refused, and a picture
+/// that is someone else's is kept.
+#[test]
+fn side_writes_one_faces_picture() {
+    let whole = work_dir("simulate_side_whole");
+    let dcv = super::sides::two_sided(&whole);
+    let simulate = |dir: &Path, extra: &[&str]| {
+        let mut args = vec!["simulate", "plaque.dcv", "--quality", "draft"];
+        args.extend_from_slice(extra);
+        run(dir, &args)
+    };
+    let out = simulate(&whole, &["--out", "plaque.png"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let both = stdout(&out);
+
+    for (side, other) in [("top", "bottom"), ("bottom", "top")] {
+        let dir = work_dir(&format!("simulate_side_{side}"));
+        std::fs::copy(&dcv, dir.join("plaque.dcv")).expect("copied");
+        let out = simulate(&dir, &["--side", side, "--out", "plaque.png"]);
+        assert_eq!(out.status.code(), Some(0), "{side}: {}", stderr(&out));
+        let name = format!("plaque-{side}.png");
+        assert_eq!(
+            std::fs::read(dir.join(&name)).expect("the side's picture"),
+            std::fs::read(whole.join(&name)).expect("the whole run's"),
+            "{side}"
+        );
+        assert!(!dir.join(format!("plaque-{other}.png")).exists(), "{side}");
+        assert!(!dir.join("plaque.png").exists(), "{side}");
+
+        let report = stdout(&out);
+        let lines: Vec<&str> = report.lines().collect();
+        let heading = match side {
+            "top" => "Top side, the stock as set up:",
+            _ => "Bottom side, the stock turned over left to right:",
+        };
+        assert_eq!(lines[0], both.lines().next().expect("a line"), "{side}");
+        assert_eq!(lines[1], heading, "{side}: {report}");
+        assert!(
+            lines
+                .last()
+                .expect("a line")
+                .starts_with(&format!("Wrote heightmap {name} ")),
+            "{report}"
+        );
+        // Its lines are the whole report's for that side.
+        let of_side: Vec<&str> = both
+            .lines()
+            .skip_while(|line| *line != heading)
+            .take_while(|line| {
+                !line.starts_with("Turn the stock over")
+                    && *line != "Both sides together:"
+                    && !line.starts_with("Wrote heightmap")
+            })
+            .collect();
+        assert_eq!(lines[1..lines.len() - 1], of_side, "{side}: {report}");
+        for absent in ["Turn the stock over", "Both sides together", other] {
+            assert!(
+                !report.to_lowercase().contains(&absent.to_lowercase()),
+                "{side}: `{absent}` in {report}"
+            );
+        }
+    }
+
+    // Stopped after the top's operation, the bottom is uncut, and no
+    // check is made of either face.
+    let out = simulate(&whole, &["--until", "o1"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let report = stdout(&out);
+    let bottom: Vec<&str> = report
+        .lines()
+        .skip_while(|line| !line.starts_with("Bottom side"))
+        .collect();
+    assert_eq!(
+        bottom[..4],
+        [
+            "Bottom side, the stock turned over left to right:",
+            "0 operations in 0 tool runs, 0 s of moves.",
+            "The 1 tool run after them are left out (--until).",
+            "Nothing is cut.",
+        ],
+        "{report}"
+    );
+    assert!(!report.contains("ncut material"), "{report}");
+    // An operation of the bottom is one to stop after, too.
+    let out = simulate(&whole, &["--until", "o2", "--side", "bottom"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(stdout(&out).contains("Deepest cut: 3.000 mm by `Pocket` (o2)."));
+
+    // A picture that is not this command's is kept, and nothing is
+    // written for the other side either.
+    let dir = work_dir("simulate_side_kept");
+    std::fs::copy(&dcv, dir.join("plaque.dcv")).expect("copied");
+    std::fs::write(dir.join("plaque-bottom.png"), b"mine").expect("written");
+    let out = simulate(&dir, &["--out", "plaque.png"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("plaque-bottom.png exists and is not a DreamCarve heightmap"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(
+        std::fs::read(dir.join("plaque-bottom.png")).expect("read"),
+        b"mine"
+    );
+    assert!(!dir.join("plaque-top.png").exists());
+
+    // A project with one side has no side to choose.
+    let out = run(
+        &dir,
+        &[
+            "simulate",
+            &project("plaque.dcv").to_string_lossy(),
+            "--side",
+            "bottom",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("the project is cut from one side, so there is no side to choose"),
+        "{}",
+        stderr(&out)
     );
 }

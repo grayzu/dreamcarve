@@ -1,0 +1,1014 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The stock from both faces (two-sided functional spec, capability 166,
+//! acceptance 203 and 204; `docs/specs/phase-7/two-sided-design.md`,
+//! "Test plan → The stock from both faces (slice 31)"): the plan's turn,
+//! a field a face, the solid between them, the design and the
+//! comparison of each face, playback through the turn, and the written
+//! bottom programs cut into turned stock.
+//!
+//! Every project here is cut with 2.5D operations on both sides. The
+//! tests of the ball (surface operations from below, slice 28) and of
+//! model tabs (slice 29) join this file when those slices are in.
+
+#![allow(
+    clippy::panic,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "test code reports failure by panicking"
+)]
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    reason = "counts of cells on a board a few hundred cells across"
+)]
+
+mod common;
+
+use std::sync::Arc;
+
+use dc_gcode::parse::{MachineMove, MotionKind};
+use dc_gcode::transform::MachineTransform;
+use dc_geometry::{Point, Point3, Polyline, Transform, assert_approx_eq};
+use dc_job::sim::{
+    CellSpec, Checkpoints, GOUGE_MM, Grid, Heightfield, Outcome, Playback, SimMove, SimRun, Solid,
+    Timeline, UNCUT_MM, build, compare, facts,
+};
+use dc_job::simulate::{BoardPlan, bounds_turned, design, design_on, plan};
+use dc_job::{EmitOp, EstimateConfig, Program, ProgramSplit};
+use dc_project::test_support::{sample_drill, sample_pocket, sample_project};
+use dc_project::{
+    Board, DefinitionId, Face, FeatureDefinition, FeatureInstance, Flip, InstanceId, Operation,
+    OperationId, PostProcessorRef, Project, Sides, Stock, Turn,
+};
+
+use common::{DATE, load_dcv, repo_root};
+
+/// The stock: whole numbers, and a whole number of cells of [`CELL_MM`]
+/// each way, so the two faces' cells line up exactly.
+const W: f64 = 100.0;
+const H: f64 = 60.0;
+const T: f64 = 18.0;
+const CELL_MM: f64 = 0.25;
+
+const FLIPS: [Flip; 2] = [Flip::LeftToRight, Flip::FrontToBack];
+
+/// The part `i1`, as its corners.
+const PART: (f64, f64, f64, f64) = (10.0, 12.0, 60.0, 42.0);
+/// The hole `i2`.
+const HOLE: Point = Point { x: 22.0, y: 22.0 };
+/// The pocket `i3`, as its corners. It is not its own mirror image
+/// for either flip.
+const POCKET: (f64, f64, f64, f64) = (30.0, 26.0, 54.0, 38.0);
+/// A place in the pocket whose mirror image is outside it for both
+/// flips.
+const IN_POCKET: Point = Point { x: 32.0, y: 37.0 };
+/// The sample end mill's radius, mm.
+const TOOL_RADIUS_MM: f64 = 3.175;
+
+/// The mirror of the bottom side, written out here and nowhere taken
+/// from the engine.
+fn by_hand(flip: Flip, p: Point) -> Point {
+    match flip {
+        Flip::LeftToRight => Point::new(W - p.x, p.y),
+        Flip::FrontToBack => Point::new(p.x, H - p.y),
+    }
+}
+
+/// A two-sided stock turned over by `flip`, with no operation: the part
+/// `i1`, the hole `i2` and the pocket `i3`, and the sample end mill
+/// `t1`.
+fn plaque(flip: Flip) -> Project {
+    let mut project = sample_project();
+    project.name = "Plaque".into();
+    project.stock = Stock {
+        width_mm: W,
+        height_mm: H,
+        thickness_mm: Some(T),
+        sides: Sides::Two { flip },
+    };
+    project.operations.clear();
+    project.definitions.clear();
+    project.instances.clear();
+    let shapes = [
+        (
+            "1",
+            Polyline::rect(Point::new(0.0, 0.0), 50.0, 30.0),
+            (PART.0, PART.1),
+        ),
+        (
+            "2",
+            Polyline::circle(Point::new(0.0, 0.0), 4.0),
+            (HOLE.x, HOLE.y),
+        ),
+        (
+            "3",
+            Polyline::rect(Point::new(0.0, 0.0), 24.0, 12.0),
+            (POCKET.0, POCKET.1),
+        ),
+    ];
+    for (n, profile, at) in shapes {
+        let definition = DefinitionId::new(format!("d{n}"));
+        project.definitions.insert(
+            definition.clone(),
+            FeatureDefinition {
+                id: definition.clone(),
+                name: format!("Shape {n}"),
+                shape: None,
+                profiles: vec![profile],
+                model: None,
+            },
+        );
+        project.instances.push(FeatureInstance {
+            id: InstanceId::new(format!("i{n}")),
+            definition,
+            transform: Transform::translate(at.0, at.1),
+            name: format!("Shape {n}"),
+            visible: true,
+            locked: false,
+            construction: false,
+            group: None,
+            z_top_mm: None,
+            z_bottom_mm: None,
+        });
+    }
+    project
+}
+
+/// A Pocket of the pocket `i3`, `depth_mm` deep, from `face`.
+fn pocket(id: &str, depth_mm: f64, face: Face) -> Operation {
+    let mut op = sample_pocket();
+    op.id = OperationId::new(id);
+    op.name = format!("Pocket {id}");
+    op.targets = vec![InstanceId::new("i3")];
+    op.depth_mm = Some(depth_mm);
+    op.face = face;
+    Operation::Pocket(op)
+}
+
+/// A Drill of the hole `i2`, `depth_mm` deep, from `face`.
+fn drill(id: &str, depth_mm: f64, face: Face) -> Operation {
+    let mut op = sample_drill();
+    op.id = OperationId::new(id);
+    op.name = format!("Drill {id}");
+    op.targets = vec![InstanceId::new("i2")];
+    op.depth_mm = Some(depth_mm);
+    op.face = face;
+    Operation::Drill(op)
+}
+
+/// The sample's Profile round the part `i1`, through the stock, from
+/// `face`: outside, four tabs 2 mm high.
+fn profile(id: &str, face: Face) -> dc_project::ProfileOp {
+    let Some(Operation::Profile(mut op)) = sample_project().operations.into_iter().next() else {
+        panic!("the sample project starts with a Profile");
+    };
+    op.id = OperationId::new(id);
+    op.name = format!("Profile {id}");
+    op.targets = vec![InstanceId::new("i1")];
+    op.depth_mm = Some(T);
+    op.face = face;
+    op
+}
+
+fn with(mut project: Project, operations: Vec<Operation>) -> Project {
+    project.operations = operations;
+    project
+}
+
+/// The runs of a project that builds with no error.
+fn generated(project: &Project) -> Vec<EmitOp> {
+    let built = dc_job::build(project, ProgramSplit::ProjectDefault, DATE);
+    assert!(!built.findings.has_errors(), "{:?}", built.findings.errors);
+    built.generated.expect("a project with no error generates")
+}
+
+/// The stock `runs` leave on `grid`.
+fn cut_runs(grid: Grid, runs: &[SimRun]) -> Heightfield {
+    let stock = Heightfield::uncut(grid, T).unwrap();
+    match build(stock, runs, 0, &mut |_, _| {}, &mut |_| true).unwrap() {
+        Outcome::Finished(field) => field,
+        Outcome::Stopped => panic!("not told to stop"),
+    }
+}
+
+/// A two-sided project cut: its runs, its stock's plan, and a field a
+/// face, each cut by its own side's runs in its own side's frame.
+struct Cut {
+    generated: Vec<EmitOp>,
+    board: BoardPlan,
+    grid: Grid,
+    top: Heightfield,
+    bottom: Heightfield,
+    turn: Turn,
+}
+
+impl Cut {
+    fn of(project: &Project) -> Self {
+        Self::from_runs(project, generated(project))
+    }
+
+    fn from_runs(project: &Project, generated: Vec<EmitOp>) -> Self {
+        let plan = plan(project, &generated, &EstimateConfig::default()).expect("it plans");
+        let board = plan.board(Board::Female).expect("the stock is cut").clone();
+        let grid = Grid::of(W, H, CellSpec::CellMm(CELL_MM)).unwrap();
+        let top = cut_runs(grid, &board.face_runs(Face::Top));
+        let bottom = cut_runs(grid, &board.face_runs(Face::Bottom));
+        Self {
+            generated,
+            board,
+            grid,
+            top,
+            bottom,
+            turn: Turn::of(project).expect("two sides"),
+        }
+    }
+
+    fn solid(&self) -> Solid<'_> {
+        Solid::new(&self.top, &self.bottom, &self.turn).expect("two faces of one stock")
+    }
+
+    fn field(&self, face: Face) -> &Heightfield {
+        match face {
+            Face::Top => &self.top,
+            Face::Bottom => &self.bottom,
+        }
+    }
+
+    /// The top-face cell that holds the project point `p`.
+    fn cell(&self, p: Point) -> (u32, u32) {
+        self.grid.cell_at(p).expect("on the stock")
+    }
+}
+
+/// The pocket as the end mill leaves it: its rectangle with corners
+/// rounded to the tool's radius. Its area, mm², and its rim's length,
+/// mm.
+fn pocket_area_and_rim() -> (f64, f64) {
+    let (w, h, r) = (POCKET.2 - POCKET.0, POCKET.3 - POCKET.1, TOOL_RADIUS_MM);
+    let pi = std::f64::consts::PI;
+    (
+        w * h - (4.0 - pi) * r * r,
+        2.0 * (w + h) - 8.0 * r + 2.0 * pi * r,
+    )
+}
+
+fn within(rect: (f64, f64, f64, f64), by_mm: f64, p: Point) -> bool {
+    p.x >= rect.0 - by_mm && p.x <= rect.2 + by_mm && p.y >= rect.1 - by_mm && p.y <= rect.3 + by_mm
+}
+
+/// A project with one side plans and is asked exactly as it was: its
+/// plan has no turn, every run is the top's, the plan of its top face
+/// is the plan, `design_on` the top is `design`, and nothing is asked of
+/// a bottom it does not have. (That its fields, reports and pictures
+/// are what they were is held by the committed reports and pictures of
+/// `dreamcarve`'s `tests/cli/simulate.rs` and by `tests/simulate.rs`,
+/// none of which this slice changes.)
+#[test]
+fn a_one_sided_project_plans_and_is_asked_as_before() {
+    for name in ["plaque", "sign", "dc"] {
+        let project = load_dcv(
+            &repo_root()
+                .join("tests/fixtures")
+                .join(format!("{name}.dcv")),
+        );
+        let runs = generated(&project);
+        let plan = plan(&project, &runs, &EstimateConfig::default()).unwrap();
+        for board in &plan.boards {
+            assert_eq!(board.turn, None, "{name}");
+            assert!(board.runs.iter().all(|run| run.face == Face::Top), "{name}");
+            assert_eq!(board.faces(), [Face::Top], "{name}");
+            assert_eq!(&board.on_face(Face::Top), board, "{name}");
+            assert_eq!(board.face_runs(Face::Top), board.sim_runs(), "{name}");
+            assert!(board.face_runs(Face::Bottom).is_empty(), "{name}");
+            assert_eq!(
+                board.cut_on(Face::Top, 1),
+                1.min(board.runs.len()),
+                "{name}"
+            );
+            assert_eq!(board.cut_on(Face::Bottom, usize::MAX), 0, "{name}");
+            let grid = Grid::of(board.width_mm, board.height_mm, CellSpec::CellMm(0.5)).unwrap();
+            let asked = design(&project, board, &runs, grid);
+            assert_eq!(design_on(&project, board, &runs, grid, Face::Top), asked);
+            let below = design_on(&project, board, &runs, grid, Face::Bottom);
+            assert!(
+                below
+                    .heights()
+                    .iter()
+                    .all(|z| z.to_bits() == board.thickness_mm.to_bits())
+                    && below.kept().is_empty(),
+                "{name}: a project with one side asks nothing of a bottom"
+            );
+        }
+    }
+}
+
+/// The plan of a two-sided stock is the top side's runs, the turn, then
+/// the bottom side's, whatever the order of the list; each run is of
+/// its side and in its side's frame; and a side's part of the plan is
+/// that side's runs alone.
+#[test]
+fn the_plan_has_the_turn_between_the_sides() {
+    for flip in FLIPS {
+        // The bottom's pocket is first in the list.
+        let project = with(
+            plaque(flip),
+            vec![
+                pocket("o1", 5.0, Face::Bottom),
+                drill("o2", 7.0, Face::Top),
+                drill("o3", 7.0, Face::Bottom),
+                pocket("o4", 5.0, Face::Top),
+            ],
+        );
+        let cut = Cut::of(&project);
+        let ops: Vec<(String, Face)> = cut
+            .board
+            .runs
+            .iter()
+            .map(|run| (run.op.to_string(), run.face))
+            .collect();
+        let named = |id: &str, face| (id.to_owned(), face);
+        assert_eq!(
+            ops,
+            [
+                named("o2", Face::Top),
+                named("o4", Face::Top),
+                named("o1", Face::Bottom),
+                named("o3", Face::Bottom)
+            ],
+            "{flip:?}"
+        );
+        assert_eq!(cut.board.turn, Some(2));
+        assert_eq!(cut.board.faces(), [Face::Top, Face::Bottom]);
+        // A run's place in the project's list is kept through the view.
+        let places: Vec<usize> = cut.board.runs.iter().map(|run| run.op_index).collect();
+        assert_eq!(places, [1, 3, 0, 2]);
+        for face in [Face::Top, Face::Bottom] {
+            let on_face = cut.board.on_face(face);
+            assert_eq!(on_face.turn, None);
+            assert_eq!(on_face.runs.len(), 2);
+            assert!(on_face.runs.iter().all(|run| run.face == face));
+            assert_eq!(on_face.sim_runs(), cut.board.face_runs(face));
+        }
+        assert_eq!(cut.board.cut_on(Face::Top, 1), 1);
+        assert_eq!(cut.board.cut_on(Face::Bottom, 1), 0);
+        assert_eq!(cut.board.cut_on(Face::Top, 3), 2);
+        assert_eq!(cut.board.cut_on(Face::Bottom, 3), 1);
+        // The bottom's moves are in the bottom's frame: its pocket's
+        // cuts are inside the mirror image of the pocket, at its depth
+        // below the face that is up.
+        let a = by_hand(flip, Point::new(POCKET.0, POCKET.1));
+        let b = by_hand(flip, Point::new(POCKET.2, POCKET.3));
+        let mirrored = (a.x.min(b.x), a.y.min(b.y), a.x.max(b.x), a.y.max(b.y));
+        let pocket_run = &cut.board.planned_on(Face::Bottom)[0];
+        let mut cuts = 0;
+        for mv in pocket_run.sim.moves.iter().filter(|mv| mv.cuts()) {
+            assert!(
+                within(mirrored, -TOOL_RADIUS_MM + 1e-6, mv.to.xy()),
+                "{mv:?}"
+            );
+            assert!(mv.to.z >= T - 5.0 - 1e-9);
+            cuts += 1;
+        }
+        assert!(cuts > 8);
+        // A run on the bottom is another cut than the same run on the
+        // top: its key differs.
+        let moved = with(plaque(flip), vec![pocket("o1", 5.0, Face::Top)]);
+        let moved = Cut::of(&moved);
+        assert_ne!(moved.board.runs[0].key, pocket_run.key);
+    }
+}
+
+/// A pocket from the top and a pocket from the bottom at the same place
+/// of the stock.
+///
+/// Together deeper than the thickness (10 mm and 10 mm of 18), they are
+/// a through cut: the stock is open over the pocket, the volume removed
+/// is the pocket's area times the thickness to within the cells on its
+/// rim, counted once (the two faces' own volumes together say 20 mm of
+/// an 18 mm board), and every open cell is inside the pocket as the
+/// project draws it, for both flips.
+///
+/// Not meeting (5 mm and 6 mm), they leave the web the closed form
+/// gives: 7 mm, from 6 to 13 mm above the bed.
+#[test]
+fn pockets_from_both_sides_meet_or_leave_their_web() {
+    let (area_mm2, rim_mm) = pocket_area_and_rim();
+    let centre = Point::new((POCKET.0 + POCKET.2) / 2.0, (POCKET.1 + POCKET.3) / 2.0);
+    for flip in FLIPS {
+        // They meet, and pass each other by 2 mm.
+        let project = with(
+            plaque(flip),
+            vec![
+                pocket("o1", 10.0, Face::Top),
+                pocket("o2", 10.0, Face::Bottom),
+            ],
+        );
+        let cut = Cut::of(&project);
+        let solid = cut.solid();
+        let found = solid.facts();
+        // The grid's tolerance: the cells on the rim, each a cell wide.
+        assert_approx_eq!(found.open_mm2, area_mm2, rim_mm * CELL_MM);
+        assert_approx_eq!(found.removed_mm3, area_mm2 * T, rim_mm * CELL_MM * T);
+        let own = facts(&cut.top, &cut.board.face_runs(Face::Top)).removed_mm3
+            + facts(&cut.bottom, &cut.board.face_runs(Face::Bottom)).removed_mm3;
+        assert_approx_eq!(own, area_mm2 * 20.0, rim_mm * CELL_MM * 20.0);
+        assert!(found.removed_mm3 < own - area_mm2);
+        // What stands is uncut: the thinnest is the whole thickness.
+        assert_approx_eq!(found.thinnest_mm, T, 1e-9);
+        let (ci, cj) = cut.cell(centre);
+        assert!(
+            solid.is_open(ci, cj),
+            "{flip:?}: the pocket's middle is open"
+        );
+        let (ni, nj) = cut.cell(IN_POCKET);
+        assert!(solid.is_open(ni, nj), "{flip:?}");
+        // Its mirror image, where the bottom's frame has the pocket, is
+        // uncut stock in project space.
+        let (mi, mj) = cut.cell(by_hand(flip, IN_POCKET));
+        assert_eq!(solid.span_mm(mi, mj), Some((T, 0.0)), "{flip:?}");
+        let mut open = 0;
+        for j in 0..cut.grid.ny() {
+            for i in 0..cut.grid.nx() {
+                if solid.is_open(i, j) {
+                    open += 1;
+                    let at = cut.grid.centre(i, j);
+                    assert!(within(POCKET, 0.0, at), "{flip:?}: open at {at:?}");
+                }
+            }
+        }
+        assert!(open > 4000, "{open}");
+        // The stock is still one piece: the frame round the opening.
+        assert_eq!(solid.pieces().len(), 1);
+
+        // They do not meet.
+        let project = with(
+            plaque(flip),
+            vec![
+                pocket("o1", 5.0, Face::Top),
+                pocket("o2", 6.0, Face::Bottom),
+            ],
+        );
+        let cut = Cut::of(&project);
+        let solid = cut.solid();
+        let found = solid.facts();
+        assert_approx_eq!(found.open_mm2, 0.0, 0.0);
+        assert_approx_eq!(found.thinnest_mm, 7.0, 1e-9);
+        assert_approx_eq!(found.removed_mm3, area_mm2 * 11.0, rim_mm * CELL_MM * 11.0);
+        let own = facts(&cut.top, &cut.board.face_runs(Face::Top)).removed_mm3
+            + facts(&cut.bottom, &cut.board.face_runs(Face::Bottom)).removed_mm3;
+        assert_approx_eq!(found.removed_mm3, own, 1e-6);
+        let (top_mm, under_mm) = solid.span_mm(ci, cj).expect("a web");
+        assert_approx_eq!(top_mm, 13.0, 1e-9);
+        assert_approx_eq!(under_mm, 6.0, 1e-9);
+        // Every cell with a web thinner than the stock is in the pocket.
+        let mut webs = 0;
+        for j in 0..cut.grid.ny() {
+            for i in 0..cut.grid.nx() {
+                let (top_mm, under_mm) = solid.span_mm(i, j).expect("nothing is open");
+                if top_mm - under_mm < T {
+                    webs += 1;
+                    let at = cut.grid.centre(i, j);
+                    assert!(within(POCKET, 0.0, at), "{flip:?}: cut at {at:?}");
+                    assert_approx_eq!(top_mm - under_mm, 7.0, 1e-9);
+                }
+            }
+        }
+        assert!(webs > 4000, "{webs}");
+
+        // Each face against its own design, in its own frame: the
+        // pocket is asked at its depth from the face that is up, and
+        // what is uncut is the four corners a round tool leaves, each
+        // named by its operation's place in the project's list, the
+        // bottom's too.
+        for face in [Face::Top, Face::Bottom] {
+            let asked = design_on(&project, &cut.board, &cut.generated, cut.grid, face);
+            let found = compare(cut.field(face), &asked, UNCUT_MM, GOUGE_MM);
+            assert!(found.gouges.is_empty());
+            let in_view = match face {
+                Face::Top => centre,
+                Face::Bottom => by_hand(flip, centre),
+            };
+            let (i, j) = cut.cell(in_view);
+            let (depth_mm, number) = match face {
+                Face::Top => (5.0, 0),
+                Face::Bottom => (6.0, 1),
+            };
+            assert_eq!(
+                found.places.len(),
+                4,
+                "{flip:?} {face:?}: {:?}",
+                found.places
+            );
+            for corner in &found.places {
+                assert_eq!(corner.op, Some(number), "{flip:?} {face:?}");
+                assert_approx_eq!(corner.height_mm, depth_mm, 1e-9);
+                assert!(corner.area_mm2 < 2.0, "{corner:?}");
+            }
+            assert_approx_eq!(asked.z_mm(i, j).unwrap(), T - depth_mm, 1e-9);
+            assert_eq!(asked.asked_by(i, j), Some(number), "{flip:?} {face:?}");
+        }
+        // Left out of the cut, the bottom's pocket is uncut material on
+        // the bottom face and not on the top.
+        let top_only = Cut::from_runs(
+            &project,
+            cut.generated
+                .iter()
+                .filter(|run| run.face == Face::Top)
+                .cloned()
+                .collect(),
+        );
+        let asked = design_on(&project, &cut.board, &cut.generated, cut.grid, Face::Bottom);
+        let found = compare(&top_only.bottom, &asked, UNCUT_MM, GOUGE_MM);
+        let [place] = found.places.as_slice() else {
+            panic!("{flip:?}: {:?}", found.places);
+        };
+        assert_eq!(place.op, Some(1));
+        assert_approx_eq!(place.height_mm, 6.0, 1e-9);
+        // Its box is in the bottom's frame; turned back it is the
+        // pocket's.
+        let back = bounds_turned(&cut.turn, place.bounds);
+        assert!(
+            within(POCKET, CELL_MM, back.min) && within(POCKET, CELL_MM, back.max),
+            "{flip:?}: {back:?}"
+        );
+        assert!(back.max.x - back.min.x > 23.0 && back.max.y - back.min.y > 11.0);
+    }
+}
+
+/// A hole drilled from the bottom, mapped back to the top's cells, is
+/// where the top sees the circle: its middle within a cell of the
+/// drawn centre, for both flips; and drilled from both sides the two
+/// holes are over each other, cell for cell but for their rims.
+#[test]
+fn a_bottom_hole_mapped_back_is_where_the_top_sees_it() {
+    for flip in FLIPS {
+        let project = with(
+            plaque(flip),
+            vec![drill("o1", 7.0, Face::Top), drill("o2", 7.0, Face::Bottom)],
+        );
+        let cut = Cut::of(&project);
+        let solid = cut.solid();
+        let (mut from_top, mut from_bottom, mut both) = (Vec::new(), Vec::new(), 0_usize);
+        for j in 0..cut.grid.ny() {
+            for i in 0..cut.grid.nx() {
+                let (top_mm, under_mm) = solid.span_mm(i, j).expect("the holes do not meet");
+                let at = cut.grid.centre(i, j);
+                if top_mm < T {
+                    assert_approx_eq!(top_mm, T - 7.0, 1e-9);
+                    from_top.push(at);
+                }
+                if under_mm > 0.0 {
+                    assert_approx_eq!(under_mm, 7.0, 1e-9);
+                    from_bottom.push(at);
+                }
+                both += usize::from(top_mm < T && under_mm > 0.0);
+            }
+        }
+        let middle = |cells: &[Point]| {
+            let n = cells.len() as f64;
+            Point::new(
+                cells.iter().map(|p| p.x).sum::<f64>() / n,
+                cells.iter().map(|p| p.y).sum::<f64>() / n,
+            )
+        };
+        let disc_mm2 = std::f64::consts::PI * TOOL_RADIUS_MM * TOOL_RADIUS_MM;
+        let rim_mm = 2.0 * std::f64::consts::PI * TOOL_RADIUS_MM;
+        for (what, cells) in [("top", &from_top), ("bottom", &from_bottom)] {
+            let at = middle(cells);
+            assert!(
+                (at.x - HOLE.x).abs() <= CELL_MM && (at.y - HOLE.y).abs() <= CELL_MM,
+                "{flip:?}: the hole from the {what} is at {at:?}"
+            );
+            let area_mm2 = cells.len() as f64 * CELL_MM * CELL_MM;
+            assert_approx_eq!(area_mm2, disc_mm2, rim_mm * CELL_MM);
+        }
+        // One hole over the other: all but the cells on the rims.
+        let rim_cells = (rim_mm / CELL_MM).ceil() as usize;
+        assert!(
+            from_top.len() - both <= rim_cells && from_bottom.len() - both <= rim_cells,
+            "{flip:?}: {} and {} cells, {both} in both",
+            from_top.len(),
+            from_bottom.len()
+        );
+        assert_approx_eq!(solid.facts().thinnest_mm, 4.0, 1e-9);
+        // In its own frame the bottom's hole is at the mirror image.
+        let mirrored = by_hand(flip, HOLE);
+        let (i, j) = cut.cell(mirrored);
+        assert_approx_eq!(cut.bottom.z_mm(i, j).unwrap(), T - 7.0, 1e-9);
+        let (i, j) = cut.cell(HOLE);
+        assert_approx_eq!(cut.bottom.z_mm(i, j).unwrap(), T, 0.0);
+    }
+}
+
+/// A move below the stock as it lies turned over is caught as on any
+/// stock: a bottom-side Profile through the stock, with an allowance,
+/// ends its cuts below the bed the stock lies on; the bottom face is
+/// never below that bed, is cut through there, and names the run; and
+/// the solid is open there and nowhere else. Its tabs, 2 mm above the
+/// bed the bottom lies on, stand at the top face of the stock as the
+/// project has it, and join the part to the stock round it: taken away,
+/// the part is a piece of its own.
+#[test]
+fn a_cut_through_from_the_bottom_is_open_and_its_tabs_stand_at_the_top() {
+    for flip in FLIPS {
+        let mut through = profile("o1", Face::Bottom);
+        through.through_cut_allowance_mm = 0.5;
+        let project = with(plaque(flip), vec![Operation::Profile(through.clone())]);
+        let cut = Cut::of(&project);
+        assert_eq!(cut.board.turn, Some(0), "the top cuts nothing");
+        let lowest_mm = cut
+            .board
+            .planned_on(Face::Bottom)
+            .iter()
+            .flat_map(|run| &run.sim.moves)
+            .filter(|mv| mv.cuts())
+            .map(|mv| mv.to.z)
+            .fold(f64::INFINITY, f64::min);
+        assert_approx_eq!(lowest_mm, -0.5, 1e-9);
+        let heights = cut.bottom.heights();
+        assert!(heights.iter().all(|z| *z >= 0.0), "never below the bed");
+        let runs = cut.board.face_runs(Face::Bottom);
+        let (below, above) = (facts(&cut.bottom, &runs), facts(&cut.top, &[]));
+        assert!(below.through_mm2 > 100.0, "{below:?}");
+        assert_eq!(below.through_runs, [0]);
+        assert_approx_eq!(below.deepest_mm, T, 0.0);
+        assert_eq!(above.deepest_run, None);
+        assert_approx_eq!(above.through_mm2, 0.0, 0.0);
+
+        let solid = cut.solid();
+        assert_approx_eq!(solid.facts().open_mm2, below.through_mm2, 1e-9);
+        // The tabs: 2 mm from the bed in the bottom's frame, so from 16
+        // to 18 mm in project space, and in the trench round the part.
+        let mut tab_cells = 0;
+        for j in 0..cut.grid.ny() {
+            for i in 0..cut.grid.nx() {
+                let Some((top_mm, under_mm)) = solid.span_mm(i, j) else {
+                    assert!(
+                        !within(PART, -CELL_MM, cut.grid.centre(i, j)),
+                        "{flip:?}: open inside the part"
+                    );
+                    continue;
+                };
+                assert_approx_eq!(top_mm, T, 0.0);
+                if under_mm > 0.0 {
+                    assert_approx_eq!(under_mm, T - 2.0, 1e-9);
+                    tab_cells += 1;
+                }
+            }
+        }
+        assert!(tab_cells > 4 * 100, "{flip:?}: {tab_cells} cells of tabs");
+        // The part is held by its tabs: one piece.
+        assert_eq!(solid.pieces().len(), 1, "{flip:?}");
+        // The bottom face against its design: the tabs are asked for.
+        let asked = design_on(&project, &cut.board, &cut.generated, cut.grid, Face::Bottom);
+        let found = compare(&cut.bottom, &asked, UNCUT_MM, GOUGE_MM);
+        assert!(found.places.is_empty(), "{flip:?}: {:?}", found.places);
+
+        // No tabs: the part is loose, a piece of its own, the smaller.
+        through.tabs = None;
+        let loose = Cut::of(&with(plaque(flip), vec![Operation::Profile(through)]));
+        let pieces = loose.solid().pieces();
+        let [frame, part] = pieces.as_slice() else {
+            panic!("{flip:?}: {pieces:?}");
+        };
+        assert!(frame.cells > part.cells);
+        let cells = |mm: f64| (mm / CELL_MM).round() as u32;
+        assert_eq!(
+            (
+                part.bounds.i0,
+                part.bounds.i1,
+                part.bounds.j0,
+                part.bounds.j1
+            ),
+            (cells(PART.0), cells(PART.2), cells(PART.1), cells(PART.3)),
+            "{flip:?}: the loose piece is the part, where the project draws it"
+        );
+        assert_eq!(part.cells, cells(50.0) * cells(30.0));
+    }
+}
+
+/// Simulating the turned project, the bottom as its top, gives the
+/// mirrored solid: each face's field is the other's of the project as
+/// drawn, and what is left at a cell is what was left at the cell under
+/// it, upside down. The project is of whole numbers, so the turn is
+/// exact and so are the fields.
+#[test]
+fn the_turned_project_simulates_to_the_mirrored_solid() {
+    for flip in FLIPS {
+        let project = with(
+            plaque(flip),
+            vec![
+                pocket("o1", 5.0, Face::Top),
+                drill("o2", 7.0, Face::Top),
+                drill("o3", 9.0, Face::Bottom),
+                Operation::Profile(profile("o4", Face::Bottom)),
+            ],
+        );
+        let turned = project.turned().expect("two sides");
+        assert_eq!(turned.turned().expect("two sides"), project, "{flip:?}");
+        let (cut, back) = (Cut::of(&project), Cut::of(&turned));
+        assert_eq!(back.top.heights(), cut.bottom.heights(), "{flip:?}");
+        assert_eq!(back.bottom.heights(), cut.top.heights(), "{flip:?}");
+        let (solid, mirrored) = (cut.solid(), back.solid());
+        let mut cells = 0;
+        for j in 0..cut.grid.ny() {
+            for i in 0..cut.grid.nx() {
+                let (ui, uj) = solid.under(i, j).expect("a whole number of cells");
+                assert_eq!(mirrored.under(ui, uj), Some((i, j)));
+                let upside_down = solid
+                    .span_mm(i, j)
+                    .map(|(top_mm, under_mm)| (T - under_mm, T - top_mm));
+                assert_eq!(mirrored.span_mm(ui, uj), upside_down, "{flip:?}: {i}, {j}");
+                assert_eq!(mirrored.is_open(ui, uj), solid.is_open(i, j));
+                cells += 1;
+            }
+        }
+        assert_eq!(cells, cut.grid.len());
+        let (a, b) = (solid.facts(), mirrored.facts());
+        assert_approx_eq!(a.open_mm2, b.open_mm2, 1e-9);
+        assert_approx_eq!(a.thinnest_mm, b.thinnest_mm, 0.0);
+        assert_approx_eq!(a.removed_mm3, b.removed_mm3, 1e-6);
+        assert!(a.open_mm2 > 100.0 && a.removed_mm3 > 1000.0);
+    }
+}
+
+/// Acceptance 203: playback through the turn ends where the build ends.
+/// One clock over the two sides: before the top's total the top plays
+/// and the bottom is uncut, so the solid is the top's field alone; from
+/// then on the top is finished and the bottom plays; at the end both
+/// faces are the build's, field for field.
+#[test]
+fn playback_through_the_turn_ends_where_the_build_ends() {
+    let project = with(
+        plaque(Flip::LeftToRight),
+        vec![
+            pocket("o1", 5.0, Face::Top),
+            drill("o2", 7.0, Face::Top),
+            pocket("o3", 6.0, Face::Bottom),
+            drill("o4", 9.0, Face::Bottom),
+        ],
+    );
+    let cut = Cut::of(&project);
+    let mut plays = Vec::new();
+    for face in [Face::Top, Face::Bottom] {
+        let runs: Arc<[SimRun]> = cut.board.face_runs(face).into();
+        let mut checkpoints = Checkpoints::default();
+        let stock = Heightfield::uncut(cut.grid, T).unwrap();
+        let finished = match build(
+            stock,
+            &runs,
+            0,
+            &mut |cut, field| checkpoints.keep(cut, field),
+            &mut |_| true,
+        )
+        .unwrap()
+        {
+            Outcome::Finished(field) => Arc::new(field),
+            Outcome::Stopped => panic!("not told to stop"),
+        };
+        assert!(&*finished == cut.field(face), "{face:?}");
+        let total_s = Timeline::of(&runs).total_s();
+        assert!(total_s > 1.0, "{face:?}: {total_s}");
+        plays.push((Playback::at_end(runs, checkpoints, finished), total_s));
+    }
+    let [(top, top_s), (bottom, bottom_s)] = plays.as_mut_slice() else {
+        panic!("two faces");
+    };
+    // The clock at `t`: the top until its total, then the bottom.
+    let mut at = |t_s: f64| {
+        top.seek(t_s.min(*top_s), u64::MAX);
+        bottom.seek((t_s - *top_s).max(0.0), u64::MAX);
+        (top.field().clone(), bottom.field().clone())
+    };
+    let uncut = Heightfield::uncut(cut.grid, T).unwrap();
+    let (first, under) = at(0.0);
+    assert_eq!(first.heights(), uncut.heights());
+    assert_eq!(under.heights(), uncut.heights());
+    // Part-way through the top: the bottom is still uncut.
+    let (part, under) = at(*top_s * 0.5);
+    assert_ne!(part.heights(), uncut.heights());
+    assert_ne!(part.heights(), cut.top.heights());
+    assert_eq!(under.heights(), uncut.heights());
+    // At the turn: the top is finished, the bottom not begun, and the
+    // solid is the top's field alone.
+    let (done, under) = at(*top_s);
+    assert!(done == cut.top, "the top is finished at the turn");
+    assert_eq!(under.heights(), uncut.heights());
+    let at_turn = Solid::new(&done, &under, &cut.turn).unwrap().facts();
+    let own = facts(&cut.top, &cut.board.face_runs(Face::Top));
+    assert_eq!(at_turn.removed_mm3.to_bits(), own.removed_mm3.to_bits());
+    // Part-way through the bottom: the top stays finished.
+    let (done, part) = at(*top_s + *bottom_s * 0.5);
+    assert!(done == cut.top, "the top stays finished");
+    assert_ne!(part.heights(), uncut.heights());
+    assert_ne!(part.heights(), cut.bottom.heights());
+    // The end of playback is the end of the build, field for field
+    // (a second past the two totals, so no rounding of their sum stops
+    // the bottom short of its last move).
+    let (done, under) = at(*top_s + *bottom_s + 1.0);
+    assert!(done == cut.top, "the top at the end");
+    assert!(under == cut.bottom, "the bottom at the end");
+}
+
+/// Acceptance 203: a gouge made on the bottom face is listed as the
+/// bottom's. A cube stands from 3 to 13 mm in an 18 mm stock. A top
+/// Pocket 4 mm deep over part of it stops a millimetre above it; a
+/// bottom Pocket 6 mm deep over the same place goes 3 mm into its
+/// underside. Each face is compared with the model as that face sees
+/// it: the top keeps 13 mm and has no gouge; the bottom keeps 15 mm
+/// (the underside, 3 mm from the face that is up) and has one, 3 mm
+/// deep, by the bottom's Pocket, under the cube as the project draws
+/// it.
+#[test]
+fn a_gouge_on_the_bottom_is_the_bottoms() {
+    let bytes = std::fs::read(repo_root().join("tests/fixtures/models/cube.stl")).unwrap();
+    let file = dc_import::model::read_mesh(&bytes, dc_import::model::ModelFormat::Stl).unwrap();
+    // The cube's corner in plan: over the pocket's lower right.
+    let corner = Point::new(40.0, 20.0);
+    for flip in FLIPS {
+        let choice = dc_job::model::MeshChoice {
+            name: "cube".into(),
+            units: Some(dc_project::MeshUnits::Mm),
+            up: dc_project::UpAxis::Z,
+            flipped: false,
+        };
+        let base = plaque(flip);
+        let placed = dc_job::model::place_mesh(&base, &file, &choice, None).expect("placed");
+        let id = placed.instances[0].id.clone();
+        let mut project = dc_job::model::add(&base, &placed).expect("added");
+        let instance = project.instances.iter_mut().find(|i| i.id == id).unwrap();
+        instance.transform = Transform::translate(corner.x, corner.y);
+        instance.z_top_mm = Some(13.0);
+        instance.z_bottom_mm = Some(3.0);
+        project.operations = vec![
+            pocket("o1", 4.0, Face::Top),
+            pocket("o2", 6.0, Face::Bottom),
+        ];
+        let findings = dc_job::validation(&project);
+        assert!(!findings.has_errors(), "{findings:?}");
+        let mut runs = Vec::new();
+        for op in &project.operations {
+            let made = dc_job::generate_operation(&project, op.id());
+            assert!(!made.findings.has_errors(), "{:?}", made.findings);
+            runs.extend(made.runs);
+        }
+        let cut = Cut::from_runs(&project, runs);
+        // Where the cube and the pocket overlap, as the project draws
+        // it: x 40 to 50, y 26 to 30.
+        let over = (40.0, 26.0, 50.0, 30.0);
+        let inside = Point::new(45.0, 28.0);
+
+        let above = design_on(&project, &cut.board, &cut.generated, cut.grid, Face::Top);
+        let (i, j) = cut.cell(inside);
+        assert_approx_eq!(above.kept_mm(i, j).unwrap(), 13.0, 1e-6);
+        let found = compare(&cut.top, &above, UNCUT_MM, GOUGE_MM);
+        assert!(found.gouges.is_empty(), "{flip:?}: {:?}", found.gouges);
+
+        let below = design_on(&project, &cut.board, &cut.generated, cut.grid, Face::Bottom);
+        let (i, j) = cut.cell(by_hand(flip, inside));
+        assert_approx_eq!(below.kept_mm(i, j).unwrap(), 15.0, 1e-6);
+        let found = compare(&cut.bottom, &below, UNCUT_MM, GOUGE_MM);
+        let [gouge] = found.gouges.as_slice() else {
+            panic!("{flip:?}: {:?}", found.gouges);
+        };
+        assert_approx_eq!(gouge.height_mm, 3.0, 1e-6);
+        // It names the bottom's run, which is the bottom's Pocket.
+        let on_bottom = cut.board.on_face(Face::Bottom);
+        let groups = dc_job::simulate::gouges_by_operation(&on_bottom, &found);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].op_index, Some(1), "{flip:?}");
+        let said = dc_job::simulate::describe_gouges(&project, &on_bottom, &found, GOUGE_MM);
+        assert!(
+            said[1].starts_with("  `Pocket o2` (o2): 1 place, "),
+            "{said:?}"
+        );
+        // Turned back, it is under the cube.
+        let back = bounds_turned(&cut.turn, gouge.bounds);
+        assert!(
+            within(over, CELL_MM, back.min) && within(over, CELL_MM, back.max),
+            "{flip:?}: {back:?}"
+        );
+        assert_approx_eq!(gouge.area_mm2, 40.0, 2.0 * 28.0 * CELL_MM);
+        // The solid: under the cube's corner of the pocket the web is
+        // from 6 to 14 mm, cut into from below.
+        let (i, j) = cut.cell(inside);
+        let (top_mm, under_mm) = cut.solid().span_mm(i, j).unwrap();
+        assert_approx_eq!(top_mm, 14.0, 1e-9);
+        assert_approx_eq!(under_mm, 6.0, 1e-9);
+    }
+}
+
+/// The moves of `program`, written for `project`, back in the frame
+/// they were written from, as the simulation reads them: work zero is
+/// the same point of the table for both sides, so the one transform
+/// reads a bottom program into the bottom's frame.
+fn written(project: &Project, program: &Program) -> Vec<SimMove> {
+    let post = project.post_processor.resolve().expect("a bundled post");
+    let transform = MachineTransform::new(project, &post).expect("a transform");
+    let model = dc_gcode::CycleModel::of(&post);
+    let moves: Vec<MachineMove> =
+        dc_gcode::parse_motion_with(&program.text, &model).expect("the program parses");
+    let mut out = Vec::new();
+    let mut from: Option<Point3> = None;
+    for mv in moves {
+        let at = |p: dc_gcode::parse::MachinePosition| {
+            Some(transform.to_project(Point3::new(p.x?, p.y?, p.z?), mv.units))
+        };
+        let Some(to) = at(mv.to) else {
+            continue;
+        };
+        let start = from.unwrap_or(to);
+        let centre = |mv: &MachineMove| {
+            at(dc_gcode::parse::MachinePosition {
+                x: Some(mv.from.x? + mv.arc.i.unwrap_or(0.0)),
+                y: Some(mv.from.y? + mv.arc.j.unwrap_or(0.0)),
+                z: mv.from.z,
+            })
+            .map(|c| c.xy())
+        };
+        out.push(match (mv.kind, from) {
+            (MotionKind::Rapid, _) | (_, None) => SimMove::travel(start, to, 0.0),
+            (MotionKind::Linear, _) => SimMove::cut(start, to, 0.0),
+            (MotionKind::ArcCw, _) => {
+                SimMove::cut(start, to, 0.0).along(centre(&mv).unwrap(), dc_job::sim::Turn::Cw)
+            }
+            (MotionKind::ArcCcw, _) => {
+                SimMove::cut(start, to, 0.0).along(centre(&mv).unwrap(), dc_job::sim::Turn::Ccw)
+            }
+        });
+        from = Some(to);
+    }
+    out
+}
+
+/// Acceptance 204, for the 2.5D operations: the written bottom
+/// programs, read back and cut into stock turned over, cut what the
+/// plan's bottom side cuts, and nothing of the top's. On three
+/// post-processors and both flips, the stock a bottom program leaves is
+/// the bottom face's field to within the programs' digits: no cell
+/// differs by more than 0.01 mm but on the rims, where a thousandth of
+/// a millimetre in X or Y moves a cell's centre in or out of the cut.
+#[test]
+fn the_bottom_programs_cut_the_underside_of_turned_stock() {
+    for flip in FLIPS {
+        for post in ["grbl", "linuxcnc", "mach3"] {
+            let mut project = with(
+                plaque(flip),
+                vec![
+                    Operation::Profile(profile("o1", Face::Top)),
+                    pocket("o2", 5.0, Face::Bottom),
+                    drill("o3", 7.0, Face::Bottom),
+                ],
+            );
+            project.post_processor = PostProcessorRef::latest(post).expect("bundled");
+            let what = format!("{post}, {flip:?}");
+            let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+            assert!(!built.findings.has_errors(), "{what}: {:?}", built.findings);
+            let cut = Cut::from_runs(&project, built.generated.clone().unwrap());
+            let cutter = cut.board.planned_on(Face::Bottom)[0].sim.cutter;
+            let runs: Vec<SimRun> = built
+                .programs
+                .iter()
+                .filter(|program| program.face == Some(Face::Bottom))
+                .map(|program| SimRun {
+                    cutter,
+                    moves: written(&project, program),
+                })
+                .collect();
+            assert_eq!(runs.len(), 1, "{what}");
+            let from_programs = cut_runs(cut.grid, &runs);
+            let (mut cut_cells, mut differ) = (0_usize, 0_usize);
+            for (a, b) in from_programs.heights().iter().zip(cut.bottom.heights()) {
+                cut_cells += usize::from(*b < T);
+                differ += usize::from((a - b).abs() > 0.01);
+            }
+            assert!(cut_cells > 4000, "{what}: {cut_cells}");
+            // The rims: the pocket's and the hole's, a cell wide.
+            let rim_cells =
+                ((pocket_area_and_rim().1 + 2.0 * std::f64::consts::PI * TOOL_RADIUS_MM) / CELL_MM)
+                    .ceil() as usize;
+            assert!(
+                differ <= rim_cells / 4,
+                "{what}: {differ} of {cut_cells} cells differ"
+            );
+            let (a, b) = (
+                facts(&from_programs, &runs).removed_mm3,
+                facts(&cut.bottom, &cut.board.face_runs(Face::Bottom)).removed_mm3,
+            );
+            assert_approx_eq!(a, b, b * 0.002);
+            // It is the underside that is cut: in project space the
+            // pocket is open from the bed up to 5 mm, under where the
+            // project draws it.
+            let solid = Solid::new(&cut.top, &from_programs, &cut.turn).unwrap();
+            let centre = Point::new((POCKET.0 + POCKET.2) / 2.0, (POCKET.1 + POCKET.3) / 2.0);
+            let (i, j) = cut.cell(centre);
+            let (top_mm, under_mm) = solid.span_mm(i, j).unwrap();
+            assert_approx_eq!(top_mm, T, 0.0);
+            assert_approx_eq!(under_mm, 5.0, 0.002);
+        }
+    }
+}

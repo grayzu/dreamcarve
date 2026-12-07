@@ -1509,6 +1509,100 @@ spec it belongs to.
   **Still refused, and shown:** surface operations of a two-sided
   project on their rows (slice 28); the Simulate step's refusal
   (slices 31, 32).
+- **Slice 31, the stock from both faces, 2026-12-06** (built beside
+  slice 28; each "as built" is in `two-sided-design.md`, "dc-sim,
+  dc-job, dc-app", "The stock from both faces" and the test plan).
+  **Two fields, nothing mapped.** Each side's runs are cut as
+  `dc_job::build` made them, in that side's view, into a field of that
+  side's own. `dc_sim::Solid` reads the pair; the only mirror in the
+  simulation is `Solid::under`, which is `Turn::point` (S30).
+  **`Solid` takes the `Turn`,** where the design gave it a flip of its
+  own: `dc-sim` already knew `dc-project`, and a second writing of the
+  two formulas is what S30 forbids. `SimError::TwoSidesNotBuilt` is
+  gone; `SimError::FacesDiffer` is new.
+  **Open, and the volume counted once.** A cell's web is `H_t − (T −
+  H_b)`; it is open under `OPEN_MM` (0.01 mm), whether the cuts meet,
+  pass each other or one side goes through alone. A cell gives the
+  volume removed `T − web`, or `T` when open, so no cell gives more
+  than its column: the two faces' own volumes added up count the
+  overlap twice, `SolidFacts::removed_mm3` does not, and with the
+  bottom uncut it is the top's own figure bit for bit (each held by a
+  test). Pieces are joined edge to edge and in height.
+  **The plan:** `BoardPlan::turn` (the number of top runs),
+  `PlannedRun::face`, and `on_face(face)`, the plan of one face, which
+  the facts, the gouges and the report read as a one-sided plan. Each
+  side's written runs are found apart, as the emitter's setups are.
+  `design` is the top's and `design_on` takes the face (the side's
+  view; an operation still numbered by its place in the project's
+  list).
+  **`dreamcarve simulate`:** the stock, the top side, the turn's
+  instruction, the bottom side, then *Both sides together* (open area,
+  thinnest left, volume counted once). `--out part.png` writes
+  `part-top.png` and `part-bottom.png`, each face as the machine sees
+  it; `--side top|bottom` reports and writes one, with the bytes of
+  the whole run. In the book's command reference.
+  **Outside the slice's files:** `dc-app` `sim/job.rs` refuses a plan
+  with a turn (nine lines), so the window never cuts a bottom run into
+  the top face until slice 32; `dc-job` `tests/sides/programs.rs`
+  loses the six lines that held the old refusal. `dc-job` `build*`,
+  `dc-cam` and `dc-gcode` are not touched.
+  **One-sided invariance:** no committed report, picture, golden or
+  `.dcv` changed; `a_one_sided_project_plans_and_is_asked_as_before`
+  holds the plan and the design, and the committed reports and
+  pictures of `tests/cli/simulate.rs` hold the rest.
+  **Waiting for slice 28:** `the_ball_stands_within_tolerance_on_both_
+  faces`, `a_band_left_is_uncut_on_both_faces` (acceptance 199: the
+  design already asks a finish to the edge line at least, which
+  nothing can test until *Past the edge line* is read), and the ball
+  and the spoon in `the_bottom_programs_cut_the_underside_of_turned_
+  stock`, which runs now on a Pocket and a Drill. **Waiting for slice
+  29:** `the_cut_round_the_ball_is_open_except_at_its_tabs` and a
+  model tab's body in `Solid::pieces`. None is written as ignored.
+  **For slice 32:** two `Playback`s played in turn end where the build
+  ends (tested); `simulate::bounds_turned` brings a bottom place's box
+  to project space; a bottom run's key differs from the same run on
+  the top.
+  **For the maintainer:** with `--side`, the picture keeps its side's
+  name (`part-bottom.png`), not the name given; a file `part.png` that
+  is not a heightmap still refuses a two-sided run, though it is never
+  written. Is a piece count wanted in the report (design, open
+  question 8)? It is computed (`Solid::pieces`) and not printed.
+  **Unverified:** `--side` with `--board male` (refused by one line,
+  no test: no two-sided Inlay fixture); cost at Fine on a large stock
+  (`pieces` is not called by the CLI).
+  **The gate** (on the slice's last commit): clean; 4,926 tests pass,
+  0 fail, 59 are ignored.
+- **Slice 28, surfaces from below and the edge line, joined 2026-12-06**
+  (red `f3e5aeff`, green `2db4ca07`, follow-up `fb7da010`; built in the
+  second worktree beside slices 27 and 31). Surface Rough and every
+  Surface Finish strategy run on a side view. **The rule:** outside the
+  outline a side stops at `clamp(edge − past_edge_mm, floor, stock
+  top)`, `edge = edge_of_band(highest, lowest)` of the nearest stretch
+  of outline. The band choice (the middle) is only in
+  `dc_cam::surface::rim::edge_of_band`; **open question 7 is still the
+  maintainer's**. A one-sided project reads no lowest and no committed
+  golden, program or `.dcv` changed. The other boundary choices do on
+  two sides what they do on one; none is refused.
+  **Measured, 3.175 mm ball nose:** fin at the line with past 0: lens
+  0.043 mm, ball 0.76 mm, spoon 0.43 mm; past needed a side for no
+  fin: ball 1.62 mm, spoon 1.82 mm (the lens is through at 1.62 mm, a
+  smaller value untried). Finish gouge ≤ 1e-6 mm (spoon 1e-4).
+  **Departures:** `ModelTabsNotBuilt` refuses a two-sided project with
+  model tabs until slice 29; Parallel and Constant scallop do not
+  break a pass where the edge line changes (`floor_step_at`, two-sided
+  only); ties between stretches take the middle; the dc-gcode tests
+  are in `safety/tests/surface/sides.rs`.
+  **Found:** (1) nothing says a part is loose until slice 30: a
+  tab-less two-sided job exports and frees the part; (2) a one-sided
+  fault, untouched: on a rim that is not level, *To the model's edge*
+  Parallel passes are split wherever the rim height changes (the
+  spoon: 85 mm cut beside the model against 527 mm two-sided); (3)
+  Parallel leaves up to 1.5 mm at an upright edge whatever the past
+  value; (4) a rough's ring stops up to a step-down above the line.
+  **Unverified:** a flat end mill's fin; the spoon in inches on the
+  posts; the spoon's rough front to back. The new tests add about
+  245 s. **The gate** on `fb7da010`: clean; 4,904 pass, 0 fail, 59
+  ignored. The tree joined with slices 27 and 31 is gated by slice 32.
 
 ## Where it stands
 
@@ -1751,10 +1845,10 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | 25 | The mirror. `Turn` (the two formulas, once), `Project::turned` and `on_side` (a side view is an ordinary project, its operations all on its top), the model seen from below (`z → h − z` with the instance's plan mirror: a half turn), a heightmap's flat base, `Model::key` by face, `dc_job::sides::to_project`, the handedness written out for slice 26; the generators and the safety pass still refuse | done |
 | 26 | Programs a side, 2.5D. `dc_job::build` on views, `EmitOp`'s face, setups, names, the header lines, S28, `export --side` | done |
 | 27 | The window, sides. The Stock step's Sides and Turned over, the side switch (`App::face`), the Bottom view (one mirror, in the camera), the list and the Scene of the side shown, a new operation and a new tab on it, an operation moved to the other side, Program Details by setup with the turn | done |
-| 28 | Surfaces from below, and the edge line. `Rim`'s lowest and `edge_at`, *Past the edge line* in `continued_at`, both surface kinds on the bottom, the safety pass on six post-processors | |
+| 28 | Surfaces from below, and the edge line. `Rim`'s lowest and `edge_at`, *Past the edge line* in `continued_at`, both surface kinds on the bottom, the safety pass on six post-processors | done |
 | 29 | Model tabs in the surface. Footprints, every strategy, S23 on a tab | |
 | 30 | Never loose. `left_beside`, `holding`, `PartLoose` in `project_checks` and in `emit_programs`, `part_on_one_tab`, `side_order` | |
-| 31 | The stock from both faces. `dc_sim::Solid`, the plan's `turn`, the design a face, the report, the pictures, `simulate --side` | |
+| 31 | The stock from both faces. `dc_sim::Solid` (two fields and the `Turn`; open, thinnest, volume counted once, pieces), the plan's `turn` and a plan a face, `design_on`, the report a side with what is left between, a picture a face, `simulate --side`; on 2.5D operations of both sides. Waiting: the ball and the band (slice 28), the model tabs (slice 29) | done |
 | 32 | The window, simulate. Two fields in `Built`, the clock over two playbacks, the turn marker, the renderer, `View3::Bottom` | |
 | 33 | Alignment holes and Centre in thickness | |
 | 34 | The window, tabs and the error. The Tab tool on a model, Thickness, *Past the edge line*'s row, the loose error with *Place tabs* | |
