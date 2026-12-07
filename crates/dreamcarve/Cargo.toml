@@ -38,6 +38,8 @@ dc-app = { workspace = true, features = ["test-support"] }
 dc-project = { workspace = true, features = ["test-support"] }
 # `assert_safe` on a generated V-Carve (#404).
 dc-cam = { workspace = true, features = ["test-support"] }
+# `tests/cli/sides.rs` writes a generated two-faced shape as an STL.
+dc-geometry = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
 # `tests/cli/simulate.rs` reads the heightmaps `simulate --out` writes.
 png.workspace = true

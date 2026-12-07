@@ -300,3 +300,645 @@ fn a_frame_cut_out_round_the_part_is_not_exported() {
         assert!(programs_in(&dir).is_empty(), "{args:?}");
     }
 }
+
+// ── Commands for a two-sided job (the maintainer's decision of
+// 2026-12-07): `sides set`, `sides move`, `sides holes`, `model set
+// --centre` and a model's tabs with `tabs add`, `tabs list` and `tabs
+// clear --tab`. Each saves what the window's command saves, made by the
+// same library function, and is refused in the window's words. ──
+
+/// `project` written as `name` in `dir`.
+fn write_project(dir: &Path, name: &str, project: &Project) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, dc_project::save(project).expect("saves")).expect("written");
+    path
+}
+
+/// The project at `path`, as saved.
+fn saved(path: &Path) -> Project {
+    load_file(path).project
+}
+
+/// `project` as the file holds it: saved and loaded again.
+fn as_saved(project: &Project) -> Project {
+    load(dc_project::save(project).expect("saves").as_bytes())
+        .expect("loads")
+        .project
+}
+
+/// The two-sided fixture without its alignment holes and their Drill:
+/// the ball, its four tabs, a rough and a finish a side.
+fn ball_without_holes() -> Project {
+    let mut project = dc_project::test_support::two_sided_project();
+    project.instances.truncate(1);
+    project.definitions.retain(|id, _| id.as_str() == "d1");
+    project.operations.retain(|op| op.id().as_str() != "o1");
+    project
+}
+
+/// `sides set` saves what the window's **Sides** and **Turned over**
+/// save (`Command::SetSides`): two sides from one, turned left to right
+/// unless `--flip` says front to back; the flip changed on a two-sided
+/// project; one side again when nothing needs two. Back to one while
+/// the bottom side has an operation is refused in the window's words,
+/// and so is a project that is so already; nothing is written either
+/// time.
+#[test]
+fn sides_set_saves_what_the_windows_set_sides_saves() {
+    let dir = work_dir("sides_cli_set");
+    let one = sample_project();
+    for (args, sides) in [
+        (
+            &["sides", "set", "p.dcv", "two"][..],
+            Sides::Two {
+                flip: Flip::LeftToRight,
+            },
+        ),
+        (
+            &["sides", "set", "p.dcv", "two", "--flip", "front-to-back"][..],
+            Sides::Two {
+                flip: Flip::FrontToBack,
+            },
+        ),
+    ] {
+        let path = write_project(&dir, "p.dcv", &one);
+        let out = run(&dir, args);
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {}", stderr(&out));
+        let window = dc_app::Command::SetSides(sides).apply(&one).unwrap();
+        assert_eq!(saved(&path), as_saved(&window), "{args:?}");
+    }
+    // The flip changed, and back to one.
+    let two = dc_app::Command::SetSides(Sides::Two {
+        flip: Flip::LeftToRight,
+    })
+    .apply(&one)
+    .unwrap();
+    let path = write_project(&dir, "p.dcv", &two);
+    let out = run(
+        &dir,
+        &["sides", "set", "p.dcv", "two", "--flip", "front-to-back"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let window = dc_app::Command::SetSides(Sides::Two {
+        flip: Flip::FrontToBack,
+    })
+    .apply(&two)
+    .unwrap();
+    assert_eq!(saved(&path), as_saved(&window));
+    let path = write_project(&dir, "p.dcv", &two);
+    let out = run(&dir, &["sides", "set", "p.dcv", "one"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(saved(&path), as_saved(&one));
+
+    // Refused, in the window's words, with nothing written.
+    let plaque = two_sided(&dir);
+    let before = std::fs::read(&plaque).unwrap();
+    let out = run(&dir, &["sides", "set", "plaque.dcv", "one"]);
+    let said = dc_app::Command::SetSides(Sides::One)
+        .apply(&saved(&plaque))
+        .unwrap_err()
+        .to_string();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains(&said), "{said}: {}", stderr(&out));
+    assert!(said.contains("is on the bottom side"), "{said}");
+    let out = run(&dir, &["sides", "set", "plaque.dcv", "two"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("nothing to change"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(std::fs::read(&plaque).unwrap(), before);
+}
+
+/// `sides move` saves what the window's *Move to the bottom side* (or
+/// *top*) saves (`Command::MoveOperationToSide`): the operation on the
+/// other side with every setting kept, a Profile taking the tabs it
+/// alone cuts round. An operation the project has not, and one on that
+/// side already, are refused in the window's words.
+#[test]
+fn sides_move_saves_what_the_windows_move_saves() {
+    let dir = work_dir("sides_cli_move");
+    let mut project = sample_project();
+    project.stock.sides = Sides::Two {
+        flip: Flip::LeftToRight,
+    };
+    project
+        .tabs
+        .push(dc_project::test_support::sample_tab("tab1", 0.0, 0.0));
+    let profile = project.operations[0].id().clone();
+    for (side, face) in [("bottom", Face::Bottom), ("top", Face::Top)] {
+        let start = if face == Face::Top {
+            dc_app::Command::MoveOperationToSide {
+                id: profile.clone(),
+                side: Face::Bottom,
+            }
+            .apply(&project)
+            .unwrap()
+        } else {
+            project.clone()
+        };
+        let path = write_project(&dir, "p.dcv", &start);
+        let out = run(&dir, &["sides", "move", "p.dcv", profile.as_str(), side]);
+        assert_eq!(out.status.code(), Some(0), "{side}: {}", stderr(&out));
+        let window = dc_app::Command::MoveOperationToSide {
+            id: profile.clone(),
+            side: face,
+        }
+        .apply(&start)
+        .unwrap();
+        assert_eq!(saved(&path), as_saved(&window), "{side}");
+    }
+    let path = write_project(&dir, "p.dcv", &project);
+    for (args, command) in [
+        (
+            ["sides", "move", "p.dcv", "nowhere", "bottom"],
+            dc_app::Command::MoveOperationToSide {
+                id: OperationId::new("nowhere"),
+                side: Face::Bottom,
+            },
+        ),
+        (
+            ["sides", "move", "p.dcv", profile.as_str(), "top"],
+            dc_app::Command::MoveOperationToSide {
+                id: profile.clone(),
+                side: Face::Top,
+            },
+        ),
+    ] {
+        let out = run(&dir, &args);
+        let said = command.apply(&project).unwrap_err().to_string();
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(stderr(&out).contains(&said), "{said}: {}", stderr(&out));
+    }
+    assert_eq!(saved(&path), as_saved(&project));
+}
+
+/// `sides holes` saves what the Stock step's **Add alignment holes**
+/// saves (`Command::AddAlignmentHoles`, as `dc_app::sides::
+/// add_alignment_holes` makes it from the Diameter field): the pairs of
+/// circles in their group and one Drill on the top side through the
+/// stock. With no diameter given, the one the field offers; `--tool` and
+/// `--allowance` are the Drill's, as its editor would then set them. No
+/// room is refused in the window's words.
+#[test]
+fn sides_holes_saves_what_the_windows_add_alignment_holes_saves() {
+    let dir = work_dir("sides_cli_holes");
+    let project = ball_without_holes();
+    let strings = dc_app::Strings::english();
+    let window_with = |typed: &str| {
+        dc_app::sides::add_alignment_holes(&project, &strings, typed)
+            .unwrap()
+            .apply(&project)
+            .unwrap()
+    };
+    let path = write_project(&dir, "ball.dcv", &project);
+    let out = run(&dir, &["sides", "holes", "ball.dcv", "--diameter", "6"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(saved(&path), as_saved(&window_with("6")));
+    assert!(stdout(&out).contains("alignment holes"), "{}", stdout(&out));
+
+    let path = write_project(&dir, "ball.dcv", &project);
+    let out = run(&dir, &["sides", "holes", "ball.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let offered = format!("{}", dc_app::sides::hole_diameter_mm(&project));
+    assert_eq!(saved(&path), as_saved(&window_with(&offered)));
+
+    let path = write_project(&dir, "ball.dcv", &project);
+    let out = run(
+        &dir,
+        &[
+            "sides",
+            "holes",
+            "ball.dcv",
+            "--diameter",
+            "6",
+            "--tool",
+            "t2",
+            "--allowance",
+            "0.5",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let mut window = window_with("6");
+    for op in &mut window.operations {
+        if let Operation::Drill(drill) = op {
+            drill.tool = ToolId::new("t2");
+            drill.through_cut_allowance_mm = 0.5;
+        }
+    }
+    assert_eq!(saved(&path), as_saved(&window));
+
+    let path = write_project(&dir, "ball.dcv", &project);
+    let out = run(&dir, &["sides", "holes", "ball.dcv", "--diameter", "40"]);
+    let said = dc_job::sides::alignment_holes(&project, 40.0)
+        .unwrap_err()
+        .to_string();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains(&said), "{said}: {}", stderr(&out));
+    let out = run(&dir, &["sides", "holes", "ball.dcv", "--tool", "t9"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("the project has no tool `t9`"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(saved(&path), as_saved(&project));
+}
+
+/// `model set --centre` saves what *Centre in thickness* in the model's
+/// Properties saves (`Command::SetModel` with `ModelEdit::
+/// CentreInThickness`), for every instance of the model: as much stock
+/// above it as below. It cannot go with `--top`.
+#[test]
+fn model_set_centre_saves_what_the_windows_centre_saves() {
+    let dir = work_dir("sides_cli_centre");
+    let mut project = ball_without_holes();
+    project.instances[0].z_top_mm = Some(25.0);
+    project.instances[0].z_bottom_mm = Some(5.0);
+    let path = write_project(&dir, "ball.dcv", &project);
+    let out = run(&dir, &["model", "set", "ball.dcv", "m1", "--centre"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let window = dc_app::Command::SetModel {
+        id: dc_project::ModelId::new("m1"),
+        edit: dc_job::model::ModelEdit::CentreInThickness {
+            instance: InstanceId::new("i1"),
+        },
+    }
+    .apply(&project)
+    .unwrap();
+    assert_eq!(saved(&path), as_saved(&window));
+    assert_eq!(saved(&path).instances[0].z_bottom_mm, Some(3.0));
+    assert!(
+        stdout(&out).contains("top 3.000 mm below the stock top"),
+        "{}",
+        stdout(&out)
+    );
+    let out = run(
+        &dir,
+        &["model", "set", "ball.dcv", "m1", "--centre", "--top", "1"],
+    );
+    assert_eq!(out.status.code(), Some(2));
+}
+
+/// A model's tabs from the command line: `tabs add` saves what the Tab
+/// tool on a model saves (`Command::AddModelTab`, the next free id, the
+/// default width and thickness unless given); `tabs list` lists it with
+/// its place as the file has it, its width and its thickness; `tabs
+/// clear --tab` removes it as Delete does (`Command::DeleteTabs`). A tab
+/// on a drawn shape, on an outline the model has not and on the edge of
+/// a hole are refused in the window's words.
+#[test]
+fn tabs_add_list_and_clear_a_model_tab_as_the_window_does() {
+    let dir = work_dir("sides_cli_model_tabs");
+    let project = ball_without_holes();
+    let path = write_project(&dir, "ball.dcv", &project);
+    let out = run(&dir, &["tabs", "add", "ball.dcv", "i1", "--at", "10,0"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let tab = dc_project::ModelTab {
+        id: dc_project::TabId::new("tab5"),
+        instance: InstanceId::new("i1"),
+        profile: 0,
+        x_mm: 10.0,
+        y_mm: 0.0,
+        width_mm: dc_project::MODEL_TAB_WIDTH_MM,
+        thickness_mm: dc_project::MODEL_TAB_THICKNESS_MM,
+    };
+    let added = dc_app::Command::AddModelTab(tab.clone())
+        .apply(&project)
+        .unwrap();
+    assert_eq!(saved(&path), as_saved(&added));
+    assert_eq!(
+        dc_app::viewport::tabs::next_tab_id(&project),
+        tab.id,
+        "the window's next id"
+    );
+
+    // By the instance's name, with a width and a thickness.
+    let path = write_project(&dir, "ball.dcv", &project);
+    let out = run(
+        &dir,
+        &[
+            "tabs",
+            "add",
+            "ball.dcv",
+            "Ball 1",
+            "--at",
+            "-10,0",
+            "--width",
+            "8",
+            "--thickness",
+            "5",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let sized = dc_app::Command::AddModelTab(dc_project::ModelTab {
+        x_mm: -10.0,
+        width_mm: 8.0,
+        thickness_mm: 5.0,
+        ..tab.clone()
+    })
+    .apply(&project)
+    .unwrap();
+    assert_eq!(saved(&path), as_saved(&sized));
+
+    let out = run(&dir, &["tabs", "list", "ball.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let listed = stdout(&out);
+    assert!(listed.contains("THICKNESS_MM"), "{listed}");
+    let row = listed
+        .lines()
+        .find(|line| line.starts_with("tab5 "))
+        .unwrap_or_else(|| panic!("{listed}"));
+    let cells: Vec<&str> = row.split_whitespace().collect();
+    assert_eq!(cells, ["tab5", "i1", "0", "-10", "0", "8", "5"], "{listed}");
+
+    let out = run(&dir, &["tabs", "clear", "ball.dcv", "--tab", "tab5"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let deleted = dc_app::Command::DeleteTabs(vec![tab.id.clone()])
+        .apply(&sized)
+        .unwrap();
+    assert_eq!(saved(&path), as_saved(&deleted));
+
+    // Refused in the window's words.
+    let mut with_shape = project.clone();
+    let mut shape = with_shape.instances[0].clone();
+    shape.id = InstanceId::new("frame");
+    shape.definition = dc_project::DefinitionId::new("frame");
+    with_shape.instances.push(shape);
+    with_shape.definitions.insert(
+        dc_project::DefinitionId::new("frame"),
+        dc_project::FeatureDefinition {
+            id: dc_project::DefinitionId::new("frame"),
+            name: "Frame".into(),
+            shape: None,
+            profiles: vec![Polyline::rect(Point::new(0.0, 0.0), 5.0, 5.0)],
+            model: None,
+        },
+    );
+    let path = write_project(&dir, "ball.dcv", &with_shape);
+    for (args, tab) in [
+        (
+            &["tabs", "add", "ball.dcv", "frame", "--at", "0,0"][..],
+            dc_project::ModelTab {
+                instance: InstanceId::new("frame"),
+                x_mm: 0.0,
+                ..tab.clone()
+            },
+        ),
+        (
+            &[
+                "tabs",
+                "add",
+                "ball.dcv",
+                "i1",
+                "--at",
+                "10,0",
+                "--profile",
+                "3",
+            ][..],
+            dc_project::ModelTab {
+                profile: 3,
+                ..tab.clone()
+            },
+        ),
+    ] {
+        let out = run(&dir, args);
+        let said = dc_app::Command::AddModelTab(tab)
+            .apply(&with_shape)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(stderr(&out).contains(&said), "{said}: {}", stderr(&out));
+    }
+    assert_eq!(saved(&path), as_saved(&with_shape));
+}
+
+/// Each of the commands on a project cut from one side is refused, in
+/// the window's words where the window has the command, and nothing is
+/// written: an operation moved to a side, alignment holes, a model
+/// centred in the thickness and a model's tab.
+#[test]
+fn the_two_sided_commands_refuse_a_one_sided_project() {
+    let dir = work_dir("sides_cli_one_sided");
+    let mut one = ball_without_holes();
+    one.stock.sides = Sides::One;
+    one.model_tabs.clear();
+    for op in &mut one.operations {
+        *op = op.clone().with_face(Face::Top);
+        match op {
+            Operation::SurfaceRough(rough) => rough.past_edge_mm = 0.0,
+            Operation::SurfaceFinish(finish) => finish.past_edge_mm = 0.0,
+            _ => {}
+        }
+    }
+    let path = write_project(&dir, "one.dcv", &one);
+    let before = std::fs::read(&path).unwrap();
+    let said_move = dc_app::Command::MoveOperationToSide {
+        id: OperationId::new("o2"),
+        side: Face::Bottom,
+    }
+    .apply(&one)
+    .unwrap_err()
+    .to_string();
+    let said_holes = dc_job::sides::alignment_holes(&one, 6.0)
+        .unwrap_err()
+        .to_string();
+    let said_centre = dc_job::model::edit(
+        &one,
+        &dc_project::ModelId::new("m1"),
+        &dc_job::model::ModelEdit::CentreInThickness {
+            instance: InstanceId::new("i1"),
+        },
+    )
+    .unwrap_err()
+    .to_string();
+    let said_tab = dc_app::Command::AddModelTab(dc_project::ModelTab {
+        id: dc_project::TabId::new("tab9"),
+        instance: InstanceId::new("i1"),
+        profile: 0,
+        x_mm: 10.0,
+        y_mm: 0.0,
+        width_mm: 10.0,
+        thickness_mm: 6.0,
+    })
+    .apply(&one)
+    .unwrap_err()
+    .to_string();
+    for (args, said) in [
+        (&["sides", "move", "one.dcv", "o2", "bottom"][..], said_move),
+        (
+            &["sides", "holes", "one.dcv", "--diameter", "6"][..],
+            said_holes,
+        ),
+        (
+            &["model", "set", "one.dcv", "m1", "--centre"][..],
+            said_centre,
+        ),
+        (
+            &["tabs", "add", "one.dcv", "i1", "--at", "10,0"][..],
+            said_tab,
+        ),
+    ] {
+        let out = run(&dir, args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {}", stderr(&out));
+        assert!(
+            stderr(&out).contains(&said),
+            "{args:?}: {said}: {}",
+            stderr(&out)
+        );
+    }
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+/// A two-sided job from the command line alone: `init` on a lens (the
+/// generated two-faced shape, written as an STL), the stock made thicker
+/// and its operations added as a hand edit of the file does it (no
+/// command adds an operation), then `sides set`, `model set --centre`,
+/// `tools add`, `sides holes`, `sides move` for the bottom side's two,
+/// four `tabs add`; `check` is clean, `export` writes the top side's and
+/// the bottom side's programs, and `simulate` reports both sides.
+#[test]
+fn a_two_sided_lens_from_init_to_programs_and_a_simulation() {
+    let dir = work_dir("sides_cli_lens");
+    let lens = dc_geometry::mesh::shapes::lens(14.0, 6.0, 3.0, 32, 6);
+    let mut stl = vec![0_u8; 80];
+    stl.extend_from_slice(
+        &u32::try_from(lens.mesh().triangles().len())
+            .unwrap()
+            .to_le_bytes(),
+    );
+    for corners in lens.mesh().corners() {
+        stl.extend_from_slice(&[0_u8; 12]);
+        for corner in corners {
+            for value in [corner.x, corner.y, corner.z] {
+                #[allow(clippy::cast_possible_truncation, reason = "an STL's f32")]
+                stl.extend_from_slice(&(value as f32).to_le_bytes());
+            }
+        }
+        stl.extend_from_slice(&[0_u8; 2]);
+    }
+    std::fs::write(dir.join("lens.stl"), stl).unwrap();
+    let step = |args: &[&str]| {
+        let out = run(&dir, args);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{args:?}: {}{}",
+            stdout(&out),
+            stderr(&out)
+        );
+        out
+    };
+    step(&["init", "lens.stl", "--units", "mm"]);
+    let path = dir.join("lens.dcv");
+    // The hand edit: a thicker, wider stock, and a rough and a finish of
+    // the lens, to the model's edge, a little past the edge line.
+    let mut project = saved(&path);
+    project.stock.thickness_mm = Some(12.0);
+    project.stock.width_mm += 30.0;
+    project.stock.height_mm += 30.0;
+    let lens_id = project.instances[0].id.clone();
+    let rough = |id: &str, name: &str| {
+        Operation::SurfaceRough(dc_project::SurfaceRoughOp {
+            id: OperationId::new(id),
+            name: name.into(),
+            targets: vec![lens_id.clone()],
+            boundary: dc_project::Boundary::ToModelEdge,
+            ..dc_project::test_support::sample_surface_rough()
+        })
+    };
+    let finish = |id: &str, name: &str| {
+        Operation::SurfaceFinish(dc_project::SurfaceFinishOp {
+            id: OperationId::new(id),
+            name: name.into(),
+            targets: vec![lens_id.clone()],
+            boundary: dc_project::Boundary::ToModelEdge,
+            step_over_fraction: Some(0.4),
+            ..dc_project::test_support::sample_surface_finish()
+        })
+    };
+    project.operations = vec![
+        rough("op1", "Rough the top"),
+        finish("op2", "Finish the top"),
+        rough("op3", "Rough the bottom"),
+        finish("op4", "Finish the bottom"),
+    ];
+    write_project(&dir, "lens.dcv", &project);
+    write_library_file(
+        &dir,
+        "my-tools.json",
+        &[
+            (dc_project::test_support::tool_6_35_upcut(), None),
+            (dc_project::test_support::tool_ball_3_175(), None),
+        ],
+    );
+    step(&["tools", "import", "my-tools.json"]);
+    step(&["tools", "add", "lens.dcv", "lt1"]);
+    step(&["tools", "add", "lens.dcv", "lt2"]);
+    step(&["sides", "set", "lens.dcv", "two"]);
+    step(&["model", "set", "lens.dcv", "m1", "--centre"]);
+    step(&["sides", "holes", "lens.dcv", "--diameter", "6"]);
+    step(&["sides", "move", "lens.dcv", "op3", "bottom"]);
+    step(&["sides", "move", "lens.dcv", "op4", "bottom"]);
+    // Four tabs, a quarter of the way round the lens apart, at the
+    // points of its outline in the model's own numbers.
+    let outline =
+        saved(&path).definitions[&saved(&path).instances[0].definition].profiles[0].clone();
+    let bounds = outline.bounds().unwrap();
+    let (cx, cy) = (
+        f64::midpoint(bounds.min.x, bounds.max.x),
+        f64::midpoint(bounds.min.y, bounds.max.y),
+    );
+    for (x, y) in [
+        (bounds.max.x, cy),
+        (cx, bounds.max.y),
+        (bounds.min.x, cy),
+        (cx, bounds.min.y),
+    ] {
+        step(&[
+            "tabs",
+            "add",
+            "lens.dcv",
+            lens_id.as_str(),
+            "--at",
+            &format!("{x},{y}"),
+        ]);
+    }
+    let after = saved(&path);
+    assert_eq!(after.model_tabs.len(), 4);
+    assert_eq!(
+        after
+            .operations
+            .iter()
+            .filter(|op| op.face() == Face::Bottom)
+            .count(),
+        2
+    );
+    let i = &after.instances[0];
+    let thickness_mm = after.stock.thickness_mm.unwrap();
+    assert!(
+        ((thickness_mm - i.z_top_mm.unwrap()) - i.z_bottom_mm.unwrap()).abs() <= 1e-9,
+        "{i:?}"
+    );
+    let checked = step(&["check", "lens.dcv"]);
+    assert!(
+        stdout(&checked).contains("0 error(s)"),
+        "{}",
+        stdout(&checked)
+    );
+    step(&["export", "lens.dcv", "--date", FIXED_DATE]);
+    let names = programs_in(&dir);
+    assert!(
+        names.iter().any(|n| n.starts_with("lens-top-"))
+            && names.iter().any(|n| n.starts_with("lens-bottom-")),
+        "{names:?}"
+    );
+    let simulated = step(&["simulate", "lens.dcv", "--quality", "draft"]);
+    let report = stdout(&simulated);
+    assert!(
+        report.contains("Bottom side, the stock turned over left to right:")
+            && report.contains("Both sides together:"),
+        "{report}"
+    );
+}
