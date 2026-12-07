@@ -26,12 +26,6 @@
 //! one way, with the sines and cosines summed as series here and not
 //! taken from the platform's library, whose last bit is its own.
 
-#![allow(
-    dead_code,
-    unused_variables,
-    reason = "the shapes are not built yet: their tests come first"
-)]
-
 use crate::mesh::{Box3, TriMesh};
 use crate::point::{Point, Point3};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -357,19 +351,6 @@ fn turned(
     }
 }
 
-/// A shape that is not built yet: a box with no faces to ask.
-fn not_built(name: &'static str) -> TwoFaced {
-    TwoFaced {
-        name,
-        mesh: super::block(Point3::default(), Point3::new(1.0, 1.0, 1.0)),
-        faces: Faces::Lattice {
-            xs_mm: Vec::new(),
-            rows: Vec::new(),
-        },
-        edge: Vec::new(),
-    }
-}
-
 /// A lens on the origin: two caps of a ball on one rim, a circle of
 /// `rim_mm` at Z = `under_mm`, the upper cap `over_mm` high and the
 /// lower `under_mm` deep, so it stands on Z = 0 and is widest at its
@@ -379,7 +360,36 @@ fn not_built(name: &'static str) -> TwoFaced {
 /// than the rim is wide: the lens would be widest elsewhere.
 #[must_use]
 pub fn lens(rim_mm: f64, over_mm: f64, under_mm: f64, segments: u32, rings: u32) -> TwoFaced {
-    not_built("lens")
+    assert!(
+        over_mm > 0.0 && under_mm > 0.0 && over_mm <= rim_mm && under_mm <= rim_mm,
+        "a lens's caps are no more than half a ball each"
+    );
+    let ball_mm = |cap_mm: f64| (rim_mm * rim_mm + cap_mm * cap_mm) / (2.0 * cap_mm);
+    // A cap's rings from its pole outwards, short of the rim: (radius,
+    // how far the ring is below the pole's tangent plane).
+    let cap = |cap_mm: f64| -> Vec<(f64, f64)> {
+        let ball_mm = ball_mm(cap_mm);
+        (1..rings)
+            .map(|k| {
+                let (sin, _) = sin_cos(FRAC_PI_2 * f64::from(k) / f64::from(rings));
+                let radius_mm = rim_mm * sin;
+                let sag_mm = ball_mm - (ball_mm * ball_mm - radius_mm * radius_mm).sqrt();
+                (radius_mm, sag_mm)
+            })
+            .collect()
+    };
+    let top_mm = under_mm + over_mm;
+    let mut profile = vec![(0.0, 0.0)];
+    profile.extend(cap(under_mm));
+    profile.push((rim_mm, under_mm));
+    profile.extend(
+        cap(over_mm)
+            .into_iter()
+            .rev()
+            .map(|(r, sag)| (r, top_mm - sag)),
+    );
+    profile.push((0.0, top_mm));
+    turned("lens", Point::default(), profile, segments, under_mm)
 }
 
 /// A ball of `radius_mm` about `centre`: `segments` sectors and `2 ·
@@ -390,7 +400,19 @@ pub fn lens(rim_mm: f64, over_mm: f64, under_mm: f64, segments: u32, rings: u32)
 /// build.
 #[must_use]
 pub fn ball_at(centre: Point3, radius_mm: f64, segments: u32, rings: u32) -> TwoFaced {
-    not_built("ball_at")
+    let mut profile = vec![(0.0, centre.z - radius_mm)];
+    profile.extend((1..2 * rings).map(|k| {
+        let (sin, cos) = sin_cos(FRAC_PI_2 * (f64::from(k) / f64::from(rings) - 1.0));
+        // The equator's ring is at the radius itself, not a rounding
+        // of its cosine.
+        if k == rings {
+            (radius_mm, centre.z)
+        } else {
+            (radius_mm * cos, centre.z + radius_mm * sin)
+        }
+    }));
+    profile.push((0.0, centre.z + radius_mm));
+    turned("ball", centre.xy(), profile, segments, centre.z)
 }
 
 /// The ball in a block of the two-sided tests: a ball of 10 mm in the
@@ -441,7 +463,74 @@ pub fn spoon(
     wall_mm: f64,
     cells: u32,
 ) -> TwoFaced {
-    not_built("spoon")
+    assert!(
+        cells >= 4 && cells.is_multiple_of(4),
+        "a spoon's lattice is a multiple of 4 across"
+    );
+    let plan = SpoonPlan::new(length_mm, width_mm, thickness_mm, wall_mm);
+    let xs_mm = plan.stations_mm(cells);
+    // Across, from −1 to 1 and closer together towards the edges: the
+    // sine and the cosine of the same angle, one half mirrored on the
+    // other so the two halves are each other's image to the bit.
+    let half = cells / 2;
+    let across: Vec<(f64, f64)> = (0..=cells)
+        .map(|j| {
+            let from_middle = j.abs_diff(half);
+            let (sin, cos) = if from_middle == half {
+                (1.0, 0.0)
+            } else {
+                sin_cos(FRAC_PI_2 * f64::from(from_middle) / f64::from(half))
+            };
+            (if j < half { -sin } else { sin }, cos)
+        })
+        .collect();
+    let last = xs_mm.len() - 1;
+    let rows: Vec<Vec<Node>> = xs_mm
+        .iter()
+        .enumerate()
+        .map(|(i, &x_mm)| {
+            let section = plan.section(x_mm);
+            across
+                .iter()
+                .map(|&(s, c)| {
+                    if i == 0 || i == last {
+                        Node {
+                            y_mm: 0.0,
+                            top_mm: section.edge_mm,
+                            under_mm: section.edge_mm,
+                        }
+                    } else {
+                        Node {
+                            y_mm: section.half_width_mm * s,
+                            top_mm: section.top_mm(c),
+                            under_mm: section.under_mm(c),
+                        }
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    // The edge line: along the lowest Y from the bowl's tip to the
+    // handle's end, and back along the highest.
+    let side = |j: usize| {
+        xs_mm
+            .iter()
+            .zip(&rows)
+            .filter_map(move |(&x_mm, row)| {
+                let node = row.get(j)?;
+                Some(Point3::new(x_mm, node.y_mm, node.top_mm))
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut edge = side(0);
+    let back = side(cells as usize);
+    edge.extend(back.into_iter().rev().skip(1).take(last.saturating_sub(1)));
+    TwoFaced {
+        name: "spoon",
+        mesh: lattice_mesh(&xs_mm, &rows),
+        faces: Faces::Lattice { xs_mm, rows },
+        edge,
+    }
 }
 
 /// The spoon's sizes, each a share of its length, width or thickness.
