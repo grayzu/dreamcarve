@@ -65,7 +65,7 @@ use super::boundary::{Placed, target_of};
 /// above the stock bottom: what *Centre in thickness* puts half way up
 /// a stock cut from both sides (two-sided functional spec, capability
 /// 158). Each stretch of the model's outline has its edge
-/// ([`edge_of_band`] of the highest and the lowest the mesh reaches
+/// (`edge_of_band` of the highest and the lowest the mesh reaches
 /// there, the rule both sides cut to), and this is their mean, each
 /// weighted by its length: on a model whose edge is level (a ball, a
 /// lens) it is that level, and on one whose edge climbs (a spoon's
