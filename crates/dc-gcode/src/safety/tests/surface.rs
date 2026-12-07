@@ -44,6 +44,9 @@ use std::sync::{Arc, OnceLock};
 
 /// The same pass on the boundary *To the model's edge*.
 mod edge;
+/// The same pass on a surface operation of each side of a two-sided
+/// project (two-sided machining, slice 28).
+mod sides;
 /// The same pass on a slope range's and a Waterline's programs.
 mod strategies;
 

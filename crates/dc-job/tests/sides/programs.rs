@@ -608,7 +608,10 @@ fn a_bottom_operation_is_the_top_operation_of_the_mirrored_drawing() {
 /// arc, its centre. The top side's frame is project space; the bottom
 /// side's is the stock turned over. Work zero is the same point of the
 /// table for both, so one transform reads both.
-fn written(project: &Project, program: &Program) -> Vec<(MotionKind, Point3, Option<Point>)> {
+pub(crate) fn written(
+    project: &Project,
+    program: &Program,
+) -> Vec<(MotionKind, Point3, Option<Point>)> {
     let post = project
         .post_processor
         .resolve()
@@ -643,7 +646,10 @@ fn written(project: &Project, program: &Program) -> Vec<(MotionKind, Point3, Opt
 }
 
 /// The programs of `project`, built with no error, by side.
-fn sides_of(project: &Project, split: ProgramSplit) -> (Vec<Program>, Vec<Program>, Vec<EmitOp>) {
+pub(crate) fn sides_of(
+    project: &Project,
+    split: ProgramSplit,
+) -> (Vec<Program>, Vec<Program>, Vec<EmitOp>) {
     let built = dc_job::build(project, split, DATE);
     assert!(!built.findings.has_errors(), "{:?}", built.findings.errors);
     let generated = built.generated.expect("every operation generated");
@@ -1550,22 +1556,20 @@ fn a_side_that_cuts_nothing_has_no_program() {
 }
 
 /// What is still refused, each by its typed error, with nothing written
-/// for either side: a surface operation of either side of a two-sided
-/// project (slice 28 builds the edge line), a Photo V-Carve on the
-/// bottom (a picture has no mirrored form), and a rest Pocket whose
-/// Pocket is cut from the other side.
+/// for either side: a surface operation that cuts round a model with
+/// tabs (slice 29 builds a model's tabs into the surface; cut now, they
+/// would be cut away), a Photo V-Carve on the bottom (a picture has no
+/// mirrored form), and a rest Pocket whose Pocket is cut from the other
+/// side.
 #[test]
 fn what_a_two_sided_project_still_refuses() {
     // The two-sided fixture: a Drill and two surface operations on the
-    // top (`o1` to `o3`), two surface operations on the bottom.
+    // top (`o1` to `o3`), two surface operations on the bottom, and four
+    // tabs on its ball.
     let project = two_sided_project();
+    assert_eq!(project.model_tabs.len(), 4);
     assert!(!dc_job::validation(&project).has_errors());
-    for (id, face, said) in [
-        ("o2", Face::Top, "in a project cut from two sides"),
-        ("o3", Face::Top, "in a project cut from two sides"),
-        ("o4", Face::Bottom, "on the bottom side"),
-        ("o5", Face::Bottom, "on the bottom side"),
-    ] {
+    for id in ["o2", "o3", "o4", "o5"] {
         let id = OperationId::new(id);
         let generated = dc_job::generate_operation(&project, &id);
         assert!(generated.runs.is_empty(), "{id}");
@@ -1574,17 +1578,10 @@ fn what_a_two_sided_project_still_refuses() {
         };
         assert_eq!(
             error.message,
-            dc_job::CamError::SidesNotBuilt {
-                op: id.clone(),
-                face,
-                slice: 28
-            }
-            .to_string(),
+            format!(
+                "operation `{id}` cuts round instance `i1`, a model with tabs, and this build of DreamCarve cannot leave a model's tabs standing yet (two-sided machining, slice 29); nothing is exported"
+            ),
             "{id}"
-        );
-        assert!(
-            error.message.contains(said) && error.message.contains("slice 28"),
-            "{error:?}"
         );
     }
     // Its Drill is cut, and still nothing is written for either side.
@@ -1601,6 +1598,8 @@ fn what_a_two_sided_project_still_refuses() {
             .collect();
         assert_eq!(refused, ["o2", "o3", "o4", "o5"], "{split:?}");
     }
+    // Without the tabs it is cut from both sides
+    // (`surfaces::the_ball_is_cut_to_its_equator_from_both_sides`).
 
     // A Photo V-Carve on the bottom side, for a caller that skipped
     // validation, which refuses it first (`photo_on_bottom_side`).

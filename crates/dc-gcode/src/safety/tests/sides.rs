@@ -432,14 +432,16 @@ fn a_bottom_program_of_the_other_flip_is_refused() {
 }
 
 /// What the emitter still refuses of a two-sided project, whatever its
-/// caller checked: a surface operation of either side (slice 28 builds
-/// the edge line each side stops at), and a Photo V-Carve on the bottom
+/// caller checked: a surface operation that cuts round a model with
+/// tabs (slice 29 builds a model's tabs into the surface; written now,
+/// the program would cut them away), and a Photo V-Carve on the bottom
 /// (a picture has no mirrored form).
 #[test]
-fn a_surface_run_and_a_bottom_photo_are_refused_by_name() {
+fn a_surface_run_round_a_tabbed_model_and_a_bottom_photo_are_refused_by_name() {
     let project = two_sided_project();
+    assert_eq!(project.model_tabs.len(), 4);
     let tool = project.tools[0].clone();
-    for (face, bottom) in [(Face::Top, false), (Face::Bottom, true)] {
+    for face in [Face::Top, Face::Bottom] {
         let view = project.on_side(face).unwrap();
         let rough = view
             .operations
@@ -453,12 +455,14 @@ fn a_surface_run_and_a_bottom_photo_are_refused_by_name() {
         };
         let err = emit_programs(&project, &[run], ProgramSplit::ProjectDefault, "2026-10-15")
             .unwrap_err();
-        assert!(
-            matches!(&err, ExportError::SidesNotBuilt { op, bottom: b }
-                if op == rough.id() && *b == bottom),
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "operation `{}` cuts round instance `i1`, a model with tabs, and this build of DreamCarve cannot leave a model's tabs standing yet (two-sided machining, slice 29); nothing is exported",
+                rough.id()
+            ),
             "{face:?}: {err:?}"
         );
-        assert!(err.to_string().contains("slice 28"), "{err}");
     }
 
     let mut photo = photo_project();

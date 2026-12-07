@@ -11,6 +11,7 @@
     reason = "test code reports failure by panicking"
 )]
 
+mod sides;
 mod toothed;
 
 use super::*;
