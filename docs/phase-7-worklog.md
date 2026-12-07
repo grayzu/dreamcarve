@@ -1418,6 +1418,43 @@ spec it belongs to.
   **The gate on the merged tree:** fmt, clippy, the headers (721
   files), the book and the rustdoc clean; 4,860 tests pass, 0 fail, 59
   are ignored.
+- **Slice 26, programs a side for the 2.5D operations, joined
+  2026-12-06** (merge `4b3b534f`; red `a74631b4`, green `6b0b5f00`,
+  follow-up `5dda816c`). `dc_job::build` runs each face on its side
+  view; no generator needed a change, and each matches the top
+  operation of the hand-mirrored drawing within 1e-6 mm on both flips.
+  A 2.5D generator given an operation still marked bottom refuses it
+  (`CamError::NotASideView`).
+  **Programs:** setups in order top, bottom, male board; names
+  `<stem>-top-<k>-T<n>` and `<stem>-bottom-<k>-T<n>` (with an Inlay,
+  `-top-female-`, `-bottom-female-`, `-male-`); `export --side
+  top|bottom`. The safety pass checks each program against the view
+  the emitter makes with `on_side` (S30). The turn's instruction:
+  "Turn the stock over, left to right, and put it back in the same
+  place. Keep X and Y zero; set Z zero again."
+  **The start of a closed outline** (slice 25's leftover):
+  `first_vertex`, `near` and placed tabs keep their physical place on
+  the bottom; an automatic start, and tabs a request spaces from it,
+  do not, as on any mirrored instance. Tested and in the design.
+  **Still refused, typed:** surface operations of a two-sided project
+  on either side (slice 28); Photo V-Carve on the bottom; a rest
+  Pocket whose `rest_of` is on the other side (`dc_job` reports it,
+  validation alone does not); `simulate` of a two-sided project
+  (`SimError::TwoSidesNotBuilt`, slice 31).
+  **Departures from the design:** `ToolRun` has no face; a male run
+  carries its Inlay's side; `cleared_start_plane` counts only
+  same-side floors; the `--preview` SVG maps bottom runs in plan and
+  keeps their Z.
+  **For slice 27:** the canvas draws bottom toolpaths in the bottom
+  frame until it calls `sides::in_project_space`; Program Details'
+  headings are wrong for a two-sided project with an Inlay.
+  **Unverified:** the setup sheet's turn line and the carve facts of a
+  bottom-side Inlay have no test.
+  **One-sided invariance:** no committed golden or `.dcv` changed; a
+  new test holds 817 digests (52 projects, six posts, three splits)
+  written by the code before the slice.
+  **The gate** (on `5dda816c`; the merge adds only this worklog):
+  clean; 4,885 tests pass, 0 fail, 59 are ignored.
 
 ## Where it stands
 
@@ -1658,7 +1695,7 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | 23 | Sides in format 33. `Face`, `Flip`, `Sides`, the face of every operation and of a Profile's tab, *Past the edge line*, `ModelTab`, `Model::seen_from`, eight new `Problem`s, the fixture `two-sided.dcv`, the project-file chapter and five terms of `CONTEXT.md`; nothing reads them yet, and a two-sided project is refused by name by every generator and by the safety pass | done |
 | 24 | The shapes. `lens`, the ball, `spoon`, `TwoFaced` (`dc-geometry`, test-support); with it, no empty tool-change program and a rough that cut nothing clears nothing | done |
 | 25 | The mirror. `Turn` (the two formulas, once), `Project::turned` and `on_side` (a side view is an ordinary project, its operations all on its top), the model seen from below (`z → h − z` with the instance's plan mirror: a half turn), a heightmap's flat base, `Model::key` by face, `dc_job::sides::to_project`, the handedness written out for slice 26; the generators and the safety pass still refuse | done |
-| 26 | Programs a side, 2.5D. `dc_job::build` on views, `EmitOp`'s face, setups, names, the header lines, S28, `export --side` | |
+| 26 | Programs a side, 2.5D. `dc_job::build` on views, `EmitOp`'s face, setups, names, the header lines, S28, `export --side` | done |
 | 27 | The window, sides. The Stock step's Sides, the switch, the Bottom view, the per-side list, Program Details | |
 | 28 | Surfaces from below, and the edge line. `Rim`'s lowest and `edge_at`, *Past the edge line* in `continued_at`, both surface kinds on the bottom, the safety pass on six post-processors | |
 | 29 | Model tabs in the surface. Footprints, every strategy, S23 on a tab | |
