@@ -39,7 +39,7 @@ use std::sync::Arc;
 use dc_app::App;
 use dc_app::sim::{
     Blocked, Box3, Built, Hit, Layers, OrbitCamera, Shading, SimState, Speed, Transport, View3,
-    checks_gouges, drawn_key, drawn_models, joined, model_surface, probe, tool_mesh,
+    checks_gouges, drawn_key, drawn_models, joined, probe, tool_mesh,
 };
 use dc_app::{StrKey, operations};
 use dc_geometry::Point3;
@@ -265,6 +265,9 @@ pub(crate) struct SimView {
     models_key: Option<u64>,
     /// Why the models cannot be drawn, when they cannot.
     model_error: Option<RenderError>,
+    /// The large models whose triangles are being made on threads of
+    /// their own (`mesh_worker`), by [`dc_project::Model::key`].
+    meshes_coming: Vec<(u64, mesh_worker::Landing)>,
     /// Whether the stock is being dragged, for the floating controls.
     dragging: bool,
 }
@@ -537,16 +540,27 @@ impl SimView {
                 self.model_error = None;
                 let keys: Vec<u64> = drawn.iter().map(|model| model.key).collect();
                 renderer.keep_meshes(&keys);
+                self.meshes_coming.retain(|(key, _)| keys.contains(key));
                 for model in &drawn {
-                    if renderer.has_mesh(model.key) {
+                    if renderer.has_mesh(model.key)
+                        || self.meshes_coming.iter().any(|(key, _)| *key == model.key)
+                    {
+                        continue;
+                    }
+                    // A large model's triangles are made on a thread of
+                    // their own and sent when they land, below.
+                    if mesh_worker::is_large(model.model)
+                        && let Some(landing) = mesh_worker::start(model.model)
+                    {
+                        self.meshes_coming.push((model.key, landing));
                         continue;
                     }
                     // A model that cannot be read is not drawn:
                     // validation says what is wrong with it.
-                    let Some(mesh) = model_surface(model.model) else {
+                    let Some(vertices) = mesh_worker::made(model.model) else {
                         continue;
                     };
-                    if let Err(error) = renderer.set_mesh(model.key, &mesh) {
+                    if let Err(error) = renderer.set_mesh_vertices(model.key, &vertices) {
                         self.model_error = Some(error);
                     }
                 }
@@ -556,6 +570,30 @@ impl SimView {
                         .map(|model| Placed::of(model.key, model.place))
                         .collect()
                 });
+            }
+        }
+        // The large models' triangles that have landed since the last
+        // frame; while any is on its way the view is drawn again.
+        if let Some(renderer) = self.renderer.as_mut() {
+            let mut failed = None;
+            self.meshes_coming.retain(|(key, landing)| {
+                match landing.try_recv() {
+                    Ok(Some(vertices)) => {
+                        if let Err(error) = renderer.set_mesh_vertices(*key, &vertices) {
+                            failed = Some(error);
+                        }
+                        false
+                    }
+                    // It cannot be read, or its thread is gone.
+                    Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => false,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => true,
+                }
+            });
+            if failed.is_some() {
+                self.model_error = failed;
+            }
+            if !self.meshes_coming.is_empty() {
+                ui.ctx().request_repaint();
             }
         }
         if let Some(renderer) = self.renderer.as_mut() {

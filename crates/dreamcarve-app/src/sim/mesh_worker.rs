@@ -11,12 +11,13 @@
 //! one is read and laid out on a thread of its own, as a model's
 //! picture for the 2D Viewport is (`viewport::models`), and the view
 //! sends it to the GPU in the frame it lands; until then the model is
-//! not drawn. A heightmap's drawn solid has at most half a million
-//! triangles and is made the same way when it is over the bound.
+//! not drawn. A heightmap's drawn solid, at most half a million
+//! triangles from heights already read, is made where it is asked for,
+//! as before.
 
 use std::sync::mpsc::{self, Receiver};
 
-use dc_app::sim::{HEIGHTMAP_MESH_CELLS, model_surface};
+use dc_app::sim::model_surface;
 use dc_project::{Model, ModelShape};
 
 use super::renderer::MeshVertices;
@@ -29,16 +30,12 @@ pub(super) const ON_THREAD_TRIANGLES: usize = 20_000;
 /// cannot be read.
 pub(super) type Landing = Receiver<Option<MeshVertices>>;
 
-/// How many triangles `model` is drawn with, at most; 0 for one that
-/// cannot be read.
+/// How many triangles a mesh `model` has; 0 for one that cannot be
+/// read, and for a heightmap, which has none of its own.
 pub(super) fn triangles(model: &Model) -> usize {
     match &model.shape {
         ModelShape::Mesh(mesh) => mesh.data.counts().map_or(0, |counts| counts.triangles),
-        // Two a cell of its surface; its sides and bottom are few.
-        ModelShape::Heightmap(_) => {
-            let side = HEIGHTMAP_MESH_CELLS as usize;
-            2 * side * side
-        }
+        ModelShape::Heightmap(_) => 0,
     }
 }
 
@@ -55,10 +52,17 @@ pub(super) fn made(model: &Model) -> Option<MeshVertices> {
 /// Starts making `model`'s vertices on a thread of its own; `None`
 /// when no thread can be started, and the caller makes them itself.
 pub(super) fn start(model: &Model) -> Option<Landing> {
-    let _ = model;
-    let (_send, landing) = mpsc::channel::<Option<MeshVertices>>();
-    let _ = landing;
-    None
+    let (send, landing) = mpsc::channel();
+    // The model's geometry is behind an `Arc`: this copies none of it.
+    let model = model.clone();
+    std::thread::Builder::new()
+        .name("dreamcarve-model-mesh".to_owned())
+        .spawn(move || {
+            // Nobody listens once the model has gone: fine.
+            let _ = send.send(made(&model));
+        })
+        .ok()
+        .map(|_| landing)
 }
 
 #[cfg(test)]
@@ -108,7 +112,9 @@ mod tests {
         let block = block();
         assert_eq!(triangles(&block), 12);
         assert!(!is_large(&block));
-        assert!(ON_THREAD_TRIANGLES >= 10_000, "the tests' models are small");
+        // The window's tests draw their models in the frame that asks:
+        // the largest of them is 9 120 triangles.
+        const { assert!(ON_THREAD_TRIANGLES >= 10_000) };
     }
 
     /// What a thread makes is what the window's thread would have: the
