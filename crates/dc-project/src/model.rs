@@ -2142,7 +2142,10 @@ pub struct PlacedTab {
     /// Tab length along the outline, millimetres. A pass below the tab top
     /// rises over `width_mm` plus the tool diameter of its tool path.
     pub width_mm: f64,
-    /// Tab top above the stock bottom, millimetres.
+    /// Tab top above the stock bottom, millimetres: above the bed as the
+    /// stock lies with the tab's own `face` up, so a tab of the bottom
+    /// side is measured from the face that is then down
+    /// ([`Project::on_side`]).
     pub height_mm: f64,
     /// Tab cross-section.
     pub shape: TabShape,

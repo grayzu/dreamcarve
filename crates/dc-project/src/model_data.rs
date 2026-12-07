@@ -99,9 +99,11 @@ pub struct Model {
     pub shape: ModelShape,
     /// Which way up [`Model::local_mesh`] and [`Model::local_heights`]
     /// give it (two-sided design addendum, "Data model"): the top, in
-    /// every project a file holds. Only the turned project of a
-    /// two-sided one, which the mirror's slice builds, holds
-    /// [`Face::Bottom`]; it is never read from or written to a file.
+    /// every project a file holds. Only [`crate::Project::turned`] sets
+    /// [`Face::Bottom`], in the same step that mirrors every instance in
+    /// plan: the two together are the model turned over, and either
+    /// alone would be its mirror image. It is never read from or written
+    /// to a file, and [`Model::key`] changes with it.
     #[serde(skip)]
     pub seen_from: Face,
 }
@@ -368,14 +370,6 @@ pub enum ModelError {
     /// [`crate::MAX_BITMAP_SIDE_PX`].
     #[error("{0}")]
     Picture(BitmapError),
-    /// The model is asked for as it is seen from below
-    /// ([`Model::seen_from`] is [`Face::Bottom`]), and the turned model
-    /// is not built yet (two-sided design addendum, slice 25). Nothing a
-    /// file holds gets here: `seen_from` is never read from one.
-    #[error(
-        "it is turned over, bottom face up, which this build of DreamCarve cannot do yet (two-sided machining, slice 25)"
-    )]
-    SeenFromBelowNotBuilt,
     /// The picture is a PNG, but not 8- or 16-bit grayscale.
     #[error("its PNG is {bit_depth}-bit {colour}, not 8- or 16-bit grayscale")]
     NotGrayscale {
@@ -760,14 +754,26 @@ impl Model {
     /// move, so the mesh is never mirrored and its faces keep their
     /// winding.
     ///
+    /// Seen from below ([`Model::seen_from`]), one step more, last: `z`
+    /// becomes `h − z`, with `h` the model's height, so its underside is
+    /// up, its lowest point is still at 0 and its highest at `h`, to the
+    /// last bit. X and Y are left alone. That step alone is a mirror
+    /// (the winding is reversed to keep the faces counter-clockwise from
+    /// outside, [`TriMesh::map`]); the instance that places a model seen
+    /// from below mirrors it in plan ([`crate::Project::turned`]), and
+    /// the two are a half turn: the same solid, upside down.
+    ///
     /// Fails with [`LoadError::Model`] when the stored buffers are not a
     /// mesh ([`MeshData::counts`]) or a turn is not a finite number.
     pub fn local_mesh(&self) -> Result<Option<TriMesh>, LoadError> {
         let ModelShape::Mesh(mesh) = &self.shape else {
             return Ok(None);
         };
-        self.seen_from_above()?;
         mesh.local_mesh()
+            .and_then(|above| match self.seen_from {
+                Face::Top => Ok(above),
+                Face::Bottom => upside_down(&above),
+            })
             .map(Some)
             .map_err(|reason| self.load_error(reason))
     }
@@ -781,6 +787,13 @@ impl Model {
     /// the top, `1 − height` when white is not high. The stored picture
     /// is read and never changed.
     ///
+    /// Seen from below ([`Model::seen_from`]) every height is 1, over
+    /// the same footprint and the same pixels: a heightmap is a surface
+    /// over a flat base, so its underside is that base, which the
+    /// instance's turned heights put at the stock's `T − z_bottom_mm`
+    /// (two-sided design addendum, open question 6). The picture is not
+    /// decoded for it.
+    ///
     /// Fails with [`LoadError::Model`] when the picture cannot be read
     /// ([`PictureData::header`]), or `gamma`, `smoothing_px` or a side
     /// of the footprint is not a number the heights can be made from.
@@ -788,11 +801,12 @@ impl Model {
         let ModelShape::Heightmap(heightmap) = &self.shape else {
             return Ok(None);
         };
-        self.seen_from_above()?;
-        heightmap
-            .local_heights()
-            .map(Some)
-            .map_err(|reason| self.load_error(reason))
+        match self.seen_from {
+            Face::Top => heightmap.local_heights(),
+            Face::Bottom => heightmap.flat_underside(),
+        }
+        .map(Some)
+        .map_err(|reason| self.load_error(reason))
     }
 
     /// The model's own height, millimetres: a mesh's extent in Z once it
@@ -811,9 +825,12 @@ impl Model {
 
     /// A hash of everything [`Self::local_mesh`] and
     /// [`Self::local_heights`] read: the payload's key, worked out once
-    /// for a payload, and the settings beside it. What generation
-    /// digests to know a model has not changed. Not the id, the name or
-    /// the source, which change no geometry.
+    /// for a payload, the settings beside it, and which way up it is
+    /// seen ([`Model::seen_from`]), so nothing worked out for one face
+    /// is taken for the other's. What generation digests to know a
+    /// model has not changed. Not the id, the name or the source, which
+    /// change no geometry. A model seen from above has the key it had
+    /// before sides existed.
     #[must_use]
     pub fn key(&self) -> u64 {
         let mut digest = Digest::new();
@@ -847,20 +864,14 @@ impl Model {
                 digest.f64(heightmap.smoothing_px);
             }
         }
+        // Only for the bottom, so the top's key is what it was.
+        if self.seen_from == Face::Bottom {
+            digest.bytes(b"seen from below");
+        }
         digest.finish()
     }
 
     /// `reason` as this model's [`LoadError`].
-    /// Refuses a model seen from below until the mirror's slice turns
-    /// it (two-sided design addendum, slice 25), so that it is never
-    /// placed as if it were seen from above.
-    fn seen_from_above(&self) -> Result<(), LoadError> {
-        match self.seen_from {
-            Face::Top => Ok(()),
-            Face::Bottom => Err(self.load_error(ModelError::SeenFromBelowNotBuilt)),
-        }
-    }
-
     fn load_error(&self, reason: ModelError) -> LoadError {
         LoadError::Model {
             id: self.id.clone(),
@@ -920,9 +931,54 @@ impl MeshModel {
     }
 }
 
+/// `mesh`, which stands on Z 0, upside down where it stands: `z` to `h −
+/// z`, `h` its highest point, X and Y kept. A mirror, so
+/// [`TriMesh::map`] reverses the winding ([`Model::local_mesh`]).
+fn upside_down(mesh: &TriMesh) -> Result<TriMesh, ModelError> {
+    let top_mm = mesh.bounds().max.z;
+    // `0·x + 0·y − z + h`: exactly `h − z`, so the highest point lands
+    // on 0 and the lowest, at 0, on `h`.
+    let turn = Affine3::from_rows([
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, -1.0, top_mm],
+    ]);
+    mesh.map(&turn).map_err(ModelError::Mesh)
+}
+
 impl HeightmapModel {
-    /// [`Model::local_heights`], with the reason alone.
-    fn local_heights(&self) -> Result<HeightSamples, ModelError> {
+    /// The heightmap seen from below ([`Model::local_heights`]): 1 at
+    /// every pixel of the picture, over the same footprint. The settings
+    /// and the picture's header are held as they are from above, so a
+    /// model that cannot be read from above cannot be read from below.
+    fn flat_underside(&self) -> Result<HeightSamples, ModelError> {
+        self.check_settings()?;
+        let header = self.picture.header()?;
+        let pixels = usize::try_from(u64::from(header.width_px) * u64::from(header.height_px))
+            .unwrap_or(usize::MAX);
+        // Reserved first, as the brightness is, so a machine that cannot
+        // spare them is told so and not aborted.
+        let mut height_fractions: Vec<f64> = Vec::new();
+        height_fractions.try_reserve_exact(pixels).map_err(|_| {
+            ModelError::Picture(BitmapError::Png {
+                message: format!(
+                    "there is no memory for its {} × {} pixels",
+                    header.width_px, header.height_px
+                ),
+            })
+        })?;
+        height_fractions.resize(pixels, 1.0);
+        Ok(HeightSamples {
+            width_px: header.width_px,
+            height_px: header.height_px,
+            width_mm: self.width_mm,
+            height_mm: self.height_mm,
+            height_fractions,
+        })
+    }
+
+    /// The settings the heights are made from, each held to its range.
+    fn check_settings(&self) -> Result<(), ModelError> {
         let setting = |field, value: f64, ok: bool, expected| {
             if value.is_finite() && ok {
                 Ok(())
@@ -950,7 +1006,12 @@ impl HeightmapModel {
             self.smoothing_px,
             (0.0..=MAX_SMOOTHING_PX).contains(&self.smoothing_px),
             "from 0 to 50",
-        )?;
+        )
+    }
+
+    /// [`Model::local_heights`], with the reason alone.
+    fn local_heights(&self) -> Result<HeightSamples, ModelError> {
+        self.check_settings()?;
         let (width_px, height_px, mut values) = self.picture.brightness()?;
         if self.smoothing_px > 0.0 {
             values = smoothed(&values, width_px, height_px, self.smoothing_px);

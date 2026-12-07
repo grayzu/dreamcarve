@@ -1323,6 +1323,74 @@ spec it belongs to.
   model takes its model tabs with it. No command sets Sides, moves an
   operation or places a model tab yet (slices 27 and 34), and the app
   shows a two-sided file's refusals in its Warnings as any error.
+- 2026-12-06, **slice 25, the mirror.** `dc_project::Turn`
+  (`side/turn.rs`) is the one place the two formulas are written, left
+  to right `(W − x, y, T − z)` and front to back `(x, H − y, T − z)`;
+  `Project::turned` the one function that applies them to a project,
+  and `Project::on_side` the view each reader of a side is given (S30).
+  Decided while building it, each in `two-sided-design.md` where it
+  departs from the draft.
+  **The frame is the table's.** The stock goes back on the same
+  rectangle, so the bottom view has the same stock, the same work zero
+  (a corner is the machine's corner on both sides, the centre is on
+  both flip lines, a custom zero is a table point and is not
+  mirrored), the same heights, and Z from the bed with the old bottom
+  face up. Nothing of the setup is mapped.
+  **A view's operations are all on its top**: `turned` swaps every
+  face and `on_side` keeps the top's, so a generator reads a view as a
+  one-sided project's list and never an operation of the other face.
+  The view's stock keeps its two sides, for the edge line (slice 28).
+  **`Turn::of` returns the reason** (`SideError::OneSided`,
+  `NoThickness`, `StockSize`), not an `Option`.
+  **Twice is exact but for `W − (W − x)`**: an instance's translation
+  and heights, a bitmap's corner and the points inside a Profile and
+  an Engrave come back within 2 × 10⁻¹² mm (two roundings of numbers
+  under 12 000 mm; the tests hold 10⁻⁹), everything else to the bit,
+  and a project of whole numbers to the bit throughout.
+  **A model seen from below** is `z → h − z` in `Model::local_mesh`,
+  exact, with the winding reversed by `TriMesh::map`; with the
+  instance's plan mirror it is a half turn, and all three placers
+  (`dc_cam::surface::boundary::target_of`, `dc_job::model::world_mesh`,
+  `dc_app::sim::model_place`) build the same `scale · translate ·
+  from_plan`, so each places it turned over. Every model flips, placed
+  or not. Seen from above again it is the very mesh it was.
+  `Model::key` digests the face only for the bottom, so every key of a
+  one-sided project is what it was. `SeenFromBelowNotBuilt` is gone.
+  **A heightmap on a two-sided project is its flat base from below**
+  (design, open question 6, settled): every height 1 over the same
+  footprint and the same pixel counts, at `T − z_bottom_mm`, the
+  picture not decoded. Nothing is refused and validation is unchanged.
+  **A Profile tab's height is above the bed with its own face up**, so
+  no tab is mapped; `PlacedTab::height_mm` says so now.
+  **`dc_job::sides::to_project`** brings a toolpath back (points by
+  `Turn::point3`, G2 and G3 swapped) and is its own inverse.
+  **`dc-geometry` is not touched**: the plan mirror is its six
+  coefficients in `Turn`, equal to `mirror_x_about(W/2)` to the bit, so
+  the design's `mirror_y_about` is not needed and slice 24's files are
+  left alone. The tests use the eight shapes that exist; the lens and
+  the spoon join `dc_job` `tests/sides.rs`
+  `a_turned_shape_is_the_same_solid_with_its_underside_up` and
+  `a_shapes_own_mesh_seen_from_below_is_wound_outward` when slice 24
+  is in, with `under_mm` as the closed form of the face that becomes
+  the top.
+  **Handedness** is written out with a worked example for each flip in
+  `side/turn.rs`'s rustdoc and in the design ("A worked example, for
+  slice 26"), and `the_mirror_reverses_every_sense_seen_from_project_
+  space` holds the winding, the bulges, left and right and an angle.
+  No generator is changed.
+  **Found, for slice 26** (design, open question 15): validation reads
+  the project and not a view, so a Pocket's `rest_of` may name a Pocket
+  of the other side and `cleared_start_plane` may count a floor cleared
+  from the other face; the generators, given a view, will not. Also to
+  check there: what a closed outline's "first vertex as drawn" is once
+  `Contour::new` has reversed a mirrored outline (`StartAt::FirstVertex`,
+  tabs a request spaces from the start), which a mirrored instance
+  already meets on one side.
+  **Still refused:** every generator and the safety pass
+  (`CamError::SidesNotBuilt`, `ExportError::SidesNotBuilt`), so nothing
+  is cut for a bottom face yet.
+  **The gate:** fmt, clippy, the headers, the book and the rustdoc
+  clean; 4,845 tests pass (21 new), 0 fail, 59 are ignored.
 
 ## Where it stands
 
@@ -1562,7 +1630,7 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | --- | --- | --- |
 | 23 | Sides in format 33. `Face`, `Flip`, `Sides`, the face of every operation and of a Profile's tab, *Past the edge line*, `ModelTab`, `Model::seen_from`, eight new `Problem`s, the fixture `two-sided.dcv`, the project-file chapter and five terms of `CONTEXT.md`; nothing reads them yet, and a two-sided project is refused by name by every generator and by the safety pass | done |
 | 24 | The shapes. `lens`, `spoon`, `TwoFaced` (`dc-geometry`, test-support) | |
-| 25 | The mirror. `Turn`, `turned`, `on_side`, the turned model | |
+| 25 | The mirror. `Turn` (the two formulas, once), `Project::turned` and `on_side` (a side view is an ordinary project, its operations all on its top), the model seen from below (`z → h − z` with the instance's plan mirror: a half turn), a heightmap's flat base, `Model::key` by face, `dc_job::sides::to_project`, the handedness written out for slice 26; the generators and the safety pass still refuse | done |
 | 26 | Programs a side, 2.5D. `dc_job::build` on views, `EmitOp`'s face, setups, names, the header lines, S28, `export --side` | |
 | 27 | The window, sides. The Stock step's Sides, the switch, the Bottom view, the per-side list, Program Details | |
 | 28 | Surfaces from below, and the edge line. `Rim`'s lowest and `edge_at`, *Past the edge line* in `continued_at`, both surface kinds on the bottom, the safety pass on six post-processors | |

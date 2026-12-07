@@ -233,7 +233,8 @@ fn heights_over(mesh: &TriMesh, p: Point) -> Vec<f64> {
             }
             let u = cross(p.x - a.x, p.y - a.y, c.x - a.x, c.y - a.y) / area;
             let v = cross(b.x - a.x, b.y - a.y, p.x - a.x, p.y - a.y) / area;
-            (u >= 0.0 && v >= 0.0 && u + v <= 1.0).then(|| a.z + u * (b.z - a.z) + v * (c.z - a.z))
+            (u >= 0.0 && v >= 0.0 && u + v <= 1.0)
+                .then_some(a.z + u * (b.z - a.z) + v * (c.z - a.z))
         })
         .collect()
 }

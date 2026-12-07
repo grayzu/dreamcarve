@@ -193,8 +193,10 @@ impl Turn {
     /// `(x, H − y)`. The points of the flip line stay where they are.
     #[must_use]
     pub fn point(&self, p: Point) -> Point {
-        // Not built yet: the tests of this commit fail.
-        p
+        match self.flip {
+            Flip::LeftToRight => Point::new(self.width_mm - p.x, p.y),
+            Flip::FrontToBack => Point::new(p.x, self.height_mm - p.y),
+        }
     }
 
     /// The height half: a height `z_mm` above the bed with one face up
@@ -202,7 +204,7 @@ impl Turn {
     /// face goes to the bed and the bed to the top.
     #[must_use]
     pub fn z_mm(&self, z_mm: f64) -> f64 {
-        z_mm
+        self.thickness_mm - z_mm
     }
 
     /// Where the point `p` of one side's frame is in the other's,
@@ -222,7 +224,10 @@ impl Turn {
     /// ([`Transform::apply_polyline`]).
     #[must_use]
     pub fn plan(&self) -> Transform {
-        Transform::IDENTITY
+        match self.flip {
+            Flip::LeftToRight => Transform::from([-1.0, 0.0, 0.0, 1.0, self.width_mm, 0.0]),
+            Flip::FrontToBack => Transform::from([1.0, 0.0, 0.0, -1.0, 0.0, self.height_mm]),
+        }
     }
 
     /// [`Turn::point3`] as a map of space: a half turn about the flip
@@ -230,7 +235,11 @@ impl Turn {
     /// it keeps its winding.
     #[must_use]
     pub fn affine3(&self) -> Affine3 {
-        Affine3::IDENTITY
+        let (x, y) = match self.flip {
+            Flip::LeftToRight => ([-1.0, 0.0, 0.0, self.width_mm], [0.0, 1.0, 0.0, 0.0]),
+            Flip::FrontToBack => ([1.0, 0.0, 0.0, 0.0], [0.0, -1.0, 0.0, self.height_mm]),
+        };
+        Affine3::from_rows([x, y, [0.0, 0.0, -1.0, self.thickness_mm]])
     }
 
     /// A path of one side's frame in the other's, millimetres: every
@@ -359,8 +368,25 @@ impl Project {
     /// As [`Turn::of`]: the project has one side, no thickness, or a
     /// stock that has no size.
     pub fn turned(&self) -> Result<Project, SideError> {
-        Turn::of(self)?;
-        let turned = self.clone();
+        let turn = Turn::of(self)?;
+        let mut turned = self.clone();
+        for instance in &mut turned.instances {
+            turn.instance(instance);
+        }
+        for model in &mut turned.models {
+            model.seen_from = model.seen_from.other();
+        }
+        for bitmap in &mut turned.bitmaps {
+            turn.bitmap(bitmap);
+        }
+        turned.operations = turned
+            .operations
+            .into_iter()
+            .map(|op| turn.operation(op))
+            .collect();
+        for tab in &mut turned.tabs {
+            tab.face = tab.face.other();
+        }
         Ok(turned)
     }
 

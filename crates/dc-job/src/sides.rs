@@ -27,8 +27,26 @@ use dc_project::Turn;
 /// project space it gives the bottom side's.
 #[must_use]
 pub fn to_project(turn: &Turn, toolpath: &Toolpath) -> Toolpath {
-    let _ = turn;
-    toolpath.clone()
+    let turned = |centre: dc_geometry::Point| turn.point(centre);
+    Toolpath {
+        moves: toolpath
+            .moves
+            .iter()
+            .map(|mv| Move {
+                kind: match mv.kind {
+                    MoveKind::ArcCw { centre } => MoveKind::ArcCcw {
+                        centre: turned(centre),
+                    },
+                    MoveKind::ArcCcw { centre } => MoveKind::ArcCw {
+                        centre: turned(centre),
+                    },
+                    kind @ (MoveKind::Rapid | MoveKind::Linear | MoveKind::Dwell { .. }) => kind,
+                },
+                to: turn.point3(mv.to),
+                feed_mm_min: mv.feed_mm_min,
+            })
+            .collect(),
+    }
 }
 
 #[cfg(test)]

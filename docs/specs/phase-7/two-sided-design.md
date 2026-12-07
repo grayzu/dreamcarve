@@ -159,13 +159,15 @@ pub struct Stock {
 /// space, and back: it is its own inverse.
 pub struct Turn { /* flip, width_mm, height_mm, thickness_mm */ }
 impl Turn {
-    /// `None` for a project with one side or no thickness.
-    pub fn of(project: &Project) -> Option<Turn>;
+    /// Errors: one side, no thickness, a stock with no size.
+    pub fn of(project: &Project) -> Result<Turn, SideError>;
+    pub fn of_stock(stock: &Stock) -> Result<Turn, SideError>;
     pub fn point(&self, p: Point) -> Point;               // the plan half
     pub fn point3(&self, p: Point3) -> Point3;            // the table in "Overview"
     pub fn z_mm(&self, z_mm: f64) -> f64;                 // T − z
-    pub fn plan(&self) -> Transform;                      // mirror_x_about(W/2) | mirror_y_about(H/2)
+    pub fn plan(&self) -> Transform;                      // [−1, 0, 0, 1, W, 0] | [1, 0, 0, −1, 0, H]
     pub fn affine3(&self) -> Affine3;                     // determinant +1
+    pub fn polyline(&self, path: &Polyline) -> Result<Polyline, GeometryError>;
     pub fn flip(&self) -> Flip;
 }
 
@@ -176,11 +178,45 @@ impl Project {
     pub fn turned(&self) -> Result<Project, SideError>;
     /// The project as the machine sees it with `face` up: `self` for the
     /// top, `turned()` for the bottom, and in either only the operations
-    /// and Profile tabs of that face. Never saved.
+    /// and Profile tabs of that face, each on the view's top. Never saved.
     pub fn on_side(&self, face: Face) -> Result<Project, SideError>;
 }
-pub enum SideError { OneSided, NoThickness }
+pub enum SideError { OneSided, NoThickness, StockSize }
 ```
+
+*As built (slice 25), in `dc-project` `side/turn.rs`:*
+
+- **`Turn::of` gives the reason**, a `SideError`, where the draft had
+  `Option`: every caller reports why there is no bottom side, and
+  `turned` and `on_side` pass it on. `StockSize` is a width, a height
+  or a thickness that is not a finite length above 0: validation
+  reports it, and the mirror does not make numbers from it.
+- **The plan mirror is written as its six coefficients**, in `Turn`
+  and nowhere else. Left to right they are
+  `Transform::mirror_x_about(W/2)`'s, to the bit (a test holds them
+  equal); `mirror_y_about` is not needed, and `dc-geometry` is not
+  changed by this slice.
+- **A view's operations are all on its top.** `turned` swaps every
+  face, and `on_side` then keeps the top's for either face, so a
+  generator, `cleared_start_plane` and a rest pass read a view as a
+  one-sided project's operations, and never one of the other face. The
+  view's stock keeps `Sides::Two`. `on_side(Top)` of a one-sided
+  project is the project, field for field (held over every committed
+  `.dcv`).
+- **`Turn::polyline`** maps a path (vertex order kept, bulges
+  negated); with `point`, `point3` and `dc_job::sides::to_project` it
+  is the way back to project space, and each is its own inverse.
+- **How exact twice is.** `turned().turned()` is the project exactly,
+  but for the numbers that go through `W − (W − x)`: the translation
+  of each instance's transform, its two heights, a bitmap's corner and
+  the points inside operations. Each rounds twice by at most half a
+  unit in the last place of a number under 12 000 mm, so they come
+  back within 2 × 10⁻¹² mm; the tests hold 10⁻⁹. The linear part of a
+  transform is exact (`−(−a)`), a model is exact (a flag, below), and
+  a project of whole numbers is exact throughout.
+- **A Profile tab's `height_mm` is above the bed with its own face
+  up**, so it is not mapped: a bottom-side tab 2 mm high stands from
+  the bottom view's Z 0, which is `T − 2` to `T` of project space.
 
 Every operation struct gains, after `enabled`:
 
@@ -282,17 +318,26 @@ pub struct Model {
   `local_mesh` maps `z → h − z` last (`h` the model's height, so the
   lowest point is still 0; `TriMesh::map` reverses the winding), and
   `local_heights` gives 1 everywhere, a heightmap's flat underside.
-  Slice 23 adds the field alone. Until slice 25 turns the model,
-  `local_mesh` and `local_heights` refuse one seen from below
-  (`ModelError::SeenFromBelowNotBuilt`), so it is never placed as if it
-  were seen from above, and `key` is as it was.
+  Slice 23 added the field alone, with a refusal
+  (`ModelError::SeenFromBelowNotBuilt`); slice 25 turns the model and
+  the refusal is gone. As built: `h − z` is exact, so the turned mesh
+  stands on 0 and reaches `h` to the bit, and seen from above again it
+  is the very mesh it was (nothing stored is rewritten). A heightmap
+  from below has the picture's own pixel counts, every height 1, and
+  its picture is not decoded. `key` digests `seen_from` only when it is
+  `Bottom`, so a model seen from above has the key it had before sides
+  existed. That step alone is a mirror of the model: `seen_from` is set
+  by `turned` and by nothing else, in the same call that mirrors every
+  instance.
 - **What `turned` maps**, and nothing else: each instance's `transform`
   becomes `transform.then(turn.plan())`; an instance's `z_top_mm` and
   `z_bottom_mm` become `T − z_bottom_mm` and `T − z_top_mm`; every
-  instanced model's `seen_from` flips; a bitmap's `x_mm` or `y_mm` so
+  model's `seen_from` flips (every one, placed or not: a model is one
+  thing for all its instances, and all of them are mirrored); a
+  bitmap's `x_mm` or `y_mm` so
   its rectangle is the mirrored one; the project points inside
   operations (`StartAt::Near`, `PathPoint::Near`) by `Turn::point`;
-  each `side` swaps. Not mapped, on purpose: the stock, `origin`
+  each `face` swaps. Not mapped, on purpose: the stock, `origin`
   (functional 157), `heights` with its park point (places of the
   machine, not of the stock), tools, definitions, both lists of tabs
   (definition space: they follow their instance), angles (below), an
@@ -370,7 +415,7 @@ program written now would lack its side's name and header (S28).
   caller checked: for a stock with two sides, and for a span of a
   bottom-side operation. Slice 26 replaces it with the setups and S28.
 - `dc_project::ModelError::SeenFromBelowNotBuilt` ("Data model", above):
-  slice 25.
+  taken away by slice 25, which turns the model.
 
 ### dc-cam
 
@@ -533,6 +578,36 @@ stock, its Z 0 is the bed, its top face is the stock's old bottom. So:
   `dc_job::sides::to_project(&Turn, &Toolpath) -> Toolpath` (new) maps
   every point by `M` and swaps `MoveKind::ArcCw` with `ArcCcw`. The 2D
   Viewport does not map anything back: on Bottom it draws the view.
+  It is its own inverse, as `M` is, so it also takes a toolpath of
+  project space to the bottom's frame; a point goes back by
+  `Turn::point` or `point3` and a path by `Turn::polyline`.
+
+**A worked example, for slice 26** (as built, slice 25; the same is in
+`side/turn.rs`'s rustdoc, and `dc_project::side::tests::mirror` holds
+each line). Stock 100 × 60 × 18 mm.
+
+| | Left to right | Front to back |
+| --- | --- | --- |
+| `M(x, y, z)` | `(100 − x, y, 18 − z)` | `(x, 60 − y, 18 − z)` |
+| The point (10, 20) on the top face, Z 18 | (90, 20) on the bed, Z 0 | (10, 40) on the bed, Z 0 |
+| Written with zero at the centre (the top writes X−40 Y−10) | X40 Y−10 | X−40 Y10 |
+| Written with zero bottom-left (the top writes X10 Y20) | X90 Y20 | X10 Y40 |
+| The corner of the stock at the machine's bottom-left | the project's (100, 0) | the project's (0, 60) |
+| A counter-clockwise outline, as placed in the view | clockwise, bulges negated; `Contour::new` reverses it | the same |
+| The generator's outline, seen in project space | clockwise | clockwise |
+| A climb Profile outside a part | clockwise round it in the view (part on the right), counter-clockwise in project space | the same |
+| A G2 of the bottom program | a counter-clockwise arc in project space, centre at `M` | the same |
+| A raster at 30° | lines at 150° in project space; a pass towards +X runs towards −X | lines at 150°; a pass towards +Y runs towards −Y |
+| *Left* of an open path | the right of the path as project space draws it | the same |
+| A placed tab, a model tab | the same place of the stock | the same |
+| Tabs a request spaces along the travel, from one start | the other way round the outline in project space | the same |
+| Text | reads mirrored on the bottom face | the same, and upside down in the view's frame |
+
+Climb stays climb although the cut runs the other way round in
+project space: seen from the top face, a cutter that comes from below
+turns counter-clockwise. That is the whole reason no generator changes,
+and it is why slice 26's tests compare a bottom operation with the top
+operation of the mirrored drawing, not with rules restated.
 
 **Where the view is made.** `dc_job::build::generate_on` (every
 generator's caller), `dc_job::project_checks` (once a face, so
@@ -991,7 +1066,7 @@ builds.
 `the_spoon_is_closed_and_its_faces_meet_at_the_edge`,
 `the_spoon_is_made_the_same_in_every_build` (its digest).
 
-**The mirror (slice 25)** `dc_project::side::`
+**The mirror (slice 25)** `dc_project::side::tests::mirror::`
 `each_flip_is_its_table` (the four formulas on a marked point; S30),
 `the_turn_is_its_own_inverse` (property, any point, both flips),
 `turning_twice_is_the_project_again` (property: a project with every
@@ -1001,7 +1076,27 @@ kind of operation, a model, a bitmap, tabs; equal within 10⁻⁹ mm),
 view is `Turn::affine3` of the top's, vertex for vertex, and wound
 outward; S30), `a_turned_heightmap_is_flat`,
 `a_view_holds_only_its_sides_operations_and_tabs`,
-`a_models_key_differs_by_face`.
+`a_models_key_differs_by_face`. As built, also:
+`turning_a_project_of_whole_numbers_twice_is_exact`,
+`the_turned_project_is_the_stock_turned_over` (each mapped field
+against a number worked out by hand),
+`a_one_sided_project_has_no_bottom_view` (the typed errors),
+`every_committed_one_sided_project_is_its_own_top_view`,
+`a_hole_seen_from_both_sides_is_on_one_axis` (acc 197's geometry),
+`tabs_follow_their_instance`,
+`the_mirror_reverses_every_sense_seen_from_project_space` (winding,
+bulges, left and right, an angle) and
+`a_model_seen_from_below_and_above_again_is_the_same_mesh`; `dc_job`
+`tests/sides.rs` `a_turned_shape_is_the_same_solid_with_its_underside_up`
+(the eight generated shapes placed by `world_mesh`, both flips, an
+instance already mirrored: closed, outward, the volume it had, its top
+the thickness less the old underside by a reference sampler and by the
+shapes' closed forms; the lens and the spoon join it once slice 24's
+shapes are in, with `under_mm` for the face that has no closed form
+here) and `a_shapes_own_mesh_seen_from_below_is_wound_outward`;
+`dc_job::sides::tests::` `a_bottom_toolpath_comes_back_to_where_it_cut`,
+`an_arc_keeps_its_shape_and_swaps_its_sense`,
+`back_to_project_space_twice_is_the_toolpath`.
 
 **Programs a side, 2.5D (slice 26)** `dc_job` `tests/sides.rs`:
 `a_marked_point_is_cut_at_its_mirror_image` (both flips × centre and
@@ -1231,3 +1326,4 @@ The rest stand as taken until someone asks.
 | 12 | The two faces' grids can be out of step by part of a cell. | Accepted: `Solid` is exact to one cell, which is the simulation's tolerance. Shifting the bottom's moves so the cells line up would also shift its design and its comparison. |
 | 13 | Does the alignment-hole placement keep clear of shapes as well as models? | Yes, every closed shape that is not construction geometry: functional 159 says models, and a hole through a pocket's outline is no better. |
 | 14 | A Profile's `PlacedTab` on a model through an update. | Unchanged in this sub-phase. Only model tabs are moved by fraction; doing the same for Profile tabs changes one-sided behaviour and wants its own decision. |
+| 15 | An operation that reads another across the faces (found building slice 25). A Pocket's `rest_of` may name a Pocket of the other side, and validation's start-plane checks (`cleared_start_plane`) read the whole list, so a top Pocket can stand as the cleared floor of a bottom V-Carve. | A view holds one face's operations, so the generators never read across: a `rest_of` of the other face is missing in the view, and a floor cleared from the other face is not counted. Validation, which reads the project and not a view, does not yet say so. Slice 26 makes `project_checks` run a face at a time; it should refuse a `rest_of` across faces by name there, and hold the start-plane checks to one face. |

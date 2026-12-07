@@ -477,7 +477,8 @@ fn the_turned_project_is_the_stock_turned_over() {
 #[test]
 fn work_zero_is_not_turned() {
     type Written = (f64, f64);
-    let rows: [(OriginXy, (f64, f64), Written, Written, Written); 6] = [
+    type Row = (OriginXy, Written, Written, Written, Written);
+    let rows: [Row; 6] = [
         (
             OriginXy::BottomLeft,
             (0.0, 0.0),
