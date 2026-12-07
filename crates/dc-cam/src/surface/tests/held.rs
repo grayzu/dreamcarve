@@ -820,3 +820,29 @@ fn what_a_surface_leaves_beside_its_model() {
         Beside::Notch
     );
 }
+
+/// A line of columns holds only where each column's web shares 0.2 mm
+/// of height with the next one's. A column cut from the top down to
+/// 13 mm (op 0) beside one cut from the bottom up to `from_mm` (op 1),
+/// each thick, and then uncut stock: joined while they overlap by
+/// 0.2 mm or more, and freed by op 1 when they overlap by less, or not
+/// at all, although neither column is thin.
+#[test]
+fn columns_that_do_not_share_a_web_hold_nothing() {
+    use crate::surface::held::{Column, freed_of};
+    let column = |first_cut: usize, spans: [(f64, f64); 2]| Column {
+        on_stock: true,
+        in_model: false,
+        first_cut,
+        thin_after: 2,
+        spans: spans.to_vec(),
+    };
+    for (from_mm, freed) in [(12.0, 2), (12.75, 2), (12.85, 1), (23.0, 1)] {
+        let columns = [
+            column(0, [(0.0, 13.0), (0.0, 13.0)]),
+            column(1, [(0.0, 26.0), (from_mm, 26.0)]),
+            column(2, [(0.0, 26.0), (0.0, 26.0)]),
+        ];
+        assert_eq!(freed_of(&columns, 2), freed, "from {from_mm} mm");
+    }
+}

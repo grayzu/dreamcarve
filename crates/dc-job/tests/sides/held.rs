@@ -564,7 +564,8 @@ fn pieces(project: &Project, least: u32) -> usize {
 
 /// `holding`, which is worked out from the project, against the
 /// simulated stock, which is cut by the generated moves (S22: neither
-/// reads the other; the first is what export asks). On each shape:
+/// reads the other; the first is what export asks). On each shape,
+/// both ways the stock is turned over:
 ///
 /// - with no tab and each side 2 mm past the edge line, past the
 ///   fillet a ball leaves there, `holding` says loose, and the
@@ -579,11 +580,7 @@ fn pieces(project: &Project, least: u32) -> usize {
 #[test]
 fn holding_and_the_simulated_stock_agree() {
     let started = Instant::now();
-    for (shape, flips) in [
-        (lens(), &FLIPS[..]),
-        (ball(), &FLIPS[..]),
-        (spoon(), &FLIPS[..1]),
-    ] {
+    for shape in three() {
         // A piece as large as a tenth of the model seen from above is
         // the model or the block, and no crumb of a ridge.
         let outline = shape.shape.outline();
@@ -600,7 +597,7 @@ fn holding_and_the_simulated_stock_agree() {
             reason = "a count of cells"
         )]
         let least = (area_mm2 / (CELL_MM * CELL_MM) / 10.0) as u32;
-        for &flip in flips {
+        for flip in FLIPS {
             for (tabs, past_edge_mm, held, in_pieces) in [
                 (0, 2.0, false, 2),
                 (shape.all_tabs(), 2.0, true, 1),

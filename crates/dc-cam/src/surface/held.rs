@@ -814,19 +814,21 @@ struct Asking<'a> {
 }
 
 /// A column of stock on a line outward of the outline.
-struct Column {
-    on_stock: bool,
-    in_model: bool,
+pub(super) struct Column {
+    /// Whether it is on the stock.
+    pub(super) on_stock: bool,
+    /// Whether it is in a model's outline.
+    pub(super) in_model: bool,
     /// The first operation, as its place in the model's, that cuts it;
     /// the number of them when none does.
-    first_cut: usize,
+    pub(super) first_cut: usize,
     /// The first operation, as its place in the model's, after which
     /// the column's web holds nothing; the number of them when it
     /// always holds.
-    thin_after: usize,
+    pub(super) thin_after: usize,
     /// What is left of it after each operation: from, to, mm above the
     /// stock bottom.
-    spans: Vec<(f64, f64)>,
+    pub(super) spans: Vec<(f64, f64)>,
 }
 
 impl Asking<'_> {
@@ -1029,50 +1031,63 @@ impl Asking<'_> {
         if beside_uncut && columns.iter().any(|column| column.in_model) {
             return 0;
         }
-        // After which operation each column is first asked: when it, or
-        // a column past the one before it, is first cut, so that it is
-        // no farther out than the first column past everything cut so
-        // far. The first column is asked from the start.
-        let mut asked_after = vec![count; columns.len()];
-        let mut cut_beyond = count;
-        for (index, column) in columns.iter().enumerate().rev() {
-            // Here `cut_beyond` is the first operation to cut a column
-            // past this one.
-            if let Some(next) = asked_after.get_mut(index + 1) {
-                *next = cut_beyond.min(column.first_cut);
-            }
-            cut_beyond = cut_beyond.min(column.first_cut);
-        }
-        if let Some(first) = asked_after.first_mut() {
-            *first = 0;
-        }
-        let mut freed = count;
-        for (column, asked) in columns.iter().zip(&asked_after) {
-            if *asked >= count {
-                continue;
-            }
-            if !column.on_stock || column.in_model {
-                freed = freed.min(*asked);
-            }
-            freed = freed.min(column.thin_after.max(*asked));
-        }
-        for (pair, asked) in columns.windows(2).zip(asked_after.iter().skip(1)) {
-            let [near, far] = pair else {
-                continue;
-            };
-            if *asked >= count {
-                continue;
-            }
-            for (k, (a, b)) in near.spans.iter().zip(&far.spans).enumerate() {
-                let shared_mm = a.1.min(b.1) - a.0.max(b.0);
-                if shared_mm.is_nan() || shared_mm < FREE_SKIN_MM {
-                    freed = freed.min(k.max(*asked));
-                    break;
-                }
-            }
-        }
-        freed
+        freed_of(&columns, count)
     }
+}
+
+/// The first of `count` operations, as its place in the model's, after
+/// which the line of `columns` from a point of the outline out to the
+/// first column past everything cut no longer joins the model to the
+/// standing stock; `count` when it always does. After an operation, a
+/// column is asked when it, or a column past the one before it, has been
+/// cut, so that the line runs out to the first column past everything
+/// cut so far; the first column is asked from the start. Every column
+/// asked must be on the stock, in no model, keep a web of
+/// [`FREE_SKIN_MM`], and share that much height with the next one.
+pub(super) fn freed_of(columns: &[Column], count: usize) -> usize {
+    // After which operation each column is first asked: when it, or
+    // a column past the one before it, is first cut, so that it is
+    // no farther out than the first column past everything cut so
+    // far. The first column is asked from the start.
+    let mut asked_after = vec![count; columns.len()];
+    let mut cut_beyond = count;
+    for (index, column) in columns.iter().enumerate().rev() {
+        // Here `cut_beyond` is the first operation to cut a column
+        // past this one.
+        if let Some(next) = asked_after.get_mut(index + 1) {
+            *next = cut_beyond.min(column.first_cut);
+        }
+        cut_beyond = cut_beyond.min(column.first_cut);
+    }
+    if let Some(first) = asked_after.first_mut() {
+        *first = 0;
+    }
+    let mut freed = count;
+    for (column, asked) in columns.iter().zip(&asked_after) {
+        if *asked >= count {
+            continue;
+        }
+        if !column.on_stock || column.in_model {
+            freed = freed.min(*asked);
+        }
+        freed = freed.min(column.thin_after.max(*asked));
+    }
+    for (pair, asked) in columns.windows(2).zip(asked_after.iter().skip(1)) {
+        let [near, far] = pair else {
+            continue;
+        };
+        if *asked >= count {
+            continue;
+        }
+        for (k, (a, b)) in near.spans.iter().zip(&far.spans).enumerate() {
+            let shared_mm = a.1.min(b.1) - a.0.max(b.0);
+            if shared_mm.is_nan() || shared_mm < FREE_SKIN_MM {
+                freed = freed.min(k.max(*asked));
+                break;
+            }
+        }
+    }
+    freed
 }
 
 /// The places `stretches` hold an outline `perimeter_mm` long at:
