@@ -232,7 +232,7 @@ fn the_two_sided_fixture_exports_with_its_tabs_standing() {
     let committed = crate::common::load_dcv(
         &crate::common::repo_root().join("crates/dc-project/tests/fixtures/dcv/v33/two-sided.dcv"),
     );
-    assert_eq!(committed, two_sided_project());
+    assert_eq!(committed, dc_project::test_support::two_sided_project());
     assert_eq!(committed.model_tabs.len(), 4);
     let validation = dc_job::validation(&committed);
     assert!(!validation.has_errors(), "{:?}", validation.errors);
