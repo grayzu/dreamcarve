@@ -1572,6 +1572,37 @@ spec it belongs to.
   (`pieces` is not called by the CLI).
   **The gate** (on the slice's last commit): clean; 4,926 tests pass,
   0 fail, 59 are ignored.
+- **Slice 28, surfaces from below and the edge line, joined 2026-12-06**
+  (red `f3e5aeff`, green `2db4ca07`, follow-up `fb7da010`; built in the
+  second worktree beside slices 27 and 31). Surface Rough and every
+  Surface Finish strategy run on a side view. **The rule:** outside the
+  outline a side stops at `clamp(edge − past_edge_mm, floor, stock
+  top)`, `edge = edge_of_band(highest, lowest)` of the nearest stretch
+  of outline. The band choice (the middle) is only in
+  `dc_cam::surface::rim::edge_of_band`; **open question 7 is still the
+  maintainer's**. A one-sided project reads no lowest and no committed
+  golden, program or `.dcv` changed. The other boundary choices do on
+  two sides what they do on one; none is refused.
+  **Measured, 3.175 mm ball nose:** fin at the line with past 0: lens
+  0.043 mm, ball 0.76 mm, spoon 0.43 mm; past needed a side for no
+  fin: ball 1.62 mm, spoon 1.82 mm (the lens is through at 1.62 mm, a
+  smaller value untried). Finish gouge ≤ 1e-6 mm (spoon 1e-4).
+  **Departures:** `ModelTabsNotBuilt` refuses a two-sided project with
+  model tabs until slice 29; Parallel and Constant scallop do not
+  break a pass where the edge line changes (`floor_step_at`, two-sided
+  only); ties between stretches take the middle; the dc-gcode tests
+  are in `safety/tests/surface/sides.rs`.
+  **Found:** (1) nothing says a part is loose until slice 30: a
+  tab-less two-sided job exports and frees the part; (2) a one-sided
+  fault, untouched: on a rim that is not level, *To the model's edge*
+  Parallel passes are split wherever the rim height changes (the
+  spoon: 85 mm cut beside the model against 527 mm two-sided); (3)
+  Parallel leaves up to 1.5 mm at an upright edge whatever the past
+  value; (4) a rough's ring stops up to a step-down above the line.
+  **Unverified:** a flat end mill's fin; the spoon in inches on the
+  posts; the spoon's rough front to back. The new tests add about
+  245 s. **The gate** on `fb7da010`: clean; 4,904 pass, 0 fail, 59
+  ignored. The tree joined with slices 27 and 31 is gated by slice 32.
 
 ## Where it stands
 
@@ -1814,7 +1845,7 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | 25 | The mirror. `Turn` (the two formulas, once), `Project::turned` and `on_side` (a side view is an ordinary project, its operations all on its top), the model seen from below (`z → h − z` with the instance's plan mirror: a half turn), a heightmap's flat base, `Model::key` by face, `dc_job::sides::to_project`, the handedness written out for slice 26; the generators and the safety pass still refuse | done |
 | 26 | Programs a side, 2.5D. `dc_job::build` on views, `EmitOp`'s face, setups, names, the header lines, S28, `export --side` | done |
 | 27 | The window, sides. The Stock step's Sides and Turned over, the side switch (`App::face`), the Bottom view (one mirror, in the camera), the list and the Scene of the side shown, a new operation and a new tab on it, an operation moved to the other side, Program Details by setup with the turn | done |
-| 28 | Surfaces from below, and the edge line. `Rim`'s lowest and `edge_at`, *Past the edge line* in `continued_at`, both surface kinds on the bottom, the safety pass on six post-processors | |
+| 28 | Surfaces from below, and the edge line. `Rim`'s lowest and `edge_at`, *Past the edge line* in `continued_at`, both surface kinds on the bottom, the safety pass on six post-processors | done |
 | 29 | Model tabs in the surface. Footprints, every strategy, S23 on a tab | |
 | 30 | Never loose. `left_beside`, `holding`, `PartLoose` in `project_checks` and in `emit_programs`, `part_on_one_tab`, `side_order` | |
 | 31 | The stock from both faces. `dc_sim::Solid` (two fields and the `Turn`; open, thinnest, volume counted once, pieces), the plan's `turn` and a plan a face, `design_on`, the report a side with what is left between, a picture a face, `simulate --side`; on 2.5D operations of both sides. Waiting: the ball and the band (slice 28), the model tabs (slice 29) | done |
