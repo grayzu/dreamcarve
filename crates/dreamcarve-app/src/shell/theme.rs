@@ -162,6 +162,13 @@ pub struct Palette {
     pub viewport_stock: Color32,
     /// The stock's fill, a shade off the background.
     pub viewport_stock_fill: Color32,
+    /// The stock's fill while the bottom side of a two-sided project is
+    /// shown: a cooler tone of the fill (two-sided design, "Which side,
+    /// at a glance").
+    pub viewport_stock_bottom: Color32,
+    /// The line the stock was turned about, dashed across it on the
+    /// bottom side.
+    pub viewport_flip_line: Color32,
     /// The male inlay board: its outline, origin mark and mirrored shapes.
     pub viewport_male_board: Color32,
     /// A shape's outline, solid when closed, dashed when open.
@@ -268,6 +275,8 @@ pub const LIGHT: Palette = Palette {
     viewport_axis: rgb(0x6B7780),
     viewport_stock: rgb(0x6B7780),
     viewport_stock_fill: rgb(0xFFFFFF),
+    viewport_stock_bottom: rgb(0xEAF1F8),
+    viewport_flip_line: rgb(0x2F6FA8),
     viewport_male_board: rgb(0x8A929E),
     viewport_shape: rgb(0x1E2529),
     viewport_shape_hover: rgb(0x0A8A6C),
@@ -348,6 +357,8 @@ pub const DARK: Palette = Palette {
     viewport_axis: rgb(0x9AA6AD),
     viewport_stock: rgb(0x9AA6AD),
     viewport_stock_fill: rgb(0x161B1E),
+    viewport_stock_bottom: rgb(0x14212C),
+    viewport_flip_line: rgb(0x7DB4E6),
     viewport_male_board: rgb(0x7B8491),
     viewport_shape: rgb(0xE6EAEC),
     viewport_shape_hover: rgb(0x3FE0A8),
@@ -430,6 +441,8 @@ impl Palette {
             ("viewport.axis", self.viewport_axis),
             ("viewport.stock", self.viewport_stock),
             ("viewport.stock.fill", self.viewport_stock_fill),
+            ("viewport.stock.bottom", self.viewport_stock_bottom),
+            ("viewport.flip_line", self.viewport_flip_line),
             ("viewport.male-board", self.viewport_male_board),
             ("viewport.shape", self.viewport_shape),
             ("viewport.shape.hover", self.viewport_shape_hover),

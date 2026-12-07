@@ -112,6 +112,7 @@ fn view(px_per_mm: f64) -> Camera {
         centre_mm: Point::new(0.0, 0.0),
         px_per_mm,
         viewport_px,
+        turned: None,
     };
     // From the centre (1000, 500) to (100, 500).
     camera.pan(-900.0, 0.0);

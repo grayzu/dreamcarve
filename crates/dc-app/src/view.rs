@@ -569,7 +569,12 @@ pub struct Readout {
 #[must_use]
 pub fn readout(app: &App, cursor_mm: Option<Point>) -> Readout {
     Readout {
-        cursor: cursor_mm.map(|p| cursor(app.strings(), p, app.project().display_units)),
+        // The machine's coordinates for the side shown (two-sided
+        // functional spec, capability 156).
+        cursor: cursor_mm.map(|p| {
+            let p = crate::sides::read_out(app.scene(), p);
+            cursor(app.strings(), p, app.project().display_units)
+        }),
         z_range: z_range(app),
     }
 }

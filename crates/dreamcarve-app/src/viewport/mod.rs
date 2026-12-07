@@ -632,6 +632,10 @@ fn takes_pointer(app: &App) -> bool {
 /// arrows are the Viewport's only while no other control has the focus,
 /// since they move between a list's rows.
 pub(crate) fn keys(ctx: &egui::Context, app: &App) -> Vec<Action> {
+    // An arrow moves what is selected the way it points on the screen:
+    // on the bottom side of a two-sided project the stock is drawn
+    // mirrored, so one axis of project space runs the other way.
+    let mirror = app.view().camera.mirror();
     if ctx.text_edit_focused() {
         return Vec::new();
     }
@@ -754,8 +758,8 @@ pub(crate) fn keys(ctx: &egui::Context, app: &App) -> Vec<Action> {
                     ] {
                         for _ in 0..keyboard::consume_key(input, command, key) {
                             actions.push(Action::Tool(Event::Node(NodeAction::Nudge {
-                                dx_mm: dx * step_mm,
-                                dy_mm: dy * step_mm,
+                                dx_mm: dx * step_mm * mirror.0,
+                                dy_mm: dy * step_mm * mirror.1,
                             })));
                         }
                     }
@@ -800,7 +804,10 @@ pub(crate) fn keys(ctx: &egui::Context, app: &App) -> Vec<Action> {
                     if pictures.is_empty() {
                         actions.push(Action::Run(Box::new(Command::TransformInstances {
                             ids: selected.clone(),
-                            delta: Transform::translate(dx * step_mm, dy * step_mm),
+                            delta: Transform::translate(
+                                dx * step_mm * mirror.0,
+                                dy * step_mm * mirror.1,
+                            ),
                         })));
                         continue;
                     }
@@ -811,8 +818,8 @@ pub(crate) fn keys(ctx: &egui::Context, app: &App) -> Vec<Action> {
                         app.project(),
                         &selected,
                         &pictures,
-                        dx * step_mm,
-                        dy * step_mm,
+                        dx * step_mm * mirror.0,
+                        dy * step_mm * mirror.1,
                     );
                     actions.push(match nudge {
                         Ok(command) => Action::run(command),
@@ -1523,8 +1530,14 @@ fn frame(
         project.stock.width_mm.to_bits(),
         project.stock.height_mm.to_bits(),
     );
-    let origin = project.origin.xy.point_mm(&project.stock);
+    let origin = dc_app::sides::origin_shown(project, scene);
     let origin_key = (origin.x.to_bits(), origin.y.to_bits());
+    // The side shown, and how the stock is turned for it: the grid, the
+    // flip line and the stock's fill follow it.
+    let side = (
+        scene.face() == dc_project::Face::Bottom,
+        camera.turned == Some(dc_project::Flip::FrontToBack),
+    );
     let selected = app.selection().instances().to_vec();
     let hover: Vec<InstanceId> = view
         .hover
@@ -1535,12 +1548,12 @@ fn frame(
 
     let grid_layer = view.layer(
         Layer::Grid,
-        key((stock, origin_key, show_grid, grid.step_mm.to_bits())),
-        || layers::grid(project, show_grid.then_some(grid)),
+        key((stock, origin_key, show_grid, grid.step_mm.to_bits(), side)),
+        || layers::grid(project, scene, show_grid.then_some(grid)),
     );
     let stock_layer = view.layer(
         Layer::Stock,
-        key((stock, scene.shapes_revision(), band)),
+        key((stock, scene.shapes_revision(), band, side)),
         || layers::stock(project, scene, tolerance),
     );
     // A drag in progress draws its shapes where the release will put them,
@@ -1650,6 +1663,10 @@ fn frame(
             renderer::gpu_f32(camera.centre_mm.y),
         ],
         px_per_mm: renderer::gpu_f32(camera.px_per_mm),
+        mirror: {
+            let (x, y) = camera.mirror();
+            [renderer::gpu_f32(x), renderer::gpu_f32(y)]
+        },
         minor_alpha: renderer::gpu_f32(grid.minor_alpha),
         by_depth: app.view().colour == ColourMode::ByDepth,
         styles: view.styles(palette),
@@ -2041,7 +2058,13 @@ fn overlay(ui: &Ui, pane: Rect, state: &FrameState<'_>, view: &ViewportState, ca
 
     // Where the two marks are is the model's (`dc_app::project::marks`),
     // so what acceptance 69 asserts of it is what is drawn here.
-    let marks = dc_app::project::marks(project);
+    // On the bottom side of a two-sided project both are points of the
+    // table, drawn where the stock turned over has them: the origin mark
+    // stays at its corner of the screen.
+    let scene = state.app.scene();
+    let mut marks = dc_app::project::marks(project);
+    marks.origin_mm = dc_app::sides::read_out(scene, marks.origin_mm);
+    marks.park_mm = marks.park_mm.map(|p| dc_app::sides::read_out(scene, p));
     let origin = window_pos(pane, camera, marks.origin_mm);
     let axis = Stroke::new(1.0, palette.viewport_axis);
     for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
@@ -2514,7 +2537,14 @@ pub(crate) fn show(
                 window_pos(pane, &camera, Point::new(0.0, 0.0)),
                 window_pos(pane, &camera, Point::new(stock.width_mm, stock.height_mm)),
             );
-            painter.rect_filled(sheet, 0.0, palette.viewport_stock_fill);
+            // The bottom side's stock is a cooler tone: which side, at
+            // a glance.
+            let fill = if app.scene().face() == dc_project::Face::Bottom {
+                palette.viewport_stock_bottom
+            } else {
+                palette.viewport_stock_fill
+            };
+            painter.rect_filled(sheet, 0.0, fill);
             if let Some(board) = app.scene().male_board() {
                 let male = Rect::from_two_pos(
                     window_pos(pane, &camera, board.frame.min),
@@ -2572,6 +2602,9 @@ pub(crate) fn show(
             // top-right controls.
             let mut covers = floats.rects();
             covers.extend(tool_bar);
+            // The side switch of a two-sided project, and the chip that
+            // says the bottom side is shown.
+            covers.extend(controls::side(ui, place, state, out));
             if let Some(legend) = &legend {
                 let mut fading = painter.clone();
                 fading.set_opacity(opacity);

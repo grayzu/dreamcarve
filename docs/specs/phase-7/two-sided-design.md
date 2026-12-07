@@ -621,7 +621,9 @@ generator's caller), `dc_job::project_checks` (once a face, so
 `order::check`, `placed_tabs::check` and `finish_outside_rough` read
 only the operations of one face), `dc_gcode::emit_programs` (below),
 `dc_job::simulate::design`, and `dc_app::scene::Scene::build` for the
-Bottom view. Nothing else calls `on_side`.
+Bottom view (as built, slice 27: through `dc_job::sides::view`, for
+the side's tab crossings and its male board; "Visual design", "As
+built"). Nothing else calls `on_side`.
 
 ### Programs per side (S28)
 
@@ -1100,6 +1102,92 @@ draw them. Everything is in place: no dialog, no OK and Cancel.
   to its side.
 - **Tokens:** `viewport.stock.bottom`, `viewport.flip_line`.
 
+*As built (slice 27), and where it departs from the above:*
+
+- **The mirror is in the camera, not in the Scene.** The draft had
+  `Scene::build` make the bottom view with `on_side` and the Viewport
+  draw that. Every tool of the Viewport (pick, snap, the handles, the
+  node and drawing tools, the Tab tool) reads the project and the Scene
+  together and writes commands in project space, so a Scene in another
+  frame than the project would have needed every command mapped back.
+  Instead `dc_app::Camera` has `turned: Option<Flip>`: on the bottom
+  side it draws project space mirrored about the pane's centre (X
+  negated left to right, Y not flipped front to back), in `to_screen`,
+  `to_world`, `pan`, the fit and the two shaders' camera uniform
+  (`mirror`), and nowhere else. `sides::turn_camera` puts the camera's
+  centre through `Turn::point` when the side changes, so the stock
+  stays on the same rectangle of the pane. The picture is the one this
+  section describes; a shape is one thing because it never left
+  project space, and moving, drawing, editing nodes and placing tabs
+  work on the bottom side with the commands they have. Arrow keys
+  nudge the way they point on the screen.
+- **What is in the side's frame is brought through `Turn`.** A bottom
+  run is generated in the bottom view, so `Scene` holds it as
+  `dc_job::sides::to_project` gives it in plan with each move's Z as it
+  is cut (what `seen_from_the_top` does for the flat preview: the depth
+  colours and the marks read Z from the face that is up), and its marks
+  are read from that. The read-out, the origin mark, the park mark, the
+  axes, the grid and the grid snap go through `sides::read_out`
+  (`Turn::point`): the grid counts from the corner at the machine's
+  bottom-left, so the grid drawn is the grid snapped to. A bottom-side
+  Inlay's male board is `male_board` of the bottom view put through the
+  turn's plan mirror, runs and all, so the mirrored camera draws it
+  unmirrored, right of the stock.
+- **The Scene is of the side shown** (`Scene::face`, `Scene::turn`):
+  its operations and Profile tabs are that side's, tab crossings are
+  read in the side's view (`dc_job::sides::view`), and each model
+  carries `picture`, the model seen from that side, with its own key,
+  which the 2D Viewport draws under the instance's own transform. The
+  model itself, its box and its placement stay the project's, which
+  Properties and the 3D view read. `Scene::build` is the top's;
+  `Scene::build_on` takes the face. A one-sided project's Scene is
+  what it was for either face.
+- **`App::face` holds what is shown to the side.** The editor closes
+  on an operation of the other side (the switch, or the operation moved
+  away); `App::edit` on an operation of the other side shows its side;
+  a project back to one side shows the top. A new operation
+  (`operations::add_on`) and a new Profile tab (`tabs::add_tab_on`)
+  are on the side shown. The list's rows are the side's and carry
+  their place in the whole list (`ListRow::position`): the colour is
+  still `colour_at` of that place, and a row dragged takes the place of
+  the row it lands on (`reorder_shown`), so the other side's order is
+  not disturbed.
+- **`MoveOperationToSide` takes a Profile's own tabs with it:** the
+  placed tabs on its targets, on the side it leaves, that no other
+  Profile of that side cuts round. Left behind they would stand on a
+  side where nothing crosses them.
+- **`SetSides` refuses One by name** (`CommandError::KeepsTwoSides`,
+  the four cases of open question 3 in validation's order). On the
+  Stock step the Sides control is off while that stands, since Two is
+  chosen and One is its only other option, and the reason is the line
+  under it. The row is marked with what validation finds at
+  `stock.sides` (`two_sided_needs_thickness`).
+- **The switch.** In the step headers it is drawn in the title's row,
+  at the right, and takes no room of its own, so a one-sided header
+  is laid out as it was. Over the Viewport it is a pill at the bottom
+  right with the chip beside it, not at the top left, where the zoom
+  pill and the tool strip are; it is shown on every step that shows
+  the 2D Viewport, not only with a toolpath preview, since the Design
+  step is where the bottom is drawn on. **`T` and `B` are not bound:**
+  `T` is already the Tab tool's key and `B` breaks a path while
+  editing nodes. The keys are the maintainer's to choose.
+- **Not drawn yet:** the turn glyph on the flip line. A bitmap is drawn
+  mirrored, as said, because the camera mirrors everything.
+- **Program Details** is `Ready::setups`: for each program, the turn
+  before it, its setup's heading (`summary::setup_heading`) and its
+  number in its setup. The turn is a row on the information tone
+  between the sides. The switch does not scroll the list to its side:
+  the list is short, and both sides are in view. The export result's
+  Files part has the same row (`FileRow::turn`), and the report's
+  `Part::Turn` line is that row and no longer one of the Run
+  instructions' facts.
+- **Add alignment holes** and its Diameter field are slice 33's.
+- **Still refused, and said:** a surface operation of a two-sided
+  project (`CamError::SidesNotBuilt`, until slice 28) is an error on
+  its operation's row and in the Warnings, and blocks the export; the
+  Simulate step says `SimError::TwoSidesNotBuilt` where it says why
+  nothing is simulated (until slices 31 and 32).
+
 ## Test plan
 
 Names are `crate::module::test`; "(acc N)" is the acceptance test
@@ -1239,7 +1327,29 @@ generators still say of sides. `dreamcarve` `tests/cli/sides.rs` adds
 `the_bottom_view_draws_the_mirror_and_says_so` (acc 196),
 `moving_a_shape_on_the_bottom_moves_it_on_the_top`,
 `an_operation_moved_to_the_other_side_keeps_its_settings` (acc 195),
-`program_details_lists_the_turn`.
+`program_details_lists_the_turn`. As built: those seven, with
+`a_frame_of_the_bottom_side_is_the_mirror` (rendered; skipped with no
+adapter) and `a_one_sided_project_shows_no_sides`; and the model under
+them in `dc_app` `tests/sides.rs`:
+`sides_are_one_undo_step_and_one_side_saves_what_it_saved`,
+`one_is_refused_while_something_needs_two_sides` (the four cases),
+`the_stock_step_says_what_stays_put_for_the_work_zero`,
+`an_operation_moved_to_the_other_side_keeps_its_settings` (undo, redo,
+a Profile's tabs), `the_list_and_a_new_operation_are_the_side_shown`,
+`a_one_sided_project_is_shown_as_it_was` (every checked project),
+`the_bottom_sides_toolpaths_are_drawn_where_they_cut` (each move at
+its `to_project`, both flips), `a_sides_tabs_are_shown_on_their_side`,
+`the_bottom_side_is_drawn_as_the_stock_lies_turned_over` (both flips ×
+centre and four corners; acc 196),
+`moving_a_shape_on_the_bottom_moves_it_on_the_top`,
+`program_details_lists_the_turn`,
+`program_details_heads_an_inlay_by_side_and_board`,
+`a_model_is_pictured_from_the_side_shown` and
+`what_is_not_built_yet_is_said_on_its_operation`; `dc_app`
+`tests/command.rs` holds both new commands to the file round trip;
+and `dreamcarve_app::sim::renderer::tests::`
+`a_mirrored_model_is_sent_with_its_faces_looking_outward` (the mesh
+pass under a mirroring placement, slice 25's open item).
 
 **Surfaces from below (slice 28)** `dc_cam::surface::rim::`
 `the_edge_is_the_mean_and_the_rim_is_unchanged`,

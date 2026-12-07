@@ -42,7 +42,12 @@ const HOLLOW_PX: f32 = 1.5;
 pub(crate) fn click(app: &App, camera: &Camera, at: Pos) -> Option<Command> {
     let point: OutlinePoint =
         tabs::outline_at(app.scene(), app.project(), camera, at, PICK_TOLERANCE_PX)?;
-    Some(tabs::add_tab(app.project(), &point, app.prefs().tab))
+    Some(tabs::add_tab_on(
+        app.project(),
+        &point,
+        app.prefs().tab,
+        app.face(),
+    ))
 }
 
 /// What the overlay paints of the tabs this frame.

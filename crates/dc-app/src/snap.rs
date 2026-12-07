@@ -432,6 +432,13 @@ pub fn resolve(
     let grid_step_mm = targets
         .grid_step_mm
         .filter(|s| s.is_finite() && *s > 0.0 && settings.kinds.contains(&SnapKind::Grid));
+    // The grid counts from the stock's corner at the machine's
+    // bottom-left: the project's own (0, 0), and on the bottom side of a
+    // two-sided project the corner the turn puts there, so the grid
+    // snapped to is the grid drawn, at round numbers of the read-out.
+    let grid_zero = targets.scene.turn().map_or(Point::new(0.0, 0.0), |turn| {
+        turn.point(Point::new(0.0, 0.0))
+    });
     if settings.kinds.contains(&SnapKind::Axis) && ray.is_none() {
         // Within half a grid step, so the next grid line can be had.
         let reach_mm = grid_step_mm
@@ -457,16 +464,18 @@ pub fn resolve(
             }
         }
         // Along an axis the point is on a grid line, when the grid snaps.
-        let on_grid = |v: f64| grid_step_mm.map_or(v, |step| (v / step).round() * step);
+        let on_grid = |v: f64, zero: f64| {
+            grid_step_mm.map_or(v, |step| ((v - zero) / step).round() * step + zero)
+        };
         let held = match (level, upright) {
             (Some((_, a)), Some((_, b))) => Some((Point::new(b.x, a.y), a, None)),
             (Some((_, a)), None) => Some((
-                Point::new(on_grid(raw.x), a.y),
+                Point::new(on_grid(raw.x, grid_zero.x), a.y),
                 a,
                 Some(Point::new(raw.x, a.y)),
             )),
             (None, Some((_, b))) => Some((
-                Point::new(b.x, on_grid(raw.y)),
+                Point::new(b.x, on_grid(raw.y, grid_zero.y)),
                 b,
                 Some(Point::new(b.x, raw.y)),
             )),
@@ -522,8 +531,8 @@ pub fn resolve(
                 from + ray.direction * length
             }
             _ => Point::new(
-                (raw.x / step_mm).round() * step_mm,
-                (raw.y / step_mm).round() * step_mm,
+                ((raw.x - grid_zero.x) / step_mm).round() * step_mm + grid_zero.x,
+                ((raw.y - grid_zero.y) / step_mm).round() * step_mm + grid_zero.y,
             ),
         };
         candidates.push(Candidate {

@@ -105,9 +105,13 @@ fn push_outline(
 }
 
 /// The grid over the stock (when `grid` is on) and the axes through the
-/// origin, clipped to the stock.
+/// origin, clipped to the stock. On the bottom side of a two-sided
+/// project both are the machine's for that side, brought to project
+/// space (`dc_app::sides::read_out`, the turn, which is its own
+/// inverse): the grid counts from the corner at the machine's
+/// bottom-left, and the axes cross where the origin mark is drawn.
 #[must_use]
-pub(crate) fn grid(project: &Project, grid: Option<Grid>) -> Vec<Segment> {
+pub(crate) fn grid(project: &Project, scene: &Scene, grid: Option<Grid>) -> Vec<Segment> {
     let (w, h) = (project.stock.width_mm, project.stock.height_mm);
     let stock = dc_geometry::Rect {
         min: Point::new(0.0, 0.0),
@@ -121,10 +125,15 @@ pub(crate) fn grid(project: &Project, grid: Option<Grid>) -> Vec<Segment> {
             } else {
                 StyleId::GridMinor
             };
-            out.push(segment(line.from, line.to, 0.0, style));
+            out.push(segment(
+                dc_app::sides::read_out(scene, line.from),
+                dc_app::sides::read_out(scene, line.to),
+                0.0,
+                style,
+            ));
         }
     }
-    let origin = project.origin.xy.point_mm(&project.stock);
+    let origin = dc_app::sides::origin_shown(project, scene);
     if (0.0..=w).contains(&origin.x) {
         out.push(segment(
             Point::new(origin.x, 0.0),
@@ -163,6 +172,11 @@ pub(crate) fn stock(project: &Project, scene: &Scene, tolerance_mm: f64) -> Vec<
         true,
         StyleId::Stock,
     );
+    // The line the stock was turned about, while its bottom side is
+    // shown (two-sided design, "Which side, at a glance").
+    if let Some((from, to)) = dc_app::sides::flip_line(project, scene) {
+        push_path(&mut out, &[from, to], false, StyleId::FlipLine);
+    }
     if let Some(board) = scene.male_board() {
         let (min, max) = (board.frame.min, board.frame.max);
         push_path(

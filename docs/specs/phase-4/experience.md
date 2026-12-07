@@ -458,6 +458,8 @@ shade off white in light.
 | viewport.axis (origin crosshair, X/Y axis lines through it) | `#6B7780` | `#9AA6AD` | 4.3 / 7.5 |
 | viewport.stock (outline, dashed) | `#6B7780` | `#9AA6AD` | 4.3 / 7.5 |
 | viewport.stock.fill | `#FFFFFF` | `#161B1E` | the stock is a shade off the background so its extent reads without the dashes |
+| viewport.stock.bottom (the stock's fill while the bottom side of a two-sided project is shown; phase 7, two-sided design) | `#EAF1F8` | `#14212C` | a cooler tone of `viewport.stock.fill`: which side, at a glance |
+| viewport.flip_line (the line a two-sided stock was turned about, 1.25 px dashed 8/5 across the stock on the bottom side, and in the Stock step's two flip diagrams) | `#2F6FA8` | `#7DB4E6` | a blue of the information tone's family, apart from the stock's grey dashes and the shapes' ink; its contrast is not measured yet |
 | viewport.male-board (outline, origin mark, mirrored shapes) | `#8A929E` | `#7B8491` | 2.9 / 5.0 |
 | viewport.shape (closed, solid) | `#1E2529` | `#E6EAEC` | 14.5 / 15.5 |
 | viewport.shape.open (dashed, same colour) | as shape | as shape | |

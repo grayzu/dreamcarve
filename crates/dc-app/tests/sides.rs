@@ -455,6 +455,14 @@ fn the_list_and_a_new_operation_are_the_side_shown() {
     undone.app.undo().unwrap();
     assert_eq!(undone.app.face(), Face::Top);
     assert_eq!(undone.app.view().camera.turned, None);
+    // Another project is looked at from its top, two-sided or not.
+    undone.app.redo().unwrap();
+    undone.app.set_face(Face::Bottom);
+    let two_sided = undone.app.project().clone();
+    undone.app.reset(two_sided);
+    assert_eq!(undone.app.face(), Face::Top);
+    assert_eq!(undone.app.view().camera.turned, None);
+    assert_eq!(undone.app.scene().face(), Face::Top);
 }
 
 /// "A one-sided project's window must be unchanged": for every checked

@@ -44,8 +44,8 @@ use dc_job::Drawing;
 use dc_job::model::{ModelEdit, Placed, Update};
 use dc_job::picture::PictureSize;
 use dc_project::{
-    BitmapId, Grayscale, GroupId, Heights, InstanceId, MachineOrigin, ModelId, ModelSource,
-    Operation, OperationId, PlacedTab, PostProcessorRef, Project, Shape, Stock, TabId, Tool,
+    BitmapId, Face, Grayscale, GroupId, Heights, InstanceId, MachineOrigin, ModelId, ModelSource,
+    Operation, OperationId, PlacedTab, PostProcessorRef, Project, Shape, Sides, Stock, TabId, Tool,
     ToolId, Units, switch_post,
 };
 
@@ -409,6 +409,22 @@ pub enum Command {
     },
     /// A copy of an operation under a fresh id, after the original.
     DuplicateOperation(OperationId),
+    /// How many sides the stock is cut from, and how it is turned over
+    /// between them (two-sided functional spec, capability 155). Back to
+    /// one side is refused, with the reason
+    /// ([`crate::error::KeepsTwoSides`]), while the project has an
+    /// operation or a Profile's tab on the bottom side, a tab on a
+    /// model, or a *Past the edge line* that is not 0.
+    SetSides(Sides),
+    /// Move an operation to a side of a two-sided project, its settings
+    /// kept (capability 160); a Profile takes the tabs it alone cuts
+    /// round with it.
+    MoveOperationToSide {
+        /// The operation.
+        id: OperationId,
+        /// The side it is cut from after.
+        side: Face,
+    },
     /// Remove an operation; its targets' placed tabs stay.
     DeleteOperation(OperationId),
     /// Place a Profile's tab request as tabs ([`dc_job::tabs::place_request`]).
@@ -796,6 +812,20 @@ impl Command {
                 }
             }
             Self::DuplicateOperation(id) => next = operations::duplicate(project, id)?,
+            Self::SetSides(sides) => {
+                if project.stock.sides == *sides {
+                    return Err(CommandError::NothingToDo);
+                }
+                if sides.is_one()
+                    && let Some(kept) = crate::sides::keeps_two_sides(project)
+                {
+                    return Err(CommandError::KeepsTwoSides(kept));
+                }
+                next.stock.sides = *sides;
+            }
+            Self::MoveOperationToSide { id, side } => {
+                next = operations::move_to_side(project, id, *side)?;
+            }
             Self::DeleteOperation(id) => {
                 let at = operations::index_of(project, id)?;
                 next.operations.remove(at);
@@ -1109,6 +1139,21 @@ impl Command {
             }
             Self::DuplicateOperation(id) => {
                 with_subject(StrKey::CommandLabelDuplicate, &op_subject(id))
+            }
+            Self::SetSides(sides) => match (before.stock.sides, sides) {
+                (_, Sides::One) => plain(StrKey::CommandLabelSetSidesOne),
+                (Sides::One, Sides::Two { .. }) => plain(StrKey::CommandLabelSetSidesTwo),
+                (Sides::Two { .. }, Sides::Two { flip }) => strings.fmt(
+                    StrKey::CommandLabelSetFlip,
+                    &[("flip", crate::sides::flip_text(strings, *flip))],
+                ),
+            },
+            Self::MoveOperationToSide { id, side } => {
+                let key = match side {
+                    Face::Top => StrKey::CommandLabelMoveToTop,
+                    Face::Bottom => StrKey::CommandLabelMoveToBottom,
+                };
+                with_subject(key, &op_subject(id))
             }
             Self::DeleteOperation(id) => with_subject(StrKey::CommandLabelDelete, &op_subject(id)),
             Self::PlaceTabs { .. } => {

@@ -353,6 +353,10 @@ pub(crate) enum Action {
     HideAllToolpaths,
     /// Show an operation in the editor (its row clicked).
     EditOperation(dc_project::OperationId),
+    /// The side switch (two-sided functional spec, capability 156): look
+    /// at this side of a two-sided project. View state, not an undo
+    /// step.
+    ShowSide(dc_project::Face),
     /// A shape clicked on the Viewport on the Operations step: the
     /// operation that cuts it in the editor, its row scrolled into view,
     /// or the editor closed when none does.
@@ -2430,18 +2434,22 @@ impl Shell {
                 self.app.edit(Some(id));
                 self.go_to(Step::Operations);
             }
+            Action::ShowSide(face) => self.app.set_face(face),
             Action::AddOperation {
                 kind,
                 targets,
                 pictures,
             } => {
                 let app = &self.app;
-                let added = dc_app::operations::add(
+                // A new operation is on the side being looked at
+                // (two-sided functional spec, capability 160).
+                let added = dc_app::operations::add_on(
                     app.project(),
                     app.strings(),
                     kind,
                     &targets,
                     &pictures,
+                    app.face(),
                 );
                 match added {
                     Some(command) => {

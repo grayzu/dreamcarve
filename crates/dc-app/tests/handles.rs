@@ -47,6 +47,7 @@ fn camera() -> Camera {
         centre_mm: Point::new(85.0, 60.0),
         px_per_mm: 4.0,
         viewport_px: Vec2::new(1000.0, 800.0),
+        turned: None,
     }
 }
 

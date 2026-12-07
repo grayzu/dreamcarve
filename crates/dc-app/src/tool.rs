@@ -1123,7 +1123,9 @@ impl App {
         let targets = Targets {
             scene: self.scene(),
             stock: &project.stock,
-            origin: project.origin.xy.point_mm(&project.stock),
+            // Where the origin mark is drawn: the same point of the
+            // table on either side of a two-sided project.
+            origin: crate::sides::origin_shown(project, self.scene()),
             px_per_mm: self.view().camera.px_per_mm,
             // A hidden grid does not snap.
             grid_step_mm: self.view().visibility.grid.then(|| self.grid_step_mm()),
