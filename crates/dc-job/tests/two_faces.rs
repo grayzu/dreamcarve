@@ -10,8 +10,8 @@
 //!
 //! The plaque is cut with 2.5D operations on both sides. The ball in
 //! its block and the spoon are cut with a Surface Rough and a Surface
-//! Finish from each side (slice 28), with no tab: the tests of model
-//! tabs (slice 29) join this file when that slice is in.
+//! Finish from each side (slice 28), with no tab; the ball is cut
+//! again with four model tabs (slice 29), which are what hold it.
 
 #![allow(
     clippy::panic,
@@ -43,8 +43,8 @@ use dc_job::simulate::{BoardPlan, bounds_turned, design, design_on, plan};
 use dc_job::{EmitOp, EstimateConfig, Program, ProgramSplit};
 use dc_project::test_support::{sample_drill, sample_pocket, sample_project};
 use dc_project::{
-    Board, DefinitionId, Face, FeatureDefinition, FeatureInstance, Flip, InstanceId, Operation,
-    OperationId, PostProcessorRef, Project, Sides, Stock, Turn,
+    Board, DefinitionId, Face, FeatureDefinition, FeatureInstance, Flip, InstanceId, ModelTab,
+    Operation, OperationId, PostProcessorRef, Project, Sides, Stock, TabId, Turn,
 };
 
 use common::{DATE, SPOON_AT, ball_in_block, load_dcv, repo_root, spoon_in_block};
@@ -1425,5 +1425,244 @@ fn by_hand_on(project: &Project, p: Point) -> Point {
     match project.stock.sides.flip().expect("two sides") {
         Flip::LeftToRight => Point::new(project.stock.width_mm - p.x, p.y),
         Flip::FrontToBack => Point::new(p.x, project.stock.height_mm - p.y),
+    }
+}
+
+/// The four model tabs of [`tabbed_ball`]: where each meets the ball's
+/// outline, and the unit vector it runs outward along.
+const BALL_TABS: [(Point, Point); 4] = [
+    (Point { x: 40.0, y: 30.0 }, Point { x: 1.0, y: 0.0 }),
+    (Point { x: 30.0, y: 40.0 }, Point { x: 0.0, y: 1.0 }),
+    (Point { x: 20.0, y: 30.0 }, Point { x: -1.0, y: 0.0 }),
+    (Point { x: 30.0, y: 20.0 }, Point { x: 0.0, y: -1.0 }),
+];
+
+/// The width and the thickness of each of [`BALL_TABS`], mm.
+const BALL_TAB_MM: (f64, f64) = (6.0, 6.0);
+
+/// [`ball_in_block`] with *Past the edge line* 1 mm on every operation,
+/// so the two sides pass each other by 2 mm round the ball, and the
+/// four [`BALL_TABS`] on its outline: bridges 6 mm wide and 6 mm thick
+/// about the equator, from 10 to 16 mm of project space.
+fn tabbed_ball(flip: Flip) -> (Project, Cut) {
+    let mut project = ball_in_block(flip, 1.0);
+    let instance = project.instances[0].id.clone();
+    project.model_tabs = BALL_TABS
+        .iter()
+        .enumerate()
+        .map(|(k, (at, _))| ModelTab {
+            id: TabId::new(format!("tab{}", k + 1)),
+            instance: instance.clone(),
+            profile: 0,
+            x_mm: at.x,
+            y_mm: at.y,
+            width_mm: BALL_TAB_MM.0,
+            thickness_mm: BALL_TAB_MM.1,
+        })
+        .collect();
+    let findings = dc_job::validation(&project);
+    assert!(!findings.has_errors(), "{findings:?}");
+    let cut = Cut::on_cells(&project, generated(&project), CELL_MM);
+    (project, cut)
+}
+
+/// How far `p` is out from the ball's outline along tab `k`, and how
+/// far to the side of the tab's middle line, mm.
+fn in_tab(k: usize, p: Point) -> (f64, f64) {
+    let (at, out) = BALL_TABS[k];
+    let (dx, dy) = (p.x - at.x, p.y - at.y);
+    (dx * out.x + dy * out.y, (dx * out.y - dy * out.x).abs())
+}
+
+/// The top face of `cut` with the tabs `which` taken away by hand:
+/// every cell outside the ball, no farther out than `reach_mm` from its
+/// centre and within `beside_mm` of a tab's middle line, cut down to
+/// the bed.
+fn without_tabs(cut: &Cut, which: &[usize], reach_mm: f64, beside_mm: f64) -> Heightfield {
+    let (centre, radius_mm) = BALL;
+    let mut heights = cut.top.heights().to_vec();
+    for j in 0..cut.grid.ny() {
+        for i in 0..cut.grid.nx() {
+            let at = cut.grid.centre(i, j);
+            let r_mm = at.distance_to(centre.xy());
+            if r_mm <= radius_mm || r_mm > reach_mm {
+                continue;
+            }
+            let on_a_tab = which.iter().any(|k| {
+                let (out_mm, beside) = in_tab(*k, at);
+                out_mm > -radius_mm && beside <= beside_mm
+            });
+            if on_a_tab {
+                heights[cut.grid.index(i, j).unwrap()] = 0.0;
+            }
+        }
+    }
+    Heightfield::standing(cut.grid, cut.top.top_z_mm(), &heights).unwrap()
+}
+
+/// What [`tabbed_ball`]'s cut leaves round the ball: the farthest from
+/// the ball's centre that the stock is open, mm, and the cells open
+/// and standing in the ring between the outline and that, away from
+/// every tab (farther to the side of each than `beside_mm`).
+fn ring(cut: &Cut, solid: &Solid<'_>, beside_mm: f64) -> (f64, usize, usize) {
+    let (centre, radius_mm) = BALL;
+    let mut reach_mm = 0.0_f64;
+    for j in 0..cut.grid.ny() {
+        for i in 0..cut.grid.nx() {
+            if solid.is_open(i, j) {
+                reach_mm = reach_mm.max(cut.grid.centre(i, j).distance_to(centre.xy()));
+            }
+        }
+    }
+    let (mut open, mut standing) = (0, 0);
+    for j in 0..cut.grid.ny() {
+        for i in 0..cut.grid.nx() {
+            let at = cut.grid.centre(i, j);
+            let r_mm = at.distance_to(centre.xy());
+            // Half a millimetre clear of the ball and of the ring's
+            // outer wall: a cell on either is part cut.
+            if r_mm < radius_mm + 0.5 || r_mm > reach_mm - 0.5 {
+                continue;
+            }
+            let by_a_tab = (0..BALL_TABS.len()).any(|k| {
+                let (out_mm, beside) = in_tab(k, at);
+                out_mm > -radius_mm && beside <= beside_mm
+            });
+            if by_a_tab {
+                continue;
+            }
+            if solid.is_open(i, j) {
+                open += 1;
+            } else {
+                standing += 1;
+            }
+        }
+    }
+    (reach_mm, open, standing)
+}
+
+/// Acceptance 200 and 203: after both sides the cut round the ball is
+/// open through the stock everywhere but at its tabs, and the ball is
+/// still one piece with the stock round it. With the tabs taken out of
+/// the fields by hand, nothing else holds it: the ball is a piece of
+/// its own, where the project draws it.
+///
+/// A tab is left as wide as it was asked and a cutter's radius more on
+/// each side (slice 29's measurement), so "at its tabs" is within half
+/// the width, the ball nose's diameter and two cells of a tab's middle
+/// line.
+#[test]
+fn the_cut_round_the_ball_is_open_except_at_its_tabs() {
+    let (centre, radius_mm) = BALL;
+    let beside_mm = BALL_TAB_MM.0 / 2.0 + 2.0 * BALL_NOSE_RADIUS_MM + 2.0 * CELL_MM;
+    for flip in FLIPS {
+        let (_, cut) = tabbed_ball(flip);
+        let solid = cut.solid();
+        let (reach_mm, open, standing) = ring(&cut, &solid, beside_mm);
+        println!("measured: {flip:?}: open out to {reach_mm} mm, {open} open, {standing} standing");
+        // Measured: open out to 12.68 mm from the centre, a ring 2.7 mm
+        // wide where both sides pass the edge line, 344 cells of it
+        // away from the tabs.
+        assert!(reach_mm > radius_mm + 2.0, "{flip:?}: {reach_mm}");
+        assert!(open > 200, "{flip:?}: {open} cells open round the ball");
+        assert_eq!(standing, 0, "{flip:?}: stock left away from the tabs");
+        // Held by its tabs: one piece.
+        let pieces = solid.pieces();
+        assert_eq!(pieces.len(), 1, "{flip:?}: {pieces:?}");
+
+        // The tabs taken away by hand: the ball is loose.
+        let top = without_tabs(&cut, &[0, 1, 2, 3], reach_mm, beside_mm);
+        let loose = Solid::new(&top, &cut.bottom, &cut.turn).unwrap();
+        let pieces = loose.pieces();
+        let [frame, ball] = pieces.as_slice() else {
+            panic!("{flip:?}: {pieces:?}");
+        };
+        assert!(frame.cells > ball.cells);
+        // The piece is the ball: its box is the ball's, to the cells a
+        // ball nose's fillet at the equator stands on (under 0.5 mm).
+        let (i, j) = cut.cell(centre.xy());
+        let cells = |mm: f64| (mm / CELL_MM).round() as u32;
+        let (least, most) = (cells(radius_mm), cells(radius_mm + 0.5));
+        for (what, got) in [
+            ("left", i - ball.bounds.i0),
+            ("right", ball.bounds.i1 - i),
+            ("front", j - ball.bounds.j0),
+            ("back", ball.bounds.j1 - j),
+        ] {
+            assert!(
+                (least..=most).contains(&got),
+                "{flip:?}: the loose piece reaches {got} cells to the {what}: {ball:?}"
+            );
+        }
+    }
+}
+
+/// A model tab's body stands between the two faces and is what joins
+/// the ball to the stock (slice 29's body, in `Solid`): over each tab,
+/// clear of its sides and of the ball, the stock is left from half the
+/// tab's thickness under the edge line to half above it, 10 to 16 mm,
+/// and never less; any one of the four tabs alone keeps the ball and
+/// the stock one piece.
+#[test]
+fn a_model_tabs_body_stands_between_the_faces_and_joins_the_pieces() {
+    let (centre, _) = BALL;
+    let beside_mm = BALL_TAB_MM.0 / 2.0 + 2.0 * BALL_NOSE_RADIUS_MM + 2.0 * CELL_MM;
+    let (under_mm, top_mm) = (
+        centre.z - BALL_TAB_MM.1 / 2.0,
+        centre.z + BALL_TAB_MM.1 / 2.0,
+    );
+    for flip in FLIPS {
+        let (_, cut) = tabbed_ball(flip);
+        let solid = cut.solid();
+        let (reach_mm, _, _) = ring(&cut, &solid, beside_mm);
+        for k in 0..BALL_TABS.len() {
+            let (mut thinnest_mm, mut thickest_mm, mut cells) = (f64::INFINITY, 0.0_f64, 0);
+            for j in 0..cut.grid.ny() {
+                for i in 0..cut.grid.nx() {
+                    let at = cut.grid.centre(i, j);
+                    let r_mm = at.distance_to(centre.xy());
+                    let (out_mm, beside) = in_tab(k, at);
+                    // The body's core: a cell inside its sides, a
+                    // millimetre clear of the ball, inside the ring.
+                    if out_mm < 1.0
+                        || beside > BALL_TAB_MM.0 / 2.0 - CELL_MM
+                        || r_mm > reach_mm - 0.5
+                    {
+                        continue;
+                    }
+                    let (top, under) = solid
+                        .span_mm(i, j)
+                        .unwrap_or_else(|| panic!("{flip:?}: tab {k} is open at {at:?}"));
+                    assert!(top >= top_mm - 1e-6, "{flip:?}: tab {k}: top at {top}");
+                    assert!(
+                        under <= under_mm + 1e-6,
+                        "{flip:?}: tab {k}: under at {under}"
+                    );
+                    thinnest_mm = thinnest_mm.min(top - under);
+                    thickest_mm = thickest_mm.max(top - under);
+                    cells += 1;
+                }
+            }
+            println!(
+                "measured: {flip:?}: tab {k}: {thinnest_mm} to {thickest_mm} mm, {cells} cells"
+            );
+            // Measured: 96 cells, the core of the body between the ball
+            // and the ring's outer wall.
+            assert!(cells > 50, "{flip:?}: tab {k}: {cells} cells");
+            assert!(
+                thinnest_mm >= BALL_TAB_MM.1 - 1e-6,
+                "{flip:?}: tab {k}: {thinnest_mm}"
+            );
+            assert!(
+                thickest_mm <= BALL_TAB_MM.1 + 0.1,
+                "{flip:?}: tab {k}: {thickest_mm}"
+            );
+
+            // This tab alone holds the ball.
+            let others: Vec<usize> = (0..BALL_TABS.len()).filter(|other| *other != k).collect();
+            let top = without_tabs(&cut, &others, reach_mm, beside_mm);
+            let held = Solid::new(&top, &cut.bottom, &cut.turn).unwrap();
+            assert_eq!(held.pieces().len(), 1, "{flip:?}: tab {k} alone");
+        }
     }
 }
