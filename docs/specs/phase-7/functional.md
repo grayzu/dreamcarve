@@ -177,7 +177,7 @@ change is one undo step.
      surface **continues flat at the picture's edge height**: each point
      takes the height of the nearest point of the rectangle's border,
      a corner's pixel beyond a corner (decided 2026-12-02). So a surface
-     operation *Around the model* finishes the margin round the picture
+     operation round the model finishes the margin round the picture
      at the edge's height and does not cut it down to the model's
      bottom, and the simulation keeps the margin as model where a
      finish of it reaches, except where another operation (a cut-out,

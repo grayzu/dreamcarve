@@ -1120,6 +1120,105 @@ spec it belongs to.
   thread when a model is first shown (about a tenth of a second for
   a spoon of some tens of thousands of triangles, more for a file at
   the 2 000 000 cap).
+- 2026-12-06, **the two lines joined** (`d238a2ec`: the boundary and
+  the units on one side, the mesh display on the other). The first
+  gate on the merged tree: fmt, clippy, the headers (707 files),
+  `mdbook build` and `cargo doc -D warnings` clean; 4,779 tests passed,
+  1 failed, 59 ignored. The one failure was the join's:
+  `model_mesh::the_sheets_preview_turns_a_mesh_over` clicked a
+  *Millimetres* radio button where Units is now a dropdown of five, and
+  `review::phase7_review` (ignored, so not counted) did the same for
+  `i1`; both use `common::choose_units`. Checked where the two meet and
+  found nothing else to change: the sheet's preview draws a mesh scaled
+  to its box, so a unit changes the facts line and not the picture; the
+  Model layer keeps a model's triangles by `Model::key`, which holds
+  the units, and `Model::local_mesh` applies them (a test now:
+  `a_models_triangles_follow_its_units`); what is *kept* for the checks
+  continues at the rim outside a model's outline where a finish *To the
+  model's edge* reaches, and what is *drawn* is the mesh alone, which
+  has nothing there, so with the stock veiled a gouge in that margin is
+  tinted on stock with no model under it: said here, not changed.
+- 2026-12-06, the maintainer's corrections, each test-first.
+  **`surface_frees_model`** (a warning): a surface operation whose cut
+  round a model reaches the stock's bottom along the model's whole
+  outline frees it with nothing holding it. `surface/held.rs`,
+  `Surface::frees`, from the surface alone (S22): round the outer edge
+  of each piece of the targets' united outline, every 0.5 mm, at the
+  point where the cutter's centre runs, off the stock nothing joins the
+  model, where `domain_holds` is false the stock holds it, and else the
+  lowest the tip may be is the floor, a tab's top and the continued rim
+  (with a rough's leave above); under 0.2 mm of stock holds nothing
+  (`FREE_SKIN_MM`: the project's own through-cut measure is exact, and
+  a rim read from facets never is; **for the maintainer to confirm**).
+  The cone on the stock's bottom warns to the model's edge, raised 1 mm
+  it does not, nor a block or a ball; *down to its base* a block, a
+  ball and a cone on the bottom all do; a tab of an enabled Profile
+  holds a model. Eight tests that listed a fixture's exact warnings now
+  set this one aside (`but_freed`): their shapes stand on the stock's
+  bottom and are cut to their base, as upstream's are.
+  **`surface_no_room`** replaces the error `SurfaceNoLevels`: the
+  maintainer's flat ratchet part (6.35 mm in 6.35 mm stock, teeth 3 mm
+  deep on a 12 mm pitch) had its export stopped by a rough with
+  nothing to cut. The level logic misses nothing: a valley is 4 mm
+  wide at the first 2 mm level, narrower than the 6.35 mm end mill,
+  and a 3.175 mm cutter clears every valley at every level it fits
+  (a test on the generated bar, `shapes::toothed_bar`). Nothing to cut
+  is now a warning that says which (nothing above the models inside
+  their outline wide enough for the tool), as `pocket_no_room` is, and
+  the other operations export on all six post-processors. Left as it
+  is: the rough's tool still gets a program of its own with no cut in
+  it, and a rough that fits nowhere still counts as having cleared its
+  bounds for `surface_finish_outside_rough`.
+  **A finish is told how deep it really cuts**: the depth in
+  `surface_finish_outside_rough` was the stock top above the floor
+  (6.35 mm for the ratchet); it is the deepest the finish's own tool
+  goes over what is not cleared, dropped on `Surface::grid` and again
+  on `Surface::refined` round the lowest place. The bar: 2.54 mm, the
+  ball resting between a tooth's wall and the next one's slope
+  (2.554 by geometry), the generator's own deepest move within
+  0.05 mm. Three older expectations were overstatements too: the
+  relief's 4 mm is 3 mm (the surface continues at the terrain's edge
+  over the whole stock) and a tight recess's 2 mm is 0.1 mm (the ball
+  rests on the block's corner).
+  **The lake's rough was cut short, and is not now.** The solid-floor
+  rule weighed a heightmap's section with the margin that continues at
+  its edge, so the first level of a hollow was "the whole outline" and
+  nothing below it was cut. It weighs what of the section is inside
+  the outline. The lake quick start (6 mm deep, 2 mm steps, 0.3 mm
+  left): levels 2 mm alone before, 2 and 4 mm after (the third, 5.7 mm,
+  is a point and has no room); material left for the finish, the rough
+  alone against the finished bed at 0.098 mm cells, at most 4.000 mm
+  before and 3.178 mm after (at X 65.8, Y 51.5, where the end mill does
+  not fit lower), more than 2.3 mm over 1,628 mm² before and 362 mm²
+  after, 2.26 mm on average before and 1.48 after; the rough 30 s and
+  4.44 cm³ before, 47 s and 6.97 cm³ after (1,868 lines). **The twelve
+  committed lake-bed programs are unchanged**: their end mill steps
+  down 4 mm, where one level is all there is, so the suspicion was
+  right of the quick start and wrong of them (the first red test said
+  otherwise and was corrected, `f2fe2dbf`).
+  **The Model layer's hint**: on, with the stock drawn at 100 %, the
+  row says *The stock hides the model where it has not been cut: lower
+  Stock opacity to see through it* (`sim.layers.model_hidden`); absent
+  off, below 100 %, and with no run. The layer itself is unchanged,
+  pending the maintainer's decision.
+  **The size hint's bound is 3 m**, not 10 m, which no model that can
+  be added reaches (over 6 m is refused): longer than a full sheet of
+  plywood, half of what a project holds.
+  **A large mesh's triangles are made off the window's thread**
+  (`sim/mesh_worker.rs`): over 20 000 triangles, on a thread of its
+  own, sent when they land; smaller meshes and heightmaps as before,
+  so the tests' models (9 120 triangles at most) are drawn in the
+  frame that asks. The sheet's preview still makes its own on the
+  window's thread. The renderer's unit tests that landed green are as
+  they were.
+  **Pictures**: `phase7_review` and `book::models_screenshots` run
+  again; 102 of the 128 review pictures and 15 of the book's changed
+  and are committed (the review README lists which and why).
+  **No private file is named**: the worklog, the review README and
+  ADR-0003 named a purchased spoon model, and the worklog and two test
+  headers the maintainer's ratchet by its file; none does now, no
+  picture was made from either (`i1` to `i8` are `common::spoon`), and
+  the fixtures are generated.
 
 ## Where it stands
 
@@ -1179,6 +1278,13 @@ With `main` (0.6.0) merged (`62e44e68`): 4,736 pass, 0 fail, 59
 ignored. With its follow-ups and #735 merged (`d230de17`): 4,752 pass,
 0 fail, 59 ignored; fmt, clippy, the headers, `mdbook build` and
 `cargo doc -D warnings` clean.
+
+On 2026-12-06 the boundary's line ended at 4,768 pass, 0 fail, 59
+ignored, and the mesh display's at 4,764, 0 and 59. Joined
+(`d238a2ec`): 4,779 pass, 1 fail (the join's, a test that still clicked
+a units radio button), 59 ignored. After the maintainer's corrections
+of that day: 4,796 pass, 0 fail, 59 ignored; fmt, clippy, the headers
+(709 files), `mdbook build` and `cargo doc -D warnings` clean.
 
 ### Exit criteria (functional spec)
 
