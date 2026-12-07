@@ -10,8 +10,9 @@ both sides of a 3D model").
 addendum raised (its open questions 3 to 6): the order warning (165),
 whose a model's tab is (155, 163), what refuses the switch back to One
 (155, acceptance 195), and a Photo V-Carve on the bottom side (160).
-One point stays open: what the edge line is where a model's edge is
-upright (162; "Open questions", 11).
+**Amended 2026-12-07** by the maintainer, settling the point that
+stayed open: the edge line where a model's edge is upright (162;
+"Open questions", 11).
 **Augments:** `functional.md` (capabilities 128–154, acceptance
 159–194, S23–S27). Numbering continues from there: capabilities from
 155, acceptance tests from 195, safety rules from S28.
@@ -177,8 +178,14 @@ the part loose.
      boundary (*To the model's edge*, 145 as amended on 2026-12-06)
      each side cuts round the model down to its **edge line**, the
      line where the model is widest as that side sees it, and no
-     lower. After both sides the stock round the model is cut through
-     along that line, except at the tabs (163). **Past the edge line**
+     lower. Where the model's edge is upright, a wall at its outline,
+     the edge line is the middle of the stock's thickness wherever the
+     wall crosses it, and the end of the wall nearest the middle where
+     the wall lies wholly above or below it (the maintainer's decision
+     of 2026-12-07, open question 11): so the deeper of the two sides'
+     cuts round the model is as shallow as it can be. After both
+     sides the stock round the model is cut through along that line,
+     except at the tabs (163). **Past the edge line**
      (0 by default, up to the tool's cutting length) lets a side's
      operations go that much further down round the model, so the two
      sides overlap and leave no ridge; a side whose tool cannot reach
@@ -408,7 +415,7 @@ or named.
 ## Open questions
 
 Accepted by the maintainer on 2026-12-06 as taken; 7 amended and 11
-added the same day.
+added the same day; 11 settled on 2026-12-07.
 
 | # | Question | Decided |
 | --- | --- | --- |
@@ -422,4 +429,4 @@ added the same day.
 | 8 | 2.5D operations on the bottom side in this sub-phase, or surface operations only? | Both: the mirror is the same function for every kind, and a pocket or a profile on the back is the simplest two-sided job there is. |
 | 9 | Is this in `v0.7.0`, or its own release? | In `v0.7.0`, as sub-phase 7.7: the maintainer asked for it as part of this phase's 3D work. |
 | 10 | One-sided projects that only need the default boundary fix: does anything here change them? | No. A project with one side behaves exactly as phase 7 does after the 2026-12-06 boundary change. |
-| 11 | What is the edge line (162) where a model's edge is upright? A vertical wall at the outline is a band of heights, not a line. | **Open.** The maintainer has asked what this means and has not decided. The design addendum takes the middle of the band (its open question 7) until they do. |
+| 11 | What is the edge line (162) where a model's edge is upright? A vertical wall at the outline is a band of heights, not a line. | **Settled 2026-12-07** by the maintainer: the middle of the stock's thickness wherever the wall crosses it; where the wall lies wholly above or below the middle, the end of the wall nearest it (in the project's Z, `clamp(mid-stock, lowest of the band, highest of the band)`). With the middle of the wall, which was built until then, a wall mostly in the top half made the bottom side cut much deeper than it needed to; mid-stock makes both sides' deepest cut as shallow as it can be. Where there is no band (a ball's equator) nothing changes, and a project with one side keeps its rim. The design addendum's open question 7 says how it is built. |

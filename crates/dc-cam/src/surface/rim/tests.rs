@@ -696,3 +696,36 @@ fn a_rough_that_leaves_a_skin_under_its_cut_frees_nothing() {
     let (_, warnings) = generate_surface_rough(&stood.project, &rough).unwrap();
     assert!(freed(&warnings).is_empty(), "{warnings:?}");
 }
+
+/// The band rule (the maintainer's decision of 2026-12-07; two-sided
+/// design, open question 7), by hand: a band across the middle of the
+/// stock gives the middle; one wholly above it its lowest end, one
+/// wholly below it its highest; no band its one height, wherever the
+/// middle is. The other face reads `T −` each of the three numbers, and
+/// gets `T −` this edge to the bit. A middle that is not a number is
+/// held to the band's top, and a band read upside down to its lowest,
+/// with no panic.
+#[test]
+fn the_band_rule_is_the_middle_held_to_the_band() {
+    use super::edge_of_band;
+    let same = |got: f64, want: f64| assert_eq!(got.to_bits(), want.to_bits(), "{got} {want}");
+    // (highest, lowest, middle, the edge line)
+    for (high, low, mid, edge) in [
+        (15.0, 3.0, 10.0, 10.0),
+        (26.0, 14.0, 13.0, 14.0),
+        (9.0, 4.0, 10.0, 9.0),
+        (13.0, 13.0, 7.5, 13.0),
+        (13.0, 13.0, 20.0, 13.0),
+        (6.0021, 5.9993, 7.5, 6.0021),
+        (19.13, 19.02, 14.0, 19.02),
+    ] {
+        same(edge_of_band(high, low, mid), edge);
+        let t_mm = 2.0 * mid;
+        same(
+            edge_of_band(t_mm - low, t_mm - high, t_mm - mid),
+            t_mm - edge_of_band(high, low, mid),
+        );
+    }
+    same(edge_of_band(15.0, 3.0, f64::NAN), 15.0);
+    same(edge_of_band(3.0, 15.0, 10.0), 15.0);
+}

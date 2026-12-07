@@ -44,14 +44,16 @@
 //! (`docs/specs/phase-7/two-sided-design.md`, "The edge line, from both
 //! faces"). For that a stretch also holds the lowest the meshes reach
 //! over it, found the same way, and its edge is [`edge_of_band`] of the
-//! two: with what the design takes until its open question 7 is
-//! settled, their middle. [`Rim::edge_at`] and [`Rim::edge_over`] are
-//! to the edge what [`Rim::at`] and [`Rim::highest_over`] are to the
-//! rim. The other side's view holds the same mesh turned over, so it
-//! reads `T − lowest` and `T − highest` at the same stretch, and its
-//! edge is this one's turned: the two sides meet without either knowing
-//! the other. A project with one side reads no lowest and no edge, and
-//! its rim is what it was.
+//! two and the middle of the stock's thickness: the band rule, the
+//! maintainer's decision of 2026-12-07 (the design's open question 7).
+//! [`Rim::edge_at`] and [`Rim::edge_over`] are to the edge what
+//! [`Rim::at`] and [`Rim::highest_over`] are to the rim. The other side's
+//! view holds the same mesh turned over, so it reads `T − lowest` and `T
+//! − highest` at the same stretch, and the middle of the thickness is
+//! the one height the turn leaves where it is
+//! ([`dc_project::Turn::mid_z_mm`]), so its edge is this one's turned:
+//! the two sides meet without either knowing the other. A project with
+//! one side reads no lowest and no edge, and its rim is what it was.
 //!
 //! Y-up: an outline's rings are read by the even-odd rule and by
 //! distance, so no winding is read.
@@ -64,12 +66,15 @@ use super::boundary::{Placed, target_of};
 /// The edge line of the model that `instance` places, as one height, mm
 /// above the stock bottom: what *Centre in thickness* puts half way up
 /// a stock cut from both sides (two-sided functional spec, capability
-/// 158). Each stretch of the model's outline has its edge
-/// (`edge_of_band` of the highest and the lowest the mesh reaches
-/// there, the rule both sides cut to), and this is their mean, each
-/// weighted by its length: on a model whose edge is level (a ball, a
-/// lens) it is that level, and on one whose edge climbs (a spoon's
-/// handle) the height it keeps on average round the outline.
+/// 158). Each stretch of the model's outline has its band, the highest
+/// and the lowest the mesh reaches there, read at the band's own middle
+/// (`edge_of_band` with the middle taken from the band, so that the line
+/// centred does not depend on where the model stands: centred so, a
+/// band is across the stock's middle, where the band rule reads it
+/// too), and this is their mean, each weighted by its length: on a
+/// model whose edge is level (a ball, a lens) it is that level, and on
+/// one whose edge climbs (a spoon's handle) the height it keeps on
+/// average round the outline.
 ///
 /// `None` for an instance that is not of a mesh model placed with both
 /// its heights, and where no stretch has the mesh near it: a heightmap
@@ -82,7 +87,9 @@ pub fn model_edge_line_mm(project: &Project, instance: &InstanceId) -> Option<f6
     let Placed::Mesh { mesh, .. } = &target.placed else {
         return None;
     };
-    Rim::of(&target.outline, mesh, true)?.mean_edge_mm()
+    // Any middle reads the lowest; each stretch is then read at its own.
+    let mid_mm = dc_project::Turn::of(project).ok()?.mid_z_mm();
+    Rim::of(&target.outline, mesh, Some(mid_mm))?.mean_edge_mm()
 }
 
 /// The longest stretch of outline that holds one height, mm.
@@ -241,7 +248,8 @@ struct Stretch {
 }
 
 /// The edge line's height at a stretch of the outline where the meshes
-/// reach from `lowest_mm` to `highest_mm`, mm.
+/// reach from `lowest_mm` to `highest_mm`, in a stock whose thickness
+/// has its middle at `mid_mm`, mm.
 ///
 /// On a model with a rounded edge the two are one height but for the
 /// lean of the facets beside the outline, and that is the line where
@@ -250,16 +258,26 @@ struct Stretch {
 /// is widest" (functional capability 162) is a band of heights, not a
 /// line.
 ///
-/// **Open question 7 of the two-sided design addendum
-/// (`docs/specs/phase-7/two-sided-design.md`; functional open question
-/// 11) is not settled.** Until the maintainer decides, this takes what
-/// the design takes: the middle of the band, so each side cuts half
-/// the wall and after both the stock is cut through. This function is
-/// the one place that choice is made: every reader of the edge line
-/// has it from here, through [`Rim::edge_at`] and [`Rim::edge_over`].
-/// A project with one side never asks, and keeps its rim.
-pub(crate) fn edge_of_band(highest_mm: f64, lowest_mm: f64) -> f64 {
-    f64::midpoint(highest_mm, lowest_mm)
+/// **The band rule**, the maintainer's decision of 2026-12-07 (the
+/// two-sided design addendum's open question 7, the functional spec's
+/// open question 11): the edge line is the middle of the stock's
+/// thickness wherever the band crosses it, and where the band lies
+/// wholly above or below the middle, the end of it nearest the middle:
+/// `clamp(mid, lowest, highest)`. The deeper of the two sides' cuts
+/// round the model is then as shallow as it can be. Where there is no
+/// band (the two are one height) the line is that height. This function
+/// is the one place the rule is made: every reader of the edge line has
+/// it from here, through [`Rim::edge_at`] and [`Rim::edge_over`]. A
+/// project with one side never asks, and keeps its rim.
+///
+/// The other face's view reads `T − highest`, `T − lowest` and the same
+/// middle, `T − mid` being `mid` to the bit, so its edge line is `T −`
+/// this one: one plane of the stock. A middle that is not a number is
+/// held to the band's top, never read as no edge.
+pub(crate) fn edge_of_band(highest_mm: f64, lowest_mm: f64, mid_mm: f64) -> f64 {
+    // `f64::min` and `max` pass over a NaN, and never panic as `clamp`
+    // does on a band read upside down: that is held to its lowest.
+    mid_mm.min(highest_mm).max(lowest_mm)
 }
 
 impl Stretch {
@@ -278,10 +296,11 @@ impl Stretch {
         Rect::from_point(self.a).including(self.b)
     }
 
-    /// The edge line's height here ([`edge_of_band`]); `None` where no
-    /// mesh is near, and for a rim that read no lowest.
-    fn edge_mm(&self) -> Option<f64> {
-        Some(edge_of_band(self.z_mm?, self.low_mm?))
+    /// The edge line's height here in a stock whose middle is at
+    /// `mid_mm` ([`edge_of_band`]); `None` where no mesh is near, and for
+    /// a rim that read no lowest.
+    fn edge_mm(&self, mid_mm: Option<f64>) -> Option<f64> {
+        Some(edge_of_band(self.z_mm?, self.low_mm?, mid_mm?))
     }
 }
 
@@ -304,16 +323,21 @@ pub(crate) struct Rim {
     rings: Vec<u32>,
     /// Which side of the outline each bucket with no stretch is.
     sides: Vec<Side>,
+    /// The middle of the stock's thickness, mm above the stock bottom,
+    /// for the edge line ([`edge_of_band`]); `None` for a rim made
+    /// without the edge.
+    mid_mm: Option<f64>,
 }
 
 impl Rim {
     /// The rim of the meshes `mesh`, placed, along `outline`, the
-    /// models' outline; `None` when the outline has no stretch. With
-    /// `edge`, each stretch also holds the lowest the meshes reach over
-    /// it, for the edge line of a stock cut from both sides (module
-    /// docs); without, the rim alone, as a project with one side reads
-    /// it.
-    pub(crate) fn of(outline: &[Region], mesh: &TriMesh, edge: bool) -> Option<Self> {
+    /// models' outline; `None` when the outline has no stretch. With the
+    /// middle of the stock's thickness `edge_mid_mm`, each stretch also
+    /// holds the lowest the meshes reach over it, for the edge line of a
+    /// stock cut from both sides (module docs); without, the rim alone,
+    /// as a project with one side reads it.
+    pub(crate) fn of(outline: &[Region], mesh: &TriMesh, edge_mid_mm: Option<f64>) -> Option<Self> {
+        let edge = edge_mid_mm.is_some();
         let mut stretches = Vec::new();
         for contour in outline
             .iter()
@@ -374,6 +398,7 @@ impl Rim {
             rings: Vec::new(),
             sides: Vec::new(),
             index,
+            mid_mm: edge_mid_mm,
         };
         rim.rings = rim.ring_distances();
         rim.sides = (0..rim.index.nx * rim.index.ny)
@@ -404,7 +429,11 @@ impl Rim {
     fn mean_edge_mm(&self) -> Option<f64> {
         let (mut sum_mm2, mut length_mm) = (0.0, 0.0);
         for stretch in &self.stretches {
-            if let Some(edge_mm) = stretch.edge_mm() {
+            let own_middle = stretch
+                .z_mm
+                .zip(stretch.low_mm)
+                .map(|(high_mm, low_mm)| f64::midpoint(high_mm, low_mm));
+            if let Some(edge_mm) = stretch.edge_mm(own_middle) {
                 let long_mm = stretch.a.distance_to(stretch.b);
                 sum_mm2 += edge_mm * long_mm;
                 length_mm += long_mm;
@@ -615,7 +644,7 @@ impl Rim {
                     let Some(s) = self.stretches.get(id as usize) else {
                         continue;
                     };
-                    if let Some(edge_mm) = s.edge_mm()
+                    if let Some(edge_mm) = s.edge_mm(self.mid_mm)
                         && found.is_none_or(|(low, high)| edge_mm < low || edge_mm > high)
                         && s.distance_mm(p) <= within_mm
                     {

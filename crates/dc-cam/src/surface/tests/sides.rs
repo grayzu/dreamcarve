@@ -51,22 +51,28 @@ pub(super) const FACES: [Face; 2] = [Face::Top, Face::Bottom];
 
 /// How far the edge line a surface reads from a mesh may be from the
 /// shape's closed form, mm. A stretch of the outline (0.25 mm) holds
-/// one height, the middle of what the two faces reach within 0.002 mm
-/// of it; the outline a surface works with is the shape's within the
-/// thousandth of a millimetre its booleans keep; and a model's numbers
-/// are single precision. So the reading is off by half the difference
-/// of the two faces' lean beside the outline: nothing on the ball,
-/// whose faces lean alike, under a thousandth on the lens, and up to
-/// 0.06 mm round the spoon's bowl, whose underside drops away from the
-/// outline ten times as steeply as its hollowed top. (One-sided, phase
-/// 7 holds a rim, the higher face alone, to 0.05 mm on its ball:
-/// `rim::tests::RIM_RISE_MM`.) Both sides read the same line, so this
-/// moves where they meet, not whether.
+/// one band, from the lowest to the highest the two faces reach within
+/// 0.002 mm of it, and its edge line is the band rule's: the middle of
+/// the stock's thickness held to the band (the maintainer's decision of
+/// 2026-12-07). On a rounded edge, as these shapes have, the band is the
+/// facets' lean across that reach, so the line is read at the end of it
+/// nearer the middle of the stock, off by up to the whole of it: nothing
+/// on the ball, whose equator is the middle of its block; 0.0021 mm on
+/// the lens, whose upper cap leans about one in one at its rim, which is
+/// below the middle; and up to 0.11 mm round the spoon's bowl, whose
+/// edge is above the middle and whose underside drops away from the
+/// outline ten times as steeply as its hollowed top. (With the middle of
+/// the band, the rule until then, these were 0.0006 mm and 0.054 mm.)
+/// The outline a surface works with is the shape's within the thousandth
+/// of a millimetre its booleans keep, and a model's numbers are single
+/// precision. (One-sided, phase 7 holds a rim, the higher face alone, to
+/// 0.05 mm on its ball: `rim::tests::RIM_RISE_MM`.) Both sides read the
+/// same line, so this moves where they meet, not whether.
 pub(super) const fn edge_read_mm(name: &str) -> f64 {
     if matches!(name.as_bytes(), b"spoon") {
-        0.08
+        0.12
     } else {
-        0.002
+        0.0025
     }
 }
 
@@ -1623,8 +1629,11 @@ fn beyond_rect(p: Point, (x0, y0, x1, y1): (f64, f64, f64, f64)) -> f64 {
 ///   stock is turned over: *Around the model, down to its base* from
 ///   the bottom cuts round it to the bed, and says so; from the top it
 ///   stops at the cube's own bottom, 8 mm up, and says nothing.
-/// - That cube to its edge line from the bottom, 6 mm past it, half
-///   its height: the cut is at the bed all round, and it is said.
+/// - That cube to its edge line from the bottom, 10 mm past it: its wall
+///   crosses the middle of the stock, so its edge line is there, 10 mm
+///   above the bed from either face (the band rule of 2026-12-07), and
+///   10 mm past it the cut is at the bed all round, and it is said. From
+///   the top the cut stops at the cube's bottom, and says nothing.
 #[test]
 fn a_side_view_says_what_its_own_cut_frees() {
     let freed = |warnings: &[Warning]| {
@@ -1671,11 +1680,16 @@ fn a_side_view_says_what_its_own_cut_frees() {
             "{flip:?}"
         );
         assert_eq!(
-            said(Face::Bottom, Boundary::ToModelEdge, 6.0),
+            said(Face::Bottom, Boundary::ToModelEdge, 10.0),
             1,
             "{flip:?}"
         );
-        assert_eq!(said(Face::Top, Boundary::ToModelEdge, 6.0), 0, "{flip:?}");
+        assert_eq!(
+            said(Face::Bottom, Boundary::ToModelEdge, 9.0),
+            0,
+            "{flip:?}"
+        );
+        assert_eq!(said(Face::Top, Boundary::ToModelEdge, 10.0), 0, "{flip:?}");
     }
 }
 

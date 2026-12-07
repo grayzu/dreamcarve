@@ -6,9 +6,10 @@ maintainer the same day: a side is not a board (the code's name is
 `Face`), one mirror applied once through a side view of the project,
 the stock as two heightfields, format 33 kept, the never-loose check
 from the project alone with the thresholds given here, and slices 23 to
-36. "Open questions" says which of its questions are settled and which
-one is open. A slice amends it in the commit that changes what it
-describes.
+36. "Open questions" says which of its questions are settled; the last
+that was open, 7, the edge line of an upright wall, was settled by the
+maintainer on 2026-12-07. A slice amends it in the commit that changes
+what it describes.
 **Functional spec:** `two-sided.md` (capabilities 155–170, acceptance
 195–207, S28–S30), accepted 2026-12-06.
 **Augments:** `design.md`. Slice numbers continue from its 22.
@@ -48,11 +49,15 @@ A two-sided project is one stock cut from two faces. Six ideas carry it.
   the stock gains a second heightfield where a male board gains a second
   plan.
 - **The edge line, from one mesh.** Round a model each side cuts down to
-  the middle of what the model has at its outline (the mean of the
-  highest and the lowest the mesh reaches there), less *Past the edge
-  line*. Both numbers are read from the mesh a side view already holds,
-  and the turn maps one side's edge line onto the other's exactly, so
-  the two sides meet without either knowing the other.
+  where the model is widest at its outline, less *Past the edge line*:
+  from the highest and the lowest the mesh reaches there, that height
+  where they are one, and where they are a band (an upright wall) the
+  middle of the stock's thickness, held to the band (the band rule,
+  open question 7, settled 2026-12-07). The numbers are read from the
+  mesh a side view already holds, the middle is the one height the turn
+  leaves where it is, and the turn maps one side's edge line onto the
+  other's exactly, so the two sides meet without either knowing the
+  other.
 - **Tabs are a raised floor.** A model tab is a stretch of the outline
   with a thickness. Each side's surface has its floor raised over the
   tab's footprint to half the thickness above the edge line, by the code
@@ -452,9 +457,10 @@ pub struct ToolRun { /* label, tool, toolpath, board */ pub side: Face }
 
 // dc_cam::surface
 impl Surface {
-    /// The edge line beside the models at `p`: the mean of the highest
-    /// and the lowest the meshes reach at the nearest point of the
-    /// outline. `None` where `continued_at` has no rim.            (new)
+    /// The edge line beside the models at `p`: from the highest and the
+    /// lowest the meshes reach at the nearest point of the outline, by
+    /// the band rule (open question 7, as settled). `None` where
+    /// `continued_at` has no rim.                                  (new)
     pub fn edge_at(&self, p: Point) -> Option<f64>;
     /// What this operation leaves beside the models at the point of the
     /// outline `at`, looking `outward` (a unit vector).            (new)
@@ -872,10 +878,17 @@ faceted ball (worklog, 2026-12-06) is read 0.05 mm low from the other
 face, and the mean is the equator.
 
 **An upright edge.** A model with a wall at its outline (a slab) has
-`hi` at the wall's top and `lo` at its foot, so each side cuts half way
-down the wall at 0. That differs from a one-sided project, where the
-rim is the top and nothing is cut round the model, and it is what
-functional 162 asks: after both sides the stock is cut through.
+`hi` at the wall's top and `lo` at its foot. The edge line is then
+`clamp(m, lo, hi)`, `m` the middle of the stock's thickness: the
+middle itself where the wall crosses it, and the end of the wall
+nearest it where the wall is wholly above or below it (the band rule,
+the maintainer's decision of 2026-12-07; open question 7). Each side
+cuts to that line at 0. That differs from a one-sided project, where
+the rim is the top and nothing is cut round the model, and it is what
+functional 162 asks: after both sides the stock is cut through. Seen
+from the bottom view the band is `T − hi` to `T − lo` and the middle
+is `T − m = m`, so that view's line is `T −` this one: the band rule
+needs no second formula to meet itself.
 
 **Past the edge line** is the user's number, positive to overlap. The
 generator reads it through `Surface` and nowhere else. The model below
@@ -895,8 +908,10 @@ beside it along a wall, as *Around the model* does.
   a flag, and without it reads no lowest, so a one-sided rim is the
   numbers it was.
 - **The band, in one place.** `rim::edge_of_band(highest, lowest)` is
-  the only place the middle is taken, with open question 7 named in
-  its rustdoc. Another answer is that function's body.
+  the only place the band is turned into a line, with open question 7
+  named in its rustdoc. Another answer is that function's body. (Built
+  as the middle of the band; the band rule of 2026-12-07 replaced that
+  body, below.)
 - **Where two stretches are as near** (off a corner of the outline)
   `Rim::edge_at` is the middle of their edges, where `Rim::at` is the
   higher. The other side reads each stretch at `T −` this one's, so a
@@ -945,6 +960,61 @@ beside it along a wall, as *Around the model* does.
   `surface_frees_model` read the view as any project: the last says
   what this side's own cut frees as the stock lies, and nothing of the
   two sides together.
+
+*As built (the band rule, the maintainer's decision of 2026-12-07;
+open question 7):*
+
+- **The rule.** `edge = clamp(m, lo, hi)` of each stretch, `m` the
+  middle of the stock's thickness: `rim::edge_of_band(highest, lowest,
+  mid)` is still the one place it is made, written `mid.min(hi).max(lo)`
+  (no panic on a band read upside down; a middle that is not a number
+  is held to the band's top). `Rim::of` takes the middle in place of a
+  flag, `None` for a one-sided rim, which reads no lowest and is the
+  numbers it was. Where two stretches are as near, `Rim::edge_at` is
+  still the middle of their edges.
+- **Where "mid-stock" comes from.** `dc_project::Turn::mid_z_mm`, half
+  the thickness: the height the half turn is made about, so the one
+  height `Turn::z_mm` leaves where it is, to the bit (held by
+  `the_middle_of_the_thickness_is_where_the_turn_leaves_it`).
+  `Surface::build` asks it of the view it is given, only where an edge
+  line is read (two sides, and *To the model's edge* or a model tab), so
+  the top view and the bottom view take the same plane of the stock and
+  no second formula is written. Internal Z is from the bed whatever the
+  Z zero, so the zero changes nothing (held on the written programs of
+  both zeros).
+- **Every reader has it from there:** both surface operations and every
+  strategy (`continued_at`, the grids' `beside_over`, `floor_at`), *Past
+  the edge line*, a model tab's height (`e ± thickness/2` about the line
+  read at the tab, so on a walled part a tab sits about mid-stock and is
+  not cut short by the stock's faces), the never-loose check and the
+  simulation's design (both through `Surface`). The window draws a tab
+  in plan only, and reads no edge line. Centre in thickness read the
+  band at its own middle until it was changed to the model's height
+  ("Linked models and copies", below).
+- **Measured** (`surface::tests::sides`, `tabs`, `held`; ball nose
+  3.175 mm). On walls (`a_wall_is_cut_to_mid_stock_or_its_nearest_end_
+  from_each_side`, `dc_job` `tests/sides/band.rs`): a cube from 3 to
+  15 mm in 20 mm stock is cut round to 10 mm from both faces (9 mm
+  before), one from 14 to 26 mm in 26 mm to its foot, 14 mm (20 before),
+  a mesa whose wall is 4 to 9 mm in 20 mm to 9 mm (6.5 before); on the
+  written programs of a block in 26 mm stock, both flips and both Z
+  zeros, each side's deepest cut outside the outline is the rule's
+  plane within the written rounding, the two views' lines agree within
+  10⁻⁹ mm, and the deeper side cuts 13, 15 and 16 mm where it cut 16,
+  19.5 and 20 mm. The faceted shapes have small bands at their facets,
+  so their lines moved to the end of the band nearer the middle: the
+  edge is read within 0.0021 mm of the closed form on the lens (0.0006
+  before), 10⁻⁶ on the ball (its equator is its block's middle: no
+  change) and 0.108 mm round the spoon's bowl (0.054 before); the tests'
+  reading allowance is 0.0025 and 0.12 mm (0.002 and 0.08 before). The
+  fin at 0 on the lens is 0.040 and 0.043 mm on the two flips (0.043
+  on both), the ball's 0.76 and the
+  spoon's 0.43 mm are unchanged; the tabs' thickness left is unchanged
+  within 0.0011 mm (the spoon's thickest tab 5.014 of 5 where it was
+  5.015); how far a cutter is under the tab body worked out from the
+  closed form is 0.0098 mm on the spoon (0.0016) and 0.0021 on the lens
+  (0.0006): the body is about the line as read, and that is the
+  reading. No gouge moved.
 
 ### Model tabs
 
@@ -2264,8 +2334,9 @@ Design questions, each with what this spec takes. 3 to 7 are places
 where the functional spec is wrong or cannot be met as written; they
 are the maintainer's to settle and are not reinterpreted silently.
 On 2026-12-06 the maintainer agreed 1, 2 and 9 and settled 3 to 6 as
-taken, and the functional spec was amended to say them. **7 is open.**
-The rest stand as taken until someone asks.
+taken, and the functional spec was amended to say them. On 2026-12-07
+they settled 7 (the band rule). The rest stand as taken until someone
+asks.
 
 | # | Question | Taken, and why |
 | --- | --- | --- |
@@ -2275,7 +2346,7 @@ The rest stand as taken until someone asks.
 | 4 | **Functional 160 and 165 disagree.** 160 and 168 fix the cut order: all of the top, one turn, all of the bottom. Then a bottom rough can never be cut before a top finish, and the sequence 165 warns of (and open question 7 allows) cannot be written at all: it needs two turns. | **Settled 2026-12-06** as taken; functional 165, its open question 7 and acceptance 202 now say it. One turn, as 160 and 168 say. `side_order` is raised from the list's order, where a file can still say it, and tells the user the top is cut first. Acceptance 202 is carried in that reading. Either drop 165's second half, or allow more than one turn (a larger change: programs, the simulation and S29 all count turns). |
 | 5 | **Functional 155 and 163 disagree** on tabs: "every placed tab belongs to one side", and a model's tab is left by both sides. And an Inlay's male board has no side, though S28 has every program name one. | **Settled 2026-12-06** for the tabs, as taken; functional 155 and 163 now say it: a tab on a model belongs to the model, a bridge both sides leave. A Profile's tab has a side; a model tab has none. A male program is of neither side, named `-male-` as now, with no side line. |
 | 6 | **Functional 160: "every kind works on either side."** A Photo V-Carve carves a picture, and a bitmap is a rectangle with pixels and no transform: mirroring it means a mirrored reading of its pixels in every reader, or a second picture. A surface operation on a heightmap from below sees a flat face. | **Settled 2026-12-06** as taken; functional 160 now says it. Photo V-Carve on the bottom is refused (`photo_on_bottom_side`) in this sub-phase; every other kind works. A heightmap from below is its flat underside, which is true and is cut as a plane. The cost of the picture is a pixel rule with a flip in `dc-project`'s bitmap reader and its two users. |
-| 7 | **Functional 162 on an upright edge.** "The line where the model is widest" is a band on a model with a wall at its outline. Read as the one-sided rim, neither side would cut the wall and the part would never come through. | **Open.** The maintainer has asked what this means and has not decided (functional open question 11). Taken until they do: the edge line is the middle of the band; each side cuts half the wall. A one-sided project keeps its rim. Built so in slice 28, in one function, `dc_cam::surface::rim::edge_of_band`: another answer changes that function and the tests that name the band (`a_slab_is_cut_half_way_down_its_wall_from_each_side`). |
+| 7 | **Functional 162 on an upright edge.** "The line where the model is widest" is a band on a model with a wall at its outline. Read as the one-sided rim, neither side would cut the wall and the part would never come through. | **Settled 2026-12-07** by the maintainer (functional open question 11): the middle of the stock's thickness wherever the wall crosses it; where the wall lies wholly above or below the middle, the end of the wall nearest it: in the project's Z, `edge = clamp(mid-stock, lowest of the band, highest of the band)`. With the middle of the wall, taken from slice 28 until then, a wall mostly in the top half made the bottom side cut much deeper than it needed to; mid-stock makes both sides' deepest cut as shallow as it can be. Where there is no band nothing changes, and a one-sided project keeps its rim. Built in `dc_cam::surface::rim::edge_of_band`, the middle from `Turn::mid_z_mm` ("The edge line, from both faces", the band rule's "As built"); held by `a_wall_is_cut_to_mid_stock_or_its_nearest_end_from_each_side` and `dc_job` `tests/sides/band.rs`. |
 | 8 | What `holding` does not see. | Restated by slice 30 as built: it now counts every enabled operation of both sides, whatever it names, as what it may sweep, and holds a model only through stock joined to the remainder, so a Profile round a larger shape that encloses it, or a Pocket across its tab, is counted ("The part is never left loose", "As built"). Still open: a tab's strength is not judged beyond 0.2 mm of web and 2 mm of the outline; parts that are 2D shapes are not asked; what counts as the remainder (as built, the border cells no operation may cut, so facing the whole stock leaves none and refuses). Is a piece count in the Simulate step's Result, as a fact, wanted? |
 | 9 | One held stretch: when is it "one tab"? | **Agreed 2026-12-06**, with the other thresholds of the never-loose check. When it is shorter than a quarter of the perimeter. A part held along half its outline by standing stock does not swing. The quarter is a judgement. |
 | 10 | Does the 3D view turn the stock over at the marker? | **Decided 2026-12-07.** The picture stays in project space and the bottom's tool comes from below; the view goes to *Bottom* with the switch, and with the playback unless the user moved it by hand ("Visual design → Simulate"). |

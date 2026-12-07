@@ -724,12 +724,14 @@ _Avoid_: Placed tab (for a model's), model bridge, sprue
 
 **Edge Line**:
 Where the two sides of a two-sided project meet round a model
-(capability 162): along each stretch of the model's outline, half way
-between the highest and the lowest the model reaches there. On a
-rounded edge it is the model's widest line; on an upright wall it is
-half way down the wall (a choice not yet confirmed: functional spec,
-open question 11). With the boundary *To the model's edge* each side's
-surface operations cut round the model down to it. A one-sided
+(capability 162): along each stretch of the model's outline, from the
+highest and the lowest the model reaches there. On a rounded edge,
+where the two are one height, it is the model's widest line; on an
+upright wall it is the middle of the stock's thickness wherever the
+wall crosses it, and otherwise the end of the wall nearest that middle
+(the band rule, settled by the maintainer on 2026-12-07: functional
+spec, open question 11). With the boundary *To the model's edge* each
+side's surface operations cut round the model down to it. A one-sided
 project's surface operations stop at the **rim** instead.
 _Avoid_: Parting line, equator, rim (the rim is the one-sided height,
 the model's height seen from above at its outline)

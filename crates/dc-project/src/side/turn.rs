@@ -215,8 +215,9 @@ impl Turn {
     /// of 2026-12-07).
     #[must_use]
     pub fn mid_z_mm(&self) -> f64 {
-        // Not built yet (red).
-        0.0
+        // Exact: `T − T/2` is `T/2` to the bit for any thickness a stock
+        // may have.
+        self.thickness_mm / 2.0
     }
 
     /// Where the point `p` of one side's frame is in the other's,

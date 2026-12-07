@@ -28,10 +28,12 @@ const PAST_MM: f64 = 0.5;
 
 /// How far the edge line read from a mesh may be from the shape's
 /// closed form, mm (`dc_cam`'s `surface::tests::sides::edge_read_mm`,
-/// which says why): under a thousandth on the lens and the ball, up to
-/// 0.06 mm round the spoon's bowl.
+/// which says why): the line is read at the end of the facets' band
+/// nearer the middle of the stock (the band rule of 2026-12-07), 0.0021
+/// mm off on the lens, nothing on the ball, up to 0.11 mm round the
+/// spoon's bowl.
 fn edge_read_mm(name: &str) -> f64 {
-    if name == "spoon" { 0.08 } else { 0.002 }
+    if name == "spoon" { 0.12 } else { 0.0025 }
 }
 
 /// A shape with two faces in a stock cut from both sides, with its four

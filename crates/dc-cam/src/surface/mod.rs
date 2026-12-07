@@ -87,7 +87,7 @@ use crate::{CamError, Toolpath, Warning};
 use boundary::{Bounds, Cut, Placed, TabFootprint, Target};
 use dc_geometry::{EPS_MM, HeightGrid, Point, Rect, Region, TriMesh};
 use dc_project::{
-    Boundary, InstanceId, OperationId, Project, SurfaceFinishOp, SurfaceRoughOp, ToolKind,
+    Boundary, InstanceId, OperationId, Project, SurfaceFinishOp, SurfaceRoughOp, ToolKind, Turn,
 };
 
 /// The toolpath of Surface Rough `op` on `project`, in project space
@@ -544,9 +544,20 @@ impl Surface {
                 past_edge_mm,
             });
         }
+        // The middle of the stock's thickness, which the edge line of a
+        // model with an upright wall is held to (the band rule): asked
+        // of the turn only where an edge line is read, in a stock cut
+        // from both sides, so it is one plane from either face.
+        let mid_stock_mm = || -> Result<f64, CamError> {
+            Ok(Turn::of(project).map_err(held::no_view)?.mid_z_mm())
+        };
         let rim = match (&mesh, asked.boundary) {
             (Some(mesh), Boundary::ToModelEdge) => {
-                rim::Rim::of(&outline, mesh, past_edge_mm.is_some())
+                let edge_mid_mm = match past_edge_mm {
+                    Some(_) => Some(mid_stock_mm()?),
+                    None => None,
+                };
+                rim::Rim::of(&outline, mesh, edge_mid_mm)
             }
             _ => None,
         };
@@ -572,9 +583,10 @@ impl Surface {
             let edges = if past_edge_mm.is_some() {
                 rim.as_ref()
             } else {
+                let mid_mm = mid_stock_mm()?;
                 read = mesh
                     .as_ref()
-                    .and_then(|mesh| rim::Rim::of(&outline, mesh, true));
+                    .and_then(|mesh| rim::Rim::of(&outline, mesh, Some(mid_mm)));
                 read.as_ref()
             };
             let around = boundary::model_tab::Around {
@@ -800,12 +812,14 @@ impl Surface {
     }
 
     /// The models' edge line beside them at `p`, mm above the stock
-    /// bottom: the middle of the highest and the lowest the mesh
-    /// targets reach at the nearest point of their outline (the `rim`
-    /// module's `edge_of_band`, which holds what is taken for a model
-    /// with an upright wall there). It is what this side and the other
-    /// both cut down to: the other side's view reads `thickness −` this
-    /// at the same place of the stock.
+    /// bottom: from the highest and the lowest the mesh targets reach at
+    /// the nearest point of their outline, by the band rule (the `rim`
+    /// module's `edge_of_band`; the maintainer's decision of
+    /// 2026-12-07): that height where the two are one, and where they
+    /// are a band (an upright wall), the middle of the stock's thickness
+    /// if the band crosses it, else the end of the band nearest it. It is
+    /// what this side and the other both cut down to: the other side's
+    /// view reads `thickness −` this at the same place of the stock.
     ///
     /// `None` where [`Surface::continued_at`] reads no edge line: with
     /// one side, with any boundary but *To the model's edge*, inside

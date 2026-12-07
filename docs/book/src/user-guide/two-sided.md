@@ -249,17 +249,28 @@ stock round the model is cut through (below).
 
 ## The edge line
 
-The **edge line** is where the two sides meet round a model. Along
-each stretch of the model's outline it is half way between the highest
-and the lowest the model reaches there:
+The **edge line** is where the two sides meet round a model: where the
+top side stops and the bottom side takes over. Along each stretch of
+the model's outline DreamCarve reads the highest and the lowest the
+model reaches there:
 
 - on a rounded edge (a spoon, a lens), where the two faces meet at the
-  model's widest line, it is that line;
+  model's widest line, the two are one height, and the edge line is
+  that line;
 - on an upright edge (a slab, a part with a vertical wall at its
-  outline) it is half way down the wall, so each side cuts to the
-  middle of the wall.
+  outline) the wall is a band of heights, and the edge line is the
+  middle of the stock's thickness wherever the wall crosses it. Where
+  the wall lies wholly above or below the middle of the stock, it is
+  the end of the wall nearest the middle: the foot of a wall that is
+  all in the top half, the top of one that is all in the bottom half.
 
-<!-- The upright-edge rule (the middle of the wall) is what the build does; the maintainer has not decided it (functional spec, open question 11; design, open question 7). Do not present it as settled. -->
+Taking the middle of the stock keeps both sides' deepest cut round the
+model as shallow as it can be: neither side has to reach further than
+half the thickness unless the wall is out of its reach. For example, a
+block 16 mm tall from 8 to 24 mm above the bed of 26 mm stock is cut
+round to 13 mm from both faces, 13 mm deep from each; a block from 15
+to 24 mm is cut round to its foot, 15 mm, so the top side cuts 11 mm
+deep and the bottom side 15 mm.
 
 With the boundary *To the model's edge*, outside the model's outline
 each side's surface operations go down to the edge line and no lower,

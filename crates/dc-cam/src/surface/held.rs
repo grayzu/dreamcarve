@@ -612,7 +612,7 @@ fn rank(holding: &Holding) -> (u8, f64) {
 
 /// The error for a stock that has no bottom side's view: validation
 /// reports each first.
-fn no_view(reason: SideError) -> CamError {
+pub(crate) fn no_view(reason: SideError) -> CamError {
     match reason {
         SideError::NoThickness => CamError::MissingThickness,
         SideError::OneSided | SideError::StockSize => {
