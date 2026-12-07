@@ -105,9 +105,16 @@ pub fn checked_projects() -> Vec<Fixture> {
 /// with its model `shape`, alone on a stock of `stock_mm` (width,
 /// height, thickness) turned over by `flip`: the shape's own numbers
 /// moved by `at` in plan, standing from `z_bottom_mm` above the bed. No
-/// tab and no alignment hole: `o2` and `o3` rough and finish the top,
-/// `o4` and `o5` the bottom, each to the model's edge and
-/// `past_edge_mm` past the edge line.
+/// alignment hole: `o2` and `o3` rough and finish the top, `o4` and `o5`
+/// the bottom, each to the model's edge and `past_edge_mm` past the edge
+/// line.
+///
+/// A part with no tab and no skin is refused (S29, slice 30). So where
+/// the sides meet or pass each other (`past_edge_mm >= 0`) the fixture's
+/// four model tabs, 6 mm wide and 6 mm thick, stand at
+/// [`TAB_FRACTIONS`] of the way round the shape's outline, four places a
+/// quarter apart; where a band is left between the sides
+/// (`past_edge_mm < 0`) the band holds the part and there is no tab.
 pub fn two_faced_project(
     shape: &TwoFaced,
     stock_mm: (f64, f64, f64),
@@ -163,7 +170,16 @@ pub fn two_faced_project(
         .expect("the model's definition");
     definition.profiles = vec![outline];
     project.definitions.retain(|id, _| *id == of);
-    project.model_tabs.clear();
+    if past_edge_mm < 0.0 {
+        project.model_tabs.clear();
+    } else {
+        for (tab, at) in project.model_tabs.iter_mut().zip(TAB_FRACTIONS) {
+            let p = on_outline(&shape.outline(), at);
+            tab.profile = 0;
+            tab.x_mm = p.x;
+            tab.y_mm = p.y;
+        }
+    }
     project.operations.retain(|op| op.id().as_str() != "o1");
     for op in &mut project.operations {
         match op {
@@ -173,6 +189,40 @@ pub fn two_faced_project(
         }
     }
     project
+}
+
+/// Where [`two_faced_project`] stands its four model tabs: these
+/// fractions of the way round the shape's outline, from its first point
+/// (on the ball, at +X), a quarter apart. On the ball they are its four
+/// diagonals, as the committed fixture's tabs are: away from the two
+/// places a Parallel finish's passes, which run along X, come down to
+/// the foot of the ball beside the equator. A tab there would hold the
+/// finish up where it reaches lowest, and the tests that measure how far
+/// each side comes down (`the_ball_is_cut_to_its_equator_from_both_
+/// sides`) would measure the tab.
+pub const TAB_FRACTIONS: [f64; 4] = [0.125, 0.375, 0.625, 0.875];
+
+/// The point `at` of the way round the closed `outline` (its last point
+/// joined to its first), measured from its first point.
+pub fn on_outline(outline: &[Point], at: f64) -> Point {
+    let lengths: Vec<f64> = outline
+        .iter()
+        .zip(outline.iter().cycle().skip(1))
+        .map(|(a, b)| a.distance_to(*b))
+        .collect();
+    let mut left_mm = at.rem_euclid(1.0) * lengths.iter().sum::<f64>();
+    for ((a, b), length_mm) in outline
+        .iter()
+        .zip(outline.iter().cycle().skip(1))
+        .zip(&lengths)
+    {
+        if left_mm <= *length_mm {
+            let t = left_mm / length_mm;
+            return Point::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
+        }
+        left_mm -= length_mm;
+    }
+    *outline.first().expect("an outline has a point")
 }
 
 /// Acceptance 199's ball in its block: a ball of 10 mm (48 sectors, 24

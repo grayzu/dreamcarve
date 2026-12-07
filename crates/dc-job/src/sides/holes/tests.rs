@@ -434,3 +434,40 @@ fn a_project_with_no_pair_gets_the_hint() {
         assert_eq!(alignment_hint(&project), None, "{flip:?}");
     }
 }
+
+/// The hint is one of `project_checks`' findings (so `check`, the
+/// Warnings panel and the export read it), a hint by its code, and never
+/// an error: a project with no pair is still written. With a pair, and
+/// with one side, `project_checks` says nothing of it.
+#[test]
+fn project_checks_carries_the_hint() {
+    let count = |project: &Project| {
+        let findings = crate::build::project_checks(project, &[]);
+        assert!(
+            findings
+                .errors
+                .iter()
+                .all(|f| f.code.as_deref() != Some(NO_ALIGNMENT_HOLES_CODE)),
+            "{:?}",
+            findings.errors
+        );
+        findings
+            .warnings
+            .iter()
+            .filter(|f| f.code.as_deref() == Some(NO_ALIGNMENT_HOLES_CODE))
+            .inspect(|f| {
+                assert_eq!(f.tier, Tier::Hint);
+                assert_eq!(f.field.as_deref(), Some("stock.sides"));
+            })
+            .count()
+    };
+    assert_eq!(Tier::of_warning_code(NO_ALIGNMENT_HOLES_CODE), Tier::Hint);
+    assert_eq!(count(&bare(60.0, 60.0, Flip::LeftToRight)), 1);
+    assert_eq!(count(&bare(60.0, 60.0, Flip::FrontToBack)), 1);
+    assert_eq!(count(&two_sided_project()), 0);
+    let mut one_sided = bare(60.0, 60.0, Flip::LeftToRight);
+    one_sided.stock.sides = Sides::One;
+    one_sided.operations.clear();
+    one_sided.model_tabs.clear();
+    assert_eq!(count(&one_sided), 0);
+}

@@ -65,11 +65,12 @@ pub enum Tier {
 
 impl Tier {
     /// The tier of a warning with `code`: a hint for
-    /// `tool_change_avoidable` and `unused_tool`, a warning otherwise.
+    /// `tool_change_avoidable`, `unused_tool` and `no_alignment_holes`, a
+    /// warning otherwise.
     #[must_use]
     pub fn of_warning_code(code: &str) -> Self {
         match code {
-            "tool_change_avoidable" | "unused_tool" => Self::Hint,
+            "tool_change_avoidable" | "unused_tool" | sides::NO_ALIGNMENT_HOLES_CODE => Self::Hint,
             _ => Self::Warning,
         }
     }
@@ -738,7 +739,53 @@ pub fn project_checks(project: &Project, ops: &[EmitOp]) -> Findings {
             findings.push(finding);
         }
     }
+    held(project, &mut findings);
     findings
+}
+
+/// What only both sides of a two-sided project can say, read from the
+/// project as drawn and added to `findings`; nothing for a project with
+/// one side.
+///
+/// - `side_order` ([`order::sides`], functional 165).
+/// - S29 ([`dc_cam::surface::holding`], functional 164): for each model
+///   that operations of both sides cut round and nothing holds, an error
+///   on the operation that frees it, so that nothing is written for
+///   either side; for one held in one short place, `part_on_one_tab`.
+///   When it cannot be worked out, because an operation that cuts round
+///   a model cannot be read, that is an error too: a part not known to
+///   be held is not cut. The emitter asks again, whatever it is given.
+fn held(project: &Project, findings: &mut Findings) {
+    if !project.stock.sides.is_two() {
+        return;
+    }
+    if let Some(hint) = sides::alignment_hint(project) {
+        findings.push(hint);
+    }
+    for w in order::sides(project) {
+        let message = match w.op() {
+            Some(op) => format!("operation `{op}`: {w}"),
+            None => w.to_string(),
+        };
+        findings.push(Finding::warning(w.code().as_str(), message).for_op(w.op().cloned()));
+    }
+    match dc_cam::surface::holding(project) {
+        Ok(all) => {
+            for holding in &all {
+                if let Some(error) = holding.loose(project) {
+                    findings.push(
+                        Finding::error(error.to_string()).for_op(holding.freed_by.clone()),
+                    );
+                }
+                if let Some(w) = holding.on_one_tab() {
+                    findings.push(Finding::warning(w.code().as_str(), w.to_string()));
+                }
+            }
+        }
+        Err(e) => findings.push(Finding::error(format!(
+            "whether each part stays held once both sides are cut cannot be worked out, so nothing is written: {e}"
+        ))),
+    }
 }
 
 /// Emits the programs of `ops`, adding the export warnings, or the error,
@@ -886,7 +933,14 @@ pub fn finish(
     estimate: &EstimateConfig,
 ) -> Finished {
     let mut findings = project_checks(project, generated);
-    let programs = emit(project, generated, split, date, &mut findings);
+    // The checks' only errors are of a two-sided project: a part left
+    // loose (S29), which is said once, on the operation that frees it.
+    // The emitter would refuse it again.
+    let programs = if findings.has_errors() {
+        Vec::new()
+    } else {
+        emit(project, generated, split, date, &mut findings)
+    };
     let (programs, total_line) = summarize(project, generated, programs, split, estimate);
     Finished {
         findings,

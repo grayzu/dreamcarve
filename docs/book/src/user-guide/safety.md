@@ -564,7 +564,6 @@ programs and the bottom side's. What DreamCarve checks for them:
   anything is written: a model that both sides cut round, with no tab
   and no skin, stops the export for both sides
   ([What holds the part](two-sided.md#what-holds-the-part)).
-  <!-- TODO(slice 30): S29's never-loose check is not merged yet; until it is, nothing stops a two-sided model with no tab and no skin from being exported. Verify this item against the build. -->
 
 What it does not check, so you must:
 

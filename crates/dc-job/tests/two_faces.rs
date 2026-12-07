@@ -1147,6 +1147,33 @@ fn surface_programs_cut_the_underside(
         .map(|p| p.z)
         .fold(f64::INFINITY, f64::min);
     let lift_mm = at.2 - lowest_mm;
+    // A model tab raises the floor within the cutter's radius of its bar
+    // (slice 29), inside the outline too, so beside a tab the underside
+    // is left proud of the model by up to the tab's own half thickness:
+    // stock the tab leaves on purpose, cut off by hand. Measured on the
+    // spoon's four tabs: 1.6 mm. Those cells are left out of the uncut
+    // check below, and only of it: no cell is left out of the gouge
+    // check. A cell is beside a tab within half the tab's width, a
+    // cutter's diameter and the cell's reach of the tab's point.
+    let tabs: Vec<(Point, f64)> = project
+        .model_tabs
+        .iter()
+        .map(|tab| {
+            let instance = project
+                .instances
+                .iter()
+                .find(|i| i.id == tab.instance)
+                .expect("the tab's model");
+            (
+                instance.transform.apply(Point::new(tab.x_mm, tab.y_mm)),
+                tab.width_mm / 2.0 + 2.0 * BALL_NOSE_RADIUS_MM + 1.5 * cell_mm,
+            )
+        })
+        .collect();
+    let beside_a_tab = |p: Point| {
+        tabs.iter()
+            .any(|(at, near_mm)| at.distance_to(p) <= *near_mm)
+    };
     let (mut proud_mm, mut into_mm, mut under) = (0.0_f64, 0.0_f64, 0_usize);
     for j in 0..cut.grid.ny() {
         for i in 0..cut.grid.nx() {
@@ -1175,7 +1202,9 @@ fn surface_programs_cut_the_underside(
                 panic!("{what}: open under the model at {centre:?}");
             };
             under += 1;
-            proud_mm = proud_mm.max(lift_mm + least_mm - under_mm);
+            if !beside_a_tab(centre) {
+                proud_mm = proud_mm.max(lift_mm + least_mm - under_mm);
+            }
             into_mm = into_mm.max(under_mm - (lift_mm + most_low_mm));
         }
     }
@@ -1327,8 +1356,25 @@ fn a_band_left_is_uncut_on_both_faces() {
         println!("measured: {flip:?}: thinnest {} mm", solid.thinnest_mm);
         assert_approx_eq!(solid.thinnest_mm, 2.0, 0.05);
 
-        let level = ball_in_block(flip, 0.0);
-        let past = ball_in_block(flip, 1.0);
+        // The same project, tab-less as it is, with the sides meeting
+        // and passing: the designs are compared, and only *Past the edge
+        // line* may differ between them. (`ball_in_block` gives a project
+        // whose sides meet its four model tabs, which a design asks to
+        // stand; nothing here is exported, so the never-loose check,
+        // which is the export's, is not asked.)
+        let with_past = |mm: f64| {
+            let mut project = short.clone();
+            for op in &mut project.operations {
+                match op {
+                    Operation::SurfaceRough(rough) => rough.past_edge_mm = mm,
+                    Operation::SurfaceFinish(finish) => finish.past_edge_mm = mm,
+                    _ => {}
+                }
+            }
+            project
+        };
+        let level = with_past(0.0);
+        let past = with_past(1.0);
         // A cell 1.25 mm outside the equator, off both centre lines:
         // where the ball nose's centre runs round the ball, a radius
         // and a little out, and so where its tip comes lowest.
@@ -1399,8 +1445,30 @@ fn a_band_left_is_uncut_on_both_faces() {
             );
             assert!(area_mm2 > 40.0, "{what}: {area_mm2}");
             // Cut to the line, what is reported is the fillet alone,
-            // in pieces and under the millimetre.
-            let (level, cut) = ball_cut(flip, 0.0);
+            // in pieces and under the millimetre. Of the ball as stopped
+            // short, tab-less, with the sides meeting: generated an
+            // operation at a time (`generate_operation`), below the
+            // export and its never-loose check, which would refuse it,
+            // since only the cut is measured here. (`ball_cut(flip, 0.0)`
+            // has its four model tabs, and a tab is uncut material
+            // asked to stand: 1.19 mm beside a tab, measured.)
+            let level = with_past(0.0);
+            let runs: Vec<EmitOp> = [Face::Top, Face::Bottom]
+                .into_iter()
+                .flat_map(|side| {
+                    level
+                        .operations
+                        .iter()
+                        .filter(move |op| op.face() == side)
+                        .flat_map(|op| {
+                            let made = dc_job::generate_operation(&level, op.id());
+                            assert!(!made.findings.has_errors(), "{:?}", made.findings);
+                            made.runs
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            let cut = Cut::on_cells(&level, runs, CELL_MM);
             let asked = design_on(&level, &cut.board, &cut.generated, cut.grid, face);
             let found = compare(cut.field(face), &asked, UNCUT_MM, GOUGE_MM);
             let most_mm = found

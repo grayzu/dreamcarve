@@ -1120,6 +1120,121 @@ A model only the top side cuts round is not this check's: it is
 `surface_frees_model`, a warning, as today. What the check does not
 see is in open question 8.
 
+*As built (slice 30), in `dc-cam` `surface/held.rs`, and where it
+departs from the above:*
+
+- **Every operation, whatever it names** (open question 8, as the
+  coordinator asked on 2026-12-07). Step 1 is replaced: every enabled
+  operation of both sides is cut in, in cut order, and every model of
+  the project is asked once both sides have an enabled operation (a
+  model nothing cuts round is held by the stock round it). Step 3 is
+  widened: an operation other than a surface one is what it may sweep,
+  in project space, from its targets' placed paths and its tool, with
+  no generator read:
+  - a Profile: everything within its tool's diameter of its targets'
+    outlines, either side, and a lead's `2 × radius + overcut` more, to
+    its depth; where one of its own side's placed tabs it rises over
+    (`placed_tabs::crossed_by`) spans the whole cell, the tab's top (a
+    smooth tab's ramp). A tab request with no placed tab is not
+    counted.
+  - a Pocket and a Bore: the inside of their closed targets (even-odd,
+    so an island is left), to their depth.
+  - a Drill: its tool's disc at the middle of each target, to its
+    depth.
+  - an Engrave: its tool's radius either side of its paths, to its
+    depth.
+  - a V-Carve, an Inlay's female cut (its targets and boundary, a
+    tool's diameter and its margin beyond) and a Photo V-Carve (its
+    picture's rectangle, the whole stock if the picture is missing):
+    through the stock. How deep a V-bit goes is not read.
+  - a surface operation as step 3 has it, asked as below.
+- **A grid of cells, not one point per operation.** The stock is cut
+  into cells of 0.5 mm seen from above (larger past 16 million cells),
+  each keeping one span: from the highest any bottom side operation
+  cuts it up to, to the lowest any top side one cuts it down to. A
+  surface operation leaves a cell at the lowest of its middle and four
+  corners (a corner over a model, in the project's outlines or the
+  operation's own, is the part and is not asked): nothing where none
+  of its cutter can be over them (its radius and 0.05 mm from where
+  its centre may be; a rough 0.5 mm past its domain); a tab's top
+  where they are in a tab's own material (`TabFootprint::stands_at`);
+  else the floor, or `continued_at` with what a rough leaves above. A
+  swept footprint is grown by half a cell's diagonal and a Profile's
+  tab shrunk by it. A cell whose middle is in a model's outline, or
+  within 0.05 mm of it, is the part, never stock. One point per
+  operation, as step 5 has it, counted a Profile's tab at one face as
+  a hold although the other side's surfaces cut the stock away beyond
+  the kerf.
+- **Held at a point after operation `k`** (steps 4 and 5 replaced)
+  when the cell of standing stock beside it, the first outward whose
+  middle is no model's, is joined to the **remainder**: the cells on
+  the stock's outer border that no operation so far may cut, which the
+  stock is held by (the clamps, or the board under it). Joined is a
+  flood across the sides of cells, through cells in no model, each
+  keeping `FREE_SKIN_MM` of web and sharing that much height with the
+  one before. So a model is held only through stock that is itself
+  held: a web or a model tab that reaches only an island cut free by a
+  Profile round a drawn outline holds nothing. A cell any operation
+  may touch is no remainder, so a cut of *The whole stock* leaves none
+  (step 5's "beside it a tab holds nothing").
+- **`freed_by` is the first operation in cut order after which no
+  stretch is left**, so the part is held after every operation, not
+  only at the end. Material only goes, so a part held after the last
+  operation is held after each before it; the check asks nothing of
+  the order beyond the cut order itself (the top's operations in list
+  order, then the bottom's), and the order only says which operation
+  is named. A rough that leaves 0.2 mm or more above the edge line
+  leaves a skin that thick, so then the bottom's *finish* is named,
+  not its rough (acceptance 201 says the rough, which is true when the
+  rough cuts past the line).
+- **Stretches** shorter than `HOLD_LEAST_MM` hold nothing; held
+  stretches nearer each other than `HOLD_LEAST_MM` are one place
+  (two tabs side by side are one), joined round the outline's start.
+  `OnePlace` is one place shorter than `ONE_PLACE_SHARE` of the
+  perimeter. A model in several pieces is as its worst piece.
+- **A Profile's tabs and surfacing from both sides.** A placed tab
+  stands at the face its Profile cuts towards; the other side's
+  surfaces do not know it and cut the stock round the model to their
+  edge line. So after surfacing both sides to the edge line (*Past the
+  edge line* 0 or more) a Profile's tabs hold nothing: the ring the
+  surfaces cut through is wider than the Profile's kerf, and only a
+  model's own tabs, which both sides leave, cross it. Where the
+  surfaces leave a skin, a through Profile cuts it away but at its
+  tabs, and a tab holds where it reaches at least `FREE_SKIN_MM` into
+  the skin (from the bottom on the ball, 26 mm thick with its edge
+  line at 13 mm and a skin from 12 to 14 mm: a tab 14 mm high holds,
+  3 or 12.1 mm does not). A Profile cut round a model the surfaces do
+  not come beside counts with its own tabs as on one side.
+- **Fins and fillets** at the edge line (slice 28: 0.04–0.76 mm) are
+  never counted: only what no tip may cut is. The simulated stock
+  shows the ball joined by its fillet with both sides at the line, and
+  `holding` says loose (`a_fin_at_the_edge_line_holds_nothing`).
+- **Several models:** each is asked, and has its own error. A model
+  tab whose bar runs to another model holds neither, where the other
+  model is the bar's only way out: no model is stock to pass through.
+- **A model with a hole** is asked round its outer edge only (outlines
+  are filled, `model_outline`): what is cut in the hole is cut inside
+  the part. A model tab on the hole's edge cannot be read
+  (`SurfaceModelTab`), which stops export.
+- **Where it runs.** `dc_job::project_checks` (so `check`, the
+  window's Warnings panel, `build`, `build_setup` with or without a
+  side, `build_board` and `finish`): `PartLoose` as an error finding
+  on `freed_by`, `part_on_one_tab` and `side_order` as warnings, and an
+  `Err` from `holding` as an error finding (a part not known to be held
+  is not cut). `finish` emits nothing when the checks have an error
+  (before this slice they had none). `dc_gcode::emit_programs` and
+  `emit_with` (so `emit`) call `holding` on the project they are given,
+  first: `ExportError::PartLoose { op, instance }`, or `HoldUnknown {
+  reason }` when it cannot be worked out. Those two are the only
+  functions that make a `Program`. A one-sided project is asked
+  nothing in either place.
+- **Not seen:** parts that are 2D shapes and no model, whichever
+  sides cut them (out of scope; the coordinator's note of 2026-12-07);
+  a slug in a model's hole; how deep a V-bit goes (taken through); a
+  tab's strength beyond 0.2 mm of web and 2 mm of the model's outline;
+  a caller that hands the emitter a side's view as the project (no
+  caller does: each passes the project).
+
 ### Alignment holes
 
 `dc_job::sides::alignment_holes(project, diameter_mm) -> Result<Holes,
@@ -1166,11 +1281,11 @@ within 0.01 mm.
   operation. `Command::AddAlignmentHoles` carries the names and the
   Drill (`apply` has no string table): `dc_app::sides::add_alignment_holes`
   makes it, and refuses at the field what `alignment_holes` refuses.
-- **The hint is not yet in `project_checks`.** `dc_job::sides::alignment_hint`
-  is the finding (`Tier::Hint`, at `stock.sides`), and the Stock step
-  says it under the button; wiring it into `dc_job::project_checks` and
-  `Tier::of_warning_code` is two lines of `build.rs`, slice 30's file,
-  left for when slice 30 joins.
+- **The hint** is `dc_job::sides::alignment_hint` (`Tier::Hint`, at
+  `stock.sides`), said by the Stock step under the button, and, since
+  slice 30 joined, one of `dc_job::project_checks`' findings, so
+  `check` and the Warnings drawer list it (`Tier::of_warning_code`
+  knows its code).
 
 ### Cut order and the order warning (165)
 
@@ -1851,6 +1966,39 @@ range, the four cutters and *Around the model* too),
 `--side top` too), `one_tab_warns_and_exports`,
 `the_emitter_refuses_a_loose_part_whatever_it_is_told` (sabotage,
 S29: `emit_programs` given runs that `project_checks` never saw).
+As built: `dc_cam::surface::tests::held` has those (the first on all
+three shapes, both flips, the sides meeting and passing, and naming
+the bottom's finish where the rough leaves a skin), with
+`the_tabs_hold_each_shape_at_every_tab`,
+`a_tabbed_through_profile_holds_and_an_untabbed_one_does_not`,
+`a_profiles_tabs_do_not_outlast_surfacing_from_the_other_side`,
+`a_profiles_tabs_hold_where_they_reach_into_a_skin`,
+`a_model_with_a_hole_is_held_by_its_outer_edge`,
+`a_pocket_round_the_model_is_counted`,
+`a_tab_between_two_models_holds_neither`,
+`one_side_alone_is_not_this_checks`,
+`an_operation_that_cannot_be_read_is_an_error`,
+`cells_that_do_not_share_a_web_are_not_joined`,
+`a_drawn_outline_profiled_through_frees_the_model_inside_it`,
+`a_cut_across_a_model_tab_frees_what_it_held`,
+`a_drill_through_a_tab_leaves_too_little_to_hold`,
+`an_operation_far_from_the_model_changes_nothing` and
+`what_a_surface_leaves_beside_its_model`; `order::tests` has
+`a_bottom_rough_listed_before_the_top_finish_warns`. The `dc_job` tests
+are in `tests/sides/held.rs`: the three named, `a_loose_part_is_an_
+error_on_every_path` (three shapes, both flips, `project_checks`,
+`finish`, and `emit_programs` and `emit` on six post-processors),
+`a_bottom_rough_listed_before_the_top_finish_warns`,
+`a_tabbed_profile_through_a_skin_exports_and_an_untabbed_one_does_not`,
+`cuts_that_name_no_model_are_counted_on_every_path` (a frame cut out
+with and without tabs, cuts across both tabs, a Drill through both, a
+far Pocket: every path, and `Solid::pieces`),
+`holding_and_the_simulated_stock_agree` (`dc_sim::Solid::pieces` on
+the three shapes, both flips) and
+`a_fin_at_the_edge_line_holds_nothing`; `tests/cli/sides.rs` has
+`a_loose_part_is_not_exported` (`export`, `export --side` both sides,
+six post-processors, no file written; `check`) and
+`a_frame_cut_out_round_the_part_is_not_exported`.
 
 **The stock from both faces (slice 31)** `dc_sim::solid::`
 `a_cell_is_open_where_the_faces_meet`, `under_is_the_mirrored_cell`,
@@ -2065,7 +2213,7 @@ The rest stand as taken until someone asks.
 | 5 | **Functional 155 and 163 disagree** on tabs: "every placed tab belongs to one side", and a model's tab is left by both sides. And an Inlay's male board has no side, though S28 has every program name one. | **Settled 2026-12-06** for the tabs, as taken; functional 155 and 163 now say it: a tab on a model belongs to the model, a bridge both sides leave. A Profile's tab has a side; a model tab has none. A male program is of neither side, named `-male-` as now, with no side line. |
 | 6 | **Functional 160: "every kind works on either side."** A Photo V-Carve carves a picture, and a bitmap is a rectangle with pixels and no transform: mirroring it means a mirrored reading of its pixels in every reader, or a second picture. A surface operation on a heightmap from below sees a flat face. | **Settled 2026-12-06** as taken; functional 160 now says it. Photo V-Carve on the bottom is refused (`photo_on_bottom_side`) in this sub-phase; every other kind works. A heightmap from below is its flat underside, which is true and is cut as a plane. The cost of the picture is a pixel rule with a flip in `dc-project`'s bitmap reader and its two users. |
 | 7 | **Functional 162 on an upright edge.** "The line where the model is widest" is a band on a model with a wall at its outline. Read as the one-sided rim, neither side would cut the wall and the part would never come through. | **Open.** The maintainer has asked what this means and has not decided (functional open question 11). Taken until they do: the edge line is the middle of the band; each side cuts half the wall. A one-sided project keeps its rim. Built so in slice 28, in one function, `dc_cam::surface::rim::edge_of_band`: another answer changes that function and the tests that name the band (`a_slab_is_cut_half_way_down_its_wall_from_each_side`). |
-| 8 | What `holding` does not see. | It counts surface operations, Profiles and Pockets that name the model. A cut that severs the part without naming it (a Profile round a larger shape that encloses it, a Pocket across its tab) is not counted, and a tab's strength is not judged beyond 0.2 mm of web and 2 mm of length. The simulation shows such a case (`Solid::pieces`), but S22 forbids export to read it. Is a piece count in the Simulate step's Result, as a fact, wanted? |
+| 8 | What `holding` does not see. | Restated by slice 30 as built: it now counts every enabled operation of both sides, whatever it names, as what it may sweep, and holds a model only through stock joined to the remainder, so a Profile round a larger shape that encloses it, or a Pocket across its tab, is counted ("The part is never left loose", "As built"). Still open: a tab's strength is not judged beyond 0.2 mm of web and 2 mm of the outline; parts that are 2D shapes are not asked; what counts as the remainder (as built, the border cells no operation may cut, so facing the whole stock leaves none and refuses). Is a piece count in the Simulate step's Result, as a fact, wanted? |
 | 9 | One held stretch: when is it "one tab"? | **Agreed 2026-12-06**, with the other thresholds of the never-loose check. When it is shorter than a quarter of the perimeter. A part held along half its outline by standing stock does not swing. The quarter is a judgement. |
 | 10 | Does the 3D view turn the stock over at the marker? | **Decided 2026-12-07.** The picture stays in project space and the bottom's tool comes from below; the view goes to *Bottom* with the switch, and with the playback unless the user moved it by hand ("Visual design → Simulate"). |
 | 11 | Angles on a bottom-side operation. | Read in the machine's frame for that side, so an operation moved across keeps its number and its direction in the wood is mirrored. The alternative, mapping the angle so the direction in the wood is kept, changes a setting behind the user's back. |

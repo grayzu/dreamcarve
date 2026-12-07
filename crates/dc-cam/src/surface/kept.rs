@@ -33,7 +33,7 @@
 //! Containment and distance do not depend on Y-up or Y-down.
 
 use super::tip::Tip;
-use dc_geometry::{Point, Point3, Region};
+use dc_geometry::{Point, Point3, Polyline, Region};
 
 /// How near to touching the cutter may come to a column's side, mm,
 /// before it counts as in it. A pass laid along the edge of where the
@@ -397,6 +397,32 @@ impl Outline {
                     .zip(vertices.iter().cycle().skip(1))
                     .map(|(a, b)| [a.point(), b.point()]),
             );
+        }
+        if edges.is_empty() {
+            return None;
+        }
+        Some(Self::of_edges(edges, reach_mm))
+    }
+
+    /// The index of `paths` as they are, open or closed, for questions
+    /// within `reach_mm`: nothing is united, so [`Outline::contains`]
+    /// is an even-odd test of the closed ones (an outline inside
+    /// another is its hole) and means nothing for an open one. `None`
+    /// for no edge.
+    pub(super) fn of_paths(paths: &[Polyline], reach_mm: f64) -> Option<Self> {
+        let mut edges = Vec::new();
+        for path in paths {
+            let flat = path.with_arcs_flattened(FLATTEN_MM);
+            let vertices = flat.vertices();
+            edges.extend(vertices.windows(2).filter_map(|pair| match pair {
+                [a, b] => Some([a.point(), b.point()]),
+                _ => None,
+            }));
+            if path.is_closed()
+                && let (Some(last), Some(first)) = (vertices.last(), vertices.first())
+            {
+                edges.push([last.point(), first.point()]);
+            }
         }
         if edges.is_empty() {
             return None;

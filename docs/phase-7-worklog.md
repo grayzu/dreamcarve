@@ -1838,6 +1838,87 @@ spec it belongs to.
   **For the second half:** `tests/fixtures/book/spoon.stl` in
   `book_fixtures.rs`, the chapter wired into `quick_start.rs`, the
   pictures, and the TODOs.
+- **Slice 30, never loose, 2026-12-07** (built in the second worktree:
+  `d8960d98` to `a4c1766a`; "as built" in `two-sided-design.md`, "The
+  part is never left loose" and the test plan). **The held rule**
+  (`dc_cam::surface::holding`): the stock in cells of 0.5 mm seen from
+  above, each keeping one band, from the highest any bottom-side
+  operation cuts up to, to the lowest any top-side one cuts down to.
+  Every enabled operation of both sides is applied in cut order (the
+  top's in list order, then the bottom's), whatever it names: a surface
+  operation by its own surface (the floor, `continued_at`, a model tab's
+  top where it stands), everything else by the footprint its tool may
+  sweep from its targets' placed paths, grown by half a cell's diagonal
+  (a Profile within a tool diameter of its outlines and a lead's more,
+  rising over its own side's placed tabs; a Pocket and a Bore inside
+  their closed targets; a Drill its disc; an Engrave its radius; a
+  V-Carve, an Inlay's female and a Photo V-Carve right through). **The
+  remainder** is the uncut cells on the stock's outer border, which the
+  clamps hold. A place on a model's outer edge is held when the cell
+  beside it is joined to the remainder by a flood through cells outside
+  every model that keep at least 0.2 mm of web and share 0.2 mm of
+  height with the next. Held stretches under 2 mm hold nothing, nearer
+  than 2 mm are one place; one place shorter than a quarter of the
+  perimeter warns `part_on_one_tab`; none is `CamError::PartLoose` on
+  the first operation after which nothing holds. **Where it runs:**
+  `dc_job::project_checks` (so `check`, the Warnings drawer, `build`,
+  `build_setup` with or without a side, `build_board`, `finish`) and,
+  whatever the caller checked, `dc_gcode::emit_programs` and `emit_with`
+  (`ExportError::PartLoose`, `HoldUnknown`); a one-sided project is
+  asked nothing. `side_order` (`dc_cam::order::sides`) warns from the
+  list's order. **Where it over-estimates removal** (errs towards
+  loose): footprints grown by half a cell, a V-bit taken through, a
+  Profile's tab shrunk by half a cell; a fin at the edge line never
+  counts; facing the whole stock leaves no remainder and is refused.
+  **Departures:** every operation counted, not only those naming the
+  model (open question 8 restated); a Profile's tabs do not outlast
+  surfacing from the other side; the bottom's finish, not its rough, is
+  named when the rough leaves a skin. **Sabotage tests:** the emitter
+  given runs `project_checks` never saw
+  (`the_emitter_refuses_a_loose_part_whatever_it_is_told`), a frame cut
+  out round the part, cuts across both tabs, a Drill through both, a
+  Profile round a drawn outline, a Pocket round the model, a tab between
+  two models, cells that share no web, and a fin at the line, each by
+  its named test in `dc_cam` `surface/tests/held.rs` and `dc_job`
+  `tests/sides/held.rs`; `holding_and_the_simulated_stock_agree` holds
+  the verdict to `Solid::pieces`. **For the maintainer:** the thresholds
+  as agreed (0.2 mm, 2 mm, a quarter); what counts as the remainder
+  (facing the whole stock refuses); 2D-shape parts are not asked; a
+  piece count in the Simulate step (open question 8). The gate on
+  `a4c1766a` alone: 4,988 passed, 0 failed, 59 ignored.
+- **Slice 30 joined, 2026-12-07** (merge of `a4c1766a`). Two files
+  conflicted: `tests/sides.rs` keeps `mod held;` and `mod holes;`;
+  `tests/sides/surfaces.rs` keeps this branch's shared fixture, with
+  slice 30's rule carried into `tests/common/mod.rs`
+  (`two_faced_project`, so `ball_in_block`, `spoon_in_block` and
+  `sides/centre.rs`): a part with no tab and no skin is refused, so the
+  sides that meet or pass (`past_edge_mm >= 0`) keep the fixture's four
+  model tabs, 6 × 6 mm, re-seated a quarter apart round the shape's own
+  outline (`TAB_FRACTIONS`, the ball's diagonals), and a band left
+  (`< 0`) has none. Slice 30's branch kept the fixture's tab points,
+  which on a ball centred at (30, 30) all land within 20° of each other:
+  one place, `part_on_one_tab`. **Expectations changed by the tabs:**
+  `the_ball_is_cut_to_its_equator_from_both_sides` failed with the tabs
+  at 0.03/0.28/0.53/0.78 of the way round (web −1.10 mm for −2 asked: a
+  tab stood where the Parallel finish comes lowest); at the diagonals
+  it passes unchanged. `a_band_left_is_uncut_on_both_faces` compares the
+  design stopped short with the same tab-less project at 0 and +1 mm
+  (only *Past the edge line* differs; a design, not an export), and its
+  "cut to the line, the fillet alone" is measured on that tab-less
+  project generated an operation at a time below the export check
+  (0.80 mm, 6 places; with tabs 1.19 mm beside a tab).
+  `the_bottom_programs_cut_the_underside_of_turned_stock` leaves cells
+  within half a tab's width, a cutter diameter and a cell's reach of a
+  tab out of its uncut check only (the tab's raised floor leaves the
+  spoon's underside 1.60 mm proud there; elsewhere 0.006 mm); the gouge
+  check is over every cell. No assertion was weakened otherwise, none
+  ignored, the check never switched off. **Also:** the hint
+  `no_alignment_holes` joins `project_checks` (`Tier::Hint`, slice 33's
+  two lines, `project_checks_carries_the_hint`); the book's
+  `TODO(slice 30)` passages verified against the build (the held rule
+  as built, the messages and tiers, `model_tab_not_cut_round` dropped
+  from the warnings table: it was never built); one broken book link
+  fixed. `rim.rs`, the warnings table and the CLI tests needed nothing.
 
 ## Where it stands
 
@@ -2082,7 +2163,7 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | 27 | The window, sides. The Stock step's Sides and Turned over, the side switch (`App::face`), the Bottom view (one mirror, in the camera), the list and the Scene of the side shown, a new operation and a new tab on it, an operation moved to the other side, Program Details by setup with the turn | done |
 | 28 | Surfaces from below, and the edge line. `Rim`'s lowest and `edge_at`, *Past the edge line* in `continued_at`, both surface kinds on the bottom, the safety pass on six post-processors | done |
 | 29 | Model tabs in the surface. Footprints, every strategy, S23 on a tab | done |
-| 30 | Never loose. `left_beside`, `holding`, `PartLoose` in `project_checks` and in `emit_programs`, `part_on_one_tab`, `side_order` | |
+| 30 | Never loose. `left_beside`, `holding`, `PartLoose` in `project_checks` and in `emit_programs`, `part_on_one_tab`, `side_order`; as built, every operation of both sides in cells joined to the stock's uncut border | done |
 | 31 | The stock from both faces. `dc_sim::Solid` (two fields and the `Turn`; open, thinnest, volume counted once, pieces), the plan's `turn` and a plan a face, `design_on`, the report a side with what is left between, a picture a face, `simulate --side`; on 2.5D operations of both sides. Waiting: the ball and the band (slice 28), the model tabs (slice 29) | done |
 | 32 | The window, simulate. Two fields in `Built`, the clock over two playbacks, the turn marker, the renderer, `View3::Bottom` | done |
 | 33 | Alignment holes and Centre in thickness. `dc_job::sides::alignment_holes` (pairs through `Turn::point`), `AddAlignmentHoles` (the circles in a group, one top-side Drill through the stock), the hint at the button, `ModelEdit::CentreInThickness` (the edge line at half the thickness) and its row in Properties; with it the joined tree's gate, slice 31's two tab tests, and the Simulate decisions of 2026-12-07 (the view with the switch, 9 for the Bottom view) | done |

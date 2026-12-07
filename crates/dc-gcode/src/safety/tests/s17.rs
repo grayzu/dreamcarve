@@ -797,6 +797,12 @@ fn generated_v_carves_pass_s17() {
 /// `dc_cam::surface`, what a surface operation may cut, made from the
 /// project. It is the description the generators themselves are held to,
 /// not a generator: nothing of it reads or makes a toolpath.
+///
+/// And one rule more, in `emit.rs` (two-sided design addendum, "The part
+/// is never left loose"; S29): `dc_cam::surface::holding`, whether a
+/// part cut from two sides stays joined to the stock, worked out from
+/// the project's operations, tabs and edge lines. It makes no toolpath
+/// and reads none, and no simulation (S22).
 #[test]
 fn s17_uses_no_generator() {
     const DATA_TYPES: [&str; 10] = [
@@ -820,10 +826,12 @@ fn s17_uses_no_generator() {
         "surface::surface_finish_cell_mm",
         "surface::surface_rough_areas",
     ];
-    const RULES: [&str; 3] = [
+    const RULES: [&str; 5] = [
         "dc_cam::last_pass_step_reach_mm",
         "dc_cam::placed_tabs::place",
         "dc_cam::placed_tabs::place_shared",
+        "dc_cam::surface::Held::Loose",
+        "dc_cam::surface::holding",
     ];
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     // Every source file, in submodules too (`material/cone.rs`,

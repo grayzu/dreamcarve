@@ -485,6 +485,56 @@ fn tool_change_hints(project: &Project) -> Vec<Warning> {
     hints
 }
 
+/// The warnings of the order of a two-sided project's operations across
+/// its sides (two-sided functional spec, capability 165; design addendum,
+/// "Cut order and the order warning"): [`Warning::SideOrder`] for every
+/// enabled bottom-side Surface Rough that stands, in the project's list,
+/// before an enabled top-side Surface Finish of a model it also cuts.
+/// The top side is always cut first, with one turn of the stock, so such
+/// a list shows an order that is not the one cut. Once for each rough
+/// and model, naming the first such finish; in list order. None for a
+/// project cut from one side. It reads the project as drawn, not a
+/// side's view: a view holds one side's operations.
+#[must_use]
+pub fn sides(project: &Project) -> Vec<Warning> {
+    if !project.stock.sides.is_two() {
+        return Vec::new();
+    }
+    let mut warnings = Vec::new();
+    for (index, operation) in project.operations.iter().enumerate() {
+        let Operation::SurfaceRough(rough) = operation else {
+            continue;
+        };
+        if !rough.enabled || rough.face.is_top() {
+            continue;
+        }
+        for instance in &rough.targets {
+            let later = project
+                .operations
+                .iter()
+                .skip(index + 1)
+                .find_map(|after| match after {
+                    Operation::SurfaceFinish(finish)
+                        if finish.enabled
+                            && finish.face.is_top()
+                            && finish.targets.contains(instance) =>
+                    {
+                        Some(&finish.id)
+                    }
+                    _ => None,
+                });
+            if let Some(finish) = later {
+                warnings.push(Warning::SideOrder {
+                    rough: rough.id.clone(),
+                    finish: finish.clone(),
+                    instance: instance.clone(),
+                });
+            }
+        }
+    }
+    warnings
+}
+
 /// [`tool_change_hints`] on `board`.
 fn board_tool_change_hints(project: &Project, board: Board) -> Vec<Warning> {
     // Every tool run in cut order (#406): a carve's clearing passes cut
@@ -2316,5 +2366,76 @@ mod tests {
             assert_eq!(mismatches(&project), vec![], "male board {thickness_mm:?}");
             assert_eq!(uncleared(&project), vec![], "male board {thickness_mm:?}");
         }
+    }
+
+    /// Acceptance 202 (two-sided functional spec, capability 165): a
+    /// bottom side rough listed before the top side's finish of the
+    /// same model warns, on the rough, naming the finish; listed after
+    /// it, it does not. With one turn the top is always cut first, so
+    /// it is the list's order that is read.
+    #[test]
+    fn a_bottom_rough_listed_before_the_top_finish_warns() {
+        use dc_project::test_support::{sample_surface_finish, sample_surface_rough};
+        use dc_project::{Face, Flip, Sides, SurfaceFinishOp, SurfaceRoughOp};
+        let rough = |id: &str, face| {
+            Operation::SurfaceRough(SurfaceRoughOp {
+                id: OperationId::new(id),
+                face,
+                ..sample_surface_rough()
+            })
+        };
+        let finish = |id: &str, face| {
+            Operation::SurfaceFinish(SurfaceFinishOp {
+                id: OperationId::new(id),
+                face,
+                ..sample_surface_finish()
+            })
+        };
+        let mut project = sample_project();
+        project.stock.sides = Sides::Two {
+            flip: Flip::LeftToRight,
+        };
+        // The order cut: nothing to say.
+        project.operations = vec![
+            rough("tr", Face::Top),
+            finish("tf", Face::Top),
+            rough("br", Face::Bottom),
+            finish("bf", Face::Bottom),
+        ];
+        assert_eq!(sides(&project), []);
+
+        // Both roughs, then both finishes.
+        project.operations = vec![
+            rough("tr", Face::Top),
+            rough("br", Face::Bottom),
+            finish("tf", Face::Top),
+            finish("bf", Face::Bottom),
+        ];
+        let warnings = sides(&project);
+        // The sample's operations name two models: once for each.
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        for warning in &warnings {
+            assert_eq!(warning.code(), WarningCode::SideOrder);
+            assert_eq!(warning.op(), Some(&OperationId::new("br")));
+            let Warning::SideOrder { rough, finish, .. } = warning else {
+                panic!("{warning:?}");
+            };
+            assert_eq!((rough.as_str(), finish.as_str()), ("br", "tf"));
+        }
+
+        // A finish of another model, a disabled one, and a project with
+        // one side say nothing.
+        let mut other = project.clone();
+        if let Some(Operation::SurfaceFinish(finish)) = other.operations.get_mut(2) {
+            finish.targets = vec![InstanceId::new("elsewhere")];
+        }
+        assert_eq!(sides(&other), []);
+        let mut disabled = project.clone();
+        if let Some(Operation::SurfaceFinish(finish)) = disabled.operations.get_mut(2) {
+            finish.enabled = false;
+        }
+        assert_eq!(sides(&disabled), []);
+        project.stock.sides = Sides::One;
+        assert_eq!(sides(&project), []);
     }
 }

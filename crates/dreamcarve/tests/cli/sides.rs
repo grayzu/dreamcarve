@@ -131,3 +131,172 @@ fn export_side_writes_one_sides_files() {
     );
     assert!(programs_in(&dir).is_empty());
 }
+
+/// The committed two-sided fixture as a file in `dir`, with `tabs` of
+/// its four tabs, written for `post`.
+fn ball_file(dir: &Path, tabs: usize, post: &str) -> PathBuf {
+    let mut project = dc_project::test_support::two_sided_project();
+    project.model_tabs.truncate(tabs);
+    project.post_processor = dc_project::PostProcessorRef::latest(post).expect("a bundled post");
+    let path = dir.join("ball.dcv");
+    std::fs::write(&path, dc_project::save(&project).expect("saves")).expect("written");
+    path
+}
+
+/// Acceptance 201 and S29 from the command line. The two-sided fixture
+/// with its tabs taken away: `export` fails on each of six
+/// post-processors, says which cut would leave the part loose in the
+/// functional spec's words, and writes no file; so does `export --side`
+/// for either side, though a top side's programs alone free nothing;
+/// and `check` reports the same error. With its four tabs it exports
+/// both sides. With one it exports, and warns that the part is held in
+/// one place.
+#[test]
+fn a_loose_part_is_not_exported() {
+    const LOOSE: &str = "this cut would leave `Ball 1` loose: add tabs round it, or leave a skin";
+    for post in ["grblhal", "grbl", "linuxcnc", "mach3", "uccnc", "generic"] {
+        let dir = work_dir(&format!("sides_loose_{post}"));
+        ball_file(&dir, 0, post);
+        for args in [
+            &["export", "ball.dcv", "--date", "2026-10-15"][..],
+            &[
+                "export",
+                "ball.dcv",
+                "--side",
+                "top",
+                "--date",
+                "2026-10-15",
+            ][..],
+            &[
+                "export",
+                "ball.dcv",
+                "--side",
+                "bottom",
+                "--date",
+                "2026-10-15",
+            ][..],
+        ] {
+            let out = run(&dir, args);
+            assert_eq!(out.status.code(), Some(1), "{post} {args:?}");
+            let said = stderr(&out);
+            assert!(
+                said.contains(LOOSE) && said.contains("`o4`"),
+                "{post}: {said}"
+            );
+            let written: Vec<String> = std::fs::read_dir(&dir)
+                .expect("readable")
+                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+                .filter(|name| name != "ball.dcv" && !name.starts_with('.') && name != "config")
+                .collect();
+            assert_eq!(written, [] as [String; 0], "{post} {args:?}");
+        }
+    }
+    let dir = work_dir("sides_loose_check");
+    ball_file(&dir, 0, "grbl");
+    let out = run(&dir, &["check", "ball.dcv"]);
+    // `check` prints its findings on stdout.
+    let said = format!("{}{}", stdout(&out), stderr(&out));
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(said.contains(LOOSE) && said.contains("`o4`"), "{said}");
+
+    let dir = work_dir("sides_held");
+    ball_file(&dir, 4, "grbl");
+    let out = run(&dir, &["export", "ball.dcv", "--date", "2026-10-15"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let names = programs_in(&dir);
+    assert!(
+        names.iter().any(|n| n.starts_with("ball-top-"))
+            && names.iter().any(|n| n.starts_with("ball-bottom-")),
+        "{names:?}"
+    );
+    assert!(
+        !stderr(&out).contains("part_on_one_tab"),
+        "{}",
+        stderr(&out)
+    );
+
+    let dir = work_dir("sides_one_tab");
+    ball_file(&dir, 1, "grbl");
+    let out = run(&dir, &["export", "ball.dcv", "--date", "2026-10-15"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let said = format!("{}{}", stdout(&out), stderr(&out));
+    assert!(
+        said.contains("part_on_one_tab") && said.contains("is held in one place only"),
+        "{said}"
+    );
+    assert!(!programs_in(&dir).is_empty());
+}
+
+/// S29 from the command line, for a cut that names no model (open
+/// question 8): the two-sided fixture with its four tabs and a drawn
+/// rectangle round the ball, profiled through from the top with no tab.
+/// The ball's tabs hold it to the island the Profile cuts free, so
+/// `export` and `export --side` refuse on that Profile, `o6`, and write
+/// nothing.
+#[test]
+fn a_frame_cut_out_round_the_part_is_not_exported() {
+    let mut project = dc_project::test_support::two_sided_project();
+    let definition = dc_project::FeatureDefinition {
+        id: dc_project::DefinitionId::new("frame"),
+        name: "Frame".into(),
+        shape: None,
+        profiles: vec![dc_geometry::Polyline::rect(
+            dc_geometry::Point::new(14.0, 14.0),
+            32.0,
+            32.0,
+        )],
+        model: None,
+    };
+    let mut frame = project.instances[0].clone();
+    frame.id = dc_project::InstanceId::new("frame");
+    frame.definition = definition.id.clone();
+    frame.name = "Frame".into();
+    frame.transform = dc_geometry::Transform::IDENTITY;
+    frame.z_top_mm = None;
+    frame.z_bottom_mm = None;
+    project.instances.push(frame);
+    project
+        .definitions
+        .insert(definition.id.clone(), definition);
+    let Some(Operation::Profile(sample)) = sample_project().operations.first().cloned() else {
+        panic!("the sample's first operation is a Profile");
+    };
+    project
+        .operations
+        .push(Operation::Profile(dc_project::ProfileOp {
+            id: dc_project::OperationId::new("o6"),
+            name: "Cut out".into(),
+            targets: vec![dc_project::InstanceId::new("frame")],
+            side: dc_project::Side::Outside,
+            depth_mm: Some(26.0),
+            tabs: None,
+            face: Face::Top,
+            ..sample
+        }));
+    let dir = work_dir("sides_frame");
+    std::fs::write(
+        dir.join("ball.dcv"),
+        dc_project::save(&project).expect("saves"),
+    )
+    .expect("written");
+    for args in [
+        &["export", "ball.dcv", "--date", "2026-10-15"][..],
+        &[
+            "export",
+            "ball.dcv",
+            "--side",
+            "bottom",
+            "--date",
+            "2026-10-15",
+        ][..],
+    ] {
+        let out = run(&dir, args);
+        let said = format!("{}{}", stdout(&out), stderr(&out));
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {said}");
+        assert!(
+            said.contains("this cut would leave `Ball 1` loose") && said.contains("`o6`"),
+            "{args:?}: {said}"
+        );
+        assert!(programs_in(&dir).is_empty(), "{args:?}");
+    }
+}

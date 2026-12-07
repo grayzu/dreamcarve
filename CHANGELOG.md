@@ -25,7 +25,14 @@ before that; its changes are those under Unreleased.
   **Tabs on a model** hold the part: bridges of stock, with a width and
   a thickness about the edge line, that every surface operation of
   both sides leaves standing, and that a model keeps through an update
-  from its file and on a copy. **Add alignment holes** puts pairs of
+  from its file and on a copy. **The part is never left loose**: a
+  model that both sides cut round and that no tab or skin holds is an
+  error on the operation that would free it, and nothing is exported
+  for either side, with or without `--side`; one tab is the warning
+  `part_on_one_tab`, a bottom-side rough listed before the top side's
+  finish is `side_order`, and a project with no alignment holes gets
+  the hint `no_alignment_holes`, all in `check` and the Warnings
+  drawer. Parts made only of 2D shapes are not checked. **Add alignment holes** puts pairs of
   holes, mirror images across the flip line, and a top-side Drill for
   them; **Centre in thickness** puts a model's edge line half way up
   the stock. The Simulate step cuts both faces, stops at *Turn the
@@ -41,7 +48,7 @@ before that; its changes are those under Unreleased.
   both sides*
   ([Two-sided machining](docs/book/src/user-guide/two-sided.md),
   [ADR-0003](docs/adr/0003-heightfield-only-3d.md)).
-  <!-- TODO(slice 34): placing model tabs and setting Past the edge line in the window, and the error that names a loose part with Place tabs; TODO(slice 30): the check that a two-sided part stays held (export refused with no tab and no skin; `part_on_one_tab`, `side_order`, `model_tab_not_cut_round`, `no_alignment_holes` in `check`). Add them to this entry once built, or say what is left out. -->
+  <!-- TODO(slice 34): placing model tabs and setting Past the edge line in the window, and the error that names a loose part with Place tabs. Add them to this entry once built, or say what is left out. -->
 
 - **Programs a side: the flat operations cut both faces.** A Profile,
   Pocket, Drill, Bore, Engrave, V-Carve or Inlay on the bottom side of

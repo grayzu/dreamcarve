@@ -9,10 +9,11 @@
 //! The fixture is acceptance 199's ball in its block: a ball of 10 mm in
 //! the middle of 60 × 60 × 26 mm, its equator, its edge line, at 13 mm,
 //! with a Surface Rough and a Surface Finish on each side, to the
-//! model's edge. It has no tab; the committed two-sided fixture, a ball
-//! of six corners with four tabs, is the tabs' (slice 29). What holds a
-//! part is slice 30's to say. Every claim is made of the written
-//! programs, read back.
+//! model's edge. It has the fixture's four tabs where the sides meet,
+//! and none where a band is left; the committed two-sided fixture, a
+//! ball of six corners with four tabs, is the tabs' (slice 29). What
+//! holds a part is slice 30's to say (`held.rs`). Every claim is made
+//! of the written programs, read back.
 
 use dc_gcode::parse::MotionKind;
 use dc_geometry::{Point, Point3};

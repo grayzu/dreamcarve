@@ -1,0 +1,977 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! A two-sided part is never left loose, through the pipeline
+//! (`docs/specs/phase-7/two-sided.md`, capability 164, acceptance 201,
+//! S29; `docs/specs/phase-7/two-sided-design.md`, "The part is never
+//! left loose" and "Test plan → Never loose (slice 30)").
+//!
+//! The fixtures are the three two-faced shapes in their stocks, as
+//! `dc_cam`'s tests place them: the lens (60 × 50 × 15 mm), the ball in
+//! its block (60 × 60 × 26 mm) and the spoon (270 × 80 × 28 mm), each
+//! with the two-sided fixture's four operations, a rough and a finish a
+//! side to the model's edge (`o2` and `o3` on the top, `o4` and `o5` on
+//! the bottom), and the tabs slice 29's tests give each, or none. And
+//! the committed fixture itself, a ball of six corners, which generates
+//! in a moment and so is the one exported on six post-processors.
+//!
+//! Every path to a written program is asked: the checks of the project
+//! (`project_checks`, which `check` and the window's Warnings panel
+//! print), the window's project-level pass (`finish`), the whole build
+//! (`build`, `build_board`, `build_setup` with a side), and the emitter
+//! given runs directly (`emit_programs`, `emit`).
+
+use dc_gcode::ExportError;
+use dc_geometry::mesh::shapes::{self, TwoFaced};
+use dc_geometry::{Point, Polyline, Transform, Vertex};
+use dc_job::sim::{CellSpec, Grid, Heightfield, Outcome, Solid, build};
+use dc_job::simulate::plan;
+use dc_job::{EmitOp, EstimateConfig, ProgramSplit};
+use dc_project::test_support::two_sided_project;
+use dc_project::{
+    Board, Face, Flip, InstanceId, MeshData, MeshModel, ModelShape, ModelTab, Operation,
+    OperationId, PostProcessorRef, Project, Sides, Stock, TabId, Turn,
+};
+use std::sync::Arc;
+use std::time::Instant;
+
+use crate::common::DATE;
+
+const FLIPS: [Flip; 2] = [Flip::LeftToRight, Flip::FrontToBack];
+const POSTS: [&str; 6] = ["grblhal", "grbl", "linuxcnc", "mach3", "uccnc", "generic"];
+
+/// A two-faced shape and where it lies in its stock.
+struct Shape {
+    name: &'static str,
+    shape: TwoFaced,
+    /// The stock's width, height and thickness, mm.
+    stock: (f64, f64, f64),
+    /// Where the shape's own origin is in plan.
+    at: Point,
+    /// Where its lowest point is above the bed, mm.
+    z_bottom_mm: f64,
+    /// Its tabs: how far round its outline each is, and their width and
+    /// thickness, mm.
+    tabs: (&'static [f64], f64, f64),
+}
+
+fn lens() -> Shape {
+    Shape {
+        name: "lens",
+        shape: shapes::lens(14.0, 6.0, 3.0, 48, 8),
+        stock: (60.0, 50.0, 15.0),
+        at: Point::new(31.0, 24.0),
+        z_bottom_mm: 3.0,
+        tabs: (&[0.06, 0.39, 0.71], 5.0, 4.0),
+    }
+}
+
+fn ball() -> Shape {
+    let (ball, stock) = shapes::ball_in_block();
+    Shape {
+        name: "ball",
+        shape: ball,
+        stock: (stock.max.x, stock.max.y, stock.max.z),
+        at: Point::new(0.0, 0.0),
+        z_bottom_mm: 3.0,
+        tabs: (&[0.03, 0.28, 0.53, 0.78], 6.0, 6.0),
+    }
+}
+
+fn spoon() -> Shape {
+    Shape {
+        name: "spoon",
+        shape: shapes::two_sided_spoon(),
+        stock: (270.0, 80.0, 28.0),
+        at: Point::new(9.0, 41.0),
+        z_bottom_mm: 3.5,
+        tabs: (&[0.08, 0.33, 0.52, 0.8], 8.0, 5.0),
+    }
+}
+
+fn three() -> Vec<Shape> {
+    vec![lens(), ball(), spoon()]
+}
+
+impl Shape {
+    /// The point `at` of the way round the outline, in the shape's own
+    /// space.
+    fn on_outline(&self, at: f64) -> Point {
+        let outline = self.shape.outline();
+        let lengths: Vec<f64> = outline
+            .iter()
+            .zip(outline.iter().cycle().skip(1))
+            .map(|(a, b)| a.distance_to(*b))
+            .collect();
+        let mut left_mm = at.rem_euclid(1.0) * lengths.iter().sum::<f64>();
+        for ((a, b), length_mm) in outline
+            .iter()
+            .zip(outline.iter().cycle().skip(1))
+            .zip(&lengths)
+        {
+            if left_mm <= *length_mm {
+                let t = left_mm / length_mm;
+                return Point::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
+            }
+            left_mm -= length_mm;
+        }
+        outline[0]
+    }
+
+    /// The two-sided fixture with this shape for its ball, turned over
+    /// by `flip`: no alignment hole, `tabs` of the shape's own tabs, and
+    /// the fixture's four surface operations, each `past_edge_mm` past
+    /// the edge line.
+    fn project(&self, flip: Flip, tabs: usize, past_edge_mm: f64) -> Project {
+        let mut project = two_sided_project();
+        project.stock = Stock {
+            width_mm: self.stock.0,
+            height_mm: self.stock.1,
+            thickness_mm: Some(self.stock.2),
+            sides: Sides::Two { flip },
+        };
+        let mesh = self.shape.mesh();
+        #[allow(clippy::cast_possible_truncation, reason = "a model stores f32")]
+        let positions: Vec<[f32; 3]> = mesh
+            .positions()
+            .iter()
+            .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+            .collect();
+        let ModelShape::Mesh(model) = &project.models[0].shape else {
+            panic!("the fixture's model is a mesh");
+        };
+        project.models[0].shape = ModelShape::Mesh(MeshModel {
+            data: Arc::new(MeshData::from_buffers(&positions, mesh.triangles())),
+            ..model.clone()
+        });
+        let outline = Polyline::new(
+            self.shape
+                .outline()
+                .iter()
+                .map(|p| Vertex::line(p.x, p.y))
+                .collect(),
+            true,
+        );
+        project.instances.truncate(1);
+        let bounds = mesh.bounds();
+        project.instances[0].transform = Transform::translate(self.at.x, self.at.y);
+        project.instances[0].z_bottom_mm = Some(self.z_bottom_mm);
+        project.instances[0].z_top_mm = Some(self.z_bottom_mm + bounds.height_mm());
+        let definition = project.instances[0].definition.clone();
+        project.definitions.retain(|id, _| *id == definition);
+        project
+            .definitions
+            .get_mut(&definition)
+            .expect("the model's definition")
+            .profiles = vec![outline];
+        let (places, width_mm, thickness_mm) = self.tabs;
+        project.model_tabs = places
+            .iter()
+            .take(tabs)
+            .enumerate()
+            .map(|(index, at)| {
+                let on = self.on_outline(*at);
+                ModelTab {
+                    id: TabId::new(format!("tab{}", index + 1)),
+                    instance: InstanceId::new("i1"),
+                    profile: 0,
+                    x_mm: on.x,
+                    y_mm: on.y,
+                    width_mm,
+                    thickness_mm,
+                }
+            })
+            .collect();
+        project.operations.retain(|op| op.id().as_str() != "o1");
+        for op in &mut project.operations {
+            match op {
+                Operation::SurfaceRough(rough) => rough.past_edge_mm = past_edge_mm,
+                Operation::SurfaceFinish(finish) => finish.past_edge_mm = past_edge_mm,
+                _ => {}
+            }
+        }
+        let validation = dc_job::validation(&project);
+        assert!(
+            !validation.has_errors(),
+            "{}: {:?}",
+            self.name,
+            validation.errors
+        );
+        project
+    }
+
+    fn all_tabs(&self) -> usize {
+        self.tabs.0.len()
+    }
+}
+
+/// The committed fixture with `tabs` of its four tabs, written for
+/// `post`.
+fn six_cornered(post: &str, tabs: usize) -> Project {
+    let mut project = two_sided_project();
+    project.post_processor = PostProcessorRef::latest(post).unwrap();
+    project.model_tabs.truncate(tabs);
+    project
+}
+
+/// The error findings as (operation, message).
+fn errors(findings: &dc_job::Findings) -> Vec<(Option<&str>, &str)> {
+    findings
+        .errors
+        .iter()
+        .map(|f| (f.op.as_ref().map(OperationId::as_str), f.message.as_str()))
+        .collect()
+}
+
+/// The codes of the warnings.
+fn codes(findings: &dc_job::Findings) -> Vec<&str> {
+    findings
+        .warnings
+        .iter()
+        .filter_map(|f| f.code.as_deref())
+        .collect()
+}
+
+const LOOSE: &str = "this cut would leave `Ball 1` loose: add tabs round it, or leave a skin";
+
+/// The operation that frees a shape's part with no tab, each surface
+/// operation `past_edge_mm` past the edge line: the bottom's rough
+/// when it cuts past the line, and the bottom's finish when it does
+/// not, since then the rough leaves its half millimetre above the line.
+fn frees(past_edge_mm: f64) -> &'static str {
+    if past_edge_mm > 0.0 { "o4" } else { "o5" }
+}
+
+/// The one error of a loose part: on `op`, the operation after which
+/// nothing holds it, in the functional spec's words.
+fn assert_loose(findings: &dc_job::Findings, op: &str, case: &str) {
+    let found = errors(findings);
+    let [(Some(on), message)] = &found[..] else {
+        panic!("{case}: {found:?}");
+    };
+    assert_eq!(*on, op, "{case}");
+    assert!(message.contains(LOOSE), "{case}: {message}");
+}
+
+/// Acceptance 201 and S29, on the three shapes and both flips, with no
+/// tab and no skin: the checks of the project put the error on the
+/// bottom's rough, the operation after which nothing holds the model;
+/// the window's pass has that error and no program; and the emitter,
+/// asked on each of six post-processors and both splits, refuses by
+/// name, whatever runs it is given (none here: it asks the project
+/// before it reads one). With the shape's tabs none of them says
+/// anything of it.
+#[test]
+fn a_loose_part_is_an_error_on_every_path() {
+    let started = Instant::now();
+    for shape in three() {
+        for flip in FLIPS {
+            for past_edge_mm in [0.0, 1.0] {
+                let case = format!("{} {flip:?}, {past_edge_mm} past", shape.name);
+                let loose = shape.project(flip, 0, past_edge_mm);
+                let op = frees(past_edge_mm);
+                assert_loose(&dc_job::project_checks(&loose, &[]), op, &case);
+                let finished = dc_job::finish(
+                    &loose,
+                    &[],
+                    ProgramSplit::ProjectDefault,
+                    DATE,
+                    &EstimateConfig::default(),
+                );
+                assert_loose(&finished.findings, op, &case);
+                assert!(finished.programs.is_empty(), "{case}");
+                for post in POSTS {
+                    let mut project = loose.clone();
+                    project.post_processor = PostProcessorRef::latest(post).unwrap();
+                    for split in [ProgramSplit::ProjectDefault, ProgramSplit::ProgramPerTool] {
+                        let refused = dc_gcode::emit_programs(&project, &[], split, DATE);
+                        let Err(ExportError::PartLoose { op, instance }) = &refused else {
+                            panic!("{case}, {post}, {split:?}: {refused:?}");
+                        };
+                        assert_eq!(
+                            (op.as_str(), instance.as_str()),
+                            (frees(past_edge_mm), "i1"),
+                            "{case}"
+                        );
+                    }
+                    let refused = dc_gcode::emit(&project, &[], DATE);
+                    assert!(
+                        matches!(refused, Err(ExportError::PartLoose { .. })),
+                        "{case}, {post}: {refused:?}"
+                    );
+                }
+
+                let held = shape.project(flip, shape.all_tabs(), past_edge_mm);
+                let checks = dc_job::project_checks(&held, &[]);
+                assert_eq!(errors(&checks), [], "{case}");
+                assert!(!codes(&checks).contains(&"part_on_one_tab"), "{case}");
+                // With no run it has nothing to write, and says that:
+                // the part is not what stops it.
+                let refused =
+                    dc_gcode::emit_programs(&held, &[], ProgramSplit::ProjectDefault, DATE);
+                assert!(
+                    matches!(refused, Err(ExportError::NoEnabledOperations)),
+                    "{case}: {refused:?}"
+                );
+            }
+        }
+    }
+    println!("every path, three shapes: {:.1?}", started.elapsed());
+}
+
+/// Acceptance 201 and S29 through the whole build, where every
+/// operation is generated first. The committed fixture with its tabs
+/// taken away, on six post-processors, and the ball in its block, both
+/// flips: the build has the one error, on the bottom's rough; it has no
+/// program of either side and no runs; and so has the build of one
+/// side alone, which is what `export --side` writes from, and of one
+/// board, which is what the window's export writes from.
+#[test]
+fn a_loose_part_writes_nothing_for_either_side() {
+    let started = Instant::now();
+    // The committed fixture's operations cut 1 mm past the edge line.
+    let mut cases: Vec<(String, Project, &str)> = POSTS
+        .iter()
+        .map(|post| {
+            (
+                format!("six corners, {post}"),
+                six_cornered(post, 0),
+                frees(1.0),
+            )
+        })
+        .collect();
+    for flip in FLIPS {
+        cases.push((
+            format!("ball {flip:?}"),
+            ball().project(flip, 0, 0.0),
+            frees(0.0),
+        ));
+    }
+    for (case, project, op) in &cases {
+        for split in [ProgramSplit::ProjectDefault, ProgramSplit::ProgramPerTool] {
+            let built = dc_job::build(project, split, DATE);
+            assert_loose(&built.findings, op, case);
+            assert!(built.programs.is_empty(), "{case}");
+            assert!(built.generated.is_none(), "{case}");
+        }
+        for face in [Face::Top, Face::Bottom] {
+            let built = dc_job::build_setup(
+                project,
+                ProgramSplit::ProjectDefault,
+                DATE,
+                None,
+                Some(face),
+            );
+            assert_loose(&built.findings, op, case);
+            assert!(
+                built.programs.is_empty() && built.generated.is_none(),
+                "{case}"
+            );
+        }
+        let built = dc_job::build_board(
+            project,
+            ProgramSplit::ProjectDefault,
+            DATE,
+            Some(Board::Female),
+        );
+        assert_loose(&built.findings, op, case);
+        assert!(
+            built.programs.is_empty() && built.generated.is_none(),
+            "{case}"
+        );
+    }
+    println!("nothing written: {:.1?}", started.elapsed());
+}
+
+/// The sabotage of S29's second line of defence. The emitter is given
+/// runs that `project_checks` never saw: every run of the committed
+/// fixture, generated with its tabs standing, and then the project with
+/// the tabs taken away, as a caller that skipped the checks, or checked
+/// another project, would hand them over. The entries are each the
+/// operation as its side's view has it, so nothing else refuses them:
+/// with the tabs the same call writes both sides' programs. On six
+/// post-processors, for all the runs, for one side's alone, and for the
+/// one-program entry.
+#[test]
+fn the_emitter_refuses_a_loose_part_whatever_it_is_told() {
+    for post in POSTS {
+        let held = six_cornered(post, 4);
+        let built = dc_job::build(&held, ProgramSplit::ProjectDefault, DATE);
+        assert_eq!(errors(&built.findings), [], "{post}");
+        let runs: Vec<EmitOp> = built.generated.expect("it generates");
+        let (programs, _) =
+            dc_gcode::emit_programs(&held, &runs, ProgramSplit::ProjectDefault, DATE)
+                .unwrap_or_else(|e| panic!("{post}: {e}"));
+        assert!(
+            programs.iter().any(|p| p.face == Some(Face::Top))
+                && programs.iter().any(|p| p.face == Some(Face::Bottom)),
+            "{post}"
+        );
+
+        let loose = six_cornered(post, 0);
+        let top: Vec<EmitOp> = runs
+            .iter()
+            .filter(|run| run.face == Face::Top)
+            .cloned()
+            .collect();
+        for given in [&runs, &top] {
+            for split in [ProgramSplit::ProjectDefault, ProgramSplit::ProgramPerTool] {
+                let refused = dc_gcode::emit_programs(&loose, given, split, DATE);
+                let Err(ExportError::PartLoose { op, instance }) = &refused else {
+                    panic!("{post}, {split:?}: {refused:?}");
+                };
+                assert_eq!((op.as_str(), instance.as_str()), ("o4", "i1"), "{post}");
+            }
+        }
+        // One tool run of the top, as the one-program entry takes it.
+        let one: Vec<EmitOp> = top
+            .iter()
+            .filter(|run| run.op.id().as_str() == "o3")
+            .cloned()
+            .collect();
+        assert!(!one.is_empty());
+        assert!(dc_gcode::emit(&held, &one, DATE).is_ok(), "{post}");
+        let refused = dc_gcode::emit(&loose, &one, DATE);
+        assert!(
+            matches!(refused, Err(ExportError::PartLoose { .. })),
+            "{post}: {refused:?}"
+        );
+        assert_eq!(
+            refused.unwrap_err().to_string(),
+            "operation `o4` would leave the model of instance `i1` loose, joined to the stock by nothing once it is cut: add tabs round it, or leave a skin; nothing is exported"
+        );
+    }
+}
+
+/// Acceptance 201, the tabs. With one tab the ball is held in one
+/// place: the build warns `part_on_one_tab`, has no error and writes
+/// both sides' programs. With two it says nothing and writes them.
+#[test]
+fn one_tab_warns_and_exports() {
+    for flip in FLIPS {
+        for (tabs, warns) in [(1, true), (2, false)] {
+            let project = ball().project(flip, tabs, 0.0);
+            let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+            let case = format!("{flip:?}, {tabs} tabs");
+            assert_eq!(errors(&built.findings), [], "{case}");
+            assert_eq!(
+                codes(&built.findings).contains(&"part_on_one_tab"),
+                warns,
+                "{case}: {:?}",
+                built.findings.warnings
+            );
+            if warns {
+                let warning = built
+                    .findings
+                    .warnings
+                    .iter()
+                    .find(|f| f.code.as_deref() == Some("part_on_one_tab"))
+                    .unwrap();
+                assert!(
+                    warning.message.contains("is held in one place only")
+                        && warning.message.contains("`Ball 1`"),
+                    "{}",
+                    warning.message
+                );
+            }
+            assert!(
+                built.programs.iter().any(|p| p.face == Some(Face::Top))
+                    && built.programs.iter().any(|p| p.face == Some(Face::Bottom)),
+                "{case}"
+            );
+        }
+    }
+}
+
+/// Acceptance 202 through the checks: the fixture's operations in the
+/// order cut say nothing; with the bottom's rough moved before the
+/// top's finish the rough has the warning `side_order`, and the
+/// project still builds, in the order cut.
+#[test]
+fn a_bottom_rough_listed_before_the_top_finish_warns() {
+    let project = two_sided_project();
+    assert!(!codes(&dc_job::project_checks(&project, &[])).contains(&"side_order"));
+    let mut listed = project.clone();
+    let rough = listed.operations.remove(3);
+    assert_eq!(rough.id().as_str(), "o4");
+    listed.operations.insert(2, rough);
+    let checks = dc_job::project_checks(&listed, &[]);
+    let said: Vec<_> = checks
+        .warnings
+        .iter()
+        .filter(|f| f.code.as_deref() == Some("side_order"))
+        .collect();
+    let [warning] = &said[..] else {
+        panic!("{:?}", checks.warnings);
+    };
+    assert_eq!(warning.op, Some(OperationId::new("o4")));
+    assert!(
+        warning.message.contains("the top side is always cut first"),
+        "{}",
+        warning.message
+    );
+    assert_eq!(errors(&checks), []);
+}
+
+/// The side length of a simulation cell, mm.
+const CELL_MM: f64 = 0.5;
+
+/// What the simulated stock says of a two-sided project: how many
+/// pieces of at least `least` cells are left, after both sides' runs
+/// are cut into a field a face. The runs are generated an operation at
+/// a time, so a project the build refuses is cut all the same.
+fn pieces(project: &Project, least: u32) -> usize {
+    let mut runs: Vec<EmitOp> = Vec::new();
+    for face in [Face::Top, Face::Bottom] {
+        for op in project.operations.iter().filter(|op| op.face() == face) {
+            let generated = dc_job::generate_operation(project, op.id());
+            assert!(
+                !generated.findings.has_errors(),
+                "{:?}",
+                generated.findings.errors
+            );
+            runs.extend(generated.runs);
+        }
+    }
+    let plan = plan(project, &runs, &EstimateConfig::default()).expect("it plans");
+    let board = plan.board(Board::Female).expect("the stock is cut").clone();
+    let stock = &project.stock;
+    let grid = Grid::of(stock.width_mm, stock.height_mm, CellSpec::CellMm(CELL_MM)).unwrap();
+    let cut = |face: Face| {
+        let uncut = Heightfield::uncut(grid, stock.thickness_mm.unwrap()).unwrap();
+        match build(
+            uncut,
+            &board.face_runs(face),
+            0,
+            &mut |_, _| {},
+            &mut |_| true,
+        )
+        .unwrap()
+        {
+            Outcome::Finished(field) => field,
+            Outcome::Stopped => panic!("not told to stop"),
+        }
+    };
+    let (top, bottom) = (cut(Face::Top), cut(Face::Bottom));
+    let turn = Turn::of(project).unwrap();
+    let solid = Solid::new(&top, &bottom, &turn).unwrap();
+    solid
+        .pieces()
+        .iter()
+        .filter(|piece| piece.cells >= least)
+        .count()
+}
+
+/// `holding`, which is worked out from the project, against the
+/// simulated stock, which is cut by the generated moves (S22: neither
+/// reads the other; the first is what export asks). On each shape,
+/// both ways the stock is turned over:
+///
+/// - with no tab and each side 2 mm past the edge line, past the
+///   fillet a ball leaves there, `holding` says loose, and the
+///   simulated stock is in two pieces: the block and the part;
+/// - with the shape's tabs and the same cuts, `holding` says held in
+///   that many places, and the stock is one piece;
+/// - with no tab and each side 1 mm short, `holding` says a skin all
+///   round, and the stock is one piece.
+///
+/// The spoon's Parallel passes are a tool apart, which changes what is
+/// cut over it and nothing of what is cut round it.
+#[test]
+fn holding_and_the_simulated_stock_agree() {
+    let started = Instant::now();
+    for shape in three() {
+        // A piece as large as a tenth of the model seen from above is
+        // the model or the block, and no crumb of a ridge.
+        let outline = shape.shape.outline();
+        let area_mm2 = outline
+            .iter()
+            .zip(outline.iter().cycle().skip(1))
+            .map(|(a, b)| a.x * b.y - b.x * a.y)
+            .sum::<f64>()
+            .abs()
+            / 2.0;
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a count of cells"
+        )]
+        let least = (area_mm2 / (CELL_MM * CELL_MM) / 10.0) as u32;
+        for flip in FLIPS {
+            for (tabs, past_edge_mm, held, in_pieces) in [
+                (0, 2.0, false, 2),
+                (shape.all_tabs(), 2.0, true, 1),
+                (0, -1.0, true, 1),
+            ] {
+                let case = format!("{} {flip:?}, {tabs} tabs, {past_edge_mm} past", shape.name);
+                let mut project = shape.project(flip, tabs, past_edge_mm);
+                if shape.name == "spoon" {
+                    for op in &mut project.operations {
+                        if let Operation::SurfaceFinish(finish) = op {
+                            finish.step_over_fraction = Some(1.0);
+                        }
+                    }
+                }
+                let holding = dc_cam::surface::holding(&project).unwrap();
+                let [holding] = &holding[..] else {
+                    panic!("{case}: {holding:?}");
+                };
+                assert_eq!(
+                    holding.verdict != dc_cam::surface::Held::Loose,
+                    held,
+                    "{case}: {holding:?}"
+                );
+                assert_eq!(pieces(&project, least), in_pieces, "{case}");
+                println!("{case}: {:.1?}", started.elapsed());
+            }
+        }
+    }
+}
+
+/// Where the two disagree, by intent. With both sides stopping at the
+/// edge line, a ball nose leaves a fillet of its tip's radius beside
+/// the ball's upright edge (0.76 mm between the sides, slice 28), and
+/// the simulated stock is one piece: the part hangs by that fin all
+/// round. `holding` counts only what no cutter's tip may cut, which
+/// there is nothing, and says loose: a fin is no hold to trust.
+#[test]
+fn a_fin_at_the_edge_line_holds_nothing() {
+    let shape = ball();
+    let project = shape.project(Flip::LeftToRight, 0, 0.0);
+    let holding = dc_cam::surface::holding(&project).unwrap();
+    assert_eq!(holding[0].verdict, dc_cam::surface::Held::Loose);
+    assert_eq!(pieces(&project, 500), 1);
+}
+
+/// Surfacing both sides and cutting the part out with a tabbed Profile,
+/// through the whole build. The committed fixture with no model tab,
+/// each surface operation stopping 1 mm short of the edge line, leaves
+/// a skin from 12 to 14 mm and exports. A Profile through the stock from
+/// the bottom, after the bottom's surfaces, cuts the skin away: with no
+/// tab the build has the error on that Profile and writes nothing; with
+/// two tabs 16 mm high, which stand from 10 mm to the top face and so
+/// through the skin, it writes both sides; with two 3 mm high, which
+/// stand where the top side has already cut, it refuses again.
+#[test]
+fn a_tabbed_profile_through_a_skin_exports_and_an_untabbed_one_does_not() {
+    use dc_project::{PlacedTab, Side, TabShape};
+    let mut skin = six_cornered("grbl", 0);
+    for op in &mut skin.operations {
+        match op {
+            Operation::SurfaceRough(rough) => rough.past_edge_mm = -1.0,
+            Operation::SurfaceFinish(finish) => finish.past_edge_mm = -1.0,
+            _ => {}
+        }
+    }
+    let built = dc_job::build(&skin, ProgramSplit::ProjectDefault, DATE);
+    assert_eq!(errors(&built.findings), [], "the skin holds");
+    assert!(!built.programs.is_empty());
+
+    let Some(Operation::Profile(sample)) = dc_project::test_support::sample_project()
+        .operations
+        .first()
+        .cloned()
+    else {
+        panic!("the sample's first operation is a Profile");
+    };
+    let mut cut_out = skin.clone();
+    cut_out
+        .operations
+        .push(Operation::Profile(dc_project::ProfileOp {
+            id: OperationId::new("o6"),
+            name: "Cut out".into(),
+            targets: vec![InstanceId::new("i1")],
+            side: Side::Outside,
+            depth_mm: Some(26.0),
+            tabs: None,
+            face: Face::Bottom,
+            ..sample
+        }));
+    let tabs = |height_mm: f64| {
+        [("pt1", 5.0, 5.0), ("pt2", -5.0, -5.0)].map(|(id, x_mm, y_mm)| PlacedTab {
+            id: TabId::new(id),
+            instance: InstanceId::new("i1"),
+            profile: 0,
+            x_mm,
+            y_mm,
+            width_mm: 8.0,
+            height_mm,
+            shape: TabShape::Rect,
+            holds_slug: Some(false),
+            face: Face::Bottom,
+        })
+    };
+    for (height_mm, holds) in [(None, false), (Some(16.0), true), (Some(3.0), false)] {
+        let mut project = cut_out.clone();
+        project.tabs = height_mm.map(|h| tabs(h).to_vec()).unwrap_or_default();
+        let case = format!("tabs {height_mm:?}");
+        let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+        if holds {
+            assert_eq!(errors(&built.findings), [], "{case}");
+            assert!(
+                !codes(&built.findings).contains(&"part_on_one_tab"),
+                "{case}"
+            );
+            assert!(
+                built.programs.iter().any(|p| p.face == Some(Face::Top))
+                    && built.programs.iter().any(|p| p.face == Some(Face::Bottom)),
+                "{case}"
+            );
+        } else {
+            assert_loose(&built.findings, "o6", &case);
+            assert!(built.programs.is_empty(), "{case}");
+            let refused =
+                dc_gcode::emit_programs(&project, &[], ProgramSplit::ProjectDefault, DATE);
+            assert!(
+                matches!(&refused, Err(ExportError::PartLoose { op, .. }) if op.as_str() == "o6"),
+                "{case}: {refused:?}"
+            );
+        }
+    }
+}
+
+/// The ball of [`ball`] in a block 100 × 100 × 26 mm, its centre at
+/// (50, 50), with the two of its tabs that face each other (or none),
+/// cut by the fixture's four surface operations 2 mm past the edge line,
+/// past the fillet a ball nose leaves there, so that the simulated stock
+/// is not joined by a fin: room round it for shapes the surface
+/// operations do not reach.
+fn ball_in_room(tabbed: bool) -> Project {
+    let mut project = ball().project(Flip::LeftToRight, 4, 2.0);
+    project.stock.width_mm = 100.0;
+    project.stock.height_mm = 100.0;
+    project.instances[0].transform = Transform::translate(20.0, 20.0);
+    let mut index = 0;
+    project.model_tabs.retain(|_| {
+        index += 1;
+        tabbed && index % 2 == 1
+    });
+    project
+}
+
+/// Adds the closed outline `outline` to `project` as instance `name`.
+fn draw(project: &mut Project, name: &str, outline: Polyline) {
+    use dc_project::{DefinitionId, FeatureDefinition, FeatureInstance};
+    let definition = FeatureDefinition {
+        id: DefinitionId::new(format!("d-{name}")),
+        name: name.into(),
+        shape: None,
+        profiles: vec![outline],
+        model: None,
+    };
+    project.instances.push(FeatureInstance {
+        id: InstanceId::new(name),
+        definition: definition.id.clone(),
+        transform: Transform::IDENTITY,
+        name: name.into(),
+        visible: true,
+        locked: false,
+        construction: false,
+        group: None,
+        z_top_mm: None,
+        z_bottom_mm: None,
+    });
+    project
+        .definitions
+        .insert(definition.id.clone(), definition);
+}
+
+/// A Profile `id` through the stock from `face`, outside, of `target`.
+fn cut_out(id: &str, face: Face, target: &str) -> Operation {
+    let Some(Operation::Profile(sample)) = dc_project::test_support::sample_project()
+        .operations
+        .first()
+        .cloned()
+    else {
+        panic!("the sample's first operation is a Profile");
+    };
+    Operation::Profile(dc_project::ProfileOp {
+        id: OperationId::new(id),
+        name: id.into(),
+        targets: vec![InstanceId::new(target)],
+        side: dc_project::Side::Outside,
+        depth_mm: Some(26.0),
+        tabs: None,
+        face,
+        ..sample
+    })
+}
+
+/// A Pocket `id` through the stock from `face` of `target`.
+fn pocket_through(id: &str, face: Face, target: &str) -> Operation {
+    Operation::Pocket(dc_project::PocketOp {
+        id: OperationId::new(id),
+        name: id.into(),
+        targets: vec![InstanceId::new(target)],
+        depth_mm: Some(26.0),
+        face,
+        ..dc_project::test_support::sample_pocket()
+    })
+}
+
+/// Open question 8 closed, through the pipeline and against the
+/// simulated stock. Operations that name no model are counted wherever
+/// they cut: a drawn rectangle round the tabbed ball profiled through
+/// with no tab frees the island the ball is held in (an error on that
+/// Profile, nothing written, and the simulated stock in two pieces);
+/// with two tabs of the Profile's own it exports and is one piece. A
+/// through Pocket and a through Profile of rectangles that cross the
+/// two model tabs' bars, and a Drill through both bars, each leave the
+/// ball loose, a piece of its own in the simulated stock. A Pocket in a
+/// far corner changes nothing.
+#[test]
+fn cuts_that_name_no_model_are_counted_on_every_path() {
+    use dc_project::{DrillOp, PlacedTab, TabShape};
+    let started = Instant::now();
+    let held = ball_in_room(true);
+    // Each case, the operation that frees the ball, and how many pieces
+    // the simulated stock is in.
+    let mut cases: Vec<(&str, Project, Option<&str>, usize)> = Vec::new();
+
+    let mut frame = held.clone();
+    draw(
+        &mut frame,
+        "frame",
+        Polyline::rect(Point::new(15.0, 15.0), 70.0, 70.0),
+    );
+    frame.operations.push(cut_out("o6", Face::Top, "frame"));
+    cases.push(("a frame cut out", frame.clone(), Some("o6"), 2));
+    frame.tabs = [Point::new(50.0, 15.0), Point::new(50.0, 85.0)]
+        .iter()
+        .enumerate()
+        .map(|(index, at)| PlacedTab {
+            id: TabId::new(format!("f{index}")),
+            instance: InstanceId::new("frame"),
+            profile: 0,
+            x_mm: at.x,
+            y_mm: at.y,
+            width_mm: 8.0,
+            height_mm: 3.0,
+            shape: TabShape::Rect,
+            holds_slug: Some(false),
+            face: Face::Top,
+        })
+        .collect();
+    cases.push(("a frame cut out with tabs", frame, None, 1));
+
+    let mut across = held.clone();
+    draw(
+        &mut across,
+        "east",
+        Polyline::rect(Point::new(63.0, 20.0), 12.0, 60.0),
+    );
+    draw(
+        &mut across,
+        "west",
+        Polyline::rect(Point::new(22.0, 20.0), 12.0, 60.0),
+    );
+    across
+        .operations
+        .push(pocket_through("o6", Face::Top, "east"));
+    across.operations.push(cut_out("o7", Face::Bottom, "west"));
+    // The ball, the block, and the slug the Profile cuts out.
+    cases.push(("cuts across both tabs", across, Some("o7"), 3));
+
+    let mut drilled = held.clone();
+    let mut holes = Vec::new();
+    // Three holes across each bar, 14 mm out from the ball's centre: the
+    // bar and whatever the surface operations' passes leave beside it.
+    for (index, tab) in held.model_tabs.iter().enumerate() {
+        let angle = (tab.y_mm - 30.0).atan2(tab.x_mm - 30.0);
+        let (out, across) = ((angle.cos(), angle.sin()), (-angle.sin(), angle.cos()));
+        for (k, by_mm) in [-3.5, 0.0, 3.5].into_iter().enumerate() {
+            let name = format!("hole{index}{k}");
+            let at = Point::new(
+                50.0 + 14.0 * out.0 + by_mm * across.0,
+                50.0 + 14.0 * out.1 + by_mm * across.1,
+            );
+            draw(&mut drilled, &name, Polyline::circle(at, 1.0));
+            holes.push(InstanceId::new(name));
+        }
+    }
+    drilled.operations.push(Operation::Drill(DrillOp {
+        id: OperationId::new("o6"),
+        name: "o6".into(),
+        targets: holes,
+        depth_mm: Some(26.0),
+        face: Face::Top,
+        allow_tool_wider_than_hole: true,
+        ..dc_project::test_support::sample_drill()
+    }));
+    // Cut from the top, while the stock below the edge line holds the
+    // ball; the bottom's rough frees it.
+    cases.push(("a drill through both tabs", drilled, Some("o4"), 2));
+
+    let mut far = held.clone();
+    draw(
+        &mut far,
+        "far",
+        Polyline::rect(Point::new(82.0, 82.0), 8.0, 8.0),
+    );
+    far.operations
+        .push(pocket_through("o6", Face::Bottom, "far"));
+    cases.push(("a pocket far away", far, None, 1));
+
+    for (case, project, frees, in_pieces) in &cases {
+        let built = dc_job::build(project, ProgramSplit::ProjectDefault, DATE);
+        match frees {
+            Some(op) => {
+                assert_loose(&built.findings, op, case);
+                assert!(built.programs.is_empty(), "{case}");
+                let refused =
+                    dc_gcode::emit_programs(project, &[], ProgramSplit::ProjectDefault, DATE);
+                assert!(
+                    matches!(&refused, Err(ExportError::PartLoose { op: on, .. }) if on.as_str() == *op),
+                    "{case}: {refused:?}"
+                );
+                let refused = dc_gcode::emit(project, &[], DATE);
+                assert!(
+                    matches!(&refused, Err(ExportError::PartLoose { op: on, .. }) if on.as_str() == *op),
+                    "{case}: {refused:?}"
+                );
+                assert_loose(&dc_job::project_checks(project, &[]), op, case);
+                let finished = dc_job::finish(
+                    project,
+                    &[],
+                    ProgramSplit::ProjectDefault,
+                    DATE,
+                    &EstimateConfig::default(),
+                );
+                assert_loose(&finished.findings, op, case);
+                assert!(finished.programs.is_empty(), "{case}");
+                if *case == "a frame cut out" {
+                    for face in [Face::Top, Face::Bottom] {
+                        let built = dc_job::build_setup(
+                            project,
+                            ProgramSplit::ProjectDefault,
+                            DATE,
+                            None,
+                            Some(face),
+                        );
+                        assert_loose(&built.findings, op, case);
+                        assert!(built.programs.is_empty(), "{case}");
+                    }
+                    let built = dc_job::build_board(
+                        project,
+                        ProgramSplit::ProjectDefault,
+                        DATE,
+                        Some(Board::Female),
+                    );
+                    assert_loose(&built.findings, op, case);
+                    assert!(built.programs.is_empty(), "{case}");
+                }
+            }
+            None => {
+                assert_eq!(errors(&built.findings), [], "{case}");
+                assert!(
+                    built.programs.iter().any(|p| p.face == Some(Face::Top))
+                        && built.programs.iter().any(|p| p.face == Some(Face::Bottom)),
+                    "{case}"
+                );
+            }
+        }
+        // A tenth of the ball's area, in cells.
+        assert_eq!(pieces(project, 125), *in_pieces, "{case}");
+        println!("{case}: {:.1?}", started.elapsed());
+    }
+}

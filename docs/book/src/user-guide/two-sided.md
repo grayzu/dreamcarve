@@ -151,7 +151,8 @@ step says so under the button: *No pair of holes is drilled from the
 top side as mirror images across the flip line. Add alignment holes,
 or set the stock against a fence on both sides.* It is a hint, not an
 error: a fence or stops on two sides of the stock also put it back.
-<!-- TODO(slice 30): the hint `no_alignment_holes` joins `check` and the Warnings drawer when slice 30 is merged; today only the Stock step says it. Verify against the build. -->
+`check` and the Warnings drawer list it among the hints, as
+`no_alignment_holes` ([Warnings](warnings.md)).
 
 **The holes in the board under the stock.** DreamCarve never drills
 below the stock bottom by more than the Drill's through-cut allowance
@@ -369,37 +370,66 @@ places, in a two-sided project.
 
 ## What holds the part
 
-<!-- TODO(slice 30): this section is written from the design. Verify every message, code and threshold against the build once slice 30 (the never-loose check) is merged. -->
-
 After the bottom side's cuts, a model that both sides cut round must
-still be joined to the standing stock: by tabs, or by a **skin**, a
-web of stock round the model that the two sides leave between them (a
-negative *Past the edge line* on the bottom side's surface operations,
-or a Profile that leaves an onion skin). DreamCarve works this out
-from the project before anything is written, never from the
-simulation:
+still be joined to the stock that stays clamped: by tabs, or by a
+**skin**, a web of stock round the model that the two sides leave
+between them (a negative *Past the edge line* on the surface
+operations, or a Profile that leaves an onion skin). DreamCarve works
+this out from the project before anything is written, never from the
+simulation, in `check`, in the Warnings drawer and again in every
+export, with or without `--side`:
 
 - **Nothing holds it**: an error on the operation that would free the
   part, *this cut would leave `spoon` loose: add tabs round it, or
-  leave a skin*. Nothing is written for either side, with or without
-  `--side`, until there are tabs or a skin.
+  leave a skin*. Nothing is written for either side until there are
+  tabs or a skin.
 - **One place holds it**: the warning `part_on_one_tab`. The part can
   swing on one tab. It exports.
 - **Two places or more, or a skin all round**: nothing is said.
 
-It walks round the model's outline and asks each operation of both
-sides that names the model (its surface operations, a Profile round
-it, a Pocket it is an island in) what it leaves there. A place holds
-where at least 0.2 mm of stock stands between the two sides and the
-stock beyond it is not cut away; a stretch that holds must be 2 mm
-long or more. One stretch shorter than a quarter of the outline is one
-place.
+How it is worked out. The stock is divided into cells of 0.5 mm seen
+from above, and every enabled operation of both sides is cut into
+them in cut order (the top side's in list order, then the bottom
+side's), whatever it names: a surface operation to the height it may
+cut to there, the others as far as their bit may sweep round their
+shapes, to their depth (a V-Carve, an Inlay and a Photo V-Carve are
+taken right through, since how deep a V-bit goes is not read). The
+stock that holds the part is the uncut cells round the stock's edge,
+where the clamps or the board hold it. Round the model's outline, a
+place holds where a cell beside it is joined to that border through
+cells that keep at least 0.2 mm of stock between the two sides and
+share 0.2 mm of height with the next. A stretch that holds must be
+2 mm long or more, and stretches nearer each other than 2 mm are one
+place. One place shorter than a quarter of the outline is one tab.
+The part must be held after every operation, not only at the end; the
+operation named is the first after which nothing holds it (the bottom
+side's finish, when its rough leaves a skin and the finish cuts it).
+
+What follows from that:
+
+- **A fin holds nothing.** With *Past the edge line* 0 the two sides
+  meet at the edge line and a ball nose leaves a thin fin there; it
+  never counts. Only stock no bit may cut does.
+- **A Profile's tabs do not outlast surfacing from both sides.** A
+  Profile's tab stands at the face its Profile cuts towards, and the
+  other side's surface operations do not know it: they cut the stock
+  round the model down to their edge line, through the tab. So after
+  surfacing both sides to the edge line (*Past the edge line* 0 or
+  more), only the model's own tabs, which both sides leave, hold it.
+  Where the surfaces leave a skin, a Profile through it holds where its
+  tabs reach at least 0.2 mm into the skin.
+- **A cut that crosses a tab** frees what the tab held: a Profile, a
+  Pocket or a Drill across a model's tab is counted, whether or not it
+  names the model.
+- **A Profile round a drawn outline** that encloses the model cuts the
+  whole island free unless that Profile has tabs.
+- **Facing the whole stock** leaves no uncut border, so nothing holds
+  the part and it is refused.
+- A model with a hole is held by its outer edge; a tab on the hole's
+  edge holds nothing. Each model is asked on its own.
 
 What it does not check, so you must:
 
-- **A cut that does not name the model.** A Profile round a larger
-  shape that encloses the model, or a Pocket across a tab, can cut the
-  part free without this check seeing it. The simulation shows it.
 - **How strong a tab is.** 0.2 mm and 2 mm are the least that counts;
   whether your tabs hold the part against your bit in your wood is
   yours to judge. Keep them thick and wide.
@@ -407,6 +437,9 @@ What it does not check, so you must:
   cut out by a Profile from the top part-way and another from the
   bottom the rest of the way is not checked for coming loose: give
   those Profiles tabs, or leave an onion skin.
+- **What it takes as removed.** A cut is taken where its bit may be,
+  grown by half a cell, so it errs towards saying loose; a V-bit is
+  taken through. The simulation shows what is really left.
 
 The order warning `side_order` says when the list puts a bottom-side
 rough of a model before the top side's finish of it: the top side is
@@ -498,7 +531,7 @@ free ([What holds the part](#what-holds-the-part)). Add tabs round it,
 or give the bottom side's surface operations a negative *Past the edge
 line* to leave a skin. A tab that a Profile or a Pocket crosses holds
 nothing: that operation cuts it away.
-<!-- TODO(slice 30): the loose part's error and its button Place tabs (slice 34) are not built yet; verify this entry against the build. -->
+<!-- TODO(slice 34): the loose part's button Place tabs is not built yet; verify this entry against the build. -->
 
 **Centre in thickness is refused.** The model, with its edge line half
 way up the stock, would stand out of it. Use thicker stock, or set

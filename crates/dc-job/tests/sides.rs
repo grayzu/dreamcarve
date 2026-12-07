@@ -8,7 +8,8 @@
 //! is the same solid turned over (S30). Slice 26 is the programs of a
 //! side for the 2.5D operations, in `sides/programs.rs`. Slice 28 is
 //! the surface operations from below and the edge line, in
-//! `sides/surfaces.rs`.
+//! `sides/surfaces.rs`. Slice 30 is the part never left loose, in
+//! `sides/held.rs`.
 
 #![allow(
     clippy::panic,
@@ -21,6 +22,8 @@
 #[path = "sides/centre.rs"]
 mod centre;
 mod common;
+#[path = "sides/held.rs"]
+mod held;
 #[path = "sides/holes.rs"]
 mod holes;
 #[path = "sides/programs.rs"]

@@ -176,8 +176,8 @@ impl Bar {
 }
 
 /// A shape in its stock with tabs on its outline.
-struct Tabbed {
-    sided: Sided,
+pub(super) struct Tabbed {
+    pub(super) sided: Sided,
     bars: Vec<Bar>,
 }
 
@@ -186,7 +186,7 @@ impl Tabbed {
     /// each of `places`, fractions of the way round its outline. Each
     /// tab's point is given a little off the outline: a tab stands at
     /// the point of the outline nearest its point.
-    fn new(mut sided: Sided, places: &[f64], width_mm: f64, thickness_mm: f64) -> Self {
+    pub(super) fn new(mut sided: Sided, places: &[f64], width_mm: f64, thickness_mm: f64) -> Self {
         let ring = Ring::of(sided.shape.outline());
         let mut bars = Vec::new();
         for (index, place) in places.iter().enumerate() {
@@ -275,13 +275,13 @@ fn errors(project: &Project) -> Vec<&'static str> {
 
 /// The lens with three tabs 5 mm wide and 4 mm thick, about its edge
 /// line at 6 mm: from 4 to 8 mm of a stock 15 mm thick.
-fn tabbed_lens(flip: Flip) -> Tabbed {
+pub(super) fn tabbed_lens(flip: Flip) -> Tabbed {
     Tabbed::new(lens(flip), &[0.06, 0.39, 0.71], 5.0, 4.0)
 }
 
 /// Acceptance 200's ball in its block with four tabs 6 mm wide and
 /// 6 mm thick, about its equator: from 10 to 16 mm.
-fn tabbed_ball(flip: Flip) -> Tabbed {
+pub(super) fn tabbed_ball(flip: Flip) -> Tabbed {
     Tabbed::new(ball(flip), &[0.03, 0.28, 0.53, 0.78], 6.0, 6.0)
 }
 
@@ -307,7 +307,7 @@ fn inward_mm(ring: &Ring, at_mm: f64, width_mm: f64) -> f64 {
 /// the outline is on the tab's stretch narrow as they go outward, and a
 /// tab must not: its body is a bar, as wide out at the stock as at the
 /// model.
-fn tabbed_spoon(flip: Flip) -> Tabbed {
+pub(super) fn tabbed_spoon(flip: Flip) -> Tabbed {
     const WIDTH_MM: f64 = 8.0;
     let sided = spoon(flip);
     let ring = Ring::of(sided.shape.outline());

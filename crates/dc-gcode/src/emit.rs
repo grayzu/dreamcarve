@@ -547,6 +547,7 @@ pub fn emit_programs(
     // The effective post-processor for this export only; `project` is
     // borrowed and stays as it is, so the flag is never saved.
     post.tool_change.mode = mode;
+    held(project)?;
     let (_, mut warnings) = enabled_ops(ops)?;
     let mut programs = Vec::new();
     // Each setup has its own run of programs: the stock's from the top
@@ -713,6 +714,7 @@ pub(crate) fn emit_with(
     ops: &[EmitOp],
     date: &str,
 ) -> Result<(Program, Vec<ExportWarning>), ExportError> {
+    held(project)?;
     let (enabled, mut warnings) = enabled_ops(ops)?;
     // One program is cut on one board, from one side (S28).
     let first = enabled.first().ok_or(ExportError::NoEnabledOperations)?;
@@ -785,6 +787,44 @@ pub fn written_runs<'a>(on_board: &[&'a EmitOp]) -> Vec<&'a EmitOp> {
         .flatten()
         .copied()
         .collect()
+}
+
+/// S29: no program of a two-sided project is written while a model that
+/// operations of both sides cut round would be left loose. Asked of
+/// `project` itself, from its enabled operations, its tabs and its edge
+/// lines ([`dc_cam::surface::holding`]), and never of the entries given:
+/// whatever the caller checked or left out, and whichever side's programs
+/// it means to keep. A project with one side is asked nothing.
+///
+/// # Errors
+///
+/// [`ExportError::PartLoose`] for the first model nothing holds, and
+/// [`ExportError::HoldUnknown`] when it cannot be worked out.
+fn held(project: &Project) -> Result<(), ExportError> {
+    if !project.stock.sides.is_two() {
+        return Ok(());
+    }
+    let all = dc_cam::surface::holding(project).map_err(|e| ExportError::HoldUnknown {
+        reason: e.to_string(),
+    })?;
+    let Some(loose) = all
+        .iter()
+        .find(|holding| holding.verdict == dc_cam::surface::Held::Loose)
+    else {
+        return Ok(());
+    };
+    Err(match &loose.freed_by {
+        Some(op) => ExportError::PartLoose {
+            op: op.clone(),
+            instance: loose.instance.clone(),
+        },
+        None => ExportError::HoldUnknown {
+            reason: format!(
+                "nothing holds the model of instance `{}`, and no operation is known to free it",
+                loose.instance
+            ),
+        },
+    })
 }
 
 /// The enabled entries of `ops`, and a warning for each disabled one.
