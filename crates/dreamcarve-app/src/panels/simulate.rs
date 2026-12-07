@@ -687,6 +687,15 @@ fn display(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
                     row.on_disabled_hover_text(strings.get(StrKey::SimLayersModelNone))
                 };
             });
+            // On, with the stock drawn whole: uncut stock covers the
+            // model and the picture may not change, so the row says so.
+            // (With no run the stock is only its outline.)
+            let stock_drawn = app
+                .sim_built()
+                .is_some_and(|built| !built.plan.runs.is_empty());
+            if has_model && set.model && stock_drawn && prefs.stock_opacity_percent() == 100 {
+                row::hint(ui, strings.get(StrKey::SimLayersModelHidden));
+            }
             if set != layers {
                 out.push(Action::SetSimPrefs(SimPrefs {
                     layers: Layers { ..set },

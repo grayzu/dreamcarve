@@ -224,7 +224,10 @@ shows the wall the cut leaves under an overhang.
 The stock hides what it covers. At a **Stock opacity** of 100 % a model
 shows only where the cut has reached it, or gone below it: a finished
 surface turns pale, and material still to come off stays the stock's
-colour. Lower **Stock opacity** and the stock becomes a veil with the
+colour. So on a job that has not cut down to the model yet, turning
+**Model** on may change nothing you can see, and the row says so under
+it: *The stock hides the model where it has not been cut: lower Stock
+opacity to see through it*. Lower **Stock opacity** and the stock becomes a veil with the
 whole model inside it. Stock that stands within a cell and a half of the
 model is drawn as the model, since the grid cannot tell them apart. The
 gouge and uncut-material tints stay on the stock; where a gouge has cut
