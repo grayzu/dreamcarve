@@ -29,10 +29,10 @@ use crate::surface::{
 use crate::{CamError, Warning, WarningCode};
 use dc_geometry::mesh::shapes;
 use dc_geometry::{Point, Polyline, Transform, Vec2, Vertex};
-use dc_project::test_support::{sample_pocket, sample_project};
+use dc_project::test_support::{sample_drill, sample_pocket, sample_project};
 use dc_project::{
-    Boundary, Face, Flip, InstanceId, Operation, OperationId, PlacedTab, PocketOp, ProfileOp,
-    Project, Side, Sides, SurfaceFinishOp, SurfaceRoughOp, TabId, TabShape, ToolId,
+    Boundary, DrillOp, Face, Flip, InstanceId, Operation, OperationId, PlacedTab, PocketOp,
+    ProfileOp, Project, Side, Sides, SurfaceFinishOp, SurfaceRoughOp, TabId, TabShape, ToolId,
 };
 use std::time::Instant;
 
@@ -844,5 +844,217 @@ fn columns_that_do_not_share_a_web_hold_nothing() {
             column(2, [(0.0, 26.0), (0.0, 26.0)]),
         ];
         assert_eq!(freed_of(&columns, 2), freed, "from {from_mm} mm");
+    }
+}
+
+/// The ball with model tabs 6 mm thick about its equator, `width_mm`
+/// wide, at `places` of the way round, in a block 100 × 100 × 26 mm with
+/// the ball's centre at (50, 50), cut by a rough and a finish a side to
+/// its edge: room round it for shapes the operations do not reach.
+fn ball_in_room(flip: Flip, places: &[f64], width_mm: f64) -> Project {
+    let tabbed = Tabbed::new(ball(flip), places, width_mm, 6.0);
+    let mut project = job(&tabbed.sided.project, 0.0, 0.0);
+    project.stock.width_mm = 100.0;
+    project.stock.height_mm = 100.0;
+    for instance in &mut project.instances {
+        instance.transform = Transform::translate(20.0, 20.0);
+    }
+    project
+}
+
+/// A drawn rectangle `frame`, from `min` `width_mm` × `height_mm`.
+fn draw(project: &mut Project, name: &str, min: Point, width_mm: f64, height_mm: f64) {
+    place(
+        project,
+        name,
+        None,
+        vec![Polyline::rect(min, width_mm, height_mm)],
+        Transform::IDENTITY,
+        None,
+    );
+}
+
+/// A Profile through the stock from `face`, outside, with `t1`, of
+/// `target`.
+fn profile_of(id: &str, face: Face, target: &str, depth_mm: f64) -> Operation {
+    Operation::Profile(ProfileOp {
+        targets: vec![InstanceId::new(target)],
+        ..profile(id, face, depth_mm)
+    })
+}
+
+/// A Profile's tab on the drawn rectangle `target`, at `(x_mm, y_mm)`.
+fn rect_tab(id: &str, target: &str, at: Point, face: Face, height_mm: f64) -> PlacedTab {
+    PlacedTab {
+        id: TabId::new(id),
+        instance: InstanceId::new(target),
+        profile: 0,
+        x_mm: at.x,
+        y_mm: at.y,
+        width_mm: 8.0,
+        height_mm,
+        shape: TabShape::Rect,
+        holds_slug: Some(false),
+        face,
+    }
+}
+
+/// The question the design left open (open question 8): a drawn
+/// outline round the model, profiled through, frees everything inside
+/// it, the model with its model tabs and the stock they reach. The
+/// model's tabs are good, and the Profile names no model, yet the part
+/// is loose, freed by that Profile, from either side. With two tabs of
+/// the Profile's own the island stays joined to the stock round it, and
+/// the model is held at its four tabs again.
+#[test]
+fn a_drawn_outline_profiled_through_frees_the_model_inside_it() {
+    for flip in FLIPS {
+        let tabbed = ball_in_room(flip, &[0.03, 0.28, 0.53, 0.78], 6.0);
+        assert_eq!(held(&tabbed).verdict, Held::Places(4), "{flip:?}");
+        for face in FACES {
+            let case = format!("{flip:?}, the frame cut from the {face:?}");
+            let mut project = tabbed.clone();
+            draw(&mut project, "frame", Point::new(15.0, 15.0), 70.0, 70.0);
+            project
+                .operations
+                .push(profile_of("pf", face, "frame", 26.0));
+            let found = held(&project);
+            assert_eq!(found.verdict, Held::Loose, "{case}: {found:?}");
+            assert_eq!(freed_by(&found), Some("pf"), "{case}");
+            let errors = loose_parts(&project).unwrap();
+            assert!(
+                matches!(&errors[..], [CamError::PartLoose { op, .. }] if op.as_str() == "pf"),
+                "{case}: {errors:?}"
+            );
+
+            project.tabs = vec![
+                rect_tab("f1", "frame", Point::new(50.0, 15.0), face, 3.0),
+                rect_tab("f2", "frame", Point::new(50.0, 85.0), face, 3.0),
+            ];
+            let found = held(&project);
+            assert_eq!(found.verdict, Held::Places(4), "{case}, tabbed: {found:?}");
+            assert_eq!(found.freed_by, None, "{case}, tabbed");
+        }
+    }
+}
+
+/// Cuts on shapes that have nothing to do with the model, across its
+/// tabs' bars: a Pocket through the stock east of the ball, across the
+/// bar of the tab there, and a Profile through round a rectangle west
+/// of it, across the other's. Each alone leaves the ball on one tab;
+/// both leave it loose, freed by the later of the two.
+#[test]
+fn a_cut_across_a_model_tab_frees_what_it_held() {
+    for flip in FLIPS {
+        let tabbed = ball_in_room(flip, &[0.03, 0.53], 6.0);
+        assert_eq!(held(&tabbed).verdict, Held::Places(2), "{flip:?}");
+        let mut east = tabbed.clone();
+        draw(&mut east, "east", Point::new(63.0, 20.0), 12.0, 60.0);
+        east.operations.push(Operation::Pocket(PocketOp {
+            id: OperationId::new("pe"),
+            targets: vec![InstanceId::new("east")],
+            tool: ToolId::new("t1"),
+            depth_mm: Some(26.0),
+            face: Face::Top,
+            ..sample_pocket()
+        }));
+        assert_eq!(
+            held(&east).verdict,
+            Held::OnePlace,
+            "{flip:?}: {:?}",
+            held(&east)
+        );
+
+        let mut west = tabbed.clone();
+        draw(&mut west, "west", Point::new(22.0, 20.0), 12.0, 60.0);
+        west.operations
+            .push(profile_of("pw", Face::Bottom, "west", 26.0));
+        assert_eq!(
+            held(&west).verdict,
+            Held::OnePlace,
+            "{flip:?}: {:?}",
+            held(&west)
+        );
+
+        let mut both = east.clone();
+        draw(&mut both, "west", Point::new(22.0, 20.0), 12.0, 60.0);
+        both.operations
+            .push(profile_of("pw", Face::Bottom, "west", 26.0));
+        let found = held(&both);
+        assert_eq!(found.verdict, Held::Loose, "{flip:?}: {found:?}");
+        assert_eq!(freed_by(&found), Some("pw"), "{flip:?}");
+    }
+}
+
+/// A Drill through a model tab's bar, 4 mm out from the ball: a
+/// 6.35 mm hole in a bar 8 mm wide leaves 0.8 mm either side, which
+/// holds nothing, and with one in each of the two tabs the ball is
+/// loose. A 3.175 mm hole leaves 2.4 mm either side, and both tabs still
+/// hold.
+#[test]
+fn a_drill_through_a_tab_leaves_too_little_to_hold() {
+    for flip in FLIPS {
+        let tabbed = ball_in_room(flip, &[0.03, 0.53], 8.0);
+        for (tool, holds) in [("t1", false), ("t2", true)] {
+            let mut project = tabbed.clone();
+            let mut holes = Vec::new();
+            for (index, tab) in tabbed.model_tabs.iter().enumerate() {
+                // The tab's point, in the ball's own space about its
+                // centre at (30, 30), and 14 mm out along it.
+                let angle = (tab.y_mm - 30.0).atan2(tab.x_mm - 30.0);
+                let at = Point::new(50.0 + 14.0 * angle.cos(), 50.0 + 14.0 * angle.sin());
+                let name = format!("hole{index}");
+                place(
+                    &mut project,
+                    &name,
+                    None,
+                    vec![Polyline::circle(at, 1.0)],
+                    Transform::IDENTITY,
+                    None,
+                );
+                holes.push(InstanceId::new(name));
+            }
+            project.operations.push(Operation::Drill(DrillOp {
+                id: OperationId::new("dr"),
+                targets: holes,
+                tool: ToolId::new(tool),
+                depth_mm: Some(26.0),
+                face: Face::Top,
+                allow_tool_wider_than_hole: true,
+                ..sample_drill()
+            }));
+            let found = held(&project);
+            let case = format!("{flip:?}, {tool}: {found:?}");
+            if holds {
+                assert_eq!(found.verdict, Held::Places(2), "{case}");
+            } else {
+                assert_eq!(found.verdict, Held::Loose, "{case}");
+                assert_eq!(freed_by(&found), Some("dr"), "{case}");
+            }
+        }
+    }
+}
+
+/// An operation of every kind far from the model, in a corner of the
+/// block, changes nothing of how it is held.
+#[test]
+fn an_operation_far_from_the_model_changes_nothing() {
+    for flip in FLIPS {
+        let tabbed = ball_in_room(flip, &[0.03, 0.28, 0.53, 0.78], 6.0);
+        let before = held(&tabbed);
+        let mut project = tabbed.clone();
+        draw(&mut project, "far", Point::new(82.0, 82.0), 8.0, 8.0);
+        project.operations.push(Operation::Pocket(PocketOp {
+            id: OperationId::new("pk"),
+            targets: vec![InstanceId::new("far")],
+            tool: ToolId::new("t1"),
+            depth_mm: Some(26.0),
+            face: Face::Bottom,
+            ..sample_pocket()
+        }));
+        project
+            .operations
+            .push(profile_of("pf", Face::Top, "far", 26.0));
+        assert_eq!(held(&project), before, "{flip:?}");
     }
 }
