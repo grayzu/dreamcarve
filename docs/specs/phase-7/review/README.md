@@ -97,9 +97,9 @@ light, `e6` dark and `g4` light, and the book's `relief-01-sheet`.
 
 - **The underside is there.** `i2` and `i4` show the bowl as the lower
   half of an egg and the handle as a round bar, lit from below so the
-  curve reads; `i1` and `i3` show the dish from above. The maintainer's
-  own spoon (`Salad_Spoon_v3c.stl`, 36 864 triangles, not in the
-  repository) was drawn through the same harness: from the Front its
+  curve reads; `i1` and `i3` show the dish from above. A purchased
+  spoon model (not in the repository, and in no picture here: every
+  picture is of the generated spoon) was drawn through the same harness: from the Front its
   profile is a shallow S with no flat anywhere, and from below it is
   the back of a spoon.
 - **With the stock, the picture is what is left against what was
@@ -288,8 +288,8 @@ they were committed.
   back, which no still shows; whether the Model layer at 100 % Stock
   opacity (the stock hides the model: `e6`, `i5`) is the reading wanted
   or the layer should lower the stock's opacity by itself; the ragged
-  rim in `i5`; a large file (the tests' largest is 9 120 triangles, the
-  maintainer's spoon 36 864; the cap is 2 000 000) for the pause when
+  rim in `i5`; a large file (the tests' largest is 9 120 triangles; the cap is
+  2 000 000) for the pause when
   its triangles are first sent; and a GPU other than this Mac's.
 
 - **Slice 12.** Whether the three diagrams read as their strategies at

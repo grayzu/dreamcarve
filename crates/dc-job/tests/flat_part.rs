@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A flat part as thick as its stock, through the whole pipeline (the
-//! maintainer's `linear_ratchet.3mf`, 2026-12-06): a bar with shallow
+//! maintainer's flat ratchet part, 2026-12-06): a generated bar with shallow
 //! teeth, 66 × 12 × 6 mm in 6 mm stock, with the default surface
 //! operations, to the model's edge. Its valleys are narrower than the
 //! roughing end mill at every level, so the rough has nothing to cut,

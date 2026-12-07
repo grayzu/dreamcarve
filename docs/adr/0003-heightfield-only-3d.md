@@ -65,7 +65,7 @@ axis or STEP solids amends this ADR again.
 
 The amendment above had the Simulate step and the model sheet draw a
 model as "what can be seen from above": its heights, through the stock's
-renderer. The maintainer imported a salad spoon with a rounded underside
+renderer. The maintainer imported a spoon with a rounded underside
 and saw a spoon with a flat bottom: *even if it cannot be cut in one
 pass, the model should be accurate.* It should, and it now is.
 

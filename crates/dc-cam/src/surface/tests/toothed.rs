@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A flat part as thick as its stock, with shallow teeth along its top:
-//! the character of the maintainer's `linear_ratchet.3mf` (12.7 × 130 ×
+//! the character of the maintainer's flat ratchet part (12.7 × 130 ×
 //! 6.35 mm in 6.35 mm stock, teeth 3 mm deep and 12 mm apart), whose
 //! default Surface Rough was refused with "no level to cut at" on
 //! 2026-12-06 and stopped the whole export.

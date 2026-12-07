@@ -1006,7 +1006,7 @@ spec it belongs to.
   version stays main's `0.6.0`.
 - 2026-12-06: **the boundary *To the model's edge*, the default** (the
   maintainer's decision, after testing the build: a rough *Around the
-  model* cut `linear_ratchet.3mf`, 6.35 mm thick in 6.35 mm stock, free
+  model* cut the maintainer's flat ratchet part, 6.35 mm thick in 6.35 mm stock, free
   all round with no tabs; "3D roughing should not cut the perimeter,
   the profile should do that", and of the new boundary "that sounds
   perfect … it should be the default"). **The rule**: outside the
@@ -1073,8 +1073,8 @@ spec it belongs to.
   is gone with the ring); the lake's is unchanged but for the name. The
   pictures that show *Boundary Around the model* were not taken again.
 - 2026-12-06: **five units for an STL or an OBJ** (the maintainer's
-  decision: `Salad_Spoon_v3c.stl` is in metres and read 0.321 × 0.075 ×
-  0.026 mm): millimetres, centimetres, metres, inches and feet, by
+  decision: a spoon modelled in metres, a purchased model that is not
+  in the repository, read 0.321 × 0.075 × 0.026 mm): millimetres, centimetres, metres, inches and feet, by
   exactly 1, 10, 1000, 25.4 and 304.8 (`MeshUnits::mm_per_unit`, the
   one place). Five choices are a dropdown, as `experience.md` has it
   for more than four, with nothing chosen and the error's outline until
@@ -1118,8 +1118,8 @@ spec it belongs to.
   `e4`, `e6` and `g4` taken again. Not done, and said in the review
   README: a *Bottom* view preset; triangles are made on the window's
   thread when a model is first shown (about a tenth of a second for
-  the maintainer's 36 864-triangle spoon, more for a file at the
-  2 000 000 cap).
+  a spoon of some tens of thousands of triangles, more for a file at
+  the 2 000 000 cap).
 
 ## Where it stands
 
