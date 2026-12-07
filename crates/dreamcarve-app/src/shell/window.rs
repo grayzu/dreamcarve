@@ -3045,7 +3045,6 @@ pub(crate) fn shortcut_action(app: &App, command: Shortcut) -> Option<Action> {
             .stock
             .sides
             .flip()
-            .filter(|_| false)
             .map(|flip| Action::Sim(SimAct::View(dc_app::sim::View3::Bottom(flip)))),
         Shortcut::SelectTool => Some(Action::Arm(dc_app::Tool::Select)),
         Shortcut::EditNodes => Some(Action::Arm(dc_app::Tool::Nodes)),

@@ -69,9 +69,6 @@ impl SideView {
 
     fn turn(&mut self, camera: &mut OrbitCamera, face: Face, flip: Flip, bounds: Box3) {
         let from_below = camera.pitch_rad < 0.0;
-        if bounds.max.z > f64::NEG_INFINITY {
-            return;
-        }
         match face {
             Face::Bottom => {
                 if from_below {
