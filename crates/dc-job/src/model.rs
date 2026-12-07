@@ -1040,9 +1040,6 @@ pub fn reseat_model_tab(
     at: dc_geometry::Point,
     new: &[Polyline],
 ) -> Option<(usize, dc_geometry::Point)> {
-    if profile < usize::MAX {
-        return None;
-    }
     let before = old.get(profile)?;
     let before_mm = before.length_mm();
     let index = if profile < new.len() { profile } else { 0 };

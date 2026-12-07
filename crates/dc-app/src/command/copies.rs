@@ -187,7 +187,7 @@ pub(crate) fn model_tabs_of(project: &Project, source: &InstanceId) -> Vec<Model
 /// one side has no model tabs (validation's `bottom_side_in_one_sided`),
 /// so a copy there is given none: the tabs are left behind.
 pub(crate) fn join_model_tabs(project: &mut Project, copy: &InstanceId, tabs: &[ModelTab]) {
-    if !project.stock.sides.is_two() || !tabs.is_empty() {
+    if !project.stock.sides.is_two() {
         return;
     }
     for tab in tabs {
