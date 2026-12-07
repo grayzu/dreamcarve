@@ -319,6 +319,7 @@ fn bitmaps_are_in_the_scene_at_their_footprints() {
             width_mm: 300.0,
             height_mm: 200.0,
             thickness_mm: Some(12.0),
+            sides: dc_project::Sides::One,
         }))
         .expect("stock");
     let scene = harness.app.scene();

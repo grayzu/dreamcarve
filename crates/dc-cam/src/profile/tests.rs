@@ -43,6 +43,7 @@ fn project(profiles: Vec<Polyline>, placements: &[(&str, Transform)]) -> Project
         width_mm: 300.0,
         height_mm: 200.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     let def = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -113,6 +114,7 @@ fn profile_op(project: &Project, side: Side, direction: CutDirection) -> Profile
         corner_relief: CornerRelief::None,
         last_pass: None,
         start: dc_project::StartAt::Auto,
+        face: dc_project::Face::Top,
     }
 }
 
@@ -1415,6 +1417,7 @@ fn star_with_hole_project() -> Project {
         width_mm: 100.0,
         height_mm: 100.0,
         thickness_mm: Some(12.0),
+        sides: dc_project::Sides::One,
     };
     let star = (0..10u32)
         .map(|k| {
@@ -3545,6 +3548,7 @@ fn last_pass_tabs_cover_same_stretch() {
                 height_mm: TOP_MM,
                 shape,
                 holds_slug: Some(false),
+                face: dc_project::Face::Top,
             }];
             let placed_op = ProfileOp {
                 tabs: None,
@@ -5009,6 +5013,7 @@ fn last_pass_left_right_tabs_cover_same_stretch() {
                     height_mm: TOP_MM,
                     shape,
                     holds_slug: Some(false),
+                    face: dc_project::Face::Top,
                 }];
                 let placed_op = ProfileOp {
                     tabs: None,

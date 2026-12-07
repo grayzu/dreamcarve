@@ -4104,6 +4104,7 @@ fn five_hundred_shapes() -> dc_project::Project {
             machining_order: MachiningOrder::FullDepthFirst,
             through_cut_allowance_mm: 0.0,
             safe_z_mm: 5.0,
+            face: dc_project::Face::Top,
         }),
         Operation::VCarve(VCarveOp {
             id: OperationId::new("o2"),
@@ -4121,6 +4122,7 @@ fn five_hundred_shapes() -> dc_project::Project {
             machining_order: MachiningOrder::FullDepthFirst,
             through_cut_allowance_mm: 0.0,
             safe_z_mm: 5.0,
+            face: dc_project::Face::Top,
         }),
     ];
     project

@@ -724,6 +724,7 @@ impl SimView {
             width_mm: grid.width_mm(),
             height_mm: grid.height_mm(),
             thickness_mm: Some(field.top_z_mm()),
+            sides: dc_project::Sides::One,
         };
         let zero = project.origin.xy.point_mm(&board);
         let zero = Point3::new(

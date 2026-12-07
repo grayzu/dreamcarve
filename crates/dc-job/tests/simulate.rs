@@ -854,6 +854,7 @@ fn a_model_with_no_operations_is_the_designs_kept_surface() {
         width_mm: 80.0,
         height_mm: 60.0,
         thickness_mm: Some(30.0),
+        sides: dc_project::Sides::One,
     };
     // A cone 20 mm in radius and 20 mm high, its slope 45°.
     let cone = shapes::cone(20.0, 20.0, 64);
@@ -1123,6 +1124,7 @@ fn model_project(
         width_mm: stock.0,
         height_mm: stock.1,
         thickness_mm: Some(stock.2),
+        sides: dc_project::Sides::One,
     };
     project.tools.push(dc_project::Tool {
         diameter_mm: ball_mm,

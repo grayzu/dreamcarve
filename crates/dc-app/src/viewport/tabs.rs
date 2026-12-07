@@ -164,6 +164,7 @@ pub fn add_tab(project: &Project, at: &OutlinePoint, size: TabSize) -> Command {
         height_mm: size.height_mm,
         shape: size.shape,
         holds_slug: Some(false),
+        face: dc_project::Face::Top,
     })
 }
 

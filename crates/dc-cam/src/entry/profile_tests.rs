@@ -77,6 +77,7 @@ fn project_of(shapes: &[(&str, Vec<Polyline>)]) -> Project {
         width_mm: 120.0,
         height_mm: 120.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     p.tools = vec![tool(TOOL_DIAMETER_MM, FEED, PLUNGE)];
     p.definitions = BTreeMap::new();
@@ -149,6 +150,7 @@ fn op(p: &Project, side: Side, entry: Entry) -> ProfileOp {
         corner_relief: CornerRelief::None,
         last_pass: None,
         start: dc_project::StartAt::Auto,
+        face: dc_project::Face::Top,
     }
 }
 

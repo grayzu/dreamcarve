@@ -45,6 +45,7 @@ fn project(profiles: Vec<Polyline>, placements: &[(&str, Transform)]) -> Project
         width_mm: 300.0,
         height_mm: 200.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     let def = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -118,6 +119,7 @@ fn profile_op(project: &Project, side: Side, start: StartAt) -> ProfileOp {
         corner_relief: CornerRelief::None,
         last_pass: None,
         start,
+        face: dc_project::Face::Top,
     }
 }
 

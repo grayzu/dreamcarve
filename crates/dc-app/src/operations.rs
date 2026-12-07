@@ -483,6 +483,7 @@ fn with_tool(
             machining_order,
             through_cut_allowance_mm,
             safe_z_mm,
+            face: dc_project::Face::Top,
         }),
         Kind::Drill => Operation::Drill(DrillOp {
             id,
@@ -497,6 +498,7 @@ fn with_tool(
             through_cut_allowance_mm,
             safe_z_mm,
             allow_tool_wider_than_hole: false,
+            face: dc_project::Face::Top,
         }),
         Kind::Bore => Operation::Bore(BoreOp {
             id,
@@ -510,6 +512,7 @@ fn with_tool(
             stock_to_leave_mm: 0.0,
             through_cut_allowance_mm,
             safe_z_mm,
+            face: dc_project::Face::Top,
         }),
         Kind::Engrave => Operation::Engrave(EngraveOp {
             id,
@@ -526,6 +529,7 @@ fn with_tool(
             machining_order,
             through_cut_allowance_mm,
             safe_z_mm,
+            face: dc_project::Face::Top,
         }),
         Kind::VCarve => Operation::VCarve(VCarveOp {
             id,
@@ -543,6 +547,7 @@ fn with_tool(
             machining_order,
             through_cut_allowance_mm,
             safe_z_mm,
+            face: dc_project::Face::Top,
         }),
         Kind::Inlay => Operation::Inlay(InlayOp {
             id,
@@ -564,6 +569,7 @@ fn with_tool(
             through_cut_allowance_mm,
             safe_z_mm,
             cut_out: None,
+            face: dc_project::Face::Top,
         }),
         Kind::PhotoVCarve => {
             let image = photo_target(project, &[]).ok()?;
@@ -586,6 +592,8 @@ fn with_tool(
             entry: Entry::Plunge,
             boundary: Boundary::ToModelEdge,
             safe_z_mm,
+            face: dc_project::Face::Top,
+            past_edge_mm: 0.0,
         }),
         // Capability 144's table.
         Kind::SurfaceFinish => Operation::SurfaceFinish(SurfaceFinishOp {
@@ -607,6 +615,8 @@ fn with_tool(
             cleanup: None,
             boundary: Boundary::ToModelEdge,
             safe_z_mm,
+            face: dc_project::Face::Top,
+            past_edge_mm: 0.0,
         }),
     })
 }

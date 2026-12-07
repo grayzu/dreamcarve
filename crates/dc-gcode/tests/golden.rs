@@ -95,6 +95,7 @@ fn project(
         width_mm,
         height_mm,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     project.origin = MachineOrigin {
         xy: OriginXy::BottomLeft,

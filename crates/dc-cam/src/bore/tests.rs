@@ -57,6 +57,7 @@ fn project(shapes: &[(&str, Polyline)]) -> Project {
         width_mm: 200.0,
         height_mm: 100.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     p.tools = vec![end_mill()];
     p.definitions = BTreeMap::new();
@@ -119,6 +120,7 @@ fn bore_op(project: &Project) -> BoreOp {
         stock_to_leave_mm: 0.0,
         through_cut_allowance_mm: 0.2,
         safe_z_mm: 15.0,
+        face: dc_project::Face::Top,
     }
 }
 

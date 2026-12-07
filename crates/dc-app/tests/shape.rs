@@ -1123,6 +1123,7 @@ fn tabs_follow_the_outline() {
         height_mm: 2.0,
         shape: TabShape::Rect,
         holds_slug: None,
+        face: dc_project::Face::Top,
     };
     // The middle of the right side, and a point of the top side.
     harness

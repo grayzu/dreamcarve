@@ -770,6 +770,7 @@ impl CarvingProbe {
                 post_processor: project.post_processor.clone(),
                 definitions: std::collections::BTreeMap::new(),
                 models: Vec::new(),
+                model_tabs: Vec::new(),
             },
         })
     }

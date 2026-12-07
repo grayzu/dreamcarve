@@ -201,6 +201,7 @@ fn default_project(
             width_mm: fit.width_mm,
             height_mm: fit.height_mm,
             thickness_mm: None,
+            sides: dc_project::Sides::One,
         },
         origin: MachineOrigin {
             xy: OriginXy::BottomLeft,
@@ -220,6 +221,7 @@ fn default_project(
         groups: Vec::new(),
         post_processor,
         models: Vec::new(),
+        model_tabs: Vec::new(),
     }
 }
 
@@ -286,6 +288,7 @@ pub fn default_profile(targets: Vec<dc_project::InstanceId>, tool: ToolId) -> Pr
         corner_relief: CornerRelief::None,
         last_pass: None,
         start: StartAt::Auto,
+        face: dc_project::Face::Top,
     }
 }
 
@@ -337,6 +340,7 @@ pub fn picture(
             width_mm: fit.width_mm,
             height_mm: fit.height_mm,
             thickness_mm: None,
+            sides: dc_project::Sides::One,
         },
         origin: MachineOrigin {
             xy: OriginXy::BottomLeft,
@@ -352,6 +356,7 @@ pub fn picture(
         groups: Vec::new(),
         post_processor,
         models: Vec::new(),
+        model_tabs: Vec::new(),
     })
 }
 
@@ -582,6 +587,7 @@ pub fn default_photo_v_carve(image: BitmapId, tool: ToolId) -> PhotoVCarveOp {
         stepover_retract_mm: PHOTO_STEPOVER_RETRACT_MM,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: SAFE_Z_MM,
+        face: dc_project::Face::Top,
     }
 }
 

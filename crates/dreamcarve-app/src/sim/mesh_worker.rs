@@ -102,6 +102,7 @@ mod tests {
                 turn_y_deg: 0.0,
                 data: Arc::new(MeshData::from_buffers(&positions, cube.mesh().triangles())),
             }),
+            seen_from: dc_project::Face::Top,
         }
     }
 

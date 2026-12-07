@@ -31,6 +31,7 @@ use crate::ids::{
 use crate::model_data::Model;
 use crate::post_processor::PostProcessorRef;
 use crate::shape::Shape;
+use crate::side::{Face, Sides};
 use crate::units_input;
 use dc_geometry::{EPS_MM, Point, Polyline, Transform};
 use serde::{Deserialize, Serialize};
@@ -77,6 +78,11 @@ pub struct Project {
     /// Holding tabs placed on the outlines of instances (ADR-0005).
     /// Every enabled Profile that cuts a tab's outline rises over it.
     pub tabs: Vec<PlacedTab>,
+    /// Tabs on the outlines of models, in a two-sided project (two-sided
+    /// functional spec, capability 163): bridges the surface operations
+    /// of both sides leave. Absent from the file when empty.
+    #[serde(default)]
+    pub model_tabs: Vec<ModelTab>,
     /// The Design Tree's groups (format 29; phase 5 functional spec,
     /// capability 99). An instance names its group; a group holds no
     /// list of its own. Empty for a migrated project.
@@ -181,6 +187,11 @@ pub struct Stock {
     /// defaulted, and validation reports it as an error until set.
     #[serde(deserialize_with = "units_input::opt_mm")]
     pub thickness_mm: Option<f64>,
+    /// How many sides it is cut from, and how it is turned over between
+    /// them (two-sided functional spec, capability 155). Absent from the
+    /// file when [`Sides::One`].
+    #[serde(default)]
+    pub sides: Sides,
 }
 
 /// Where the machine's work zero sits relative to the stock.
@@ -604,6 +615,40 @@ impl Operation {
         each_kind!(self, op => op.enabled)
     }
 
+    /// The side of a two-sided project the operation cuts from;
+    /// [`Face::Top`] in a project with one side.
+    #[must_use]
+    pub fn face(&self) -> Face {
+        each_kind!(self, op => op.face)
+    }
+
+    /// The operation on `face`, with every other setting as it was
+    /// (two-sided functional spec, acceptance 195).
+    #[must_use]
+    pub fn with_face(mut self, face: Face) -> Self {
+        each_kind!(&mut self, op => op.face = face);
+        self
+    }
+
+    /// *Past the edge line* of a surface operation, millimetres
+    /// ([`SurfaceRoughOp::past_edge_mm`]); `None` for every other kind,
+    /// which has no such setting.
+    #[must_use]
+    pub fn past_edge_mm(&self) -> Option<f64> {
+        match self {
+            Self::SurfaceRough(op) => Some(op.past_edge_mm),
+            Self::SurfaceFinish(op) => Some(op.past_edge_mm),
+            Self::Profile(_)
+            | Self::Pocket(_)
+            | Self::Drill(_)
+            | Self::Bore(_)
+            | Self::Engrave(_)
+            | Self::VCarve(_)
+            | Self::Inlay(_)
+            | Self::PhotoVCarve(_) => None,
+        }
+    }
+
     /// The tool the operation cuts with.
     pub fn tool(&self) -> &ToolId {
         each_kind!(self, op => &op.tool)
@@ -786,6 +831,12 @@ pub struct SurfaceRoughOp {
     pub name: String,
     /// Whether the operation is included in export.
     pub enabled: bool,
+    /// The side of a two-sided project it cuts from (two-sided functional
+    /// spec, capability 160). Absent from the file when
+    /// [`Face::Top`], as it is for every operation of a project with one
+    /// side.
+    #[serde(default)]
+    pub face: Face,
     /// Instances of models, cut as one surface.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with: an end mill is usual, a ball nose accepted.
@@ -815,6 +866,14 @@ pub struct SurfaceRoughOp {
     pub entry: Entry,
     /// Where the operation cuts (capability 145).
     pub boundary: Boundary,
+    /// *Past the edge line*: how far below the edge line the cut goes
+    /// round the models, millimetres (two-sided functional spec,
+    /// capability 162). Negative stops short of it. Read with the
+    /// boundary [`Boundary::ToModelEdge`] in a two-sided project only,
+    /// and an error anywhere else unless it is 0. Absent from the file
+    /// when 0.
+    #[serde(default, deserialize_with = "units_input::mm")]
+    pub past_edge_mm: f64,
     /// Retract height above the stock top, millimetres.
     #[serde(deserialize_with = "units_input::mm")]
     pub safe_z_mm: f64,
@@ -833,6 +892,12 @@ pub struct SurfaceFinishOp {
     pub name: String,
     /// Whether the operation is included in export.
     pub enabled: bool,
+    /// The side of a two-sided project it cuts from (two-sided functional
+    /// spec, capability 160). Absent from the file when
+    /// [`Face::Top`], as it is for every operation of a project with one
+    /// side.
+    #[serde(default)]
+    pub face: Face,
     /// Instances of models, cut as one surface.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with: a ball nose, a tapered ball nose, an end
@@ -880,6 +945,14 @@ pub struct SurfaceFinishOp {
     pub cleanup: Option<Cleanup>,
     /// Where the operation cuts (capability 145).
     pub boundary: Boundary,
+    /// *Past the edge line*: how far below the edge line the cut goes
+    /// round the models, millimetres (two-sided functional spec,
+    /// capability 162). Negative stops short of it. Read with the
+    /// boundary [`Boundary::ToModelEdge`] in a two-sided project only,
+    /// and an error anywhere else unless it is 0. Absent from the file
+    /// when 0.
+    #[serde(default, deserialize_with = "units_input::mm")]
+    pub past_edge_mm: f64,
     /// Retract height above the stock top, millimetres.
     #[serde(deserialize_with = "units_input::mm")]
     pub safe_z_mm: f64,
@@ -1003,6 +1076,12 @@ pub struct PhotoVCarveOp {
     pub name: String,
     /// Whether the operation is included in export.
     pub enabled: bool,
+    /// The side of a two-sided project it cuts from (two-sided functional
+    /// spec, capability 160). Absent from the file when
+    /// [`Face::Top`], as it is for every operation of a project with one
+    /// side.
+    #[serde(default)]
+    pub face: Face,
     /// The bitmap to carve, by its id (`"b1"`).
     pub image: BitmapId,
     /// The tool to carve with: a V-bit.
@@ -1151,6 +1230,12 @@ pub struct ProfileOp {
     pub name: String,
     /// Whether the operation is included in export.
     pub enabled: bool,
+    /// The side of a two-sided project it cuts from (two-sided functional
+    /// spec, capability 160). Absent from the file when
+    /// [`Face::Top`], as it is for every operation of a project with one
+    /// side.
+    #[serde(default)]
+    pub face: Face,
     /// Instances whose outlines are cut.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with.
@@ -1297,6 +1382,12 @@ pub struct PocketOp {
     pub name: String,
     /// Whether the operation is included in export.
     pub enabled: bool,
+    /// The side of a two-sided project it cuts from (two-sided functional
+    /// spec, capability 160). Absent from the file when
+    /// [`Face::Top`], as it is for every operation of a project with one
+    /// side.
+    #[serde(default)]
+    pub face: Face,
     /// Instances whose insides are cleared.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with. Offsets by half its diameter, so it must be
@@ -1417,6 +1508,12 @@ pub struct DrillOp {
     pub name: String,
     /// Whether the operation is included in export.
     pub enabled: bool,
+    /// The side of a two-sided project it cuts from (two-sided functional
+    /// spec, capability 160). Absent from the file when
+    /// [`Face::Top`], as it is for every operation of a project with one
+    /// side.
+    #[serde(default)]
+    pub face: Face,
     /// Instances to drill at the centre of. A target that is not a circle
     /// is skipped with a warning at export.
     pub targets: Vec<InstanceId>,
@@ -1465,6 +1562,12 @@ pub struct BoreOp {
     pub name: String,
     /// Whether the operation is included in export.
     pub enabled: bool,
+    /// The side of a two-sided project it cuts from (two-sided functional
+    /// spec, capability 160). Absent from the file when
+    /// [`Face::Top`], as it is for every operation of a project with one
+    /// side.
+    #[serde(default)]
+    pub face: Face,
     /// Instances to bore. A target that is not a circle is skipped with a
     /// warning at export.
     pub targets: Vec<InstanceId>,
@@ -1505,6 +1608,12 @@ pub struct VCarveOp {
     pub name: String,
     /// Whether the operation is included in export.
     pub enabled: bool,
+    /// The side of a two-sided project it cuts from (two-sided functional
+    /// spec, capability 160). Absent from the file when
+    /// [`Face::Top`], as it is for every operation of a project with one
+    /// side.
+    #[serde(default)]
+    pub face: Face,
     /// Instances whose closed outlines are carved. An open path is skipped
     /// with a warning at export.
     pub targets: Vec<InstanceId>,
@@ -1601,6 +1710,12 @@ pub struct InlayOp {
     pub name: String,
     /// Whether the operation is included in export.
     pub enabled: bool,
+    /// The side of a two-sided project it cuts from (two-sided functional
+    /// spec, capability 160). Absent from the file when
+    /// [`Face::Top`], as it is for every operation of a project with one
+    /// side.
+    #[serde(default)]
+    pub face: Face,
     /// Instances whose closed outlines are the design, nested even-odd as
     /// a V-Carve's.
     pub targets: Vec<InstanceId>,
@@ -1773,6 +1888,7 @@ impl MaleBoard {
             width_mm: self.width_mm.unwrap_or(stock.width_mm),
             height_mm: self.height_mm.unwrap_or(stock.height_mm),
             thickness_mm: self.thickness_mm,
+            sides: crate::Sides::One,
         }
     }
 }
@@ -1811,6 +1927,12 @@ pub struct EngraveOp {
     pub name: String,
     /// Whether the operation is included in export.
     pub enabled: bool,
+    /// The side of a two-sided project it cuts from (two-sided functional
+    /// spec, capability 160). Absent from the file when
+    /// [`Face::Top`], as it is for every operation of a project with one
+    /// side.
+    #[serde(default)]
+    pub face: Face,
     /// Instances whose paths are traced.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with. Any cutter.
@@ -2003,7 +2125,58 @@ pub struct PlacedTab {
     /// placing with `on_holes` puts one.
     #[serde(deserialize_with = "Option::deserialize")]
     pub holds_slug: Option<bool>,
+    /// The side of a two-sided project its Profiles cut from (two-sided
+    /// functional spec, capability 155): a Profile of the other side does
+    /// not rise over it. Absent from the file when [`Face::Top`].
+    #[serde(default)]
+    pub face: Face,
 }
+
+/// A tab on a model's outline in a two-sided project (two-sided
+/// functional spec, capability 163): a bridge of stock `thickness_mm`
+/// thick, centred on the edge line, from the model to the stock standing
+/// round it. It belongs to the model, not to a side: the surface
+/// operations of both sides leave it, and it is cut off by hand.
+///
+/// Its place is a point in definition space, as a [`PlacedTab`]'s is
+/// (ADR-0005), so it follows the instance when the instance moves. It is
+/// its own type because what reads it differs: a [`PlacedTab`] is read by
+/// a Profile, has a height above the stock bottom and a shape, and
+/// belongs to its Profile's side; a model tab is read by surface
+/// operations of both sides, has a thickness about a line that is not
+/// level, and has no side.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelTab {
+    /// This tab's id, in one id space with the [`PlacedTab`]s: no two
+    /// tabs of either list share one.
+    pub id: TabId,
+    /// The instance of a model whose outline holds the tab.
+    pub instance: InstanceId,
+    /// The outline: an index into the instance's definition's
+    /// [`FeatureDefinition::profiles`].
+    pub profile: usize,
+    /// The tab's centre, X in definition space, millimetres. The tab
+    /// stands at the point of the outline nearest it.
+    pub x_mm: f64,
+    /// The tab's centre, Y in definition space, millimetres (Y-up).
+    pub y_mm: f64,
+    /// The tab's width along the outline, millimetres, above 0.
+    #[serde(deserialize_with = "units_input::mm")]
+    pub width_mm: f64,
+    /// The tab's thickness, millimetres, above 0 and at most the
+    /// stock's: half of it above the edge line and half below.
+    #[serde(deserialize_with = "units_input::mm")]
+    pub thickness_mm: f64,
+}
+
+/// The width of a new model tab, millimetres (two-sided functional spec,
+/// open question 6).
+pub const MODEL_TAB_WIDTH_MM: f64 = 10.0;
+
+/// The thickness of a new model tab, millimetres (two-sided functional
+/// spec, capability 163 and open question 6).
+pub const MODEL_TAB_THICKNESS_MM: f64 = 6.0;
 
 /// Holding tabs to place on every outline a Profile cuts (ADR-0005):
 /// a generator of [`PlacedTab`]s with the phase 2 layout rules, as

@@ -259,6 +259,7 @@ fn project(profiles: Vec<Polyline>, tools: Vec<Tool>) -> Project {
         width_mm: 200.0,
         height_mm: 200.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     let def = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -311,6 +312,7 @@ fn pocket_op(relief: CornerRelief) -> PocketOp {
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
+        face: dc_project::Face::Top,
     }
 }
 
@@ -336,6 +338,7 @@ fn profile_op(side: Side, relief: CornerRelief) -> ProfileOp {
         corner_relief: relief,
         last_pass: None,
         start: dc_project::StartAt::Auto,
+        face: dc_project::Face::Top,
     }
 }
 

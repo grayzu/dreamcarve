@@ -50,6 +50,7 @@ use dc_geometry::shapes::gear::GearProblem;
 use dc_geometry::{EPS_MM, GeometryError, MAX_COORDINATE_MM, Span};
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+use std::fmt;
 
 /// How serious a [`Problem`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -1727,6 +1728,255 @@ pub enum Problem {
         /// What the path is ([`crate::recorded::NotFollowed::what`]).
         what: &'static str,
     },
+    /// A project with one side holds something only a two-sided one can
+    /// (two-sided functional spec, capabilities 155 and 169): an
+    /// operation or a Profile's tab on the bottom side, a tab on a
+    /// model, or a *Past the edge line* that is not 0. One finding, for
+    /// the first of them in file order.
+    #[error("the project has one side, but {first}")]
+    BottomSideInOneSided {
+        /// The first such thing the file holds.
+        first: TwoSidedOnly,
+    },
+    /// The stock is cut from two sides and has no thickness (two-sided
+    /// functional spec, capability 155): the turn is about the middle of
+    /// it. Reported beside `stock_thickness_unset`, on the sides.
+    #[error(
+        "the stock is cut from two sides, which needs its thickness: the stock is turned over about the middle of it. Set stock.thickness_mm"
+    )]
+    TwoSidedNeedsThickness,
+    /// In a two-sided project a model reaches out of the stock (two-sided
+    /// functional spec, capability 158): its top is above the stock top
+    /// or its bottom below the stock bottom. An error, where a project
+    /// with one side has the warnings `model_above_stock` and
+    /// `model_below_stock`, since both faces are cut.
+    #[error(
+        "`{name}` (`{instance}`) reaches from {z_bottom_mm} mm to {z_top_mm} mm, outside the stock, which is {thickness_mm} mm thick, and both of its faces are cut. {advice}",
+        advice = if *.z_top_mm - *.z_bottom_mm > *.thickness_mm {
+            "Make the model shallower or the stock thicker"
+        } else {
+            "Move the model into the stock's thickness"
+        }
+    )]
+    ModelOutsideStock {
+        /// The instance.
+        instance: InstanceId,
+        /// Its display name.
+        name: String,
+        /// Its `z_top_mm`.
+        z_top_mm: f64,
+        /// Its `z_bottom_mm`.
+        z_bottom_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+    },
+    /// A surface operation's *Past the edge line* is not 0 and its
+    /// boundary is not *To the model's edge* (two-sided functional spec,
+    /// capability 162): no other boundary has an edge line to go past.
+    #[error(
+        "operation `{name}` (`{operation}`) has Past the edge line set to {past_edge_mm} mm, which only the boundary To the model's edge reads; set past_edge_mm to 0, or the boundary to to_model_edge"
+    )]
+    PastEdgeNeedsModelEdge {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its `past_edge_mm`.
+        past_edge_mm: f64,
+    },
+    /// A surface operation's *Past the edge line* is further than its
+    /// tool can cut or the stock is thick (two-sided functional spec,
+    /// capability 162): above the tool's flute length where the tool
+    /// records one, above the stock's thickness otherwise, or below
+    /// minus the thickness.
+    #[error(
+        "operation `{name}` (`{operation}`) has Past the edge line set to {past_edge_mm} mm; it must be from {least_mm} to {most_mm} mm, {why}",
+        least_mm = -*.thickness_mm,
+        why = if *.flute {
+            "no further than the tool's flute length"
+        } else {
+            "no further than the stock is thick"
+        }
+    )]
+    PastEdgeOutOfRange {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its `past_edge_mm`.
+        past_edge_mm: f64,
+        /// The most it may be, mm.
+        most_mm: f64,
+        /// Whether `most_mm` is the tool's flute length; else it is the
+        /// stock's thickness.
+        flute: bool,
+        /// The stock's thickness, mm: the least it may be is minus this.
+        thickness_mm: f64,
+    },
+    /// A model tab is not on a model's outline (two-sided functional
+    /// spec, capability 163): its instance does not exist or places a
+    /// shape, or its definition has no such profile.
+    #[error("model tab `{tab}` is on {why}")]
+    ModelTabNotOnModel {
+        /// The tab.
+        tab: TabId,
+        /// What it is on in place of a model's outline.
+        why: NotOnModel,
+    },
+    /// A model tab's width or thickness is not above 0, or its thickness
+    /// is above the stock's (two-sided functional spec, capability 163).
+    #[error(
+        "model tab `{tab}` has {field} {value_mm} mm; it must be greater than 0{most}",
+        most = match (*.field, .thickness_mm) {
+            ("thickness_mm", Some(thickness_mm)) => {
+                format!(" and at most the stock's thickness, {thickness_mm} mm")
+            }
+            _ => String::new(),
+        }
+    )]
+    ModelTabSize {
+        /// The tab.
+        tab: TabId,
+        /// The field at fault: `width_mm` or `thickness_mm`.
+        field: &'static str,
+        /// Its value, mm.
+        value_mm: f64,
+        /// The stock's thickness, mm, where it is set.
+        thickness_mm: Option<f64>,
+    },
+    /// An enabled Photo V-Carve is on the bottom side (two-sided
+    /// functional spec, capability 160, as amended on 2026-12-06): a
+    /// bitmap has no mirrored form, so it is the one kind that cuts from
+    /// the top side only.
+    #[error(
+        "operation `{name}` (`{operation}`) is a Photo V-Carve on the bottom side, and a picture is carved from the top side only; move it to the top side"
+    )]
+    PhotoOnBottomSide {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+    },
+}
+
+/// What a project with one side holds that only a two-sided one can: the
+/// `first` of [`Problem::BottomSideInOneSided`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum TwoSidedOnly {
+    /// An operation on the bottom side.
+    BottomOperation {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+    },
+    /// A surface operation whose *Past the edge line* is not 0.
+    PastEdge {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its `past_edge_mm`.
+        past_edge_mm: f64,
+    },
+    /// A Profile's tab on the bottom side.
+    BottomTab {
+        /// The tab.
+        tab: TabId,
+    },
+    /// A tab on a model.
+    ModelTab {
+        /// The tab.
+        tab: TabId,
+    },
+}
+
+impl TwoSidedOnly {
+    /// The field that holds it, as [`Problem::field`] writes fields.
+    fn field(&self) -> String {
+        match self {
+            Self::BottomOperation { operation, .. } => format!("operations[{operation}].face"),
+            Self::PastEdge { operation, .. } => format!("operations[{operation}].past_edge_mm"),
+            Self::BottomTab { tab } => format!("tabs[{tab}].face"),
+            Self::ModelTab { tab } => format!("model_tabs[{tab}]"),
+        }
+    }
+}
+
+impl fmt::Display for TwoSidedOnly {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::BottomOperation { operation, name } => write!(
+                f,
+                "operation `{name}` (`{operation}`) is on the bottom side; move it to the top side, or set stock.sides to two sides"
+            ),
+            Self::PastEdge {
+                operation,
+                name,
+                past_edge_mm,
+            } => write!(
+                f,
+                "operation `{name}` (`{operation}`) has Past the edge line set to {past_edge_mm} mm, which only a two-sided project reads; set past_edge_mm to 0, or set stock.sides to two sides"
+            ),
+            Self::BottomTab { tab } => write!(
+                f,
+                "tab `{tab}` is on the bottom side; move it to the top side, or set stock.sides to two sides"
+            ),
+            Self::ModelTab { tab } => write!(
+                f,
+                "`{tab}` is a tab on a model, which only the surface operations of a two-sided project leave; delete it, or set stock.sides to two sides"
+            ),
+        }
+    }
+}
+
+/// What a model tab is on in place of a model's outline: the `why` of
+/// [`Problem::ModelTabNotOnModel`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotOnModel {
+    /// Its instance does not exist.
+    NoInstance {
+        /// The missing instance.
+        instance: InstanceId,
+    },
+    /// Its instance places a shape, not a model.
+    Shape {
+        /// The instance.
+        instance: InstanceId,
+        /// Its display name.
+        name: String,
+    },
+    /// Its instance's definition has no such profile.
+    NoProfile {
+        /// The instance.
+        instance: InstanceId,
+        /// The profile index asked for.
+        profile: usize,
+        /// How many profiles the definition has.
+        count: usize,
+    },
+}
+
+impl fmt::Display for NotOnModel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoInstance { instance } => {
+                write!(f, "instance `{instance}`, which does not exist")
+            }
+            Self::Shape { instance, name } => write!(
+                f,
+                "`{name}` (`{instance}`), which is a shape and not a model; place a Profile's tab on a shape"
+            ),
+            Self::NoProfile {
+                instance,
+                profile,
+                count,
+            } => write!(
+                f,
+                "profile {profile} of instance `{instance}`, whose definition has {count} profile(s), numbered from 0"
+            ),
+        }
+    }
 }
 
 /// What is wrong with a model instance's heights, for
@@ -2062,6 +2312,9 @@ problem_codes! {
     SurfaceSlopeInvalid, SurfaceLeaveExceedsModel, BoundaryShapeOpen,
     ModelInShapeCommand, ModelAboveStock, ModelBelowStock,
     HeightmapSmoothingRange, HeightmapGammaRange, ModelSourceNotFollowed,
+    BottomSideInOneSided, TwoSidedNeedsThickness, ModelOutsideStock,
+    PastEdgeNeedsModelEdge, PastEdgeOutOfRange, ModelTabNotOnModel,
+    ModelTabSize, PhotoOnBottomSide,
 }
 
 impl Problem {
@@ -2400,6 +2653,32 @@ impl Problem {
             Self::ModelSourceNotFollowed { model, .. } => {
                 Some(format!("models[{model}].source.path"))
             }
+            Self::BottomSideInOneSided { first } => Some(first.field()),
+            Self::TwoSidedNeedsThickness => Some(STOCK_SIDES.to_owned()),
+            Self::ModelOutsideStock {
+                instance,
+                z_top_mm,
+                thickness_mm,
+                ..
+            } => Some(if *z_top_mm > *thickness_mm + EPS_MM {
+                format!("instances[{instance}].z_top_mm")
+            } else {
+                format!("instances[{instance}].z_bottom_mm")
+            }),
+            Self::PastEdgeNeedsModelEdge { operation, .. }
+            | Self::PastEdgeOutOfRange { operation, .. } => {
+                Some(format!("operations[{operation}].past_edge_mm"))
+            }
+            Self::ModelTabNotOnModel { tab, why } => Some(match why {
+                NotOnModel::NoInstance { .. } | NotOnModel::Shape { .. } => {
+                    format!("model_tabs[{tab}].instance")
+                }
+                NotOnModel::NoProfile { .. } => format!("model_tabs[{tab}].profile"),
+            }),
+            Self::ModelTabSize { tab, field, .. } => Some(format!("model_tabs[{tab}].{field}")),
+            Self::PhotoOnBottomSide { operation, .. } => {
+                Some(format!("operations[{operation}].face"))
+            }
             Self::SurfaceTargetNotModel { operation, .. }
             | Self::SurfaceNoTargets { operation, .. } => {
                 Some(format!("operations[{operation}].targets"))
@@ -2428,6 +2707,7 @@ impl Problem {
 }
 
 const STOCK_THICKNESS: &str = "stock.thickness_mm";
+const STOCK_SIDES: &str = "stock.sides";
 /// A countersink's mouth, under its operation (format 21).
 pub(crate) const COUNTERSINK_DIAMETER: &str = "cycle.countersink.diameter_mm";
 /// A countersink's start depth, under its operation (format 21).

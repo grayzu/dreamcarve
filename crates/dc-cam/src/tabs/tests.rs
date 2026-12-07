@@ -79,6 +79,7 @@ fn job(
         width_mm: 120.0,
         height_mm: 120.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     let def = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -120,6 +121,7 @@ fn job(
         corner_relief: CornerRelief::None,
         last_pass: None,
         start: dc_project::StartAt::Auto,
+        face: dc_project::Face::Top,
     };
     p.operations = vec![Operation::Profile(op.clone())];
     (p, op)

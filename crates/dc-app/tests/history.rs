@@ -96,6 +96,7 @@ fn twenty_edits(project: &Project) -> Vec<Command> {
             width_mm: 300.0,
             height_mm: 200.0,
             thickness_mm: Some(18.0),
+            sides: dc_project::Sides::One,
         }),
         Command::SetDisplayUnits(Units::Inch),
         Command::SetOperationEnabled {
@@ -186,6 +187,7 @@ fn new_edit_clears_redo() {
             width_mm: 300.0,
             height_mm: 200.0,
             thickness_mm: Some(18.0),
+            sides: dc_project::Sides::One,
         }))
         .expect("stock");
     assert!(!harness.app.can_redo());

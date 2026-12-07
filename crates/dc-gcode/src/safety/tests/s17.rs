@@ -499,6 +499,7 @@ pub(super) fn drawn(drawings: &[Drawing]) -> Project {
         width_mm: 200.0,
         height_mm: 150.0,
         thickness_mm: Some(12.0),
+        sides: dc_project::Sides::One,
     };
     p.definitions = BTreeMap::new();
     p.instances = Vec::new();

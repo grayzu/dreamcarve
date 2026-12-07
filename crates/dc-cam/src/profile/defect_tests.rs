@@ -159,6 +159,7 @@ fn a_start_at_the_first_vertex_of_a_missing_shape_is_an_internal_defect() {
         corner_relief: CornerRelief::None,
         last_pass: None,
         start: StartAt::FirstVertex,
+        face: dc_project::Face::Top,
     };
     let missing = shape("not in the project");
     let placed = || {

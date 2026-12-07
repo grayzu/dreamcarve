@@ -55,6 +55,7 @@ fn five_mm_hole() -> (Project, BoreOp) {
         width_mm: 80.0,
         height_mm: 60.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     project.tools = vec![Tool {
         id: ToolId::new("t1"),
@@ -104,6 +105,7 @@ fn five_mm_hole() -> (Project, BoreOp) {
         stock_to_leave_mm: 0.0,
         through_cut_allowance_mm: 0.2,
         safe_z_mm: 15.0,
+        face: dc_project::Face::Top,
     };
     project.operations = vec![Operation::Bore(op.clone())];
     (project, op)

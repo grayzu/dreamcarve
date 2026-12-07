@@ -138,6 +138,7 @@ fn male_board_defaults_to_the_stock_in_xy() {
             width_mm: 100.0,
             height_mm: 100.0,
             thickness_mm: Some(8.0),
+            sides: dc_project::Sides::One,
         }
     );
     let (male, _) = generate_inlay_board(&p, &op, Board::Male).expect("the male");

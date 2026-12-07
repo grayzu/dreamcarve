@@ -326,6 +326,7 @@ fn project(setup: Setup, op: impl FnOnce(&Setup, Vec<InstanceId>) -> Operation) 
         width_mm: STOCK_W_MM,
         height_mm: STOCK_H_MM,
         thickness_mm: Some(setup.thickness_mm),
+        sides: dc_project::Sides::One,
     };
     project.origin = setup.origin.clone();
     project.display_units = if setup.inch { Units::Inch } else { Units::Mm };
@@ -566,6 +567,7 @@ fn profile_project_of(
                             reverse,
                         }),
                         start,
+                        face: dc_project::Face::Top,
                     })
                 })
             },
@@ -629,6 +631,7 @@ pub fn pocket_project() -> impl Strategy<Value = Project> {
                         machining_order: order,
                         through_cut_allowance_mm: depth.allowance_mm,
                         safe_z_mm,
+                        face: dc_project::Face::Top,
                     })
                 })
             },
@@ -676,6 +679,7 @@ pub fn drill_project() -> impl Strategy<Value = Project> {
                         through_cut_allowance_mm: depth.allowance_mm,
                         safe_z_mm,
                         allow_tool_wider_than_hole: allow_wider,
+                        face: dc_project::Face::Top,
                     })
                 })
             },
@@ -740,6 +744,7 @@ pub fn bore_project() -> impl Strategy<Value = Project> {
                         stock_to_leave_mm,
                         through_cut_allowance_mm: depth.allowance_mm,
                         safe_z_mm,
+                        face: dc_project::Face::Top,
                     })
                 })
             },
@@ -774,6 +779,7 @@ pub fn engrave_project() -> impl Strategy<Value = Project> {
                         machining_order: order,
                         through_cut_allowance_mm: depth.allowance_mm,
                         safe_z_mm,
+                        face: dc_project::Face::Top,
                     })
                 })
             },

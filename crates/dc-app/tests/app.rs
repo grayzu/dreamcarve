@@ -55,6 +55,7 @@ fn dirty_tracks_the_saved_bytes() {
             width_mm: 300.0,
             height_mm: 200.0,
             thickness_mm: Some(18.0),
+            sides: dc_project::Sides::One,
         }))
         .expect("stock");
     assert!(harness.app.is_dirty());
@@ -135,6 +136,7 @@ fn new_from_drawing_equals_init_without_defaults() {
             width_mm: 300.0,
             height_mm: 200.0,
             thickness_mm: Some(18.0),
+            sides: dc_project::Sides::One,
         }))
         .expect("stock");
     harness

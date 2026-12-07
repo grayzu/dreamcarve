@@ -76,6 +76,7 @@ fn project_of(
         width_mm: 200.0,
         height_mm: 150.0,
         thickness_mm: Some(STOCK_MM),
+        sides: dc_project::Sides::One,
     };
     if let Some(definition) = project.definitions.values_mut().next() {
         definition.profiles = vec![Polyline::new(

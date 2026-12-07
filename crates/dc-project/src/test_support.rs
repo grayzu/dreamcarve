@@ -11,10 +11,10 @@ use crate::migrate::CURRENT_VERSION;
 use crate::model::{
     Bitmap, Board, BoreOp, Boundary, ClearanceStrategy, ClearingPass, CornerRelief, CutDirection,
     DrillCycle, DrillOp, EngraveOp, Entry, FeatureDefinition, FeatureInstance, FinishDirection,
-    FinishStrategy, Group, Heights, InlayOp, MachineOrigin, MachiningOrder, MaleBoard, Operation,
-    OriginXy, OriginZ, PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project, Side,
-    StartAt, Stock, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, TabPlacement, TabShape, TabSpec,
-    Tool, ToolKind, Units, VCarveOp, VCarveStrategy, WallPass,
+    FinishStrategy, Group, Heights, InlayOp, MachineOrigin, MachiningOrder, MaleBoard, ModelTab,
+    Operation, OriginXy, OriginZ, PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp,
+    Project, Side, StartAt, Stock, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, TabPlacement,
+    TabShape, TabSpec, Tool, ToolKind, Units, VCarveOp, VCarveStrategy, WallPass,
 };
 use crate::model_data::{
     HeightmapModel, MeshData, MeshModel, MeshUnits, Model, ModelShape, ModelSource, PictureData,
@@ -22,6 +22,7 @@ use crate::model_data::{
 };
 use crate::post_processor::{PostProcessorRef, bundled_definition};
 use crate::shape::{Corner, Measured, Shape};
+use crate::side::{Face, Flip, Sides};
 use base64::Engine as _;
 use dc_geometry::{
     FLATTEN_TOLERANCE_DEFAULT_MM, Path, PathNode, Point, Polyline, Span, Transform, Vertex,
@@ -149,6 +150,7 @@ pub fn sample_project() -> Project {
             width_mm: 100.0,
             height_mm: 100.0,
             thickness_mm: Some(6.0),
+            sides: crate::Sides::One,
         },
         origin: MachineOrigin {
             xy: OriginXy::BottomLeft,
@@ -201,12 +203,14 @@ pub fn sample_project() -> Project {
             corner_relief: CornerRelief::None,
             last_pass: None,
             start: StartAt::Auto,
+            face: crate::Face::Top,
         })],
         // No placed tabs: the Profile's tab request is placed by `dc-cam`
         // (#105), so the sample is a project as a format 10 file migrates.
         tabs: Vec::new(),
         groups: Vec::new(),
         post_processor: grbl_post_processor(),
+        model_tabs: Vec::new(),
     }
 }
 
@@ -224,6 +228,7 @@ pub fn sample_tab(id: &str, x_mm: f64, y_mm: f64) -> PlacedTab {
         height_mm: 2.0,
         shape: TabShape::Rect,
         holds_slug: Some(false),
+        face: crate::Face::Top,
     }
 }
 
@@ -263,6 +268,7 @@ pub fn sample_pocket() -> PocketOp {
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
+        face: crate::Face::Top,
     }
 }
 
@@ -282,6 +288,7 @@ pub fn sample_drill() -> DrillOp {
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
         allow_tool_wider_than_hole: false,
+        face: crate::Face::Top,
     }
 }
 
@@ -300,6 +307,7 @@ pub fn sample_bore() -> BoreOp {
         stock_to_leave_mm: 0.0,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
+        face: crate::Face::Top,
     }
 }
 
@@ -321,6 +329,7 @@ pub fn sample_engrave() -> EngraveOp {
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
+        face: crate::Face::Top,
     }
 }
 
@@ -344,6 +353,7 @@ pub fn sample_v_carve() -> VCarveOp {
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
+        face: crate::Face::Top,
     }
 }
 
@@ -483,6 +493,7 @@ pub fn sample_photo_v_carve() -> PhotoVCarveOp {
         stepover_retract_mm: 1.0,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
+        face: crate::Face::Top,
     }
 }
 
@@ -797,6 +808,7 @@ pub fn sample_inlay() -> InlayOp {
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
         cut_out: None,
+        face: crate::Face::Top,
     }
 }
 
@@ -912,6 +924,7 @@ pub fn line_art_project() -> Project {
         width_mm: 64.0,
         height_mm: 50.0,
         thickness_mm: Some(12.0),
+        sides: crate::Sides::One,
     };
     project.definitions = BTreeMap::from([(design.id.clone(), design)]);
     project.instances = vec![FeatureInstance {
@@ -988,6 +1001,7 @@ pub fn line_art_inlay(side: Board) -> InlayOp {
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 10.0,
         cut_out: None,
+        face: crate::Face::Top,
     }
 }
 
@@ -1018,6 +1032,7 @@ pub fn blobs_project() -> Project {
         width_mm: 100.0,
         height_mm: 100.0,
         thickness_mm: Some(12.0),
+        sides: crate::Sides::One,
     };
     let design = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -1133,6 +1148,7 @@ pub fn box_model(x: f32, y: f32, z: f32) -> Model {
             turn_y_deg: 0.0,
             data: Arc::new(MeshData::from_buffers(&positions, &triangles)),
         }),
+        seen_from: crate::Face::Top,
     }
 }
 
@@ -1167,6 +1183,7 @@ pub fn heightmap_model(png_base64: String, width_mm: f64, height_mm: f64) -> Mod
             value_range: None,
             picture: Arc::new(PictureData::new(png_base64)),
         }),
+        seen_from: crate::Face::Top,
     }
 }
 
@@ -1202,6 +1219,8 @@ pub fn sample_surface_rough() -> SurfaceRoughOp {
         entry: Entry::Plunge,
         boundary: Boundary::AroundModel,
         safe_z_mm: 5.0,
+        face: crate::Face::Top,
+        past_edge_mm: 0.0,
     }
 }
 
@@ -1228,6 +1247,8 @@ pub fn sample_surface_finish() -> SurfaceFinishOp {
         cleanup: None,
         boundary: Boundary::AroundModel,
         safe_z_mm: 5.0,
+        face: crate::Face::Top,
+        past_edge_mm: 0.0,
     }
 }
 
@@ -1305,5 +1326,185 @@ pub fn relief_project() -> Project {
     project
         .operations
         .push(Operation::SurfaceFinish(sample_surface_finish()));
+    project
+}
+
+/// The corners and triangles of a six-cornered ball: an octahedron of
+/// radius `r` standing on the origin, its lowest corner at Z = 0, its
+/// four widest at `r` and its top at `2 r`, wound outward. Like a ball
+/// it is widest half way up and has a face that looks down below every
+/// face that looks up, so each side of a two-sided project sees half of
+/// it; unlike one its corners are whole numbers, so the fixture made
+/// from it is the same bytes on every system.
+pub fn six_cornered_ball_buffers(r: f32) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+    let positions = vec![
+        [r, 0.0, r],
+        [0.0, r, r],
+        [-r, 0.0, r],
+        [0.0, -r, r],
+        [0.0, 0.0, 2.0 * r],
+        [0.0, 0.0, 0.0],
+    ];
+    let triangles = vec![
+        [0, 1, 4],
+        [1, 2, 4],
+        [2, 3, 4],
+        [3, 0, 4],
+        [1, 0, 5],
+        [2, 1, 5],
+        [3, 2, 5],
+        [0, 3, 5],
+    ];
+    (positions, triangles)
+}
+
+/// A tab on the two-sided project's ball (`i1`), id `id`, its centre at
+/// (`x_mm`, `y_mm`) in definition space: 6 mm wide and 6 mm thick.
+pub fn sample_model_tab(id: &str, x_mm: f64, y_mm: f64) -> ModelTab {
+    ModelTab {
+        id: TabId::new(id),
+        instance: InstanceId::new("i1"),
+        profile: 0,
+        x_mm,
+        y_mm,
+        width_mm: 6.0,
+        thickness_mm: 6.0,
+    }
+}
+
+/// A two-sided project (two-sided functional spec, capability 169),
+/// valid and with nothing for validation to say. Matches the committed
+/// fixture `tests/fixtures/dcv/v33/two-sided.dcv`.
+///
+/// 60 × 60 × 26 mm stock, turned over left to right. A six-cornered ball
+/// of radius 10 mm ([`six_cornered_ball_buffers`], model `m1`,
+/// definition `d1`) placed as `i1` at the stock's centre, from 3 to
+/// 23 mm: centred in the thickness. Four tabs on it, `tab1` to `tab4`,
+/// one at the middle of each edge of its outline. Four alignment holes
+/// of the end mill's diameter, `i2` to `i5`, two pairs mirrored across
+/// the flip line `x = 30`.
+///
+/// | Operation | Side | What |
+/// | --- | --- | --- |
+/// | `o1` | top | a Drill through the four holes |
+/// | `o2` | top | a Surface Rough of the ball, to its edge line |
+/// | `o3` | top | a Surface Finish, 1 mm past the edge line |
+/// | `o4` | bottom | a Surface Rough |
+/// | `o5` | bottom | a Surface Finish, 1 mm past the edge line |
+pub fn two_sided_project() -> Project {
+    let mut project = sample_project();
+    project.name = "Two sides".into();
+    project.stock = Stock {
+        width_mm: 60.0,
+        height_mm: 60.0,
+        thickness_mm: Some(26.0),
+        sides: Sides::Two {
+            flip: Flip::LeftToRight,
+        },
+    };
+    project.tools.push(tool_ball_3_175());
+
+    let (positions, triangles) = six_cornered_ball_buffers(10.0);
+    let ball = Model {
+        name: "Ball".into(),
+        shape: ModelShape::Mesh(MeshModel {
+            units: MeshUnits::Mm,
+            up: UpAxis::Z,
+            flipped: false,
+            turn_x_deg: 0.0,
+            turn_y_deg: 0.0,
+            data: Arc::new(MeshData::from_buffers(&positions, &triangles)),
+        }),
+        ..box_model(1.0, 1.0, 1.0)
+    };
+    let outline = FeatureDefinition {
+        id: DefinitionId::new("d1"),
+        name: "Ball".into(),
+        shape: None,
+        profiles: vec![closed(&[
+            (10.0, 0.0),
+            (0.0, 10.0),
+            (-10.0, 0.0),
+            (0.0, -10.0),
+        ])],
+        model: Some(ball.id.clone()),
+    };
+    let hole = FeatureDefinition {
+        id: DefinitionId::new("d2"),
+        name: "Alignment hole".into(),
+        shape: None,
+        profiles: vec![Polyline::circle(Point { x: 0.0, y: 0.0 }, 3.175)],
+        model: None,
+    };
+    let instance =
+        |id: &str, definition: &FeatureDefinition, name: &str, at: (f64, f64)| FeatureInstance {
+            id: InstanceId::new(id),
+            definition: definition.id.clone(),
+            transform: Transform::translate(at.0, at.1),
+            name: name.into(),
+            visible: true,
+            locked: false,
+            construction: false,
+            group: None,
+            z_top_mm: None,
+            z_bottom_mm: None,
+        };
+    project.instances = vec![FeatureInstance {
+        z_top_mm: Some(23.0),
+        z_bottom_mm: Some(3.0),
+        ..instance("i1", &outline, "Ball 1", (30.0, 30.0))
+    }];
+    for (id, name, at) in [
+        ("i2", "Alignment hole 1", (8.0, 8.0)),
+        ("i3", "Alignment hole 2", (52.0, 8.0)),
+        ("i4", "Alignment hole 3", (8.0, 52.0)),
+        ("i5", "Alignment hole 4", (52.0, 52.0)),
+    ] {
+        project.instances.push(instance(id, &hole, name, at));
+    }
+    project.definitions = BTreeMap::from([(outline.id.clone(), outline), (hole.id.clone(), hole)]);
+    project.models = vec![ball];
+    project.model_tabs = vec![
+        sample_model_tab("tab1", 5.0, 5.0),
+        sample_model_tab("tab2", -5.0, 5.0),
+        sample_model_tab("tab3", -5.0, -5.0),
+        sample_model_tab("tab4", 5.0, -5.0),
+    ];
+
+    let ball_alone = || vec![InstanceId::new("i1")];
+    let rough = |id: &str, name: &str, face: Face| {
+        Operation::SurfaceRough(SurfaceRoughOp {
+            id: OperationId::new(id),
+            name: name.into(),
+            face,
+            targets: ball_alone(),
+            boundary: Boundary::ToModelEdge,
+            ..sample_surface_rough()
+        })
+    };
+    let finish = |id: &str, name: &str, face: Face| {
+        Operation::SurfaceFinish(SurfaceFinishOp {
+            id: OperationId::new(id),
+            name: name.into(),
+            face,
+            targets: ball_alone(),
+            boundary: Boundary::ToModelEdge,
+            past_edge_mm: 1.0,
+            ..sample_surface_finish()
+        })
+    };
+    project.operations = vec![
+        Operation::Drill(DrillOp {
+            id: OperationId::new("o1"),
+            name: "Alignment holes".into(),
+            targets: ["i2", "i3", "i4", "i5"].map(InstanceId::new).to_vec(),
+            depth_mm: Some(26.0),
+            ..sample_drill()
+        }),
+        rough("o2", "Rough the top", Face::Top),
+        finish("o3", "Finish the top", Face::Top),
+        rough("o4", "Rough the bottom", Face::Bottom),
+        finish("o5", "Finish the bottom", Face::Bottom),
+    ];
     project
 }

@@ -920,6 +920,115 @@ fn model_samples() -> Vec<Problem> {
             path: r"\\host\share\block.stl".into(),
             what: "a network path",
         },
+        Problem::BottomSideInOneSided {
+            first: TwoSidedOnly::BottomOperation {
+                operation: op(),
+                name: name(),
+            },
+        },
+        Problem::BottomSideInOneSided {
+            first: TwoSidedOnly::PastEdge {
+                operation: op(),
+                name: "Finish".into(),
+                past_edge_mm: 1.0,
+            },
+        },
+        Problem::BottomSideInOneSided {
+            first: TwoSidedOnly::BottomTab {
+                tab: TabId::new("tab2"),
+            },
+        },
+        Problem::BottomSideInOneSided {
+            first: TwoSidedOnly::ModelTab {
+                tab: TabId::new("tab5"),
+            },
+        },
+        Problem::TwoSidedNeedsThickness,
+        Problem::ModelOutsideStock {
+            instance: instance(),
+            name: placed(),
+            z_top_mm: 27.5,
+            z_bottom_mm: 7.5,
+            thickness_mm: 26.0,
+        },
+        Problem::ModelOutsideStock {
+            instance: instance(),
+            name: placed(),
+            z_top_mm: 20.0,
+            z_bottom_mm: -1.5,
+            thickness_mm: 26.0,
+        },
+        Problem::ModelOutsideStock {
+            instance: instance(),
+            name: placed(),
+            z_top_mm: 28.0,
+            z_bottom_mm: -2.0,
+            thickness_mm: 26.0,
+        },
+        Problem::PastEdgeNeedsModelEdge {
+            operation: op(),
+            name: "Finish".into(),
+            past_edge_mm: 1.0,
+        },
+        Problem::PastEdgeOutOfRange {
+            operation: op(),
+            name: "Finish".into(),
+            past_edge_mm: 20.0,
+            most_mm: 19.05,
+            flute: true,
+            thickness_mm: 26.0,
+        },
+        Problem::PastEdgeOutOfRange {
+            operation: op(),
+            name: "Rough".into(),
+            past_edge_mm: -27.0,
+            most_mm: 26.0,
+            flute: false,
+            thickness_mm: 26.0,
+        },
+        Problem::ModelTabNotOnModel {
+            tab: TabId::new("tab1"),
+            why: NotOnModel::NoInstance {
+                instance: InstanceId::new("nope"),
+            },
+        },
+        Problem::ModelTabNotOnModel {
+            tab: TabId::new("tab1"),
+            why: NotOnModel::Shape {
+                instance: InstanceId::new("i2"),
+                name: "Alignment hole 1".into(),
+            },
+        },
+        Problem::ModelTabNotOnModel {
+            tab: TabId::new("tab1"),
+            why: NotOnModel::NoProfile {
+                instance: instance(),
+                profile: 3,
+                count: 1,
+            },
+        },
+        Problem::ModelTabSize {
+            tab: TabId::new("tab1"),
+            field: "width_mm",
+            value_mm: 0.0,
+            thickness_mm: Some(26.0),
+        },
+        Problem::ModelTabSize {
+            tab: TabId::new("tab1"),
+            field: "thickness_mm",
+            value_mm: 30.0,
+            thickness_mm: Some(26.0),
+        },
+        Problem::ModelTabSize {
+            tab: TabId::new("tab1"),
+            field: "thickness_mm",
+            value_mm: -1.0,
+            thickness_mm: None,
+        },
+        Problem::PhotoOnBottomSide {
+            operation: op(),
+            name: "Portrait".into(),
+        },
     ]
 }
 
@@ -947,7 +1056,7 @@ fn render(problems: &[Problem]) -> String {
 fn every_problem_reads_as_the_snapshot_says() {
     let samples = samples();
     let codes: BTreeSet<&str> = samples.iter().map(Problem::code).collect();
-    assert_eq!(codes.len(), 111, "a variant has no sample: {codes:?}");
+    assert_eq!(codes.len(), 119, "a variant has no sample: {codes:?}");
     let actual = render(&samples);
     if std::env::var_os(UPDATE).is_some() {
         std::fs::write(SNAPSHOT_PATH, &actual).unwrap();

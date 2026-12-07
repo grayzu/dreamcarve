@@ -3396,6 +3396,8 @@ fn relief_with_surface_operations() -> dc_project::Project {
         entry: Entry::Plunge,
         boundary: Boundary::ToModelEdge,
         safe_z_mm: 15.0,
+        face: dc_project::Face::Top,
+        past_edge_mm: 0.0,
     };
     let finish = SurfaceFinishOp {
         id: OperationId::new("finish"),
@@ -3416,6 +3418,8 @@ fn relief_with_surface_operations() -> dc_project::Project {
         cleanup: None,
         boundary: Boundary::ToModelEdge,
         safe_z_mm: 15.0,
+        face: dc_project::Face::Top,
+        past_edge_mm: 0.0,
     };
     project
         .operations
@@ -3498,6 +3502,8 @@ fn tray_cleaned_up(file: &Path) -> dc_project::Project {
         entry: Entry::Plunge,
         boundary: Boundary::ToModelEdge,
         safe_z_mm: 15.0,
+        face: dc_project::Face::Top,
+        past_edge_mm: 0.0,
     };
     let finish = SurfaceFinishOp {
         id: OperationId::new("finish"),
@@ -3521,6 +3527,8 @@ fn tray_cleaned_up(file: &Path) -> dc_project::Project {
         }),
         boundary: Boundary::ToModelEdge,
         safe_z_mm: 15.0,
+        face: dc_project::Face::Top,
+        past_edge_mm: 0.0,
     };
     project.operations = vec![
         Operation::SurfaceRough(rough),

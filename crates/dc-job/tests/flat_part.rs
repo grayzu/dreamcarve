@@ -73,6 +73,7 @@ fn toothed_project() -> Project {
             turn_y_deg: 0.0,
             data: Arc::new(MeshData::from_buffers(&positions, bar.mesh().triangles())),
         }),
+        seen_from: dc_project::Face::Top,
     }];
     let definition = FeatureDefinition {
         id: DefinitionId::new("d-bar"),

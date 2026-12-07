@@ -451,6 +451,7 @@ fn project_of(shapes: &[(&str, Vec<Polyline>)]) -> Project {
         width_mm: 120.0,
         height_mm: 100.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     p.tools = vec![Tool {
         id: ToolId::new("t1"),
@@ -521,6 +522,7 @@ fn profile(p: &Project, side: Side, lead: Option<Lead>) -> ProfileOp {
         corner_relief: CornerRelief::None,
         last_pass: None,
         start: dc_project::StartAt::Auto,
+        face: dc_project::Face::Top,
     }
 }
 

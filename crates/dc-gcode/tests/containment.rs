@@ -33,6 +33,7 @@ fn island_project() -> Project {
         width_mm: 300.0,
         height_mm: 200.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     let tool = &mut project.tools[0];
     tool.feed_mm_min = Some(1000.0);

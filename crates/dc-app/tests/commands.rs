@@ -106,6 +106,7 @@ fn fit_stock_to_shapes_equals_init() {
             width_mm: 300.0,
             height_mm: 220.0,
             thickness_mm: init.stock.thickness_mm,
+            sides: dc_project::Sides::One,
         }))
         .expect("sets the stock");
     let origin = harness.app.project().origin.clone();

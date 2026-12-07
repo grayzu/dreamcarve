@@ -34,6 +34,7 @@ fn project(
         width_mm: 300.0,
         height_mm: 200.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     p.tools[0].diameter_mm = TOOL_MM;
     p.definitions = definitions
@@ -90,6 +91,7 @@ fn profile_op(project: &Project, side: Side) -> ProfileOp {
         corner_relief: CornerRelief::None,
         last_pass: None,
         start: dc_project::StartAt::Auto,
+        face: dc_project::Face::Top,
     }
 }
 

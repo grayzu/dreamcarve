@@ -1307,6 +1307,7 @@ pub fn cut_out_profile(
         corner_relief: CornerRelief::None,
         last_pass: None,
         start: StartAt::Auto,
+        face: dc_project::Face::Top,
     };
     copy.operations = vec![Operation::Profile(profile.clone())];
     let mut warnings = Vec::new();

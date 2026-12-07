@@ -4014,6 +4014,7 @@ fn update_v33_fixtures() {
         ("sample", sample_project()),
         ("drawing", drawing_project()),
         ("relief", relief_project()),
+        ("two-sided", crate::test_support::two_sided_project()),
     ] {
         let text = crate::save(&project).unwrap();
         std::fs::write(format!("{dir}/{name}.dcv"), text).unwrap();

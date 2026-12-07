@@ -115,6 +115,7 @@ fn project_of(profiles: Vec<Polyline>, at: (f64, f64), width_mm: f64, height_mm:
         width_mm,
         height_mm,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     let def = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -190,6 +191,7 @@ fn inlay(side: Board) -> InlayOp {
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 10.0,
         cut_out: None,
+        face: dc_project::Face::Top,
     }
 }
 
@@ -461,6 +463,7 @@ fn female_equals_a_flat_depth_v_carve() {
             machining_order: op.machining_order,
             through_cut_allowance_mm: op.through_cut_allowance_mm,
             safe_z_mm: op.safe_z_mm,
+            face: dc_project::Face::Top,
         };
         let (female, female_warnings) = inlay_runs(&project, &op);
         let (v_carve, v_carve_warnings) =

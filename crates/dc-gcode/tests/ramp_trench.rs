@@ -59,6 +59,7 @@ fn project(
         width_mm: 100.0,
         height_mm: 100.0,
         thickness_mm: Some(STOCK_MM),
+        sides: dc_project::Sides::One,
     };
     let diameter_mm = match side {
         Side::Outside => 15.0,

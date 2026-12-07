@@ -208,6 +208,7 @@ pub fn place_shared(
                 height_mm: tab_cut.top_z_mm,
                 shape: tab_cut.shape,
                 holds_slug: Some(holds_slug),
+                face: dc_project::Face::Top,
             };
             if !has_copy(project, &placement.tabs, &tab) {
                 placement.tabs.push(tab);
@@ -289,6 +290,7 @@ pub fn place_on_outlines(
                 // Only `on_holes` puts a tab on a hole, to hold
                 // its slug.
                 holds_slug: Some(hole),
+                face: dc_project::Face::Top,
             };
             if !has_copy(project, &placement.tabs, &tab) {
                 placement.tabs.push(tab);

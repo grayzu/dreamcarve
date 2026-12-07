@@ -421,6 +421,7 @@ fn stood(name: &str, shape: &ModelShape) -> Result<(TriMesh, Vec<Polyline>), Job
         name: name.to_owned(),
         source: None,
         shape: shape.clone(),
+        seen_from: dc_project::Face::Top,
     };
     let local = probe.local_mesh()?.ok_or_else(|| JobError::ModelKind {
         name: name.to_owned(),
@@ -662,6 +663,7 @@ fn placed(project: &Project, group_name: &str, pieces: Vec<Piece>) -> Placed {
             name: piece.name.clone(),
             source: piece.source,
             shape: piece.shape,
+            seen_from: dc_project::Face::Top,
         });
         out.definitions.push(FeatureDefinition {
             id: definition.clone(),

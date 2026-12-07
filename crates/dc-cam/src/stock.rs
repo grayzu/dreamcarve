@@ -167,6 +167,7 @@ mod tests {
             width_mm: 100.0,
             height_mm: 50.0,
             thickness_mm: Some(6.0),
+            sides: dc_project::Sides::One,
         }
     }
 

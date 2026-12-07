@@ -280,6 +280,8 @@ fn source_rough(
             entry: Entry::Plunge,
             boundary: op.boundary.clone(),
             safe_z_mm: op.safe_z_mm,
+            face: dc_project::Face::Top,
+            past_edge_mm: 0.0,
         },
         false,
     ))

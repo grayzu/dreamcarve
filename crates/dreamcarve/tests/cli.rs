@@ -1668,6 +1668,7 @@ fn inlay_exports_and_passes_safety() {
             width_mm: 100.0,
             height_mm: 100.0,
             thickness_mm: Some(12.0),
+            sides: dc_project::Sides::One,
         };
         let mut bit = dc_project::test_support::tool_v_bit_90();
         bit.id = ToolId::new("tv");
@@ -7339,6 +7340,7 @@ fn lettered_inlay_exports_both_boards() {
         width_mm,
         height_mm,
         thickness_mm: Some(thickness_mm),
+        sides: dc_project::Sides::One,
     };
     assert_eq!(project.stock, board);
     assert_eq!(project.post_processor.id, "grblhal");
@@ -9421,6 +9423,7 @@ fn engrave_exports_and_passes_safety() {
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
+        face: dc_project::Face::Top,
     })];
     std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
     let border = placed_vertices(&project, "border");
@@ -11579,6 +11582,7 @@ fn estimate_project(dir: &Path) -> PathBuf {
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 25.0,
+        face: dc_project::Face::Top,
     })];
     std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
     dcv

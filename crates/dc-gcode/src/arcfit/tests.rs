@@ -369,6 +369,7 @@ fn rotated_raster_pocket_with_island_exports_with_arc_fitting() {
         width_mm: 200.0,
         height_mm: 200.0,
         thickness_mm: Some(6.0),
+        sides: dc_project::Sides::One,
     };
     project.arc_fit_tolerance_mm = Some(0.01);
     let (hx, hy) = (5.557_357_878_931_814, 4.211_528_476_684_152);
@@ -1102,6 +1103,7 @@ fn coaster_project() -> Project {
         width_mm: 110.0,
         height_mm: 110.0,
         thickness_mm: Some(11.8),
+        sides: dc_project::Sides::One,
     };
     let facets: Vec<Vertex> = (0..160)
         .map(|k| {
@@ -1440,6 +1442,7 @@ fn tiny_helix_project(
         width_mm: 240.0,
         height_mm: 160.0,
         thickness_mm: Some(thickness_mm),
+        sides: dc_project::Sides::One,
     };
     project.origin = origin;
     project.display_units = units;

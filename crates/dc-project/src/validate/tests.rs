@@ -6,6 +6,7 @@
 
 mod models;
 mod problem_snapshot;
+mod sides;
 mod step_over;
 
 use super::*;

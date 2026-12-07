@@ -215,6 +215,7 @@ fn variants(plaque: &Project, id: &str) -> Result<Vec<(&'static str, Project)>, 
                         through_cut_allowance_mm: bore.through_cut_allowance_mm,
                         safe_z_mm: bore.safe_z_mm,
                         allow_tool_wider_than_hole: true,
+                        face: dc_project::Face::Top,
                     });
                 }
             }

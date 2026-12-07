@@ -197,6 +197,7 @@ impl App {
                 width_mm: DEFAULT_STOCK_MM,
                 height_mm: DEFAULT_STOCK_MM,
                 thickness_mm: None,
+                sides: dc_project::Sides::One,
             },
             origin: MachineOrigin {
                 xy: OriginXy::BottomLeft,
@@ -212,6 +213,7 @@ impl App {
             post_processor,
             definitions: BTreeMap::new(),
             models: Vec::new(),
+            model_tabs: Vec::new(),
         }
     }
 

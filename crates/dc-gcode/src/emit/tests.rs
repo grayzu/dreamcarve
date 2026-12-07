@@ -4534,6 +4534,7 @@ fn plaque_drill_on_linuxcnc(dwell_s: f64) -> (Project, Vec<EmitOp>) {
                 through_cut_allowance_mm: bore.through_cut_allowance_mm,
                 safe_z_mm: bore.safe_z_mm,
                 allow_tool_wider_than_hole: true,
+                face: dc_project::Face::Top,
             });
         }
     }

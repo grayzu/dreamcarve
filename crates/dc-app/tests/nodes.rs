@@ -751,6 +751,7 @@ fn tabs_follow_an_edited_outline() {
         height_mm: 2.0,
         shape: TabShape::Rect,
         holds_slug: None,
+        face: dc_project::Face::Top,
     };
     app.run(Command::AddTab(tab)).unwrap();
     app.select(Selection::Instances(vec![InstanceId::new("i1")]));

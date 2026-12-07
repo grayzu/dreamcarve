@@ -757,6 +757,7 @@ mod tests {
             width_mm: 160.0,
             height_mm: 120.0,
             thickness_mm: Some(6.0),
+            sides: dc_project::Sides::One,
         };
         project.definitions.clear();
         project.instances.clear();
@@ -1358,6 +1359,7 @@ mod tests {
             machining_order: MachiningOrder::FullDepthFirst,
             through_cut_allowance_mm: 0.0,
             safe_z_mm: 5.0,
+            face: dc_project::Face::Top,
         }
     }
 

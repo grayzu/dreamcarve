@@ -43,6 +43,7 @@ pub(super) fn drawn(profiles: Vec<Polyline>, width_mm: f64, height_mm: f64) -> P
         width_mm,
         height_mm,
         thickness_mm: Some(12.0),
+        sides: dc_project::Sides::One,
     };
     let def = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -129,6 +130,7 @@ pub(super) fn inlay(side: Board, tool: &str, plug_mm: f64, margin_mm: f64) -> In
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
         cut_out: None,
+        face: dc_project::Face::Top,
     }
 }
 

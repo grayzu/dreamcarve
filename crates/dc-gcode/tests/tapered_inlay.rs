@@ -83,6 +83,7 @@ fn star_pair(bit: Tool, extras: bool) -> (Project, InlayOp) {
         width_mm: 100.0,
         height_mm: 100.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     let def = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -154,6 +155,7 @@ fn star_pair(bit: Tool, extras: bool) -> (Project, InlayOp) {
             tabs: None,
             through_cut_allowance_mm: 0.2,
         }),
+        face: dc_project::Face::Top,
     };
     p.operations = vec![Operation::Inlay(op.clone())];
     (p, op)

@@ -1701,6 +1701,7 @@ impl ModelImport {
                         value_range: None,
                         picture: Arc::clone(&heights.small),
                     }),
+                    seen_from: dc_project::Face::Top,
                 };
                 let view = dc_job::model::top_view(&model, MODEL_PREVIEW_PX).ok()?;
                 let relief = Grayscale {
@@ -1746,6 +1747,7 @@ fn standing_model(name: &str, data: &Arc<MeshData>, up: UpAxis, flipped: bool) -
             turn_y_deg: 0.0,
             data: Arc::clone(data),
         }),
+        seen_from: dc_project::Face::Top,
     }
 }
 

@@ -61,6 +61,7 @@ fn project(shapes: &[(&str, Polyline)]) -> Project {
         width_mm: 200.0,
         height_mm: 100.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     p.tools = vec![drill_tool()];
     p.definitions = BTreeMap::new();
@@ -126,6 +127,7 @@ fn drill_op(project: &Project) -> DrillOp {
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
         allow_tool_wider_than_hole: false,
+        face: dc_project::Face::Top,
     }
 }
 

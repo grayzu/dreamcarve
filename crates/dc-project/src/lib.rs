@@ -22,6 +22,7 @@ mod project;
 pub mod recorded;
 mod serialize;
 mod shape;
+mod side;
 mod tool;
 pub mod units_input;
 mod validate;
@@ -48,10 +49,11 @@ pub use model::{
     Bitmap, Board, BoreOp, Boundary, Cleanup, ClearanceStrategy, ClearingPass, CornerRelief,
     CutDirection, DepthPasses, DrillCycle, DrillOp, EngraveOp, Entry, FeatureDefinition,
     FeatureInstance, FinishDirection, FinishStrategy, Group, Heights, InlayCutOut, InlayOp,
-    LastPass, Lead, MachineOrigin, MachiningOrder, MaleBoard, Operation, OriginXy, OriginZ, ParkXy,
-    PathPoint, PeckRetract, PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project,
-    Side, StartAt, Stock, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, TabPlacement, TabShape,
-    TabSpec, Tool, ToolKind, Units, VCarveOp, VCarveStrategy, WallPass, through_cut_depth_mm,
+    LastPass, Lead, MODEL_TAB_THICKNESS_MM, MODEL_TAB_WIDTH_MM, MachineOrigin, MachiningOrder,
+    MaleBoard, ModelTab, Operation, OriginXy, OriginZ, ParkXy, PathPoint, PeckRetract,
+    PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project, Side, StartAt, Stock,
+    SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, TabPlacement, TabShape, TabSpec, Tool, ToolKind,
+    Units, VCarveOp, VCarveStrategy, WallPass, through_cut_depth_mm,
 };
 pub use model_data::{
     HeightSamples, HeightmapModel, MAX_GAMMA, MAX_SMOOTHING_PX, MIN_GAMMA, MeshBuffers, MeshCounts,
@@ -73,6 +75,7 @@ pub use shape::{
     Align, Corner, FontRef, MAX_GEAR_TEETH, MAX_POLYGON_SIDES, MAX_PRESSURE_ANGLE_DEG,
     MIN_GEAR_TEETH, MIN_POLYGON_SIDES, MIN_PRESSURE_ANGLE_DEG, Measured, Shape,
 };
+pub use side::{Face, Flip, Sides};
 pub use tool::{
     CuttingLimit, MAX_TAPER_ANGLE_DEG, TBN_FLUTES, TBN_TAPER, TBN_TIP, UnsetValue,
     tapered_tangent_height_mm,
@@ -80,6 +83,6 @@ pub use tool::{
 pub use units_input::{LENGTH_DECIMALS, RATE_DECIMALS, round_length_mm, round_rate_mm_min};
 pub use validate::{
     FinePasses, INLAY_MIN_PLUG_BASE_MM, MAX_FLATTEN_TOLERANCE_MM, MAX_RATE_MM_MIN, MAX_RPM,
-    MAX_TOOL_DIAMETER_MM, MIN_BITMAP_OPACITY, MIN_PASS_SPACING_MM, Problem, Severity,
-    StartFootprint, validate,
+    MAX_TOOL_DIAMETER_MM, MIN_BITMAP_OPACITY, MIN_PASS_SPACING_MM, NotOnModel, Problem, Severity,
+    StartFootprint, TwoSidedOnly, validate,
 };

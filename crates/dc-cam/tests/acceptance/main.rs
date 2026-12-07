@@ -33,6 +33,7 @@ fn drawing_project(profiles: Vec<Polyline>, thickness_mm: f64) -> Project {
         width_mm: 200.0,
         height_mm: 150.0,
         thickness_mm: Some(thickness_mm),
+        sides: dc_project::Sides::One,
     };
     let def = FeatureDefinition {
         id: DefinitionId::new("d1"),

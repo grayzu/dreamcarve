@@ -243,6 +243,7 @@ pub(crate) fn runs(
                 machining_order: passes.machining_order,
                 through_cut_allowance_mm: passes.through_cut_allowance_mm,
                 safe_z_mm: passes.safe_z_mm,
+                face: dc_project::Face::Top,
             };
             let toolpath =
                 pocket::pocket_regions(project, &pocket, &regions, &shapes, &earlier, warnings)?;

@@ -38,6 +38,7 @@ fn case(
         width_mm: 240.0,
         height_mm: 160.0,
         thickness_mm: Some(thickness_mm),
+        sides: dc_project::Sides::One,
     };
     if let Some(definition) = project.definitions.values_mut().next() {
         definition.profiles = profiles;

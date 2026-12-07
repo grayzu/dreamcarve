@@ -98,6 +98,7 @@ fn tapered_inlay_regions_are_the_rounded_design() {
         machining_order: female.machining_order,
         through_cut_allowance_mm: female.through_cut_allowance_mm,
         safe_z_mm: female.safe_z_mm,
+        face: dc_project::Face::Top,
     };
     let mut carve_project = project.clone();
     carve_project.operations = vec![Operation::VCarve(unrounded.clone())];

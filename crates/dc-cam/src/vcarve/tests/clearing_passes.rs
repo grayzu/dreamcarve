@@ -602,6 +602,7 @@ fn clearing_pass_is_cut_by_the_pocket_code() {
             machining_order: op.machining_order,
             through_cut_allowance_mm: op.through_cut_allowance_mm,
             safe_z_mm: op.safe_z_mm,
+            face: dc_project::Face::Top,
         };
         let rough = pocket_of("p1", &first, None);
         let rest = pocket_of("p2", &second, Some(rough.id.clone()));

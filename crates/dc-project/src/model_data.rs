@@ -43,6 +43,7 @@ use crate::bitmap::{
 };
 use crate::ids::ModelId;
 use crate::serialize::LoadError;
+use crate::side::Face;
 use crate::units_input;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -96,6 +97,13 @@ pub struct Model {
     pub source: Option<ModelSource>,
     /// What it is, with its settings and its geometry.
     pub shape: ModelShape,
+    /// Which way up [`Model::local_mesh`] and [`Model::local_heights`]
+    /// give it (two-sided design addendum, "Data model"): the top, in
+    /// every project a file holds. Only the turned project of a
+    /// two-sided one, which the mirror's slice builds, holds
+    /// [`Face::Bottom`]; it is never read from or written to a file.
+    #[serde(skip)]
+    pub seen_from: Face,
 }
 
 /// What a model is. Tagged by `kind` in the file: `mesh` or `heightmap`.
@@ -360,6 +368,14 @@ pub enum ModelError {
     /// [`crate::MAX_BITMAP_SIDE_PX`].
     #[error("{0}")]
     Picture(BitmapError),
+    /// The model is asked for as it is seen from below
+    /// ([`Model::seen_from`] is [`Face::Bottom`]), and the turned model
+    /// is not built yet (two-sided design addendum, slice 25). Nothing a
+    /// file holds gets here: `seen_from` is never read from one.
+    #[error(
+        "it is turned over, bottom face up, which this build of DreamCarve cannot do yet (two-sided machining, slice 25)"
+    )]
+    SeenFromBelowNotBuilt,
     /// The picture is a PNG, but not 8- or 16-bit grayscale.
     #[error("its PNG is {bit_depth}-bit {colour}, not 8- or 16-bit grayscale")]
     NotGrayscale {
@@ -750,6 +766,7 @@ impl Model {
         let ModelShape::Mesh(mesh) = &self.shape else {
             return Ok(None);
         };
+        self.seen_from_above()?;
         mesh.local_mesh()
             .map(Some)
             .map_err(|reason| self.load_error(reason))
@@ -771,6 +788,7 @@ impl Model {
         let ModelShape::Heightmap(heightmap) = &self.shape else {
             return Ok(None);
         };
+        self.seen_from_above()?;
         heightmap
             .local_heights()
             .map(Some)
@@ -833,6 +851,16 @@ impl Model {
     }
 
     /// `reason` as this model's [`LoadError`].
+    /// Refuses a model seen from below until the mirror's slice turns
+    /// it (two-sided design addendum, slice 25), so that it is never
+    /// placed as if it were seen from above.
+    fn seen_from_above(&self) -> Result<(), LoadError> {
+        match self.seen_from {
+            Face::Top => Ok(()),
+            Face::Bottom => Err(self.load_error(ModelError::SeenFromBelowNotBuilt)),
+        }
+    }
+
     fn load_error(&self, reason: ModelError) -> LoadError {
         LoadError::Model {
             id: self.id.clone(),

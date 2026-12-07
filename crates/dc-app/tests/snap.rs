@@ -119,6 +119,7 @@ const STOCK: Stock = Stock {
     width_mm: 100.0,
     height_mm: 100.0,
     thickness_mm: None,
+    sides: dc_project::Sides::One,
 };
 
 /// The snap of a pointer at `at` with nothing held, at one pixel to the

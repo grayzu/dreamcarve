@@ -53,6 +53,7 @@ fn pocket(project: &Project, entry: Entry) -> Operation {
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
+        face: dc_project::Face::Top,
     })
 }
 

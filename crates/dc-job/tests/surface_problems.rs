@@ -124,6 +124,7 @@ fn model_of(id: &str, positions: &[[f32; 3]], triangles: &[[u32; 3]]) -> Model {
             turn_y_deg: 0.0,
             data: Arc::new(MeshData::from_buffers(positions, triangles)),
         }),
+        seen_from: dc_project::Face::Top,
     }
 }
 

@@ -114,6 +114,7 @@ fn star_project(width_mm: f64, centres: &[(f64, f64)]) -> Project {
         width_mm,
         height_mm: 100.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     p.definitions = BTreeMap::new();
     p.instances = Vec::new();
@@ -196,6 +197,7 @@ fn male(project: &Project, boundary: &[&str], clearing: bool, cut_out: bool) -> 
             }),
             through_cut_allowance_mm: 0.2,
         }),
+        face: dc_project::Face::Top,
     }
 }
 

@@ -53,6 +53,7 @@ fn project(profiles: Vec<Polyline>, placements: &[(&str, Transform)]) -> Project
         width_mm: 300.0,
         height_mm: 200.0,
         thickness_mm: Some(THICKNESS_MM),
+        sides: dc_project::Sides::One,
     };
     let def = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -111,6 +112,7 @@ fn engrave_op(project: &Project, step_down_mm: f64) -> EngraveOp {
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
+        face: dc_project::Face::Top,
     }
 }
 

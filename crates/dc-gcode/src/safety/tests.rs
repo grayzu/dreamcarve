@@ -2774,6 +2774,7 @@ fn island_pocket(
         width_mm: 300.0,
         height_mm: 200.0,
         thickness_mm: Some(6.0),
+        sides: dc_project::Sides::One,
     };
     if let Some(def) = project.definitions.values_mut().next() {
         def.profiles = vec![
@@ -3646,6 +3647,7 @@ fn outside_cut_starting_inside_the_part_is_rejected() {
         width_mm: 240.0,
         height_mm: 160.0,
         thickness_mm: Some(6.0),
+        sides: dc_project::Sides::One,
     };
     if let Some(def) = project.definitions.values_mut().next() {
         def.profiles = vec![
@@ -4717,6 +4719,7 @@ fn twenty_part_profile() -> (Project, Operation) {
         width_mm: 160.0,
         height_mm: 130.0,
         thickness_mm: Some(6.0),
+        sides: dc_project::Sides::One,
     };
     let square = dc_project::FeatureDefinition {
         id: dc_project::DefinitionId::new("d1"),

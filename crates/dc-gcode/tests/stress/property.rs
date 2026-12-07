@@ -204,6 +204,7 @@ pub fn case(family: &str, seed: u64, design: Design) -> Case {
         width_mm: w + 2.0 * room,
         height_mm: h + 2.0 * room,
         thickness_mm: Some(thickness_mm),
+        sides: dc_project::Sides::One,
     };
     let def = FeatureDefinition {
         id: DefinitionId::new("d1"),
@@ -308,6 +309,7 @@ pub fn case(family: &str, seed: u64, design: Design) -> Case {
         through_cut_allowance_mm: 0.0,
         safe_z_mm,
         cut_out: None,
+        face: dc_project::Face::Top,
     };
     let female_clearing = if rng.chance(0.5) {
         vec![pass(&mut rng)]
@@ -365,6 +367,7 @@ pub fn case(family: &str, seed: u64, design: Design) -> Case {
         machining_order: MachiningOrder::FullDepthFirst,
         through_cut_allowance_mm: 0.0,
         safe_z_mm,
+        face: dc_project::Face::Top,
     };
     let top_clearing = if rng.chance(0.5) {
         vec![pass(&mut rng)]

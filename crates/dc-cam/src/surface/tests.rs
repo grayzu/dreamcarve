@@ -52,6 +52,7 @@ pub(super) fn mesh_model(id: &str, mesh: &TriMesh) -> Model {
             turn_y_deg: 0.0,
             data: Arc::new(MeshData::from_buffers(&positions, mesh.triangles())),
         }),
+        seen_from: dc_project::Face::Top,
     }
 }
 

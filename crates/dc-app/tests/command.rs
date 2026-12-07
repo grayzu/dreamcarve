@@ -84,6 +84,7 @@ fn new_tab() -> PlacedTab {
         height_mm: 3.0,
         shape: TabShape::Rect,
         holds_slug: None,
+        face: dc_project::Face::Top,
     }
 }
 
@@ -277,6 +278,7 @@ fn every_command() -> Vec<(Project, Command)> {
                 width_mm: 200.0,
                 height_mm: 150.0,
                 thickness_mm: Some(18.0),
+                sides: dc_project::Sides::One,
             }),
         ),
         (

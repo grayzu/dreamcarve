@@ -53,6 +53,7 @@ fn stocked() -> Harness {
         width_mm: 100.0,
         height_mm: 80.0,
         thickness_mm: Some(20.0),
+        sides: dc_project::Sides::One,
     };
     Harness::from_project(project)
 }
