@@ -44,7 +44,7 @@ is not a target (a boundary
 names shapes, [below](#boundary)). The Tool picker lists only end mills
 and ball noses, and says so.
 
-![The Surface Rough's editor beside the relief's toolpaths: Targets relief, Tool 1/4 end mill (T1), and the closed groups Depth, Strategy, Boundary Around the model, Entry and leads Plunge, Order By area and Heights Safe Z 15 mm](figures/app/surface-rough-editor.png)
+![The Surface Rough's editor beside the relief's toolpaths: Targets relief, Tool 1/4 end mill (T1), and the closed groups Depth, Strategy, Boundary To the model's edge, Entry and leads Plunge, Order By area and Heights Safe Z 15 mm](figures/app/surface-rough-editor.png)
 
 ## Settings
 

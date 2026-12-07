@@ -675,7 +675,7 @@ Everything above can be done in the window, `dreamcarve-app`:
    height** of 0.02; the spacing it comes to is shown under the field.
    Then a Profile round the model with four tabs, as for any shape.
 
-   ![The Surface Finish's editor beside the relief's toolpaths: the tool 1/8 ball nose, Parallel chosen, Waterline and Constant scallop beside it, and the closed groups' summaries: Stock to leave 0 mm, Scallop 0.02 mm, angle 0°, both ways, Boundary Around the model, Safe Z 15 mm](figures/app/relief-03-finish.png)
+   ![The Surface Finish's editor beside the relief's toolpaths: the tool 1/8 ball nose, Parallel chosen, Waterline and Constant scallop beside it, and the closed groups' summaries: Stock to leave 0 mm, Scallop 0.02 mm, angle 0°, both ways, Boundary To the model's edge, Safe Z 15 mm](figures/app/relief-03-finish.png)
 
 5. On Simulate, watch it cut. Under **Result**, **Gouges** says *No
    gouges.*; tick **Uncut material** to see the places beside the tabs.

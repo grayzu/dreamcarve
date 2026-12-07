@@ -136,7 +136,7 @@ in its Properties:
 **Beside the picture** the surface continues flat at the picture's
 edge height: each point outside takes the height of the nearest point
 of the picture's edge, and beyond a corner the corner pixel's. So a
-surface operation *Around the model* finishes the margin round the
+surface operation round the model finishes the margin round the
 picture at the edge's height rather than cutting it down to the
 model's bottom, and the simulation counts the margin a finish reaches
 as model, except where another operation, a cut-out or a Pocket, cuts

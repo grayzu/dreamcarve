@@ -24,7 +24,7 @@ a handle with a rounded underside.
 | Scenes | Show |
 | --- | --- |
 | `a1` | The start screen: *New from model…* in a row of its own under the four buttons of phase 5, and the Relief example as a fourth card |
-| `b1` to `b3` | The model sheet on an STL: before its units are chosen (Units outlined, the reason under it, *Add 1 model* off), after, and standing with Y up and flipped |
+| `b1` to `b3` | The model sheet on an STL: before its units are chosen (Units, a dropdown of five since 2026-12-06, reading *Choose the units*, outlined, the reason under it, *Add 1 model* off), after, and standing with Y up and flipped |
 | `b4`, `b5` | A 3MF of two build items (*Add 2 models*, units from the file), and one whose extensions were ignored, with its notes |
 | `b6` | A file that cannot be read: the reader's message |
 | `b7` | A dropped PNG: still the Add picture sheet, with *Add as a model instead…* at its foot |
@@ -52,8 +52,8 @@ a handle with a rounded underside.
 | `h8` to `h10` | A Surface Finish: the Strategy control, *Parallel* chosen, *Waterline* and *Constant scallop* beside it (slices 16 and 17); with a ball nose a Scallop height, the spacing it comes to read back under it, and no Stepover; *Slope from* and *Slope to*, empty (slice 15); *After roughing* off (slice 18). Then *Constant scallop* chosen with *After roughing* switched on, its Walls and Floors under it; and with an end mill a Parallel again, no Scallop height, and the Stepover |
 | `h11` | The rough's stock-to-leave offer once a finish follows it: *“Surface Finish 1” follows with 3 mm ball nose…* with **Leave 0.3 mm**, under *Leave down* |
 | `h12` | Target editing on the rough: a click on *frame*, which is no model, changes nothing and the bar says why |
-| `h13`, `h14` | The finish set to *The whole stock*, past what the rough clears: the warning's count on its row and in its editor's header, and `surface_finish_outside_rough` in the Warnings drawer, on the finish |
-| `h15` | The Export step with the two operations enabled: *Ready to export*, the finish-past-rough warning among its three, an estimated time, and the two programs it writes, one a tool |
+| `h13`, `h14` | The finish set to *The whole stock*, past what the rough clears: the warnings' count on its row and in its editor's header, and in the Warnings drawer, on the finish, `surface_frees_model` (since 2026-12-06: the relief is as thick as its stock, and a cut over the whole stock goes round it to the stock's bottom) above `surface_finish_outside_rough`, whose row is the next down the list |
+| `h15` | The Export step with the two operations enabled: *Ready to export*, the finish-past-rough warning among its five, an estimated time, and the two programs it writes, one a tool |
 
 | `i1`, `i2` | A model drawn as its own triangles (2026-12-06). The model sheet on a spoon: its preview from above, the bowl dished, and dragged to look from below, the bowl's and the handle's undersides rounded |
 | `i3`, `i4` | Simulate with no operation: the spoon standing in the stock's outline, from Home and from under the bed |
@@ -349,3 +349,18 @@ they were committed.
   Linux the commands were written from documentation, not run.
 - **Windows and Linux**, which CI renders when the branch reaches
   `main`.
+
+## Taken again, 2026-12-06 (after the boundary, the units and the mesh display were joined)
+
+Every scene was written again by `phase7_review`; 102 of the 128
+pictures changed and are committed, the other 26 (`b4`, `b5`, `e1`,
+`e2`, `e4`, `e6`, `g4`, `i3` to `i8`) came out byte for byte as they
+were. What changed in them: the Units dropdown (`b1` to `b3`, `i1`,
+`i2`); *Boundary To the model's edge* as a new operation's default
+(`h3` to `h12`); the editor's kind heading and the Simulate step's
+Stock opacity row from `main` (`c`, `d`, `e3`, `e5`, `f`, `g`, `h`);
+and the two warnings of 2026-12-06, `surface_frees_model` and
+`surface_no_room`, in the counts of `h6` and `h13` to `h15`. Looked
+at, light: `b1`, `b2`, `h3`, `h6`, `h14`, `h15`, `e5`, `g1`, `i1`.
+`i1` still catches the status bar's *Checking…* while the sheet is
+up, as before.
