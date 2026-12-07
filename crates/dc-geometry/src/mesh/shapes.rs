@@ -5,7 +5,8 @@
 //! feature, in the crates above it (`docs/specs/phase-7/design.md`, "Test
 //! plan"): a cube, a cone, a hemisphere, a wedge, a stepped mesa and a
 //! mushroom with an overhanging cap; and a ball and a toothed bar, apart
-//! from those. Each is a closed mesh wound
+//! from those; and, in [`two_faced`], the shapes of two-sided machining,
+//! with both faces as closed forms. Each is a closed mesh wound
 //! counter-clockwise seen from outside, with the height of its top
 //! surface as a closed form, so a test can say what a grid or a toolpath
 //! should hold without a second sampler to trust.
@@ -19,6 +20,10 @@
     clippy::expect_used,
     reason = "a fixture that cannot be built is a broken test, reported by panicking"
 )]
+
+pub mod two_faced;
+
+pub use two_faced::{TwoFaced, ball_at, ball_in_block, lens, span_over, spoon, two_sided_spoon};
 
 use super::TriMesh;
 use crate::point::{Point, Point3, Rect};
