@@ -10,6 +10,22 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **The project file holds two sides.** The first part of two-sided
+  machining: a project's stock can say it is cut from both faces and
+  how it is turned over (`stock.sides`), an operation and a placed tab
+  can be on the bottom side (`face`), a surface operation can say how
+  far past the model's edge line it cuts (`past_edge_mm`), and a model
+  can have tabs of its own (`model_tabs`). `check` reports what is wrong
+  with them: anything of the bottom side in a project with one side, a
+  model that reaches out of a two-sided stock (an error there), a model
+  tab that is not on a model or is too thick, a Photo V-Carve on the
+  bottom side. **Nothing cuts a two-sided project yet:** `check`,
+  `export` and the app refuse every operation of one by name and write
+  no program, until the slices that cut a side are built. The format
+  version is still 33, and a project with one side saves the same file,
+  byte for byte: each new field is left out when it says nothing
+  ([The project file](docs/book/src/user-guide/project-file.md#two-sides)).
+
 - **A model is drawn as it is.** The model sheet's preview and the
   Simulate step draw a mesh as its own triangles, with its underside
   and its overhangs, where they drew what could be seen from above (a

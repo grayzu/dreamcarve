@@ -138,6 +138,7 @@ pub fn generate_drill(
     project: &Project,
     op: &DrillOp,
 ) -> Result<(DrillToolpath, Vec<Warning>), CamError> {
+    context::one_sided(project, &op.id, op.face, context::SLICE_PROGRAMS_A_SIDE)?;
     drill(project, op).map_err(|e| e.for_op(&op.id))
 }
 

@@ -5781,6 +5781,7 @@ mod inlay;
 mod photo;
 mod s17;
 mod s18;
+mod sides;
 mod surface;
 mod tapered;
 mod tapered_inlay;

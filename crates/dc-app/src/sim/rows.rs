@@ -553,7 +553,7 @@ pub fn readout(app: &App, built: Option<&Built>, hit: &Hit) -> String {
             width_mm: built.plan.width_mm,
             height_mm: built.plan.height_mm,
             thickness_mm: Some(built.plan.thickness_mm),
-            sides: dc_project::Sides::One,
+            sides: project.stock.sides,
         },
     );
     let zero = project.origin.xy.point_mm(&board);

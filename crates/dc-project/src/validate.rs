@@ -30,10 +30,10 @@ use crate::ids::{
 };
 use crate::model::{
     Bitmap, Board, BoreOp, Boundary, ClearanceStrategy, ClearingPass, CornerRelief, DrillCycle,
-    DrillOp, EngraveOp, Entry, FeatureInstance, FinishStrategy, InlayOp, LastPass, Lead, Operation,
-    OriginXy, PathPoint, PeckRetract, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project, Side,
-    SurfaceFinishOp, SurfaceRoughOp, TabPlacement, TabSpec, Tool, ToolKind, VCarveOp,
-    VCarveStrategy,
+    DrillOp, EngraveOp, Entry, FeatureInstance, FinishStrategy, InlayOp, LastPass, Lead, ModelTab,
+    Operation, OriginXy, PathPoint, PeckRetract, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp,
+    Project, Side, SurfaceFinishOp, SurfaceRoughOp, TabPlacement, TabSpec, Tool, ToolKind,
+    VCarveOp, VCarveStrategy,
 };
 use crate::model_data::{MAX_GAMMA, MAX_SMOOTHING_PX, MIN_GAMMA, Model, ModelError, ModelShape};
 use crate::post_processor::{
@@ -45,6 +45,7 @@ use crate::shape::{
     Corner, MAX_GEAR_TEETH, MAX_POLYGON_SIDES, MAX_PRESSURE_ANGLE_DEG, MIN_GEAR_TEETH,
     MIN_POLYGON_SIDES, MIN_PRESSURE_ANGLE_DEG, Shape,
 };
+use crate::side::Face;
 use crate::tool::CuttingLimit;
 use dc_geometry::shapes::gear::GearProblem;
 use dc_geometry::{EPS_MM, GeometryError, MAX_COORDINATE_MM, Span};
@@ -2834,6 +2835,48 @@ fn scaled_mm(side_mm: f64, to_px: u32, from_px: u32) -> f64 {
     side_mm * f64::from(to_px) / f64::from(from_px)
 }
 
+/// Whether a number is exactly 0, positive or negative: a setting that
+/// is 0 by default and absent from the file then.
+fn is_zero(value: f64) -> bool {
+    value.classify() == std::num::FpCategory::Zero
+}
+
+/// The first thing `p` holds, in file order, that only a two-sided
+/// project can (two-sided functional spec, capabilities 155 and 169): an
+/// operation on the bottom side or with a *Past the edge line* that is
+/// not 0, then a Profile's tab on the bottom side, then a tab on a
+/// model. What the switch back to one side is refused for.
+fn two_sided_only(p: &Project) -> Option<TwoSidedOnly> {
+    let operation = p.operations.iter().find_map(|op| {
+        if op.face() == Face::Bottom {
+            return Some(TwoSidedOnly::BottomOperation {
+                operation: op.id().clone(),
+                name: op.name().to_owned(),
+            });
+        }
+        let past_edge_mm = op.past_edge_mm().filter(|v| !is_zero(*v))?;
+        Some(TwoSidedOnly::PastEdge {
+            operation: op.id().clone(),
+            name: op.name().to_owned(),
+            past_edge_mm,
+        })
+    });
+    let tab = || {
+        p.tabs
+            .iter()
+            .find(|tab| tab.face == Face::Bottom)
+            .map(|tab| TwoSidedOnly::BottomTab {
+                tab: tab.id.clone(),
+            })
+    };
+    let model_tab = || {
+        p.model_tabs.first().map(|tab| TwoSidedOnly::ModelTab {
+            tab: tab.id.clone(),
+        })
+    };
+    operation.or_else(tab).or_else(model_tab)
+}
+
 /// Checks `project` and returns every problem found, errors and warnings,
 /// in a deterministic order: project fields in declaration order, which is
 /// the order a saved file holds them.
@@ -2901,6 +2944,16 @@ impl Validator {
         match p.stock.thickness_mm {
             Some(thickness_mm) => self.stock_side("stock.thickness_mm", thickness_mm),
             None => self.problems.push(Problem::StockThicknessUnset),
+        }
+        // Two sides (two-sided functional spec, capability 155): the
+        // turn is about the middle of the thickness. With one side,
+        // nothing of the bottom side may be in the file (169).
+        let two_sided = p.stock.sides.is_two();
+        if two_sided && p.stock.thickness_mm.is_none() {
+            self.problems.push(Problem::TwoSidedNeedsThickness);
+        }
+        if let (false, Some(first)) = (two_sided, two_sided_only(p)) {
+            self.problems.push(Problem::BottomSideInOneSided { first });
         }
         if let OriginXy::Custom { x_mm, y_mm } = p.origin.xy {
             self.finite("origin.xy.custom.x_mm", x_mm);
@@ -3171,6 +3224,19 @@ impl Validator {
                     operation: op.id().clone(),
                 });
             }
+            // A bitmap has no mirrored form (two-sided functional spec,
+            // capability 160): a picture is carved from the top only.
+            // With one side the bottom side itself is the error, above.
+            if two_sided
+                && op.enabled()
+                && op.face() == Face::Bottom
+                && matches!(op, Operation::PhotoVCarve(_))
+            {
+                self.problems.push(Problem::PhotoOnBottomSide {
+                    operation: op.id().clone(),
+                    name: op.name().to_owned(),
+                });
+            }
             if !tool_ids.contains(op.tool()) {
                 self.problems.push(Problem::DanglingTool {
                     operation: op.id().clone(),
@@ -3247,6 +3313,15 @@ impl Validator {
                     .push(Problem::DuplicateTabId { id: tab.id.clone() });
             }
             self.placed_tab(p, tab);
+        }
+        // A model's tabs, after them as the file holds them, in one id
+        // space with them.
+        for tab in &p.model_tabs {
+            if !seen_tabs.insert(&tab.id) {
+                self.problems
+                    .push(Problem::DuplicateTabId { id: tab.id.clone() });
+            }
+            self.model_tab(p, tab);
         }
 
         // Definitions with a coordinate out of range; their instances are
@@ -5685,7 +5760,23 @@ impl Validator {
             });
             return;
         }
-        if let Some(thickness_mm) = p.stock.thickness_mm.filter(|t| t.is_finite())
+        // Both faces of a two-sided stock are cut (two-sided functional
+        // spec, capability 158), so a model that reaches out of it is an
+        // error there, in place of the two warnings.
+        let thickness_mm = p.stock.thickness_mm.filter(|t| t.is_finite());
+        if let (true, Some(thickness_mm)) = (p.stock.sides.is_two(), thickness_mm) {
+            if z_top_mm > thickness_mm + EPS_MM || z_bottom_mm < -EPS_MM {
+                self.problems.push(Problem::ModelOutsideStock {
+                    instance: inst.id.clone(),
+                    name: inst.name.clone(),
+                    z_top_mm,
+                    z_bottom_mm,
+                    thickness_mm,
+                });
+            }
+            return;
+        }
+        if let Some(thickness_mm) = thickness_mm
             && z_top_mm > thickness_mm + EPS_MM
         {
             self.problems.push(Problem::ModelAboveStock {
@@ -5811,6 +5902,15 @@ impl Validator {
             &op.boundary,
             ("leave_axial_mm", op.leave_axial_mm),
         );
+        let tool = p.tools.iter().find(|t| t.id == op.tool);
+        self.past_edge(
+            p,
+            (&op.id, &op.name),
+            tool,
+            &op.boundary,
+            op.past_edge_mm,
+            at,
+        );
         self.positive(&format!("{at}.safe_z_mm"), op.safe_z_mm);
     }
 
@@ -5890,7 +5990,133 @@ impl Validator {
             &op.boundary,
             ("leave_mm", op.leave_mm),
         );
+        self.past_edge(
+            p,
+            (&op.id, &op.name),
+            tool,
+            &op.boundary,
+            op.past_edge_mm,
+            at,
+        );
         self.positive(&format!("{at}.safe_z_mm"), op.safe_z_mm);
+    }
+
+    /// *Past the edge line* of the surface operation `(id, name)` at
+    /// `at`, cutting with `tool` when it exists (two-sided functional
+    /// spec, capability 162): a number; and, in a two-sided project
+    /// where it is not 0, read by its `boundary`, and no further than
+    /// the tool's flutes where it records them or the stock is thick.
+    /// With one side a value that is not 0 is the project's one
+    /// `bottom_side_in_one_sided`.
+    fn past_edge(
+        &mut self,
+        p: &Project,
+        (id, name): (&OperationId, &str),
+        tool: Option<&Tool>,
+        boundary: &Boundary,
+        past_edge_mm: f64,
+        at: &str,
+    ) {
+        if !self.finite(&format!("{at}.past_edge_mm"), past_edge_mm)
+            || is_zero(past_edge_mm)
+            || !p.stock.sides.is_two()
+        {
+            return;
+        }
+        if *boundary != Boundary::ToModelEdge {
+            self.problems.push(Problem::PastEdgeNeedsModelEdge {
+                operation: id.clone(),
+                name: name.to_owned(),
+                past_edge_mm,
+            });
+            return;
+        }
+        // Without a thickness there is nothing to hold it to, and the
+        // project has that error already.
+        let Some(thickness_mm) = p.stock.thickness_mm.filter(|t| t.is_finite() && *t > 0.0) else {
+            return;
+        };
+        let flute_mm = tool
+            .and_then(|tool| match tool.cutter {
+                ToolKind::TaperedBallNose {
+                    flute_length_mm, ..
+                } => flute_length_mm,
+                _ => None,
+            })
+            .filter(|flute_mm| flute_mm.is_finite() && *flute_mm > 0.0);
+        let most_mm = flute_mm.unwrap_or(thickness_mm);
+        if past_edge_mm > most_mm + EPS_MM || past_edge_mm < -thickness_mm - EPS_MM {
+            self.problems.push(Problem::PastEdgeOutOfRange {
+                operation: id.clone(),
+                name: name.to_owned(),
+                past_edge_mm,
+                most_mm,
+                flute: flute_mm.is_some(),
+                thickness_mm,
+            });
+        }
+    }
+
+    /// A model's tab (two-sided functional spec, capability 163): its
+    /// point a coordinate within the limit and its sizes numbers; and,
+    /// in a two-sided project, on a profile of an instance of a model,
+    /// with a width and a thickness above 0 and a thickness at most the
+    /// stock's. With one side the tab itself is the project's one
+    /// `bottom_side_in_one_sided`.
+    fn model_tab(&mut self, p: &Project, tab: &ModelTab) {
+        let two_sided = p.stock.sides.is_two();
+        let at = format!("model_tabs[{}]", tab.id);
+        if two_sided {
+            let instance = p.instances.iter().find(|i| i.id == tab.instance);
+            let definition = instance.and_then(|i| p.definitions.get(&i.definition));
+            let why = match (instance, definition) {
+                (None, _) => Some(NotOnModel::NoInstance {
+                    instance: tab.instance.clone(),
+                }),
+                // A missing definition is reported for the instance.
+                (Some(_), None) => None,
+                (Some(instance), Some(definition)) if definition.model.is_none() => {
+                    Some(NotOnModel::Shape {
+                        instance: instance.id.clone(),
+                        name: instance.name.clone(),
+                    })
+                }
+                (Some(instance), Some(definition)) => definition
+                    .profiles
+                    .get(tab.profile)
+                    .is_none()
+                    .then(|| NotOnModel::NoProfile {
+                        instance: instance.id.clone(),
+                        profile: tab.profile,
+                        count: definition.profiles.len(),
+                    }),
+            };
+            if let Some(why) = why {
+                self.problems.push(Problem::ModelTabNotOnModel {
+                    tab: tab.id.clone(),
+                    why,
+                });
+            }
+        }
+        self.coordinate(&format!("{at}.x_mm"), tab.x_mm);
+        self.coordinate(&format!("{at}.y_mm"), tab.y_mm);
+        let thickness_mm = p.stock.thickness_mm.filter(|t| t.is_finite());
+        for (field, value_mm, most_mm) in [
+            ("width_mm", tab.width_mm, None),
+            ("thickness_mm", tab.thickness_mm, thickness_mm),
+        ] {
+            if self.finite(&format!("{at}.{field}"), value_mm)
+                && two_sided
+                && (value_mm <= 0.0 || most_mm.is_some_and(|most_mm| value_mm > most_mm + EPS_MM))
+            {
+                self.problems.push(Problem::ModelTabSize {
+                    tab: tab.id.clone(),
+                    field,
+                    value_mm,
+                    thickness_mm,
+                });
+            }
+        }
     }
 
     /// A stepover of an operation at `at`, when it sets one: a fraction

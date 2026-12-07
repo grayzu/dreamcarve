@@ -98,6 +98,7 @@ struct Hole {
 /// leave the stock ([`CamError::OffStock`]).
 #[must_use = "the toolpath is the whole point"]
 pub fn generate_bore(project: &Project, op: &BoreOp) -> Result<(Toolpath, Vec<Warning>), CamError> {
+    context::one_sided(project, &op.id, op.face, context::SLICE_PROGRAMS_A_SIDE)?;
     bore(project, op).map_err(|e| e.for_op(&op.id))
 }
 

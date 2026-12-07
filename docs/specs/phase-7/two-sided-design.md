@@ -140,10 +140,13 @@ impl Face { pub const fn as_str(self) -> &'static str;    // "top", "bottom": fi
 /// How the stock is turned over.
 #[serde(rename_all = "snake_case")]
 pub enum Flip { LeftToRight, FrontToBack }
+impl Flip { pub const fn describe(self) -> &'static str; }  // "left to right": headers, messages
 
 /// `"one"`, or `{ "two": { "flip": "left_to_right" } }`.
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Sides { #[default] One, Two { flip: Flip } }
+impl Sides { pub const fn is_one(&self) -> bool; pub const fn is_two(self) -> bool;
+             pub const fn flip(self) -> Option<Flip>; }
 
 pub struct Stock {
     /* width_mm, height_mm, thickness_mm */
@@ -168,7 +171,7 @@ impl Turn {
 
 impl Project {
     /// The project turned over: every placed thing where `Turn` puts it,
-    /// every operation's and Profile tab's `side` swapped. Applied twice
+    /// every operation's and Profile tab's `face` swapped. Applied twice
     /// it is the project again. Errors: one side, or no thickness.
     pub fn turned(&self) -> Result<Project, SideError>;
     /// The project as the machine sees it with `face` up: `self` for the
@@ -184,11 +187,11 @@ Every operation struct gains, after `enabled`:
 ```rust
     /// The side it cuts from. Absent from the file when `Top`.
     #[serde(default, skip_serializing_if = "Face::is_top")]
-    pub side: Face,
+    pub face: Face,
 ```
 
-with `Operation::side()` and `Operation::set_side()` through
-`each_kind!`, so a new kind without the field does not compile.
+with `Operation::face()` and `Operation::with_face(self, Face) -> Self`
+through `each_kind!`, so a new kind without the field does not compile.
 `PlacedTab` gains the same field after `holds_slug`. Both surface
 operations gain, after `boundary`:
 
@@ -196,9 +199,33 @@ operations gain, after `boundary`:
     /// How far below the edge line the cut goes round the models, mm
     /// (functional 162). Negative stops short. Read with the boundary
     /// *To the model's edge* in a two-sided project only. Absent when 0.
-    #[serde(default, skip_serializing_if = "is_zero_mm")]
+    #[serde(default, deserialize_with = "units_input::mm", skip_serializing_if = "is_zero_mm")]
     pub past_edge_mm: f64,
 ```
+
+with `Operation::past_edge_mm() -> Option<f64>`, `None` for the eight
+kinds that have none.
+
+*As built (slice 23), and why it departs from the first draft:*
+
+- **The field is `face`, not `side`.** A Profile already has `side`,
+  which side of its outline the cutter runs on, and a file may not hold
+  two keys of one name. So the field, its key in the file and the
+  accessors are `face` everywhere; the user's word stays Side
+  (`CONTEXT.md`). Every later mention of a `side` field in this spec
+  (`ToolRun`, `EmitOp`, `Program`, `PlannedRun`) is built as `face` too.
+- **`with_face` consumes the operation** and returns it, where the
+  draft had `set_side(&mut self)`: the engine hands back values and
+  takes no `&mut` to a caller's data (`docs/rust-guidelines.md`,
+  "Ownership and API shape").
+- **0 is told exactly** (`f64::classify`), with no tolerance: any other
+  value, however small, is written, so a file reads back as the project
+  it was.
+- **`Project::tab_ids()`** gives the ids of both lists of tabs, the one
+  id space; the two places that number a new tab (`dc_cam::placed_tabs`,
+  `dc_app::viewport::tabs`) read it.
+- **A male board has one side** (`MaleBoard::stock`), whatever the stock
+  has: it is never turned over ("Programs per side").
 
 ```rust
 /// A tab on a model's outline in a two-sided project (functional 163):
@@ -210,8 +237,8 @@ pub struct ModelTab {
     pub instance: InstanceId,                             // an instance of a model
     pub profile: usize,                                   // into the definition's profiles
     pub x_mm: f64, pub y_mm: f64,                         // on the outline, definition space
-    pub width_mm: f64,                                    // along the outline
-    pub thickness_mm: f64,
+    pub width_mm: f64,                                    // along the outline; takes a unit
+    pub thickness_mm: f64,                                // takes a unit
 }
 pub const MODEL_TAB_WIDTH_MM: f64 = 10.0;                 // functional open question 6
 pub const MODEL_TAB_THICKNESS_MM: f64 = 6.0;
@@ -255,6 +282,10 @@ pub struct Model {
   `local_mesh` maps `z → h − z` last (`h` the model's height, so the
   lowest point is still 0; `TriMesh::map` reverses the winding), and
   `local_heights` gives 1 everywhere, a heightmap's flat underside.
+  Slice 23 adds the field alone. Until slice 25 turns the model,
+  `local_mesh` and `local_heights` refuse one seen from below
+  (`ModelError::SeenFromBelowNotBuilt`), so it is never placed as if it
+  were seen from above, and `key` is as it was.
 - **What `turned` maps**, and nothing else: each instance's `transform`
   becomes `transform.then(turn.plan())`; an instance's `z_top_mm` and
   `z_bottom_mm` become `T − z_bottom_mm` and `T − z_top_mm`; every
@@ -282,7 +313,16 @@ reads as one side and a one-sided project saves the bytes it saved
 written even when unset; the functional spec asks for it, and
 `FeatureDefinition::model` is the precedent. `relief.dcv` is untouched;
 a second fixture, `crates/dc-project/tests/fixtures/dcv/v33/two-sided.dcv` (a ball, four
-model tabs, a rough and a finish a side, alignment holes), is added. If
+model tabs, a rough and a finish a side, alignment holes), is added.
+Its ball is the coarsest there is, six corners (an octahedron of radius
+10 mm, `test_support::six_cornered_ball_buffers`): widest half way up
+as a ball is, and made of whole numbers, so the file is the same bytes
+on every system and `dc-project` needs no shape of `dc-geometry`'s
+`test-support`. Checked when slice 23 was built: `git tag --contains`
+of the commit that set 33 lists nothing and `origin/main` writes 32; and
+every one of the 197 project files the repository commits, loaded and
+saved by the build before this sub-phase and by this one, gives the
+same bytes. If
 `v0.7.0` is tagged before this lands, it becomes format 34 with a step
 that changes nothing (open question 2).
 
@@ -290,17 +330,47 @@ that changes nothing (open question 2).
 
 | Code | When |
 | --- | --- |
-| `bottom_side_in_one_sided` | One side, and an operation or a Profile tab on the bottom, a model tab, or a `past_edge_mm` that is not 0. Names the first. |
+| `bottom_side_in_one_sided` | One side, and an operation or a Profile tab on the bottom, a model tab, or a `past_edge_mm` that is not 0. One finding, which names the first in file order (the operations, then the tabs, then the model tabs) as a `TwoSidedOnly`; with one side the other checks of this table are not made, since each would say the same thing again. These are the file states the switch back to One is refused for (open question 3). |
 | `two_sided_needs_thickness` | Two sides and no thickness (beside the existing error, so the Stock step can put it on Sides). |
-| `model_outside_stock` | Two sides, and an instance of a model with its top above the stock top or its bottom below 0, beyond `EPS_MM` (functional 158). Takes the place of the warnings `model_above_stock` and `model_below_stock`. |
+| `model_outside_stock` | Two sides with a thickness, and an instance of a model with its top above the stock top or its bottom below 0, beyond `EPS_MM` (functional 158). Takes the place of the warnings `model_above_stock` and `model_below_stock`; its message says whether the model is taller than the stock or only out of place. |
 | `past_edge_needs_model_edge` | `past_edge_mm` not 0 with a boundary other than *To the model's edge*. |
-| `past_edge_out_of_range` | `past_edge_mm` above the tool's flute length where the tool records one (a tapered ball nose), above the thickness otherwise, or below `−thickness`. |
-| `model_tab_not_on_model` | A model tab on an instance that is not a model's, or a `profile` its definition has not. A missing instance is `dangling_instance`. |
+| `past_edge_out_of_range` | With the boundary *To the model's edge*: `past_edge_mm` above the tool's flute length where the tool records one (a tapered ball nose), above the thickness otherwise, or below `−thickness`, beyond `EPS_MM`. |
+| `model_tab_not_on_model` | A model tab on an instance that does not exist or is not a model's, or a `profile` its definition has not (a `NotOnModel` says which). A missing instance is here and not `dangling_instance`, which names an operation and a model tab has none. |
 | `model_tab_size` | `width_mm` or `thickness_mm` not above 0, or `thickness_mm` above the stock's. |
 | `duplicate_tab_id` | A model tab with the id of another tab of either list. |
-| `photo_on_bottom_side` | An enabled Photo V-Carve on the bottom side (open question 6). |
+| `photo_on_bottom_side` | Two sides, and an enabled Photo V-Carve on the bottom side (open question 6). |
+
+A model tab's point is not held to its outline: the tab stands at the
+point of the outline nearest it ("Model tabs"), as a Profile's tab
+does, so any point names a place on it.
 
 `non_finite` covers the new numbers as every number.
+
+### Until a side can be cut
+
+Slice 23 holds the data, and nothing after it has the mirror. So that a
+two-sided project is never cut as if it had one side, two typed
+refusals stand until the slices named take them away. They refuse the
+whole of a project with two sides, its top-side operations too: a top
+program written now would lack its side's name and header (S28).
+
+- `dc_cam::CamError::SidesNotBuilt { op, face, slice }`, from
+  `dc_cam::context::one_sided`, the first thing each of the eleven
+  generator entries asks (`generate_profile`, `generate_pocket`,
+  `generate_drill`, `generate_bore`, `generate_engrave`,
+  `generate_vcarve`, `generate_inlay_board` and so `generate_inlay`,
+  `generate_photo`: slice 26; `generate_surface_rough`,
+  `generate_surface_finish`: slice 28): for a project whose stock has
+  two sides, and for an operation on the bottom side. The draft put the
+  refusal in `dc_job::build`; a generator's own entry is below every
+  caller, the preview and the CLI's among them, and `build` reports it
+  as an error finding on the operation as it reports any other.
+- `dc_gcode::ExportError::SidesNotBuilt { op, bottom }`, from the safety
+  pass on every written program (`safety::check_parsed`), whatever the
+  caller checked: for a stock with two sides, and for a span of a
+  bottom-side operation. Slice 26 replaces it with the setups and S28.
+- `dc_project::ModelError::SeenFromBelowNotBuilt` ("Data model", above):
+  slice 25.
 
 ### dc-cam
 
@@ -895,12 +965,26 @@ have. No purchased or third-party model is used anywhere.
 
 ### By slice
 
-**Format (slice 23)** `dc_project::side::`
+**Format (slice 23)** `dc_project::side::tests::`
 `a_one_sided_project_saves_nothing_new` (acc 195, 169),
-`two_sides_round_trip`, `a_top_operation_and_tab_save_no_side`;
-`validate::` one test a new `Problem`; `tests/fixtures`:
+`two_sides_round_trip`, `a_top_operation_and_tab_save_no_side`,
+`one_side_may_be_written_out_and_a_stray_key_is_refused`,
+`every_kind_has_a_face_and_keeps_its_settings_when_moved` (acc 195),
+`the_new_lengths_take_units`,
 `two_sided_v33_loads_and_saves_the_same`,
-`relief_v33_is_still_what_it_was`.
+`relief_v33_is_still_what_it_was`,
+`every_committed_project_file_saves_what_it_saved` (169: every `.dcv`
+the repository commits); `validate::tests::sides::` one test a new
+`Problem`, and each in `problem_snapshot.txt`. The refusals of "Until a
+side can be cut": `dc_cam` `tests/sides.rs`
+`no_generator_cuts_a_two_sided_project_yet` and
+`no_generator_cuts_a_bottom_side_operation_yet`; `dc_gcode`
+`safety/tests/sides.rs` `a_program_of_a_two_sided_project_is_refused`
+and `a_program_of_a_bottom_side_operation_is_refused` (sabotage);
+`dc_job` `tests/sides.rs`
+`a_two_sided_project_writes_nothing_until_a_side_can_be_cut`. The slice
+that takes a refusal away replaces its tests with those of what it
+builds.
 
 **The shapes (slice 24)** `dc_geometry::mesh::shapes::`
 `a_lens_encloses_its_volume_and_has_two_closed_forms`,
@@ -1043,12 +1127,14 @@ a row in `docs/phase-7-worklog.md`. Two worktrees and two agents at a
 time: slices on one line of the table at the end can run together,
 and the files they mainly touch do not overlap.
 
-23. **Sides in format 33.** `Face`, `Flip`, `Sides`, `side` on every
+23. **Sides in format 33.** `Face`, `Flip`, `Sides`, `face` on every
     operation and on `PlacedTab`, `past_edge_mm`, `ModelTab`,
     `Model::seen_from`, validation, the fixture. Nothing reads them
-    yet: a bottom operation is refused by `dc_job::build` with "not
-    built". *Files:* `dc-project` `side.rs`, `model.rs`,
-    `model_data.rs`, `validate.rs`. [—]
+    yet: a two-sided project, and any bottom-side operation, is refused
+    by every generator and by the safety pass with "not built" ("Until
+    a side can be cut"). *Files:* `dc-project` `side.rs`, `model.rs`,
+    `model_data.rs`, `validate.rs`; `dc-cam` `context.rs`, `error.rs`;
+    `dc-gcode` `safety.rs`, `error.rs`. [—]
 24. **The shapes.** `lens`, `spoon`, `TwoFaced`. *Files:*
     `dc-geometry` `mesh/shapes.rs`, `transform.rs`. [—]
 25. **The mirror.** `Turn`, `turned`, `on_side`, the turned model.

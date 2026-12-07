@@ -202,6 +202,7 @@ pub fn generate_profile(
     project: &Project,
     op: &ProfileOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
+    context::one_sided(project, &op.id, op.face, context::SLICE_PROGRAMS_A_SIDE)?;
     generate_profile_below(project, op, 0.0)
 }
 

@@ -405,6 +405,39 @@ heights and safety checks apply to it as they do to the stock. Every male
 of a project is cut on the one male board.
 _Avoid_: Male stock, second stock, plug blank
 
+**Side**:
+One of the two faces a two-sided project's stock is cut from (two-sided
+functional spec, capability 155): the **top side** or the **bottom
+side**. A project has one side (the top, and every project before
+two-sided machining) or two, `stock.sides`. Every operation, and every
+tab placed for a Profile, belongs to one side. A side is not a board: a
+board is another piece of stock, a side is the same stock from its
+other face. In code a side is a `Face`, because `Side` is a Profile's
+(inside, outside, on the line), and the field is `face`.
+_Avoid_: Face (in prose), setup, board, Side for a Profile's side without
+saying so
+
+**Top Side**:
+The side that is up when the stock is first set up, and the only side of
+a project with one. Project space is the top side's: X, Y and Z are
+measured as the machine sees the stock before it is turned over
+(ADR-0001).
+_Avoid_: Front, first side, side A
+
+**Bottom Side**:
+The side that is up once the stock is turned over. Its operations are
+drawn and cut as the stock then lies: mirrored about the flip line, with
+depths measured from the bottom face. Every kind of operation may be on
+it but a Photo V-Carve.
+_Avoid_: Back, second side, side B, underside (that is a model's)
+
+**Flip Line**:
+The centre line of the stock it is turned over about, `stock.sides.two.flip`:
+for *Left to right*, the line `x = width / 2`, which runs front to back;
+for *Front to back*, the line `y = height / 2`, which runs left to
+right. A point on it is where it was after the turn.
+_Avoid_: Flip axis, mirror line, fold line
+
 **Glue Gap**:
 The gap an Inlay leaves under its seated plug, `glue_gap_mm`, 0 or more and
 below `depth_mm` (Corbin's "Inlay Fit Adjustment"). The plug's start plane
@@ -655,6 +688,17 @@ with the layout rules before anything is cut, or written as placed tabs by
 lays on a **corner**, where the bit's path turns 30° or more within one
 bit diameter of the tab's stretch, slides off it.
 _Avoid_: Tab spec, tab setting (in prose), auto tabs
+
+**Model Tab**:
+A tab on a model's outline in a two-sided project (`model_tabs`;
+two-sided functional spec, capability 163): stock left between the model
+and the stock standing round it, as wide as its `width_mm` along the
+outline and `thickness_mm` thick, centred on the model's edge line. It
+belongs to the model, not to a side: the surface operations of both
+sides leave it standing, and it is cut off by hand. A placed tab is a
+Profile's and has a height and a side; a model tab has a thickness and
+neither.
+_Avoid_: Placed tab (for a model's), model bridge, sprue
 
 **Tool**:
 A cutter with geometry (diameter, type, angle, flutes) and feeds for a given

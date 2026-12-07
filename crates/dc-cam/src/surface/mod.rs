@@ -111,6 +111,12 @@ pub fn generate_surface_rough(
     project: &Project,
     op: &SurfaceRoughOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
+    crate::context::one_sided(
+        project,
+        &op.id,
+        op.face,
+        crate::context::SLICE_SURFACES_FROM_BELOW,
+    )?;
     rough::generate(project, op)
 }
 
@@ -175,6 +181,12 @@ pub fn generate_surface_finish(
     project: &Project,
     op: &SurfaceFinishOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
+    crate::context::one_sided(
+        project,
+        &op.id,
+        op.face,
+        crate::context::SLICE_SURFACES_FROM_BELOW,
+    )?;
     let (passes, mut warnings) = match op.strategy {
         // A Waterline's surface is the same with or without the cleanup
         // (`cleanup::beyond_mm`), which it is not given.

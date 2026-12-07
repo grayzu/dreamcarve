@@ -81,7 +81,7 @@ pub struct Project {
     /// Tabs on the outlines of models, in a two-sided project (two-sided
     /// functional spec, capability 163): bridges the surface operations
     /// of both sides leave. Absent from the file when empty.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub model_tabs: Vec<ModelTab>,
     /// The Design Tree's groups (format 29; phase 5 functional spec,
     /// capability 99). An instance names its group; a group holds no
@@ -104,6 +104,17 @@ pub struct Project {
     /// Canonical shapes, keyed by id. Last in the file, since it is the
     /// bulk of it and rarely edited by hand.
     pub definitions: BTreeMap<DefinitionId, FeatureDefinition>,
+}
+
+impl Project {
+    /// The id of every tab, a Profile's and a model's: one id space
+    /// ([`ModelTab::id`]), so a new tab's id is free in both lists.
+    pub fn tab_ids(&self) -> impl Iterator<Item = &TabId> {
+        self.tabs
+            .iter()
+            .map(|tab| &tab.id)
+            .chain(self.model_tabs.iter().map(|tab| &tab.id))
+    }
 }
 
 /// Heights the program moves to between parts, at a tool change and at
@@ -190,7 +201,7 @@ pub struct Stock {
     /// How many sides it is cut from, and how it is turned over between
     /// them (two-sided functional spec, capability 155). Absent from the
     /// file when [`Sides::One`].
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Sides::is_one")]
     pub sides: Sides,
 }
 
@@ -555,6 +566,17 @@ pub enum Operation {
     SurfaceFinish(SurfaceFinishOp),
 }
 
+/// Whether a length is exactly 0, positive or negative: what a file
+/// leaves out of a field that is 0 by default. Any other value, however
+/// small, is written, so a file reads back as the project it was.
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn is_zero_mm(value_mm: &f64) -> bool {
+    value_mm.classify() == std::num::FpCategory::Zero
+}
+
 /// `$value` of the operation inside `$operation`, whatever its kind,
 /// bound to `$op`: for a field every kind has. One arm per kind, so a new
 /// kind without the field does not compile.
@@ -835,7 +857,7 @@ pub struct SurfaceRoughOp {
     /// spec, capability 160). Absent from the file when
     /// [`Face::Top`], as it is for every operation of a project with one
     /// side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
     /// Instances of models, cut as one surface.
     pub targets: Vec<InstanceId>,
@@ -872,7 +894,11 @@ pub struct SurfaceRoughOp {
     /// boundary [`Boundary::ToModelEdge`] in a two-sided project only,
     /// and an error anywhere else unless it is 0. Absent from the file
     /// when 0.
-    #[serde(default, deserialize_with = "units_input::mm")]
+    #[serde(
+        default,
+        deserialize_with = "units_input::mm",
+        skip_serializing_if = "is_zero_mm"
+    )]
     pub past_edge_mm: f64,
     /// Retract height above the stock top, millimetres.
     #[serde(deserialize_with = "units_input::mm")]
@@ -896,7 +922,7 @@ pub struct SurfaceFinishOp {
     /// spec, capability 160). Absent from the file when
     /// [`Face::Top`], as it is for every operation of a project with one
     /// side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
     /// Instances of models, cut as one surface.
     pub targets: Vec<InstanceId>,
@@ -951,7 +977,11 @@ pub struct SurfaceFinishOp {
     /// boundary [`Boundary::ToModelEdge`] in a two-sided project only,
     /// and an error anywhere else unless it is 0. Absent from the file
     /// when 0.
-    #[serde(default, deserialize_with = "units_input::mm")]
+    #[serde(
+        default,
+        deserialize_with = "units_input::mm",
+        skip_serializing_if = "is_zero_mm"
+    )]
     pub past_edge_mm: f64,
     /// Retract height above the stock top, millimetres.
     #[serde(deserialize_with = "units_input::mm")]
@@ -1080,7 +1110,7 @@ pub struct PhotoVCarveOp {
     /// spec, capability 160). Absent from the file when
     /// [`Face::Top`], as it is for every operation of a project with one
     /// side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
     /// The bitmap to carve, by its id (`"b1"`).
     pub image: BitmapId,
@@ -1234,7 +1264,7 @@ pub struct ProfileOp {
     /// spec, capability 160). Absent from the file when
     /// [`Face::Top`], as it is for every operation of a project with one
     /// side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
     /// Instances whose outlines are cut.
     pub targets: Vec<InstanceId>,
@@ -1386,7 +1416,7 @@ pub struct PocketOp {
     /// spec, capability 160). Absent from the file when
     /// [`Face::Top`], as it is for every operation of a project with one
     /// side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
     /// Instances whose insides are cleared.
     pub targets: Vec<InstanceId>,
@@ -1512,7 +1542,7 @@ pub struct DrillOp {
     /// spec, capability 160). Absent from the file when
     /// [`Face::Top`], as it is for every operation of a project with one
     /// side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
     /// Instances to drill at the centre of. A target that is not a circle
     /// is skipped with a warning at export.
@@ -1566,7 +1596,7 @@ pub struct BoreOp {
     /// spec, capability 160). Absent from the file when
     /// [`Face::Top`], as it is for every operation of a project with one
     /// side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
     /// Instances to bore. A target that is not a circle is skipped with a
     /// warning at export.
@@ -1612,7 +1642,7 @@ pub struct VCarveOp {
     /// spec, capability 160). Absent from the file when
     /// [`Face::Top`], as it is for every operation of a project with one
     /// side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
     /// Instances whose closed outlines are carved. An open path is skipped
     /// with a warning at export.
@@ -1714,7 +1744,7 @@ pub struct InlayOp {
     /// spec, capability 160). Absent from the file when
     /// [`Face::Top`], as it is for every operation of a project with one
     /// side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
     /// Instances whose closed outlines are the design, nested even-odd as
     /// a V-Carve's.
@@ -1881,14 +1911,16 @@ pub struct MaleBoard {
 impl MaleBoard {
     /// The male board as stock, millimetres: its width and height, or the
     /// stock's where they are unset, and its own thickness (`None` while
-    /// unset).
+    /// unset). It has one side whatever the stock has: a male board is
+    /// never turned over (two-sided design addendum, "Programs per
+    /// side").
     #[must_use]
     pub fn stock(&self, stock: &Stock) -> Stock {
         Stock {
             width_mm: self.width_mm.unwrap_or(stock.width_mm),
             height_mm: self.height_mm.unwrap_or(stock.height_mm),
             thickness_mm: self.thickness_mm,
-            sides: crate::Sides::One,
+            sides: Sides::One,
         }
     }
 }
@@ -1931,7 +1963,7 @@ pub struct EngraveOp {
     /// spec, capability 160). Absent from the file when
     /// [`Face::Top`], as it is for every operation of a project with one
     /// side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
     /// Instances whose paths are traced.
     pub targets: Vec<InstanceId>,
@@ -2128,7 +2160,7 @@ pub struct PlacedTab {
     /// The side of a two-sided project its Profiles cut from (two-sided
     /// functional spec, capability 155): a Profile of the other side does
     /// not rise over it. Absent from the file when [`Face::Top`].
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
 }
 

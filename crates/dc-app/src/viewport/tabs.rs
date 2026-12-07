@@ -139,10 +139,10 @@ pub fn outline_at(
 /// project uses, as `tabs place` numbers them.
 #[must_use]
 pub fn next_tab_id(project: &Project) -> TabId {
+    // A model's tabs share the id space.
     let n = project
-        .tabs
-        .iter()
-        .filter_map(|t| t.id.as_str().strip_prefix("tab")?.parse::<u64>().ok())
+        .tab_ids()
+        .filter_map(|id| id.as_str().strip_prefix("tab")?.parse::<u64>().ok())
         .max()
         .map_or(1, |n| n.saturating_add(1));
     TabId::new(format!("tab{n}"))

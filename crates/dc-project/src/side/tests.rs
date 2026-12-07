@@ -316,6 +316,34 @@ fn two_sided_v33_loads_and_saves_the_same() {
     );
 }
 
+/// The new lengths take a unit, as every length of the file does
+/// (addendum A6): *Past the edge line*, and a model tab's width and
+/// thickness.
+#[test]
+fn the_new_lengths_take_units() {
+    let text = save(&two_sided_project()).unwrap();
+    let with_units = text
+        .replace("\"past_edge_mm\": 1.0", "\"past_edge_mm\": \"1/16 in\"")
+        .replace("\"thickness_mm\": 6.0", "\"thickness_mm\": \"1/4 in\"")
+        .replace("\"width_mm\": 6.0", "\"width_mm\": \"10 mm\"");
+    assert_ne!(with_units, text);
+    let project = load(with_units.as_bytes()).unwrap().project;
+    let past: Vec<f64> = project
+        .operations
+        .iter()
+        .filter_map(Operation::past_edge_mm)
+        .collect();
+    assert_eq!(past.len(), 4);
+    for (k, expected) in [0.0, 1.5875, 0.0, 1.5875].into_iter().enumerate() {
+        assert!((past[k] - expected).abs() < 1e-12, "{past:?}");
+    }
+    assert_eq!(project.model_tabs.len(), 4);
+    for tab in &project.model_tabs {
+        assert!((tab.thickness_mm - 6.35).abs() < 1e-12, "{tab:?}");
+        assert!((tab.width_mm - 10.0).abs() < 1e-12, "{tab:?}");
+    }
+}
+
 /// `relief.dcv`, format 33 as it was written before sides existed, is
 /// untouched: it holds none of the new keys, loads as one side with
 /// every operation on the top, and saves byte for byte.
@@ -343,7 +371,7 @@ fn relief_v33_is_still_what_it_was() {
 /// the book's. Each that loads has one side, saves none of the new
 /// keys, and saves the same bytes again once loaded from them; each
 /// already at the current version and written by `save` saves the very
-/// bytes it holds. The two-sided fixture is the one file with two
+/// bytes it holds, the three fixtures of format 33 among them. The two-sided fixture is the one file with two
 /// sides. Since a side's fields are the only change to what is written,
 /// and each is absent at its default, a one-sided project's file is what
 /// it was before them.
@@ -376,18 +404,27 @@ fn every_committed_project_file_saves_what_it_saved() {
         assert_eq!(save(&again.project).unwrap(), saved, "{}", path.display());
         let text = String::from_utf8_lossy(&bytes);
         if text.contains(&format!("\"version\": {},", crate::CURRENT_VERSION)) {
+            // A file of the current version is one `save` wrote: it is
+            // its own bytes.
             current += 1;
-            // A file written by `save`, not by hand, is its own bytes.
-            if loaded.notes.is_empty() && text.lines().count() == saved.lines().count() {
-                assert_eq!(saved, text, "{}", path.display());
+            // A file `save` wrote is its own bytes. Thirteen of the
+            // golden corpus's and the CLI's are laid out by hand or by
+            // another writer (a list on one line, a vertex on four) and
+            // are not; those are held to the rest of this test.
+            if saved == text {
                 same_bytes += 1;
             }
         }
     }
     assert!(loaded_count > 150, "only {loaded_count} files load");
-    assert!(current >= 4, "only {current} files of the current version");
+    assert!(current >= 20, "only {current} files of the current version");
     assert!(
-        same_bytes >= 4,
-        "only {same_bytes} files compared byte for byte"
+        same_bytes >= 7,
+        "only {same_bytes} files save the very bytes they hold; there were 7"
     );
+    for name in ["sample.dcv", "drawing.dcv", "relief.dcv"] {
+        let text = std::fs::read_to_string(v33(name)).unwrap();
+        let loaded = load(text.as_bytes()).unwrap();
+        assert_eq!(save(&loaded.project).unwrap(), text, "{name}");
+    }
 }

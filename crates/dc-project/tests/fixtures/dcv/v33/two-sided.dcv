@@ -1,0 +1,376 @@
+{
+  "version": 33,
+  "name": "Two sides",
+  "display_units": "mm",
+  "flatten_tolerance_mm": 0.01,
+  "arc_fit_tolerance_mm": 0.01,
+  "stock": {
+    "width_mm": 60.0,
+    "height_mm": 60.0,
+    "thickness_mm": 26.0,
+    "sides": {
+      "two": {
+        "flip": "left_to_right"
+      }
+    }
+  },
+  "origin": {
+    "xy": "bottom_left",
+    "z": "stock_top"
+  },
+  "heights": {
+    "clearance_mm": null,
+    "tool_change_machine_z_mm": null,
+    "park": null
+  },
+  "tools": [
+    {
+      "id": "t1",
+      "name": "6.35 mm upcut",
+      "vendor": null,
+      "product_id": null,
+      "number": null,
+      "cutter": "end_mill",
+      "diameter_mm": 6.35,
+      "flutes": 2,
+      "feed_mm_min": 1000.0,
+      "plunge_mm_min": 300.0,
+      "rpm": 18000,
+      "step_down_mm": 2.0,
+      "step_over_fraction": 0.4
+    },
+    {
+      "id": "t2",
+      "name": "3.175 mm ball nose",
+      "vendor": null,
+      "product_id": null,
+      "number": null,
+      "cutter": "ball_nose",
+      "diameter_mm": 3.175,
+      "flutes": 2,
+      "feed_mm_min": 1000.0,
+      "plunge_mm_min": 300.0,
+      "rpm": 18000,
+      "step_down_mm": 1.0,
+      "step_over_fraction": 0.1
+    }
+  ],
+  "operations": [
+    {
+      "kind": "drill",
+      "id": "o1",
+      "name": "Alignment holes",
+      "enabled": true,
+      "targets": [
+        "i2",
+        "i3",
+        "i4",
+        "i5"
+      ],
+      "tool": "t1",
+      "cycle": "simple",
+      "dwell_s": 0.0,
+      "depth_mm": 26.0,
+      "retract_mm": 1.0,
+      "through_cut_allowance_mm": 0.0,
+      "safe_z_mm": 5.0,
+      "allow_tool_wider_than_hole": false
+    },
+    {
+      "kind": "surface_rough",
+      "id": "o2",
+      "name": "Rough the top",
+      "enabled": true,
+      "targets": [
+        "i1"
+      ],
+      "tool": "t1",
+      "step_down_mm": null,
+      "step_over_fraction": null,
+      "clearance": "offset",
+      "direction": "conventional",
+      "order": "by_area",
+      "leave_radial_mm": 0.5,
+      "leave_axial_mm": 0.5,
+      "entry": "plunge",
+      "boundary": "to_model_edge",
+      "safe_z_mm": 5.0
+    },
+    {
+      "kind": "surface_finish",
+      "id": "o3",
+      "name": "Finish the top",
+      "enabled": true,
+      "targets": [
+        "i1"
+      ],
+      "tool": "t2",
+      "strategy": "parallel",
+      "scallop_height_mm": null,
+      "step_over_fraction": null,
+      "step_down_mm": null,
+      "angle_deg": 0.0,
+      "direction": "conventional",
+      "leave_mm": 0.0,
+      "slope_min_deg": null,
+      "slope_max_deg": null,
+      "adaptive": false,
+      "cleanup": null,
+      "boundary": "to_model_edge",
+      "past_edge_mm": 1.0,
+      "safe_z_mm": 5.0
+    },
+    {
+      "kind": "surface_rough",
+      "id": "o4",
+      "name": "Rough the bottom",
+      "enabled": true,
+      "face": "bottom",
+      "targets": [
+        "i1"
+      ],
+      "tool": "t1",
+      "step_down_mm": null,
+      "step_over_fraction": null,
+      "clearance": "offset",
+      "direction": "conventional",
+      "order": "by_area",
+      "leave_radial_mm": 0.5,
+      "leave_axial_mm": 0.5,
+      "entry": "plunge",
+      "boundary": "to_model_edge",
+      "safe_z_mm": 5.0
+    },
+    {
+      "kind": "surface_finish",
+      "id": "o5",
+      "name": "Finish the bottom",
+      "enabled": true,
+      "face": "bottom",
+      "targets": [
+        "i1"
+      ],
+      "tool": "t2",
+      "strategy": "parallel",
+      "scallop_height_mm": null,
+      "step_over_fraction": null,
+      "step_down_mm": null,
+      "angle_deg": 0.0,
+      "direction": "conventional",
+      "leave_mm": 0.0,
+      "slope_min_deg": null,
+      "slope_max_deg": null,
+      "adaptive": false,
+      "cleanup": null,
+      "boundary": "to_model_edge",
+      "past_edge_mm": 1.0,
+      "safe_z_mm": 5.0
+    }
+  ],
+  "tabs": [],
+  "model_tabs": [
+    {
+      "id": "tab1",
+      "instance": "i1",
+      "profile": 0,
+      "x_mm": 5.0,
+      "y_mm": 5.0,
+      "width_mm": 6.0,
+      "thickness_mm": 6.0
+    },
+    {
+      "id": "tab2",
+      "instance": "i1",
+      "profile": 0,
+      "x_mm": -5.0,
+      "y_mm": 5.0,
+      "width_mm": 6.0,
+      "thickness_mm": 6.0
+    },
+    {
+      "id": "tab3",
+      "instance": "i1",
+      "profile": 0,
+      "x_mm": -5.0,
+      "y_mm": -5.0,
+      "width_mm": 6.0,
+      "thickness_mm": 6.0
+    },
+    {
+      "id": "tab4",
+      "instance": "i1",
+      "profile": 0,
+      "x_mm": 5.0,
+      "y_mm": -5.0,
+      "width_mm": 6.0,
+      "thickness_mm": 6.0
+    }
+  ],
+  "groups": [],
+  "instances": [
+    {
+      "id": "i1",
+      "definition": "d1",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        30.0,
+        30.0
+      ],
+      "name": "Ball 1",
+      "visible": true,
+      "locked": false,
+      "construction": false,
+      "group": null,
+      "z_top_mm": 23.0,
+      "z_bottom_mm": 3.0
+    },
+    {
+      "id": "i2",
+      "definition": "d2",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        8.0,
+        8.0
+      ],
+      "name": "Alignment hole 1",
+      "visible": true,
+      "locked": false,
+      "construction": false,
+      "group": null,
+      "z_top_mm": null,
+      "z_bottom_mm": null
+    },
+    {
+      "id": "i3",
+      "definition": "d2",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        52.0,
+        8.0
+      ],
+      "name": "Alignment hole 2",
+      "visible": true,
+      "locked": false,
+      "construction": false,
+      "group": null,
+      "z_top_mm": null,
+      "z_bottom_mm": null
+    },
+    {
+      "id": "i4",
+      "definition": "d2",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        8.0,
+        52.0
+      ],
+      "name": "Alignment hole 3",
+      "visible": true,
+      "locked": false,
+      "construction": false,
+      "group": null,
+      "z_top_mm": null,
+      "z_bottom_mm": null
+    },
+    {
+      "id": "i5",
+      "definition": "d2",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        52.0,
+        52.0
+      ],
+      "name": "Alignment hole 4",
+      "visible": true,
+      "locked": false,
+      "construction": false,
+      "group": null,
+      "z_top_mm": null,
+      "z_bottom_mm": null
+    }
+  ],
+  "bitmaps": [],
+  "models": [
+    {
+      "id": "m1",
+      "name": "Ball",
+      "source": null,
+      "shape": {
+        "kind": "mesh",
+        "units": "mm",
+        "up": "z",
+        "flipped": false,
+        "turn_x_deg": 0.0,
+        "turn_y_deg": 0.0,
+        "data": {
+          "vertices_base64": "AAAgQQAAAAAAACBBAAAAAAAAIEEAACBBAAAgwQAAAAAAACBBAAAAAAAAIMEAACBBAAAAAAAAAAAAAKBBAAAAAAAAAAAAAAAA",
+          "triangles_base64": "AAAAAAEAAAAEAAAAAQAAAAIAAAAEAAAAAgAAAAMAAAAEAAAAAwAAAAAAAAAEAAAAAQAAAAAAAAAFAAAAAgAAAAEAAAAFAAAAAwAAAAIAAAAFAAAAAAAAAAMAAAAFAAAA"
+        }
+      }
+    }
+  ],
+  "post_processor": {
+    "id": "grbl",
+    "definition_version": 1,
+    "file_extension": "nc",
+    "spindle_control": "automatic",
+    "spindle_on_dwell_s": 3.0,
+    "tool_change_mode": "separate_programs",
+    "decimal_places": {
+      "mm": 3,
+      "inch": 4
+    },
+    "use_canned_cycles": false,
+    "first_tool": "set_current",
+    "tool_numbers": "as_numbered",
+    "max_tool_number": null
+  },
+  "definitions": {
+    "d1": {
+      "id": "d1",
+      "name": "Ball",
+      "shape": null,
+      "profiles": [
+        {
+          "vertices": [
+            { "x": 10.0, "y": 0.0, "bulge": 0.0 },
+            { "x": 0.0, "y": 10.0, "bulge": 0.0 },
+            { "x": -10.0, "y": 0.0, "bulge": 0.0 },
+            { "x": 0.0, "y": -10.0, "bulge": 0.0 }
+          ],
+          "closed": true
+        }
+      ],
+      "model": "m1"
+    },
+    "d2": {
+      "id": "d2",
+      "name": "Alignment hole",
+      "shape": null,
+      "profiles": [
+        {
+          "vertices": [
+            { "x": 3.175, "y": 0.0, "bulge": 1.0 },
+            { "x": -3.175, "y": 0.0, "bulge": 1.0 }
+          ],
+          "closed": true
+        }
+      ]
+    }
+  }
+}

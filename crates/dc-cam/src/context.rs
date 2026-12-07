@@ -28,7 +28,41 @@ use crate::stock::{stock_overhang, swept_bounds};
 use crate::tabs::LapRates;
 use crate::toolpath::Toolpath;
 use dc_geometry::Rect;
-use dc_project::{OperationId, Project, Tool, ToolId};
+use dc_project::{Face, OperationId, Project, Tool, ToolId};
+
+/// The slice of the two-sided design addendum that lets a 2.5D operation
+/// be cut in a two-sided project (`docs/specs/phase-7/
+/// two-sided-design.md`, "Slices"): programs a side.
+pub(crate) const SLICE_PROGRAMS_A_SIDE: u8 = 26;
+
+/// The slice that lets a surface operation be cut in one: surfaces from
+/// below, and the edge line.
+pub(crate) const SLICE_SURFACES_FROM_BELOW: u8 = 28;
+
+/// Refuses operation `op`, on `face`, of a project cut from two sides,
+/// and any operation on the bottom side, until `slice` builds what cuts
+/// it: the first thing every generator asks. No generator has the mirror
+/// yet, so without this a two-sided project would be cut as if it had
+/// one side, its bottom operations into the top face.
+///
+/// # Errors
+///
+/// [`CamError::SidesNotBuilt`] for such an operation.
+pub(crate) fn one_sided(
+    project: &Project,
+    op: &OperationId,
+    face: Face,
+    slice: u8,
+) -> Result<(), CamError> {
+    if project.stock.sides.is_two() || face == Face::Bottom {
+        return Err(CamError::SidesNotBuilt {
+            op: op.clone(),
+            face,
+            slice,
+        });
+    }
+    Ok(())
+}
 
 /// The tool `tool` names in `project`, for operation `op`.
 ///

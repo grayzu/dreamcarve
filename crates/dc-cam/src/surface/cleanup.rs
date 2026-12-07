@@ -280,8 +280,9 @@ fn source_rough(
             entry: Entry::Plunge,
             boundary: op.boundary.clone(),
             safe_z_mm: op.safe_z_mm,
-            face: dc_project::Face::Top,
-            past_edge_mm: 0.0,
+            // The terraces are those of the finish's own side.
+            face: op.face,
+            past_edge_mm: op.past_edge_mm,
         },
         false,
     ))

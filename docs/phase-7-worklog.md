@@ -1246,6 +1246,83 @@ spec it belongs to.
   adjusts it, and the row's hint (`sim.layers.model_hidden`) stays.
   **A skin under 0.2 mm holds nothing** for the cut-loose warning:
   `FREE_SKIN_MM` stands, confirmed.
+- 2026-12-06, **slice 23, the project format for sides.** Decided while
+  building it, each in `two-sided-design.md` where it departs from the
+  draft.
+  **The field is `face`.** A Profile has `side` (inside, outside, on
+  the line), and a file cannot hold two keys of one name, so an
+  operation's and a tab's side is the field and the key `face`, read by
+  `Operation::face()` and changed by `Operation::with_face`, which
+  consumes and returns the operation (no `&mut` to a caller's data).
+  **Format 33, checked again:** `git tag --contains` of the commit that
+  set `CURRENT_VERSION` to 33 lists nothing, and `origin/main` reads
+  `CURRENT_VERSION: u32 = 32`. No migration step.
+  **A one-sided project's bytes, proved three ways:** the fixtures'
+  own tests (`version_33_fixtures_load`,
+  `relief_v33_loads_and_saves_the_same` and the migration tests, all
+  red in the test-first commit while the fields were still written and
+  green once they were left out at their defaults);
+  `side::tests::every_committed_project_file_saves_what_it_saved`, over
+  every `.dcv` the repository commits (none of the new keys in what is
+  saved, the same bytes again on a second save, and the very bytes of
+  the file for the seven of the current version that `save` wrote); and,
+  once, outside the suite, `dc-project` at `ba1daed4` and at this slice
+  each loading and saving all 197 committed files: `diff -r` of the two
+  sets of output is empty. Thirteen current-version files of the golden
+  corpus and the CLI's fixtures are laid out by hand or by another
+  writer (a list on one line) and never were their own bytes; they are
+  held to the other two.
+  **The fixture's ball has six corners**: an octahedron of radius 10 mm
+  in 60 × 60 × 26 mm stock, whole numbers, so `two-sided.dcv` is the
+  same bytes everywhere and `dc-project` takes nothing from
+  `dc-geometry`'s test-support, which slice 24 is changing.
+  **Eight `Problem`s** (119 codes): `bottom_side_in_one_sided` (one
+  finding, naming the first in file order as a `TwoSidedOnly`: an
+  operation on the bottom, a *Past the edge line*, a Profile's tab on
+  the bottom, a model tab; these are the file states the switch back
+  to One will be refused for), `two_sided_needs_thickness`,
+  `model_outside_stock` (an error in place of the two warnings),
+  `past_edge_needs_model_edge`, `past_edge_out_of_range`,
+  `model_tab_not_on_model` (a missing instance too:
+  `dangling_instance` names an operation), `model_tab_size`,
+  `photo_on_bottom_side`; and `duplicate_tab_id` over both lists of
+  tabs. All errors. A model tab's point is not held to its outline: the
+  tab stands at the outline's nearest point, as a Profile's does.
+  **Nothing cuts two sides yet, by name.** No generator has the mirror,
+  so each refuses a project whose stock has two sides, its top
+  operations too (their programs would lack the side's name and header,
+  S28), and any operation on the bottom side. The refusals, and the
+  slice that takes each away:
+  `dc_cam::context::one_sided` (`context.rs:51`), asked first by
+  `profile.rs:205`, `pocket.rs:120`, `drill.rs:141`, `bore.rs:101`,
+  `engrave.rs:63`, `vcarve.rs:804`, `inlay.rs:924`
+  (`generate_inlay_board`, and so `generate_inlay`) and `photo.rs:277`
+  (slice 26), and by `surface/mod.rs:114` and `:184` (slice 28), as
+  `CamError::SidesNotBuilt`;
+  `dc_gcode::safety::one_sided` (`safety.rs:150`, called at
+  `safety.rs:191`) on every written program, as
+  `ExportError::SidesNotBuilt` (slice 26, which puts S28 there);
+  `Model::seen_from_above` (`model_data.rs:857`, asked at `:769` and
+  `:791`), as `ModelError::SeenFromBelowNotBuilt` (slice 25, with
+  `Model::key`). The refusal is in the generators and the safety pass,
+  not in `dc_job::build` as the draft had it: a generator's entry is
+  below every caller, and `build` reports it on the operation as any
+  other error.
+  **Where the top side is still assumed**, for the slices that follow:
+  a new operation and a new placed tab are on the top
+  (`dc-app/src/operations.rs:486` to `:619`,
+  `dc-app/src/viewport/tabs.rs:167`, `dc-job/src/project_from.rs:291`
+  and `:590`; slice 27 adds to the side shown); a V-Carve's clearing
+  Pocket (`dc-cam/src/vcarve/clearing.rs:246`) is written as the top's
+  whatever its carve's side, which a side view makes true (slice 25);
+  an Inlay's cut-out Profile on the male board
+  (`dc-cam/src/inlay.rs:1313`, `dc-gcode/src/material.rs:1676`) is the
+  top's and stays so, a male board having one side
+  (`MaleBoard::stock`). Tabs a Profile's request places take the
+  Profile's side, a cleanup's terraces their finish's, and a deleted
+  model takes its model tabs with it. No command sets Sides, moves an
+  operation or places a model tab yet (slices 27 and 34), and the app
+  shows a two-sided file's refusals in its Warnings as any error.
 
 ## Where it stands
 
@@ -1483,8 +1560,8 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 
 | # | Slice | State |
 | --- | --- | --- |
-| 23 | Sides in format 33. `Face`, `Flip`, `Sides`, the face of every operation and of a Profile's tab, *Past the edge line*, `ModelTab`, `Model::seen_from`, validation, the fixture; nothing reads them yet, and a two-sided project is refused by name | in progress |
-| 24 | The shapes. `lens`, `spoon`, `TwoFaced` (`dc-geometry`, test-support) | in the second worktree |
+| 23 | Sides in format 33. `Face`, `Flip`, `Sides`, the face of every operation and of a Profile's tab, *Past the edge line*, `ModelTab`, `Model::seen_from`, eight new `Problem`s, the fixture `two-sided.dcv`, the project-file chapter and five terms of `CONTEXT.md`; nothing reads them yet, and a two-sided project is refused by name by every generator and by the safety pass | done |
+| 24 | The shapes. `lens`, `spoon`, `TwoFaced` (`dc-geometry`, test-support) | |
 | 25 | The mirror. `Turn`, `turned`, `on_side`, the turned model | |
 | 26 | Programs a side, 2.5D. `dc_job::build` on views, `EmitOp`'s face, setups, names, the header lines, S28, `export --side` | |
 | 27 | The window, sides. The Stock step's Sides, the switch, the Bottom view, the per-side list, Program Details | |

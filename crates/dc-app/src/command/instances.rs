@@ -453,6 +453,7 @@ pub(super) fn delete(project: &Project, ids: &[InstanceId]) -> Result<Project, C
     let mut next = project.clone();
     next.instances.retain(|i| !ids.contains(&i.id));
     next.tabs.retain(|t| !ids.contains(&t.instance));
+    next.model_tabs.retain(|t| !ids.contains(&t.instance));
     for operation in &mut next.operations {
         if let Some(targets) = super::operations::targets_mut(operation) {
             targets.retain(|t| !ids.contains(t));

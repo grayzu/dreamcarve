@@ -30,6 +30,28 @@ pub enum ExportError {
         /// The operation.
         op: OperationId,
     },
+    /// The program is for a stock cut from two sides, or holds an
+    /// operation of the bottom side, and a side's programs are not built
+    /// yet (two-sided design addendum, `docs/specs/phase-7/
+    /// two-sided-design.md`, slice 26: the side view each is written
+    /// from, the names, the header lines, S28). Refused by the safety
+    /// pass on the written program, whatever the caller checked, so that
+    /// a two-sided project is never written as if it had one side.
+    #[error(
+        "operation `{op}` is {what}, and this build of DreamCarve cannot write a two-sided project's programs yet (two-sided machining, slice 26); nothing is exported",
+        what = if *.bottom {
+            "on the bottom side"
+        } else {
+            "in a project cut from two sides"
+        }
+    )]
+    SidesNotBuilt {
+        /// The first operation of the program on the bottom side, or its
+        /// first operation.
+        op: OperationId,
+        /// Whether that operation is on the bottom side.
+        bottom: bool,
+    },
     /// Two Inlays' male runs are on different male boards (#498): every
     /// male program of a project is cut on the one male board.
     #[error(

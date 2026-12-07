@@ -919,6 +919,9 @@ pub fn generate_inlay_board(
     op: &InlayOp,
     board: Board,
 ) -> Result<(Vec<ToolRun>, Vec<Warning>), CamError> {
+    // Asked of the project itself: the male board's copy of it has one
+    // side whatever the stock has.
+    context::one_sided(project, &op.id, op.face, context::SLICE_PROGRAMS_A_SIDE)?;
     if board == Board::Male && !op.cuts_male() {
         return Ok((
             Vec::new(),

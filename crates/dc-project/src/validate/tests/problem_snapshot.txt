@@ -923,3 +923,93 @@ severity: Warning
 field: models[m1].source.path
 message: `Block` (`m1`) records its file as `\\host\share\block.stl`, a network path: it is never opened unless you name the file, so a change to it is not noticed. Relink the model to a file on this computer, or update it from a file you name
 
+code: bottom_side_in_one_sided
+severity: Error
+field: operations[o1].face
+message: the project has one side, but operation `Finish` (`o1`) is on the bottom side; move it to the top side, or set stock.sides to two sides
+
+code: bottom_side_in_one_sided
+severity: Error
+field: operations[o1].past_edge_mm
+message: the project has one side, but operation `Finish` (`o1`) has Past the edge line set to 1 mm, which only a two-sided project reads; set past_edge_mm to 0, or set stock.sides to two sides
+
+code: bottom_side_in_one_sided
+severity: Error
+field: tabs[tab2].face
+message: the project has one side, but tab `tab2` is on the bottom side; move it to the top side, or set stock.sides to two sides
+
+code: bottom_side_in_one_sided
+severity: Error
+field: model_tabs[tab5]
+message: the project has one side, but `tab5` is a tab on a model, which only the surface operations of a two-sided project leave; delete it, or set stock.sides to two sides
+
+code: two_sided_needs_thickness
+severity: Error
+field: stock.sides
+message: the stock is cut from two sides, which needs its thickness: the stock is turned over about the middle of it. Set stock.thickness_mm
+
+code: model_outside_stock
+severity: Error
+field: instances[i1].z_top_mm
+message: `Block 1` (`i1`) reaches from 7.5 mm to 27.5 mm, outside the stock, which is 26 mm thick, and both of its faces are cut. Move the model into the stock's thickness
+
+code: model_outside_stock
+severity: Error
+field: instances[i1].z_bottom_mm
+message: `Block 1` (`i1`) reaches from -1.5 mm to 20 mm, outside the stock, which is 26 mm thick, and both of its faces are cut. Move the model into the stock's thickness
+
+code: model_outside_stock
+severity: Error
+field: instances[i1].z_top_mm
+message: `Block 1` (`i1`) reaches from -2 mm to 28 mm, outside the stock, which is 26 mm thick, and both of its faces are cut. Make the model shallower or the stock thicker
+
+code: past_edge_needs_model_edge
+severity: Error
+field: operations[o1].past_edge_mm
+message: operation `Finish` (`o1`) has Past the edge line set to 1 mm, which only the boundary To the model's edge reads; set past_edge_mm to 0, or the boundary to to_model_edge
+
+code: past_edge_out_of_range
+severity: Error
+field: operations[o1].past_edge_mm
+message: operation `Finish` (`o1`) has Past the edge line set to 20 mm; it must be from -26 to 19.05 mm, no further than the tool's flute length
+
+code: past_edge_out_of_range
+severity: Error
+field: operations[o1].past_edge_mm
+message: operation `Rough` (`o1`) has Past the edge line set to -27 mm; it must be from -26 to 26 mm, no further than the stock is thick
+
+code: model_tab_not_on_model
+severity: Error
+field: model_tabs[tab1].instance
+message: model tab `tab1` is on instance `nope`, which does not exist
+
+code: model_tab_not_on_model
+severity: Error
+field: model_tabs[tab1].instance
+message: model tab `tab1` is on `Alignment hole 1` (`i2`), which is a shape and not a model; place a Profile's tab on a shape
+
+code: model_tab_not_on_model
+severity: Error
+field: model_tabs[tab1].profile
+message: model tab `tab1` is on profile 3 of instance `i1`, whose definition has 1 profile(s), numbered from 0
+
+code: model_tab_size
+severity: Error
+field: model_tabs[tab1].width_mm
+message: model tab `tab1` has width_mm 0 mm; it must be greater than 0
+
+code: model_tab_size
+severity: Error
+field: model_tabs[tab1].thickness_mm
+message: model tab `tab1` has thickness_mm 30 mm; it must be greater than 0 and at most the stock's thickness, 26 mm
+
+code: model_tab_size
+severity: Error
+field: model_tabs[tab1].thickness_mm
+message: model tab `tab1` has thickness_mm -1 mm; it must be greater than 0
+
+code: photo_on_bottom_side
+severity: Error
+field: operations[o1].face
+message: operation `Portrait` (`o1`) is a Photo V-Carve on the bottom side, and a picture is carved from the top side only; move it to the top side
+

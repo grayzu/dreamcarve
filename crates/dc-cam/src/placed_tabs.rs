@@ -208,7 +208,8 @@ pub fn place_shared(
                 height_mm: tab_cut.top_z_mm,
                 shape: tab_cut.shape,
                 holds_slug: Some(holds_slug),
-                face: dc_project::Face::Top,
+                // A tab placed for a Profile is of its side.
+                face: profile.face,
             };
             if !has_copy(project, &placement.tabs, &tab) {
                 placement.tabs.push(tab);
@@ -290,7 +291,7 @@ pub fn place_on_outlines(
                 // Only `on_holes` puts a tab on a hole, to hold
                 // its slug.
                 holds_slug: Some(hole),
-                face: dc_project::Face::Top,
+                face: profile.face,
             };
             if !has_copy(project, &placement.tabs, &tab) {
                 placement.tabs.push(tab);
@@ -706,10 +707,10 @@ fn definition_point(project: &Project, shape: &ShapeRef, q: Point) -> Option<Poi
 /// The number after `tab` in the next free tab id: one more than the
 /// largest `tab<n>` in `project`.
 fn next_number(project: &Project) -> u64 {
+    // A model's tabs share the id space.
     project
-        .tabs
-        .iter()
-        .filter_map(|t| t.id.as_str().strip_prefix("tab")?.parse::<u64>().ok())
+        .tab_ids()
+        .filter_map(|id| id.as_str().strip_prefix("tab")?.parse::<u64>().ok())
         .max()
         .map_or(1, |n| n.saturating_add(1))
 }

@@ -18,7 +18,10 @@ layout.
 
 - Every field must be present. A field DreamCarve does not know is an
   error, so a typo in a name is caught instead of ignored.
-- An unset value is `null`, never left out.
+- An unset value is `null`, never left out. The exceptions are a
+  definition's `model` and the fields of a two-sided project
+  ([Two sides](#two-sides)), which are left out when they say nothing,
+  so that a project with one side is the file it always was.
 - A number in a length or a feed is in the unit in the field's name:
   millimetres for `depth_mm`, millimetres per minute for `feed_mm_min`,
   even in an inch project. To use another unit, write the value as a
@@ -140,6 +143,7 @@ The fields, in the order DreamCarve writes them:
 | `tools` | The tools. |
 | `operations` | The operations, in cutting order. |
 | `tabs` | The project's placed tabs. See [`tabs`](#tabs). |
+| `model_tabs` | The tabs on models, in a two-sided project. Left out when there are none. See [Two sides](#two-sides). |
 | `groups` | The Shapes list's groups (from format version 29). `[]` until you make one in the app. See [`groups`](#groups). |
 | `instances` | Placed copies of the shapes. |
 | `bitmaps` | Pictures placed on the stock, each stored in the file, for a Photo V-Carve to carve (from format version 27). `[]` in a project made from a drawing. See [`bitmaps`](#bitmaps). |
@@ -205,6 +209,7 @@ drawing's corners, so leave it at or below `flatten_tolerance_mm`.
 | `width_mm` | Size along X. |
 | `height_mm` | Size along Y. |
 | `thickness_mm` | Size along Z. **Required.** Measure your material and enter the real value. |
+| `sides` | Left out for a stock cut from one side. `{ "two": { "flip": "left_to_right" } }` for one cut from both. See [Two sides](#two-sides). |
 
 `init` sizes the stock to the drawing plus 10 mm on each side. It rounds
 the size and the shapes' placement up to 0.01 mm, so the file holds
@@ -340,7 +345,7 @@ outline is made from the model. See [`models`](#models).
 | `visible`, `locked` | For the app: whether the shape is drawn, and whether it can be moved ([Placing shapes](placing-shapes.md#hiding-and-locking)). Neither changes a cut. |
 | `construction` | `true` for construction geometry: a shape drawn to snap to and measure from, never cut (from format version 29). An enabled operation that targets one is the error `construction_targeted`, and nothing is exported. `false` for every shape `init` makes. |
 | `group` | The id of the group the shape is in, or `null` (from format version 29). See [`groups`](#groups). |
-| `z_top_mm`, `z_bottom_mm` | The top and bottom, mm above the material bottom. On a shape nothing uses them: `null` means not set, which is how `init` writes them, and when both are set, `z_bottom_mm` above `z_top_mm` is an error. An instance of a [model](#models) needs both, the top above the bottom (`model_without_heights`): they are where the model's highest and lowest points are in the stock. A top above the stock top or a bottom below the stock bottom is a warning (`model_above_stock`, `model_below_stock`). |
+| `z_top_mm`, `z_bottom_mm` | The top and bottom, mm above the material bottom. On a shape nothing uses them: `null` means not set, which is how `init` writes them, and when both are set, `z_bottom_mm` above `z_top_mm` is an error. An instance of a [model](#models) needs both, the top above the bottom (`model_without_heights`): they are where the model's highest and lowest points are in the stock. A top above the stock top or a bottom below the stock bottom is a warning (`model_above_stock`, `model_below_stock`), and in a two-sided project an error (`model_outside_stock`; [Two sides](#two-sides)). |
 
 To move a shape on the stock, change `e` and `f`. In the app, drag it or
 type its **X** and **Y** ([Placing shapes](placing-shapes.md)).
@@ -556,6 +561,97 @@ point, and every enabled Profile that cuts that outline rises over it:
 | `holds_slug` | Whether the tab is meant to hold the slug of the hole it is on: `true`, `false` or `null`. It changes no cut, only the `tab_on_hole` warning. `tabs place --on-holes`, and a tab request with `on_holes`, write `true` for each tab they put on a hole, and `check` and `export` then do not warn for it; every other tab they place gets `false`, and a `false` tab on a hole warns on every `check` and `export`. `null` is what a project upgraded from version 14 gets: such a tab warns as it did before, unless it lies on the bit's path round the hole of the Profile that cuts it, where only placing with `on_holes` put one. Set it to `true` by hand to keep a hole's slug without the warning. See [Tabs: parts with holes](tabs.md#parts-with-holes). |
 
 [Tabs](tabs.md) explains placing, listing and removing them.
+
+## Two sides
+
+A project cut from both faces of one stock holds four things more.
+Each is left out of the file when it says nothing, so a project with
+one side has none of them and is the file it was before they existed.
+
+> This build reads, checks and saves a two-sided project, and does not
+> cut one yet: `check` and `export` refuse every operation of a project
+> whose stock has two sides, by name, and write nothing. Cutting a side
+> arrives with the rest of two-sided machining.
+
+**The stock's `sides`**, after its `thickness_mm`:
+
+```json
+"stock": {
+  "width_mm": 60.0,
+  "height_mm": 60.0,
+  "thickness_mm": 26.0,
+  "sides": {
+    "two": {
+      "flip": "left_to_right"
+    }
+  }
+}
+```
+
+`flip` is how the stock is turned over between the sides:
+`"left_to_right"`, about its centre line that runs front to back, or
+`"front_to_back"`, about the one that runs left to right. A stock with
+one side has no `sides`; `"sides": "one"` is read, and saved as nothing.
+Two sides need the stock's `thickness_mm` (`two_sided_needs_thickness`),
+and in a two-sided project a model must lie within the thickness: a top
+above the stock top or a bottom below the stock bottom is an error
+there (`model_outside_stock`), where with one side it is a warning.
+
+**An operation's `face`**, after its `enabled`: `"bottom"` for an
+operation cut once the stock is turned over. An operation of the top
+side has no `face`. A Photo V-Carve is cut from the top side only
+(`photo_on_bottom_side`). A placed tab has a `face` too, after its
+`holds_slug`, when the Profiles it is for are on the bottom side.
+
+```json
+{
+  "kind": "surface_finish",
+  "id": "o5",
+  "name": "Finish the bottom",
+  "enabled": true,
+  "face": "bottom",
+```
+
+**A surface operation's `past_edge_mm`**, after its `boundary`: how far
+below the models' edge line, the line where a model is widest, the
+operation cuts round them. Left out when 0, where the two sides meet at
+that line; more overlaps them; less than 0 stops short and leaves a
+band. It is read with the boundary `"to_model_edge"` alone
+(`past_edge_needs_model_edge`), and goes no further than the tool's
+`flute_length_mm` where it has one, or the stock's thickness, nor
+further back than the thickness (`past_edge_out_of_range`).
+
+**`model_tabs`**, after `tabs`: the tabs on models. A model's tab is a
+bridge of stock from the model to the stock standing round it, which
+the surface operations of both sides leave, so it has no `face`.
+
+```json
+"model_tabs": [
+  {
+    "id": "tab1",
+    "instance": "i1",
+    "profile": 0,
+    "x_mm": 5.0,
+    "y_mm": 5.0,
+    "width_mm": 6.0,
+    "thickness_mm": 6.0
+  }
+]
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The tab's id. No two tabs share one, of `tabs` and `model_tabs` together. |
+| `instance` | The id of an instance of a model (`model_tab_not_on_model` for one that does not exist or is a shape). |
+| `profile` | Which of that instance's definition's `profiles`, counted from 0. It must exist. |
+| `x_mm`, `y_mm` | The tab's point, in the definition's coordinates, as a placed tab's: the tab stands at the point of the outline nearest it, and moves with the instance. |
+| `width_mm` | The tab's width along the outline. More than 0 (`model_tab_size`). |
+| `thickness_mm` | How thick the bridge is, half above the edge line and half below. More than 0 and at most the stock's thickness. |
+
+A project with one side may hold none of these: an operation or a tab
+on the bottom side, a model tab, or a `past_edge_mm` other than 0 is an
+error there (`bottom_side_in_one_sided`), which names the first it
+finds.
 
 ## `bitmaps`
 
@@ -779,7 +875,7 @@ that changes the project). A file from a newer DreamCarve is refused.
 | 30 | Adds where an Engrave's bit enters and leaves each path: `enter_fraction` and `leave_fraction`, after its `alternate_direction`, both `null` on upgrade, an end of the path as every older Engrave was cut ([Engrave](engrave.md#where-the-bit-enters-and-leaves)). A project with no Engrave gains only the version. |
 | 31 | Replaces an Engrave's `enter_fraction` and `leave_fraction` with `enter` and `leave`, in their place, which also take a distance from either end of the path or a point near which ([Engrave](engrave.md#where-the-bit-enters-and-leaves)). On upgrade `null` becomes `"auto"` and a number `f` becomes `{ "fraction": { "length_fraction": f } }`, so a version 30 file exports the same programs, byte for byte; an older DreamCarve refuses a version 31 file rather than drop where an Engrave enters. A version 30 file that already holds `enter` or `leave` is refused. |
 | 32 | Adds `post_processor.first_tool`, `tool_numbers` and `max_tool_number`, last in the block, set to `"set_current"`, `"as_numbered"` and `null` on upgrade: a program that changes tools starts with `M61 Q<n>` and writes each tool's own number, with no limit, as every older one did, so a version 31 file exports the same programs, byte for byte. `"tool_change"` starts it with a `T<n> M6` stop instead ([The first tool](post-processors.md#the-first-tool)); a new project numbers its tools in cut order, `"in_cut_order"` ([Tool numbers](post-processors.md#tool-numbers)). A version 31 file that already holds any of them is refused. It also adds `depth_passes` to every Profile, Pocket and Engrave, after `step_down_mm`, and to every V-Carve and Inlay, after `clearing`, set to `"full_steps_first"` on upgrade: full step-downs and the remainder last, as every older operation cut, so the programs stay the same; a new operation's is `"even"`. A version 31 file whose operation already holds it is refused. |
-| 33 | Adds `models`, after `bitmaps`, `[]` on upgrade: the meshes and heightmaps a project holds ([`models`](#models)), and with them a definition's `model` and the `"surface_rough"` and `"surface_finish"` operation kinds. An older file holds none of them, so the upgrade adds the empty list and changes nothing else; an older DreamCarve refuses a version 33 file as newer. |
+| 33 | Adds `models`, after `bitmaps`, `[]` on upgrade: the meshes and heightmaps a project holds ([`models`](#models)), and with them a definition's `model` and the `"surface_rough"` and `"surface_finish"` operation kinds. An older file holds none of them, so the upgrade adds the empty list and changes nothing else; an older DreamCarve refuses a version 33 file as newer. Version 33 also holds the fields of a two-sided project ([Two sides](#two-sides)), each left out when it says nothing, so a project with one side saves the same file with or without them. |
 
 ## What `check` reports
 
@@ -823,6 +919,7 @@ Errors stop export. Warnings do not.
 | A `shape` with a size that cannot be: not above 0, a corner past half the shorter side, a polygon's `sides` outside 3 to 50, a gear's `teeth` outside 6 to 200 or `pressure_angle_deg` outside 10 to 35, or gear sizes that cannot be together (teeth deeper than the gear's radius, flanks that cross below the crest, a root fillet or crest radius too large for the tooth spacing, a bore as wide as the roots) | A shape whose `profiles` are not the outline its sizes give (`shape_outline_differs`): the cut follows `profiles` |
 | A group id used twice (`duplicate_group_id`), or an instance whose `group` names no group (`dangling_group`) | |
 | A model with an id used twice, geometry that cannot be read (`model_unreadable`) or a picture that is not 8- or 16-bit grayscale (`heightmap_not_grayscale`); a heightmap's `smoothing_px` outside 0 to 50 or `gamma` outside 0.1 to 10 (`heightmap_smoothing_range`, `heightmap_gamma_range`); a definition whose `model` names none (`model_unknown`) or that has a `shape` as well (`model_in_shape_command`); an instance of a model without both `z_top_mm` and `z_bottom_mm`, the top above the bottom (`model_without_heights`) (see [`models`](#models)) | A model whose top is above the stock top (`model_above_stock`) or whose bottom is below the stock bottom (`model_below_stock`); a model whose `source.path` is never followed (`model_source_not_followed`) |
+| In a project with one side, an operation or a tab on the bottom side, a model tab or a `past_edge_mm` other than 0 (`bottom_side_in_one_sided`). With two sides: no stock thickness (`two_sided_needs_thickness`); a model that reaches out of the stock (`model_outside_stock`); a `past_edge_mm` with a boundary other than `"to_model_edge"` or out of its range (`past_edge_needs_model_edge`, `past_edge_out_of_range`); a model tab that is not on a model's outline, or whose width or thickness is out of range (`model_tab_not_on_model`, `model_tab_size`); an enabled Photo V-Carve on the bottom side (`photo_on_bottom_side`) (see [Two sides](#two-sides)) | |
 | An enabled Surface Rough or Surface Finish with no model (`surface_no_targets`), a target that is not a model (`surface_target_not_model`), a boundary shape with an open path (`boundary_shape_open`) or more stock left than a model is tall (`surface_leave_exceeds_model`); a Surface Finish's scallop height or slope range out of its range (`surface_scallop_out_of_range`, `surface_slope_invalid`) | |
 
 The checks in the rows from "A feed or plunge rate" down look only at

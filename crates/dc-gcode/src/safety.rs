@@ -135,6 +135,36 @@ pub(crate) struct Tolerances {
     pub arc_fit_mm: Option<f64>,
 }
 
+/// Refuses a program for `stock` cut from two sides, and one that holds
+/// an operation of the bottom side, until the side's programs are built
+/// (two-sided design addendum, slice 26). The emitter has no side view
+/// to write from and this pass none to check against, so such a program
+/// would be the bottom side's cuts written into the top face. A male
+/// board has one side whatever the stock has, and is never turned over:
+/// the male program of a top-side Inlay is what it will be.
+///
+/// # Errors
+///
+/// [`ExportError::SidesNotBuilt`], naming the first operation on the
+/// bottom side, or else the first.
+fn one_sided(stock: &Stock, spans: &[OpSpan<'_>]) -> Result<(), ExportError> {
+    let bottom = spans
+        .iter()
+        .find(|span| span.op.face() == dc_project::Face::Bottom);
+    let refused = match (bottom, stock.sides.is_two()) {
+        (Some(span), _) => Some((span, true)),
+        (None, true) => spans.first().map(|span| (span, false)),
+        (None, false) => None,
+    };
+    match refused {
+        Some((span, bottom)) => Err(ExportError::SidesNotBuilt {
+            op: span.op.id().clone(),
+            bottom,
+        }),
+        None => Ok(()),
+    }
+}
+
 /// Checks `text`, emitted with `post` and `transform` for the operations
 /// in `spans`, against the rules of the pass (module docs), and returns
 /// the program's extents with the blocks it parsed into, so the emitter
@@ -158,6 +188,7 @@ pub(crate) fn check_parsed(
     heights: ProgramHeights,
     spans: &[OpSpan<'_>],
 ) -> Result<(Extents, Vec<Block>), ExportError> {
+    one_sided(stock, spans)?;
     let blocks = check_but_material(
         text,
         post,
