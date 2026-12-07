@@ -159,13 +159,30 @@ fn a_loose_part_is_not_exported() {
         ball_file(&dir, 0, post);
         for args in [
             &["export", "ball.dcv", "--date", "2026-10-15"][..],
-            &["export", "ball.dcv", "--side", "top", "--date", "2026-10-15"][..],
-            &["export", "ball.dcv", "--side", "bottom", "--date", "2026-10-15"][..],
+            &[
+                "export",
+                "ball.dcv",
+                "--side",
+                "top",
+                "--date",
+                "2026-10-15",
+            ][..],
+            &[
+                "export",
+                "ball.dcv",
+                "--side",
+                "bottom",
+                "--date",
+                "2026-10-15",
+            ][..],
         ] {
             let out = run(&dir, args);
             assert_eq!(out.status.code(), Some(1), "{post} {args:?}");
             let said = stderr(&out);
-            assert!(said.contains(LOOSE) && said.contains("`o4`"), "{post}: {said}");
+            assert!(
+                said.contains(LOOSE) && said.contains("`o4`"),
+                "{post}: {said}"
+            );
             let written: Vec<String> = std::fs::read_dir(&dir)
                 .expect("readable")
                 .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
@@ -177,8 +194,10 @@ fn a_loose_part_is_not_exported() {
     let dir = work_dir("sides_loose_check");
     ball_file(&dir, 0, "grbl");
     let out = run(&dir, &["check", "ball.dcv"]);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(stderr(&out).contains(LOOSE), "{}", stderr(&out));
+    // `check` prints its findings on stdout.
+    let said = format!("{}{}", stdout(&out), stderr(&out));
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(said.contains(LOOSE) && said.contains("`o4`"), "{said}");
 
     let dir = work_dir("sides_held");
     ball_file(&dir, 4, "grbl");
@@ -190,7 +209,11 @@ fn a_loose_part_is_not_exported() {
             && names.iter().any(|n| n.starts_with("ball-bottom-")),
         "{names:?}"
     );
-    assert!(!stderr(&out).contains("part_on_one_tab"), "{}", stderr(&out));
+    assert!(
+        !stderr(&out).contains("part_on_one_tab"),
+        "{}",
+        stderr(&out)
+    );
 
     let dir = work_dir("sides_one_tab");
     ball_file(&dir, 1, "grbl");

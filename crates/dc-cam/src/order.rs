@@ -509,8 +509,11 @@ pub fn sides(project: &Project) -> Vec<Warning> {
             continue;
         }
         for instance in &rough.targets {
-            let later = project.operations.iter().skip(index + 1).find_map(|after| {
-                match after {
+            let later = project
+                .operations
+                .iter()
+                .skip(index + 1)
+                .find_map(|after| match after {
                     Operation::SurfaceFinish(finish)
                         if finish.enabled
                             && finish.face.is_top()
@@ -519,8 +522,7 @@ pub fn sides(project: &Project) -> Vec<Warning> {
                         Some(&finish.id)
                     }
                     _ => None,
-                }
-            });
+                });
             if let Some(finish) = later {
                 warnings.push(Warning::SideOrder {
                     rough: rough.id.clone(),

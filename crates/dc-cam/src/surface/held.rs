@@ -350,12 +350,7 @@ impl Surface {
     /// part of the surface every strategy's cutter is dropped on, so no
     /// part of a cutter goes under it. What a ball leaves above that
     /// beside a wall, and the ridges between passes, are not counted.
-    fn column_stands(
-        &self,
-        reach: &kept::Outline,
-        rough: bool,
-        q: Point,
-    ) -> Option<f64> {
+    fn column_stands(&self, reach: &kept::Outline, rough: bool, q: Point) -> Option<f64> {
         let radius_mm = self.tip.radius_mm();
         // A finish's cutter is over everything within its radius of
         // where its centre may be. A rough clears levels inside its
@@ -676,9 +671,7 @@ impl ProfileTab {
         }
         Some(match self.shape {
             TabShape::Rect => self.top_z_mm,
-            TabShape::Smooth => {
-                cut_z_mm + (self.top_z_mm - cut_z_mm) * (1.0 - apart_mm / half_mm)
-            }
+            TabShape::Smooth => cut_z_mm + (self.top_z_mm - cut_z_mm) * (1.0 - apart_mm / half_mm),
         })
     }
 }
@@ -703,7 +696,10 @@ impl Cutting {
                 &op.targets,
                 Self::surface(Surface::of_finish(view, op)?, false),
             ),
-            Operation::Profile(op) => (&op.targets, Self::profile(project, view, face, op, thickness_mm)?),
+            Operation::Profile(op) => (
+                &op.targets,
+                Self::profile(project, view, face, op, thickness_mm)?,
+            ),
             Operation::Pocket(op) => (&op.targets, Self::pocket(project, op, thickness_mm)?),
             _ => return Ok(None),
         };
@@ -732,7 +728,12 @@ impl Cutting {
     ) -> Result<Cut, CamError> {
         let tool = tool_of(view, &op.id, &op.tool)?;
         check_diameter(tool)?;
-        let depth_mm = cut_depth_mm(&op.id, op.depth_mm, thickness_mm, op.through_cut_allowance_mm)?;
+        let depth_mm = cut_depth_mm(
+            &op.id,
+            op.depth_mm,
+            thickness_mm,
+            op.through_cut_allowance_mm,
+        )?;
         let cut_z_mm = thickness_mm - depth_mm;
         // The tabs it rises over, as its own view has them; each where
         // its instance puts it in project space, which is the same
@@ -771,7 +772,12 @@ impl Cutting {
     }
 
     fn pocket(project: &Project, op: &PocketOp, thickness_mm: f64) -> Result<Cut, CamError> {
-        let depth_mm = cut_depth_mm(&op.id, op.depth_mm, thickness_mm, op.through_cut_allowance_mm)?;
+        let depth_mm = cut_depth_mm(
+            &op.id,
+            op.depth_mm,
+            thickness_mm,
+            op.through_cut_allowance_mm,
+        )?;
         let mut area: Option<Rect> = None;
         for profile in target_profiles(project, &op.id, &op.targets) {
             if let Some(bounds) = profile?.placed()?.bounds() {
@@ -892,10 +898,7 @@ impl Asking<'_> {
                 // A direction of the view, in project space.
                 let tip = self.seen(cut.face, Point::new(seen.x + out.x, seen.y + out.y));
                 let way = Vec2::new(tip.x - first.x, tip.y - first.y);
-                if ways
-                    .iter()
-                    .all(|w| (w.x - way.x).hypot(w.y - way.y) > 1e-6)
-                {
+                if ways.iter().all(|w| (w.x - way.x).hypot(w.y - way.y) > 1e-6) {
                     ways.push(way);
                 }
             }
@@ -916,9 +919,7 @@ impl Asking<'_> {
             .mine
             .iter()
             .map(|cut| match &cut.cut {
-                Cut::Profile {
-                    cut_z_mm, tabs, ..
-                } => Some(
+                Cut::Profile { cut_z_mm, tabs, .. } => Some(
                     tabs.iter()
                         .filter(|tab| &tab.instance == self.instance)
                         .filter_map(|tab| tab.top_at(at.on, *cut_z_mm))

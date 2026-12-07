@@ -68,9 +68,7 @@ pub use drop::{
     MAX_SURFACE_CELLS, MIN_SURFACE_CELL_MM, asked_cell_mm, drop_tip_mm, limited_cell_mm,
 };
 pub use feed::descent_feed_mm_min;
-pub use held::{
-    Beside, HOLD_LEAST_MM, Held, Holding, ONE_PLACE_SHARE, holding, loose_parts,
-};
+pub use held::{Beside, HOLD_LEAST_MM, Held, Holding, ONE_PLACE_SHARE, holding, loose_parts};
 pub use kept::{KEPT_CONTACT_TOLERANCE_MM, Kept, KeptRun};
 pub use refined::{FINE_CELL_MM, MAX_TILES_HELD, Refined};
 pub use rough::{RoughArea, surface_rough_areas};

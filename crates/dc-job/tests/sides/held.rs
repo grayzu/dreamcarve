@@ -234,13 +234,22 @@ fn codes(findings: &dc_job::Findings) -> Vec<&str> {
 
 const LOOSE: &str = "this cut would leave `Ball 1` loose: add tabs round it, or leave a skin";
 
-/// The one error of a loose part: on the bottom's rough, in the
-/// functional spec's words.
-fn assert_loose(findings: &dc_job::Findings, case: &str) {
+/// The operation that frees a shape's part with no tab, each surface
+/// operation `past_edge_mm` past the edge line: the bottom's rough
+/// when it cuts past the line, and the bottom's finish when it does
+/// not, since then the rough leaves its half millimetre above the line.
+fn frees(past_edge_mm: f64) -> &'static str {
+    if past_edge_mm > 0.0 { "o4" } else { "o5" }
+}
+
+/// The one error of a loose part: on `op`, the operation after which
+/// nothing holds it, in the functional spec's words.
+fn assert_loose(findings: &dc_job::Findings, op: &str, case: &str) {
     let found = errors(findings);
-    let [(Some("o4"), message)] = &found[..] else {
+    let [(Some(on), message)] = &found[..] else {
         panic!("{case}: {found:?}");
     };
+    assert_eq!(*on, op, "{case}");
     assert!(message.contains(LOOSE), "{case}: {message}");
 }
 
@@ -260,7 +269,8 @@ fn a_loose_part_is_an_error_on_every_path() {
             for past_edge_mm in [0.0, 1.0] {
                 let case = format!("{} {flip:?}, {past_edge_mm} past", shape.name);
                 let loose = shape.project(flip, 0, past_edge_mm);
-                assert_loose(&dc_job::project_checks(&loose, &[]), &case);
+                let op = frees(past_edge_mm);
+                assert_loose(&dc_job::project_checks(&loose, &[]), op, &case);
                 let finished = dc_job::finish(
                     &loose,
                     &[],
@@ -268,7 +278,7 @@ fn a_loose_part_is_an_error_on_every_path() {
                     DATE,
                     &EstimateConfig::default(),
                 );
-                assert_loose(&finished.findings, &case);
+                assert_loose(&finished.findings, op, &case);
                 assert!(finished.programs.is_empty(), "{case}");
                 for post in POSTS {
                     let mut project = loose.clone();
@@ -278,7 +288,11 @@ fn a_loose_part_is_an_error_on_every_path() {
                         let Err(ExportError::PartLoose { op, instance }) = &refused else {
                             panic!("{case}, {post}, {split:?}: {refused:?}");
                         };
-                        assert_eq!((op.as_str(), instance.as_str()), ("o4", "i1"), "{case}");
+                        assert_eq!(
+                            (op.as_str(), instance.as_str()),
+                            (frees(past_edge_mm), "i1"),
+                            "{case}"
+                        );
                     }
                     let refused = dc_gcode::emit(&project, &[], DATE);
                     assert!(
@@ -315,17 +329,28 @@ fn a_loose_part_is_an_error_on_every_path() {
 #[test]
 fn a_loose_part_writes_nothing_for_either_side() {
     let started = Instant::now();
-    let mut cases: Vec<(String, Project)> = POSTS
+    // The committed fixture's operations cut 1 mm past the edge line.
+    let mut cases: Vec<(String, Project, &str)> = POSTS
         .iter()
-        .map(|post| (format!("six corners, {post}"), six_cornered(post, 0)))
+        .map(|post| {
+            (
+                format!("six corners, {post}"),
+                six_cornered(post, 0),
+                frees(1.0),
+            )
+        })
         .collect();
     for flip in FLIPS {
-        cases.push((format!("ball {flip:?}"), ball().project(flip, 0, 0.0)));
+        cases.push((
+            format!("ball {flip:?}"),
+            ball().project(flip, 0, 0.0),
+            frees(0.0),
+        ));
     }
-    for (case, project) in &cases {
+    for (case, project, op) in &cases {
         for split in [ProgramSplit::ProjectDefault, ProgramSplit::ProgramPerTool] {
             let built = dc_job::build(project, split, DATE);
-            assert_loose(&built.findings, case);
+            assert_loose(&built.findings, op, case);
             assert!(built.programs.is_empty(), "{case}");
             assert!(built.generated.is_none(), "{case}");
         }
@@ -337,8 +362,11 @@ fn a_loose_part_writes_nothing_for_either_side() {
                 None,
                 Some(face),
             );
-            assert_loose(&built.findings, case);
-            assert!(built.programs.is_empty() && built.generated.is_none(), "{case}");
+            assert_loose(&built.findings, op, case);
+            assert!(
+                built.programs.is_empty() && built.generated.is_none(),
+                "{case}"
+            );
         }
         let built = dc_job::build_board(
             project,
@@ -346,8 +374,11 @@ fn a_loose_part_writes_nothing_for_either_side() {
             DATE,
             Some(Board::Female),
         );
-        assert_loose(&built.findings, case);
-        assert!(built.programs.is_empty() && built.generated.is_none(), "{case}");
+        assert_loose(&built.findings, op, case);
+        assert!(
+            built.programs.is_empty() && built.generated.is_none(),
+            "{case}"
+        );
     }
     println!("nothing written: {:.1?}", started.elapsed());
 }
@@ -508,7 +539,15 @@ fn pieces(project: &Project, least: u32) -> usize {
     let grid = Grid::of(stock.width_mm, stock.height_mm, CellSpec::CellMm(CELL_MM)).unwrap();
     let cut = |face: Face| {
         let uncut = Heightfield::uncut(grid, stock.thickness_mm.unwrap()).unwrap();
-        match build(uncut, &board.face_runs(face), 0, &mut |_, _| {}, &mut |_| true).unwrap() {
+        match build(
+            uncut,
+            &board.face_runs(face),
+            0,
+            &mut |_, _| {},
+            &mut |_| true,
+        )
+        .unwrap()
+        {
             Outcome::Finished(field) => field,
             Outcome::Stopped => panic!("not told to stop"),
         }
@@ -605,4 +644,91 @@ fn a_fin_at_the_edge_line_holds_nothing() {
     let holding = dc_cam::surface::holding(&project).unwrap();
     assert_eq!(holding[0].verdict, dc_cam::surface::Held::Loose);
     assert_eq!(pieces(&project, 500), 1);
+}
+
+/// Surfacing both sides and cutting the part out with a tabbed Profile,
+/// through the whole build. The committed fixture with no model tab,
+/// each surface operation stopping 1 mm short of the edge line, leaves
+/// a skin from 12 to 14 mm and exports. A Profile through the stock from
+/// the bottom, after the bottom's surfaces, cuts the skin away: with no
+/// tab the build has the error on that Profile and writes nothing; with
+/// two tabs 16 mm high, which stand from 10 mm to the top face and so
+/// through the skin, it writes both sides; with two 3 mm high, which
+/// stand where the top side has already cut, it refuses again.
+#[test]
+fn a_tabbed_profile_through_a_skin_exports_and_an_untabbed_one_does_not() {
+    use dc_project::{PlacedTab, Side, TabShape};
+    let mut skin = six_cornered("grbl", 0);
+    for op in &mut skin.operations {
+        match op {
+            Operation::SurfaceRough(rough) => rough.past_edge_mm = -1.0,
+            Operation::SurfaceFinish(finish) => finish.past_edge_mm = -1.0,
+            _ => {}
+        }
+    }
+    let built = dc_job::build(&skin, ProgramSplit::ProjectDefault, DATE);
+    assert_eq!(errors(&built.findings), [], "the skin holds");
+    assert!(!built.programs.is_empty());
+
+    let Some(Operation::Profile(sample)) = dc_project::test_support::sample_project()
+        .operations
+        .first()
+        .cloned()
+    else {
+        panic!("the sample's first operation is a Profile");
+    };
+    let mut cut_out = skin.clone();
+    cut_out
+        .operations
+        .push(Operation::Profile(dc_project::ProfileOp {
+            id: OperationId::new("o6"),
+            name: "Cut out".into(),
+            targets: vec![InstanceId::new("i1")],
+            side: Side::Outside,
+            depth_mm: Some(26.0),
+            tabs: None,
+            face: Face::Bottom,
+            ..sample
+        }));
+    let tabs = |height_mm: f64| {
+        [("pt1", 5.0, 5.0), ("pt2", -5.0, -5.0)].map(|(id, x_mm, y_mm)| PlacedTab {
+            id: TabId::new(id),
+            instance: InstanceId::new("i1"),
+            profile: 0,
+            x_mm,
+            y_mm,
+            width_mm: 8.0,
+            height_mm,
+            shape: TabShape::Rect,
+            holds_slug: Some(false),
+            face: Face::Bottom,
+        })
+    };
+    for (height_mm, holds) in [(None, false), (Some(16.0), true), (Some(3.0), false)] {
+        let mut project = cut_out.clone();
+        project.tabs = height_mm.map(|h| tabs(h).to_vec()).unwrap_or_default();
+        let case = format!("tabs {height_mm:?}");
+        let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+        if holds {
+            assert_eq!(errors(&built.findings), [], "{case}");
+            assert!(
+                !codes(&built.findings).contains(&"part_on_one_tab"),
+                "{case}"
+            );
+            assert!(
+                built.programs.iter().any(|p| p.face == Some(Face::Top))
+                    && built.programs.iter().any(|p| p.face == Some(Face::Bottom)),
+                "{case}"
+            );
+        } else {
+            assert_loose(&built.findings, "o6", &case);
+            assert!(built.programs.is_empty(), "{case}");
+            let refused =
+                dc_gcode::emit_programs(&project, &[], ProgramSplit::ProjectDefault, DATE);
+            assert!(
+                matches!(&refused, Err(ExportError::PartLoose { op, .. }) if op.as_str() == "o6"),
+                "{case}: {refused:?}"
+            );
+        }
+    }
 }

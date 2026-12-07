@@ -20,7 +20,7 @@
     reason = "test code reports failure by panicking"
 )]
 
-use super::sides::{FLIPS, Sided, ball, lens, rough_to_edge, spoon, to_edge};
+use super::sides::{FACES, FLIPS, Sided, ball, lens, rough_to_edge, spoon, to_edge};
 use super::tabs::{Tabbed, tabbed_ball, tabbed_lens, tabbed_spoon};
 use super::{bare_project, mesh_model, place};
 use crate::surface::{
@@ -173,8 +173,8 @@ fn no_tab_and_no_skin_is_loose_and_names_the_bottom_rough() {
             assert_eq!(freed_by(&found), Some("bf"), "{}", sided.name);
         }
     }
-    let message = loose_parts(&job(&ball(Flip::LeftToRight).project, 0.0, 0.0)).unwrap()[0]
-        .to_string();
+    let message =
+        loose_parts(&job(&ball(Flip::LeftToRight).project, 0.0, 0.0)).unwrap()[0].to_string();
     assert_eq!(
         message,
         "operation `br`: this cut would leave `s` loose: add tabs round it, or leave a skin (nothing would join the model of instance `s` to the stock once both sides are cut)"
@@ -300,7 +300,12 @@ fn a_tab_thinner_than_the_skin_holds_nothing() {
             (1.0, 6.0, false),
             (3.0, 6.0, true),
         ] {
-            let tabbed = Tabbed::new(ball(flip), &[0.03, 0.28, 0.53, 0.78], width_mm, thickness_mm);
+            let tabbed = Tabbed::new(
+                ball(flip),
+                &[0.03, 0.28, 0.53, 0.78],
+                width_mm,
+                thickness_mm,
+            );
             let found = held(&job(&tabbed.sided.project, 0.0, 0.0));
             let case = format!("{flip:?}, {width_mm} wide, {thickness_mm} thick: {found:?}");
             if holds {
@@ -349,17 +354,20 @@ fn a_profile_through_a_tab_frees_the_part() {
         let tabbed = tabbed_ball(flip);
         let thickness_mm = tabbed.sided.thickness_mm;
         let mut project = job(&tabbed.sided.project, 0.0, 0.0);
-        project
-            .operations
-            .push(Operation::Profile(profile("pb", Face::Bottom, thickness_mm)));
+        project.operations.push(Operation::Profile(profile(
+            "pb",
+            Face::Bottom,
+            thickness_mm,
+        )));
         let found = held(&project);
         assert_eq!(found.verdict, Held::Loose, "{flip:?}: {found:?}");
         assert_eq!(freed_by(&found), Some("pb"), "{flip:?}");
 
         let mut project = job(&tabbed.sided.project, 0.0, 0.0);
-        project
-            .operations
-            .insert(1, Operation::Profile(profile("pt", Face::Top, thickness_mm)));
+        project.operations.insert(
+            1,
+            Operation::Profile(profile("pt", Face::Top, thickness_mm)),
+        );
         let found = held(&project);
         assert_eq!(found.verdict, Held::Loose, "{flip:?}: {found:?}");
         assert_eq!(freed_by(&found), Some("pt"), "{flip:?}");
@@ -478,6 +486,118 @@ fn a_profiles_tabs_do_not_outlast_surfacing_from_the_other_side() {
     }
 }
 
+/// Surfacing both sides and then cutting the part out with a Profile
+/// and its tabs, done so that it holds. Both sides stop 1 mm short of
+/// the ball's edge line (13 mm, in a block 26 mm thick), which leaves a
+/// skin from 12 to 14 mm; a Profile through the stock cuts the skin away
+/// all round but at its tabs. A Profile's tab stands at the face its
+/// side cuts towards, from either side: with no tab the Profile frees
+/// the part; a tab 3 mm high stands where the other side's surfaces have
+/// cut the stock away, and holds nothing; one 12.1 mm high reaches
+/// 0.1 mm into the skin, which is too thin; one 14 mm high holds.
+#[test]
+fn a_profiles_tabs_hold_where_they_reach_into_a_skin() {
+    for flip in FLIPS {
+        let sided = ball(flip);
+        for face in FACES {
+            for (height_mm, holds) in [
+                (None, false),
+                (Some(3.0), false),
+                (Some(12.1), false),
+                (Some(14.0), true),
+            ] {
+                let mut project = job(&sided.project, -1.0, -1.0);
+                let at = match face {
+                    Face::Top => 2,
+                    Face::Bottom => 4,
+                };
+                project.operations.insert(
+                    at,
+                    Operation::Profile(profile("p", face, sided.thickness_mm)),
+                );
+                if let Some(height_mm) = height_mm {
+                    project.tabs = vec![
+                        profile_tab(&sided, "a", 0.1, face, height_mm),
+                        profile_tab(&sided, "b", 0.6, face, height_mm),
+                    ];
+                }
+                let case = format!("{flip:?}, {face:?}, tabs {height_mm:?}");
+                let found = held(&project);
+                if holds {
+                    assert_eq!(found.verdict, Held::Places(2), "{case}: {found:?}");
+                    assert_eq!(loose_parts(&project).unwrap(), [], "{case}");
+                } else {
+                    assert_eq!(found.verdict, Held::Loose, "{case}: {found:?}");
+                    // A top Profile's low tabs hold until the bottom's
+                    // rough cuts them away to the skin; a bottom one's
+                    // stand where the top has cut already, so it is the
+                    // Profile that frees the part, as with no tab.
+                    let frees = match (face, height_mm) {
+                        (Face::Top, Some(_)) => "br",
+                        _ => "p",
+                    };
+                    assert_eq!(freed_by(&found), Some(frees), "{case}");
+                }
+            }
+        }
+    }
+}
+
+/// A model whose outline has a hole is asked round its outer edge only:
+/// whatever is cut in the hole is cut inside the part and joins it to
+/// no standing stock. With no tab the ball with a hole is loose as the
+/// ball is, with the four tabs it is held at each as the ball is, and a
+/// tab on the hole's edge is never a hold: it cannot be read, which
+/// stops export.
+#[test]
+fn a_model_with_a_hole_is_held_by_its_outer_edge() {
+    let hole = || {
+        Polyline::new(
+            (0..24)
+                .map(|k| {
+                    let angle = f64::from(k) / 24.0 * std::f64::consts::TAU;
+                    Vertex::line(30.0 + 3.0 * angle.cos(), 30.0 + 3.0 * angle.sin())
+                })
+                .collect(),
+            true,
+        )
+    };
+    let with_hole = |project: &mut Project| {
+        for definition in project.definitions.values_mut() {
+            if definition.model.is_some() {
+                definition.profiles.push(hole());
+            }
+        }
+    };
+    for flip in FLIPS {
+        let mut sided = ball(flip);
+        with_hole(&mut sided.project);
+        let found = held(&job(&sided.project, 0.0, 0.0));
+        assert_eq!(found.verdict, Held::Loose, "{flip:?}: {found:?}");
+        assert_eq!(freed_by(&found), Some("br"), "{flip:?}");
+
+        let tabbed = Tabbed::new(sided, &[0.03, 0.28, 0.53, 0.78], 6.0, 6.0);
+        let project = job(&tabbed.sided.project, 0.0, 0.0);
+        let found = held(&project);
+        assert_eq!(found.verdict, Held::Places(4), "{flip:?}: {found:?}");
+
+        // Only a tab on the hole's edge.
+        let mut inside = project.clone();
+        inside.model_tabs.truncate(1);
+        let tab = &mut inside.model_tabs[0];
+        tab.profile = 1;
+        (tab.x_mm, tab.y_mm) = (33.0, 30.0);
+        tab.width_mm = 3.0;
+        // It is refused: the hole's edge has no edge line beside it.
+        let refused = holding(&inside);
+        assert!(
+            matches!(refused, Err(CamError::SurfaceModelTab { .. })),
+            "{flip:?}: {refused:?}"
+        );
+        assert!(loose_parts(&inside).is_err());
+    }
+}
+
 /// A Pocket that has the model as an island cuts round it: from the
 /// top to 1 mm above the bed, with a bottom Profile half a millimetre
 /// in, a skin holds; cut through, nothing does.
@@ -560,9 +680,26 @@ fn a_tab_between_two_models_holds_neither() {
         }
     }
     let verdicts = |project: &Project| -> Vec<Held> {
-        holding(project).unwrap().iter().map(|h| h.verdict).collect()
+        holding(project)
+            .unwrap()
+            .iter()
+            .map(|h| h.verdict)
+            .collect()
     };
     assert_eq!(verdicts(&project), [Held::Loose, Held::Loose]);
+    // An error for each, on the bottom's rough.
+    let named: Vec<(String, String)> = loose_parts(&project)
+        .unwrap()
+        .iter()
+        .map(|e| match e {
+            CamError::PartLoose { op, instance, .. } => (op.to_string(), instance.to_string()),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [("br".into(), "s".into()), ("br".into(), "s2".into())]
+    );
 
     // A tab at a point of an instance's outline, in its own space.
     let tab = |id: &str, instance: &str, x_mm: f64, y_mm: f64| dc_project::ModelTab {
