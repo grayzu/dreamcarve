@@ -57,9 +57,12 @@ pub enum Part {
     /// changed, and where the preview went.
     Status,
     /// A setup's heading: a board's with an Inlay (#498), a side's in a
-    /// two-sided project, and before the bottom side's the line that
-    /// says to turn the stock over (S28).
+    /// two-sided project (S28).
     Board,
+    /// What the operator does between the sides of a two-sided project,
+    /// before the bottom side's first program: turn the stock over, keep
+    /// X and Y zero, set Z zero again.
+    Turn,
     /// What to do before program `k` starts: its tool and work zero.
     Step(usize),
     /// A controller note for every program: the `G53` lift, the tool
@@ -274,7 +277,7 @@ fn report_runs(project: &Project, written: &Written<'_>, estimates: &Estimates) 
             board = Some((program.board, program.face));
             k = 0;
             if program.face == Some(Face::Bottom) {
-                lines.extend(Part::Board, turn_instruction(project));
+                lines.extend(Part::Turn, turn_instruction(project));
             }
             lines.push(Part::Board, setup_heading(project, program));
         }

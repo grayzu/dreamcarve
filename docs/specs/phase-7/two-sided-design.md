@@ -715,7 +715,8 @@ against that. It does not trust the caller's view.
   Before the bottom side's heading the report, `check` and the setup
   sheet say `summary::turn_instruction`: *Turn the stock over, left to
   right, and put it back in the same place. Keep X and Y zero; set Z
-  zero again.* The bottom side's first program is told to set Z zero
+  zero again.* (in the report a line of its own part,
+  `report::Part::Turn`). The bottom side's first program is told to set Z zero
   and keep X and Y (`before_you_start`), where a board's first program
   sets all three. Each operation's line ends *, top side* or *, bottom
   side*.

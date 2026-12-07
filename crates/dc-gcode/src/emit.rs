@@ -519,7 +519,8 @@ pub enum ProgramSplit {
 /// male board entries with no one male board to hold them to.
 /// [`ExportError::SideView`], [`ExportError::NotOnSide`],
 /// [`ExportError::PhotoOnBottom`] and [`ExportError::SidesNotBuilt`] for
-/// an entry that is not its side's ([`setup_project`]).
+/// an entry that is not its side's: the emitter holds each to its side's
+/// view of the project.
 /// Otherwise as for [`emit`]; the first program that fails fails the whole
 /// call, so a caller never has some of the programs.
 pub fn emit_programs(
