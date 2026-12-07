@@ -98,8 +98,10 @@ pub struct PlannedRun {
 }
 
 /// The plan of `project`'s `generated` runs, with the user's `estimate`
-/// settings for the moves' times. Runs of disabled operations are left
-/// out, as the emitter leaves them out.
+/// settings for the moves' times. Runs of disabled operations, and tool
+/// runs that cut nothing ([`dc_gcode::written_runs`]), are left out, as
+/// the emitter leaves them out (S22: the simulation reads the runs
+/// export writes).
 ///
 /// # Errors
 ///
@@ -117,6 +119,7 @@ pub fn plan(
             .iter()
             .filter(|run| run.op.enabled() && run.board == board)
             .collect();
+        let on_board = dc_gcode::written_runs(&on_board);
         let stock = match board {
             Board::Female => project.stock.clone(),
             Board::Male => match male_stock(project, &on_board) {

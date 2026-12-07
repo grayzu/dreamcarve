@@ -4788,14 +4788,16 @@ fn an_entry_with_no_feed_move_cuts_nothing() {
     assert!(ops[0].cuts_nothing());
 }
 
-/// An operation that cuts nothing is left out of what is written, on
-/// every bundled post-processor and both splits: wherever its entry is
-/// among two that cut, the programs are those the two write alone, so
-/// it has no program of its own, no `T` word and no `M6`, and its tool
-/// is named nowhere. Nothing is warned of here: the operation's own
-/// warning says why it cuts nothing, and the summary that it was left
-/// out. When no entry cuts anything there is no program, and that is
-/// an error.
+/// A tool run that cuts nothing is left out of what is written, on
+/// every bundled post-processor and both splits: wherever an entry
+/// that cuts nothing, with a tool of its own, is among two that cut,
+/// the programs are those the two write alone, so it has no program of
+/// its own, no `T` word and no `M6`, and its tool is named nowhere.
+/// Nothing is warned of here: the operation's own warning says why it
+/// cuts nothing, and the summary that it was left out. When no entry
+/// cuts anything there is no program, and that is an error. An entry
+/// that cuts nothing beside one of its own tool that cuts costs no
+/// stop, and is written as it always was: its comment, and no move.
 #[test]
 fn an_operation_that_cuts_nothing_is_left_out_of_every_program() {
     for post in ["grblhal", "grbl", "linuxcnc", "mach3", "uccnc", "generic"] {
@@ -4850,6 +4852,31 @@ fn an_operation_that_cuts_nothing_is_left_out_of_every_program() {
                 "{post}, {split:?}"
             );
         }
+        // With the first entry's tool, before it: one tool run with it.
+        let mut shared = nothing.clone();
+        shared.tool = ops[0].tool.clone();
+        let mut with = ops.clone();
+        with.insert(0, shared);
+        let (programs, _) =
+            emit_programs(&project, &with, ProgramSplit::ProgramPerTool, DATE).unwrap();
+        assert_eq!(programs.len(), 2, "{post}");
+        let first = &programs[0].text;
+        assert!(first.contains("Idle"), "{post}: {first}");
+        let (alone, _) = emit_programs(&project, &ops, ProgramSplit::ProgramPerTool, DATE).unwrap();
+        let cuts = |text: &str| -> Vec<String> {
+            text.lines()
+                .filter(|l| is_cut(l))
+                // Without a line number, where the definition has them.
+                .map(|l| {
+                    l.split_whitespace()
+                        .filter(|word| !word.starts_with('N'))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .collect()
+        };
+        assert_eq!(cuts(first), cuts(&alone[0].text), "{post}: no cut is added");
+        assert_eq!(programs[1], alone[1], "{post}");
         // One program for one entry, as `emit` writes it.
         assert!(matches!(
             emit(&project, std::slice::from_ref(&nothing), DATE),

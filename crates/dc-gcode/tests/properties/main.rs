@@ -147,7 +147,8 @@ fn generate(project: &Project) -> Result<EmitOp, CamError> {
 
 /// The property every generator shares: `project` validates; generation
 /// either refuses the drawing ([`rejects_drawing`]) or gives a toolpath
-/// that `assert_safe` accepts and `emit` writes through the safety pass.
+/// that `assert_safe` accepts and `emit` writes through the safety pass,
+/// or refuses because it cuts nothing.
 fn exports_safely(project: &Project) -> Result<(), TestCaseError> {
     let errors: Vec<Problem> = validate(project)
         .into_iter()
@@ -164,6 +165,18 @@ fn exports_safely(project: &Project) -> Result<(), TestCaseError> {
         }
     };
     assert_safe(&emit_op.toolpath, project, &emit_op.op);
+    // An operation that cuts nothing (a Pocket with no room, a Drill
+    // whose holes are all skipped) is left out, and with nothing else
+    // to write there is no program: an error that says so, not a
+    // program that only fits a tool.
+    if emit_op.cuts_nothing() {
+        let refused = emit(project, &[emit_op], DATE);
+        prop_assert!(
+            matches!(refused, Err(dc_gcode::ExportError::NothingCut)),
+            "{refused:?}"
+        );
+        return Ok(());
+    }
     if let Err(error) = emit(project, &[emit_op], DATE) {
         return Err(TestCaseError::fail(format!(
             "the safety pass rejects a generated toolpath: {error}\n{error:?}"

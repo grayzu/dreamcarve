@@ -329,6 +329,12 @@ fn a_rough_that_cuts_nothing_writes_no_program() {
             dc_job::describe_operations(&without, &plain_runs)[..],
             "{said}"
         );
+        assert_eq!(
+            dc_job::summary::left_out(&project, &runs),
+            ["o2 `Rough` cuts nothing and is left out"],
+            "{said}"
+        );
+        assert!(dc_job::summary::left_out(&without, &plain_runs).is_empty());
 
         // The estimates are of the programs written.
         let (rows, total) =
@@ -411,7 +417,7 @@ fn a_rough_that_cuts_nothing_clears_nothing() {
     );
     let text = found.to_string();
     assert!(
-        text.contains("operation `o2` before it cuts nothing")
+        text.contains("operation `o2` before it cuts nothing where it cuts")
             && text.contains("uncut stock up to 2.5"),
         "{text}"
     );
@@ -433,7 +439,8 @@ fn a_rough_that_cuts_nothing_clears_nothing() {
         "{codes:?}"
     );
 
-    // An end mill of 3.175 mm fits every valley at its levels.
+    // An end mill of 3.175 mm in 1 mm steps, leaving nothing, fits the
+    // valleys at the levels they are wide enough at.
     let mut fits = project.clone();
     let mut small = fits.tools[0].clone();
     small.id = ToolId::new("t-small");
@@ -444,6 +451,9 @@ fn a_rough_that_cuts_nothing_clears_nothing() {
         unreachable!()
     };
     rough.tool = ToolId::new("t-small");
+    rough.step_down_mm = Some(1.0);
+    rough.leave_radial_mm = 0.0;
+    rough.leave_axial_mm = 0.0;
     let rough = rough.clone();
     let (toolpath, warnings) = dc_cam::generate_surface_rough(&fits, &rough).unwrap();
     assert!(

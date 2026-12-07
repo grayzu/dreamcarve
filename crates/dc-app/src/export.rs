@@ -268,6 +268,15 @@ impl Ready {
         }
     }
 
+    /// The operations left out of every program because they cut
+    /// nothing, each as the line `export` prints for it (``o2 `Rough`
+    /// cuts nothing and is left out``): what *Program Details* lists
+    /// under the programs.
+    #[must_use]
+    pub fn left_out(&self) -> Vec<String> {
+        dc_job::summary::left_out(&self.project, &self.generated)
+    }
+
     /// The report `export` prints once these programs are written to
     /// `outputs` (and, from the CLI, the preview to `preview`), line for
     /// line: the result sheet's text.
