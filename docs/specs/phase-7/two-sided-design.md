@@ -1,0 +1,1138 @@
+# Phase 7 addendum: Two-sided machining — Design Spec
+
+**Status:** draft, written 2026-12-06 against the phase 7 branch at
+`a264c7ff` (format 33, unreleased). A slice amends it in the commit that
+changes what it describes.
+**Functional spec:** `two-sided.md` (capabilities 155–170, acceptance
+195–207, S28–S30), accepted 2026-12-06.
+**Augments:** `design.md`. Slice numbers continue from its 22.
+**Decision records:** ADR-0003 gains a third amendment in the last slice
+(a two-sided stock is two heightfields, one a face). ADR-0001 and
+ADR-0002 are unchanged. No new ADR (open question 1).
+
+## Overview
+
+A two-sided project is one stock cut from two faces. Six ideas carry it.
+
+- **One mirror, in `dc-project`.** Turning the stock over is a half turn
+  about one of its centre lines. With the stock `W × H × T`
+  (`Stock::width_mm`, `height_mm`, `thickness_mm`) in project space:
+
+  | Flip | `Turn::point3` | Axis |
+  | --- | --- | --- |
+  | Left to right | `(x, y, z) → (W − x, y, T − z)` | the line `x = W/2, z = T/2`, parallel to Y |
+  | Front to back | `(x, y, z) → (x, H − y, T − z)` | the line `y = H/2, z = T/2`, parallel to X |
+
+  Each is a rotation in space (determinant +1: the part is the same
+  part), a mirror in plan (determinant −1) and its own inverse. `Turn`
+  (new) is the only place the two formulas are written.
+- **A side view is an ordinary project.** `Project::on_side(Face)`
+  (new) returns the project as the machine sees the stock with that face
+  up: for the bottom, everything turned by `Turn`, and only that side's
+  operations and tabs. The generators, the preview, the safety pass and
+  the simulation are given a side view where they were given the
+  project, as they are given `Project::on_male_board` for an Inlay's
+  male. No generator learns which face is up. The surface code learns
+  one thing, that the stock is cut from both faces, for the edge line.
+- **A side is not a board.** A board (`Board`) is another piece of
+  stock, simulated by itself. A side is the same stock from the other
+  face: it has its own programs, as a board has, and shares one
+  simulated solid, which a board does not. So `EmitOp`, `ToolRun` and
+  `Program` gain a `Face` beside their `Board`, and the simulation of
+  the stock gains a second heightfield where a male board gains a second
+  plan.
+- **The edge line, from one mesh.** Round a model each side cuts down to
+  the middle of what the model has at its outline (the mean of the
+  highest and the lowest the mesh reaches there), less *Past the edge
+  line*. Both numbers are read from the mesh a side view already holds,
+  and the turn maps one side's edge line onto the other's exactly, so
+  the two sides meet without either knowing the other.
+- **Tabs are a raised floor.** A model tab is a stretch of the outline
+  with a thickness. Each side's surface has its floor raised over the
+  tab's footprint to half the thickness above the edge line, by the code
+  that raises it for a Profile's tab today.
+- **Held, from the project.** `dc_cam::surface::holding` (new) walks
+  each model's outline and asks every operation of both sides what it
+  leaves beside it. A model with nothing left is an error in
+  `dc_job::project_checks` and again in `dc_gcode::emit_programs`.
+
+Data flow, cutting: `dc_job::build` → for each enabled operation,
+`project.on_side(op.side())` → the existing generator → `EmitOp { side,
+… }` → `dc_gcode::emit_programs`, which makes the side view again from
+the project, writes each side's programs apart and checks them against
+that view. Simulation: `dc_job::simulate::plan` → the stock's
+`BoardPlan` with a `turn` → one `Heightfield` a face, each in its own
+side's frame → `dc_sim::Solid` (new) for what is left between them.
+
+## PureCutCNC sources
+
+None. PureCutCNC has no two-sided machining (functional spec, "Where
+this comes from"), so every module here is designed here and takes the
+DreamCarve header. What it builds on that is ported stays ported:
+`surface/kept.rs`, `surface/rough.rs`, the three finish strategies and
+`dc_gcode::transform` are not changed in what they port.
+
+## What this does not change
+
+A project with one side is cut exactly as before. `Project::on_side`
+is not called for it (`dc_job::build` borrows the project itself), the
+new fields are absent from its file, `Rim::at` and every floor are as
+they are, and its programs, their names and its `.dcv` are byte for
+byte what the build at `a264c7ff` writes. Proved by: every golden case
+and the 66 committed surface programs unchanged in `dc_job`
+`tests/surface_programs.rs` and `tests/golden/`; `dreamcarve`
+`tests/gui_equality.rs`; and, new, `dc_job` `tests/sides.rs`
+`a_one_sided_project_writes_what_it_wrote` (each fixture under
+`crates/dc-project/tests/fixtures/dcv/v33/` and each project of the
+book loads, saves and exports to the bytes
+committed before this sub-phase, on six post-processors and both
+splits).
+
+## Data model
+
+### dc-geometry
+
+```rust
+impl Transform {
+    /// The mirror about the horizontal line `y = y_mm`: `(x, y) → (x, 2·y_mm − y)`.
+    /// As `mirror_x_about`: reverses winding, negates bulges.           (new)
+    pub fn mirror_y_about(y_mm: f64) -> Self;
+}
+
+// dc_geometry::mesh::shapes (test-support; new shapes)
+/// Two spherical caps on a common rim circle of radius `rim_mm` at
+/// z = `under_mm`: the upper `over_mm` high, the lower `under_mm` deep.
+pub fn lens(rim_mm: f64, over_mm: f64, under_mm: f64, segments: u32, rings: u32) -> TwoFaced;
+/// DreamCarve's own spoon: a bowl and a handle, curved on both faces.
+pub fn spoon(length_mm: f64, width_mm: f64, thickness_mm: f64, cells: u32) -> TwoFaced;
+/// A shape with a closed form for each face.
+pub struct TwoFaced { /* mesh: TriMesh */ }
+impl TwoFaced {
+    pub fn mesh(&self) -> &TriMesh;
+    pub fn top_mm(&self, p: Point) -> Option<f64>;        // the highest point over p
+    pub fn under_mm(&self, p: Point) -> Option<f64>;      // the lowest
+    pub fn edge_mm(&self, p_on_outline: Point) -> f64;    // where the two meet
+}
+```
+
+`ball` exists; a ball in a block is a `ball` placed in a stock, not a
+shape. "The generated shapes" below says how `lens` and `spoon` are
+made.
+
+### dc-project (format 33)
+
+```rust
+// dc_project::side (new module)
+/// A side of a two-sided project (CONTEXT.md: Side, Top Side, Bottom
+/// Side). Named `Face` because `Side` is a Profile's.
+#[serde(rename_all = "snake_case")]
+pub enum Face { #[default] Top, Bottom }
+impl Face { pub const fn as_str(self) -> &'static str;    // "top", "bottom": file names, `--side`
+            pub const fn other(self) -> Face;
+            pub const fn is_top(&self) -> bool; }
+
+/// How the stock is turned over.
+#[serde(rename_all = "snake_case")]
+pub enum Flip { LeftToRight, FrontToBack }
+
+/// `"one"`, or `{ "two": { "flip": "left_to_right" } }`.
+#[serde(rename_all = "snake_case")]
+pub enum Sides { #[default] One, Two { flip: Flip } }
+
+pub struct Stock {
+    /* width_mm, height_mm, thickness_mm */
+    /// Absent from the file when `One`.
+    #[serde(default, skip_serializing_if = "Sides::is_one")]
+    pub sides: Sides,
+}
+
+/// The half turn that takes project space to the bottom side's machine
+/// space, and back: it is its own inverse.
+pub struct Turn { /* flip, width_mm, height_mm, thickness_mm */ }
+impl Turn {
+    /// `None` for a project with one side or no thickness.
+    pub fn of(project: &Project) -> Option<Turn>;
+    pub fn point(&self, p: Point) -> Point;               // the plan half
+    pub fn point3(&self, p: Point3) -> Point3;            // the table in "Overview"
+    pub fn z_mm(&self, z_mm: f64) -> f64;                 // T − z
+    pub fn plan(&self) -> Transform;                      // mirror_x_about(W/2) | mirror_y_about(H/2)
+    pub fn affine3(&self) -> Affine3;                     // determinant +1
+    pub fn flip(&self) -> Flip;
+}
+
+impl Project {
+    /// The project turned over: every placed thing where `Turn` puts it,
+    /// every operation's and Profile tab's `side` swapped. Applied twice
+    /// it is the project again. Errors: one side, or no thickness.
+    pub fn turned(&self) -> Result<Project, SideError>;
+    /// The project as the machine sees it with `face` up: `self` for the
+    /// top, `turned()` for the bottom, and in either only the operations
+    /// and Profile tabs of that face. Never saved.
+    pub fn on_side(&self, face: Face) -> Result<Project, SideError>;
+}
+pub enum SideError { OneSided, NoThickness }
+```
+
+Every operation struct gains, after `enabled`:
+
+```rust
+    /// The side it cuts from. Absent from the file when `Top`.
+    #[serde(default, skip_serializing_if = "Face::is_top")]
+    pub side: Face,
+```
+
+with `Operation::side()` and `Operation::set_side()` through
+`each_kind!`, so a new kind without the field does not compile.
+`PlacedTab` gains the same field after `holds_slug`. Both surface
+operations gain, after `boundary`:
+
+```rust
+    /// How far below the edge line the cut goes round the models, mm
+    /// (functional 162). Negative stops short. Read with the boundary
+    /// *To the model's edge* in a two-sided project only. Absent when 0.
+    #[serde(default, skip_serializing_if = "is_zero_mm")]
+    pub past_edge_mm: f64,
+```
+
+```rust
+/// A tab on a model's outline in a two-sided project (functional 163):
+/// a bridge of stock `thickness_mm` thick, centred on the edge line,
+/// from the model to the stock standing round it. It belongs to the
+/// model, not to a side: both sides' surface operations leave it.
+pub struct ModelTab {
+    pub id: TabId,                                        // one id space with PlacedTab
+    pub instance: InstanceId,                             // an instance of a model
+    pub profile: usize,                                   // into the definition's profiles
+    pub x_mm: f64, pub y_mm: f64,                         // on the outline, definition space
+    pub width_mm: f64,                                    // along the outline
+    pub thickness_mm: f64,
+}
+pub const MODEL_TAB_WIDTH_MM: f64 = 10.0;                 // functional open question 6
+pub const MODEL_TAB_THICKNESS_MM: f64 = 6.0;
+
+pub struct Project {
+    /* … tabs … */
+    /// After `tabs`. Absent from the file when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub model_tabs: Vec<ModelTab>,
+}
+
+pub struct Model {
+    /* id, name, source, shape */
+    /// Which way up `local_mesh` and `local_heights` give it. Set by
+    /// `Project::turned` alone; never read from or written to a file.
+    #[serde(skip)]
+    pub seen_from: Face,
+}
+```
+
+- **A model tab is its own type.** It shares a `PlacedTab`'s place (an
+  instance, a profile, a point in definition space, so it follows the
+  instance as ADR-0005 has it) and the Tab tool. It differs in what
+  reads it and how: a `PlacedTab` is read by a Profile, has a height
+  above the stock bottom and a shape, is lifted over along the
+  Profile's tool path, and belongs to the side its Profile cuts from; a
+  `ModelTab` is read by surface operations of both sides, has a
+  thickness about a line that is not level, and has no side. One type
+  would make every reader of either skip the other's.
+- **Its place is a point, as ADR-0005 decided, not a distance.** "By
+  distance round the outline" (functional 170) is how an update moves
+  it ("Linked models" below), not how it is stored.
+- **`Model::seen_from` is the one hidden field.** `Model::local_mesh`
+  and `local_heights` are the only readers of a model's geometry, and
+  three crates place a model from them (`dc_cam::surface::boundary::
+  target_of`, `dc_job::model::world_mesh`, `dc_app::sim::model_place`).
+  Turning the model inside those two functions turns it for all three
+  and for any written later; a flag on the instance would be right only
+  where each placer remembered it. `Model::key` digests it, so nothing
+  cached for one face is used for the other. With `Bottom`:
+  `local_mesh` maps `z → h − z` last (`h` the model's height, so the
+  lowest point is still 0; `TriMesh::map` reverses the winding), and
+  `local_heights` gives 1 everywhere, a heightmap's flat underside.
+- **What `turned` maps**, and nothing else: each instance's `transform`
+  becomes `transform.then(turn.plan())`; an instance's `z_top_mm` and
+  `z_bottom_mm` become `T − z_bottom_mm` and `T − z_top_mm`; every
+  instanced model's `seen_from` flips; a bitmap's `x_mm` or `y_mm` so
+  its rectangle is the mirrored one; the project points inside
+  operations (`StartAt::Near`, `PathPoint::Near`) by `Turn::point`;
+  each `side` swaps. Not mapped, on purpose: the stock, `origin`
+  (functional 157), `heights` with its park point (places of the
+  machine, not of the stock), tools, definitions, both lists of tabs
+  (definition space: they follow their instance), angles (below), an
+  Inlay's `male_board`.
+- **Check of the model.** A mesh point at local height `l` is at `z =
+  z_bottom + s·l`. Turned: `z_bottom' + s·(h − l) = (T − z_top) + (z_top
+  − z_bottom) − s·l = T − z`. In plan it is `turn.plan()` of where it
+  was. The plan mirror and the `z` mirror each reverse the winding, so
+  the placed mesh is wound as the file is: a rotation.
+
+**Format.** These join format 33; `CURRENT_VERSION` stays 33 and there
+is no migration step. Format 33 is unreleased: `git tag --contains` of
+the commit that set it lists nothing, `main` writes 32, and
+`"to_model_edge"` joined it the same way on 2026-12-06. Every new field
+is absent at its default, so a 33 file written before this sub-phase
+reads as one side and a one-sided project saves the bytes it saved
+(functional 169). That departs from the guideline that a field is
+written even when unset; the functional spec asks for it, and
+`FeatureDefinition::model` is the precedent. `relief.dcv` is untouched;
+a second fixture, `crates/dc-project/tests/fixtures/dcv/v33/two-sided.dcv` (a ball, four
+model tabs, a rough and a finish a side, alignment holes), is added. If
+`v0.7.0` is tagged before this lands, it becomes format 34 with a step
+that changes nothing (open question 2).
+
+**Validation**, new `Problem`s. Errors:
+
+| Code | When |
+| --- | --- |
+| `bottom_side_in_one_sided` | One side, and an operation or a Profile tab on the bottom, a model tab, or a `past_edge_mm` that is not 0. Names the first. |
+| `two_sided_needs_thickness` | Two sides and no thickness (beside the existing error, so the Stock step can put it on Sides). |
+| `model_outside_stock` | Two sides, and an instance of a model with its top above the stock top or its bottom below 0, beyond `EPS_MM` (functional 158). Takes the place of the warnings `model_above_stock` and `model_below_stock`. |
+| `past_edge_needs_model_edge` | `past_edge_mm` not 0 with a boundary other than *To the model's edge*. |
+| `past_edge_out_of_range` | `past_edge_mm` above the tool's flute length where the tool records one (a tapered ball nose), above the thickness otherwise, or below `−thickness`. |
+| `model_tab_not_on_model` | A model tab on an instance that is not a model's, or a `profile` its definition has not. A missing instance is `dangling_instance`. |
+| `model_tab_size` | `width_mm` or `thickness_mm` not above 0, or `thickness_mm` above the stock's. |
+| `duplicate_tab_id` | A model tab with the id of another tab of either list. |
+| `photo_on_bottom_side` | An enabled Photo V-Carve on the bottom side (open question 6). |
+
+`non_finite` covers the new numbers as every number.
+
+### dc-cam
+
+```rust
+pub struct ToolRun { /* label, tool, toolpath, board */ pub side: Face }
+
+// dc_cam::surface
+impl Surface {
+    /// The edge line beside the models at `p`: the mean of the highest
+    /// and the lowest the meshes reach at the nearest point of the
+    /// outline. `None` where `continued_at` has no rim.            (new)
+    pub fn edge_at(&self, p: Point) -> Option<f64>;
+    /// What this operation leaves beside the models at the point of the
+    /// outline `at`, looking `outward` (a unit vector).            (new)
+    pub fn left_beside(&self, at: Point, outward: Vec2) -> Beside;
+}
+pub enum Beside { OffStock, Stands, CutTo { z_mm: f64 } }
+
+// dc_cam::surface::holding (new; held.rs grows into it)
+/// How each model that operations of both sides cut round is held after
+/// each of them, from the project alone (S29, S22).
+pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError>;
+pub struct Holding {
+    pub instance: InstanceId, pub name: String,
+    pub perimeter_mm: f64,
+    /// The stretches of the outline still joined to the stock after
+    /// every operation, mm along it from its first vertex.
+    pub held: Vec<(f64, f64)>,
+    pub verdict: Held,
+    /// The first operation, in cut order, after which nothing is held.
+    pub freed_by: Option<OperationId>,
+}
+pub enum Held { AllRound, Places(usize), OnePlace, Loose }
+pub const HOLD_LEAST_MM: f64 = 2.0;
+pub const ONE_PLACE_SHARE: f64 = 0.25;
+```
+
+`FREE_SKIN_MM` (0.2) and `ASK_EVERY_MM` (0.5) are `held.rs`'s and
+keep their values.
+
+New `Warning`s: `part_on_one_tab { instance, instance_name }`
+(functional 164), `model_tab_not_cut_round { tab, instance }` (no
+enabled surface operation of either side reaches the tab: it holds
+nothing because nothing is cut there), `side_order { rough, finish,
+instance }` (functional 165), `no_alignment_holes` (a hint,
+`Tier::Hint`, functional 159). New `CamError`: `PartLoose { op, name,
+instance, instance_name }`, whose message is the functional spec's:
+*this cut would leave `spoon` loose: add tabs round it, or leave a
+skin*.
+
+### dc-gcode
+
+```rust
+pub struct EmitOp { /* op, tool, toolpath, holes, label, board */ pub side: Face }
+pub struct Program { /* … board */ pub side: Option<Face> }  // None: one side, or the male board
+```
+
+`EmitOp::op` is the operation as its side view has it. New
+`ExportError`s: `MixedSides { program, first, other }` (S28),
+`SideHeader { program, expected }` (S28: the written file's side line
+is missing or names the other side), `PartLoose { op, instance }`
+(S29), `SideView(SideError)`.
+
+### dc-sim, dc-job, dc-app
+
+```rust
+// dc_sim::solid (new)
+/// A stock cut from both faces: the top face's field in project space,
+/// the bottom face's in the bottom side's own frame.
+pub struct Solid<'a> { /* top: &Heightfield, bottom: &Heightfield, flip, thickness_mm */ }
+pub const OPEN_MM: f64 = 0.01;
+impl<'a> Solid<'a> {
+    pub fn new(top: &'a Heightfield, bottom: &'a Heightfield, flip: SolidFlip) -> Result<Self, SimError>;
+    /// The cell of the bottom field under cell (i, j) of the top.
+    pub fn under(&self, i: u32, j: u32) -> Option<(u32, u32)>;
+    /// The top and the underside of what is left at a cell, project Z;
+    /// `None` where the faces meet (the web is under `OPEN_MM`).
+    pub fn span_mm(&self, i: u32, j: u32) -> Option<(f64, f64)>;
+    pub fn is_open(&self, i: u32, j: u32) -> bool;
+    pub fn facts(&self) -> SolidFacts;
+    /// The pieces of what is left, joined edge to edge, largest first:
+    /// each as its cell count and box.
+    pub fn pieces(&self) -> Vec<Piece>;
+}
+pub enum SolidFlip { LeftToRight, FrontToBack }           // dc-sim reads no project
+pub struct SolidFacts { pub open_mm2: f64, pub removed_mm3: f64, pub thinnest_mm: f64 }
+
+// dc_job::simulate
+pub struct BoardPlan { /* … runs */
+    /// The first run of the bottom side; `None` for a stock with one side
+    /// and for the male board. Runs before it are the top's.
+    pub turn: Option<usize> }
+pub struct PlannedRun { /* … */ pub side: Face }
+pub fn face_runs(board: &BoardPlan, face: Face) -> Vec<SimRun>;       // as each face's field is cut
+pub fn design(project: &Project, board: &BoardPlan, generated: &[EmitOp], grid: Grid, face: Face) -> Design;
+
+// dc_app
+pub enum Command { /* … */
+    SetSides(Sides),
+    MoveOperationToSide { id: OperationId, side: Face },
+    AddModelTab(ModelTab), UpdateModelTabs(Vec<ModelTab>),             // DeleteTabs takes either list's ids
+    AddAlignmentHoles { diameter_mm: f64 } }
+pub enum ModelEdit { /* … */ CentreInThickness { instance: InstanceId } }  // dc_job::model
+pub enum View3 { /* Home, Top, Front, Right */ Bottom }
+// dc_app::sides (new): App::face(), App::set_face(Face); session state, never saved
+```
+
+`SimPrefs` gains nothing. `dc_app::sim::job::Built` holds one field,
+its checkpoints and its comparison for each face of the stock.
+
+## Algorithms
+
+Everything is millimetres, Y-up, Z from the bed (ADR-0001). "Project
+space" is the top side's; "the side's frame" is what the machine sees
+with that side up. `M` is `Turn::point3`.
+
+### The side view and what the mirror changes
+
+`Project::on_side(Bottom)` is a project in which the stock lies on the
+machine as it will: its `(0, 0, 0)` is the table's corner under the
+stock, its Z 0 is the bed, its top face is the stock's old bottom. So:
+
+- **Z is measured from the face that is up** without a rule: a depth
+  is below the view's stock top, `OriginZ` is the view's top or bed, a
+  floor is the view's `Z = 0`. S1–S27 are checked in the view and so
+  hold for the face that is up (functional "Safety requirements").
+- **Work zero** is `origin.xy.point_mm(&stock)` in both views, which
+  `turned` leaves alone: the same point of the table (functional 157).
+  A point `p` of project space is written `p − o` by the top's programs
+  and `M(p) − o` by the bottom's. With `Centre`, `o = (W/2, H/2)`: left
+  to right, `M(p) − o = (−(x − W/2), y − H/2)`, the top's with X
+  negated. `Custom` is a point of the table and is not mirrored.
+- **Handedness.** A plan mirror reverses, seen in project space: the
+  winding of every outline, the sense of every arc, climb and
+  conventional, left and right of an open path, and the sign of an
+  angle. None of that is re-derived in a generator, because no
+  generator works in project space: it works in the view, which is a
+  right-handed Y-up project with the spindle turning as it always
+  does. What makes the view right is that it is a real rotation of a
+  real solid; what has to be right, and is tested, is `turned`:
+  - *Outlines.* `Transform::apply_polyline` under a mirroring transform
+    reverses the vertex order and negates every bulge, and
+    `Contour::new` makes an outer counter-clockwise again. A mirrored
+    instance is cut today (the Mirror command); the view adds no case.
+  - *Climb and conventional, G2 and G3, lead-in sides* follow from the
+    view's own winding, as on any project.
+  - *Open paths.* A path's first vertex stays its first, so *Left* is
+    the left of the path as the Bottom view draws it. Moved to the
+    other side, an operation keeps its setting and so cuts the other
+    physical side of the line; the preview shows it.
+  - *Angles* (a raster's, a Parallel finish's, a Photo V-Carve's) are
+    read in the view: 30° is 30° from the machine's +X on either side.
+    The same number therefore lies mirrored in the wood on the other
+    side.
+  - *Points* inside an operation name a place on a shape and are
+    mapped, so the place is kept.
+  - *Tabs* are in definition space and are not touched; their instance
+    carries them.
+- **Back to project space**, for the 3D view only:
+  `dc_job::sides::to_project(&Turn, &Toolpath) -> Toolpath` (new) maps
+  every point by `M` and swaps `MoveKind::ArcCw` with `ArcCcw`. The 2D
+  Viewport does not map anything back: on Bottom it draws the view.
+
+**Where the view is made.** `dc_job::build::generate_on` (every
+generator's caller), `dc_job::project_checks` (once a face, so
+`order::check`, `placed_tabs::check` and `finish_outside_rough` read
+only the operations of one face), `dc_gcode::emit_programs` (below),
+`dc_job::simulate::design`, and `dc_app::scene::Scene::build` for the
+Bottom view. Nothing else calls `on_side`.
+
+### Programs per side (S28)
+
+`emit_programs` groups the enabled entries by setup, in this order:
+`(Top, Female)`, `(Bottom, Female)`, `(Top, Male)`. For each it makes
+the setup's project itself, `project.on_side(side)` and then
+`on_male_board` as `board_project` does today, and emits and checks
+against that. It does not trust the caller's view.
+
+- **Never mixed.** `emit` refuses entries of two sides as it refuses
+  entries of two boards (`MixedSides`). Tool splitting
+  (`ProgramSplit`) happens inside a setup, so no split can join sides.
+- **The male board has no side.** An Inlay on the bottom side cuts its
+  female in the bottom view and its male from that same view, on the
+  male board, which is never turned over; `ToolRun::side` of a male run
+  is `Top` and its program's `side` is `None` (open question 5).
+- **Names** (`dc_job::names`). A two-sided project's programs are
+  `<stem>-top-<k>-T<n>.<ext>` and `<stem>-bottom-<k>-T<n>.<ext>`, `<k>`
+  from 1 within the side, however many there are. With an Inlay too:
+  `-top-female-`, `-bottom-female-` and `-male-`.
+- **The header.** After the last comment line of the post-processor's
+  header (after the header, if it has none) the emitter writes two
+  comment lines with the definition's `comment_prefix` and
+  `comment_suffix`, through `comment_text` as every comment goes. They
+  are the emitter's, not the definitions': no bundled definition
+  changes or gains a version. Checked against the definitions' files:
+
+  | Post-processor | Top | Bottom (left to right) |
+  | --- | --- | --- |
+  | `generic`, `grblhal`, `linuxcnc`, `mach3`, `uccnc` (`(` … `)`) | `( Side 1 of 2: top )` `( Stock as set up, top face up )` | `( Side 2 of 2: bottom )` `( Stock turned over left to right )` |
+  | `grbl` (`;`) | `; Side 1 of 2: top` `; Stock as set up, top face up` | `; Side 2 of 2: bottom` `; Stock turned over left to right` |
+
+  Front to back reads `front to back`. No line holds a parenthesis or a
+  character outside ASCII. A one-sided project's header gains nothing.
+- **The safety pass** reads the written text: the side line must be
+  there and name the side of every span (`SideHeader`), and each span's
+  material is made from the setup's project, so S23–S25 hold a bottom
+  program to the model as it lies turned over.
+- **`export --side top|bottom`** builds everything, checks everything
+  (S29 included) and writes that side's files. `--board` composes with
+  it. Program Details lists the top's programs, a row *Turn the stock
+  over, left to right*, then the bottom's.
+
+### The edge line, from both faces
+
+`surface/rim.rs` stays the one definition. A stretch of the outline
+holds today the highest the meshes reach over it (within `REACH_MM`,
+widened as now). It gains the lowest, found the same way. Then:
+
+- `Rim::at` and `Rim::highest_over` are unchanged: a one-sided
+  project's rule and numbers.
+- `Rim::edge_at(p)` (new) is `(highest + lowest) / 2` of the nearest
+  stretch, and `Rim::edge_over(cell)` (new) the highest of that over
+  the stretches `highest_over` already gathers.
+- In a two-sided project (`Stock::sides` is `Two`, which a view keeps)
+  with the boundary *To the model's edge*, `Surface::continued_at`
+  outside the outline is `edge − past_edge_mm`, never below
+  `floor_z_mm` and never above the stock top. Every reader has it from
+  `Surface` as now (the grids, the sections, `floor_at`, the safety
+  pass's `Material::Surface`).
+
+**Why the sides meet.** Let `hi(s)` and `lo(s)` be what the top view
+reads at the stretch at `s`. The bottom view holds the same mesh under
+`M`, so it reads `T − lo(s)` and `T − hi(s)` there, and its edge is `T
+− (hi + lo)/2`: the top's, turned. In project space the top cuts round
+the model down to `e(s) − p_top` and the bottom up to `e(s) + p_bot`.
+The web left is `−(p_top + p_bot)` thick: nothing at 0 and 0, an
+overlap of 2 mm at 1 and 1, a band of 2 mm at −1 and −1 (acceptance
+199). It does not depend on the facets: a rim read 0.05 mm high on a
+faceted ball (worklog, 2026-12-06) is read 0.05 mm low from the other
+face, and the mean is the equator.
+
+**An upright edge.** A model with a wall at its outline (a slab) has
+`hi` at the wall's top and `lo` at its foot, so each side cuts half way
+down the wall at 0. That differs from a one-sided project, where the
+rim is the top and nothing is cut round the model, and it is what
+functional 162 asks: after both sides the stock is cut through.
+
+**Past the edge line** is the user's number, positive to overlap. The
+generator reads it through `Surface` and nowhere else. The model below
+the edge line recedes from this side's view, so the cutter goes down
+beside it along a wall, as *Around the model* does.
+
+### Model tabs
+
+A model tab's **stretch** is the part of its profile within
+`width_mm / 2` along the outline of its point's nearest point (as
+`dc_cam::placed_tabs::along_outline_mm` finds it). Its **body**, in
+plan, is every point outside the outline whose nearest point of the
+outline is on the stretch: a strip that runs outward for as far as
+anything is cut. In height it is `e_c ± thickness_mm / 2`, `e_c` the
+edge line at the stretch's middle; held to the stock.
+
+- **In a surface.** `boundary::tab_footprints` gains the model tabs of
+  the operation's targets as `TabFootprint`s: the stretch, the kerf
+  *outside*, a kerf width past the operation's own reach (the domain's
+  box), `top_z_mm = min(T, e_c + thickness_mm / 2)` in the view. The
+  bottom view computes `T − e_c + thickness/2`, which is `e_c −
+  thickness/2` in project space: one body, exactly `thickness_mm`
+  thick, seen from each face.
+- **How each strategy leaves it** is how it leaves a Profile's tab
+  today, since it is the same `TabFootprint`: `floor_at` rises to the
+  top over the footprint grown by the cutter's radius; Parallel splits
+  a pass where the floor changes and rides over; Waterline's and
+  Constant scallop's points are held to `floor_at`; a rough keeps its
+  cutter's edge out of `TabFootprint::column` at every level below the
+  top; a cleanup's terraces have the tabs in what they keep above.
+  The safety pass's S23 (`z ≥ floor_at(p)`) then refuses a written
+  move into a tab from either side: S29's second half.
+- **A ball leaves a fillet** at a tab's sides; the body above is the
+  least that stands.
+- **Other operations.** A Profile, a Pocket or anything else that
+  crosses a model tab does not know it. `holding` counts what they cut
+  (below), so a Profile through a tab frees the part and is refused;
+  it is not lifted over.
+
+### The part is never left loose (S29)
+
+`dc_cam::surface::holding(project)`, for a two-sided project. For each
+visible or hidden instance of a model that at least one enabled
+operation of *each* side cuts round:
+
+1. **Who cuts round it.** A Surface Rough or Finish that names it; a
+   Profile whose targets include it; a Pocket whose targets include it
+   (it is an island). In cut order: the top's in list order, then the
+   bottom's.
+2. **Where it is asked.** Along the outer ring of its outline, every
+   `ASK_EVERY_MM` (0.5 mm) or less, at `s`, with the outward normal
+   there. A point in a notch narrower than the cutter is not asked, as
+   `held.rs` has it.
+3. **What an operation leaves at `s`,** in its own view, as project Z:
+   - a surface operation: `Surface::left_beside` (the body of
+     `cut_free`'s loop, made one function): `OffStock` when the point
+     the cutter's centre runs at is off the stock; `Stands` where the
+     cutter may not be (`domain_holds` fails); else `CutTo` the lowest
+     the tip may be there, `floor_at` with a rough's leave. A model
+     tab's raised floor is in `floor_at`.
+   - a Profile: `T − cut depth` (`cut_depth_mm`, so a through cut is
+     below 0), or a Profile tab's `height_mm` where one of its side's
+     tabs spans `s`.
+   - a Pocket: `T − cut depth`.
+   A bottom operation's height `z'` in its view is `T − z'` in project
+   space.
+4. **The web at `s` after operation `k`** is `w_k(s) = top_k(s) −
+   bottom_k(s)`: `top` the lowest any top-side operation up to `k` cuts
+   to at `s` (`T` if none does), `bottom` the highest any bottom-side
+   one cuts up to (0 if none). Taking the lowest and the highest over
+   operations whose cutters run at different distances from the
+   outline can only make the web thinner than it is.
+5. **Held at `s`** when `w_k(s) ≥ FREE_SKIN_MM` (0.2 mm), no operation
+   answered `OffStock`, and the web has somewhere to go: the point
+   `ASK_EVERY_MM` beyond the farthest any of the operations reaches
+   along the normal is on the stock. An operation whose boundary is
+   *The whole stock* reaches to the stock's edge, so beside it a tab
+   holds nothing; with *Inside shapes* the reach is found by stepping
+   out to the shapes' edge.
+6. **Stretches.** Runs of held points, joined round the outline's
+   start, each at least `HOLD_LEAST_MM` (2 mm) long. Shorter runs hold
+   nothing.
+7. **The verdict after the last operation:** `AllRound` when every
+   point is held (a skin); `Loose` with no stretch; `OnePlace` with one
+   stretch shorter than `ONE_PLACE_SHARE` (a quarter) of the perimeter;
+   `Places(n)` otherwise. `freed_by` is the first `k` after which there
+   is no stretch.
+
+`Loose` is `CamError::PartLoose` on `freed_by`: `dc_job::project_checks`
+raises it as an error finding on that operation, so nothing is written
+for either side, with or without `--side`; `emit_programs` calls
+`holding` itself and refuses with `ExportError::PartLoose`, whatever
+its caller checked. `OnePlace` is the warning `part_on_one_tab`. A tab
+and a second tab are told apart by nothing but stretches: two tabs
+nearer than 2 mm are one place.
+
+A model only the top side cuts round is not this check's: it is
+`surface_frees_model`, a warning, as today. What the check does not
+see is in open question 8.
+
+### Alignment holes
+
+`dc_job::sides::alignment_holes(project, diameter_mm) -> Result<Holes,
+JobError>` (new), for `Command::AddAlignmentHoles`. With `d` the
+diameter and `c = max(d, 6 mm)` the clearance:
+
+1. **Free.** The stock's rectangle inset by `d/2 + c`, less every
+   model's and every closed shape's outline grown by `d/2 + c`
+   (construction geometry left out).
+2. **Free both ways.** `F = Free ∩ Turn::plan(Free)`: a hole in `F` has
+   its mirror image in `F`.
+3. **Two pairs.** For a left to right flip, the rows are the lowest and
+   the highest `y` that `F` has on a 1 mm lattice; on each, the pair is
+   at `(W/2 ∓ a, y)` with `a` the largest that is in `F` and at least
+   `d`. Rows nearer than `4d` give one pair. Front to back swaps the
+   axes. The pairs are far apart along the flip line and far from it,
+   which holds the stock best against turning.
+4. **What is added,** as one undo step: the circles, in a group
+   *Alignment holes*, and one Drill on the top side that names them,
+   `depth_mm` the thickness (a through cut, so it goes the Drill's
+   through-cut allowance below the bottom and no more: S2), with the
+   tool a new Drill has from the Add menu.
+
+No room is a refusal with its reason at the button. The hint
+`no_alignment_holes` (in `dc_job::project_checks`, on the whole
+project) is raised when no two circles of one diameter within 0.01 mm,
+each targeted by an enabled top-side Drill or Bore, are mirror images
+within 0.01 mm.
+
+### Cut order and the order warning (165)
+
+Cut order is the stable partition of `Project::operations` by side:
+the top's in list order, then the bottom's. `dc_job::build` generates
+and emits in that order and the simulation plans in it.
+
+Within a side, `order::check` is as today on that side's view. Across
+sides `dc_cam::order::sides(project)` (new) warns `side_order` when,
+for one model, an enabled bottom-side Surface Rough stands before an
+enabled top-side Surface Finish in `Project::operations`. The list
+then says an order that is not the one cut, since the top is always
+cut first; the warning says so. The app keeps a side's operations
+together (a new or moved operation goes after the last of its side),
+so the warning is met in a file edited by hand or by the CLI. Open
+question 4 is about this.
+
+### The stock from both faces
+
+- **Two fields.** The top face is a `Heightfield` on the stock's
+  `Grid`, cut by the top's runs in project space, as today. The bottom
+  face is a second `Heightfield` on the same `Grid`, cut by the
+  bottom's runs *as they are*, in the bottom view. Cutting from below
+  is therefore cutting from above into a second field: `dc_sim::cut`,
+  `sweep`, `Checkpoints`, `Timeline` and `Playback` are not changed.
+- **The solid.** `Solid::under(i, j)` is the bottom cell that holds
+  `Turn::point` of the top cell's centre. A grid's last column or row
+  may reach past the stock, so the cells of the two faces can be out of
+  step by part of a cell: `Solid` is exact to one cell in plan, the
+  simulation's own tolerance. At a cell the solid is from `T − H_b` to
+  `H_t`; it is open where `H_t + H_b − T < OPEN_MM`.
+- **Facts.** Each face has its `Facts` as now (its deepest cut, from
+  its own top). `SolidFacts` adds what only both can say: the open
+  area, the volume removed (`T·A` less the solid), the thinnest web
+  that is not open. A face's own "cut through" (to its bed) stays in
+  its `Facts`.
+- **Compare, per face.** `simulate::design(…, face)` builds the face's
+  `Design` in its view with the code it has: `keep` of
+  `world_heights` (the model seen from that face, since the view's
+  model is turned), `lower_to` of each finish's `Surface::grid`. One
+  difference: a finish is asked for what it would cut with
+  `past_edge_mm` no less than 0, so a side stopped short at −1 has its
+  1 mm reported as uncut (acceptance 199). `compare` runs once a face;
+  a `Place` is listed with its face, and its bounds are mapped to
+  project space for the click that frames it.
+- **Playback.** One clock over two `Playback`s: before `t_top` (the
+  top's total) the top plays and the bottom is uncut; after, the top
+  is finished and the bottom plays at `t − t_top`. Playing stops once
+  at `t_top` on the marker *Turn the stock over*; Play goes on. Seek,
+  step and run-end work through it. The end of playback is the end of
+  the bottom's build, field for field (acceptance 203).
+- **The report and the picture.** `dreamcarve simulate` reports the
+  top, a line *Turn the stock over, left to right*, the bottom, then
+  the solid's facts. `-o part.png` writes `part-top.png` and
+  `part-bottom.png`, each face as the machine sees it;
+  `--side top|bottom` writes and reports one. `--until` names a run of
+  either side.
+- **S22.** `holding` reads no simulation, and no generator or
+  post-processor reads `Solid`.
+
+### The renderer
+
+`crates/dreamcarve-app/src/sim/renderer.rs` and `stock.wgsl` draw the
+stock as one height texture, walls between cells, and, from under the
+bed, a quad a cell at Z 0 (`vs_bottom`). For a two-sided stock:
+
+- a second height texture, the bottom face's, sampled at the mirrored
+  cell (`Solid::under` as a constant offset and sign);
+- the top surface as now, but not where the cell is open;
+- the underside (`vs_bottom`) at `T − H_b` in place of 0, with its own
+  walls between cells, and none where open;
+- a cell's side wall from its top down to the higher of its
+  neighbour's top and its own underside, so an opening shows the
+  thickness of what is left round it.
+
+Tints (uncut, gouge) are a classes texture a face, each drawn on its
+own surface. The picture stays in project space: the top face is up,
+the bed is where it was for the top, and during the bottom's playback
+the tool comes from below, drawn by `M` of its pose. The view does not
+turn by itself (open question 9). `View3::Bottom` looks straight up at
+the underside, the screen laid out as the stock would be seen lying
+turned over by the project's flip (left to right: +Y up the screen and
++X to the left; front to back: +X to the right and +Y down). `OrbitCamera::orbit_free`
+is used for a two-sided stock whether or not a model is shown, and the
+bed is not drawn from below, as now. The mesh pass is unchanged: the
+Model layer draws the project's models, never a view's.
+
+### Linked models and copies
+
+- **An update keeps a model's tabs by fraction round the outline**
+  (functional 170). In `dc_job::model::apply_update`, for each model
+  tab on a definition whose outline changes: `f = along / length` on
+  the old profile, measured from the old outline's first vertex `v`.
+  A new outline's first vertex is wherever the outline code starts, so
+  the fraction is laid off from an anchor instead: the point of the
+  new profile nearest to `v` mapped box to box (the old outline's box
+  onto the new one's). The tab's point is the new profile's point `f ·
+  length'` along from that anchor. Both outlines are counter-clockwise
+  (`dc_import::model::outline`). A profile index the new outline has
+  not becomes 0, the largest. A Profile's `PlacedTab` on a model is
+  left as it is today.
+- **Copies.** `dc_app::command::copies::paste_model` already joins a
+  pasted model to the operations that cut its source, which are now of
+  both sides. It also copies the source's model tabs, with new ids. A
+  paste into a one-sided project leaves the tabs behind.
+- **Centre in thickness.** `ModelEdit::CentreInThickness` sets `z_top =
+  (T + height) / 2` and `z_bottom` with it, rounded by
+  `round_length_mm` as every height an edit sets; Properties reads back `T − z_top` above and `z_bottom`
+  below.
+
+## Module layout
+
+```
+crates/dc-geometry/src/{transform.rs (mirror_y_about), mesh/shapes.rs (lens, spoon, TwoFaced)}
+crates/dc-project/src/{side.rs (new: Face, Flip, Sides, Turn, turned, on_side), model.rs (side, past_edge_mm, ModelTab, model_tabs), model_data.rs (seen_from), validate.rs}
+crates/dc-cam/src/{run.rs (ToolRun::side), order.rs (sides), surface/rim.rs (the lowest, edge_at), surface/mod.rs (continued_at, edge_at), surface/boundary.rs (model tabs' footprints), surface/held.rs (left_beside, holding), warning.rs, error.rs}
+crates/dc-gcode/src/{emit.rs (setups, side lines, MixedSides, holding), safety.rs (the side line), error.rs}
+crates/dc-sim/src/{solid.rs (new), lib.rs}
+crates/dc-job/src/{sides.rs (new: views, to_project, alignment_holes), build.rs, names.rs, summary.rs, simulate.rs, simulate/{design.rs, report.rs, picture.rs}, model.rs and model/edit.rs (CentreInThickness, tabs on update)}
+crates/dc-app/src/{sides.rs (new: the face shown), command.rs and command/{operations.rs, copies.rs, models.rs}, scene.rs (the Bottom view), viewport/tabs.rs (a tab on a model), sim/{job.rs, camera.rs, transport.rs, rows.rs}, steps.rs, strings.rs}
+crates/dreamcarve-app/src/{panels/project.rs (Sides), widgets/ (the side switch), panels/operations.rs, panels/export_step.rs, panels/simulate.rs, panels/model_properties.rs, viewport/{mod.rs, tab_tool.rs, models.rs}, sim/{renderer.rs, stock.wgsl, controls.rs}}
+crates/dreamcarve/src/cli.rs (SideArg; export, simulate)
+crates/dc-project/tests/fixtures/dcv/v33/two-sided.dcv
+crates/dc-job/tests/{sides.rs, parts/spoon.rs}; crates/dc-gcode/src/safety/tests/sides.rs; crates/dreamcarve-app/tests/sides.rs; crates/dreamcarve/tests/cli/sides.rs   (all new)
+```
+
+The crate graph does not change. `dc-gcode` already reads
+`dc_cam::surface` for what a surface operation may cut; `holding` is
+one more description made from the project there. `dc-sim` still knows
+nothing above `dc-project`, and `Solid` takes its own `SolidFlip`. No
+new dependency.
+
+## Visual design
+
+`experience.md` is the authority and gains these in the slices that
+draw them. Everything is in place: no dialog, no OK and Cancel.
+
+- **Stock step.** Under Thickness, **Sides**: a two-way control, *One*
+  and *Two*. With Two, **Turned over**: *Left to right* and *Front to
+  back*, each with a small diagram of the stock and its flip line, and
+  one line under them for the chosen work zero:
+  - centre: *Work zero is on the flip line. Put the stock back on the
+    same holes; do not touch X and Y zero.*
+  - a corner or an edge: *Work zero stays at the table's bottom-left
+    corner. The stock must go back in the same place: use the
+    alignment holes. Do not touch X and Y zero.* (the corner named)
+  - always: *Set Z zero again after turning.*
+
+  *One* is disabled, with the reason beside it, while anything is on
+  the bottom side or a model has tabs (open question 3). **Add
+  alignment holes** is a button with a Diameter field beside it; no
+  room is said under the field.
+- **The side switch** is one widget, a two-way control *Top* and
+  *Bottom*, shown only in a two-sided project, at the same place in
+  the header of the Operations, Simulate and Export steps and over the
+  Viewport whenever a toolpath preview is shown. All four read and set
+  `App::face()`. `T` and `B` switch it from the keyboard while the
+  Viewport has the focus.
+- **Which side, at a glance.** On Bottom the 2D Viewport draws the
+  bottom view, and: the stock's fill is `viewport.stock.bottom` (a
+  cooler tone of `viewport.stock`); a chip at the Viewport's top left
+  reads *Bottom side · turned over left to right* in `status.info`;
+  the flip line is drawn dashed across the stock with a turn glyph.
+  The origin marker stays at its corner of the screen. A model's
+  picture is its view from below (`top_view` of the turned model). A
+  bitmap is drawn mirrored. The read-out is the view's coordinates.
+- **Operations.** The list is the shown side's, in its order. Add
+  adds to the shown side. Each row's menu has *Move to the bottom
+  side* (or *top*). A surface operation's Boundary group gains **Past
+  the edge line** when the boundary is *To the model's edge*, with its
+  help: *0 meets the other side at the model's widest line. More
+  overlaps the two sides. Less leaves a ridge to sand.* The
+  never-loose error is on the operation that frees the part: the
+  row's error glyph, and in the editor an error strip, *This cut would
+  leave `spoon` loose: add tabs round it, or leave a skin*, with one
+  button, *Place tabs*, which starts the Tab tool on that model.
+- **The Tab tool on a model** works as on a Profile's outline: hover
+  shows the tab, click places it, drag moves it along the outline,
+  *Add evenly* takes a count. Its panel has Width and, for a model in
+  a two-sided project, **Thickness**. A model's tab is drawn across
+  the cut round it, not along it, on both sides. In a one-sided
+  project the tool places Profile tabs on a model, as it does now.
+- **Simulate.** The scrubber has a mark at the turn with the label
+  *Turn the stock over*; playing stops there and the label takes the
+  focus ring until Play. The view presets gain **Bottom**. Result
+  lists Gouges and Uncut material under *Top side* and *Bottom side*
+  headings; the facts gain *Open* (area) and *Thinnest* (mm).
+- **Export.** Program Details shows both sides in run order whatever
+  the switch says, the turn between them as a row; the switch scrolls
+  to its side.
+- **Tokens:** `viewport.stock.bottom`, `viewport.flip_line`.
+
+## Test plan
+
+Names are `crate::module::test`; "(acc N)" is the acceptance test
+carried, "(S N)" the safety rule. Tests first, per slice.
+
+### The generated shapes
+
+All three are DreamCarve's own, made by code under `test-support`, from
+additions and multiplications alone (worklog, "the benchmark's two
+builds"), with closed forms of their flat faces as the other shapes
+have. No purchased or third-party model is used anywhere.
+
+- **`lens`**: two spherical caps on one rim circle. `top_mm` and
+  `under_mm` are each cap's facets; `edge_mm` is the rim's height.
+- **A ball in a block**: `ball(10, …)` centred in the thickness of a
+  stock 60 × 60 × 26 mm.
+- **`spoon`**: a height pair over a plan, `top(x, y)` and `under(x,
+  y)`, as polynomials: the outline is an ellipse (the bowl) joined to
+  a tapering bar (the handle) by a cubic neck; the top face is hollow
+  in the bowl and crowned on the handle, the underside convex in the
+  bowl and crowned on the handle, and both come to one edge height
+  along the outline. Meshed on a lattice of `cells` across, the rim
+  stitched. About 250 × 60 × 22 mm by default. It is the test part's
+  model (`dc-job/tests/parts/spoon.rs`, new) and the quick start's file
+  (written by an example, as the relief's is).
+
+### By slice
+
+**Format (slice 23)** `dc_project::side::`
+`a_one_sided_project_saves_nothing_new` (acc 195, 169),
+`two_sides_round_trip`, `a_top_operation_and_tab_save_no_side`;
+`validate::` one test a new `Problem`; `tests/fixtures`:
+`two_sided_v33_loads_and_saves_the_same`,
+`relief_v33_is_still_what_it_was`.
+
+**The shapes (slice 24)** `dc_geometry::mesh::shapes::`
+`a_lens_encloses_its_volume_and_has_two_closed_forms`,
+`the_spoon_is_closed_and_its_faces_meet_at_the_edge`,
+`the_spoon_is_made_the_same_in_every_build` (its digest).
+
+**The mirror (slice 25)** `dc_project::side::`
+`each_flip_is_its_table` (the four formulas on a marked point; S30),
+`the_turn_is_its_own_inverse` (property, any point, both flips),
+`turning_twice_is_the_project_again` (property: a project with every
+kind of operation, a model, a bitmap, tabs; equal within 10⁻⁹ mm),
+`work_zero_is_not_turned` (every `OriginXy`; acc 196),
+`a_turned_model_is_the_rotated_mesh` (the world mesh of the bottom
+view is `Turn::affine3` of the top's, vertex for vertex, and wound
+outward; S30), `a_turned_heightmap_is_flat`,
+`a_view_holds_only_its_sides_operations_and_tabs`,
+`a_models_key_differs_by_face`.
+
+**Programs a side, 2.5D (slice 26)** `dc_job` `tests/sides.rs`:
+`a_marked_point_is_cut_at_its_mirror_image` (both flips × centre and
+four corners; acc 196), `a_hole_from_both_sides_meets_itself` (a Drill
+on top, a Bore on the bottom, the bottom program's centre turned back
+within 0.001 mm; acc 197, S30),
+`a_pocket_on_the_bottom_lands_under_the_part` (acc 205),
+`a_bottom_operation_is_the_top_operation_of_the_mirrored_drawing`
+(property, S30: for each kind — Profile inside, outside and on line,
+climb and conventional, with leads; an open-path Profile left and
+right; Pocket offset and raster; Drill; Bore; Engrave; V-Carve; Inlay
+female — the toolpath of the operation on the bottom of `P` equals,
+move for move within 10⁻⁶ mm, its toolpath on the top of `P` mirrored
+by hand, and turned twice is the top's own),
+`climb_on_the_bottom_has_the_stock_on_the_same_hand` (first
+principles: the sign of travel × outward normal on a circle, both
+sides; S30), `an_arc_on_the_bottom_keeps_its_sense_in_its_program_and_
+swaps_it_in_project_space`, `a_one_sided_project_writes_what_it_wrote`;
+`dc_gcode` `safety/tests/sides.rs`: `no_program_holds_two_sides` (acc
+204, S28), `every_header_names_its_side_on_six_posts` (S28),
+`a_program_given_the_other_sides_span_is_refused` and
+`a_program_with_its_side_line_removed_is_refused` (sabotage, S28),
+`a_bottom_program_cut_into_the_top_view_is_refused` (sabotage, S30: a
+bottom Pocket's program checked against the unturned project fails
+S9), `a_bottom_program_of_the_other_flip_is_refused` (sabotage, S30:
+written for front to back, checked against left to right); `dc_job` `tests/names.rs`: `programs_are_named_by_side`;
+`dreamcarve` `tests/cli/sides.rs`: `export_side_writes_one_sides_files`
+(acc 204).
+
+**The window, sides (slice 27)** `dreamcarve_app` `tests/sides.rs`:
+`sides_and_turned_over_on_the_stock_step` (acc 207),
+`one_is_refused_while_the_bottom_has_an_operation` (acc 195),
+`the_switch_is_one_state_on_three_steps` (acc 207),
+`the_bottom_view_draws_the_mirror_and_says_so` (acc 196),
+`moving_a_shape_on_the_bottom_moves_it_on_the_top`,
+`an_operation_moved_to_the_other_side_keeps_its_settings` (acc 195),
+`program_details_lists_the_turn`.
+
+**Surfaces from below (slice 28)** `dc_cam::surface::rim::`
+`the_edge_is_the_mean_and_the_rim_is_unchanged`,
+`the_two_sides_read_one_edge_line` (ball, lens, spoon, a slab: the
+bottom view's edge is `T −` the top's within 10⁻⁹);
+`surface::tests::` `each_side_sees_its_own_face` (the lens: the top
+finish within the accuracy bound of the upper cap, the bottom's turned
+back of the lower, and no point of either inside the exact solid, four
+tips; acc 198, S24), `past_the_edge_line_overlaps_or_leaves_a_band`
+(0, 1 and −1 mm on the ball; acc 199),
+`a_slab_is_cut_half_way_down_its_wall_from_each_side`,
+`a_one_sided_project_is_cut_to_its_rim_as_before`,
+`a_bottom_surface_operation_is_the_top_one_of_the_turned_model`
+(property, S30: a rough and each finish strategy on the lens and the
+spoon, move for move within 10⁻⁶ mm, and turned twice the top's own); `dc_gcode`
+`safety/tests/sides.rs`: `the_ball_and_the_spoon_pass_on_six_posts_
+and_both_splits` (acc 204), `a_bottom_program_into_the_underside_is_
+refused` (sabotage, S24 from below).
+
+**Model tabs (slice 29)** `dc_cam::surface::boundary::`
+`a_model_tab_is_one_body_from_both_faces` (its top in each view, the
+thickness between), `a_tab_runs_past_the_operations_reach`;
+`surface::tests::tabs::` `no_move_of_any_strategy_enters_a_tab`
+(Parallel, Waterline, Constant scallop, a cleanup, a rough; four
+tips; both sides; acc 200, S29), `dc_gcode` `safety/tests/sides.rs`:
+`a_program_lowered_into_a_tab_is_refused` (sabotage, S29).
+
+**Never loose (slice 30)** `dc_cam::surface::held::`
+`no_tab_and_no_skin_is_loose_and_names_the_bottom_rough`,
+`one_tab_is_one_place`, `two_tabs_are_two_places`,
+`a_negative_past_the_edge_line_is_a_skin_all_round`,
+`a_tab_thinner_than_the_skin_holds_nothing`,
+`a_tab_beside_a_whole_stock_cut_holds_nothing`,
+`a_profile_through_a_tab_frees_the_part`,
+`an_onion_skin_under_a_profile_holds` (acc 201);
+`order::` `a_bottom_rough_listed_before_the_top_finish_warns` (acc
+202); `dc_job` `tests/sides.rs`:
+`a_loose_part_writes_nothing_for_either_side` (acc 201, S29; with
+`--side top` too), `one_tab_warns_and_exports`,
+`the_emitter_refuses_a_loose_part_whatever_it_is_told` (sabotage,
+S29: `emit_programs` given runs that `project_checks` never saw).
+
+**The stock from both faces (slice 31)** `dc_sim::solid::`
+`a_cell_is_open_where_the_faces_meet`, `under_is_the_mirrored_cell`,
+`pieces_are_joined_edge_to_edge`; `dc_job` `tests/simulate.rs`:
+`the_ball_stands_within_tolerance_on_both_faces`,
+`the_cut_round_the_ball_is_open_except_at_its_tabs` (one piece, and
+with a tab removed from the fields by hand the ball is a piece of its
+own; acc 200, 203), `playback_through_the_turn_ends_where_the_build_
+ends` (acc 203), `a_gouge_on_the_bottom_is_the_bottoms` (acc 203),
+`a_band_left_is_uncut_on_both_faces` (acc 199),
+`the_bottom_programs_cut_the_underside_of_turned_stock` (each written
+bottom program parsed back and simulated; acc 204);
+`tests/cli/simulate.rs`: `side_writes_one_faces_picture`.
+
+**The window, simulate (slice 32)** `dreamcarve_app`
+`tests/sides.rs`: `the_turn_marker_stops_playback_once`,
+`the_bottom_view_is_a_preset` (acc 207),
+`a_frame_shows_an_opening_and_the_tabs` (skipped with no adapter),
+`gouges_are_listed_by_side`.
+
+**Holes, tabs and the error in the window (slices 33, 34)** `dc_job`
+`sides::` `holes_are_mirror_pairs_clear_of_every_outline`,
+`no_room_is_refused`, `the_drill_stays_within_the_allowance` (S2),
+`a_project_with_no_pair_gets_the_hint`; `dreamcarve_app`
+`tests/sides.rs`: `add_alignment_holes_is_one_undo_step`,
+`a_model_tab_has_a_thickness` and
+`the_loose_error_is_on_its_operation` (acc 207).
+
+**Links and copies (slice 35)** `dc_job::model::`
+`an_updated_model_keeps_its_tabs_by_fraction` (a file 1.5 times the
+size: four tabs at the same fractions within 10⁻⁶, both sides'
+operations kept; acc 206), `a_new_first_vertex_does_not_move_a_tab`;
+`dc_app::command::copies::` `a_copy_carries_its_tabs_and_both_sides`
+(functional 170).
+
+**The test part and the pictures (slice 36)** `dc_job`
+`tests/sides.rs`: `the_spoon_exports_on_six_posts_and_both_splits`
+(acc 204); `dreamcarve_app` `tests/review.rs`: `two_sided_review`
+(every state of acceptance 207, into `docs/specs/phase-7/review/`).
+
+## Slices
+
+Ordered; brackets are dependencies. Each ends with the gate green and
+a row in `docs/phase-7-worklog.md`. Two worktrees and two agents at a
+time: slices on one line of the table at the end can run together,
+and the files they mainly touch do not overlap.
+
+23. **Sides in format 33.** `Face`, `Flip`, `Sides`, `side` on every
+    operation and on `PlacedTab`, `past_edge_mm`, `ModelTab`,
+    `Model::seen_from`, validation, the fixture. Nothing reads them
+    yet: a bottom operation is refused by `dc_job::build` with "not
+    built". *Files:* `dc-project` `side.rs`, `model.rs`,
+    `model_data.rs`, `validate.rs`. [—]
+24. **The shapes.** `lens`, `spoon`, `TwoFaced`. *Files:*
+    `dc-geometry` `mesh/shapes.rs`, `transform.rs`. [—]
+25. **The mirror.** `Turn`, `turned`, `on_side`, the turned model.
+    *Files:* `dc-project` `side.rs`, `model_data.rs`. [23]
+26. **Programs a side, 2.5D.** `dc_job::build` on views,
+    `EmitOp::side`, setups, names, the header lines, S28, `export
+    --side`. Usable from here: a pocket on the back of a profiled part,
+    from the CLI. Surface operations on the bottom are still refused.
+    *Files:* `dc-job` `build.rs`, `names.rs`, `summary.rs`, `sides.rs`;
+    `dc-gcode` `emit.rs`, `safety.rs`, `error.rs`; `dc-cam` `run.rs`;
+    `dreamcarve` `cli.rs`. [25]
+27. **The window, sides.** The Stock step's Sides, the switch, the
+    Bottom view, the per-side list, Program Details. *Files:* `dc-app`
+    `sides.rs`, `command*`, `scene.rs`, `steps.rs`; `dreamcarve-app`
+    `panels/{project, operations, export_step}.rs`, `viewport/mod.rs`,
+    `widgets/`. [26]
+28. **Surfaces from below, and the edge line.** `Rim`'s lowest and
+    `edge_at`, `past_edge_mm` in `continued_at`, both surface kinds on
+    the bottom, the safety pass on six post-processors. *Files:*
+    `dc-cam` `surface/{rim, mod}.rs`; `dc-gcode` `safety/tests`. [26,
+    24]
+29. **Model tabs in the surface.** Footprints, every strategy, S23 on
+    a tab. *Files:* `dc-cam` `surface/boundary.rs` and the strategies'
+    tests. [28]
+30. **Never loose.** `left_beside`, `holding`, `PartLoose` in
+    `project_checks` and in `emit_programs`, `part_on_one_tab`,
+    `side_order`. *Files:* `dc-cam` `surface/held.rs`, `order.rs`,
+    `warning.rs`, `error.rs`; `dc-job` `build.rs`; `dc-gcode`
+    `emit.rs`. [29]
+31. **The stock from both faces.** `dc_sim::Solid`, the plan's
+    `turn`, the design a face, the report, the pictures, `simulate
+    --side`. *Files:* `dc-sim`; `dc-job` `simulate*`; `dreamcarve`
+    `cli.rs`, `simulate` command. [26; the tab tests wait for 29]
+32. **The window, simulate.** Two fields in `Built`, the clock over
+    two playbacks, the turn marker, the renderer, `View3::Bottom`.
+    *Files:* `dc-app` `sim/`; `dreamcarve-app` `sim/`,
+    `panels/simulate.rs`. [27, 31]
+33. **Alignment holes and Centre in thickness.**
+    `sides::alignment_holes`, the command, the hint, `ModelEdit::
+    CentreInThickness`, their rows. *Files:* `dc-job` `sides.rs`,
+    `model/edit.rs`; `dc-app` `command.rs`, `models.rs`;
+    `dreamcarve-app` `panels/{project, model_properties}.rs`. [27]
+34. **The window, tabs and the error.** The Tab tool on a model
+    (`AddModelTab`, `UpdateModelTabs`), Thickness, Past the edge
+    line's row, the loose error with *Place tabs*. *Files:* `dc-app`
+    `command.rs`, `viewport/tabs.rs`, `editor/`; `dreamcarve-app`
+    `viewport/tab_tool.rs`, `panels/operations.rs`. [27, 30]
+35. **Links and copies.** Tabs through an update, tabs on a copy.
+    *Files:* `dc-job` `model.rs`; `dc-app` `command/copies.rs`. [29]
+36. **The spoon, the book and the exit.** The test part's project and
+    its programs, the quick start and the chapter, the updated
+    chapters, `CONTEXT.md`, ADR-0003's third amendment, the changelog,
+    the review pictures, the exit audit. [23–35]
+
+| Step | Worktree A | Worktree B |
+| --- | --- | --- |
+| 1 | 23 | 24 |
+| 2 | 25 | — |
+| 3 | 26 | — |
+| 4 | 28 | 27 |
+| 5 | 29 | 31 |
+| 6 | 30 | 32 |
+| 7 | 34 | 35 |
+| 8 | 33 | 36's chapters, drafted |
+| 9 | 36 | — |
+
+26 and 30 both change `dc-gcode` `emit.rs`; 27, 33 and 34 change
+`dc-app` `command.rs` and files under `panels/`; 26 and 31 change
+`cli.rs`. Each of those sets is on different steps for that reason.
+Slice 31's two tests of tabs are added once 29 is in.
+
+## Open questions
+
+Design questions, each with what this spec takes. 3 to 6 are places
+where the functional spec is wrong or cannot be met as written; they
+are the maintainer's to settle and are not reinterpreted silently.
+
+| # | Question | Taken, and why |
+| --- | --- | --- |
+| 1 | Is a side a board, and does this need an ADR? | A side is not a board: a board is other stock with its own plan, a side is the same stock and shares one solid. It is like a board only at emission (a setup of its own). No new ADR: ADR-0003 is amended, and the mirror is ADR-0001 applied, not changed. |
+| 2 | Format 33 or 34? | 33, no migration: 33 is unreleased, every new field is absent at its default, and a one-sided project must save nothing new (functional 169). 34, with a step that changes nothing, if `v0.7.0` is tagged first. |
+| 3 | **Functional 155** refuses the switch back to One only "while the bottom side has operations". A model tab, a bottom-side Profile tab and a *Past the edge line* have no meaning with one side, and 169 says a one-sided project saves nothing new. | The switch back is also refused while any of those exist, with the reason. Deleting them silently was the alternative. |
+| 4 | **Functional 160 and 165 disagree.** 160 and 168 fix the cut order: all of the top, one turn, all of the bottom. Then a bottom rough can never be cut before a top finish, and the sequence 165 warns of (and open question 7 allows) cannot be written at all: it needs two turns. | One turn, as 160 and 168 say. `side_order` is raised from the list's order, where a file can still say it, and tells the user the top is cut first. Acceptance 202 is carried in that reading. Either drop 165's second half, or allow more than one turn (a larger change: programs, the simulation and S29 all count turns). |
+| 5 | **Functional 155 and 163 disagree** on tabs: "every placed tab belongs to one side", and a model's tab is left by both sides. And an Inlay's male board has no side, though S28 has every program name one. | A Profile's tab has a side; a model tab has none. A male program is of neither side, named `-male-` as now, with no side line. |
+| 6 | **Functional 160: "every kind works on either side."** A Photo V-Carve carves a picture, and a bitmap is a rectangle with pixels and no transform: mirroring it means a mirrored reading of its pixels in every reader, or a second picture. A surface operation on a heightmap from below sees a flat face. | Photo V-Carve on the bottom is refused (`photo_on_bottom_side`) in this sub-phase; every other kind works. A heightmap from below is its flat underside, which is true and is cut as a plane. The cost of the picture is a pixel rule with a flip in `dc-project`'s bitmap reader and its two users. |
+| 7 | **Functional 162 on an upright edge.** "The line where the model is widest" is a band on a model with a wall at its outline. Read as the one-sided rim, neither side would cut the wall and the part would never come through. | The edge line is the middle of the band; each side cuts half the wall. A one-sided project keeps its rim. |
+| 8 | What `holding` does not see. | It counts surface operations, Profiles and Pockets that name the model. A cut that severs the part without naming it (a Profile round a larger shape that encloses it, a Pocket across its tab) is not counted, and a tab's strength is not judged beyond 0.2 mm of web and 2 mm of length. The simulation shows such a case (`Solid::pieces`), but S22 forbids export to read it. Is a piece count in the Simulate step's Result, as a fact, wanted? |
+| 9 | One held stretch: when is it "one tab"? | When it is shorter than a quarter of the perimeter. A part held along half its outline by standing stock does not swing. The quarter is a judgement. |
+| 10 | Does the 3D view turn the stock over at the marker? | No: the picture stays in project space and the bottom's tool comes from below. A view that moves by itself loses the user's place; *Bottom* is one click. The maintainer may prefer the stock shown as it lies. |
+| 11 | Angles on a bottom-side operation. | Read in the machine's frame for that side, so an operation moved across keeps its number and its direction in the wood is mirrored. The alternative, mapping the angle so the direction in the wood is kept, changes a setting behind the user's back. |
+| 12 | The two faces' grids can be out of step by part of a cell. | Accepted: `Solid` is exact to one cell, which is the simulation's tolerance. Shifting the bottom's moves so the cells line up would also shift its design and its comparison. |
+| 13 | Does the alignment-hole placement keep clear of shapes as well as models? | Yes, every closed shape that is not construction geometry: functional 159 says models, and a hole through a pocket's outline is no better. |
+| 14 | A Profile's `PlacedTab` on a model through an update. | Unchanged in this sub-phase. Only model tabs are moved by fraction; doing the same for Profile tabs changes one-sided behaviour and wants its own decision. |
