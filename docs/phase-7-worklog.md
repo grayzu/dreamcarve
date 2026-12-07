@@ -1814,6 +1814,30 @@ spec it belongs to.
   tooltips list no keys, for any view. Open question 10 is settled.
   **Not checked by eye:** the Stock step's holes row, the Properties
   row, and the view turning, in either theme.
+- **Slice 36, first half: the book drafted, 2026-12-07** (docs only).
+  New: the chapter *Two-sided machining* and the quick start *Carve a
+  spoon from both sides*; targeted edits to Stock and origin,
+  Operations, Machining order, Surface Rough and Finish, Tabs, Models,
+  Linked models, Copies, Simulation, Exporting, Warnings, Keyboard,
+  Safety (a section *Turning the stock over*) and the project file
+  (its stale "not yet" note gone); `CONTEXT.md` gains Turn, Alignment
+  Hole, Edge Line, Past the Edge Line, Skin and Side Switch; ADR-0003's
+  third amendment as a draft; one changelog entry, and the two earlier
+  entries' "still refused" lines brought up to date. Every statement
+  was checked against the code or a test; what slices 30 and 34 will
+  build is written from the design under `TODO(slice 30)` and
+  `TODO(slice 34)` comments, and each picture to take is a
+  `TODO(slice 36, pictures)` comment. **The quick start's numbers** come
+  from this build on a binary STL of `two_sided_spoon` made outside the
+  repository: 270 × 80 × 25 mm stock, the spoon 1.5 mm below the top
+  (Centre in thickness refuses it there: its edge line averages
+  15.6 mm above its bottom, so it needs 31.2 mm of stock), *Past the
+  edge line* 2 mm with a Parallel finish, alignment holes of 6.35 mm
+  at (10, 10) and their images; `check` clean, about 1 h 47 min of
+  moves, 1375 mm² open through, uncut material up to 2.2 mm a side.
+  **For the second half:** `tests/fixtures/book/spoon.stl` in
+  `book_fixtures.rs`, the chapter wired into `quick_start.rs`, the
+  pictures, and the TODOs.
 
 ## Where it stands
 

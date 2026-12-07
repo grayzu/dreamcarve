@@ -438,6 +438,28 @@ for *Front to back*, the line `y = height / 2`, which runs left to
 right. A point on it is where it was after the turn.
 _Avoid_: Flip axis, mirror line, fold line
 
+**Turn**:
+Turning a two-sided project's stock over about its flip line, once,
+between the top side's programs and the bottom side's: a half turn,
+so the part is the same part, seen mirrored in plan. The programs, the
+report and the setup sheet say it in one line: *Turn the stock over,
+left to right, and put it back in the same place. Keep X and Y zero;
+set Z zero again.* Work zero is not moved by it (two-sided functional
+spec, capability 157). In code `dc_project::Turn`, the one place its
+formulas are written.
+_Avoid_: Flip (in prose: a flip is the choice of line, `Flip`), mirror
+(the turn is a rotation; only its plan is a mirror), rotate
+
+**Alignment Hole**:
+One of a pair of holes, mirror images across the flip line, drilled
+through a two-sided project's stock from the top side so that dowels
+or screws through them put the stock back in the same place after the
+turn (capability 159). **Add alignment holes** makes ordinary circles
+in a group and one top-side Drill through the stock; DreamCarve does
+not drill them into the board underneath.
+_Avoid_: Registration pin, dowel hole (the dowel is the user's),
+locating hole
+
 **Glue Gap**:
 The gap an Inlay leaves under its seated plug, `glue_gap_mm`, 0 or more and
 below `depth_mm` (Corbin's "Inlay Fit Adjustment"). The plug's start plane
@@ -700,6 +722,34 @@ Profile's and has a height and a side; a model tab has a thickness and
 neither.
 _Avoid_: Placed tab (for a model's), model bridge, sprue
 
+**Edge Line**:
+Where the two sides of a two-sided project meet round a model
+(capability 162): along each stretch of the model's outline, half way
+between the highest and the lowest the model reaches there. On a
+rounded edge it is the model's widest line; on an upright wall it is
+half way down the wall (a choice not yet confirmed: functional spec,
+open question 11). With the boundary *To the model's edge* each side's
+surface operations cut round the model down to it. A one-sided
+project's surface operations stop at the **rim** instead.
+_Avoid_: Parting line, equator, rim (the rim is the one-sided height,
+the model's height seen from above at its outline)
+
+**Past the Edge Line**:
+How far below the edge line a two-sided project's surface operation
+cuts round the model, `past_edge_mm`, 0 by default: more overlaps the
+two sides, so no fin is left; less than 0 stops short and leaves a
+band of stock between them, a skin. Read only with the boundary *To
+the model's edge* in a two-sided project.
+_Avoid_: Overlap, overcut, depth past
+
+**Skin**:
+A web of stock, round a model in a two-sided project, that the two
+sides leave between them when they do not meet (a negative *Past the
+edge line*), or that a Profile leaves under its cut (an onion skin).
+Like a tab, it holds the part in the stock; the never-loose check
+counts a web of 0.2 mm or more (S29).
+_Avoid_: Web (in prose, for this), membrane, flange
+
 **Tool**:
 A cutter with geometry (diameter, type, angle, flutes) and feeds for a given
 material, optionally with its vendor and the vendor's product id. A project
@@ -837,6 +887,14 @@ What the Viewport's place shows while the project has no shape, picture or
 operation: New from drawing, New from picture, Open, the examples and the
 recent files.
 _Avoid_: Empty state, welcome screen, home, launcher
+
+**Side Switch**:
+The two-way control, **Top** and **Bottom**, shown in a two-sided
+project at the right of the Operations, Simulate and Export steps'
+titles and over the 2D Viewport, which says which side is being looked
+at (capability 156). One state, `App::face`, never saved. On the
+Simulate step the playback drives it, and pressing it seeks.
+_Avoid_: Face toggle, side tab, flip button
 
 **Design Tree**:
 The list of a project's feature instances, tabs and pictures, on the Design

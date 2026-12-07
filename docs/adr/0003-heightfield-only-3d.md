@@ -98,3 +98,51 @@ pass, the model should be accurate.* It should, and it now is.
 - **The view may look from under the bed** while it shows a model,
   which it never could: a model's underside is there to be looked at.
   A view of the stock alone still stops level with the bed.
+
+## Amendment, 2026-12-07 (draft, for the maintainer): a two-sided stock is two heightfields
+
+<!-- Draft written with slice 36's book; the date and the front matter's `amended` are set when the maintainer accepts it. -->
+
+Two-sided machining (`docs/specs/phase-7/two-sided.md` and
+`two-sided-design.md`, sub-phase 7.7) cuts one stock from both faces:
+the top side from above, then the stock turned over about a centre
+line and the bottom side from above again. The amendment of
+2026-12-06 left open how such a stock is simulated. It is two
+heightfields, and still no CSG.
+
+- **One field a face.** The top face is a heightfield on the stock's
+  grid, cut by the top side's runs as before. The bottom face is a
+  second heightfield on the same grid, cut by the bottom side's runs as
+  they are written, in the bottom side's own frame, from above. Cutting
+  from below is cutting from above into the other field, so the cutter
+  shapes, the sweep, the checkpoints and the playback are unchanged.
+- **What is left is read from the pair.** At each cell the stock
+  stands from the bottom face's height, turned back into project space,
+  up to the top face's: one span, the **web**. A cell is open where the
+  web is under 0.01 mm, whether the two cuts meet, pass each other, or
+  one side cuts through alone. The volume removed counts each cell's
+  column once; pieces are cells joined edge to edge whose spans share
+  height. `dc_sim::Solid` reads the two fields and the project's
+  `Turn`; the cell under a cell is the one that holds the turned point
+  of its centre, so the simulation has no mirror of its own (S30).
+- **The renderer draws the pair.** The window lays the bottom face out
+  on the top face's cells and draws each column from its underside to
+  its top, with walls where neighbours differ and nothing where a cell
+  is open. A one-sided stock is drawn as it was.
+- **This needs no CSG.** Nothing is united, subtracted or intersected:
+  each face is a height a cell, and the solid between them is a
+  subtraction of two numbers a cell.
+- **What it cannot hold.** A column with a hollow inside it, or
+  anything neither face can see: a hollow under an overhang on both
+  faces is a wall from each side, as an overhang is with one side. A
+  part needing that needs a fourth axis or more turns, which amend this
+  ADR again.
+- **The checks do not read it (S22).** Whether a two-sided part stays
+  held is worked out from the project, never from the simulated solid;
+  no generator or post-processor reads `Solid`. The simulation shows
+  what the checks cannot see (a cut that frees a part without naming
+  it) for the user to look at; it computes the pieces but does not
+  report a count (design, open question 8).
+
+So the decision stands for two faces as for one: the 3D view is the
+heightfield simulation, now one field a face of the stock.

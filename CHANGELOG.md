@@ -10,6 +10,39 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **Two-sided machining: carve a part from both faces.** A project's
+  stock can now be cut from two sides: set **Sides** to **Two** on the
+  Stock step and say how the stock is turned over, **Left to right** or
+  **Front to back**. Every operation belongs to the top side or the
+  bottom side; the **side switch** (Top, Bottom) on the Operations,
+  Simulate and Export steps and over the Viewport shows each side as
+  the stock lies on the machine, mirrored across the flip line, and a
+  row's menu moves an operation to the other side with its settings.
+  Surface Rough and Surface Finish cut a model from above on the top
+  side and from below on the bottom side; with *To the model's edge*
+  each side cuts round the model down to its **edge line**, where the
+  two meet, and **Past the edge line** overlaps them or stops short.
+  **Tabs on a model** hold the part: bridges of stock, with a width and
+  a thickness about the edge line, that every surface operation of
+  both sides leaves standing, and that a model keeps through an update
+  from its file and on a copy. **Add alignment holes** puts pairs of
+  holes, mirror images across the flip line, and a top-side Drill for
+  them; **Centre in thickness** puts a model's edge line half way up
+  the stock. The Simulate step cuts both faces, stops at *Turn the
+  stock over*, looks up at the underside with the **Bottom** view
+  (key 9), and lists uncut material and gouges a side, then what is
+  open through and the thinnest left between the sides;
+  `dreamcarve simulate` reports the same and writes a picture a side
+  (`--side` for one). The work zero is set once for both sides, and
+  every program says when to turn the stock over and that only Z zero
+  is set again. A Photo V-Carve is cut from the top side only, and a
+  heightmap is its flat base seen from below. New in the book: the
+  chapter *Two-sided machining* and the quick start *Carve a spoon from
+  both sides*
+  ([Two-sided machining](docs/book/src/user-guide/two-sided.md),
+  [ADR-0003](docs/adr/0003-heightfield-only-3d.md)).
+  <!-- TODO(slice 34): placing model tabs and setting Past the edge line in the window, and the error that names a loose part with Place tabs; TODO(slice 30): the check that a two-sided part stays held (export refused with no tab and no skin; `part_on_one_tab`, `side_order`, `model_tab_not_cut_round`, `no_alignment_holes` in `check`). Add them to this entry once built, or say what is left out. -->
+
 - **Programs a side: the flat operations cut both faces.** A Profile,
   Pocket, Drill, Bore, Engrave, V-Carve or Inlay on the bottom side of
   a two-sided project is now cut. `export` writes one set of programs a
@@ -21,11 +54,8 @@ before that; its changes are those under Unreleased.
   from both sides meets itself, and a climb cut stays a climb cut. The
   report says when to turn the stock over and that only Z zero is set
   again. `export --side top|bottom` writes one side's programs. Each
-  side's programs are checked against the stock as it lies. Still
-  refused in a two-sided project, by name: a Surface Rough or Surface
-  Finish (cutting a model from both sides comes next), a Photo V-Carve
-  on the bottom side, and `simulate`; the app does not show the bottom
-  side yet
+  side's programs are checked against the stock as it lies. A Photo
+  V-Carve on the bottom side is refused by name
   ([Programs by side](docs/book/src/user-guide/post-processors.md#programs-by-side)).
 
 - **The project file holds two sides.** The first part of two-sided
