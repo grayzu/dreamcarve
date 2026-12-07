@@ -1646,6 +1646,69 @@ draw them. Everything is in place: no dialog, no OK and Cancel.
   to its side.
 - **Tokens:** `viewport.stock.bottom`, `viewport.flip_line`.
 
+*As built (slice 34), in `dc-app` `command/model_tabs.rs`,
+`viewport/tabs.rs`, `sides.rs`, `editor/` and `scene.rs`, and
+`dreamcarve-app` `viewport/tab_tool.rs`, `panels/{properties,
+editor}.rs`:*
+
+- **The Tab tool on a model** of a two-sided project makes
+  `AddModelTab` (`viewport::tabs::add_tab_on`), at the outline point
+  clicked, `MODEL_TAB_WIDTH_MM` wide and `MODEL_TAB_THICKNESS_MM` thick,
+  not the last-used size (a Profile's tab's `Prefs::tab` has a height
+  and a shape and no thickness). The click is read through the camera,
+  which is the one mirror on the Bottom view, so the same place of the
+  part gives the same tab from either side. On a drawn shape, and on a
+  model in a one-sided project, it is a Profile's tab as before.
+  **`AddModelTab` refuses by name** (`CommandError::ModelTab`): one side,
+  a drawn shape, an outline the model has not, and the edge of a hole
+  (`FeatureDefinition::is_hole`: inside an odd number of the
+  definition's other closed outlines); an id either list has is
+  `DuplicateId`. Sizes are stored as typed and validation says what is
+  wrong at the field, as every field of the window does.
+- **Dragged, edited, deleted** as a Profile's tab is: a drag is
+  `viewport::tabs::drag_point` and, on release, `moved`, which is
+  `MoveTab` for a Profile's tab and `UpdateModelTabs` for a model's;
+  Width and Thickness in Properties are `TabEdit::Width` and
+  `TabEdit::Thickness` (a width over both kinds at once is refused,
+  `MixedTabs`); `DeleteTabs` takes either list's ids. Each is one undo
+  step. A selection of tabs keeps a model's (`Selection::retain_existing`
+  reads `Project::tab_ids`).
+- **Drawn across the cut** (`Scene`'s `TabMark` gains `thickness_mm`
+  and `outward`): a bar the tab's width wide from the outline outward,
+  on both sides, filled; hollow while no enabled surface operation of
+  either side cuts round its model (`viewport::tabs::cut_round`), which
+  is the condition the design's `model_tab_not_cut_round` warning
+  names. That warning is not built.
+- **Not built:** *Add evenly* for a model's tabs (each is placed by a
+  click); model tabs in the Design Tree (Profile tabs are listed
+  there).
+- ***Past the edge line*'s row** (`editor::fields`, after Boundary, both
+  surface kinds) is shown in a two-sided project with *To the model's
+  edge*, and wherever it is not 0 (`editor::surface::absent`), so a
+  value that does nothing, `past_edge_needs_model_edge` or
+  `bottom_side_in_one_sided`, is shown on the row and can be cleared.
+  The editor's record has the key at 0 though the file leaves it out
+  (`editor::set::record`).
+- **The loose part's error** is found by `sides::loose_part`: the error
+  finding on the operation that `project_checks` attaches the model to
+  (`Finding::shape`, added for this; `part_on_one_tab` carries it too).
+  The editor of that operation shows it at its head as an error strip
+  (`row::error_strip`, an alert) with **Place tabs**:
+  `App::place_model_tabs` selects the model and arms the Tab tool, and
+  the shell opens the Design step.
+- **Two refusals made validation's** (slice 29's note): a tab as wide as
+  its whole outline is `model_tab_size` at its width
+  (`ModelTabSize::outline_mm`), and a tab on a heightmap or on a hole's
+  edge is `model_tab_not_on_model` (`NotOnModel::Heightmap`, `Hole`).
+  The generator still refuses them (`CamError::SurfaceModelTab`).
+- **Found:** `dc_app::generation::digest` did not hold the model tabs,
+  so a surface operation's result was kept after a tab was added and
+  the export was refused by the safety pass (S24) on the stale cut.
+  The digest now holds the model tabs on the targets.
+- **The safety pass's words** for a move below a surface's floor
+  (`BelowSurfaceFloor`) now name a tab's top among the floors; which
+  floor it was is not told apart.
+
 *As built (slice 27), and where it departs from the above:*
 
 - **The mirror is in the camera, not in the Scene.** The draft had

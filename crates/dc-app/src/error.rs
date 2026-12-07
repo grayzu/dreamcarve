@@ -201,6 +201,16 @@ pub enum CommandError {
     /// ([`dc_project::Problem::ModelInShapeCommand`]).
     #[error("{0}")]
     ModelShape(Box<dc_project::Problem>),
+    /// A model's tab cannot stand where it was asked (two-sided
+    /// functional spec, capability 163; slice 34).
+    #[error("{0}")]
+    ModelTab(ModelTabRefusal),
+    /// A Profile's tabs and a model's tabs were given one width together:
+    /// they are edited apart, since they have different settings.
+    #[error(
+        "a Profile's tabs and a model's tabs are sized apart: select tabs of one kind to change their width"
+    )]
+    MixedTabs,
     /// *Fit stock to shapes* with no visible shape to fit round.
     #[error("there are no visible shapes to fit the stock to")]
     NoShapes,
@@ -353,5 +363,52 @@ mod tests {
             error.to_string(),
             "tool “1/4 end mill” is used by “Panel”, “Square recess” and “Cut out”"
         );
+    }
+}
+
+/// Why a model's tab cannot stand where it was asked (two-sided
+/// functional spec, capability 163): [`CommandError::ModelTab`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelTabRefusal {
+    /// The project is cut from one side, where a model has no tabs of its
+    /// own: a Profile's tabs hold it.
+    OneSided,
+    /// The instance places a drawn shape, not a model.
+    NotAModel {
+        /// The instance's name.
+        name: String,
+    },
+    /// The instance's definition has no such outline.
+    NoOutline {
+        /// The instance's name.
+        name: String,
+        /// The outline asked for.
+        profile: usize,
+    },
+    /// The outline is the edge of a hole in the model.
+    OnHole {
+        /// The instance's name.
+        name: String,
+    },
+}
+
+impl std::fmt::Display for ModelTabRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::OneSided => f.write_str(
+                "a model's tab is for a project cut from two sides: set Sides to Two on the Stock step, or give the Profile that cuts the part out tabs",
+            ),
+            Self::NotAModel { name } => write!(
+                f,
+                "“{name}” is a drawn shape, not a model: its tabs are a Profile's"
+            ),
+            Self::NoOutline { name, profile } => {
+                write!(f, "“{name}” has no outline {profile}")
+            }
+            Self::OnHole { name } => write!(
+                f,
+                "that is the edge of a hole in “{name}”: a model's tab stands on its outer edge, where the cut round it is"
+            ),
+        }
     }
 }

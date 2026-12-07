@@ -1253,12 +1253,10 @@ fn gestures(
     }
 
     if let Some(Drag::Tab { id }) = &view.drag {
-        let project = state.app.project();
-        view.tab_preview = project.tabs.iter().find(|t| t.id == *id).map(|tab| {
-            let to = camera.to_world(pane_pos(pane, pos));
-            let (x_mm, y_mm) = dc_app::viewport::tabs::tab_drag(project, tab, to);
-            (id.clone(), x_mm, y_mm)
-        });
+        // A Profile's tab or a model's: either slides along its outline.
+        let to = camera.to_world(pane_pos(pane, pos));
+        view.tab_preview = dc_app::viewport::tabs::drag_point(state.app.project(), id, to)
+            .map(|(x_mm, y_mm)| (id.clone(), x_mm, y_mm));
     }
 
     if !released {
@@ -1414,16 +1412,14 @@ fn gestures(
                 }
             }
         }
-        // The release commits the tab's new point: one `MoveTab`.
+        // The release commits the tab's new point: one `MoveTab`, or a
+        // model tab's `UpdateModelTabs`; nothing where it was.
         Some(Drag::Tab { id }) => {
-            let moved_tab = state.app.project().tabs.iter().any(|t| {
-                t.id == id
-                    && tab_preview.as_ref().is_some_and(|(_, x, y)| {
-                        (t.x_mm - x).abs() > NO_CHANGE || (t.y_mm - y).abs() > NO_CHANGE
-                    })
-            });
-            if moved_tab && let Some((id, x_mm, y_mm)) = tab_preview {
-                out.push(Action::Run(Box::new(Command::MoveTab { id, x_mm, y_mm })));
+            if let Some((_, x_mm, y_mm)) = tab_preview
+                && let Some(command) =
+                    dc_app::viewport::tabs::moved(state.app.project(), &id, x_mm, y_mm)
+            {
+                out.push(Action::Run(Box::new(command)));
             }
         }
         Some(Drag::Pan { .. } | Drag::Refused | Drag::Tool) | None => {}

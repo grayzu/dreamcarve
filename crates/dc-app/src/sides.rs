@@ -23,7 +23,8 @@
 //! [`origin_shown`]).
 
 use dc_geometry::Point;
-use dc_project::{Face, Flip, Project, Sides, Stock, Turn};
+use dc_job::{Finding, Tier};
+use dc_project::{Face, Flip, InstanceId, OperationId, Project, Sides, Stock, TabId, Turn};
 
 use crate::command::Command;
 use crate::error::KeepsTwoSides;
@@ -44,6 +45,14 @@ impl App {
     #[must_use]
     pub const fn face(&self) -> Face {
         self.face
+    }
+
+    /// *Place tabs*, the loose part's button (capability 164; slice 34):
+    /// the model `instance` selected and the Tab tool armed, so the next
+    /// click on its outline places a tab on it.
+    pub fn place_model_tabs(&mut self, instance: &InstanceId) {
+        self.select(crate::Selection::Instances(vec![instance.clone()]));
+        self.arm(crate::Tool::Tab);
     }
 
     /// Looks at side `face`: the side switch (capability 156). Not an
@@ -357,4 +366,72 @@ pub fn flip_line(project: &Project, scene: &Scene) -> Option<(Point, Point)> {
         Flip::LeftToRight => (Point::new(w / 2.0, 0.0), Point::new(w / 2.0, h)),
         Flip::FrontToBack => (Point::new(0.0, h / 2.0), Point::new(w, h / 2.0)),
     })
+}
+
+/// The loose part's error on an operation (two-sided functional spec,
+/// capability 164; S29), as the editor shows it in place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoosePart {
+    /// The model's instance nothing holds once the operation is cut.
+    pub instance: InstanceId,
+    /// Its name.
+    pub name: String,
+    /// What the editor's strip says: *This cut would leave “Ball 1”
+    /// loose: add tabs round it, or leave a skin.*
+    pub message: String,
+}
+
+/// Whether a finding is the loose part's error: an error on an operation,
+/// about a model (`dc_job::project_checks` names the model it frees), in
+/// `dc_cam`'s words for a part nothing holds.
+fn is_loose(finding: &Finding) -> bool {
+    finding.tier == Tier::Error
+        && finding.op.is_some()
+        && finding.shape.is_some()
+        && finding.message.contains(" loose: add tabs round it")
+}
+
+/// The loose part's error on operation `op`, the first operation in cut
+/// order after which nothing joins a model to the stock: the model and
+/// what the editor says. `None` when `op` frees no part, and always in a
+/// project cut from one side.
+#[must_use]
+pub fn loose_part(app: &App, op: &OperationId) -> Option<LoosePart> {
+    let project = app.project();
+    if !project.stock.sides.is_two() {
+        return None;
+    }
+    let shape = app
+        .warnings()
+        .iter()
+        .filter(|f| f.op.as_ref() == Some(op) && is_loose(f))
+        .find_map(|f| f.shape.as_ref())?;
+    let name = project
+        .instances
+        .iter()
+        .find(|i| i.id == shape.instance)
+        .map_or_else(|| shape.instance_name.clone(), |i| i.name.clone());
+    Some(LoosePart {
+        instance: shape.instance.clone(),
+        message: app
+            .strings()
+            .fmt(StrKey::OperationsLooseTitle, &[("name", &name)]),
+        name,
+    })
+}
+
+/// What is wrong at model tab `id`'s fields, from the app's findings
+/// (validation's `model_tab_not_on_model` and `model_tab_size`): each
+/// with the field it is at (`width_mm`, `thickness_mm`, `instance`,
+/// `profile`), for the Properties panel to show at that field.
+#[must_use]
+pub fn model_tab_problems<'a>(app: &'a App, id: &TabId) -> Vec<(String, &'a Finding)> {
+    let at = format!("model_tabs[{id}].");
+    app.warnings()
+        .iter()
+        .filter_map(|f| {
+            let field = f.field.as_deref()?.strip_prefix(&at)?;
+            Some((field.to_owned(), f))
+        })
+        .collect()
 }

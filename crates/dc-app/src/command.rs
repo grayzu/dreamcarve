@@ -20,6 +20,7 @@ mod groups;
 mod holes;
 mod instances;
 mod linked;
+mod model_tabs;
 mod models;
 mod operations;
 mod shapes;
@@ -46,8 +47,8 @@ use dc_job::model::{ModelEdit, Placed, Update};
 use dc_job::picture::PictureSize;
 use dc_project::{
     BitmapId, Face, Grayscale, GroupId, Heights, InstanceId, MachineOrigin, ModelId, ModelSource,
-    Operation, OperationId, PlacedTab, PostProcessorRef, Project, Shape, Sides, Stock, TabId, Tool,
-    ToolId, Units, switch_post,
+    ModelTab, Operation, OperationId, PlacedTab, PostProcessorRef, Project, Shape, Sides, Stock,
+    TabId, Tool, ToolId, Units, switch_post,
 };
 
 use crate::arrange::Flip;
@@ -469,8 +470,18 @@ pub enum Command {
     /// Replace each tab with the same id, one step (the Properties panel's
     /// width, height or shape over several selected tabs).
     UpdateTabs(Vec<PlacedTab>),
-    /// Remove placed tabs.
+    /// Remove tabs of either list: a Profile's placed tabs, a model's
+    /// tabs, or both (one id space).
     DeleteTabs(Vec<TabId>),
+    /// Add a model's tab (two-sided functional spec, capability 163)
+    /// under an id neither list of tabs has: on the outer edge of an
+    /// instance of a model, in a two-sided project (the Tab tool on a
+    /// model, slice 34).
+    AddModelTab(ModelTab),
+    /// Replace each model tab with the same id, one step: a tab dragged
+    /// along its outline, or the Properties panel's Width or Thickness
+    /// over the selected model tabs.
+    UpdateModelTabs(Vec<ModelTab>),
     /// Move instances so their joint bounding box is centred on the stock
     /// (capability 61). Refused when any is locked.
     CentreOnStock(Vec<InstanceId>),
@@ -896,9 +907,36 @@ impl Command {
                     return Err(CommandError::NothingSelected);
                 }
                 for id in ids {
-                    find_tab_mut(&mut next, id)?;
+                    if !next.tab_ids().any(|t| t == id) {
+                        return Err(CommandError::UnknownTab { id: id.clone() });
+                    }
                 }
                 next.tabs.retain(|t| !ids.contains(&t.id));
+                next.model_tabs.retain(|t| !ids.contains(&t.id));
+            }
+            Self::AddModelTab(tab) => {
+                if project.tab_ids().any(|id| *id == tab.id) {
+                    return Err(CommandError::DuplicateId {
+                        kind: "a tab",
+                        id: tab.id.as_str().to_owned(),
+                    });
+                }
+                model_tabs::check(project, tab)?;
+                next.model_tabs.push(tab.clone());
+            }
+            Self::UpdateModelTabs(tabs) => {
+                if tabs.is_empty() {
+                    return Err(CommandError::NothingSelected);
+                }
+                for tab in tabs {
+                    model_tabs::check(project, tab)?;
+                    let slot = next
+                        .model_tabs
+                        .iter_mut()
+                        .find(|t| t.id == tab.id)
+                        .ok_or_else(|| CommandError::UnknownTab { id: tab.id.clone() })?;
+                    *slot = tab.clone();
+                }
             }
             Self::AddShapes(new) => next = shapes::add(project, new)?,
             Self::SetOutline {
@@ -1199,6 +1237,17 @@ impl Command {
             Self::MoveTab { .. } => plain(StrKey::CommandLabelMoveTab),
             Self::UpdateTab(_) => plain(StrKey::CommandLabelUpdateTab),
             Self::UpdateTabs(tabs) => {
+                if tabs.len() == 1 {
+                    plain(StrKey::CommandLabelUpdateTab)
+                } else {
+                    strings.fmt(
+                        StrKey::CommandLabelUpdateTabs,
+                        &[("count", &tabs.len().to_string())],
+                    )
+                }
+            }
+            Self::AddModelTab(_) => plain(StrKey::CommandLabelAddTab),
+            Self::UpdateModelTabs(tabs) => {
                 if tabs.len() == 1 {
                     plain(StrKey::CommandLabelUpdateTab)
                 } else {

@@ -389,6 +389,10 @@ pub(crate) enum Action {
     /// menu): its request placed, what placing found in the Warnings
     /// panel (#546).
     PlaceTabs(dc_project::OperationId),
+    /// *Place tabs* on the loose part's error (two-sided functional spec,
+    /// capability 164; slice 34): the model selected and the Tab tool
+    /// armed on the Design step, where its outline is.
+    PlaceModelTabs(dc_project::InstanceId),
     /// A click on an operation's cut in the Viewport (#576): the
     /// operation in the editor, the Operations step open, its row
     /// scrolled into view. The shape selection stays.
@@ -2550,6 +2554,14 @@ impl Shell {
             }
             Action::Export(request) => self.export_request(ctx, request),
             Action::SaveSetupSheet => self.save_setup_sheet(ctx),
+            Action::PlaceModelTabs(instance) => {
+                self.app.place_model_tabs(&instance);
+                panels::project::arm_park_pick(ctx, false);
+                panels::editor::arm_point_pick(ctx, None);
+                self.go_to(Step::Design);
+                self.viewport.reset_clicks();
+                ctx.request_repaint();
+            }
             Action::PlaceTabs(op) => {
                 let notes = self.app.notes().len();
                 match self.app.place_tabs(&op) {

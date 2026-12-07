@@ -283,11 +283,13 @@ back than the thickness. A side whose tool cannot reach the edge line
 can stay at 0, or stop short with a negative value; Simulate then
 shows the band left as uncut material on both faces.
 
-<!-- TODO(slice 34): the row Past the edge line in the Boundary group, with its help "0 meets the other side at the model's widest line. More overlaps the two sides. Less leaves a ridge to sand." Verify the row's name, place and help against the build. Today the value is set in the project file. -->
-
 In the app the field is in the surface operation's **Boundary** group,
-under *To the model's edge*. In the project file it is
-`past_edge_mm`, after `boundary` ([The project
+under the Boundary row, in a two-sided project with *To the model's
+edge*: *0 meets the other side at the model's widest line. More
+overlaps the two sides. Less leaves a ridge to sand.* A value out of
+range, or one set with another boundary (where the row stays while it
+is not 0, so it can be cleared), is said at the field. In the project
+file it is `past_edge_mm`, after `boundary` ([The project
 file](project-file.md#two-sides)).
 
 **Why not 0?** At 0 the two sides meet exactly at the line, and a ball
@@ -327,13 +329,22 @@ It has:
 | **Width** | 10 mm | How wide the bridge is, along the outline |
 | **Thickness** | 6 mm | How thick it is, half above the edge line and half below. At most the stock's thickness |
 
-<!-- TODO(slice 34): the Tab tool on a model (hover, click to place, drag along the outline, Add evenly with a count) and its Width and Thickness in the tab's panel; model tabs drawn across the cut on both sides. Verify every step against the build, and add a picture of four tabs round the spoon. Until slice 34, a model tab is written in the project file (`model_tabs`), and the Tab tool on a model places a Profile's tab on the side shown, as it does with one side. -->
+<!-- TODO(slice 36, pictures): four model tabs round the spoon, on the Top and on the Bottom view. -->
 
-Place model tabs with the **Tab tool** on the model's outline, as you
-place a Profile's: hover to see where it goes, click to place it, drag
-it along the outline. Its panel has **Width** and **Thickness**. A
-model tab is drawn across the cut round the model, on both sides. Four
+Place model tabs with the **Tab tool** (**Shape ▸ Tab Tool**, T) on
+the model's outline, as you place a Profile's: click the outline where
+the tab goes, from the Top view or the Bottom view, and it stands on
+the outline at that place of the part. Click a tab to select it, drag
+it along the outline to move it, and Delete removes it; each is one
+undo step. Its panel has **Width** and **Thickness**, each with what is
+wrong with it said at the field, where it stands, and the surface
+operations that leave it standing. A model tab is drawn across the cut
+round the model, a bar from the outline outward, on both sides; it is
+drawn hollow while no surface operation cuts round the model. Four
 tabs spaced round the outline are usual: one tab lets the part swing.
+A model's tabs go on its outer edge: a click on the edge of a hole in
+it is refused, since what is cut in a hole is cut inside the part.
+There is no *Add evenly* for a model's tabs: place each one.
 
 In the project file model tabs are the list `model_tabs`, each with
 its instance, outline, point, width and thickness ([The project
@@ -351,13 +362,14 @@ tab's, and the width up to the cutter's diameter and 1 mm more. A
 ball nose leaves a small fillet along the bar's sides. The safety pass
 refuses any written move into a tab.
 
-A surface operation is not cut at all, with an error that names the
-tab, when one of its models' tabs cannot stand: a width or thickness
-that is no size or a thickness above the stock's, a tab on no closed
-outline of its model, a tab as wide as the whole outline (to hold the
-part all round, leave a skin with a negative *Past the edge line*
-instead), or a tab on a model with no edge line where it stands. A
-heightmap has none, so it cannot carry model tabs: delete them.
+A tab that cannot stand is said at its fields, and `check` lists it:
+a width or thickness that is no size or a thickness above the stock's,
+a tab on no outline of its model or on the edge of a hole, a tab as
+wide as the whole outline (to hold the part all round, leave a skin
+with a negative *Past the edge line* instead), or a tab on a
+heightmap, which has no edge line, so it cannot carry model tabs:
+delete them. Its surface operations are not cut at all, with an error
+that names the tab.
 
 Other operations do not know a model's tabs: a Profile or a Pocket
 that crosses one cuts it away.
@@ -382,7 +394,9 @@ export, with or without `--side`:
 - **Nothing holds it**: an error on the operation that would free the
   part, *this cut would leave `spoon` loose: add tabs round it, or
   leave a skin*. Nothing is written for either side until there are
-  tabs or a skin.
+  tabs or a skin. In the window the error is on that operation's row,
+  and at the head of its editor with **Place tabs**, which selects the
+  model and arms the Tab tool on the Design step.
 - **One place holds it**: the warning `part_on_one_tab`. The part can
   swing on one tab. It exports.
 - **Two places or more, or a skin all round**: nothing is said.
@@ -530,8 +544,9 @@ runs front to back), and that X and Y zero were not changed.
 free ([What holds the part](#what-holds-the-part)). Add tabs round it,
 or give the bottom side's surface operations a negative *Past the edge
 line* to leave a skin. A tab that a Profile or a Pocket crosses holds
-nothing: that operation cuts it away.
-<!-- TODO(slice 34): the loose part's button Place tabs is not built yet; verify this entry against the build. -->
+nothing: that operation cuts it away. The operation's editor says the
+error at its head, with **Place tabs**, which selects the model and
+takes you to the Design step with the Tab tool.
 
 **Centre in thickness is refused.** The model, with its edge line half
 way up the stock, would stand out of it. Use thicker stock, or set

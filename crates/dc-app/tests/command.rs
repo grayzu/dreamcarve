@@ -164,6 +164,8 @@ fn kind(command: &Command) -> &'static str {
         Command::UpdateTab(_) => "UpdateTab",
         Command::UpdateTabs(_) => "UpdateTabs",
         Command::DeleteTabs(_) => "DeleteTabs",
+        Command::AddModelTab(_) => "AddModelTab",
+        Command::UpdateModelTabs(_) => "UpdateModelTabs",
         Command::CentreOnStock(_) => "CentreOnStock",
         Command::FitStockToShapes { .. } => "FitStockToShapes",
         Command::AddShapes(_) => "AddShapes",
@@ -551,6 +553,23 @@ fn every_command() -> Vec<(Project, Command)> {
             ),
         ),
         (with_tabs.clone(), Command::DeleteTabs(vec![first_tab.id])),
+        {
+            // The two-sided fixture's ball and its four model tabs (slice 34).
+            let ball = dc_project::test_support::two_sided_project();
+            let tab = dc_project::ModelTab {
+                id: dc_project::TabId::new("tab9"),
+                ..ball.model_tabs[0].clone()
+            };
+            (ball, Command::AddModelTab(tab))
+        },
+        {
+            let ball = dc_project::test_support::two_sided_project();
+            let tab = dc_project::ModelTab {
+                thickness_mm: 4.0,
+                ..ball.model_tabs[0].clone()
+            };
+            (ball, Command::UpdateModelTabs(vec![tab]))
+        },
         (plaque.clone(), Command::CentreOnStock(vec![instance("i4")])),
         (plaque.clone(), Command::FitStockToShapes { margin_mm: 5.0 }),
         (plaque.clone(), Command::AddShapes(vec![new_slot("Slot 1")])),

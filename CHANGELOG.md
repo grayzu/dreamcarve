@@ -32,7 +32,12 @@ before that; its changes are those under Unreleased.
   `part_on_one_tab`, a bottom-side rough listed before the top side's
   finish is `side_order`, and a project with no alignment holes gets
   the hint `no_alignment_holes`, all in `check` and the Warnings
-  drawer. Parts made only of 2D shapes are not checked. **Add alignment holes** puts pairs of
+  drawer. Parts made only of 2D shapes are not checked. In the window
+  the Tab tool places a model's tabs on its outline from either side,
+  each with its **Width** and **Thickness** in its panel; a surface
+  operation's **Boundary** group has **Past the edge line**; and the
+  operation that would free a part says so at the head of its editor,
+  with **Place tabs**. **Add alignment holes** puts pairs of
   holes, mirror images across the flip line, and a top-side Drill for
   them; **Centre in thickness** puts a model's edge line half way up
   the stock. The Simulate step cuts both faces, stops at *Turn the
@@ -48,7 +53,6 @@ before that; its changes are those under Unreleased.
   both sides*
   ([Two-sided machining](docs/book/src/user-guide/two-sided.md),
   [ADR-0003](docs/adr/0003-heightfield-only-3d.md)).
-  <!-- TODO(slice 34): placing model tabs and setting Past the edge line in the window, and the error that names a loose part with Place tabs. Add them to this entry once built, or say what is left out. -->
 
 - **Programs a side: the flat operations cut both faces.** A Profile,
   Pocket, Drill, Bore, Engrave, V-Carve or Inlay on the bottom side of

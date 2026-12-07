@@ -434,10 +434,10 @@ fn a_model_tab_has_a_width_and_a_thickness() {
             );
         }
     }
-    assert_eq!(
+    assert!(matches!(
         tabs::edit(h.app.project(), &ids, TabEdit::Height(2.0)),
         Err(CommandError::NothingToDo)
-    );
+    ));
 
     // Thicker than the stock: taken, and said at the field.
     h.run(tabs::edit(h.app.project(), &ids[..1], TabEdit::Thickness(30.0)).unwrap())
@@ -460,7 +460,12 @@ fn a_tab_as_wide_as_its_outline_is_a_problem_at_its_width() {
     let mut h = Harness::from_project(two_sided_project());
     let id = TabId::new("tab1");
     let around_mm = 4.0 * 200f64.sqrt();
-    let wide = tabs::edit(h.app.project(), &[id.clone()], TabEdit::Width(around_mm)).unwrap();
+    let wide = tabs::edit(
+        h.app.project(),
+        std::slice::from_ref(&id),
+        TabEdit::Width(around_mm),
+    )
+    .unwrap();
     h.run(wide).unwrap();
     let problems = sides::model_tab_problems(&h.app, &id);
     assert!(
@@ -610,7 +615,7 @@ fn the_loose_error_is_on_its_operation_and_place_tabs_ends_it() {
         .expect("part_on_one_tab");
     assert_eq!(one.tier, Tier::Warning);
     assert_eq!(one.shape.as_ref().map(|s| &s.instance), Some(&ball()));
-    assert!(!h.programs().is_empty());
+    assert!(!h.programs().is_empty(), "{:?}", h.warnings());
 
     for fraction in [0.375, 0.625, 0.875] {
         let (_, p) = round_the_ball(&project, fraction);
@@ -643,7 +648,7 @@ fn a_one_sided_project_is_what_it_was() {
     let at = OutlinePoint {
         instance: model.id.clone(),
         profile: 0,
-        at_mm: project.definitions[&model.definition].profiles[0].vertices[0].point(),
+        at_mm: project.definitions[&model.definition].profiles[0].vertices()[0].point(),
     };
     let h = Harness::from_project(project.clone());
     for face in [Face::Top, Face::Bottom] {

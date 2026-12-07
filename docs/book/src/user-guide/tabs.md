@@ -688,9 +688,11 @@ A **model tab** is another thing: a bridge of stock from a model to the
 stock round it, which the surface operations of both sides leave
 standing, with a width and a **thickness** about the model's edge line
 and no side. It holds a model that both sides cut round. [Tabs on a
-model](two-sided.md#tabs-on-a-model) explains it.
-
-<!-- TODO(slice 34): the Tab tool on a model in a two-sided project places a model tab, with Width and Thickness in its panel. Until slice 34 it places a Profile's tab on the side shown. Verify this section against the build. -->
+model](two-sided.md#tabs-on-a-model) explains it. In a two-sided
+project the Tab tool on a model places a model tab, with **Width** and
+**Thickness** in its panel and no Height or Shape; on a drawn shape it
+places a Profile's tab, as above. In a project cut from one side the
+Tab tool places a Profile's tab on a model too, as it always has.
 
 ## Cutting the tabs off
 

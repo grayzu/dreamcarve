@@ -294,6 +294,37 @@ pub struct FeatureDefinition {
     pub model: Option<ModelId>,
 }
 
+impl FeatureDefinition {
+    /// Whether profile `profile` is the edge of a hole: its first point
+    /// is inside an odd number of the definition's other closed
+    /// profiles. A model's tab stands on its outer edge, where the cut
+    /// round the model is (two-sided functional spec, capability 163);
+    /// what is cut in a hole is cut inside the part. `false` for a
+    /// profile the definition has not.
+    #[must_use]
+    pub fn is_hole(&self, profile: usize) -> bool {
+        let Some(at) = self
+            .profiles
+            .get(profile)
+            .and_then(|p| p.vertices().first())
+            .map(|v| v.point())
+        else {
+            return false;
+        };
+        let around = self
+            .profiles
+            .iter()
+            .enumerate()
+            .filter(|(k, other)| *k != profile && other.is_closed())
+            .filter(|(_, other)| {
+                dc_geometry::Contour::new((*other).clone())
+                    .is_ok_and(|contour| contour.contains_point(at))
+            })
+            .count();
+        around % 2 == 1
+    }
+}
+
 /// A placed copy of a feature definition.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

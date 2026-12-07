@@ -280,9 +280,15 @@ pub fn with_a_cleanup_its_tool_cuts(tools: &[Tool], op: Operation) -> Operation 
 ///   tool that cuts neither. A pass a file still asks for shows, so it
 ///   can be cleared, with the generator's refusal on the operation.
 ///
+/// - *Past the edge line*, of both surface kinds, where it is not read
+///   and is 0.
+///
 /// `false` for every other row, and for every other kind.
 #[must_use]
 pub fn absent(project: &Project, op: &Operation, row: &Row) -> bool {
+    if row.key == "past_edge_mm" {
+        return !past_edge_shown(project, op);
+    }
     let Operation::SurfaceFinish(finish) = op else {
         return false;
     };
@@ -298,6 +304,24 @@ pub fn absent(project: &Project, op: &Operation, row: &Row) -> bool {
         "cleanup.floors" => !cuts.floors && !asked.is_some_and(|c| c.floors),
         _ => false,
     }
+}
+
+/// Whether a surface operation's *Past the edge line* row is shown
+/// (two-sided functional spec, capability 162; slice 34): in a two-sided
+/// project with the boundary *To the model's edge*, which is where it is
+/// read, and wherever it is not 0, so validation's problem there
+/// (`past_edge_needs_model_edge`, `bottom_side_in_one_sided`) can be read
+/// and cleared at the field. A one-sided project's operation at 0 has
+/// no such row.
+fn past_edge_shown(project: &Project, op: &Operation) -> bool {
+    let (boundary, past_edge_mm) = match op {
+        Operation::SurfaceRough(rough) => (&rough.boundary, rough.past_edge_mm),
+        Operation::SurfaceFinish(finish) => (&finish.boundary, finish.past_edge_mm),
+        _ => return false,
+    };
+    // 0 told exactly, as the file tells it (format 33).
+    past_edge_mm.classify() != std::num::FpCategory::Zero
+        || (project.stock.sides.is_two() && matches!(boundary, dc_project::Boundary::ToModelEdge))
 }
 
 /// The line under a Surface Finish's Scallop height: the spacing of the

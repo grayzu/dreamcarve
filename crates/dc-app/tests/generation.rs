@@ -716,3 +716,40 @@ fn a_models_own_change_regenerates_what_cuts_it() {
         generation::digest(&before, &op("o2"))
     );
 }
+
+/// A model's tab is read by the surface operations of both sides that cut
+/// round its model (two-sided design, "Model tabs"; slice 34): adding,
+/// moving or resizing one changes their digests, so the window never
+/// keeps a surface cut that does not leave the tab and the safety pass
+/// never meets one (found when the Tab tool first placed a model tab: the
+/// stale rough was refused at export). An operation that does not cut
+/// round the model, the Drill, keeps its digest.
+#[test]
+fn a_model_tab_changes_the_digest_of_the_surfaces_round_it() {
+    let base = dc_project::test_support::two_sided_project();
+    let mut fewer = base.clone();
+    fewer.model_tabs.truncate(3);
+    let mut moved = base.clone();
+    moved.model_tabs[0].x_mm = 4.0;
+    moved.model_tabs[0].y_mm = 6.0;
+    let mut thinner = base.clone();
+    thinner.model_tabs[0].thickness_mm = 4.0;
+    for (edit, edited) in [
+        ("removed", &fewer),
+        ("moved", &moved),
+        ("thinner", &thinner),
+    ] {
+        for id in ["o2", "o3", "o4", "o5"] {
+            assert_ne!(
+                generation::digest(edited, &op(id)),
+                generation::digest(&base, &op(id)),
+                "tab1 {edit}: `{id}` cuts round the ball"
+            );
+        }
+        assert_eq!(
+            generation::digest(edited, &op("o1")),
+            generation::digest(&base, &op("o1")),
+            "tab1 {edit}: the Drill reads no model tab"
+        );
+    }
+}

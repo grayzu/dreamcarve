@@ -312,7 +312,7 @@ impl Selection {
             Self::Instances(ids) => {
                 ids.retain(|id| project.instances.iter().any(|i| i.id == *id));
             }
-            Self::Tabs(ids) => ids.retain(|id| project.tabs.iter().any(|t| t.id == *id)),
+            Self::Tabs(ids) => ids.retain(|id| project.tab_ids().any(|t| t == id)),
             Self::Operation(id) => {
                 if !project.operations.iter().any(|o| o.id() == id) {
                     *self = Self::Nothing;

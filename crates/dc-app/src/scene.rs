@@ -461,8 +461,17 @@ pub struct TabMark {
     /// vector in project space: the tab's span runs along it.
     pub tangent: Vec2,
     /// The enabled Profiles that cross it, in operation order
-    /// (`dc_job::tabs::crossed_by`, slice 17); empty draws it hollow.
+    /// (`dc_job::tabs::crossed_by`, slice 17); for a model's tab, the
+    /// enabled surface operations of either side that cut round its
+    /// model (`viewport::tabs::cut_round`). Empty draws it hollow.
     pub crossed_by: Vec<OperationId>,
+    /// A model's tab's thickness, mm (two-sided functional spec,
+    /// capability 163); `None` for a Profile's tab.
+    pub thickness_mm: Option<f64>,
+    /// For a model's tab, the unit direction square to the outline that
+    /// points off the model: the tab is drawn across the cut round the
+    /// model, along it. For a Profile's tab, the outline's right.
+    pub outward: Vec2,
 }
 
 impl TabMark {
@@ -785,10 +794,12 @@ fn operations(
 /// placed, with the outline's direction at it and the enabled Profiles
 /// that cross it: those of `view`, the side's own view, which holds that
 /// side's Profiles and tabs alone (with one side, the project itself).
+/// Then, in a two-sided project, every model tab, on both sides: it
+/// belongs to its model, which both sides cut round (capability 163).
 fn tab_marks(project: &Project, view: &Project, face: Face) -> Vec<TabMark> {
     let two_sided = project.stock.sides.is_two();
     let mut crossings = crate::viewport::tabs::crossings(view);
-    project
+    let mut marks: Vec<TabMark> = project
         .tabs
         .iter()
         .filter(|tab| !two_sided || tab.face == face)
@@ -801,9 +812,27 @@ fn tab_marks(project: &Project, view: &Project, face: Face) -> Vec<TabMark> {
                 width_mm: tab.width_mm,
                 tangent,
                 crossed_by: crossings.remove(&tab.id).unwrap_or_default(),
+                thickness_mm: None,
+                outward: Vec2::new(tangent.y, -tangent.x),
             })
         })
-        .collect()
+        .collect();
+    if two_sided {
+        marks.extend(project.model_tabs.iter().filter_map(|tab| {
+            let (at_mm, tangent, outward) = crate::viewport::tabs::model_tab_frame(project, tab)?;
+            Some(TabMark {
+                id: tab.id.clone(),
+                at_mm,
+                instance: tab.instance.clone(),
+                width_mm: tab.width_mm,
+                tangent,
+                crossed_by: crate::viewport::tabs::cut_round(project, &tab.instance),
+                thickness_mm: Some(tab.thickness_mm),
+                outward,
+            })
+        }));
+    }
+    marks
 }
 
 /// The joint box of `a` and `b`.

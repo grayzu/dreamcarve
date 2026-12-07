@@ -993,10 +993,25 @@ severity: Error
 field: model_tabs[tab1].profile
 message: model tab `tab1` is on profile 3 of instance `i1`, whose definition has 1 profile(s), numbered from 0
 
+code: model_tab_not_on_model
+severity: Error
+field: model_tabs[tab1].profile
+message: model tab `tab1` is on the edge of a hole in `Ball 1` (`i1`, profile 1); a model's tab stands on its outer edge, where the cut round it is
+
+code: model_tab_not_on_model
+severity: Error
+field: model_tabs[tab1].instance
+message: model tab `tab1` is on `Relief 1` (`i1`), a heightmap, which has no edge line for a tab to stand on; delete the tab, or leave a skin with a negative Past the edge line
+
 code: model_tab_size
 severity: Error
 field: model_tabs[tab1].width_mm
 message: model tab `tab1` has width_mm 0 mm; it must be greater than 0
+
+code: model_tab_size
+severity: Error
+field: model_tabs[tab1].width_mm
+message: model tab `tab1` has width_mm 60 mm; it must be less than its outline's whole length, 56.5685 mm; to hold the part all round, leave a skin with a negative Past the edge line
 
 code: model_tab_size
 severity: Error

@@ -72,10 +72,8 @@ with its true shape.
 | | **After roughing** | off | `cleanup` | A pass along the walls and over the floors of the rough's terraces before the strategy's passes ([below](#after-roughing)). `null` is off. Not shown for a V-bit or a tapered ball nose, which clean neither |
 | | **Walls**, **Floors** | both on | `cleanup.walls`, `cleanup.floors` | Which of the two passes: `{ "walls": true, "floors": true }`. A ball nose has no Floors |
 | **Boundary** | **Boundary** | To the model's edge | `boundary` | Where it cuts ([below](#boundary)) |
-| | **Past the edge line** | 0 | `past_edge_mm` | In a two-sided project, with *To the model's edge*: how far below the model's edge line the cut goes round the model, to overlap the other side; less than 0 stops short ([Two-sided machining](two-sided.md#past-the-edge-line)) |
+| | **Past the edge line** | 0 | `past_edge_mm` | In a two-sided project, with *To the model's edge*: how far below the model's edge line the cut goes round the model, to overlap the other side; less than 0 stops short ([Two-sided machining](two-sided.md#past-the-edge-line)). The row is under **Boundary** there, and anywhere else only while it is not 0, so a value that does nothing can be seen and cleared |
 | **Heights** | **Safe Z** | the project's | `safe_z_mm` | Retract height above the stock top |
-
-<!-- TODO(slice 34): the Past the edge line row in the Boundary group; verify its name, place and help against the build. -->
 
 A row a strategy does not use is not shown: a Parallel has no
 Step-down or Adaptive, a Waterline no Angle, and a Constant scallop

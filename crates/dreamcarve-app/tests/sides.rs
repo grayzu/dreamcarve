@@ -1457,11 +1457,8 @@ fn a_model_tab_has_a_thickness() {
     go_to(&mut h, "Design");
     settle(&mut h);
     // `tab1`, at the middle of the outline's edge from (40, 30) to (30, 40).
-    common::click_at(
-        &mut h,
-        on_screen(&h, Point::new(35.0, 35.0)),
-        egui::Modifiers::NONE,
-    );
+    let at_screen = on_screen(&h, Point::new(35.0, 35.0));
+    common::click_at(&mut h, at_screen, egui::Modifiers::NONE);
     assert!(h.query_by_label("Properties · tab1").is_some());
     assert_eq!(["Width", "Thickness"].map(|l| field(&h, l)), ["6", "6"]);
     assert!(h.query_all_by_label("Height").next().is_none());
@@ -1487,11 +1484,8 @@ fn a_model_tab_has_a_thickness() {
     // The Tab tool on the ball's outline: a model tab where clicked.
     h.state_mut().app_mut().arm(dc_app::Tool::Tab);
     h.run();
-    common::click_at(
-        &mut h,
-        on_screen(&h, Point::new(37.5, 32.5)),
-        egui::Modifiers::NONE,
-    );
+    let at_screen = on_screen(&h, Point::new(37.5, 32.5));
+    common::click_at(&mut h, at_screen, egui::Modifiers::NONE);
     assert_eq!(h.state().app().undo_label(), Some("Add tab"));
     let added = h.state().app().project().model_tabs.last().unwrap().clone();
     assert_eq!(added.instance, InstanceId::new("i1"));
@@ -1539,11 +1533,8 @@ fn the_loose_error_is_on_its_operation() {
         [InstanceId::new("i1")]
     );
     for at in [(35.0, 35.0), (25.0, 35.0), (25.0, 25.0), (35.0, 25.0)] {
-        common::click_at(
-            &mut h,
-            on_screen(&h, Point::new(at.0, at.1)),
-            egui::Modifiers::NONE,
-        );
+        let at_screen = on_screen(&h, Point::new(at.0, at.1));
+        common::click_at(&mut h, at_screen, egui::Modifiers::NONE);
     }
     assert_eq!(h.state().app().project().model_tabs.len(), 4);
     settle(&mut h);
@@ -1566,6 +1557,11 @@ fn the_loose_error_is_on_its_operation() {
 fn past_the_edge_line_is_in_the_boundary_group() {
     let dir = scratch("sides-past-edge");
     let mut h = window(&dir, ball_in(&dir, true));
+    let sections = &mut h.state_mut().app_mut().prefs_mut().sections;
+    sections.insert(
+        dc_app::editor::Group::Boundary.section(dc_app::operations::Kind::SurfaceRough),
+        true,
+    );
     common::open_operation(&mut h, "Rough the top");
     settle(&mut h);
     assert_eq!(field(&h, "Past the edge line"), "0");
@@ -1586,7 +1582,16 @@ fn past_the_edge_line_is_in_the_boundary_group() {
     std::fs::remove_dir_all(&dir).unwrap();
 
     let dir = scratch("sides-past-edge-one");
-    let mut h = window(&dir, common::surface_job(&dir));
+    // The ball turned back to one side: its tabs and bottom-side
+    // operations go with the second side.
+    let path = ball_in(&dir, false);
+    let mut project = dc_project::load(&std::fs::read(&path).unwrap())
+        .unwrap()
+        .project;
+    project.operations.retain(|op| op.face() == Face::Top);
+    project.stock.sides = Sides::One;
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    let mut h = window(&dir, path);
     go_to(&mut h, "Operations");
     let surface = h
         .state()
@@ -1597,7 +1602,18 @@ fn past_the_edge_line_is_in_the_boundary_group() {
         .find(|o| o.past_edge_mm().is_some())
         .map(|o| o.name().to_owned())
         .expect("a surface operation");
+    let sections = &mut h.state_mut().app_mut().prefs_mut().sections;
+    for kind in [
+        dc_app::operations::Kind::SurfaceRough,
+        dc_app::operations::Kind::SurfaceFinish,
+    ] {
+        sections.insert(dc_app::editor::Group::Boundary.section(kind), true);
+    }
     common::open_operation(&mut h, &surface);
+    assert!(
+        h.query_all_by_label("Boundary").next().is_some(),
+        "the Boundary group is open"
+    );
     assert!(h.query_all_by_label("Past the edge line").next().is_none());
     std::fs::remove_dir_all(&dir).unwrap();
 }

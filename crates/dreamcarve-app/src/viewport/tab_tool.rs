@@ -15,6 +15,11 @@
 //! dragged, where the release will put it. Every position comes from the
 //! Scene (computed per snapshot) or, for the drag, from
 //! `dc_app::viewport::tabs`; nothing is computed per frame but the pixels.
+//!
+//! A model's tab (two-sided functional spec, capability 163; slice 34)
+//! is drawn across the cut round its model, on both sides: a bar its
+//! width wide from the outline outward, filled, since no toolpath mark
+//! shows it, and hollow when no surface operation cuts round the model.
 
 use dc_app::viewport::camera::{Camera, Pos};
 use dc_app::viewport::pick::PICK_TOLERANCE_PX;
@@ -35,6 +40,9 @@ const HOVER_EXTRA_PX: f32 = 2.0;
 /// A hollow tab's outline, px (section 5: "the same stroke at 1.5 px with
 /// no fill").
 const HOLLOW_PX: f32 = 1.5;
+/// How far a model's tab is drawn out from the outline, across the cut
+/// round the model, px.
+const BAR_PX: f64 = 14.0;
 
 /// The command an armed click at pane point `at` makes: a tab at the
 /// outline point under it with the last-used size (`Prefs::tab`), or
@@ -94,6 +102,52 @@ fn band(
     [a + normal, b + normal, b - normal, a - normal]
 }
 
+/// The corners of a model tab's bar: `width_mm` long along `tangent`,
+/// centred on `at_mm`, running [`BAR_PX`] (and as much again when
+/// `hovered`'s widening asks) out along `outward`, on the window.
+fn bar(
+    pane: Rect,
+    camera: &Camera,
+    at_mm: Point,
+    (tangent, outward): (Vec2, Vec2),
+    width_mm: f64,
+    extra_px: f32,
+) -> [Pos2; 4] {
+    let screen = |p: Point| {
+        let s = camera.to_screen(p);
+        pane.min
+            + egui::vec2(
+                super::renderer::gpu_f32(s.x_px),
+                super::renderer::gpu_f32(s.y_px),
+            )
+    };
+    let half = width_mm / 2.0;
+    let out_mm = camera.px_to_mm(BAR_PX + f64::from(extra_px));
+    let a = Point::new(at_mm.x - tangent.x * half, at_mm.y - tangent.y * half);
+    let b = Point::new(at_mm.x + tangent.x * half, at_mm.y + tangent.y * half);
+    let off = |p: Point| Point::new(p.x + outward.x * out_mm, p.y + outward.y * out_mm);
+    [screen(a), screen(b), screen(off(b)), screen(off(a))]
+}
+
+/// Where tab `id` is while dragged to `(x_mm, y_mm)` of its outline: its
+/// point, the outline's direction and, for a model's tab, the outward
+/// direction there.
+fn dragged_frame(app: &App, id: &TabId, x_mm: f64, y_mm: f64) -> Option<(Point, Vec2, Vec2)> {
+    let project = app.project();
+    if let Some(tab) = project.model_tabs.iter().find(|t| t.id == *id) {
+        return tabs::model_tab_frame(
+            project,
+            &dc_project::ModelTab {
+                x_mm,
+                y_mm,
+                ..tab.clone()
+            },
+        );
+    }
+    tabs::frame_at(project, id, x_mm, y_mm)
+        .map(|(at_mm, tangent)| (at_mm, tangent, Vec2::new(tangent.y, -tangent.x)))
+}
+
 /// Paints the tab marks the toolpaths do not (module docs).
 pub(crate) fn paint(
     painter: &egui::Painter,
@@ -113,25 +167,44 @@ pub(crate) fn paint(
         let dragged = marks.dragged.filter(|(id, ..)| *id == mark.id);
         let hovered = marks.hover == Some(&mark.id);
         let is_selected = selected.contains(&mark.id);
-        let (at_mm, tangent) = match dragged {
-            Some((_, x_mm, y_mm)) => app
-                .project()
-                .tabs
-                .iter()
-                .find(|t| t.id == mark.id)
-                .and_then(|t| {
-                    tabs::tab_frame(
-                        app.project(),
-                        &dc_project::PlacedTab {
-                            x_mm: *x_mm,
-                            y_mm: *y_mm,
-                            ..t.clone()
-                        },
-                    )
-                })
-                .unwrap_or((mark.at_mm, mark.tangent)),
-            None => (mark.at_mm, mark.tangent),
+        let (at_mm, tangent, outward) = match dragged {
+            Some((_, x_mm, y_mm)) => dragged_frame(app, &mark.id, *x_mm, *y_mm).unwrap_or((
+                mark.at_mm,
+                mark.tangent,
+                mark.outward,
+            )),
+            None => (mark.at_mm, mark.tangent, mark.outward),
         };
+        if mark.thickness_mm.is_some() {
+            let extra = if hovered { HOVER_EXTRA_PX } else { 0.0 };
+            let corners = bar(
+                pane,
+                camera,
+                at_mm,
+                (tangent, outward),
+                mark.width_mm,
+                extra,
+            );
+            if dragged.is_some() || is_selected {
+                painter.add(egui::Shape::convex_polygon(
+                    corners.to_vec(),
+                    palette.viewport_shape_selected,
+                    Stroke::NONE,
+                ));
+            } else if mark.hollow() {
+                painter.add(egui::Shape::closed_line(
+                    corners.to_vec(),
+                    Stroke::new(HOLLOW_PX, palette.viewport_tab),
+                ));
+            } else {
+                painter.add(egui::Shape::convex_polygon(
+                    corners.to_vec(),
+                    palette.viewport_tab,
+                    Stroke::NONE,
+                ));
+            }
+            continue;
+        }
         let across = MARK_PX + if hovered { HOVER_EXTRA_PX } else { 0.0 };
         let corners = band(pane, camera, at_mm, tangent, mark.width_mm, across);
         if dragged.is_some() || is_selected {

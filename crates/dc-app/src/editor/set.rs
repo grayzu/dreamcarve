@@ -24,10 +24,21 @@ use crate::error::CommandError;
 /// [`CommandError::FieldRefused`] if serde cannot serialize it, which no
 /// model value does.
 pub fn record(op: &Operation) -> Result<Value, CommandError> {
-    serde_json::to_value(op).map_err(|e| CommandError::FieldRefused {
+    let mut record = serde_json::to_value(op).map_err(|e| CommandError::FieldRefused {
         field: op.id().to_string(),
         reason: e.to_string(),
-    })
+    })?;
+    // *Past the edge line* is left out of the file at 0 (format 33,
+    // two-sided functional spec, capability 169), so a one-sided project
+    // saves what it saved; its row reads and writes it at 0 all the same.
+    if op.past_edge_mm().is_some()
+        && let Some(object) = record.as_object_mut()
+    {
+        object
+            .entry("past_edge_mm")
+            .or_insert_with(|| Value::from(0.0));
+    }
+    Ok(record)
 }
 
 /// One step of a key path: an object's key, or a list's index.

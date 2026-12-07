@@ -16,7 +16,10 @@
 //!
 //! With placed tabs selected (#546) it shows their width, height and
 //! shape, the one tab's position and the Profiles that cross it, and
-//! *Delete* ([`tabs`]).
+//! *Delete* ([`tabs`]). With a model's tabs selected (two-sided
+//! functional spec, capability 163; slice 34) it shows their width and
+//! thickness, each with what validation finds there, the one tab's
+//! position and the surface operations that leave it, and *Delete*.
 //!
 //! With pictures selected (capabilities 56 and 58) it shows the one
 //! picture's name, the selection's X and Y, W and H with the link always
@@ -48,6 +51,7 @@
 //! and the Viewport's corner handles read it too ([`proportions_free`]).
 
 use dc_app::pictures::{self, PictureProperties};
+use dc_app::problems::Problems;
 use dc_app::properties::{self, Field, Placement};
 use dc_app::units;
 use dc_app::viewport::tabs::TabEdit;
@@ -1186,7 +1190,7 @@ fn tab_length_row(
     state: &FrameState<'_>,
     ids: &[TabId],
     (key, help, name): (StrKey, StrKey, &str),
-    value_mm: Option<f64>,
+    (value_mm, problems): (Option<f64>, Option<&Problems>),
     edit: fn(f64) -> TabEdit,
     out: &mut Vec<Action>,
 ) {
@@ -1203,6 +1207,7 @@ fn tab_length_row(
                 } else {
                     ""
                 },
+                problems,
                 ..UnitField::new(
                     Id::unique(("tab_field", name)),
                     label,
@@ -1227,6 +1232,10 @@ fn tab_length_row(
 /// position in project space, read-only; the Profiles that cross it; and
 /// *Delete*.
 pub(crate) fn tabs(ui: &mut Ui, state: &FrameState<'_>, ids: &[TabId], out: &mut Vec<Action>) {
+    if dc_app::viewport::tabs::of_models(state.app.project(), ids) {
+        model_tabs(ui, state, ids, out);
+        return;
+    }
     let strings = state.app.strings();
     let project = state.app.project();
     let palette = Palette::current(ui);
@@ -1245,7 +1254,7 @@ pub(crate) fn tabs(ui: &mut Ui, state: &FrameState<'_>, ids: &[TabId], out: &mut
                     StrKey::PlacementTabWidthHelp,
                     "width",
                 ),
-                values.width_mm,
+                (values.width_mm, None),
                 TabEdit::Width,
                 out,
             );
@@ -1258,7 +1267,7 @@ pub(crate) fn tabs(ui: &mut Ui, state: &FrameState<'_>, ids: &[TabId], out: &mut
                     StrKey::PlacementTabHeightHelp,
                     "height",
                 ),
-                values.height_mm,
+                (values.height_mm, None),
                 TabEdit::Height,
                 out,
             );
@@ -1343,6 +1352,135 @@ pub(crate) fn tabs(ui: &mut Ui, state: &FrameState<'_>, ids: &[TabId], out: &mut
                     strings.fmt(
                         StrKey::PlacementTabCrossedBy,
                         &[("names", &crossing.join(", "))],
+                    )
+                };
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(sentence)
+                            .text_style(TextStyle::Small)
+                            .color(palette.text_secondary),
+                    )
+                    .wrap(),
+                );
+                ui.add_space(8.0);
+            }
+            let spec = ButtonSpec::new(Kind::Destructive, strings.get(StrKey::PlacementTabDelete))
+                .icon(Icon::Trash2, theme::ICON_SMALL_PX)
+                .tooltip(strings.get(StrKey::PlacementTabDeleteHelp));
+            if button(ui, spec).clicked() {
+                out.push(Action::run(dc_app::Command::DeleteTabs(ids.to_vec())));
+            }
+        });
+}
+
+/// Draws the properties of a model's tabs `ids` (two-sided functional
+/// spec, capability 163; slice 34): Width and Thickness, each one undo
+/// step over every selected tab, with what validation finds at it in
+/// place (`model_tab_size`); the one tab's position, read-only; the
+/// surface operations that leave it standing, or why it is drawn
+/// hollow; what is wrong with where it stands
+/// (`model_tab_not_on_model`); and *Delete*.
+fn model_tabs(ui: &mut Ui, state: &FrameState<'_>, ids: &[TabId], out: &mut Vec<Action>) {
+    let strings = state.app.strings();
+    let project = state.app.project();
+    let palette = Palette::current(ui);
+    let Some(values) = dc_app::viewport::tabs::values(project, ids) else {
+        return;
+    };
+    let found: Vec<(String, &dc_job::Finding)> = ids
+        .iter()
+        .flat_map(|id| dc_app::sides::model_tab_problems(state.app, id))
+        .collect();
+    let at = |field: &str| {
+        Problems::found(
+            strings,
+            found.iter().filter(|(f, _)| f == field).map(|(_, f)| *f),
+        )
+    };
+    let (width, thickness) = (at("width_mm"), at("thickness_mm"));
+    egui::Frame::NONE
+        .inner_margin(INSPECTOR_MARGIN)
+        .show(ui, |ui| {
+            tab_length_row(
+                ui,
+                state,
+                ids,
+                (
+                    StrKey::PlacementTabWidth,
+                    StrKey::PlacementTabModelWidthHelp,
+                    "width",
+                ),
+                (values.width_mm, Some(&width)),
+                TabEdit::Width,
+                out,
+            );
+            tab_length_row(
+                ui,
+                state,
+                ids,
+                (
+                    StrKey::PlacementTabThickness,
+                    StrKey::PlacementTabThicknessHelp,
+                    "thickness",
+                ),
+                (values.thickness_mm, Some(&thickness)),
+                TabEdit::Thickness,
+                out,
+            );
+            // Where it stands: on no model's outline, a hole's edge, a
+            // heightmap.
+            for (_, finding) in found
+                .iter()
+                .filter(|(f, _)| f == "instance" || f == "profile")
+            {
+                crate::widgets::row::line(ui, true, &finding.message);
+            }
+            let units = project.display_units;
+            let one = match ids {
+                [one] => project.model_tabs.iter().find(|t| t.id == *one),
+                _ => None,
+            };
+            if let Some(tab) = one
+                && let Some((at_mm, _, _)) = dc_app::viewport::tabs::model_tab_frame(project, tab)
+            {
+                let text = format!(
+                    "{}, {}",
+                    units::summary_text(at_mm.x, units),
+                    units::summary_text(at_mm.y, units)
+                );
+                let name = strings.get(StrKey::PlacementTabPosition);
+                let help = strings.get(StrKey::PlacementTabPositionHelp);
+                let (label_response, output) = row(ui, name, help, |ui| {
+                    unit_field(
+                        ui,
+                        UnitField {
+                            enabled: false,
+                            ..UnitField::new(
+                                Id::unique("tab_field_position"),
+                                name,
+                                &text,
+                                units::suffix(units),
+                            )
+                        },
+                    )
+                });
+                let _ = output.response.labelled_by(label_response.id);
+                let names: Vec<&str> = dc_app::viewport::tabs::cut_round(project, &tab.instance)
+                    .iter()
+                    .filter_map(|op| {
+                        project
+                            .operations
+                            .iter()
+                            .find(|o| o.id() == op)
+                            .map(dc_project::Operation::name)
+                    })
+                    .collect();
+                let sentence = if names.is_empty() {
+                    strings.get(StrKey::PlacementTabNotCutRound).to_owned()
+                } else {
+                    strings.fmt(
+                        StrKey::PlacementTabCutRoundBy,
+                        &[("names", &names.join(", "))],
                     )
                 };
                 ui.add(

@@ -260,8 +260,8 @@ fn push_once<'a, T: PartialEq + ?Sized>(list: &mut Vec<&'a T>, item: &'a T) {
 /// picture and its footprint, and no other bitmap of the project;
 /// `stock`, `origin`, `heights`, `display_units`, the two
 /// tolerances and the post-processor's decimal places (every generator
-/// snaps to the grid the program is written on); and the placed tabs on
-/// the targets. An operation the project does not have digests its id
+/// snaps to the grid the program is written on); and the placed tabs and
+/// the model tabs on the targets. An operation the project does not have digests its id
 /// alone.
 ///
 /// Over-invalidation is accepted: two projects whose digests are equal
@@ -359,6 +359,16 @@ pub fn digest(project: &Project, op: &OperationId) -> u64 {
         .filter(|t| targets.contains(&&t.instance))
         .collect();
     hash.put("tabs", &tabs);
+    // A model's tabs (two-sided design, "Model tabs"): a surface
+    // operation of either side leaves each tab on a model it targets.
+    let model_tabs: Vec<_> = project
+        .model_tabs
+        .iter()
+        .filter(|t| targets.contains(&&t.instance))
+        .collect();
+    if !model_tabs.is_empty() {
+        hash.put("model_tabs", &model_tabs);
+    }
     hash.0
 }
 

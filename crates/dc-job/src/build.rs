@@ -772,13 +772,23 @@ fn held(project: &Project, findings: &mut Findings) {
     match dc_cam::surface::holding(project) {
         Ok(all) => {
             for holding in &all {
+                // The model it is about, so a shell can take the user to
+                // it (the window's *Place tabs*).
+                let model = Some(ShapeRef {
+                    instance: holding.instance.clone(),
+                    instance_name: holding.name.clone(),
+                    profile: 0,
+                });
                 if let Some(error) = holding.loose(project) {
                     findings.push(
-                        Finding::error(error.to_string()).for_op(holding.freed_by.clone()),
+                        Finding::error(error.to_string())
+                            .for_op(holding.freed_by.clone())
+                            .on_shape(model.clone()),
                     );
                 }
                 if let Some(w) = holding.on_one_tab() {
-                    findings.push(Finding::warning(w.code().as_str(), w.to_string()));
+                    findings
+                        .push(Finding::warning(w.code().as_str(), w.to_string()).on_shape(model));
                 }
             }
         }

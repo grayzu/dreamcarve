@@ -100,10 +100,10 @@ title, reads **Top**.
    the rest.
 2. **Add ▸ Surface Finish**, with the ball nose and **Parallel**. The
    rough now offers a skin for the finish (*Leave 0.3 mm*): take it.
-3. Set the finish's **Past the edge line** to 2 mm. At 0 the two sides
-   meet exactly at the edge line and the ball leaves a fin a few tenths
-   of a millimetre thick there; 2 mm a side overlaps them.
-   <!-- TODO(slice 34): the Past the edge line row is not in the editor yet; verify this step against the build. Until then it is `past_edge_mm` in the file, as in "On the command line" below. -->
+3. Set the finish's **Past the edge line**, in its **Boundary** group
+   under *To the model's edge*, to 2 mm. At 0 the two sides meet
+   exactly at the edge line and the ball leaves a fin a few tenths of a
+   millimetre thick there; 2 mm a side overlaps them.
 4. Drag the Drill to the head of the list, so the holes are drilled
    first, while the board is held all round.
 
@@ -130,17 +130,17 @@ and the chip *Bottom side · turned over left to right*. The list says
 When both sides have cut round the spoon it is held by nothing, so
 give it four tabs.
 
-<!-- TODO(slice 34): placing model tabs in the window, and their Width and Thickness, are not built yet. Verify every step below against the build, and the error that names the loose part (slice 30). -->
+Without tabs, the bottom side's operation that frees the spoon has an
+error at the head of its editor, naming the spoon: *This cut would
+leave … loose: add tabs round it, or leave a skin*, and nothing can be
+exported. Its **Place tabs** selects the spoon and takes you to the
+Design step with the Tab tool; or:
 
 1. Choose **Shape ▸ Tab Tool** (T) and click the spoon's outline at
    the tip of the bowl, at each side of the bowl, and at the end of the
    handle. Each tab is 10 mm wide and 6 mm thick, half above the edge
-   line and half below, unless you change them in its panel.
+   line and half below; click one to change them in its panel.
 2. Press Escape.
-
-Without tabs, the bottom side's rough would have an error, *this cut
-would leave `spoon` loose: add tabs round it, or leave a skin*, and
-nothing could be exported.
 
 ## 9. Simulate both sides
 

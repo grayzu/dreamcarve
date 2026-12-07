@@ -193,6 +193,28 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, op: &Operation, out: &mu
                 row::warning_banner(ui, strings.get(StrKey::OperationsCutsNothingNote), &reasons);
             });
     }
+    // The loose part's error (two-sided functional spec, capability 164):
+    // in place, on the operation that would free the part, with the one
+    // thing to do about it.
+    if let Some(loose) = dc_app::sides::loose_part(app, op.id()) {
+        let help = strings.fmt(
+            StrKey::OperationsLoosePlaceTabsHelp,
+            &[("name", &loose.name)],
+        );
+        let place = row::StripButton {
+            label: strings.get(StrKey::OperationsPlaceTabs),
+            help: &help,
+            primary: true,
+        };
+        let lines = [strings.get(StrKey::OperationsLooseLine).to_owned()];
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(16, 4))
+            .show(ui, |ui| {
+                if row::error_strip(ui, &loose.message, &lines, &[place]) == Some(0) {
+                    out.push(Action::PlaceModelTabs(loose.instance.clone()));
+                }
+            });
+    }
     let kind = Kind::of(op);
     let opening = opens_now(ui, op, &cx.located);
     crate::widgets::scroll::show(

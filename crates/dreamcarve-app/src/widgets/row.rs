@@ -298,9 +298,49 @@ pub(crate) fn info_strip(
     lines: &[String],
     buttons: &[StripButton<'_>],
 ) -> Option<usize> {
+    let colours = Palette::current(ui).status_info;
+    strip(
+        ui,
+        (colours, Icon::Info, egui::Role::Status),
+        title,
+        lines,
+        buttons,
+    )
+}
+
+/// An error that is about the whole of what the panel shows, with what
+/// to do about it in place (the loose part's error on the operation that
+/// frees it, with *Place tabs*; two-sided design, "Visual design"): as
+/// [`info_strip`], in the error colour with its glyph, and an alert to a
+/// screen reader. Which button was pressed.
+pub(crate) fn error_strip(
+    ui: &mut Ui,
+    title: &str,
+    lines: &[String],
+    buttons: &[StripButton<'_>],
+) -> Option<usize> {
+    let colours = Palette::current(ui).status_error;
+    strip(
+        ui,
+        (colours, Icon::CircleX, egui::Role::Alert),
+        title,
+        lines,
+        buttons,
+    )
+}
+
+/// [`info_strip`] and [`error_strip`] in `look`: the status colours, the
+/// glyph and the accessible role.
+fn strip(
+    ui: &mut Ui,
+    look: (crate::shell::theme::StatusColours, Icon, egui::Role),
+    title: &str,
+    lines: &[String],
+    buttons: &[StripButton<'_>],
+) -> Option<usize> {
     use crate::widgets::button::{ButtonSpec, Kind, button};
+    let (colours, icon, role) = look;
     let palette = Palette::current(ui);
-    let colours = palette.status_info;
     let mut pressed = None;
     let shown = egui::Frame::NONE
         .fill(colours.tint)
@@ -310,7 +350,7 @@ pub(crate) fn info_strip(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 4.0;
-            note(ui, 0.0, Icon::Info, colours.stroke, colours.text, title);
+            note(ui, 0.0, icon, colours.stroke, colours.text, title);
             for line in lines {
                 ui.add(
                     egui::Label::new(
@@ -349,7 +389,7 @@ pub(crate) fn info_strip(
         .join(" ");
     shown
         .response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Status, true, &whole));
+        .widget_info(|| egui::WidgetInfo::labeled(role, true, &whole));
     pressed
 }
 

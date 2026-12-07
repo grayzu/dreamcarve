@@ -2003,6 +2003,18 @@ const BOUNDARY: Row = row(
     StrKey::EditorFieldSurfaceBoundary,
     StrKey::EditorFieldSurfaceBoundaryHelp,
 );
+/// *Past the edge line* (two-sided functional spec, capability 162;
+/// slice 34): how far below the edge line the cut round the models goes.
+/// Shown in a two-sided project with the boundary *To the model's
+/// edge*, and wherever it is not 0 so its problem can be cleared
+/// ([`super::surface::absent`]).
+const PAST_EDGE: Row = row(
+    Group::Boundary,
+    "past_edge_mm",
+    FieldKind::Length,
+    StrKey::EditorFieldPastEdge,
+    StrKey::EditorFieldPastEdgeHelp,
+);
 const BOUNDARY_WITHIN: Row = row(
     Group::Boundary,
     "boundary.shapes.within",
@@ -2085,6 +2097,7 @@ const SURFACE_ROUGH: &[Row] = &[
         ToolDefault::StepOver,
     ),
     BOUNDARY,
+    PAST_EDGE,
     BOUNDARY_WITHIN,
     BOUNDARY_KEEP_OUT,
     ENTRY,
@@ -2214,6 +2227,7 @@ const SURFACE_FINISH: &[Row] = &[
         cleanup_built,
     ),
     BOUNDARY,
+    PAST_EDGE,
     BOUNDARY_WITHIN,
     BOUNDARY_KEEP_OUT,
     SAFE_Z,

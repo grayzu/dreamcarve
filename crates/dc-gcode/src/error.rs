@@ -655,7 +655,7 @@ pub enum ExportError {
     /// floor of the Pocket they stand in, or a tab's top over a tab. The
     /// point is where it is lowest, project space, mm.
     #[error(
-        "emitted line {line} takes operation `{op}`'s tool to Z {z_mm:.3} at X {x_mm:.3} Y {y_mm:.3} (project space, mm), below the operation's floor at {floor_z_mm:.3}; a surface operation never cuts below the stock's bottom, its models' bottom or the floor of the Pocket they stand in"
+        "emitted line {line} takes operation `{op}`'s tool to Z {z_mm:.3} at X {x_mm:.3} Y {y_mm:.3} (project space, mm), below the operation's floor at {floor_z_mm:.3}; a surface operation never cuts below the stock's bottom, its models' bottom or the floor of the Pocket they stand in, and over a model's tab never below the tab's top, which it leaves standing"
     )]
     BelowSurfaceFloor {
         /// The surface operation.

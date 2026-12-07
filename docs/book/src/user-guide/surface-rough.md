@@ -59,12 +59,10 @@ and ball noses, and says so.
 | | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"` |
 | | **Stepover** | the tool's | `step_over_fraction` | Between the passes of a level, as a fraction of the bit's diameter; the distance is shown under the field |
 | **Boundary** | **Boundary** | To the model's edge | `boundary` | Where it cuts ([below](#boundary)) |
-| | **Past the edge line** | 0 | `past_edge_mm` | In a two-sided project, with *To the model's edge*: how far below the model's edge line the cut goes round the model, to overlap the other side; less than 0 stops short ([Two-sided machining](two-sided.md#past-the-edge-line)) |
+| | **Past the edge line** | 0 | `past_edge_mm` | In a two-sided project, with *To the model's edge*: how far below the model's edge line the cut goes round the model, to overlap the other side; less than 0 stops short ([Two-sided machining](two-sided.md#past-the-edge-line)). The row is under **Boundary** there, and anywhere else only while it is not 0, so a value that does nothing can be seen and cleared |
 | **Entry and leads** | **Entry** | Plunge | `entry` | How each level is reached: plunge, ramp or helix, as a Pocket's |
 | **Order** | **Order** | By area | `order` | `"by_area"` takes one hollow down to its bottom before the next, which keeps the moves between cuts short; `"by_level"` cuts one level everywhere before going deeper |
 | **Heights** | **Safe Z** | the project's | `safe_z_mm` | Retract height above the stock top |
-
-<!-- TODO(slice 34): the Past the edge line row in the Boundary group; verify its name, place and help against the build. -->
 
 ## Levels and flats
 

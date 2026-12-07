@@ -1919,6 +1919,43 @@ spec it belongs to.
   as built, the messages and tiers, `model_tab_not_cut_round` dropped
   from the warnings table: it was never built); one broken book link
   fixed. `rim.rs`, the warnings table and the CLI tests needed nothing.
+- **Slice 34, the window's model tabs and the loose error, 2026-12-07**
+  (red `ad67c21e`; "as built" in `two-sided-design.md`, "Visual
+  design"). **The Tab tool on a model** of a two-sided project places a
+  model tab (`AddModelTab`) on the outline where clicked, 10 mm wide and
+  6 mm thick, from the Top view or the Bottom view: the same place of
+  the part gives the same tab within 10⁻⁶ mm, the click read through
+  the camera's one mirror and the place checked through `Turn`. A tab
+  on a hole's edge, on a drawn shape or in a one-sided project is
+  refused by name. Dragged along its outline (`UpdateModelTabs`),
+  Width and Thickness in Properties with the validation Problems at the
+  fields, Delete (`DeleteTabs` of either list): one undo step each.
+  Drawn as a bar across the cut, on both sides, hollow while no surface
+  operation cuts round the model. **Past the edge line** is a row of
+  both surface kinds' Boundary group, shown in a two-sided project with
+  *To the model's edge* and wherever it is not 0; its range and
+  boundary problems are on the row. **The loose error** is at the head
+  of the freeing operation's editor, an error strip naming the model,
+  with **Place tabs** (the model selected, the Tab tool armed, the
+  Design step); `part_on_one_tab` is listed with the model it is about.
+  A one-sided project's window is unchanged: its Tab tool places a
+  Profile's tab on a model, and no row is added. **Small fixes, each
+  with a test:** a tab as wide as its whole outline, on a heightmap and
+  on a hole's edge are validation Problems now (`model_tab_size`,
+  `model_tab_not_on_model`); `BelowSurfaceFloor`'s message names a
+  tab's top (a string only: the pass does not tell which floor it
+  was). **Found and fixed:** the app's generation digest did not hold
+  the model tabs, so a surface cut made before a tab was added was kept
+  and the export refused by the safety pass (S24); the digest holds
+  them now (`a_model_tab_changes_the_digest_of_the_surfaces_round_it`).
+  **Departures, for the maintainer:** no *Add evenly* for a model's
+  tabs; a new model tab takes the default size, not the last one typed;
+  model tabs are not in the Design Tree; the loose error is found by
+  the finding's shape and wording (`sides::loose_part`), not a code,
+  since an error prints no code; `model_tab_not_cut_round` is drawn
+  (hollow) but not raised as a warning. **Not checked by eye:** the bar
+  across the cut, the error strip and the Properties rows in either
+  theme; no picture was taken.
 
 ## Where it stands
 
@@ -2167,6 +2204,6 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | 31 | The stock from both faces. `dc_sim::Solid` (two fields and the `Turn`; open, thinnest, volume counted once, pieces), the plan's `turn` and a plan a face, `design_on`, the report a side with what is left between, a picture a face, `simulate --side`; on 2.5D operations of both sides. Waiting: the ball and the band (slice 28), the model tabs (slice 29) | done |
 | 32 | The window, simulate. Two fields in `Built`, the clock over two playbacks, the turn marker, the renderer, `View3::Bottom` | done |
 | 33 | Alignment holes and Centre in thickness. `dc_job::sides::alignment_holes` (pairs through `Turn::point`), `AddAlignmentHoles` (the circles in a group, one top-side Drill through the stock), the hint at the button, `ModelEdit::CentreInThickness` (the edge line at half the thickness) and its row in Properties; with it the joined tree's gate, slice 31's two tab tests, and the Simulate decisions of 2026-12-07 (the view with the switch, 9 for the Bottom view) | done |
-| 34 | The window, tabs and the error. The Tab tool on a model, Thickness, *Past the edge line*'s row, the loose error with *Place tabs* | |
+| 34 | The window, tabs and the error. The Tab tool on a model, Thickness, *Past the edge line*'s row, the loose error with *Place tabs*; with it the tab Problems of slice 29 and the model tabs in the generation digest | done |
 | 35 | Links and copies. Tabs through an update (by fraction from the anchor, or left for validation), tabs on a copy (each copy its own, new ids, two sides only) | done |
 | 36 | The spoon, the book and the exit | |

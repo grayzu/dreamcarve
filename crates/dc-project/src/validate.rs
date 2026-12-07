@@ -1824,15 +1824,21 @@ pub enum Problem {
         /// What it is on in place of a model's outline.
         why: NotOnModel,
     },
-    /// A model tab's width or thickness is not above 0, or its thickness
-    /// is above the stock's (two-sided functional spec, capability 163).
+    /// A model tab's width or thickness is not above 0, its thickness
+    /// is above the stock's, or its width is as long as its whole outline
+    /// (two-sided functional spec, capability 163): a bridge needs stock
+    /// either side of it, and a skin all round is a negative *Past the
+    /// edge line*.
     #[error(
-        "model tab `{tab}` has {field} {value_mm} mm; it must be greater than 0{most}",
-        most = match (*.field, .thickness_mm) {
-            ("thickness_mm", Some(thickness_mm)) => {
-                format!(" and at most the stock's thickness, {thickness_mm} mm")
-            }
-            _ => String::new(),
+        "model tab `{tab}` has {field} {value_mm} mm; {rule}",
+        rule = match (*.field, .thickness_mm, .outline_mm) {
+            (_, _, Some(outline_mm)) => format!(
+                "it must be less than its outline's whole length, {outline_mm} mm; to hold the part all round, leave a skin with a negative Past the edge line"
+            ),
+            ("thickness_mm", Some(thickness_mm), None) => format!(
+                "it must be greater than 0 and at most the stock's thickness, {thickness_mm} mm"
+            ),
+            _ => "it must be greater than 0".to_owned(),
         }
     )]
     ModelTabSize {
@@ -1844,6 +1850,10 @@ pub enum Problem {
         value_mm: f64,
         /// The stock's thickness, mm, where it is set.
         thickness_mm: Option<f64>,
+        /// The length of the tab's outline, placed, mm, when the width is
+        /// that or more; `None` for a width or a thickness that is no
+        /// size.
+        outline_mm: Option<f64>,
     },
     /// An enabled Photo V-Carve is on the bottom side (two-sided
     /// functional spec, capability 160, as amended on 2026-12-06): a
@@ -1956,6 +1966,25 @@ pub enum NotOnModel {
         /// How many profiles the definition has.
         count: usize,
     },
+    /// The profile is the edge of a hole in the model
+    /// ([`crate::FeatureDefinition::is_hole`]): a model's tab stands on
+    /// its outer edge, where the cut round it is.
+    Hole {
+        /// The instance.
+        instance: InstanceId,
+        /// Its display name.
+        name: String,
+        /// The profile.
+        profile: usize,
+    },
+    /// The model is a heightmap, which has no edge line for a tab to be
+    /// centred on: seen from below it is its flat base.
+    Heightmap {
+        /// The instance.
+        instance: InstanceId,
+        /// Its display name.
+        name: String,
+    },
 }
 
 impl fmt::Display for NotOnModel {
@@ -1975,6 +2004,18 @@ impl fmt::Display for NotOnModel {
             } => write!(
                 f,
                 "profile {profile} of instance `{instance}`, whose definition has {count} profile(s), numbered from 0"
+            ),
+            Self::Hole {
+                instance,
+                name,
+                profile,
+            } => write!(
+                f,
+                "the edge of a hole in `{name}` (`{instance}`, profile {profile}); a model's tab stands on its outer edge, where the cut round it is"
+            ),
+            Self::Heightmap { instance, name } => write!(
+                f,
+                "`{name}` (`{instance}`), a heightmap, which has no edge line for a tab to stand on; delete the tab, or leave a skin with a negative Past the edge line"
             ),
         }
     }
@@ -2671,10 +2712,12 @@ impl Problem {
                 Some(format!("operations[{operation}].past_edge_mm"))
             }
             Self::ModelTabNotOnModel { tab, why } => Some(match why {
-                NotOnModel::NoInstance { .. } | NotOnModel::Shape { .. } => {
-                    format!("model_tabs[{tab}].instance")
+                NotOnModel::NoInstance { .. }
+                | NotOnModel::Shape { .. }
+                | NotOnModel::Heightmap { .. } => format!("model_tabs[{tab}].instance"),
+                NotOnModel::NoProfile { .. } | NotOnModel::Hole { .. } => {
+                    format!("model_tabs[{tab}].profile")
                 }
-                NotOnModel::NoProfile { .. } => format!("model_tabs[{tab}].profile"),
             }),
             Self::ModelTabSize { tab, field, .. } => Some(format!("model_tabs[{tab}].{field}")),
             Self::PhotoOnBottomSide { operation, .. } => {
@@ -6081,16 +6124,55 @@ impl Validator {
                         name: instance.name.clone(),
                     })
                 }
-                (Some(instance), Some(definition)) => definition
-                    .profiles
-                    .get(tab.profile)
-                    .is_none()
-                    .then(|| NotOnModel::NoProfile {
-                        instance: instance.id.clone(),
-                        profile: tab.profile,
-                        count: definition.profiles.len(),
-                    }),
+                (Some(instance), Some(definition)) => {
+                    let heightmap = definition.model.as_ref().is_some_and(|id| {
+                        p.models
+                            .iter()
+                            .any(|m| m.id == *id && matches!(m.shape, ModelShape::Heightmap(_)))
+                    });
+                    if definition.profiles.get(tab.profile).is_none() {
+                        Some(NotOnModel::NoProfile {
+                            instance: instance.id.clone(),
+                            profile: tab.profile,
+                            count: definition.profiles.len(),
+                        })
+                    } else if heightmap {
+                        Some(NotOnModel::Heightmap {
+                            instance: instance.id.clone(),
+                            name: instance.name.clone(),
+                        })
+                    } else if definition.is_hole(tab.profile) {
+                        Some(NotOnModel::Hole {
+                            instance: instance.id.clone(),
+                            name: instance.name.clone(),
+                            profile: tab.profile,
+                        })
+                    } else {
+                        None
+                    }
+                }
             };
+            // The outline the tab stands on, placed, for its length.
+            let outline_mm = instance
+                .zip(definition)
+                .and_then(|(i, d)| Some((i, d.profiles.get(tab.profile)?)))
+                .filter(|(_, profile)| profile.is_closed())
+                .and_then(|(i, profile)| i.transform.apply_polyline(profile).ok())
+                .map(|placed| placed.length_mm())
+                .filter(|length_mm| length_mm.is_finite() && *length_mm > 0.0);
+            if why.is_none()
+                && let Some(outline_mm) = outline_mm
+                && tab.width_mm.is_finite()
+                && tab.width_mm >= outline_mm
+            {
+                self.problems.push(Problem::ModelTabSize {
+                    tab: tab.id.clone(),
+                    field: "width_mm",
+                    value_mm: tab.width_mm,
+                    thickness_mm: p.stock.thickness_mm.filter(|t| t.is_finite()),
+                    outline_mm: Some(outline_mm),
+                });
+            }
             if let Some(why) = why {
                 self.problems.push(Problem::ModelTabNotOnModel {
                     tab: tab.id.clone(),
@@ -6114,6 +6196,7 @@ impl Validator {
                     field,
                     value_mm,
                     thickness_mm,
+                    outline_mm: None,
                 });
             }
         }

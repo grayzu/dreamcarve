@@ -737,6 +737,7 @@ impl App {
             .collect();
         let new_tabs: Vec<TabId> = match command {
             Command::AddTab(tab) => vec![tab.id.clone()],
+            Command::AddModelTab(tab) => vec![tab.id.clone()],
             _ => Vec::new(),
         };
         let new_bitmaps: Vec<BitmapId> = after
