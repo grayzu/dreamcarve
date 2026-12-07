@@ -16,7 +16,7 @@
 use super::*;
 use crate::emit::{EmitOp, ProgramSplit, emit_programs, side_lines};
 use dc_cam::{generate_pocket, generate_profile};
-use dc_project::test_support::{photo_project, sample_pocket, two_sided_project};
+use dc_project::test_support::{photo_project, sample_pocket};
 use dc_project::{Face, Flip, PostProcessorRef, SideError, Sides};
 
 const FLIPS: [Flip; 2] = [Flip::LeftToRight, Flip::FrontToBack];
@@ -432,39 +432,12 @@ fn a_bottom_program_of_the_other_flip_is_refused() {
 }
 
 /// What the emitter still refuses of a two-sided project, whatever its
-/// caller checked: a surface operation that cuts round a model with
-/// tabs (slice 29 builds a model's tabs into the surface; written now,
-/// the program would cut them away), and a Photo V-Carve on the bottom
-/// (a picture has no mirrored form).
+/// caller checked: a Photo V-Carve on the bottom (a picture has no
+/// mirrored form). A surface operation that cuts round a model with
+/// tabs is no longer one: `surface::sides` holds its programs to the
+/// tabs.
 #[test]
-fn a_surface_run_round_a_tabbed_model_and_a_bottom_photo_are_refused_by_name() {
-    let project = two_sided_project();
-    assert_eq!(project.model_tabs.len(), 4);
-    let tool = project.tools[0].clone();
-    for face in [Face::Top, Face::Bottom] {
-        let view = project.on_side(face).unwrap();
-        let rough = view
-            .operations
-            .iter()
-            .find(|op| matches!(op, Operation::SurfaceRough(_)))
-            .unwrap()
-            .clone();
-        let run = EmitOp {
-            face,
-            ..(rough.clone(), tool.clone(), one_cut(20.0)).into()
-        };
-        let err = emit_programs(&project, &[run], ProgramSplit::ProjectDefault, "2026-10-15")
-            .unwrap_err();
-        assert_eq!(
-            err.to_string(),
-            format!(
-                "operation `{}` cuts round instance `i1`, a model with tabs, and this build of DreamCarve cannot leave a model's tabs standing yet (two-sided machining, slice 29); nothing is exported",
-                rough.id()
-            ),
-            "{face:?}: {err:?}"
-        );
-    }
-
+fn a_bottom_photo_is_refused_by_name() {
     let mut photo = photo_project();
     photo.stock.sides = Sides::Two {
         flip: Flip::LeftToRight,

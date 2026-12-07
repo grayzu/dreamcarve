@@ -20,6 +20,7 @@
 
 use super::*;
 use dc_geometry::mesh::shapes::TwoFaced;
+use dc_project::test_support::two_sided_project;
 use dc_project::{Face, Flip, Sides, Turn};
 
 /// How far past the edge line each side's operations go, mm.
@@ -408,4 +409,237 @@ fn a_top_surface_toolpath_written_for_the_bottom_is_refused() {
         ),
         "{err:?}"
     );
+}
+
+// ── A model's tabs (slice 29) ───────────────────────────────────────
+
+/// The two-sided fixture's ball: six corners, 10 mm from its centre at
+/// (30, 30, 13) in 60 × 60 × 26 mm, so its outline is a square on its
+/// corner and its edge line is level at 13 mm. Its tabs are 6 mm wide
+/// and 6 mm thick, one at the middle of each side of the outline.
+const TAB_MM: f64 = 6.0;
+const EDGE_MM: f64 = 13.0;
+const THICKNESS_MM: f64 = 26.0;
+
+/// How far the project's point `p` is into the body of the fixture's
+/// tab whose point is (`x`, `y`) from the ball's centre, seen from
+/// above, mm: the least of how far it is inside the bar's two sides
+/// and outside the outline; below 0 outside the body. By hand: the
+/// outline's side through (`x`, `y`) runs square to the line from the
+/// centre, 7.07 mm from it, and the tab is the bar half its width
+/// either way along that side, running outward.
+fn in_tab_mm(p: Point, (x, y): (f64, f64)) -> f64 {
+    let far_mm = x.hypot(y);
+    let (ox, oy) = (x / far_mm, y / far_mm);
+    let (dx, dy) = (p.x - 30.0, p.y - 30.0);
+    let outward_mm = dx * ox + dy * oy - far_mm;
+    let across_mm = (dx * oy - dy * ox).abs();
+    outward_mm.min(TAB_MM / 2.0 - across_mm)
+}
+
+/// The fixture with the tabs at `tabs` alone, each given by its point
+/// from the ball's centre, and its four surface operations (its Drill,
+/// which is no surface's, left out); with each operation's runs,
+/// generated in its side's view.
+fn tabbed(tabs: &[(f64, f64)], flip: Flip) -> (Project, Vec<EmitOp>) {
+    let mut project = two_sided_project();
+    project.stock.sides = Sides::Two { flip };
+    project
+        .operations
+        .retain(|op| matches!(op, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_)));
+    project
+        .model_tabs
+        .retain(|tab| tabs.contains(&(tab.x_mm, tab.y_mm)));
+    assert_eq!(project.model_tabs.len(), tabs.len());
+    let runs = runs(&project);
+    (project, runs)
+}
+
+const FOUR_TABS: [(f64, f64); 4] = [(5.0, 5.0), (-5.0, 5.0), (-5.0, -5.0), (5.0, -5.0)];
+
+/// Acceptance 200 and 204, S23 on a tab and S29's second half, on the
+/// written programs. The committed two-sided fixture's surface
+/// operations, a rough and a finish a side round a ball with four tabs,
+/// are written by all six post-processors in every split (and once in
+/// inches), and every program has passed the whole safety pass against
+/// its own side's view. Then two of the four tabs
+/// alone, which are not each other's mirror images, with both flips.
+/// Read back, each side's moves brought to project space:
+///
+/// - no cutting move ends with the tool's tip inside a tab's body under
+///   the tab's top, 3 mm above the edge line as that side sees it;
+/// - each side does cut beside the tabs, down past their tops, and
+///   rides over them.
+#[test]
+fn a_tabbed_model_passes_on_six_posts_and_both_splits() {
+    let two = [(-5.0, 5.0), (5.0, -5.0)];
+    type Case<'a> = (&'a [(f64, f64)], Flip, &'a [&'a str]);
+    let cases: [Case<'_>; 3] = [
+        (&FOUR_TABS, Flip::LeftToRight, &POSTS),
+        (&two, Flip::LeftToRight, &["grblhal"]),
+        (&two, Flip::FrontToBack, &["linuxcnc"]),
+    ];
+    for (tabs, flip, posts) in cases {
+        let (fixture, ops) = tabbed(tabs, flip);
+        assert_eq!(ops.len(), 4);
+        let turn = Turn::of(&fixture).unwrap();
+        for post in posts {
+            for units in [Units::Mm, Units::Inch] {
+                // Inches once, with the four tabs.
+                if units == Units::Inch && (tabs.len() != 4 || *post != "grblhal") {
+                    continue;
+                }
+                let project = on_post(&fixture, post, units);
+                let tolerance_mm = height_tolerance_mm(units);
+                for split in splits(&project) {
+                    let case = format!(
+                        "{} tabs, {flip:?}, {post} in {units:?}, {split:?}",
+                        tabs.len()
+                    );
+                    let (programs, _) = emit_programs(&project, &ops, split, DATE)
+                        .unwrap_or_else(|e| panic!("{case}: {e}"));
+                    let (mut over, mut beside) = ([0_usize; 2], [0_usize; 2]);
+                    for program in &programs {
+                        let face = program.face.unwrap_or_else(|| panic!("{case}: no side"));
+                        let side = usize::from(face == Face::Bottom);
+                        let view = project.on_side(face).unwrap();
+                        // Half the thickness above the line, in either
+                        // view: the line is the middle of the stock.
+                        let top_mm = match face {
+                            Face::Top => EDGE_MM,
+                            Face::Bottom => THICKNESS_MM - EDGE_MM,
+                        } + TAB_MM / 2.0;
+                        for (_, to, _) in cutting_moves(&view, &program.text) {
+                            let p = match face {
+                                Face::Top => to.xy(),
+                                Face::Bottom => turn.point(to.xy()),
+                            };
+                            let into_mm = tabs
+                                .iter()
+                                .map(|tab| in_tab_mm(p, *tab))
+                                .fold(f64::NEG_INFINITY, f64::max);
+                            if into_mm > 0.01 {
+                                over[side] += 1;
+                                assert!(
+                                    to.z >= top_mm - tolerance_mm,
+                                    "{case}, the {} side: the tip at {to:?} is in a tab, under its top at {top_mm}",
+                                    face.as_str()
+                                );
+                            } else if into_mm > -8.0 && to.z < top_mm - 1.0 {
+                                beside[side] += 1;
+                            }
+                        }
+                    }
+                    assert!(
+                        over.iter().all(|n| *n >= 20) && beside.iter().all(|n| *n >= 20),
+                        "{case}: {over:?} ends over a tab and {beside:?} beside one, a side"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Sabotage, S23 on a tab and S29's second half. One block of each
+/// side's good finish that ends over a tab, at the tab's top, lowered
+/// half a millimetre into the tab, is refused with the operation and
+/// the line: the pass makes each side's surface again from that side's
+/// view of the project, tabs and all, whatever it was handed. (Half a
+/// millimetre under a tab's top is 2.5 mm above the edge line and 3 mm
+/// above where the side stops, 0.5 mm past the line as the fixture has
+/// it: with no tab there the move would be allowed.)
+#[test]
+fn a_program_lowered_into_a_tab_is_refused() {
+    let tabs = [(-5.0, 5.0), (5.0, -5.0)];
+    for flip in [Flip::LeftToRight, Flip::FrontToBack] {
+        let (fixture, ops) = tabbed(&tabs, flip);
+        let turn = Turn::of(&fixture).unwrap();
+        for face in [Face::Top, Face::Bottom] {
+            let entry = ops
+                .iter()
+                .find(|o| o.face == face && matches!(o.op, Operation::SurfaceFinish(_)))
+                .expect("the side's finish")
+                .clone();
+            let id = entry.op.id().clone();
+            let project = on_post(&fixture, "grblhal", Units::Mm);
+            let (programs, _) = emit_programs(
+                &project,
+                std::slice::from_ref(&entry),
+                ProgramSplit::ProjectDefault,
+                DATE,
+            )
+            .unwrap();
+            let [program] = &programs[..] else {
+                panic!("{} programs for one operation", programs.len());
+            };
+            assert_eq!(program.face, Some(face));
+            let view = project.on_side(face).unwrap();
+            let definition = view.post_processor.resolve().unwrap();
+            let transform = MachineTransform::new(&view, &definition).unwrap();
+            let model = CycleModel {
+                units: transform.output_units(),
+                ..CycleModel::of(&definition)
+            };
+            let written = Written {
+                project: view,
+                op: entry.op,
+                tool: entry.tool,
+                text: program.text.clone(),
+                blocks: parse_program_with(&program.text, &model).unwrap(),
+                transform,
+            };
+            written
+                .held(&written.text)
+                .unwrap_or_else(|e| panic!("{flip:?} {face:?}, the good program: {e}"));
+            let top_mm = THICKNESS_MM / 2.0 + TAB_MM / 2.0;
+            let into_mm = |q: Point| {
+                let p = match face {
+                    Face::Top => q,
+                    Face::Bottom => turn.point(q),
+                };
+                tabs.iter()
+                    .map(|tab| in_tab_mm(p, *tab))
+                    .fold(f64::NEG_INFINITY, f64::max)
+            };
+            // Deepest in a tab's body, in plan.
+            let (line, _, to) =
+                written.pick(|_, to| (into_mm(to.xy()) > 0.5).then_some(-into_mm(to.xy())));
+            assert!(
+                (to.z - top_mm).abs() < 0.01,
+                "{flip:?} {face:?}: over a tab the good program is at {to:?}, the tab's top {top_mm}"
+            );
+            let low = Point3::new(to.x, to.y, top_mm - 0.5);
+            let result = written.held(&written.with_end(line, low));
+            assert!(
+                matches!(
+                    &result,
+                    Err(ExportError::BelowSurfaceFloor { op, line: at, .. }
+                        | ExportError::InsideModel { op, line: at, .. })
+                        if *op == id && *at == line
+                ),
+                "{flip:?} {face:?}, line {line}: {result:?}"
+            );
+            // With the tabs taken out of the project, that block is not
+            // what is refused: it was the tab that refused it.
+            let mut bare = Written {
+                project: written.project.clone(),
+                op: written.op.clone(),
+                tool: written.tool.clone(),
+                text: written.text.clone(),
+                blocks: Vec::new(),
+                transform: MachineTransform::new(&written.project, &definition).unwrap(),
+            };
+            bare.project.model_tabs.clear();
+            let lone = written.with_end(line, low);
+            let result = bare.held(&lone);
+            assert!(
+                !matches!(
+                    &result,
+                    Err(ExportError::BelowSurfaceFloor { line: at, .. }
+                        | ExportError::InsideModel { line: at, .. }) if *at == line
+                ),
+                "{flip:?} {face:?}, line {line}, no tab: {result:?}"
+            );
+        }
+    }
 }
