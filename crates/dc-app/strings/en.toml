@@ -1814,7 +1814,7 @@ bottom = "Bottom {depth} below the stock top"
 bottom_unknown = "Set the stock's thickness to place the model in Z."
 # Two-sided machining (capability 158): a model placed in the thickness.
 centre = "Centre in thickness"
-centre_help = "Moves the model up or down, keeping its height, so that its edge line, where both sides cut to, is half way up the stock."
+centre_help = "Moves the model up or down, keeping its height, so that as much stock is left above it as below it."
 centre_read_back = "{above} of stock above the model, {below} below it"
 turn_x = "Turn X"
 turn_y = "Turn Y"

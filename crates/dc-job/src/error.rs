@@ -219,33 +219,6 @@ pub enum JobError {
     /// side, or a stock that cannot be turned over.
     #[error(transparent)]
     Side(#[from] dc_project::SideError),
-    /// *Centre in thickness* was asked of a model that has no edge line
-    /// to centre: a heightmap, or an instance that cannot be placed
-    /// ([`crate::model::ModelEdit::CentreInThickness`]).
-    #[error(
-        "model `{name}` has no edge line to centre in the thickness: only a mesh placed with \
-         its top and its bottom has one"
-    )]
-    NoEdgeLine {
-        /// The model's name.
-        name: String,
-    },
-    /// Centred on its edge line, a model would stand out of the stock
-    /// ([`crate::model::ModelEdit::CentreInThickness`]).
-    #[error(
-        "model `{name}` would stand {above_mm:.3} mm above the stock top and {below_mm:.3} mm \
-         below its bottom with its edge line half way up: make the stock thicker, or the model \
-         smaller"
-    )]
-    CentredOutOfStock {
-        /// The model's name.
-        name: String,
-        /// How far its top would be above the stock top, mm; 0 if not.
-        above_mm: f64,
-        /// How far its bottom would be below the stock bottom, mm; 0 if
-        /// not.
-        below_mm: f64,
-    },
     /// *Centre in thickness* was asked of a model taller than the stock
     /// is thick ([`crate::model::ModelEdit::CentreInThickness`]): it
     /// cannot be inside the stock however it is placed.

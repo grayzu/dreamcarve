@@ -61,16 +61,12 @@ Go to the **Stock** step.
 ## 3. Put the spoon in the middle of the stock
 
 On the **Design** step, click the spoon. Its Properties show **Top**,
-how far its highest point is below the stock top. Set it to **1.5**.
-The line under it reads back the stock left on each face, 1.5 mm
-above the spoon and 1.5 mm below it. Each side then has a little to
-finish into.
-
-**Centre in thickness**, beside it, would put the spoon's edge line
-half way up the stock. This spoon's edge climbs along its handle, and
-in 25 mm stock centring the edge would push the spoon out of the
-bottom, so the button refuses and says why. In stock 32 mm thick or
-more it works.
+how far its highest point is below the stock top, and, in a two-sided
+project, **Centre in thickness** with a line under it that reads back
+the stock left on each face. Click **Centre in thickness**. The spoon,
+22 mm tall in 25 mm stock, moves down so that the line reads *1.50 mm
+of stock above the model, 1.50 mm below it*. Each side then has a
+little to finish into.
 
 ## 4. The tools
 

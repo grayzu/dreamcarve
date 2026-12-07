@@ -116,7 +116,7 @@ In a project cut from [two sides](two-sided.md) both are errors
 (`model_outside_stock`), since both faces of the model are cut: the
 model must lie inside the stock. Its Properties then add, under the
 bottom's depth, **Centre in thickness**, which moves the model up or
-down so that its edge line is half way up the stock, and a line that
+down so that as much stock is left above it as below it, and a line that
 reads back the stock above the model and below it
 ([Placing a model in the thickness](two-sided.md#placing-a-model-in-the-thickness)).
 A heightmap is its own flat base when seen from the bottom side.

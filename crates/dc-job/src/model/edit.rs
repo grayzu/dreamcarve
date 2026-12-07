@@ -121,11 +121,11 @@ pub enum ModelEdit {
     /// open in the app.
     Follow(bool),
     /// *Centre in thickness* for one instance of a model in a two-sided
-    /// project (two-sided functional spec, capability 158): the model
-    /// moved in Z, keeping its height, so that its edge line
-    /// ([`dc_cam::surface::model_edge_line_mm`], the line both sides cut
-    /// to) is half way up the stock, with as much stock above it as
-    /// below.
+    /// project (two-sided functional spec, capability 158; the
+    /// maintainer's decision of 2026-12-07): the model moved in Z,
+    /// keeping its height, so that its overall height, from its bottom to
+    /// its top, is centred in the stock's thickness, with as much stock
+    /// above it as below. A mesh or a heightmap alike.
     CentreInThickness {
         /// The instance.
         instance: InstanceId,
@@ -258,44 +258,53 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
 }
 
 /// [`ModelEdit::CentreInThickness`]: the instance `instance` of model
-/// `id` moved in Z by what puts its edge line half way up the stock.
-/// The move is rounded as every height an edit sets, and both heights
-/// move by it, so the model keeps its height to the bit and a second
-/// centring moves nothing.
+/// `id` moved in Z so that the stock above it and below it are equal:
+/// its bottom at `(T − h) / 2` and its top `h` above that, `h` its
+/// height. The heights are not rounded to the six places an edit
+/// usually keeps: rounding either would leave the two sides unequal by
+/// up to a millionth of a millimetre, or change the model's height
+/// (its scale). One already centred within 10⁻⁹ mm is left as it is, so
+/// a second centring moves nothing.
+///
+/// It succeeds whenever the model is no taller than the stock, within
+/// [`EPS_MM`], and is refused by name when it is taller
+/// ([`JobError::ModelTallerThanStock`]).
 fn centre_in_thickness(
     project: &mut Project,
     id: &ModelId,
     instance: &InstanceId,
 ) -> Result<(), JobError> {
-    // Only a stock cut from both sides has its middle to centre on.
+    // Only a stock cut from both sides has two faces to leave stock at.
     Turn::of(project)?;
     let thickness_mm = project
         .stock
         .thickness_mm
         .ok_or(JobError::ModelNeedsThickness)?;
     let name = find(project, id)?.name.clone();
-    instance_mut(project, id, instance)?;
-    let edge_mm = dc_cam::surface::model_edge_line_mm(project, instance)
-        .ok_or_else(|| JobError::NoEdgeLine { name: name.clone() })?;
     let placed = instance_mut(project, id, instance)?;
     let (top, bottom) = heights_of(placed)?;
-    let rise_mm = round_length_mm(thickness_mm / 2.0 - edge_mm);
-    let z_top_mm = round_length_mm(top + rise_mm);
-    let z_bottom_mm = round_length_mm(bottom + rise_mm);
-    check_heights(&name, z_top_mm, z_bottom_mm)?;
-    // Placed so, the model would stand out of the stock: what two
-    // sides cannot cut (validation's `model_outside_stock`).
-    if z_top_mm > thickness_mm + EPS_MM || z_bottom_mm < -EPS_MM {
-        return Err(JobError::CentredOutOfStock {
+    let height_mm = top - bottom;
+    if height_mm > thickness_mm + EPS_MM {
+        return Err(JobError::ModelTallerThanStock {
             name,
-            above_mm: (z_top_mm - thickness_mm).max(0.0),
-            below_mm: (-z_bottom_mm).max(0.0),
+            height_mm,
+            thickness_mm,
         });
     }
+    if ((thickness_mm - top) - bottom).abs() <= CENTRED_MM {
+        return Ok(());
+    }
+    let z_bottom_mm = (thickness_mm - height_mm) / 2.0;
+    let z_top_mm = z_bottom_mm + height_mm;
+    check_heights(&name, z_top_mm, z_bottom_mm)?;
     placed.z_top_mm = Some(z_top_mm);
     placed.z_bottom_mm = Some(z_bottom_mm);
     Ok(())
 }
+
+/// How near equal the stock above and below a model must be for it to
+/// be centred in the thickness already, mm.
+const CENTRED_MM: f64 = 1e-9;
 
 /// `project`, whose stock's thickness was `thickness_before_mm` and is
 /// now what it holds, with every model's Top kept (design, "Data model →

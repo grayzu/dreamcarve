@@ -71,7 +71,6 @@ pub use feed::descent_feed_mm_min;
 pub use held::{Beside, HOLD_LEAST_MM, Held, Holding, ONE_PLACE_SHARE, holding, loose_parts};
 pub use kept::{KEPT_CONTACT_TOLERANCE_MM, Kept, KeptRun};
 pub use refined::{FINE_CELL_MM, MAX_TILES_HELD, Refined};
-pub use rim::model_edge_line_mm;
 pub use rough::{RoughArea, surface_rough_areas};
 pub use section::{
     ROUGH_SECTION_BUDGET, Section, Sections, WATERLINE_SECTION_BUDGET,

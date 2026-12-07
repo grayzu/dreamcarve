@@ -1584,6 +1584,26 @@ Model layer draws the project's models, never a view's.
   (`JobError::NoEdgeLine`). Properties reads back the stock above the
   model and below it, under Bottom, in a two-sided project only.
 
+*As built (the maintainer's decision of 2026-12-07), replacing slice
+33's:* **Centre in thickness centres the model's overall height**, as
+drafted above: `z_bottom = (T − h) / 2`, `z_top = z_bottom + h`, `h`
+the model's height as placed, so the stock above and below it are equal
+within 10⁻⁹ mm and the height is kept within 10⁻⁹ mm. Not rounded to
+six places, a departure from the draft: rounding either height would
+leave the two sides unequal by up to 10⁻⁶ mm or change the model's
+height, which is its scale. A model already centred within 10⁻⁹ mm is
+left as it is, so a second press is nothing to do. It always succeeds
+when the model is no taller than the stock (within `EPS_MM`), a mesh or
+a heightmap alike, and is refused by name only when the model is taller
+(`JobError::ModelTallerThanStock`). `model_edge_line_mm`,
+`JobError::CentredOutOfStock` and `JobError::NoEdgeLine` are gone. The
+help reads *Moves the model up or down, keeping its height, so that as
+much stock is left above it as below it.* Measured (`dc_job`
+`tests/sides/centre.rs`): the lens, the ball, the spoon in 25 mm stock
+(1.5 mm each way) and the relief's heightmap, both flips, from low and
+from high, equal within 10⁻⁹ mm; the lens in stock exactly its height
+leaves nothing either way.
+
 *As built (slice 35):* `dc_job::model::reseat_model_tab` is the rule
 above, called by `apply_update` for each model tab on a changed outline;
 a tab whose place cannot be worked out (no such old profile, a new

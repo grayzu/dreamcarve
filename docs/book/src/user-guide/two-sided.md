@@ -91,23 +91,17 @@ In a two-sided project the model's Properties have, under the bottom's
 depth, **Centre in thickness** and a line that reads back the stock
 above the model and below it (*… of stock above the model, … below
 it*). **Centre in thickness** moves the model up or down, keeping its
-height, so that its **edge line** (below) is half way up
-the stock. Both sides then cut to the middle of the stock round the
-model. For a model whose edge line is half way up the model, a ball,
-that is the model centred. For one whose edge is not half way up, or
-climbs along it, the model is not as much above as below. If centring
-it so would put part of it outside the stock, the button refuses, by
-name: *model `spoon` would stand … mm above the stock top and … mm
-below its bottom with its edge line half way up: make the stock
-thicker, or the model smaller*. Set **Top** yourself instead.
-
-<!-- Centre in thickness puts the edge line, not the model's middle, at half the thickness (slice 33, the coordinator's brief of 2026-12-07); the maintainer has not confirmed it. -->
+height, so that as much stock is left above it as below it: a spoon
+22 mm tall in 25 mm stock gets 1.5 mm above and 1.5 mm below. It works
+whenever the model is no taller than the stock; one taller is refused,
+by name: *model `spoon` is … mm tall, taller than the stock's … mm:
+make the stock thicker, or the model smaller*.
 
 A **heightmap** in a two-sided project is a picture of a surface with
 nothing under it: seen from below it is its own flat base. A surface
-operation on the bottom side cuts it as a plane. It has no edge line,
-so Centre in thickness refuses it (*no edge line*), and it cannot
-carry tabs of its own.
+operation on the bottom side cuts it as a plane. Centre in thickness
+centres it as it does a mesh. It has no edge line, so it cannot carry
+tabs of its own.
 
 ## Alignment holes
 
@@ -559,10 +553,9 @@ nothing: that operation cuts it away. The operation's editor says the
 error at its head, with **Place tabs**, which selects the model and
 takes you to the Design step with the Tab tool.
 
-**Centre in thickness is refused.** The model, with its edge line half
-way up the stock, would stand out of it. Use thicker stock, or set
-**Top** so the model is inside the stock with its edge line where it
-falls.
+**Centre in thickness is refused.** The model is taller than the stock
+is thick, so it cannot be inside it however it is placed. Use thicker
+stock, or make the model smaller.
 
 **Sides cannot go back to One.** Something in the project belongs to
 two sides only; the line under the row names it. Move or delete it.
