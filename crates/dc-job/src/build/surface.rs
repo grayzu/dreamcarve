@@ -43,9 +43,17 @@
 //!   their rim: for a finish that stops there too that is the surface
 //!   itself and the rule is as above, and for a finish with any other
 //!   boundary, which goes on down there, the rough's bounds count only
-//!   inside the outline. A rough
+//!   inside the outline. A rough clears only what it cuts (decided
+//!   2026-12-06): one whose cutter fits at none of its levels at or
+//!   above the finish's floor (every such level's regions, inset by
+//!   its radius and its radial leave less [`REACH_TOLERANCE_MM`], are
+//!   empty) cuts nothing there and clears nothing, as a rough whose
+//!   tool fits at no level at all does (`surface_no_room`), and one
 //!   whose levels cannot be made, or that has no level with anything
-//!   to clear at or above the finish's floor, clears nothing.
+//!   to clear at or above the finish's floor. A finish after such a
+//!   rough alone is told what it is told with no rough at all, and
+//!   that the rough cuts nothing there. A rough that cuts at one level
+//!   is counted at all of them, by their bounds, as above.
 //! - **What a Pocket clears** counts when the Pocket is enabled, is
 //!   before the finish in cut order, is no rest Pocket, has a depth, and
 //!   its floor (`thickness − depth`) is at or below the finish's floor
@@ -144,6 +152,18 @@ impl std::fmt::Display for FinishOutsideRough {
                 "no Surface Rough before it cuts its models, and its tool reaches {} mm past what the Pockets before it clear, where it would meet uncut stock up to {depth} mm deep; add a Surface Rough of the same models above it in the list, or set its boundary inside the Pocket",
                 rounded(past_mm)
             ),
+            (roughs, None) => {
+                let names: Vec<String> = roughs
+                    .iter()
+                    .map(|id| format!("operation `{id}`"))
+                    .collect();
+                write!(
+                    f,
+                    "{} before it {} nothing where it cuts, so its tool would meet uncut stock up to {depth} mm deep; give the rough a tool that fits, or let this operation cut at full depth",
+                    names.join(" and "),
+                    if roughs.len() == 1 { "cuts" } else { "cut" }
+                )
+            }
             (roughs, past_mm) => {
                 let names: Vec<String> = roughs
                     .iter()
@@ -249,6 +269,23 @@ fn rough_cleared(
     // A rough's levels mostly share their bounds: each distinct one is
     // worked out once.
     let mut last: Option<&RoughArea> = None;
+    // A rough clears only what it cuts: one whose cutter fits at none
+    // of its levels at or above the finish's floor cuts nothing there,
+    // and clears nothing. Where the cutter's centre may be at a level
+    // is its radius and the radial leave inside the level's regions
+    // ([`RoughArea::regions`]); less the tolerance here, since the ring
+    // round a model is as wide as the cutter and its leave and no
+    // wider, and the centre's place in it is a line, which an inset by
+    // the whole of it leaves nothing of.
+    let centre_inset_mm = (reach_mm + rough.leave_radial_mm.max(0.0) - REACH_TOLERANCE_MM).max(0.0);
+    let cuts = areas
+        .iter()
+        .filter(|area| area.z_mm >= floor_z_mm - LEVEL_TOLERANCE_MM)
+        .flat_map(|area| &area.regions)
+        .any(|region| !inset_region(region, centre_inset_mm, TOLERANCE_MM).is_empty());
+    if !cuts {
+        return Vec::new();
+    }
     for area in &areas {
         if area.z_mm < floor_z_mm - LEVEL_TOLERANCE_MM
             || last.is_some_and(|l| l.bounds == area.bounds)
