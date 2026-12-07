@@ -1,8 +1,14 @@
 # Phase 7 addendum: Two-sided machining — Design Spec
 
-**Status:** draft, written 2026-12-06 against the phase 7 branch at
-`a264c7ff` (format 33, unreleased). A slice amends it in the commit that
-changes what it describes.
+**Status:** written 2026-12-06 against the phase 7 branch at
+`a264c7ff` (format 33, unreleased); its main decisions agreed by the
+maintainer the same day: a side is not a board (the code's name is
+`Face`), one mirror applied once through a side view of the project,
+the stock as two heightfields, format 33 kept, the never-loose check
+from the project alone with the thresholds given here, and slices 23 to
+36. "Open questions" says which of its questions are settled and which
+one is open. A slice amends it in the commit that changes what it
+describes.
 **Functional spec:** `two-sided.md` (capabilities 155–170, acceptance
 195–207, S28–S30), accepted 2026-12-06.
 **Augments:** `design.md`. Slice numbers continue from its 22.
@@ -1116,21 +1122,24 @@ Slice 31's two tests of tabs are added once 29 is in.
 
 ## Open questions
 
-Design questions, each with what this spec takes. 3 to 6 are places
+Design questions, each with what this spec takes. 3 to 7 are places
 where the functional spec is wrong or cannot be met as written; they
 are the maintainer's to settle and are not reinterpreted silently.
+On 2026-12-06 the maintainer agreed 1, 2 and 9 and settled 3 to 6 as
+taken, and the functional spec was amended to say them. **7 is open.**
+The rest stand as taken until someone asks.
 
 | # | Question | Taken, and why |
 | --- | --- | --- |
-| 1 | Is a side a board, and does this need an ADR? | A side is not a board: a board is other stock with its own plan, a side is the same stock and shares one solid. It is like a board only at emission (a setup of its own). No new ADR: ADR-0003 is amended, and the mirror is ADR-0001 applied, not changed. |
-| 2 | Format 33 or 34? | 33, no migration: 33 is unreleased, every new field is absent at its default, and a one-sided project must save nothing new (functional 169). 34, with a step that changes nothing, if `v0.7.0` is tagged first. |
-| 3 | **Functional 155** refuses the switch back to One only "while the bottom side has operations". A model tab, a bottom-side Profile tab and a *Past the edge line* have no meaning with one side, and 169 says a one-sided project saves nothing new. | The switch back is also refused while any of those exist, with the reason. Deleting them silently was the alternative. |
-| 4 | **Functional 160 and 165 disagree.** 160 and 168 fix the cut order: all of the top, one turn, all of the bottom. Then a bottom rough can never be cut before a top finish, and the sequence 165 warns of (and open question 7 allows) cannot be written at all: it needs two turns. | One turn, as 160 and 168 say. `side_order` is raised from the list's order, where a file can still say it, and tells the user the top is cut first. Acceptance 202 is carried in that reading. Either drop 165's second half, or allow more than one turn (a larger change: programs, the simulation and S29 all count turns). |
-| 5 | **Functional 155 and 163 disagree** on tabs: "every placed tab belongs to one side", and a model's tab is left by both sides. And an Inlay's male board has no side, though S28 has every program name one. | A Profile's tab has a side; a model tab has none. A male program is of neither side, named `-male-` as now, with no side line. |
-| 6 | **Functional 160: "every kind works on either side."** A Photo V-Carve carves a picture, and a bitmap is a rectangle with pixels and no transform: mirroring it means a mirrored reading of its pixels in every reader, or a second picture. A surface operation on a heightmap from below sees a flat face. | Photo V-Carve on the bottom is refused (`photo_on_bottom_side`) in this sub-phase; every other kind works. A heightmap from below is its flat underside, which is true and is cut as a plane. The cost of the picture is a pixel rule with a flip in `dc-project`'s bitmap reader and its two users. |
-| 7 | **Functional 162 on an upright edge.** "The line where the model is widest" is a band on a model with a wall at its outline. Read as the one-sided rim, neither side would cut the wall and the part would never come through. | The edge line is the middle of the band; each side cuts half the wall. A one-sided project keeps its rim. |
+| 1 | Is a side a board, and does this need an ADR? | **Agreed 2026-12-06.** A side is not a board: a board is other stock with its own plan, a side is the same stock and shares one solid. It is like a board only at emission (a setup of its own). No new ADR: ADR-0003 is amended, and the mirror is ADR-0001 applied, not changed. |
+| 2 | Format 33 or 34? | **Agreed 2026-12-06.** 33, no migration: 33 is unreleased, every new field is absent at its default, and a one-sided project must save nothing new (functional 169). 34, with a step that changes nothing, if `v0.7.0` is tagged first. |
+| 3 | **Functional 155** refuses the switch back to One only "while the bottom side has operations". A model tab, a bottom-side Profile tab and a *Past the edge line* have no meaning with one side, and 169 says a one-sided project saves nothing new. | **Settled 2026-12-06** as taken; functional 155 and acceptance 195 now say it. The switch back is also refused while any of those exist, with the reason. Deleting them silently was the alternative. |
+| 4 | **Functional 160 and 165 disagree.** 160 and 168 fix the cut order: all of the top, one turn, all of the bottom. Then a bottom rough can never be cut before a top finish, and the sequence 165 warns of (and open question 7 allows) cannot be written at all: it needs two turns. | **Settled 2026-12-06** as taken; functional 165, its open question 7 and acceptance 202 now say it. One turn, as 160 and 168 say. `side_order` is raised from the list's order, where a file can still say it, and tells the user the top is cut first. Acceptance 202 is carried in that reading. Either drop 165's second half, or allow more than one turn (a larger change: programs, the simulation and S29 all count turns). |
+| 5 | **Functional 155 and 163 disagree** on tabs: "every placed tab belongs to one side", and a model's tab is left by both sides. And an Inlay's male board has no side, though S28 has every program name one. | **Settled 2026-12-06** for the tabs, as taken; functional 155 and 163 now say it: a tab on a model belongs to the model, a bridge both sides leave. A Profile's tab has a side; a model tab has none. A male program is of neither side, named `-male-` as now, with no side line. |
+| 6 | **Functional 160: "every kind works on either side."** A Photo V-Carve carves a picture, and a bitmap is a rectangle with pixels and no transform: mirroring it means a mirrored reading of its pixels in every reader, or a second picture. A surface operation on a heightmap from below sees a flat face. | **Settled 2026-12-06** as taken; functional 160 now says it. Photo V-Carve on the bottom is refused (`photo_on_bottom_side`) in this sub-phase; every other kind works. A heightmap from below is its flat underside, which is true and is cut as a plane. The cost of the picture is a pixel rule with a flip in `dc-project`'s bitmap reader and its two users. |
+| 7 | **Functional 162 on an upright edge.** "The line where the model is widest" is a band on a model with a wall at its outline. Read as the one-sided rim, neither side would cut the wall and the part would never come through. | **Open.** The maintainer has asked what this means and has not decided (functional open question 11). Taken until they do: the edge line is the middle of the band; each side cuts half the wall. A one-sided project keeps its rim. |
 | 8 | What `holding` does not see. | It counts surface operations, Profiles and Pockets that name the model. A cut that severs the part without naming it (a Profile round a larger shape that encloses it, a Pocket across its tab) is not counted, and a tab's strength is not judged beyond 0.2 mm of web and 2 mm of length. The simulation shows such a case (`Solid::pieces`), but S22 forbids export to read it. Is a piece count in the Simulate step's Result, as a fact, wanted? |
-| 9 | One held stretch: when is it "one tab"? | When it is shorter than a quarter of the perimeter. A part held along half its outline by standing stock does not swing. The quarter is a judgement. |
+| 9 | One held stretch: when is it "one tab"? | **Agreed 2026-12-06**, with the other thresholds of the never-loose check. When it is shorter than a quarter of the perimeter. A part held along half its outline by standing stock does not swing. The quarter is a judgement. |
 | 10 | Does the 3D view turn the stock over at the marker? | No: the picture stays in project space and the bottom's tool comes from below. A view that moves by itself loses the user's place; *Bottom* is one click. The maintainer may prefer the stock shown as it lies. |
 | 11 | Angles on a bottom-side operation. | Read in the machine's frame for that side, so an operation moved across keeps its number and its direction in the wood is mirrored. The alternative, mapping the angle so the direction in the wood is kept, changes a setting behind the user's back. |
 | 12 | The two faces' grids can be out of step by part of a cell. | Accepted: `Solid` is exact to one cell, which is the simulation's tolerance. Shifting the bottom's moves so the cells line up would also shift its design and its comparison. |

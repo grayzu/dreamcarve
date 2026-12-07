@@ -1219,6 +1219,33 @@ spec it belongs to.
   headers the maintainer's ratchet by its file; none does now, no
   picture was made from either (`i1` to `i8` are `common::spoon`), and
   the fixtures are generated.
+- 2026-12-06, **the maintainer's decisions on two-sided machining**
+  (sub-phase 7.7; `docs/specs/phase-7/two-sided.md` and
+  `two-sided-design.md`). The design addendum's main decisions are
+  agreed: a side is not a board, and the code's name for it is `Face`;
+  one mirror, applied once through a side view of the project; the
+  stock as two heightfields; format 33 kept, unreleased, with every
+  new field absent at its default; the never-loose check from the
+  project alone, with the design's thresholds; slices 23 to 36.
+  Four corrections to the functional spec, which is amended to say
+  them: the order warning of capability 165 is raised from the order
+  of the operations list, since with one turn a bottom rough can never
+  run before a top finish; a tab on a model belongs to the model, not
+  to a side, a bridge both sides leave (155 against 163); the switch
+  back to One side is refused while the project has a bottom-side
+  operation, a bottom-side tab, a model tab or a *Past the edge line*
+  that is not 0; a Photo V-Carve is refused on the bottom side, a
+  bitmap having no mirrored form, and every other kind works on either
+  side. **Open, and not settled here:** how the edge line is defined
+  where a model's edge is upright, a vertical wall being a band of
+  heights and not a line. The maintainer has asked what that means and
+  has not decided; the design keeps what it takes (the middle of the
+  band) and its row 7 stays open. No slice before 28 reads it.
+- 2026-12-06, two decisions of the same day on what was built before:
+  **the Model layer does not lower Stock opacity itself**: the user
+  adjusts it, and the row's hint (`sim.layers.model_hidden`) stays.
+  **A skin under 0.2 mm holds nothing** for the cut-loose warning:
+  `FREE_SKIN_MM` stands, confirmed.
 
 ## Where it stands
 
@@ -1446,3 +1473,27 @@ the maintainer:
 | 20 | The window, the check. Gouges on the Simulate step: the tint, the list, the count (built in the second worktree) | done |
 | 21 | Size and speed. `docs/research/surface-size-and-speed.md`: the benchmark (`dc-job/tests/surface_bench.rs`), a region's point test, a heightmap's fine cells without allocating, the engine optimised in the dev profile, Constant scallop's chords, the preview's start marks (built in its own worktree). After it: links held to the domain all along, the benchmark's parts the same in every build, Waterline's chords | done |
 | 22 | The book and the exit. First part done: the three quick starts (run by `quick_start.rs`, pictures by `book::models_screenshots`), Models, Linked models, Surface Rough and Surface Finish, the chapters brought up to models, `CONTEXT.md`, ADR-0003 amended, the contributing pages. Left for the second part: Waterline, Constant scallop, the slope range and Cleanup in the Surface Finish chapter, with pictures of each; the exit audit; the test parts' table. Waterline and the slope range written up after slices 15 and 16: Surface Finish's Strategy, Waterline and Slope range sections with two pictures, section 9 of Carve a relief (a Waterline 45–90° and a Parallel 0–45°, run by `quick_start.rs`), `CONTEXT.md`, and the review's `h8` to `h10` taken again. Second part: Constant scallop and After roughing with a picture each, the phase's pages checked against the build. The exit: slice 21's figures, the pictures taken again, the doc links rustdoc refused, the exit audit ("Where it stands"); the test parts' table is the maintainer's | done |
+
+## Sub-phase 7.7: two-sided machining
+
+The slices of `docs/specs/phase-7/two-sided-design.md`, "Slices". The
+process is this file's "Process"; the gate adds `mdbook build
+docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
+--no-deps`.
+
+| # | Slice | State |
+| --- | --- | --- |
+| 23 | Sides in format 33. `Face`, `Flip`, `Sides`, the face of every operation and of a Profile's tab, *Past the edge line*, `ModelTab`, `Model::seen_from`, validation, the fixture; nothing reads them yet, and a two-sided project is refused by name | in progress |
+| 24 | The shapes. `lens`, `spoon`, `TwoFaced` (`dc-geometry`, test-support) | in the second worktree |
+| 25 | The mirror. `Turn`, `turned`, `on_side`, the turned model | |
+| 26 | Programs a side, 2.5D. `dc_job::build` on views, `EmitOp`'s face, setups, names, the header lines, S28, `export --side` | |
+| 27 | The window, sides. The Stock step's Sides, the switch, the Bottom view, the per-side list, Program Details | |
+| 28 | Surfaces from below, and the edge line. `Rim`'s lowest and `edge_at`, *Past the edge line* in `continued_at`, both surface kinds on the bottom, the safety pass on six post-processors | |
+| 29 | Model tabs in the surface. Footprints, every strategy, S23 on a tab | |
+| 30 | Never loose. `left_beside`, `holding`, `PartLoose` in `project_checks` and in `emit_programs`, `part_on_one_tab`, `side_order` | |
+| 31 | The stock from both faces. `dc_sim::Solid`, the plan's `turn`, the design a face, the report, the pictures, `simulate --side` | |
+| 32 | The window, simulate. Two fields in `Built`, the clock over two playbacks, the turn marker, the renderer, `View3::Bottom` | |
+| 33 | Alignment holes and Centre in thickness | |
+| 34 | The window, tabs and the error. The Tab tool on a model, Thickness, *Past the edge line*'s row, the loose error with *Place tabs* | |
+| 35 | Links and copies. Tabs through an update, tabs on a copy | |
+| 36 | The spoon, the book and the exit | |

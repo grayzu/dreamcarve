@@ -6,6 +6,12 @@ tested with is a purchased design and is never used in the repository,
 its tests, its fixtures or its documentation. Written that day at
 their request after testing the phase 7 build ("should be a way to cut
 both sides of a 3D model").
+**Amended 2026-12-06** by the maintainer, on four points the design
+addendum raised (its open questions 3 to 6): the order warning (165),
+whose a model's tab is (155, 163), what refuses the switch back to One
+(155, acceptance 195), and a Photo V-Carve on the bottom side (160).
+One point stays open: what the edge line is where a model's edge is
+upright (162; "Open questions", 11).
 **Augments:** `functional.md` (capabilities 128–154, acceptance
 159–194, S23–S27). Numbering continues from there: capabilities from
 155, acceptance tests from 195, safety rules from S28.
@@ -103,9 +109,13 @@ the part loose.
      that runs front to back) or *Front to back* (about the one that
      runs left to right). A two-sided project has a **top side** and a
      **bottom side**. Shapes, models and tools belong to the project;
-     every operation and every placed tab belongs to one side.
-     Switching a project back to One is refused while the bottom side
-     has operations.
+     every operation belongs to one side, and so does every tab placed
+     for a Profile. A tab on a model belongs to the model, not to a
+     side (163). Switching a project back to One is refused, with the
+     reason, while it has an operation on the bottom side, a tab on
+     the bottom side, a tab on a model, or a *Past the edge line*
+     (162) that is not 0: none of them means anything with one side,
+     and none is deleted silently.
 
 156. **The side switch.** Wherever operations are shown (the
      Operations and Simulate steps, the Viewport's toolpath preview,
@@ -149,7 +159,8 @@ the part loose.
 
 160. **Operations on a side.** A new operation is added to the side
      being looked at, and can be moved to the other. Every kind works
-     on either side. On the bottom side a 2.5D operation's depth is
+     on either side but one: a Photo V-Carve is refused on the bottom
+     side, since a bitmap has no mirrored form. On the bottom side a 2.5D operation's depth is
      measured from the bottom face, and its shapes are cut as they lie
      once the stock is turned over. Cut order is: every top-side
      operation in its order, then every bottom-side one.
@@ -179,8 +190,9 @@ the part loose.
      and each one's **width** along the outline. A model's tab also has
      a **thickness** (6 mm by default) and runs from the model across
      the cut round it to the standing stock. It is centred on the edge
-     line where it stands. Surface operations on both sides leave it
-     standing: they ride over it as they ride over a Profile's tabs
+     line where it stands. It belongs to the model, not to a side: it
+     is a bridge that both sides leave. Surface operations on both
+     sides leave it standing: they ride over it as they ride over a Profile's tabs
      (144). Tabs are shown on both sides and in the simulation. They
      are cut off by hand; nothing DreamCarve writes cuts them.
 
@@ -195,11 +207,15 @@ the part loose.
 
 165. **Order within a side.** The Operations step warns when a side's
      Surface Finish comes before that side's Surface Rough (as today),
-     and, new, when the bottom side's rough for a model comes before
-     the top side's finish of it: once the bottom is roughed only the
-     tabs hold the part, and finishing the top after that is the
-     sequence the reference found unsafe. It is a warning; the order is
-     the user's.
+     and, new, when in the list of operations the bottom side's rough
+     for a model stands before the top side's finish of it. With one
+     turn (160, 168) the top side is always cut first, so a bottom
+     rough can never run before a top finish: the warning is raised
+     from the order of the list, and says that the list shows an order
+     that is not the one cut. Roughing the bottom before the top is
+     finished would leave only the tabs holding the part, the sequence
+     the reference found unsafe, and it is not offered. It is a
+     warning; the list's order is the user's.
 
 ### Seeing and checking
 
@@ -231,8 +247,8 @@ the part loose.
      `simulate --side` shows one face's picture.
 
 169. **In the project file.** The project holds the Sides choice and
-     the flip, each operation's and tab's side, a model tab's
-     thickness, and each surface operation's *Past the edge line*. A
+     the flip, each operation's and each Profile tab's side, a model's
+     tabs with their thickness, and each surface operation's *Past the edge line*. A
      project with one side saves nothing new. (Whether this is still
      format 33, which no release has written, or 34 is the design
      addendum's to say.)
@@ -261,8 +277,9 @@ the part loose.
 
 195. **Sides** (155, 160, 169). A project switched to Two and back
      with no bottom operations saves as it was; with a bottom
-     operation the switch back is refused. An operation moved to the
-     other side keeps its settings.
+     operation, a bottom-side tab, a tab on a model or a *Past the
+     edge line* that is not 0 the switch back is refused. An operation
+     moved to the other side keeps its settings.
 196. **The mirrored view** (156, 157). For both flips and for zero at
      the centre and at each corner: a marked point of the top side is
      shown, and cut, on the bottom side at its mirror image about the
@@ -288,8 +305,8 @@ the part loose.
      bottom rough has the error and export writes nothing for either
      side. With one tab: a warning, and it exports. With two: clean.
      With a skin left by a negative *Past the edge line*: clean.
-202. **Order** (165). A bottom rough before the top finish of the same
-     model warns; after it, not.
+202. **Order** (165). A bottom rough listed before the top finish of
+     the same model warns; listed after it, not.
 203. **The stock from both faces** (166). After both sides the
      simulated ball stands within the simulation's tolerance of the
      exact ball on both faces; the cut round it is open except at the
@@ -390,7 +407,8 @@ or named.
 
 ## Open questions
 
-Accepted by the maintainer on 2026-12-06 as taken.
+Accepted by the maintainer on 2026-12-06 as taken; 7 amended and 11
+added the same day.
 
 | # | Question | Decided |
 | --- | --- | --- |
@@ -400,7 +418,8 @@ Accepted by the maintainer on 2026-12-06 as taken.
 | 4 | Should DreamCarve drill alignment holes into the board under the stock? | No: a Drill stays within the through-cut allowance. The book gives the two usual ways (drill the board first with the same operation and no stock on it; or finish the holes by hand, as the reference does). |
 | 5 | How far past the edge line by default? | 0: the sides meet at the widest line, which works with any tool long enough to reach it. The user raises it for a cleaner edge with a longer tool. |
 | 6 | A model tab's shape and default size. | A rectangular bridge 6 mm thick and 10 mm wide, centred on the edge line. The reference uses thick round ones; a rectangle is what a flat or ball tool leaves cleanly from both sides. |
-| 7 | Rough both sides, then finish both? | Allowed, with the warning of 165. The reference tried it and advises against it. |
+| 7 | Rough both sides, then finish both? | Not offered (amended 2026-12-06): with one turn every top-side operation is cut before any bottom-side one. A list that puts a bottom rough before the top finish gets the warning of 165, which says so. The reference tried the sequence and advises against it. |
 | 8 | 2.5D operations on the bottom side in this sub-phase, or surface operations only? | Both: the mirror is the same function for every kind, and a pocket or a profile on the back is the simplest two-sided job there is. |
 | 9 | Is this in `v0.7.0`, or its own release? | In `v0.7.0`, as sub-phase 7.7: the maintainer asked for it as part of this phase's 3D work. |
 | 10 | One-sided projects that only need the default boundary fix: does anything here change them? | No. A project with one side behaves exactly as phase 7 does after the 2026-12-06 boundary change. |
+| 11 | What is the edge line (162) where a model's edge is upright? A vertical wall at the outline is a band of heights, not a line. | **Open.** The maintainer has asked what this means and has not decided. The design addendum takes the middle of the band (its open question 7) until they do. |
