@@ -653,6 +653,17 @@ the surface operations of both sides leave, so it has no `face`.
 | `width_mm` | The tab's width along the outline. More than 0 (`model_tab_size`). |
 | `thickness_mm` | How thick the bridge is, half above the edge line and half below. More than 0 and at most the stock's thickness. |
 
+A surface operation of either side leaves each tab of its models
+standing as a straight bar: `width_mm` wide, square to the line between
+the two ends of its stretch of the outline, from the model outward
+across the whole cut, and `thickness_mm` thick about the edge line
+where it stands, whatever the operation's boundary. The cutter rides
+over it at its top and comes no nearer its sides than its own radius,
+so the tab is left a little wider than asked, never narrower. A surface
+operation is not cut, with an error that names the tab, when one of its
+models' tabs is as wide as its whole outline, or stands where the model
+has no edge line (a heightmap has none).
+
 A project with one side may hold none of these: an operation or a tab
 on the bottom side, a model tab, or a `past_edge_mm` other than 0 is an
 error there (`bottom_side_in_one_sided`), which names the first it

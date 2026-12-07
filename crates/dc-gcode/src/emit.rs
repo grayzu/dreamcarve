@@ -518,9 +518,9 @@ pub enum ProgramSplit {
 /// [`ExportError::NotOnMaleBoard`] or [`ExportError::MaleBoardsDiffer`] for
 /// male board entries with no one male board to hold them to.
 /// [`ExportError::SideView`], [`ExportError::NotOnSide`],
-/// [`ExportError::PhotoOnBottom`] and [`ExportError::ModelTabsNotBuilt`]
-/// for an entry that is not its side's, or that this build cannot write:
-/// the emitter holds each to its side's view of the project.
+/// and [`ExportError::PhotoOnBottom`] for an entry that is not its
+/// side's, or that cannot be written for its side: the emitter holds
+/// each to its side's view of the project.
 /// Otherwise as for [`emit`]; the first program that fails fails the whole
 /// call, so a caller never has some of the programs.
 pub fn emit_programs(
@@ -590,18 +590,16 @@ pub fn emit_programs(
 /// In a two-sided project every entry must be of the operation as the
 /// view has it, to the last number: that is what says its toolpath was
 /// made in the view's frame and not in the project's as drawn. A Photo
-/// V-Carve on the bottom is refused (a picture has no mirrored form),
-/// and so is a surface operation that cuts round a model with tabs,
-/// until slice 29 builds the tabs into the surface. A surface operation
-/// is otherwise written as any other: the pass holds it to the surface
-/// made from this view, the model as that side sees it and the edge
-/// line each side stops at.
+/// V-Carve on the bottom is refused (a picture has no mirrored form).
+/// A surface operation is written as any other: the pass holds it to
+/// the surface made from this view, the model as that side sees it, the
+/// edge line each side stops at and the model's tabs, whose tops no
+/// cutting point of either side may be under (S23, S29).
 ///
 /// # Errors
 ///
 /// [`ExportError::SideView`], [`ExportError::NotOnSide`],
-/// [`ExportError::PhotoOnBottom`], [`ExportError::ModelTabsNotBuilt`],
-/// and as [`male_project`].
+/// [`ExportError::PhotoOnBottom`], and as [`male_project`].
 fn setup_project<'p>(
     project: &'p Project,
     setup: Setup,
@@ -616,22 +614,6 @@ fn setup_project<'p>(
         let view = project.on_side(setup.face).map_err(no_view)?;
         for entry in in_setup {
             let id = entry.op.id();
-            let targets = match &entry.op {
-                Operation::SurfaceRough(op) => op.targets.as_slice(),
-                Operation::SurfaceFinish(op) => op.targets.as_slice(),
-                _ => &[],
-            };
-            // Asked of the project here, and of no generator (S17).
-            if let Some(tab) = project
-                .model_tabs
-                .iter()
-                .find(|tab| targets.contains(&tab.instance))
-            {
-                return Err(ExportError::ModelTabsNotBuilt {
-                    op: id.clone(),
-                    instance: tab.instance.clone(),
-                });
-            }
             if setup.face == Face::Bottom && matches!(entry.op, Operation::PhotoVCarve(_)) {
                 return Err(ExportError::PhotoOnBottom { op: id.clone() });
             }

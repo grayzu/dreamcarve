@@ -117,15 +117,15 @@ use dc_project::{
 /// - the cutter would leave the stock or a level's own material, which
 ///   is a defect ([`CamError::OffStock`], [`CamError::OffMaterial`]);
 /// - it is on the bottom side and was not given as its side's view has
-///   it ([`CamError::NotASideView`]), or it cuts round a model with
-///   tabs in a project cut from two sides
-///   ([`CamError::ModelTabsNotBuilt`]).
+///   it ([`CamError::NotASideView`]), or, in a project cut from two
+///   sides, it cuts round a model with a tab it cannot leave standing
+///   ([`CamError::SurfaceModelTab`]).
 #[must_use = "the toolpath is the whole point"]
 pub fn generate_surface_rough(
     project: &Project,
     op: &SurfaceRoughOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    crate::context::surface_from_above(project, &op.id, op.face, &op.targets)?;
+    crate::context::from_above(&op.id, op.face)?;
     rough::generate(project, op)
 }
 
@@ -186,15 +186,15 @@ pub fn generate_surface_rough(
 ///   ([`CamError::SurfaceTooManyLevels`]) or a level with more corners
 ///   ([`CamError::SurfaceTooDense`]);
 /// - it is on the bottom side and was not given as its side's view has
-///   it ([`CamError::NotASideView`]), or it cuts round a model with
-///   tabs in a project cut from two sides
-///   ([`CamError::ModelTabsNotBuilt`]).
+///   it ([`CamError::NotASideView`]), or, in a project cut from two
+///   sides, it cuts round a model with a tab it cannot leave standing
+///   ([`CamError::SurfaceModelTab`]).
 #[must_use = "the toolpath is the whole point"]
 pub fn generate_surface_finish(
     project: &Project,
     op: &SurfaceFinishOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    crate::context::surface_from_above(project, &op.id, op.face, &op.targets)?;
+    crate::context::from_above(&op.id, op.face)?;
     let (passes, mut warnings) = match op.strategy {
         // A Waterline's surface is the same with or without the cleanup
         // (`cleanup::beyond_mm`), which it is not given.
@@ -416,7 +416,9 @@ impl Surface {
     /// - the boundary leaves the cutter nowhere to go
     ///   ([`CamError::SurfaceEmptyBoundary`]);
     /// - *Past the edge line* is read and is not a number
-    ///   ([`CamError::SurfacePastEdge`]).
+    ///   ([`CamError::SurfacePastEdge`]);
+    /// - in a project cut from two sides, a target has a tab that cannot
+    ///   be left standing ([`CamError::SurfaceModelTab`]).
     pub fn of_finish(project: &Project, op: &SurfaceFinishOp) -> Result<Self, CamError> {
         let tool = tool_of(project, &op.id, &op.tool)?;
         let tip = Tip::of(tool)?;
@@ -559,9 +561,33 @@ impl Surface {
         } else {
             Kept::new(asked.tip, stock_top_z_mm, &keep_out, within.as_deref())
         };
+        let mut tabs = boundary::tab_footprints(project, asked.targets, radius_mm);
+        if boundary::model_tab::any(project, asked.targets) {
+            // A model's tab stands about the edge line whatever the
+            // boundary, so the line is read for it where the boundary
+            // itself reads none.
+            let read;
+            let edges = if past_edge_mm.is_some() {
+                rim.as_ref()
+            } else {
+                read = mesh
+                    .as_ref()
+                    .and_then(|mesh| rim::Rim::of(&outline, mesh, true));
+                read.as_ref()
+            };
+            let around = boundary::model_tab::Around {
+                op,
+                targets: asked.targets,
+                radius_mm,
+                outline: &outline,
+                area,
+                stock_top_z_mm,
+            };
+            tabs.extend(boundary::model_tab::footprints(project, &around, edges)?);
+        }
         Ok(Self {
             op: op.clone(),
-            tabs: boundary::tab_footprints(project, asked.targets, radius_mm),
+            tabs,
             targets,
             mesh,
             tip: asked.tip,
@@ -708,7 +734,13 @@ impl Surface {
     /// [`Surface::floor_z_mm`], and inside the footprint of a placed
     /// tab that holds a target, grown by the cutter's radius, the tab's
     /// top when that is higher. A tab counts for each enabled Profile
-    /// that names its target. Off a heightmap target's rectangle, the
+    /// that names its target. In a project cut from two sides a target's
+    /// own tabs ([`dc_project::ModelTab`]) count as well, each a bar
+    /// across the cut round the model whose top is half its thickness
+    /// above the edge line where it stands, whatever the boundary: the
+    /// other side's view holds the same bar that far below the line, so
+    /// the two sides leave the tab's thickness between them (two-sided
+    /// functional spec, capability 163; S29). Off a heightmap target's rectangle, the
     /// heightmap's surface continued flat at its edge height (the
     /// maintainer's decision of 2026-12-02) when that is higher; and
     /// with the boundary *To the model's edge*, outside the models'

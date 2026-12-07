@@ -8,7 +8,7 @@
 use dc_geometry::{GeometryError, Point3};
 use dc_project::{
     BitmapError, BitmapId, CuttingLimit, DefinitionId, InstanceId, ModelError, ModelId,
-    OperationId, ToolId,
+    OperationId, TabId, ToolId,
 };
 use std::fmt;
 
@@ -245,6 +245,41 @@ impl fmt::Display for SurfaceTargetProblem {
     }
 }
 
+/// Why a model's tab cannot be left standing
+/// ([`CamError::SurfaceModelTab`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelTabProblem {
+    /// Its width or its thickness is not a size above 0, or it is
+    /// thicker than the stock.
+    Size,
+    /// Its instance has no such profile, or the profile is not a closed
+    /// outline that can be placed.
+    NotOnOutline,
+    /// It is as wide as its whole outline, or wider: that is a skin all
+    /// round, which a negative *Past the edge line* leaves.
+    WiderThanOutline,
+    /// No edge line can be read where it stands: the model is a
+    /// heightmap, or no mesh reaches the outline there.
+    NoEdgeLine,
+}
+
+impl fmt::Display for ModelTabProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Size => {
+                "its width and its thickness must each be above 0 and its thickness no more than the stock's"
+            }
+            Self::NotOnOutline => "it is on no closed outline of its model",
+            Self::WiderThanOutline => {
+                "it is as wide as its model's whole outline; make it narrower, or leave a skin with a negative Past the edge line"
+            }
+            Self::NoEdgeLine => {
+                "its model has no edge line where it stands (a heightmap has none); delete the tab"
+            }
+        })
+    }
+}
+
 /// One end of a slope range as [`CamError::SurfaceSlopeInvalid`] says
 /// it.
 fn slope_end(slope_deg: Option<f64>) -> String {
@@ -290,19 +325,24 @@ pub enum CamError {
         kind: &'static str,
     },
     /// A surface operation of a project cut from two sides cuts round a
-    /// model with tabs ([`dc_project::ModelTab`]), and leaving a
-    /// model's tabs standing is not built yet (two-sided design
-    /// addendum, `docs/specs/phase-7/two-sided-design.md`, slice 29).
-    /// An error, like any that stops generation, so that tabs the
-    /// project holds are never cut away with the stock round them.
+    /// model with a tab ([`dc_project::ModelTab`]) it cannot leave
+    /// standing (two-sided functional spec, capability 163 and S29). An
+    /// error, like any that stops generation: the project says the tab
+    /// holds the part, so the cut is not made without it. Validation
+    /// reports a tab's size and its outline first (`model_tab_size`,
+    /// `model_tab_not_on_model`).
     #[error(
-        "operation `{op}` cuts round instance `{instance}`, a model with tabs, and this build of DreamCarve cannot leave a model's tabs standing yet (two-sided machining, slice 29); nothing is exported"
+        "operation `{op}` cannot leave tab `{tab}` of instance `{instance}` standing: {problem}; nothing is cut round a model whose tab would be cut away"
     )]
-    ModelTabsNotBuilt {
+    SurfaceModelTab {
         /// The operation.
         op: OperationId,
-        /// The first of its targets that has a tab.
+        /// The tab.
+        tab: TabId,
+        /// The model's instance it stands on.
         instance: InstanceId,
+        /// What is wrong with it.
+        problem: ModelTabProblem,
     },
     /// A surface operation's *Past the edge line* is not a number, where
     /// it is read: with the boundary *To the model's edge* in a project

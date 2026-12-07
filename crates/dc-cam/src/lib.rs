@@ -61,7 +61,7 @@ pub use bore::{BORE_MIN_HELIX_RADIUS_MM, generate_bore};
 pub use drill::{CannedKind, DrillHole, DrillToolpath, PECK_REENTRY_MM, generate_drill};
 pub use engrave::generate_engrave;
 pub use error::{
-    BlockProblem, CamError, ClearingProblem, FeedField, PhotoProblem, ShapeRef,
+    BlockProblem, CamError, ClearingProblem, FeedField, ModelTabProblem, PhotoProblem, ShapeRef,
     SurfaceCutterProblem, SurfaceTargetProblem,
 };
 pub use footprint::footprint;
