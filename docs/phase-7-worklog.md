@@ -1956,6 +1956,70 @@ spec it belongs to.
   (hollow) but not raised as a warning. **Not checked by eye:** the bar
   across the cut, the error strip and the Properties rows in either
   theme; no picture was taken.
+- **The band rule, the maintainer's decision of 2026-12-07** (red
+  `62f46d69`, green `a7ac3b07`; design open question 7 and functional
+  open question 11 settled). On a model with an upright wall at its
+  outline the edge line is the middle of the stock's thickness where the
+  wall crosses it, else the end of the wall nearest the middle:
+  `edge = clamp(T/2, lowest, highest)`, still made only in
+  `dc_cam::surface::rim::edge_of_band`. Mid-stock is
+  `dc_project::Turn::mid_z_mm`, the one height the turn leaves where it
+  is (to the bit), asked of whichever view `Surface::build` is given, so
+  both faces read one plane without a second mirror formula. Every
+  reader (both surface operations and all strategies, *Past the edge
+  line*, a model tab's `e ± t/2`, the never-loose check, `design_on`)
+  has it through `Surface`; the window draws tabs in plan and reads no
+  edge line. **Measured:** walls in `surface::tests::sides` and `dc_job`
+  `tests/sides/band.rs` (a block across, above and below the middle,
+  both flips, both Z zeros, six posts): each side's deepest cut outside
+  the outline is the plane within the written rounding, the two views
+  agree within 10⁻⁹ mm, the deeper side cuts 13, 15 and 16 mm where the
+  middle of the wall cut 16, 19.5 and 20; a tabbed part is held and
+  exports, a tab-less one is `PartLoose`. **Moved by the facets' bands:**
+  the edge read against the closed form, lens 0.0006 → 0.0021 mm, spoon
+  0.054 → 0.108 mm, ball unchanged; the tests' reading allowance (dc-cam
+  and dc-gcode) 0.002 → 0.0025 and 0.08 → 0.12 mm; lens fin at 0
+  0.043 → 0.040 mm on one flip; spoon tab 0 thinnest 5.015 → 5.014 mm;
+  how far a cutter is under the closed-form tab body 0.0016 → 0.0098 mm
+  (spoon) and 0.0006 → 0.0021 mm (lens); the spoon quick start's
+  uncut figures by a few thousandths. Unchanged: the ball, the fins
+  0.76 and 0.43 mm, every gouge check, tab thickness, simulation
+  agreement. One expectation changed with the rule: the cube from 8 to
+  20 mm in `a_side_view_says_what_its_own_cut_frees` needs 10 mm past
+  its line (at mid-stock now) to reach the bed, not 6. **One-sided
+  invariance:** no golden, program or `.dcv` changed; the 817-digest
+  test passes untouched.
+- **Centre in thickness centres the model's height, the maintainer's
+  decision of 2026-12-07** (red `d38b647c`, green `d84afb92`), replacing
+  slice 33's edge-line centring: `z_bottom = (T − h)/2`, `z_top =
+  z_bottom + h`, not rounded to six places (rounding would leave the
+  sides unequal by up to 10⁻⁶ mm or change the height); a model centred
+  within 10⁻⁹ mm is left as it is. It always succeeds when the model is
+  no taller than the stock, a mesh or a heightmap; taller is
+  `JobError::ModelTallerThanStock`. **Measured:** the lens, ball, spoon
+  (25 mm stock, 1.5 mm each way) and the relief's heightmap, both flips,
+  equal within 10⁻⁹ mm. `model_edge_line_mm`, `CentredOutOfStock` and
+  `NoEdgeLine` are gone. The spoon quick start uses the button again.
+- **CLI commands for a two-sided job, the maintainer's decision of
+  2026-12-07** (red `31efa239`, green `d86cd077`): `sides set
+  one|two [--flip]`, `sides move <op> top|bottom`, `sides holes
+  [--diameter] [--tool] [--allowance]`, `model set --centre`, `tabs add
+  <shape> --at X,Y [--profile] [--width] [--thickness]`, model tabs in
+  `tabs list` and `tabs clear --tab`. The window's logic moved to
+  `dc_job::sides` (`sides/edits.rs`: `set_sides`, `move_to_side`,
+  `add_alignment_holes`, `add_model_tab`, `check_model_tab`,
+  `keeps_two_sides`, `next_tab_id`, `next_free_id`) and
+  `project_from::default_drill`; `dc-app` calls them and maps
+  `SideEditError` to its own `CommandError` variants, so its messages and
+  tests are unchanged. **Tested:** each command's saved project equals
+  the window command's; refusals in the window's words on a one-sided
+  project; a lens from `init` to both sides' programs and a simulation.
+  **Measured on the quick start** (a binary STL of `two_sided_spoon` in
+  the scratch folder, not committed): with the holes from `sides holes`
+  in the project the top side's deepest cut is the Drill's 25 mm, open
+  through 1502.3 mm² (1375.1 round the spoon, 127.2 the holes), removed
+  224.65 cm³, uncut up to 2.191 and 2.224 mm; `check` clean. **Not
+  verified:** the app's steps of the quick start (no window run).
 
 ## Where it stands
 
