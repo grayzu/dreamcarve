@@ -36,7 +36,7 @@ pub mod tabs;
 
 pub use build::{
     Built, FINISH_OUTSIDE_ROUGH_CODE, Finding, Findings, FinishOutsideRough, Finished, Generated,
-    ProgramSummary, REACH_TOLERANCE_MM, RunSummary, Tier, build, build_board, finish,
+    ProgramSummary, REACH_TOLERANCE_MM, RunSummary, Tier, build, build_board, build_setup, finish,
     finish_outside_rough, generate_operation, project_checks, scallop_spacing_mm,
     scallop_step_down_mm, summarize, validation,
 };
@@ -60,5 +60,5 @@ pub use dc_cam::{
     CamError, Move, MoveKind, RunLabel, ShapeRef, ToolRun, Toolpath, Warning, WarningCode,
 };
 pub use dc_gcode::{
-    AxisRange, EmitOp, Estimate, ExportError, ExportWarning, Extents, Program, ProgramSplit,
+    AxisRange, EmitOp, Estimate, ExportError, ExportWarning, Extents, Program, ProgramSplit, Setup,
 };

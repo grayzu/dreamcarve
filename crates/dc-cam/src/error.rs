@@ -289,14 +289,14 @@ pub enum CamError {
         /// The kind in words: `Surface Rough` or `Surface Finish`.
         kind: &'static str,
     },
-    /// The project is cut from two sides, or the operation is on the
-    /// bottom side, and cutting a side is not built yet (two-sided design
-    /// addendum, `docs/specs/phase-7/two-sided-design.md`: the mirror is
-    /// slice 25, the programs of a side slice 26, the surface operations
-    /// from below slice 28). An error, like any that stops generation,
-    /// so that a two-sided project is never cut as if it had one side.
+    /// A surface operation of a project cut from two sides, or on the
+    /// bottom side: cutting a surface from below, and to the edge line,
+    /// is not built yet (two-sided design addendum,
+    /// `docs/specs/phase-7/two-sided-design.md`, slice 28). An error,
+    /// like any that stops generation, so that a two-sided model is
+    /// never cut as if it had one side.
     #[error(
-        "operation `{op}` is {what}, and this build of DreamCarve cannot cut a two-sided project yet (two-sided machining, slice {slice}); nothing is exported",
+        "operation `{op}` is {what}, and this build of DreamCarve cannot cut a surface operation of a two-sided project yet (two-sided machining, slice {slice}); nothing is exported",
         what = match .face {
             dc_project::Face::Top => "in a project cut from two sides",
             dc_project::Face::Bottom => "on the bottom side",
@@ -307,9 +307,20 @@ pub enum CamError {
         op: OperationId,
         /// The side it is on.
         face: dc_project::Face,
-        /// The slice of the two-sided design addendum that builds it: 26
-        /// for a 2.5D operation, 28 for a surface operation.
+        /// The slice of the two-sided design addendum that builds it:
+        /// 28, surfaces from below.
         slice: u8,
+    },
+    /// A bottom-side operation was given to a generator as the project
+    /// holds it, not as its side's view has it
+    /// ([`dc_project::Project::on_side`]): cut so, it would be the
+    /// bottom side's cut in the top face, unmirrored (S30).
+    #[error(
+        "operation `{op}` is on the bottom side and was not given as its side's view has it; it is cut from the bottom side's view of the project, and nothing was produced"
+    )]
+    NotASideView {
+        /// The operation.
+        op: OperationId,
     },
     /// The operation names a tool the project does not contain.
     #[error("operation `{op}` uses tool `{tool}`, which is not in the project")]

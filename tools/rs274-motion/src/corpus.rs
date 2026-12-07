@@ -303,6 +303,7 @@ pub fn export(project: &Project) -> Result<Vec<String>, String> {
                         holes: None,
                         label: run.label,
                         board: run.board,
+                        face: dc_project::Face::Top,
                     });
                 }
                 continue;
@@ -328,6 +329,7 @@ pub fn export(project: &Project) -> Result<Vec<String>, String> {
                         holes: None,
                         label: run.label,
                         board: run.board,
+                        face: dc_project::Face::Top,
                     });
                 }
                 continue;
@@ -340,6 +342,7 @@ pub fn export(project: &Project) -> Result<Vec<String>, String> {
             holes,
             label: RunLabel::Main,
             board: dc_project::Board::Female,
+            face: dc_project::Face::Top,
         });
     }
     let (programs, _) =

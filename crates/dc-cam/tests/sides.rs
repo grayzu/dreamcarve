@@ -1,15 +1,13 @@
 // Copyright 2026 The DreamCarve Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! Two-sided machining before it is built
-//! (`docs/specs/phase-7/two-sided-design.md`, "Slices → 23"): until the
-//! mirror (slice 25), the programs of a side (26) and the surfaces from
-//! below (28) exist, no generator cuts a project with two sides or an
-//! operation on the bottom side. Cutting one as if it had one side would
-//! put the bottom's cuts into the top face.
-//!
-//! Each later slice replaces its half of this file with the tests of
-//! what it builds.
+//! What the generators say of sides
+//! (`docs/specs/phase-7/two-sided-design.md`, "Until a side can be cut"
+//! and "Slices → 26"). No 2.5D generator knows of sides: each cuts the
+//! view it is given, from above. Two refusals stand. A bottom-side
+//! operation handed over as the project draws it, not as its side's view
+//! has it, is never cut into the top face. And a surface operation of a
+//! two-sided project waits for slice 28, which builds the edge line.
 
 #![allow(
     clippy::panic,
@@ -80,10 +78,9 @@ fn refusals(project: &Project, face: Face) -> Vec<(&'static str, Option<CamError
     ]
 }
 
-/// The slice that will cut `kind`: 28 for a surface operation, 26 for
-/// every other.
-fn slice_of(kind: &str) -> u8 {
-    if kind.starts_with("surface") { 28 } else { 26 }
+/// Whether `kind` is a surface operation.
+fn is_surface(kind: &str) -> bool {
+    kind.starts_with("surface")
 }
 
 /// A project with a bitmap and two models, so that every kind has what
@@ -94,17 +91,21 @@ fn project() -> Project {
     project
 }
 
-/// Every generator refuses a project cut from two sides, for either
-/// flip and for an operation of either side, by a typed error that
-/// names the operation, its side and the slice that builds it. The
-/// refusal comes before anything else is asked, so nothing is cut.
+/// A surface generator still refuses a project cut from two sides, for
+/// either flip and for an operation of either side, by a typed error
+/// that names the operation, its side and the slice that builds it (28:
+/// surfaces from below, and the edge line). The refusal comes before
+/// anything else is asked, so nothing is cut. A side view keeps its
+/// stock's two sides, so the refusal holds in a view too.
 #[test]
-fn no_generator_cuts_a_two_sided_project_yet() {
+fn a_surface_generator_cuts_no_two_sided_project_yet() {
     for flip in [Flip::LeftToRight, Flip::FrontToBack] {
         let mut two = project();
         two.stock.sides = Sides::Two { flip };
         for face in [Face::Top, Face::Bottom] {
-            for (kind, refused) in refusals(&two, face) {
+            let refusals = refusals(&two, face);
+            let mut surfaces = 0;
+            for (kind, refused) in refusals.into_iter().filter(|(kind, _)| is_surface(kind)) {
                 let Some(CamError::SidesNotBuilt {
                     face: said, slice, ..
                 }) = refused
@@ -115,30 +116,60 @@ fn no_generator_cuts_a_two_sided_project_yet() {
                     );
                 };
                 assert_eq!(said, face, "{kind}");
-                assert_eq!(slice, slice_of(kind), "{kind}");
+                assert_eq!(slice, 28, "{kind}");
+                surfaces += 1;
             }
+            assert_eq!(surfaces, 2);
+        }
+        let view = two.on_side(Face::Top).unwrap();
+        assert!(view.stock.sides.is_two());
+        for (kind, refused) in refusals(&view, Face::Top) {
+            assert_eq!(
+                matches!(refused, Some(CamError::SidesNotBuilt { slice: 28, .. })),
+                is_surface(kind),
+                "{kind} in the top view: {refused:?}"
+            );
         }
     }
+    let message = refusals(&project(), Face::Bottom)
+        .into_iter()
+        .find(|(kind, _)| *kind == "surface_rough")
+        .and_then(|(_, refused)| refused)
+        .unwrap()
+        .to_string();
+    assert!(
+        message.ends_with(
+            "is on the bottom side, and this build of DreamCarve cannot cut a surface operation of a two-sided project yet (two-sided machining, slice 28); nothing is exported"
+        ),
+        "{message}"
+    );
 }
 
-/// An operation on the bottom side is refused in a project with one
-/// side too: validation calls that file an error
-/// (`bottom_side_in_one_sided`), and a generator handed one all the same
-/// does not cut it into the top face.
+/// A 2.5D generator cuts from above, and a bottom-side operation is cut
+/// from above only in its side's view, where it is on the top. One that
+/// still says bottom was taken from the project as drawn: every 2.5D
+/// generator refuses it by name, in a project with one side or two, and
+/// never cuts it into the top face unmirrored (S30).
 #[test]
-fn no_generator_cuts_a_bottom_side_operation_yet() {
+fn a_bottom_side_operation_is_cut_only_from_its_view() {
     let one = project();
-    for (kind, refused) in refusals(&one, Face::Bottom) {
-        assert!(
-            matches!(
-                refused,
-                Some(CamError::SidesNotBuilt {
-                    face: Face::Bottom,
-                    ..
-                })
-            ),
-            "{kind}: {refused:?}"
-        );
+    let mut two = project();
+    two.stock.sides = Sides::Two {
+        flip: Flip::LeftToRight,
+    };
+    for project in [&one, &two] {
+        let mut flat = 0;
+        for (kind, refused) in refusals(project, Face::Bottom) {
+            if is_surface(kind) {
+                continue;
+            }
+            assert!(
+                matches!(refused, Some(CamError::NotASideView { .. })),
+                "{kind}: {refused:?}"
+            );
+            flat += 1;
+        }
+        assert_eq!(flat, 10);
     }
     let message = refusals(&one, Face::Bottom)[0]
         .1
@@ -147,17 +178,55 @@ fn no_generator_cuts_a_bottom_side_operation_yet() {
         .to_string();
     assert_eq!(
         message,
-        "operation `o1` is on the bottom side, and this build of DreamCarve cannot cut a two-sided project yet (two-sided machining, slice 26); nothing is exported"
+        "operation `o1` is on the bottom side and was not given as its side's view has it; it is cut from the bottom side's view of the project, and nothing was produced"
     );
 }
 
-/// The refusal is of two sides alone: with one side and every operation
-/// on the top, no generator says it.
+/// No 2.5D generator knows of sides: given a side's view of a two-sided
+/// project, where every operation is on the top, none refuses it for
+/// its sides, for either flip and for the view of either face.
+#[test]
+fn the_flat_generators_cut_a_side_view() {
+    for flip in [Flip::LeftToRight, Flip::FrontToBack] {
+        let mut two = project();
+        two.stock.sides = Sides::Two { flip };
+        for face in [Face::Top, Face::Bottom] {
+            // The project's own operations on that side, so its view
+            // has them.
+            let mut on_face = two.clone();
+            on_face.operations = on_face
+                .operations
+                .into_iter()
+                .map(|op| op.with_face(face))
+                .collect();
+            let view = on_face.on_side(face).unwrap();
+            for (kind, refused) in refusals(&view, Face::Top) {
+                if is_surface(kind) {
+                    continue;
+                }
+                assert!(
+                    !matches!(
+                        refused,
+                        Some(CamError::SidesNotBuilt { .. } | CamError::NotASideView { .. })
+                    ),
+                    "{kind}, the {} view, {flip:?}: {refused:?}",
+                    face.as_str()
+                );
+            }
+        }
+    }
+}
+
+/// The refusals are of two sides alone: with one side and every
+/// operation on the top, no generator says either.
 #[test]
 fn a_one_sided_project_is_not_refused() {
     for (kind, refused) in refusals(&project(), Face::Top) {
         assert!(
-            !matches!(refused, Some(CamError::SidesNotBuilt { .. })),
+            !matches!(
+                refused,
+                Some(CamError::SidesNotBuilt { .. } | CamError::NotASideView { .. })
+            ),
             "{kind}: {refused:?}"
         );
     }

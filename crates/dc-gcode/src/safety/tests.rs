@@ -193,6 +193,7 @@ fn check(
         stock_thickness_mm,
         tolerances,
         heights,
+        None,
         spans,
     )
     .map(|(extents, _)| extents)

@@ -801,7 +801,7 @@ pub fn generate_vcarve(
     project: &Project,
     op: &VCarveOp,
 ) -> Result<(Vec<ToolRun>, Vec<Warning>), CamError> {
-    context::one_sided(project, &op.id, op.face, context::SLICE_PROGRAMS_A_SIDE)?;
+    context::from_above(&op.id, op.face)?;
     v_carve(project, op).map_err(|e| e.for_op(&op.id))
 }
 

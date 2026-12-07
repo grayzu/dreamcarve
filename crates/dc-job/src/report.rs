@@ -13,12 +13,13 @@
 //! The shell prints the lines; nothing here does I/O.
 
 use dc_gcode::{EmitOp, Program, ProgramSplit};
-use dc_project::{Board, Project};
+use dc_project::{Board, Face, Project};
 
 use crate::build::ProgramSummary;
 use crate::summary::{
-    Estimates, before_you_start, board_heading, by_board, describe_carves, describe_extents,
-    describe_operations, largest_tool_radius_mm, one_program, runs_change_tools, tool_radius_mm,
+    Estimates, before_you_start, by_setup, describe_carves, describe_extents, describe_operations,
+    largest_tool_radius_mm, one_program, runs_change_tools, setup_heading, tool_radius_mm,
+    turn_instruction,
 };
 
 /// The post-processors whose programs leave the tool length offset
@@ -55,8 +56,13 @@ pub enum Part {
     /// What was written: `Wrote …`, `Post-processor …`, what `--post`
     /// changed, and where the preview went.
     Status,
-    /// A board's heading, with an Inlay (#498).
+    /// A setup's heading: a board's with an Inlay (#498), a side's in a
+    /// two-sided project (S28).
     Board,
+    /// What the operator does between the sides of a two-sided project,
+    /// before the bottom side's first program: turn the stock over, keep
+    /// X and Y zero, set Z zero again.
+    Turn,
     /// What to do before program `k` starts: its tool and work zero.
     Step(usize),
     /// A controller note for every program: the `G53` lift, the tool
@@ -104,9 +110,10 @@ impl Lines {
 }
 
 /// The export report: every line `export` prints once `written` is in
-/// place, in order. One program of a project without an Inlay gets the
-/// one-program summary; otherwise the programs are listed in the order to
-/// run them, by board with an Inlay. Then the carves' lines and, with a
+/// place, in order. One program of a one-sided project without an Inlay
+/// gets the one-program summary; otherwise the programs are listed in the
+/// order to run them, by board with an Inlay and by side in a two-sided
+/// project, the turn between the sides said where it is made. Then the carves' lines and, with a
 /// preview, where it went.
 #[must_use]
 pub fn export_report(
@@ -129,7 +136,7 @@ pub fn export_report_lines(
     estimates: &Estimates,
 ) -> Vec<Line> {
     let mut lines = match (written.programs, written.outputs) {
-        ([program], [output]) if !by_board(project) => {
+        ([program], [output]) if !by_setup(project) => {
             report(project, program, output, written, estimates)
         }
         _ => report_runs(project, written, estimates),
@@ -151,7 +158,7 @@ pub fn notes(project: &Project, programs: &[ProgramSummary], split: ProgramSplit
     // One program stops for a tool between two of its tool runs.
     let changes_tools = programs.iter().any(|p| p.tool_changes() > 0);
     let programs: Vec<&Program> = programs.iter().map(|p| &p.program).collect();
-    let single = programs.len() == 1 && !by_board(project);
+    let single = programs.len() == 1 && !by_setup(project);
     let mut notes: Vec<String> = machine_lift_note(project, &programs, single)
         .into_iter()
         .chain(tool_length_offset(project))
@@ -250,7 +257,7 @@ fn limits_note(project: &Project) -> String {
 fn report_runs(project: &Project, written: &Written<'_>, estimates: &Estimates) -> Lines {
     let programs = written.programs;
     let outputs = written.outputs;
-    let boards = by_board(project);
+    let boards = by_setup(project);
     let mut lines = Lines::default();
     if programs.len() == 1 {
         lines.push(Part::Status, "Wrote 1 program:".to_owned());
@@ -263,11 +270,16 @@ fn report_runs(project: &Project, written: &Written<'_>, estimates: &Estimates) 
     let mut k = 0;
     let mut board = None;
     for (index, (program, output)) in programs.iter().zip(outputs).enumerate() {
-        // #498: each board is its own setup, its programs counted afresh.
-        if boards && board != Some(program.board) {
-            board = Some(program.board);
+        // #498, S28: each board, and each side, is its own setup, its
+        // programs counted afresh. The stock is turned over before the
+        // bottom side's first program, and the list says so there.
+        if boards && board != Some((program.board, program.face)) {
+            board = Some((program.board, program.face));
             k = 0;
-            lines.push(Part::Board, board_heading(project, program.board));
+            if program.face == Some(Face::Bottom) {
+                lines.extend(Part::Turn, turn_instruction(project));
+            }
+            lines.push(Part::Board, setup_heading(project, program));
         }
         // The first program sets work zero; a later one keeps X and Y and
         // sets Z zero with its new bit, whose length differs (#43).
@@ -291,12 +303,12 @@ fn report_runs(project: &Project, written: &Written<'_>, estimates: &Estimates) 
     let mut board = None;
     for (k, (program, output)) in programs.iter().zip(outputs).enumerate() {
         // #498: each board's programs together, with the board's total.
-        if boards && board != Some(program.board) {
+        if boards && board != Some((program.board, program.face)) {
             if let Some(done) = board {
                 board_total(&mut lines, programs, estimates, done);
             }
-            board = Some(program.board);
-            lines.push(Part::Board, board_heading(project, program.board));
+            board = Some((program.board, program.face));
+            lines.push(Part::Board, setup_heading(project, program));
         }
         lines.push(
             Part::Program(k),
@@ -320,19 +332,27 @@ fn report_runs(project: &Project, written: &Written<'_>, estimates: &Estimates) 
     lines
 }
 
-/// The estimated time of `board`'s programs, when it has more than one
-/// and they are not all of the export (#498).
-fn board_total(lines: &mut Lines, programs: &[Program], estimates: &Estimates, board: Board) {
+/// The estimated time of the programs of one setup, a board (#498) or a
+/// side, when it has more than one and they are not all of the export.
+fn board_total(
+    lines: &mut Lines,
+    programs: &[Program],
+    estimates: &Estimates,
+    setup: (Board, Option<Face>),
+) {
     let ks: Vec<usize> = programs
         .iter()
         .enumerate()
-        .filter(|(_, p)| p.board == board)
+        .filter(|(_, p)| (p.board, p.face) == setup)
         .map(|(k, _)| k)
         .collect();
+    let label = match setup {
+        (_, Some(face)) => format!("Estimated {} side time", face.as_str()),
+        (board, None) => format!("Estimated {} board time", board.as_str()),
+    };
     if ks.len() > 1
         && ks.len() < programs.len()
-        && let Some(line) =
-            estimates.total_of(&ks, &format!("Estimated {} board time", board.as_str()))
+        && let Some(line) = estimates.total_of(&ks, &label)
     {
         lines.push(Part::Total, line);
     }

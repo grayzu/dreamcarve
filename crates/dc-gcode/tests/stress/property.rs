@@ -682,6 +682,7 @@ pub fn carve(case: &Case, seats: Seats, full: bool) -> Outcome {
                 holes: None,
                 label: run.label.clone(),
                 board: run.board,
+                face: dc_project::Face::Top,
             })
             .collect();
         match catch_unwind(AssertUnwindSafe(|| {

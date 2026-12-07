@@ -117,7 +117,7 @@ pub fn generate_pocket(
     project: &Project,
     op: &PocketOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    context::one_sided(project, &op.id, op.face, context::SLICE_PROGRAMS_A_SIDE)?;
+    context::from_above(&op.id, op.face)?;
     pocket(project, op).map_err(|e| e.for_op(&op.id))
 }
 

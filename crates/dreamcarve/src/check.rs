@@ -19,8 +19,8 @@
 use std::process::ExitCode;
 
 use dc_job::summary::{
-    board_heading, by_board, describe_carves, describe_extents, largest_tool_radius_mm,
-    tool_radius_mm,
+    by_setup, describe_carves, describe_extents, largest_tool_radius_mm, setup_heading,
+    tool_radius_mm, turn_instruction,
 };
 use dc_job::{Built, Estimates, ProgramSplit, preview};
 use dreamcarve_shell::StagedFile;
@@ -48,7 +48,7 @@ pub fn run(args: &CheckArgs) -> Result<ExitCode, Failure> {
     } = dc_job::build(&project, ProgramSplit::ProjectDefault, CHECK_DATE);
     // Where a plain `export` would write its programs; with none, the one
     // program's default path.
-    let boards = by_board(&project);
+    let boards = by_setup(&project);
     let mut outputs = export::output_paths(None, &args.dcv, &project, &programs)?;
     if programs.is_empty() {
         outputs = vec![
@@ -115,12 +115,18 @@ pub fn run(args: &CheckArgs) -> Result<ExitCode, Failure> {
     } else {
         let mut board = None;
         for (k, program) in programs.iter().enumerate() {
-            // #498: each board's programs under its heading, named as
-            // `export` names them.
+            // #498, S28: each setup's programs (a board's, a side's) under
+            // its heading, named as `export` names them, the turn said
+            // before the bottom side's.
             if boards {
-                if board != Some(program.board) {
-                    board = Some(program.board);
-                    outln!("{}", board_heading(&project, program.board))?;
+                if board != Some((program.board, program.face)) {
+                    board = Some((program.board, program.face));
+                    if program.face == Some(dc_project::Face::Bottom)
+                        && let Some(turn) = turn_instruction(&project)
+                    {
+                        outln!("{turn}")?;
+                    }
+                    outln!("{}", setup_heading(&project, program))?;
                 }
                 let name = outputs
                     .get(k)

@@ -1,0 +1,151 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Two-sided projects from the command line (phase 7 two-sided functional
+//! spec, capability 168; acceptance 204; S28): `export` writes one set of
+//! programs a side, named after the side, and `--side` one side's alone;
+//! `check` lists them with the turn between; `simulate` refuses until the
+//! stock from both faces is built.
+
+use super::*;
+use dc_project::test_support::{sample_pocket, sample_project};
+use dc_project::{Face, Flip, Sides};
+
+/// The sample project as a two-sided file in `dir`: its Profile on the
+/// top, and a Pocket of the same rectangle on the bottom, 3 mm deep.
+fn two_sided(dir: &Path) -> PathBuf {
+    let mut project = sample_project();
+    project.stock.sides = Sides::Two {
+        flip: Flip::LeftToRight,
+    };
+    let mut pocket = sample_pocket();
+    pocket.face = Face::Bottom;
+    project.operations.push(Operation::Pocket(pocket));
+    let path = dir.join("plaque.dcv");
+    std::fs::write(&path, dc_project::save(&project).expect("saves")).expect("written");
+    path
+}
+
+/// The `.nc` files in `dir`, sorted.
+fn programs_in(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .expect("readable")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".nc"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Acceptance 204: `export` writes a file a side, each naming its side
+/// in its header, and says when to turn the stock over; `--side top` and
+/// `--side bottom` write that side's file only, with the bytes the whole
+/// export writes; a side of a one-sided project is refused and nothing
+/// is written.
+#[test]
+fn export_side_writes_one_sides_files() {
+    let dir = work_dir("sides_export");
+    let dcv = two_sided(&dir);
+    let out = run(&dir, &["export", "plaque.dcv", "--date", "2026-10-15"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        programs_in(&dir),
+        ["plaque-bottom-1-T1.nc", "plaque-top-1-T1.nc"]
+    );
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).expect("a program");
+    let (top, bottom) = (read("plaque-top-1-T1.nc"), read("plaque-bottom-1-T1.nc"));
+    assert!(top.contains("; Side 1 of 2: top\n; Stock as set up, top face up\n"));
+    assert!(bottom.contains("; Side 2 of 2: bottom\n; Stock turned over left to right\n"));
+    assert!(top.contains("Cut out") && !top.contains("Pocket"));
+    assert!(bottom.contains("Pocket") && !bottom.contains("Cut out"));
+    let report = stdout(&out);
+    let lines: Vec<&str> = report.lines().collect();
+    assert_eq!(
+        lines[..6],
+        [
+            "Wrote 2 programs; run them in this order:",
+            "Top side, the stock as set up, 100.000 mm × 100.000 mm × 6.000 mm:",
+            "  1. plaque-top-1-T1.nc  Before you start: fit T1 6.35 mm upcut and set work zero (X, Y and Z) with it.",
+            "Turn the stock over, left to right, and put it back in the same place. Keep X and Y zero; set Z zero again.",
+            "Bottom side, the stock turned over left to right, 100.000 mm × 100.000 mm × 6.000 mm:",
+            "  1. plaque-bottom-1-T1.nc  Before you start: fit T1 6.35 mm upcut and set Z zero with it. Keep X and Y zero.",
+        ],
+        "{report}"
+    );
+
+    for (side, name, other) in [
+        ("top", "plaque-top-1-T1.nc", &bottom),
+        ("bottom", "plaque-bottom-1-T1.nc", &top),
+    ] {
+        let dir = work_dir(&format!("sides_export_{side}"));
+        std::fs::copy(&dcv, dir.join("plaque.dcv")).expect("copied");
+        let out = run(
+            &dir,
+            &[
+                "export",
+                "plaque.dcv",
+                "--side",
+                side,
+                "--date",
+                "2026-10-15",
+            ],
+        );
+        assert_eq!(out.status.code(), Some(0), "{side}: {}", stderr(&out));
+        assert_eq!(programs_in(&dir), [name], "{side}");
+        let written = std::fs::read_to_string(dir.join(name)).expect("a program");
+        assert_eq!(written, read(name), "{side}: the bytes of the whole export");
+        assert_ne!(&written, other);
+        let report = stdout(&out);
+        assert!(report.contains(name), "{report}");
+    }
+
+    // `check` lists both sides and the turn.
+    let out = run(&dir, &["check", "plaque.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let listed = stdout(&out);
+    let at = |text: &str| {
+        listed
+            .find(text)
+            .unwrap_or_else(|| panic!("`{text}` in {listed}"))
+    };
+    assert!(
+        at("Top side, the stock as set up") < at("Program plaque-top-1-T1.nc (T1):")
+            && at("Program plaque-top-1-T1.nc (T1):") < at("Turn the stock over, left to right")
+            && at("Turn the stock over, left to right")
+                < at("Bottom side, the stock turned over left to right")
+            && at("Bottom side, the stock turned over left to right")
+                < at("Program plaque-bottom-1-T1.nc (T1):"),
+        "{listed}"
+    );
+
+    // A project with one side has no side to choose.
+    let dir = work_dir("sides_export_one_sided");
+    let one = dir.join("one.dcv");
+    std::fs::write(&one, dc_project::save(&sample_project()).expect("saves")).expect("written");
+    let out = run(&dir, &["export", "one.dcv", "--side", "bottom"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("the project is cut from one side, so there is no side to choose"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(programs_in(&dir).is_empty());
+}
+
+/// The stock from both faces is not simulated yet (slice 31): `simulate`
+/// refuses a two-sided project by name and writes nothing, so a bottom
+/// side's cuts are never shown in the top face.
+#[test]
+fn simulate_refuses_two_sides_until_the_stock_has_two_faces() {
+    let dir = work_dir("sides_simulate");
+    two_sided(&dir);
+    let out = run(&dir, &["simulate", "plaque.dcv", "--out", "plaque.png"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out)
+            .contains("cannot simulate a two-sided project yet (two-sided machining, slice 31)"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(!dir.join("plaque.png").exists());
+}

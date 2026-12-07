@@ -61,6 +61,15 @@
 //! - S16: a `G53 G0 Z` line is a machine-coordinate lift, to the
 //!   project's tool-change machine Z from at or above safe Z, right
 //!   before a stop or the end; work Z is unknown after it.
+//!
+//! Two-sided machining (`docs/specs/phase-7/two-sided.md`, S28 and S30):
+//! a program of a two-sided project is of one side. The emitter makes
+//! that side's view of the project by the one mirror
+//! (`dc_project::Project::on_side`) and hands this pass the view's stock
+//! and each span's material from the view, so every rule above holds for
+//! the stock as it lies, turned over for the bottom side; and the written
+//! text must name that side and how the stock lies, once
+//! ([`check_side`]).
 
 use std::collections::HashSet;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -70,12 +79,13 @@ use dc_cam::entry::{CLEARED_POINT_TOLERANCE_MM, ENTRY_CLEARANCE_MM};
 use dc_cam::{Move, MoveKind, Toolpath};
 use dc_geometry::{Arc, EPS_MM, Point, Point3, Segment, approx_eq, point_segment_distance_mm};
 use dc_project::{
-    DwellUnits, FirstToolMode, Operation, PostProcessor, SpindleControl, Stock, Tool, ToolId, Units,
+    DwellUnits, Face, FirstToolMode, Flip, Operation, PostProcessor, SideError, SpindleControl,
+    Stock, Tool, ToolId, Units,
 };
 
 use crate::ExportError;
 use crate::arcfit::{MIN_RUN_CHORDS, arc_chord_deviation_mm, shallow_arc_midpoint};
-use crate::emit::{changes_tools_in_program, code_words, controller_sets_units};
+use crate::emit::{changes_tools_in_program, code_words, controller_sets_units, side_lines};
 use crate::material::{self, Material, TabSpine};
 use crate::parse::{
     Block, CycleModel, MachineMove, MachinePosition, MotionKind, Word, is_code, parse_program_with,
@@ -135,34 +145,96 @@ pub(crate) struct Tolerances {
     pub arc_fit_mm: Option<f64>,
 }
 
-/// Refuses a program for `stock` cut from two sides, and one that holds
-/// an operation of the bottom side, until the side's programs are built
-/// (two-sided design addendum, slice 26). The emitter has no side view
-/// to write from and this pass none to check against, so such a program
-/// would be the bottom side's cuts written into the top face. A male
-/// board has one side whatever the stock has, and is never turned over:
-/// the male program of a top-side Inlay is what it will be.
+/// S28 on the written text: a program of a `stock` cut from two sides
+/// names the side `face` it was written for and how the stock lies for
+/// it, once each, with the lines the emitter writes
+/// ([`crate::emit::side_lines`]), and names nothing else: not the other
+/// side, and not the other way of turning the stock over. A program of a
+/// stock with one side (a male board's among them) is written for no
+/// side. And no span is of an operation still on the bottom side: a side
+/// view's operations are all on its top, so such a one was taken from
+/// the project as drawn and its cut would be the bottom side's in the
+/// top face.
+///
+/// What the cuts are held to is not decided here: the emitter makes the
+/// side's view of the project by the one mirror
+/// ([`dc_project::Project::on_side`], S30) and every other rule of the
+/// pass reads the stock and the materials of that view, so S1 to S27
+/// hold for the face that is up.
 ///
 /// # Errors
 ///
-/// [`ExportError::SidesNotBuilt`], naming the first operation on the
-/// bottom side, or else the first.
-fn one_sided(stock: &Stock, spans: &[OpSpan<'_>]) -> Result<(), ExportError> {
-    let bottom = spans
-        .iter()
-        .find(|span| span.op.face() == dc_project::Face::Bottom);
-    let refused = match (bottom, stock.sides.is_two()) {
-        (Some(span), _) => Some((span, true)),
-        (None, true) => spans.first().map(|span| (span, false)),
-        (None, false) => None,
-    };
-    match refused {
-        Some((span, bottom)) => Err(ExportError::SidesNotBuilt {
+/// [`ExportError::NotOnSide`], [`ExportError::SideView`] and
+/// [`ExportError::SideHeader`].
+fn check_side(
+    text: &str,
+    post: &PostProcessor,
+    stock: &Stock,
+    face: Option<Face>,
+    spans: &[OpSpan<'_>],
+) -> Result<(), ExportError> {
+    if let Some(span) = spans.iter().find(|span| span.op.face() == Face::Bottom) {
+        return Err(ExportError::NotOnSide {
             op: span.op.id().clone(),
-            bottom,
-        }),
-        None => Ok(()),
+            face: face.unwrap_or(Face::Top),
+        });
     }
+    let (flip, face) = match (stock.sides.flip(), face) {
+        (None, None) => return Ok(()),
+        (None, Some(face)) => {
+            return Err(ExportError::SideView {
+                face,
+                reason: SideError::OneSided,
+            });
+        }
+        (Some(_), None) => return Err(ExportError::SideHeader { expected: None }),
+        (Some(flip), Some(face)) => (flip, face),
+    };
+    let refused = || ExportError::SideHeader {
+        expected: Some(face),
+    };
+    let expected = side_lines(post, face, flip);
+    // Every line a program of this stock could say of a side.
+    let mut known: Vec<String> = Vec::new();
+    for face in [Face::Top, Face::Bottom] {
+        for flip in [Flip::LeftToRight, Flip::FrontToBack] {
+            for line in side_lines(post, face, flip) {
+                if !known.contains(&line) {
+                    known.push(line);
+                }
+            }
+        }
+    }
+    let mut found = [0_usize; 2];
+    for line in text.lines().map(without_line_number) {
+        match expected.iter().position(|e| e == line) {
+            Some(k) => {
+                if let Some(count) = found.get_mut(k) {
+                    *count += 1;
+                }
+            }
+            None if known.iter().any(|k| k == line) => return Err(refused()),
+            None => {}
+        }
+    }
+    if found == [1, 1] {
+        Ok(())
+    } else {
+        Err(refused())
+    }
+}
+
+/// `line` without a leading `N` word (a definition that numbers its
+/// lines), as written.
+fn without_line_number(line: &str) -> &str {
+    let Some(rest) = line.strip_prefix('N') else {
+        return line;
+    };
+    let digits = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    if digits.len() == rest.len() {
+        return line;
+    }
+    digits.strip_prefix(' ').unwrap_or(line)
 }
 
 /// Checks `text`, emitted with `post` and `transform` for the operations
@@ -170,6 +242,9 @@ fn one_sided(stock: &Stock, spans: &[OpSpan<'_>]) -> Result<(), ExportError> {
 /// the program's extents with the blocks it parsed into, so the emitter
 /// reads its pauses without parsing the program again. `heights` are the
 /// project's clearance height and tool-change machine Z (S2, S16).
+/// `stock` is the stock as it lies for the program, and `face` the side
+/// of a two-sided project the program was written for (S28,
+/// [`check_side`]).
 ///
 /// # Errors
 ///
@@ -186,9 +261,10 @@ pub(crate) fn check_parsed(
     stock_thickness_mm: f64,
     tolerances: Tolerances,
     heights: ProgramHeights,
+    face: Option<Face>,
     spans: &[OpSpan<'_>],
 ) -> Result<(Extents, Vec<Block>), ExportError> {
-    one_sided(stock, spans)?;
+    check_side(text, post, stock, face, spans)?;
     let blocks = check_but_material(
         text,
         post,

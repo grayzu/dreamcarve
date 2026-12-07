@@ -32,9 +32,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dc_job::report::{Written, export_report};
-use dc_job::summary::by_board;
+use dc_job::summary::by_setup;
 use dc_job::{Built, Estimates, Finding, Program, preview, program_suffixes};
-use dc_project::{Board, PostProcessorRef, Project, ResetReason, SettingReset, SourceMap};
+use dc_project::{Board, Face, PostProcessorRef, Project, ResetReason, SettingReset, SourceMap};
 use dreamcarve_shell::{StagedFile, commit_all, is_preview};
 
 use crate::cli::{ExportArgs, Failure, lookup_post, read_file, switch_post, today_utc};
@@ -135,7 +135,13 @@ pub fn run(args: &ExportArgs) -> Result<ExitCode, Failure> {
         programs,
         findings,
         generated,
-    } = dc_job::build_board(&project, args.split(), &date, args.board.map(Board::from));
+    } = dc_job::build_setup(
+        &project,
+        args.split(),
+        &date,
+        args.board.map(Board::from),
+        args.side.map(Face::from),
+    );
     for note in &file.notes {
         errln!("{}: note: {note}", file.path.display());
     }
@@ -290,10 +296,12 @@ fn resolved(path: &Path) -> Option<PathBuf> {
 /// extension. Programs of tool runs (#95) go beside it, named
 /// `<stem>-<k>-T<n>.<ext>`: `<k>` the run's place, `<n>` its tool's
 /// number, `<stem>` and `<ext>` those of that one path. With an enabled
-/// Inlay (#498, [`by_board`]) every program is named after its board,
+/// Inlay (#498) every program is named after its board,
 /// `<stem>-female-<k>-T<n>.<ext>` and `<stem>-male-<k>-T<n>.<ext>`, `<k>`
-/// counting from 1 within each board, however many there are
-/// ([`dc_job::program_suffixes`]).
+/// counting from 1 within each board, however many there are; in a
+/// two-sided project after its side, `<stem>-top-<k>-T<n>.<ext>` and
+/// `<stem>-bottom-<k>-T<n>.<ext>` ([`by_setup`],
+/// [`dc_job::program_suffixes`]).
 pub fn output_paths(
     output: Option<&Path>,
     dcv: &Path,
@@ -307,7 +315,7 @@ pub fn output_paths(
         (None, Some(program)) => dcv.with_extension(&program.extension),
         (None, None) => dcv.to_path_buf(),
     };
-    if programs.len() < 2 && !by_board(project) {
+    if programs.len() < 2 && !by_setup(project) {
         return Ok(vec![single]);
     }
     let stem = single

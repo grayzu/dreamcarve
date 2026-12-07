@@ -10,6 +10,24 @@ before that; its changes are those under Unreleased.
 
 ### Added
 
+- **Programs a side: the flat operations cut both faces.** A Profile,
+  Pocket, Drill, Bore, Engrave, V-Carve or Inlay on the bottom side of
+  a two-sided project is now cut. `export` writes one set of programs a
+  side, named `<stem>-top-<k>-T<n>` and `<stem>-bottom-<k>-T<n>`, the
+  top side's first; no program holds moves of both sides, and each says
+  its side and how the stock lies in its header. A bottom-side program
+  is written for the stock turned over about its flip line, from the
+  same work zero, with depths from the face that is up; a hole drilled
+  from both sides meets itself, and a climb cut stays a climb cut. The
+  report says when to turn the stock over and that only Z zero is set
+  again. `export --side top|bottom` writes one side's programs. Each
+  side's programs are checked against the stock as it lies. Still
+  refused in a two-sided project, by name: a Surface Rough or Surface
+  Finish (cutting a model from both sides comes next), a Photo V-Carve
+  on the bottom side, and `simulate`; the app does not show the bottom
+  side yet
+  ([Programs by side](docs/book/src/user-guide/post-processors.md#programs-by-side)).
+
 - **The project file holds two sides.** The first part of two-sided
   machining: a project's stock can say it is cut from both faces and
   how it is turned over (`stock.sides`), an operation and a placed tab
@@ -19,9 +37,7 @@ before that; its changes are those under Unreleased.
   with them: anything of the bottom side in a project with one side, a
   model that reaches out of a two-sided stock (an error there), a model
   tab that is not on a model or is too thick, a Photo V-Carve on the
-  bottom side. **Nothing cuts a two-sided project yet:** `check`,
-  `export` and the app refuse every operation of one by name and write
-  no program, until the slices that cut a side are built. The format
+  bottom side. The format
   version is still 33, and a project with one side saves the same file,
   byte for byte: each new field is left out when it says nothing
   ([The project file](docs/book/src/user-guide/project-file.md#two-sides)).

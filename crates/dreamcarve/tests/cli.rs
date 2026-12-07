@@ -42,6 +42,9 @@ mod model;
 /// Pictures: `init` on a PNG or JPEG, `image add` and `image list` (#645).
 #[path = "cli/picture.rs"]
 mod picture;
+/// Two-sided projects: `export`, `export --side`, `check`, `simulate`.
+#[path = "cli/sides.rs"]
+mod sides;
 /// `simulate` (phase 6, capability 125).
 #[path = "cli/simulate.rs"]
 mod simulate;

@@ -455,6 +455,54 @@ changing the project file:
 They contradict each other, so giving both is a usage error. The flags are
 not saved: to change the project, edit `tool_change_mode`.
 
+### Programs by side
+
+A project whose stock is cut from two sides
+([Two sides](project-file.md#two-sides)) is cut in two setups: the top
+side, then the stock turned over and the bottom side. Every top-side
+operation is cut before any bottom-side one, whatever their order in
+the list. No program holds moves of both sides, even when one tool
+cuts both. The programs are named after their side,
+`<stem>-top-<k>-T<n>.<ext>` and `<stem>-bottom-<k>-T<n>.<ext>`, `<k>`
+counting from 1 on each side, and the side stays in the name when a
+side has one program. With an Inlay too they are `-top-female-`,
+`-bottom-female-` and `-male-`: a male board is never turned over.
+
+Each program says its side in two comment lines after its header's own:
+
+```gcode
+; Side 2 of 2: bottom
+; Stock turned over left to right
+```
+
+A bottom-side program is written for the stock as it lies once turned
+over. Its depths are measured down from the face that is then up, and
+its X and Y are the mirror image, about the flip line, of where the
+shapes are drawn, measured from the same work zero: the same point of
+the table. So X and Y zero are set once, with the first top-side
+program, and must not be touched again; with zero at the stock's
+centre the flip leaves it where it was, and with zero at a corner the
+stock must go back in exactly the same place. Z zero is set again with
+the bottom side's first tool. `export` lists the programs in the order
+to run them and says where the stock is turned:
+
+```text
+Top side, the stock as set up, 100.000 mm × 60.000 mm × 18.000 mm:
+  1. plaque-top-1-T1.nc  Before you start: fit T1 1/4 end mill and set work zero (X, Y and Z) with it.
+Turn the stock over, left to right, and put it back in the same place. Keep X and Y zero; set Z zero again.
+Bottom side, the stock turned over left to right, 100.000 mm × 60.000 mm × 18.000 mm:
+  1. plaque-bottom-1-T1.nc  Before you start: fit T1 1/4 end mill and set Z zero with it. Keep X and Y zero.
+```
+
+`--side top` or `--side bottom` writes one side's programs only. Both
+sides are still generated and checked, so one side is never written
+from a project whose other side has an error. A cut direction keeps
+its meaning on either side: a climb cut is a climb cut. A raster's
+angle is measured from the machine's X on the side it is cut from, so
+the same angle lies mirrored in the wood on the other side. An
+operation that cuts nothing is left out a side at a time, and a side
+on which nothing is cut has no program.
+
 ## One program with M6
 
 On grblHAL you can export a multi-tool project as one program with `M6`

@@ -17,7 +17,8 @@ use dc_gcode::format::format_number;
 use dc_gcode::transform::mm_per_unit;
 use dc_gcode::{AxisRange, EmitOp, Estimate, ExportWarning, Extents, Program, ProgramSplit};
 use dc_project::{
-    Board, DrillCycle, DrillOp, Operation, OperationId, Project, ToolChangeMode, ToolId, Units,
+    Board, DrillCycle, DrillOp, Face, Operation, OperationId, Project, ToolChangeMode, ToolId,
+    Units,
 };
 use serde::Deserialize;
 
@@ -948,19 +949,13 @@ fn left_out_line(naming: &str, name: &str) -> String {
 /// How a left-out run's line ends.
 const LEFT_OUT: &str = "cuts nothing and is left out";
 
-/// The runs of `generated` that are written, board by board, as the
+/// The runs of `generated` that are written, setup by setup, as the
 /// emitter writes them: every enabled run but those of a tool run in
-/// which nothing is cut ([`dc_gcode::written_runs`]).
+/// which nothing is cut ([`dc_gcode::written_by_setup`]).
 fn written(generated: &[EmitOp]) -> Vec<&EmitOp> {
-    [Board::Female, Board::Male]
+    dc_gcode::written_by_setup(generated)
         .into_iter()
-        .flat_map(|board| {
-            let on_board: Vec<&EmitOp> = generated
-                .iter()
-                .filter(|e| e.board == board && e.op.enabled())
-                .collect();
-            dc_gcode::written_runs(&on_board)
-        })
+        .flat_map(|(_, in_setup)| in_setup)
         .collect()
 }
 
@@ -976,21 +971,17 @@ pub fn left_out(project: &Project, generated: &[EmitOp]) -> Vec<String> {
 }
 
 /// Whether the runs of `generated` that are written change tools within
-/// a board: two consecutive ones have different tools. A tool run that
-/// cuts nothing is not written and changes none.
+/// a setup (a side of a board): two consecutive ones have different
+/// tools. A tool run that cuts nothing is not written and changes none.
 #[must_use]
 pub fn runs_change_tools(generated: &[EmitOp]) -> bool {
-    [Board::Female, Board::Male].into_iter().any(|board| {
-        let on_board: Vec<&EmitOp> = generated
-            .iter()
-            .filter(|e| e.board == board && e.op.enabled())
-            .collect();
-        let tools: Vec<&ToolId> = dc_gcode::written_runs(&on_board)
-            .into_iter()
-            .map(|e| &e.tool.id)
-            .collect();
-        tools.windows(2).any(|pair| pair.first() != pair.get(1))
-    })
+    dc_gcode::written_by_setup(generated)
+        .into_iter()
+        .any(|(_, in_setup)| {
+            in_setup
+                .windows(2)
+                .any(|pair| pair.first().map(|e| &e.tool.id) != pair.get(1).map(|e| &e.tool.id))
+        })
 }
 
 /// One line per exported tool run, in cut order: each enabled operation's
@@ -1001,6 +992,12 @@ pub fn runs_change_tools(generated: &[EmitOp]) -> bool {
 /// that is left out of what is written, its tool run cutting nothing
 /// ([`dc_gcode::written_runs`]), has a line that says so: ``o2 `Rough`
 /// cuts nothing and is left out``.
+///
+/// In a two-sided project the lines are in cut order too, every
+/// top-side operation and then every bottom-side one, and each line of
+/// a run that is written ends with its side, `, top side` or `, bottom
+/// side`. A bottom-side depth is below the bottom face, the face that is
+/// up when it is cut.
 #[must_use]
 pub fn describe_operations(project: &Project, generated: &[EmitOp]) -> Vec<String> {
     let tool_name = |id: &ToolId| {
@@ -1035,7 +1032,49 @@ pub fn describe_operations(project: &Project, generated: &[EmitOp]) -> Vec<Strin
             op.targets().len(),
         )
     };
-    for op in project.operations.iter().filter(|op| op.enabled()) {
+    let two_sided = project.stock.sides.is_two();
+    let in_cut_order = [Face::Top, Face::Bottom].into_iter().flat_map(|face| {
+        project
+            .operations
+            .iter()
+            .filter(move |op| op.enabled() && op.face() == face)
+    });
+    for op in in_cut_order {
+        // S28: which side each of the operation's lines is cut from.
+        let from = lines.len();
+        describe_operation(project, generated, op, &run_line, &is_written, &mut lines);
+        if two_sided {
+            for line in lines.iter_mut().skip(from) {
+                if !line.ends_with(LEFT_OUT) {
+                    line.push_str(match op.face() {
+                        Face::Top => ", top side",
+                        Face::Bottom => ", bottom side",
+                    });
+                }
+            }
+        }
+    }
+    lines
+}
+
+/// [`describe_operations`]'s lines for the one enabled operation `op`,
+/// added to `lines`.
+fn describe_operation(
+    project: &Project,
+    generated: &[EmitOp],
+    op: &Operation,
+    run_line: &dyn Fn(&Operation, &EmitOp) -> String,
+    is_written: &dyn Fn(&EmitOp) -> bool,
+    lines: &mut Vec<String>,
+) {
+    let tool_name = |id: &ToolId| {
+        project
+            .tools
+            .iter()
+            .find(|t| &t.id == id)
+            .map_or("?", |t| t.name.as_str())
+    };
+    {
         // #498: an Inlay's runs, board by board, each as it is cut.
         if matches!(op, Operation::Inlay(_)) {
             lines.extend(
@@ -1049,7 +1088,7 @@ pub fn describe_operations(project: &Project, generated: &[EmitOp]) -> Vec<Strin
                     )
                     .map(|run| run_line(op, run)),
             );
-            continue;
+            return;
         }
         // Design "Clearing passes", step 4: a carve's clearing runs are cut
         // before it, each to the carve's floor.
@@ -1072,7 +1111,7 @@ pub fn describe_operations(project: &Project, generated: &[EmitOp]) -> Vec<Strin
                     .filter(|e| e.op.id() == op.id() && matches!(e.label, RunLabel::CutOut(_)))
                     .map(|run| run_line(op, run)),
             );
-            continue;
+            return;
         }
         // Validation refuses an unset depth, so an exported one is set; a
         // carve's depth follows its shapes, so its deepest cut is stated,
@@ -1149,7 +1188,6 @@ pub fn describe_operations(project: &Project, generated: &[EmitOp]) -> Vec<Strin
             lines.push(run_line(op, run));
         }
     }
-    lines
 }
 
 /// The deepest cut of `toolpath`, mm below the stock top; `None` when it
@@ -1197,6 +1235,64 @@ pub fn by_board(project: &Project) -> bool {
         .any(|op| matches!(op, Operation::Inlay(inlay) if inlay.enabled))
 }
 
+/// Whether `project`'s programs are named and listed by setup: by board
+/// ([`by_board`]), by side (a two-sided project, S28), or both. Each
+/// setup's programs are counted from 1 and the first of each says what
+/// to zero.
+#[must_use]
+pub fn by_setup(project: &Project) -> bool {
+    by_board(project) || project.stock.sides.is_two()
+}
+
+/// The heading of the programs of `program`'s setup: its board's
+/// ([`board_heading`]) for a program of no side; for a side of a
+/// two-sided project `Top side, the stock as set up, 100.000 mm ×
+/// 60.000 mm × 18.000 mm:` or `Bottom side, the stock turned over left
+/// to right, …:`, with `female board, ` before `the stock` when the
+/// project has an Inlay too.
+#[must_use]
+pub fn setup_heading(project: &Project, program: &Program) -> String {
+    let Some(face) = program.face else {
+        return board_heading(project, program.board);
+    };
+    let board = if by_board(project) {
+        "female board, "
+    } else {
+        ""
+    };
+    let lies = match (face, project.stock.sides.flip()) {
+        (Face::Bottom, Some(flip)) => format!("the stock turned over {}", flip.describe()),
+        (Face::Bottom, None) => "the stock turned over".to_owned(),
+        (Face::Top, _) => "the stock as set up".to_owned(),
+    };
+    let stock = &project.stock;
+    format!(
+        "{} side, {board}{lies}, {} × {} × {}:",
+        match face {
+            Face::Top => "Top",
+            Face::Bottom => "Bottom",
+        },
+        describe_length(project, stock.width_mm),
+        describe_length(project, stock.height_mm),
+        stock
+            .thickness_mm
+            .map_or_else(|| "?".to_owned(), |t| describe_length(project, t)),
+    )
+}
+
+/// What the operator does between the sides of a two-sided project
+/// (functional 157, 168): `Turn the stock over, left to right, and put
+/// it back in the same place. Keep X and Y zero; set Z zero again.`
+/// `None` for a project with one side.
+#[must_use]
+pub fn turn_instruction(project: &Project) -> Option<String> {
+    let flip = project.stock.sides.flip()?;
+    Some(format!(
+        "Turn the stock over, {}, and put it back in the same place. Keep X and Y zero; set Z zero again.",
+        flip.describe()
+    ))
+}
+
 /// The heading of `board`'s programs (#498): `Female board, the stock,
 /// 110.000 mm × 80.000 mm × 12.000 mm:`, or the male board's the same,
 /// its size as the project's male board resolves it.
@@ -1232,7 +1328,10 @@ fn name_suffix(name: &str) -> String {
 /// and set work zero with it. `single` is a project's one program, which
 /// sets work zero; among several, the first of a board (`k_in_board` 0)
 /// sets work zero in X, Y and Z, and a later one keeps X and Y and sets Z
-/// zero with its new bit, whose length differs (#43).
+/// zero with its new bit, whose length differs (#43). The bottom side's
+/// first program keeps X and Y too (functional 157): work zero is set
+/// once for both sides, and only Z is set again once the stock is turned
+/// over.
 #[must_use]
 pub fn before_you_start(program: &Program, k_in_board: usize, single: bool) -> String {
     let tool = &program.first_tool;
@@ -1241,7 +1340,9 @@ pub fn before_you_start(program: &Program, k_in_board: usize, single: bool) -> S
         tool.number,
         name_suffix(&numbered_name(&tool.name, tool.numbered))
     );
-    if single {
+    if program.face == Some(Face::Bottom) {
+        format!("{fit} and set Z zero with it. Keep X and Y zero.")
+    } else if single {
         format!("{fit} and set work zero with it.")
     } else if k_in_board == 0 {
         format!("{fit} and set work zero (X, Y and Z) with it.")
@@ -1408,7 +1509,10 @@ pub struct ProjectExtents {
 /// `check` prints them, mapped back through the post-processor's axes and
 /// the origin to project space; `None` when the program never moves in X
 /// and Y or its post-processor no longer resolves. A male board program's
-/// (#498) are on the male board's own project space.
+/// (#498) are on the male board's own project space. A bottom side's
+/// program is read in its side's frame and brought back by the turn
+/// ([`dc_project::Turn::point`]): where its cuts are in the stock as the
+/// project draws it.
 #[must_use]
 pub fn project_extents(
     project: &Project,
@@ -1423,11 +1527,20 @@ pub fn project_extents(
     };
     let post = on_board.post_processor.resolve().ok()?;
     let transform = dc_gcode::transform::MachineTransform::new(&on_board, &post).ok()?;
+    // Work zero is the same point of the table on both sides, so one
+    // transform reads both; the bottom's points are then in its frame.
+    let turn = match summary.program.face {
+        Some(Face::Bottom) => Some(dc_project::Turn::of(project).ok()?),
+        Some(Face::Top) | None => None,
+    };
+    let back = |p: dc_geometry::Point3| turn.as_ref().map_or(p.xy(), |turn| turn.point(p.xy()));
     let rect = |extents: &Extents| -> Option<dc_geometry::Rect> {
         let (x, y) = (extents.x?, extents.y?);
         let z = extents.z.map_or(0.0, |z| z.min);
-        let a = transform.to_project(dc_geometry::Point3::new(x.min, y.min, z), extents.units);
-        let b = transform.to_project(dc_geometry::Point3::new(x.max, y.max, z), extents.units);
+        let a =
+            back(transform.to_project(dc_geometry::Point3::new(x.min, y.min, z), extents.units));
+        let b =
+            back(transform.to_project(dc_geometry::Point3::new(x.max, y.max, z), extents.units));
         Some(dc_geometry::Rect {
             min: dc_geometry::Point::new(a.x.min(b.x), a.y.min(b.y)),
             max: dc_geometry::Point::new(a.x.max(b.x), a.y.max(b.y)),
