@@ -1410,3 +1410,194 @@ fn the_side_switch_moves_the_3d_view() {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+/// Types `text` over what the text field named `label` holds, and Enter.
+fn type_in(h: &mut H, label: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, label).focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run();
+    h.event(egui::Event::Text(text.to_owned()));
+    h.run();
+    h.key_press(egui::Key::Enter);
+    run_or_settle(h);
+}
+
+/// What the text field named `label` shows.
+fn field(h: &H, label: &str) -> String {
+    h.get_by_role_and_label(Role::TextInput, label)
+        .value()
+        .unwrap_or_default()
+}
+
+/// The two-sided fixture's ball, with no alignment hole and, `tabbed`
+/// or not, its four model tabs.
+fn ball_in(dir: &Path, tabbed: bool) -> PathBuf {
+    let path = ball_without_holes(dir);
+    if !tabbed {
+        let mut project = dc_project::load(&std::fs::read(&path).unwrap())
+            .unwrap()
+            .project;
+        project.model_tabs.clear();
+        std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    }
+    path
+}
+
+/// Slice 34, capability 163 and acceptance 207: a model's tab selected
+/// on the Viewport has Width and Thickness in its Properties, and no
+/// Height, which is a Profile's tab's; each typed value is one undo
+/// step, and a thickness above the stock's is said at the field. The
+/// Tab tool on the model's outline adds a model tab of the default size
+/// there; Delete deletes it.
+#[test]
+fn a_model_tab_has_a_thickness() {
+    let dir = scratch("sides-model-tab");
+    let mut h = window(&dir, ball_in(&dir, true));
+    go_to(&mut h, "Design");
+    settle(&mut h);
+    // `tab1`, at the middle of the outline's edge from (40, 30) to (30, 40).
+    common::click_at(
+        &mut h,
+        on_screen(&h, Point::new(35.0, 35.0)),
+        egui::Modifiers::NONE,
+    );
+    assert!(h.query_by_label("Properties · tab1").is_some());
+    assert_eq!(["Width", "Thickness"].map(|l| field(&h, l)), ["6", "6"]);
+    assert!(h.query_all_by_label("Height").next().is_none());
+    type_in(&mut h, "Thickness", "4");
+    assert_eq!(h.state().app().undo_label(), Some("Edit tab"));
+    let thickness = |h: &H| h.state().app().project().model_tabs[0].thickness_mm;
+    assert_eq!(thickness(&h), 4.0);
+    type_in(&mut h, "Thickness", "30");
+    settle(&mut h);
+    assert_eq!(thickness(&h), 30.0);
+    assert!(
+        says(&h, "at most the stock's thickness"),
+        "the problem at the field"
+    );
+    command_key(&h, egui::Key::Z);
+    h.run();
+    assert_eq!(thickness(&h), 4.0);
+    h.get_by_role_and_label(Role::Button, "Delete").click();
+    run_or_settle(&mut h);
+    assert_eq!(h.state().app().project().model_tabs.len(), 3);
+    assert_eq!(h.state().app().undo_label(), Some("Delete tab"));
+
+    // The Tab tool on the ball's outline: a model tab where clicked.
+    h.state_mut().app_mut().arm(dc_app::Tool::Tab);
+    h.run();
+    common::click_at(
+        &mut h,
+        on_screen(&h, Point::new(37.5, 32.5)),
+        egui::Modifiers::NONE,
+    );
+    assert_eq!(h.state().app().undo_label(), Some("Add tab"));
+    let added = h.state().app().project().model_tabs.last().unwrap().clone();
+    assert_eq!(added.instance, InstanceId::new("i1"));
+    assert!((added.x_mm - 7.5).abs() < 0.05 && (added.y_mm - 2.5).abs() < 0.05);
+    assert_eq!((added.width_mm, added.thickness_mm), (10.0, 6.0));
+    assert!(h.state().app().project().tabs.is_empty(), "no Profile tab");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Slice 34, capability 164 and acceptance 201 and 207: with no tab and
+/// no skin, the operation that frees the ball has the error, in place in
+/// its editor, naming the ball, with *Place tabs*, which arms the Tab
+/// tool with the ball selected on the Design step. Four tabs placed with
+/// the tool end it.
+#[test]
+fn the_loose_error_is_on_its_operation() {
+    let dir = scratch("sides-loose");
+    let mut h = window(&dir, ball_in(&dir, false));
+    settle(&mut h);
+    let project = h.state().app().project().clone();
+    let freed: Vec<&dc_project::Operation> = project
+        .operations
+        .iter()
+        .filter(|op| dc_app::sides::loose_part(h.state().app(), op.id()).is_some())
+        .collect();
+    let [freed] = freed.as_slice() else {
+        panic!("one operation frees the ball: {freed:?}");
+    };
+    go_to(&mut h, "Operations");
+    if freed.face() == Face::Bottom {
+        choose(&mut h, "Bottom");
+    }
+    common::open_operation(&mut h, freed.name());
+    settle(&mut h);
+    assert!(
+        says(&h, "would leave “Ball 1” loose"),
+        "the error in place, naming the model"
+    );
+    assert!(says(&h, "add tabs round it, or leave a skin"));
+    h.get_by_role_and_label(Role::Button, "Place tabs").click();
+    run_or_settle(&mut h);
+    assert_eq!(h.state().app().tool(), dc_app::Tool::Tab);
+    assert_eq!(
+        h.state().app().selection().instances(),
+        [InstanceId::new("i1")]
+    );
+    for at in [(35.0, 35.0), (25.0, 35.0), (25.0, 25.0), (35.0, 25.0)] {
+        common::click_at(
+            &mut h,
+            on_screen(&h, Point::new(at.0, at.1)),
+            egui::Modifiers::NONE,
+        );
+    }
+    assert_eq!(h.state().app().project().model_tabs.len(), 4);
+    settle(&mut h);
+    assert!(
+        project
+            .operations
+            .iter()
+            .all(|op| dc_app::sides::loose_part(h.state().app(), op.id()).is_none())
+    );
+    assert!(!says(&h, "loose"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Slice 34, capability 162: a surface operation's Boundary group has
+/// **Past the edge line** under *To the model's edge*, in a two-sided
+/// project, with its help; typed, it is one undo step, and a value past
+/// the stock is said at the field. A one-sided project's surface
+/// operation has no such row.
+#[test]
+fn past_the_edge_line_is_in_the_boundary_group() {
+    let dir = scratch("sides-past-edge");
+    let mut h = window(&dir, ball_in(&dir, true));
+    common::open_operation(&mut h, "Rough the top");
+    settle(&mut h);
+    assert_eq!(field(&h, "Past the edge line"), "0");
+    type_in(&mut h, "Past the edge line", "1");
+    let past = |h: &H| {
+        h.state()
+            .app()
+            .project()
+            .operations
+            .iter()
+            .find(|o| o.id().as_str() == "o2")
+            .and_then(dc_project::Operation::past_edge_mm)
+    };
+    assert_eq!(past(&h), Some(1.0));
+    type_in(&mut h, "Past the edge line", "40");
+    settle(&mut h);
+    assert!(says(&h, "it must be from -26 to"), "the range at the field");
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    let dir = scratch("sides-past-edge-one");
+    let mut h = window(&dir, common::surface_job(&dir));
+    go_to(&mut h, "Operations");
+    let surface = h
+        .state()
+        .app()
+        .project()
+        .operations
+        .iter()
+        .find(|o| o.past_edge_mm().is_some())
+        .map(|o| o.name().to_owned())
+        .expect("a surface operation");
+    common::open_operation(&mut h, &surface);
+    assert!(h.query_all_by_label("Past the edge line").next().is_none());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

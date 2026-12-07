@@ -641,6 +641,10 @@ fn a_program_lowered_into_a_tab_is_refused() {
                 ),
                 "{flip:?} {face:?}, line {line}: {result:?}"
             );
+            // Said as a tab's (slice 34): the floor there is the tab's top.
+            if let Err(e @ ExportError::BelowSurfaceFloor { .. }) = &result {
+                assert!(e.to_string().contains("tab"), "{e}");
+            }
             // With the tabs taken out of the project, that block is not
             // what is refused: it was the tab that refused it.
             let mut bare = Written {

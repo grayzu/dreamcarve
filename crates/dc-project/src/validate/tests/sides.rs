@@ -426,6 +426,7 @@ fn a_model_tabs_size_and_point_are_checked() {
                 field,
                 value_mm,
                 thickness_mm: Some(26.0),
+                outline_mm: None,
             }],
             "{field} {value_mm}"
         );
@@ -525,4 +526,107 @@ fn a_photo_v_carve_on_the_bottom_side_is_an_error() {
         op.enabled = false;
     }
     assert_eq!(coded(&p, code), vec![], "disabled");
+}
+
+/// The two refusals that were the surface generators' alone (slice 29,
+/// `CamError::SurfaceModelTab`), validation's since slice 34, so the
+/// window shows them at the tab's field: a tab as wide as its whole
+/// outline (a bridge needs stock either side of it; a skin is a negative
+/// *Past the edge line*), on the edge of a hole in the model, or on a
+/// heightmap, which has no edge line.
+#[test]
+fn a_model_tab_as_wide_as_its_outline_on_a_hole_or_on_a_heightmap_is_refused() {
+    // The fixture's outline is a square on its corner, 10 mm from its
+    // centre to each corner: 4 × √200 mm round.
+    let around_mm = 4.0 * 200f64.sqrt();
+    let mut wide = two_sided_project();
+    ball_tab(&mut wide).width_mm = around_mm;
+    let problems = validate(&wide);
+    only_located(&wide, &problems, Severity::Error);
+    let [
+        Problem::ModelTabSize {
+            field: "width_mm",
+            outline_mm: Some(outline_mm),
+            ..
+        },
+    ] = problems.as_slice()
+    else {
+        panic!("{problems:?}");
+    };
+    assert!((outline_mm - around_mm).abs() < 1e-9);
+    assert_eq!(
+        problems[0].field().as_deref(),
+        Some("model_tabs[tab1].width_mm")
+    );
+    assert!(problems[0].to_string().contains("whole length"));
+    let mut narrower = two_sided_project();
+    ball_tab(&mut narrower).width_mm = around_mm - 0.01;
+    assert_eq!(validate(&narrower), vec![]);
+
+    // A hole in the ball: its edge is no place for a model's tab.
+    let mut holed = two_sided_project();
+    let of = holed.instances[0].definition.clone();
+    holed
+        .definitions
+        .get_mut(&of)
+        .unwrap()
+        .profiles
+        .push(dc_geometry::Polyline::new(
+            vec![
+                dc_geometry::Vertex::line(-2.0, -2.0),
+                dc_geometry::Vertex::line(2.0, -2.0),
+                dc_geometry::Vertex::line(2.0, 2.0),
+                dc_geometry::Vertex::line(-2.0, 2.0),
+            ],
+            true,
+        ));
+    assert!(!holed.definitions[&of].is_hole(0));
+    assert!(holed.definitions[&of].is_hole(1));
+    assert_eq!(validate(&holed), vec![], "the outer edge holds its tabs");
+    ball_tab(&mut holed).profile = 1;
+    let problems = validate(&holed);
+    only_located(&holed, &problems, Severity::Error);
+    assert_eq!(
+        problems,
+        vec![Problem::ModelTabNotOnModel {
+            tab: TabId::new("tab1"),
+            why: NotOnModel::Hole {
+                instance: InstanceId::new("i1"),
+                name: holed.instances[0].name.clone(),
+                profile: 1,
+            },
+        }]
+    );
+    assert_eq!(
+        problems[0].field().as_deref(),
+        Some("model_tabs[tab1].profile")
+    );
+
+    // A heightmap.
+    let mut heightmap = two_sided_project();
+    let relief = crate::test_support::relief_project();
+    let picture = relief
+        .models
+        .iter()
+        .find(|m| matches!(m.shape, crate::ModelShape::Heightmap(_)))
+        .expect("the relief is a heightmap")
+        .shape
+        .clone();
+    heightmap.models[0].shape = picture;
+    let problems: Vec<Problem> = validate(&heightmap)
+        .into_iter()
+        .filter(|p| p.code() == "model_tab_not_on_model")
+        .collect();
+    assert_eq!(problems.len(), 4, "{problems:?}");
+    assert!(problems.iter().all(|p| matches!(
+        p,
+        Problem::ModelTabNotOnModel {
+            why: NotOnModel::Heightmap { .. },
+            ..
+        }
+    )));
+    assert_eq!(
+        problems[0].field().as_deref(),
+        Some("model_tabs[tab1].instance")
+    );
 }

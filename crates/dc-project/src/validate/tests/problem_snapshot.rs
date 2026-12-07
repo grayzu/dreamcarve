@@ -1007,23 +1007,48 @@ fn model_samples() -> Vec<Problem> {
                 count: 1,
             },
         },
+        Problem::ModelTabNotOnModel {
+            tab: TabId::new("tab1"),
+            why: NotOnModel::Hole {
+                instance: instance(),
+                name: "Ball 1".into(),
+                profile: 1,
+            },
+        },
+        Problem::ModelTabNotOnModel {
+            tab: TabId::new("tab1"),
+            why: NotOnModel::Heightmap {
+                instance: instance(),
+                name: "Relief 1".into(),
+            },
+        },
         Problem::ModelTabSize {
             tab: TabId::new("tab1"),
             field: "width_mm",
             value_mm: 0.0,
             thickness_mm: Some(26.0),
+            outline_mm: None,
+        },
+        Problem::ModelTabSize {
+            tab: TabId::new("tab1"),
+            field: "width_mm",
+            value_mm: 60.0,
+            thickness_mm: Some(26.0),
+            outline_mm: Some(56.5685),
         },
         Problem::ModelTabSize {
             tab: TabId::new("tab1"),
             field: "thickness_mm",
             value_mm: 30.0,
             thickness_mm: Some(26.0),
+            outline_mm: None,
         },
         Problem::ModelTabSize {
             tab: TabId::new("tab1"),
             field: "thickness_mm",
             value_mm: -1.0,
             thickness_mm: None,
+            outline_mm: None,
         },
         Problem::PhotoOnBottomSide {
             operation: op(),
