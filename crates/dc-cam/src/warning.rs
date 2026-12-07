@@ -307,6 +307,15 @@ pub enum WarningCode {
     /// with nothing holding it (capability 148; the maintainer's
     /// decision of 2026-12-06).
     SurfaceFreesModel,
+    /// A model that both sides of a two-sided project cut round is held
+    /// to the stock in one short place once every operation is cut, so
+    /// it can swing on it (two-sided functional spec, capability 164).
+    PartOnOneTab,
+    /// The bottom side's Surface Rough of a model is listed before the
+    /// top side's Surface Finish of it: the list shows an order that is
+    /// not the one cut, since the top side is always cut first
+    /// (two-sided functional spec, capability 165).
+    SideOrder,
 }
 
 impl WarningCode {
@@ -388,6 +397,8 @@ impl WarningCode {
             Self::SurfaceRefinementTruncated => "surface_refinement_truncated",
             Self::SurfaceNoRoom => "surface_no_room",
             Self::SurfaceFreesModel => "surface_frees_model",
+            Self::PartOnOneTab => "part_on_one_tab",
+            Self::SideOrder => "side_order",
         }
     }
 }
@@ -1316,6 +1327,25 @@ pub enum Warning {
         /// Whether the operation's boundary is *To the model's edge*.
         to_edge: bool,
     },
+    /// [`WarningCode::PartOnOneTab`].
+    PartOnOneTab {
+        /// The model's instance.
+        instance: InstanceId,
+        /// Its name.
+        instance_name: String,
+        /// How long the one place it is held along is, mm of its
+        /// outline.
+        held_mm: f64,
+    },
+    /// [`WarningCode::SideOrder`].
+    SideOrder {
+        /// The bottom side's Surface Rough.
+        rough: OperationId,
+        /// The top side's Surface Finish listed after it.
+        finish: OperationId,
+        /// The model both cut.
+        instance: InstanceId,
+    },
 }
 
 impl Warning {
@@ -1426,6 +1456,8 @@ impl Warning {
             Self::SurfaceRefinementTruncated { .. } => WarningCode::SurfaceRefinementTruncated,
             Self::SurfaceNoRoom { .. } => WarningCode::SurfaceNoRoom,
             Self::SurfaceFreesModel { .. } => WarningCode::SurfaceFreesModel,
+            Self::PartOnOneTab { .. } => WarningCode::PartOnOneTab,
+            Self::SideOrder { .. } => WarningCode::SideOrder,
         }
     }
 
@@ -1498,6 +1530,7 @@ impl Warning {
             | Self::SurfaceRefinementTruncated { op, .. }
             | Self::SurfaceNoRoom { op, .. }
             | Self::SurfaceFreesModel { op, .. }
+            | Self::SideOrder { rough: op, .. }
             | Self::InlayMaleBoardUnset { op } => Some(op),
             Self::OpenPathSkipped { .. }
             | Self::SideNeedsOpenPath { .. }
@@ -1506,6 +1539,7 @@ impl Warning {
             | Self::TabNotCrossed { .. }
             | Self::TabOffOutline { .. }
             | Self::ToolpathsOverlap { .. }
+            | Self::PartOnOneTab { .. }
             | Self::ToolChangeAvoidable { .. } => None,
         }
     }
@@ -1588,6 +1622,8 @@ impl Warning {
             | Self::SurfaceRefinementTruncated { .. }
             | Self::SurfaceNoRoom { .. }
             | Self::SurfaceFreesModel { .. }
+            | Self::PartOnOneTab { .. }
+            | Self::SideOrder { .. }
             | Self::InlayMaleBoardUnset { .. } => None,
         }
     }
@@ -2588,6 +2624,21 @@ impl fmt::Display for Warning {
                 } else {
                     " (the boundary To the model's edge leaves the cut round a model to the Profile)"
                 }
+            ),
+            Self::PartOnOneTab {
+                instance,
+                instance_name,
+                held_mm,
+            } => write!(
+                f,
+                "the model of instance `{instance}` (`{instance_name}`) is held in one place only once both sides are cut, along {} mm of its outline, so it can swing on it under the cutter; add a second tab round it",
+                rounded(*held_mm, 1)
+            ),
+            Self::SideOrder {
+                finish, instance, ..
+            } => write!(
+                f,
+                "it roughs the bottom side of the model of instance `{instance}` and is listed before operation `{finish}`, the top side's finish of it; the top side is always cut first, with one turn of the stock, so the list shows an order that is not the one cut. Move it after the top side's operations"
             ),
             Self::InlayMarginIgnored { field, .. } => write!(
                 f,

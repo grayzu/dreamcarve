@@ -9,10 +9,11 @@
 //! The fixture is acceptance 199's ball in its block: a ball of 10 mm in
 //! the middle of 60 × 60 × 26 mm, its equator, its edge line, at 13 mm,
 //! with a Surface Rough and a Surface Finish on each side, to the
-//! model's edge. It has no tab; the committed two-sided fixture, a ball
-//! of six corners with four tabs, is the tabs' (slice 29). What holds a
-//! part is slice 30's to say. Every claim is made of the written
-//! programs, read back.
+//! model's edge. It has the fixture's four tabs where the sides meet,
+//! and none where a band is left; the committed two-sided fixture, a
+//! ball of six corners with four tabs, is the tabs' (slice 29). What
+//! holds a part is slice 30's to say (`held.rs`). Every claim is made
+//! of the written programs, read back.
 
 use dc_gcode::parse::MotionKind;
 use dc_geometry::mesh::shapes;
@@ -47,7 +48,7 @@ const WRITTEN_MM: f64 = 0.0005 + 1e-6;
 const EDGE_READ_MM: f64 = 0.02;
 
 /// The two-sided fixture with its ball the ball in its block (48
-/// sectors, 24 bands), no tab and no alignment hole: `o2` and `o3`
+/// sectors, 24 bands) and no alignment hole: `o2` and `o3`
 /// rough and finish the top, `o4` and `o5` the bottom, each to the
 /// model's edge and `past_edge_mm` past the edge line.
 fn ball_in_block(flip: Flip, past_edge_mm: f64) -> Project {
@@ -86,7 +87,13 @@ fn ball_in_block(flip: Flip, past_edge_mm: f64) -> Project {
     project
         .definitions
         .retain(|id, _| *id == project.instances[0].definition);
-    project.model_tabs.clear();
+    // A part with no tab and no skin is refused (S29, slice 30): the
+    // sides that meet or pass each other keep the fixture's four tabs,
+    // which stand at the ball's outline where the fixture's points are
+    // nearest it; a band left between the sides holds the ball with none.
+    if past_edge_mm < 0.0 {
+        project.model_tabs.clear();
+    }
     project.operations.retain(|op| op.id().as_str() != "o1");
     for op in &mut project.operations {
         match op {

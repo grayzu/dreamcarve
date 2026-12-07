@@ -344,6 +344,25 @@ pub enum CamError {
         /// What is wrong with it.
         problem: ModelTabProblem,
     },
+    /// A model that operations of both sides of a two-sided project cut
+    /// round is joined to the standing stock by nothing once operation
+    /// `op` is cut: no tab and no skin (two-sided functional spec,
+    /// capability 164; S29). An error on the operation that frees it,
+    /// which stops every export: a part loose under a spinning cutter is
+    /// thrown. From [`crate::surface::holding`].
+    #[error(
+        "operation `{op}`: this cut would leave `{instance_name}` loose: add tabs round it, or leave a skin (nothing would join the model of instance `{instance}` to the stock once both sides are cut)"
+    )]
+    PartLoose {
+        /// The operation after which nothing holds the model.
+        op: OperationId,
+        /// The operation's name.
+        name: String,
+        /// The model's instance.
+        instance: InstanceId,
+        /// The instance's name.
+        instance_name: String,
+    },
     /// A surface operation's *Past the edge line* is not a number, where
     /// it is read: with the boundary *To the model's edge* in a project
     /// cut from two sides. Validation reports it first (`non_finite`).

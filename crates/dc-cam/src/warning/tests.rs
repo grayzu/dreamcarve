@@ -1027,6 +1027,22 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
             },
             "its cut round the model of instance `i2` reaches the stock bottom all the way round, so it frees the model with nothing holding it; raise the model in the stock with Top so a skin is left under it, or cut it out with a Profile and tabs instead (the boundary To the model's edge leaves the cut round a model to the Profile)",
         ),
+        (
+            Warning::PartOnOneTab {
+                instance: InstanceId::new("i2"),
+                instance_name: "spoon".into(),
+                held_mm: 6.04,
+            },
+            "the model of instance `i2` (`spoon`) is held in one place only once both sides are cut, along 6 mm of its outline, so it can swing on it under the cutter; add a second tab round it",
+        ),
+        (
+            Warning::SideOrder {
+                rough: op(),
+                finish: OperationId::new("op3"),
+                instance: InstanceId::new("i2"),
+            },
+            "it roughs the bottom side of the model of instance `i2` and is listed before operation `op3`, the top side's finish of it; the top side is always cut first, with one turn of the stock, so the list shows an order that is not the one cut. Move it after the top side's operations",
+        ),
     ]
 }
 
@@ -1115,7 +1131,9 @@ const fn next_code(code: WarningCode) -> Option<WarningCode> {
         C::SurfaceRefinementCoarsened => C::SurfaceRefinementTruncated,
         C::SurfaceRefinementTruncated => C::SurfaceNoRoom,
         C::SurfaceNoRoom => C::SurfaceFreesModel,
-        C::SurfaceFreesModel => return None,
+        C::SurfaceFreesModel => C::PartOnOneTab,
+        C::PartOnOneTab => C::SideOrder,
+        C::SideOrder => return None,
     })
 }
 
@@ -1141,6 +1159,7 @@ fn every_warning_code_has_a_variant() {
                 | WarningCode::TabOffOutline
                 | WarningCode::ToolpathsOverlap
                 | WarningCode::ToolChangeAvoidable
+                | WarningCode::PartOnOneTab
         );
         for (w, _) in fixtures.iter().filter(|(w, _)| w.code() == c) {
             assert_eq!(w.op().is_some(), names_op, "{w:?}");
@@ -1152,7 +1171,7 @@ fn every_warning_code_has_a_variant() {
         count += 1;
         code = next_code(c);
     }
-    assert_eq!(count, 74);
+    assert_eq!(count, 76);
 }
 
 #[test]

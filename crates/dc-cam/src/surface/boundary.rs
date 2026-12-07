@@ -595,6 +595,28 @@ impl TabFootprint {
     }
 }
 
+impl TabFootprint {
+    /// True when `p` is in the tab's own material seen from above: the
+    /// footprint without the cutter's radius, which no cutter's edge
+    /// enters under the tab's top. What says where a tab holds a part
+    /// (`held.rs`, S29).
+    pub(crate) fn stands_at(&self, p: Point) -> bool {
+        match &self.plan {
+            Plan::Kerf(strip) => strip.holds(p, 0.0, 0.0),
+            Plan::Bridge(bridge) => bridge.holds(p, 0.0),
+        }
+    }
+
+    /// The way a model tab's bar runs out from its model, a unit vector;
+    /// `None` for a Profile's tab, which is as wide as its kerf.
+    pub(crate) fn outward(&self) -> Option<dc_geometry::Vec2> {
+        match &self.plan {
+            Plan::Kerf(_) => None,
+            Plan::Bridge(bridge) => Some(bridge.outward()),
+        }
+    }
+}
+
 impl KerfStrip {
     fn column(&self) -> Vec<Region> {
         let pieces: Vec<Region> = self

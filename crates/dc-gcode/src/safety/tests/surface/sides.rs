@@ -35,7 +35,7 @@ fn edge_read_mm(name: &str) -> f64 {
 }
 
 /// A shape with two faces in a stock cut from both sides, with its four
-/// operations, and its closed forms in project space.
+/// operations and three tabs, and its closed forms in project space.
 struct Part {
     name: &'static str,
     project: Project,
@@ -95,6 +95,28 @@ impl Part {
                     face,
                     ..finish(&["s"])
                 }));
+        }
+        // What holds the part once both sides have passed the edge
+        // line (S29): three tabs round its outline. With none, and no
+        // skin, no program of it is written at all.
+        let corners = shape.outline();
+        for (index, round) in [0.1, 0.45, 0.75].into_iter().enumerate() {
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                clippy::cast_precision_loss,
+                reason = "an index into the outline's corners"
+            )]
+            let on = corners[(round * corners.len() as f64) as usize];
+            project.model_tabs.push(dc_project::ModelTab {
+                id: dc_project::TabId::new(format!("tab{}", index + 1)),
+                instance: InstanceId::new("s"),
+                profile: 0,
+                x_mm: on.x,
+                y_mm: on.y,
+                width_mm: 6.0,
+                thickness_mm: 4.0,
+            });
         }
         let turn = Turn::of(&project).unwrap();
         Self {

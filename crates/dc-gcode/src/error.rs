@@ -6,7 +6,7 @@
 //! (`docs/specs/phase-1/design.md`, "Emission", step 7).
 
 use dc_cam::FeedField;
-use dc_project::{Face, OperationId, PostProcessorError, SideError, ToolId};
+use dc_project::{Face, InstanceId, OperationId, PostProcessorError, SideError, ToolId};
 
 /// Why G-code could not be exported. When `emit` returns one of these, no
 /// program is produced.
@@ -98,6 +98,31 @@ pub enum ExportError {
     PhotoOnBottom {
         /// The operation.
         op: OperationId,
+    },
+    /// A model that operations of both sides of a two-sided project cut
+    /// round would be joined to the standing stock by nothing once
+    /// operation `op` is cut: no tab and no skin (S29,
+    /// [`dc_cam::surface::holding`]). The emitter asks the project
+    /// itself, whatever its caller checked, and writes no program of
+    /// either side.
+    #[error(
+        "operation `{op}` would leave the model of instance `{instance}` loose, joined to the stock by nothing once it is cut: add tabs round it, or leave a skin; nothing is exported"
+    )]
+    PartLoose {
+        /// The operation after which nothing holds the model.
+        op: OperationId,
+        /// The model's instance.
+        instance: InstanceId,
+    },
+    /// Whether the parts of a two-sided project stay held cannot be
+    /// worked out, because an operation that cuts round a model cannot
+    /// be read (S29): a part not known to be held is not cut.
+    #[error(
+        "whether each part stays held once both sides are cut cannot be worked out: {reason}; nothing is exported"
+    )]
+    HoldUnknown {
+        /// What could not be read, as `dc-cam` says it.
+        reason: String,
     },
     /// Two Inlays' male runs are on different male boards (#498): every
     /// male program of a project is cut on the one male board.
