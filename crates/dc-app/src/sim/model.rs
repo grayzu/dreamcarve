@@ -373,6 +373,35 @@ mod tests {
         assert_eq!(drawn_key(&drawn), key, "the same models, the same key");
     }
 
+    /// The five units and the mesh display, joined (2026-12-06): what
+    /// is drawn follows a model's units. The same file read in each
+    /// unit is that unit's millimetres across, and its triangles are
+    /// kept under a key of their own, so a change of units sends them
+    /// again and never draws the old size.
+    #[test]
+    fn a_models_triangles_follow_its_units() {
+        let project = relief_project();
+        let block = &project.models[0];
+        let across = |model: &Model| {
+            let bounds = model_surface(model).expect("its triangles").bounds();
+            bounds.max.x - bounds.min.x
+        };
+        assert_approx_eq!(across(block), 20.0, 1e-9);
+        let mut keys = vec![];
+        for units in dc_project::MeshUnits::ALL {
+            let mut read = block.clone();
+            let ModelShape::Mesh(mesh) = &mut read.shape else {
+                panic!("the block is a mesh");
+            };
+            mesh.units = units;
+            assert_approx_eq!(across(&read), 20.0 * units.mm_per_unit(), 1e-6);
+            keys.push(read.key());
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), 5, "a key a unit");
+    }
+
     /// A mirrored instance is not inside out (acceptance 164): the
     /// direction a face looks, through [`normal_map`], is the direction
     /// the placed face looks, for a move, a turn, an uneven scale and a
