@@ -20,7 +20,6 @@ mod groups;
 mod holes;
 mod instances;
 mod linked;
-mod model_tabs;
 mod models;
 mod operations;
 mod shapes;
@@ -844,19 +843,9 @@ impl Command {
                 }
             }
             Self::DuplicateOperation(id) => next = operations::duplicate(project, id)?,
-            Self::SetSides(sides) => {
-                if project.stock.sides == *sides {
-                    return Err(CommandError::NothingToDo);
-                }
-                if sides.is_one()
-                    && let Some(kept) = crate::sides::keeps_two_sides(project)
-                {
-                    return Err(CommandError::KeepsTwoSides(kept));
-                }
-                next.stock.sides = *sides;
-            }
+            Self::SetSides(sides) => next = dc_job::sides::set_sides(project, *sides)?,
             Self::MoveOperationToSide { id, side } => {
-                next = operations::move_to_side(project, id, *side)?;
+                next = dc_job::sides::move_to_side(project, id, *side)?;
             }
             Self::AddAlignmentHoles {
                 diameter_mm,
@@ -914,22 +903,13 @@ impl Command {
                 next.tabs.retain(|t| !ids.contains(&t.id));
                 next.model_tabs.retain(|t| !ids.contains(&t.id));
             }
-            Self::AddModelTab(tab) => {
-                if project.tab_ids().any(|id| *id == tab.id) {
-                    return Err(CommandError::DuplicateId {
-                        kind: "a tab",
-                        id: tab.id.as_str().to_owned(),
-                    });
-                }
-                model_tabs::check(project, tab)?;
-                next.model_tabs.push(tab.clone());
-            }
+            Self::AddModelTab(tab) => next = dc_job::sides::add_model_tab(project, tab)?,
             Self::UpdateModelTabs(tabs) => {
                 if tabs.is_empty() {
                     return Err(CommandError::NothingSelected);
                 }
                 for tab in tabs {
-                    model_tabs::check(project, tab)?;
+                    dc_job::sides::check_model_tab(project, tab)?;
                     let slot = next
                         .model_tabs
                         .iter_mut()

@@ -568,9 +568,24 @@ check it against your bits' cutting length.
 
 ## The command line
 
+Everything this chapter does in the app has a command, which makes the
+same change by the same code and refuses what the app refuses in the
+same words ([Overview](overview.md#dreamcarve-sides)):
+
+| In the app | On the command line |
+| --- | --- |
+| **Sides** and **Turned over** on the Stock step | `dreamcarve sides set <dcv> one\|two [--flip left-to-right\|front-to-back]` |
+| **Centre in thickness** in the model's Properties | `dreamcarve model set <dcv> <model> --centre` |
+| **Add alignment holes** | `dreamcarve sides holes <dcv> [--diameter <MM>] [--tool <ID>] [--allowance <MM>]` |
+| *Move to the bottom side* (or *top*) | `dreamcarve sides move <dcv> <op> top\|bottom` |
+| The Tab tool on a model | `dreamcarve tabs add <dcv> <shape> --at <X,Y> [--width <MM>] [--thickness <MM>]` |
+| A model tab's Delete | `dreamcarve tabs clear <dcv> --tab <id>`; `tabs list <dcv>` lists them |
+
+No command adds an operation: add the surface operations in the app,
+or to the project file ([The project file](project-file.md#two-sides)),
+on the top side, and move the bottom side's with `sides move`.
 `dreamcarve export --side` and `dreamcarve simulate --side` work on one
 side ([Overview](overview.md#dreamcarve-export-dcv)); `check`, `export`
-and `simulate` cover both sides otherwise. There is no command to set
-the sides, place alignment holes or move an operation to a side: edit
-the project file ([The project file](project-file.md#two-sides)) or
-use the app.
+and `simulate` cover both sides otherwise. [Carve a spoon from both
+sides](../quick-start/spoon.md#on-the-command-line) does the whole job
+from the command line.

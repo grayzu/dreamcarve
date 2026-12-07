@@ -14,6 +14,11 @@
 //! - `tabs list <dcv>` prints every tab, whether it holds its slug
 //!   (#302), and the enabled Profiles that cut round it.
 //! - `tabs clear <dcv> [<op> | --tab <id>…]` removes tabs.
+//! - `tabs add <dcv> <shape> --at x,y` adds a model's tab in a two-sided
+//!   project (capability 163): `Command::AddModelTab` of the window, made
+//!   by the same function (`dc_job::sides::add_model_tab`), refused in
+//!   its words. `list` lists the model tabs after the Profiles' tabs, and
+//!   `clear` removes them too.
 //!
 //! A command that changes the project first places the tab request of
 //! every enabled Profile, so the file it saves holds placed tabs only, and
@@ -29,12 +34,13 @@ use dc_cam::placed_tabs::{
 };
 use dc_cam::{CamError, ShapeRef, Warning};
 use dc_project::{
-    Operation, OperationId, PlacedTab, Project, TabId, TabPlacement, TabShape, TabSpec,
+    MODEL_TAB_THICKNESS_MM, MODEL_TAB_WIDTH_MM, ModelTab, Operation, OperationId, PlacedTab,
+    Project, TabId, TabPlacement, TabShape, TabSpec,
 };
 
 use dreamcarve_shell::StagedFile;
 
-use crate::cli::{Failure, TabsCommand, TabsPlaceArgs};
+use crate::cli::{Failure, TabsAddArgs, TabsCommand, TabsPlaceArgs};
 use crate::export::load_project;
 use crate::output::{errln, outln};
 
@@ -48,6 +54,7 @@ const DEFAULT_HEIGHT_MM: f64 = 3.0;
 pub fn run(command: &TabsCommand) -> Result<ExitCode, Failure> {
     match command {
         TabsCommand::Place(args) => place_command(args),
+        TabsCommand::Add(args) => add_model_tab(args),
         TabsCommand::List { dcv } => list(dcv),
         TabsCommand::Clear { dcv, op, tabs } => clear(dcv, op.as_deref(), tabs),
     }?;
@@ -357,7 +364,11 @@ const fn holds_slug_name(holds_slug: Option<bool>) -> &'static str {
 fn list(dcv: &Path) -> Result<(), Failure> {
     let (project, requests, _) = load_placed(dcv)?;
     if project.tabs.is_empty() {
-        outln!("{} has no tabs.", dcv.display())?;
+        if project.model_tabs.is_empty() {
+            outln!("{} has no tabs.", dcv.display())?;
+        } else {
+            list_model_tabs(&project)?;
+        }
         return Ok(());
     }
     let crossings: Vec<(&OperationId, Vec<dc_project::TabId>)> = project
@@ -434,6 +445,115 @@ fn list(dcv: &Path) -> Result<(), Failure> {
              any `tabs` command that saves the project writes them."
         )?;
     }
+    if !project.model_tabs.is_empty() {
+        outln!()?;
+        list_model_tabs(&project)?;
+    }
+    Ok(())
+}
+
+/// Prints `rows` under `header` as a table, each column as wide as its
+/// widest cell.
+fn print_table<const N: usize>(header: [String; N], rows: &[[String; N]]) -> Result<(), Failure> {
+    let mut widths = header.clone().map(|h| h.chars().count());
+    for row in rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+    for row in std::iter::once(&header).chain(rows) {
+        let line: Vec<String> = row
+            .iter()
+            .zip(&widths)
+            .map(|(cell, &width)| format!("{cell:<width$}"))
+            .collect();
+        outln!("{}", line.join("  ").trim_end())?;
+    }
+    Ok(())
+}
+
+/// The model tabs of a two-sided project, as the file holds them: each
+/// on an instance's outline `profile`, at a point in the model's own
+/// coordinates, with its width and thickness.
+fn list_model_tabs(project: &Project) -> Result<(), Failure> {
+    outln!("Model tabs:")?;
+    let header = [
+        "ID",
+        "INSTANCE",
+        "PROFILE",
+        "X_MM",
+        "Y_MM",
+        "WIDTH_MM",
+        "THICKNESS_MM",
+    ]
+    .map(str::to_owned);
+    let rows: Vec<[String; 7]> = project
+        .model_tabs
+        .iter()
+        .map(|tab| {
+            [
+                tab.id.to_string(),
+                tab.instance.to_string(),
+                tab.profile.to_string(),
+                mm(tab.x_mm),
+                mm(tab.y_mm),
+                mm(tab.width_mm),
+                mm(tab.thickness_mm),
+            ]
+        })
+        .collect();
+    print_table(header, &rows)
+}
+
+/// `tabs add`: a model's tab, as the Tab tool on a model places it.
+fn add_model_tab(args: &TabsAddArgs) -> Result<(), Failure> {
+    let (project, _, _) = load_placed(&args.dcv)?;
+    let instance = project
+        .instances
+        .iter()
+        .find(|i| i.id.as_str() == args.shape)
+        .or_else(|| {
+            let named: Vec<&dc_project::FeatureInstance> = project
+                .instances
+                .iter()
+                .filter(|i| i.name == args.shape)
+                .collect();
+            match named.as_slice() {
+                [one] => Some(*one),
+                _ => None,
+            }
+        })
+        .ok_or_else(|| {
+            Failure::usage(format!(
+                "{} has no shape `{}` (give its id, or a name only one shape has)",
+                args.dcv.display(),
+                args.shape
+            ))
+        })?;
+    let tab = ModelTab {
+        id: dc_job::sides::next_tab_id(&project),
+        instance: instance.id.clone(),
+        profile: args.profile.unwrap_or(0),
+        x_mm: args.at.0,
+        y_mm: args.at.1,
+        width_mm: args.width.unwrap_or(MODEL_TAB_WIDTH_MM),
+        thickness_mm: args.thickness.unwrap_or(MODEL_TAB_THICKNESS_MM),
+    };
+    let next = dc_job::sides::add_model_tab(&project, &tab).map_err(Failure::error)?;
+    save(&args.dcv, &next)?;
+    outln!(
+        "Added model tab `{}` on `{}` (instance `{}`, profile {}) at {}, {}: {} mm wide, {} mm thick; {} saved with {} model tab(s).",
+        tab.id,
+        instance.name,
+        tab.instance,
+        tab.profile,
+        mm(tab.x_mm),
+        mm(tab.y_mm),
+        mm(tab.width_mm),
+        mm(tab.thickness_mm),
+        args.dcv.display(),
+        next.model_tabs.len()
+    )?;
     Ok(())
 }
 
@@ -442,7 +562,7 @@ fn list(dcv: &Path) -> Result<(), Failure> {
 /// the stock with no tab that one held before.
 fn clear(dcv: &Path, op: Option<&str>, ids: &[String]) -> Result<(), Failure> {
     let (mut project, _, had) = load_placed(dcv)?;
-    let before = project.tabs.len();
+    let before = project.tabs.len() + project.model_tabs.len();
     let freed_before = freed_parts(&project);
     if let Some(op) = op {
         let op = OperationId::new(op);
@@ -466,7 +586,7 @@ fn clear(dcv: &Path, op: Option<&str>, ids: &[String]) -> Result<(), Failure> {
     } else if !ids.is_empty() {
         if let Some(missing) = ids
             .iter()
-            .find(|id| !project.tabs.iter().any(|t| t.id.as_str() == id.as_str()))
+            .find(|id| !project.tab_ids().any(|t| t.as_str() == id.as_str()))
         {
             return Err(Failure::error(format!(
                 "tab `{missing}` is not in {}",
@@ -476,10 +596,14 @@ fn clear(dcv: &Path, op: Option<&str>, ids: &[String]) -> Result<(), Failure> {
         project
             .tabs
             .retain(|t| !ids.iter().any(|id| id.as_str() == t.id.as_str()));
+        project
+            .model_tabs
+            .retain(|t| !ids.iter().any(|id| id.as_str() == t.id.as_str()));
     } else {
         project.tabs.clear();
+        project.model_tabs.clear();
     }
-    let removed = before - project.tabs.len();
+    let removed = before - project.tabs.len() - project.model_tabs.len();
     let new: Vec<&PlacedTab> = project
         .tabs
         .iter()
@@ -490,7 +614,7 @@ fn clear(dcv: &Path, op: Option<&str>, ids: &[String]) -> Result<(), Failure> {
     outln!(
         "Removed {removed} tab(s); {} saved with {} tab(s).",
         dcv.display(),
-        project.tabs.len()
+        project.tab_ids().count()
     )?;
     note_freed(&freed_before, &project)
 }

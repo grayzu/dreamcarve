@@ -36,7 +36,7 @@ use crate::{App, CommandError};
 
 /// The flip a project switched to two sides starts with: left to right,
 /// the first the Stock step offers.
-pub const DEFAULT_FLIP: Flip = Flip::LeftToRight;
+pub const DEFAULT_FLIP: Flip = dc_job::sides::DEFAULT_FLIP;
 
 impl App {
     /// The side being looked at: the top, but in a two-sided project
@@ -123,33 +123,11 @@ pub fn chip(app: &App) -> Option<String> {
 }
 
 /// What keeps `project` two-sided, when something does (capability 155):
-/// an operation on the bottom side or with a *Past the edge line* that
-/// is not 0, then a Profile's tab on the bottom side, then a tab on a
-/// model. The states validation's `bottom_side_in_one_sided` names in a
-/// file, in its order.
+/// [`dc_job::sides::keeps_two_sides`], the one definition the window and
+/// the command line share.
 #[must_use]
 pub fn keeps_two_sides(project: &Project) -> Option<KeepsTwoSides> {
-    let operation = project.operations.iter().find_map(|op| {
-        if op.face() == Face::Bottom {
-            return Some(KeepsTwoSides::BottomOperation {
-                name: op.name().to_owned(),
-            });
-        }
-        op.past_edge_mm()
-            .filter(|past_mm| past_mm.abs() > dc_geometry::EPS_MM)
-            .map(|_| KeepsTwoSides::PastEdge {
-                name: op.name().to_owned(),
-            })
-    });
-    operation
-        .or_else(|| {
-            project
-                .tabs
-                .iter()
-                .any(|tab| tab.face == Face::Bottom)
-                .then_some(KeepsTwoSides::BottomTab)
-        })
-        .or_else(|| (!project.model_tabs.is_empty()).then_some(KeepsTwoSides::ModelTab))
+    dc_job::sides::keeps_two_sides(project)
 }
 
 /// The Stock step's **Sides** and **Turned over** rows (capability 155;
@@ -248,19 +226,16 @@ pub fn move_over(project: &Project, id: &dc_project::OperationId) -> Option<(Com
 }
 
 /// The diameter **Add alignment holes** offers before one is typed, mm:
-/// the tool a new Drill would have, else a quarter inch, a common dowel.
+/// the tool a new Drill would have, else a quarter inch, a common dowel
+/// ([`dc_job::sides::hole_diameter_mm`]).
 #[must_use]
 pub fn hole_diameter_mm(project: &Project) -> f64 {
-    crate::operations::fitting_tool(project, crate::operations::Kind::Drill)
-        .and_then(|id| project.tools.iter().find(|tool| tool.id == id))
-        .map(|tool| tool.diameter_mm)
-        .filter(|mm| mm.is_finite() && *mm > 0.0)
-        .unwrap_or(DEFAULT_HOLE_MM)
+    dc_job::sides::hole_diameter_mm(project)
 }
 
 /// The diameter offered when no Drill's tool says one, mm: a quarter
 /// inch.
-pub const DEFAULT_HOLE_MM: f64 = 6.35;
+pub const DEFAULT_HOLE_MM: f64 = dc_job::sides::DEFAULT_HOLE_MM;
 
 /// **Add alignment holes** with `typed` in its Diameter field
 /// (capability 159): one [`Command::AddAlignmentHoles`], with the names

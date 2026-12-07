@@ -28,6 +28,7 @@ mod init;
 mod model;
 mod output;
 mod prep;
+mod sides;
 mod simulate;
 mod tabs;
 mod tools;

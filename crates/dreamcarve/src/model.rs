@@ -614,7 +614,8 @@ fn relink_model(args: &ModelRelinkArgs) -> Result<(), Failure> {
 
 /// `model set`: each flag is one [`ModelEdit`], made in a fixed order
 /// (how the model stands, a heightmap's settings, the sizes, the Top,
-/// the name), and the project is saved once. A size, the Top and the
+/// the name), and the project is saved once. `--centre` is the window's
+/// *Centre in thickness*, an edit of each instance after the Top. A size, the Top and the
 /// depths are an instance's: they are set on every instance of the
 /// model.
 fn set(args: &ModelSetArgs) -> Result<(), Failure> {
@@ -675,6 +676,11 @@ fn set(args: &ModelSetArgs) -> Result<(), Failure> {
             edits.push(ModelEdit::Top {
                 instance: instance.clone(),
                 top_mm,
+            });
+        }
+        if args.centre {
+            edits.push(ModelEdit::CentreInThickness {
+                instance: instance.clone(),
             });
         }
     }

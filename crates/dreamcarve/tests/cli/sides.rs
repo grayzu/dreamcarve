@@ -326,6 +326,14 @@ fn as_saved(project: &Project) -> Project {
         .project
 }
 
+/// The sample project with its Profile's tab request placed, as every
+/// command that saves leaves a project (`tabs`, `model`, `sides`).
+fn placed_sample() -> Project {
+    dc_cam::placed_tabs::place_requests(&sample_project())
+        .expect("the requests place")
+        .0
+}
+
 /// The two-sided fixture without its alignment holes and their Drill:
 /// the ball, its four tabs, a rough and a finish a side.
 fn ball_without_holes() -> Project {
@@ -346,7 +354,7 @@ fn ball_without_holes() -> Project {
 #[test]
 fn sides_set_saves_what_the_windows_set_sides_saves() {
     let dir = work_dir("sides_cli_set");
-    let one = sample_project();
+    let one = placed_sample();
     for (args, sides) in [
         (
             &["sides", "set", "p.dcv", "two"][..],
@@ -419,13 +427,10 @@ fn sides_set_saves_what_the_windows_set_sides_saves() {
 #[test]
 fn sides_move_saves_what_the_windows_move_saves() {
     let dir = work_dir("sides_cli_move");
-    let mut project = sample_project();
+    let mut project = placed_sample();
     project.stock.sides = Sides::Two {
         flip: Flip::LeftToRight,
     };
-    project
-        .tabs
-        .push(dc_project::test_support::sample_tab("tab1", 0.0, 0.0));
     let profile = project.operations[0].id().clone();
     for (side, face) in [("bottom", Face::Bottom), ("top", Face::Top)] {
         let start = if face == Face::Top {

@@ -16,7 +16,7 @@ You use two bits, as examples: a 1/4 in (6.35 mm) end mill and a 1/8 in
 (3.175 mm) ball nose, and 1/4 in dowels. Use your own; the chapter says
 what to change.
 
-<!-- TODO(slice 36): `tests/fixtures/book/spoon.stl` is not in the repository yet. The second half of slice 36 builds it in `crates/dc-job/tests/book_fixtures.rs` from `dc_geometry::mesh::shapes::two_faced::two_sided_spoon` (as the relief's is built), wires this chapter into `crates/dreamcarve/tests/quick_start.rs`, and checks the printed blocks below against that file. They were taken from this build on a binary STL of that mesh. -->
+<!-- TODO(slice 36): `tests/fixtures/book/spoon.stl` is not in the repository yet. The second half of slice 36 builds it in `crates/dc-job/tests/book_fixtures.rs` from `dc_geometry::mesh::shapes::two_faced::two_sided_spoon` (as the relief's is built), wires this chapter into `crates/dreamcarve/tests/quick_start.rs`, and checks the printed blocks below against that file. They were taken from this build on a binary STL of that mesh, with the band rule and *Centre in thickness* of 2026-12-07 and the `sides` commands. -->
 
 ## What you need
 
@@ -192,10 +192,9 @@ air-cut the first program of each side ([Safety](../user-guide/safety.md#before-
 
 ## On the command line
 
-The same project, from the command line. There is no command to set
-the sides or add alignment holes, so they are hand edits to the project
-file, and this version has no alignment holes: draw them in the app,
-or set the stock against a fence on two sides.
+The same project, from the command line. Every step of the app above
+has a command but two: the stock's thickness and work zero, and the
+operations, which are edits to the project file.
 
 Make an empty folder, put `spoon.stl` in it, and create the project:
 
@@ -212,61 +211,66 @@ note: parts of `spoon` are hidden from above and will be cut as walls
 Next: add a tool and the operations that cut the model, then run `dreamcarve check spoon.dcv`.
 ```
 
-In `spoon.dcv`, replace the `"stock"` block with this, which sets the
-thickness and two sides turned left to right:
+In `spoon.dcv`, set the stock's thickness to your board's, and put
+work zero at the stock's centre:
 
-<!-- doc-test: paste spoon.dcv stock -->
+<!-- doc-test: edit spoon.dcv -->
 ```json
-"stock": {
-  "width_mm": 270.0,
-  "height_mm": 80.0,
-  "thickness_mm": 25.0,
-  "sides": {
-    "two": {
-      "flip": "left_to_right"
-    }
-  }
-},
+"thickness_mm": 25.0
 ```
-
-and put work zero at the stock's centre:
 
 <!-- doc-test: edit spoon.dcv -->
 ```json
 "xy": "centre",
 ```
 
-Then put the spoon 1.5 mm below the stock top:
+Then make the project two-sided, turned over left to right (the
+default; `--flip front-to-back` turns it the other way), and centre the
+spoon in the thickness:
 
 <!-- doc-test: run -->
 ```sh
-dreamcarve model set spoon.dcv spoon --top 1.5
+dreamcarve sides set spoon.dcv two
+dreamcarve model set spoon.dcv spoon --centre
 ```
 
 <!-- doc-test: prints -->
 ```text
+spoon.dcv is cut from two sides, the stock turned over left to right.
 Changed model m1 `spoon` in spoon.dcv: mesh, 250.000 × 60.000 × 22.000 mm, top 1.500 mm below the stock top.
 ```
 
 Add the tools as in [Carve a relief](relief.md#3-add-the-tools), from
 a `my-tools.json` with the end mill as `lt1` and the ball nose as
-`lt2`:
+`lt2`, then the alignment holes. With no `--diameter` they take the
+end mill's, 6.35 mm, for 1/4 in dowels; give yours if they differ:
 
 ```sh
 dreamcarve tools import my-tools.json
 dreamcarve tools add spoon.dcv lt1
 dreamcarve tools add spoon.dcv lt2
+dreamcarve sides holes spoon.dcv
 ```
 
-Replace the line `"operations": [],` with the four operations, the
-bottom side's marked `"face": "bottom"`:
+```text
+Added `i2` (Alignment hole 1) at 10.000, 10.000 mm.
+Added `i3` (Alignment hole 2) at 260.000, 10.000 mm.
+Added `i4` (Alignment hole 3) at 10.000, 70.000 mm.
+Added `i5` (Alignment hole 4) at 260.000, 70.000 mm.
+Added 4 alignment holes of 6.350 mm and Drill `op1` (Drill 1) through them on the top side; spoon.dcv saved.
+```
+
+The Drill, `op1`, is the project's first operation, so the holes are
+drilled first. No command adds an operation, so add the four surface
+operations to the file: after the Drill's closing `}` in
+`"operations"`, put a comma and these four, all on the top side for
+now:
 
 <!-- doc-test: paste spoon.dcv operations -->
 ```json
-"operations": [
   {
     "kind": "surface_rough",
-    "id": "op1",
+    "id": "op2",
     "name": "Rough the top",
     "enabled": true,
     "targets": [ "i1" ],
@@ -284,7 +288,7 @@ bottom side's marked `"face": "bottom"`:
   },
   {
     "kind": "surface_finish",
-    "id": "op2",
+    "id": "op3",
     "name": "Finish the top",
     "enabled": true,
     "targets": [ "i1" ],
@@ -306,10 +310,9 @@ bottom side's marked `"face": "bottom"`:
   },
   {
     "kind": "surface_rough",
-    "id": "op3",
+    "id": "op4",
     "name": "Rough the bottom",
     "enabled": true,
-    "face": "bottom",
     "targets": [ "i1" ],
     "tool": "t1",
     "step_down_mm": null,
@@ -325,10 +328,9 @@ bottom side's marked `"face": "bottom"`:
   },
   {
     "kind": "surface_finish",
-    "id": "op4",
+    "id": "op5",
     "name": "Finish the bottom",
     "enabled": true,
-    "face": "bottom",
     "targets": [ "i1" ],
     "tool": "t2",
     "strategy": "parallel",
@@ -346,23 +348,31 @@ bottom side's marked `"face": "bottom"`:
     "past_edge_mm": 2.0,
     "safe_z_mm": 10.0
   }
-],
 ```
 
-and the line `"tabs": [],` with the spoon's four tabs, at the tip of the
-bowl, at each side of it, and at the end of the handle (each stands at
-the point of the outline nearest the point given, in the spoon's own
-coordinates):
+Move the last two to the bottom side, and give the spoon its four tabs,
+at the tip of the bowl, at each side of it, and at the end of the
+handle. Each stands at the point of the outline nearest the point given,
+in the spoon's own coordinates, 10 mm wide and 6 mm thick unless
+`--width` and `--thickness` say otherwise:
 
-<!-- doc-test: paste spoon.dcv tabs -->
-```json
-"tabs": [],
-"model_tabs": [
-  { "id": "tab1", "instance": "i1", "profile": 0, "x_mm": 0.0, "y_mm": 0.0, "width_mm": 10.0, "thickness_mm": 6.0 },
-  { "id": "tab2", "instance": "i1", "profile": 0, "x_mm": 42.5, "y_mm": 30.0, "width_mm": 10.0, "thickness_mm": 6.0 },
-  { "id": "tab3", "instance": "i1", "profile": 0, "x_mm": 42.5, "y_mm": -30.0, "width_mm": 10.0, "thickness_mm": 6.0 },
-  { "id": "tab4", "instance": "i1", "profile": 0, "x_mm": 250.0, "y_mm": 0.0, "width_mm": 10.0, "thickness_mm": 6.0 }
-],
+```sh
+dreamcarve sides move spoon.dcv op4 bottom
+dreamcarve sides move spoon.dcv op5 bottom
+dreamcarve tabs add spoon.dcv spoon --at 0,0
+dreamcarve tabs add spoon.dcv spoon --at 42.5,30
+dreamcarve tabs add spoon.dcv spoon --at 42.5,-30
+dreamcarve tabs add spoon.dcv spoon --at 250,0
+dreamcarve tabs list spoon.dcv
+```
+
+```text
+Model tabs:
+ID    INSTANCE  PROFILE  X_MM  Y_MM  WIDTH_MM  THICKNESS_MM
+tab1  i1        0        0     0     10        6
+tab2  i1        0        42.5  30    10        6
+tab3  i1        0        42.5  -30   10        6
+tab4  i1        0        250   0     10        6
 ```
 
 Check, simulate and export:
@@ -382,32 +392,32 @@ and then both together, and writes `spoon-top.png` and
 ```text
 Simulated the stock, 270.000 mm × 80.000 mm × 25.000 mm, cut from both sides, as 1024 × 304 cells of 0.264 mm a face.
 Top side, the stock as set up:
-2 operations in 2 tool runs, 49 min 49 s of moves.
-Deepest cut: 20.990 mm by `Finish the top` (op2).
-Not cut through anywhere.
-Removed: 96.98 cm³.
+3 operations in 3 tool runs, 50 min 2 s of moves.
+Deepest cut: 25.000 mm by `Drill 1` (op1).
+Cut through: 127.2 mm² by `Drill 1` (op1).
+Removed: 100.19 cm³.
 Uncut material, more than 0.300 mm above what the shapes ask for:
-  `Finish the top` (op2): 5 places, 429.6 mm², up to 2.185 mm
+  `Finish the top` (op3): 5 places, 429.5 mm², up to 2.191 mm
 A place narrower than about two cells (0.527 mm) is not found.
 No gouges: nowhere is the stock more than 0.100 mm below what must stay.
 Turn the stock over, left to right, and put it back in the same place. Keep X and Y zero; set Z zero again.
 Bottom side, the stock turned over left to right:
-2 operations in 2 tool runs, 56 min 54 s of moves.
-Deepest cut: 21.995 mm by `Finish the bottom` (op4).
+2 operations in 2 tool runs, 56 min 53 s of moves.
+Deepest cut: 21.995 mm by `Finish the bottom` (op5).
 Not cut through anywhere.
-Removed: 126.24 cm³.
+Removed: 126.21 cm³.
 Uncut material, more than 0.300 mm above what the shapes ask for:
-  `Finish the bottom` (op4): 4 places, 423.7 mm², up to 2.229 mm
+  `Finish the bottom` (op5): 4 places, 423.7 mm², up to 2.224 mm
 A place narrower than about two cells (0.527 mm) is not found.
 No gouges: nowhere is the stock more than 0.100 mm below what must stay.
 Both sides together:
-Open through the stock: 1375.1 mm².
+Open through the stock: 1502.3 mm².
 Thinnest left between the two sides: 0.010 mm.
-Removed from both sides, counted once: 221.46 cm³.
+Removed from both sides, counted once: 224.65 cm³.
 ```
 
-Neither side cuts through by itself; together they are open through
-round the spoon. `export` writes the four programs and lists them
+Neither side cuts through by itself but for the Drill's holes,
+127.2 mm²; together they are open through round the spoon as well. `export` writes the four programs and lists them
 in the order to run them:
 
 ```text
@@ -430,9 +440,10 @@ Each bottom-side program starts with its side:
 ( Stock turned over left to right )
 ```
 
-The deepest cut is 22 mm, from the bottom face beside the handle,
-where the edge line is high in the stock and so far from the bottom
-face: check that your bits reach it. `dreamcarve export spoon.dcv
+Past the Drill, which goes through the stock, the deepest cut is
+22 mm, from the bottom face beside the handle, where the edge line is
+high in the stock and so far from the bottom face: check that your
+bits reach it. `dreamcarve export spoon.dcv
 --side bottom` writes the bottom side's two programs alone, after
 checking both sides.
 

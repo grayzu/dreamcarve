@@ -21,7 +21,7 @@ use dc_project::{PostProcessorError, PostProcessorRef, SettingReset};
 use dreamcarve_shell::{ShellError, StagedFile};
 
 use crate::output::{self, errln, outln};
-use crate::{check, config, export, image, init, model, prep, simulate, tabs, tools};
+use crate::{check, config, export, image, init, model, prep, sides, simulate, tabs, tools};
 
 /// DreamCarve: open source CAD/CAM for CNC hobbyists.
 #[derive(Debug, Parser)]
@@ -64,8 +64,98 @@ pub enum Command {
     Config(ConfigArgs),
     /// Manage the tool library and copy its tools into projects.
     Tools(ToolsArgs),
-    /// Place, list and remove a project's holding tabs.
+    /// Place, list and remove a project's holding tabs: a Profile's, and
+    /// in a two-sided project a model's.
     Tabs(TabsArgs),
+    /// Cut a project from one side or two, move an operation to a side,
+    /// and add alignment holes.
+    Sides(SidesArgs),
+}
+
+/// Arguments of `sides`.
+#[derive(Debug, clap::Args)]
+pub struct SidesArgs {
+    /// What to do.
+    #[command(subcommand)]
+    pub command: SidesCommand,
+}
+
+/// The `sides` subcommands (phase 7 two-sided functional spec,
+/// capabilities 155, 159 and 160). Each makes the change the window's
+/// command makes, by the same function, and saves the project.
+#[derive(Debug, Subcommand)]
+pub enum SidesCommand {
+    /// Cut the stock from one side or from two, and say how it is turned
+    /// over between them, and save the project. Back to one side is
+    /// refused while anything of the project needs two.
+    Set {
+        /// The project.
+        dcv: PathBuf,
+        /// `one` or `two`.
+        #[arg(value_enum)]
+        sides: SidesCountArg,
+        /// With two sides: how the stock is turned over [default: as it
+        /// is, or left-to-right].
+        #[arg(long, value_enum)]
+        flip: Option<FlipArg>,
+    },
+    /// Move an operation to the top or the bottom side of a two-sided
+    /// project, its settings kept, and save the project. A Profile takes
+    /// the tabs only it cuts round with it.
+    Move {
+        /// The project.
+        dcv: PathBuf,
+        /// The operation's id.
+        op: String,
+        /// The side it is cut from after.
+        #[arg(value_enum)]
+        side: SideArg,
+    },
+    /// Add pairs of alignment holes, each hole and its mirror image across
+    /// the flip line, clear of every model and shape, and one Drill on the
+    /// top side through the stock for them, and save the project.
+    Holes {
+        /// The project.
+        dcv: PathBuf,
+        /// The holes' diameter, mm: your dowels' or screws' [default: the
+        /// Drill's tool's diameter, or 6.35].
+        #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+        diameter: Option<f64>,
+        /// The Drill's tool, a project tool id [default: the project's
+        /// first end mill or drill].
+        #[arg(long, value_name = "ID")]
+        tool: Option<String>,
+        /// How far the Drill goes below the stock bottom, mm [default: 0].
+        #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+        allowance: Option<f64>,
+    },
+}
+
+/// `sides set` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SidesCountArg {
+    /// Cut from the top only.
+    One,
+    /// Cut from the top, then from the bottom with the stock turned over.
+    Two,
+}
+
+/// `--flip` values: how the stock is turned over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum FlipArg {
+    /// About its centre line that runs front to back.
+    LeftToRight,
+    /// About its centre line that runs left to right.
+    FrontToBack,
+}
+
+impl From<FlipArg> for dc_project::Flip {
+    fn from(flip: FlipArg) -> Self {
+        match flip {
+            FlipArg::LeftToRight => Self::LeftToRight,
+            FlipArg::FrontToBack => Self::FrontToBack,
+        }
+    }
 }
 
 /// Arguments of `tabs`.
@@ -85,13 +175,18 @@ pub enum TabsCommand {
     /// project. With neither --count nor --at, places the operation's own
     /// tab request. Adds to the tabs already there unless --replace.
     Place(TabsPlaceArgs),
-    /// List the project's tabs, and the operations that cut round each.
+    /// Add a tab to a model in a two-sided project, a bridge of stock
+    /// both sides leave about its edge line, and save the project.
+    Add(TabsAddArgs),
+    /// List the project's tabs, and the operations that cut round each,
+    /// then a two-sided project's model tabs.
     List {
         /// The project.
         dcv: PathBuf,
     },
-    /// Remove tabs and save the project: every tab, those one Profile
-    /// operation cuts round, or those named with --tab.
+    /// Remove tabs and save the project: every tab (a model's too), those
+    /// one Profile operation cuts round, or those named with --tab (a
+    /// Profile's or a model's).
     Clear {
         /// The project.
         dcv: PathBuf,
@@ -139,6 +234,30 @@ pub struct TabsPlaceArgs {
     /// <op>` removes) and place the new ones instead, in one save.
     #[arg(long)]
     pub replace: bool,
+}
+
+/// Arguments of `tabs add`.
+#[derive(Debug, clap::Args)]
+pub struct TabsAddArgs {
+    /// The project.
+    pub dcv: PathBuf,
+    /// The model's shape on the stock: its id (`i1`) or its name.
+    pub shape: String,
+    /// Where on the outline, as the project file stores it: a point in
+    /// the model's own coordinates, mm; the tab stands at the point of
+    /// the outline nearest it: `--at 10,0`.
+    #[arg(long, value_name = "X,Y", value_parser = parse_at, allow_hyphen_values = true)]
+    pub at: (f64, f64),
+    /// Which of the model's outlines, from 0 [default: 0].
+    #[arg(long, value_name = "N")]
+    pub profile: Option<usize>,
+    /// Width along the outline, mm [default: 10].
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub width: Option<f64>,
+    /// Thickness, half above the edge line and half below, mm [default:
+    /// 6].
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub thickness: Option<f64>,
 }
 
 /// `--shape` values.
@@ -384,6 +503,10 @@ pub struct ModelSetArgs {
     /// How far the model's highest point is below the stock top, mm.
     #[arg(long, value_name = "MM", allow_negative_numbers = true)]
     pub top: Option<f64>,
+    /// In a two-sided project: move the model up or down, keeping its
+    /// height, so that as much stock is left above it as below it.
+    #[arg(long, conflicts_with = "top")]
+    pub centre: bool,
     /// Mesh only: what the stored numbers are: mm, cm, m, inch or ft.
     #[arg(long, value_enum)]
     pub units: Option<UnitsArg>,
@@ -878,6 +1001,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
         Command::Config(args) => config::run(&args.command),
         Command::Tools(args) => tools::run(&args.command),
         Command::Tabs(args) => tabs::run(&args.command),
+        Command::Sides(args) => sides::run(&args.command),
     };
     // The command's own exit code stands even when stdout was a pipe its
     // reader closed (#216, `output`).

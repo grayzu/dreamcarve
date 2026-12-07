@@ -9,6 +9,8 @@
 
 use dc_geometry::GeometryError;
 use dc_job::JobError;
+use dc_job::sides::SideEditError;
+pub use dc_job::sides::{KeepsTwoSides, ModelTabRefusal};
 use dc_project::{
     BitmapId, GroupId, InstanceId, LoadError, OperationId, PostProcessorError, SaveError, TabId,
     ToolId,
@@ -235,46 +237,6 @@ pub enum CommandError {
     Library(#[from] dc_library::LibraryError),
 }
 
-/// What keeps a project two-sided (capability 155): the first of these
-/// it has, in the order validation names them
-/// (`bottom_side_in_one_sided`).
-#[derive(Debug, Clone, PartialEq)]
-pub enum KeepsTwoSides {
-    /// An operation is on the bottom side.
-    BottomOperation {
-        /// Its name.
-        name: String,
-    },
-    /// A surface operation's *Past the edge line* is not 0.
-    PastEdge {
-        /// Its name.
-        name: String,
-    },
-    /// A Profile's tab is on the bottom side.
-    BottomTab,
-    /// A model has a tab.
-    ModelTab,
-}
-
-impl std::fmt::Display for KeepsTwoSides {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::BottomOperation { name } => write!(
-                f,
-                "“{name}” is on the bottom side: move it to the top side, or delete it"
-            ),
-            Self::PastEdge { name } => write!(
-                f,
-                "“{name}” has Past the edge line set, which only two sides read: set it to 0"
-            ),
-            Self::BottomTab => f.write_str("a tab is on the bottom side: delete it"),
-            Self::ModelTab => {
-                f.write_str("a model has tabs, which only two sides leave: delete them")
-            }
-        }
-    }
-}
-
 impl CommandError {
     /// The refusal as the control it concerns says it, marked with it
     /// (phase 7 review, `h7`): a [`CommandError::FieldRefused`]'s reason
@@ -312,6 +274,34 @@ fn join_and(items: &[String]) -> String {
         None => String::new(),
         Some((last, [])) => last.clone(),
         Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// A change of a project's sides refused by `dc_job::sides`, the one
+/// definition the window and the command line share: each as the
+/// window's own refusal of that kind, in the same words.
+impl From<SideEditError> for CommandError {
+    fn from(error: SideEditError) -> Self {
+        match error {
+            SideEditError::NothingToDo => Self::NothingToDo,
+            SideEditError::KeepsTwoSides(kept) => Self::KeepsTwoSides(kept),
+            SideEditError::OneSided => Self::OneSided,
+            SideEditError::UnknownOperation { id } => Self::UnknownOperation { id },
+            SideEditError::UnknownInstance { id } => Self::UnknownInstance { id },
+            SideEditError::UnknownDefinition {
+                instance,
+                definition,
+            } => Self::UnknownDefinition {
+                instance,
+                definition,
+            },
+            SideEditError::UnknownTab { id } => Self::UnknownTab { id },
+            SideEditError::DuplicateId { kind, id } => Self::DuplicateId { kind, id },
+            SideEditError::InvalidValue { field, value } => Self::InvalidValue { field, value },
+            SideEditError::ModelTab(refusal) => Self::ModelTab(refusal),
+            SideEditError::Geometry(error) => Self::Geometry(error),
+            SideEditError::Job(error) => Self::Job(error),
+        }
     }
 }
 
@@ -363,52 +353,5 @@ mod tests {
             error.to_string(),
             "tool “1/4 end mill” is used by “Panel”, “Square recess” and “Cut out”"
         );
-    }
-}
-
-/// Why a model's tab cannot stand where it was asked (two-sided
-/// functional spec, capability 163): [`CommandError::ModelTab`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ModelTabRefusal {
-    /// The project is cut from one side, where a model has no tabs of its
-    /// own: a Profile's tabs hold it.
-    OneSided,
-    /// The instance places a drawn shape, not a model.
-    NotAModel {
-        /// The instance's name.
-        name: String,
-    },
-    /// The instance's definition has no such outline.
-    NoOutline {
-        /// The instance's name.
-        name: String,
-        /// The outline asked for.
-        profile: usize,
-    },
-    /// The outline is the edge of a hole in the model.
-    OnHole {
-        /// The instance's name.
-        name: String,
-    },
-}
-
-impl std::fmt::Display for ModelTabRefusal {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::OneSided => f.write_str(
-                "a model's tab is for a project cut from two sides: set Sides to Two on the Stock step, or give the Profile that cuts the part out tabs",
-            ),
-            Self::NotAModel { name } => write!(
-                f,
-                "“{name}” is a drawn shape, not a model: its tabs are a Profile's"
-            ),
-            Self::NoOutline { name, profile } => {
-                write!(f, "“{name}” has no outline {profile}")
-            }
-            Self::OnHole { name } => write!(
-                f,
-                "that is the edge of a hole in “{name}”: a model's tab stands on its outer edge, where the cut round it is"
-            ),
-        }
     }
 }

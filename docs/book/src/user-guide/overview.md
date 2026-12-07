@@ -434,7 +434,11 @@ file is beside or below it.
   `--white-at`, `--black-at`, `--invert`, `--gamma` and `--smoothing`
   are a heightmap's; `--name` renames it; `--follow on|off` is the
   app's *Update automatically* switch, which the CLI records and never
-  acts on.
+  acts on. In a [two-sided](two-sided.md) project `--centre` is the
+  app's *Centre in thickness*: each instance of the model moves up or
+  down, keeping its height, so that as much stock is left above it as
+  below it. It cannot go with `--top`, and is refused, by name, for a
+  model taller than the stock and in a project with one side.
 - `model update <dcv> [model]` reads again every model file that has
   changed and replaces the models made from it. What you did to a model
   stays: where it is, its top, its turns, units and up axis, and every
@@ -507,6 +511,39 @@ clear <dcv>` removes all of them, those one Profile cuts round (`tabs
 clear <dcv> <op>`, which names any part a through cut then frees with no
 tab), or the ones named with `--tab <id>`. `place`
 and `clear` save the project.
+
+In a [two-sided](two-sided.md#tabs-on-a-model) project, a model has
+tabs of its own, which both sides leave. `tabs add <dcv> <shape> --at
+<X,Y>` adds one to the model's shape (its id, `i1`, or its name), at the
+point of the outline nearest X, Y in the model's own coordinates, as the
+project file stores it; `--profile <N>` picks another of its outlines,
+`--width <MM>` (default 10) and `--thickness <MM>` (default 6) size it.
+It is what the app's Tab tool does on a model, refused in the same words:
+in a project with one side, on a drawn shape, on an outline the model has
+not, and on the edge of a hole. A width or a thickness that cannot be
+cut is saved, and `check` says so (`model_tab_size`), as the app shows it
+at the field. `tabs list` lists a project's model tabs after its other
+tabs, each with its id, instance, outline, point, width and thickness;
+`tabs clear --tab <id>` removes one, and `tabs clear <dcv>` removes them
+with the rest.
+
+### `dreamcarve sides`
+
+Arranges a [two-sided](two-sided.md) project. Each makes the change the
+app's own control makes, by the same code, refuses what the app refuses
+in the app's words, and saves the project.
+
+| Command | What it does |
+| --- | --- |
+| `sides set <dcv> two [--flip left-to-right\|front-to-back]` | Cut the stock from two sides, turned over as `--flip` says: by default as it is already, or left to right. The Stock step's **Sides** and **Turned over**. |
+| `sides set <dcv> one` | Back to one side. Refused, naming it, while anything needs two: an operation or a Profile's tab on the bottom side, a model tab, or a *Past the edge line* that is not 0. |
+| `sides move <dcv> <op> top\|bottom` | Move an operation to a side, every setting kept; a Profile takes the tabs only it cuts round. An operation row's *Move to the bottom side* (or *top*). |
+| `sides holes <dcv> [--diameter <MM>] [--tool <ID>] [--allowance <MM>]` | Add pairs of [alignment holes](two-sided.md#alignment-holes), each hole and its mirror image across the flip line, clear of every model and shape, in a group *Alignment holes*, and one Drill on the top side through the stock for them, after the top side's last operation. `--diameter` is your dowels' (default: the Drill's tool's diameter, else 6.35 mm); `--tool` the Drill's tool (default: the project's first end mill or drill), `--allowance` its through-cut allowance (default 0). The Stock step's **Add alignment holes**. |
+
+A command that would change nothing (`sides set two` on a two-sided
+project with the same flip, `sides move` to the side the operation is
+on) says `nothing to change` and exits 1, writing nothing. So does one
+that names an operation or a tool the project has not.
 
 ### `dreamcarve config path`
 

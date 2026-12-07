@@ -292,6 +292,57 @@ pub fn default_profile(targets: Vec<dc_project::InstanceId>, tool: ToolId) -> Pr
     }
 }
 
+/// How far a new Drill retracts between pecks, mm: the Add menu's.
+pub const DRILL_RETRACT_MM: f64 = 1.0;
+
+/// A new Drill as the Add menu makes one, `id` and `name` given: of
+/// `targets` with `tool`, a simple cycle, no depth until one is typed,
+/// and the settings every kind shares from [`default_profile`] (its safe
+/// Z and its through-cut allowance). The window's Add menu and `dreamcarve
+/// sides holes` both make their Drill here.
+#[must_use]
+pub fn default_drill(
+    id: OperationId,
+    name: String,
+    targets: Vec<dc_project::InstanceId>,
+    tool: ToolId,
+) -> dc_project::DrillOp {
+    let shared = default_profile(targets.clone(), tool.clone());
+    dc_project::DrillOp {
+        id,
+        name,
+        enabled: true,
+        targets,
+        tool,
+        cycle: dc_project::DrillCycle::Simple,
+        dwell_s: 0.0,
+        depth_mm: None,
+        retract_mm: DRILL_RETRACT_MM,
+        through_cut_allowance_mm: shared.through_cut_allowance_mm,
+        safe_z_mm: shared.safe_z_mm,
+        allow_tool_wider_than_hole: false,
+        face: dc_project::Face::Top,
+    }
+}
+
+/// [`default_drill`] for `project` as the Add menu names it in English:
+/// the first `op<n>` no operation has, and *Drill n* with the first `n`
+/// from 1 no operation is named.
+#[must_use]
+pub fn new_drill(
+    project: &dc_project::Project,
+    targets: Vec<dc_project::InstanceId>,
+    tool: ToolId,
+) -> dc_project::DrillOp {
+    let taken: Vec<&str> = project.operations.iter().map(|o| o.id().as_str()).collect();
+    let id = OperationId::new(crate::sides::next_free_id(&taken, "op"));
+    let name = (1_usize..)
+        .map(|n| format!("Drill {n}"))
+        .find(|name| !project.operations.iter().any(|o| o.name() == name))
+        .unwrap_or_else(|| "Drill".to_owned());
+    default_drill(id, name, targets, tool)
+}
+
 /// The project `dreamcarve init` writes for a picture, named `name` (the
 /// picture's file stem; design spec, "CLI"; functional spec, capability
 /// 46): the bitmap `b1` of `pixels` at `size`, placed as a drawing is,

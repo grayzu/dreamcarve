@@ -483,12 +483,7 @@ pub(super) fn delete(project: &Project, ids: &[InstanceId]) -> Result<Project, C
 /// `<prefix><n>` for the smallest `n` past every numbered id in `taken`,
 /// from 1.
 pub(crate) fn next_free_id(taken: &[&str], prefix: &str) -> String {
-    let highest = taken
-        .iter()
-        .filter_map(|id| id.strip_prefix(prefix)?.parse::<u64>().ok())
-        .max()
-        .unwrap_or(0);
-    format!("{prefix}{}", highest.saturating_add(1))
+    dc_job::sides::next_free_id(taken, prefix)
 }
 
 /// `<name> (2)`, or the next suffix no name in `taken` has; a name that

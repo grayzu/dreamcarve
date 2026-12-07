@@ -1357,6 +1357,43 @@ within 0.01 mm.
   `check` and the Warnings drawer list it (`Tier::of_warning_code`
   knows its code).
 
+### The command line (the maintainer's decision of 2026-12-07)
+
+The book's draft found that the CLI could not set the sides, add
+alignment holes or move an operation to a side. As built, each window
+command of a two-sided job has a CLI command, and both call one
+function of `dc_job::sides` (`sides/edits.rs`), moved there from
+`dc-app` so the two cannot differ:
+
+| Window | CLI | `dc_job::sides` |
+| --- | --- | --- |
+| `Command::SetSides` | `sides set <dcv> one\|two [--flip left-to-right\|front-to-back]` | `set_sides`, `keeps_two_sides`, `DEFAULT_FLIP` |
+| `Command::MoveOperationToSide` | `sides move <dcv> <op> top\|bottom` | `move_to_side` |
+| `Command::AddAlignmentHoles` | `sides holes <dcv> [--diameter] [--tool] [--allowance]` | `add_alignment_holes`, `hole_diameter_mm`, `drill_tool`; the Drill is `project_from::default_drill` |
+| `ModelEdit::CentreInThickness` | `model set <dcv> <model> --centre` | (`dc_job::model::edit`, as before) |
+| `Command::AddModelTab`, `UpdateModelTabs` | `tabs add <dcv> <shape> --at X,Y [--profile] [--width] [--thickness]` | `add_model_tab`, `check_model_tab`, `next_tab_id` |
+| `Command::DeleteTabs` | `tabs clear <dcv> --tab <id>`; `tabs list` lists model tabs | (the CLI's own, as for a Profile's tabs) |
+
+- **One set of words.** `SideEditError` carries the window's refusals
+  (`KeepsTwoSides` and `ModelTabRefusal` moved with it and are
+  re-exported by `dc-app`), and `dc_app::CommandError` maps each of its
+  variants to the one it had, so the window's messages and tests are
+  unchanged. The CLI prints the same text and exits 1; a usage error
+  (`--flip` with `one`, `--centre` with `--top`) exits 2.
+- **The window keeps its behaviour.** `AddAlignmentHoles` gathers the
+  groups first, as `new_group` did, then calls `add_alignment_holes`;
+  `next_free_id` and `next_tab_id` delegate to `dc_job`. The CLI's Drill
+  is named in English (*Drill n*), the window's from its string table,
+  which in English is the same.
+- **As every CLI command that saves,** each places every enabled
+  Profile's tab request first and saves through `dc_project::save`.
+- **Tested** (`dreamcarve` `tests/cli/sides.rs`): each command's saved
+  project equals the window command applied to the same project;
+  refusals in the window's words, with nothing written, on a one-sided
+  project and otherwise; and a lens from `init` to both sides' programs
+  and a simulation with the CLI alone (the operations added to the file,
+  since no command adds one).
+
 ### Cut order and the order warning (165)
 
 Cut order is the stable partition of `Project::operations` by side:
@@ -1625,7 +1662,7 @@ crates/dc-sim/src/{solid.rs (new), lib.rs}
 crates/dc-job/src/{sides.rs (new: views, to_project, alignment_holes), build.rs, names.rs, summary.rs, simulate.rs, simulate/{design.rs, report.rs, picture.rs}, model.rs and model/edit.rs (CentreInThickness, tabs on update)}
 crates/dc-app/src/{sides.rs (new: the face shown), command.rs and command/{operations.rs, copies.rs, models.rs}, scene.rs (the Bottom view), viewport/tabs.rs (a tab on a model), sim/{job.rs, camera.rs, transport.rs, rows.rs}, steps.rs, strings.rs}
 crates/dreamcarve-app/src/{panels/project.rs (Sides), widgets/ (the side switch), panels/operations.rs, panels/export_step.rs, panels/simulate.rs, panels/model_properties.rs, viewport/{mod.rs, tab_tool.rs, models.rs}, sim/{renderer.rs, stock.wgsl, controls.rs}}
-crates/dreamcarve/src/cli.rs (SideArg; export, simulate)
+crates/dreamcarve/src/{cli.rs (SideArg; export, simulate), sides.rs (sides set, move, holes), tabs.rs (tabs add), model.rs (--centre)}
 crates/dc-project/tests/fixtures/dcv/v33/two-sided.dcv
 crates/dc-job/tests/{sides.rs, parts/spoon.rs}; crates/dc-gcode/src/safety/tests/sides.rs; crates/dreamcarve-app/tests/sides.rs; crates/dreamcarve/tests/cli/sides.rs   (all new)
 ```

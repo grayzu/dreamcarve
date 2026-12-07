@@ -21,7 +21,9 @@ before that; its changes are those under Unreleased.
   Surface Rough and Surface Finish cut a model from above on the top
   side and from below on the bottom side; with *To the model's edge*
   each side cuts round the model down to its **edge line**, where the
-  two meet, and **Past the edge line** overlaps them or stops short.
+  two meet (on an upright wall, the middle of the stock's thickness,
+  or the end of the wall nearest it), and **Past the edge line**
+  overlaps them or stops short.
   **Tabs on a model** hold the part: bridges of stock, with a width and
   a thickness about the edge line, that every surface operation of
   both sides leaves standing, and that a model keeps through an update
@@ -39,8 +41,10 @@ before that; its changes are those under Unreleased.
   operation that would free a part says so at the head of its editor,
   with **Place tabs**. **Add alignment holes** puts pairs of
   holes, mirror images across the flip line, and a top-side Drill for
-  them; **Centre in thickness** puts a model's edge line half way up
-  the stock. The Simulate step cuts both faces, stops at *Turn the
+  them; **Centre in thickness** leaves as much stock above a model as
+  below it. `dreamcarve sides set`, `sides move` and `sides holes`,
+  `model set --centre`, and `tabs add`, `tabs list` and `tabs clear
+  --tab` for a model's tabs do the same from the command line. The Simulate step cuts both faces, stops at *Turn the
   stock over*, looks up at the underside with the **Bottom** view
   (key 9), and lists uncut material and gouges a side, then what is
   open through and the thinnest left between the sides;

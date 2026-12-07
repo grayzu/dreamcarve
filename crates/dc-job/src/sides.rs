@@ -13,8 +13,14 @@
 
 use std::borrow::Cow;
 
+mod edits;
 mod holes;
 
+pub use edits::{
+    DEFAULT_FLIP, DEFAULT_HOLE_MM, KeepsTwoSides, ModelTabRefusal, SideEditError,
+    add_alignment_holes, add_model_tab, check_model_tab, drill_tool, hole_diameter_mm,
+    keeps_two_sides, move_to_side, next_free_id, next_tab_id, set_sides,
+};
 pub use holes::{
     HOLE_CLEARANCE_LEAST_MM, HOLE_LATTICE_MM, HOLE_PAIR_TOLERANCE_MM, HOLE_ROWS_APART, Holes,
     NO_ALIGNMENT_HOLES_CODE, alignment_hint, alignment_holes, has_alignment_pair,

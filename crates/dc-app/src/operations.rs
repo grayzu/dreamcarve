@@ -44,18 +44,15 @@
 
 use dc_geometry::as_circle;
 use dc_project::{
-    BitmapId, BoreOp, Boundary, ClearanceStrategy, CutDirection, DrillCycle, DrillOp, EngraveOp,
-    Entry, Face, FinishDirection, FinishStrategy, InlayOp, InstanceId, MaleBoard, Operation,
-    OperationId, PocketOp, Project, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, Tool, ToolId,
-    ToolKind, VCarveOp, VCarveStrategy, WallPass,
+    BitmapId, BoreOp, Boundary, ClearanceStrategy, CutDirection, EngraveOp, Entry, Face,
+    FinishDirection, FinishStrategy, InlayOp, InstanceId, MaleBoard, Operation, OperationId,
+    PocketOp, Project, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, Tool, ToolId, ToolKind,
+    VCarveOp, VCarveStrategy, WallPass,
 };
 
 use crate::app::App;
 use crate::command::Command;
 use crate::strings::{StrKey, Strings};
-
-/// `init`'s Drill retract, mm ("`init` writes 1": the Drill chapter).
-const DRILL_RETRACT_MM: f64 = 1.0;
 
 /// An operation kind, as the Add menu lists it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -485,21 +482,9 @@ fn with_tool(
             safe_z_mm,
             face: dc_project::Face::Top,
         }),
-        Kind::Drill => Operation::Drill(DrillOp {
-            id,
-            name,
-            enabled: true,
-            targets,
-            tool,
-            cycle: DrillCycle::Simple,
-            dwell_s: 0.0,
-            depth_mm: None,
-            retract_mm: DRILL_RETRACT_MM,
-            through_cut_allowance_mm,
-            safe_z_mm,
-            allow_tool_wider_than_hole: false,
-            face: dc_project::Face::Top,
-        }),
+        Kind::Drill => {
+            Operation::Drill(dc_job::project_from::default_drill(id, name, targets, tool))
+        }
         Kind::Bore => Operation::Bore(BoreOp {
             id,
             name,
