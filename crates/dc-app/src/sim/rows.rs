@@ -7,16 +7,27 @@
 //! through it, and the Result section's lines, with the gouges of a
 //! project that has a model (phase 7, capability 152). The window draws
 //! these; the tests read them without one.
+//!
+//! **Two sides** (two-sided functional spec, capability 166): the rows
+//! are the top side's operations, the turn with the instruction the
+//! programs carry, then the bottom side's, on one clock; and the Result
+//! is a side at a time ([`facts_lines_on`], [`gouge_rows_on`],
+//! [`uncut_rows_on`]), each face checked against the model as that face
+//! sees it, then what only both say ([`solid_lines`]). A place found on
+//! the bottom face is in the bottom side's frame: its box is brought to
+//! project space through the turn for the click that frames it. The
+//! functions without a face are the top's, which is all a one-sided
+//! project has.
 
 use std::ops::Range;
 
 use dc_job::RunLabel;
-use dc_job::sim::Timeline;
+use dc_job::sim::{Comparison, Facts, Heightfield, Timeline};
 use dc_job::simulate::{
-    describe, describe_area, describe_duration, describe_gouges, describe_uncut,
-    gouges_by_operation,
+    BoardPlan, PlannedRun, bounds_turned, describe, describe_area, describe_duration,
+    describe_face, describe_gouges, describe_solid, describe_uncut, gouges_by_operation,
 };
-use dc_project::{OperationId, OriginZ, Project, Stock, ToolId};
+use dc_project::{Face, OperationId, OriginZ, Project, Stock, ToolId, Turn};
 
 use super::camera::Box3;
 use super::job::{Built, SimState};
@@ -97,13 +108,30 @@ pub struct Row {
     pub reached: Reached,
 }
 
+/// Where the stock is turned over, among the rows of a two-sided job.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TurnRow {
+    /// How many rows are before it: the top side's.
+    pub before: usize,
+    /// When it is on the job's clock, seconds: the top side's length.
+    pub at_s: f64,
+    /// The instruction the programs carry
+    /// ([`dc_job::summary::turn_instruction`]).
+    pub text: String,
+    /// Whether the playback is past it: the bottom side has begun.
+    pub passed: bool,
+}
+
 /// The rows of one board's simulation.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Rows {
-    /// A row an operation with a run on the board, in cut order.
+    /// A row an operation with a run on the board, in cut order: the
+    /// top side's, then the bottom side's.
     pub rows: Vec<Row>,
     /// How long the whole job takes, seconds.
     pub total_s: f64,
+    /// The turn, for a stock cut from both sides.
+    pub turn: Option<TurnRow>,
 }
 
 /// A tool's name, or its id when the project no longer has it.
@@ -117,10 +145,56 @@ fn tool_name(project: &Project, id: &ToolId) -> String {
 
 /// The rows of `built`, with the playback at `time_s` into the job. An
 /// operation is found in `project` by its id, since the simulation shown
-/// may be of the project as it was a moment ago.
+/// may be of the project as it was a moment ago. For a stock cut from
+/// both sides the bottom side's rows follow the top's, their runs
+/// numbered on through the whole job and their times after the turn.
 #[must_use]
 pub fn rows(project: &Project, strings: &Strings, built: &Built, time_s: f64) -> Rows {
-    let timeline = Timeline::of(&built.runs);
+    let top = Timeline::of(&built.runs);
+    let mut rows = side_rows(project, strings, &built.plan.runs, &top, (0, 0.0), time_s);
+    let Some(bottom) = &built.bottom else {
+        return Rows {
+            rows,
+            total_s: top.total_s(),
+            turn: None,
+        };
+    };
+    let (before, at_s) = (rows.len(), top.total_s());
+    let under = Timeline::of(&bottom.runs);
+    rows.extend(side_rows(
+        project,
+        strings,
+        &bottom.plan.runs,
+        &under,
+        (built.plan.runs.len(), at_s),
+        time_s,
+    ));
+    Rows {
+        rows,
+        total_s: at_s + under.total_s(),
+        turn: Some(TurnRow {
+            before,
+            at_s,
+            text: dc_job::summary::turn_instruction(project).unwrap_or_default(),
+            passed: time_s > at_s + SAME_S,
+        }),
+    }
+}
+
+/// The rows of one side: `plan` its runs and `timeline` their times,
+/// which start `first.1` seconds into the job, its first run being run
+/// `first.0` of the whole job.
+fn side_rows(
+    project: &Project,
+    strings: &Strings,
+    plan: &[PlannedRun],
+    timeline: &Timeline,
+    first: (usize, f64),
+    time_s: f64,
+) -> Vec<Row> {
+    let (run0, start_s) = first;
+    // A one-sided job's times are the timeline's own, to the bit.
+    let on_clock = |t_s: f64| if run0 == 0 { t_s } else { start_s + t_s };
     let span = |runs: &Range<usize>| {
         let start = timeline.run_span_s(runs.start).map_or(0.0, |s| s.0);
         let end = runs
@@ -128,11 +202,10 @@ pub fn rows(project: &Project, strings: &Strings, built: &Built, time_s: f64) ->
             .checked_sub(1)
             .and_then(|last| timeline.run_span_s(last))
             .map_or(start, |s| s.1);
-        (start, end)
+        (on_clock(start), on_clock(end))
     };
     let mut rows: Vec<Row> = Vec::new();
     let mut start = 0;
-    let plan = &built.plan.runs;
     while let Some(first) = plan.get(start) {
         let count = plan
             .iter()
@@ -164,7 +237,7 @@ pub fn rows(project: &Project, strings: &Strings, built: &Built, time_s: f64) ->
                     let one = k..k + 1;
                     let (from, to) = span(&one);
                     RunRow {
-                        run: k,
+                        run: run0 + k,
                         label,
                         time: describe_duration(to - from),
                         reached: Reached::of(time_s, (from, to)),
@@ -183,16 +256,13 @@ pub fn rows(project: &Project, strings: &Strings, built: &Built, time_s: f64) ->
             name: operation.map_or_else(|| first.op.to_string(), |op| op.name().to_owned()),
             tool: operation.map_or_else(String::new, |op| tool_name(project, op.tool())),
             time: describe_duration(to - from),
-            runs,
+            runs: run0 + runs.start..run0 + runs.end,
             parts,
             reached: Reached::of(time_s, (from, to)),
         });
         start += count;
     }
-    Rows {
-        rows,
-        total_s: timeline.total_s(),
-    }
+    rows
 }
 
 /// The line under the step's title: what blocks the simulation, else
@@ -227,20 +297,17 @@ pub fn summary(
         (None, SimState::Current | SimState::Stale) => match built {
             // A model and no operation (phase 7, capability 133): the
             // design was built alone, and the model is what is shown.
-            Some(built) if built.plan.runs.is_empty() && !built.design.kept().is_empty() => {
+            Some(built) if built.run_count() == 0 && checks_gouges(built) => {
                 strings.get(StrKey::SimSummaryModelOnly).to_owned()
             }
             Some(built) => {
-                let mut ops: Vec<usize> = built.plan.runs.iter().map(|r| r.op_index).collect();
+                let mut ops: Vec<usize> = built.planned().map(|(_, r)| r.op_index).collect();
                 ops.dedup();
                 let held = strings.fmt(
                     StrKey::SimSummaryBuilt,
                     &[
                         ("count", &ops.len().to_string()),
-                        (
-                            "time",
-                            &describe_duration(Timeline::of(&built.runs).total_s()),
-                        ),
+                        ("time", &describe_duration(built.total_s())),
                     ],
                 );
                 // Gouges, where they cannot be missed (phase 7, open
@@ -261,9 +328,60 @@ pub fn summary(
 /// *2 gouges*, for a simulation that found some; `None` for a clean
 /// one and for one that checks for none.
 fn found_gouges(strings: &Strings, built: &Built) -> Option<String> {
-    (!built.comparison.gouges.is_empty())
+    (gouge_count(built) > 0)
         .then(|| gouge_summary(strings, built))
         .flatten()
+}
+
+/// The gouges of `built`, of both faces.
+fn gouge_count(built: &Built) -> usize {
+    built.comparison.gouges.len()
+        + built
+            .bottom
+            .as_ref()
+            .map_or(0, |bottom| bottom.comparison.gouges.len())
+}
+
+/// One face of a simulation, as the Result reads it.
+struct Side<'a> {
+    plan: &'a BoardPlan,
+    finished: &'a Heightfield,
+    facts: &'a Facts,
+    comparison: &'a Comparison,
+    /// The turn that brings the face's places to project space: the
+    /// bottom's.
+    turn: Option<&'a Turn>,
+}
+
+/// Face `face` of `built`; `None` for the bottom of a stock with one
+/// side.
+fn side(built: &Built, face: Face) -> Option<Side<'_>> {
+    match face {
+        Face::Top => Some(Side {
+            plan: &built.plan,
+            finished: &built.finished,
+            facts: &built.facts,
+            comparison: &built.comparison,
+            turn: None,
+        }),
+        Face::Bottom => built.bottom.as_ref().map(|bottom| Side {
+            plan: &bottom.plan,
+            finished: &bottom.finished,
+            facts: &bottom.facts,
+            comparison: &bottom.comparison,
+            turn: Some(&bottom.turn),
+        }),
+    }
+}
+
+/// A side's heading in the Result of a two-sided job: *Top side* or
+/// *Bottom side*.
+#[must_use]
+pub fn side_heading(strings: &Strings, face: Face) -> &str {
+    strings.get(match face {
+        Face::Top => StrKey::SimSidesTop,
+        Face::Bottom => StrKey::SimSidesBottom,
+    })
 }
 
 /// The gouges in the step's summary line (phase 7, capability 152, open
@@ -278,7 +396,7 @@ pub fn summary_gouges(
     blocked: Option<&Blocked>,
     built: Option<&Built>,
 ) -> Option<String> {
-    let built = built.filter(|built| !built.plan.runs.is_empty())?;
+    let built = built.filter(|built| built.run_count() > 0)?;
     match (blocked, state) {
         (None, SimState::Current | SimState::Stale) => found_gouges(strings, built),
         _ => None,
@@ -326,6 +444,29 @@ pub fn facts_lines(project: &Project, built: &Built) -> Vec<String> {
     .collect()
 }
 
+/// The Result section's facts of one side of a stock cut from both
+/// (two-sided capability 166): what that side's runs cut, every depth
+/// from the face that is up, as the CLI report says it under the side's
+/// heading. Nothing for the bottom of a stock with one side.
+#[must_use]
+pub fn facts_lines_on(project: &Project, built: &Built, face: Face) -> Vec<String> {
+    side(built, face).map_or_else(Vec::new, |side| {
+        describe_face(project, side.plan, side.plan.runs.len(), side.facts)
+    })
+}
+
+/// What only both faces of a stock cut from both sides say, as the CLI
+/// report's lines: *Both sides together:*, where it is open, the
+/// thinnest left between the sides, the volume counted once. Nothing
+/// for a stock with one side.
+#[must_use]
+pub fn solid_lines(project: &Project, built: &Built) -> Vec<String> {
+    built
+        .bottom
+        .as_ref()
+        .map_or_else(Vec::new, |bottom| describe_solid(project, &bottom.solid))
+}
+
 /// The Result section's uncut material (capability 120): the CLI
 /// report's lines.
 #[must_use]
@@ -350,10 +491,27 @@ pub struct UncutRow {
 }
 
 /// The uncut material of `built` by operation, in the report's order:
-/// its places' number, their area together and the greatest height.
+/// its places' number, their area together and the greatest height. The
+/// top face's, for a stock cut from both sides.
 #[must_use]
 pub fn uncut_rows(project: &Project, strings: &Strings, built: &Built) -> Vec<UncutRow> {
-    let places = &built.comparison.places;
+    uncut_rows_on(project, strings, built, Face::Top)
+}
+
+/// [`uncut_rows`] of face `face`: what that side's operations ask for
+/// and its runs left standing. None for the bottom of a stock with one
+/// side.
+#[must_use]
+pub fn uncut_rows_on(
+    project: &Project,
+    strings: &Strings,
+    built: &Built,
+    face: Face,
+) -> Vec<UncutRow> {
+    let Some(side) = side(built, face) else {
+        return Vec::new();
+    };
+    let places = &side.comparison.places;
     let mut rows = Vec::new();
     let mut start = 0;
     while let Some(first) = places.get(start) {
@@ -369,8 +527,7 @@ pub fn uncut_rows(project: &Project, strings: &Strings, built: &Built) -> Vec<Un
         let name = first
             .op
             .and_then(|index| {
-                built
-                    .plan
+                side.plan
                     .runs
                     .iter()
                     .find(|run| run.op_index == usize::from(index))
@@ -409,9 +566,19 @@ pub fn uncut_rows(project: &Project, strings: &Strings, built: &Built) -> Vec<Un
 /// has none.
 #[must_use]
 pub fn uncut_bounds(built: &Built, op_index: Option<u16>) -> Option<Box3> {
+    uncut_bounds_on(built, Face::Top, op_index)
+}
+
+/// [`uncut_bounds`] of face `face`, in project space: the bottom
+/// face's places are brought back through the turn.
+#[must_use]
+pub fn uncut_bounds_on(built: &Built, face: Face, op_index: Option<u16>) -> Option<Box3> {
+    let side = side(built, face)?;
     let mut around: Option<(f64, f64, f64, f64)> = None;
-    for place in built.comparison.places.iter().filter(|p| p.op == op_index) {
-        let b = place.bounds;
+    for place in side.comparison.places.iter().filter(|p| p.op == op_index) {
+        let b = side
+            .turn
+            .map_or(place.bounds, |turn| bounds_turned(turn, place.bounds));
         around = Some(around.map_or((b.min.x, b.min.y, b.max.x, b.max.y), |a| {
             (
                 a.0.min(b.min.x),
@@ -434,6 +601,10 @@ pub fn uncut_bounds(built: &Built, op_index: Option<u16>) -> Option<Box3> {
 #[must_use]
 pub fn checks_gouges(built: &Built) -> bool {
     !built.design.kept().is_empty()
+        || built
+            .bottom
+            .as_ref()
+            .is_some_and(|bottom| !bottom.design.kept().is_empty())
 }
 
 /// The Result section's gouges as the CLI report's lines; none for a
@@ -467,22 +638,41 @@ pub struct GougeRow {
 /// The gouges of `built` by the operation that cut them, in the
 /// project's order of operations: their number, their area together
 /// and the greatest depth below what must stay. Empty when there is
-/// none, and when the simulation checks for none.
+/// none, and when the simulation checks for none. The top face's, for
+/// a stock cut from both sides.
 #[must_use]
 pub fn gouge_rows(project: &Project, strings: &Strings, built: &Built) -> Vec<GougeRow> {
-    gouges_by_operation(&built.plan, &built.comparison)
+    gouge_rows_on(project, strings, built, Face::Top)
+}
+
+/// [`gouge_rows`] of face `face`: where that side's runs cut below the
+/// model as that face sees it. A row's box is in project space. None
+/// for the bottom of a stock with one side.
+#[must_use]
+pub fn gouge_rows_on(
+    project: &Project,
+    strings: &Strings,
+    built: &Built,
+    face: Face,
+) -> Vec<GougeRow> {
+    let Some(side) = side(built, face) else {
+        return Vec::new();
+    };
+    gouges_by_operation(side.plan, side.comparison)
         .into_iter()
         .map(|group| {
             // The plan's operation, by its id in the project as it is
             // now.
             let op = group.op_index.and_then(|index| {
-                built
-                    .plan
+                side.plan
                     .runs
                     .iter()
                     .find(|run| run.op_index == index)
                     .map(|run| run.op.clone())
             });
+            let bounds = side
+                .turn
+                .map_or(group.bounds, |turn| bounds_turned(turn, group.bounds));
             let name = op
                 .as_ref()
                 .and_then(|id| project.operations.iter().find(|op| op.id() == id))
@@ -509,11 +699,11 @@ pub fn gouge_rows(project: &Project, strings: &Strings, built: &Built) -> Vec<Go
                     ],
                 ),
                 bounds: Box3 {
-                    min: dc_geometry::Point3::new(group.bounds.min.x, group.bounds.min.y, 0.0),
+                    min: dc_geometry::Point3::new(bounds.min.x, bounds.min.y, 0.0),
                     max: dc_geometry::Point3::new(
-                        group.bounds.max.x,
-                        group.bounds.max.y,
-                        built.finished.top_z_mm(),
+                        bounds.max.x,
+                        bounds.max.y,
+                        side.finished.top_z_mm(),
                     ),
                 },
             }
@@ -529,7 +719,7 @@ pub fn gouge_summary(strings: &Strings, built: &Built) -> Option<String> {
     if !checks_gouges(built) {
         return None;
     }
-    let count = built.comparison.gouges.len();
+    let count = gouge_count(built);
     Some(if count == 0 {
         strings.get(StrKey::SimGougesNone).to_owned()
     } else {

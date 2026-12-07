@@ -24,7 +24,8 @@
 
 struct Overlay {
     view_proj: mat4x4<f32>,
-    // The tool's tip, mm; w spare.
+    // The tool's tip, mm; in w, 1 for a tool that comes from below
+    // (the bottom side's, in a stock cut from both faces), else 0.
     tip: vec4<f32>,
     cutter: vec4<f32>,
     shank: vec4<f32>,
@@ -66,8 +67,11 @@ struct ToolVaryings {
 @vertex
 fn vs_tool(in: ToolVertex) -> ToolVaryings {
     var out: ToolVaryings;
-    out.clip = overlay.view_proj * vec4(in.position + overlay.tip.xyz, 1.0);
-    out.normal = in.normal;
+    // From below the tool stands on its tip the other way up.
+    let up = 1.0 - 2.0 * overlay.tip.w;
+    let turned = vec3(in.position.x, in.position.y, in.position.z * up);
+    out.clip = overlay.view_proj * vec4(turned + overlay.tip.xyz, 1.0);
+    out.normal = vec3(in.normal.x, in.normal.y, in.normal.z * up);
     out.part = in.part;
     return out;
 }

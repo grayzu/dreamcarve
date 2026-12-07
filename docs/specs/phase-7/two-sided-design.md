@@ -587,8 +587,39 @@ its checkpoints and its comparison for each face of the stock.
   bottom's frame (a `Place`'s bounds) to project space, and back.
 - **`face_heightmap_png(field, face)`** is a face's picture; its
   `Comment` says `side=top` or `side=bottom`.
-- **The window still refuses** (`dc_app::sim::job::execute`, for a
-  plan with a turn) until slice 32 gives `Built` a field a face.
+- **The window refused** (`dc_app::sim::job::execute`, for a plan
+  with a turn) until slice 32 gave `Built` a field a face.
+
+*As built (slice 32), in `dc-app` `sim/`:*
+
+- **`Built` is the top face, with the bottom beside it.** Its fields
+  are the top face's (a one-sided board's, as they were), and its
+  `plan` is `BoardPlan::on_face(Top)`, so whatever read a one-sided
+  simulation reads the top side of a two-sided one unchanged.
+  `Built::bottom: Option<Bottom>` holds the bottom face the same way
+  (its plan, runs, checkpoints, finished field, facts, design and
+  comparison, in the bottom side's frame), the `Turn`, and the
+  `SolidFacts`. Each face reuses the last build's by its own runs'
+  keys. A run of the whole job is `Built::run(k)`: the top side's, then
+  the bottom's.
+- **One clock, in `Transport`.** `Transport::of_two(top, bottom)` is a
+  `Playback` a side; `turn_s()` is the top's length. A seek to before
+  the turn puts the bottom's playback back at its start (its uncut
+  checkpoint, exactly) and seeks the top; one to the turn or after
+  finishes the top and seeks the bottom at the time less the turn.
+  Playing stops when the top's playback finishes and goes on with
+  Play. A step of cutting moves is within the side the clock is in,
+  so stepping stops at the turn too, and the next step crosses it.
+- **`Underside`** (`sim/under.rs`) is the bottom face on the top
+  face's cells, for the renderer: for each top cell, the height (as
+  project Z), the run and the check's flag of the bottom cell under
+  it, and the shading of that. The cell under a cell is
+  `dc_sim::cell_under`, which is `Solid::under` made a function of the
+  two grids and the `Turn`; it is asked once a cell and kept as a
+  table, both ways, so the cells a playback changed are found without
+  a formula.
+- **`View3::Bottom(Flip)`** carries the flip, since the layout of the
+  screen is the flip's.
 
 ## Algorithms
 
@@ -1182,6 +1213,44 @@ is used for a two-sided stock whether or not a model is shown, and the
 bed is not drawn from below, as now. The mesh pass is unchanged: the
 Model layer draws the project's models, never a view's.
 
+*As built (slice 32):*
+
+- **The mirror is not in the shader.** The draft had the shader sample
+  the bottom face's texture at the mirrored cell, by an offset and a
+  sign: a second writing of the turn. Instead the app lays the bottom
+  face out on the top face's cells (`dc_app::sim::Underside`, through
+  `dc_sim::cell_under`), and the shader reads both faces at one cell.
+  Four more textures of the grid's size (the underside's height as
+  project Z, its runs, its step classes with the bottom face's check
+  flags, its gradients), sent whole with a build and by the changed
+  rectangle while the bottom side plays. `mode.w` says a stock has
+  two faces; with it 0 every stage works out what it did before, so a
+  one-sided stock's picture is the picture it was (held by 40 review
+  pictures taken before and after: "Test plan", slice 32).
+- **A column and its walls.** A cell stands from its underside to its
+  top, and is open where the web is under `OPEN_MM` (`depth.y`): no
+  top, no underside. The tops' wall on an edge runs from the lower top
+  to the higher, no lower than the higher column's own underside;
+  beside an open cell it is the standing column's whole side. The
+  undersides have walls of their own (`vs_under_wall_x`,
+  `vs_under_wall_y`) between two standing columns, from the lower
+  underside up to the higher, no higher than the lower one's top.
+  Together they are the surface between stock and air on every edge.
+  The underside is drawn whenever the stock has two faces, not only
+  from below: its walls show from above through an opening.
+- **The underside is lit as if the stock lay turned over** (the rig
+  mirrored in the bed), coloured by the bottom side's runs (their
+  places in the whole plan, so *By operation* and the run colours are
+  one table) and tinted by the bottom face's own check. Depth, for the
+  darkening and *By depth*, is from the bed up.
+- **The tool from below, the toolpath where it cuts.** The bottom
+  side's pose and moves are in the bottom's frame; the window draws
+  them at `Turn::point3` of each point, and the tool's mesh the other
+  way up (`tip.w` of the overlay's uniform).
+- **The read-out reads the top face**, and says nothing while the eye
+  is under a two-sided stock. A read-out of the underside is not
+  built.
+
 ### Linked models and copies
 
 - **An update keeps a model's tabs by fraction round the outline**
@@ -1282,6 +1351,33 @@ draw them. Everything is in place: no dialog, no OK and Cancel.
   focus ring until Play. The view presets gain **Bottom**. Result
   lists Gouges and Uncut material under *Top side* and *Bottom side*
   headings; the facts gain *Open* (area) and *Thinnest* (mm).
+
+  *As built (slice 32):* the mark is a heavier line on the scrubber in
+  the information tone, and its label a chip over the transport at
+  the mark, with the programs' own instruction
+  (`summary::turn_instruction`) as its help; a click on it shows the
+  stock at the turn. While the clock stands on the turn the chip is
+  drawn with the focus ring's colour; the keyboard's focus is not
+  moved, so Space still plays. The panel lists the top side's
+  operations, the turn as a row with the instruction (Program Details'
+  row), then the bottom side's. Result is a side at a time: under *Top
+  side* and *Bottom side* the facts (the report's lines for a face),
+  then *Both sides together* (open, thinnest, removed counted once);
+  Gouges and Uncut material each under the two headings. A click on a
+  bottom-side place takes the Bottom view and frames it. **Bottom** is
+  offered only in a two-sided project.
+
+  **The side switch and the timeline.** The timeline drives. The
+  clock is in the top side's part before the turn and in the bottom
+  side's after it; the turn and the job's end are both sides' moments
+  (the stock as the top side leaves it, and as the bottom side does)
+  and say nothing. While the clock is in a side's part, that side is
+  the one `App::face` shows, so the switch follows the playback
+  through the turn. A press of the switch on this step is a seek: Top
+  to the turn, Bottom to the job's end, and nothing when the clock is
+  already in that side's part or on that moment. Opening the step,
+  which shows the finished job, moves no switch. The 3D view is not
+  turned by either (open question 10).
 - **Export.** Program Details shows both sides in run order whatever
   the switch says, the turn between them as a row; the switch scrolls
   to its side.
@@ -1370,10 +1466,9 @@ draw them. Everything is in place: no dialog, no OK and Cancel.
 - **Still refused, and said:** a surface operation of a two-sided
   project (`CamError::SidesNotBuilt`, until slice 28) is an error on
   its operation's row and in the Warnings, and blocks the export; the
-  Simulate step says that the window cannot simulate a two-sided
-  project yet where it says why nothing is simulated (until slice 32;
-  since slice 31 the refusal is `dc_app::sim::job::execute`'s, for a
-  plan with a turn).
+  Simulate step said that the window cannot simulate a two-sided
+  project yet where it says why nothing is simulated (until slice 32,
+  which took the refusal away).
 
 ## Test plan
 
@@ -1643,6 +1738,33 @@ slice 29, `the_cut_round_the_ball_is_open_except_at_its_tabs` (acc
 `the_bottom_view_is_a_preset` (acc 207),
 `a_frame_shows_an_opening_and_the_tabs` (skipped with no adapter),
 `gouges_are_listed_by_side`.
+As built: those four, with `the_side_switch_and_the_timeline_agree`;
+the frame's opening is one the bottom side makes alone (the recess cut
+through), seen open from the Top and from the Bottom and closed again
+at the turn, and its tabs are the cut-out's, a Profile's (a model's
+tabs are slice 29's). The model under them is `dc_app`
+`tests/sim_sides.rs`: `a_two_sided_job_holds_a_field_a_face` (each
+face the engine's own build of its side's runs; reuse a face),
+`a_one_sided_job_is_built_and_played_as_before`,
+`the_clock_is_the_top_then_the_bottom_and_a_seek_is_a_play` (both
+flips; a seek from the end and from the start against the stock played
+to the same time, within 10⁻⁹ mm and run for run),
+`playing_stops_once_at_the_turn`,
+`scrubbing_back_across_the_turn_restores_the_top_alone` (the bottom
+face uncut to the bit), `the_side_and_the_clock_agree`,
+`the_underside_is_the_bottom_face_at_the_turned_cells` (every cell
+against `Turn::point` and `Solid::under`, a board of part cells, and
+the changed cells followed through a playback),
+`the_bottom_view_looks_up_at_the_stock_as_it_lies_turned_over`,
+`the_rows_have_the_turn_between_the_sides` and
+`gouges_and_uncut_material_are_listed_by_side`; and
+`dreamcarve_app::sim::renderer::tests::`
+`the_underside_is_sent_on_the_top_faces_cells`, with the globals' new
+words in `the_globals_match_the_shader`. One-sided invariance of the
+picture: the 40 pictures of `phase6_review` (the plaque, the sign and
+the inlay on the Simulate step, both themes), taken by the build
+before this slice and by this one into a scratch folder, are the same
+bytes. No committed picture is taken again.
 
 **Holes, tabs and the error in the window (slices 33, 34)** `dc_job`
 `sides::` `holes_are_mirror_pairs_clear_of_every_outline`,

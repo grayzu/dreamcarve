@@ -24,11 +24,12 @@ mod session;
 mod shade;
 mod tool;
 mod transport;
+mod under;
 
 pub use camera::{
     Box3, DISTANCE_RANGE_MM, FIT_MARGIN, FOV_Y_RAD, ORBIT_RAD_PER_PX, OrbitCamera, Ray, View3,
 };
-pub use job::{Built, SimJob, SimResult, SimSettings, SimState, Simulation, execute};
+pub use job::{Bottom, Built, SimJob, SimResult, SimSettings, SimState, Simulation, execute};
 pub use mat::{Mat4, Vec3};
 pub use model::{
     DrawnModel, HEIGHTMAP_MESH_CELLS, drawn_key, drawn_models, heights_mesh, joined, model_place,
@@ -40,9 +41,10 @@ pub use prefs::{
 };
 pub use probe::{Hit, probe};
 pub use rows::{
-    GougeRow, Reached, Row, Rows, RunRow, UncutRow, checks_gouges, clock, facts_lines, gouge_lines,
-    gouge_rows, gouge_summary, readout, rows, summary, summary_gouges, uncut_bounds, uncut_lines,
-    uncut_rows,
+    GougeRow, Reached, Row, Rows, RunRow, TurnRow, UncutRow, checks_gouges, clock, facts_lines,
+    facts_lines_on, gouge_lines, gouge_rows, gouge_rows_on, gouge_summary, readout, rows,
+    side_heading, solid_lines, summary, summary_gouges, uncut_bounds, uncut_bounds_on, uncut_lines,
+    uncut_rows, uncut_rows_on,
 };
 pub use session::{Blocked, SimSession};
 pub use shade::{
@@ -53,3 +55,4 @@ pub use tool::{
     ToolPart, ToolVertex, UNDERSIDE_STEPS, tool_mesh,
 };
 pub use transport::{FRAME_CELLS, OPENING_PLAY_S, Speed, Transport};
+pub use under::Underside;

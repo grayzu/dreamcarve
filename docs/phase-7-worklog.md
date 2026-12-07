@@ -1648,6 +1648,58 @@ spec it belongs to.
   since asked is the lower.
   **Gate after these tests:** `fmt`, `clippy` and every test of
   `dc-job` again (the only crate touched, and only its tests).
+- **Slice 32, the window simulates two sides, 2026-12-07** (red
+  `e6ccc629`; each "as built" is in `two-sided-design.md`, "dc-sim,
+  dc-job, dc-app", "The renderer", "Visual design" and the test plan).
+  The Simulate step plays a two-sided job: the top side's operations,
+  the turn as a mark on the scrubber and a row in the list with the
+  programs' own instruction, then the bottom side's; the stock drawn
+  from both fields, open where they meet, from above and, with the
+  **Bottom** view, from below; gouges and uncut material a side.
+  `execute` no longer refuses a plan with a turn.
+  **`Built` is the top face with the bottom beside it**
+  (`Built::bottom`), so every reader of a one-sided simulation reads
+  the top side unchanged; each face reuses the last build by its own
+  runs' keys.
+  **One clock** (`Transport::of_two`): total is the top's and the
+  bottom's; a seek before the turn puts the bottom back uncut, exactly;
+  playing stops once at the turn and Play goes on. A step of moves
+  stops at the turn too.
+  **The switch and the timeline: the timeline drives.** While the
+  clock is in a side's part, that side is `App::face`; the turn and
+  the job's end are both sides' and move nothing, so opening the step
+  moves no switch. A press of the switch on this step is a seek: Top
+  to the turn, Bottom to the end.
+  **Departures from the design.** (1) The shader has no mirror: the
+  app lays the bottom face on the top's cells (`Underside`, through
+  `dc_sim::cell_under`, which is `Solid::under` as a function), where
+  the design had the shader sample a mirrored cell by an offset and a
+  sign. (2) `View3::Bottom(Flip)` carries the flip. (3) The turn's
+  label is drawn in the focus ring's colour while the clock stands on
+  it; the keyboard's focus is not moved. (4) `dc-sim` `solid.rs` and
+  `lib.rs` gain `cell_under`, outside the slice's listed files.
+  **One-sided invariance.** `mode.w` 0 leaves every shader stage
+  working out what it did; the 40 `phase6_review` pictures taken
+  before and after the slice into a scratch folder are byte for byte
+  the same. **No committed review picture changed** or was taken
+  again; the committed phase 6 pictures already differ from what
+  today's build draws (all 40, before this slice: older chrome), which
+  is slice 36's to retake. `a_one_sided_job_is_built_and_played_as_
+  before` and the untouched `tests/simulate.rs` hold the rest.
+  **For the maintainer.** Which drives, the switch or the timeline
+  (taken: the timeline; the alternative leaves the switch reading Top
+  while the bottom plays). Whether the switch should also take the
+  Bottom view (it does not: open question 10). No key for the Bottom
+  view. The underside is lit as if the stock lay turned over.
+  **Not built:** a read-out of the underside (it says nothing from
+  below); model tabs and the loose part (slices 29, 30, 34); the
+  book's chapter (slice 36).
+  **Not checked by eye:** every picture. The frame test holds pixels
+  (an opening open from both views, a tab, the underside, closed
+  again at the turn); how the underside's shading, the walls of an
+  opening, the tool from below, the turn's chip and the Result's
+  headings look in both themes is unseen, as is a surface-carved
+  underside (the ball, the spoon) in the window.
 
 ## Where it stands
 
@@ -1894,7 +1946,7 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | 29 | Model tabs in the surface. Footprints, every strategy, S23 on a tab | |
 | 30 | Never loose. `left_beside`, `holding`, `PartLoose` in `project_checks` and in `emit_programs`, `part_on_one_tab`, `side_order` | |
 | 31 | The stock from both faces. `dc_sim::Solid` (two fields and the `Turn`; open, thinnest, volume counted once, pieces), the plan's `turn` and a plan a face, `design_on`, the report a side with what is left between, a picture a face, `simulate --side`; on 2.5D operations of both sides. Waiting: the ball and the band (slice 28), the model tabs (slice 29) | done |
-| 32 | The window, simulate. Two fields in `Built`, the clock over two playbacks, the turn marker, the renderer, `View3::Bottom` | |
+| 32 | The window, simulate. Two fields in `Built`, the clock over two playbacks, the turn marker, the renderer, `View3::Bottom` | done |
 | 33 | Alignment holes and Centre in thickness | |
 | 34 | The window, tabs and the error. The Tab tool on a model, Thickness, *Past the edge line*'s row, the loose error with *Place tabs* | |
 | 35 | Links and copies. Tabs through an update, tabs on a copy | |

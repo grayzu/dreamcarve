@@ -24,6 +24,18 @@
 //! operation) the models stand in the stock's outline. A view that
 //! shows a model may look at it from under the bed.
 //!
+//! A stock cut from both sides (two-sided functional spec, capability
+//! 166; `docs/specs/phase-7/two-sided-design.md`, "The renderer") is
+//! drawn from two fields: the top face as ever, and under it the bottom
+//! face, laid out on the top's cells through the one turn
+//! (`dc_app::sim::Underside`). The picture stays in project space: the
+//! top face is up and the bed where it was, a cell where the faces meet
+//! is open from above and from below, and while the bottom side plays
+//! its tool comes from below and its toolpath is drawn where it cuts,
+//! both through the turn. The view turns freely under such a stock, and
+//! never by itself. The transport is one clock over both sides, and the
+//! side the clock is in is told to the side switch.
+//!
 //! Without a wgpu device (egui's CPU test harness) there is no picture:
 //! the card, the pills and the transport are drawn all the same, so the
 //! window's tests read them.
@@ -38,13 +50,13 @@ use std::sync::Arc;
 
 use dc_app::App;
 use dc_app::sim::{
-    Blocked, Box3, Built, Hit, Layers, OrbitCamera, Shading, SimState, Speed, Transport, View3,
-    checks_gouges, drawn_key, drawn_models, joined, probe, tool_mesh,
+    Blocked, Box3, Built, Hit, Layers, OrbitCamera, Shading, SimState, Speed, Transport, Underside,
+    View3, checks_gouges, drawn_key, drawn_models, joined, probe, tool_mesh,
 };
 use dc_app::{StrKey, operations};
 use dc_geometry::Point3;
-use dc_job::sim::{CellSpec, Checkpoints, Grid, Heightfield, Playback, Quality};
-use dc_project::{Board, OriginZ, Stock};
+use dc_job::sim::{CellSpec, Checkpoints, Grid, Heightfield, OPEN_MM, Playback, Quality};
+use dc_project::{Board, Face, OriginZ, Stock};
 use eframe::egui::{self, MouseWheelUnit, Rect, Sense, Ui};
 use eframe::egui_wgpu;
 
@@ -54,7 +66,7 @@ use crate::shell::theme::{self, Palette};
 use crate::shell::window::{Action, FrameState, shortcut_action};
 use crate::viewport::{self, Margins};
 use crate::widgets::card::mask_corners;
-use renderer::{Extent, Line, Look, Placed, RenderError, Shot, StockRenderer};
+use renderer::{Extent, Line, Look, Placed, RenderError, Shot, StockRenderer, UnderCells};
 
 /// Zoom per scrolled point: PureCutCNC's `exp(Δ · 0.0015)` (design,
 /// "The camera and the read-out").
@@ -91,7 +103,9 @@ const fn narrowed(p: Point3) -> [f32; 3] {
 /// the runs `shown` of `built` in their operation's colour and their
 /// rapids dashed, as `layers` has them on, the origin's three axes from
 /// `origin`, and the twelve edges of `outline`, the stock's box, while
-/// the stock itself is not drawn.
+/// the stock itself is not drawn. A run is its place in the whole job:
+/// a bottom side's moves, which are in the bottom side's frame, are
+/// drawn where they cut, through the turn.
 fn lines(
     built: Option<&Built>,
     shown: std::ops::Range<usize>,
@@ -119,14 +133,13 @@ fn lines(
         }
     }
     if let Some(built) = built.filter(|_| layers.toolpath || layers.rapids) {
-        for (planned, run) in built
-            .plan
-            .runs
-            .iter()
-            .zip(built.runs.iter())
-            .skip(shown.start)
-            .take(shown.len())
-        {
+        for (face, planned, run) in shown.filter_map(|k| built.run(k)) {
+            let turn = built
+                .bottom
+                .as_ref()
+                .filter(|_| face == Face::Bottom)
+                .map(|bottom| bottom.turn);
+            let placed = |p: Point3| turn.map_or(p, |turn| turn.point3(p));
             let colour = palette.operation(operations::colour_at(planned.op_index));
             for mv in &run.moves {
                 let cuts = mv.cuts();
@@ -146,7 +159,7 @@ fn lines(
                     1
                 };
                 for k in 0..chords {
-                    let at = |k: u32| mv.point_at(f64::from(k) / f64::from(chords));
+                    let at = |k: u32| placed(mv.point_at(f64::from(k) / f64::from(chords)));
                     lines.push(Line {
                         a: narrowed(at(k)),
                         b: narrowed(at(k + 1)),
@@ -202,6 +215,10 @@ pub(crate) enum SimAct {
     Fit,
     /// Frame this box: the places of an operation's uncut material.
     Frame(Box3),
+    /// The side switch was pressed for this side: the stock as that
+    /// side leaves it, unless the playback is in that side's part
+    /// (`Transport::show_side`).
+    ShowSide(Face),
 }
 
 /// What the rest of the window reads of the playback this frame: the
@@ -216,6 +233,10 @@ pub(crate) struct SimFrame {
     pub playing: bool,
     /// Whether the stock shown is the finished one.
     pub finished: bool,
+    /// When a two-sided job turns the stock over, seconds into it.
+    pub turn_s: Option<f64>,
+    /// Whether the playback stands on the turn.
+    pub at_turn: bool,
 }
 
 /// What an uncut stock is made of, to know when to make it again.
@@ -237,6 +258,9 @@ struct Shown {
     blank: Option<Blank>,
     transport: Transport,
     shading: Shading,
+    /// The bottom face of a stock cut from both sides, on the top
+    /// face's cells, as the playback has it; and its check's flags.
+    under: Option<(Underside, Vec<u8>)>,
     /// Whether every cell is on the GPU.
     uploaded: bool,
 }
@@ -270,6 +294,8 @@ pub(crate) struct SimView {
     meshes_coming: Vec<(u64, mesh_worker::Landing)>,
     /// Whether the stock is being dragged, for the floating controls.
     dragging: bool,
+    /// The side the playback is in, which the side switch follows.
+    clock_side: Option<Face>,
 }
 
 impl std::fmt::Debug for SimView {
@@ -306,7 +332,9 @@ impl SimView {
                 time_s: transport.shown_s(),
                 total_s: transport.total_s(),
                 playing: transport.playing(),
-                finished: transport.playback().is_finished(),
+                finished: transport.is_finished(),
+                turn_s: transport.turn_s(),
+                at_turn: transport.at_turn(),
             }
         })
     }
@@ -342,17 +370,22 @@ impl SimView {
                 .and_then(|shown| shown.built.as_ref())
                 .is_some_and(|shown| Arc::ptr_eq(shown, built));
             if !same {
-                let playback = built.playback();
                 let speed = app
                     .prefs()
                     .sim
                     .speed
-                    .unwrap_or_else(|| Speed::opening(playback.timeline().total_s()));
+                    .unwrap_or_else(|| Speed::opening(built.total_s()));
+                let under = built.bottom.as_ref().map(|bottom| {
+                    let seen = Underside::of(built.finished.grid(), &bottom.finished, &bottom.turn);
+                    let flags = seen.flags(&bottom.comparison.flags);
+                    (seen, flags)
+                });
                 self.shown = Some(Shown {
                     built: Some(Arc::clone(built)),
                     blank: None,
-                    transport: Transport::new(playback, speed),
+                    transport: built.transport(speed),
                     shading: Shading::default(),
+                    under,
                     uploaded: false,
                 });
             }
@@ -396,6 +429,7 @@ impl SimView {
                 blank: Some(blank),
                 transport: Transport::new(playback, Speed::default()),
                 shading: Shading::default(),
+                under: None,
                 uploaded: false,
             })
         });
@@ -417,10 +451,15 @@ impl SimView {
         let Some(built) = self.shown.as_ref().and_then(|shown| shown.built.as_ref()) else {
             return Vec::new();
         };
-        let runs = &built.plan.runs;
+        // The whole job's runs, both sides': a side's last run ends
+        // its operation, whatever the next side begins with.
+        let runs: Vec<_> = built.planned().collect();
         runs.iter()
             .enumerate()
-            .filter(|(k, run)| runs.get(k + 1).is_none_or(|next| next.op != run.op))
+            .filter(|(k, (face, run))| {
+                runs.get(k + 1)
+                    .is_none_or(|(next_face, next)| next.op != run.op || next_face != face)
+            })
             .map(|(k, _)| k)
             .collect()
     }
@@ -466,18 +505,18 @@ impl SimView {
             SimAct::Speed(speed) => transport.set_speed(speed),
             SimAct::Faster => transport.set_speed(transport.speed().faster()),
             SimAct::Slower => transport.set_speed(transport.speed().slower()),
+            SimAct::ShowSide(face) => transport.show_side(face),
             SimAct::Previous | SimAct::Next => {
                 // The run being cut, or the one about to be: the runs
                 // before it are whole.
-                let timeline = transport.playback().timeline();
                 let now = transport.shown_s();
-                let at = (0..timeline.runs())
+                let at = (0..transport.runs())
                     .find(|run| {
-                        timeline
+                        transport
                             .run_span_s(*run)
                             .is_some_and(|(_, end)| end > now + 1e-9)
                     })
-                    .unwrap_or_else(|| timeline.runs());
+                    .unwrap_or_else(|| transport.runs());
                 if act == SimAct::Next {
                     if let Some(end) = ends.iter().find(|end| **end >= at) {
                         transport.to_run_end(*end);
@@ -515,6 +554,14 @@ impl SimView {
             ui.ctx().request_repaint();
         }
         let dirty = shown.transport.take_dirty();
+        let under_dirty = shown.transport.take_under_dirty();
+        self.clock_side = shown.transport.side();
+        // A stock cut from both sides: its underside is there to be
+        // looked at, as a model's is.
+        let two_sided = shown
+            .built
+            .as_ref()
+            .is_some_and(|built| built.bottom.is_some());
         // The Model layer (phase 7, capability 133): the models, as
         // their own triangles, with the stock. With no run to show the
         // models are what there is to see, whatever the layer says, and
@@ -523,7 +570,7 @@ impl SimView {
         let alone = shown
             .built
             .as_ref()
-            .is_some_and(|built| built.plan.runs.is_empty());
+            .is_some_and(|built| built.run_count() == 0);
         let shows_model = state.app.shows_a_model() && (prefs.layers.model || alone);
         let stock_drawn = !(shows_model && alone);
         let mut models_box = None;
@@ -602,7 +649,8 @@ impl SimView {
                 .as_ref()
                 .map(|built| built.comparison.flags.as_slice());
             let field = shown.transport.field();
-            let sent = if !shown.uploaded {
+            let whole = !shown.uploaded;
+            let sent = if whole {
                 shown.shading = Shading::of(field);
                 shown.uploaded = true;
                 renderer.upload(field, &shown.shading, flags, None)
@@ -613,6 +661,39 @@ impl SimView {
                 Ok(())
             };
             self.error = sent.err();
+            // The underside, after the top face whose grid it shares:
+            // whole with it, else the cells the bottom's playback
+            // changed, found on the top's cells through the turn.
+            if let (Some((seen, seen_flags)), Some(below), Some(built), None) = (
+                shown.under.as_mut(),
+                shown.transport.under(),
+                shown.built.as_ref(),
+                self.error,
+            ) {
+                let cells = [field.grid().nx(), field.grid().ny()];
+                let first_run = u16::try_from(built.plan.runs.len()).unwrap_or(u16::MAX - 1);
+                let changed = if whole || !renderer.has_under() {
+                    if let Some(bottom) = &built.bottom {
+                        *seen = Underside::of(field.grid(), below, &bottom.turn);
+                    }
+                    Some(None)
+                } else {
+                    under_dirty.map(|changed| Some(seen.update(below, changed)))
+                };
+                if let Some(changed) = changed {
+                    renderer.upload_under(
+                        &UnderCells {
+                            cells,
+                            z_mm: seen.z_mm(),
+                            owners: seen.owners(),
+                            shading: seen.shading(),
+                            flags: Some(seen_flags.as_slice()),
+                            first_run,
+                        },
+                        changed,
+                    );
+                }
+            }
         }
 
         // The camera: the card's size, Fit, then the pointer.
@@ -623,8 +704,9 @@ impl SimView {
         let resized = (camera.viewport_px.0 - viewport_px.0).abs() > 0.5
             || (camera.viewport_px.1 - viewport_px.1).abs() > 0.5;
         camera.viewport_px = viewport_px;
-        // Only a view that shows a model looks from under the bed.
-        if !shows_model {
+        // Only a view that shows a model, or a stock cut from both
+        // sides, looks from under the bed.
+        if !shows_model && !two_sided {
             camera.hold_above();
         }
         if self.fit_pending || (self.fitted && (resized || self.framed != Some(bounds))) {
@@ -648,8 +730,9 @@ impl SimView {
                 || ui.input(|i| i.modifiers.shift);
             if slides {
                 camera.pan(dx, dy);
-            } else if shows_model {
-                // A model's underside is there to be looked at.
+            } else if shows_model || two_sided {
+                // A model's underside is there to be looked at, and a
+                // two-sided stock's.
                 camera.orbit_free(dx, dy);
             } else {
                 camera.orbit(dx, dy);
@@ -691,8 +774,11 @@ impl SimView {
         // The read-out is the stock's, a model in front of it or not:
         // it reads where the cut left the stock. With no stock drawn it
         // says nothing.
+        // It reads the top face: from under a two-sided stock it says
+        // nothing, where it would name a place the eye cannot see.
+        let from_below = two_sided && camera.eye().z < 0.0;
         self.hover = at
-            .filter(|_| !response.dragged() && stock_drawn)
+            .filter(|_| !response.dragged() && stock_drawn && !from_below)
             .and_then(|at| probe(field, camera.ray(at)));
 
         // The picture.
@@ -704,19 +790,28 @@ impl SimView {
             return;
         };
         let grid = field.grid();
-        let finished = shown.transport.playback().is_finished();
+        let finished = shown.transport.is_finished();
         // The tool, where the playback has it (capability 115).
         // The tool cuts the stock: with no stock drawn it is not either.
         let pose = shown
             .transport
             .pose()
             .filter(|_| prefs.layers.tool && stock_drawn);
+        // The bottom side's tool is in the bottom side's frame: it is
+        // drawn where it is in project space, through the turn, and
+        // comes from below.
+        let tool_from_below = pose.is_some() && shown.transport.pose_face() == Face::Bottom;
         let tool_tip = pose.zip(shown.built.as_ref()).and_then(|(pose, built)| {
-            let cutter = built.runs.get(pose.run)?.cutter.cutter;
+            let (_, _, run) = built.run(pose.run)?;
+            let cutter = run.cutter.cutter;
             renderer.set_tool(key((Arc::as_ptr(built) as usize, pose.run)), || {
                 tool_mesh(&cutter)
             });
-            Some(narrowed(pose.tip))
+            let tip = match &built.bottom {
+                Some(bottom) if tool_from_below => bottom.turn.point3(pose.tip),
+                _ => pose.tip,
+            };
+            Some(narrowed(tip))
         });
         // The toolpath of the operation being shown, and the origin.
         let project = state.app.project();
@@ -737,26 +832,25 @@ impl SimView {
         );
         let axis_mm = (grid.width_mm().max(grid.height_mm()) * AXIS_PART).max(AXIS_MIN_MM);
         let run_shown = shown.built.as_ref().and_then(|built| {
-            let runs = &built.plan.runs;
+            // The whole job's runs, both sides'.
+            let runs: Vec<_> = built.planned().collect();
             let last = runs.len().checked_sub(1)?;
             // The run being cut; at the moment between two, the one just
             // cut, whose path lies on the stock it left.
-            let cursor = shown.transport.playback().cursor();
-            let between = cursor.mv == 0 && cursor.fraction <= 0.0;
+            let (run, between) = shown.transport.place();
             let at = if finished {
                 last
             } else if between {
-                cursor.run.saturating_sub(1).min(last)
+                run.saturating_sub(1).min(last)
             } else {
-                cursor.run.min(last)
+                run.min(last)
             };
-            let op = &runs.get(at)?.op;
-            let first = runs.iter().position(|run| run.op == *op)?;
-            let count = runs
-                .iter()
-                .skip(first)
-                .take_while(|run| run.op == *op)
-                .count();
+            let of = runs.get(at)?;
+            let same = |other: &(Face, &dc_job::simulate::PlannedRun)| {
+                other.0 == of.0 && other.1.op == of.1.op
+            };
+            let first = runs.iter().position(same)?;
+            let count = runs.iter().skip(first).take_while(|run| same(run)).count();
             Some(first..first + count)
         });
         let layers = prefs.layers;
@@ -796,10 +890,8 @@ impl SimView {
             colouring: prefs.colouring,
             runs: shown.built.as_ref().map_or_else(Vec::new, |built| {
                 built
-                    .plan
-                    .runs
-                    .iter()
-                    .map(|run| palette.operation(operations::colour_at(run.op_index)))
+                    .planned()
+                    .map(|(_, run)| palette.operation(operations::colour_at(run.op_index)))
                     .collect()
             }),
             ramp: palette.depth_ramp,
@@ -859,12 +951,14 @@ impl SimView {
             width_mm: grid.width_mm() as f32,
             height_mm: grid.height_mm() as f32,
             deepest_mm: deepest_mm as f32,
+            open_mm: two_sided.then_some(OPEN_MM as f32),
         };
         let shot = Shot {
             view_projection: camera.view_projection(scene).to_columns_f32(),
             eye: narrowed(camera.eye()),
             size_px,
             tool_tip,
+            tool_from_below,
             pixels_per_point,
         };
         if let Some(texture) = renderer.draw(render_state, shot, &look, extent) {
@@ -960,6 +1054,16 @@ pub(crate) fn show(
             let painter = ui.painter_at(pane);
             painter.rect_filled(pane, 0.0, palette.viewport_bg);
             view.stock(ui, pane, &response, state);
+            // The timeline drives the side switch: while the playback
+            // is in one side's part of a two-sided job, that side is
+            // the one shown. The turn and the job's end are both
+            // sides' moments, and say nothing.
+            if let Some(face) = view.clock_side.take()
+                && dc_app::sides::switched(state.app.project())
+                && face != state.app.face()
+            {
+                out.push(Action::FollowSide(face));
+            }
             if view.shown.is_none() {
                 sentence(ui, pane, strings.get(StrKey::SimViewNoStock));
             } else if view.error.is_some() {

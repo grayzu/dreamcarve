@@ -9,6 +9,14 @@
 //! (phase 7, capability 152): the threshold, and the places by the
 //! operation that cut them, on without a switch.
 //!
+//! In a two-sided project (two-sided functional spec, capability 166)
+//! the list is the top side's operations, the turn with the programs'
+//! own instruction, then the bottom side's; and Result is a side at a
+//! time under *Top side* and *Bottom side*, for the facts, the gouges
+//! and the uncut material, with what only both sides say, where the
+//! stock is open and the thinnest left, after the facts. A click on one
+//! of the bottom side's places frames it from below.
+//!
 //! A row is an operation as the simulation cut it: a click shows the
 //! stock as that operation leaves it, and the rows the playback has not
 //! reached are dimmed. The panel reads the playback's place from the
@@ -22,7 +30,7 @@ use dc_app::sim::{
     STOCK_OPACITY_STEP_PERCENT, SimPrefs, SimState,
 };
 use dc_job::sim::{CellSpec, GOUGE_RANGE_MM, Grid, Quality, UNCUT_RANGE_MM};
-use dc_project::Board;
+use dc_project::{Board, Face};
 use eframe::egui::{self, Id, Rect, Sense, TextStyle, Ui};
 
 use crate::shell::theme::{self, Palette};
@@ -297,9 +305,20 @@ fn rows(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     if let Some(built) = app.sim_built().filter(|_| !refused) {
         let rows = sim::rows(app.project(), strings, built, state.sim.time_s);
         ui.spacing_mut().item_spacing.y = 0.0;
-        for row in &rows.rows {
+        // The turn of a two-sided job, a row of its own between the
+        // sides, as Program Details has it.
+        let turn = |ui: &mut Ui, at: usize| {
+            if let Some(turn) = rows.turn.as_ref().filter(|turn| turn.before == at) {
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(16, 4))
+                    .show(ui, |ui| crate::panels::export::turn_row(ui, &turn.text));
+            }
+        };
+        for (at, row) in rows.rows.iter().enumerate() {
+            turn(ui, at);
             list_row(ui, row, out);
         }
+        turn(ui, rows.rows.len());
     }
     let left_out = app.sim_left_out().len();
     if left_out > 0 {
@@ -396,19 +415,45 @@ fn gouges(ui: &mut Ui, state: &FrameState<'_>, built: &sim::Built, out: &mut Vec
             }
         }
     });
-    let found = sim::gouge_rows(app.project(), strings, built);
-    if found.is_empty() {
-        row::hint(ui, strings.get(StrKey::SimGougesNone));
-    }
-    for found in &found {
-        if uncut_row(ui, &found.text, strings.get(StrKey::SimGougesFrameHelp)) {
-            out.push(Action::Sim(SimAct::View(sim::View3::Top)));
-            out.push(Action::Sim(SimAct::Frame(found.bounds)));
+    for face in faces(built) {
+        if built.bottom.is_some() {
+            caption(ui, sim::side_heading(strings, *face));
+        }
+        let found = sim::gouge_rows_on(app.project(), strings, built, *face);
+        if found.is_empty() {
+            row::hint(ui, strings.get(StrKey::SimGougesNone));
+        }
+        let (from, help) = seen_from(state, *face, StrKey::SimGougesFrameHelp);
+        for found in &found {
+            if uncut_row(ui, &found.text, strings.get(help)) {
+                out.push(Action::Sim(SimAct::View(from)));
+                out.push(Action::Sim(SimAct::Frame(found.bounds)));
+            }
         }
     }
     // What the check cannot find, with the cell that sets it.
     let cell = dc_job::summary::describe_length(app.project(), built.finished.grid().cell_mm());
     row::hint(ui, &strings.fmt(StrKey::SimGougesEdge, &[("cell", &cell)]));
+}
+
+/// The faces a simulation's Result has a part for: the top alone, or
+/// the top and then the bottom of a stock cut from both sides.
+fn faces(built: &sim::Built) -> &'static [Face] {
+    if built.bottom.is_some() {
+        &[Face::Top, Face::Bottom]
+    } else {
+        &[Face::Top]
+    }
+}
+
+/// Where a click on one of a face's places looks from, and its row's
+/// help: the Top view with `top_help`, and for the bottom face the
+/// Bottom view of the project's flip.
+fn seen_from(state: &FrameState<'_>, face: Face, top_help: StrKey) -> (sim::View3, StrKey) {
+    match (face, state.app.project().stock.sides.flip()) {
+        (Face::Bottom, Some(flip)) => (sim::View3::Bottom(flip), StrKey::SimSidesFrameHelp),
+        _ => (sim::View3::Top, top_help),
+    }
 }
 
 /// **Result**: the facts of the finished stock, Gouges with a model in
@@ -431,8 +476,23 @@ fn result(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
                 return;
             };
             // The report's lines; its backticks are the terminal's.
-            for line in sim::facts_lines(app.project(), built) {
-                row::line(ui, false, &line.replace('`', ""));
+            if built.bottom.is_some() {
+                // A side at a time, then what only both say: where the
+                // stock is open and the thinnest left.
+                for face in faces(built) {
+                    caption(ui, sim::side_heading(strings, *face));
+                    for line in sim::facts_lines_on(app.project(), built, *face) {
+                        row::line(ui, false, &line.replace('`', ""));
+                    }
+                    ui.add_space(4.0);
+                }
+                for line in sim::solid_lines(app.project(), built) {
+                    row::line(ui, false, &line.replace('`', ""));
+                }
+            } else {
+                for line in sim::facts_lines(app.project(), built) {
+                    row::line(ui, false, &line.replace('`', ""));
+                }
             }
             gouges(ui, state, built, out);
             ui.add_space(8.0);
@@ -478,16 +538,22 @@ fn result(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
                     }));
                 }
             });
-            let found = sim::uncut_rows(app.project(), strings, built);
-            if found.is_empty() {
-                row::hint(ui, strings.get(StrKey::SimUncutNone));
-            }
-            for found in &found {
-                if uncut_row(ui, &found.text, strings.get(StrKey::SimUncutFrameHelp))
-                    && let Some(around) = sim::uncut_bounds(built, found.op)
-                {
-                    out.push(Action::Sim(SimAct::View(sim::View3::Top)));
-                    out.push(Action::Sim(SimAct::Frame(around)));
+            for face in faces(built) {
+                if built.bottom.is_some() {
+                    caption(ui, sim::side_heading(strings, *face));
+                }
+                let found = sim::uncut_rows_on(app.project(), strings, built, *face);
+                if found.is_empty() {
+                    row::hint(ui, strings.get(StrKey::SimUncutNone));
+                }
+                let (from, help) = seen_from(state, *face, StrKey::SimUncutFrameHelp);
+                for found in &found {
+                    if uncut_row(ui, &found.text, strings.get(help))
+                        && let Some(around) = sim::uncut_bounds_on(built, *face, found.op)
+                    {
+                        out.push(Action::Sim(SimAct::View(from)));
+                        out.push(Action::Sim(SimAct::Frame(around)));
+                    }
                 }
             }
             // What the check cannot find, with the cell that sets it.
@@ -690,9 +756,7 @@ fn display(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             // On, with the stock drawn whole: uncut stock covers the
             // model and the picture may not change, so the row says so.
             // (With no run the stock is only its outline.)
-            let stock_drawn = app
-                .sim_built()
-                .is_some_and(|built| !built.plan.runs.is_empty());
+            let stock_drawn = app.sim_built().is_some_and(|built| built.run_count() > 0);
             if has_model && set.model && stock_drawn && prefs.stock_opacity_percent() == 100 {
                 row::hint(ui, strings.get(StrKey::SimLayersModelHidden));
             }

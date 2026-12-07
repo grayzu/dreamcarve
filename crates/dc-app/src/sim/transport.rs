@@ -9,8 +9,31 @@
 //! A frame cuts at most [`FRAME_CELLS`] cells' worth of moves, so on a
 //! job too heavy to keep up the transport's clock slows and the window
 //! does not: the guard is a count of work, never a time.
+//!
+//! **A stock cut from both sides** (two-sided functional spec,
+//! capability 166; `docs/specs/phase-7/two-sided-design.md`, "The stock
+//! from both faces", Playback) has a playback a side and one clock over
+//! the two ([`Transport::of_two`]). Before the **turn**, the top side's
+//! length, the top plays and the bottom face is uncut; from it on the
+//! top is finished and the bottom plays at the clock's time less the
+//! turn. A place asked for before the turn puts the bottom face back
+//! uncut, exactly, whatever was played of it. Playing stops once at the
+//! turn, on the marker *Turn the stock over*, and Play goes on. A step
+//! stops at the turn too: it moves within the side the clock is in.
+//!
+//! **The side and the clock.** The clock says which side it is in
+//! ([`Transport::side`]): the top before the turn, the bottom after it,
+//! and neither at the turn and at the job's end, which are both sides'
+//! moments (the stock as the top side leaves it, and as the bottom
+//! does). The window's side switch follows that, and a press of the
+//! switch is a seek ([`Transport::show_side`]): Top to the turn, Bottom
+//! to the end, unless the clock is already in that side's part.
 
 use dc_job::sim::{CellRect, Heightfield, Playback, Pose};
+use dc_project::Face;
+
+/// Times closer than this, seconds, are the same moment.
+const SAME_S: f64 = 1e-9;
 
 /// The cells a frame may test: about two million, a few milliseconds.
 pub const FRAME_CELLS: u64 = 1 << 21;
@@ -119,7 +142,10 @@ impl Speed {
 /// A job being played, paused or scrubbed.
 #[derive(Debug, Clone)]
 pub struct Transport {
+    /// The job's playback: the top side's, for a stock cut from both.
     playback: Playback,
+    /// The bottom side's playback, which plays after the top's.
+    bottom: Option<Playback>,
     playing: bool,
     speed: Speed,
     /// A place asked for and not yet reached, seconds into the job.
@@ -132,6 +158,21 @@ impl Transport {
     pub const fn new(playback: Playback, speed: Speed) -> Self {
         Self {
             playback,
+            bottom: None,
+            playing: false,
+            speed,
+            wanted_s: None,
+        }
+    }
+
+    /// The two sides of a stock cut from both, paused where they are, at
+    /// `speed`: `top` plays first, then `bottom` (module docs). Both at
+    /// their ends is the job's end.
+    #[must_use]
+    pub const fn of_two(top: Playback, bottom: Playback, speed: Speed) -> Self {
+        Self {
+            playback: top,
+            bottom: Some(bottom),
             playing: false,
             speed,
             wanted_s: None,
@@ -155,16 +196,125 @@ impl Transport {
         self.speed = speed;
     }
 
-    /// The job's length, seconds.
+    /// The job's length, seconds: both sides', for a stock cut from
+    /// both.
     #[must_use]
     pub fn total_s(&self) -> f64 {
-        self.playback.timeline().total_s()
+        let top_s = self.playback.timeline().total_s();
+        match &self.bottom {
+            Some(bottom) => top_s + bottom.timeline().total_s(),
+            None => top_s,
+        }
     }
 
     /// The time into the job the stock is shown at, seconds.
     #[must_use]
     pub fn time_s(&self) -> f64 {
-        self.playback.time_s()
+        match &self.bottom {
+            // The bottom is at its start until the top is finished.
+            Some(bottom) => self.playback.time_s() + bottom.time_s(),
+            None => self.playback.time_s(),
+        }
+    }
+
+    /// When the stock is turned over, seconds into the job: the top
+    /// side's length. `None` for a job of one side.
+    #[must_use]
+    pub fn turn_s(&self) -> Option<f64> {
+        self.bottom
+            .as_ref()
+            .map(|_| self.playback.timeline().total_s())
+    }
+
+    /// Whether the clock stands on the turn: the top side finished, the
+    /// bottom not begun, and no other place asked for.
+    #[must_use]
+    pub fn at_turn(&self) -> bool {
+        self.wanted_s.is_none()
+            && self.bottom.as_ref().is_some_and(|bottom| {
+                self.playback.is_finished() && bottom.is_at_start() && !bottom.is_finished()
+            })
+    }
+
+    /// Whether the whole job is played: both sides at their ends.
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.playback.is_finished() && self.bottom.as_ref().is_none_or(Playback::is_finished)
+    }
+
+    /// The side the clock is in (module docs, "The side and the
+    /// clock"), by the time the scrubber shows: the top before the turn,
+    /// the bottom after it. `None` at the turn and at the job's end,
+    /// and always for a job of one side.
+    #[must_use]
+    pub fn side(&self) -> Option<Face> {
+        let turn_s = self.turn_s()?;
+        let shown_s = self.shown_s();
+        if shown_s < turn_s - SAME_S {
+            Some(Face::Top)
+        } else if shown_s > turn_s + SAME_S && shown_s < self.total_s() - SAME_S {
+            Some(Face::Bottom)
+        } else {
+            None
+        }
+    }
+
+    /// A press of the side switch: shows the stock as side `face`
+    /// leaves it, unless the clock is in that side's part already. Top
+    /// is the turn, asked for from anywhere after it; Bottom is the
+    /// job's end, asked for from anywhere before the turn. Nothing for
+    /// a job of one side.
+    pub fn show_side(&mut self, face: Face) {
+        let Some(turn_s) = self.turn_s() else {
+            return;
+        };
+        let shown_s = self.shown_s();
+        match face {
+            Face::Top if shown_s > turn_s + SAME_S => self.scrub(turn_s),
+            Face::Bottom if shown_s < turn_s - SAME_S => self.scrub(self.total_s()),
+            Face::Top | Face::Bottom => {}
+        }
+    }
+
+    /// How many runs the job has, of both sides.
+    #[must_use]
+    pub fn runs(&self) -> usize {
+        self.playback.timeline().runs() + self.bottom.as_ref().map_or(0, |b| b.timeline().runs())
+    }
+
+    /// When run `run` of the whole job starts and ends on the clock,
+    /// seconds: the bottom side's runs are after the turn. `None` for a
+    /// run the job does not have.
+    #[must_use]
+    pub fn run_span_s(&self, run: usize) -> Option<(f64, f64)> {
+        let top = self.playback.timeline();
+        if run < top.runs() {
+            return top.run_span_s(run);
+        }
+        let (from, to) = self
+            .bottom
+            .as_ref()?
+            .timeline()
+            .run_span_s(run - top.runs())?;
+        Some((top.total_s() + from, top.total_s() + to))
+    }
+
+    /// The run the clock is on, as its place in the whole job, and
+    /// whether it stands between two runs, at the start of that one. At
+    /// the job's end the run is the count of runs.
+    #[must_use]
+    pub fn place(&self) -> (usize, bool) {
+        let between = |playback: &Playback| {
+            let cursor = playback.cursor();
+            (cursor.run, cursor.mv == 0 && cursor.fraction <= 0.0)
+        };
+        match &self.bottom {
+            Some(bottom) if self.playback.is_finished() => {
+                let (run, at_start) = between(bottom);
+                (self.playback.timeline().runs() + run, at_start)
+            }
+            _ => between(&self.playback),
+        }
     }
 
     /// The time the scrubber shows: the place asked for while it is
@@ -180,21 +330,54 @@ impl Transport {
         &self.playback
     }
 
-    /// The stock as it is shown.
+    /// The stock as it is shown: its top face, for a stock cut from
+    /// both sides.
     #[must_use]
     pub const fn field(&self) -> &Heightfield {
         self.playback.field()
     }
 
-    /// Where the tool is, when it is drawn.
+    /// The bottom face as it is shown, in the bottom side's own frame;
+    /// `None` for a job of one side.
     #[must_use]
-    pub fn pose(&self) -> Option<Pose> {
-        self.playback.pose()
+    pub fn under(&self) -> Option<&Heightfield> {
+        self.bottom.as_ref().map(Playback::field)
     }
 
-    /// The cells that changed since the last call.
+    /// Where the tool is, when it is drawn: its run as the run's place
+    /// in the whole job, and its tip in the frame of the side it cuts
+    /// from ([`Transport::pose_face`]).
+    #[must_use]
+    pub fn pose(&self) -> Option<Pose> {
+        match &self.bottom {
+            Some(bottom) if self.playback.is_finished() => bottom.pose().map(|pose| Pose {
+                run: pose.run + self.playback.timeline().runs(),
+                ..pose
+            }),
+            _ => self.playback.pose(),
+        }
+    }
+
+    /// The side whose frame [`Transport::pose`] is in: the bottom once
+    /// the bottom side has begun, else the top.
+    #[must_use]
+    pub fn pose_face(&self) -> Face {
+        match &self.bottom {
+            Some(bottom) if self.playback.is_finished() && !bottom.is_at_start() => Face::Bottom,
+            _ => Face::Top,
+        }
+    }
+
+    /// The cells that changed since the last call: the top face's, for
+    /// a stock cut from both sides.
     pub fn take_dirty(&mut self) -> Option<CellRect> {
         self.playback.take_dirty()
+    }
+
+    /// The cells of the bottom face that changed since the last call,
+    /// as that face's own cells.
+    pub fn take_under_dirty(&mut self) -> Option<CellRect> {
+        self.bottom.as_mut().and_then(Playback::take_dirty)
     }
 
     /// Play: from the start when the job is at its end. The end is the
@@ -203,7 +386,7 @@ impl Transport {
     /// cutting move leaves the job there, and Play would otherwise end
     /// at once.
     pub fn play(&mut self) {
-        let at_end = self.playback.is_finished() || self.time_s() >= self.total_s();
+        let at_end = self.is_finished() || self.time_s() >= self.total_s();
         if at_end && self.wanted_s.is_none() {
             self.wanted_s = Some(0.0);
         }
@@ -235,14 +418,66 @@ impl Transport {
     pub fn to_run_end(&mut self, run: usize) {
         self.playing = false;
         self.wanted_s = None;
-        self.playback.to_run_end(run);
+        let top_runs = self.playback.timeline().runs();
+        match self.bottom.as_mut() {
+            // A run of the bottom side: the top whole, then the bottom
+            // to that run's end.
+            Some(bottom) if run >= top_runs => {
+                self.playback.seek(f64::INFINITY, u64::MAX);
+                bottom.to_run_end(run - top_runs);
+            }
+            // A run of the top side: the bottom uncut.
+            Some(bottom) => {
+                bottom.seek(0.0, u64::MAX);
+                self.playback.to_run_end(run);
+            }
+            None => self.playback.to_run_end(run),
+        }
     }
 
-    /// Steps `n` cutting moves on, or back. Playing stops.
+    /// Steps `n` cutting moves on, or back. Playing stops. In a job of
+    /// two sides a step is within the side the clock is in, so stepping
+    /// stops at the turn, and the next step crosses it.
     pub fn step_moves(&mut self, n: i64) {
         self.playing = false;
         self.wanted_s = None;
-        self.playback.step_moves(n);
+        match self.bottom.as_mut() {
+            Some(bottom) if self.playback.is_finished() && (n > 0 || !bottom.is_at_start()) => {
+                bottom.step_moves(n);
+            }
+            Some(bottom) => {
+                bottom.seek(0.0, u64::MAX);
+                self.playback.step_moves(n);
+            }
+            None => self.playback.step_moves(n),
+        }
+    }
+
+    /// Moves toward `t_s` seconds into the job, cutting at most
+    /// `budget_cells` cells a side, and returns the time reached. Before
+    /// the turn the bottom face is put back uncut and the top sought;
+    /// from the turn on the top is finished first, then the bottom
+    /// sought.
+    fn seek(&mut self, t_s: f64, budget_cells: u64) -> f64 {
+        // The job's end is both playbacks' ends, whatever the sum of
+        // their lengths rounds to.
+        let to_end = t_s >= self.total_s();
+        let Some(bottom) = self.bottom.as_mut() else {
+            return self.playback.seek(t_s, budget_cells);
+        };
+        let turn_s = self.playback.timeline().total_s();
+        if t_s < turn_s {
+            bottom.seek(0.0, u64::MAX);
+            return self.playback.seek(t_s, budget_cells);
+        }
+        if !self.playback.is_finished() {
+            self.playback.seek(turn_s, budget_cells);
+            if !self.playback.is_finished() {
+                return self.playback.time_s();
+            }
+        }
+        let rest_s = if to_end { f64::INFINITY } else { t_s - turn_s };
+        turn_s + bottom.seek(rest_s, budget_cells)
     }
 
     /// One frame, `dt_s` seconds after the last: moves toward the place
@@ -257,19 +492,31 @@ impl Transport {
             0.0
         };
         if let Some(wanted) = self.wanted_s {
-            let reached = self.playback.seek(wanted, FRAME_CELLS);
+            let reached = self.seek(wanted, FRAME_CELLS);
             // A seek back restores first and may stop short; a seek on
             // stops short when the cells are spent.
-            if (reached - wanted).abs() <= 1e-9
-                || (wanted >= self.total_s() && self.playback.is_finished())
+            if (reached - wanted).abs() <= SAME_S
+                || (wanted >= self.total_s() && self.is_finished())
             {
                 self.wanted_s = None;
             }
         } else if self.playing {
             let target = self.time_s() + dt_s * self.speed.factor();
-            self.playback.seek(target, FRAME_CELLS);
-            if self.playback.is_finished() {
-                self.playing = false;
+            match self.turn_s() {
+                // The top side plays up to the turn and stops there,
+                // once, on the marker: Play goes on with the bottom.
+                Some(turn_s) if !self.playback.is_finished() => {
+                    self.playback.seek(target.min(turn_s), FRAME_CELLS);
+                    if self.playback.is_finished() {
+                        self.playing = false;
+                    }
+                }
+                _ => {
+                    self.seek(target, FRAME_CELLS);
+                    if self.is_finished() {
+                        self.playing = false;
+                    }
+                }
             }
         }
         self.playing || self.wanted_s.is_some()

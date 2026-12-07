@@ -229,8 +229,12 @@ struct StockPipelines {
     tops: wgpu::RenderPipeline,
     walls_x: wgpu::RenderPipeline,
     walls_y: wgpu::RenderPipeline,
-    /// Its underside, drawn for an eye under the bed.
+    /// Its underside: drawn for an eye under the bed, and always for a
+    /// stock cut from both faces.
     bottom: wgpu::RenderPipeline,
+    /// The underside's own walls, of a stock cut from both faces.
+    under_walls_x: wgpu::RenderPipeline,
+    under_walls_y: wgpu::RenderPipeline,
 }
 
 /// Where an instance puts a model's triangles, as the shader takes it:
@@ -381,6 +385,9 @@ pub struct Shot {
     pub size_px: [u32; 2],
     /// Where the tool's tip is, mm, while the tool is drawn.
     pub tool_tip: Option<[f32; 3]>,
+    /// Whether the tool comes from below: the bottom side's, in a stock
+    /// cut from both faces, drawn in project space with its tip up.
+    pub tool_from_below: bool,
     /// Physical pixels a logical one: a line's width and its dashes
     /// follow it.
     pub pixels_per_point: f32,
@@ -401,6 +408,33 @@ pub struct Extent {
     /// The job's deepest cut, mm below the top: where the depth ramp
     /// ends.
     pub deepest_mm: f32,
+    /// For a stock cut from both faces, the web under which a cell is
+    /// open, mm ([`dc_job::sim::OPEN_MM`]): the underside sent with
+    /// [`StockRenderer::upload_under`] is then drawn, and a cell where
+    /// the faces meet is not. `None` for a stock cut from one face.
+    pub open_mm: Option<f32>,
+}
+
+/// The underside of a stock cut from both faces, a cell of the top
+/// face's grid a value (`dc_app::sim::Underside`): what
+/// [`StockRenderer::upload_under`] sends.
+#[derive(Debug, Clone, Copy)]
+pub struct UnderCells<'a> {
+    /// The grid's cells across and its rows: the top face's.
+    pub cells: [u32; 2],
+    /// The underside's height at each cell, project Z, mm.
+    pub z_mm: &'a [f64],
+    /// The bottom side's run that cut each cell, as its place among the
+    /// bottom side's runs; `u16::MAX` where none did.
+    pub owners: &'a [u16],
+    /// Its steps and the gradients of the bottom face's own height.
+    pub shading: &'a Shading,
+    /// The bottom face's check flags, on these cells, where there are
+    /// any.
+    pub flags: Option<&'a [u8]>,
+    /// The place in the whole plan of the bottom side's first run: what
+    /// a cell's run is counted from, for its colour.
+    pub first_run: u16,
 }
 
 /// Why a stock cannot be drawn.
@@ -524,6 +558,75 @@ impl Patch {
     }
 }
 
+impl Patch {
+    /// The cells of `rect` of an underside, row by row: its heights
+    /// narrowed, each cut cell's run counted from `under.first_run`,
+    /// its step classes with the bottom face's check flags, its
+    /// gradients. `None` for an empty rectangle, or when a table is not
+    /// of the grid's size.
+    fn under(under: &UnderCells<'_>, rect: CellRect) -> Option<Self> {
+        if rect.i0 >= rect.i1 || rect.j0 >= rect.j1 {
+            return None;
+        }
+        let (width, rows) = ((rect.i1 - rect.i0) as usize, (rect.j1 - rect.j0) as usize);
+        let cells = width * rows;
+        let mut patch = Self {
+            width,
+            rows,
+            heights: Vec::with_capacity(cells * 4),
+            owners: Vec::with_capacity(cells * 2),
+            classes: Vec::with_capacity(cells),
+            gradients: Vec::with_capacity(cells * 8),
+        };
+        let stride = under.cells[0] as usize;
+        for j in rect.j0 as usize..rect.j1 as usize {
+            let row = j * stride + rect.i0 as usize..j * stride + rect.i1 as usize;
+            for z_mm in under.z_mm.get(row.clone()).unwrap_or(&[]) {
+                // The renderer's edge: a height is narrowed here.
+                #[expect(clippy::cast_possible_truncation, reason = "narrowed for the GPU")]
+                patch
+                    .heights
+                    .extend_from_slice(&(*z_mm as f32).to_ne_bytes());
+            }
+            for owner in under.owners.get(row.clone()).unwrap_or(&[]) {
+                // No run stays no run; a run is its place in the whole
+                // plan, held under the mark for none.
+                let run = if *owner == u16::MAX {
+                    u16::MAX
+                } else {
+                    owner.saturating_add(under.first_run).min(u16::MAX - 1)
+                };
+                patch.owners.extend_from_slice(&run.to_ne_bytes());
+            }
+            let class = under.shading.classes.get(row.clone()).unwrap_or(&[]);
+            let flag = under.flags.and_then(|f| f.get(row.clone()));
+            for (k, class) in class.iter().enumerate() {
+                let flag = flag.and_then(|f| f.get(k)).copied().unwrap_or(0);
+                let uncut = if flag & UNCUT_FLAG != 0 { UNCUT_BIT } else { 0 };
+                let gouge = if flag & GOUGE_FLAG != 0 { GOUGE_BIT } else { 0 };
+                patch.classes.push(class | uncut | gouge);
+            }
+            for [dx, dy] in under.shading.gradients.get(row).unwrap_or(&[]) {
+                patch.gradients.extend_from_slice(&dx.to_ne_bytes());
+                patch.gradients.extend_from_slice(&dy.to_ne_bytes());
+            }
+        }
+        let whole = patch.heights.len() == cells * 4
+            && patch.owners.len() == cells * 2
+            && patch.classes.len() == cells
+            && patch.gradients.len() == cells * 8;
+        whole.then_some(patch)
+    }
+}
+
+/// The four textures of one face of a grid.
+struct FaceTextures {
+    heights: wgpu::Texture,
+    owners: wgpu::Texture,
+    classes: wgpu::Texture,
+    gradients: wgpu::Texture,
+}
+
 /// The textures of one grid and the bind group that reads them.
 struct GpuGrid {
     nx: u32,
@@ -532,6 +635,8 @@ struct GpuGrid {
     owners: wgpu::Texture,
     classes: wgpu::Texture,
     gradients: wgpu::Texture,
+    /// The underside's, for a stock cut from both faces.
+    under: Option<FaceTextures>,
     bind_group: wgpu::BindGroup,
     /// The run colour table the bind group was made with.
     run_capacity: usize,
@@ -662,6 +767,12 @@ impl StockRenderer {
                 texture(4, unfiltered),
                 buffer(5, wgpu::BufferBindingType::Storage { read_only: true }),
                 texture(6, unfiltered),
+                // The underside's four, read only for a stock cut from
+                // both faces.
+                texture(7, unfiltered),
+                texture(8, wgpu::TextureSampleType::Uint),
+                texture(9, wgpu::TextureSampleType::Uint),
+                texture(10, unfiltered),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -773,6 +884,18 @@ impl StockRenderer {
                 walls_x: pipeline("sim.walls.x", "vs_wall_x", "fs_stock", StockPass::Opaque),
                 walls_y: pipeline("sim.walls.y", "vs_wall_y", "fs_stock", StockPass::Opaque),
                 bottom: pipeline("sim.bottom", "vs_bottom", "fs_bottom", StockPass::Opaque),
+                under_walls_x: pipeline(
+                    "sim.under.x",
+                    "vs_under_wall_x",
+                    "fs_under",
+                    StockPass::Opaque,
+                ),
+                under_walls_y: pipeline(
+                    "sim.under.y",
+                    "vs_under_wall_y",
+                    "fs_under",
+                    StockPass::Opaque,
+                ),
             },
             depth: StockPipelines {
                 tops: pipeline("sim.tops.depth", "vs_top", "fs_stock", StockPass::Depth),
@@ -794,12 +917,36 @@ impl StockRenderer {
                     "fs_bottom",
                     StockPass::Depth,
                 ),
+                under_walls_x: pipeline(
+                    "sim.under.x.depth",
+                    "vs_under_wall_x",
+                    "fs_under",
+                    StockPass::Depth,
+                ),
+                under_walls_y: pipeline(
+                    "sim.under.y.depth",
+                    "vs_under_wall_y",
+                    "fs_under",
+                    StockPass::Depth,
+                ),
             },
             veil: StockPipelines {
                 tops: pipeline("sim.tops.veil", "vs_top", "fs_stock", StockPass::Veil),
                 walls_x: pipeline("sim.walls.x.veil", "vs_wall_x", "fs_stock", StockPass::Veil),
                 walls_y: pipeline("sim.walls.y.veil", "vs_wall_y", "fs_stock", StockPass::Veil),
                 bottom: pipeline("sim.bottom.veil", "vs_bottom", "fs_bottom", StockPass::Veil),
+                under_walls_x: pipeline(
+                    "sim.under.x.veil",
+                    "vs_under_wall_x",
+                    "fs_under",
+                    StockPass::Veil,
+                ),
+                under_walls_y: pipeline(
+                    "sim.under.y.veil",
+                    "vs_under_wall_y",
+                    "fs_under",
+                    StockPass::Veil,
+                ),
             },
             run_colours: Self::run_buffer(&device, MIN_RUN_COLOURS),
             run_capacity: MIN_RUN_COLOURS,
@@ -1104,8 +1251,9 @@ impl StockRenderer {
             0.0
         };
         let [eye_x, eye_y, eye_z] = shot.eye;
+        let from_below = if shot.tool_from_below { 1.0 } else { 0.0 };
         for v in [
-            [x, y, z, 0.0],
+            [x, y, z, from_below],
             encoded(look.tool.0),
             encoded(look.tool.1),
             [width, height, 1.5 * scale, 0.0],
@@ -1156,14 +1304,26 @@ impl StockRenderer {
     }
 
     /// The bind group reading `textures` and the run colour table.
+    /// `under` is the underside's four; a stock cut from one face has
+    /// none, and its own textures stand in their places, unread.
     fn bind(
         &self,
         heights: &wgpu::Texture,
         owners: &wgpu::Texture,
         classes: &wgpu::Texture,
         gradients: &wgpu::Texture,
+        under: Option<&FaceTextures>,
     ) -> wgpu::BindGroup {
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
+        let (under_heights, under_owners, under_classes, under_gradients) = match under {
+            Some(under) => (
+                view(&under.heights),
+                view(&under.owners),
+                view(&under.classes),
+                view(&under.gradients),
+            ),
+            None => (view(heights), view(owners), view(classes), view(gradients)),
+        };
         let (heights, owners, classes, gradients, ramp) = (
             view(heights),
             view(owners),
@@ -1192,6 +1352,10 @@ impl StockRenderer {
                     resource: self.run_colours.as_entire_binding(),
                 },
                 texture(6, &ramp),
+                texture(7, &under_heights),
+                texture(8, &under_owners),
+                texture(9, &under_classes),
+                texture(10, &under_gradients),
             ],
         })
     }
@@ -1241,7 +1405,7 @@ impl StockRenderer {
             let classes = self.cells_texture("sim.classes", nx, ny, wgpu::TextureFormat::R8Uint);
             let gradients =
                 self.cells_texture("sim.gradients", nx, ny, wgpu::TextureFormat::Rg32Float);
-            let bind_group = self.bind(&heights, &owners, &classes, &gradients);
+            let bind_group = self.bind(&heights, &owners, &classes, &gradients, None);
             self.grid = Some(GpuGrid {
                 nx,
                 ny,
@@ -1249,6 +1413,7 @@ impl StockRenderer {
                 owners,
                 classes,
                 gradients,
+                under: None,
                 bind_group,
                 run_capacity: self.run_capacity,
             });
@@ -1301,6 +1466,125 @@ impl StockRenderer {
         write(&gpu.gradients, gradients, 8);
         self.stale = true;
         Ok(())
+    }
+
+    /// Whether an underside is on the GPU for the grid that is: a grid
+    /// of another size, sent by [`Self::upload`], has none until
+    /// [`Self::upload_under`] sends it whole.
+    #[must_use]
+    pub fn has_under(&self) -> bool {
+        self.grid.as_ref().is_some_and(|gpu| gpu.under.is_some())
+    }
+
+    /// Sends the cells of `changed` of a stock's underside to the GPU;
+    /// `None`, and a grid with no underside yet, sends every cell. The
+    /// top face of the same grid is sent first ([`Self::upload`]): for
+    /// another grid's cells nothing is sent. The underside is drawn when
+    /// [`Extent::open_mm`] says the stock has two faces.
+    pub fn upload_under(&mut self, under: &UnderCells<'_>, changed: Option<CellRect>) {
+        let [nx, ny] = under.cells;
+        let Some((had, same)) = self
+            .grid
+            .as_ref()
+            .map(|gpu| (gpu.under.is_some(), (gpu.nx, gpu.ny) == (nx, ny)))
+        else {
+            return;
+        };
+        if !same {
+            return;
+        }
+        let whole = CellRect {
+            i0: 0,
+            i1: nx,
+            j0: 0,
+            j1: ny,
+        };
+        if !had {
+            let textures = FaceTextures {
+                heights: self.cells_texture(
+                    "sim.under.heights",
+                    nx,
+                    ny,
+                    wgpu::TextureFormat::R32Float,
+                ),
+                owners: self.cells_texture(
+                    "sim.under.owners",
+                    nx,
+                    ny,
+                    wgpu::TextureFormat::R16Uint,
+                ),
+                classes: self.cells_texture(
+                    "sim.under.classes",
+                    nx,
+                    ny,
+                    wgpu::TextureFormat::R8Uint,
+                ),
+                gradients: self.cells_texture(
+                    "sim.under.gradients",
+                    nx,
+                    ny,
+                    wgpu::TextureFormat::Rg32Float,
+                ),
+            };
+            let bind_group = self.grid.as_ref().map(|gpu| {
+                self.bind(
+                    &gpu.heights,
+                    &gpu.owners,
+                    &gpu.classes,
+                    &gpu.gradients,
+                    Some(&textures),
+                )
+            });
+            if let (Some(gpu), Some(bind_group)) = (self.grid.as_mut(), bind_group) {
+                gpu.under = Some(textures);
+                gpu.bind_group = bind_group;
+            }
+        }
+        let rect = match changed.filter(|_| had) {
+            Some(c) => CellRect {
+                i0: c.i0.min(nx),
+                i1: c.i1.min(nx),
+                j0: c.j0.min(ny),
+                j1: c.j1.min(ny),
+            },
+            None => whole,
+        };
+        let Some(textures) = self.grid.as_ref().and_then(|gpu| gpu.under.as_ref()) else {
+            return;
+        };
+        let Some(patch) = Patch::under(under, rect) else {
+            return;
+        };
+        let write = |texture: &wgpu::Texture, bytes: &[u8], texel: usize| {
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d {
+                        x: rect.i0,
+                        y: rect.j0,
+                        z: 0,
+                    },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                bytes,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(count(patch.width * texel)),
+                    rows_per_image: Some(count(patch.rows)),
+                },
+                wgpu::Extent3d {
+                    width: count(patch.width),
+                    height: count(patch.rows),
+                    depth_or_array_layers: 1,
+                },
+            );
+        };
+        write(&textures.heights, &patch.heights, 4);
+        write(&textures.owners, &patch.owners, 2);
+        write(&textures.classes, &patch.classes, 1);
+        write(&textures.gradients, &patch.gradients, 8);
+        self.stale = true;
     }
 
     /// The target of `size_px`, made anew when the card's size changed,
@@ -1393,7 +1677,7 @@ impl StockRenderer {
             extent.width_mm,
             extent.height_mm,
         ];
-        let depth = [extent.deepest_mm, 0.0, 0.0, 0.0];
+        let depth = [extent.deepest_mm, extent.open_mm.unwrap_or(0.0), 0.0, 0.0];
         for v in [
             size,
             depth,
@@ -1416,7 +1700,7 @@ impl StockRenderer {
             colouring,
             u32::from(look.uncut.is_some()),
             u32::from(look.gouge.is_some()),
-            0,
+            u32::from(extent.open_mm.is_some()),
         ] {
             bytes.extend_from_slice(&v.to_ne_bytes());
         }
@@ -1434,7 +1718,13 @@ impl StockRenderer {
         if let Some(gpu) = &self.grid
             && gpu.run_capacity != self.run_capacity
         {
-            let bind_group = self.bind(&gpu.heights, &gpu.owners, &gpu.classes, &gpu.gradients);
+            let bind_group = self.bind(
+                &gpu.heights,
+                &gpu.owners,
+                &gpu.classes,
+                &gpu.gradients,
+                gpu.under.as_ref(),
+            );
             if let Some(gpu) = &mut self.grid {
                 gpu.bind_group = bind_group;
                 gpu.run_capacity = self.run_capacity;
@@ -1510,11 +1800,18 @@ impl StockRenderer {
             self.write_look(look);
         }
         let (gpu, target) = (self.grid.as_ref(), self.target.as_ref()?);
+        // Two faces are drawn only with an underside to read: until it
+        // is sent the stock is drawn as cut from one.
+        let two_faced = extent.open_mm.is_some() && gpu.is_some_and(|gpu| gpu.under.is_some());
         if let Some(gpu) = gpu {
+            let told = Extent {
+                open_mm: extent.open_mm.filter(|_| two_faced),
+                ..extent
+            };
             self.queue.write_buffer(
                 &self.globals,
                 0,
-                &Self::globals_bytes(&shot, look, [gpu.nx, gpu.ny], extent),
+                &Self::globals_bytes(&shot, look, [gpu.nx, gpu.ny], told),
             );
         }
         self.queue
@@ -1607,10 +1904,19 @@ impl StockRenderer {
                         pass.draw(0..draws.walls_x.0, 0..draws.walls_x.1);
                         pass.set_pipeline(&set.walls_y);
                         pass.draw(0..draws.walls_y.0, 0..draws.walls_y.1);
-                        if below {
+                        if below || two_faced {
                             // A quad a cell, as the tops are.
                             pass.set_pipeline(&set.bottom);
                             pass.draw(0..draws.tops.0, 0..draws.tops.1);
+                        }
+                        if two_faced {
+                            // The underside's own walls, an edge each
+                            // as the top's are: seen from below, and
+                            // from above through an opening.
+                            pass.set_pipeline(&set.under_walls_x);
+                            pass.draw(0..draws.walls_x.0, 0..draws.walls_x.1);
+                            pass.set_pipeline(&set.under_walls_y);
+                            pass.draw(0..draws.walls_y.0, 0..draws.walls_y.1);
                         }
                     }
                     Draw::Lines => {
@@ -1811,6 +2117,7 @@ mod tests {
             eye: [7.0, -8.0, 9.0],
             size_px: [640, 480],
             tool_tip: Some([10.0, 20.0, 3.0]),
+            tool_from_below: false,
             pixels_per_point: 2.0,
         };
         // The overlay's uniform: the matrix, the tip, two colours, the
@@ -1821,6 +2128,7 @@ mod tests {
             width_mm: 170.0,
             height_mm: 120.0,
             deepest_mm: 11.8,
+            open_mm: None,
         };
         let overlay = StockRenderer::overlay_bytes(&shot, &look(), extent);
         assert_eq!(overlay.len(), OVERLAY_BYTES);
@@ -1904,6 +2212,34 @@ mod tests {
         assert_eq!(u32::from_ne_bytes(word(176)), 1);
         assert_eq!(u32::from_ne_bytes(word(180)), 1);
         assert_eq!(u32::from_ne_bytes(word(184)), 1);
+        // A stock cut from one face: no open threshold, and the mode
+        // says there is no underside to read, so the shader works out
+        // what it did before there were two; the tool stands tip down.
+        assert_eq!(f32::from_ne_bytes(word(100)).to_bits(), 0.0_f32.to_bits());
+        assert_eq!(u32::from_ne_bytes(word(188)), 0);
+        assert_eq!(float(76).to_bits(), 0.0_f32.to_bits());
+        // Cut from both: the threshold, the mode, and a bottom side's
+        // tool from below.
+        let both = Extent {
+            open_mm: Some(0.01),
+            ..extent
+        };
+        let two = StockRenderer::globals_bytes(&shot, &look(), [1024, 723], both);
+        let at = |bytes: &[u8], at: usize| {
+            let mut four = [0u8; 4];
+            four.copy_from_slice(&bytes[at..at + 4]);
+            four
+        };
+        assert!((f32::from_ne_bytes(at(&two, 100)) - 0.01).abs() < 1e-9);
+        assert_eq!(u32::from_ne_bytes(at(&two, 188)), 1);
+        assert_eq!(two[..100], bytes[..100], "nothing else differs");
+        assert_eq!(two[104..188], bytes[104..188]);
+        let from_below = Shot {
+            tool_from_below: true,
+            ..shot
+        };
+        let under = StockRenderer::overlay_bytes(&from_below, &look(), extent);
+        assert!((f32::from_ne_bytes(at(&under, 76)) - 1.0).abs() < 1e-9);
         // Neither shown: no tint, and the mode says so.
         let plain = Look {
             uncut: None,
@@ -2406,5 +2742,97 @@ mod tests {
             .find("} else if globals.mode.y != 0u && (flagged & UNCUT) != 0u")
             .expect("uncut material, where there is no gouge");
         assert!(gouge < uncut);
+    }
+
+    /// The underside as it is sent (two-sided design, "The renderer"):
+    /// for the cells of a rectangle, the heights as they are given, in
+    /// project Z and on the top face's cells, narrowed and nothing
+    /// else; a cut cell's run counted on from the top side's runs, an
+    /// uncut cell's left as none; the step classes with the bottom
+    /// face's flags. The shader reads them at the top's own cell: it
+    /// has no mirror, and reads none of it for a stock of one face.
+    #[test]
+    fn the_underside_is_sent_on_the_top_faces_cells() {
+        let z_mm = [0.0, 1.5, 2.25, 0.0, 6.0, 0.0];
+        let owners = [u16::MAX, 0, 1, u16::MAX, 1, u16::MAX];
+        let shading = Shading {
+            classes: vec![0, dc_app::sim::EAST_STEP, 0, 0, dc_app::sim::NORTH_STEP, 0],
+            gradients: vec![
+                [0.0, 0.0],
+                [0.5, 0.0],
+                [0.0, -0.25],
+                [0.0; 2],
+                [0.0; 2],
+                [0.0; 2],
+            ],
+        };
+        let flags = [0, GOUGE_FLAG, 0, 0, UNCUT_FLAG, 0];
+        let under = UnderCells {
+            cells: [3, 2],
+            z_mm: &z_mm,
+            owners: &owners,
+            shading: &shading,
+            flags: Some(&flags),
+            first_run: 3,
+        };
+        let rect = CellRect {
+            i0: 1,
+            i1: 3,
+            j0: 0,
+            j1: 2,
+        };
+        let patch = Patch::under(&under, rect).unwrap();
+        assert_eq!((patch.width, patch.rows), (2, 2));
+        assert_eq!(floats(&patch.heights), [1.5, 2.25, 6.0, 0.0]);
+        let runs: Vec<u16> = patch
+            .owners
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|two| u16::from_ne_bytes(*two))
+            .collect();
+        assert_eq!(runs, [3, 4, 4, u16::MAX]);
+        assert_eq!(
+            patch.classes,
+            [
+                dc_app::sim::EAST_STEP | GOUGE_BIT,
+                0,
+                dc_app::sim::NORTH_STEP | UNCUT_BIT,
+                0
+            ]
+        );
+        assert_eq!(
+            floats(&patch.gradients),
+            [0.5, 0.0, 0.0, -0.25, 0.0, 0.0, 0.0, 0.0]
+        );
+        // A table of another grid sends nothing, rather than a torn
+        // picture.
+        let short = UnderCells {
+            z_mm: &z_mm[..4],
+            ..under
+        };
+        assert!(Patch::under(&short, rect).is_none());
+        // The shader: both faces at one cell, an open cell by the
+        // threshold it is told, and nothing of the underside read
+        // while the mode says one face.
+        let source = include_str!("stock.wgsl");
+        assert!(source.contains("return textureLoad(unders, vec2<i32>(i, j), 0).r;"));
+        assert!(source.contains("height_at(i, j) - under_at(i, j) >= globals.depth.y"));
+        assert!(source.contains("if !two_faced() || off_grid(i, j) {\n        return 0.0;"));
+        assert!(source.contains("if !two_faced() {\n        return true;"));
+        assert!(
+            source
+                .contains("if !two_faced() {\n        return vec2(min(a.y, b.y), max(a.y, b.y));")
+        );
+        for word in ["mirror", "width - ", "size.z -", "size.w -"] {
+            let code: String = source
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .collect();
+            assert!(
+                !code.contains(word),
+                "the shader turns nothing over: {word}"
+            );
+        }
     }
 }

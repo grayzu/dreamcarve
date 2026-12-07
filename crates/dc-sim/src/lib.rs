@@ -61,7 +61,7 @@ pub use facts::{Facts, facts};
 pub use field::{Heightfield, UNCUT};
 pub use grid::{CellRect, CellSpec, Grid, MAX_CELLS, MIN_CELL_MM, Quality};
 pub use playback::{Playback, Pose};
-pub use solid::{OPEN_MM, Piece, Solid, SolidFacts};
+pub use solid::{OPEN_MM, Piece, Solid, SolidFacts, cell_under};
 pub use timeline::{Cursor, Timeline};
 
 /// Why a simulation cannot be set up.

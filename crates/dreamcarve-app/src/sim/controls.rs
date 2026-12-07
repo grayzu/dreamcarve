@@ -57,11 +57,29 @@ pub(super) struct Place {
     pub opacity: f32,
 }
 
-/// The top-left pill: Home, Top, Front, Right and Fit.
+/// The top-left pill: Home, Top, Front, Right and Fit; and Bottom, for
+/// a two-sided project (two-sided capability 166), which looks up at
+/// the underside as the stock lies turned over by the project's flip.
 fn views(ui: &mut Ui, place: Place, state: &FrameState<'_>, view: &mut SimView) {
     let strings = state.app.strings();
     let padding = (PILL_PX - CONTROL_PX) / 2.0;
-    let width = 2.0 * padding + 4.0 * VIEW_PX + CONTROL_PX + 4.0 * GAP_PX;
+    let mut presets = vec![
+        (View3::Home, StrKey::SimViewHome, StrKey::SimViewHomeHelp),
+        (View3::Top, StrKey::SimViewTop, StrKey::SimViewTopHelp),
+        (View3::Front, StrKey::SimViewFront, StrKey::SimViewFrontHelp),
+        (View3::Right, StrKey::SimViewRight, StrKey::SimViewRightHelp),
+    ];
+    if let Some(flip) = state.app.project().stock.sides.flip() {
+        presets.push((
+            View3::Bottom(flip),
+            StrKey::SimViewBottom,
+            StrKey::SimViewBottomHelp,
+        ));
+    }
+    // A handful of buttons: exact in an `f32`.
+    #[expect(clippy::cast_precision_loss, reason = "four or five buttons")]
+    let count = presets.len() as f32;
+    let width = 2.0 * padding + count * VIEW_PX + CONTROL_PX + count * GAP_PX;
     let rect = Rect::from_min_size(
         egui::pos2(place.pane.left() + INSET_PX, place.pane.top() + INSET_PX),
         egui::vec2(width, PILL_PX),
@@ -72,12 +90,7 @@ fn views(ui: &mut Ui, place: Place, state: &FrameState<'_>, view: &mut SimView) 
         .and_then(dc_app::sim::OrbitCamera::view);
     let mut asked = None;
     pill(ui, rect, "sim.views", place.opacity, |ui| {
-        for (preset, label, help) in [
-            (View3::Home, StrKey::SimViewHome, StrKey::SimViewHomeHelp),
-            (View3::Top, StrKey::SimViewTop, StrKey::SimViewTopHelp),
-            (View3::Front, StrKey::SimViewFront, StrKey::SimViewFrontHelp),
-            (View3::Right, StrKey::SimViewRight, StrKey::SimViewRightHelp),
-        ] {
+        for (preset, label, help) in presets {
             let spec = ButtonSpec::new(Kind::Quiet, strings.get(label))
                 .width(VIEW_PX)
                 .height(CONTROL_PX)
@@ -138,8 +151,10 @@ fn colour(ui: &mut Ui, place: Place, state: &FrameState<'_>, out: &mut Vec<Actio
 
 /// The scrubber: the whole job as a track, the time shown as its filled
 /// part, an operation's end as a tick. A click or a drag asks for the
-/// stock as it is at that moment.
-fn scrubber(ui: &mut Ui, width: f32, state: &FrameState<'_>, view: &mut SimView) {
+/// stock as it is at that moment. In a two-sided job the turn is a mark
+/// of its own, in the information tone; where it is across the screen
+/// is returned, for its label ([`turn_label`]).
+fn scrubber(ui: &mut Ui, width: f32, state: &FrameState<'_>, view: &mut SimView) -> Option<f32> {
     let palette = Palette::current(ui);
     let strings = state.app.strings();
     let frame = view.frame_info();
@@ -175,8 +190,8 @@ fn scrubber(ui: &mut Ui, width: f32, state: &FrameState<'_>, view: &mut SimView)
     // An operation's end: a tick across the track.
     let ends = view.operation_ends();
     if let Some(shown) = view.shown.as_ref() {
-        let timeline = shown.transport.playback().timeline();
-        for end in ends.iter().filter_map(|run| timeline.run_span_s(*run)) {
+        let transport = &shown.transport;
+        for end in ends.iter().filter_map(|run| transport.run_span_s(*run)) {
             let x = x_of(end.1);
             if x < track.right() - 1.0 {
                 painter.vline(
@@ -187,6 +202,15 @@ fn scrubber(ui: &mut Ui, width: f32, state: &FrameState<'_>, view: &mut SimView)
             }
         }
     }
+    // The turn: taller and heavier than an operation's end.
+    let turn_x = frame.turn_s.map(x_of);
+    if let Some(x) = turn_x {
+        painter.vline(
+            x,
+            (track.top() - TURN_MARK_PX)..=(track.bottom() + TURN_MARK_PX),
+            Stroke::new(2.0, palette.status_info.stroke),
+        );
+    }
     let knob = egui::pos2(x_of(frame.time_s), track.center().y);
     painter.circle(
         knob,
@@ -196,6 +220,73 @@ fn scrubber(ui: &mut Ui, width: f32, state: &FrameState<'_>, view: &mut SimView)
     );
     if response.hovered() || response.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    turn_x
+}
+
+/// How far the turn's mark stands past the scrubber's track, px.
+const TURN_MARK_PX: f32 = 6.0;
+/// The turn's label: its padding and its gap above the transport, px.
+const TURN_LABEL_PAD: egui::Vec2 = egui::vec2(8.0, 4.0);
+const TURN_LABEL_GAP_PX: f32 = 6.0;
+
+/// The turn's label over the transport, at its mark `x`: *Turn the
+/// stock over*, in the information tone, with the instruction the
+/// programs carry as its help. While the playback stands on the turn,
+/// where playing stops once, it has the focus ring, until Play. A click
+/// on it shows the stock at the turn.
+fn turn_label(
+    ui: &mut Ui,
+    place: Place,
+    above: Rect,
+    x: f32,
+    state: &FrameState<'_>,
+    view: &mut SimView,
+) {
+    let palette = Palette::current(ui);
+    let colours = palette.status_info;
+    let strings = state.app.strings();
+    let frame = view.frame_info();
+    let text = strings.get(StrKey::SimTransportTurn);
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        TextStyle::Small.resolve(ui.style()),
+        colours.text,
+    );
+    let size = galley.size() + 2.0 * TURN_LABEL_PAD;
+    // Held inside the card, its middle over the mark where there is
+    // room.
+    let left = (x - size.x / 2.0).clamp(
+        place.pane.left() + INSET_PX,
+        (place.right - INSET_PX - size.x).max(place.pane.left() + INSET_PX),
+    );
+    let rect = Rect::from_min_size(
+        egui::pos2(left, above.top() - TURN_LABEL_GAP_PX - size.y),
+        size,
+    );
+    let response = ui.interact(rect, Id::unique("dc.sim.turn"), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    let mut painter = ui.painter_at(rect.expand(4.0));
+    painter.set_opacity(place.opacity);
+    let radius = theme::CONTROL_RADIUS_PX;
+    painter.rect_filled(rect, radius, palette.surface_raised);
+    let ring = if frame.at_turn {
+        Stroke::new(2.0, palette.focus_ring)
+    } else {
+        Stroke::new(1.0, colours.stroke)
+    };
+    painter.rect(rect, radius, colours.tint, ring, egui::StrokeKind::Inside);
+    painter.galley(rect.min + TURN_LABEL_PAD, galley, colours.text);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if response.clicked()
+        && let Some(turn_s) = frame.turn_s
+    {
+        view.act(SimAct::Scrub(turn_s));
+    }
+    if let Some(instruction) = dc_job::summary::turn_instruction(state.app.project()) {
+        response.on_hover_text(instruction);
     }
 }
 
@@ -214,7 +305,7 @@ fn transport(
         .shown
         .as_ref()
         .and_then(|shown| shown.built.as_ref())
-        .is_some_and(|built| !built.plan.runs.is_empty());
+        .is_some_and(|built| built.run_count() > 0);
     if !has_job {
         return;
     }
@@ -235,6 +326,7 @@ fn transport(
         egui::vec2(width, PILL_PX),
     );
     let mut asked = None;
+    let mut turn_x = None;
     let speed = view.speed().unwrap_or_default();
     pill(ui, rect, "sim.transport", place.opacity, |ui| {
         let icon_button = |ui: &mut Ui, icon: Icon, name: StrKey| {
@@ -263,7 +355,7 @@ fn transport(
         }
         ui.add_space(8.0);
         if scrubber_px >= SCRUBBER_MIN_PX / 2.0 {
-            scrubber(ui, scrubber_px, state, view);
+            turn_x = scrubber(ui, scrubber_px, state, view);
         }
         ui.add_space(8.0);
         // The two times, in tabular figures so they do not shift.
@@ -308,6 +400,18 @@ fn transport(
         Some(act @ SimAct::Speed(_)) => out.push(Action::Sim(act)),
         Some(act) => view.act(act),
         None => {}
+    }
+    // A two-sided job's turn is named, over its mark; with no room for
+    // the scrubber, over the transport's middle.
+    if view.frame_info().turn_s.is_some() {
+        turn_label(
+            ui,
+            place,
+            rect,
+            turn_x.unwrap_or_else(|| rect.center().x),
+            state,
+            view,
+        );
     }
 }
 

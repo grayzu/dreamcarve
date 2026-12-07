@@ -315,7 +315,7 @@ fn the_clock_is_the_top_then_the_bottom_and_a_seek_is_a_play() {
         assert!(played.frame(0.0), "back to the start");
         assert!(played.field() == &uncut && played.under().unwrap() == &uncut);
         let mut stops = Vec::new();
-        for share in [0.2, 0.6, 1.0, 1.3, 1.9] {
+        for share in [0.2_f64, 0.6, 1.0, 1.3, 1.9] {
             let until_s = top_s * share.min(1.0) + bottom_s * (share - 1.0).max(0.0);
             let mut frames = 0;
             while played.time_s() < until_s {
@@ -530,15 +530,17 @@ fn scrubbing_back_across_the_turn_restores_the_top_alone() {
         transport.to_run_end(2);
         assert!(transport.at_turn());
 
-        // Steps: on from the turn into the bottom, back to the turn,
-        // and back again into the top.
-        transport.step_moves(1);
+        // Steps: on from the turn into the bottom, far enough for a
+        // move to reach the stock, back to the turn, and back again
+        // into the top.
+        transport.step_moves(40);
         assert!(transport.time_s() > turn_s);
         assert!(transport.under().unwrap() != &uncut);
-        transport.step_moves(-1);
+        transport.step_moves(-40);
+        assert!(transport.at_turn());
         assert!(transport.under().unwrap() == &uncut);
         assert!(transport.field() == &*built.finished);
-        transport.step_moves(-1);
+        transport.step_moves(-40);
         assert!(transport.time_s() < turn_s);
         assert!(transport.field() != &*built.finished);
         assert!(transport.under().unwrap() == &uncut);
@@ -843,6 +845,9 @@ fn gouges_and_uncut_material_are_listed_by_side() {
     under.id = op("o2");
     under.name = "Under".into();
     under.face = Face::Bottom;
+    // The wedge stands from 2 mm above the bed: 3 mm from the bottom
+    // face is a millimetre into its flat underside.
+    under.depth_mm = Some(3.0);
     project.operations.push(Operation::Pocket(under));
     let mut harness = Harness::from_project(project);
     assert!(
@@ -867,7 +872,7 @@ fn gouges_and_uncut_material_are_listed_by_side() {
     };
     assert_eq!(below.op, Some(op("o2")));
     assert!(
-        below.text.starts_with("Under · 1 place · "),
+        below.text.starts_with("Under · 1 place · ") && below.text.ends_with(" · up to 1 mm"),
         "{}",
         below.text
     );
@@ -882,11 +887,9 @@ fn gouges_and_uncut_material_are_listed_by_side() {
     assert!((below.bounds.max.x - back.max.x).abs() <= 1e-9);
     assert!((below.bounds.min.y - back.min.y).abs() <= 1e-9);
     assert!((below.bounds.max.y - back.max.y).abs() <= 1e-9);
-    assert!(
-        (back.min.x - gouge.bounds.min.x).abs() > 1.0,
-        "the pocket is not its own mirror image: {back:?} and {:?}",
-        gouge.bounds
-    );
+    // (The wedge is in the middle of its stock, so here the box is
+    // its own mirror image; the window's rendered frame holds a place
+    // that is not.)
     assert_eq!(
         sim::gouge_summary(strings, &built).as_deref(),
         Some("2 gouges")

@@ -51,6 +51,21 @@ use crate::grid::{CellRect, Grid};
 /// The web under which a cell is open, mm: the two faces have met.
 pub const OPEN_MM: f64 = 0.01;
 
+/// The cell of a bottom face's grid `bottom` under cell `(i, j)` of the
+/// top face's grid `top`, for a stock turned over by `turn`: the one
+/// that holds [`Turn::point`] of the top cell's centre (module docs,
+/// "The mirror"). `None` for a cell `top` does not have and for one
+/// whose centre is off the board. It is [`Solid::under`], for what
+/// reads the two faces cell for cell without a [`Solid`] in hand (the
+/// window's renderer).
+#[must_use]
+pub fn cell_under(top: &Grid, bottom: &Grid, turn: &Turn, i: u32, j: u32) -> Option<(u32, u32)> {
+    if !top.on_board(i, j) {
+        return None;
+    }
+    bottom.cell_at(turn.point(top.centre(i, j)))
+}
+
 /// A stock cut from both faces: the top face's field in project space,
 /// the bottom face's in the bottom side's own frame, and the turn
 /// between them.
@@ -152,13 +167,7 @@ impl<'a> Solid<'a> {
     /// board.
     #[must_use]
     pub fn under(&self, i: u32, j: u32) -> Option<(u32, u32)> {
-        let grid = self.grid();
-        if !grid.on_board(i, j) {
-            return None;
-        }
-        self.bottom
-            .grid()
-            .cell_at(self.turn.point(grid.centre(i, j)))
+        cell_under(self.grid(), self.bottom.grid(), &self.turn, i, j)
     }
 
     /// The top and the underside of the column at cell `(i, j)`, project

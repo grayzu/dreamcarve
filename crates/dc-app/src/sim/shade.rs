@@ -30,7 +30,7 @@
     reason = "every index is bounded by the grid's own counts a few lines above"
 )]
 
-use dc_job::sim::{CellRect, Heightfield};
+use dc_job::sim::{CellRect, Grid, Heightfield};
 
 /// A change of at most this many cells between neighbours is always a
 /// slope: upstream's `SHALLOW_SLOPE_CELLS`.
@@ -121,7 +121,20 @@ impl Shading {
     /// what to send to the renderer's textures. A shading of another
     /// grid's size is made anew.
     pub fn update(&mut self, field: &Heightfield, changed: CellRect) -> CellRect {
-        let grid = *field.grid();
+        self.update_heights(field.grid(), field.heights(), changed)
+    }
+
+    /// [`Self::update`] for heights that are in no field: `heights_mm`,
+    /// a height a cell of `grid`, row by row from the lowest Y (the
+    /// bottom face of a two-sided stock laid out on the top face's
+    /// cells, [`super::under::Underside`]). Heights of another count
+    /// than the grid's cells shade nothing.
+    pub fn update_heights(
+        &mut self,
+        grid: &Grid,
+        heights_mm: &[f64],
+        changed: CellRect,
+    ) -> CellRect {
         let (nx, ny) = (grid.nx(), grid.ny());
         if self.classes.len() != grid.len() || self.gradients.len() != grid.len() {
             self.classes = vec![0; grid.len()];
@@ -133,7 +146,10 @@ impl Shading {
             j0: changed.j0.saturating_sub(2),
             j1: (changed.j1 + 2).min(ny),
         };
-        let heights = field.heights();
+        let heights = heights_mm;
+        if heights.len() != grid.len() {
+            return around;
+        }
         let (width, cell_mm) = (nx as usize, grid.cell_mm());
         // A cell's height by signed offsets; 0 off the grid.
         let at = |i: i64, j: i64| -> f64 {

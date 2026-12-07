@@ -895,6 +895,11 @@ fn the_side_switch_and_the_timeline_agree() {
     until_it_stops(&mut h);
     assert!(h.state().sim_at_turn());
     assert_eq!(h.state().app().face(), Face::Top);
+    // Slower, so that a few frames are inside the bottom side's part.
+    for _ in 0..2 {
+        h.key_press(egui::Key::Minus);
+        h.run();
+    }
     h.get_by_role_and_label(Role::Button, "Play").click();
     for _ in 0..3 {
         h.step();
@@ -1067,25 +1072,36 @@ fn gouges_are_listed_by_side() {
 }
 
 /// A frame of the two-sided plaque, rendered (skipped with no adapter).
-/// The cut-out goes through the stock from the top, so the trench round
-/// the plaque is open but at its tabs; the recess and the screw holes
-/// are cut from the bottom.
+/// The cut-out goes through the stock from the top, with tabs across
+/// its trench; the square recess is cut from the bottom, here through
+/// the whole thickness, so the bottom side alone opens the stock there.
 ///
-/// - From the Top: through the trench the bed shows, and at a tab the
-///   stock does. Where the bottom's recess is, the top face is uncut
-///   stock like the stock beside it.
-/// - From the Bottom: through the trench nothing shows but the card's
+/// - From the Top: through the recess the bed shows, though the top
+///   side never cut there; and a tab stands in the trench.
+/// - From the Bottom: through the recess nothing shows but the card's
 ///   own colour (the bed is not drawn from below), so an open cell is
-///   open from both views; a tab still spans it; and the recess shows,
-///   in its operation's colour, where the top view had uncut stock.
-/// - Scrubbed back to the turn, the bottom's recess is gone from the
-///   underside, which is uncut again.
+///   open from both views; the underside is drawn, and a tab spans the
+///   trench.
+/// - At the turn, where the bottom side has cut nothing yet, the
+///   recess is closed again: the underside there is uncut stock.
 #[test]
 fn a_frame_shows_an_opening_and_the_tabs() {
     use dc_job::sim::Solid;
 
     let dir = scratch("sides-sim-frame");
     let path = two_sided_plaque(&dir, Flip::LeftToRight);
+    let mut project = dc_project::load(&std::fs::read(&path).unwrap())
+        .unwrap()
+        .project;
+    let through = project.stock.thickness_mm;
+    for op in &mut project.operations {
+        if let dc_project::Operation::Pocket(pocket) = op
+            && pocket.id.as_str() == "op2"
+        {
+            pocket.depth_mm = through;
+        }
+    }
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
     let dialogs = QueuedDialogs::default();
     let Some(mut h) = wgpu_harness(
         "a_frame_shows_an_opening_and_the_tabs",
@@ -1110,8 +1126,7 @@ fn a_frame_shows_an_opening_and_the_tabs() {
     let grid = *built.finished.grid();
     let solid = Solid::new(&built.finished, &under.finished, &under.turn).unwrap();
     // A cell with every cell within `reach` of it like it.
-    let middle_of = |like: &dyn Fn(u32, u32) -> bool| -> dc_geometry::Point {
-        let reach = 3_u32;
+    let middle_of = |reach: u32, like: &dyn Fn(u32, u32) -> bool| -> dc_geometry::Point {
         for j in reach..grid.ny() - reach {
             for i in reach..grid.nx() - reach {
                 let all =
@@ -1123,9 +1138,16 @@ fn a_frame_shows_an_opening_and_the_tabs() {
         }
         panic!("no such place on the stock");
     };
-    let open = middle_of(&|i, j| solid.is_open(i, j));
+    // The recess, opened by the bottom side alone: wider than the
+    // trench, so the eye sees through it from either end.
+    let open = middle_of(30, &|i, j| solid.is_open(i, j));
+    let (oi, oj) = grid.cell_at(open).unwrap();
+    assert!(
+        (built.finished.z_mm(oi, oj).unwrap() - thickness_mm).abs() <= 0.0,
+        "the top side cut nothing over the recess"
+    );
     // A tab: in the trench's depth, standing from the bed, not open.
-    let tab = middle_of(&|i, j| {
+    let tab = middle_of(3, &|i, j| {
         let z = built.finished.z_mm(i, j).unwrap();
         z > 0.5 && z < thickness_mm * 0.5 && !solid.is_open(i, j)
     });
@@ -1133,19 +1155,8 @@ fn a_frame_shows_an_opening_and_the_tabs() {
         let (i, j) = grid.cell_at(tab).unwrap();
         built.finished.z_mm(i, j).unwrap()
     };
-    // The recess, cut from the bottom: the underside is raised, the
-    // top face uncut.
-    let recess = middle_of(&|i, j| {
-        solid.span_mm(i, j).is_some_and(|(top_mm, under_mm)| {
-            under_mm > 1.0 && (top_mm - thickness_mm).abs() <= 0.0
-        })
-    });
-    let recess_floor_mm = {
-        let (i, j) = grid.cell_at(recess).unwrap();
-        solid.span_mm(i, j).unwrap().1
-    };
     // Uncut on both faces.
-    let plain = middle_of(&|i, j| solid.span_mm(i, j) == Some((thickness_mm, 0.0)));
+    let plain = middle_of(3, &|i, j| solid.span_mm(i, j) == Some((thickness_mm, 0.0)));
 
     let pane = h.state().layout().viewport;
     let palette = dreamcarve_app::theme::Palette::of(h.ctx.theme());
@@ -1169,9 +1180,10 @@ fn a_frame_shows_an_opening_and_the_tabs() {
         image.get_pixel(px, py).0
     };
 
+    let half_mm = thickness_mm / 2.0;
     h.get_by_role_and_label(Role::Button, "Top").click();
     h.run();
-    let through = shot(&mut h, open, 0.0);
+    let through = shot(&mut h, open, half_mm);
     assert!(
         near(through, bed),
         "from the top the bed shows through: {through:?}, the bed {bed:?}"
@@ -1181,16 +1193,12 @@ fn a_frame_shows_an_opening_and_the_tabs() {
         !near(at_tab, bed) && !near(at_tab, background),
         "a tab stands: {at_tab:?}"
     );
-    let over_recess = shot(&mut h, recess, thickness_mm);
-    let beside = shot(&mut h, plain, thickness_mm);
-    assert!(
-        near(over_recess, beside),
-        "the top face over the recess is uncut: {over_recess:?} and {beside:?}"
-    );
+    let top_face = shot(&mut h, plain, thickness_mm);
+    assert!(!near(top_face, bed) && !near(top_face, background));
 
     h.get_by_role_and_label(Role::Button, "Bottom").click();
     h.run();
-    let through = shot(&mut h, open, 0.0);
+    let through = shot(&mut h, open, half_mm);
     assert!(
         near(through, background),
         "from below the opening is open: {through:?}, the card {background:?}"
@@ -1205,20 +1213,25 @@ fn a_frame_shows_an_opening_and_the_tabs() {
         !near(underside, background),
         "the underside is drawn: {underside:?}"
     );
-    let in_recess = shot(&mut h, recess, recess_floor_mm);
-    assert!(
-        !near(in_recess, underside) && !near(in_recess, background),
-        "the bottom's cut shows from below: {in_recess:?} beside {underside:?}"
-    );
 
-    // At the turn the bottom is uncut again.
-    choose(&mut h, "Top");
+    // At the turn, which a click on its label shows, the bottom has
+    // cut nothing: the recess is closed.
+    h.get_by_role_and_label(Role::Label, "Turn the stock over")
+        .click();
+    h.run();
     settle(&mut h);
     assert!(h.state().sim_at_turn());
-    let before = shot(&mut h, recess, 0.0);
+    let before = shot(&mut h, open, 0.0);
     assert!(
         near(before, underside),
         "at the turn the underside is uncut: {before:?} and {underside:?}"
+    );
+    h.get_by_role_and_label(Role::Button, "Top").click();
+    h.run();
+    let closed = shot(&mut h, open, thickness_mm);
+    assert!(
+        near(closed, top_face),
+        "and from the top the stock is whole there: {closed:?} and {top_face:?}"
     );
     std::fs::remove_dir_all(&dir).ok();
 }

@@ -2590,6 +2590,9 @@ front = "Front"
 front_help = "Look from the operator's side"
 right = "Right"
 right_help = "Look from the right"
+# Two-sided machining (capability 166): only in a two-sided project.
+bottom = "Bottom"
+bottom_help = "Look straight up at the underside, as the stock lies turned over"
 readout = "X {x}  Y {y}  Z {z}"
 readout_cut = "{at} · {operation}"
 
@@ -2602,6 +2605,15 @@ scrubber = "Time into the job"
 time = "{now} / {total}"
 speed = "Speed"
 speed_help = "How fast the job plays, as a multiple of its feeds"
+# The mark on the scrubber where a two-sided job turns the stock over
+# (capability 166). Playing stops on it once; Play goes on.
+turn = "Turn the stock over"
+
+# The Result of a two-sided job is a side at a time (capability 166).
+[sim.sides]
+top = "Top side"
+bottom = "Bottom side"
+frame_help = "Show these places from below"
 
 [sim.result]
 title = "Result"

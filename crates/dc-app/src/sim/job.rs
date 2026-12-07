@@ -15,18 +15,31 @@
 //! app runs the simulation's engine, as `generation::execute` is the one
 //! place it runs the generators; the shell calls it on a thread of its
 //! own. Nothing here is read by a generator or reaches a program (S22).
+//!
+//! **A stock cut from both sides** (two-sided functional spec,
+//! capability 166; `docs/specs/phase-7/two-sided-design.md`, "The stock
+//! from both faces") is two fields, one a face. [`Built`] holds the top
+//! face's as it holds a one-sided board's, cut by the top side's runs
+//! in project space, and the bottom face's beside it ([`Built::bottom`]),
+//! cut by the bottom side's runs as they are, in the bottom side's own
+//! frame, with its own checkpoints, facts, design and comparison. Each
+//! face reuses the last build's by its own runs' keys, so a change to
+//! one side cuts that side again and not the other. Nothing is mapped
+//! to cut; what reads both faces goes through the one turn
+//! ([`Bottom::turn`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use dc_job::sim::{
     CellSpec, Checkpoints, Comparison, Design, Facts, Grid, Heightfield, Outcome, Playback,
-    Progress, SimRun, build, compare, facts,
+    Progress, SimRun, Solid, SolidFacts, Timeline, build, compare, facts,
 };
-use dc_job::simulate::{BoardPlan, design, plan};
+use dc_job::simulate::{BoardPlan, PlannedRun, design, design_on, plan};
 use dc_job::{EmitOp, EstimateConfig};
-use dc_project::{Board, Project};
+use dc_project::{Board, Face, Project, Turn};
 
+use super::transport::{Speed, Transport};
 use crate::generation::SnapshotId;
 
 /// What a simulation is made with: change any and it is made again.
@@ -55,6 +68,12 @@ pub struct SimJob {
 }
 
 /// A finished simulation of one board.
+///
+/// For a stock cut from both sides the fields here are the top face's,
+/// and `plan` is the top side's part of the board's plan
+/// ([`BoardPlan::on_face`]), so everything that reads a one-sided
+/// simulation reads the top side of a two-sided one as it stands; the
+/// bottom face is [`Built::bottom`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Built {
     /// The snapshot it was made for.
@@ -77,13 +96,45 @@ pub struct Built {
     /// below what the design asks to stay: the uncut material and the
     /// gouges.
     pub comparison: Arc<Comparison>,
-    /// How many of the runs were cut for this build; the rest were
-    /// taken from the last one.
+    /// How many of the runs were cut for this build, of both faces; the
+    /// rest were taken from the last one.
     pub runs_cut: usize,
+    /// The bottom face of a stock cut from both sides; `None` for a
+    /// stock with one side and for the male board.
+    pub bottom: Option<Bottom>,
 }
 
-impl Built {
-    /// The job at its end, ready to play.
+/// The bottom face of a stock cut from both sides, as [`Built`] holds
+/// the top: in the bottom side's own frame, the stock turned over.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bottom {
+    /// The turn between the faces: what brings a cell, a point or a box
+    /// of this face to project space, and back.
+    pub turn: Turn,
+    /// The bottom side's part of the board's plan
+    /// ([`BoardPlan::on_face`]): a run's place in it is the number this
+    /// face's field knows the run by.
+    pub plan: BoardPlan,
+    /// Its runs as the engine cut them.
+    pub runs: Arc<[SimRun]>,
+    /// The face after runs.
+    pub checkpoints: Checkpoints,
+    /// The face every run leaves.
+    pub finished: Arc<Heightfield>,
+    /// What the finished face is like, measured from the face.
+    pub facts: Facts,
+    /// What the bottom side's operations ask for, and the models as the
+    /// bottom side sees them.
+    pub design: Arc<Design>,
+    /// The face against its design.
+    pub comparison: Arc<Comparison>,
+    /// What only both faces say: the open area, the thinnest web, the
+    /// volume removed counted once.
+    pub solid: SolidFacts,
+}
+
+impl Bottom {
+    /// The bottom side's job at its end, ready to play.
     #[must_use]
     pub fn playback(&self) -> Playback {
         Playback::at_end(
@@ -91,6 +142,81 @@ impl Built {
             self.checkpoints.clone(),
             Arc::clone(&self.finished),
         )
+    }
+}
+
+impl Built {
+    /// The job at its end, ready to play: the top side's, for a stock
+    /// cut from both ([`Built::transport`] plays both).
+    #[must_use]
+    pub fn playback(&self) -> Playback {
+        Playback::at_end(
+            Arc::clone(&self.runs),
+            self.checkpoints.clone(),
+            Arc::clone(&self.finished),
+        )
+    }
+
+    /// The whole job at its end, ready to play at `speed`: one clock
+    /// over the top side's playback and, for a stock cut from both
+    /// sides, the bottom's after it.
+    #[must_use]
+    pub fn transport(&self, speed: Speed) -> Transport {
+        match &self.bottom {
+            Some(bottom) => Transport::of_two(self.playback(), bottom.playback(), speed),
+            None => Transport::new(self.playback(), speed),
+        }
+    }
+
+    /// Where the stock is turned over, as a run's place in the whole
+    /// job: how many runs the top side has. `None` for a stock with one
+    /// side.
+    #[must_use]
+    pub fn turn_run(&self) -> Option<usize> {
+        self.bottom.as_ref().map(|_| self.plan.runs.len())
+    }
+
+    /// How many runs the whole job has, of both sides.
+    #[must_use]
+    pub fn run_count(&self) -> usize {
+        self.plan.runs.len() + self.bottom.as_ref().map_or(0, |b| b.plan.runs.len())
+    }
+
+    /// Run `run` of the whole job, the top side's runs and then the
+    /// bottom's: the side it cuts from, what the plan says of it, and
+    /// its moves, which are in that side's own frame.
+    #[must_use]
+    pub fn run(&self, run: usize) -> Option<(Face, &PlannedRun, &SimRun)> {
+        let top = self.plan.runs.len();
+        if run < top {
+            return Some((Face::Top, self.plan.runs.get(run)?, self.runs.get(run)?));
+        }
+        let bottom = self.bottom.as_ref()?;
+        Some((
+            Face::Bottom,
+            bottom.plan.runs.get(run - top)?,
+            bottom.runs.get(run - top)?,
+        ))
+    }
+
+    /// Every run of the whole job with its side, in cut order.
+    pub fn planned(&self) -> impl Iterator<Item = (Face, &PlannedRun)> {
+        let bottom = self.bottom.iter().flat_map(|b| b.plan.runs.iter());
+        self.plan
+            .runs
+            .iter()
+            .map(|run| (Face::Top, run))
+            .chain(bottom.map(|run| (Face::Bottom, run)))
+    }
+
+    /// How long the whole job takes, seconds: both sides'.
+    #[must_use]
+    pub fn total_s(&self) -> f64 {
+        let top_s = Timeline::of(&self.runs).total_s();
+        match &self.bottom {
+            Some(bottom) => top_s + Timeline::of(&bottom.runs).total_s(),
+            None => top_s,
+        }
     }
 }
 
@@ -125,6 +251,119 @@ impl SimResult {
     }
 }
 
+/// One face about to be cut: its runs, what still holds of the last
+/// build of it, and the stock to cut on from.
+struct Start {
+    runs: Arc<[SimRun]>,
+    checkpoints: Checkpoints,
+    /// The runs taken from the last build.
+    from: usize,
+    stock: Heightfield,
+}
+
+impl Start {
+    /// The moves still to cut.
+    fn moves(&self) -> usize {
+        self.runs
+            .iter()
+            .skip(self.from)
+            .map(|run| run.moves.len())
+            .sum()
+    }
+}
+
+/// Where the cutting of the face whose plan is `face` starts on `grid`.
+/// `last` is the last simulation's plan and checkpoints of the same
+/// face, when its field was on the same grid of the same board: the
+/// runs before the first whose key differs are taken from it.
+///
+/// # Errors
+///
+/// The engine's reason, when it has no stock of that grid.
+fn start(
+    face: &BoardPlan,
+    grid: Grid,
+    last: Option<(&BoardPlan, &Checkpoints)>,
+) -> Result<Start, String> {
+    let runs: Arc<[SimRun]> = face.sim_runs().into();
+    let same = last.map_or(0, |(plan, _)| {
+        plan.runs
+            .iter()
+            .zip(&face.runs)
+            .take_while(|(a, b)| a.key == b.key)
+            .count()
+    });
+    let mut checkpoints = Checkpoints::default();
+    let mut base = None;
+    if let Some((_, kept)) = last
+        && let Some((cut, field)) = kept.at_or_before(same)
+    {
+        for k in 0..=cut {
+            if let Some(kept) = kept.get(k) {
+                checkpoints.keep_shared(k, Arc::clone(kept));
+            }
+        }
+        base = Some((cut, Arc::clone(field)));
+    }
+    let (from, stock) = match base {
+        Some((cut, field)) => (cut, (*field).clone()),
+        None => (
+            0,
+            Heightfield::uncut(grid, face.thickness_mm).map_err(|error| error.to_string())?,
+        ),
+    };
+    Ok(Start {
+        runs,
+        checkpoints,
+        from,
+        stock,
+    })
+}
+
+/// A face cut.
+struct Cut {
+    runs: Arc<[SimRun]>,
+    checkpoints: Checkpoints,
+    finished: Arc<Heightfield>,
+    /// How many of its runs were cut, not taken from the last build.
+    runs_cut: usize,
+}
+
+/// Cuts a face from where `start` has it. `Ok(None)` when told to stop.
+///
+/// # Errors
+///
+/// The engine's reason, when a run's tool is refused.
+fn cut(start: Start, keep_going: &mut dyn FnMut(Progress) -> bool) -> Result<Option<Cut>, String> {
+    let Start {
+        runs,
+        mut checkpoints,
+        from,
+        stock,
+    } = start;
+    let finished = match build(
+        stock,
+        &runs,
+        from,
+        &mut |cut, field| {
+            if checkpoints.get(cut).is_none() {
+                checkpoints.keep(cut, field);
+            }
+        },
+        keep_going,
+    ) {
+        Ok(Outcome::Finished(field)) => Arc::new(field),
+        Ok(Outcome::Stopped) => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    Ok(Some(Cut {
+        runs_cut: runs.len() - from.min(runs.len()),
+        runs,
+        checkpoints,
+        finished,
+    }))
+}
+
 /// Makes the simulation `job` asks for, of `project`'s `generated` runs,
 /// with the user's `estimate` settings for the moves' times.
 /// `keep_going` is asked between chunks of work with the progress;
@@ -149,90 +388,131 @@ pub fn execute(
             job.settings.board.as_str()
         ));
     };
-    // A two-sided stock is two fields, one a face, and the window holds
-    // one until slice 32 of the two-sided design addendum: the bottom
-    // side's runs, in their own frame, are never cut into the top face.
-    if board.turn.is_some() {
-        return failed(
-            "the stock is cut from two sides, and the window cannot simulate a two-sided project yet (two-sided machining, slice 32); `dreamcarve simulate` can"
-                .to_owned(),
-        );
-    }
     let grid = match Grid::of(board.width_mm, board.height_mm, job.settings.spec) {
         Ok(grid) => grid,
         Err(error) => return failed(error.to_string()),
     };
-    let runs: Arc<[SimRun]> = board.sim_runs().into();
+    // A stock cut from both sides is two fields, one a face, each cut
+    // by its own side's runs in its own side's frame: the bottom side's
+    // runs are never cut into the top face.
+    let turn = match board.turn.map(|_| Turn::of(project)) {
+        Some(Ok(turn)) => Some(turn),
+        Some(Err(error)) => return failed(error.to_string()),
+        None => None,
+    };
+    let top_plan = if turn.is_some() {
+        board.on_face(Face::Top)
+    } else {
+        board.clone()
+    };
+    let bottom_plan = turn.map(|turn| (turn, board.on_face(Face::Bottom)));
 
-    // What still holds of the last simulation: the runs before the
-    // first whose key differs, on the same grid of the same board.
+    // What still holds of the last simulation: of each face, the runs
+    // before the first whose key differs, on the same grid of the same
+    // board.
     let reusable = job.previous.as_deref().filter(|last| {
         *last.finished.grid() == grid
             && (last.finished.top_z_mm() - board.thickness_mm).abs() <= 0.0
             && last.settings.board == job.settings.board
     });
-    let same = reusable.map_or(0, |last| {
-        last.plan
-            .runs
-            .iter()
-            .zip(&board.runs)
-            .take_while(|(a, b)| a.key == b.key)
-            .count()
-    });
-    let mut checkpoints = Checkpoints::default();
-    let mut base = None;
-    if let Some(last) = reusable
-        && let Some((cut, field)) = last.checkpoints.at_or_before(same)
-    {
-        for k in 0..=cut {
-            if let Some(kept) = last.checkpoints.get(k) {
-                checkpoints.keep_shared(k, Arc::clone(kept));
+    let top = match start(
+        &top_plan,
+        grid,
+        reusable.map(|last| (&last.plan, &last.checkpoints)),
+    ) {
+        Ok(start) => start,
+        Err(reason) => return failed(reason),
+    };
+    let under = match &bottom_plan {
+        Some((_, face)) => {
+            let last = reusable
+                .and_then(|last| last.bottom.as_ref())
+                .map(|last| (&last.plan, &last.checkpoints));
+            match start(face, grid, last) {
+                Ok(start) => Some(start),
+                Err(reason) => return failed(reason),
             }
         }
-        base = Some((cut, Arc::clone(field)));
-    }
-    let (from, stock) = match base {
-        Some((cut, field)) => (cut, (*field).clone()),
-        None => match Heightfield::uncut(grid, board.thickness_mm) {
-            Ok(stock) => (0, stock),
-            Err(error) => return failed(error.to_string()),
-        },
+        None => None,
     };
-    let finished = match build(
-        stock,
-        &runs,
-        from,
-        &mut |cut, field| {
-            if checkpoints.get(cut).is_none() {
-                checkpoints.keep(cut, field);
-            }
+    // The progress is of both faces' moves together; with one face it
+    // is the engine's own, untouched.
+    let (top_runs, top_moves) = (top.runs.len(), top.moves());
+    let under_moves = under.as_ref().map_or(0, Start::moves);
+    let top = match cut(top, &mut |progress| {
+        keep_going(Progress {
+            moves: progress.moves + under_moves,
+            ..progress
+        })
+    }) {
+        Ok(Some(cut)) => cut,
+        Ok(None) => return SimResult::Stopped { snapshot },
+        Err(reason) => return failed(reason),
+    };
+    let under = match under {
+        Some(start) => match cut(start, &mut |progress| {
+            keep_going(Progress {
+                run: progress.run + top_runs,
+                moves_done: progress.moves_done + top_moves,
+                moves: progress.moves + top_moves,
+            })
+        }) {
+            Ok(Some(cut)) => Some(cut),
+            Ok(None) => return SimResult::Stopped { snapshot },
+            Err(reason) => return failed(reason),
         },
-        keep_going,
-    ) {
-        Ok(Outcome::Finished(field)) => Arc::new(field),
-        Ok(Outcome::Stopped) => return SimResult::Stopped { snapshot },
-        Err(error) => return failed(error.to_string()),
+        None => None,
     };
 
-    let found = facts(&finished, &runs);
+    let found = facts(&top.finished, &top.runs);
     let asked = design(project, board, generated, grid);
     let compared = compare(
-        &finished,
+        &top.finished,
         &asked,
         job.settings.uncut_mm,
         job.settings.gouges_mm,
     );
+    let mut runs_cut = top.runs_cut;
+    let bottom = match (bottom_plan, under) {
+        (Some((turn, plan)), Some(under)) => {
+            let solid = match Solid::new(&top.finished, &under.finished, &turn) {
+                Ok(solid) => solid.facts(),
+                Err(error) => return failed(error.to_string()),
+            };
+            let asked = design_on(project, board, generated, grid, Face::Bottom);
+            let compared = compare(
+                &under.finished,
+                &asked,
+                job.settings.uncut_mm,
+                job.settings.gouges_mm,
+            );
+            runs_cut += under.runs_cut;
+            Some(Bottom {
+                turn,
+                plan,
+                facts: facts(&under.finished, &under.runs),
+                runs: under.runs,
+                checkpoints: under.checkpoints,
+                finished: under.finished,
+                design: Arc::new(asked),
+                comparison: Arc::new(compared),
+                solid,
+            })
+        }
+        _ => None,
+    };
     SimResult::Built(Arc::new(Built {
         snapshot,
         settings: job.settings,
-        plan: board.clone(),
-        runs_cut: runs.len() - from.min(runs.len()),
-        runs,
-        checkpoints,
-        finished,
+        plan: top_plan,
+        runs_cut,
+        runs: top.runs,
+        checkpoints: top.checkpoints,
+        finished: top.finished,
         facts: found,
         design: Arc::new(asked),
         comparison: Arc::new(compared),
+        bottom,
     }))
 }
 

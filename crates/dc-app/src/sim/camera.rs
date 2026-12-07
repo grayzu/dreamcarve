@@ -30,9 +30,10 @@
 //! ([`OrbitCamera::orbit_free`]), a model's underside being there to be
 //! looked at.
 
-use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_6};
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_6, PI};
 
 use dc_geometry::Point3;
+use dc_project::Flip;
 
 use super::mat::{Mat4, Vec3};
 
@@ -56,6 +57,12 @@ pub enum View3 {
     Front,
     /// From the +X side, level with the bed.
     Right,
+    /// Straight up at the underside of a two-sided stock, the screen
+    /// laid out as the stock would be seen lying turned over by this
+    /// flip (two-sided design, "The renderer"): left to right, +Y up
+    /// the screen and +X to the left; front to back, +X to the right
+    /// and +Y down.
+    Bottom(Flip),
 }
 
 impl View3 {
@@ -67,6 +74,11 @@ impl View3 {
             Self::Top => (0.0, FRAC_PI_2),
             Self::Front => (0.0, 0.0),
             Self::Right => (FRAC_PI_2, 0.0),
+            // Straight up, the eye's right along −X or along +X: with
+            // the eye looking up its screen's up is its right turned a
+            // quarter clockwise seen from above, +Y and −Y.
+            Self::Bottom(Flip::LeftToRight) => (PI, -FRAC_PI_2),
+            Self::Bottom(Flip::FrontToBack) => (0.0, -FRAC_PI_2),
         }
     }
 }
@@ -196,12 +208,19 @@ impl OrbitCamera {
     /// The named view it is in, if it is in one exactly.
     #[must_use]
     pub fn view(&self) -> Option<View3> {
-        [View3::Home, View3::Top, View3::Front, View3::Right]
-            .into_iter()
-            .find(|view| {
-                let (yaw, pitch) = view.angles();
-                (yaw - self.yaw_rad).abs() < 1e-9 && (pitch - self.pitch_rad).abs() < 1e-9
-            })
+        [
+            View3::Home,
+            View3::Top,
+            View3::Front,
+            View3::Right,
+            View3::Bottom(Flip::LeftToRight),
+            View3::Bottom(Flip::FrontToBack),
+        ]
+        .into_iter()
+        .find(|view| {
+            let (yaw, pitch) = view.angles();
+            (yaw - self.yaw_rad).abs() < 1e-9 && (pitch - self.pitch_rad).abs() < 1e-9
+        })
     }
 
     /// Turns the view by a drag of (`dx_px`, `dy_px`): the stock follows

@@ -613,6 +613,7 @@ fn turning_mesh(
         width_mm: 0.0,
         height_mm: 0.0,
         deepest_mm: 0.0,
+        open_mm: None,
     };
     let shot = shot(ui, rect, camera, bounds);
     renderer.draw(state, shot, &look, extent)
@@ -659,6 +660,7 @@ fn shot(ui: &Ui, rect: egui::Rect, camera: &OrbitCamera, bounds: Box3) -> Shot {
         eye,
         size_px,
         tool_tip: None,
+        tool_from_below: false,
         pixels_per_point,
     }
 }
@@ -703,6 +705,7 @@ fn turning(
         width_mm: grid.width_mm() as f32,
         height_mm: grid.height_mm() as f32,
         deepest_mm: 0.0,
+        open_mm: None,
     };
     let shot = shot(ui, rect, camera, bounds);
     renderer.draw(state, shot, &look, extent)

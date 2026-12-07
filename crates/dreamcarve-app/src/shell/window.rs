@@ -357,6 +357,11 @@ pub(crate) enum Action {
     /// at this side of a two-sided project. View state, not an undo
     /// step.
     ShowSide(dc_project::Face),
+    /// The Simulate step's playback is in this side's part of a
+    /// two-sided job (capability 166): the side switch follows the
+    /// timeline. View state, as [`Action::ShowSide`] is, and nothing is
+    /// asked of the playback.
+    FollowSide(dc_project::Face),
     /// A shape clicked on the Viewport on the Operations step: the
     /// operation that cuts it in the editor, its row scrolled into view,
     /// or the editor closed when none does.
@@ -912,6 +917,19 @@ impl Shell {
     #[must_use]
     pub fn sim_playing(&self) -> bool {
         self.sim.frame_info().playing
+    }
+
+    /// When the Simulate step's job turns the stock over, seconds into
+    /// it; `None` for a job of one side.
+    #[must_use]
+    pub fn sim_turn_s(&self) -> Option<f64> {
+        self.sim.frame_info().turn_s
+    }
+
+    /// Whether the Simulate step's playback stands on the turn.
+    #[must_use]
+    pub fn sim_at_turn(&self) -> bool {
+        self.sim.frame_info().at_turn
     }
 
     /// The speed the Simulate step plays at, when it has a job.
@@ -2450,7 +2468,15 @@ impl Shell {
                 self.app.edit(Some(id));
                 self.go_to(Step::Operations);
             }
-            Action::ShowSide(face) => self.app.set_face(face),
+            Action::ShowSide(face) => {
+                self.app.set_face(face);
+                // On the Simulate step a press of the switch is a seek:
+                // the stock as that side leaves it.
+                if self.step == Step::Simulate {
+                    self.sim.act(SimAct::ShowSide(face));
+                }
+            }
+            Action::FollowSide(face) => self.app.set_face(face),
             Action::AddOperation {
                 kind,
                 targets,
