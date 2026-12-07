@@ -7,17 +7,23 @@
 //! cut from, how it is turned over, and which side an operation or a
 //! Profile's tab belongs to.
 //!
-//! This is the data alone. The half turn that takes project space to the
-//! bottom side's machine space (`Turn`, `Project::turned`,
-//! `Project::on_side`) is the next slice's, and until it is built
-//! nothing cuts a project with two sides: the generators and the safety
-//! pass refuse one by name (`dc_cam::CamError::SidesNotBuilt`,
-//! `dc_gcode::ExportError::SidesNotBuilt`).
+//! The half turn that takes project space to the bottom side's machine
+//! space is [`Turn`], and the project as each side's machine sees it is
+//! [`Project::on_side`](crate::Project::on_side), both in `side/turn.rs`:
+//! the one mirror every reader of the bottom side goes through (S30).
+//! Nothing cuts a project with two sides yet: the generators and the
+//! safety pass refuse one by name (`dc_cam::CamError::SidesNotBuilt`,
+//! `dc_gcode::ExportError::SidesNotBuilt`) until their slices give them
+//! the view.
 //!
 //! Each of these is absent from a file at its default, so a project with
 //! one side saves what it saved before they existed (capability 169).
 
 use serde::{Deserialize, Serialize};
+
+mod turn;
+
+pub use turn::{SideError, Turn};
 
 /// A side of a two-sided project (CONTEXT.md: Side, Top Side, Bottom
 /// Side). Named `Face` because `Side` is a Profile's: which side of an

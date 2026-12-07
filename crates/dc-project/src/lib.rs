@@ -75,7 +75,7 @@ pub use shape::{
     Align, Corner, FontRef, MAX_GEAR_TEETH, MAX_POLYGON_SIDES, MAX_PRESSURE_ANGLE_DEG,
     MIN_GEAR_TEETH, MIN_POLYGON_SIDES, MIN_PRESSURE_ANGLE_DEG, Measured, Shape,
 };
-pub use side::{Face, Flip, Sides};
+pub use side::{Face, Flip, SideError, Sides, Turn};
 pub use tool::{
     CuttingLimit, MAX_TAPER_ANGLE_DEG, TBN_FLUTES, TBN_TAPER, TBN_TIP, UnsetValue,
     tapered_tangent_height_mm,

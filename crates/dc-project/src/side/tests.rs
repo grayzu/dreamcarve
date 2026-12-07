@@ -18,6 +18,8 @@ use crate::test_support::{
 use crate::{load, save, validate};
 use std::path::{Path, PathBuf};
 
+mod mirror;
+
 /// The keys this sub-phase adds to a file, each as a file writes it. A
 /// polygon's `"sides": 6` is a shape's and is not one of them.
 const NEW_KEYS: [&str; 6] = [

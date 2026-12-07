@@ -983,6 +983,7 @@ dependencies = [
  "base64",
  "dc-geometry",
  "png",
+ "proptest",
  "serde",
  "serde_json",
  "serde_path_to_error",
