@@ -1391,6 +1391,33 @@ spec it belongs to.
   is cut for a bottom face yet.
   **The gate:** fmt, clippy, the headers, the book and the rustdoc
   clean; 4,845 tests pass (21 new), 0 fail, 59 are ignored.
+- **Slice 24 and two fixes, joined 2026-12-06** (built beside slices 23
+  and 25 in the second worktree; merge `1d89ab33`, no conflict).
+  **The shapes** (`dc-geometry` `mesh/shapes/two_faced.rs`): `lens`,
+  `ball_at` and `ball_in_block`, `spoon` and `two_sided_spoon`, each a
+  `TwoFaced` with `top_mm`, `under_mm`, `span_mm`, `outline`,
+  `edge_line` and `edge_mm` in closed form, and `span_over`, the
+  triangle sampler the tests check them against. Each mesh is within
+  1 % of its smooth solid's volume; `TriMesh::key()` is pinned for all
+  three. `spoon` takes a `wall_mm` the design's signature lacked.
+  `Transform::mirror_y_about` was added as the design listed; slice 25
+  did not need it. **To do:** give slice 25's two shape tests in
+  `dc-job` `tests/sides.rs` the lens and the spoon.
+  **No empty tool-change program:** a tool run in which nothing cuts is
+  dropped (`dc_gcode::written_runs`). The rule is per tool run, not per
+  operation: an empty operation that shares a run with a cutting one
+  stays as its comment, because dropping it renumbered the migration
+  corpora. When nothing cuts at all, export fails with
+  `ExportError::NothingCut` (it used to write a tool-only program). No
+  committed program changed. The *Program Details* line
+  (`Ready::left_out`) has no UI test.
+  **A rough that cut nothing clears nothing:** a rough whose cutter
+  fits at no level at or above the finish's floor no longer counts as
+  roughing before it. The rule is per rough, not per level; per level
+  the relief fixture itself would warn.
+  **The gate on the merged tree:** fmt, clippy, the headers (721
+  files), the book and the rustdoc clean; 4,860 tests pass, 0 fail, 59
+  are ignored.
 
 ## Where it stands
 
@@ -1629,7 +1656,7 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | # | Slice | State |
 | --- | --- | --- |
 | 23 | Sides in format 33. `Face`, `Flip`, `Sides`, the face of every operation and of a Profile's tab, *Past the edge line*, `ModelTab`, `Model::seen_from`, eight new `Problem`s, the fixture `two-sided.dcv`, the project-file chapter and five terms of `CONTEXT.md`; nothing reads them yet, and a two-sided project is refused by name by every generator and by the safety pass | done |
-| 24 | The shapes. `lens`, `spoon`, `TwoFaced` (`dc-geometry`, test-support) | |
+| 24 | The shapes. `lens`, the ball, `spoon`, `TwoFaced` (`dc-geometry`, test-support); with it, no empty tool-change program and a rough that cut nothing clears nothing | done |
 | 25 | The mirror. `Turn` (the two formulas, once), `Project::turned` and `on_side` (a side view is an ordinary project, its operations all on its top), the model seen from below (`z → h − z` with the instance's plan mirror: a half turn), a heightmap's flat base, `Model::key` by face, `dc_job::sides::to_project`, the handedness written out for slice 26; the generators and the safety pass still refuse | done |
 | 26 | Programs a side, 2.5D. `dc_job::build` on views, `EmitOp`'s face, setups, names, the header lines, S28, `export --side` | |
 | 27 | The window, sides. The Stock step's Sides, the switch, the Bottom view, the per-side list, Program Details | |
