@@ -19,6 +19,8 @@
 )]
 
 mod common;
+#[path = "sides/holes.rs"]
+mod holes;
 #[path = "sides/programs.rs"]
 mod programs;
 #[path = "sides/surfaces.rs"]
