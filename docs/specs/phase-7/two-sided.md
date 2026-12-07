@@ -1,9 +1,11 @@
 # Phase 7 addendum: Two-sided machining — Functional Spec
 
-**Status:** draft, written 2026-12-06 at the maintainer's request after
-testing the phase 7 build ("should be a way to cut both sides of a 3D
-model"); for the maintainer's review before a design addendum is
-written. Decisions waiting for them are under "Open questions".
+**Status:** accepted 2026-12-06 by the maintainer ("looks great"),
+with the open questions as taken and one instruction: the spoon they
+tested with is a purchased design and is never used in the repository,
+its tests, its fixtures or its documentation. Written that day at
+their request after testing the phase 7 build ("should be a way to cut
+both sides of a 3D model").
 **Augments:** `functional.md` (capabilities 128–154, acceptance
 159–194, S23–S27). Numbering continues from there: capabilities from
 155, acceptance tests from 195, safety rules from S28.
@@ -352,7 +354,9 @@ over. Bottom: rough, finish. Success: the two faces meet at the edge
 line within 0.3 mm all round (the step between them, felt and
 measured); the bowl's wall thickness is within 0.4 mm of the model's;
 the tabs held through both sides. A tester may use a spoon of their
-own.
+own at the bench, but only DreamCarve's generated spoon is in the
+repository: no purchased or third-party model is committed, pictured
+or named.
 
 | Part | Date | Outcome | Deviation |
 | --- | --- | --- | --- |
@@ -386,9 +390,9 @@ own.
 
 ## Open questions
 
-Decided here so a design can be written; each waits for the maintainer.
+Accepted by the maintainer on 2026-12-06 as taken.
 
-| # | Question | Taken for now |
+| # | Question | Decided |
 | --- | --- | --- |
 | 1 | Which flip is the default? | Left to right, as the reference job is set up; Front to back is offered. |
 | 2 | What holds the part: tabs as bridges of stock left by the surface operations (163), or tabs modelled as part of the mesh, as the reference file has them? | Tabs placed in DreamCarve, on the model's outline, with a thickness. The user's model stays as their modeller made it, and an updated model keeps its tabs. |
