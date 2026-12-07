@@ -1700,6 +1700,9 @@ spec it belongs to.
   opening, the tool from below, the turn's chip and the Result's
   headings look in both themes is unseen, as is a surface-carved
   underside (the ball, the spoon) in the window.
+  **The gate** on the slice's commit (`e39053c0`; this
+  line is a later, docs-only commit): clean; 4,963 tests pass, 0 fail,
+  59 are ignored.
 
 ## Where it stands
 
