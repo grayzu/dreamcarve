@@ -226,3 +226,77 @@ fn a_loose_part_is_not_exported() {
     );
     assert!(!programs_in(&dir).is_empty());
 }
+
+/// S29 from the command line, for a cut that names no model (open
+/// question 8): the two-sided fixture with its four tabs and a drawn
+/// rectangle round the ball, profiled through from the top with no tab.
+/// The ball's tabs hold it to the island the Profile cuts free, so
+/// `export` and `export --side` refuse on that Profile, `o6`, and write
+/// nothing.
+#[test]
+fn a_frame_cut_out_round_the_part_is_not_exported() {
+    let mut project = dc_project::test_support::two_sided_project();
+    let definition = dc_project::FeatureDefinition {
+        id: dc_project::DefinitionId::new("frame"),
+        name: "Frame".into(),
+        shape: None,
+        profiles: vec![dc_geometry::Polyline::rect(
+            dc_geometry::Point::new(14.0, 14.0),
+            32.0,
+            32.0,
+        )],
+        model: None,
+    };
+    let mut frame = project.instances[0].clone();
+    frame.id = dc_project::InstanceId::new("frame");
+    frame.definition = definition.id.clone();
+    frame.name = "Frame".into();
+    frame.transform = dc_geometry::Transform::IDENTITY;
+    frame.z_top_mm = None;
+    frame.z_bottom_mm = None;
+    project.instances.push(frame);
+    project
+        .definitions
+        .insert(definition.id.clone(), definition);
+    let Some(Operation::Profile(sample)) = sample_project().operations.first().cloned() else {
+        panic!("the sample's first operation is a Profile");
+    };
+    project
+        .operations
+        .push(Operation::Profile(dc_project::ProfileOp {
+            id: dc_project::OperationId::new("o6"),
+            name: "Cut out".into(),
+            targets: vec![dc_project::InstanceId::new("frame")],
+            side: dc_project::Side::Outside,
+            depth_mm: Some(26.0),
+            tabs: None,
+            face: Face::Top,
+            ..sample
+        }));
+    let dir = work_dir("sides_frame");
+    std::fs::write(
+        dir.join("ball.dcv"),
+        dc_project::save(&project).expect("saves"),
+    )
+    .expect("written");
+    for args in [
+        &["export", "ball.dcv", "--date", "2026-10-15"][..],
+        &[
+            "export",
+            "ball.dcv",
+            "--side",
+            "bottom",
+            "--date",
+            "2026-10-15",
+        ][..],
+    ] {
+        let out = run(&dir, args);
+        let said = format!("{}{}", stdout(&out), stderr(&out));
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {said}");
+        assert!(
+            said.contains("this cut would leave `Ball 1` loose") && said.contains("`o6`"),
+            "{args:?}: {said}"
+        );
+        assert!(programs_in(&dir).is_empty(), "{args:?}");
+    }
+}

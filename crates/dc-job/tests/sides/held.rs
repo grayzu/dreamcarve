@@ -732,10 +732,12 @@ fn a_tabbed_profile_through_a_skin_exports_and_an_untabbed_one_does_not() {
 
 /// The ball of [`ball`] in a block 100 × 100 × 26 mm, its centre at
 /// (50, 50), with the two of its tabs that face each other (or none),
-/// cut by the fixture's four surface operations to the edge line: room
-/// round it for shapes the surface operations do not reach.
+/// cut by the fixture's four surface operations 2 mm past the edge line,
+/// past the fillet a ball nose leaves there, so that the simulated stock
+/// is not joined by a fin: room round it for shapes the surface
+/// operations do not reach.
 fn ball_in_room(tabbed: bool) -> Project {
-    let mut project = ball().project(Flip::LeftToRight, 4, 0.0);
+    let mut project = ball().project(Flip::LeftToRight, 4, 2.0);
     project.stock.width_mm = 100.0;
     project.stock.height_mm = 100.0;
     project.instances[0].transform = Transform::translate(20.0, 20.0);
@@ -815,14 +817,16 @@ fn pocket_through(id: &str, face: Face, target: &str) -> Operation {
 /// with two tabs of the Profile's own it exports and is one piece. A
 /// through Pocket and a through Profile of rectangles that cross the
 /// two model tabs' bars, and a Drill through both bars, each leave the
-/// ball loose, and the stock in two pieces. A Pocket in a far corner
-/// changes nothing.
+/// ball loose, a piece of its own in the simulated stock. A Pocket in a
+/// far corner changes nothing.
 #[test]
 fn cuts_that_name_no_model_are_counted_on_every_path() {
     use dc_project::{DrillOp, PlacedTab, TabShape};
     let started = Instant::now();
     let held = ball_in_room(true);
-    let mut cases: Vec<(&str, Project, Option<&str>)> = Vec::new();
+    // Each case, the operation that frees the ball, and how many pieces
+    // the simulated stock is in.
+    let mut cases: Vec<(&str, Project, Option<&str>, usize)> = Vec::new();
 
     let mut frame = held.clone();
     draw(
@@ -831,7 +835,7 @@ fn cuts_that_name_no_model_are_counted_on_every_path() {
         Polyline::rect(Point::new(15.0, 15.0), 70.0, 70.0),
     );
     frame.operations.push(cut_out("o6", Face::Top, "frame"));
-    cases.push(("a frame cut out", frame.clone(), Some("o6")));
+    cases.push(("a frame cut out", frame.clone(), Some("o6"), 2));
     frame.tabs = [Point::new(50.0, 15.0), Point::new(50.0, 85.0)]
         .iter()
         .enumerate()
@@ -848,7 +852,7 @@ fn cuts_that_name_no_model_are_counted_on_every_path() {
             face: Face::Top,
         })
         .collect();
-    cases.push(("a frame cut out with tabs", frame, None));
+    cases.push(("a frame cut out with tabs", frame, None, 1));
 
     let mut across = held.clone();
     draw(
@@ -865,22 +869,25 @@ fn cuts_that_name_no_model_are_counted_on_every_path() {
         .operations
         .push(pocket_through("o6", Face::Top, "east"));
     across.operations.push(cut_out("o7", Face::Bottom, "west"));
-    cases.push(("cuts across both tabs", across, Some("o7")));
+    // The ball, the block, and the slug the Profile cuts out.
+    cases.push(("cuts across both tabs", across, Some("o7"), 3));
 
     let mut drilled = held.clone();
     let mut holes = Vec::new();
+    // Three holes across each bar, 14 mm out from the ball's centre: the
+    // bar and whatever the surface operations' passes leave beside it.
     for (index, tab) in held.model_tabs.iter().enumerate() {
         let angle = (tab.y_mm - 30.0).atan2(tab.x_mm - 30.0);
-        let name = format!("hole{index}");
-        draw(
-            &mut drilled,
-            &name,
-            Polyline::circle(
-                Point::new(50.0 + 14.0 * angle.cos(), 50.0 + 14.0 * angle.sin()),
-                1.0,
-            ),
-        );
-        holes.push(InstanceId::new(name));
+        let (out, across) = ((angle.cos(), angle.sin()), (-angle.sin(), angle.cos()));
+        for (k, by_mm) in [-3.5, 0.0, 3.5].into_iter().enumerate() {
+            let name = format!("hole{index}{k}");
+            let at = Point::new(
+                50.0 + 14.0 * out.0 + by_mm * across.0,
+                50.0 + 14.0 * out.1 + by_mm * across.1,
+            );
+            draw(&mut drilled, &name, Polyline::circle(at, 1.0));
+            holes.push(InstanceId::new(name));
+        }
     }
     drilled.operations.push(Operation::Drill(DrillOp {
         id: OperationId::new("o6"),
@@ -891,7 +898,9 @@ fn cuts_that_name_no_model_are_counted_on_every_path() {
         allow_tool_wider_than_hole: true,
         ..dc_project::test_support::sample_drill()
     }));
-    cases.push(("a drill through both tabs", drilled, Some("o6")));
+    // Cut from the top, while the stock below the edge line holds the
+    // ball; the bottom's rough frees it.
+    cases.push(("a drill through both tabs", drilled, Some("o4"), 2));
 
     let mut far = held.clone();
     draw(
@@ -901,9 +910,9 @@ fn cuts_that_name_no_model_are_counted_on_every_path() {
     );
     far.operations
         .push(pocket_through("o6", Face::Bottom, "far"));
-    cases.push(("a pocket far away", far, None));
+    cases.push(("a pocket far away", far, None, 1));
 
-    for (case, project, frees) in &cases {
+    for (case, project, frees, in_pieces) in &cases {
         let built = dc_job::build(project, ProgramSplit::ProjectDefault, DATE);
         match frees {
             Some(op) => {
@@ -915,6 +924,42 @@ fn cuts_that_name_no_model_are_counted_on_every_path() {
                     matches!(&refused, Err(ExportError::PartLoose { op: on, .. }) if on.as_str() == *op),
                     "{case}: {refused:?}"
                 );
+                let refused = dc_gcode::emit(project, &[], DATE);
+                assert!(
+                    matches!(&refused, Err(ExportError::PartLoose { op: on, .. }) if on.as_str() == *op),
+                    "{case}: {refused:?}"
+                );
+                assert_loose(&dc_job::project_checks(project, &[]), op, case);
+                let finished = dc_job::finish(
+                    project,
+                    &[],
+                    ProgramSplit::ProjectDefault,
+                    DATE,
+                    &EstimateConfig::default(),
+                );
+                assert_loose(&finished.findings, op, case);
+                assert!(finished.programs.is_empty(), "{case}");
+                if *case == "a frame cut out" {
+                    for face in [Face::Top, Face::Bottom] {
+                        let built = dc_job::build_setup(
+                            project,
+                            ProgramSplit::ProjectDefault,
+                            DATE,
+                            None,
+                            Some(face),
+                        );
+                        assert_loose(&built.findings, op, case);
+                        assert!(built.programs.is_empty(), "{case}");
+                    }
+                    let built = dc_job::build_board(
+                        project,
+                        ProgramSplit::ProjectDefault,
+                        DATE,
+                        Some(Board::Female),
+                    );
+                    assert_loose(&built.findings, op, case);
+                    assert!(built.programs.is_empty(), "{case}");
+                }
             }
             None => {
                 assert_eq!(errors(&built.findings), [], "{case}");
@@ -926,11 +971,7 @@ fn cuts_that_name_no_model_are_counted_on_every_path() {
             }
         }
         // A tenth of the ball's area, in cells.
-        assert_eq!(
-            pieces(project, 125),
-            if frees.is_some() { 2 } else { 1 },
-            "{case}"
-        );
+        assert_eq!(pieces(project, 125), *in_pieces, "{case}");
         println!("{case}: {:.1?}", started.elapsed());
     }
 }

@@ -821,30 +821,27 @@ fn what_a_surface_leaves_beside_its_model() {
     );
 }
 
-/// A line of columns holds only where each column's web shares 0.2 mm
-/// of height with the next one's. A column cut from the top down to
-/// 13 mm (op 0) beside one cut from the bottom up to `from_mm` (op 1),
-/// each thick, and then uncut stock: joined while they overlap by
-/// 0.2 mm or more, and freed by op 1 when they overlap by less, or not
-/// at all, although neither column is thin.
+/// Stock is joined to the remainder only across cells whose spans
+/// share 0.2 mm of height. A row of three cells: the first, a seed,
+/// standing from the bed to 13 mm; the second from `from_mm` to the
+/// top; the third whole. Joined while the first two overlap by 0.2 mm
+/// or more, and not when they overlap by less, or not at all, although
+/// neither cell is thin. A cell of a model is never passed through, and
+/// a thin one neither.
 #[test]
-fn columns_that_do_not_share_a_web_hold_nothing() {
-    use crate::surface::held::{Column, freed_of};
-    let column = |first_cut: usize, spans: [(f64, f64); 2]| Column {
-        on_stock: true,
-        in_model: false,
-        first_cut,
-        thin_after: 2,
-        spans: spans.to_vec(),
-    };
-    for (from_mm, freed) in [(12.0, 2), (12.75, 2), (12.85, 1), (23.0, 1)] {
-        let columns = [
-            column(0, [(0.0, 13.0), (0.0, 13.0)]),
-            column(1, [(0.0, 26.0), (from_mm, 26.0)]),
-            column(2, [(0.0, 26.0), (0.0, 26.0)]),
-        ];
-        assert_eq!(freed_of(&columns, 2), freed, "from {from_mm} mm");
+fn cells_that_do_not_share_a_web_are_not_joined() {
+    use crate::surface::held::reached_from;
+    for (from_mm, joined) in [(12.0, true), (12.75, true), (12.85, false), (23.0, false)] {
+        let spans = [(0.0, 13.0), (from_mm, 26.0), (0.0, 26.0)];
+        let reached = reached_from(3, &spans, &[true; 3], &[true, false, false]);
+        assert_eq!(reached, [true, joined, joined], "from {from_mm} mm");
     }
+    let spans = [(0.0, 26.0), (0.0, 26.0), (0.0, 26.0)];
+    let reached = reached_from(3, &spans, &[true, false, true], &[true, false, false]);
+    assert_eq!(reached, [true, false, false]);
+    let spans = [(0.0, 26.0), (13.0, 13.1), (0.0, 26.0)];
+    let reached = reached_from(3, &spans, &[true; 3], &[true, false, false]);
+    assert_eq!(reached, [true, false, false]);
 }
 
 /// The ball with model tabs 6 mm thick about its equator, `width_mm`
@@ -989,8 +986,10 @@ fn a_cut_across_a_model_tab_frees_what_it_held() {
 /// A Drill through a model tab's bar, 4 mm out from the ball: a
 /// 6.35 mm hole in a bar 8 mm wide leaves 0.8 mm either side, which
 /// holds nothing, and with one in each of the two tabs the ball is
-/// loose. A 3.175 mm hole leaves 2.4 mm either side, and both tabs still
-/// hold.
+/// loose. The Drill is on the top side, cut while the stock below the
+/// edge line still holds the ball all round, so it is the bottom's rough
+/// that frees it. A 3.175 mm hole leaves 2.4 mm either side, and both
+/// tabs still hold.
 #[test]
 fn a_drill_through_a_tab_leaves_too_little_to_hold() {
     for flip in FLIPS {
@@ -1029,7 +1028,7 @@ fn a_drill_through_a_tab_leaves_too_little_to_hold() {
                 assert_eq!(found.verdict, Held::Places(2), "{case}");
             } else {
                 assert_eq!(found.verdict, Held::Loose, "{case}");
-                assert_eq!(freed_by(&found), Some("dr"), "{case}");
+                assert_eq!(freed_by(&found), Some("br"), "{case}");
             }
         }
     }

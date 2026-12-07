@@ -45,9 +45,9 @@
 //!
 //! # A part cut from two sides is never left loose (S29)
 //!
-//! [`holding`] says, for a project cut from two sides, how each model
-//! that operations of *both* sides cut round is joined to the standing
-//! stock once they are all cut, and which operation frees it when
+//! [`holding`] says, for a project cut from two sides with enabled
+//! operations on both, how each model is joined to the standing stock
+//! after each operation, and which operation frees it when
 //! nothing does (two-sided functional spec, capability 164; design
 //! addendum, "The part is never left loose"). It is worked out from the
 //! project alone, from what each operation may cut, and reads no
@@ -55,47 +55,53 @@
 //! [`CamError::PartLoose`], which stops every export; a model held in
 //! one short place is the warning `part_on_one_tab`.
 //!
-//! **What is asked.** Round the outer edge of each piece of the model's
-//! outline, every [`ASK_EVERY_MM`] or less, a line of **columns** of
-//! stock is walked outward from the outline, [`ASK_EVERY_MM`] apart, as
-//! far as any of the operations reaches and one column more. Each
-//! operation that names the model says how high (from the top) or how
-//! low (from the bottom) it leaves each column:
+//! **What is asked.** The stock is cut, in cut order (the top's
+//! operations in list order, then the bottom's), into square cells
+//! ([`CELL_MM`]) seen from above, each keeping one span of height:
+//! from the highest any bottom side operation cuts it up to, to the
+//! lowest any top side one cuts it down to. **Every** enabled
+//! operation of both sides is cut in, whatever it names:
 //!
-//! - a surface operation, in its own side's view: nothing where no
-//!   part of its cutter can be over the column; a tab's top where the
-//!   column is in a tab's own material (a model tab's bar, or a
-//!   Profile tab's stretch of kerf); else the lowest its tip may be
-//!   near there, which is its floor, or beside the models *to the
-//!   model's edge* the edge line less *Past the edge line* (with what a
-//!   rough leaves above);
-//! - a Profile: its depth within its tool's diameter of the outline,
-//!   whichever side of the outline it cuts on, and where one of its own
-//!   side's tabs that it rises over spans the point of the outline, the
-//!   tab's top (a smooth tab's at that point of its ramp);
-//! - a Pocket: its depth anywhere in the box round its targets.
+//! - a surface operation, in its own side's view, as it leaves the
+//!   lowest of the cell's middle and corners (corners over a model are
+//!   the part, and not asked): nothing where no part of its cutter can
+//!   be over them; a tab's top where they are in a tab's own material
+//!   (a model tab's bar, or a Profile tab's kerf strip on one of its
+//!   targets); else its floor, or beside the models *to the model's
+//!   edge* the edge line less *Past the edge line* (with what a rough
+//!   leaves above);
+//! - any other operation as what it may sweep, in project space: a
+//!   Profile everything within its tool's diameter (and a lead's arc) of
+//!   its targets' outlines, either side, to its depth, but its own
+//!   side's placed tabs it rises over, to their tops, where a tab spans
+//!   the whole cell; a Pocket and a Bore the inside of their closed
+//!   targets, to their depth; a Drill its tool's disc at each target's
+//!   middle; an Engrave its tool's radius either side of its paths, to
+//!   its depth; a V-Carve, an Inlay's female cut and a Photo V-Carve
+//!   their areas and a tool's width beyond, through the stock.
 //!
-//! The **web** of a column after an operation is what is left between
-//! the lowest any top-side operation so far cuts it to and the highest
-//! any bottom-side one cuts it up to.
-//!
-//! **Held** at a point of the outline, after an operation, when along
-//! the line every column out to the first one past everything cut is on
-//! the stock and keeps a web of [`FREE_SKIN_MM`], each column's web
-//! shares that much height with the next one's, and the line does not
-//! come to a model (the model's own outline again, or another model's)
-//! as far as any of the operations' areas reach. Where a model tab's bar
-//! stands at the point the line may also be walked the way the bar
-//! runs. A stretch of held points [`HOLD_LEAST_MM`] long or more holds
-//! the model; shorter stretches hold nothing.
+//! **Held** at a point of a model's outline, after an operation, when the
+//! cell of standing stock beside it (the first outward whose middle is
+//! more than [`FIRST_COLUMN_MM`] from every model's outline) is joined to
+//! the **remainder**: the cells along the stock's outer border that no
+//! operation so far may cut, which the stock is held by. Joined is
+//! through cells, across their sides, in no model, each keeping
+//! [`FREE_SKIN_MM`] of web and sharing that much height with the one
+//! before. So a model is held only through stock that is itself held:
+//! an island a Profile round a drawn outline cuts free holds nothing,
+//! whatever joins the model to it. A stretch of held points
+//! [`HOLD_LEAST_MM`] long or more holds the model; shorter stretches
+//! hold nothing.
 //!
 //! **Where it errs, it errs towards loose.** A fin or a fillet a ball
-//! leaves beside the edge line is never counted: only what no tip may
-//! cut is. A Profile is taken to cut round the model whichever side of
-//! the outline it is on, and a Pocket to clear its targets' whole box.
-//! A tab between two models holds neither. What it does not see: a cut
-//! by an operation that does not name the model (design addendum, open
-//! question 8).
+//! leaves beside the edge line, or beside a tab, is never counted: only
+//! what no tip may cut is. Every swept footprint is grown by half a
+//! cell's diagonal, and a Profile's tab is shrunk by it. A Profile is
+//! taken to cut either side of its outlines, and with a lead all round
+//! them; a V-Carve, an Inlay and a Photo V-Carve through the stock; a
+//! cell any operation may touch on the border is no remainder, so a cut
+//! of the whole stock leaves no remainder. A tab between two models
+//! holds neither.
 
 use super::boundary::{self, BOUNDARY_TOLERANCE_MM};
 use super::{DOMAIN_REACH_MM, Surface, kept};
@@ -105,8 +111,8 @@ use crate::targets::target_profiles;
 use crate::warning::Warning;
 use dc_geometry::{Point, Polyline, Rect, Region, Vec2, area_mm2, intersection, nearest_point};
 use dc_project::{
-    Face, InstanceId, Operation, OperationId, PocketOp, ProfileOp, Project, SideError, TabShape,
-    Turn,
+    Face, FeatureInstance, InstanceId, Operation, OperationId, ProfileOp, Project, SideError,
+    TabShape, ToolId, Turn,
 };
 
 /// A skin of stock under a cut thinner than this holds nothing, mm. The
@@ -135,7 +141,7 @@ pub const HOLD_LEAST_MM: f64 = 2.0;
 /// question 9).
 pub const ONE_PLACE_SHARE: f64 = 0.25;
 
-/// How far outside the outline the first column of stock is asked, mm:
+/// How far outside the outline the stock beside it is first asked, mm:
 /// past the thousandth of a millimetre the outline's booleans keep.
 const FIRST_COLUMN_MM: f64 = 0.05;
 
@@ -147,12 +153,12 @@ const REACH_SLACK_MM: f64 = 0.05;
 /// than a level's section passes it by.
 const ROUGH_PAST_MM: f64 = 0.5;
 
-/// How far from the model's outline a Profile's tab may be found to be
-/// on it, mm.
-const ON_OUTLINE_MM: f64 = 0.05;
+/// The side of a cell of the stock [`holding`] asks, mm.
+const CELL_MM: f64 = 0.5;
 
-/// The most columns walked along one line: 10 m of stock.
-const MOST_COLUMNS: usize = 20_000;
+/// The most cells [`holding`] asks of a stock: larger cells on a larger
+/// stock.
+const MOST_CELLS: usize = 16_000_000;
 
 /// What a surface operation leaves beside its models at a point of
 /// their outline ([`Surface::left_beside`]).
@@ -461,18 +467,18 @@ impl Holding {
     }
 }
 
-/// How each model of `project` that enabled operations of both sides cut
-/// round is held after each of them, in the instances' order, from the
-/// project alone (module docs; S29, S22). None for a project cut from
-/// one side, and none for a model only one side cuts round, which is
-/// `surface_frees_model`'s.
+/// How each model of `project` is held after each enabled operation of
+/// both sides, in the instances' order, from the project alone (module
+/// docs; S29, S22). None for a project cut from one side, and none
+/// while every enabled operation is on one side: what that side alone
+/// frees is `surface_frees_model`'s.
 ///
 /// # Errors
 ///
-/// What stops an operation that cuts round a model from being read: as
+/// What stops an enabled operation of either side from being read: as
 /// [`Surface::of_rough`] and [`Surface::of_finish`] for a surface
-/// operation, as [`crate::generate_profile`] for a Profile's tool,
-/// targets and depth, and [`CamError::MissingDepth`] for a Pocket. A
+/// operation; an unknown tool or target, a tool of no diameter, a
+/// target that cannot be placed, or a missing depth for the others. A
 /// caller that writes programs refuses on any of them: what cannot be
 /// read is not known to hold.
 pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
@@ -482,61 +488,77 @@ pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
     let thickness_mm = thickness_mm(project)?;
     let turn = Turn::of(project).map_err(no_view)?;
     // Cut order: the top's operations in list order, then the bottom's.
+    // Every enabled operation, whatever it names (open question 8).
     let mut cuts = Vec::new();
     for face in [Face::Top, Face::Bottom] {
         let view = project.on_side(face).map_err(no_view)?;
         for operation in view.operations.iter().filter(|o| o.enabled()) {
-            if let Some(cut) = Cutting::of(project, &view, face, operation, thickness_mm)? {
-                cuts.push(cut);
-            }
+            cuts.push(Cutting::of(project, &view, face, operation, thickness_mm)?);
         }
     }
+    let both = [Face::Top, Face::Bottom]
+        .iter()
+        .all(|face| cuts.iter().any(|cut| cut.face == *face));
+    let models: Vec<&FeatureInstance> = project
+        .instances
+        .iter()
+        .filter(|i| is_model(project, i))
+        .collect();
     let Some(first) = cuts.first() else {
         return Ok(Vec::new());
     };
-    let is_model = |definition| {
-        project
-            .definitions
-            .get(definition)
-            .is_some_and(|d| d.model.is_some())
-    };
-    // Every model's outline: a line of columns that comes to one has
-    // come to no standing stock.
-    let mut every = Vec::new();
-    for instance in project.instances.iter().filter(|i| is_model(&i.definition)) {
-        every.extend(boundary::model_outline(project, &first.op, &instance.id)?);
+    if !both || models.is_empty() {
+        return Ok(Vec::new());
     }
-    let models = kept::Outline::of(&every, DOMAIN_REACH_MM);
-    let stock = Rect {
-        min: Point::new(0.0, 0.0),
-        max: Point::new(project.stock.width_mm, project.stock.height_mm),
-    };
-    let mut all = Vec::new();
-    for instance in project.instances.iter().filter(|i| is_model(&i.definition)) {
-        let mine: Vec<&Cutting> = cuts
-            .iter()
-            .filter(|cut| cut.targets.contains(&instance.id))
-            .collect();
-        let both = [Face::Top, Face::Bottom]
-            .iter()
-            .all(|face| mine.iter().any(|cut| cut.face == *face));
-        if !both {
-            continue;
-        }
+    let mut outlines = Vec::with_capacity(models.len());
+    let mut every = Vec::new();
+    for instance in &models {
         let parts = boundary::model_outline(project, &first.op, &instance.id)?;
-        let asking = Asking {
-            instance: &instance.id,
-            mine: &mine,
-            models: models.as_ref(),
-            edges: kept::Outline::of(&parts, kerf_reach_mm(&mine)),
-            stock,
-            turn: &turn,
-            thickness_mm,
-        };
+        every.extend(parts.iter().cloned());
+        outlines.push(parts);
+    }
+    let mut stock = Grid::of(
+        project.stock.width_mm,
+        project.stock.height_mm,
+        thickness_mm,
+        kept::Outline::of(&every, DOMAIN_REACH_MM),
+    );
+    let count = cuts.len();
+    let mut asks: Vec<Vec<PartAsked>> = outlines
+        .iter()
+        .map(|parts| {
+            parts
+                .iter()
+                .map(|part| {
+                    let asked = asked_round(part);
+                    let cells = asked.iter().map(|at| stock.beside(at)).collect();
+                    PartAsked {
+                        freed: vec![count; asked.len()],
+                        asked,
+                        cells,
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    for (k, cut) in cuts.iter().enumerate() {
+        stock.cut(cut, &turn);
+        let reached = stock.reached();
+        for part in asks.iter_mut().flatten() {
+            for (cell, freed) in part.cells.iter().zip(part.freed.iter_mut()) {
+                let joined = cell.is_some_and(|c| reached.get(c).copied().unwrap_or(false));
+                if *freed == count && !joined {
+                    *freed = k;
+                }
+            }
+        }
+    }
+    let mut all = Vec::with_capacity(models.len());
+    for (instance, parts) in models.iter().zip(&asks) {
         // The piece of the outline held least says how the model is held.
         let mut worst: Option<Holding> = None;
-        for part in &parts {
-            let found = asking.part(part, &instance.name);
+        for part in parts {
+            let found = held_part(instance, part, &cuts);
             if worst.as_ref().is_none_or(|w| rank(&found) < rank(w)) {
                 worst = Some(found);
             }
@@ -548,7 +570,7 @@ pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
             perimeter_mm: 0.0,
             held: Vec::new(),
             verdict: Held::Loose,
-            freed_by: mine.last().map(|cut| cut.op.clone()),
+            freed_by: Some(first.op.clone()),
         }));
     }
     Ok(all)
@@ -566,6 +588,14 @@ pub fn loose_parts(project: &Project) -> Result<Vec<CamError>, CamError> {
         .iter()
         .filter_map(|held| held.loose(project))
         .collect())
+}
+
+/// True when `instance` is of a model.
+fn is_model(project: &Project, instance: &FeatureInstance) -> bool {
+    project
+        .definitions
+        .get(&instance.definition)
+        .is_some_and(|d| d.model.is_some())
 }
 
 /// How firmly `holding` holds, for telling the worst of a model's
@@ -591,29 +621,301 @@ fn no_view(reason: SideError) -> CamError {
     }
 }
 
-/// How far from the outline its edges are indexed, mm: past the widest
-/// Profile's kerf.
-fn kerf_reach_mm(mine: &[&Cutting]) -> f64 {
-    mine.iter()
-        .filter_map(|cut| match &cut.cut {
-            Cut::Profile { kerf_mm, .. } => Some(*kerf_mm),
-            Cut::Surface { .. } | Cut::Pocket { .. } => None,
-        })
-        .fold(0.0, f64::max)
-        + 1.0
+/// One piece of a model's outline as [`holding`] asks it.
+struct PartAsked {
+    /// The points asked round its outer edge.
+    asked: Vec<Asked>,
+    /// The cell of standing stock beside each; `None` where there is
+    /// none, which holds nothing.
+    cells: Vec<Option<usize>>,
+    /// After which operation, as its place in cut order, each point is
+    /// first not held; the number of them while it always is.
+    freed: Vec<usize>,
 }
 
-/// An enabled operation that cuts round models, as [`holding`] reads it.
+/// How one piece of `instance`'s outline is held, from when each of
+/// its points is first not held.
+fn held_part(instance: &FeatureInstance, part: &PartAsked, cuts: &[Cutting]) -> Holding {
+    let count = cuts.len();
+    let perimeter_mm: f64 = part.asked.iter().map(|at| at.piece_mm).sum();
+    let stretches = |after: usize| {
+        let held: Vec<bool> = part.freed.iter().map(|k| *k > after).collect();
+        stretches_of(&part.asked, &held)
+    };
+    let freed_by = (0..count)
+        .find(|k| stretches(*k).is_empty())
+        .and_then(|k| cuts.get(k))
+        .map(|cut| cut.op.clone());
+    let held = stretches(count.saturating_sub(1));
+    let all_round = !part.asked.is_empty() && part.freed.iter().all(|k| *k >= count);
+    let places = places_of(&held, perimeter_mm);
+    let verdict = match places.as_slice() {
+        [] => Held::Loose,
+        _ if all_round => Held::AllRound,
+        [(from, to)] if to - from < ONE_PLACE_SHARE * perimeter_mm => Held::OnePlace,
+        several => Held::Places(several.len()),
+    };
+    Holding {
+        instance: instance.id.clone(),
+        name: instance.name.clone(),
+        perimeter_mm,
+        held,
+        verdict,
+        freed_by,
+    }
+}
+
+/// The stock seen from above as square cells, and what stands of each
+/// after the operations cut so far: one span from the highest any
+/// bottom side operation cuts it up to, to the lowest any top side one
+/// cuts it down to (each side cuts from its own face, so what is left
+/// of a column is one span).
+struct Grid {
+    cell_mm: f64,
+    columns: usize,
+    rows: usize,
+    thickness_mm: f64,
+    /// Whether the cell's centre is in a model's outline: the part, and
+    /// never standing stock.
+    in_model: Vec<bool>,
+    /// Every model's outline.
+    models: Option<kept::Outline>,
+    /// What stands of each cell: from, to, mm above the stock bottom.
+    spans: Vec<(f64, f64)>,
+    /// Whether any operation so far may cut the cell at all.
+    touched: Vec<bool>,
+}
+
+impl Grid {
+    /// The uncut stock, `width_mm` × `height_mm` × `thickness_mm`, in
+    /// cells of [`CELL_MM`] (larger on a stock that would have more than
+    /// [`MOST_CELLS`]), with the cells in `models` marked.
+    fn of(width_mm: f64, height_mm: f64, thickness_mm: f64, models: Option<kept::Outline>) -> Self {
+        #[allow(clippy::cast_precision_loss, reason = "a constant under 2^53")]
+        let most = MOST_CELLS as f64;
+        let cell_mm = CELL_MM.max((width_mm * height_mm).max(0.0).sqrt() / most.sqrt());
+        let count = |extent_mm: f64| {
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a whole number from 1 to MOST_CELLS"
+            )]
+            let cells = (extent_mm / cell_mm).ceil().clamp(1.0, most) as usize;
+            cells
+        };
+        let (columns, rows) = (count(width_mm), count(height_mm));
+        let cells = columns * rows;
+        let mut grid = Self {
+            cell_mm,
+            columns,
+            rows,
+            thickness_mm,
+            in_model: vec![false; cells],
+            models: None,
+            spans: vec![(0.0, thickness_mm); cells],
+            touched: vec![false; cells],
+        };
+        if let Some(models) = &models {
+            for index in 0..cells {
+                let centre = grid.centre(index);
+                // A cell within a hair of the outline is the model's:
+                // what is asked of it there is the model's own height.
+                let near = models
+                    .edge_distance_mm(centre)
+                    .is_some_and(|d_mm| d_mm <= FIRST_COLUMN_MM);
+                if let Some(cell) = grid.in_model.get_mut(index) {
+                    *cell = near || models.contains(centre);
+                }
+            }
+        }
+        grid.models = models;
+        grid
+    }
+
+    /// The centre of cell `index`.
+    fn centre(&self, index: usize) -> Point {
+        let (column, row) = (index % self.columns.max(1), index / self.columns.max(1));
+        #[allow(clippy::cast_precision_loss, reason = "under MOST_CELLS")]
+        let (x, y) = (column as f64, row as f64);
+        Point::new((x + 0.5) * self.cell_mm, (y + 0.5) * self.cell_mm)
+    }
+
+    /// The cell `p` is in; `None` off the stock.
+    fn index_at(&self, p: Point) -> Option<usize> {
+        let (x, y) = (p.x / self.cell_mm, p.y / self.cell_mm);
+        if x.is_nan() || y.is_nan() || x < 0.0 || y < 0.0 {
+            return None;
+        }
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "positive, and held to the grid below"
+        )]
+        let (column, row) = (x.floor().min(1e9) as usize, y.floor().min(1e9) as usize);
+        (column < self.columns && row < self.rows).then_some(row * self.columns + column)
+    }
+
+    /// The cells from `from_mm` to `to_mm` along an axis of `count`.
+    fn range(&self, from_mm: f64, to_mm: f64, count: usize) -> Option<(usize, usize)> {
+        let last = count.checked_sub(1)?;
+        let (from, to) = (
+            (from_mm / self.cell_mm).floor(),
+            (to_mm / self.cell_mm).floor(),
+        );
+        if from.is_nan() || to.is_nan() || to < 0.0 {
+            return None;
+        }
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "held to the grid"
+        )]
+        let (from, to) = (from.clamp(0.0, 1e9) as usize, to.min(1e9) as usize);
+        (from <= last).then_some((from, to.min(last)))
+    }
+
+    /// The cell of standing stock beside the point `at` of an outline:
+    /// the first, outward from just off it, whose centre is in no model;
+    /// `None` off the stock, or where there is none within a cell and a
+    /// half.
+    fn beside(&self, at: &Asked) -> Option<usize> {
+        let mut out_mm = FIRST_COLUMN_MM;
+        while out_mm <= FIRST_COLUMN_MM + 1.5 * self.cell_mm {
+            let q = Point::new(
+                at.on.x + at.outward.x * out_mm,
+                at.on.y + at.outward.y * out_mm,
+            );
+            let index = self.index_at(q)?;
+            if !self.in_model.get(index).copied().unwrap_or(true) {
+                return Some(index);
+            }
+            out_mm += self.cell_mm / 4.0;
+        }
+        None
+    }
+
+    /// Cuts `cut` into the cells it may reach: each to the lowest it
+    /// may leave anywhere in the cell.
+    fn cut(&mut self, cut: &Cutting, turn: &Turn) {
+        let Some(area) = cut.area(turn) else {
+            return;
+        };
+        let (Some((c0, c1)), Some((r0, r1))) = (
+            self.range(area.min.x, area.max.x, self.columns),
+            self.range(area.min.y, area.max.y, self.rows),
+        ) else {
+            return;
+        };
+        let half_mm = self.cell_mm / 2.0;
+        for row in r0..=r1 {
+            for column in c0..=c1 {
+                let index = row * self.columns + column;
+                if self.in_model.get(index).copied().unwrap_or(true) {
+                    continue;
+                }
+                let in_model = |q: Point| self.models.as_ref().is_some_and(|m| m.contains(q));
+                let Some(left_mm) = cut.left_at(self.centre(index), half_mm, turn, &in_model)
+                else {
+                    continue;
+                };
+                if let Some(touched) = self.touched.get_mut(index) {
+                    *touched = true;
+                }
+                if let Some(span) = self.spans.get_mut(index) {
+                    match cut.face {
+                        Face::Top => span.1 = span.1.min(left_mm),
+                        Face::Bottom => span.0 = span.0.max(self.thickness_mm - left_mm),
+                    }
+                }
+            }
+        }
+    }
+
+    /// Which cells are joined to the stock's remainder: the cells along
+    /// its outer border that no operation cuts, which the stock is held
+    /// by.
+    fn reached(&self) -> Vec<bool> {
+        let (columns, rows) = (self.columns, self.rows);
+        let seeds: Vec<bool> = (0..self.spans.len())
+            .map(|index| {
+                let (column, row) = (index % columns, index / columns);
+                let border = column == 0 || row == 0 || column + 1 == columns || row + 1 == rows;
+                border && !self.touched.get(index).copied().unwrap_or(true)
+            })
+            .collect();
+        let standing: Vec<bool> = self.in_model.iter().map(|m| !m).collect();
+        reached_from(columns, &self.spans, &standing, &seeds)
+    }
+}
+
+/// Which of a grid of cells `columns` wide are joined to a seed: from
+/// each `seeds` cell, across the sides of cells, through cells that are
+/// `standing` and keep [`FREE_SKIN_MM`] of `spans` (from, to), each
+/// sharing that much height with the cell before it.
+pub(super) fn reached_from(
+    columns: usize,
+    spans: &[(f64, f64)],
+    standing: &[bool],
+    seeds: &[bool],
+) -> Vec<bool> {
+    let count = spans.len();
+    let mut reached = vec![false; count];
+    if columns == 0 {
+        return reached;
+    }
+    // Not a number is no web.
+    let thick = |index: usize| {
+        standing.get(index).copied().unwrap_or(false)
+            && spans
+                .get(index)
+                .is_some_and(|(from, to)| to - from >= FREE_SKIN_MM)
+    };
+    let mut queue: Vec<usize> = (0..count)
+        .filter(|index| seeds.get(*index).copied().unwrap_or(false) && thick(*index))
+        .collect();
+    for index in &queue {
+        if let Some(cell) = reached.get_mut(*index) {
+            *cell = true;
+        }
+    }
+    while let Some(index) = queue.pop() {
+        let Some(&(from, to)) = spans.get(index) else {
+            continue;
+        };
+        let column = index % columns;
+        let neighbours = [
+            (column > 0).then(|| index - 1),
+            (column + 1 < columns).then(|| index + 1),
+            index.checked_sub(columns),
+            Some(index + columns).filter(|i| *i < count),
+        ];
+        for next in neighbours.into_iter().flatten() {
+            if reached.get(next).copied().unwrap_or(true) || !thick(next) {
+                continue;
+            }
+            let Some(&(next_from, next_to)) = spans.get(next) else {
+                continue;
+            };
+            if to.min(next_to) - from.max(next_from) >= FREE_SKIN_MM {
+                if let Some(cell) = reached.get_mut(next) {
+                    *cell = true;
+                }
+                queue.push(next);
+            }
+        }
+    }
+    reached
+}
+
+/// An enabled operation as [`holding`] reads it.
 struct Cutting {
     op: OperationId,
     /// The side it cuts from.
     face: Face,
-    /// The instances it names.
-    targets: Vec<InstanceId>,
     cut: Cut,
 }
 
-/// What an operation cuts round a model.
+/// What an operation may cut.
 enum Cut {
     /// A surface operation, in its side's view.
     Surface {
@@ -623,21 +925,100 @@ enum Cut {
         /// Where its cutter's centre may be; `None` when nowhere.
         reach: Option<kept::Outline>,
     },
-    /// A Profile: its kerf's width from the outline, the height it cuts
-    /// to in its view, and its tabs, in project space.
-    Profile {
-        kerf_mm: f64,
-        cut_z_mm: f64,
-        tabs: Vec<ProfileTab>,
-    },
-    /// A Pocket: the box round its targets, in project space, and the
-    /// height it cuts to in its view.
-    Pocket { area: Option<Rect>, cut_z_mm: f64 },
+    /// Any other: what it may sweep, in project space.
+    Swept(Swept),
+}
+
+/// What an operation other than a surface one may cut, seen from
+/// above, in project space: everything within `reach_mm` of its
+/// targets' paths, and, for a kind that clears inside them, everything
+/// inside their closed ones; down to one height, but where a tab of a
+/// Profile's own stands.
+struct Swept {
+    /// Every path, for its distance; `None` for none.
+    paths: Option<kept::Outline>,
+    /// The closed paths it clears inside; `None` for a kind that cuts
+    /// along its paths only.
+    inside: Option<kept::Outline>,
+    reach_mm: f64,
+    /// The box round everything it may cut.
+    area: Option<Rect>,
+    /// The height it cuts to in its view, mm above the bed; below 0 for
+    /// a cut through.
+    cut_z_mm: f64,
+    /// A Profile's placed tabs it rises over.
+    tabs: Vec<ProfileTab>,
+}
+
+/// How far below the bed a cut taken to go through is, mm.
+const THROUGH_MM: f64 = 1.0;
+
+impl Swept {
+    /// What sweeps `paths`, those and their inside when `inside`, within
+    /// `reach_mm`, to `cut_z_mm`.
+    fn of(paths: &[Polyline], inside: bool, reach_mm: f64, cut_z_mm: f64) -> Self {
+        // Past the reach by more than any cell's half diagonal.
+        let index_mm = reach_mm + 4.0;
+        let area = paths
+            .iter()
+            .filter_map(Polyline::bounds)
+            .reduce(|a, b| a.including(b.min).including(b.max))
+            .map(|r| grow(r, index_mm));
+        let closed: Vec<Polyline> = paths.iter().filter(|p| p.is_closed()).cloned().collect();
+        Self {
+            paths: kept::Outline::of_paths(paths, index_mm),
+            inside: if inside {
+                kept::Outline::of_paths(&closed, 0.0)
+            } else {
+                None
+            },
+            reach_mm,
+            area,
+            cut_z_mm,
+            tabs: Vec::new(),
+        }
+    }
+
+    /// The lowest it leaves the cell round `p`, `half_mm` either way, in
+    /// its view; `None` where it cuts none of it.
+    fn left_at(&self, p: Point, half_mm: f64) -> Option<f64> {
+        let area = self.area?;
+        if !in_rect(grow(area, half_mm), p) {
+            return None;
+        }
+        // Every point of the cell is within its half diagonal of `p`.
+        let margin_mm = half_mm * std::f64::consts::SQRT_2;
+        let near = self
+            .paths
+            .as_ref()
+            .and_then(|paths| paths.edge_distance_mm(p))
+            .is_some_and(|d_mm| d_mm <= self.reach_mm + margin_mm);
+        let inside = self
+            .inside
+            .as_ref()
+            .is_some_and(|inside| inside.contains(p));
+        if !(near || inside) {
+            return None;
+        }
+        let tab_mm = self
+            .tabs
+            .iter()
+            .filter_map(|tab| tab.top_near(p, self.reach_mm + margin_mm, margin_mm, self.cut_z_mm))
+            .fold(f64::NEG_INFINITY, f64::max);
+        Some(self.cut_z_mm.max(tab_mm))
+    }
+}
+
+/// `rect` grown by `by_mm` all round.
+fn grow(rect: Rect, by_mm: f64) -> Rect {
+    Rect {
+        min: Point::new(rect.min.x - by_mm, rect.min.y - by_mm),
+        max: Point::new(rect.max.x + by_mm, rect.max.y + by_mm),
+    }
 }
 
 /// A placed tab a Profile rises over.
 struct ProfileTab {
-    instance: InstanceId,
     /// The outline it is on, placed in project space.
     outline: Polyline,
     /// Where along that outline it is centred, mm.
@@ -649,13 +1030,16 @@ struct ProfileTab {
 }
 
 impl ProfileTab {
-    /// The tab's top at the point `on` of the outline, in its Profile's
-    /// view; `None` where it does not span the point. A square tab is
-    /// its top along its width; a smooth one is a ramp from the cut's
-    /// floor at each end of its width up to its top at the middle.
-    fn top_at(&self, on: Point, cut_z_mm: f64) -> Option<f64> {
-        let near = nearest_point(&self.outline, on)?;
-        if near.gap_mm > ON_OUTLINE_MM {
+    /// The tab's top over the whole of a cell round `p`, in its
+    /// Profile's view: `p` within `gap_mm` of the tab's outline, and
+    /// the stretch of it within `margin_mm` of the point nearest `p`
+    /// all under the tab; `None` otherwise. A square tab is its top
+    /// along its width; a smooth one is a ramp from the cut's floor at
+    /// each end of its width up to its top at the middle, taken at the
+    /// cell's lower end.
+    fn top_near(&self, p: Point, gap_mm: f64, margin_mm: f64, cut_z_mm: f64) -> Option<f64> {
+        let near = nearest_point(&self.outline, p)?;
+        if near.gap_mm > gap_mm {
             return None;
         }
         let length_mm = self.outline.length_mm();
@@ -664,7 +1048,7 @@ impl ProfileTab {
             apart_mm.min(length_mm - apart_mm)
         } else {
             apart_mm
-        };
+        } + margin_mm;
         let half_mm = self.width_mm / 2.0;
         if !(half_mm > 0.0 && apart_mm <= half_mm) {
             return None;
@@ -678,37 +1062,128 @@ impl ProfileTab {
 
 impl Cutting {
     /// `operation` of `view`, the view of `project` with `face` up, as
-    /// what it cuts round its targets; `None` for a kind that cuts
-    /// round nothing [`holding`] counts.
+    /// what it may cut.
     fn of(
         project: &Project,
         view: &Project,
         face: Face,
         operation: &Operation,
         thickness_mm: f64,
-    ) -> Result<Option<Self>, CamError> {
-        let (targets, cut) = match operation {
-            Operation::SurfaceRough(op) => (
-                &op.targets,
-                Self::surface(Surface::of_rough(view, op)?, true),
-            ),
-            Operation::SurfaceFinish(op) => (
-                &op.targets,
-                Self::surface(Surface::of_finish(view, op)?, false),
-            ),
-            Operation::Profile(op) => (
-                &op.targets,
-                Self::profile(project, view, face, op, thickness_mm)?,
-            ),
-            Operation::Pocket(op) => (&op.targets, Self::pocket(project, op, thickness_mm)?),
-            _ => return Ok(None),
+    ) -> Result<Self, CamError> {
+        let id = operation.id();
+        let depth = |set_mm: Option<f64>, allowance_mm: f64| {
+            cut_depth_mm(id, set_mm, thickness_mm, allowance_mm).map(|d_mm| thickness_mm - d_mm)
         };
-        Ok(Some(Self {
-            op: operation.id().clone(),
+        let diameter = |tool: &ToolId| -> Result<f64, CamError> {
+            let tool = tool_of(view, id, tool)?;
+            check_diameter(tool)?;
+            Ok(tool.diameter_mm)
+        };
+        let through = -THROUGH_MM;
+        let paths = |targets: &[InstanceId]| placed_paths(project, id, targets);
+        let cut = match operation {
+            Operation::SurfaceRough(op) => Self::surface(Surface::of_rough(view, op)?, true),
+            Operation::SurfaceFinish(op) => Self::surface(Surface::of_finish(view, op)?, false),
+            Operation::Profile(op) => {
+                // Its kerf either side of the outline, and a lead's arc
+                // and overcut beyond it.
+                let lead_mm = op.lead.as_ref().map_or(0.0, |lead| {
+                    2.0 * lead.radius_mm.abs() + lead.overcut_mm.abs()
+                });
+                let mut swept = Swept::of(
+                    &paths(&op.targets)?,
+                    false,
+                    diameter(&op.tool)? + lead_mm,
+                    depth(op.depth_mm, op.through_cut_allowance_mm)?,
+                );
+                swept.tabs = profile_tabs(project, view, face, op, swept.cut_z_mm)?;
+                Cut::Swept(swept)
+            }
+            Operation::Pocket(op) => {
+                diameter(&op.tool)?;
+                Cut::Swept(Swept::of(
+                    &paths(&op.targets)?,
+                    true,
+                    0.0,
+                    depth(op.depth_mm, op.through_cut_allowance_mm)?,
+                ))
+            }
+            Operation::Drill(op) => {
+                // A plunge of the tool at each target's middle.
+                let radius_mm = diameter(&op.tool)? / 2.0;
+                let discs: Vec<Polyline> = paths(&op.targets)?
+                    .iter()
+                    .filter_map(Polyline::bounds)
+                    .map(|b| {
+                        let middle =
+                            Point::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0);
+                        Polyline::circle(middle, radius_mm)
+                    })
+                    .collect();
+                Cut::Swept(Swept::of(
+                    &discs,
+                    true,
+                    0.0,
+                    depth(op.depth_mm, op.through_cut_allowance_mm)?,
+                ))
+            }
+            Operation::Bore(op) => {
+                diameter(&op.tool)?;
+                Cut::Swept(Swept::of(
+                    &paths(&op.targets)?,
+                    true,
+                    0.0,
+                    depth(op.depth_mm, op.through_cut_allowance_mm)?,
+                ))
+            }
+            Operation::Engrave(op) => Cut::Swept(Swept::of(
+                &paths(&op.targets)?,
+                false,
+                diameter(&op.tool)? / 2.0,
+                depth(op.depth_mm, op.through_cut_allowance_mm)?,
+            )),
+            // How deep a V-bit goes is the carving's: taken through.
+            Operation::VCarve(op) => Cut::Swept(Swept::of(
+                &paths(&op.targets)?,
+                true,
+                diameter(&op.tool)? / 2.0,
+                through,
+            )),
+            Operation::Inlay(op) => {
+                let mut all = paths(&op.targets)?;
+                all.extend(paths(&op.boundary)?);
+                Cut::Swept(Swept::of(
+                    &all,
+                    true,
+                    diameter(&op.tool)? + op.margin_mm.unwrap_or(0.0).abs(),
+                    through,
+                ))
+            }
+            Operation::PhotoVCarve(op) => {
+                // The picture's rectangle; the whole stock when it is
+                // not found.
+                let rect = project
+                    .bitmaps
+                    .iter()
+                    .find(|b| b.id == op.image)
+                    .map_or_else(
+                        || {
+                            Polyline::rect(
+                                Point::new(0.0, 0.0),
+                                project.stock.width_mm,
+                                project.stock.height_mm,
+                            )
+                        },
+                        |b| Polyline::rect(Point::new(b.x_mm, b.y_mm), b.width_mm, b.height_mm),
+                    );
+                Cut::Swept(Swept::of(&[rect], true, diameter(&op.tool)? / 2.0, through))
+            }
+        };
+        Ok(Self {
+            op: id.clone(),
             face,
-            targets: targets.clone(),
             cut,
-        }))
+        })
     }
 
     fn surface(surface: Surface, rough: bool) -> Cut {
@@ -719,375 +1194,125 @@ impl Cutting {
         }
     }
 
-    fn profile(
-        project: &Project,
-        view: &Project,
-        face: Face,
-        op: &ProfileOp,
-        thickness_mm: f64,
-    ) -> Result<Cut, CamError> {
-        let tool = tool_of(view, &op.id, &op.tool)?;
-        check_diameter(tool)?;
-        let depth_mm = cut_depth_mm(
-            &op.id,
-            op.depth_mm,
-            thickness_mm,
-            op.through_cut_allowance_mm,
-        )?;
-        let cut_z_mm = thickness_mm - depth_mm;
-        // The tabs it rises over, as its own view has them; each where
-        // its instance puts it in project space, which is the same
-        // place of the stock from either side.
-        let crossed = crate::placed_tabs::crossed_by(view, op)?;
-        let tabs = project
-            .tabs
-            .iter()
-            .filter(|tab| tab.face == face && crossed.contains(&tab.id))
-            .filter(|tab| tab.height_mm > cut_z_mm)
-            .filter_map(|tab| {
-                let instance = project.instances.iter().find(|i| i.id == tab.instance)?;
-                let drawn = project
-                    .definitions
-                    .get(&instance.definition)?
-                    .profiles
-                    .get(tab.profile)?;
-                let outline = instance.transform.apply_polyline(drawn).ok()?;
-                let at = instance.transform.apply(Point::new(tab.x_mm, tab.y_mm));
-                let at_mm = nearest_point(&outline, at)?.along_mm;
-                Some(ProfileTab {
-                    instance: tab.instance.clone(),
-                    outline,
-                    at_mm,
-                    width_mm: tab.width_mm,
-                    top_z_mm: tab.height_mm,
-                    shape: tab.shape,
+    /// The box round everything it may cut, in project space.
+    fn area(&self, turn: &Turn) -> Option<Rect> {
+        match &self.cut {
+            Cut::Surface { surface, .. } => {
+                let by_mm = surface.tip.radius_mm().max(ROUGH_PAST_MM) + 1.0;
+                let area = grow(surface.area, by_mm);
+                Some(match self.face {
+                    Face::Top => area,
+                    Face::Bottom => {
+                        let (a, b) = (turn.point(area.min), turn.point(area.max));
+                        Rect::from_point(a).including(b)
+                    }
                 })
-            })
-            .collect();
-        Ok(Cut::Profile {
-            kerf_mm: tool.diameter_mm,
-            cut_z_mm,
-            tabs,
-        })
+            }
+            Cut::Swept(swept) => swept.area,
+        }
     }
 
-    fn pocket(project: &Project, op: &PocketOp, thickness_mm: f64) -> Result<Cut, CamError> {
-        let depth_mm = cut_depth_mm(
-            &op.id,
-            op.depth_mm,
-            thickness_mm,
-            op.through_cut_allowance_mm,
-        )?;
-        let mut area: Option<Rect> = None;
-        for profile in target_profiles(project, &op.id, &op.targets) {
-            if let Some(bounds) = profile?.placed()?.bounds() {
-                area = Some(match area {
-                    None => bounds,
-                    Some(a) => a.including(bounds.min).including(bounds.max),
-                });
+    /// The lowest it leaves the cell round the project's point `p`,
+    /// `half_mm` either way, in its view; `None` where it cuts none of
+    /// it. A corner of the cell `in_model`, or in a surface operation's
+    /// own outline of its models, is the part, not stock, and is not
+    /// asked of a surface operation; its middle always is.
+    fn left_at(
+        &self,
+        p: Point,
+        half_mm: f64,
+        turn: &Turn,
+        in_model: &dyn Fn(Point) -> bool,
+    ) -> Option<f64> {
+        match &self.cut {
+            Cut::Surface {
+                surface,
+                rough,
+                reach,
+            } => {
+                let reach = reach.as_ref()?;
+                // Its middle and its corners: the lowest any is cut to.
+                [
+                    (0.0, 0.0),
+                    (-1.0, -1.0),
+                    (1.0, -1.0),
+                    (-1.0, 1.0),
+                    (1.0, 1.0),
+                ]
+                .iter()
+                .map(|(dx, dy)| Point::new(p.x + dx * half_mm, p.y + dy * half_mm))
+                .enumerate()
+                .filter(|(k, q)| *k == 0 || !in_model(*q))
+                .filter_map(|(k, q)| {
+                    let seen = match self.face {
+                        Face::Top => q,
+                        Face::Bottom => turn.point(q),
+                    };
+                    // A corner in the operation's own outline of its
+                    // models is over the part.
+                    if k > 0 && surface.outline.iter().any(|part| part.contains_point(seen)) {
+                        return None;
+                    }
+                    surface.column_stands(reach, *rough, seen)
+                })
+                .reduce(f64::min)
             }
+            Cut::Swept(swept) => swept.left_at(p, half_mm),
         }
-        Ok(Cut::Pocket {
-            area,
-            cut_z_mm: thickness_mm - depth_mm,
-        })
     }
+}
+
+/// The placed paths of `targets`, project space.
+fn placed_paths(
+    project: &Project,
+    op: &OperationId,
+    targets: &[InstanceId],
+) -> Result<Vec<Polyline>, CamError> {
+    target_profiles(project, op, targets)
+        .map(|profile| profile?.placed())
+        .collect()
+}
+
+/// The placed tabs of `face` that the Profile `op` of `view` rises over
+/// above `cut_z_mm`, each where its instance puts it in project space,
+/// which is the same place of the stock from either side.
+fn profile_tabs(
+    project: &Project,
+    view: &Project,
+    face: Face,
+    op: &ProfileOp,
+    cut_z_mm: f64,
+) -> Result<Vec<ProfileTab>, CamError> {
+    let crossed = crate::placed_tabs::crossed_by(view, op)?;
+    Ok(project
+        .tabs
+        .iter()
+        .filter(|tab| tab.face == face && crossed.contains(&tab.id))
+        .filter(|tab| tab.height_mm > cut_z_mm)
+        .filter_map(|tab| {
+            let instance = project.instances.iter().find(|i| i.id == tab.instance)?;
+            let drawn = project
+                .definitions
+                .get(&instance.definition)?
+                .profiles
+                .get(tab.profile)?;
+            let outline = instance.transform.apply_polyline(drawn).ok()?;
+            let at = instance.transform.apply(Point::new(tab.x_mm, tab.y_mm));
+            let at_mm = nearest_point(&outline, at)?.along_mm;
+            Some(ProfileTab {
+                outline,
+                at_mm,
+                width_mm: tab.width_mm,
+                top_z_mm: tab.height_mm,
+                shape: tab.shape,
+            })
+        })
+        .collect())
 }
 
 /// True when `p` is in `rect`, its edges included.
 fn in_rect(rect: Rect, p: Point) -> bool {
     p.x >= rect.min.x && p.x <= rect.max.x && p.y >= rect.min.y && p.y <= rect.max.y
-}
-
-/// What [`holding`] asks of one model.
-struct Asking<'a> {
-    instance: &'a InstanceId,
-    /// The operations that name it, in cut order.
-    mine: &'a [&'a Cutting],
-    /// Every model's outline.
-    models: Option<&'a kept::Outline>,
-    /// The model's own outline's edges, for a Profile's kerf.
-    edges: Option<kept::Outline>,
-    stock: Rect,
-    turn: &'a Turn,
-    thickness_mm: f64,
-}
-
-/// A column of stock on a line outward of the outline.
-pub(super) struct Column {
-    /// Whether it is on the stock.
-    pub(super) on_stock: bool,
-    /// Whether it is in a model's outline.
-    pub(super) in_model: bool,
-    /// The first operation, as its place in the model's, that cuts it;
-    /// the number of them when none does.
-    pub(super) first_cut: usize,
-    /// The first operation, as its place in the model's, after which
-    /// the column's web holds nothing; the number of them when it
-    /// always holds.
-    pub(super) thin_after: usize,
-    /// What is left of it after each operation: from, to, mm above the
-    /// stock bottom.
-    pub(super) spans: Vec<(f64, f64)>,
-}
-
-impl Asking<'_> {
-    /// The point of `face`'s view that the project's point `p` is.
-    fn seen(&self, face: Face, p: Point) -> Point {
-        match face {
-            Face::Top => p,
-            Face::Bottom => self.turn.point(p),
-        }
-    }
-
-    /// How one piece of the model's outline is held.
-    fn part(&self, part: &Region, name: &str) -> Holding {
-        let asked = asked_round(part);
-        let count = self.mine.len();
-        // After which operation each point is first not held.
-        let freed: Vec<usize> = asked.iter().map(|at| self.freed_after(at)).collect();
-        let perimeter_mm: f64 = asked.iter().map(|at| at.piece_mm).sum();
-        let stretches = |after: usize| {
-            let held: Vec<bool> = freed.iter().map(|k| *k > after).collect();
-            stretches_of(&asked, &held)
-        };
-        let freed_by = (0..count)
-            .find(|k| stretches(*k).is_empty())
-            .and_then(|k| self.mine.get(k))
-            .map(|cut| cut.op.clone());
-        let held = stretches(count.saturating_sub(1));
-        let all_round = !asked.is_empty() && freed.iter().all(|k| *k >= count);
-        let places = places_of(&held, perimeter_mm);
-        let verdict = match places.as_slice() {
-            [] => Held::Loose,
-            _ if all_round => Held::AllRound,
-            [(from, to)] if to - from < ONE_PLACE_SHARE * perimeter_mm => Held::OnePlace,
-            several => Held::Places(several.len()),
-        };
-        Holding {
-            instance: self.instance.clone(),
-            name: name.to_owned(),
-            perimeter_mm,
-            held,
-            verdict,
-            freed_by,
-        }
-    }
-
-    /// The first operation, as its place in the model's, after which
-    /// the outline is not held at `at`; the number of them when it is
-    /// held after every one.
-    fn freed_after(&self, at: &Asked) -> usize {
-        // Outward across the outline, and the way each model tab's bar
-        // that stands at the point runs.
-        let first = Point::new(
-            at.on.x + at.outward.x * FIRST_COLUMN_MM,
-            at.on.y + at.outward.y * FIRST_COLUMN_MM,
-        );
-        let mut ways = vec![at.outward];
-        for cut in self.mine {
-            let Cut::Surface { surface, .. } = &cut.cut else {
-                continue;
-            };
-            let seen = self.seen(cut.face, first);
-            for tab in &surface.tabs {
-                let Some(out) = tab.outward() else {
-                    continue;
-                };
-                if !tab.stands_at(seen) {
-                    continue;
-                }
-                // A direction of the view, in project space.
-                let tip = self.seen(cut.face, Point::new(seen.x + out.x, seen.y + out.y));
-                let way = Vec2::new(tip.x - first.x, tip.y - first.y);
-                if ways.iter().all(|w| (w.x - way.x).hypot(w.y - way.y) > 1e-6) {
-                    ways.push(way);
-                }
-            }
-        }
-        ways.into_iter()
-            .map(|way| self.freed_along(at, way))
-            .max()
-            .unwrap_or(0)
-    }
-
-    /// [`Asking::freed_after`], along the line of columns from the
-    /// point `at` of the outline the way `way` goes.
-    fn freed_along(&self, at: &Asked, way: Vec2) -> usize {
-        let count = self.mine.len();
-        // Where each Profile leaves the stock at this point of the
-        // outline, in its view: the same for every column of its kerf.
-        let at_outline: Vec<Option<f64>> = self
-            .mine
-            .iter()
-            .map(|cut| match &cut.cut {
-                Cut::Profile { cut_z_mm, tabs, .. } => Some(
-                    tabs.iter()
-                        .filter(|tab| &tab.instance == self.instance)
-                        .filter_map(|tab| tab.top_at(at.on, *cut_z_mm))
-                        .fold(*cut_z_mm, f64::max),
-                ),
-                Cut::Surface { .. } | Cut::Pocket { .. } => None,
-            })
-            .collect();
-        let mut columns: Vec<Column> = Vec::new();
-        // Whether the walk came to a column past everything cut, and
-        // whether some surface operation does not cut the first column.
-        let (mut ended, mut beside_uncut) = (false, false);
-        for step in 0..MOST_COLUMNS {
-            #[allow(clippy::cast_precision_loss, reason = "under 20 000")]
-            let out_mm = FIRST_COLUMN_MM + ASK_EVERY_MM * step as f64;
-            let q = Point::new(at.on.x + way.x * out_mm, at.on.y + way.y * out_mm);
-            let mut within = false;
-            let (mut top_mm, mut bottom_mm) = (self.thickness_mm, 0.0_f64);
-            let mut column = Column {
-                on_stock: in_rect(self.stock, q),
-                in_model: self.models.is_some_and(|models| models.contains(q)),
-                first_cut: count,
-                thin_after: count,
-                spans: Vec::with_capacity(count),
-            };
-            for (k, (cut, at_outline)) in self.mine.iter().zip(&at_outline).enumerate() {
-                let seen = self.seen(cut.face, q);
-                // The height the operation leaves the column at, in its
-                // view; and whether the column is as far as it reaches.
-                let left_mm = match &cut.cut {
-                    Cut::Surface {
-                        surface,
-                        rough,
-                        reach,
-                    } => {
-                        // Half a millimetre past its area no part of
-                        // its cutter is over a column.
-                        let area = surface.area;
-                        within |= in_rect(
-                            Rect {
-                                min: Point::new(
-                                    area.min.x - ASK_EVERY_MM,
-                                    area.min.y - ASK_EVERY_MM,
-                                ),
-                                max: Point::new(
-                                    area.max.x + ASK_EVERY_MM,
-                                    area.max.y + ASK_EVERY_MM,
-                                ),
-                            },
-                            seen,
-                        );
-                        reach
-                            .as_ref()
-                            .and_then(|reach| surface.column_stands(reach, *rough, seen))
-                    }
-                    Cut::Profile { kerf_mm, .. } => {
-                        let in_kerf = self
-                            .edges
-                            .as_ref()
-                            .and_then(|edges| edges.edge_distance_mm(q))
-                            .is_some_and(|d_mm| d_mm <= *kerf_mm);
-                        within |= in_kerf;
-                        if in_kerf { *at_outline } else { None }
-                    }
-                    Cut::Pocket { area, cut_z_mm } => {
-                        let inside = area.is_some_and(|area| in_rect(area, q));
-                        within |= inside;
-                        inside.then_some(*cut_z_mm)
-                    }
-                };
-                if step == 0 && left_mm.is_none() && matches!(cut.cut, Cut::Surface { .. }) {
-                    beside_uncut = true;
-                }
-                if let Some(left_mm) = left_mm {
-                    column.first_cut = column.first_cut.min(k);
-                    match cut.face {
-                        Face::Top => top_mm = top_mm.min(left_mm),
-                        Face::Bottom => bottom_mm = bottom_mm.max(self.thickness_mm - left_mm),
-                    }
-                }
-                // Not a number is no web.
-                let thin = !matches!(
-                    (top_mm - bottom_mm).partial_cmp(&FREE_SKIN_MM),
-                    Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)
-                );
-                if thin && column.thin_after == count {
-                    column.thin_after = k;
-                }
-                column.spans.push((bottom_mm, top_mm));
-            }
-            columns.push(column);
-            if !within {
-                // One column past everything any of them reaches.
-                ended = true;
-                break;
-            }
-        }
-        if !ended {
-            // The walk was stopped short of standing stock.
-            return 0;
-        }
-        // Where a surface operation's cutter cannot come beside the
-        // model (a notch narrower than it, a neighbour, a shape kept
-        // out of), what stands there may stand on a model alone: then a
-        // model anywhere on the way, as far as the operations' areas
-        // reach, is no standing stock.
-        if beside_uncut && columns.iter().any(|column| column.in_model) {
-            return 0;
-        }
-        freed_of(&columns, count)
-    }
-}
-
-/// The first of `count` operations, as its place in the model's, after
-/// which the line of `columns` from a point of the outline out to the
-/// first column past everything cut no longer joins the model to the
-/// standing stock; `count` when it always does. After an operation, a
-/// column is asked when it, or a column past the one before it, has been
-/// cut, so that the line runs out to the first column past everything
-/// cut so far; the first column is asked from the start. Every column
-/// asked must be on the stock, in no model, keep a web of
-/// [`FREE_SKIN_MM`], and share that much height with the next one.
-pub(super) fn freed_of(columns: &[Column], count: usize) -> usize {
-    // After which operation each column is first asked: when it, or
-    // a column past the one before it, is first cut, so that it is
-    // no farther out than the first column past everything cut so
-    // far. The first column is asked from the start.
-    let mut asked_after = vec![count; columns.len()];
-    let mut cut_beyond = count;
-    for (index, column) in columns.iter().enumerate().rev() {
-        // Here `cut_beyond` is the first operation to cut a column
-        // past this one.
-        if let Some(next) = asked_after.get_mut(index + 1) {
-            *next = cut_beyond.min(column.first_cut);
-        }
-        cut_beyond = cut_beyond.min(column.first_cut);
-    }
-    if let Some(first) = asked_after.first_mut() {
-        *first = 0;
-    }
-    let mut freed = count;
-    for (column, asked) in columns.iter().zip(&asked_after) {
-        if *asked >= count {
-            continue;
-        }
-        if !column.on_stock || column.in_model {
-            freed = freed.min(*asked);
-        }
-        freed = freed.min(column.thin_after.max(*asked));
-    }
-    for (pair, asked) in columns.windows(2).zip(asked_after.iter().skip(1)) {
-        let [near, far] = pair else {
-            continue;
-        };
-        if *asked >= count {
-            continue;
-        }
-        for (k, (a, b)) in near.spans.iter().zip(&far.spans).enumerate() {
-            let shared_mm = a.1.min(b.1) - a.0.max(b.0);
-            if shared_mm.is_nan() || shared_mm < FREE_SKIN_MM {
-                freed = freed.min(k.max(*asked));
-                break;
-            }
-        }
-    }
-    freed
 }
 
 /// The places `stretches` hold an outline `perimeter_mm` long at:

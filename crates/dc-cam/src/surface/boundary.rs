@@ -606,15 +606,6 @@ impl TabFootprint {
             Plan::Bridge(bridge) => bridge.holds(p, 0.0),
         }
     }
-
-    /// The way a model tab's bar runs out from its model, a unit vector;
-    /// `None` for a Profile's tab, which is as wide as its kerf.
-    pub(crate) fn outward(&self) -> Option<dc_geometry::Vec2> {
-        match &self.plan {
-            Plan::Kerf(_) => None,
-            Plan::Bridge(bridge) => Some(bridge.outward()),
-        }
-    }
 }
 
 impl KerfStrip {

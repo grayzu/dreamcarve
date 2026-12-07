@@ -147,11 +147,6 @@ impl Bridge {
         !self.models.contains(p) || self.models.edge_within(p, within_mm)
     }
 
-    /// The way the bar runs out from its model: a unit vector.
-    pub(super) fn outward(&self) -> Vec2 {
-        self.out
-    }
-
     /// The bar's four corners, counter-clockwise.
     fn corners(&self) -> [Point; 4] {
         let at = |outward_mm: f64, across_mm: f64| {
