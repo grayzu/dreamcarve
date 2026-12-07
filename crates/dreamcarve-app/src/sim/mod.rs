@@ -29,6 +29,7 @@
 //! window's tests read them.
 
 mod controls;
+mod mesh_worker;
 pub(crate) mod renderer;
 
 use std::collections::hash_map::DefaultHasher;

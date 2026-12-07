@@ -295,6 +295,28 @@ fn triangles_that_fit(max_buffer: u64, held: u64) -> usize {
     usize::try_from(room / (3 * MODEL_VERTEX_BYTES) as u64).unwrap_or(usize::MAX)
 }
 
+/// A model's triangles as the mesh pass takes them, made away from the
+/// GPU: on the window's thread for a small model, on a thread of its
+/// own for a large one (`sim::mesh_worker`), and sent by
+/// [`StockRenderer::set_mesh_vertices`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeshVertices {
+    bytes: Vec<u8>,
+    /// How many triangles the mesh has, those of no area with them.
+    triangles: usize,
+}
+
+impl MeshVertices {
+    /// The vertices of `mesh`. It reads every triangle.
+    #[must_use]
+    pub fn of(mesh: &TriMesh) -> Self {
+        Self {
+            bytes: mesh_bytes(mesh),
+            triangles: mesh.triangles().len(),
+        }
+    }
+}
+
 /// `mesh`'s triangles as the GPU takes them: three corners a triangle,
 /// none shared, each a place and its face's direction, one long and
 /// outward by the face's winding. A triangle of no area has no
@@ -1007,17 +1029,36 @@ impl StockRenderer {
     /// has a buffer for, or than may be kept with those already there;
     /// nothing is sent.
     pub fn set_mesh(&mut self, key: u64, mesh: &TriMesh) -> Result<(), RenderError> {
-        let triangles = mesh.triangles().len();
+        self.room_for(mesh.triangles().len())?;
+        self.set_mesh_vertices(key, &MeshVertices::of(mesh))
+    }
+
+    /// [`Self::set_mesh`] with the vertices made already, on whatever
+    /// thread made them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::set_mesh`].
+    pub fn set_mesh_vertices(
+        &mut self,
+        key: u64,
+        vertices: &MeshVertices,
+    ) -> Result<(), RenderError> {
+        self.room_for(vertices.triangles)?;
+        let corners = count(vertices.bytes.len() / MODEL_VERTEX_BYTES);
+        let buffer = self.vertex_buffer("sim.model", &vertices.bytes);
+        self.meshes.insert(key, (buffer, corners));
+        self.stale = true;
+        Ok(())
+    }
+
+    /// Whether `triangles` more may be kept on the GPU.
+    fn room_for(&self, triangles: usize) -> Result<(), RenderError> {
         let held: u64 = self.meshes.values().map(|(buffer, _)| buffer.size()).sum();
         let most = triangles_that_fit(self.max_buffer, held);
         if triangles > most {
             return Err(RenderError::ModelTooLarge { triangles, most });
         }
-        let bytes = mesh_bytes(mesh);
-        let corners = count(bytes.len() / MODEL_VERTEX_BYTES);
-        let buffer = self.vertex_buffer("sim.model", &bytes);
-        self.meshes.insert(key, (buffer, corners));
-        self.stale = true;
         Ok(())
     }
 
