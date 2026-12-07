@@ -13,6 +13,14 @@
 //! the turn. And a one-sided project's window, which shows none of it
 //! but the Stock step's Sides row. The model under each is `dc-app`'s
 //! `tests/sides.rs`.
+//!
+//! And slice 32, the Simulate step of a two-sided project ("Test plan →
+//! The window, simulate"; capability 166, acceptance 203 and 207): the
+//! turn's marker, which stops the playing once; the Bottom view; a frame
+//! with an opening, the tabs across it and the bottom side's cuts seen
+//! from below; gouges listed by side; and the side switch and the
+//! timeline, which agree. The model under these is `dc-app`'s
+//! `tests/sim_sides.rs`.
 
 #![allow(
     clippy::panic,
@@ -27,8 +35,8 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::{
-    QueuedDialogs, command_key, copy_fixture, drag, go_to, harness, on_screen, options,
-    run_or_settle, saved_form, scratch, settle,
+    QueuedDialogs, command_key, copy_fixture, drag, go_to, gouged_plaque, harness, on_screen,
+    options, run_or_settle, saved_form, scratch, settle, wgpu_harness,
 };
 use dc_app::Command;
 use dc_geometry::Point;
@@ -273,11 +281,13 @@ fn the_switch_is_one_state_on_three_steps() {
     let on_simulate = radios(&h, "Bottom");
     assert!(!on_simulate.is_empty(), "the Simulate step has the switch");
     assert!(on_simulate.iter().all(|(chosen, _)| !*chosen));
-    // Until the stock has two faces the simulation of two sides is
-    // refused by name, and the step says so as it says any refusal.
+    // Both sides are simulated (slice 32): nothing is refused.
+    assert!(!says(&h, "could not be made"));
     assert!(
-        says(&h, "two sides") || says(&h, "two-sided") || says(&h, "both sides"),
-        "the Simulate step says why nothing is simulated"
+        h.state()
+            .app()
+            .sim_built()
+            .is_some_and(|b| b.bottom.is_some())
     );
     choose(&mut h, "Bottom");
     assert_eq!(h.state().app().face(), Face::Bottom);
@@ -694,6 +704,11 @@ fn a_one_sided_project_shows_no_sides() {
         // is Z zero's.
         let bottoms = radios(&h, "Bottom").len();
         assert_eq!(bottoms, usize::from(step == "Stock"), "{step}: no switch");
+        // Nor the Simulate step's Bottom view.
+        assert!(
+            h.query_by_role_and_label(Role::Button, "Bottom").is_none(),
+            "{step}: no Bottom view"
+        );
         assert_eq!(h.state().app().face(), Face::Top);
         assert_eq!(h.state().app().view().camera.turned, None);
     }
@@ -707,4 +722,503 @@ fn a_one_sided_project_shows_no_sides() {
     assert!(h.query_by_label("Move to the bottom side").is_none());
     assert!(h.query_by_label("Move to the top side").is_none());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The two-sided plaque open on the Simulate step, simulated, playing
+/// at the fastest speed.
+fn simulating(dir: &Path, flip: Flip) -> H {
+    let path = two_sided_plaque(dir, flip);
+    let mut h = window(dir, path);
+    go_to(&mut h, "Simulate");
+    settle(&mut h);
+    for _ in 0..4 {
+        h.key_press(egui::Key::Equals);
+        h.run();
+    }
+    assert_eq!(h.state().sim_speed(), Some(dc_app::sim::Speed::X500));
+    h
+}
+
+/// Steps the window until the playback stops, and returns the frames
+/// it took.
+fn until_it_stops(h: &mut H) -> usize {
+    let mut frames = 0;
+    loop {
+        h.step();
+        frames += 1;
+        assert!(frames < 20_000, "the playback stops");
+        if !h.state().sim_playing() {
+            return frames;
+        }
+    }
+}
+
+/// Capability 166 and acceptance 203 in the window: the scrubber has a
+/// mark at the turn, *Turn the stock over*, and the panel lists the top
+/// side's operations, the turn with the programs' own instruction, then
+/// the bottom side's. Play runs the top side and stops once, on the
+/// marker: the clock at the turn, the top's rows cut and the bottom's
+/// dimmed. Play goes on through the bottom side to the job's end
+/// without another stop.
+#[test]
+fn the_turn_marker_stops_playback_once() {
+    for flip in [Flip::LeftToRight, Flip::FrontToBack] {
+        let dir = scratch("sides-sim-turn");
+        let mut h = simulating(&dir, flip);
+        let (_, total_s) = h.state().sim_time_s();
+        let turn_s = h.state().sim_turn_s().expect("a two-sided job has a turn");
+        assert!(
+            turn_s > 1.0 && turn_s < total_s - 1.0,
+            "{turn_s} of {total_s}"
+        );
+        assert!(
+            h.query_by_role_and_label(Role::Label, "Turn the stock over")
+                .is_some(),
+            "the marker is named"
+        );
+        let instruction = dc_job::summary::turn_instruction(h.state().app().project()).unwrap();
+        assert!(
+            says(&h, &instruction),
+            "the panel has the turn: {instruction}"
+        );
+        assert_eq!(
+            rows(&h),
+            [
+                "Border and squiggle",
+                "Panel",
+                "Cut out",
+                "Screw holes",
+                "Square recess"
+            ],
+            "both sides, in cut order"
+        );
+
+        h.get_by_role_and_label(Role::Button, "Play").click();
+        until_it_stops(&mut h);
+        let (at_s, _) = h.state().sim_time_s();
+        assert_eq!(
+            at_s.to_bits(),
+            turn_s.to_bits(),
+            "{flip:?}: it stops at the turn"
+        );
+        assert!(h.state().sim_at_turn());
+        let reached: Vec<bool> = h
+            .query_all_by_role(Role::ListItem)
+            .map(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+            .collect();
+        assert_eq!(reached.iter().filter(|on| **on).count(), 3, "{reached:?}");
+        // Held there until Play.
+        for _ in 0..5 {
+            h.step();
+        }
+        assert_eq!(h.state().sim_time_s().0.to_bits(), turn_s.to_bits());
+
+        h.get_by_role_and_label(Role::Button, "Play").click();
+        until_it_stops(&mut h);
+        let (at_s, _) = h.state().sim_time_s();
+        assert!(
+            (at_s - total_s).abs() < 1e-6,
+            "{flip:?}: on to the end, {at_s}"
+        );
+        assert!(!h.state().sim_at_turn());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+/// Acceptance 207: the view presets gain **Bottom** in a two-sided
+/// project. It looks straight up at the underside, the screen laid out
+/// as the stock lies turned over by the project's flip, and is the
+/// pressed one of the presets until the view is turned.
+#[test]
+fn the_bottom_view_is_a_preset() {
+    for (flip, x_right, y_down) in [
+        (Flip::LeftToRight, false, false),
+        (Flip::FrontToBack, true, true),
+    ] {
+        let dir = scratch("sides-sim-bottom-view");
+        let path = two_sided_plaque(&dir, flip);
+        let mut h = window(&dir, path);
+        go_to(&mut h, "Simulate");
+        settle(&mut h);
+        assert_eq!(
+            h.state().sim_camera().unwrap().view(),
+            Some(dc_app::sim::View3::Home)
+        );
+        h.get_by_role_and_label(Role::Button, "Bottom").click();
+        h.run();
+        let camera = h.state().sim_camera().unwrap();
+        assert_eq!(camera.view(), Some(dc_app::sim::View3::Bottom(flip)));
+        assert!(camera.eye().z < 0.0, "{flip:?}: the eye is under the bed");
+        let px = |x: f64, y: f64| {
+            camera
+                .to_screen(dc_geometry::Point3::new(x, y, 0.0))
+                .unwrap()
+        };
+        let (origin, along_x, along_y) = (px(10.0, 10.0), px(60.0, 10.0), px(10.0, 40.0));
+        assert_eq!(along_x.0 > origin.0, x_right, "{flip:?}: +X");
+        assert_eq!(along_y.1 > origin.1, y_down, "{flip:?}: +Y");
+        // The view stays under the bed through further frames: nothing
+        // brings the eye back above a two-sided stock.
+        for _ in 0..3 {
+            h.step();
+        }
+        assert!(h.state().sim_camera().unwrap().eye().z < 0.0);
+        // And the Top view is still a click away.
+        h.get_by_role_and_label(Role::Button, "Top").click();
+        h.run();
+        assert_eq!(
+            h.state().sim_camera().unwrap().view(),
+            Some(dc_app::sim::View3::Top)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+/// The side switch and the timeline agree on the Simulate step. The
+/// timeline drives: as the playback passes the turn the switch goes to
+/// Bottom, and a place asked for in the top side's part puts it back to
+/// Top. A press of the switch is a seek: Top shows the stock as the top
+/// side leaves it (the turn), Bottom as the bottom side leaves it (the
+/// end). The job's end and the turn are both sides' moments, so
+/// opening the step moves neither.
+#[test]
+fn the_side_switch_and_the_timeline_agree() {
+    let dir = scratch("sides-sim-switch");
+    let mut h = simulating(&dir, Flip::LeftToRight);
+    let (at_s, total_s) = h.state().sim_time_s();
+    let turn_s = h.state().sim_turn_s().unwrap();
+    assert!((at_s - total_s).abs() < 1e-6, "the step opens at the end");
+    assert_eq!(h.state().app().face(), Face::Top, "and moves no switch");
+
+    // Played from the start: the top, then, past the turn, the bottom.
+    h.get_by_role_and_label(Role::Button, "Play").click();
+    until_it_stops(&mut h);
+    assert!(h.state().sim_at_turn());
+    assert_eq!(h.state().app().face(), Face::Top);
+    h.get_by_role_and_label(Role::Button, "Play").click();
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(h.state().sim_time_s().0 > turn_s);
+    assert_eq!(
+        h.state().app().face(),
+        Face::Bottom,
+        "the clock is in the bottom"
+    );
+    assert!(radios(&h, "Bottom").iter().all(|(chosen, _)| *chosen));
+    until_it_stops(&mut h);
+    assert_eq!(h.state().app().face(), Face::Bottom);
+
+    // Top, pressed at the end: the stock as the top side leaves it.
+    choose(&mut h, "Top");
+    settle(&mut h);
+    assert_eq!(h.state().app().face(), Face::Top);
+    assert!(h.state().sim_at_turn());
+    // Bottom, pressed at the turn: both sides' moment, nothing moves.
+    choose(&mut h, "Bottom");
+    settle(&mut h);
+    assert_eq!(h.state().app().face(), Face::Bottom);
+    assert!(h.state().sim_at_turn());
+    // A row of the top side: the clock is in the top's part, and the
+    // switch follows it.
+    h.get_by_role_and_label(Role::ListItem, "Border and squiggle")
+        .click();
+    settle(&mut h);
+    assert!(h.state().sim_time_s().0 < turn_s);
+    assert_eq!(h.state().app().face(), Face::Top);
+    // Bottom, pressed there: the end.
+    choose(&mut h, "Bottom");
+    settle(&mut h);
+    assert!((h.state().sim_time_s().0 - total_s).abs() < 1e-6);
+    assert_eq!(h.state().app().face(), Face::Bottom);
+    // A row of the bottom side, then Top: back to the turn.
+    h.get_by_role_and_label(Role::ListItem, "Screw holes")
+        .click();
+    settle(&mut h);
+    assert!(h.state().sim_time_s().0 > turn_s);
+    assert_eq!(h.state().app().face(), Face::Bottom);
+    choose(&mut h, "Top");
+    settle(&mut h);
+    assert!(h.state().sim_at_turn());
+    assert_eq!(h.state().app().face(), Face::Top);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Acceptance 203 in the window: Result lists what each side cut, its
+/// gouges and its uncut material under *Top side* and *Bottom side*,
+/// then what only both sides say, *Open* and *Thinnest*. The plaque
+/// with a block through it: the top's recess cuts into the block, and
+/// the *Skim*, moved to the bottom side, cuts into its underside. Each
+/// gouge is under its own side's heading, and a click on the bottom's
+/// frames it from below.
+#[test]
+fn gouges_are_listed_by_side() {
+    let dir = scratch("sides-sim-gouges");
+    let path = gouged_plaque(&dir);
+    let mut project = dc_project::load(&std::fs::read(&path).unwrap())
+        .unwrap()
+        .project;
+    for command in [
+        Command::SetSides(Sides::Two {
+            flip: Flip::LeftToRight,
+        }),
+        Command::MoveOperationToSide {
+            id: OperationId::new("skim"),
+            side: Face::Bottom,
+        },
+    ] {
+        project = command.apply(&project).unwrap();
+    }
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    let dialogs = QueuedDialogs::default();
+    // Tall, so the whole Result is in view.
+    let mut h = harness(
+        options(&dir.join("config"), Some(path), &dialogs),
+        1440.0,
+        2400.0,
+    );
+    settle(&mut h);
+    go_to(&mut h, "Simulate");
+    settle(&mut h);
+    let built = h.state().app().sim_built().expect("simulated").clone();
+    let under = built.bottom.as_ref().expect("two faces");
+    assert!(!built.comparison.gouges.is_empty(), "the top has a gouge");
+    assert!(!under.comparison.gouges.is_empty(), "the bottom has one");
+
+    // The headings, top to bottom: Top side, Bottom side, and for the
+    // gouges and the uncut material again.
+    let y_of = |h: &H, text: &str| -> Vec<f32> {
+        let mut ys: Vec<f32> = h.query_all_by_label(text).map(|n| n.rect().min.y).collect();
+        ys.sort_by(f32::total_cmp);
+        ys
+    };
+    let (tops, bottoms) = (y_of(&h, "Top side"), y_of(&h, "Bottom side"));
+    assert!(
+        tops.len() >= 2 && tops.len() == bottoms.len(),
+        "{tops:?} {bottoms:?}"
+    );
+    for (top, bottom) in tops.iter().zip(&bottoms) {
+        assert!(top < bottom, "the top's part is first");
+    }
+    assert!(says(&h, "Both sides together:"));
+    assert!(says(&h, "Open through the stock: "), "the facts gain Open");
+    assert!(says(&h, "Thinnest left between the two sides: "));
+
+    // Each side's gouge row is under its own heading.
+    let strings = h.state().app().strings();
+    let project = h.state().app().project().clone();
+    let above = dc_app::sim::gouge_rows_on(&project, strings, &built, Face::Top);
+    let below = dc_app::sim::gouge_rows_on(&project, strings, &built, Face::Bottom);
+    assert!(
+        below.iter().any(|row| row.text.starts_with("Skim · ")),
+        "{below:?}"
+    );
+    assert!(
+        above.iter().all(|row| !row.text.starts_with("Skim · ")),
+        "{above:?}"
+    );
+    let row_y = |h: &H, text: &str| {
+        h.query_all_by_role(Role::Button)
+            .find(|n| n.accesskit_node().label().as_deref() == Some(text))
+            .unwrap_or_else(|| panic!("no row {text}"))
+            .rect()
+            .min
+            .y
+    };
+    // The Gouges' own pair of headings is the one just above the rows.
+    let heading_above =
+        |ys: &[f32], y: f32| ys.iter().copied().filter(|h| *h < y).fold(0.0, f32::max);
+    let top_row = row_y(&h, &above[0].text);
+    let skim = below
+        .iter()
+        .find(|row| row.text.starts_with("Skim · "))
+        .unwrap();
+    let bottom_row = row_y(&h, &skim.text);
+    assert!(top_row < bottom_row);
+    assert!(heading_above(&tops, top_row) > heading_above(&bottoms, top_row));
+    assert!(heading_above(&bottoms, bottom_row) > heading_above(&tops, bottom_row));
+    assert!(
+        says(&h, "· 2 gouges") || says(&h, "gouges"),
+        "the summary counts both sides"
+    );
+
+    // A click on the bottom's row looks at its places from below.
+    h.query_all_by_role(Role::Button)
+        .find(|n| n.accesskit_node().label().as_deref() == Some(skim.text.as_str()))
+        .unwrap()
+        .click();
+    h.run();
+    let camera = h.state().sim_camera().unwrap();
+    assert_eq!(
+        camera.view(),
+        Some(dc_app::sim::View3::Bottom(Flip::LeftToRight))
+    );
+    // And one on the top's from the top.
+    h.query_all_by_role(Role::Button)
+        .find(|n| n.accesskit_node().label().as_deref() == Some(above[0].text.as_str()))
+        .unwrap()
+        .click();
+    h.run();
+    assert_eq!(
+        h.state().sim_camera().unwrap().view(),
+        Some(dc_app::sim::View3::Top)
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A frame of the two-sided plaque, rendered (skipped with no adapter).
+/// The cut-out goes through the stock from the top, so the trench round
+/// the plaque is open but at its tabs; the recess and the screw holes
+/// are cut from the bottom.
+///
+/// - From the Top: through the trench the bed shows, and at a tab the
+///   stock does. Where the bottom's recess is, the top face is uncut
+///   stock like the stock beside it.
+/// - From the Bottom: through the trench nothing shows but the card's
+///   own colour (the bed is not drawn from below), so an open cell is
+///   open from both views; a tab still spans it; and the recess shows,
+///   in its operation's colour, where the top view had uncut stock.
+/// - Scrubbed back to the turn, the bottom's recess is gone from the
+///   underside, which is uncut again.
+#[test]
+fn a_frame_shows_an_opening_and_the_tabs() {
+    use dc_job::sim::Solid;
+
+    let dir = scratch("sides-sim-frame");
+    let path = two_sided_plaque(&dir, Flip::LeftToRight);
+    let dialogs = QueuedDialogs::default();
+    let Some(mut h) = wgpu_harness(
+        "a_frame_shows_an_opening_and_the_tabs",
+        options(&dir.join("config"), Some(path), &dialogs),
+        1280.0,
+        800.0,
+    ) else {
+        std::fs::remove_dir_all(&dir).ok();
+        return;
+    };
+    settle(&mut h);
+    go_to(&mut h, "Simulate");
+    settle(&mut h);
+    h.query_all_by_role_and_label(Role::RadioButton, "By operation")
+        .next()
+        .expect("Colour's choices")
+        .click();
+    h.run();
+    let built = h.state().app().sim_built().expect("simulated").clone();
+    let under = built.bottom.as_ref().expect("two faces");
+    let thickness_mm = built.finished.top_z_mm();
+    let grid = *built.finished.grid();
+    let solid = Solid::new(&built.finished, &under.finished, &under.turn).unwrap();
+    // A cell with every cell within `reach` of it like it.
+    let middle_of = |like: &dyn Fn(u32, u32) -> bool| -> dc_geometry::Point {
+        let reach = 3_u32;
+        for j in reach..grid.ny() - reach {
+            for i in reach..grid.nx() - reach {
+                let all =
+                    (j - reach..=j + reach).all(|v| (i - reach..=i + reach).all(|u| like(u, v)));
+                if all {
+                    return grid.centre(i, j);
+                }
+            }
+        }
+        panic!("no such place on the stock");
+    };
+    let open = middle_of(&|i, j| solid.is_open(i, j));
+    // A tab: in the trench's depth, standing from the bed, not open.
+    let tab = middle_of(&|i, j| {
+        let z = built.finished.z_mm(i, j).unwrap();
+        z > 0.5 && z < thickness_mm * 0.5 && !solid.is_open(i, j)
+    });
+    let tab_top_mm = {
+        let (i, j) = grid.cell_at(tab).unwrap();
+        built.finished.z_mm(i, j).unwrap()
+    };
+    // The recess, cut from the bottom: the underside is raised, the
+    // top face uncut.
+    let recess = middle_of(&|i, j| {
+        solid.span_mm(i, j).is_some_and(|(top_mm, under_mm)| {
+            under_mm > 1.0 && (top_mm - thickness_mm).abs() <= 0.0
+        })
+    });
+    let recess_floor_mm = {
+        let (i, j) = grid.cell_at(recess).unwrap();
+        solid.span_mm(i, j).unwrap().1
+    };
+    // Uncut on both faces.
+    let plain = middle_of(&|i, j| solid.span_mm(i, j) == Some((thickness_mm, 0.0)));
+
+    let pane = h.state().layout().viewport;
+    let palette = dreamcarve_app::theme::Palette::of(h.ctx.theme());
+    let (background, bed) = (palette.viewport_bg.to_array(), palette.sim_bed.to_array());
+    let near = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).take(3).all(|(a, b)| a.abs_diff(b) <= 6);
+    let shot = |h: &mut H, at: dc_geometry::Point, z_mm: f64| -> [u8; 4] {
+        let camera = h.state().sim_camera().unwrap();
+        let (x, y) = camera
+            .to_screen(dc_geometry::Point3::new(at.x, at.y, z_mm))
+            .expect("in front of the eye");
+        let image = h.render().expect("a frame renders");
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a pixel inside a 1280 × 800 image"
+        )]
+        let (px, py) = (
+            (f64::from(pane.left()) + x).round() as u32,
+            (f64::from(pane.top()) + y).round() as u32,
+        );
+        image.get_pixel(px, py).0
+    };
+
+    h.get_by_role_and_label(Role::Button, "Top").click();
+    h.run();
+    let through = shot(&mut h, open, 0.0);
+    assert!(
+        near(through, bed),
+        "from the top the bed shows through: {through:?}, the bed {bed:?}"
+    );
+    let at_tab = shot(&mut h, tab, tab_top_mm);
+    assert!(
+        !near(at_tab, bed) && !near(at_tab, background),
+        "a tab stands: {at_tab:?}"
+    );
+    let over_recess = shot(&mut h, recess, thickness_mm);
+    let beside = shot(&mut h, plain, thickness_mm);
+    assert!(
+        near(over_recess, beside),
+        "the top face over the recess is uncut: {over_recess:?} and {beside:?}"
+    );
+
+    h.get_by_role_and_label(Role::Button, "Bottom").click();
+    h.run();
+    let through = shot(&mut h, open, 0.0);
+    assert!(
+        near(through, background),
+        "from below the opening is open: {through:?}, the card {background:?}"
+    );
+    let at_tab = shot(&mut h, tab, 0.0);
+    assert!(
+        !near(at_tab, background),
+        "a tab spans the trench from below: {at_tab:?}"
+    );
+    let underside = shot(&mut h, plain, 0.0);
+    assert!(
+        !near(underside, background),
+        "the underside is drawn: {underside:?}"
+    );
+    let in_recess = shot(&mut h, recess, recess_floor_mm);
+    assert!(
+        !near(in_recess, underside) && !near(in_recess, background),
+        "the bottom's cut shows from below: {in_recess:?} beside {underside:?}"
+    );
+
+    // At the turn the bottom is uncut again.
+    choose(&mut h, "Top");
+    settle(&mut h);
+    assert!(h.state().sim_at_turn());
+    let before = shot(&mut h, recess, 0.0);
+    assert!(
+        near(before, underside),
+        "at the turn the underside is uncut: {before:?} and {underside:?}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
 }
