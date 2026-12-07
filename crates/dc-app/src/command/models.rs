@@ -40,7 +40,8 @@ pub(super) fn set_model(
     match change {
         ModelEdit::Size { instance, .. }
         | ModelEdit::Top { instance, .. }
-        | ModelEdit::Depths { instance, .. } => {
+        | ModelEdit::Depths { instance, .. }
+        | ModelEdit::CentreInThickness { instance } => {
             require_unlocked(project, std::slice::from_ref(instance))?;
         }
         ModelEdit::Rename { .. }
@@ -169,6 +170,7 @@ pub(super) fn set_label(
         ModelEdit::Gamma(_) => StrKey::CommandLabelModelCurve,
         ModelEdit::Smoothing { .. } => StrKey::CommandLabelModelSmoothing,
         ModelEdit::Follow(_) => StrKey::CommandLabelModelFollow,
+        ModelEdit::CentreInThickness { .. } => StrKey::CommandLabelCentreInThickness,
     };
     strings.fmt(key, &[("subject", &one(strings, name))])
 }

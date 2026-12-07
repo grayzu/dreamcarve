@@ -21,6 +21,10 @@
 //! reaching below its bottom is allowed: validation's warning marks Top,
 //! or stands under Bottom.
 //!
+//! In a two-sided project, *Centre in thickness* stands under Bottom,
+//! with the stock above and below the model read back (two-sided
+//! functional spec, capability 158).
+//!
 //! The model's file (its Source: path, state, Relink, Update
 //! automatically) is slice 14's section, which goes under this one, at
 //! the place marked in [`show`].
@@ -374,6 +378,27 @@ fn heightmap_rows(
     }
 }
 
+/// *Centre in thickness*, in a two-sided project (two-sided functional
+/// spec, capability 158): the button under Top, and under it the stock
+/// left above the model and below it. A refusal is said in the status
+/// bar, as a typed field's is.
+fn centre(ui: &mut Ui, section: &ModelSection, out: &mut Vec<Action>) {
+    let Some(row) = &section.centre else {
+        return;
+    };
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.add_space(crate::widgets::row::FIELD_COLUMN_PX);
+        let centre = ButtonSpec::new(Kind::Secondary, &row.label)
+            .tooltip(&row.help)
+            .enabled(row.enabled);
+        if button(ui, centre).clicked() {
+            out.push(Action::run(models::centre(section)));
+        }
+    });
+    crate::widgets::row::hint(ui, &row.read_back);
+}
+
 /// The model's **Source** (capabilities 136, 137 and 139): the path as
 /// the project records it; how the file stands against the model;
 /// **Update** while it has changed; *Show in folder* and *Open*, for a
@@ -573,6 +598,7 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &m
         crate::widgets::row::derived(ui, true, &section.bottom);
         crate::widgets::row::line(ui, true, &section.bottom_problems.text());
     }
+    centre(ui, &section, out);
     ui.add_space(4.0);
     mesh_rows(ui, state, &section, out);
     heightmap_rows(ui, state, &section, out);

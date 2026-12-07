@@ -17,6 +17,7 @@
 mod bitmaps;
 mod copies;
 mod groups;
+mod holes;
 mod instances;
 mod linked;
 mod models;
@@ -425,6 +426,26 @@ pub enum Command {
         /// The side it is cut from after.
         side: Face,
     },
+    /// Pairs of alignment holes in a two-sided project (two-sided
+    /// functional spec, capability 159; design, "Alignment holes"):
+    /// circles of `diameter_mm` where [`dc_job::sides::alignment_holes`]
+    /// puts them, each hole and its mirror image across the flip line,
+    /// in a new group named `group`, each named `hole` and a number; and
+    /// `drill`, a new Drill as the Add menu makes one, on the top side,
+    /// through the stock (its depth the thickness), naming them. One
+    /// undo step. Refused with the reason when there is no room, and
+    /// with one side.
+    AddAlignmentHoles {
+        /// The holes' diameter, mm: the user's dowel or screw.
+        diameter_mm: f64,
+        /// The new group's name: *Alignment holes*.
+        group: String,
+        /// Each hole's name, before its number: *Alignment hole*.
+        hole: String,
+        /// The Drill, as the Add menu makes one for this project; its
+        /// targets, depth and side are this command's.
+        drill: Box<Operation>,
+    },
     /// Remove an operation; its targets' placed tabs stay.
     DeleteOperation(OperationId),
     /// Place a Profile's tab request as tabs ([`dc_job::tabs::place_request`]).
@@ -826,6 +847,12 @@ impl Command {
             Self::MoveOperationToSide { id, side } => {
                 next = operations::move_to_side(project, id, *side)?;
             }
+            Self::AddAlignmentHoles {
+                diameter_mm,
+                group,
+                hole,
+                drill,
+            } => next = holes::add(project, *diameter_mm, group, hole, drill)?,
             Self::DeleteOperation(id) => {
                 let at = operations::index_of(project, id)?;
                 next.operations.remove(at);
@@ -1155,6 +1182,7 @@ impl Command {
                 };
                 with_subject(key, &op_subject(id))
             }
+            Self::AddAlignmentHoles { .. } => plain(StrKey::CommandLabelAddAlignmentHoles),
             Self::DeleteOperation(id) => with_subject(StrKey::CommandLabelDelete, &op_subject(id)),
             Self::PlaceTabs { .. } => {
                 let placed = after.tabs.len().saturating_sub(before.tabs.len());

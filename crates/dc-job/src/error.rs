@@ -215,4 +215,54 @@ pub enum JobError {
     /// Placing tabs failed in `dc-cam`.
     #[error(transparent)]
     Cam(#[from] CamError),
+    /// The project has no bottom side to work out ([`crate::sides`]): one
+    /// side, or a stock that cannot be turned over.
+    #[error(transparent)]
+    Side(#[from] dc_project::SideError),
+    /// *Centre in thickness* was asked of a model that has no edge line
+    /// to centre: a heightmap, or an instance that cannot be placed
+    /// ([`crate::model::ModelEdit::CentreInThickness`]).
+    #[error(
+        "model `{name}` has no edge line to centre in the thickness: only a mesh placed with \
+         its top and its bottom has one"
+    )]
+    NoEdgeLine {
+        /// The model's name.
+        name: String,
+    },
+    /// Centred on its edge line, a model would stand out of the stock
+    /// ([`crate::model::ModelEdit::CentreInThickness`]).
+    #[error(
+        "model `{name}` would stand {above_mm:.3} mm above the stock top and {below_mm:.3} mm \
+         below its bottom with its edge line half way up: make the stock thicker, or the model \
+         smaller"
+    )]
+    CentredOutOfStock {
+        /// The model's name.
+        name: String,
+        /// How far its top would be above the stock top, mm; 0 if not.
+        above_mm: f64,
+        /// How far its bottom would be below the stock bottom, mm; 0 if
+        /// not.
+        below_mm: f64,
+    },
+    /// An alignment hole's diameter is not a length above 0
+    /// ([`crate::sides::alignment_holes`]).
+    #[error("an alignment hole's diameter must be a length above 0 mm, not {diameter_mm}")]
+    AlignmentHoleDiameter {
+        /// The diameter asked for, mm.
+        diameter_mm: f64,
+    },
+    /// No pair of alignment holes of this diameter fits on the stock,
+    /// clear of its edge and of every outline, with its mirror image
+    /// ([`crate::sides::alignment_holes`]).
+    #[error(
+        "there is no room for alignment holes of {diameter_mm} mm: each hole and its mirror \
+         image across the flip line must be clear of the stock's edge and of every outline; \
+         try a smaller diameter, or make room beside the parts"
+    )]
+    NoRoomForAlignmentHoles {
+        /// The diameter asked for, mm.
+        diameter_mm: f64,
+    },
 }

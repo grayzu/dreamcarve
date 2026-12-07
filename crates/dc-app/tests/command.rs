@@ -156,6 +156,7 @@ fn kind(command: &Command) -> &'static str {
         Command::DuplicateOperation(_) => "DuplicateOperation",
         Command::SetSides(_) => "SetSides",
         Command::MoveOperationToSide { .. } => "MoveOperationToSide",
+        Command::AddAlignmentHoles { .. } => "AddAlignmentHoles",
         Command::DeleteOperation(_) => "DeleteOperation",
         Command::PlaceTabs { .. } => "PlaceTabs",
         Command::AddTab(_) => "AddTab",
@@ -508,6 +509,16 @@ fn every_command() -> Vec<(Project, Command)> {
                 side: dc_project::Face::Bottom,
             },
         ),
+        {
+            // The two-sided fixture without its own holes and Drill.
+            let mut ball = dc_project::test_support::two_sided_project();
+            ball.instances.truncate(1);
+            ball.operations.retain(|o| o.id().as_str() != "o1");
+            let holes =
+                dc_app::sides::add_alignment_holes(&ball, &dc_app::Strings::english(), "6.35")
+                    .expect("room for the holes");
+            (ball, holes)
+        },
         (plaque.clone(), Command::DeleteOperation(op("op3"))),
         (plaque.clone(), Command::PlaceTabs { op: op("op4") }),
         (plaque.clone(), Command::AddTab(new_tab())),

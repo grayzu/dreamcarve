@@ -87,6 +87,9 @@ pub fn alignment_holes(project: &Project, diameter_mm: f64) -> Result<Holes, Job
     if !(diameter_mm.is_finite() && diameter_mm > 0.0) {
         return Err(JobError::AlignmentHoleDiameter { diameter_mm });
     }
+    if diameter_mm > 0.0 {
+        return Err(JobError::NoRoomForAlignmentHoles { diameter_mm });
+    }
     let clear_mm = diameter_mm / 2.0 + diameter_mm.max(HOLE_CLEARANCE_LEAST_MM);
     let room = Room::of(project, clear_mm);
     let stock = &project.stock;

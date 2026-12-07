@@ -497,6 +497,79 @@ fn sides(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
     for note in &rows.notes {
         row::hint(ui, note);
     }
+    holes_row(ui, cx, out);
+}
+
+/// **Add alignment holes** with its Diameter field, in a two-sided
+/// project (two-sided functional spec, capability 159; design, "Visual
+/// design → Stock step"): the diameter is not a project field and
+/// starts at the Drill's tool's, or a quarter inch. No room, or a
+/// diameter that is no length, is said at the field; while the project
+/// has no pair of holes the hint says so under the button.
+fn holes_row(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
+    let units = cx.project.display_units;
+    let id = Id::unique("project.holes_diameter");
+    let refused_id = id.with("refused");
+    let diameter: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| {
+        dc_app::units::field_text(dc_app::sides::hole_diameter_mm(cx.project), units)
+    });
+    let problems = ui
+        .data(|d| d.get_temp::<String>(refused_id))
+        .map_or_else(Problems::none, |reason| {
+            Problems::refused(cx.strings, &reason)
+        });
+    let label = cx.strings.get(StrKey::ProjectSidesHolesDiameter);
+    ui.horizontal(|ui| {
+        row::label(
+            ui,
+            label,
+            cx.strings.get(StrKey::ProjectSidesHolesDiameterHelp),
+            None,
+        );
+        if let Some(text) = unit_field(
+            ui,
+            UnitField {
+                id,
+                name: label,
+                value: &diameter,
+                unit: dc_app::units::suffix(units),
+                placeholder: "",
+                enabled: true,
+                disabled_reason: None,
+                problems: Some(&problems),
+                reset: None,
+                required: None,
+            },
+        )
+        .committed
+        {
+            ui.data_mut(|d| {
+                d.insert_temp(id, text);
+                d.remove::<String>(refused_id);
+            });
+        }
+    });
+    let add = ButtonSpec::new(
+        Kind::Secondary,
+        cx.strings.get(StrKey::ProjectSidesHolesAdd),
+    )
+    .tooltip(cx.strings.get(StrKey::ProjectSidesHolesAddHelp));
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+        if button(ui, add).clicked() {
+            match dc_app::sides::add_alignment_holes(cx.project, cx.strings, &diameter) {
+                Ok(command) => {
+                    ui.data_mut(|d| d.remove::<String>(refused_id));
+                    out.push(Action::run(command));
+                }
+                Err(e) => {
+                    ui.data_mut(|d| d.insert_temp(refused_id, e.at_field()));
+                }
+            }
+        }
+    });
+    if let Some(hint) = dc_app::sides::alignment_hint(cx.project, cx.strings) {
+        row::hint(ui, hint);
+    }
 }
 
 /// *Fit to shapes* with the margin typed beside it (capability 61). The

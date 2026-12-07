@@ -18,6 +18,8 @@
     reason = "test code reports failure by panicking"
 )]
 
+#[path = "sides/centre.rs"]
+mod centre;
 mod common;
 #[path = "sides/holes.rs"]
 mod holes;

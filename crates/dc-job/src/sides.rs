@@ -13,6 +13,13 @@
 
 use std::borrow::Cow;
 
+mod holes;
+
+pub use holes::{
+    HOLE_CLEARANCE_LEAST_MM, HOLE_LATTICE_MM, HOLE_PAIR_TOLERANCE_MM, HOLE_ROWS_APART, Holes,
+    NO_ALIGNMENT_HOLES_CODE, alignment_hint, alignment_holes, has_alignment_pair,
+};
+
 use dc_cam::{Move, MoveKind, Toolpath};
 use dc_gcode::EmitOp;
 use dc_project::{Board, Face, Project, SideError, Turn};

@@ -12,11 +12,11 @@
 //! **how it is placed** (Size, Top, White at and Black at) is one
 //! instance's.
 
-use dc_geometry::{MAX_COORDINATE_MM, Transform};
+use dc_geometry::{EPS_MM, MAX_COORDINATE_MM, Transform};
 use dc_import::model::outline_of_rect;
 use dc_project::{
-    FeatureInstance, InstanceId, MeshModel, MeshUnits, Model, ModelId, ModelShape, Project, UpAxis,
-    round_length_mm,
+    FeatureInstance, InstanceId, MeshModel, MeshUnits, Model, ModelId, ModelShape, Project, Turn,
+    UpAxis, round_length_mm,
 };
 
 use super::{
@@ -120,6 +120,16 @@ pub enum ModelEdit {
     /// a change of its file is taken without asking while the project is
     /// open in the app.
     Follow(bool),
+    /// *Centre in thickness* for one instance of a model in a two-sided
+    /// project (two-sided functional spec, capability 158): the model
+    /// moved in Z, keeping its height, so that its edge line
+    /// ([`dc_cam::surface::model_edge_line_mm`], the line both sides cut
+    /// to) is half way up the stock, with as much stock above it as
+    /// below.
+    CentreInThickness {
+        /// The instance.
+        instance: InstanceId,
+    },
 }
 
 /// `project` with `change` made to its model `id`.
@@ -231,6 +241,9 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
             check_smoothing(*smoothing_px)?;
             heightmap_mut(&mut next, id)?.smoothing_px = *smoothing_px;
         }
+        ModelEdit::CentreInThickness { instance } => {
+            centre_in_thickness(&mut next, id, instance)?;
+        }
         ModelEdit::Follow(follow) => {
             let model = model_mut(&mut next, id)?;
             let Some(source) = &mut model.source else {
@@ -242,6 +255,49 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
         }
     }
     Ok(next)
+}
+
+/// [`ModelEdit::CentreInThickness`]: the instance `instance` of model
+/// `id` moved in Z by what puts its edge line half way up the stock.
+/// The move is rounded as every height an edit sets, and both heights
+/// move by it, so the model keeps its height to the bit and a second
+/// centring moves nothing.
+fn centre_in_thickness(
+    project: &mut Project,
+    id: &ModelId,
+    instance: &InstanceId,
+) -> Result<(), JobError> {
+    // Only a stock cut from both sides has its middle to centre on.
+    Turn::of(project)?;
+    if project.stock.thickness_mm.is_some() {
+        return Ok(());
+    }
+    let thickness_mm = project
+        .stock
+        .thickness_mm
+        .ok_or(JobError::ModelNeedsThickness)?;
+    let name = find(project, id)?.name.clone();
+    instance_mut(project, id, instance)?;
+    let edge_mm = dc_cam::surface::model_edge_line_mm(project, instance)
+        .ok_or_else(|| JobError::NoEdgeLine { name: name.clone() })?;
+    let placed = instance_mut(project, id, instance)?;
+    let (top, bottom) = heights_of(placed)?;
+    let rise_mm = round_length_mm(thickness_mm / 2.0 - edge_mm);
+    let z_top_mm = round_length_mm(top + rise_mm);
+    let z_bottom_mm = round_length_mm(bottom + rise_mm);
+    check_heights(&name, z_top_mm, z_bottom_mm)?;
+    // Placed so, the model would stand out of the stock: what two
+    // sides cannot cut (validation's `model_outside_stock`).
+    if z_top_mm > thickness_mm + EPS_MM || z_bottom_mm < -EPS_MM {
+        return Err(JobError::CentredOutOfStock {
+            name,
+            above_mm: (z_top_mm - thickness_mm).max(0.0),
+            below_mm: (-z_bottom_mm).max(0.0),
+        });
+    }
+    placed.z_top_mm = Some(z_top_mm);
+    placed.z_bottom_mm = Some(z_bottom_mm);
+    Ok(())
 }
 
 /// `project`, whose stock's thickness was `thickness_before_mm` and is

@@ -203,6 +203,23 @@ pub struct ModelSection {
     pub locked: bool,
     /// The model's file (capabilities 136, 137 and 139).
     pub source: SourceRows,
+    /// *Centre in thickness*, in a two-sided project with a thickness
+    /// (two-sided functional spec, capability 158); `None` otherwise.
+    pub centre: Option<CentreRow>,
+}
+
+/// *Centre in thickness* and what it reads back (capability 158).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CentreRow {
+    /// The button's label.
+    pub label: String,
+    /// Its help.
+    pub help: String,
+    /// The stock above the model and below it: *3 mm of stock above the
+    /// model, 3 mm below it*.
+    pub read_back: String,
+    /// Whether it can be pressed: not while the instance is locked.
+    pub enabled: bool,
 }
 
 /// How a model's file stands, as Source shows it.
@@ -461,7 +478,47 @@ pub fn section(app: &App, id: &InstanceId) -> Option<ModelSection> {
         heightmap,
         locked: scene.locked,
         source: source_rows(app, &scene.model),
+        centre: centre_row(app, id, scene.locked),
     })
+}
+
+/// *Centre in thickness* for instance `id`: only in a two-sided project
+/// whose stock has a thickness, and an instance with both its heights.
+fn centre_row(app: &App, id: &InstanceId, locked: bool) -> Option<CentreRow> {
+    let project = app.project();
+    let strings = app.strings();
+    let display = project.display_units;
+    if !project.stock.sides.is_two() {
+        return None;
+    }
+    let thickness_mm = project.stock.thickness_mm?;
+    let instance = project.instances.iter().find(|i| i.id == *id)?;
+    let (top_mm, bottom_mm) = (instance.z_top_mm?, instance.z_bottom_mm?);
+    let length = |mm: f64| units::format(mm, display, decimals_for(display));
+    Some(CentreRow {
+        label: strings.get(StrKey::ModelCentre).to_owned(),
+        help: strings.get(StrKey::ModelCentreHelp).to_owned(),
+        read_back: strings.fmt(
+            StrKey::ModelCentreReadBack,
+            &[
+                ("above", &length(thickness_mm - top_mm)),
+                ("below", &length(bottom_mm)),
+            ],
+        ),
+        enabled: !locked,
+    })
+}
+
+/// *Centre in thickness* pressed in `section`: one
+/// [`Command::SetModel`].
+#[must_use]
+pub fn centre(section: &ModelSection) -> Command {
+    set(
+        section,
+        ModelEdit::CentreInThickness {
+            instance: section.instance.clone(),
+        },
+    )
 }
 
 /// The places a depth is read back to, in `display` units.

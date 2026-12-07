@@ -1235,3 +1235,119 @@ fn a_frame_shows_an_opening_and_the_tabs() {
     );
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// The committed two-sided fixture in `dir` without its alignment holes
+/// and their Drill: the ball, its four model tabs, a rough and a finish
+/// a side.
+fn ball_without_holes(dir: &Path) -> PathBuf {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../dc-project/tests/fixtures/dcv/v33/two-sided.dcv");
+    let mut project = dc_project::load(&std::fs::read(fixture).unwrap())
+        .unwrap()
+        .project;
+    for command in [
+        Command::DeleteInstances(
+            ["i2", "i3", "i4", "i5"]
+                .into_iter()
+                .map(InstanceId::new)
+                .collect(),
+        ),
+        Command::DeleteOperation(OperationId::new("o1")),
+    ] {
+        project = command.apply(&project).unwrap();
+    }
+    let path = dir.join("two-sided.dcv");
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    path
+}
+
+/// Slice 33, capability 159 and acceptance 207: the Stock step of a
+/// two-sided project has **Add alignment holes** with its Diameter
+/// beside it, under Turned over, and the hint while no pair is drilled.
+/// The button is one undo step: the holes, their group and their Drill
+/// come and go together. A project with one side has none of it.
+#[test]
+fn add_alignment_holes_is_one_undo_step() {
+    let dir = scratch("sides-holes");
+    let path = ball_without_holes(&dir);
+    let mut h = window(&dir, path);
+    go_to(&mut h, "Stock");
+    let hint = "No pair of holes is drilled from the top side";
+    assert!(says(&h, hint), "the hint, while there is no pair");
+    assert!(h.query_all_by_label("Hole diameter").next().is_some());
+    let before = h.state().app().project().clone();
+    h.get_by_role_and_label(Role::Button, "Add alignment holes")
+        .click();
+    run_or_settle(&mut h);
+    assert_eq!(h.state().app().undo_label(), Some("Add alignment holes"));
+    let after = h.state().app().project().clone();
+    let holes: Vec<&str> = after
+        .instances
+        .iter()
+        .map(|i| i.name.as_str())
+        .filter(|name| name.starts_with("Alignment hole"))
+        .collect();
+    assert_eq!(holes.len(), 4, "{holes:?}");
+    assert!(after.groups.iter().any(|g| g.name == "Alignment holes"));
+    assert_eq!(after.operations.len(), before.operations.len() + 1);
+    assert!(!says(&h, hint), "a pair is drilled now");
+
+    command_key(&h, egui::Key::Z);
+    h.run();
+    assert_eq!(*h.state().app().project(), before, "one step undoes it all");
+    assert!(says(&h, hint));
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    // One side: no button, no field, no hint.
+    let dir = scratch("sides-holes-one");
+    let mut h = window(&dir, copy_fixture("plaque.dcv", &dir));
+    go_to(&mut h, "Stock");
+    assert!(h.query_all_by_label("Add alignment holes").next().is_none());
+    assert!(h.query_all_by_label("Hole diameter").next().is_none());
+    assert!(!says(&h, hint));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Slice 33, capability 158: a model's Properties in a two-sided project
+/// have *Centre in thickness*, with the stock above and below the model
+/// read back; pressed, the model moves in Z as one undo step. With one
+/// side the row is not there.
+#[test]
+fn centre_in_thickness_is_in_a_models_properties() {
+    let dir = scratch("sides-centre");
+    let path = ball_without_holes(&dir);
+    let mut h = window(&dir, path);
+    let ball = InstanceId::new("i1");
+    // The ball raised by a millimetre first.
+    h.state_mut()
+        .app_mut()
+        .run(Command::SetModel {
+            id: dc_project::ModelId::new("m1"),
+            edit: dc_job::model::ModelEdit::Top {
+                instance: ball.clone(),
+                top_mm: 2.0,
+            },
+        })
+        .unwrap();
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![ball.clone()]));
+    go_to(&mut h, "Design");
+    settle(&mut h);
+    assert!(
+        says(&h, "2.00 mm of stock above the model"),
+        "the read-back"
+    );
+    h.get_by_role_and_label(Role::Button, "Centre in thickness")
+        .click();
+    run_or_settle(&mut h);
+    assert_eq!(
+        h.state().app().undo_label(),
+        Some("Centre “Ball” in the thickness")
+    );
+    assert!(says(
+        &h,
+        "3.00 mm of stock above the model, 3.00 mm below it"
+    ));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

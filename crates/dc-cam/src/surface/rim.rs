@@ -57,6 +57,33 @@
 //! distance, so no winding is read.
 
 use dc_geometry::{Point, Point3, Rect, Region, TriMesh};
+use dc_project::{InstanceId, OperationId, Project};
+
+use super::boundary::{Placed, target_of};
+
+/// The edge line of the model that `instance` places, as one height, mm
+/// above the stock bottom: what *Centre in thickness* puts half way up
+/// a stock cut from both sides (two-sided functional spec, capability
+/// 158). Each stretch of the model's outline has its edge
+/// ([`edge_of_band`] of the highest and the lowest the mesh reaches
+/// there, the rule both sides cut to), and this is their mean, each
+/// weighted by its length: on a model whose edge is level (a ball, a
+/// lens) it is that level, and on one whose edge climbs (a spoon's
+/// handle) the height it keeps on average round the outline.
+///
+/// `None` for an instance that is not of a mesh model placed with both
+/// its heights, and where no stretch has the mesh near it: a heightmap
+/// has no underside, so no edge line.
+#[must_use]
+pub fn model_edge_line_mm(project: &Project, instance: &InstanceId) -> Option<f64> {
+    // A target needs an operation only to name it in a refusal, and a
+    // refusal here is said as `None`.
+    let target = target_of(project, &OperationId::new(""), instance).ok()?;
+    let Placed::Mesh { mesh, .. } = &target.placed else {
+        return None;
+    };
+    Rim::of(&target.outline, mesh, true)?.mean_edge_mm()
+}
 
 /// The longest stretch of outline that holds one height, mm.
 pub(crate) const STRETCH_MM: f64 = 0.25;
@@ -368,6 +395,22 @@ impl Rim {
             })
             .collect();
         Some(rim)
+    }
+
+    /// The edge line round the whole outline as one height: each
+    /// stretch's edge weighted by its length, mm ([`model_edge_line_mm`]).
+    /// `None` for a rim made without the edge, or with no stretch the
+    /// meshes reach.
+    fn mean_edge_mm(&self) -> Option<f64> {
+        let (mut sum_mm2, mut length_mm) = (0.0, 0.0);
+        for stretch in &self.stretches {
+            if let Some(edge_mm) = stretch.edge_mm() {
+                let long_mm = stretch.a.distance_to(stretch.b);
+                sum_mm2 += edge_mm * long_mm;
+                length_mm += long_mm;
+            }
+        }
+        (length_mm > 0.0).then(|| sum_mm2 / length_mm)
     }
 
     /// For every bucket, how many buckets away the nearest one holding

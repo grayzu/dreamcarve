@@ -1232,3 +1232,182 @@ fn what_is_not_built_yet_is_said_on_its_operation() {
     }
     assert!(ready(&harness).blocked().is_some());
 }
+
+/// The two-sided fixture without its own alignment holes and their
+/// Drill: the ball alone, in a stock 60 × 60 × 26 mm, turned over by
+/// `flip`.
+fn bare_ball(flip: Flip) -> Project {
+    let mut project = dc_project::test_support::two_sided_project();
+    project.stock.sides = Sides::Two { flip };
+    project.instances.truncate(1);
+    project.operations.retain(|op| op.id().as_str() != "o1");
+    project.model_tabs.clear();
+    project
+}
+
+/// Slice 33, capability 159: **Add alignment holes** is one undo step.
+/// It adds the circles where `dc_job::sides::alignment_holes` puts them,
+/// of the diameter typed, in a group *Alignment holes*, each *Alignment
+/// hole n*; and one Drill on the top side naming them, through the
+/// stock (its depth the thickness), with the tool a new Drill has. The
+/// hint is gone once they are there. Undone, the project is what it
+/// was, to the byte; redone, what it was after.
+#[test]
+fn add_alignment_holes_is_one_undo_step() {
+    for flip in FLIPS {
+        let project = bare_ball(flip);
+        let mut harness = Harness::from_project(project.clone());
+        let before = harness.save().unwrap();
+        let strings = harness.app.strings().clone();
+        assert!(sides::alignment_hint(harness.app.project(), &strings).is_some());
+        let command = sides::add_alignment_holes(harness.app.project(), &strings, "6.35").unwrap();
+        let label = harness.run(command).unwrap();
+        assert_eq!(label, "Add alignment holes");
+        let after = harness.app.project().clone();
+        let expected = dc_job::sides::alignment_holes(&project, 6.35).unwrap();
+        let group = after
+            .groups
+            .iter()
+            .find(|g| g.name == "Alignment holes")
+            .expect("the group");
+        let holes: Vec<_> = after
+            .instances
+            .iter()
+            .filter(|i| i.group.as_ref() == Some(&group.id))
+            .collect();
+        assert_eq!(holes.len(), expected.centres().len(), "{flip:?}");
+        for (k, (hole, centre)) in holes.iter().zip(expected.centres()).enumerate() {
+            assert_eq!(hole.name, format!("Alignment hole {}", k + 1));
+            let placed = hole
+                .transform
+                .apply_polyline(&after.definitions[&hole.definition].profiles[0])
+                .unwrap();
+            let (at, radius_mm) = dc_geometry::as_circle(&placed, 1e-6).expect("a circle");
+            assert!(at.distance_to(centre) < 1e-9, "{flip:?}: {at:?} {centre:?}");
+            assert!((radius_mm - 6.35 / 2.0).abs() < 1e-9);
+        }
+        let drills: Vec<_> = after
+            .operations
+            .iter()
+            .filter_map(|op| match op {
+                Operation::Drill(drill)
+                    if !project.operations.iter().any(|o| o.id() == &drill.id) =>
+                {
+                    Some(drill)
+                }
+                _ => None,
+            })
+            .collect();
+        let [drill] = drills.as_slice() else {
+            panic!("{flip:?}: one new Drill, {drills:?}");
+        };
+        assert_eq!(drill.face, Face::Top);
+        assert!(drill.enabled);
+        assert_eq!(drill.depth_mm, Some(26.0), "through the stock");
+        assert_eq!(
+            drill.targets,
+            holes.iter().map(|h| h.id.clone()).collect::<Vec<_>>()
+        );
+        let made = operations::new_operation(&project, &strings, Kind::Drill, &[]).unwrap();
+        let Operation::Drill(made) = made else {
+            panic!("a Drill");
+        };
+        assert_eq!(drill.tool, made.tool, "the Add menu's tool");
+        assert_eq!(
+            drill.through_cut_allowance_mm, made.through_cut_allowance_mm,
+            "the Add menu's allowance, and no more"
+        );
+        assert!(dc_job::sides::has_alignment_pair(&after));
+        assert_eq!(sides::alignment_hint(&after, &strings), None);
+
+        assert_eq!(harness.app.undo().as_deref(), Some("Add alignment holes"));
+        assert_eq!(harness.save().unwrap(), before, "{flip:?}: undone");
+        assert_eq!(harness.app.redo().as_deref(), Some("Add alignment holes"));
+        assert_eq!(*harness.app.project(), after, "{flip:?}: redone");
+    }
+}
+
+/// What **Add alignment holes** refuses, said at its field, with
+/// nothing changed: no room (with the diameter), a diameter that is not
+/// a length, and a project with one side, which does not offer it.
+#[test]
+fn alignment_holes_are_refused_with_the_reason() {
+    let project = bare_ball(Flip::LeftToRight);
+    let strings = dc_app::Strings::english();
+    let no_room = sides::add_alignment_holes(&project, &strings, "20").unwrap_err();
+    assert!(no_room.at_field().contains("20"), "{}", no_room.at_field());
+    assert!(
+        no_room.at_field().contains("no room"),
+        "{}",
+        no_room.at_field()
+    );
+    assert!(matches!(
+        sides::add_alignment_holes(&project, &strings, "wide"),
+        Err(CommandError::NotAQuantity { .. })
+    ));
+    let mut one_sided = project.clone();
+    one_sided.stock.sides = Sides::One;
+    assert!(sides::add_alignment_holes(&one_sided, &strings, "6").is_err());
+    assert_eq!(sides::alignment_hint(&one_sided, &strings), None);
+    // The command itself refuses it too, whatever made it.
+    let command = sides::add_alignment_holes(&project, &strings, "6").unwrap();
+    assert!(command.apply(&one_sided).is_err());
+}
+
+/// Slice 33, capability 158: *Centre in thickness* in a model's
+/// Properties, in a two-sided project only. It reads back the stock
+/// above the model and below it, is one undo step named for the model,
+/// is refused on a locked instance, and pressed again is nothing to do.
+#[test]
+fn centre_in_thickness_is_one_undo_step() {
+    let mut project = bare_ball(Flip::LeftToRight);
+    // The ball high in the stock: 1 mm under its top.
+    project.instances[0].z_top_mm = Some(25.0);
+    project.instances[0].z_bottom_mm = Some(5.0);
+    let ball = project.instances[0].id.clone();
+    let mut harness = Harness::from_project(project.clone());
+    let section = dc_app::models::section(&harness.app, &ball).expect("a model");
+    let row = section.centre.clone().expect("two sides: the row is there");
+    assert!(row.enabled);
+    assert_eq!(
+        row.read_back,
+        "1.00 mm of stock above the model, 5.00 mm below it"
+    );
+    let label = harness.run(dc_app::models::centre(&section)).unwrap();
+    assert_eq!(label, "Centre “Ball” in the thickness");
+    let placed = &harness.app.project().instances[0];
+    // The six-cornered ball is widest half way up: 3 mm each way.
+    assert_eq!(placed.z_top_mm, Some(23.0));
+    assert_eq!(placed.z_bottom_mm, Some(3.0));
+    let section = dc_app::models::section(&harness.app, &ball).unwrap();
+    assert_eq!(
+        section.centre.as_ref().unwrap().read_back,
+        "3.00 mm of stock above the model, 3.00 mm below it"
+    );
+    assert!(matches!(
+        harness.run(dc_app::models::centre(&section)),
+        Err(CommandError::NothingToDo)
+    ));
+    assert_eq!(
+        harness.app.undo().as_deref(),
+        Some("Centre “Ball” in the thickness")
+    );
+    assert_eq!(*harness.app.project(), project);
+    harness.app.redo().unwrap();
+    assert_eq!(harness.app.project().instances[0].z_bottom_mm, Some(3.0));
+
+    // Locked, it is shown and refused.
+    let mut locked = project.clone();
+    locked.instances[0].locked = true;
+    let mut harness = Harness::from_project(locked);
+    let section = dc_app::models::section(&harness.app, &ball).unwrap();
+    assert!(!section.centre.as_ref().unwrap().enabled);
+    assert!(harness.run(dc_app::models::centre(&section)).is_err());
+
+    // One side: no row.
+    let mut one_sided = project;
+    one_sided.stock.sides = Sides::One;
+    let harness = Harness::from_project(one_sided);
+    let section = dc_app::models::section(&harness.app, &ball).unwrap();
+    assert_eq!(section.centre, None);
+}

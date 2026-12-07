@@ -95,7 +95,11 @@ fn the_drill_stays_within_the_allowance() {
                     .and_then(|t| t.plunge_mm_min)
                     .expect("the drill's tool has a plunge rate");
                 let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
-                assert!(!built.findings.has_errors(), "{what}: {:?}", built.findings.errors);
+                assert!(
+                    !built.findings.has_errors(),
+                    "{what}: {:?}",
+                    built.findings.errors
+                );
                 let [program] = built.programs.as_slice() else {
                     panic!("{what}: {} programs", built.programs.len());
                 };
@@ -105,12 +109,18 @@ fn the_drill_stays_within_the_allowance() {
                 let (mut lowest, mut drilled_at) = (f64::INFINITY, vec![false; centres.len()]);
                 let mut before: Option<Point3> = None;
                 for (mv, to, feed) in &moves {
-                    assert!(to.z >= -allowance_mm - 1e-3, "{what}: {to:?} is below the allowance");
+                    assert!(
+                        to.z >= -allowance_mm - 1e-3,
+                        "{what}: {to:?} is below the allowance"
+                    );
                     assert!(to.z <= safe_z + 1e-3, "{what}: {to:?}");
                     lowest = lowest.min(to.z);
                     if mv.kind.is_cut() {
                         let feed = feed.expect("a cutting move has a feed");
-                        assert!((feed - plunge).abs() <= 0.5, "{what}: fed at {feed}, not {plunge}");
+                        assert!(
+                            (feed - plunge).abs() <= 0.5,
+                            "{what}: fed at {feed}, not {plunge}"
+                        );
                         let hole = centres
                             .iter()
                             .position(|c| c.distance_to(to.xy()) <= 0.005)
@@ -126,7 +136,10 @@ fn the_drill_stays_within_the_allowance() {
                     }
                     before = Some(*to);
                 }
-                assert!((lowest + allowance_mm).abs() <= 1e-3, "{what}: lowest at {lowest}");
+                assert!(
+                    (lowest + allowance_mm).abs() <= 1e-3,
+                    "{what}: lowest at {lowest}"
+                );
                 assert_eq!(drilled_at, [true; 4], "{what}");
             }
         }

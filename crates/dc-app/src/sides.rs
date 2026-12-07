@@ -238,6 +238,59 @@ pub fn move_over(project: &Project, id: &dc_project::OperationId) -> Option<(Com
     ))
 }
 
+/// The diameter **Add alignment holes** offers before one is typed, mm:
+/// the tool a new Drill would have, else a quarter inch, a common dowel.
+#[must_use]
+pub fn hole_diameter_mm(project: &Project) -> f64 {
+    crate::operations::fitting_tool(project, crate::operations::Kind::Drill)
+        .and_then(|id| project.tools.iter().find(|tool| tool.id == id))
+        .map(|tool| tool.diameter_mm)
+        .filter(|mm| mm.is_finite() && *mm > 0.0)
+        .unwrap_or(DEFAULT_HOLE_MM)
+}
+
+/// The diameter offered when no Drill's tool says one, mm: a quarter
+/// inch.
+pub const DEFAULT_HOLE_MM: f64 = 6.35;
+
+/// **Add alignment holes** with `typed` in its Diameter field
+/// (capability 159): one [`Command::AddAlignmentHoles`], with the names
+/// and the Drill the window would give them. Only in a two-sided
+/// project.
+///
+/// # Errors
+///
+/// [`CommandError::NotAQuantity`] when `typed` is not a length; what
+/// [`dc_job::sides::alignment_holes`] refuses (one side, no thickness, a
+/// diameter that is no length, no room), said at the field; and
+/// [`CommandError::NothingToDo`] when no Drill can be made.
+pub fn add_alignment_holes(
+    project: &Project,
+    strings: &Strings,
+    typed: &str,
+) -> Result<Command, CommandError> {
+    let diameter_mm = crate::units::parse_length_mm(typed, project.display_units)?;
+    // Refused here, so the field says why before anything is made.
+    dc_job::sides::alignment_holes(project, diameter_mm)?;
+    let drill =
+        crate::operations::new_operation(project, strings, crate::operations::Kind::Drill, &[])
+            .ok_or(CommandError::NothingToDo)?;
+    Ok(Command::AddAlignmentHoles {
+        diameter_mm,
+        group: strings.get(StrKey::ProjectSidesHolesGroup).to_owned(),
+        hole: strings.get(StrKey::ProjectSidesHolesName).to_owned(),
+        drill: Box::new(drill),
+    })
+}
+
+/// The hint under **Add alignment holes** while a two-sided project has
+/// no pair of them (functional 159: a hint, since clamps against a fence
+/// also put the stock back): `None` with one side and with a pair.
+#[must_use]
+pub fn alignment_hint<'s>(project: &Project, strings: &'s Strings) -> Option<&'s str> {
+    dc_job::sides::alignment_hint(project).map(|_| strings.get(StrKey::ProjectSidesHolesNone))
+}
+
 /// The turn of `stock` by `flip` in plan, whatever its sides say and
 /// whether or not its thickness is set: what the camera's centre goes
 /// through. `None` for a stock with no size.
