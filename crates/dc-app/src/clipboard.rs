@@ -30,7 +30,7 @@
 //! 10 mm further each time, and what was cut pastes first where it was.
 
 use dc_geometry::{Point, Rect, Transform};
-use dc_project::{FeatureDefinition, FeatureInstance, Model, OperationId, PlacedTab};
+use dc_project::{FeatureDefinition, FeatureInstance, Model, ModelTab, OperationId, PlacedTab};
 
 use crate::app::App;
 use crate::command::Command;
@@ -61,6 +61,10 @@ pub struct Clip {
     /// The tabs placed on it, which a paste carries to the pasted shape;
     /// none once another project is opened.
     pub tabs: Vec<PlacedTab>,
+    /// The tabs on its model (two-sided functional spec, capability
+    /// 163), which a paste carries to the pasted model into any project
+    /// with two sides: they are the model's, not an operation's.
+    pub model_tabs: Vec<ModelTab>,
 }
 
 /// A copied shape's model. Its payload is shared, not copied
@@ -187,6 +191,7 @@ impl App {
                     Vec::new()
                 },
                 tabs: if here { clip.tabs.clone() } else { Vec::new() },
+                model_tabs: clip.model_tabs.clone(),
                 definition: clip.definition.clone(),
             })
             .collect();
@@ -229,6 +234,7 @@ impl App {
                     operations,
                     boundaries,
                     tabs,
+                    model_tabs: crate::command::model_tabs_of(project, &instance.id),
                 })
             })
             .collect();

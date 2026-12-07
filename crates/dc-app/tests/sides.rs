@@ -1411,3 +1411,127 @@ fn centre_in_thickness_is_one_undo_step() {
     let section = dc_app::models::section(&harness.app, &ball).unwrap();
     assert_eq!(section.centre, None);
 }
+
+/// Slice 35, capability 170: a copy of a model carries its tabs and its
+/// operations on both sides. Linked or with an outline of its own, the
+/// copy is named by every operation of either side that names its
+/// source, and has a copy of each of its source's model tabs under new
+/// ids, at the same points of the outline (definition space, so they
+/// follow the copy), the same width and thickness. One undo step; a
+/// paste into a project with one side leaves the tabs behind.
+#[test]
+fn a_copy_carries_its_tabs_and_both_sides() {
+    let project = dc_project::test_support::two_sided_project();
+    let ball = InstanceId::new("i1");
+    let sources: Vec<ModelTab> = project
+        .model_tabs
+        .iter()
+        .filter(|t| t.instance == ball)
+        .cloned()
+        .collect();
+    assert_eq!(sources.len(), 4);
+    for link in [dc_app::CopyLink::Linked, dc_app::CopyLink::Own] {
+        let mut harness = Harness::from_project(project.clone());
+        harness
+            .run(Command::DuplicateInstances {
+                ids: vec![ball.clone()],
+                link,
+            })
+            .unwrap();
+        let after = harness.app.project().clone();
+        let copy = after.instances.last().unwrap().id.clone();
+        assert_ne!(copy, ball);
+        for side in [Face::Top, Face::Bottom] {
+            let naming: Vec<_> = after
+                .operations
+                .iter()
+                .filter(|op| op.face() == side && op.targets().contains(&ball))
+                .collect();
+            assert!(!naming.is_empty(), "{link:?}: {side:?} cuts the ball");
+            assert!(
+                naming.iter().all(|op| op.targets().contains(&copy)),
+                "{link:?}: {side:?}'s operations cut the copy"
+            );
+        }
+        let carried: Vec<&ModelTab> = after
+            .model_tabs
+            .iter()
+            .filter(|t| t.instance == copy)
+            .collect();
+        assert_eq!(carried.len(), sources.len(), "{link:?}");
+        for (tab, source) in carried.iter().zip(&sources) {
+            assert!(!project.tab_ids().any(|id| id == &tab.id), "a new id");
+            assert_eq!(
+                ModelTab {
+                    id: source.id.clone(),
+                    instance: ball.clone(),
+                    ..(*tab).clone()
+                },
+                *source,
+                "{link:?}: the same place and size"
+            );
+        }
+        let ids: Vec<&TabId> = after.tab_ids().collect();
+        let mut unique = ids.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), ids.len(), "{link:?}: one id space");
+        let problems = dc_project::validate(&after);
+        assert!(
+            !problems.iter().any(|p| matches!(
+                p,
+                dc_project::Problem::DuplicateTabId { .. }
+                    | dc_project::Problem::ModelTabNotOnModel { .. }
+            )),
+            "{link:?}: {problems:?}"
+        );
+        harness.app.undo().unwrap();
+        assert_eq!(*harness.app.project(), project, "{link:?}: undone");
+        harness.app.redo().unwrap();
+        assert_eq!(*harness.app.project(), after, "{link:?}: redone");
+    }
+
+    // Pasted into a project with one side: the model comes, its tabs do
+    // not, since one side has none.
+    let definition = project.definitions[&project.instances[0].definition].clone();
+    let clip = dc_app::clipboard::Clip {
+        definition,
+        instance: project.instances[0].clone(),
+        model: Some(dc_app::clipboard::ClipModel {
+            model: project.models[0].clone(),
+            thickness_mm: project.stock.thickness_mm,
+        }),
+        operations: Vec::new(),
+        boundaries: Vec::new(),
+        tabs: Vec::new(),
+        model_tabs: sources.clone(),
+    };
+    let mut one_sided = project.clone();
+    one_sided.stock.sides = Sides::One;
+    one_sided.model_tabs.clear();
+    one_sided.operations.retain(|op| op.face() == Face::Top);
+    for op in &mut one_sided.operations {
+        if let Operation::SurfaceRough(rough) = op {
+            rough.past_edge_mm = 0.0;
+        }
+        if let Operation::SurfaceFinish(finish) = op {
+            finish.past_edge_mm = 0.0;
+        }
+    }
+    let pasted = Command::PasteShapes {
+        clips: vec![clip.clone()],
+        link: dc_app::CopyLink::Own,
+    }
+    .apply(&one_sided)
+    .unwrap();
+    assert_eq!(pasted.instances.len(), one_sided.instances.len() + 1);
+    assert!(pasted.model_tabs.is_empty(), "left behind");
+    // And into a two-sided one, carried.
+    let pasted = Command::PasteShapes {
+        clips: vec![clip],
+        link: dc_app::CopyLink::Own,
+    }
+    .apply(&project)
+    .unwrap();
+    assert_eq!(pasted.model_tabs.len(), project.model_tabs.len() + 4);
+}

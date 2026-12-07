@@ -28,7 +28,7 @@ pub(crate) use bitmaps::{
     check_move as check_bitmap_move, check_opacity as check_bitmap_opacity,
     check_place as check_bitmap_place, check_resize as check_bitmap_resize,
 };
-pub(crate) use copies::cut_by;
+pub(crate) use copies::{cut_by, model_tabs_of};
 pub use instances::Placing;
 pub(crate) use instances::{
     about, bounds as selection_bounds, centre, copy_name, find as find_instance, next_free_id,

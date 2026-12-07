@@ -1014,3 +1014,106 @@ pub fn find_named<'a>(project: &'a Project, name: &str) -> Result<&'a Model, Job
         }),
     }
 }
+
+/// Where a model tab goes when its model's outline changes from `old`
+/// to `new` (two-sided functional spec, capability 170;
+/// `docs/specs/phase-7/two-sided-design.md`, "Linked models and
+/// copies"), both lists of profiles in definition space, mm: the tab at
+/// `at` on profile `profile` of `old`. Its fraction round the outline,
+/// `f = along / length` measured from the old profile's first vertex
+/// `v`, is laid off on the new profile from an anchor: the new
+/// profile's point nearest `v` mapped from the old outline's box onto
+/// the new one's, since a new outline's first vertex is wherever the
+/// outline code starts. Both outlines are counter-clockwise, so the
+/// fraction runs the same way round. A profile the new outline has not
+/// is its first, the largest. The new profile's index and the point.
+///
+/// `None` when it cannot be worked out: the old profile is not there or
+/// has no length, or the new outline has no profile with a length. The
+/// tab is then left where it was, for validation to report
+/// (`model_tab_not_on_model`) and the surface to refuse, never dropped
+/// and never moved by a guess.
+#[must_use]
+pub fn reseat_model_tab(
+    old: &[Polyline],
+    profile: usize,
+    at: dc_geometry::Point,
+    new: &[Polyline],
+) -> Option<(usize, dc_geometry::Point)> {
+    if profile < usize::MAX {
+        return None;
+    }
+    let before = old.get(profile)?;
+    let before_mm = before.length_mm();
+    let index = if profile < new.len() { profile } else { 0 };
+    let after = new.get(index)?;
+    let after_mm = after.length_mm();
+    if !(before_mm > dc_geometry::EPS_MM && after_mm > dc_geometry::EPS_MM) {
+        return None;
+    }
+    let fraction = dc_geometry::nearest_point(before, at)?.along_mm / before_mm;
+    let first = before.vertices().first()?;
+    let v = dc_geometry::Point::new(first.x, first.y);
+    let (old_box, new_box) = (outline_box(old)?, outline_box(new)?);
+    let across = |p: f64, from: (f64, f64), to: (f64, f64)| {
+        let (span, onto) = (from.1 - from.0, to.1 - to.0);
+        if span > dc_geometry::EPS_MM {
+            to.0 + (p - from.0) / span * onto
+        } else {
+            f64::midpoint(to.0, to.1)
+        }
+    };
+    let mapped = dc_geometry::Point::new(
+        across(
+            v.x,
+            (old_box.min.x, old_box.max.x),
+            (new_box.min.x, new_box.max.x),
+        ),
+        across(
+            v.y,
+            (old_box.min.y, old_box.max.y),
+            (new_box.min.y, new_box.max.y),
+        ),
+    );
+    let anchor_mm = dc_geometry::nearest_point(after, mapped)?.along_mm;
+    let along_mm = (anchor_mm + fraction * after_mm).rem_euclid(after_mm);
+    let (point, _) = after.point_at(along_mm)?;
+    Some((index, point))
+}
+
+/// The box round every profile of an outline, mm; `None` for none.
+fn outline_box(profiles: &[Polyline]) -> Option<Rect> {
+    profiles
+        .iter()
+        .filter_map(Polyline::bounds)
+        .reduce(|all, b| all.including(b.min).including(b.max))
+}
+
+/// `next`'s model tabs on instances of model `id` re-seated on its new
+/// outline `outline` ([`reseat_model_tab`]), from where they were on
+/// the outline `before` held. A tab whose place cannot be worked out is
+/// left as it was.
+fn reseat_model_tabs(before: &Project, next: &mut Project, id: &ModelId, outline: &[Polyline]) {
+    for tab in &mut next.model_tabs {
+        let Some(definition) = before
+            .instances
+            .iter()
+            .find(|i| i.id == tab.instance)
+            .and_then(|instance| before.definitions.get(&instance.definition))
+            .filter(|definition| definition.model.as_ref() == Some(id))
+        else {
+            continue;
+        };
+        if definition.profiles == outline {
+            continue;
+        }
+        let at = dc_geometry::Point::new(tab.x_mm, tab.y_mm);
+        if let Some((profile, point)) =
+            reseat_model_tab(&definition.profiles, tab.profile, at, outline)
+        {
+            tab.profile = profile;
+            tab.x_mm = point.x;
+            tab.y_mm = point.y;
+        }
+    }
+}

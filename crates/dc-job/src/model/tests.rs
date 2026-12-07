@@ -17,6 +17,7 @@
 )]
 
 mod imported_transform;
+mod tabs;
 mod update;
 mod view;
 

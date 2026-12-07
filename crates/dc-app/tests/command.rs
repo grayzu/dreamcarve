@@ -565,6 +565,7 @@ fn every_command() -> Vec<(Project, Command)> {
                     operations: Vec::new(),
                     boundaries: Vec::new(),
                     tabs: Vec::new(),
+                    model_tabs: Vec::new(),
                 }],
                 link: dc_app::CopyLink::Own,
             },

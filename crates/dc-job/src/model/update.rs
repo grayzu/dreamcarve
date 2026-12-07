@@ -26,7 +26,7 @@ use dc_project::{
 use super::edit::restand;
 use super::{
     MeshChoice, Placed, SourceFile, SourceStamp, footprint_mm, heights_of, instances_of,
-    mesh_pieces, placed, stock_top_mm,
+    mesh_pieces, placed, reseat_model_tabs, stock_top_mm,
 };
 use crate::error::JobError;
 
@@ -408,6 +408,9 @@ pub fn apply_update(project: &Project, update: &Update) -> Result<Project, JobEr
                 definition.profiles.clone_from(&change.outline);
             }
         }
+        // A model's tabs keep their places by fraction round the new
+        // outline (two-sided functional spec, capability 170).
+        reseat_model_tabs(project, &mut next, &change.id, &change.outline);
         for heights in &change.instances {
             let Some(instance) = next.instances.iter_mut().find(|i| i.id == heights.id) else {
                 return Err(stale(&change.name));

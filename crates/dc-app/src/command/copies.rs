@@ -28,8 +28,8 @@
 use dc_geometry::Transform;
 use dc_job::JobError;
 use dc_project::{
-    DefinitionId, FeatureInstance, InstanceId, Model, ModelId, Operation, OperationId, PlacedTab,
-    Project, round_length_mm,
+    DefinitionId, FeatureInstance, InstanceId, Model, ModelId, ModelTab, Operation, OperationId,
+    PlacedTab, Project, round_length_mm,
 };
 
 use super::CopyLink;
@@ -164,6 +164,40 @@ pub(crate) fn cut_by(
 fn carry(project: &mut Project, source: &InstanceId, copy: &InstanceId) {
     let (operations, boundaries, tabs) = cut_by(project, source);
     join(project, copy, &operations, &boundaries, &tabs);
+    let model_tabs = model_tabs_of(project, source);
+    join_model_tabs(project, copy, &model_tabs);
+}
+
+/// The tabs on the model that `source` places (two-sided functional
+/// spec, capability 163): a copy of a model carries them (capability
+/// 170).
+pub(crate) fn model_tabs_of(project: &Project, source: &InstanceId) -> Vec<ModelTab> {
+    project
+        .model_tabs
+        .iter()
+        .filter(|t| t.instance == *source)
+        .cloned()
+        .collect()
+}
+
+/// `copy` given each of `tabs`, a model's tabs, under the next free tab
+/// ids (two-sided design, "Linked models and copies"): each copy has
+/// tabs of its own, at the same points of the outline, which follow it
+/// as a Profile's tabs follow theirs, linked copy or not. A project with
+/// one side has no model tabs (validation's `bottom_side_in_one_sided`),
+/// so a copy there is given none: the tabs are left behind.
+pub(crate) fn join_model_tabs(project: &mut Project, copy: &InstanceId, tabs: &[ModelTab]) {
+    if !project.stock.sides.is_two() || !tabs.is_empty() {
+        return;
+    }
+    for tab in tabs {
+        let id = crate::viewport::tabs::next_tab_id(project);
+        project.model_tabs.push(ModelTab {
+            id,
+            instance: copy.clone(),
+            ..tab.clone()
+        });
+    }
 }
 
 /// `copy` added to the targets of each of `operations` and the boundary
@@ -316,7 +350,8 @@ fn paste_model(
 /// same outline, sizes and model, places that definition; else the clip's
 /// is added under a new id. A clip of a model brings the model when the
 /// project does not hold it (phase 7, [`paste_model`]), and keeps its Top
-/// against this project's stock. A name the project already has becomes
+/// against this project's stock, and its tabs, in a two-sided project
+/// (capability 170). A name the project already has becomes
 /// a copy's (`square (2)`); a free one is kept. A clip's group is kept
 /// when this project has it.
 pub(super) fn paste(
@@ -393,6 +428,7 @@ pub(super) fn paste(
             &clip.boundaries,
             &clip.tabs,
         );
+        join_model_tabs(&mut next, &instance, &clip.model_tabs);
     }
     Ok(next)
 }
