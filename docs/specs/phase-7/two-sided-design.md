@@ -1089,6 +1089,99 @@ A model only the top side cuts round is not this check's: it is
 `surface_frees_model`, a warning, as today. What the check does not
 see is in open question 8.
 
+*As built (slice 30), in `dc-cam` `surface/held.rs`, and where it
+departs from the above:*
+
+- **A line of columns, not one point.** At each point asked (step 2;
+  never a corner), the stock is asked along a straight line outward
+  from the outline: columns `ASK_EVERY_MM` apart, the first 0.05 mm
+  out, until one column past everything any of the operations reaches
+  (`Surface::area` grown by 0.5 mm, a Profile's kerf, a Pocket's box).
+  One point per operation, as step 5 has it, counted a Profile's tab
+  at one face as a hold although the other side's surfaces cut the
+  stock away beyond the kerf: a false "held". What each operation
+  leaves a column at, in its view (bottom `T − z`):
+  - a surface operation: nothing where none of its cutter can be over
+    the column (its radius and 0.05 mm from where its centre may be; a
+    rough 0.5 mm past its domain); a tab's top where the column is in
+    a tab's own material (`TabFootprint::stands_at`: a model tab's bar,
+    or a placed tab's kerf strip of a Profile of that side, without
+    the cutter's radius); else the floor, or `continued_at` with what a
+    rough leaves above. `left_beside` is built as step 3 has it and is
+    what `surface_frees_model` asks; `holding` asks the column.
+  - a Profile: its cut depth for every column within its tool's
+    diameter of the outline, whichever `side` it has; where a placed
+    tab of its own face that it crosses (`placed_tabs::crossed_by`)
+    spans the point of the outline, the tab's `height_mm` (a smooth
+    tab's ramp there). A tab request with no placed tab is not counted.
+  - a Pocket: its depth anywhere in the box round its targets.
+- **Held at a point after operation `k`** when every column out to
+  the first one past everything cut by `k` is on the stock, keeps a web
+  of `FREE_SKIN_MM`, shares that much height with the next column, and
+  is in no model's outline. Where a surface operation cannot come
+  beside the model at the first column (a notch, a neighbour, a shape
+  kept out of), a model anywhere on the line fails it. Where a model
+  tab's bar stands at the point the line is also walked the way the
+  bar runs, and the better of the two counts.
+- **`freed_by` is the first operation in cut order after which no
+  stretch is left**, so the part is held after every operation, not
+  only at the end. Material only goes, so a part held after the last
+  operation is held after each before it; the check asks nothing of
+  the order beyond the cut order itself (the top's operations in list
+  order, then the bottom's), and the order only says which operation
+  is named. A rough that leaves 0.2 mm or more above the edge line
+  leaves a skin that thick, so then the bottom's *finish* is named,
+  not its rough (acceptance 201 says the rough, which is true when the
+  rough cuts past the line).
+- **Stretches** shorter than `HOLD_LEAST_MM` hold nothing; held
+  stretches nearer each other than `HOLD_LEAST_MM` are one place
+  (two tabs side by side are one), joined round the outline's start.
+  `OnePlace` is one place shorter than `ONE_PLACE_SHARE` of the
+  perimeter. A model in several pieces is as its worst piece.
+- **A Profile's tabs and surfacing from both sides.** A placed tab
+  stands at the face its Profile cuts towards; the other side's
+  surfaces do not know it and cut the stock round the model to their
+  edge line. So after surfacing both sides to the edge line (*Past the
+  edge line* 0 or more) a Profile's tabs hold nothing: the ring the
+  surfaces cut through is wider than the Profile's kerf, and only a
+  model's own tabs, which both sides leave, cross it. Where the
+  surfaces leave a skin, a through Profile cuts it away but at its
+  tabs, and a tab holds where it reaches at least `FREE_SKIN_MM` into
+  the skin (from the bottom on the ball, 26 mm thick with its edge
+  line at 13 mm and a skin from 12 to 14 mm: a tab 14 mm high holds,
+  3 or 12.1 mm does not). A Profile cut round a model the surfaces do
+  not come beside counts with its own tabs as on one side.
+- **Fins and fillets** at the edge line (slice 28: 0.04–0.76 mm) are
+  never counted: only what no tip may cut is. The simulated stock
+  shows the ball joined by its fillet with both sides at the line, and
+  `holding` says loose (`a_fin_at_the_edge_line_holds_nothing`).
+- **Several models:** each is asked, and has its own error. A model
+  tab whose bar runs to another model holds neither (a line that comes
+  to a model has come to no standing stock).
+- **A model with a hole** is asked round its outer edge only (outlines
+  are filled, `model_outline`): what is cut in the hole is cut inside
+  the part. A model tab on the hole's edge cannot be read
+  (`SurfaceModelTab`), which stops export.
+- **Where it runs.** `dc_job::project_checks` (so `check`, the
+  window's Warnings panel, `build`, `build_setup` with or without a
+  side, `build_board` and `finish`): `PartLoose` as an error finding
+  on `freed_by`, `part_on_one_tab` and `side_order` as warnings, and an
+  `Err` from `holding` as an error finding (a part not known to be held
+  is not cut). `finish` emits nothing when the checks have an error
+  (before this slice they had none). `dc_gcode::emit_programs` and
+  `emit_with` (so `emit`) call `holding` on the project they are given,
+  first: `ExportError::PartLoose { op, instance }`, or `HoldUnknown {
+  reason }` when it cannot be worked out. Those two are the only
+  functions that make a `Program`. A one-sided project is asked
+  nothing in either place.
+- **Not seen** (open question 8, and more): cuts by an operation that
+  does not name the model (a Profile round a shape that encloses it,
+  which can free the model and the skin round it together); parts that
+  are 2D shapes and no model, whichever sides cut them; a slug in a
+  model's hole; Engrave, V-Carve, Inlay and Drill; a Profile's lead-in;
+  a caller that hands the emitter a side's view as the project (no
+  caller does: each passes the project).
+
 ### Alignment holes
 
 `dc_job::sides::alignment_holes(project, diameter_mm) -> Result<Holes,
@@ -1693,6 +1786,31 @@ range, the four cutters and *Around the model* too),
 `--side top` too), `one_tab_warns_and_exports`,
 `the_emitter_refuses_a_loose_part_whatever_it_is_told` (sabotage,
 S29: `emit_programs` given runs that `project_checks` never saw).
+As built: `dc_cam::surface::tests::held` has those (the first on all
+three shapes, both flips, the sides meeting and passing, and naming
+the bottom's finish where the rough leaves a skin), with
+`the_tabs_hold_each_shape_at_every_tab`,
+`a_tabbed_through_profile_holds_and_an_untabbed_one_does_not`,
+`a_profiles_tabs_do_not_outlast_surfacing_from_the_other_side`,
+`a_profiles_tabs_hold_where_they_reach_into_a_skin`,
+`a_model_with_a_hole_is_held_by_its_outer_edge`,
+`a_pocket_round_the_model_is_counted`,
+`a_tab_between_two_models_holds_neither`,
+`one_side_alone_is_not_this_checks`,
+`an_operation_that_cannot_be_read_is_an_error`,
+`columns_that_do_not_share_a_web_hold_nothing` and
+`what_a_surface_leaves_beside_its_model`; `order::tests` has
+`a_bottom_rough_listed_before_the_top_finish_warns`. The `dc_job` tests
+are in `tests/sides/held.rs`: the three named, `a_loose_part_is_an_
+error_on_every_path` (three shapes, both flips, `project_checks`,
+`finish`, and `emit_programs` and `emit` on six post-processors),
+`a_bottom_rough_listed_before_the_top_finish_warns`,
+`a_tabbed_profile_through_a_skin_exports_and_an_untabbed_one_does_not`,
+`holding_and_the_simulated_stock_agree` (`dc_sim::Solid::pieces` on
+the three shapes, both flips) and
+`a_fin_at_the_edge_line_holds_nothing`; `tests/cli/sides.rs` has
+`a_loose_part_is_not_exported` (`export`, `export --side` both sides,
+six post-processors, no file written; `check`).
 
 **The stock from both faces (slice 31)** `dc_sim::solid::`
 `a_cell_is_open_where_the_faces_meet`, `under_is_the_mirrored_cell`,
