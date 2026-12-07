@@ -621,10 +621,15 @@ fn setup_project<'p>(
                 Operation::SurfaceFinish(op) => op.targets.as_slice(),
                 _ => &[],
             };
-            if let Some(instance) = dc_cam::surface::tabbed_target(project, targets) {
+            // Asked of the project here, and of no generator (S17).
+            if let Some(tab) = project
+                .model_tabs
+                .iter()
+                .find(|tab| targets.contains(&tab.instance))
+            {
                 return Err(ExportError::ModelTabsNotBuilt {
                     op: id.clone(),
-                    instance: instance.clone(),
+                    instance: tab.instance.clone(),
                 });
             }
             if setup.face == Face::Bottom && matches!(entry.op, Operation::PhotoVCarve(_)) {

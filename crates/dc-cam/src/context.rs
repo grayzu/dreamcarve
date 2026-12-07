@@ -82,9 +82,9 @@ pub(crate) fn surface_from_above(
 /// the project is cut from two sides: what a surface operation is
 /// refused for until slice 29 of the two-sided design addendum builds a
 /// model's tabs into the surface. `dc-gcode`'s emitter asks the same of
-/// every surface run it is handed, whatever its caller checked.
-#[must_use]
-pub fn tabbed_target<'p>(project: &'p Project, targets: &[InstanceId]) -> Option<&'p InstanceId> {
+/// the project for every surface run it is handed, whatever its caller
+/// checked.
+fn tabbed_target<'p>(project: &'p Project, targets: &[InstanceId]) -> Option<&'p InstanceId> {
     if !project.stock.sides.is_two() {
         return None;
     }

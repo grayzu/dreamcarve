@@ -414,8 +414,8 @@ slice 29 takes it away: a surface operation of a two-sided project that
 cuts round a model with tabs is refused by name
 (`CamError::ModelTabsNotBuilt { op, instance }` from
 `dc_cam::context::surface_from_above`; `ExportError::ModelTabsNotBuilt`
-from the emitter, whatever its caller checked; both ask
-`dc_cam::surface::tabbed_target`). Until the surface raises its floor
+from the emitter, whatever its caller checked, which asks the project
+itself and no generator: S17). Until the surface raises its floor
 over a model's tab, the cut would take the tabs away with the stock
 round them, and the file says they stand. The two `SidesNotBuilt`
 variants are removed. **Nothing yet says a part is loose** (slice 30):
