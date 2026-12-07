@@ -12,7 +12,7 @@
 //! the stock as it lies on the machine after the turn. Every shape,
 //! model, tab and point the app handles stays in project space, the top
 //! side's: [`crate::Camera::turned`] draws that space mirrored about the
-//! pane's centre, and [`turn_camera`] keeps the same point of the table
+//! pane's centre, and `turn_camera` keeps the same point of the table
 //! at the centre when the side changes, so the stock does not move on
 //! the screen. So a shape is one thing: moving it on either side moves
 //! it on both, by the commands that move it on the top. What is made in

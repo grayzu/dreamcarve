@@ -2291,7 +2291,23 @@ impl Shell {
                 )
                 .or(self.message.take());
             }
-            Action::SetCamera(camera) => self.app.view_mut().camera = camera,
+            Action::SetCamera(camera) => {
+                // The frame's camera, as the Viewport left it. When the
+                // side shown changed in the same frame (the side switch,
+                // an undo of Sides), the app has since turned its camera
+                // about the table's point at the pane's centre: that
+                // stands, and the frame's camera gives only the pane's
+                // size.
+                let now = self.app.view().camera;
+                self.app.view_mut().camera = if camera.turned == now.turned {
+                    camera
+                } else {
+                    dc_app::Camera {
+                        viewport_px: camera.viewport_px,
+                        ..now
+                    }
+                };
+            }
             Action::SetVisibility(visibility) => self.app.set_visibility(visibility),
             Action::SetColour(colour) => self.app.set_colour(colour),
             Action::OpenToolpaths => {

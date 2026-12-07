@@ -412,7 +412,7 @@ pub enum Command {
     /// How many sides the stock is cut from, and how it is turned over
     /// between them (two-sided functional spec, capability 155). Back to
     /// one side is refused, with the reason
-    /// ([`crate::error::KeepsTwoSides`]), while the project has an
+    /// ([`crate::KeepsTwoSides`]), while the project has an
     /// operation or a Profile's tab on the bottom side, a tab on a
     /// model, or a *Past the edge line* that is not 0.
     SetSides(Sides),
