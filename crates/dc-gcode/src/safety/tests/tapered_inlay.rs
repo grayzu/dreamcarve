@@ -122,6 +122,7 @@ fn tapered_inlay_regions_are_the_rounded_design() {
         holes: None,
         label: RunLabel::Main,
         board: Board::Female,
+        face: dc_project::Face::Top,
     }];
     match emit_programs(&inlay_project, &ops, ProgramSplit::ProgramPerTool, DATE) {
         Err(ExportError::ConeOffMaterial { overlap_mm, .. }) => {
@@ -280,6 +281,7 @@ fn six_mm_tapered_pair_exports_and_seats() {
             holes: None,
             label: run.label.clone(),
             board: run.board,
+            face: dc_project::Face::Top,
         })
         .collect();
     let (programs, _) = emit_programs(&project, &ops, ProgramSplit::ProgramPerTool, DATE)

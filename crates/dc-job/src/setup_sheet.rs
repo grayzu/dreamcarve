@@ -30,8 +30,8 @@ use dc_project::{OperationId, OriginXy, OriginZ, Project, ToolId, ToolKind, Unit
 
 use crate::build::{Finding, ProgramSummary};
 use crate::summary::{
-    EstimateConfig, board_heading, by_board, describe_estimated_time, describe_length,
-    describe_share_times,
+    EstimateConfig, by_setup, describe_estimated_time, describe_length, describe_share_times,
+    setup_heading,
 };
 
 /// A label of the sheet: one entry of the string table's `[setup_sheet]`
@@ -544,16 +544,22 @@ fn programs(page: &mut Page<'_>, sheet: &Sheet<'_>) {
     let project = sheet.project;
     let heading = page.label(Label::Programs, &[]);
     page.push(&format!("<h2>{heading}</h2>\n"));
-    let boards = by_board(project);
+    let boards = by_setup(project);
     let mut board = None;
     let mut k_in_board = 0;
     for (summary, name) in sheet.programs.iter().zip(sheet.names) {
         let program = &summary.program;
-        if boards && board != Some(program.board) {
-            board = Some(program.board);
+        if boards && board != Some((program.board, program.face)) {
+            board = Some((program.board, program.face));
             k_in_board = 0;
-            // The CLI's heading: the board and its size.
-            let heading = escape(&board_heading(project, program.board));
+            // The CLI's lines: the turn before the bottom side (S28),
+            // then the setup's heading, a board or a side, and its size.
+            if program.face == Some(dc_project::Face::Bottom)
+                && let Some(turn) = crate::summary::turn_instruction(project)
+            {
+                page.push(&format!("<p>{}</p>\n", escape(&turn)));
+            }
+            let heading = escape(&setup_heading(project, program));
             page.push(&format!("<h2>{heading}</h2>\n"));
         }
         k_in_board += 1;

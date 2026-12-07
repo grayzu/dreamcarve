@@ -108,11 +108,19 @@ pub struct PlannedRun {
 /// [`SimError::NoThickness`] for a board whose thickness is unset, and
 /// [`SimError::NoShape`] for a run whose tool has no shape. Validation
 /// refuses both before any run is generated.
+/// [`SimError::TwoSidesNotBuilt`] for a project cut from two sides: the
+/// stock is one field cut from above, and a bottom side's runs are in
+/// their own frame, the stock turned over, so cutting them into it would
+/// show them in the top face (two-sided design addendum, slice 31, which
+/// gives the stock a field a face).
 pub fn plan(
     project: &Project,
     generated: &[EmitOp],
     estimate: &EstimateConfig,
 ) -> Result<Plan, SimError> {
+    if project.stock.sides.is_two() {
+        return Err(SimError::TwoSidesNotBuilt);
+    }
     let mut boards = Vec::new();
     for board in [Board::Female, Board::Male] {
         let on_board: Vec<&EmitOp> = generated

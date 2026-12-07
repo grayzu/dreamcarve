@@ -6,7 +6,7 @@
 //! (`docs/specs/phase-1/design.md`, "Emission", step 7).
 
 use dc_cam::FeedField;
-use dc_project::{OperationId, PostProcessorError, ToolId};
+use dc_project::{Face, OperationId, PostProcessorError, SideError, ToolId};
 
 /// Why G-code could not be exported. When `emit` returns one of these, no
 /// program is produced.
@@ -36,15 +36,14 @@ pub enum ExportError {
         /// The operation.
         op: OperationId,
     },
-    /// The program is for a stock cut from two sides, or holds an
-    /// operation of the bottom side, and a side's programs are not built
-    /// yet (two-sided design addendum, `docs/specs/phase-7/
-    /// two-sided-design.md`, slice 26: the side view each is written
-    /// from, the names, the header lines, S28). Refused by the safety
-    /// pass on the written program, whatever the caller checked, so that
-    /// a two-sided project is never written as if it had one side.
+    /// A surface operation of a project cut from two sides: its programs
+    /// are not built yet (two-sided design addendum, `docs/specs/phase-7/
+    /// two-sided-design.md`, slice 28: surfaces from below, and the edge
+    /// line each side stops at). Refused by the emitter whatever its
+    /// caller checked, so that a two-sided model is never written as if
+    /// it had one side.
     #[error(
-        "operation `{op}` is {what}, and this build of DreamCarve cannot write a two-sided project's programs yet (two-sided machining, slice 26); nothing is exported",
+        "operation `{op}` is a surface operation {what}, and this build of DreamCarve cannot write a two-sided project's surface programs yet (two-sided machining, slice 28); nothing is exported",
         what = if *.bottom {
             "on the bottom side"
         } else {
@@ -52,11 +51,73 @@ pub enum ExportError {
         }
     )]
     SidesNotBuilt {
-        /// The first operation of the program on the bottom side, or its
-        /// first operation.
+        /// The surface operation.
         op: OperationId,
-        /// Whether that operation is on the bottom side.
+        /// Whether it is on the bottom side.
         bottom: bool,
+    },
+    /// One program would hold moves of both sides (S28): the stock is
+    /// turned over between them, so each side is cut by programs of its
+    /// own.
+    #[error(
+        "operation `{other}` is cut from the other side than operation `{first}`, the program's first; a program is of one side, and the stock is turned over between them"
+    )]
+    MixedSides {
+        /// The program's first operation.
+        first: OperationId,
+        /// The first operation of the other side.
+        other: OperationId,
+    },
+    /// A written program of a stock cut from two sides does not say
+    /// which side it is, says it twice, or says the other side or the
+    /// other way of turning the stock over (S28). `expected` is the side
+    /// it was written for; `None` when it was written for no side.
+    #[error(
+        "{}",
+        match .expected {
+            Some(face) => format!(
+                "the program's header does not name the {} side and how the stock lies for it, once each and nothing else; nothing is exported",
+                face.as_str()
+            ),
+            None => "the program is for a stock cut from two sides and was written for neither; nothing is exported".to_owned(),
+        }
+    )]
+    SideHeader {
+        /// The side the program was written for.
+        expected: Option<Face>,
+    },
+    /// The project has no view from the side a run is cut from (S30):
+    /// it has one side, or its stock cannot be turned over.
+    #[error("a run is cut from the {} side, but {reason}; nothing is exported", .face.as_str())]
+    SideView {
+        /// The side asked for.
+        face: Face,
+        /// Why there is no view of it.
+        reason: SideError,
+    },
+    /// A run of a two-sided project is not of the operation as its
+    /// side's view has it ([`dc_project::Project::on_side`]): the
+    /// operation is not on that side, or was taken from the project as
+    /// drawn and not from the view, so its toolpath is not known to be
+    /// made in that side's frame (S28, S30).
+    #[error(
+        "operation `{op}` was not given as the {} side's view of the project has it, so its run is not known to be cut from that side; nothing is exported",
+        .face.as_str()
+    )]
+    NotOnSide {
+        /// The operation.
+        op: OperationId,
+        /// The side the run says it is cut from.
+        face: Face,
+    },
+    /// A Photo V-Carve's run on the bottom side: a picture has no
+    /// mirrored form (`photo_on_bottom_side`).
+    #[error(
+        "operation `{op}` is a Photo V-Carve on the bottom side, which is not cut: a picture has no mirrored form; nothing is exported"
+    )]
+    PhotoOnBottom {
+        /// The operation.
+        op: OperationId,
     },
     /// Two Inlays' male runs are on different male boards (#498): every
     /// male program of a project is cut on the one male board.

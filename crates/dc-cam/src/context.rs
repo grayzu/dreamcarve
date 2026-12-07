@@ -30,20 +30,34 @@ use crate::toolpath::Toolpath;
 use dc_geometry::Rect;
 use dc_project::{Face, OperationId, Project, Tool, ToolId};
 
-/// The slice of the two-sided design addendum that lets a 2.5D operation
-/// be cut in a two-sided project (`docs/specs/phase-7/
-/// two-sided-design.md`, "Slices"): programs a side.
-pub(crate) const SLICE_PROGRAMS_A_SIDE: u8 = 26;
-
-/// The slice that lets a surface operation be cut in one: surfaces from
+/// The slice that lets a surface operation be cut in a two-sided project
+/// (`docs/specs/phase-7/two-sided-design.md`, "Slices"): surfaces from
 /// below, and the edge line.
 pub(crate) const SLICE_SURFACES_FROM_BELOW: u8 = 28;
 
-/// Refuses operation `op`, on `face`, of a project cut from two sides,
-/// and any operation on the bottom side, until `slice` builds what cuts
-/// it: the first thing every generator asks. No generator has the mirror
-/// yet, so without this a two-sided project would be cut as if it had
-/// one side, its bottom operations into the top face.
+/// Refuses operation `op` when it is on the bottom `face`: the first
+/// thing every 2.5D generator asks. A generator cuts from above, and a
+/// bottom-side operation is cut from above only in its side's view
+/// ([`dc_project::Project::on_side`]), where the stock lies turned over
+/// and every operation is on the top. One that still says bottom was
+/// taken from the project as it is drawn, and cutting it would put the
+/// bottom side's cuts into the top face, unmirrored.
+///
+/// # Errors
+///
+/// [`CamError::NotASideView`] for such an operation.
+pub(crate) fn from_above(op: &OperationId, face: Face) -> Result<(), CamError> {
+    match face {
+        Face::Top => Ok(()),
+        Face::Bottom => Err(CamError::NotASideView { op: op.clone() }),
+    }
+}
+
+/// Refuses surface operation `op`, on `face`, of a project cut from two
+/// sides, and any on the bottom side, until `slice` builds what cuts it:
+/// the first thing each surface generator asks. A side view keeps its
+/// stock's two sides, so this refuses a surface operation of either
+/// side in a two-sided project, which has no edge line to stop at yet.
 ///
 /// # Errors
 ///

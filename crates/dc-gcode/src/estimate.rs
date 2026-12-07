@@ -228,6 +228,7 @@ mod tests {
             },
             machine_lift: None,
             board: dc_project::Board::Female,
+            face: None,
         }
     }
 

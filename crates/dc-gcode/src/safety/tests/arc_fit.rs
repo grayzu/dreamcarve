@@ -258,6 +258,7 @@ fn rounded_band_edge_v_wall_exports() {
             holes: None,
             label: run.label.clone(),
             board: run.board,
+            face: dc_project::Face::Top,
         })
         .collect();
     let (programs, _) = emit_programs(&project, &ops, ProgramSplit::ProgramPerTool, "2026-10-31")

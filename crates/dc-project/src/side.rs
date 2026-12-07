@@ -11,10 +11,13 @@
 //! space is [`Turn`], and the project as each side's machine sees it is
 //! [`Project::on_side`](crate::Project::on_side), both in `side/turn.rs`:
 //! the one mirror every reader of the bottom side goes through (S30).
-//! Nothing cuts a project with two sides yet: the generators and the
-//! safety pass refuse one by name (`dc_cam::CamError::SidesNotBuilt`,
-//! `dc_gcode::ExportError::SidesNotBuilt`) until their slices give them
-//! the view.
+//! Every reader of a side is given its view: the 2.5D generators, the
+//! emitter and the safety pass cut and check each side so
+//! (`dc_job::build`, `dc_gcode::emit_programs`). A surface operation of
+//! a two-sided project is still refused by name
+//! (`dc_cam::CamError::SidesNotBuilt`,
+//! `dc_gcode::ExportError::SidesNotBuilt`) until the edge line each side
+//! stops at is built.
 //!
 //! Each of these is absent from a file at its default, so a project with
 //! one side saves what it saved before they existed (capability 169).

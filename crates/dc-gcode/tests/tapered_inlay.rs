@@ -204,6 +204,7 @@ fn rounded_star_seats_at_a_glue_gap_of_1_5() {
                     holes: None,
                     label: run.label,
                     board: run.board,
+                    face: dc_project::Face::Top,
                 })
                 .collect();
             let (programs, _) =

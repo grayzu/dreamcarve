@@ -213,6 +213,7 @@ pub(super) fn export_inlay(project: &Project, op: &InlayOp) -> Result<Vec<String
             holes: None,
             label: run.label,
             board: run.board,
+            face: dc_project::Face::Top,
         })
         .collect();
     let (programs, _) = emit_programs(&project, &ops, ProgramSplit::ProgramPerTool, DATE)?;
@@ -376,6 +377,7 @@ fn generated_line_art_passes_the_safety_pass() {
             holes: None,
             label: run.label,
             board: run.board,
+            face: dc_project::Face::Top,
         })
         .collect();
     let (programs, _) = emit_programs(&project, &ops, ProgramSplit::ProgramPerTool, DATE)
@@ -1059,6 +1061,7 @@ fn cut_out_off_the_stock_still_fails() {
             holes: None,
             label: run.label,
             board: run.board,
+            face: dc_project::Face::Top,
         })
         .collect();
     assert_eq!(ops.len(), 1, "a cut-out run");

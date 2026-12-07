@@ -34,15 +34,16 @@ use dc_cam::{
 use dc_gcode::parse::{CycleModel, parse_program_with};
 use dc_gcode::{EmitOp, Estimate, ExportWarning, Extents, Program, ProgramSplit, emit_programs};
 use dc_project::{
-    Board, Operation, OperationId, Project, Severity, ToolChangeMode, ToolId, validate,
+    Board, Face, Operation, OperationId, Project, Severity, ToolChangeMode, ToolId, validate,
 };
 
 use crate::names::program_names;
+use crate::sides;
 
 mod surface;
 
 use crate::summary::{
-    EstimateConfig, Estimates, before_you_start, by_board, describe_export_warning, edge_extents,
+    EstimateConfig, Estimates, before_you_start, by_setup, describe_export_warning, edge_extents,
     largest_tool_radius_mm, tool_radius_mm,
 };
 pub use surface::{
@@ -200,10 +201,12 @@ pub struct Built {
 /// `split` is how a multi-tool project is divided into programs (the
 /// project's mode, or an `export` flag); `date` fills each program
 /// header's `{date}`. Both boards are built (#498): [`build_board`] builds
-/// one.
+/// one. Both sides of a two-sided project are built, each from its own
+/// view ([`Project::on_side`]), the top's operations in list order and
+/// then the bottom's: [`build_setup`] writes one side's programs.
 #[must_use]
 pub fn build(project: &Project, split: ProgramSplit, date: &str) -> Built {
-    build_board(project, split, date, None)
+    build_setup(project, split, date, None, None)
 }
 
 /// [`build`], of the programs of `board` alone when it is given (#498,
@@ -217,25 +220,61 @@ pub fn build_board(
     date: &str,
     board: Option<Board>,
 ) -> Built {
+    build_setup(project, split, date, board, None)
+}
+
+/// [`build_board`], of the programs of one side alone when `face` is
+/// given (functional 168, `export --side`). Everything is generated and
+/// checked and every program emitted, as [`build`] does, so one side is
+/// never written from a project whose other side has an error; then the
+/// programs and the runs of the other side are left out. A project with
+/// one side has no side to name, and a side with no program is an error.
+/// A male board's programs are of no side.
+#[must_use]
+pub fn build_setup(
+    project: &Project,
+    split: ProgramSplit,
+    date: &str,
+    board: Option<Board>,
+    face: Option<Face>,
+) -> Built {
+    let nothing = |findings| Built {
+        programs: Vec::new(),
+        findings,
+        generated: None,
+    };
     let mut findings = validation(project);
     if findings.has_errors() {
         // Generators must not see a project validation rejects.
-        return Built {
-            programs: Vec::new(),
-            findings,
-            generated: None,
-        };
+        return nothing(findings);
     }
-
-    let mut ops = Vec::new();
-    for operation in &project.operations {
-        // Disabled operations are already reported by validation.
-        if !operation.enabled() {
-            continue;
+    if face.is_some() && !project.stock.sides.is_two() {
+        findings.push(Finding::error(
+            "the project is cut from one side, so there is no side to choose: leave --side out",
+        ));
+        return nothing(findings);
+    }
+    let views = match sides::views(project) {
+        Ok(views) => views,
+        Err(e) => {
+            findings.push(Finding::error(e.to_string()));
+            return nothing(findings);
         }
-        let generated = generate_on(project, operation, board);
-        findings.extend(generated.findings);
-        ops.extend(generated.runs);
+    };
+
+    // Cut order: every top-side operation in list order, then every
+    // bottom-side one (functional 160).
+    let mut ops = Vec::new();
+    for (view_face, view) in &views {
+        for operation in &view.operations {
+            // Disabled operations are already reported by validation.
+            if !operation.enabled() {
+                continue;
+            }
+            let generated = generate_in(project, view, operation, *view_face, board);
+            findings.extend(generated.findings);
+            ops.extend(generated.runs);
+        }
     }
     // The order check runs on whatever generated, so `check` reports it
     // even when another operation failed; it never needs a failed one.
@@ -255,14 +294,23 @@ pub fn build_board(
     }
     if findings.has_errors() {
         // An operation did not generate.
-        return Built {
-            programs: Vec::new(),
-            findings,
-            generated: None,
-        };
+        return nothing(findings);
     }
 
-    let programs = emit(project, &ops, split, date, &mut findings);
+    let mut programs = emit(project, &ops, split, date, &mut findings);
+    if let Some(face) = face
+        && !findings.has_errors()
+    {
+        programs.retain(|program| program.face == Some(face));
+        ops.retain(|run| run.face == face && run.board == Board::Female);
+        if programs.is_empty() {
+            findings.push(Finding::error(format!(
+                "nothing is cut on the {} side",
+                face.as_str()
+            )));
+            return nothing(findings);
+        }
+    }
     Built {
         programs,
         findings,
@@ -310,27 +358,106 @@ pub struct Generated {
 /// an Inlay, with what generating them found. Validation must have passed
 /// first ([`validation`]): generators never see a project it rejects. An
 /// operation the project does not have is an error.
+///
+/// An operation of a two-sided project is generated in its side's view
+/// ([`Project::on_side`]): its runs are in that side's frame, the stock
+/// turned over for the bottom, each tagged with its side
+/// ([`EmitOp::face`]) and holding the operation as the view has it.
+/// [`crate::sides::in_project_space`] brings them back to where they
+/// cut in the stock as drawn.
 #[must_use]
 pub fn generate_operation(project: &Project, op: &OperationId) -> Generated {
-    match project.operations.iter().find(|o| o.id() == op) {
-        Some(operation) => generate_on(project, operation, None),
-        None => {
-            let mut findings = Findings::default();
-            findings.push(
-                Finding::error(CamError::UnknownOperation { op: op.clone() }.to_string())
-                    .for_op(Some(op.clone())),
-            );
-            Generated {
-                runs: Vec::new(),
-                findings,
-            }
+    let failed = |message: String| {
+        let mut findings = Findings::default();
+        findings.push(Finding::error(message).for_op(Some(op.clone())));
+        Generated {
+            runs: Vec::new(),
+            findings,
         }
+    };
+    let Some(face) = project
+        .operations
+        .iter()
+        .find(|o| o.id() == op)
+        .map(Operation::face)
+    else {
+        return failed(CamError::UnknownOperation { op: op.clone() }.to_string());
+    };
+    let view = match sides::view(project, face) {
+        Ok(view) => view,
+        Err(e) => return failed(format!("operation `{op}` is on the bottom side, but {e}")),
+    };
+    match view.operations.iter().find(|o| o.id() == op) {
+        Some(operation) => generate_in(project, &view, operation, face, None),
+        None => failed(CamError::UnknownOperation { op: op.clone() }.to_string()),
     }
 }
 
-/// [`generate_operation`], of the runs on `board` alone when it is given
-/// (#498): an operation that is no Inlay cuts the stock only.
-fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -> Generated {
+/// What stops `operation`, on `face` of `project`, before its side's
+/// view is cut, when something does: the things only the project as
+/// drawn can say, since a view holds one side's operations, all of them
+/// on its top.
+///
+/// - A Photo V-Carve on the bottom side: a picture has no mirrored form
+///   (validation's `photo_on_bottom_side`; said again for a caller that
+///   skipped it).
+/// - A rest Pocket whose `rest_of` is cut from the other side (two-sided
+///   design addendum, open question 15): what that Pocket left is on the
+///   other face of the stock.
+fn refused_across_sides(project: &Project, operation: &Operation, face: Face) -> Option<String> {
+    let id = operation.id();
+    match operation {
+        Operation::PhotoVCarve(_) if face == Face::Bottom => Some(format!(
+            "operation `{id}` is a Photo V-Carve on the bottom side, which is not cut: a picture has no mirrored form; move it to the top side"
+        )),
+        Operation::Pocket(pocket) => {
+            let rest_of = pocket.rest_of.as_ref()?;
+            let other = project.operations.iter().find(|o| o.id() == rest_of)?;
+            (other.face() != face).then(|| {
+                format!(
+                    "operation `{id}` rests on `{rest_of}`, which is cut from the {} side; a rest Pocket and the Pocket it rests on are cut from one side",
+                    other.face().as_str()
+                )
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The runs of `operation`, as `view` holds it, generated in `view`:
+/// the view of `project` from `face` ([`crate::sides::view`]), so every
+/// generator is given an ordinary project cut from above and none knows
+/// of sides. On `board` alone when it is given (#498): an operation that
+/// is no Inlay cuts the stock only. Every run is tagged with `face`.
+fn generate_in(
+    project: &Project,
+    view: &Project,
+    operation: &Operation,
+    face: Face,
+    board: Option<Board>,
+) -> Generated {
+    let mut out = Generated::default();
+    if let Some(message) = refused_across_sides(project, operation, face) {
+        out.findings
+            .push(Finding::error(message).for_op(Some(operation.id().clone())));
+        return out;
+    }
+    let project = view;
+    let mut out = generate_on(project, operation, face, board);
+    for run in &mut out.runs {
+        run.face = face;
+    }
+    out
+}
+
+/// [`generate_in`]'s generation: `project` is the view, and `face` the
+/// side it is of, which only an error's wording reads.
+fn generate_on(
+    project: &Project,
+    operation: &Operation,
+    face: Face,
+    board: Option<Board>,
+) -> Generated {
     let mut out = Generated::default();
     let id = operation.id();
     let Some(tool) = project.tools.iter().find(|t| &t.id == operation.tool()) else {
@@ -415,12 +542,22 @@ fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -
             }
             out.runs.extend(runs);
         }
-        Err(e) => out.findings.push(
-            Finding::error(e.to_string())
-                .for_op(Some(id.clone()))
-                .on_shape(e.shape().cloned())
-                .at_point(e.point()),
-        ),
+        Err(e) => {
+            // A view's operations are all on its top; the refusal names
+            // the side the operation is on in the project.
+            let e = match e {
+                CamError::SidesNotBuilt { op, slice, .. } => {
+                    CamError::SidesNotBuilt { op, face, slice }
+                }
+                e => e,
+            };
+            out.findings.push(
+                Finding::error(e.to_string())
+                    .for_op(Some(id.clone()))
+                    .on_shape(e.shape().cloned())
+                    .at_point(e.point()),
+            );
+        }
     }
     out
 }
@@ -557,6 +694,8 @@ fn run_op(project: &Project, operation: &Operation, run: ToolRun) -> Result<Emit
         holes: None,
         label: run.label,
         board: run.board,
+        // The caller's: a generator does not know of sides.
+        face: Face::Top,
     })
 }
 
@@ -574,32 +713,44 @@ fn run_op(project: &Project, operation: &Operation, run: ToolRun) -> Result<Emit
 /// lists what `check` lists (acceptance 82).
 #[must_use]
 pub fn project_checks(project: &Project, ops: &[EmitOp]) -> Findings {
-    let generated: Vec<(&Operation, &Toolpath)> = ops
-        .iter()
-        .filter(|entry| entry.label == RunLabel::Main && entry.board == Board::Female)
-        .map(|entry| (&entry.op, &entry.toolpath))
-        .collect();
     let mut findings = Findings::default();
-    let warnings = order::check(project, &generated)
-        .into_iter()
-        .chain(placed_tabs::check(project, &generated));
-    for w in warnings {
-        let message = match w.op() {
-            Some(op) => format!("operation `{op}`: {w}"),
-            None => w.to_string(),
-        };
-        findings.push(
-            Finding::warning(w.code().as_str(), message)
-                .at_field(warning_field(project, &w))
-                .for_op(w.op().cloned())
-                .on_shape(w.shape().cloned()),
-        );
-    }
-    // `surface_finish_outside_rough` reads a finish and everything cut
-    // before it, so it is raised here, where every operation is in hand
-    // (phase 7 design spec, open question 9).
-    for finding in surface::findings(project) {
-        findings.push(finding);
+    // A side at a time, each in its own view (two-sided design addendum,
+    // "Where the view is made"): the order of one side's operations, the
+    // tabs of one side's Profiles, a finish and the roughs before it on
+    // its side. A project with one side is its own view.
+    let Ok(views) = sides::views(project) else {
+        // Validation refuses a stock that cannot be turned over.
+        return findings;
+    };
+    for (face, view) in &views {
+        let generated: Vec<(&Operation, &Toolpath)> = ops
+            .iter()
+            .filter(|entry| {
+                entry.label == RunLabel::Main && entry.board == Board::Female && entry.face == *face
+            })
+            .map(|entry| (&entry.op, &entry.toolpath))
+            .collect();
+        let warnings = order::check(view, &generated)
+            .into_iter()
+            .chain(placed_tabs::check(view, &generated));
+        for w in warnings {
+            let message = match w.op() {
+                Some(op) => format!("operation `{op}`: {w}"),
+                None => w.to_string(),
+            };
+            findings.push(
+                Finding::warning(w.code().as_str(), message)
+                    .at_field(warning_field(project, &w))
+                    .for_op(w.op().cloned())
+                    .on_shape(w.shape().cloned()),
+            );
+        }
+        // `surface_finish_outside_rough` reads a finish and everything cut
+        // before it, so it is raised here, where every operation is in hand
+        // (phase 7 design spec, open question 9).
+        for finding in surface::findings(view) {
+            findings.push(finding);
+        }
     }
     findings
 }
@@ -776,7 +927,7 @@ pub fn summarize(
     let estimates = Estimates::new(project, &programs, *estimate);
     let names = program_names(project, &project.name, &programs);
     let mut groups = program_runs(project, generated, split).into_iter();
-    let boards = by_board(project);
+    let boards = by_setup(project);
     let single = programs.len() == 1 && !boards;
     let mut board = None;
     let mut k_in_board = 0;
@@ -784,9 +935,10 @@ pub fn summarize(
         .into_iter()
         .enumerate()
         .map(|(k, program)| {
-            // #498: each board is its own setup, its programs counted afresh.
-            if board != Some(program.board) {
-                board = Some(program.board);
+            // #498, S28: each board, and each side, is its own setup, its
+            // programs counted afresh.
+            if board != Some((program.board, program.face)) {
+                board = Some((program.board, program.face));
                 k_in_board = 0;
             }
             let radius_mm = if single {
@@ -823,9 +975,9 @@ pub fn summarize(
 }
 
 /// The tool runs of each program, without their estimates, as
-/// [`dc_gcode::emit_programs`] divides the runs: each board's entries
-/// that are written ([`dc_gcode::written_runs`]), in
-/// order (#498), a tool run being the consecutive entries with one tool,
+/// [`dc_gcode::emit_programs`] divides the runs: each setup's entries
+/// that are written ([`dc_gcode::written_by_setup`]), in
+/// order (#498, S28), a tool run being the consecutive entries with one tool,
 /// as one program with `M6` tool changes or one program per tool run
 /// (#95).
 fn program_runs(
@@ -839,18 +991,10 @@ fn program_runs(
         ProgramSplit::ProgramPerTool => ToolChangeMode::SeparatePrograms,
     };
     let mut programs = Vec::new();
-    for board in [Board::Female, Board::Male] {
-        // A tool run that cuts nothing is in no program, as the emitter
-        // leaves it out.
-        let on_board: Vec<&EmitOp> = generated
-            .iter()
-            .filter(|e| e.board == board && e.op.enabled())
-            .collect();
-        let on_board = dc_gcode::written_runs(&on_board);
-        if on_board.is_empty() {
-            continue;
-        }
-        let runs: Vec<RunSummary> = on_board
+    // A tool run that cuts nothing is in no program, as the emitter
+    // leaves it out; a setup is a side of a board.
+    for (_, in_setup) in dc_gcode::written_by_setup(generated) {
+        let runs: Vec<RunSummary> = in_setup
             .chunk_by(|a, b| a.tool.id == b.tool.id)
             .filter_map(|entries| {
                 let tool = &entries.first()?.tool;
@@ -963,6 +1107,7 @@ fn shares(
             extents: program.extents,
             machine_lift: program.machine_lift.clone(),
             board: program.board,
+            face: program.face,
         };
         let upto = dc_gcode::estimate(&read, &post).ok()?;
         out.push(Some(gained(&upto, &before)));

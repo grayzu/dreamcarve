@@ -142,6 +142,7 @@ fn run_programs(project: &Project, op: &InlayOp) -> Vec<(RunLabel, String, Strin
                 holes: None,
                 label: run.label.clone(),
                 board: run.board,
+                face: dc_project::Face::Top,
             };
             let (programs, _) = emit_programs(&project, &[one], ProgramSplit::ProgramPerTool, DATE)
                 .unwrap_or_else(|e| panic!("{:?} fails its own project: {e}", run.label));

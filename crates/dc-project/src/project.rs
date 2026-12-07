@@ -90,6 +90,10 @@ impl ClearedPlane<'_> {
 ///   (`countersink_mouth_not_wider_than_hole`) included; the targets
 ///   that are no circle are not cut, so they are left out.
 ///
+/// Only operations of `op`'s own side count (two-sided design addendum,
+/// open question 15): a floor cleared from the other face is on the other
+/// side of the stock.
+///
 /// The plane's depth is not compared with the start depth here: a floor
 /// at another depth still holds the footprint, which
 /// `start_depth_mismatch` reports ([`ClearedPlane::is_at`]).
@@ -103,11 +107,17 @@ pub fn cleared_start_plane<'p>(project: &'p Project, op: &Operation) -> Option<C
             FLATTEN_TOLERANCE_DEFAULT_MM
         };
     let footprint = Footprint::of(project, op, tolerance_mm)?;
+    // A floor cleared from the other side of a two-sided project is the
+    // other face's: it clears nothing above this operation. A side view
+    // holds one side's operations, so this says of the project what a
+    // view says of itself.
+    let face = project.operations.get(index)?.face();
     project
         .operations
         .iter()
         .take(index)
         .rev()
+        .filter(|earlier| earlier.face() == face)
         .find_map(|earlier| {
             let regions = match earlier {
                 Operation::Pocket(pocket) if pocket.enabled => {

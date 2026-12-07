@@ -645,6 +645,7 @@ pub(super) fn export_carve(project: &Project, op: &VCarveOp) -> Result<Vec<Strin
             holes: None,
             label: run.label,
             board: run.board,
+            face: dc_project::Face::Top,
         })
         .collect();
     let (programs, _) = emit_programs(&project, &ops, ProgramSplit::ProgramPerTool, DATE)?;

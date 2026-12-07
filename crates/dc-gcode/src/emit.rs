@@ -85,9 +85,9 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use dc_cam::{CannedKind, DrillHole, DrillToolpath, FeedField, Move, MoveKind, RunLabel, Toolpath};
 use dc_geometry::{EPS_MM, FLATTEN_TOLERANCE_DEFAULT_MM, MAX_COORDINATE_MM, Point, Point3};
 use dc_project::{
-    ArcFormat, Board, CannedCycles, DwellUnits, FirstToolMode, Operation, OperationId, ParkXy,
-    PostProcessor, Project, RetractMode, SpindleControl, Tool, ToolChangeMode, ToolId, Units,
-    is_m6_line,
+    ArcFormat, Board, CannedCycles, DwellUnits, Face, FirstToolMode, Flip, Operation, OperationId,
+    ParkXy, PostProcessor, Project, RetractMode, SideError, SpindleControl, Tool, ToolChangeMode,
+    ToolId, Units, is_m6_line,
 };
 
 use crate::ExportError;
@@ -129,6 +129,11 @@ pub struct Program {
     /// The board the program cuts: the stock, or an Inlay's male board.
     /// Its origin, extents and safety checks are that board's.
     pub board: Board,
+    /// The side of a two-sided project the program cuts from (S28): its
+    /// header names it, and its moves are in that side's frame, the
+    /// stock turned over for the bottom. `None` for a project with one
+    /// side, and for a male board's program, which has no side.
+    pub face: Option<Face>,
 }
 
 /// The tool a program starts with.
@@ -340,9 +345,71 @@ pub struct EmitOp {
     /// toolpath is in that board's project space, and the safety pass
     /// holds it to that board.
     pub board: Board,
+    /// The side the run is cut from (two-sided design addendum,
+    /// "Programs per side"): [`Face::Top`] in a project with one side.
+    /// In a two-sided project `op` is the operation as that side's view
+    /// has it ([`Project::on_side`]) and the toolpath is in that view's
+    /// frame, the stock turned over for the bottom. A male run has its
+    /// Inlay's side: the view its design is read from.
+    pub face: Face,
+}
+
+/// One way the work lies on the machine: a side of a board. Each setup
+/// has programs of its own, and no program holds moves of two (S28,
+/// #498).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Setup {
+    /// The side that is up.
+    pub face: Face,
+    /// The board.
+    pub board: Board,
+}
+
+impl Setup {
+    /// The setups in the order they are cut: the stock from the top,
+    /// the stock turned over, then the male board, for the Inlays of
+    /// each side in turn.
+    pub const IN_ORDER: [Self; 4] = [
+        Self {
+            face: Face::Top,
+            board: Board::Female,
+        },
+        Self {
+            face: Face::Bottom,
+            board: Board::Female,
+        },
+        Self {
+            face: Face::Top,
+            board: Board::Male,
+        },
+        Self {
+            face: Face::Bottom,
+            board: Board::Male,
+        },
+    ];
+
+    /// The side a program of this setup in a project with `two` sides
+    /// names: the setup's on the stock of a two-sided project, none on
+    /// a male board, which is never turned over, or with one side.
+    #[must_use]
+    pub const fn program_face(self, two: bool) -> Option<Face> {
+        match (two, self.board) {
+            (true, Board::Female) => Some(self.face),
+            (false, Board::Female) | (_, Board::Male) => None,
+        }
+    }
 }
 
 impl EmitOp {
+    /// The setup the run is cut in.
+    #[must_use]
+    pub const fn setup(&self) -> Setup {
+        Setup {
+            face: self.face,
+            board: self.board,
+        }
+    }
+
     /// Whether the entry cuts nothing: no move of its toolpath has a
     /// feed, so it has no move at all or only rapids. A tool run of
     /// such entries alone is left out of what is written
@@ -366,6 +433,7 @@ impl EmitOp {
             holes: Some(drilled.holes),
             label: RunLabel::Main,
             board: Board::Female,
+            face: Face::Top,
         }
     }
 }
@@ -380,6 +448,7 @@ impl From<(Operation, Tool, Toolpath)> for EmitOp {
             holes: None,
             label: RunLabel::Main,
             board: Board::Female,
+            face: Face::Top,
         }
     }
 }
@@ -426,8 +495,18 @@ pub enum ProgramSplit {
 /// its thickness (S1), its rectangle (S7) and its top (S17). Every
 /// [`Program`] says its board.
 ///
+/// Each side of a two-sided project is a setup too (S28, [`Setup`]): the
+/// top side's programs, then the bottom side's, then the male board's.
+/// The emitter makes each side's view of `project` itself
+/// ([`Project::on_side`], the one mirror, S30), requires every entry to
+/// be of the operation as that view has it, and emits and checks the
+/// side's programs against the view: the stock as it lies, turned over
+/// for the bottom. Each of those programs names its side in its header
+/// ([`Program::face`]).
+///
 /// A tool run in which nothing is cut is left out before the runs are
-/// divided ([`written_runs`]): it has no program and no tool change.
+/// divided ([`written_runs`], within a setup): it has no program and no
+/// tool change. A setup in which nothing is cut has no program.
 ///
 /// Warnings are those of every program, disabled operations once.
 ///
@@ -438,6 +517,9 @@ pub enum ProgramSplit {
 /// a definition whose tool change has no `M6`, before anything is emitted.
 /// [`ExportError::NotOnMaleBoard`] or [`ExportError::MaleBoardsDiffer`] for
 /// male board entries with no one male board to hold them to.
+/// [`ExportError::SideView`], [`ExportError::NotOnSide`],
+/// [`ExportError::PhotoOnBottom`] and [`ExportError::SidesNotBuilt`] for
+/// an entry that is not its side's ([`setup_project`]).
 /// Otherwise as for [`emit`]; the first program that fails fails the whole
 /// call, so a caller never has some of the programs.
 pub fn emit_programs(
@@ -464,31 +546,23 @@ pub fn emit_programs(
     // The effective post-processor for this export only; `project` is
     // borrowed and stays as it is, so the flag is never saved.
     post.tool_change.mode = mode;
-    let (enabled, mut warnings) = enabled_ops(ops)?;
+    let (_, mut warnings) = enabled_ops(ops)?;
     let mut programs = Vec::new();
-    // Each board is its own setup, so its own run of programs: the stock's
-    // (every operation's runs but an Inlay male's) first, then the male
-    // board's, each in the order given.
-    for board in [Board::Female, Board::Male] {
-        let on_board: Vec<&EmitOp> = enabled
-            .iter()
-            .copied()
-            .filter(|e| e.board == board)
-            .collect();
-        // A tool run that cuts nothing has no program and no tool change.
-        let on_board = written_runs(&on_board);
-        if on_board.is_empty() {
-            continue;
-        }
-        let board_project = board_project(project, &on_board)?;
+    // Each setup has its own run of programs: the stock's from the top
+    // (every operation's runs but an Inlay male's), the stock's turned
+    // over, then the male board's, each in the order given. A tool run
+    // that cuts nothing has no program and no tool change.
+    for (setup, in_setup) in written_by_setup(ops) {
+        let setup_project = setup_project(project, setup, &in_setup)?;
+        let face = setup.program_face(project.stock.sides.is_two());
         let runs: Vec<&[&EmitOp]> = match mode {
-            ToolChangeMode::M6 => vec![on_board.as_slice()],
+            ToolChangeMode::M6 => vec![in_setup.as_slice()],
             ToolChangeMode::SeparatePrograms => {
-                on_board.chunk_by(|a, b| a.tool.id == b.tool.id).collect()
+                in_setup.chunk_by(|a, b| a.tool.id == b.tool.id).collect()
             }
         };
         for run in runs {
-            let (program, run_warnings) = emit_enabled(&board_project, &post, run, date)?;
+            let (program, run_warnings) = emit_enabled(&setup_project, &post, run, date, face)?;
             // Every program of the export has the same units: say so once.
             for warning in run_warnings {
                 let about_units = matches!(warning, ExportWarning::UnitsSetByController { .. });
@@ -505,26 +579,78 @@ pub fn emit_programs(
     Ok((programs, warnings))
 }
 
-/// The project the entries `on_board`, all of one board, are cut in:
-/// `project` itself for the stock, and for the male board `project` on the
-/// male board of their Inlays ([`Project::on_male_board`]), which must be
-/// one board. The emitter does not trust its caller: a male board entry of
+/// The project the entries `in_setup`, all of `setup`, are cut in, made
+/// from `project` here and never taken from the caller (S30): for a
+/// two-sided project that side's view ([`Project::on_side`]), the stock
+/// as it lies with that face up; `project` itself with one side; and for
+/// the male board, that project on the male board of the entries' Inlays
+/// ([`male_project`]).
+///
+/// In a two-sided project every entry must be of the operation as the
+/// view has it, to the last number: that is what says its toolpath was
+/// made in the view's frame and not in the project's as drawn. A Photo
+/// V-Carve on the bottom is refused (a picture has no mirrored form),
+/// and so is a surface operation of either side until slice 28 builds
+/// the edge line.
+///
+/// # Errors
+///
+/// [`ExportError::SideView`], [`ExportError::NotOnSide`],
+/// [`ExportError::PhotoOnBottom`], [`ExportError::SidesNotBuilt`], and
+/// as [`male_project`].
+fn setup_project<'p>(
+    project: &'p Project,
+    setup: Setup,
+    in_setup: &[&EmitOp],
+) -> Result<std::borrow::Cow<'p, Project>, ExportError> {
+    use std::borrow::Cow;
+    let no_view = |reason| ExportError::SideView {
+        face: setup.face,
+        reason,
+    };
+    let view = if project.stock.sides.is_two() {
+        let view = project.on_side(setup.face).map_err(no_view)?;
+        for entry in in_setup {
+            let id = entry.op.id();
+            if safety::is_surface(&entry.op) {
+                return Err(ExportError::SidesNotBuilt {
+                    op: id.clone(),
+                    bottom: setup.face == Face::Bottom,
+                });
+            }
+            if setup.face == Face::Bottom && matches!(entry.op, Operation::PhotoVCarve(_)) {
+                return Err(ExportError::PhotoOnBottom { op: id.clone() });
+            }
+            if !view.operations.iter().any(|op| op == &entry.op) {
+                return Err(ExportError::NotOnSide {
+                    op: id.clone(),
+                    face: setup.face,
+                });
+            }
+        }
+        Cow::Owned(view)
+    } else if setup.face == Face::Bottom {
+        return Err(no_view(SideError::OneSided));
+    } else {
+        Cow::Borrowed(project)
+    };
+    match setup.board {
+        Board::Female => Ok(view),
+        Board::Male => Ok(male_project(&view, in_setup)?.map_or(view, Cow::Owned)),
+    }
+}
+
+/// The project the male board entries `on_board` are cut in: `project`
+/// (the view of their side) on the male board of their Inlays
+/// ([`Project::on_male_board`]), which must be one board; `None` for no
+/// entry. The emitter does not trust its caller: a male board entry of
 /// an operation that is no Inlay, or of an Inlay whose male board has no
 /// thickness, is refused, and so are two Inlays whose male boards differ.
 ///
 /// # Errors
 ///
 /// [`ExportError::NotOnMaleBoard`] and [`ExportError::MaleBoardsDiffer`].
-fn board_project<'p>(
-    project: &'p Project,
-    on_board: &[&EmitOp],
-) -> Result<std::borrow::Cow<'p, Project>, ExportError> {
-    let Some(first) = on_board.first() else {
-        return Ok(std::borrow::Cow::Borrowed(project));
-    };
-    if first.board == Board::Female {
-        return Ok(std::borrow::Cow::Borrowed(project));
-    }
+fn male_project(project: &Project, on_board: &[&EmitOp]) -> Result<Option<Project>, ExportError> {
     let mut male: Option<(&OperationId, Project)> = None;
     for entry in on_board {
         let Operation::Inlay(inlay) = &entry.op else {
@@ -549,9 +675,7 @@ fn board_project<'p>(
             }
         }
     }
-    Ok(male.map_or(std::borrow::Cow::Borrowed(project), |(_, p)| {
-        std::borrow::Cow::Owned(p)
-    }))
+    Ok(male.map(|(_, project)| project))
 }
 
 /// Emits one program for the enabled operations in `ops`, each with its
@@ -594,25 +718,54 @@ pub(crate) fn emit_with(
     date: &str,
 ) -> Result<(Program, Vec<ExportWarning>), ExportError> {
     let (enabled, mut warnings) = enabled_ops(ops)?;
-    // One program is cut on one board.
-    if let Some(first) = enabled.first()
-        && let Some(other) = enabled.iter().find(|e| e.board != first.board)
-    {
+    // One program is cut on one board, from one side (S28).
+    let first = enabled.first().ok_or(ExportError::NoEnabledOperations)?;
+    if let Some(other) = enabled.iter().find(|e| e.board != first.board) {
         return Err(ExportError::BoardsMixed {
             op: other.op.id().clone(),
         });
     }
+    if let Some(other) = enabled.iter().find(|e| e.face != first.face) {
+        return Err(ExportError::MixedSides {
+            first: first.op.id().clone(),
+            other: other.op.id().clone(),
+        });
+    }
+    let setup = first.setup();
     let enabled = written_runs(&enabled);
     if enabled.is_empty() {
         return Err(ExportError::NothingCut);
     }
-    let board_project = board_project(project, &enabled)?;
-    let (program, emitted) = emit_enabled(&board_project, post, &enabled, date)?;
+    let setup_project = setup_project(project, setup, &enabled)?;
+    let face = setup.program_face(project.stock.sides.is_two());
+    let (program, emitted) = emit_enabled(&setup_project, post, &enabled, date, face)?;
     warnings.extend(emitted);
     Ok((program, warnings))
 }
 
-/// The entries of `on_board`, the enabled entries of one board in cut
+/// The enabled entries of `ops` that are written, setup by setup in the
+/// order the setups are cut ([`Setup::IN_ORDER`]), each setup's entries
+/// in the order given and without those of a tool run in which nothing
+/// is cut ([`written_runs`]); a setup with nothing written is left out.
+/// What [`emit_programs`] divides into programs, so the summary, the
+/// estimates and the simulation's plan read the same runs through it
+/// (S22).
+#[must_use]
+pub fn written_by_setup(ops: &[EmitOp]) -> Vec<(Setup, Vec<&EmitOp>)> {
+    Setup::IN_ORDER
+        .into_iter()
+        .filter_map(|setup| {
+            let in_setup: Vec<&EmitOp> = ops
+                .iter()
+                .filter(|e| e.op.enabled() && e.setup() == setup)
+                .collect();
+            let written = written_runs(&in_setup);
+            (!written.is_empty()).then_some((setup, written))
+        })
+        .collect()
+}
+
+/// The entries of `on_board`, the enabled entries of one setup in cut
 /// order, that are written (decided 2026-12-06): all but those of a
 /// tool run in which nothing is cut. A tool run is the consecutive
 /// entries with one tool; when none of its entries has a cutting move
@@ -658,12 +811,44 @@ fn enabled_ops(ops: &[EmitOp]) -> Result<(Vec<&EmitOp>, Vec<ExportWarning>), Exp
     Ok((enabled, warnings))
 }
 
-/// [`emit`] for operations already known to be enabled.
+/// The two comment lines that say which side of a two-sided project a
+/// program cuts from and how the stock lies for it (S28), as `post`
+/// writes a comment: `( Side 2 of 2: bottom )` and `( Stock turned over
+/// left to right )`. The emitter writes them and the safety pass looks
+/// for them, both through this.
+pub(crate) fn side_lines(post: &PostProcessor, face: Face, flip: Flip) -> [String; 2] {
+    let (side, lies) = match face {
+        Face::Top => (
+            "Side 1 of 2: top",
+            "Stock as set up, top face up".to_owned(),
+        ),
+        Face::Bottom => (
+            "Side 2 of 2: bottom",
+            format!("Stock turned over {}", flip.describe()),
+        ),
+    };
+    [side.to_owned(), lies].map(|text| {
+        format!(
+            "{} {} {}",
+            post.program.comment_prefix,
+            comment_text(&text),
+            post.program.comment_suffix
+        )
+        .trim_end()
+        .to_owned()
+    })
+}
+
+/// [`emit`] for operations already known to be enabled, all of one
+/// setup, with `project` that setup's project ([`setup_project`]) and
+/// `face` the side its programs name, when they name one
+/// ([`Setup::program_face`]).
 fn emit_enabled(
     project: &Project,
     post: &PostProcessor,
     enabled: &[&EmitOp],
     date: &str,
+    face: Option<Face>,
 ) -> Result<(Program, Vec<ExportWarning>), ExportError> {
     let control = post.feed_speed.spindle_control;
     let manual = control == SpindleControl::Manual;
@@ -809,8 +994,31 @@ fn emit_enabled(
         ("unitsCommand", units_command.unwrap_or_default().to_owned()),
         ("wcsCommand", wcs_command.to_owned()),
     ];
-    for line in &post.program.header {
+    // S28: a program of a two-sided project says which side it is and
+    // how the stock lies for it, after the header's last comment line
+    // (after the header, if it has none). The lines are the emitter's,
+    // not the definition's, and a one-sided program has none.
+    let side = face
+        .zip(project.stock.sides.flip())
+        .map(|(face, flip)| side_lines(post, face, flip));
+    let prefix = post.program.comment_prefix.trim();
+    let last_comment = post
+        .program
+        .header
+        .iter()
+        .rposition(|line| !prefix.is_empty() && line.trim_start().starts_with(prefix));
+    for (k, line) in post.program.header.iter().enumerate() {
         w.template(line, &common);
+        if last_comment == Some(k) {
+            for line in side.iter().flatten() {
+                w.line(line);
+            }
+        }
+    }
+    if last_comment.is_none() {
+        for line in side.iter().flatten() {
+            w.line(line);
+        }
     }
     // Say in the program itself that it moves in machine
     // coordinates, which need a homed machine. Only with the height
@@ -1141,6 +1349,7 @@ fn emit_enabled(
             machine_lift_mm: heights.machine_z_mm,
             clearance_z_mm: heights.clearance_z_mm,
         },
+        face,
         &spans,
     )?;
     let pauses = pauses(&text, &blocks);
@@ -1154,6 +1363,7 @@ fn emit_enabled(
             extents,
             machine_lift,
             board: enabled.first().map_or(Board::Female, |e| e.board),
+            face,
         },
         warnings,
     ))

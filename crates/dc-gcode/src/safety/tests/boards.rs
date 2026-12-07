@@ -76,6 +76,7 @@ fn entries(project: &Project, op: &InlayOp) -> (Project, Vec<EmitOp>) {
             holes: None,
             label: run.label,
             board: run.board,
+            face: dc_project::Face::Top,
         })
         .collect();
     (project, ops)

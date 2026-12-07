@@ -96,6 +96,14 @@ pub enum SimError {
     /// first.
     #[error("the board's thickness is not set")]
     NoThickness,
+    /// The project is cut from two sides, and the stock from both faces
+    /// is not built yet (two-sided design addendum,
+    /// `docs/specs/phase-7/two-sided-design.md`, slice 31). Refused so
+    /// that a bottom side's cuts are never shown in the top face.
+    #[error(
+        "the stock is cut from two sides, and this build of DreamCarve cannot simulate a two-sided project yet (two-sided machining, slice 31)"
+    )]
+    TwoSidesNotBuilt,
     /// More runs than a cell can name the last of.
     #[error("{runs} tool runs are more than a simulation holds")]
     TooManyRuns {

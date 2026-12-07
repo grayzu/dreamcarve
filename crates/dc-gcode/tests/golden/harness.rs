@@ -519,6 +519,7 @@ pub fn emit_program_with_warnings(
                         holes: None,
                         label: run.label,
                         board: run.board,
+                        face: dc_project::Face::Top,
                     });
                 }
                 continue;
@@ -548,6 +549,7 @@ pub fn emit_program_with_warnings(
                         holes: None,
                         label: run.label,
                         board: run.board,
+                        face: dc_project::Face::Top,
                     });
                 }
                 continue;

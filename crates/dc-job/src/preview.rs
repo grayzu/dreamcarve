@@ -214,9 +214,15 @@ pub fn render(project: &Project, ops: &[Run<'_>]) -> String {
     svg
 }
 
-/// [`render`] of every generated entry, in order (addendum A5).
+/// [`render`] of every generated entry, in order (addendum A5). The
+/// picture is of the project as drawn, the top side up: a two-sided
+/// project's bottom-side runs are drawn where they cut in the stock seen
+/// from the top ([`crate::sides::seen_from_the_top`]), under the shapes
+/// they cut, not where the machine runs them once the stock is turned
+/// over.
 #[must_use]
 pub fn render_generated(project: &Project, generated: &[EmitOp]) -> String {
+    let generated = crate::sides::seen_from_the_top(project, generated);
     let ops: Vec<Run<'_>> = generated.iter().map(Run::from).collect();
     render(project, &ops)
 }

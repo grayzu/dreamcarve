@@ -399,6 +399,13 @@ refusals stand until the slices named take them away. They refuse the
 whole of a project with two sides, its top-side operations too: a top
 program written now would lack its side's name and header (S28).
 
+*As built (slice 26):* the 2.5D half of both refusals is gone, and what
+stands in its place is in "Programs per side", "As built". The surface
+half stands until slice 28: `CamError::SidesNotBuilt` from the two
+surface generators (a view keeps its stock's two sides, so it holds in
+a view too), and `ExportError::SidesNotBuilt` from the emitter for a
+surface run of a two-sided project.
+
 - `dc_cam::CamError::SidesNotBuilt { op, face, slice }`, from
   `dc_cam::context::one_sided`, the first thing each of the eleven
   generator entries asks (`generate_profile`, `generate_pocket`,
@@ -657,6 +664,86 @@ against that. It does not trust the caller's view.
   (S29 included) and writes that side's files. `--board` composes with
   it. Program Details lists the top's programs, a row *Turn the stock
   over, left to right*, then the bottom's.
+
+*As built (slice 26), and where it departs from the above:*
+
+- **`face`, on the entry and on the program.** `EmitOp::face` is the
+  side a run is cut from and `Program::face: Option<Face>` the side a
+  program names (`None` with one side, and for a male board).
+  `ToolRun` gains nothing: a generator is given a view and does not
+  know of sides, so `dc_job::build` tags each run with the side of the
+  view it made it in.
+- **A setup is a side of a board** (`dc_gcode::Setup`), four in order:
+  the stock from the top, the stock turned over, then the male board
+  for the top side's Inlays and for the bottom side's.
+  `dc_gcode::written_by_setup` is the one division of the runs into
+  setups, and the emitter, the summary, the estimates and the names
+  all read it. A male run carries its Inlay's side, so the emitter
+  makes the male board's project from the view the male was generated
+  in; its program still names no side and is still `-male-`. Male runs
+  of Inlays on different sides are therefore not joined into one
+  program, though they share a tool: each is checked against its own
+  view. (The draft gave every male run `Top`, which cannot say which
+  view a bottom-side Inlay's male was read from.)
+- **The emitter holds each entry to its view.** In a two-sided project
+  `EmitOp::op` must equal the operation as the side's view has it, to
+  the last number (`ExportError::NotOnSide`): that is what says the
+  toolpath was made in the view's frame. A program of two sides is
+  `MixedSides { first, other }`; a bottom entry of a one-sided project
+  is `SideView { face, reason }`; a Photo V-Carve entry on the bottom
+  is `PhotoOnBottom`. The pass's own S28 check (`safety::check_side`)
+  reads the written text for the two lines of `emit::side_lines`, once
+  each, and for no line of the other side or the other flip
+  (`SideHeader { expected }`); through an `N` word where the
+  definition numbers its lines.
+- **A 2.5D generator refuses an operation still on the bottom**
+  (`CamError::NotASideView`): a view's operations are all on its top,
+  so one that says bottom was taken from the project as drawn.
+- **`dc_job::sides::view` and `views`** make the views: a one-sided
+  project is borrowed as its own top view. `build` generates every
+  top-side operation in list order, then every bottom-side one, and
+  `project_checks` runs a side at a time on its view.
+- **Across the faces (open question 15).** `cleared_start_plane`
+  counts only floors of the operation's own side, in the project as in
+  a view. A rest Pocket whose `rest_of` is on the other side is an
+  error on the rest Pocket, raised in `dc_job` before its view is cut.
+- **Names and the report.** `summary::by_setup` (an Inlay, or two
+  sides) is what `by_board` was to the names, the report, the setup
+  sheet and `check`; `by_board` still says whether there is a board to
+  choose. A side's heading is *Top side, the stock as set up, W × H ×
+  T:* or *Bottom side, the stock turned over left to right, …:*.
+  Before the bottom side's heading the report, `check` and the setup
+  sheet say `summary::turn_instruction`: *Turn the stock over, left to
+  right, and put it back in the same place. Keep X and Y zero; set Z
+  zero again.* The bottom side's first program is told to set Z zero
+  and keep X and Y (`before_you_start`), where a board's first program
+  sets all three. Each operation's line ends *, top side* or *, bottom
+  side*.
+- **`export --side`** is `dc_job::build_setup(…, face)`: everything
+  generated, checked and emitted, then the other side's programs and
+  runs left out, so the files are the bytes of the whole export.
+- **Back to project space.** `dc_job::sides::in_project_space` maps
+  the bottom side's runs by `to_project`, for the 3D view;
+  `seen_from_the_top` maps them in plan and leaves each Z as cut, for
+  the flat `--preview` picture, whose marks read descents and rises.
+  `summary::project_extents` brings a bottom program's extents back by
+  `Turn::point`. The app's scene still draws a bottom run in its own
+  frame until slice 27 calls these.
+- **The simulation refuses two sides** (`SimError::TwoSidesNotBuilt`,
+  from `simulate::plan`) until slice 31 gives the stock a field a
+  face: a bottom run cut into the one field would be shown in the top
+  face.
+- **A closed outline's start** (left by slice 25): an explicit start
+  (`first_vertex`, `near`) is found from the vertex or point as
+  placed, so it is the same place of the part from either side, and
+  placed tabs, in definition space, are too. An automatic start
+  follows the outline's first vertex after `Contour::new` has reversed
+  the mirrored outline, so on the bottom it is at another corner, and
+  tabs a request spaces from it stand elsewhere: as on any mirrored
+  instance of a one-sided project. Held by
+  `a_bottom_profiles_start_and_tabs_are_where_the_part_has_them`.
+- **No generator changed.** Every kind passed the comparison with the
+  hand-mirrored drawing as it was.
 
 ### The edge line, from both faces
 
@@ -1124,7 +1211,25 @@ bottom Pocket's program checked against the unturned project fails
 S9), `a_bottom_program_of_the_other_flip_is_refused` (sabotage, S30:
 written for front to back, checked against left to right); `dc_job` `tests/names.rs`: `programs_are_named_by_side`;
 `dreamcarve` `tests/cli/sides.rs`: `export_side_writes_one_sides_files`
-(acc 204).
+(acc 204). As built: the `dc_job` tests are in `tests/sides/programs.rs`
+(a module of `tests/sides.rs`), with
+`the_bottom_program_cuts_the_stock_as_it_lies_on_three_posts`,
+`a_bottom_profiles_start_and_tabs_are_where_the_part_has_them`,
+`a_side_that_cuts_nothing_has_no_program`,
+`what_a_two_sided_project_still_refuses`,
+`the_report_says_when_to_turn_the_stock_over`, `one_sides_programs_alone`,
+`the_bottom_runs_come_back_to_where_they_cut` and
+`a_floor_cleared_from_the_other_side_clears_nothing` beside the planned
+ones; `no_program_holds_two_sides` and
+`every_header_names_its_side_on_six_posts` are in both crates, on the
+pipeline's programs and on the emitter's.
+`a_one_sided_project_writes_what_it_wrote` is `dc_job`
+`tests/one_sided.rs`: a digest of what every committed one-sided project
+saves and exports, on six post-processors and three splits, against
+`one_sided.digests`, which that same file wrote when run on the tree
+before this slice (`1d89ab33`). `dc_cam` `tests/sides.rs` holds what the
+generators still say of sides. `dreamcarve` `tests/cli/sides.rs` adds
+`simulate_refuses_two_sides_until_the_stock_has_two_faces`.
 
 **The window, sides (slice 27)** `dreamcarve_app` `tests/sides.rs`:
 `sides_and_turned_over_on_the_stock_step` (acc 207),
@@ -1326,4 +1431,4 @@ The rest stand as taken until someone asks.
 | 12 | The two faces' grids can be out of step by part of a cell. | Accepted: `Solid` is exact to one cell, which is the simulation's tolerance. Shifting the bottom's moves so the cells line up would also shift its design and its comparison. |
 | 13 | Does the alignment-hole placement keep clear of shapes as well as models? | Yes, every closed shape that is not construction geometry: functional 159 says models, and a hole through a pocket's outline is no better. |
 | 14 | A Profile's `PlacedTab` on a model through an update. | Unchanged in this sub-phase. Only model tabs are moved by fraction; doing the same for Profile tabs changes one-sided behaviour and wants its own decision. |
-| 15 | An operation that reads another across the faces (found building slice 25). A Pocket's `rest_of` may name a Pocket of the other side, and validation's start-plane checks (`cleared_start_plane`) read the whole list, so a top Pocket can stand as the cleared floor of a bottom V-Carve. | A view holds one face's operations, so the generators never read across: a `rest_of` of the other face is missing in the view, and a floor cleared from the other face is not counted. Validation, which reads the project and not a view, does not yet say so. Slice 26 makes `project_checks` run a face at a time; it should refuse a `rest_of` across faces by name there, and hold the start-plane checks to one face. |
+| 15 | An operation that reads another across the faces (found building slice 25). A Pocket's `rest_of` may name a Pocket of the other side, and validation's start-plane checks (`cleared_start_plane`) read the whole list, so a top Pocket can stand as the cleared floor of a bottom V-Carve. | **Built in slice 26.** A view holds one face's operations, so the generators never read across. `cleared_start_plane` counts only floors of the operation's own side, so validation, the generators and the safety pass agree in the project and in a view. A rest Pocket whose `rest_of` is cut from the other side is an error on it, by name, raised by `dc_job` before its view is cut; validation itself still accepts the file, so `validate` alone does not report it. |

@@ -1064,6 +1064,7 @@ fn clearing_runs_become_programs_of_their_own_tools() {
             holes: None,
             label: run.label,
             board: run.board,
+            face: dc_project::Face::Top,
         })
         .collect();
     assert_eq!(ops[0].label, RunLabel::Clearing(ToolId::new("t1")));

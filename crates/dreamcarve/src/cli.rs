@@ -635,6 +635,11 @@ pub struct ExportArgs {
     /// change). Not saved to the project.
     #[arg(long, value_name = "BOARD")]
     pub board: Option<BoardArg>,
+    /// Write the programs of one side of a two-sided project only: `top`,
+    /// or `bottom`, the stock turned over. Both sides are still built and
+    /// checked. Not saved to the project.
+    #[arg(long, value_name = "SIDE")]
+    pub side: Option<SideArg>,
     /// The date written in the program header instead of today's (UTC).
     /// For reproducible output in tests.
     #[arg(long, hide = true, value_name = "YYYY-MM-DD")]
@@ -727,6 +732,24 @@ impl From<BoardArg> for dc_project::Board {
         match board {
             BoardArg::Female => Self::Female,
             BoardArg::Male => Self::Male,
+        }
+    }
+}
+
+/// `--side` values: a side of a two-sided project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SideArg {
+    /// The side that is up when the stock is first set up.
+    Top,
+    /// The side that is up once the stock is turned over.
+    Bottom,
+}
+
+impl From<SideArg> for dc_project::Face {
+    fn from(side: SideArg) -> Self {
+        match side {
+            SideArg::Top => Self::Top,
+            SideArg::Bottom => Self::Bottom,
         }
     }
 }
