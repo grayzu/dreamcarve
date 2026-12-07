@@ -959,7 +959,7 @@ fn a_model_is_simulated_before_any_operation() {
 /// Capability 129 (the maintainer's decision of 2026-12-06): the sheet's
 /// facts line gives the size the chosen unit comes to, in the project's
 /// units, for each of the five; and when that is under 1 mm or over
-/// 10 m on the longest side the sheet says so, as a hint that stops
+/// 3 m on the longest side the sheet says so, as a hint that stops
 /// nothing. A spoon modelled in metres, 0.321 × 0.075 × 0.026 units:
 /// as millimetres it is a third of a millimetre long and hinted; as
 /// metres it is 321 × 75 × 26 mm and nothing is said. With no unit
@@ -1001,17 +1001,37 @@ fn the_sheet_shows_the_size_each_unit_comes_to_and_hints_at_a_wrong_one() {
             "{units:?}"
         );
     }
-    // Too large the other way: 20 units in metres is 20 m.
-    let mut large = sheet("hall.stl", &block_stl(20.0, 4.0, 3.0));
+    // Too large the other way: over 3 m, which is longer than a full
+    // sheet of plywood and half of what a project can hold at all
+    // (6 m). 4 units in metres is 4 m: hinted, and still added. (The
+    // bound was 10 m, which no model that can be added reaches.)
+    let mut large = sheet("door.stl", &block_stl(4.0, 1.0, 0.5));
     large.set_units(Some(MeshUnits::Mm));
     assert_eq!(large.size_hint(&strings, Units::Mm), None);
     large.set_units(Some(MeshUnits::M));
     assert_eq!(
         large.size_hint(&strings, Units::Mm).as_deref(),
+        Some("In these units the longest side of the model is 4000 mm, over 3 m. Check the units.")
+    );
+    assert_eq!(
+        large.blocked(&strings, harness.app.project()),
+        None,
+        "a hint is not a refusal"
+    );
+    // 3 m itself is not over it.
+    let mut sheet_long = sheet("beam.stl", &block_stl(3.0, 1.0, 0.5));
+    sheet_long.set_units(Some(MeshUnits::M));
+    assert_eq!(sheet_long.size_hint(&strings, Units::Mm), None);
+    // Past what a project holds the hint stands beside the refusal.
+    let mut hall = sheet("hall.stl", &block_stl(20.0, 4.0, 3.0));
+    hall.set_units(Some(MeshUnits::M));
+    assert_eq!(
+        hall.size_hint(&strings, Units::Mm).as_deref(),
         Some(
-            "In these units the longest side of the model is 20000 mm, over 10 m. Check the units."
+            "In these units the longest side of the model is 20000 mm, over 3 m. Check the units."
         )
     );
+    assert!(hall.blocked(&strings, harness.app.project()).is_some());
     // The preview and its key follow the unit.
     let mut keys: Vec<u64> = MeshUnits::ALL
         .iter()
