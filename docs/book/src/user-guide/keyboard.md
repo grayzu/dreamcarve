@@ -60,6 +60,7 @@ except in an open sheet.
 | 7 | 7 | Look at the simulated stock from straight above | View ▸ Simulation ▸ Top View |
 | 1 | 1 | Look at the simulated stock from the operator's side | View ▸ Simulation ▸ Front View |
 | 3 | 3 | Look at the simulated stock from the right | View ▸ Simulation ▸ Right View |
+| 9 | 9 | Look up at the underside of a stock cut from both sides | View ▸ Simulation ▸ Bottom View |
 | T | T | Turn the Tab tool on or off: a click on a shape's outline adds a tab | Shape ▸ Tab Tool |
 | V | V | Take up the Select tool, putting down the tool in use | — |
 | N | N | Edit the nodes of the selected path; a double-click on a path does the same | — |

@@ -1351,3 +1351,62 @@ fn centre_in_thickness_is_in_a_models_properties() {
     ));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// The maintainer's decisions of 2026-12-07 on the Simulate step, in the
+/// window: Bottom on the side switch takes the 3D view to the Bottom
+/// view, Top brings back the view it had; the playback going into the
+/// bottom side's part does the same while the view is not one the user
+/// chose by hand; and 9 is the Bottom view's key, listed in the
+/// Simulation menu with the other views.
+#[test]
+fn the_side_switch_moves_the_3d_view() {
+    for flip in [Flip::LeftToRight, Flip::FrontToBack] {
+        let dir = scratch("sides-sim-view");
+        let mut h = simulating(&dir, flip);
+        let view = |h: &H| h.state().sim_camera().and_then(|c| c.view());
+        assert_eq!(view(&h), Some(dc_app::sim::View3::Home));
+        let home = h.state().sim_camera().unwrap();
+
+        choose(&mut h, "Bottom");
+        settle(&mut h);
+        assert_eq!(view(&h), Some(dc_app::sim::View3::Bottom(flip)), "{flip:?}");
+        choose(&mut h, "Top");
+        settle(&mut h);
+        assert_eq!(view(&h), Some(dc_app::sim::View3::Home), "{flip:?}");
+        assert_eq!(h.state().sim_camera().unwrap().yaw_rad, home.yaw_rad);
+
+        // Top pressed at the end is the turn. The playback from there
+        // goes into the bottom side's part: the view goes under with it.
+        assert!(h.state().sim_at_turn());
+        for _ in 0..2 {
+            h.key_press(egui::Key::Minus);
+            h.run();
+        }
+        h.get_by_role_and_label(Role::Button, "Play").click();
+        for _ in 0..3 {
+            h.step();
+        }
+        assert_eq!(h.state().app().face(), Face::Bottom);
+        assert_eq!(view(&h), Some(dc_app::sim::View3::Bottom(flip)), "{flip:?}");
+        until_it_stops(&mut h);
+
+        // A view chosen by hand: the playback leaves it.
+        h.get_by_role_and_label(Role::Button, "Front").click();
+        h.run();
+        h.get_by_role_and_label(Role::ListItem, "Border and squiggle")
+            .click();
+        settle(&mut h);
+        assert_eq!(h.state().app().face(), Face::Top, "the switch follows");
+        assert_eq!(view(&h), Some(dc_app::sim::View3::Front), "the view stays");
+
+        // 9: the Bottom view.
+        h.key_press(egui::Key::Num9);
+        h.run();
+        assert_eq!(
+            view(&h),
+            Some(dc_app::sim::View3::Bottom(flip)),
+            "{flip:?}: 9"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

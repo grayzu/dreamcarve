@@ -6455,6 +6455,14 @@ fn keyboard_shortcuts_reach_their_commands() {
             );
             reached.insert(command);
         }
+        // 9 is the Bottom view's, and a one-sided stock has no underside
+        // to look up at: it does nothing, as a view key does off this
+        // step. `sides.rs` reaches it in a two-sided project.
+        let before = h.state().sim_camera();
+        h.key_press(egui::Key::Num9);
+        h.run();
+        assert_eq!(h.state().sim_camera(), before, "9 with one side");
+        reached.insert(Key::ViewBottom);
 
         // Space plays, from the start when the job is at its end (here
         // its last moment, a step having brought it there), and pauses.

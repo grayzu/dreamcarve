@@ -56,7 +56,7 @@ use dc_app::sim::{
 use dc_app::{StrKey, operations};
 use dc_geometry::Point3;
 use dc_job::sim::{CellSpec, Checkpoints, Grid, Heightfield, OPEN_MM, Playback, Quality};
-use dc_project::{Board, Face, OriginZ, Stock};
+use dc_project::{Board, Face, Flip, OriginZ, Stock};
 use eframe::egui::{self, MouseWheelUnit, Rect, Sense, Ui};
 use eframe::egui_wgpu;
 
@@ -296,6 +296,10 @@ pub(crate) struct SimView {
     dragging: bool,
     /// The side the playback is in, which the side switch follows.
     clock_side: Option<Face>,
+    /// What the side switch and the playback did to the view, and
+    /// whether the user has moved it since (the maintainer's decisions
+    /// of 2026-12-07).
+    side_view: dc_app::sim::SideView,
 }
 
 impl std::fmt::Debug for SimView {
@@ -464,6 +468,27 @@ impl SimView {
             .collect()
     }
 
+    /// The 3D view for side `face` of a stock turned over by `flip`: the
+    /// side switch pressed (`by_switch`), or the playback gone into that
+    /// side's part ([`dc_app::sim::SideView`]).
+    pub(crate) fn turn_view(&mut self, face: Face, flip: Flip, by_switch: bool) {
+        let bounds = self.bounds();
+        let (Some(camera), Some(bounds)) = (self.camera.as_mut(), bounds) else {
+            return;
+        };
+        let was = *camera;
+        if by_switch {
+            self.side_view.pressed(camera, face, flip, bounds);
+        } else {
+            self.side_view.followed(camera, face, flip, bounds);
+        }
+        if *camera != was {
+            // A preset framed follows the card's size; a view put back
+            // is as it was.
+            self.fitted = camera.view().is_some();
+        }
+    }
+
     /// Does what a key, a menu row or the step's panel asked.
     pub(crate) fn act(&mut self, act: SimAct) {
         let ends = self.operation_ends();
@@ -474,14 +499,17 @@ impl SimView {
                     camera.preset(view);
                     camera.fit(bounds);
                     self.fitted = true;
+                    self.side_view.moved_by_hand();
                 }
                 return;
             }
             SimAct::Fit => {
                 self.fit_pending = true;
+                self.side_view.moved_by_hand();
                 return;
             }
             SimAct::Frame(around) => {
+                self.side_view.moved_by_hand();
                 if let Some(camera) = self.camera.as_mut() {
                     camera.fit(around);
                     // Room round the places, for what they are part of
@@ -766,6 +794,7 @@ impl SimView {
         }
         if moved {
             self.fitted = false;
+            self.side_view.moved_by_hand();
         }
         let camera = *camera;
 
@@ -998,6 +1027,7 @@ pub(crate) fn keys(ctx: &egui::Context, app: &App) -> Vec<Action> {
             Shortcut::ViewTop,
             Shortcut::ViewFront,
             Shortcut::ViewRight,
+            Shortcut::ViewBottom,
             Shortcut::FitView,
         ] {
             if command == Shortcut::SimPlayPause && !space_free {
@@ -1063,6 +1093,11 @@ pub(crate) fn show(
                 && face != state.app.face()
             {
                 out.push(Action::FollowSide(face));
+                // The view goes with the switch, unless the user has
+                // moved it by hand.
+                if let Some(flip) = state.app.project().stock.sides.flip() {
+                    view.turn_view(face, flip, false);
+                }
             }
             if view.shown.is_none() {
                 sentence(ui, pane, strings.get(StrKey::SimViewNoStock));

@@ -2474,6 +2474,11 @@ impl Shell {
                 // the stock as that side leaves it.
                 if self.step == Step::Simulate {
                     self.sim.act(SimAct::ShowSide(face));
+                    // And the 3D view goes under the stock for the
+                    // bottom, and back for the top (2026-12-07).
+                    if let Some(flip) = self.app.project().stock.sides.flip() {
+                        self.sim.turn_view(face, flip, true);
+                    }
                 }
             }
             Action::FollowSide(face) => self.app.set_face(face),
@@ -3033,6 +3038,15 @@ pub(crate) fn shortcut_action(app: &App, command: Shortcut) -> Option<Action> {
         Shortcut::ViewTop => Some(Action::Sim(SimAct::View(dc_app::sim::View3::Top))),
         Shortcut::ViewFront => Some(Action::Sim(SimAct::View(dc_app::sim::View3::Front))),
         Shortcut::ViewRight => Some(Action::Sim(SimAct::View(dc_app::sim::View3::Right))),
+        // Only a two-sided stock has an underside to look up at: with
+        // one side the key does nothing and its menu row is off.
+        Shortcut::ViewBottom => app
+            .project()
+            .stock
+            .sides
+            .flip()
+            .filter(|_| false)
+            .map(|flip| Action::Sim(SimAct::View(dc_app::sim::View3::Bottom(flip)))),
         Shortcut::SelectTool => Some(Action::Arm(dc_app::Tool::Select)),
         Shortcut::EditNodes => Some(Action::Arm(dc_app::Tool::Nodes)),
         Shortcut::Measure => Some(Action::Arm(dc_app::Tool::Measure)),

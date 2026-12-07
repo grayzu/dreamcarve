@@ -110,6 +110,11 @@ pub enum Command {
     ViewFront,
     /// View ▸ Right View.
     ViewRight,
+    /// View ▸ Bottom View: straight up at the underside of a two-sided
+    /// stock (the maintainer's decision of 2026-12-07). 9, beside 7's
+    /// Top on the number row, as the numeric keypad's 9 is the opposite
+    /// view in the convention 7, 1 and 3 follow.
+    ViewBottom,
     /// The Viewport's Tab tool, on or off (#546).
     TabTool,
     /// The Viewport's Select tool (phase 5, capability 81).
@@ -708,6 +713,15 @@ pub const SHORTCUTS: &[Shortcut] = &[
         Scope::OutsideFields,
     ),
     menu_row(
+        Command::ViewBottom,
+        NONE,
+        &[Key::Num9],
+        Menu::Simulation,
+        StrKey::AppMenuViewBottom,
+        "Look up at the underside of a stock cut from both sides",
+        Scope::OutsideFields,
+    ),
+    menu_row(
         Command::TabTool,
         NONE,
         &[Key::T],
@@ -1112,6 +1126,38 @@ mod tests {
                 !shortcut.keys.is_empty(),
                 "{:?} has a key",
                 shortcut.command
+            );
+        }
+    }
+
+    /// The Bottom view's key (the maintainer's decision of 2026-12-07):
+    /// 9 with no modifier, as 7, 1 and 3 are; and 9 is no other
+    /// shortcut's key with any modifier, so it is never read as a step
+    /// (Ctrl with a digit) or a tool.
+    #[test]
+    fn the_bottom_view_has_nine_and_nothing_else_does() {
+        assert_eq!(binding(Command::ViewBottom), Some((NONE, Key::Num9)));
+        for shortcut in SHORTCUTS {
+            assert!(
+                shortcut.command == Command::ViewBottom || !shortcut.keys.contains(&Key::Num9),
+                "{:?} has 9 too",
+                shortcut.command
+            );
+        }
+        let views = [
+            Command::ViewHome,
+            Command::ViewTop,
+            Command::ViewFront,
+            Command::ViewRight,
+            Command::ViewBottom,
+        ];
+        for view in views {
+            let shortcut = of(view).unwrap_or_else(|| panic!("{view:?} has a row"));
+            assert_eq!(shortcut.modifiers, NONE, "{view:?}");
+            assert_eq!(
+                shortcut.menu.map(|(menu, _)| menu),
+                Some(Menu::Simulation),
+                "{view:?} is listed with the other views"
             );
         }
     }

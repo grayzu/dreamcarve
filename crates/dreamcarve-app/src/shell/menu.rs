@@ -903,6 +903,7 @@ fn view(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             Shortcut::ViewTop,
             Shortcut::ViewFront,
             Shortcut::ViewRight,
+            Shortcut::ViewBottom,
         ] {
             if let (Some((_, label)), Some(action)) = (
                 keyboard::of(command).and_then(|s| s.menu),

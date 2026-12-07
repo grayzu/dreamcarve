@@ -911,3 +911,86 @@ fn gouges_and_uncut_material_are_listed_by_side() {
         sim::uncut_rows(project, strings, &built)
     );
 }
+
+/// The maintainer's decisions of 2026-12-07 on the Simulate step: Bottom
+/// on the side switch takes the 3D view to the Bottom view, and Top
+/// puts back the view it had before (or, with none kept and the eye
+/// under the stock, the Top view). The playback crossing the turn does
+/// the same, unless the user has moved the view by hand: then the view
+/// is theirs until the switch is pressed. A view already from below is
+/// not moved by Bottom, and a view from above is not moved by Top.
+#[test]
+fn the_side_switch_takes_the_view_under_the_stock_and_back() {
+    let bounds = sim::Box3 {
+        min: Point3::new(0.0, 0.0, 0.0),
+        max: Point3::new(120.0, 80.0, 18.0),
+    };
+    for flip in FLIPS {
+        let home = {
+            let mut camera = sim::OrbitCamera::framing(bounds, (800.0, 600.0));
+            camera.preset(View3::Home);
+            camera
+        };
+        // The switch: Bottom, then Top.
+        let (mut camera, mut turned) = (home, sim::SideView::default());
+        turned.pressed(&mut camera, Face::Bottom, flip, bounds);
+        assert_eq!(camera.view(), Some(View3::Bottom(flip)), "{flip:?}");
+        assert!(camera.eye().z < 0.0, "{flip:?}: under the bed");
+        turned.pressed(&mut camera, Face::Top, flip, bounds);
+        assert_eq!(camera, home, "{flip:?}: the view it had");
+        // A card resized meanwhile keeps its size.
+        turned.pressed(&mut camera, Face::Bottom, flip, bounds);
+        camera.viewport_px = (1000.0, 500.0);
+        turned.pressed(&mut camera, Face::Top, flip, bounds);
+        assert_eq!(camera.viewport_px, (1000.0, 500.0));
+        assert_eq!(
+            sim::OrbitCamera {
+                viewport_px: home.viewport_px,
+                ..camera
+            },
+            home
+        );
+
+        // The playback, the view untouched: as the switch.
+        let (mut camera, mut turned) = (home, sim::SideView::default());
+        turned.followed(&mut camera, Face::Bottom, flip, bounds);
+        assert_eq!(camera.view(), Some(View3::Bottom(flip)));
+        turned.followed(&mut camera, Face::Top, flip, bounds);
+        assert_eq!(camera, home, "{flip:?}: scrubbed back over the turn");
+
+        // Moved by hand: the playback leaves it, both ways.
+        turned.followed(&mut camera, Face::Bottom, flip, bounds);
+        camera.orbit_free(40.0, -30.0);
+        turned.moved_by_hand();
+        assert!(turned.is_by_hand());
+        let chosen = camera;
+        turned.followed(&mut camera, Face::Top, flip, bounds);
+        assert_eq!(camera, chosen, "{flip:?}: not against the user's view");
+        let mut camera = home;
+        camera.orbit(25.0, 10.0);
+        let chosen = camera;
+        turned.followed(&mut camera, Face::Bottom, flip, bounds);
+        assert_eq!(camera, chosen, "{flip:?}: chosen by hand before the turn");
+        // The switch still acts, and hands the view back.
+        turned.pressed(&mut camera, Face::Bottom, flip, bounds);
+        assert_eq!(camera.view(), Some(View3::Bottom(flip)));
+        assert!(!turned.is_by_hand());
+        turned.followed(&mut camera, Face::Top, flip, bounds);
+        assert_eq!(camera, chosen, "{flip:?}: back to the view before Bottom");
+
+        // Under the stock by hand already: Bottom leaves it; Top, with
+        // nothing kept, is the Top view.
+        let (mut camera, mut turned) = (home, sim::SideView::default());
+        camera.orbit_free(0.0, -120.0);
+        assert!(camera.pitch_rad < 0.0);
+        let below = camera;
+        turned.pressed(&mut camera, Face::Bottom, flip, bounds);
+        assert_eq!(camera, below);
+        turned.pressed(&mut camera, Face::Top, flip, bounds);
+        assert_eq!(camera.view(), Some(View3::Top));
+        // From above with nothing kept, Top moves nothing.
+        let mut camera = home;
+        turned.pressed(&mut camera, Face::Top, flip, bounds);
+        assert_eq!(camera, home);
+    }
+}

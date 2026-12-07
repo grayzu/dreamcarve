@@ -22,6 +22,7 @@ mod probe;
 mod rows;
 mod session;
 mod shade;
+mod side_view;
 mod tool;
 mod transport;
 mod under;
@@ -50,6 +51,7 @@ pub use session::{Blocked, SimSession};
 pub use shade::{
     EAST_STEP, NORTH_STEP, SHALLOW_SLOPE_CELLS, SLOPE_CONTINUATION_RATIO, Shading, edge_is_step,
 };
+pub use side_view::SideView;
 pub use tool::{
     CUT_LENGTH_DIAMETERS, SHANK_LENGTH_DIAMETERS, SHANK_RADIUS_RATIO, TURN_SEGMENTS, ToolMesh,
     ToolPart, ToolVertex, UNDERSIDE_STEPS, tool_mesh,
