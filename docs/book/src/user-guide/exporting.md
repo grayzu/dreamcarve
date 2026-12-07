@@ -146,6 +146,18 @@ zero with it, or fit the next bit and set Z zero only. Operations run in
 the order of the Operations list, and a tool that is needed again later
 gets a second program.
 
+A tool that cuts nothing is not asked for. When an operation cuts
+nothing (a Surface Rough whose bit fits at none of its levels, a Pocket
+too narrow for its bit) and no operation beside it in the list cuts with
+the same tool, it is left out of what is written: it gets no program of
+its own, and one program for all tools does not stop to fit its bit.
+Program Details lists it under the programs, and `export` prints the
+same line, as ``o2 `Rough` cuts nothing and is left out``; the
+operation's own warning says why it cuts nothing. The estimated times
+and the simulation are of the programs as they are written. When no
+enabled operation cuts anything there is no program to write, and
+export stops with an error.
+
 With **One program for all tools** there is one file, and Program
 Details lists every tool it uses:
 
