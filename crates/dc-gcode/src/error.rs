@@ -20,6 +20,12 @@ pub enum ExportError {
     /// There is nothing to export: no operation is enabled.
     #[error("no enabled operation to export")]
     NoEnabledOperations,
+    /// There is nothing to export: operations are enabled, and none of
+    /// them cuts anything, so no program would hold a cut.
+    #[error(
+        "no enabled operation cuts anything, so there is no program to write; each one's warning says why it cuts nothing"
+    )]
+    NothingCut,
     /// A run is tagged for the male board (#498) but its operation is no
     /// Inlay, or an Inlay whose male board has no thickness, so there is no
     /// board to hold it to.

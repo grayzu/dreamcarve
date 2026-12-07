@@ -24,12 +24,14 @@ use std::sync::Arc;
 
 use dc_geometry::mesh::shapes;
 use dc_geometry::{Point, Polyline, Transform};
-use dc_job::ProgramSplit;
-use dc_project::test_support::{relief_project, sample_surface_finish, sample_surface_rough};
+use dc_job::{EstimateConfig, ProgramSplit};
+use dc_project::test_support::{
+    relief_project, sample_project, sample_surface_finish, sample_surface_rough,
+};
 use dc_project::{
     Boundary, DefinitionId, FeatureDefinition, FeatureInstance, InstanceId, MeshData, MeshModel,
     MeshUnits, Model, ModelId, ModelShape, Operation, OperationId, PostProcessorRef, Project,
-    SurfaceFinishOp, SurfaceRoughOp, UpAxis,
+    SurfaceFinishOp, SurfaceRoughOp, ToolId, UpAxis,
 };
 
 use common::DATE;
@@ -205,4 +207,261 @@ fn a_finish_is_told_how_deep_it_really_cuts() {
     );
     let text = found.to_string();
     assert!(text.contains("up to 2.5"), "{text}");
+}
+
+/// [`toothed_project`] with the sample's Profile `o1` round the bar
+/// after the finish, cut with the rough's own end mill: three tool runs
+/// as the operations are listed, the first of which cuts nothing.
+fn toothed_and_profiled() -> Project {
+    let mut project = toothed_project();
+    let Some(Operation::Profile(mut profile)) = sample_project().operations.into_iter().next()
+    else {
+        panic!("the sample has a Profile");
+    };
+    profile.targets = vec![InstanceId::new("bar")];
+    project.operations.push(Operation::Profile(profile));
+    project
+}
+
+/// Each bundled post-processor with each way its programs are split.
+fn posts_and_splits() -> Vec<(&'static str, ProgramSplit)> {
+    let mut all = Vec::new();
+    for post in ["grblhal", "grbl", "linuxcnc", "mach3", "uccnc", "generic"] {
+        all.push((post, ProgramSplit::ProgramPerTool));
+        let has_m6 = PostProcessorRef::latest(post)
+            .expect("a bundled post")
+            .resolve()
+            .expect("a bundled post")
+            .tool_change
+            .has_m6();
+        if has_m6 {
+            all.push((post, ProgramSplit::OneProgram));
+        }
+    }
+    all
+}
+
+/// An operation that cuts nothing is left out of what is written
+/// (decided 2026-12-06): no program of its own, and in one program for
+/// all tools no tool change, on every post-processor and both splits.
+/// The programs are those of the project without the rough, byte for
+/// byte; its warning stays; the summary says it was left out; and the
+/// estimates and the simulation's plan are of the runs written (S22).
+#[test]
+fn a_rough_that_cuts_nothing_writes_no_program() {
+    let estimate = EstimateConfig::default();
+    for (post, split) in posts_and_splits() {
+        let mut project = toothed_and_profiled();
+        project.post_processor = PostProcessorRef::latest(post).expect("a bundled post");
+        let mut without = project.clone();
+        without
+            .operations
+            .retain(|op| !matches!(op, Operation::SurfaceRough(_)));
+        let built = dc_job::build(&project, split, DATE);
+        let plain = dc_job::build(&without, split, DATE);
+        let said = format!("{post}, {split:?}");
+        assert!(
+            built.findings.errors.is_empty(),
+            "{said}: {:?}",
+            built.findings.errors
+        );
+        assert!(
+            plain.findings.errors.is_empty(),
+            "{said}: {:?}",
+            plain.findings.errors
+        );
+
+        // What is written is what the project without the rough writes.
+        let texts = |built: &dc_job::Built| -> Vec<String> {
+            built.programs.iter().map(|p| p.text.clone()).collect()
+        };
+        assert_eq!(built.programs.len(), plain.programs.len(), "{said}");
+        assert_eq!(texts(&built), texts(&plain), "{said}");
+        assert_eq!(
+            dc_job::program_names(&project, "bar", &built.programs),
+            dc_job::program_names(&without, "bar", &plain.programs),
+            "{said}"
+        );
+        match split {
+            ProgramSplit::OneProgram => {
+                assert_eq!(built.programs.len(), 1, "{said}");
+                let changes = built.programs[0]
+                    .text
+                    .lines()
+                    .filter(|line| line.split_whitespace().any(|word| word == "M6"))
+                    .count();
+                assert_eq!(
+                    changes, 1,
+                    "{said}: the finish, then one change to the Profile's tool"
+                );
+                assert_eq!(built.programs[0].first_tool.id, ToolId::new("t2"), "{said}");
+            }
+            _ => {
+                let tools: Vec<&str> = built
+                    .programs
+                    .iter()
+                    .map(|p| p.first_tool.id.as_str())
+                    .collect();
+                assert_eq!(tools, ["t2", "t1"], "{said}: the finish, then the Profile");
+            }
+        }
+
+        // Its warning stays, on the rough.
+        let no_room = built
+            .findings
+            .warnings
+            .iter()
+            .filter(|w| w.code.as_deref() == Some("surface_no_room"))
+            .count();
+        assert_eq!(no_room, 1, "{said}: {:?}", built.findings.warnings);
+
+        // The summary says so, in a line, and the other lines are as
+        // they are without it.
+        let runs = built.generated.clone().expect("every operation generates");
+        let plain_runs = plain.generated.clone().expect("every operation generates");
+        let lines = dc_job::describe_operations(&project, &runs);
+        assert_eq!(
+            lines.first().map(String::as_str),
+            Some("o2 `Rough` cuts nothing and is left out"),
+            "{said}"
+        );
+        assert_eq!(
+            lines[1..],
+            dc_job::describe_operations(&without, &plain_runs)[..],
+            "{said}"
+        );
+        assert_eq!(
+            dc_job::summary::left_out(&project, &runs),
+            ["o2 `Rough` cuts nothing and is left out"],
+            "{said}"
+        );
+        assert!(dc_job::summary::left_out(&without, &plain_runs).is_empty());
+
+        // The estimates are of the programs written.
+        let (rows, total) =
+            dc_job::summarize(&project, &runs, built.programs.clone(), split, &estimate);
+        let (plain_rows, plain_total) = dc_job::summarize(
+            &without,
+            &plain_runs,
+            plain.programs.clone(),
+            split,
+            &estimate,
+        );
+        assert_eq!(total, plain_total, "{said}");
+        assert_eq!(rows.len(), plain_rows.len(), "{said}");
+        for (row, plain_row) in rows.iter().zip(&plain_rows) {
+            assert!(!row.operations.contains(&OperationId::new("o2")), "{said}");
+            assert_eq!(row.operations, plain_row.operations, "{said}");
+            assert_eq!(row.runs, plain_row.runs, "{said}");
+            assert_eq!(row.estimate, plain_row.estimate, "{said}");
+            assert_eq!(row.before, plain_row.before, "{said}");
+            assert!(row.estimate.is_some(), "{said}");
+        }
+
+        // The simulation reads the runs export writes (S22).
+        let plan = dc_job::simulate::plan(&project, &runs, &estimate).expect("a plan");
+        let plain_plan = dc_job::simulate::plan(&without, &plain_runs, &estimate).expect("a plan");
+        let planned = |plan: &dc_job::simulate::Plan| -> Vec<(String, String, u64)> {
+            plan.boards
+                .iter()
+                .flat_map(|b| &b.runs)
+                .map(|r| (r.op.to_string(), r.tool.to_string(), r.key))
+                .collect()
+        };
+        assert_eq!(planned(&plan), planned(&plain_plan), "{said}");
+        assert_eq!(planned(&plan).len(), 2, "{said}");
+    }
+}
+
+/// A project none of whose operations cuts anything has no program to
+/// write, and export says so and stops.
+#[test]
+fn nothing_cut_at_all_is_an_error() {
+    let mut project = toothed_project();
+    project
+        .operations
+        .retain(|op| matches!(op, Operation::SurfaceRough(_)));
+    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(built.programs.is_empty());
+    let [error] = &built.findings.errors[..] else {
+        panic!("{:?}", built.findings.errors);
+    };
+    assert!(error.message.contains("cuts anything"), "{}", error.message);
+}
+
+/// A rough clears only what it cuts (decided 2026-12-06): the bar's
+/// rough, whose end mill fits at none of its levels, clears nothing, so
+/// the finish after it is told it meets uncut stock, and how deep, as
+/// it is told with no rough at all. With an end mill that fits the
+/// valleys the rough clears them and the finish is told nothing.
+#[test]
+fn a_rough_that_cuts_nothing_clears_nothing() {
+    let project = toothed_project();
+    let [found] = &dc_job::finish_outside_rough(&project)[..] else {
+        panic!("{:?}", dc_job::finish_outside_rough(&project));
+    };
+    assert_eq!(found.finish, OperationId::new("o3"));
+    assert_eq!(found.roughs, [OperationId::new("o2")]);
+    assert_eq!(found.past_mm, None, "nothing at all is cleared");
+    let mut alone = project.clone();
+    alone
+        .operations
+        .retain(|op| matches!(op, Operation::SurfaceFinish(_)));
+    let [by_itself] = &dc_job::finish_outside_rough(&alone)[..] else {
+        panic!("{:?}", dc_job::finish_outside_rough(&alone));
+    };
+    assert!((found.depth_mm - by_itself.depth_mm).abs() < 1e-9);
+    assert!(
+        found.depth_mm > 2.4 && found.depth_mm < 2.6,
+        "{}",
+        found.depth_mm
+    );
+    let text = found.to_string();
+    assert!(
+        text.contains("operation `o2` before it cuts nothing where it cuts")
+            && text.contains("uncut stock up to 2.5"),
+        "{text}"
+    );
+    // And `build` raises it, on the finish, beside the rough's own.
+    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    let codes: Vec<(&str, Option<&str>)> = built
+        .findings
+        .warnings
+        .iter()
+        .filter_map(|w| Some((w.code.as_deref()?, w.op.as_ref().map(OperationId::as_str))))
+        .filter(|(code, _)| code.starts_with("surface_"))
+        .collect();
+    assert!(
+        codes.contains(&("surface_no_room", Some("o2"))),
+        "{codes:?}"
+    );
+    assert!(
+        codes.contains(&("surface_finish_outside_rough", Some("o3"))),
+        "{codes:?}"
+    );
+
+    // An end mill of 3.175 mm in 1 mm steps, leaving nothing, fits the
+    // valleys at the levels they are wide enough at.
+    let mut fits = project.clone();
+    let mut small = fits.tools[0].clone();
+    small.id = ToolId::new("t-small");
+    small.name = "1/8 end mill".into();
+    small.diameter_mm = 3.175;
+    fits.tools.push(small);
+    let Operation::SurfaceRough(rough) = &mut fits.operations[0] else {
+        unreachable!()
+    };
+    rough.tool = ToolId::new("t-small");
+    rough.step_down_mm = Some(1.0);
+    rough.leave_radial_mm = 0.0;
+    rough.leave_axial_mm = 0.0;
+    let rough = rough.clone();
+    let (toolpath, warnings) = dc_cam::generate_surface_rough(&fits, &rough).unwrap();
+    assert!(
+        warnings
+            .iter()
+            .all(|w| w.code().as_str() != "surface_no_room")
+    );
+    assert!(toolpath.moves.iter().any(|mv| mv.feed_mm_min.is_some()));
+    assert_eq!(dc_job::finish_outside_rough(&fits), []);
 }

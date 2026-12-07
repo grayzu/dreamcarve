@@ -76,6 +76,14 @@ impl Transform {
         Self(kurbo::Affine::new([-1.0, 0.0, 0.0, 1.0, 2.0 * x_mm, 0.0]))
     }
 
+    /// The mirror about the horizontal line `y = y_mm`: (x, y) goes to
+    /// (x, 2·`y_mm` − y). As [`Transform::mirror_x_about`], it reverses
+    /// winding and negates bulges.
+    #[must_use]
+    pub fn mirror_y_about(y_mm: f64) -> Self {
+        Self(kurbo::Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, 2.0 * y_mm]))
+    }
+
     /// `self` applied first, then `next`.
     #[must_use]
     pub fn then(self, next: Transform) -> Self {
@@ -296,6 +304,36 @@ mod tests {
         let b = back.polyline().bounds().unwrap();
         assert_approx_eq!(b.min.x, 6.0 - 33.0, 1e-9);
         assert_approx_eq!(b.max.x, 6.0 - 7.0, 1e-9);
+    }
+
+    /// The mirror about a horizontal line: a point goes as far past the
+    /// line as it was before it and keeps its X, a circle's bulges are
+    /// negated and its area kept, and twice is every point back.
+    #[test]
+    fn mirror_y_about_is_the_mirror_and_twice_is_identity() {
+        let m = Transform::mirror_y_about(3.0);
+        for (a, b) in m.coeffs().iter().zip([1.0, 0.0, 0.0, -1.0, 0.0, 6.0]) {
+            assert_approx_eq!(*a, b, 0.0);
+        }
+        let p = Point::new(4.0, 7.25);
+        let once = m.apply(p);
+        assert_approx_eq!(once.x, 4.0, 1e-12);
+        assert_approx_eq!(once.y, -1.25, 1e-12);
+        let back = m.then(m).apply(p);
+        assert_approx_eq!(back.x, p.x, 1e-12);
+        assert_approx_eq!(back.y, p.y, 1e-12);
+
+        let c = Polyline::circle(Point::new(10.0, 5.0), 4.0);
+        let mirrored = m.apply_polyline(&c).unwrap();
+        for (a, b) in c.vertices().iter().zip(mirrored.vertices()) {
+            assert_approx_eq!(b.bulge, -a.bulge, 1e-12);
+        }
+        let contour = Contour::new(mirrored).unwrap();
+        assert_approx_eq!(contour.signed_area_mm2(), c.signed_area_mm2(), 1e-9);
+        let (centre, radius_mm) = as_circle(contour.polyline(), 1e-9).expect("still a circle");
+        assert_approx_eq!(centre.x, 10.0, 1e-9);
+        assert_approx_eq!(centre.y, 1.0, 1e-9);
+        assert_approx_eq!(radius_mm, 4.0, 1e-9);
     }
 
     /// Mirroring twice about the same line gives every point back, and one

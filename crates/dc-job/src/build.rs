@@ -823,7 +823,8 @@ pub fn summarize(
 }
 
 /// The tool runs of each program, without their estimates, as
-/// [`dc_gcode::emit_programs`] divides the runs: each board's entries in
+/// [`dc_gcode::emit_programs`] divides the runs: each board's entries
+/// that are written ([`dc_gcode::written_runs`]), in
 /// order (#498), a tool run being the consecutive entries with one tool,
 /// as one program with `M6` tool changes or one program per tool run
 /// (#95).
@@ -839,7 +840,13 @@ fn program_runs(
     };
     let mut programs = Vec::new();
     for board in [Board::Female, Board::Male] {
-        let on_board: Vec<&EmitOp> = generated.iter().filter(|e| e.board == board).collect();
+        // A tool run that cuts nothing is in no program, as the emitter
+        // leaves it out.
+        let on_board: Vec<&EmitOp> = generated
+            .iter()
+            .filter(|e| e.board == board && e.op.enabled())
+            .collect();
+        let on_board = dc_gcode::written_runs(&on_board);
         if on_board.is_empty() {
             continue;
         }

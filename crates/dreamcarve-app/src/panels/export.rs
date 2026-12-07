@@ -861,7 +861,8 @@ fn boards(ui: &mut Ui, strings: &Strings, export: &Export, out: &mut Vec<Action>
 /// `export` prints it: *Program Details*' body. One program for all
 /// tools says how many tools and tool changes it has where a tool run's
 /// program names its tool, and lists each tool run under that
-/// ([`tool_run`]).
+/// ([`tool_run`]). Under the programs, a line for each operation that
+/// is left out of them because it cuts nothing.
 fn programs(ui: &mut Ui, app: &App, ready: &Ready, stem: &str) {
     let strings = app.strings();
     let palette = Palette::current(ui);
@@ -985,6 +986,10 @@ fn programs(ui: &mut Ui, app: &App, ready: &Ready, stem: &str) {
                     });
                 });
             });
+    }
+    // An operation that cuts nothing is in no program: say which.
+    for line in ready.left_out() {
+        wrapped(ui, &line, TextStyle::Small, palette.text_secondary);
     }
 }
 

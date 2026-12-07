@@ -119,7 +119,12 @@ at the nearest point of its outline.
   with upright sides leaves a rough only what is above it inside its
   outline: a hollow, or nothing at all. Where the bit fits in none of
   that, the rough cuts nothing and says so (`surface_no_room`), a
-  warning: the finish and the Profile are exported as they are.
+  warning: the finish and the Profile are exported as they are. The
+  rough itself is left out of what is written: its bit gets no program
+  and no tool change, and the export's summary and *Program Details*
+  say so. It also clears nothing, so a Surface Finish after it is told
+  that it meets uncut stock, and how deep
+  (`surface_finish_outside_rough`).
 - **A rounded edge** (a spoon, a dome on a plate): the rim is the
   model's widest line, so the ring round it is cut down to there and
   no lower. The bit still travels outside the outline, because it must

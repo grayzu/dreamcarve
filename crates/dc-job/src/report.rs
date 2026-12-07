@@ -17,8 +17,8 @@ use dc_project::{Board, Project};
 
 use crate::build::ProgramSummary;
 use crate::summary::{
-    Estimates, before_you_start, board_heading, by_board, changes_tools, describe_carves,
-    describe_extents, describe_operations, largest_tool_radius_mm, one_program, tool_radius_mm,
+    Estimates, before_you_start, board_heading, by_board, describe_carves, describe_extents,
+    describe_operations, largest_tool_radius_mm, one_program, runs_change_tools, tool_radius_mm,
 };
 
 /// The post-processors whose programs leave the tool length offset
@@ -148,6 +148,8 @@ pub fn export_report_lines(
 /// repeats them (capability 77b).
 #[must_use]
 pub fn notes(project: &Project, programs: &[ProgramSummary], split: ProgramSplit) -> Vec<String> {
+    // One program stops for a tool between two of its tool runs.
+    let changes_tools = programs.iter().any(|p| p.tool_changes() > 0);
     let programs: Vec<&Program> = programs.iter().map(|p| &p.program).collect();
     let single = programs.len() == 1 && !by_board(project);
     let mut notes: Vec<String> = machine_lift_note(project, &programs, single)
@@ -156,7 +158,7 @@ pub fn notes(project: &Project, programs: &[ProgramSummary], split: ProgramSplit
         .chain(scaling(project))
         .collect();
     if single {
-        notes.extend(m6_note(project, split));
+        notes.extend(m6_note(project, split, changes_tools));
     }
     notes
 }
@@ -200,15 +202,18 @@ fn report(
     lines.extend(Part::Note, tool_length_offset(project));
     lines.extend(Part::Note, scaling(project));
     pauses(&mut lines, 0, program, "");
-    lines.extend(Part::Note, m6_note(project, written.split));
+    lines.extend(
+        Part::Note,
+        m6_note(project, written.split, runs_change_tools(written.generated)),
+    );
     lines
 }
 
 /// #95: for one program with `M6` tool changes, chosen in the project or
 /// with `--one-program`, that it stops only if the sender lets `M6`
 /// through or stops for it itself; `None` otherwise.
-fn m6_note(project: &Project, split: ProgramSplit) -> Option<String> {
-    (one_program(project, split) && changes_tools(project)).then(|| {
+fn m6_note(project: &Project, split: ProgramSplit, changes_tools: bool) -> Option<String> {
+    (one_program(project, split) && changes_tools).then(|| {
         "This program changes tools with M6, so your sender must stop at M6; see \"One program with M6\" in the post-processors chapter."
             .to_owned()
     })

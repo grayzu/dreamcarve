@@ -343,6 +343,19 @@ pub struct EmitOp {
 }
 
 impl EmitOp {
+    /// Whether the entry cuts nothing: no move of its toolpath has a
+    /// feed, so it has no move at all or only rapids. A tool run of
+    /// such entries alone is left out of what is written
+    /// ([`written_runs`]).
+    #[must_use]
+    pub fn cuts_nothing(&self) -> bool {
+        !self
+            .toolpath
+            .moves
+            .iter()
+            .any(|mv| mv.feed_mm_min.is_some())
+    }
+
     /// A Drill operation with its generated toolpath and hole records.
     #[must_use]
     pub fn drill(op: Operation, tool: Tool, drilled: DrillToolpath) -> Self {
@@ -413,10 +426,14 @@ pub enum ProgramSplit {
 /// its thickness (S1), its rectangle (S7) and its top (S17). Every
 /// [`Program`] says its board.
 ///
+/// A tool run in which nothing is cut is left out before the runs are
+/// divided ([`written_runs`]): it has no program and no tool change.
+///
 /// Warnings are those of every program, disabled operations once.
 ///
 /// # Errors
 ///
+/// [`ExportError::NothingCut`] when no enabled entry cuts anything.
 /// [`ExportError::OneProgramNeedsM6`] for [`ProgramSplit::OneProgram`] on
 /// a definition whose tool change has no `M6`, before anything is emitted.
 /// [`ExportError::NotOnMaleBoard`] or [`ExportError::MaleBoardsDiffer`] for
@@ -458,6 +475,8 @@ pub fn emit_programs(
             .copied()
             .filter(|e| e.board == board)
             .collect();
+        // A tool run that cuts nothing has no program and no tool change.
+        let on_board = written_runs(&on_board);
         if on_board.is_empty() {
             continue;
         }
@@ -479,6 +498,9 @@ pub fn emit_programs(
             }
             programs.push(program);
         }
+    }
+    if programs.is_empty() {
+        return Err(ExportError::NothingCut);
     }
     Ok((programs, warnings))
 }
@@ -580,10 +602,40 @@ pub(crate) fn emit_with(
             op: other.op.id().clone(),
         });
     }
+    let enabled = written_runs(&enabled);
+    if enabled.is_empty() {
+        return Err(ExportError::NothingCut);
+    }
     let board_project = board_project(project, &enabled)?;
     let (program, emitted) = emit_enabled(&board_project, post, &enabled, date)?;
     warnings.extend(emitted);
     Ok((program, warnings))
+}
+
+/// The entries of `on_board`, the enabled entries of one board in cut
+/// order, that are written (decided 2026-12-06): all but those of a
+/// tool run in which nothing is cut. A tool run is the consecutive
+/// entries with one tool; when none of its entries has a cutting move
+/// ([`EmitOp::cuts_nothing`]: a Surface Rough whose tool fits at no
+/// level, a Pocket with no room) a program of its own would only fit
+/// its tool, and one program with tool changes would stop for a tool
+/// that then cuts nothing, so the run is left out, and the runs before
+/// and after it are one when they share a tool. An entry that cuts
+/// nothing beside one of its own tool that cuts is written as it always
+/// was, its comment and no move: it costs no stop.
+///
+/// Nothing is warned of here: the operation's own warning says why it
+/// cuts nothing, and the export's summary that it was left out. The
+/// summary, the estimates and the simulation's plan read the runs
+/// through this, so they are of what is written (S22).
+#[must_use]
+pub fn written_runs<'a>(on_board: &[&'a EmitOp]) -> Vec<&'a EmitOp> {
+    on_board
+        .chunk_by(|a, b| a.tool.id == b.tool.id)
+        .filter(|run| run.iter().any(|entry| !entry.cuts_nothing()))
+        .flatten()
+        .copied()
+        .collect()
 }
 
 /// The enabled entries of `ops`, and a warning for each disabled one.

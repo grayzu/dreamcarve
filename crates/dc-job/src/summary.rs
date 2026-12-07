@@ -938,11 +938,69 @@ pub fn seat_lines(project: &Project) -> Vec<String> {
         .collect()
 }
 
+/// What the summary says of a run that is left out of what is written,
+/// named `naming` (an operation's id, or `o6 (clearing t1)`), of the
+/// operation called `name` (decided 2026-12-06).
+fn left_out_line(naming: &str, name: &str) -> String {
+    format!("{naming} `{name}` {LEFT_OUT}")
+}
+
+/// How a left-out run's line ends.
+const LEFT_OUT: &str = "cuts nothing and is left out";
+
+/// The runs of `generated` that are written, board by board, as the
+/// emitter writes them: every enabled run but those of a tool run in
+/// which nothing is cut ([`dc_gcode::written_runs`]).
+fn written(generated: &[EmitOp]) -> Vec<&EmitOp> {
+    [Board::Female, Board::Male]
+        .into_iter()
+        .flat_map(|board| {
+            let on_board: Vec<&EmitOp> = generated
+                .iter()
+                .filter(|e| e.board == board && e.op.enabled())
+                .collect();
+            dc_gcode::written_runs(&on_board)
+        })
+        .collect()
+}
+
+/// The operations of `project` that are left out of every program
+/// because they cut nothing, each as the line the export's summary has
+/// for it: what *Program Details* lists under the programs.
+#[must_use]
+pub fn left_out(project: &Project, generated: &[EmitOp]) -> Vec<String> {
+    describe_operations(project, generated)
+        .into_iter()
+        .filter(|line| line.ends_with(LEFT_OUT))
+        .collect()
+}
+
+/// Whether the runs of `generated` that are written change tools within
+/// a board: two consecutive ones have different tools. A tool run that
+/// cuts nothing is not written and changes none.
+#[must_use]
+pub fn runs_change_tools(generated: &[EmitOp]) -> bool {
+    [Board::Female, Board::Male].into_iter().any(|board| {
+        let on_board: Vec<&EmitOp> = generated
+            .iter()
+            .filter(|e| e.board == board && e.op.enabled())
+            .collect();
+        let tools: Vec<&ToolId> = dc_gcode::written_runs(&on_board)
+            .into_iter()
+            .map(|e| &e.tool.id)
+            .collect();
+        tools.windows(2).any(|pair| pair.first() != pair.get(1))
+    })
+}
+
 /// One line per exported tool run, in cut order: each enabled operation's
 /// id, name, tool, target count (a Photo V-Carve's picture, #648) and
 /// depth, a carve's clearing runs before
 /// it named `o6 (clearing t1)` with their own tools and depths (#406), and
-/// a male Inlay's cut-out after it, `op1 (cut-out t2)` (#443).
+/// a male Inlay's cut-out after it, `op1 (cut-out t2)` (#443). A run
+/// that is left out of what is written, its tool run cutting nothing
+/// ([`dc_gcode::written_runs`]), has a line that says so: ``o2 `Rough`
+/// cuts nothing and is left out``.
 #[must_use]
 pub fn describe_operations(project: &Project, generated: &[EmitOp]) -> Vec<String> {
     let tool_name = |id: &ToolId| {
@@ -953,7 +1011,12 @@ pub fn describe_operations(project: &Project, generated: &[EmitOp]) -> Vec<Strin
             .map_or("?", |t| t.name.as_str())
     };
     let mut lines = Vec::new();
+    let written = written(generated);
+    let is_written = |run: &EmitOp| written.iter().any(|w| std::ptr::eq(*w, run));
     let run_line = |op: &Operation, run: &EmitOp| {
+        if !is_written(run) {
+            return left_out_line(&run.label.naming(op.id().as_str()), op.name());
+        }
         // #498: a male Inlay's run is as deep below its male board's top.
         let depth = deepest_mm(&on_board(project, run), &run.toolpath).map_or_else(
             || "? mm deep".to_owned(),
@@ -995,6 +1058,21 @@ pub fn describe_operations(project: &Project, generated: &[EmitOp]) -> Vec<Strin
             .filter(|e| e.op.id() == op.id() && matches!(e.label, RunLabel::Clearing(_)))
         {
             lines.push(run_line(op, run));
+        }
+        // Its own run is in no program: a tool run with nothing to cut.
+        let mut own = generated
+            .iter()
+            .filter(|e| e.op.id() == op.id() && e.label == RunLabel::Main)
+            .peekable();
+        if own.peek().is_some() && !own.any(is_written) {
+            lines.push(left_out_line(op.id().as_str(), op.name()));
+            lines.extend(
+                generated
+                    .iter()
+                    .filter(|e| e.op.id() == op.id() && matches!(e.label, RunLabel::CutOut(_)))
+                    .map(|run| run_line(op, run)),
+            );
+            continue;
         }
         // Validation refuses an unset depth, so an exported one is set; a
         // carve's depth follows its shapes, so its deepest cut is stated,

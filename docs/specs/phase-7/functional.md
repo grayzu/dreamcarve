@@ -438,7 +438,10 @@ change is one undo step.
      its tool goes there
      (what a Pocket before it cleared, down to that Pocket's floor,
      counts as cleared: a finish in a recess wide enough for its
-     cutter is not warned of); a Surface Rough whose tool fits at no
+     cutter is not warned of; a rough clears only what it cuts, so a
+     rough whose tool fits at none of its levels at or above the
+     finish's floor clears nothing, decided 2026-12-06); a Surface
+     Rough whose tool fits at no
      level, which then cuts nothing (`surface_no_room`; an error until
      2026-12-06, when the maintainer's flat part as thick as its stock
      had its whole export stopped by a rough with nothing to cut: it
@@ -462,7 +465,19 @@ change is one undo step.
      *Program Details* and `export` as every operation does, and export
      to all six post-processors. A long finish is a long program: the
      estimate is shown before export, and arcs are not fitted to
-     surface passes.
+     surface passes. A tool run in which nothing is cut (a
+     Surface Rough whose tool fits at no level, as any operation with
+     no cutting move, with no operation of the same tool beside it
+     that cuts) is left out of what is written (decided 2026-12-06):
+     no program of its own, and no tool change in one program for all
+     tools, on every post-processor; the export's summary and
+     *Program Details* say so in a line (``o2 `Rough` cuts nothing and
+     is left out``), its own warning stays, and the estimates and the
+     simulation are of the runs that are written (S22). An operation
+     that cuts nothing beside one of its own tool that cuts costs no
+     stop, and is written as before: its comment and no move. When no
+     enabled operation cuts anything there is no program, and export
+     stops with an error.
 
 ### Checking against the model
 
