@@ -269,9 +269,6 @@ fn centre_in_thickness(
 ) -> Result<(), JobError> {
     // Only a stock cut from both sides has its middle to centre on.
     Turn::of(project)?;
-    if project.stock.thickness_mm.is_some() {
-        return Ok(());
-    }
     let thickness_mm = project
         .stock
         .thickness_mm

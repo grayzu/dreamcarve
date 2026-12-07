@@ -34,9 +34,6 @@ pub(super) fn add(
     hole: &str,
     drill: &Operation,
 ) -> Result<Project, CommandError> {
-    if diameter_mm > 0.0 {
-        return Err(CommandError::NothingToDo);
-    }
     let holes = dc_job::sides::alignment_holes(project, diameter_mm)?;
     let thickness_mm = project
         .stock
