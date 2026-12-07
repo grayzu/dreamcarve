@@ -1731,6 +1731,89 @@ spec it belongs to.
   tabbed models in one operation. About 200 s of tests added.
   **The gate** on `297d33e6`: clean; 4,936 pass, 0 fail, 59 ignored.
   The tree joined with slice 32 is gated by slice 33.
+- **The joined tree, slices 27–32 and 29, 2026-12-07.** One break from
+  the join: `tests/sides/surfaces.rs` called `two_sided_project` without
+  its import (clippy, E0425); fixed alone in `558b4f94`. The gate on that
+  tree: `fmt`, `clippy -D warnings` clean; the workspace's tests 4,969
+  passed, 59 ignored, and three failed only because the tree changed
+  under the run (the next agent's commits and edits landed while it
+  ran): `version_flag_prints_dev_build_time_and_commit_hash` (HEAD moved
+  from `15f3b61` to `382e823`), `chapter_table_matches_the_shortcut_table`
+  (the Keyboard chapter edited for 9) and `dreamcarve-app`'s doc tests
+  (`SideView` half written). None is a fault of the join; the final gate
+  of this run covers the tree whole. Then slice 31's two deferred tests,
+  in `tests/two_faces.rs`, on the ball with four model tabs 6 × 6 mm and
+  *Past the edge line* 1 mm: `the_cut_round_the_ball_is_open_except_at_
+  its_tabs` (the ring open out to 12.68 mm from the centre, 344 cells,
+  none standing away from the tabs; one piece; with the tabs cut from
+  the field by hand the ball is a piece of its own, its box the ball's)
+  and `a_model_tabs_body_stands_between_the_faces_and_joins_the_pieces`
+  (over each tab's core the stock stands from 10 to 16 mm, 6.000 mm
+  thick at its thinnest and thickest, 96 cells; any one tab alone holds
+  the ball). Both flips. **No `dc-cam` fault found.**
+- **Slice 33, alignment holes and Centre in thickness, 2026-12-07** (red
+  `7aeec3fc`, green `bfd9fc00`; "as built" in `two-sided-design.md`,
+  "Alignment holes" and "Linked models and copies"). **Holes:** a pair
+  is a point and its `Turn::point`; the holes are their own image as a
+  set within 10⁻⁹ mm for both flips and all six work zeros, clear of the
+  stock's edge and of every closed outline that is not construction
+  geometry by `d/2 + max(d, 6)`. **Depth, as the design's step 4:** one
+  Drill on the top side, `depth_mm` the thickness, the Add menu's tool
+  and allowance, so it goes its own through-cut allowance below the
+  stock bottom and no more (S2): 0 by default, at the bed; held on the
+  written programs of grbl, LinuxCNC and Mach3, both flips, allowance 0
+  and 0.5 (deepest exactly the allowance below the bottom, crossings at
+  safe Z, every cut at the plunge rate); with no plunge rate nothing is
+  written. **The hint** (`no_alignment_holes`, `Tier::Hint`) is said
+  under the button; it is not yet in `project_checks`, whose file,
+  `build.rs`, is slice 30's: two lines left for when 30 joins.
+  **Centre in thickness departs from the design** (the coordinator's
+  brief): the model's edge line (`dc_cam::surface::model_edge_line_mm`,
+  the length-weighted mean of `edge_of_band` round the outline), not
+  its middle, goes to half the thickness. Measured against the closed
+  forms: within 0.0006 mm on the lens, 10⁻⁴ on the ball, 0.0035 on the
+  spoon (tolerance 0.01). The spoon's edge averages high (it climbs
+  along the handle), so in 28 mm it would stand 1.6 mm below the bed and
+  is refused by name; functional 158's "3 mm above and below" holds for
+  the ball only. Idempotent; the height kept to 2 × 10⁻⁶ mm. **For the
+  maintainer:** the edge line or the middle; the mean or the middle of
+  the line's range for a model whose edge climbs; the hint's two lines
+  in `build.rs`.
+- **Slice 35, links and copies, 2026-12-07** (red `5793bf53`, green
+  `bf3bd927`). An update re-seats each model tab by the design's rule
+  (`dc_job::model::reseat_model_tab`): a part 1.5 times the size, and
+  moved in its file, keeps its four tabs at the box-mapped points within
+  10⁻⁶ mm, on the outline, ids and sizes kept, both sides' operations
+  kept; the same outline from another first vertex moves no tab (a
+  rectangle and a 64-gon, every start); a tab on a profile that is gone
+  goes to the first. A tab whose place cannot be worked out (the new
+  outline empty or of no length) is left where it was, and validation's
+  `model_tab_not_on_model` says so: never dropped, never guessed. A copy
+  (Duplicate linked or owned, array, Alt-drag, a kept mirror, Paste)
+  gets model tabs of its own under new ids, in a two-sided project only;
+  Paste carries them into any two-sided project (they are the model's,
+  not an operation's) and leaves them behind in a one-sided one. One
+  undo step each. **Not done:** re-seating on a restand or a turn of
+  the model (not in the design).
+- **The Simulate step, the maintainer's decisions of 2026-12-07**
+  (red `9c6ca51b`, green `4cea7bfa`). (1) The timeline drives the side
+  switch: kept, recorded as agreed. (2) **Bottom** on the switch takes
+  the 3D view to the Bottom view and keeps the view it had; **Top**
+  puts it back, or takes the Top view when the eye is under the stock
+  and nothing was kept, and leaves a view from above alone. The playback
+  crossing the turn does the same unless the user moved the view by hand
+  (a drag, a slide, the wheel, a preset, Fit, a frame) since the switch
+  was last pressed; Play does not clear that, since Play at the turn
+  would otherwise take a view chosen while the top played. The rule is
+  `dc_app::sim::SideView`, tested without a window and in it. (3) **9**
+  is the Bottom view's key (7, 1 and 3 are Top, Front and Right, the
+  numeric keypad's places; the keypad's 9 is the opposite view): no
+  other binding has 9 with any modifier, it is in View ▸ Simulation and
+  the Keyboard chapter, and with one side it does nothing and its menu
+  row is off, as every view key off the Simulate step. The presets'
+  tooltips list no keys, for any view. Open question 10 is settled.
+  **Not checked by eye:** the Stock step's holes row, the Properties
+  row, and the view turning, in either theme.
 
 ## Where it stands
 
@@ -1978,7 +2061,7 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | 30 | Never loose. `left_beside`, `holding`, `PartLoose` in `project_checks` and in `emit_programs`, `part_on_one_tab`, `side_order` | |
 | 31 | The stock from both faces. `dc_sim::Solid` (two fields and the `Turn`; open, thinnest, volume counted once, pieces), the plan's `turn` and a plan a face, `design_on`, the report a side with what is left between, a picture a face, `simulate --side`; on 2.5D operations of both sides. Waiting: the ball and the band (slice 28), the model tabs (slice 29) | done |
 | 32 | The window, simulate. Two fields in `Built`, the clock over two playbacks, the turn marker, the renderer, `View3::Bottom` | done |
-| 33 | Alignment holes and Centre in thickness | |
+| 33 | Alignment holes and Centre in thickness. `dc_job::sides::alignment_holes` (pairs through `Turn::point`), `AddAlignmentHoles` (the circles in a group, one top-side Drill through the stock), the hint at the button, `ModelEdit::CentreInThickness` (the edge line at half the thickness) and its row in Properties; with it the joined tree's gate, slice 31's two tab tests, and the Simulate decisions of 2026-12-07 (the view with the switch, 9 for the Bottom view) | done |
 | 34 | The window, tabs and the error. The Tab tool on a model, Thickness, *Past the edge line*'s row, the loose error with *Place tabs* | |
-| 35 | Links and copies. Tabs through an update, tabs on a copy | |
+| 35 | Links and copies. Tabs through an update (by fraction from the anchor, or left for validation), tabs on a copy (each copy its own, new ids, two sides only) | done |
 | 36 | The spoon, the book and the exit | |

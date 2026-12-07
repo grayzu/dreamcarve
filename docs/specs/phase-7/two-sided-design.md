@@ -1149,6 +1149,29 @@ project) is raised when no two circles of one diameter within 0.01 mm,
 each targeted by an enabled top-side Drill or Bore, are mirror images
 within 0.01 mm.
 
+*As built (slice 33), in `dc-job` `sides/holes.rs` and `dc-app`
+`command/holes.rs`:*
+
+- **A pair is a point and its `Turn::point`**, never a second formula:
+  the flip only chooses which way the lattice's lines run. On each line
+  across the flip line the first lattice point, from the stock's edge
+  inward, that is free with its image free, and whose image is two
+  diameters or more away, is the pair. The holes map to themselves as a
+  set under the turn within 10⁻⁹ mm for both flips and every work zero.
+- **The depth is the design's, step 4:** one Drill, on the top side, its
+  `depth_mm` the thickness, the Add menu's tool and the Add menu's
+  through-cut allowance (0 for a new Drill), so by default it stops at
+  the bed, and never goes below it by more than its own allowance (S2):
+  nothing new is allowed. It is inserted after the top side's last
+  operation. `Command::AddAlignmentHoles` carries the names and the
+  Drill (`apply` has no string table): `dc_app::sides::add_alignment_holes`
+  makes it, and refuses at the field what `alignment_holes` refuses.
+- **The hint is not yet in `project_checks`.** `dc_job::sides::alignment_hint`
+  is the finding (`Tier::Hint`, at `stock.sides`), and the Stock step
+  says it under the button; wiring it into `dc_job::project_checks` and
+  `Tier::of_warning_code` is two lines of `build.rs`, slice 30's file,
+  left for when slice 30 joins.
+
 ### Cut order and the order warning (165)
 
 Cut order is the stable partition of `Project::operations` by side:
@@ -1359,6 +1382,33 @@ Model layer draws the project's models, never a view's.
   `round_length_mm` as every height an edit sets; Properties reads back `T − z_top` above and `z_bottom`
   below.
 
+*As built (slice 33), and where it departs from the above:*
+
+- **Centred on the edge line, not on the model's middle** (the
+  coordinator's brief of 2026-12-07; for the maintainer to confirm). The
+  model moves so that its edge line, as one height, is at `T / 2`:
+  `dc_cam::surface::model_edge_line_mm`, the mean round the outline of
+  each stretch's `edge_of_band`, weighted by length, so open question
+  7's band choice is still made in one function. The move is rounded
+  once and both heights move by it, so the height is kept and a second
+  press is nothing to do. A model whose edge is not half way up (the
+  lens; the spoon, whose edge climbs along its handle) is not as much
+  above as below itself, as functional 158's example has it; a ball is.
+  A model that would stand out of the stock so centred is refused by
+  name (`JobError::CentredOutOfStock`), and a heightmap has no edge line
+  (`JobError::NoEdgeLine`). Properties reads back the stock above the
+  model and below it, under Bottom, in a two-sided project only.
+
+*As built (slice 35):* `dc_job::model::reseat_model_tab` is the rule
+above, called by `apply_update` for each model tab on a changed outline;
+a tab whose place cannot be worked out (no such old profile, a new
+outline of no length or none at all) is left where it was, for
+validation's `model_tab_not_on_model`, never dropped. A copy (Duplicate,
+an array, an Alt-drag, a mirror kept, Paste), linked or not, gets model
+tabs of its own under new ids at the same points (definition space), in
+a two-sided project only; a clip carries its model tabs into any
+two-sided project, since they are the model's and not an operation's.
+
 ## Module layout
 
 ```
@@ -1461,8 +1511,21 @@ draw them. Everything is in place: no dialog, no OK and Cancel.
   through the turn. A press of the switch on this step is a seek: Top
   to the turn, Bottom to the job's end, and nothing when the clock is
   already in that side's part or on that moment. Opening the step,
-  which shows the finished job, moves no switch. The 3D view is not
-  turned by either (open question 10).
+  which shows the finished job, moves no switch.
+
+  *The maintainer's decisions of 2026-12-07* (`dc_app::sim::SideView`):
+  the timeline driving the switch is agreed. **Bottom** on the switch
+  takes the 3D view to the Bottom view, framed, and keeps the view it
+  had; **Top** puts that view back, or, with none kept and the eye
+  under the stock, takes the Top view; a view from above is left. The
+  playback going into a side's part does what the switch does, unless
+  the user has moved the view by hand (turned, slid, zoomed, a preset, a
+  frame) since the switch was last pressed: then the view is theirs.
+  Play does not hand it back: the playback stops at the turn and goes
+  on with Play, which would take a view chosen while the top played
+  away the moment it mattered. **9** is the Bottom view's key, beside
+  7, 1 and 3 (the numeric keypad's convention, whose 9 is the opposite
+  view); with one side it does nothing and its menu row is off.
 - **Export.** Program Details shows both sides in run order whatever
   the switch says, the turn between them as a row; the switch scrolls
   to its side.
@@ -1827,7 +1890,9 @@ has `a_two_sided_project_is_reported_and_pictured_a_side` beside
 `a_band_left_is_uncut_on_both_faces` (acc 199) and the ball and the
 spoon in `the_bottom_programs_cut_the_underside_of_turned_stock`; on
 slice 29, `the_cut_round_the_ball_is_open_except_at_its_tabs` (acc
-200, 203) and a model tab's body in `Solid::pieces`.
+200, 203) and a model tab's body in `Solid::pieces`. *Done (slice 33's
+run, on the tree joined with slice 29):* both in `tests/two_faces.rs`,
+the second as `a_model_tabs_body_stands_between_the_faces_and_joins_the_pieces`.
 
 **The window, simulate (slice 32)** `dreamcarve_app`
 `tests/sides.rs`: `the_turn_marker_stops_playback_once`,
@@ -1868,14 +1933,28 @@ bytes. No committed picture is taken again.
 `a_project_with_no_pair_gets_the_hint`; `dreamcarve_app`
 `tests/sides.rs`: `add_alignment_holes_is_one_undo_step`,
 `a_model_tab_has_a_thickness` and
-`the_loose_error_is_on_its_operation` (acc 207).
+`the_loose_error_is_on_its_operation` (acc 207). As built (slice 33):
+the four `dc_job` tests are `sides::holes::tests` (with
+`a_shape_in_the_way_moves_both_holes_of_a_pair` and
+`lines_too_near_each_other_give_one_pair`), but
+`the_drill_stays_within_the_allowance`, which is `tests/sides/holes.rs`
+on the written programs of three post-processors (with
+`the_alignment_drill_needs_its_tools_plunge_rate`); Centre in thickness
+is `tests/sides/centre.rs` (the lens, the ball and the spoon against
+their closed forms); `dc_app` `tests/sides.rs` holds both commands'
+undo steps and refusals, and `dreamcarve_app` `tests/sides.rs` adds
+`centre_in_thickness_is_in_a_models_properties`.
 
 **Links and copies (slice 35)** `dc_job::model::`
 `an_updated_model_keeps_its_tabs_by_fraction` (a file 1.5 times the
 size: four tabs at the same fractions within 10⁻⁶, both sides'
 operations kept; acc 206), `a_new_first_vertex_does_not_move_a_tab`;
 `dc_app::command::copies::` `a_copy_carries_its_tabs_and_both_sides`
-(functional 170).
+(functional 170). As built: the `dc_job` tests are in
+`model/tests/tabs.rs` with
+`a_tab_with_no_outline_to_stand_on_is_the_validation_problem`; the copy
+test is `dc_app` `tests/sides.rs` (Duplicate linked and owned, undo and
+redo, a paste into one side and into two).
 
 **The test part and the pictures (slice 36)** `dc_job`
 `tests/sides.rs`: `the_spoon_exports_on_six_posts_and_both_splits`
@@ -1988,7 +2067,7 @@ The rest stand as taken until someone asks.
 | 7 | **Functional 162 on an upright edge.** "The line where the model is widest" is a band on a model with a wall at its outline. Read as the one-sided rim, neither side would cut the wall and the part would never come through. | **Open.** The maintainer has asked what this means and has not decided (functional open question 11). Taken until they do: the edge line is the middle of the band; each side cuts half the wall. A one-sided project keeps its rim. Built so in slice 28, in one function, `dc_cam::surface::rim::edge_of_band`: another answer changes that function and the tests that name the band (`a_slab_is_cut_half_way_down_its_wall_from_each_side`). |
 | 8 | What `holding` does not see. | It counts surface operations, Profiles and Pockets that name the model. A cut that severs the part without naming it (a Profile round a larger shape that encloses it, a Pocket across its tab) is not counted, and a tab's strength is not judged beyond 0.2 mm of web and 2 mm of length. The simulation shows such a case (`Solid::pieces`), but S22 forbids export to read it. Is a piece count in the Simulate step's Result, as a fact, wanted? |
 | 9 | One held stretch: when is it "one tab"? | **Agreed 2026-12-06**, with the other thresholds of the never-loose check. When it is shorter than a quarter of the perimeter. A part held along half its outline by standing stock does not swing. The quarter is a judgement. |
-| 10 | Does the 3D view turn the stock over at the marker? | No: the picture stays in project space and the bottom's tool comes from below. A view that moves by itself loses the user's place; *Bottom* is one click. The maintainer may prefer the stock shown as it lies. |
+| 10 | Does the 3D view turn the stock over at the marker? | **Decided 2026-12-07.** The picture stays in project space and the bottom's tool comes from below; the view goes to *Bottom* with the switch, and with the playback unless the user moved it by hand ("Visual design → Simulate"). |
 | 11 | Angles on a bottom-side operation. | Read in the machine's frame for that side, so an operation moved across keeps its number and its direction in the wood is mirrored. The alternative, mapping the angle so the direction in the wood is kept, changes a setting behind the user's back. |
 | 12 | The two faces' grids can be out of step by part of a cell. | Accepted: `Solid` is exact to one cell, which is the simulation's tolerance. Shifting the bottom's moves so the cells line up would also shift its design and its comparison. |
 | 13 | Does the alignment-hole placement keep clear of shapes as well as models? | Yes, every closed shape that is not construction geometry: functional 159 says models, and a hole through a pocket's outline is no better. |
