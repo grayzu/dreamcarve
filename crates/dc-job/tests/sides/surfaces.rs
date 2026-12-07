@@ -14,17 +14,12 @@
 //! programs, read back.
 
 use dc_gcode::parse::MotionKind;
-use dc_geometry::mesh::shapes;
-use dc_geometry::{Point, Point3, Polyline, Vertex};
+use dc_geometry::{Point, Point3};
 use dc_job::ProgramSplit;
-use dc_project::test_support::two_sided_project;
-use dc_project::{
-    Face, Flip, MeshData, MeshModel, ModelShape, Operation, OperationId, Project, Sides, Turn,
-};
-use std::sync::Arc;
+use dc_project::{Face, Flip, OperationId, Project, Turn};
 
 use super::programs::{sides_of, written};
-use crate::common::DATE;
+use crate::common::{DATE, ball_in_block};
 
 const FLIPS: [Flip; 2] = [Flip::LeftToRight, Flip::FrontToBack];
 
@@ -44,58 +39,6 @@ const WRITTEN_MM: f64 = 0.0005 + 1e-6;
 /// How far the edge line read from the mesh may be from the equator,
 /// mm (`dc_cam`'s `surface::tests::sides::EDGE_READ_MM`).
 const EDGE_READ_MM: f64 = 0.02;
-
-/// The two-sided fixture with its ball the ball in its block (48
-/// sectors, 24 bands), no tab and no alignment hole: `o2` and `o3`
-/// rough and finish the top, `o4` and `o5` the bottom, each to the
-/// model's edge and `past_edge_mm` past the edge line.
-fn ball_in_block(flip: Flip, past_edge_mm: f64) -> Project {
-    let mut project = two_sided_project();
-    project.stock.sides = Sides::Two { flip };
-    let (ball, _) = shapes::ball_in_block();
-    #[allow(clippy::cast_possible_truncation, reason = "a model stores f32")]
-    let positions: Vec<[f32; 3]> = ball
-        .mesh()
-        .positions()
-        .iter()
-        .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-        .collect();
-    let ModelShape::Mesh(mesh) = &project.models[0].shape else {
-        panic!("the fixture's model is a mesh");
-    };
-    project.models[0].shape = ModelShape::Mesh(MeshModel {
-        data: Arc::new(MeshData::from_buffers(&positions, ball.mesh().triangles())),
-        ..mesh.clone()
-    });
-    // The ball's own numbers are the project's: it is placed by nothing.
-    let outline = Polyline::new(
-        ball.outline()
-            .iter()
-            .map(|p| Vertex::line(p.x, p.y))
-            .collect(),
-        true,
-    );
-    project.instances.truncate(1);
-    project.instances[0].transform = dc_geometry::Transform::IDENTITY;
-    let definition = project
-        .definitions
-        .get_mut(&project.instances[0].definition)
-        .expect("the ball's definition");
-    definition.profiles = vec![outline];
-    project
-        .definitions
-        .retain(|id, _| *id == project.instances[0].definition);
-    project.model_tabs.clear();
-    project.operations.retain(|op| op.id().as_str() != "o1");
-    for op in &mut project.operations {
-        match op {
-            Operation::SurfaceRough(rough) => rough.past_edge_mm = past_edge_mm,
-            Operation::SurfaceFinish(finish) => finish.past_edge_mm = past_edge_mm,
-            _ => {}
-        }
-    }
-    project
-}
 
 /// How far `p` is outside the ball's outline, a polygon of 48 sides
 /// inside its circle.

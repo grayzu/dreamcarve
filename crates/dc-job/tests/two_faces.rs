@@ -8,9 +8,10 @@
 //! comparison of each face, playback through the turn, and the written
 //! bottom programs cut into turned stock.
 //!
-//! Every project here is cut with 2.5D operations on both sides. The
-//! tests of the ball (surface operations from below, slice 28) and of
-//! model tabs (slice 29) join this file when those slices are in.
+//! The plaque is cut with 2.5D operations on both sides. The ball in
+//! its block and the spoon are cut with a Surface Rough and a Surface
+//! Finish from each side (slice 28), with no tab: the tests of model
+//! tabs (slice 29) join this file when that slice is in.
 
 #![allow(
     clippy::panic,
@@ -32,6 +33,7 @@ use std::sync::Arc;
 
 use dc_gcode::parse::{MachineMove, MotionKind};
 use dc_gcode::transform::MachineTransform;
+use dc_geometry::mesh::shapes::{self, TwoFaced};
 use dc_geometry::{Point, Point3, Polyline, Transform, assert_approx_eq};
 use dc_job::sim::{
     CellSpec, Checkpoints, GOUGE_MM, Grid, Heightfield, Outcome, Playback, SimMove, SimRun, Solid,
@@ -45,7 +47,7 @@ use dc_project::{
     OperationId, PostProcessorRef, Project, Sides, Stock, Turn,
 };
 
-use common::{DATE, load_dcv, repo_root};
+use common::{DATE, SPOON_AT, ball_in_block, load_dcv, repo_root, spoon_in_block};
 
 /// The stock: whole numbers, and a whole number of cells of [`CELL_MM`]
 /// each way, so the two faces' cells line up exactly.
@@ -186,9 +188,14 @@ fn generated(project: &Project) -> Vec<EmitOp> {
     built.generated.expect("a project with no error generates")
 }
 
-/// The stock `runs` leave on `grid`.
+/// The plaque's stock as `runs` leave it on `grid`.
 fn cut_runs(grid: Grid, runs: &[SimRun]) -> Heightfield {
-    let stock = Heightfield::uncut(grid, T).unwrap();
+    cut_stock(grid, T, runs)
+}
+
+/// A stock `thickness_mm` thick as `runs` leave it on `grid`.
+fn cut_stock(grid: Grid, thickness_mm: f64, runs: &[SimRun]) -> Heightfield {
+    let stock = Heightfield::uncut(grid, thickness_mm).unwrap();
     match build(stock, runs, 0, &mut |_, _| {}, &mut |_| true).unwrap() {
         Outcome::Finished(field) => field,
         Outcome::Stopped => panic!("not told to stop"),
@@ -212,11 +219,19 @@ impl Cut {
     }
 
     fn from_runs(project: &Project, generated: Vec<EmitOp>) -> Self {
+        Self::on_cells(project, generated, CELL_MM)
+    }
+
+    /// As [`Cut::from_runs`], on the project's own stock in cells of
+    /// `cell_mm`.
+    fn on_cells(project: &Project, generated: Vec<EmitOp>, cell_mm: f64) -> Self {
         let plan = plan(project, &generated, &EstimateConfig::default()).expect("it plans");
         let board = plan.board(Board::Female).expect("the stock is cut").clone();
-        let grid = Grid::of(W, H, CellSpec::CellMm(CELL_MM)).unwrap();
-        let top = cut_runs(grid, &board.face_runs(Face::Top));
-        let bottom = cut_runs(grid, &board.face_runs(Face::Bottom));
+        let stock = &project.stock;
+        let thickness_mm = stock.thickness_mm.expect("a thickness");
+        let grid = Grid::of(stock.width_mm, stock.height_mm, CellSpec::CellMm(cell_mm)).unwrap();
+        let top = cut_stock(grid, thickness_mm, &board.face_runs(Face::Top));
+        let bottom = cut_stock(grid, thickness_mm, &board.face_runs(Face::Bottom));
         Self {
             generated,
             board,
@@ -1010,5 +1025,405 @@ fn the_bottom_programs_cut_the_underside_of_turned_stock() {
             assert_approx_eq!(top_mm, T, 0.0);
             assert_approx_eq!(under_mm, 5.0, 0.002);
         }
+    }
+    // The ball and the spoon, cut by surface operations from below.
+    let (ball, _) = shapes::ball_in_block();
+    let spoon = shapes::two_sided_spoon();
+    let origin = (0.0, 0.0, 3.0);
+    let measured = [
+        surface_programs_cut_the_underside(
+            &ball_in_block(Flip::LeftToRight, 1.0),
+            &ball,
+            origin,
+            "grbl",
+            0.25,
+        ),
+        surface_programs_cut_the_underside(
+            &ball_in_block(Flip::FrontToBack, 0.0),
+            &ball,
+            origin,
+            "linuxcnc",
+            0.25,
+        ),
+        surface_programs_cut_the_underside(
+            &spoon_in_block(Flip::LeftToRight, 1.0),
+            &spoon,
+            SPOON_AT,
+            "mach3",
+            0.5,
+        ),
+    ];
+    println!("measured: {measured:?}");
+}
+
+/// What [`surface_programs_cut_the_underside`] measured.
+#[derive(Debug)]
+#[allow(dead_code, reason = "printed, for the worklog")]
+struct Underside {
+    what: String,
+    /// The bottom side's programs.
+    programs: usize,
+    /// Cells of the bottom face the plan cuts, and those where the
+    /// written programs leave another height by more than 0.01 mm.
+    cut_cells: usize,
+    differ: usize,
+    /// The most the two differ at any cell, mm.
+    most_mm: f64,
+    /// Under the model, how far the stock's underside is left below the
+    /// model's own (stock still to come off), at most, and how far
+    /// above it (cut into the model), at most, mm.
+    proud_mm: f64,
+    into_mm: f64,
+}
+
+/// Acceptance 204 for a model cut from both sides: the written bottom
+/// programs of `project`, on post-processor `post`, read back and cut
+/// into stock turned over, leave the bottom face the plan's bottom runs
+/// leave, to within the programs' digits; and what they cut is the
+/// model's underside: under `shape`, standing `at` (x, y and its lowest
+/// point's z) in the project, the stock's underside in project space is
+/// the shape's own within the simulation's tolerance.
+fn surface_programs_cut_the_underside(
+    project: &Project,
+    shape: &TwoFaced,
+    at: (f64, f64, f64),
+    post: &str,
+    cell_mm: f64,
+) -> Underside {
+    let mut project = project.clone();
+    project.post_processor = PostProcessorRef::latest(post).expect("bundled");
+    let flip = project.stock.sides.flip().expect("two sides");
+    let what = format!("{}, {post}, {flip:?}", shape.name());
+    // A program a tool, so each program is one run's.
+    let built = dc_job::build(&project, ProgramSplit::ProgramPerTool, DATE);
+    assert!(!built.findings.has_errors(), "{what}: {:?}", built.findings);
+    let cut = Cut::on_cells(&project, built.generated.clone().unwrap(), cell_mm);
+    let thickness_mm = project.stock.thickness_mm.unwrap();
+    let planned = cut.board.planned_on(Face::Bottom);
+    let programs: Vec<&Program> = built
+        .programs
+        .iter()
+        .filter(|program| program.face == Some(Face::Bottom))
+        .collect();
+    assert_eq!(programs.len(), planned.len(), "{what}: a program a run");
+    assert!(programs.len() >= 2, "{what}: a rough and a finish");
+    let runs: Vec<SimRun> = programs
+        .iter()
+        .zip(planned)
+        .map(|(program, run)| SimRun {
+            cutter: run.sim.cutter,
+            moves: written(&project, program),
+        })
+        .collect();
+    let from_programs = cut_stock(cut.grid, thickness_mm, &runs);
+    let (mut cut_cells, mut differ, mut most_mm) = (0_usize, 0_usize, 0.0_f64);
+    for (a, b) in from_programs.heights().iter().zip(cut.bottom.heights()) {
+        cut_cells += usize::from(*b < thickness_mm);
+        differ += usize::from((a - b).abs() > 0.01);
+        most_mm = most_mm.max((a - b).abs());
+    }
+    assert!(cut_cells > 4000, "{what}: {cut_cells}");
+    // A thousandth of a millimetre in X or Y moves a cell's centre in
+    // or out of a cut on a wall: one cell in a hundred may differ.
+    assert!(
+        differ * 100 <= cut_cells,
+        "{what}: {differ} of {cut_cells} cells differ, by up to {most_mm} mm"
+    );
+    let (a, b) = (
+        facts(&from_programs, &runs).removed_mm3,
+        facts(&cut.bottom, &cut.board.face_runs(Face::Bottom)).removed_mm3,
+    );
+    assert_approx_eq!(a, b, b * 0.002);
+
+    // It is the underside that is cut. In project space, under the
+    // model: the top face is the plan's, and the stock's underside is
+    // the model's own underside.
+    let solid = Solid::new(&cut.top, &from_programs, &cut.turn).unwrap();
+    // The shape stands with its lowest point `at.2` above the bed.
+    let lowest_mm = shape
+        .mesh()
+        .positions()
+        .iter()
+        .map(|p| p.z)
+        .fold(f64::INFINITY, f64::min);
+    let lift_mm = at.2 - lowest_mm;
+    let (mut proud_mm, mut into_mm, mut under) = (0.0_f64, 0.0_f64, 0_usize);
+    for j in 0..cut.grid.ny() {
+        for i in 0..cut.grid.nx() {
+            let centre = cut.grid.centre(i, j);
+            let own = Point::new(centre.x - at.0, centre.y - at.1);
+            // Well inside the outline: every corner of the cell, a
+            // cell out, is over the model.
+            let reach_mm = 1.5 * cell_mm;
+            let span = |dx: f64, dy: f64| shape.span_mm(Point::new(own.x + dx, own.y + dy));
+            let corners = [
+                span(-reach_mm, -reach_mm),
+                span(reach_mm, -reach_mm),
+                span(-reach_mm, reach_mm),
+                span(reach_mm, reach_mm),
+            ];
+            let (Some((low_mm, _)), true) = (span(0.0, 0.0), corners.iter().all(Option::is_some))
+            else {
+                continue;
+            };
+            // The lowest and the highest the model's underside is
+            // within the cell's reach.
+            let lows = corners.iter().flatten().map(|(low_mm, _)| *low_mm);
+            let (least_mm, most_low_mm) =
+                lows.fold((low_mm, low_mm), |(a, b), z| (a.min(z), b.max(z)));
+            let Some((_, under_mm)) = solid.span_mm(i, j) else {
+                panic!("{what}: open under the model at {centre:?}");
+            };
+            under += 1;
+            proud_mm = proud_mm.max(lift_mm + least_mm - under_mm);
+            into_mm = into_mm.max(under_mm - (lift_mm + most_low_mm));
+        }
+    }
+    assert!(under > 1000, "{what}: {under} cells under the model");
+    assert!(
+        into_mm <= GOUGE_MM,
+        "{what}: the bottom programs cut {into_mm} mm into the model's underside"
+    );
+    assert!(
+        proud_mm <= UNCUT_MM,
+        "{what}: the bottom programs leave {proud_mm} mm under the model"
+    );
+    Underside {
+        what,
+        programs: programs.len(),
+        cut_cells,
+        differ,
+        most_mm,
+        proud_mm,
+        into_mm,
+    }
+}
+
+/// The ball of [`ball_in_block`]: its centre and its radius, mm.
+const BALL: (Point3, f64) = (
+    Point3 {
+        x: 30.0,
+        y: 30.0,
+        z: 13.0,
+    },
+    10.0,
+);
+
+/// The radius of the fixture's ball nose (`t2`), mm.
+const BALL_NOSE_RADIUS_MM: f64 = 3.175 / 2.0;
+
+/// How far the faceted ball is inside the true one, mm, at most: its
+/// facets' sag round and over, at 7.5° a facet (`tests/sides/
+/// surfaces.rs`).
+const SAG_MM: f64 = 0.045;
+
+/// The ball in its block, cut: the project, and its stock in cells of
+/// [`CELL_MM`].
+fn ball_cut(flip: Flip, past_edge_mm: f64) -> (Project, Cut) {
+    let project = ball_in_block(flip, past_edge_mm);
+    let findings = dc_job::validation(&project);
+    assert!(!findings.has_errors(), "{findings:?}");
+    let cut = Cut::on_cells(&project, generated(&project), CELL_MM);
+    (project, cut)
+}
+
+/// Acceptance 203: after both sides the simulated ball stands within
+/// the simulation's tolerance of the exact ball on both faces. Each
+/// face is held twice. By the check itself: compared with its design,
+/// the model as that face sees it, it has no gouge, and no uncut
+/// material over the ball. And by the closed form: over the ball, less
+/// its last millimetre, where its face is too steep for a cell to have
+/// one height, each cell stands no more than [`UNCUT_MM`] above the
+/// sphere through its centre and no more than [`GOUGE_MM`] and the
+/// facets' sag below it. Both faces are read in their own frames: the
+/// ball is in the middle of the stock, so its centre is where it was
+/// after either flip. Between the two faces the ball is whole: 20 mm
+/// through its middle, from 3 to 23 mm.
+#[test]
+fn the_ball_stands_within_tolerance_on_both_faces() {
+    let (centre, radius_mm) = BALL;
+    for flip in FLIPS {
+        let (project, cut) = ball_cut(flip, 1.0);
+        for face in [Face::Top, Face::Bottom] {
+            let what = format!("{flip:?}, the {} face", face.as_str());
+            let field = cut.field(face);
+            let asked = design_on(&project, &cut.board, &cut.generated, cut.grid, face);
+            let found = compare(field, &asked, UNCUT_MM, GOUGE_MM);
+            assert!(found.gouges.is_empty(), "{what}: {:?}", found.gouges);
+            let (mut above_mm, mut below_mm, mut cells) = (0.0_f64, 0.0_f64, 0_usize);
+            for j in 0..cut.grid.ny() {
+                for i in 0..cut.grid.nx() {
+                    let at = cut.grid.centre(i, j);
+                    let r_mm = at.distance_to(centre.xy());
+                    if r_mm > radius_mm - 1.0 {
+                        continue;
+                    }
+                    // 13 mm from either face to the ball's middle.
+                    let exact_mm = centre.z + (radius_mm * radius_mm - r_mm * r_mm).sqrt();
+                    let z_mm = field.z_mm(i, j).unwrap();
+                    above_mm = above_mm.max(z_mm - exact_mm);
+                    below_mm = below_mm.max(exact_mm - z_mm);
+                    cells += 1;
+                }
+            }
+            println!("measured: {what}: {above_mm} above, {below_mm} below, {cells} cells");
+            assert!(cells > 3500, "{what}: {cells}");
+            assert!(above_mm <= UNCUT_MM, "{what}: {above_mm} mm above the ball");
+            assert!(
+                below_mm <= GOUGE_MM + SAG_MM,
+                "{what}: {below_mm} mm into the ball"
+            );
+            // No uncut material over the ball itself.
+            for place in &found.places {
+                let back = match face {
+                    Face::Top => place.bounds,
+                    Face::Bottom => bounds_turned(&cut.turn, place.bounds),
+                };
+                let middle = Point::new(
+                    f64::midpoint(back.min.x, back.max.x),
+                    f64::midpoint(back.min.y, back.max.y),
+                );
+                let wide = (back.max.x - back.min.x).max(back.max.y - back.min.y);
+                assert!(
+                    middle.distance_to(centre.xy()) + wide / 2.0 > radius_mm - 1.0,
+                    "{what}: uncut material on the ball: {place:?}"
+                );
+            }
+        }
+        // The ball between its faces.
+        let solid = cut.solid();
+        let (i, j) = cut.cell(centre.xy());
+        let (top_mm, under_mm) = solid.span_mm(i, j).expect("the ball stands");
+        assert_approx_eq!(top_mm, centre.z + radius_mm, UNCUT_MM);
+        assert_approx_eq!(under_mm, centre.z - radius_mm, UNCUT_MM);
+    }
+}
+
+/// Acceptance 199: with −1 mm past the edge line each side stops a
+/// millimetre short of the ball's equator, a band of 2 mm is left round
+/// it, and it is reported as uncut on both faces.
+///
+/// The band: nowhere is the stock open, and the thinnest left between
+/// the faces is the band, 2 mm, to within the reading of the edge line.
+///
+/// Uncut on both faces: each face's design asks its finish for what it
+/// would cut with *Past the edge line* no less than 0
+/// (`dc_job::simulate::design_on`), so the design of the project
+/// stopped short is the design of the project cut to the line, cell
+/// for cell, and beside the ball it asks the equator, 13 mm from the
+/// face that is up, where the stock stands at 14. The comparison lists
+/// that millimetre on each face, by that face's own finish, as one
+/// place all round the ball, with the fillet the ball nose's side
+/// leaves against the ball; cut to the line, the fillet is what is
+/// left. A positive value is not held: 1 mm past asks a millimetre
+/// lower.
+#[test]
+fn a_band_left_is_uncut_on_both_faces() {
+    let (centre, radius_mm) = BALL;
+    for flip in FLIPS {
+        let (short, cut) = ball_cut(flip, -1.0);
+        let solid = cut.solid().facts();
+        assert_approx_eq!(solid.open_mm2, 0.0, 0.0);
+        println!("measured: {flip:?}: thinnest {} mm", solid.thinnest_mm);
+        assert_approx_eq!(solid.thinnest_mm, 2.0, 0.05);
+
+        let level = ball_in_block(flip, 0.0);
+        let past = ball_in_block(flip, 1.0);
+        // A cell 1.25 mm outside the equator, off both centre lines:
+        // where the ball nose's centre runs round the ball, a radius
+        // and a little out, and so where its tip comes lowest.
+        let out_mm = radius_mm + 1.25;
+        let beside = Point::new(centre.x + 0.8 * out_mm, centre.y + 0.6 * out_mm);
+        for (face, finish) in [(Face::Top, 1_u16), (Face::Bottom, 3)] {
+            let what = format!("{flip:?}, the {} face", face.as_str());
+            let asked = design_on(&short, &cut.board, &cut.generated, cut.grid, face);
+            // The clamp: stopped short asks what cut to the line asks.
+            let to_line = design_on(&level, &cut.board, &cut.generated, cut.grid, face);
+            assert!(
+                asked.heights() == to_line.heights(),
+                "{what}: a side stopped short asks less"
+            );
+            let in_view = match face {
+                Face::Top => beside,
+                Face::Bottom => by_hand_on(&short, beside),
+            };
+            let (i, j) = cut.cell(in_view);
+            assert_approx_eq!(asked.z_mm(i, j).unwrap(), centre.z, 0.05);
+            assert_eq!(asked.asked_by(i, j), Some(finish), "{what}");
+            assert_approx_eq!(cut.field(face).z_mm(i, j).unwrap(), centre.z + 1.0, 0.05);
+            // Past the line is asked as it is set.
+            let lower = design_on(&past, &cut.board, &cut.generated, cut.grid, face);
+            assert_approx_eq!(lower.z_mm(i, j).unwrap(), centre.z - 1.0, 0.05);
+
+            let found = compare(cut.field(face), &asked, UNCUT_MM, GOUGE_MM);
+            assert!(found.gouges.is_empty(), "{what}: {:?}", found.gouges);
+            let band: Vec<_> = found
+                .places
+                .iter()
+                .filter(|place| place.op == Some(finish))
+                .collect();
+            assert!(!band.is_empty(), "{what}: {:?}", found.places);
+            let (mut height_mm, mut area_mm2) = (0.0_f64, 0.0);
+            let (mut min, mut max) = (
+                Point::new(f64::INFINITY, f64::INFINITY),
+                Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+            );
+            for place in &band {
+                height_mm = height_mm.max(place.height_mm);
+                area_mm2 += place.area_mm2;
+                let back = match face {
+                    Face::Top => place.bounds,
+                    Face::Bottom => bounds_turned(&cut.turn, place.bounds),
+                };
+                min = Point::new(min.x.min(back.min.x), min.y.min(back.min.y));
+                max = Point::new(max.x.max(back.max.x), max.y.max(back.max.y));
+            }
+            println!(
+                "measured: {what}: {} places, {area_mm2} mm2, up to {height_mm} mm",
+                band.len()
+            );
+            // The millimetre left above the line, and where the ball
+            // nose's side comes up to the ball no more than its radius
+            // over that; a ring of it all round the ball, wider than
+            // the ball both ways.
+            assert!(
+                (1.0 - 0.05..=1.0 + BALL_NOSE_RADIUS_MM).contains(&height_mm),
+                "{what}: {height_mm} mm is left above the edge line"
+            );
+            assert!(
+                min.x < centre.x - radius_mm
+                    && min.y < centre.y - radius_mm
+                    && max.x > centre.x + radius_mm
+                    && max.y > centre.y + radius_mm,
+                "{what}: the band is round the ball: {min:?} to {max:?}"
+            );
+            assert!(area_mm2 > 40.0, "{what}: {area_mm2}");
+            // Cut to the line, what is reported is the fillet alone,
+            // in pieces and under the millimetre.
+            let (level, cut) = ball_cut(flip, 0.0);
+            let asked = design_on(&level, &cut.board, &cut.generated, cut.grid, face);
+            let found = compare(cut.field(face), &asked, UNCUT_MM, GOUGE_MM);
+            let most_mm = found
+                .places
+                .iter()
+                .map(|place| place.height_mm)
+                .fold(0.0, f64::max);
+            println!(
+                "measured: {what}, cut to the line: {} places, up to {most_mm} mm",
+                found.places.len()
+            );
+            assert!(
+                most_mm < 1.0 - 0.05,
+                "{what}: {most_mm} mm left cut to the line, {height_mm} mm stopped short"
+            );
+        }
+    }
+}
+
+/// The mirror of `project`'s bottom side, written out here.
+fn by_hand_on(project: &Project, p: Point) -> Point {
+    match project.stock.sides.flip().expect("two sides") {
+        Flip::LeftToRight => Point::new(project.stock.width_mm - p.x, p.y),
+        Flip::FrontToBack => Point::new(p.x, project.stock.height_mm - p.y),
     }
 }

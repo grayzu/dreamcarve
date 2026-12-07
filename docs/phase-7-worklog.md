@@ -1603,6 +1603,51 @@ spec it belongs to.
   posts; the spoon's rough front to back. The new tests add about
   245 s. **The gate** on `fb7da010`: clean; 4,904 pass, 0 fail, 59
   ignored. The tree joined with slices 27 and 31 is gated by slice 32.
+- **The joined tree, and slice 31's deferred tests, 2026-12-06.** The
+  merge of slices 27, 31 and 28 (`daa75d2f`) was gated whole before
+  anything was added: `fmt`, `clippy -D warnings`, `check-headers`,
+  `mdbook` and the workspace's tests, 4,945 passed, 0 failed, 59
+  ignored. **Nothing broke in the joining**; no file was changed for
+  it.
+  Then the three tests slice 31 left for slice 28, in `dc-job`
+  `tests/two_faces.rs`, on the ball in its block (and the spoon)
+  without model tabs, since `ModelTabsNotBuilt` stands until slice 29.
+  The ball fixture moved to `tests/common` (`two_faced_project`,
+  `ball_in_block`, `spoon_in_block`) so `tests/sides/surfaces.rs` and
+  these share it.
+  `the_ball_stands_within_tolerance_on_both_faces` (acceptance 203):
+  each face against its own design has no gouge and no uncut material
+  on the ball; by the closed form, over the ball less its last
+  millimetre, a cell stands at most 0.136 mm above the sphere and
+  0.015 mm below it, the same on both faces and both flips (bounds:
+  `UNCUT_MM` 0.3 and `GOUGE_MM` 0.1 with the facets' 0.045).
+  `a_band_left_is_uncut_on_both_faces` (acceptance 199): with −1 mm
+  the thinnest left between the faces is 2.000 mm, nothing is open,
+  and each face lists one place all round the ball by its own finish,
+  58 mm², up to 1.40 mm (the millimetre, and the ball nose's fillet
+  against the ball). **The clamp in `design_on` now has an effect, and
+  is held:** the heights asked at −1 are those asked at 0, cell for
+  cell; beside the ball the design asks 13.0 where the stock stands at
+  14.0; at +1 it asks 12.0. Cut to the line, the same check lists the
+  fillet alone: 6 places, up to 0.80 mm (slice 28's 0.76 mm fin, a
+  face). That is reported as uncut material on a job that did what was
+  asked; whether the fillet beside an upright edge should be listed is
+  the maintainer's (it is what a Parallel pass leaves; a Waterline
+  finishes it).
+  `the_bottom_programs_cut_the_underside_of_turned_stock` gains the
+  ball (grbl left to right, linuxcnc front to back) and the spoon
+  (mach3), a program a tool: read back and cut into turned stock, no
+  cell of the bottom face differs from the plan's by more than
+  0.01 mm (0 of 14,280 cells on the ball, 0 of 40,960 on the spoon;
+  0.008 mm at most), and under the model the stock's underside is
+  never above the model's own and at most 0.010 mm below it.
+  **No fault found in slice 28 or 31**, in `dc-cam`, `dc-sim` or
+  `dc-job`. One thing seen and left: with *Past the edge line*
+  negative, what a finish *keeps* beside the model is its own stop
+  (14), while what it is *asked* is the line (13); the check is right,
+  since asked is the lower.
+  **Gate after these tests:** `fmt`, `clippy` and every test of
+  `dc-job` again (the only crate touched, and only its tests).
 
 ## Where it stands
 
