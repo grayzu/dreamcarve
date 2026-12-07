@@ -109,8 +109,10 @@ change is one undo step.
      (decided 2026-12-06: a mesh modelled in metres read as millimetres
      is a thousandth its size). The sheet's facts line gives the size
      the chosen unit comes to, in the project's units, and says so when
-     it is under 1 mm or over 10 m on its longest side: a hint that the
-     unit is wrong, not a refusal. `--units mm|cm|m|inch|ft` on `init`,
+     it is under 1 mm or over 3 m on its longest side: a hint that the
+     unit is wrong, not a refusal (3 m is longer than a full sheet of
+     plywood and half of the 6 m a project holds; the 10 m first chosen
+     could never show, a model that long being refused). `--units mm|cm|m|inch|ft` on `init`,
      `model add` and `model set`; a project made by `init` from a mesh
      in inches or feet is shown in inches, the rest in millimetres. *Up*: which
      of the file's axes points out of the stock: Z (the default), Y or

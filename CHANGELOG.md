@@ -81,7 +81,7 @@ before that; its changes are those under Unreleased.
   the file does not say: units for an STL or OBJ (never guessed:
   millimetres, centimetres, metres, inches or feet, `--units
   mm|cm|m|inch|ft`, with the size the choice comes to and a hint when
-  it is under 1 mm or over 10 m), which
+  it is under 1 mm or over 3 m), which
   axis is up and a flip, and for a picture of heights its width, White
   at, Black at, Invert, Curve and Smoothing. A PNG or JPEG is a model
   only when asked (*Add as a model instead…*). A file of several bodies

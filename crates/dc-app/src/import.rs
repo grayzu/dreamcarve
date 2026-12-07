@@ -827,9 +827,12 @@ pub enum ModelField {
 /// the wrong units, and the model sheet says so.
 pub const MESH_SMALL_MM: f64 = 1.0;
 
-/// A mesh whose longest side comes to more than this, mm (10 m), is
-/// likely in the wrong units, and the model sheet says so.
-pub const MESH_LARGE_MM: f64 = 10_000.0;
+/// A mesh whose longest side comes to more than this, mm (3 m), is
+/// likely in the wrong units, and the model sheet says so: longer than
+/// a full sheet of plywood (2.44 m), and half of the 6 m a project can
+/// hold at all, past which a model is refused. (It was 10 m, which no
+/// model that can be added reaches.)
+pub const MESH_LARGE_MM: f64 = 3_000.0;
 
 /// Why the model sheet's button is disabled.
 #[derive(Debug, Clone, PartialEq, Eq)]

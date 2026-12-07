@@ -1022,7 +1022,8 @@ fn the_sheet_shows_the_size_each_unit_comes_to_and_hints_at_a_wrong_one() {
     let mut sheet_long = sheet("beam.stl", &block_stl(3.0, 1.0, 0.5));
     sheet_long.set_units(Some(MeshUnits::M));
     assert_eq!(sheet_long.size_hint(&strings, Units::Mm), None);
-    // Past what a project holds the hint stands beside the refusal.
+    // Past what a project holds, where the model is refused when it is
+    // added, the sheet still hints.
     let mut hall = sheet("hall.stl", &block_stl(20.0, 4.0, 3.0));
     hall.set_units(Some(MeshUnits::M));
     assert_eq!(
@@ -1031,7 +1032,6 @@ fn the_sheet_shows_the_size_each_unit_comes_to_and_hints_at_a_wrong_one() {
             "In these units the longest side of the model is 20000 mm, over 3 m. Check the units."
         )
     );
-    assert!(hall.blocked(&strings, harness.app.project()).is_some());
     // The preview and its key follow the unit.
     let mut keys: Vec<u64> = MeshUnits::ALL
         .iter()

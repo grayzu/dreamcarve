@@ -67,7 +67,7 @@ A 3MF states its unit, and the sheet shows *From the file*. Look at
 the facts line, which gives the size the unit you chose comes to: a
 part 3.2 units wide is likely inches, one 80 units wide millimetres,
 and one 0.32 units long, from a program that models in metres, is
-320 mm. When the size comes to less than 1 mm or more than 10 m on its
+320 mm. When the size comes to less than 1 mm or more than 3 m on its
 longest side the sheet says so under Units; it is a hint that the unit
 is wrong, and the model can still be added. A project `init` makes
 round a mesh in inches or feet is shown in inches, and round the
