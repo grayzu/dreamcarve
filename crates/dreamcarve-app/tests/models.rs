@@ -763,13 +763,39 @@ fn the_example_with_a_model_opens_and_simulates() {
     let layer = h.get_by_role_and_label(Role::CheckBox, "Model");
     assert!(!layer.accesskit_node().is_disabled());
     assert!(!h.state().app().prefs().sim.layers.model);
+    // Off, nothing is said under it.
+    let hidden = "The stock hides the model where it has not been cut: lower Stock opacity to see through it";
+    assert!(h.query_by_label(hidden).is_none());
     layer.click();
     h.run();
     assert!(h.state().app().prefs().sim.layers.model);
     let written = std::fs::read_to_string(dir.join("config").join("gui.toml")).unwrap();
     assert!(written.contains("model = true"), "{written}");
+    // On, at 100 % Stock opacity, the uncut stock covers the model and
+    // the picture does not change: the row says why, and what to do.
+    assert_eq!(h.state().app().prefs().sim.stock_opacity_percent(), 100);
+    assert!(
+        h.query_by_label(hidden).is_some(),
+        "the hint under the Model layer"
+    );
+    // Below 100 % the stock is a veil and the model shows: no hint.
+    h.state_mut()
+        .app_mut()
+        .prefs_mut()
+        .sim
+        .stock_opacity_percent = 60;
+    h.run();
+    assert!(h.query_by_label(hidden).is_none(), "seen through the veil");
+    h.state_mut()
+        .app_mut()
+        .prefs_mut()
+        .sim
+        .stock_opacity_percent = 100;
+    h.run();
+    assert!(h.query_by_label(hidden).is_some());
     h.get_by_role_and_label(Role::CheckBox, "Model").click();
     h.run();
+    assert!(h.query_by_label(hidden).is_none(), "off again");
 
     // No operation left: the model is what there is to see.
     let cut_out = h.state().app().project().operations[0].id().clone();
@@ -796,6 +822,11 @@ fn the_example_with_a_model_opens_and_simulates() {
         h.query_by_role_and_label(Role::Button, "Play").is_none(),
         "nothing to play"
     );
+    // With no run the stock is only its outline and hides nothing: the
+    // layer on says nothing of it.
+    h.state_mut().app_mut().prefs_mut().sim.layers.model = true;
+    h.run();
+    assert!(h.query_by_label(hidden).is_none(), "no stock, no hint");
     std::fs::remove_dir_all(&dir).ok();
 }
 
