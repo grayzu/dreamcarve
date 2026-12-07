@@ -345,6 +345,40 @@ proptest! {
 
 /// Where every number is whole, turning twice is the project to the last
 /// bit: the fixture, and the project with everything in it, both flips.
+/// The middle of the thickness (the band rule of 2026-12-07): half the
+/// thickness, worked out here, for both flips and thicknesses that are
+/// and are not whole numbers; and the turn leaves it exactly where it is,
+/// so it is one plane of the stock seen from either face.
+#[test]
+fn the_middle_of_the_thickness_is_where_the_turn_leaves_it() {
+    for flip in FLIPS {
+        for (thickness_mm, middle_mm) in [
+            (18.0, 9.0),
+            (25.0, 12.5),
+            (25.3, 12.65),
+            (0.1, 0.05),
+            (6000.7, 3000.35),
+        ] {
+            let mut project = stock_100_60_18(flip);
+            project.stock.thickness_mm = Some(thickness_mm);
+            let turn = Turn::of(&project).unwrap();
+            let mid_mm = turn.mid_z_mm();
+            assert_approx_eq!(mid_mm, middle_mm, 1e-12);
+            assert_eq!(
+                turn.z_mm(mid_mm).to_bits(),
+                mid_mm.to_bits(),
+                "{flip:?}, {thickness_mm}"
+            );
+            // Seen from the other face the middle is the same height.
+            let view = project.on_side(Face::Bottom).unwrap();
+            assert_eq!(
+                Turn::of(&view).unwrap().mid_z_mm().to_bits(),
+                mid_mm.to_bits()
+            );
+        }
+    }
+}
+
 #[test]
 fn turning_a_project_of_whole_numbers_twice_is_exact() {
     for flip in FLIPS {

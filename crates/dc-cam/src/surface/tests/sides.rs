@@ -40,7 +40,7 @@ use crate::surface::{Surface, surface_rough_areas};
 use crate::toolpath::Toolpath;
 use crate::{Warning, WarningCode, generate_surface_finish, generate_surface_rough};
 use dc_geometry::mesh::shapes::{self, TwoFaced};
-use dc_geometry::{Point, Point3, Polyline, Rect, Transform, TriMesh, Vertex};
+use dc_geometry::{Point, Point3, Polyline, Rect, Transform, TriMesh, Vec2, Vertex};
 use dc_project::{
     Board, Boundary, Cleanup, Face, FinishStrategy, Flip, Operation, Project, Sides,
     SurfaceFinishOp, SurfaceRoughOp, ToolId, Turn,
@@ -413,6 +413,44 @@ fn slab(flip: Flip) -> Stood {
 }
 
 const SLAB_MM: f64 = 12.0;
+
+/// A cube of [`SLAB_MM`] from 14 to 26 mm in 26 mm stock cut from both
+/// sides: its wall is wholly above the middle of the stock, 13 mm.
+fn high_cube(flip: Flip) -> Stood {
+    let mut high = stood(shapes::cube(SLAB_MM), SLAB_AT, 14.0, 26.0);
+    high.project.stock.sides = Sides::Two { flip };
+    high
+}
+
+/// Where [`mesa`] stands.
+const MESA_AT: Point = Point::new(50.0, 40.0);
+
+/// A mesa of two steps, 14 mm wide and 5 mm high then 8 mm and 9 mm,
+/// from 4 to 13 mm in 20 mm stock cut from both sides: its outline's
+/// wall is from 4 to 9 mm, wholly below the middle of the stock, 10 mm.
+fn mesa(flip: Flip) -> Stood {
+    let mut mesa = stood(
+        shapes::stepped_mesa(&[(14.0, 5.0), (8.0, 9.0)], 48),
+        MESA_AT,
+        4.0,
+        20.0,
+    );
+    mesa.project.stock.sides = Sides::Two { flip };
+    mesa
+}
+
+/// The top and the bottom of `project`'s model `s`, mm above the bed.
+fn model_heights(project: &Project) -> (f64, f64) {
+    let instance = project
+        .instances
+        .iter()
+        .find(|i| i.id.as_str() == "s")
+        .expect("the model's instance");
+    (
+        instance.z_top_mm.expect("its top"),
+        instance.z_bottom_mm.expect("its bottom"),
+    )
+}
 const SLAB_AT: Point = Point::new(44.0, 34.0);
 
 /// The design's rule, on the surface every reader makes. With one side
@@ -420,14 +458,17 @@ const SLAB_AT: Point = Point::new(44.0, 34.0);
 /// mesh reaches at its outline, as it did: the ball's first band above
 /// its equator leans, so its rim is read a facet's rise above 13 mm,
 /// and a cube's is its top. With two sides and the boundary *To the
-/// model's edge* it continues at the edge line: the middle of the
-/// highest and the lowest the mesh reaches there, which is the equator
-/// itself, and half way down the cube's wall; less *Past the edge
-/// line*, and never below the operation's floor or above the stock
-/// top. *Around the model, down to its base* continues nothing, with
-/// one side or two.
+/// model's edge* it continues at the edge line: where the mesh reaches
+/// a band of heights at the outline, the middle of the stock's
+/// thickness where the band crosses it, else the end of the band
+/// nearest that middle (the maintainer's band rule of 2026-12-07). On
+/// the ball, centred in its block, that is the equator itself; on a
+/// cube from 3 to 15 mm in 20 mm stock, 10 mm, the middle of the stock;
+/// less *Past the edge line*, and never below the operation's floor or
+/// above the stock top. *Around the model, down to its base* continues
+/// nothing, with one side or two.
 #[test]
-fn the_edge_is_the_mean_and_the_rim_is_unchanged() {
+fn the_edge_is_mid_stock_within_the_band_and_the_rim_is_unchanged() {
     let sided = ball(Flip::LeftToRight);
     let op = to_edge("t2", 0.4, 0.0);
     let mut one_sided = sided.project.clone();
@@ -483,9 +524,9 @@ fn the_edge_is_the_mean_and_the_rim_is_unchanged() {
     );
     // With one side *Past the edge line* is not read at all.
     assert!((at(&one_sided, 1.5) - 15.0).abs() <= 1e-9);
-    assert!((at(&slab.project, 0.0) - 9.0).abs() <= 1e-6, "two sides");
-    assert!((at(&slab.project, 1.5) - 7.5).abs() <= 1e-6, "1.5 mm past");
-    assert!((at(&slab.project, -2.0) - 11.0).abs() <= 1e-6, "2 mm short");
+    assert!((at(&slab.project, 0.0) - 10.0).abs() <= 1e-6, "two sides");
+    assert!((at(&slab.project, 1.5) - 8.5).abs() <= 1e-6, "1.5 mm past");
+    assert!((at(&slab.project, -2.0) - 12.0).abs() <= 1e-6, "2 mm short");
     // Never below the floor, the model's own bottom, or above the top.
     assert!((at(&slab.project, 100.0) - 3.0).abs() <= 1e-9);
     assert!((at(&slab.project, -100.0) - 20.0).abs() <= 1e-9);
@@ -496,7 +537,7 @@ fn the_edge_is_the_mean_and_the_rim_is_unchanged() {
         .unwrap()
         .continued_at(turn.point(beside))
         .unwrap();
-    assert!((seen - 11.0).abs() <= 1e-6, "from below: {seen}");
+    assert!((seen - 10.0).abs() <= 1e-6, "from below: {seen}");
 }
 
 /// Why the two sides meet: each side's view reads the edge line from
@@ -559,25 +600,45 @@ fn the_two_sides_read_one_edge_line() {
                 sided.name
             );
         }
-        // The cube: half way down its wall, 9 mm from above and 11 from
-        // below.
-        let slab = slab(flip);
-        let turn = Turn::of(&slab.project).unwrap();
-        let op = to_edge("t2", 0.4, 0.0);
-        let top = Surface::of_finish(&slab.project.on_side(Face::Top).unwrap(), &op).unwrap();
-        let bottom = Surface::of_finish(&slab.project.on_side(Face::Bottom).unwrap(), &op).unwrap();
-        for k in 0..40 {
-            let a = f64::from(k) * std::f64::consts::TAU / 40.0;
-            let p = Point::new(
-                SLAB_AT.x + SLAB_MM / 2.0 + 10.5 * a.cos(),
-                SLAB_AT.y + SLAB_MM / 2.0 + 10.5 * a.sin(),
-            );
-            let (e_top, e_bottom) = (
-                top.continued_at(p).unwrap(),
-                bottom.continued_at(turn.point(p)).unwrap(),
-            );
-            assert!((e_top - 9.0).abs() <= 1e-6, "{flip:?}: {e_top}");
-            assert!((e_bottom - (20.0 - e_top)).abs() <= 1e-9, "{flip:?}");
+        // Upright walls (the band rule of 2026-12-07): the cube across
+        // the middle of its stock at the middle, 10 mm from either face;
+        // the cube above it at its foot, 14 mm; the mesa below it at its
+        // wall's top, 9 mm. One plane of the stock from both faces.
+        for (name, walled, edge_mm, middle) in [
+            (
+                "cube across the middle",
+                slab(flip),
+                10.0,
+                SLAB_AT + Vec2::new(SLAB_MM / 2.0, SLAB_MM / 2.0),
+            ),
+            (
+                "cube above the middle",
+                high_cube(flip),
+                14.0,
+                SLAB_AT + Vec2::new(SLAB_MM / 2.0, SLAB_MM / 2.0),
+            ),
+            ("mesa below the middle", mesa(flip), 9.0, MESA_AT),
+        ] {
+            let turn = Turn::of(&walled.project).unwrap();
+            let t_mm = walled.project.stock.thickness_mm.unwrap();
+            let op = to_edge("t2", 0.4, 0.0);
+            let top = Surface::of_finish(&walled.project.on_side(Face::Top).unwrap(), &op).unwrap();
+            let bottom =
+                Surface::of_finish(&walled.project.on_side(Face::Bottom).unwrap(), &op).unwrap();
+            for k in 0..40 {
+                let a = f64::from(k) * std::f64::consts::TAU / 40.0;
+                let p = Point::new(middle.x + 16.0 * a.cos(), middle.y + 16.0 * a.sin());
+                let (e_top, e_bottom) = (
+                    top.edge_at(p).unwrap(),
+                    bottom.edge_at(turn.point(p)).unwrap(),
+                );
+                assert!((e_top - edge_mm).abs() <= 1e-6, "{name}, {flip:?}: {e_top}");
+                assert!(
+                    (e_bottom - (t_mm - e_top)).abs() <= 1e-9,
+                    "{name}, {flip:?}: {e_top} from above, {e_bottom} from below"
+                );
+                assert_eq!(top.continued_at(p), Some(e_top), "{name}, {flip:?}");
+            }
         }
     }
 }
@@ -1029,17 +1090,28 @@ fn past_the_edge_line_overlaps_or_leaves_a_band() {
     }
 }
 
-/// The band rule (design open question 7), on the moves. A cube from 3
-/// to 15 mm in 20 mm stock has an upright wall at its outline: from
-/// each side the rough, the three finish strategies and the cleanup
-/// cut round it half way down the wall and no further, 9 mm above the
-/// bed from the top and 11 mm from the bottom (the same 9 mm of project
-/// space); the rough's ring stops within a step-down of it, and a
-/// Waterline and the cleanup come down to it exactly. A stepped mesa, whose
-/// lowest step's wall is the outline, the same: half way down that
-/// wall. And 1 mm past the line, 1 mm lower from each side.
+/// The band rule (design open question 7, the maintainer's decision of
+/// 2026-12-07), on the moves. A model with an upright wall at its
+/// outline is cut round to the middle of the stock's thickness where
+/// the wall crosses it, and to the end of the wall nearest that middle
+/// where the wall is wholly above or below it:
+///
+/// - a cube from 3 to 15 mm in 20 mm stock straddles the middle: 10 mm
+///   from either face;
+/// - a cube from 14 to 26 mm in 26 mm stock stands wholly above the
+///   middle, 13 mm: its foot, 14 mm above the bed from the top and 12 mm
+///   from the bottom;
+/// - a stepped mesa whose outline's wall is from 4 to 9 mm, in 20 mm
+///   stock, is wholly below it: the wall's top, 9 mm.
+///
+/// From each side the rough, the three finish strategies and the
+/// cleanup cut round it there and no further; the rough's ring stops
+/// within a step-down of it, and a Waterline and the cleanup come down
+/// to it exactly. 1 mm past the line, 1 mm lower from each side. And
+/// the deeper of the two sides' cuts round the model is never deeper
+/// than with the middle of the wall, the rule this replaced.
 #[test]
-fn a_slab_is_cut_half_way_down_its_wall_from_each_side() {
+fn a_wall_is_cut_to_mid_stock_or_its_nearest_end_from_each_side() {
     let finishes = |past_edge_mm: f64| {
         let parallel = to_edge("t2", 0.4, past_edge_mm);
         vec![
@@ -1073,45 +1145,59 @@ fn a_slab_is_cut_half_way_down_its_wall_from_each_side() {
             ),
         ]
     };
-    // A mesa of two steps, 14 mm wide and 5 mm high then 8 mm and 9 mm,
-    // from 4 to 13 mm: its outline's wall is from 4 to 9 mm.
-    let mesa_at = Point::new(50.0, 40.0);
-    let mesa = |flip: Flip| {
-        let mut mesa = stood(
-            shapes::stepped_mesa(&[(14.0, 5.0), (8.0, 9.0)], 48),
-            mesa_at,
-            4.0,
-            20.0,
-        );
-        mesa.project.stock.sides = Sides::Two { flip };
-        mesa
-    };
     type Beyond = Box<dyn Fn(Point) -> f64>;
     for flip in FLIPS {
-        let cases: Vec<(&str, Stood, f64, Beyond)> = vec![
+        // (name, the model, the edge line, the middle of the wall, how
+        // far a point is outside the outline)
+        let cases: Vec<(&str, Stood, f64, f64, Beyond)> = vec![
             (
-                "cube",
+                "cube across the middle",
                 slab(flip),
+                10.0,
                 9.0,
                 Box::new(|p| beyond_square(p, SLAB_AT, SLAB_MM)),
             ),
             (
-                "mesa",
+                "cube above the middle",
+                high_cube(flip),
+                14.0,
+                20.0,
+                Box::new(|p| beyond_square(p, SLAB_AT, SLAB_MM)),
+            ),
+            (
+                "mesa below the middle",
                 mesa(flip),
+                9.0,
                 6.5,
                 // The mesa's outline is a polygon of 48 sides inside
                 // its circle.
-                Box::new(move |p| p.distance_to(mesa_at) - 14.0),
+                Box::new(move |p| p.distance_to(MESA_AT) - 14.0),
             ),
         ];
-        for (name, stood, edge_mm, beyond) in cases {
+        for (name, stood, edge_mm, middle_of_wall_mm, beyond) in cases {
             let turn = Turn::of(&stood.project).unwrap();
+            let t_mm = stood.project.stock.thickness_mm.unwrap();
+            // Each side's deepest cut round the model, from its own face,
+            // and the deeper of the two: never more than with the middle
+            // of the wall.
+            let deepest = |e_mm: f64| (t_mm - e_mm).max(e_mm);
+            assert!(
+                deepest(edge_mm) <= deepest(middle_of_wall_mm),
+                "{name}: {} deep against {}",
+                deepest(edge_mm),
+                deepest(middle_of_wall_mm)
+            );
             for past_edge_mm in [0.0, 1.0] {
                 for face in FACES {
-                    let stops_mm = match face {
-                        Face::Top => edge_mm,
-                        Face::Bottom => 20.0 - edge_mm,
-                    } - past_edge_mm;
+                    // Never below the operation's floor, the model's
+                    // lowest point as the side sees it: a wall wholly
+                    // above the middle has its foot there from the top.
+                    let (z_top_mm, z_bottom_mm) = model_heights(&stood.project);
+                    let (edge_seen_mm, floor_mm) = match face {
+                        Face::Top => (edge_mm, z_bottom_mm),
+                        Face::Bottom => (t_mm - edge_mm, t_mm - z_top_mm),
+                    };
+                    let stops_mm = (edge_seen_mm - past_edge_mm).max(floor_mm);
                     let beyond_seen = |q: Point| match face {
                         Face::Top => beyond(q),
                         Face::Bottom => beyond(turn.point(q)),

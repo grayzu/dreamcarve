@@ -9,7 +9,8 @@
 //! side for the 2.5D operations, in `sides/programs.rs`. Slice 28 is
 //! the surface operations from below and the edge line, in
 //! `sides/surfaces.rs`. Slice 30 is the part never left loose, in
-//! `sides/held.rs`.
+//! `sides/held.rs`. The edge line of a model with an upright wall (the
+//! band rule, 2026-12-07) is in `sides/band.rs`.
 
 #![allow(
     clippy::panic,
@@ -19,6 +20,8 @@
     reason = "test code reports failure by panicking"
 )]
 
+#[path = "sides/band.rs"]
+mod band;
 #[path = "sides/centre.rs"]
 mod centre;
 mod common;

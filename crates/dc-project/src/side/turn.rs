@@ -207,6 +207,18 @@ impl Turn {
         self.thickness_mm - z_mm
     }
 
+    /// The height half way through the stock, mm above the bed: the
+    /// plane the half turn is made about, and so the one height
+    /// [`Turn::z_mm`] leaves where it is. It is the same plane of the
+    /// stock from either face, which is what the edge line of a model
+    /// with an upright wall is held to (`dc_cam::surface`, the band rule
+    /// of 2026-12-07).
+    #[must_use]
+    pub fn mid_z_mm(&self) -> f64 {
+        // Not built yet (red).
+        0.0
+    }
+
     /// Where the point `p` of one side's frame is in the other's,
     /// millimetres: [`Turn::point`] in plan and [`Turn::z_mm`] in
     /// height.
