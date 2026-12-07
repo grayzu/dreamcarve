@@ -955,6 +955,10 @@ fn level_areas(
         None => None,
     };
     let outline_mm2 = area_mm2(&surface.outline);
+    let has_picture = surface
+        .targets
+        .iter()
+        .any(|t| matches!(t.placed, Placed::Picture(_)));
 
     // Each tab's material, made once: a level reads it, and there may be
     // thousands of levels.
@@ -1105,13 +1109,25 @@ fn level_areas(
 
         // What stays protected below. A section that is nearly the whole
         // outline is taken as the outline: the models' own section, not
-        // the margin that continues at their rim beside them, which is
-        // in every level's section under the rim and is no part of the
-        // outline.
+        // the margin that continues beside them (at the meshes' rim, or
+        // at a heightmap's edge), which is in every level's section
+        // under it and is no part of the outline. A heightmap's own is
+        // what of the section is inside the outline: weighed with its
+        // margin, the first level of a hollow in a picture was "the
+        // whole outline" and nothing was cut below it (the lake quick
+        // start's rough, 2026-12-02 to 2026-12-06).
         if !section.regions.is_empty() {
-            let standing_mm2 = section
-                .models_mm2
-                .unwrap_or_else(|| area_mm2(&section.regions));
+            let standing_mm2 = section.models_mm2.unwrap_or_else(|| {
+                if has_picture {
+                    area_mm2(&intersection(
+                        &section.regions,
+                        &surface.outline,
+                        BOUNDARY_TOLERANCE_MM,
+                    ))
+                } else {
+                    area_mm2(&section.regions)
+                }
+            });
             // (In a recess the sections themselves are the footprint.)
             let shadow = if !in_recess && standing_mm2 > SOLID_FLOOR_FRACTION * outline_mm2 {
                 joined(&section.regions, &surface.outline)

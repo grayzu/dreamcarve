@@ -2545,6 +2545,16 @@ fn lake_quick_start_runs() {
         let program = std::fs::read_to_string(dir.join(name)).expect("program readable");
         assert_surface_program(name, &program, floor, feed, plunge);
     }
+    // The rough clears the lake in levels, 2 and 4 mm down (its third,
+    // 5.7 mm down, is narrower than the bit): it was cut short at the
+    // first from 2026-12-02 to 2026-12-06 (`dc-job`'s
+    // `the_lake_beds_rough_reaches_every_level`).
+    let (code, checked) = dreamcarve(&dir, &["check", "lake.dcv"]);
+    assert_eq!(code, Some(0), "{checked}");
+    assert!(
+        checked.contains("Y 19.478..60.518, Z -4.000..15.000"),
+        "the rough reaches 4 mm: {checked}"
+    );
     // The cut-out runs through the margin, where the lake's surface
     // continues at its shore: on purpose, so no gouge.
     let (code, report) = dreamcarve(&dir, &["simulate", "lake.dcv", "--quality", "draft"]);
