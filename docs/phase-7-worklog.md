@@ -1703,6 +1703,34 @@ spec it belongs to.
   **The gate** on the slice's commit (`e39053c0`; this
   line is a later, docs-only commit): clean; 4,963 tests pass, 0 fail,
   59 are ignored.
+- **Slice 29, model tabs in the surface, joined 2026-12-07** (red
+  `9383e5eb`, green `c90383e8`, `297d33e6` a spoon tab on the neck's
+  inward bend; built in the second worktree). **The kept volume**
+  (`dc-cam` `surface/boundary/model_tab.rs`, the only definition): in
+  plan a straight bar `width` wide, centred on and square to the chord
+  of the tab's stretch, running outward past the cutter's reach by a
+  diameter, less the model's outline; in height `e ± thickness/2`
+  clamped to the stock, `e` the highest edge-line reading within
+  ±0.25 mm of the tab's middle. The floor is raised within a cutter
+  radius of the bar for every boundary.
+  **Departure, the maintainer's to accept:** the body is a bar and not
+  the design's nearest-point strip, which narrows on inward bends. A
+  bar continues past another arm of the same model.
+  **Measured, 3.175 mm ball nose:** thickness left: lens 4.000–4.027
+  of 4, ball 6.000–6.061 of 6, spoon 5.000–5.056 of 5 mm; width left
+  up to a cutter diameter plus 1 mm over; the cutter enters a tab by
+  at most 0.004 mm over every strategy, four tips and both flips.
+  **Refused** (`CamError::SurfaceModelTab`): a bad size, thicker than
+  the stock, not on a closed outline, as wide as its outline, no edge
+  line (any heightmap). `ModelTabsNotBuilt` is gone and `two-sided.dcv`
+  exports. **Asked of the maintainer:** validation Problems for a tab
+  as wide as its outline and for a tab on a heightmap; a move into a
+  tab is reported in `BelowSurfaceFloor`'s words.
+  **Unverified:** the neck tab's width by cross-line; tabs under *The
+  whole stock* or *Inside shapes* (floor-checked, not cut); several
+  tabbed models in one operation. About 200 s of tests added.
+  **The gate** on `297d33e6`: clean; 4,936 pass, 0 fail, 59 ignored.
+  The tree joined with slice 32 is gated by slice 33.
 
 ## Where it stands
 
@@ -1946,7 +1974,7 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | 26 | Programs a side, 2.5D. `dc_job::build` on views, `EmitOp`'s face, setups, names, the header lines, S28, `export --side` | done |
 | 27 | The window, sides. The Stock step's Sides and Turned over, the side switch (`App::face`), the Bottom view (one mirror, in the camera), the list and the Scene of the side shown, a new operation and a new tab on it, an operation moved to the other side, Program Details by setup with the turn | done |
 | 28 | Surfaces from below, and the edge line. `Rim`'s lowest and `edge_at`, *Past the edge line* in `continued_at`, both surface kinds on the bottom, the safety pass on six post-processors | done |
-| 29 | Model tabs in the surface. Footprints, every strategy, S23 on a tab | |
+| 29 | Model tabs in the surface. Footprints, every strategy, S23 on a tab | done |
 | 30 | Never loose. `left_beside`, `holding`, `PartLoose` in `project_checks` and in `emit_programs`, `part_on_one_tab`, `side_order` | |
 | 31 | The stock from both faces. `dc_sim::Solid` (two fields and the `Turn`; open, thinnest, volume counted once, pieces), the plan's `turn` and a plan a face, `design_on`, the report a side with what is left between, a picture a face, `simulate --side`; on 2.5D operations of both sides. Waiting: the ball and the band (slice 28), the model tabs (slice 29) | done |
 | 32 | The window, simulate. Two fields in `Built`, the clock over two playbacks, the turn marker, the renderer, `View3::Bottom` | done |
