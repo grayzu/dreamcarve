@@ -9,8 +9,9 @@
 //! The fixture is acceptance 199's ball in its block: a ball of 10 mm in
 //! the middle of 60 × 60 × 26 mm, its equator, its edge line, at 13 mm,
 //! with a Surface Rough and a Surface Finish on each side, to the
-//! model's edge. It has no tab: a model's tabs wait for slice 29, and
-//! what holds the part for slice 30. Every claim is made of the written
+//! model's edge. It has no tab; the committed two-sided fixture, a ball
+//! of six corners with four tabs, is the tabs' (slice 29). What holds a
+//! part is slice 30's to say. Every claim is made of the written
 //! programs, read back.
 
 use dc_gcode::parse::MotionKind;
@@ -203,5 +204,89 @@ fn a_top_rough_clears_nothing_for_a_bottom_finish() {
             told.contains("no Surface Rough before it cuts its models"),
             "{told}"
         );
+    }
+}
+
+/// Acceptance 200 and 204 through the pipeline, and S23 on a tab: the
+/// committed two-sided fixture (`two-sided.dcv`: a ball of six corners
+/// with four tabs 6 mm wide and 6 mm thick, a Drill through four
+/// alignment holes, a rough and a finish a side) is what
+/// `two_sided_project` builds, validates with no error, and exports on
+/// all six post-processors (two of them in both splits): no operation
+/// has an error,
+/// both sides have programs, and each has passed the whole safety pass
+/// against its own side's view. Read back, each side in its own frame
+/// (the fixture and its tabs are their own mirror image, either way
+/// up), no cutting move ends with the tool's tip inside a tab's body
+/// under the tab's top, 3 mm above the middle of the stock; each side's
+/// surface operations ride over every tab and cut down beside it.
+///
+/// The tab's body, by hand: the ball's outline is the square on its
+/// corner through (30 ± 10, 30) and (30, 30 ± 10); each tab stands at
+/// the middle of a side, 7.07 mm from the centre, a bar 3 mm either
+/// way along the side and outward from it.
+#[test]
+fn the_two_sided_fixture_exports_with_its_tabs_standing() {
+    const POSTS: [&str; 6] = ["grblhal", "grbl", "linuxcnc", "mach3", "uccnc", "generic"];
+    const TOP_MM: f64 = T / 2.0 + 3.0;
+    let committed = crate::common::load_dcv(
+        &crate::common::repo_root().join("crates/dc-project/tests/fixtures/dcv/v33/two-sided.dcv"),
+    );
+    assert_eq!(committed, two_sided_project());
+    assert_eq!(committed.model_tabs.len(), 4);
+    let validation = dc_job::validation(&committed);
+    assert!(!validation.has_errors(), "{:?}", validation.errors);
+    // How far a point of either view is into a tab's body, seen from
+    // above: the fixture is the same seen from either face.
+    let into_mm = |p: Point| {
+        let (dx, dy) = ((p.x - 30.0).abs(), (p.y - 30.0).abs());
+        let outward_mm = (dx + dy) / std::f64::consts::SQRT_2 - 50.0_f64.sqrt();
+        let across_mm = (dx - dy).abs() / std::f64::consts::SQRT_2;
+        // To 12 mm out, past every surface operation's reach: the
+        // alignment holes are farther out along the same lines, and
+        // the Drill goes through them.
+        outward_mm.min(3.0 - across_mm).min(12.0 - outward_mm)
+    };
+    for post in POSTS {
+        let mut project = committed.clone();
+        project.post_processor = dc_project::PostProcessorRef::latest(post).unwrap();
+        for split in [ProgramSplit::ProjectDefault, ProgramSplit::ProgramPerTool] {
+            // A program a tool on two of the six: the split changes
+            // which file a move is in, not the move.
+            if split == ProgramSplit::ProgramPerTool && !matches!(post, "grblhal" | "generic") {
+                continue;
+            }
+            let case = format!("{post}, {split:?}");
+            let (top, bottom, generated) = sides_of(&project, split);
+            assert_eq!(generated.len(), 5, "{case}");
+            assert!(!top.is_empty() && !bottom.is_empty(), "{case}");
+            for (face, programs) in [(Face::Top, &top), (Face::Bottom, &bottom)] {
+                let view = project.on_side(face).unwrap();
+                let (mut over, mut beside) = (0, 0);
+                for program in programs {
+                    for (kind, to, _) in written(&view, program) {
+                        if kind != MotionKind::Linear || to.z >= T - 1e-9 {
+                            continue;
+                        }
+                        let into_mm = into_mm(to.xy());
+                        if into_mm > 0.01 {
+                            over += 1;
+                            assert!(
+                                to.z >= TOP_MM - WRITTEN_MM,
+                                "{case}, the {} side: the tip at {to:?} is in a tab, under its top at {TOP_MM}",
+                                face.as_str()
+                            );
+                        } else if into_mm > -8.0 && to.z < TOP_MM - 1.0 {
+                            beside += 1;
+                        }
+                    }
+                }
+                assert!(
+                    over >= 20 && beside >= 20,
+                    "{case}, the {} side: {over} ends over a tab and {beside} beside one",
+                    face.as_str()
+                );
+            }
+        }
     }
 }

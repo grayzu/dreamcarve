@@ -8,8 +8,9 @@
 //!
 //! No upstream. PureCutCNC's surface operations take their bounds from
 //! its add and subtract features, which DreamCarve does not have; here
-//! they come from the operation's `Boundary`, the Pockets and the
-//! placed tabs. Everything is worked out from the project, never from
+//! they come from the operation's `Boundary`, the Pockets, the placed
+//! tabs and, in a project cut from two sides, the models' own tabs
+//! (`boundary/model_tab.rs`). Everything is worked out from the project, never from
 //! another operation's toolpath.
 //!
 //! Y-up: outlines are [`Region`]s, outers counter-clockwise and holes
@@ -518,17 +519,38 @@ enum Kerf {
     Both,
 }
 
-/// The material a placed tab leaves, seen from above, as a surface
-/// operation with a cutter of some radius must treat it: the stretch of
-/// outline the tab is on, as wide as the Profile's kerf on the kerf's
-/// side, the whole grown by the cutter's radius.
+/// The material a tab leaves, seen from above, as a surface operation
+/// with a cutter of some radius must treat it: a placed tab's stretch of
+/// outline as wide as its Profile's kerf ([`KerfStrip`]), or a model
+/// tab's bar across the cut round its model ([`model_tab::Bridge`]);
+/// the whole grown by the cutter's radius.
 #[derive(Debug, Clone)]
 pub(crate) struct TabFootprint {
-    /// The stretch of the outline the tab is on, as points along it.
-    stretch: Vec<Point>,
     /// The box round everything the footprint can hold: a point outside
     /// it is not asked anything more.
     reach: Option<Rect>,
+    /// The surface operation's cutter radius, mm.
+    radius_mm: f64,
+    /// The tab's top, mm above the stock bottom.
+    pub top_z_mm: f64,
+    plan: Plan,
+}
+
+/// A tab's material seen from above, before the cutter's radius.
+#[derive(Debug, Clone)]
+enum Plan {
+    /// A placed tab, as a Profile's tool leaves it.
+    Kerf(KerfStrip),
+    /// A model's tab, which the surface operations of both sides leave.
+    Bridge(model_tab::Bridge),
+}
+
+/// A placed tab seen from above: the stretch of outline the tab is on,
+/// as wide as the Profile's kerf on the kerf's side.
+#[derive(Debug, Clone)]
+struct KerfStrip {
+    /// The stretch of the outline the tab is on, as points along it.
+    stretch: Vec<Point>,
     /// Where the stretch starts and ends, mm along the outline. On a
     /// closed outline the start may be below 0 and the end past its
     /// length: the stretch runs through the outline's first point.
@@ -538,28 +560,20 @@ pub(crate) struct TabFootprint {
     kerf: Kerf,
     /// How wide the kerf is from the outline, mm.
     kerf_mm: f64,
-    /// The surface operation's cutter radius, mm.
-    radius_mm: f64,
-    /// The tab's top, mm above the stock bottom.
-    pub top_z_mm: f64,
 }
 
 impl TabFootprint {
     /// The material the tab is, seen from above, without the cutter's
-    /// radius: everything within the kerf's width of the stretch of
-    /// outline the tab is on, either side of it. A Surface Rough keeps
-    /// its cutter's edge out of this at the levels below the tab's top;
-    /// the side of the outline the kerf is not on is the model's own.
+    /// radius. A Surface Rough keeps its cutter's edge out of this at
+    /// the levels below the tab's top. For a placed tab, everything
+    /// within the kerf's width of the stretch of outline the tab is on,
+    /// either side of it: the side of the outline the kerf is not on is
+    /// the model's own. For a model's tab, its bar outside the models.
     pub(crate) fn column(&self) -> Vec<Region> {
-        let pieces: Vec<Region> = self
-            .stretch
-            .windows(2)
-            .filter_map(|pair| match pair {
-                [a, b] => crate::footprint::capsule(*a, *b, self.kerf_mm),
-                _ => None,
-            })
-            .collect();
-        united(&pieces)
+        match &self.plan {
+            Plan::Kerf(strip) => strip.column(),
+            Plan::Bridge(bridge) => bridge.column(),
+        }
     }
 
     /// True when `p`, or any point within `extra_mm` of it, is in the
@@ -574,11 +588,34 @@ impl TabFootprint {
         if !near {
             return false;
         }
+        match &self.plan {
+            Plan::Kerf(strip) => strip.holds(p, self.radius_mm, extra_mm),
+            Plan::Bridge(bridge) => bridge.holds(p, self.radius_mm + extra_mm),
+        }
+    }
+}
+
+impl KerfStrip {
+    fn column(&self) -> Vec<Region> {
+        let pieces: Vec<Region> = self
+            .stretch
+            .windows(2)
+            .filter_map(|pair| match pair {
+                [a, b] => crate::footprint::capsule(*a, *b, self.kerf_mm),
+                _ => None,
+            })
+            .collect();
+        united(&pieces)
+    }
+
+    /// True when `p`, or any point within `extra_mm` of it, is in the
+    /// strip grown by a cutter's `radius_mm`.
+    fn holds(&self, p: Point, radius_mm: f64, extra_mm: f64) -> bool {
         let d_mm = distance_to_path_mm(&self.stretch, p);
-        if d_mm <= self.radius_mm + extra_mm {
+        if d_mm <= radius_mm + extra_mm {
             return true;
         }
-        if d_mm > self.kerf_mm + self.radius_mm + extra_mm {
+        if d_mm > self.kerf_mm + radius_mm + extra_mm {
             return false;
         }
         // Farther than the cutter's radius from the stretch: in the
@@ -587,7 +624,7 @@ impl TabFootprint {
         let Some(near) = nearest_point(&self.outline, p) else {
             return false;
         };
-        let beside_mm = self.radius_mm + extra_mm;
+        let beside_mm = radius_mm + extra_mm;
         if !self.abreast(near.along_mm, beside_mm) {
             return false;
         }
@@ -705,14 +742,16 @@ pub(crate) fn tab_footprints(
                     max: Point::new(r.max.x + by_mm, r.max.y + by_mm),
                 });
             footprints.push(TabFootprint {
-                stretch,
                 reach,
-                span_mm,
-                outline: outline.clone(),
-                kerf,
-                kerf_mm,
                 radius_mm,
                 top_z_mm: tab.height_mm,
+                plan: Plan::Kerf(KerfStrip {
+                    stretch,
+                    span_mm,
+                    outline: outline.clone(),
+                    kerf,
+                    kerf_mm,
+                }),
             });
         }
     }
@@ -773,6 +812,8 @@ fn stretch_of(outline: &Polyline, at_mm: f64, half_mm: f64) -> (Vec<Point>, (f64
         .collect();
     (points, (from_mm, to_mm))
 }
+
+pub(crate) mod model_tab;
 
 #[cfg(test)]
 mod tests;

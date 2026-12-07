@@ -24,7 +24,7 @@ use dc_geometry::{Point, Point3, Polyline, Transform, Vertex};
 use dc_job::{EmitOp, MoveKind, Program, ProgramSplit, Toolpath};
 use dc_project::test_support::{
     sample_bore, sample_drill, sample_engrave, sample_inlay, sample_pocket, sample_project,
-    sample_tab, sample_v_carve, tool_v_bit_90, two_sided_project,
+    sample_tab, sample_v_carve, tool_v_bit_90,
 };
 use dc_project::{
     ClearanceStrategy, CutDirection, DefinitionId, Entry, Face, FeatureDefinition, FeatureInstance,
@@ -1556,51 +1556,12 @@ fn a_side_that_cuts_nothing_has_no_program() {
 }
 
 /// What is still refused, each by its typed error, with nothing written
-/// for either side: a surface operation that cuts round a model with
-/// tabs (slice 29 builds a model's tabs into the surface; cut now, they
-/// would be cut away), a Photo V-Carve on the bottom (a picture has no
+/// for either side: a Photo V-Carve on the bottom (a picture has no
 /// mirrored form), and a rest Pocket whose Pocket is cut from the other
-/// side.
+/// side. (A model's tabs are no longer a refusal:
+/// `surfaces::the_two_sided_fixture_exports_with_its_tabs_standing`.)
 #[test]
 fn what_a_two_sided_project_still_refuses() {
-    // The two-sided fixture: a Drill and two surface operations on the
-    // top (`o1` to `o3`), two surface operations on the bottom, and four
-    // tabs on its ball.
-    let project = two_sided_project();
-    assert_eq!(project.model_tabs.len(), 4);
-    assert!(!dc_job::validation(&project).has_errors());
-    for id in ["o2", "o3", "o4", "o5"] {
-        let id = OperationId::new(id);
-        let generated = dc_job::generate_operation(&project, &id);
-        assert!(generated.runs.is_empty(), "{id}");
-        let [error] = generated.findings.errors.as_slice() else {
-            panic!("{id}: {:?}", generated.findings.errors);
-        };
-        assert_eq!(
-            error.message,
-            format!(
-                "operation `{id}` cuts round instance `i1`, a model with tabs, and this build of DreamCarve cannot leave a model's tabs standing yet (two-sided machining, slice 29); nothing is exported"
-            ),
-            "{id}"
-        );
-    }
-    // Its Drill is cut, and still nothing is written for either side.
-    assert!(!runs_of(&project, "o1").is_empty());
-    for split in [ProgramSplit::ProjectDefault, ProgramSplit::ProgramPerTool] {
-        let built = dc_job::build(&project, split, DATE);
-        assert!(built.programs.is_empty(), "{split:?}");
-        assert!(built.generated.is_none(), "{split:?}");
-        let refused: Vec<String> = built
-            .findings
-            .errors
-            .iter()
-            .map(|f| f.op.clone().expect("on its operation").to_string())
-            .collect();
-        assert_eq!(refused, ["o2", "o3", "o4", "o5"], "{split:?}");
-    }
-    // Without the tabs it is cut from both sides
-    // (`surfaces::the_ball_is_cut_to_its_equator_from_both_sides`).
-
     // A Photo V-Carve on the bottom side, for a caller that skipped
     // validation, which refuses it first (`photo_on_bottom_side`).
     let mut photo = dc_project::test_support::photo_project();

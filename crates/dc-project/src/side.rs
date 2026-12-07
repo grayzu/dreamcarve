@@ -13,11 +13,9 @@
 //! the one mirror every reader of the bottom side goes through (S30).
 //! Every reader of a side is given its view: the generators, the
 //! emitter and the safety pass cut and check each side so
-//! (`dc_job::build`, `dc_gcode::emit_programs`). A surface operation
-//! that cuts round a model with tabs is still refused by name
-//! (`dc_cam::CamError::ModelTabsNotBuilt`,
-//! `dc_gcode::ExportError::ModelTabsNotBuilt`) until a model's tabs are
-//! built into the surface.
+//! (`dc_job::build`, `dc_gcode::emit_programs`). A model's tabs are in
+//! both views where the model has them, and the surface operations of
+//! each side leave them standing (`dc_cam::surface`).
 //!
 //! Each of these is absent from a file at its default, so a project with
 //! one side saves what it saved before they existed (capability 169).

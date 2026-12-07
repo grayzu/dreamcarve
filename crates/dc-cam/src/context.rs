@@ -28,10 +28,10 @@ use crate::stock::{stock_overhang, swept_bounds};
 use crate::tabs::LapRates;
 use crate::toolpath::Toolpath;
 use dc_geometry::Rect;
-use dc_project::{Face, InstanceId, OperationId, Project, Tool, ToolId};
+use dc_project::{Face, OperationId, Project, Tool, ToolId};
 
 /// Refuses operation `op` when it is on the bottom `face`: the first
-/// thing every 2.5D generator asks. A generator cuts from above, and a
+/// thing every generator asks. A generator cuts from above, and a
 /// bottom-side operation is cut from above only in its side's view
 /// ([`dc_project::Project::on_side`]), where the stock lies turned over
 /// and every operation is on the top. One that still says bottom was
@@ -46,53 +46,6 @@ pub(crate) fn from_above(op: &OperationId, face: Face) -> Result<(), CamError> {
         Face::Top => Ok(()),
         Face::Bottom => Err(CamError::NotASideView { op: op.clone() }),
     }
-}
-
-/// Refuses surface operation `op`, of `targets`, when it cannot be cut
-/// from above as given: the first thing each surface generator asks.
-///
-/// As [`from_above`] for an operation still on the bottom `face`. And
-/// in a project cut from two sides, an operation that cuts round a
-/// model with tabs ([`dc_project::ModelTab`]): a model's tab is a
-/// bridge both sides leave, and until the surface raises its floor over
-/// one (two-sided design addendum, slice 29) the cut would take the
-/// tabs away with the rest ([`tabbed_target`]). A project with one side
-/// reads no model tab, and is cut as it was.
-///
-/// # Errors
-///
-/// [`CamError::NotASideView`], [`CamError::ModelTabsNotBuilt`].
-pub(crate) fn surface_from_above(
-    project: &Project,
-    op: &OperationId,
-    face: Face,
-    targets: &[InstanceId],
-) -> Result<(), CamError> {
-    from_above(op, face)?;
-    match tabbed_target(project, targets) {
-        Some(instance) => Err(CamError::ModelTabsNotBuilt {
-            op: op.clone(),
-            instance: instance.clone(),
-        }),
-        None => Ok(()),
-    }
-}
-
-/// The first of `targets` that a model tab of `project` stands on, when
-/// the project is cut from two sides: what a surface operation is
-/// refused for until slice 29 of the two-sided design addendum builds a
-/// model's tabs into the surface. `dc-gcode`'s emitter asks the same of
-/// the project for every surface run it is handed, whatever its caller
-/// checked.
-fn tabbed_target<'p>(project: &'p Project, targets: &[InstanceId]) -> Option<&'p InstanceId> {
-    if !project.stock.sides.is_two() {
-        return None;
-    }
-    project
-        .model_tabs
-        .iter()
-        .map(|tab| &tab.instance)
-        .find(|instance| targets.contains(instance))
 }
 
 /// The tool `tool` names in `project`, for operation `op`.

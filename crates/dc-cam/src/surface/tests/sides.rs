@@ -42,12 +42,12 @@ use crate::{Warning, WarningCode, generate_surface_finish, generate_surface_roug
 use dc_geometry::mesh::shapes::{self, TwoFaced};
 use dc_geometry::{Point, Point3, Polyline, Rect, Transform, TriMesh, Vertex};
 use dc_project::{
-    Board, Boundary, Cleanup, Face, FinishStrategy, Flip, InstanceId, Operation, Project, Sides,
+    Board, Boundary, Cleanup, Face, FinishStrategy, Flip, Operation, Project, Sides,
     SurfaceFinishOp, SurfaceRoughOp, ToolId, Turn,
 };
 
-const FLIPS: [Flip; 2] = [Flip::LeftToRight, Flip::FrontToBack];
-const FACES: [Face; 2] = [Face::Top, Face::Bottom];
+pub(super) const FLIPS: [Flip; 2] = [Flip::LeftToRight, Flip::FrontToBack];
+pub(super) const FACES: [Face; 2] = [Face::Top, Face::Bottom];
 
 /// How far the edge line a surface reads from a mesh may be from the
 /// shape's closed form, mm. A stretch of the outline (0.25 mm) holds
@@ -62,7 +62,7 @@ const FACES: [Face; 2] = [Face::Top, Face::Bottom];
 /// 7 holds a rim, the higher face alone, to 0.05 mm on its ball:
 /// `rim::tests::RIM_RISE_MM`.) Both sides read the same line, so this
 /// moves where they meet, not whether.
-const fn edge_read_mm(name: &str) -> f64 {
+pub(super) const fn edge_read_mm(name: &str) -> f64 {
     if matches!(name.as_bytes(), b"spoon") {
         0.08
     } else {
@@ -73,7 +73,7 @@ const fn edge_read_mm(name: &str) -> f64 {
 /// How far inside a closed form the cutter may be found, mm: nothing,
 /// but for the arithmetic and a model's single precision, which at the
 /// spoon's 250 mm is 1.5 × 10⁻⁵ mm in plan.
-const fn never_under_mm(name: &str) -> f64 {
+pub(super) const fn never_under_mm(name: &str) -> f64 {
     if matches!(name.as_bytes(), b"spoon") {
         1e-4
     } else {
@@ -83,17 +83,17 @@ const fn never_under_mm(name: &str) -> f64 {
 
 /// A shape with two faces placed in a stock cut from both sides, and
 /// its closed forms in project space.
-struct Sided {
-    name: &'static str,
+pub(super) struct Sided {
+    pub name: &'static str,
     /// Two sides, the shape as model `m1`, instance `s`; no operation.
-    project: Project,
-    shape: TwoFaced,
+    pub project: Project,
+    pub shape: TwoFaced,
     /// Where the shape's own origin is in plan.
-    at: Point,
+    pub at: Point,
     /// What is added to the shape's own heights.
     lift_mm: f64,
-    thickness_mm: f64,
-    turn: Turn,
+    pub thickness_mm: f64,
+    pub turn: Turn,
 }
 
 impl Sided {
@@ -160,12 +160,12 @@ impl Sided {
 
     /// The edge line's height at the point of the outline nearest `p`,
     /// project space.
-    fn edge_mm(&self, p: Point) -> f64 {
+    pub(super) fn edge_mm(&self, p: Point) -> f64 {
         self.shape.edge_mm(self.local(p)) + self.lift_mm
     }
 
     /// How far `p` is outside the outline, mm; below 0 inside it.
-    fn beyond_mm(&self, p: Point) -> f64 {
+    pub(super) fn beyond_mm(&self, p: Point) -> f64 {
         let q = self.local(p);
         let outline = self.shape.outline();
         let mut nearest_mm = f64::INFINITY;
@@ -188,7 +188,7 @@ impl Sided {
 
     /// The point of project space that the point `q` of `face`'s view
     /// is.
-    fn in_project(&self, face: Face, q: Point) -> Point {
+    pub(super) fn in_project(&self, face: Face, q: Point) -> Point {
         match face {
             Face::Top => q,
             Face::Bottom => self.turn.point(q),
@@ -198,7 +198,7 @@ impl Sided {
     /// The model's face that `face`'s view sees from above, over the
     /// view's point `q`, as a height of the view: the top face, or the
     /// underside turned up.
-    fn seen_mm(&self, face: Face, q: Point) -> Option<f64> {
+    pub(super) fn seen_mm(&self, face: Face, q: Point) -> Option<f64> {
         let p = self.in_project(face, q);
         match face {
             Face::Top => self.top_mm(p),
@@ -208,7 +208,7 @@ impl Sided {
 
     /// The edge line beside the view's point `q`, as a height of
     /// `face`'s view.
-    fn edge_seen_mm(&self, face: Face, q: Point) -> f64 {
+    pub(super) fn edge_seen_mm(&self, face: Face, q: Point) -> f64 {
         let e_mm = self.edge_mm(self.in_project(face, q));
         match face {
             Face::Top => e_mm,
@@ -217,12 +217,12 @@ impl Sided {
     }
 
     /// How far the view's point `q` is outside the outline.
-    fn beyond_seen_mm(&self, face: Face, q: Point) -> f64 {
+    pub(super) fn beyond_seen_mm(&self, face: Face, q: Point) -> f64 {
         self.beyond_mm(self.in_project(face, q))
     }
 
     /// `face`'s view of the project with `ops` on that side, in order.
-    fn view(&self, face: Face, ops: &[Operation]) -> Project {
+    pub(super) fn view(&self, face: Face, ops: &[Operation]) -> Project {
         let mut project = self.project.clone();
         project.operations = ops.iter().map(|op| op.clone().with_face(face)).collect();
         project.on_side(face).unwrap()
@@ -231,7 +231,12 @@ impl Sided {
     /// Finish `op` on `face`, after `rough` when one is given: the view
     /// it is cut in, the operation as the view has it, its surface and
     /// its toolpath.
-    fn finish(&self, face: Face, rough: Option<&SurfaceRoughOp>, op: &SurfaceFinishOp) -> CutOn {
+    pub(super) fn finish(
+        &self,
+        face: Face,
+        rough: Option<&SurfaceRoughOp>,
+        op: &SurfaceFinishOp,
+    ) -> CutOn {
         let mut ops: Vec<Operation> = rough
             .cloned()
             .map(Operation::SurfaceRough)
@@ -254,7 +259,7 @@ impl Sided {
     }
 
     /// Rough `op` on `face`, as [`Sided::finish`].
-    fn rough(&self, face: Face, op: &SurfaceRoughOp) -> CutOn {
+    pub(super) fn rough(&self, face: Face, op: &SurfaceRoughOp) -> CutOn {
         let view = self.view(face, &[Operation::SurfaceRough(op.clone())]);
         let Some(Operation::SurfaceRough(op)) = view.operations.last().cloned() else {
             panic!("the view has its rough");
@@ -298,17 +303,17 @@ impl Sided {
 }
 
 /// An operation as it was cut on a side.
-struct CutOn {
-    view: Project,
-    surface: Surface,
-    toolpath: Toolpath,
-    warnings: Vec<Warning>,
+pub(super) struct CutOn {
+    pub view: Project,
+    pub surface: Surface,
+    pub toolpath: Toolpath,
+    pub warnings: Vec<Warning>,
 }
 
 /// The lens: a rim circle of 14 mm, 6 mm high above it and 3 mm deep
 /// below, off both centre lines of a 60 × 50 × 15 mm stock, from 3 to
 /// 12 mm: its edge line is level at 6 mm.
-fn lens(flip: Flip) -> Sided {
+pub(super) fn lens(flip: Flip) -> Sided {
     Sided::new(
         "lens",
         shapes::lens(14.0, 6.0, 3.0, 48, 8),
@@ -321,7 +326,7 @@ fn lens(flip: Flip) -> Sided {
 
 /// Acceptance 199's ball in its block: 10 mm in the middle of 60 × 60 ×
 /// 26 mm, its equator at 13 mm.
-fn ball(flip: Flip) -> Sided {
+pub(super) fn ball(flip: Flip) -> Sided {
     let (ball, stock) = shapes::ball_in_block();
     Sided::new(
         "ball",
@@ -335,7 +340,7 @@ fn ball(flip: Flip) -> Sided {
 
 /// The two-sided spoon, 250 × 60 × 22 mm, off both centre lines of a
 /// 270 × 80 × 28 mm stock, from 3.5 to 25.5 mm.
-fn spoon(flip: Flip) -> Sided {
+pub(super) fn spoon(flip: Flip) -> Sided {
     Sided::new(
         "spoon",
         shapes::two_sided_spoon(),
@@ -352,7 +357,7 @@ fn three(flip: Flip) -> Vec<Sided> {
 
 /// A Parallel finish of `s` to the model's edge with `tool`, its passes
 /// `step_over` of the tool apart, `past_edge_mm` past the edge line.
-fn to_edge(tool: &str, step_over: f64, past_edge_mm: f64) -> SurfaceFinishOp {
+pub(super) fn to_edge(tool: &str, step_over: f64, past_edge_mm: f64) -> SurfaceFinishOp {
     SurfaceFinishOp {
         boundary: Boundary::ToModelEdge,
         step_over_fraction: Some(step_over),
@@ -362,7 +367,7 @@ fn to_edge(tool: &str, step_over: f64, past_edge_mm: f64) -> SurfaceFinishOp {
 }
 
 /// A rough of `s` to the model's edge, leaving nothing.
-fn rough_to_edge(past_edge_mm: f64) -> SurfaceRoughOp {
+pub(super) fn rough_to_edge(past_edge_mm: f64) -> SurfaceRoughOp {
     SurfaceRoughOp {
         boundary: Boundary::ToModelEdge,
         past_edge_mm,
@@ -371,7 +376,7 @@ fn rough_to_edge(past_edge_mm: f64) -> SurfaceRoughOp {
 }
 
 /// Every point a cutting move of `toolpath` starts from or ends at.
-fn cut_points(toolpath: &Toolpath) -> Vec<Point3> {
+pub(super) fn cut_points(toolpath: &Toolpath) -> Vec<Point3> {
     cuts(toolpath)
         .into_iter()
         .flat_map(|(a, b, _)| [a, b])
@@ -789,7 +794,7 @@ struct Web {
 }
 
 /// The ball nose `t2` as the test heightfield cuts it.
-const BALL_NOSE: Cutter = Cutter::TaperedBall {
+pub(super) const BALL_NOSE: Cutter = Cutter::TaperedBall {
     tip_radius_mm: 1.5875,
     slope: 0.0,
     cap_radius_mm: 1.5875,
@@ -851,7 +856,7 @@ fn web_of(sided: &Sided, top: &CutOn, bottom: &CutOn, out_to_mm: f64) -> Web {
 /// standing beside a model's outline on a level floor, mm: `r − √(r² −
 /// s²)`. Where a pass runs along the outline the nearest pass that is
 /// outside it may be a whole spacing away, not half of one.
-fn ridge_mm(radius_mm: f64, spacing_mm: f64) -> f64 {
+pub(super) fn ridge_mm(radius_mm: f64, spacing_mm: f64) -> f64 {
     radius_mm - (radius_mm * radius_mm - spacing_mm * spacing_mm).sqrt()
 }
 
@@ -1639,15 +1644,13 @@ fn the_other_boundaries_cut_to_the_floor_from_either_side() {
     }
 }
 
-/// What is still refused, each by its typed error. A surface operation
-/// that says it is on the bottom was taken from the project as drawn
-/// and not from its side's view, where every operation is on the top:
-/// cut so, it would be the bottom's cut in the top face
-/// (`CamError::NotASideView`), with one side or two. And until slice 29
-/// builds a model's tabs into the surface, an operation of a two-sided
-/// project that cuts round a model with tabs is refused by name
-/// (`CamError::ModelTabsNotBuilt`): cut now, it would cut the tabs
-/// away.
+/// What is still refused, by its typed error. A surface operation that
+/// says it is on the bottom was taken from the project as drawn and not
+/// from its side's view, where every operation is on the top: cut so,
+/// it would be the bottom's cut in the top face
+/// (`CamError::NotASideView`), with one side or two. (A model's tabs
+/// are no longer a refusal: `surface::tests::tabs` holds how each side
+/// leaves them, and what of a tab is refused.)
 #[test]
 fn what_a_surface_generator_still_refuses() {
     use crate::CamError;
@@ -1672,55 +1675,6 @@ fn what_a_surface_generator_still_refuses() {
             Err(CamError::NotASideView { op }) if op == finish.id
         ));
     }
-
-    let mut tabbed = sided.project.clone();
-    tabbed.model_tabs.push(dc_project::ModelTab {
-        id: dc_project::TabId::new("tab1"),
-        instance: InstanceId::new("s"),
-        profile: 0,
-        x_mm: 10.0,
-        y_mm: 0.0,
-        width_mm: dc_project::MODEL_TAB_WIDTH_MM,
-        thickness_mm: dc_project::MODEL_TAB_THICKNESS_MM,
-    });
-    for face in FACES {
-        let mut project = tabbed.clone();
-        project.operations = vec![
-            Operation::SurfaceRough(rough_to_edge(0.0)).with_face(face),
-            Operation::SurfaceFinish(to_edge("t2", 0.4, 0.0)).with_face(face),
-        ];
-        let view = project.on_side(face).unwrap();
-        let [
-            Operation::SurfaceRough(rough),
-            Operation::SurfaceFinish(finish),
-        ] = view.operations.as_slice()
-        else {
-            panic!("the view has both");
-        };
-        let refused = generate_surface_rough(&view, rough).unwrap_err();
-        assert!(
-            matches!(&refused, CamError::ModelTabsNotBuilt { op, instance }
-                if *op == rough.id && instance.as_str() == "s"),
-            "{refused:?}"
-        );
-        assert_eq!(
-            refused.to_string(),
-            "operation `o2` cuts round instance `s`, a model with tabs, and this build of DreamCarve cannot leave a model's tabs standing yet (two-sided machining, slice 29); nothing is exported"
-        );
-        assert!(matches!(
-            generate_surface_finish(&view, finish),
-            Err(CamError::ModelTabsNotBuilt { op, .. }) if op == finish.id
-        ));
-    }
-    // A tab on another model, or a project with one side (where a
-    // model's tab is validation's error and nothing reads it), is no
-    // reason.
-    let mut elsewhere = tabbed.clone();
-    elsewhere.model_tabs[0].instance = InstanceId::new("other");
-    assert!(generate_surface_rough(&elsewhere, &rough_to_edge(0.0)).is_ok());
-    let mut one = tabbed;
-    one.stock.sides = Sides::One;
-    assert!(generate_surface_rough(&one, &rough_to_edge(0.0)).is_ok());
 }
 
 /// *Past the edge line* that is not a number is refused where it is

@@ -422,6 +422,11 @@ variants are removed. **Nothing yet says a part is loose** (slice 30):
 a two-sided model with no tab, cut to its edge line from both sides, is
 written, and comes free.
 
+*As built (slice 29):* `ModelTabsNotBuilt` is gone from both crates,
+and the committed fixture exports. What a surface generator refuses of
+a tab is a tab it cannot leave standing (`CamError::SurfaceModelTab`,
+"Model tabs", "As built"). Still nothing says a part is loose.
+
 - `dc_cam::CamError::SidesNotBuilt { op, face, slice }`, from
   `dc_cam::context::one_sided`, the first thing each of the eleven
   generator entries asks (`generate_profile`, `generate_pocket`,
@@ -973,6 +978,86 @@ edge line at the stretch's middle; held to the stock.
   crosses a model tab does not know it. `holding` counts what they cut
   (below), so a Profile through a tab frees the part and is refused;
   it is not lifted over.
+
+*As built (slice 29), in `dc-cam` `surface/boundary/model_tab.rs`, and
+where it departs from the above:*
+
+- **The body is a straight bar, not the strip of nearest points.**
+  With `a` and `b` the points of the outline half the width before and
+  after the tab's middle `m` (along the outline, which
+  `Contour::new` has made counter-clockwise), `c = (a + b) / 2` and
+  `u` the unit normal of `b − a` on its right, the outside:
+
+  ```
+  plan:    { p : |(p − c) × u| ≤ width / 2,  (p − c) · u ≥ −back,
+                 p outside the targets' outline }
+  height:  e ± thickness / 2, never above the stock top
+  ```
+
+  `back` is how far behind the chord the stretch reaches (0 on an
+  outline that bends outward). It runs outward to the far side of
+  everything the operation's cutter can be over and a cutter's
+  diameter more. Why not the draft's strip: where the outline bends
+  inward the points whose nearest point is on the stretch narrow as
+  they go out, so that tab is thinner than asked where it meets the
+  stock; and "within a radius of the strip" was told by distance along
+  the outline (`KerfStrip::abreast`, right for a Profile's narrow
+  kerf), which lets a cutter nearer the strip's side than its radius
+  there. A bar is the width asked for all the way out, its distance
+  from a point is exact, and it is functional open question 6's
+  "rectangular bridge". Where the outline bends outward the bar is
+  narrower than the draft's fan, and never narrower than asked.
+- **`e` errs towards stock.** It is the highest the edge line is at
+  `m` and a stretch of the rim (0.25 mm) either side of it, read a
+  hundredth of a millimetre outside the outline. The other view takes
+  the highest of `T −` the same readings, so between the two views the
+  body is `thickness` plus what the line climbs across half a
+  millimetre, never less. Measured: the stock left is the thickness
+  within 0.001 mm at its thinnest on the lens, the ball and three of
+  the spoon's tabs, and 0.04 mm more at the spoon's neck, where the
+  line climbs.
+- **The edge line is read for a tab whatever the boundary.** *Around
+  the model*, *The whole stock* and *Inside shapes* read no edge line
+  for their own cut, and cut far below it from both sides: a `Rim` is
+  made for the tabs alone, and the tabs stand at the same heights.
+- **One `TabFootprint`, two plans** (`Plan::Kerf`, a Profile's tab,
+  unchanged; `Plan::Bridge`). `floor_at`, the grids, `floor_step_at`
+  and a rough's `column` read either, so no strategy changed. The
+  floor is raised to the tab's top within the cutter's radius of the
+  bar (exactly, or wider: a point inside the outline counts only
+  within that of the outline), so a cutter whose tip is under the top
+  has no part over the body: S23 at the tip is S29's second half for
+  the whole cutter, whatever its shape.
+- **What is left** (`surface::tests::tabs`, two heightfields cut with
+  the cutters' shapes). Thickness, over the whole body: 4.000 to 4.027
+  of 4 on the lens (Parallel), 6.000 to 6.061 of 6 on the ball
+  (Waterline; 6.000 after the rough alone), 5.000 to 5.056 of 5 on the
+  spoon. Width at that thickness: the width and a cutter's diameter,
+  within the cells measured in and less where a line across the bar
+  leaves the ring (8.0 to 8.4 of 5, 8.25 to 9.4 of 6, 8.75 to 11.1 of
+  8, ball nose 3.175 mm): the cutter comes no nearer the bar's sides
+  than its radius. One of the spoon's tabs is at its neck, where the
+  outline bends inward most: its whole body stands, and no line across
+  it is clear of the model to measure more. Away from the tabs the web
+  is what slice 28 measured (0.043 mm on the lens, 0.75 on the ball,
+  0.43 on the spoon).
+- **A tab that cannot stand stops its operations**
+  (`CamError::SurfaceModelTab { op, tab, instance, problem }`): a width
+  or a thickness that is no size, or a thickness above the stock's
+  (validation's `model_tab_size` first); a profile that is not there or
+  is no closed outline (`model_tab_not_on_model` first); a tab as wide
+  as its whole outline, which has no chord (a skin is a negative *Past
+  the edge line*); and a tab where no edge line can be read, which is
+  any tab on a heightmap. The last two are not validation's yet. A tab
+  is never passed over: the file says it holds the part.
+- **One side reads no model tab**, as the data model has it: the
+  footprints are made only when the stock has two sides, and a
+  one-sided project is cut to the byte as it was.
+- **Left for later.** A bar does not stop at another part of the same
+  model it meets on its way out (a tab inside the bend of a C): it
+  goes on beyond it, and stock is left there too. The safety pass's
+  message for a move into a tab is `BelowSurfaceFloor`'s, which does
+  not say "tab".
 
 ### The part is never left loose (S29)
 
@@ -1676,7 +1761,18 @@ thickness between), `a_tab_runs_past_the_operations_reach`;
 `surface::tests::tabs::` `no_move_of_any_strategy_enters_a_tab`
 (Parallel, Waterline, Constant scallop, a cleanup, a rough; four
 tips; both sides; acc 200, S29), `dc_gcode` `safety/tests/sides.rs`:
-`a_program_lowered_into_a_tab_is_refused` (sabotage, S29).
+`a_program_lowered_into_a_tab_is_refused` (sabotage, S29). As built:
+the `dc_cam` tests are all in `surface/tests/tabs.rs`, beside the
+two-sided fixtures they use and against a body worked out in that file
+from each shape's outline and closed form: the two planned for
+`boundary::`, `no_move_of_any_strategy_enters_a_tab` (with a slope
+range, the four cutters and *Around the model* too),
+`each_tab_is_left_at_its_width_and_thickness` and
+`a_tab_that_cannot_stand_is_refused_and_not_cut_away`; `dc_gcode`
+`safety/tests/surface/sides.rs` holds
+`a_tabbed_model_passes_on_six_posts_and_both_splits` and the sabotage;
+`dc_job` `tests/sides/surfaces.rs`,
+`the_two_sided_fixture_exports_with_its_tabs_standing`.
 
 **Never loose (slice 30)** `dc_cam::surface::held::`
 `no_tab_and_no_skin_is_loose_and_names_the_bottom_rough`,

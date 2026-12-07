@@ -12,6 +12,7 @@
 )]
 
 mod sides;
+mod tabs;
 mod toothed;
 
 use super::*;

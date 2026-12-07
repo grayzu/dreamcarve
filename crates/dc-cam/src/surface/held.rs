@@ -23,7 +23,8 @@
 //!   edge), the stock stands and holds the model;
 //! - else the cut goes down to the lowest the tip may be there: the
 //!   operation's floor, a tab's top where a tab of a Profile round the
-//!   model stands, and where the surface continues beside the models (a
+//!   model stands (or, in a project cut from two sides, a tab of the
+//!   model's own), and where the surface continues beside the models (a
 //!   heightmap's edge, the meshes' rim to the model's edge) that
 //!   height, with what a rough leaves above the models. A cut that
 //!   leaves less than [`FREE_SKIN_MM`] of stock under it holds nothing.
