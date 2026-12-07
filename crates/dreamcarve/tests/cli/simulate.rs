@@ -586,7 +586,7 @@ fn a_two_sided_project_is_reported_and_pictured_a_side() {
             "  `Pocket` (o2): 4 places, 5.2 mm², up to 3.000 mm",
             "A place narrower than about two cells (0.391 mm) is not found.",
             "Both sides together:",
-            "Open where the two sides meet: 947.5 mm².",
+            "Open through the stock: 947.5 mm².",
             "Thinnest left between the two sides: 2.000 mm.",
             "Removed from both sides, counted once: 10.91 cm³.",
             "Wrote heightmap plaque-top.png (512 × 512 px, 16-bit, the top side as the machine sees it: white is the face that is up, black the bed).",

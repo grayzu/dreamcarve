@@ -11,9 +11,13 @@
 //! `simulate --out` can write over its own earlier picture and nothing
 //! else, as `check --preview` treats its SVG. A `Comment` holds the cell
 //! size and the thickness, which make the pixels millimetres again.
+//!
+//! A two-sided stock has a picture a face ([`face_heightmap_png`]), each
+//! the stock as the machine sees it with that side up.
 
 use std::io::Cursor;
 
+use dc_project::Face;
 use dc_sim::Heightfield;
 
 use crate::JobError;
@@ -35,6 +39,27 @@ const SNIFF_PIXELS: usize = 1 << 26;
 /// [`JobError::Heightmap`] when the encoder refuses, which it does only
 /// for a picture with no size.
 pub fn heightmap_png(field: &Heightfield) -> Result<Vec<u8>, JobError> {
+    png_of(field, "white=top black=bottom")
+}
+
+/// One face of a two-sided stock as a 16-bit grayscale PNG: `field` is
+/// the face's own, so the picture is the stock as the machine sees it
+/// with `face` up, white at the face that is up and black at the bed it
+/// lies on. Its `Comment` names the side.
+///
+/// # Errors
+///
+/// As [`heightmap_png`].
+pub fn face_heightmap_png(field: &Heightfield, face: Face) -> Result<Vec<u8>, JobError> {
+    png_of(
+        field,
+        &format!("side={} white=face_up black=bed", face.as_str()),
+    )
+}
+
+/// `field` as a 16-bit grayscale PNG whose `Comment` ends with `levels`,
+/// what white and black are.
+fn png_of(field: &Heightfield, levels: &str) -> Result<Vec<u8>, JobError> {
     let grid = field.grid();
     let (nx, ny, top_mm) = (grid.nx() as usize, grid.ny() as usize, field.top_z_mm());
     let heights = field.heights();
@@ -65,7 +90,7 @@ pub fn heightmap_png(field: &Heightfield) -> Result<Vec<u8>, JobError> {
         .add_text_chunk(
             "Comment".to_owned(),
             format!(
-                "cell_mm={} thickness_mm={} white=top black=bottom",
+                "cell_mm={} thickness_mm={} {levels}",
                 grid.cell_mm(),
                 top_mm
             ),

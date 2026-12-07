@@ -4,8 +4,8 @@
 //! Two-sided projects from the command line (phase 7 two-sided functional
 //! spec, capability 168; acceptance 204; S28): `export` writes one set of
 //! programs a side, named after the side, and `--side` one side's alone;
-//! `check` lists them with the turn between; `simulate` refuses until the
-//! stock from both faces is built.
+//! `check` lists them with the turn between. `simulate` of a two-sided
+//! project is in `simulate.rs`.
 
 use super::*;
 use dc_project::test_support::{sample_pocket, sample_project};
@@ -13,7 +13,7 @@ use dc_project::{Face, Flip, Sides};
 
 /// The sample project as a two-sided file in `dir`: its Profile on the
 /// top, and a Pocket of the same rectangle on the bottom, 3 mm deep.
-fn two_sided(dir: &Path) -> PathBuf {
+pub(super) fn two_sided(dir: &Path) -> PathBuf {
     let mut project = sample_project();
     project.stock.sides = Sides::Two {
         flip: Flip::LeftToRight,
@@ -130,22 +130,4 @@ fn export_side_writes_one_sides_files() {
         stderr(&out)
     );
     assert!(programs_in(&dir).is_empty());
-}
-
-/// The stock from both faces is not simulated yet (slice 31): `simulate`
-/// refuses a two-sided project by name and writes nothing, so a bottom
-/// side's cuts are never shown in the top face.
-#[test]
-fn simulate_refuses_two_sides_until_the_stock_has_two_faces() {
-    let dir = work_dir("sides_simulate");
-    two_sided(&dir);
-    let out = run(&dir, &["simulate", "plaque.dcv", "--out", "plaque.png"]);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(
-        stderr(&out)
-            .contains("cannot simulate a two-sided project yet (two-sided machining, slice 31)"),
-        "{}",
-        stderr(&out)
-    );
-    assert!(!dir.join("plaque.png").exists());
 }

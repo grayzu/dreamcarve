@@ -294,10 +294,11 @@ skip the checks of the [Safety](safety.md) chapter.
 
 | Option | Meaning |
 | --- | --- |
-| `--out <PNG>` | Write the finished stock to this `.png` file as a 16-bit grayscale heightmap, one pixel a cell: white is the board's top and black its bottom. It is written over nothing but a heightmap this command wrote before. |
+| `--out <PNG>` | Write the finished stock to this `.png` file as a 16-bit grayscale heightmap, one pixel a cell: white is the board's top and black its bottom. It is written over nothing but a heightmap this command wrote before. A two-sided project gets a picture a side ([below](#a-two-sided-project)). |
 | `--quality <QUALITY>` | `draft`, `standard` (the default) or `fine`: 512, 1024 or 2048 cells along the board's longer side, the cell never under 0.02 mm. |
 | `--cell <MM>` | The cell size in millimetres instead of a quality. A size that would need more than 16.8 million cells is refused, with the smallest that fits. |
 | `--board <BOARD>` | `female`, the stock (the default), or `male`, an Inlay's male board. |
+| `--side <top\|bottom>` | In a two-sided project: report one side only, and write its picture alone ([below](#a-two-sided-project)). |
 | `--until <OPERATION>` | Stop after the operation of this id: the stock as it is then. The check for uncut material is left out. |
 | `--uncut-over <MM>` | How far the stock must stand above what the shapes ask for to be listed, from 0.05 to 5 mm (the default is 0.3). A place narrower than about two cells is not found. |
 | `--gouge-over <MM>` | How far below a model the stock must be cut to be listed as a gouge, from 0.02 to 2 mm (the default is 0.1). It changes the report and never the picture. |
@@ -321,6 +322,59 @@ is true to within a cell is not a gouge. A hidden model is not checked.
 Like uncut material, a gouge is not an error and `simulate` still exits
 0; with `--until`, neither check is made. A project with no model has no
 such lines.
+
+#### A two-sided project
+
+The stock of a two-sided project is cut from the top and then, turned
+over, from the bottom. The report has a part for each side, with the
+turn between them, and then what is left between the two:
+
+```text
+Simulated the stock, 100.000 mm × 100.000 mm × 6.000 mm, cut from both sides, as 512 × 512 cells of 0.195 mm a face.
+Top side, the stock as set up:
+1 operation in 1 tool run, 37 s of moves.
+Deepest cut: 6.000 mm by `Cut out` (o1).
+Cut through: 947.5 mm² by `Cut out` (o1).
+Removed: 6.42 cm³.
+No uncut material: nowhere is the stock more than 0.300 mm above what the shapes ask for.
+Turn the stock over, left to right, and put it back in the same place. Keep X and Y zero; set Z zero again.
+Bottom side, the stock turned over left to right:
+1 operation in 1 tool run, 59 s of moves.
+Deepest cut: 3.000 mm by `Pocket` (o2).
+Not cut through anywhere.
+Removed: 4.48 cm³.
+Uncut material, more than 0.300 mm above what the shapes ask for:
+  `Pocket` (o2): 4 places, 5.2 mm², up to 3.000 mm
+A place narrower than about two cells (0.391 mm) is not found.
+Both sides together:
+Open through the stock: 947.5 mm².
+Thinnest left between the two sides: 2.000 mm.
+Removed from both sides, counted once: 10.91 cm³.
+```
+
+Under a side's heading everything is measured from the face that is up
+on that side: a depth is below that face, and *Cut through* is where
+that side's own cuts reach the bed the stock then lies on. Uncut
+material and gouges are checked for each side against the shapes and
+the models as that side sees them, a model from below for the bottom.
+
+*Both sides together* is what neither side can say alone. The stock is
+**open** where the two sides' cuts meet or pass each other, or where
+one side cuts through by itself. *Thinnest left* is the least
+thickness still standing between the two faces where the stock is not
+open: a web between two pockets, a tab. The last line counts each bit
+of wood once, so where both sides cut the same place it is less than
+the two sides' own volumes added up.
+
+`--out part.png` writes two pictures, `part-top.png` and
+`part-bottom.png`, and no `part.png`. Each shows the stock as the
+machine sees it with that side up: white is the face that is up and
+black the bed, so the bottom's picture is mirrored against the top's,
+as the stock is once turned over. `--side top` or `--side bottom`
+reports that side alone and writes its picture alone; the lines for
+both sides together are then left out. `--until` takes an operation of
+either side. `--board male` has no side: an Inlay's male board is
+never turned over.
 
 ### `dreamcarve posts`
 

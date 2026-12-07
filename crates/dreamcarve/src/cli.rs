@@ -677,9 +677,16 @@ pub struct SimulateArgs {
     pub dcv: PathBuf,
     /// Write the finished stock to this .png file as a 16-bit grayscale
     /// heightmap, one pixel a cell: white is the board's top, black its
-    /// bottom. Written over nothing but an earlier heightmap.
+    /// bottom. Written over nothing but an earlier heightmap. A
+    /// two-sided project gets a picture a side, named after the side:
+    /// part.png writes part-top.png and part-bottom.png, each the stock
+    /// as the machine sees it with that side up.
     #[arg(long, value_name = "PNG")]
     pub out: Option<PathBuf>,
+    /// In a two-sided project: report, and write the picture of, one
+    /// side only: `top`, or `bottom`, the stock turned over.
+    #[arg(long, value_name = "SIDE")]
+    pub side: Option<SideArg>,
     /// How finely the board is divided: 512, 1024 or 2048 cells along
     /// its longer side [default: standard].
     #[arg(long, value_name = "QUALITY", conflicts_with = "cell")]

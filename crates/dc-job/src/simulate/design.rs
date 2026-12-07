@@ -49,12 +49,28 @@
 //! enabled surface operation keeps out of stay at the stock's top
 //! ([`dc_sim::Design::keep_regions`]). A project with no model keeps
 //! nothing, and its design is what it was before models.
+//!
+//! **A design a face** (two-sided functional spec, capability 166;
+//! `docs/specs/phase-7/two-sided-design.md`, "The stock from both
+//! faces", "Compare, per face"). A two-sided stock has a design for
+//! each face, made by the same code in that side's view
+//! ([`crate::sides::view`]): the side's own operations, its Profile
+//! tabs, and every model as that side sees it, from below for the
+//! bottom. It is in the side's frame, as the face's field is, so the
+//! two are compared cell for cell. An operation is still known by its
+//! place in the *project's* list, whichever view it was read in. One
+//! thing differs from what the side cuts: a Surface Finish is asked for
+//! what it would cut with *Past the edge line* no less than 0, so a
+//! side stopped short of the edge line has what it left reported as
+//! uncut material.
+
+use std::borrow::Cow;
 
 use dc_cam::surface::Surface;
 use dc_geometry::{
     Contour, Point, Polyline, Rect, Region, as_circle, nearest_point, nest, offset_open,
 };
-use dc_project::{Board, Boundary, InstanceId, Operation, Project, Side, Tool};
+use dc_project::{Board, Boundary, Face, InstanceId, Operation, Project, Side, Tool};
 use dc_sim::{BandSide, Design, Grid, KEPT_SHAPE};
 
 use super::BoardPlan;
@@ -66,15 +82,53 @@ use crate::preview::{Run, marks};
 /// operations ask of it. `generated` are the project's runs, read for
 /// where each Profile's path rides over its tabs. An operation is known
 /// to the design by its place in the project's list.
+///
+/// For a two-sided project this is the top face's design
+/// ([`design_on`]).
 #[must_use]
 pub fn design(project: &Project, board: &BoardPlan, generated: &[EmitOp], grid: Grid) -> Design {
+    design_on(project, board, generated, grid, Face::Top)
+}
+
+/// The design surface of the face `face` of `board` on `grid`, in that
+/// side's own frame (module docs, "A design a face"): what the side's
+/// enabled operations ask of it, and the models as the side sees them.
+/// For a project with one side the top's is [`design`] as it always
+/// was, and the bottom's asks nothing.
+#[must_use]
+pub fn design_on(
+    project: &Project,
+    board: &BoardPlan,
+    generated: &[EmitOp],
+    grid: Grid,
+    face: Face,
+) -> Design {
     let top_mm = board.thickness_mm;
     let mut design = Design::uncut(grid, top_mm);
     // Only the stock is asked anything: the male board is an Inlay's.
     if board.board != Board::Female {
         return design;
     }
+    // The side's view: the project itself for a project with one side.
+    // A side that has no view (the bottom of one side) asks nothing.
+    let whole = project;
+    let Ok(view) = crate::sides::view(whole, face) else {
+        return design;
+    };
+    let one_sided = matches!(view, Cow::Borrowed(_));
+    let project: &Project = &view;
     for (index, op) in project.operations.iter().enumerate() {
+        // An operation's number is its place in the project's list. A
+        // view holds its own side's operations alone, so there it is
+        // found again by its id.
+        let index = if one_sided {
+            Some(index)
+        } else {
+            whole.operations.iter().position(|o| o.id() == op.id())
+        };
+        let Some(index) = index else {
+            continue;
+        };
         let Ok(number) = u16::try_from(index) else {
             break;
         };
@@ -143,10 +197,9 @@ pub fn design(project: &Project, board: &BoardPlan, generated: &[EmitOp], grid: 
                     }
                 }
                 if let Some(tab_top_mm) = tab_top_mm(project, op) {
-                    for run in generated
-                        .iter()
-                        .filter(|r| r.op.id() == op.id() && r.board == board.board)
-                    {
+                    for run in generated.iter().filter(|r| {
+                        r.op.id() == op.id() && r.board == board.board && r.face == face
+                    }) {
                         let rides = marks(&Run::from(run)).tab_marks;
                         // A cell of margin: the trench's edge is the grid's.
                         design.raise_near(&rides, radius_mm + grid.cell_mm(), tab_top_mm, number);
@@ -169,7 +222,20 @@ pub fn design(project: &Project, board: &BoardPlan, generated: &[EmitOp], grid: 
                 // The surface the generator follows, made again from
                 // the project. One that cannot be made asks nothing:
                 // the operation's own error says why.
-                if let Ok(surface) = Surface::of_finish(project, finish)
+                // In a two-sided project it is asked to reach the edge
+                // line at least: what a side stopped short of it leaves
+                // is uncut material (capability 162).
+                let to_the_edge;
+                let asked = if !one_sided && finish.past_edge_mm < 0.0 {
+                    to_the_edge = dc_project::SurfaceFinishOp {
+                        past_edge_mm: 0.0,
+                        ..finish.clone()
+                    };
+                    &to_the_edge
+                } else {
+                    finish
+                };
+                if let Ok(surface) = Surface::of_finish(project, asked)
                     && let Ok((heights, _)) = surface.grid(grid.cell_mm())
                 {
                     design.lower_to(&heights, finish.leave_mm, surface.domain(), number);

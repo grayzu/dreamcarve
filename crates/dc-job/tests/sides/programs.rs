@@ -1857,12 +1857,6 @@ fn the_bottom_runs_come_back_to_where_they_cut() {
         assert_ne!(svg, dc_job::preview::render(&project, &unmapped));
         let mapped: Vec<dc_job::preview::Run<'_>> = flat.iter().map(Into::into).collect();
         assert_eq!(svg, dc_job::preview::render(&project, &mapped));
-
-        let err = dc_job::simulate::plan(&project, &generated, &Default::default()).unwrap_err();
-        assert!(
-            matches!(err, dc_job::sim::SimError::TwoSidesNotBuilt),
-            "{err:?}"
-        );
     }
     let one = sample_project();
     let generated = dc_job::build(&one, ProgramSplit::ProjectDefault, DATE)

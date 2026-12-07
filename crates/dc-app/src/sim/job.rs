@@ -149,6 +149,15 @@ pub fn execute(
             job.settings.board.as_str()
         ));
     };
+    // A two-sided stock is two fields, one a face, and the window holds
+    // one until slice 32 of the two-sided design addendum: the bottom
+    // side's runs, in their own frame, are never cut into the top face.
+    if board.turn.is_some() {
+        return failed(
+            "the stock is cut from two sides, and the window cannot simulate a two-sided project yet (two-sided machining, slice 32); `dreamcarve simulate` can"
+                .to_owned(),
+        );
+    }
     let grid = match Grid::of(board.width_mm, board.height_mm, job.settings.spec) {
         Ok(grid) => grid,
         Err(error) => return failed(error.to_string()),

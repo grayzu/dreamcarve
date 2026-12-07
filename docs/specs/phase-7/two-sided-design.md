@@ -533,6 +533,47 @@ pub enum View3 { /* Home, Top, Front, Right */ Bottom }
 `SimPrefs` gains nothing. `dc_app::sim::job::Built` holds one field,
 its checkpoints and its comparison for each face of the stock.
 
+*As built (slice 31), and where it departs from the above:*
+
+- **`Solid` takes the `Turn`, not a flip of its own.**
+  `Solid::new(top, bottom, &dc_project::Turn)`: the cell under a cell
+  is the one that holds `Turn::point` of its centre, so the simulation
+  reads the one mirror (S30) and writes no formula. `dc-sim` already
+  knew `dc-project` (a tool's shape); `SolidFlip` is not built. Fields
+  on different grids or of different thicknesses, and a turn of a
+  stock of another size, are `SimError::FacesDiffer`.
+  `SimError::TwoSidesNotBuilt` is gone.
+- **`Piece`** is a cell count and a `CellRect` on the top face's grid.
+  `Solid` also gives its two fields, its turn, its grid and its
+  thickness.
+- **The field is `face`, and the faces are methods of the plan.**
+  `PlannedRun::face`; `BoardPlan::turn` as drafted, `Some` for the
+  stock of every two-sided project (the number of top runs, so
+  `Some(n)` of `n` runs when the bottom cuts nothing).
+  `BoardPlan::face_runs(face)` is the draft's `face_runs`;
+  `planned_on(face)` is that side's planned runs, `faces()` the faces
+  in cut order, `cut_on(face, runs_cut)` how many of a face's runs a
+  stop part-way (`--until`) has cut, and `on_face(face)` the plan of
+  one face: the board with that side's runs alone and no turn. A run's
+  place in it is the number the face's field knows the run by, so the
+  facts, the gouges and the report of a face read it as they read a
+  one-sided board's plan, unchanged. `BoardPlan::sim_runs` is still
+  every run; for a board with a turn they are of two frames and are
+  not for one field.
+- **`design` stays, and `design_on` takes the face.**
+  `design(project, board, generated, grid)` is the top's (as
+  `Scene::build` beside `build_on`), so nothing that calls it changes;
+  `design_on(…, face)` is the draft's five-argument `design`.
+- **A run's key says its side** when the side is the bottom, so the
+  same moves moved to the other side are another cut; a top run's key
+  is what it was before sides.
+- **`simulate::bounds_turned(&Turn, Rect)`** takes a box of the
+  bottom's frame (a `Place`'s bounds) to project space, and back.
+- **`face_heightmap_png(field, face)`** is a face's picture; its
+  `Comment` says `side=top` or `side=bottom`.
+- **The window still refuses** (`dc_app::sim::job::execute`, for a
+  plan with a turn) until slice 32 gives `Built` a field a face.
+
 ## Algorithms
 
 Everything is millimetres, Y-up, Z from the bed (ADR-0001). "Project
@@ -732,10 +773,11 @@ against that. It does not trust the caller's view.
   `summary::project_extents` brings a bottom program's extents back by
   `Turn::point`. The app's scene still draws a bottom run in its own
   frame until slice 27 calls these.
-- **The simulation refuses two sides** (`SimError::TwoSidesNotBuilt`,
-  from `simulate::plan`) until slice 31 gives the stock a field a
+- **The simulation refused two sides** (`SimError::TwoSidesNotBuilt`,
+  from `simulate::plan`) until slice 31 gave the stock a field a
   face: a bottom run cut into the one field would be shown in the top
-  face.
+  face. Since slice 31 the plan has the turn and the CLI simulates
+  both faces; the window refuses until slice 32.
 - **A closed outline's start** (left by slice 25): an explicit start
   (`first_vertex`, `near`) is found from the vertex or point as
   placed, so it is the same place of the part from either side, and
@@ -970,6 +1012,69 @@ question 4 is about this.
 - **S22.** `holding` reads no simulation, and no generator or
   post-processor reads `Solid`.
 
+*As built (slice 31):*
+
+- **Nothing is mapped to cut.** Each side's runs are the runs
+  `dc_job::build` made in that side's view, and are cut as they are
+  into that side's field. The one mirror in the simulation is
+  `Solid::under`, which is `Turn::point`.
+- **The web, and open.** With `H_t` and `H_b` the two fields' heights
+  at a cell and the cell under it, the column is the one span from
+  `T − H_b` up to `H_t`, and the web is `H_t − (T − H_b)`, worked out
+  in that order so that with the bottom uncut it is `H_t` to the bit.
+  A cell is open where the web is under `OPEN_MM`, whether the cuts
+  stop at each other, pass each other, or one side cuts through alone.
+- **The volume is counted once.** A cell gives `T − web` where it
+  stands and `T` where it is open, so no cell gives more than its own
+  column: `0 ≤ removed ≤ T ×` the board's area, however far the two
+  sides' cuts pass each other. The two faces' own `Facts::removed_mm3`
+  added up count the overlap twice; `SolidFacts::removed_mm3` does
+  not. With the bottom uncut it is the top face's own figure, bit for
+  bit. `thinnest_mm` is the whole thickness for uncut stock and 0 when
+  nothing stands.
+- **A piece is joined in height too.** Two cells are of one piece when
+  they share an edge and their spans share at least `OPEN_MM` of
+  height: a skin left at the top beside a skin left at the bottom is
+  two pieces, as it is in the wood.
+- **A cell off the board** (in a last column or row that hangs past it
+  by more than half a cell) has nothing under it and is neither open
+  nor standing. On a board of a whole number of cells `under` is an
+  involution; otherwise it is a shift of part of a cell (open question
+  12), and no bottom cell is under two top cells.
+- **A face's design** is made in the side's view by `design_on`. An
+  operation's number is still its place in the project's list, found
+  again by its id, so the report names it from the project. A
+  Profile's tabs are read from the runs of that side. *Past the edge
+  line* is held to 0 or more in the copy of a finish the design is
+  made from; until slice 28 reads the field that changes nothing.
+- **Playback** over the two sides is slice 32's clock. Slice 31 holds
+  what it needs: two `Playback`s, one a face, played in turn, end
+  where the build ends (`playback_through_the_turn_ends_where_the_
+  build_ends`).
+- **The report**, from `dc_job::simulate`: `describe_stock` (*… cut
+  from both sides, as N × M cells of c a face.*), then for each side
+  `face_heading` (*Top side, the stock as set up:*, *Bottom side, the
+  stock turned over left to right:*) and `describe_face`, the lines a
+  one-sided stock has, with that face's uncut material and gouges;
+  `summary::turn_instruction` on a line before the bottom's heading;
+  and `describe_solid`: *Both sides together:*, *Open through the stock:
+  A.* (or *Open nowhere: the two sides do not meet, and neither cuts
+  through.*), *Thinnest left between the two sides: t.*, *Removed from
+  both sides, counted once: V.* Everything under a side's heading is
+  measured from the face that is up; a one-sided project's report is
+  byte for byte what it was.
+- **The pictures.** `--out part.png` writes `part-top.png` and
+  `part-bottom.png` and no `part.png`; each is checked, before anything
+  is cut, as the one path is (never over a file that is not a
+  heightmap of this command's). `--side` writes its side's picture
+  under the same name, with the bytes the whole run writes, and
+  reports its side alone, without the turn and without the lines of
+  both sides. `--side` on a project with one side is refused in
+  `export --side`'s words, and with `--board male` because a male
+  board is not turned over.
+- **`--until`** counts the runs in cut order through the turn: stopped
+  in the top, the bottom is uncut.
+
 ### The renderer
 
 `crates/dreamcarve-app/src/sim/renderer.rs` and `stock.wgsl` draw the
@@ -1185,8 +1290,10 @@ draw them. Everything is in place: no dialog, no OK and Cancel.
 - **Still refused, and said:** a surface operation of a two-sided
   project (`CamError::SidesNotBuilt`, until slice 28) is an error on
   its operation's row and in the Warnings, and blocks the export; the
-  Simulate step says `SimError::TwoSidesNotBuilt` where it says why
-  nothing is simulated (until slices 31 and 32).
+  Simulate step says that the window cannot simulate a two-sided
+  project yet where it says why nothing is simulated (until slice 32;
+  since slice 31 the refusal is `dc_app::sim::job::execute`'s, for a
+  plan with a turn).
 
 ## Test plan
 
@@ -1404,6 +1511,33 @@ ends` (acc 203), `a_gouge_on_the_bottom_is_the_bottoms` (acc 203),
 `the_bottom_programs_cut_the_underside_of_turned_stock` (each written
 bottom program parsed back and simulated; acc 204);
 `tests/cli/simulate.rs`: `side_writes_one_faces_picture`.
+As built: `dc_sim::solid::tests::` has the three, with
+`under_is_within_a_cell_on_a_board_of_part_cells`,
+`the_volume_where_the_faces_pass_each_other_is_counted_once`,
+`a_solid_cut_from_the_top_alone_is_the_heightfield` and
+`faces_of_different_stocks_are_refused`. The `dc_job` tests are in a
+file of their own, `tests/two_faces.rs`, on 2.5D operations of both
+sides and both flips: `a_one_sided_project_plans_and_is_asked_as_
+before`, `the_plan_has_the_turn_between_the_sides`,
+`pockets_from_both_sides_meet_or_leave_their_web` (the through cut and
+the web against their closed forms; each face's design and uncut
+material), `a_bottom_hole_mapped_back_is_where_the_top_sees_it`,
+`a_cut_through_from_the_bottom_is_open_and_its_tabs_stand_at_the_top`
+(a move below the bed of the turned stock; a Profile's tabs; the part
+a piece of its own without them),
+`the_turned_project_simulates_to_the_mirrored_solid`,
+`playback_through_the_turn_ends_where_the_build_ends` (acc 203),
+`a_gouge_on_the_bottom_is_the_bottoms` (acc 203, with a Pocket into a
+cube's underside) and
+`the_bottom_programs_cut_the_underside_of_turned_stock` (acc 204, for
+a Pocket and a Drill on three post-processors). `tests/cli/simulate.rs`
+has `a_two_sided_project_is_reported_and_pictured_a_side` beside
+`side_writes_one_faces_picture`. **Waiting:** on slice 28,
+`the_ball_stands_within_tolerance_on_both_faces`,
+`a_band_left_is_uncut_on_both_faces` (acc 199) and the ball and the
+spoon in `the_bottom_programs_cut_the_underside_of_turned_stock`; on
+slice 29, `the_cut_round_the_ball_is_open_except_at_its_tabs` (acc
+200, 203) and a model tab's body in `Solid::pieces`.
 
 **The window, simulate (slice 32)** `dreamcarve_app`
 `tests/sides.rs`: `the_turn_marker_stops_playback_once`,
