@@ -32,7 +32,10 @@ use std::path::Path;
 
 use dc_job::report::{Line, Part, Written, export_report, export_report_lines};
 use dc_job::setup_sheet::{self, Label};
-use dc_job::summary::{by_board, describe_estimated_time, describe_share_times};
+use dc_job::summary::{
+    by_board, by_setup, describe_estimated_time, describe_share_times, setup_heading,
+    turn_instruction,
+};
 use dc_job::{Built, EmitOp, EstimateConfig, Estimates, Findings, ProgramSplit, ProgramSummary};
 use dc_project::{Board, Project};
 
@@ -142,6 +145,7 @@ impl Request {
             options,
         } = self;
         let grouped = by_board(&project);
+        let setups = by_setup(&project);
         let board = if grouped {
             options.boards.board()
         } else {
@@ -155,6 +159,7 @@ impl Request {
                 programs: Vec::new(),
                 findings: Findings::default(),
                 by_board: grouped,
+                by_setup: setups,
                 total_line: None,
                 generated: Vec::new(),
                 no_board: true,
@@ -175,6 +180,7 @@ impl Request {
         );
         Ready {
             snapshot,
+            by_setup: setups,
             project,
             options,
             programs,
@@ -185,6 +191,19 @@ impl Request {
             no_board: false,
         }
     }
+}
+
+/// Where a program stands in its setup ([`Ready::setups`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InSetup {
+    /// What the operator does before this setup, said over its heading:
+    /// the turn, before the bottom side's first program.
+    pub turn: Option<String>,
+    /// The setup's heading, over its first program.
+    pub heading: Option<String>,
+    /// The program's place in its setup, from 1; in the whole export
+    /// when the programs are not listed by setup.
+    pub number: usize,
 }
 
 /// What an export of one snapshot writes, and what it found.
@@ -201,8 +220,12 @@ pub struct Ready {
     /// The build's errors and warnings, as `export` prints them.
     pub findings: Findings,
     /// Whether the programs are listed and named by board (an enabled
-    /// Inlay, #498).
+    /// Inlay, #498): whether there is a board to choose.
     pub by_board: bool,
+    /// Whether the programs are listed and counted by setup
+    /// ([`dc_job::summary::by_setup`]): by board with an Inlay, by side
+    /// in a two-sided project (S28), or both.
+    pub by_setup: bool,
     /// The `Estimated total time: …` line, with several programs.
     pub total_line: Option<String>,
     generated: Vec<EmitOp>,
@@ -225,6 +248,40 @@ impl Ready {
         self.programs
             .is_empty()
             .then(|| Strings::english().get(StrKey::ExportNothing).to_owned())
+    }
+
+    /// Where each program stands in its setup, in run order (the Export
+    /// step's *Program Details* and the result's Files; two-sided
+    /// functional spec, capability 168): a setup's first program has its
+    /// heading over it, a side's or a board's
+    /// ([`dc_job::summary::setup_heading`]), and the bottom side's first
+    /// has the turn before that
+    /// ([`dc_job::summary::turn_instruction`]). The setups are the
+    /// report's: a board and a side, each counted from 1. With one side
+    /// and no Inlay there is no heading and the programs count through.
+    #[must_use]
+    pub fn setups(&self) -> Vec<InSetup> {
+        let mut setup = None;
+        let mut number = 0;
+        self.programs
+            .iter()
+            .map(|summary| {
+                let program = &summary.program;
+                let first = self.by_setup && setup != Some((program.board, program.face));
+                if first {
+                    setup = Some((program.board, program.face));
+                    number = 0;
+                }
+                number += 1;
+                InSetup {
+                    turn: (first && program.face == Some(dc_project::Face::Bottom))
+                        .then(|| turn_instruction(&self.project))
+                        .flatten(),
+                    heading: first.then(|| setup_heading(&self.project, program)),
+                    number,
+                }
+            })
+            .collect()
     }
 
     /// The project snapshot built.
@@ -438,6 +495,8 @@ impl Ready {
             };
             match (part, program) {
                 (Part::Status, _) => status.lines.push(text),
+                // The turn is its setup's row in Files ([`FileRow::turn`]).
+                (Part::Turn, _) => {}
                 (Part::Board, _) => boards.push(text),
                 (Part::Total, _) => totals.push(text),
                 (Part::Note, _) => instructions.notes.push(text),
@@ -453,25 +512,18 @@ impl Ready {
         }
         instructions.steps = steps;
         let not_available = strings.get(StrKey::ExportNotAvailable);
-        let mut board = None;
-        let mut k_in_board = 0;
         let mut headings = boards.into_iter();
         let rows = self
-            .programs
-            .iter()
+            .setups()
+            .into_iter()
             .zip(names)
             .enumerate()
-            .map(|(k, (summary, name))| {
-                let program = &summary.program;
-                let mut heading = None;
-                if self.by_board && board != Some(program.board) {
-                    board = Some(program.board);
-                    k_in_board = 0;
-                    heading = headings.next();
-                }
-                k_in_board += 1;
+            .map(|(k, (setup, name))| {
+                // The report's own heading, in its order.
+                let heading = setup.heading.and_then(|_| headings.next());
                 FileRow {
-                    number: if self.by_board { k_in_board } else { k + 1 },
+                    number: setup.number,
+                    turn: setup.turn,
                     board: heading,
                     name: name.clone(),
                     tool: self.tool(k, strings),
@@ -542,6 +594,7 @@ impl ExportResult {
             .collect();
         let mut files = Vec::new();
         for row in &self.files.rows {
+            files.extend(row.turn.iter().cloned());
             files.extend(row.board.iter().cloned());
             files.extend([
                 row.number.to_string(),
@@ -590,7 +643,12 @@ pub struct FileRow {
     /// Its place in the run order, counted within its board with an
     /// Inlay.
     pub number: usize,
-    /// The board heading over it, when it is its board's first (#498).
+    /// What is done before its setup, when it is the bottom side's
+    /// first: the turn, as the CLI's report says it
+    /// ([`dc_job::summary::turn_instruction`]).
+    pub turn: Option<String>,
+    /// The heading over it, when it is its setup's first: its board's
+    /// (#498), or its side's in a two-sided project (S28).
     pub board: Option<String>,
     /// Its file name.
     pub name: String,

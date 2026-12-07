@@ -35,6 +35,7 @@ fn camera(centre: Point, px_per_mm: f64) -> Camera {
         centre_mm: centre,
         px_per_mm,
         viewport_px: Vec2::new(800.0, 600.0),
+        turned: None,
     }
 }
 
@@ -339,6 +340,7 @@ fn fit_shows_stock_and_shapes() {
             centre_mm: Point::new(-500.0, 900.0),
             px_per_mm: 0.5,
             viewport_px,
+            turned: None,
         };
         cam.fit(bounds);
         let mut tight = false;

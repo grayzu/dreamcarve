@@ -21,7 +21,7 @@
 //! limits absolute.
 
 use dc_geometry::{Point, Rect, Vec2};
-use dc_project::Project;
+use dc_project::{Flip, Project};
 
 use crate::scene::Scene;
 
@@ -78,6 +78,15 @@ pub struct Camera {
     pub px_per_mm: f64,
     /// The viewport's size, logical pixels.
     pub viewport_px: Vec2,
+    /// How the stock lies as it is drawn (two-sided design, "Visual
+    /// design → Which side, at a glance"): `None` as it is set up, the
+    /// top side; on the bottom side, the flip it was turned over by. The
+    /// camera then draws project space mirrored about its own centre,
+    /// left for right or front for back, which is the stock seen lying
+    /// turned over. Every point the Viewport handles stays a point of
+    /// project space: the mirror is here and in the two shaders that
+    /// read the camera, and nowhere else.
+    pub turned: Option<Flip>,
 }
 
 impl Default for Camera {
@@ -88,18 +97,42 @@ impl Default for Camera {
             centre_mm: Point::new(50.0, 50.0),
             px_per_mm: 5.0,
             viewport_px: Vec2::new(800.0, 600.0),
+            turned: None,
         }
     }
 }
 
 impl Camera {
-    /// Where project point `p` (mm, Y-up) is on the pane: the one Y flip.
+    /// Screen X and screen Y per project X and Y, as signs: (1, −1) for
+    /// the stock as set up (the one Y flip), X negated for a stock
+    /// turned over left to right, Y not flipped for one turned front to
+    /// back. The shaders take [`Camera::mirror`], the same without the Y
+    /// flip, which is theirs not to make.
+    const fn signs(&self) -> (f64, f64) {
+        let (x, y) = self.mirror();
+        (x, y * SCREEN_Y_PER_PROJECT_Y)
+    }
+
+    /// The mirror the turned stock is drawn by, as a sign for each axis
+    /// of project space: (1, 1) on the top side, (−1, 1) turned over
+    /// left to right, (1, −1) turned over front to back.
+    #[must_use]
+    pub const fn mirror(&self) -> (f64, f64) {
+        match self.turned {
+            None => (1.0, 1.0),
+            Some(Flip::LeftToRight) => (-1.0, 1.0),
+            Some(Flip::FrontToBack) => (1.0, -1.0),
+        }
+    }
+
+    /// Where project point `p` (mm, Y-up) is on the pane: the one Y
+    /// flip, and the mirror of a stock turned over.
     #[must_use]
     pub fn to_screen(&self, p: Point) -> Pos {
+        let (sx, sy) = self.signs();
         Pos {
-            x_px: self.viewport_px.x / 2.0 + (p.x - self.centre_mm.x) * self.px_per_mm,
-            y_px: self.viewport_px.y / 2.0
-                + SCREEN_Y_PER_PROJECT_Y * (p.y - self.centre_mm.y) * self.px_per_mm,
+            x_px: self.viewport_px.x / 2.0 + sx * (p.x - self.centre_mm.x) * self.px_per_mm,
+            y_px: self.viewport_px.y / 2.0 + sy * (p.y - self.centre_mm.y) * self.px_per_mm,
         }
     }
 
@@ -107,10 +140,10 @@ impl Camera {
     /// [`Camera::to_screen`].
     #[must_use]
     pub fn to_world(&self, s: Pos) -> Point {
+        let (sx, sy) = self.signs();
         Point::new(
-            self.centre_mm.x + (s.x_px - self.viewport_px.x / 2.0) / self.px_per_mm,
-            self.centre_mm.y
-                + SCREEN_Y_PER_PROJECT_Y * (s.y_px - self.viewport_px.y / 2.0) / self.px_per_mm,
+            self.centre_mm.x + sx * (s.x_px - self.viewport_px.x / 2.0) / self.px_per_mm,
+            self.centre_mm.y + sy * (s.y_px - self.viewport_px.y / 2.0) / self.px_per_mm,
         )
     }
 
@@ -141,9 +174,10 @@ impl Camera {
         if !(dx_px.is_finite() && dy_px.is_finite()) {
             return;
         }
+        let (sx, sy) = self.signs();
         self.centre_mm = Point::new(
-            self.centre_mm.x - dx_px / self.px_per_mm,
-            self.centre_mm.y - SCREEN_Y_PER_PROJECT_Y * dy_px / self.px_per_mm,
+            self.centre_mm.x - sx * dx_px / self.px_per_mm,
+            self.centre_mm.y - sy * dy_px / self.px_per_mm,
         );
     }
 
@@ -212,11 +246,12 @@ impl Camera {
         }
         // The bounds' centre sits at the centre of what the insets leave:
         // off the pane's by half the difference of each pair, with screen
-        // Y down and project Y up.
+        // Y down and project Y up, and either mirrored for a stock turned
+        // over.
+        let (sx, sy) = self.signs();
         let centre_mm = Point::new(
-            (bounds.min.x + bounds.max.x) / 2.0 - (left - right) / 2.0 / px_per_mm,
-            (bounds.min.y + bounds.max.y) / 2.0
-                - SCREEN_Y_PER_PROJECT_Y * (top - bottom) / 2.0 / px_per_mm,
+            (bounds.min.x + bounds.max.x) / 2.0 - sx * (left - right) / 2.0 / px_per_mm,
+            (bounds.min.y + bounds.max.y) / 2.0 - sy * (top - bottom) / 2.0 / px_per_mm,
         );
         Some((px_per_mm, centre_mm))
     }

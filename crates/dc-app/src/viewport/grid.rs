@@ -133,6 +133,7 @@ mod tests {
             centre_mm: Point::new(0.0, 0.0),
             px_per_mm,
             viewport_px: Vec2::new(800.0, 600.0),
+            turned: None,
         }
     }
 

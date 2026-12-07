@@ -855,8 +855,10 @@ fn boards(ui: &mut Ui, strings: &Strings, export: &Export, out: &mut Vec<Action>
     });
 }
 
-/// The programs: one striped row per program, grouped by board with an
-/// Inlay: its number and file, its estimate and Z range on the right;
+/// The programs: one striped row per program, grouped by setup
+/// (`Ready::setups`): by board with an Inlay, by side in a two-sided
+/// project with the turn said between the sides, whichever side is
+/// shown: its number and file, its estimate and Z range on the right;
 /// its tool and operations under them; then the step before it as
 /// `export` prints it: *Program Details*' body. One program for all
 /// tools says how many tools and tool changes it has where a tool run's
@@ -866,26 +868,27 @@ fn boards(ui: &mut Ui, strings: &Strings, export: &Export, out: &mut Vec<Action>
 fn programs(ui: &mut Ui, app: &App, ready: &Ready, stem: &str) {
     let strings = app.strings();
     let palette = Palette::current(ui);
-    let project = ready.project();
     let names = ready.names(stem);
     let not_available = strings.get(StrKey::ExportNotAvailable);
-    let mut board = None;
-    let mut k_in_board = 0;
-    for (k, (summary, name)) in ready.programs.iter().zip(&names).enumerate() {
+    let setups = ready.setups();
+    for (k, ((summary, name), setup)) in ready.programs.iter().zip(&names).zip(&setups).enumerate()
+    {
         let program = &summary.program;
-        if ready.by_board && board != Some(program.board) {
-            board = Some(program.board);
-            k_in_board = 0;
+        // The turn, a row of its own between the sides.
+        if let Some(turn) = &setup.turn {
+            ui.add_space(4.0);
+            turn_row(ui, turn);
+        }
+        if let Some(heading) = &setup.heading {
             ui.add_space(4.0);
             wrapped(
                 ui,
-                &dc_job::summary::board_heading(project, program.board),
+                heading,
                 TextStyle::Name(theme::TITLE.into()),
                 palette.text_primary,
             );
         }
-        k_in_board += 1;
-        let number = if ready.by_board { k_in_board } else { k + 1 };
+        let number = setup.number;
         let tool = ready.tool(k, strings);
         let runs = ready.runs(k, strings);
         let estimate = ready
@@ -991,6 +994,22 @@ fn programs(ui: &mut Ui, app: &App, ready: &Ready, stem: &str) {
     for line in ready.left_out() {
         wrapped(ui, &line, TextStyle::Small, palette.text_secondary);
     }
+}
+
+/// What is done between the sides of a two-sided project, as a row of
+/// its own before the bottom side's programs: *Turn the stock over, left
+/// to right, …* on the information tone, where it cannot be read as a
+/// program.
+pub(crate) fn turn_row(ui: &mut Ui, turn: &str) {
+    let palette = Palette::current(ui);
+    egui::Frame::NONE
+        .fill(palette.status_info.tint)
+        .corner_radius(theme::CONTROL_RADIUS_PX)
+        .inner_margin(egui::Margin::symmetric(8, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            wrapped(ui, turn, TextStyle::Body, palette.status_info.text);
+        });
 }
 
 /// One tool run of one program for all tools, under the program's own

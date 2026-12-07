@@ -2165,6 +2165,141 @@ mod tests {
         assert_eq!(floats(&bytes)[3..6], [0.0, 0.0, 1.0], "wound from above");
     }
 
+    /// The mesh pass under a mirror (two-sided design, "The renderer";
+    /// slice 25 left it unchecked): a model placed by a matrix that
+    /// mirrors it. Three placements of the committed two-sided
+    /// project's model are sent as the pass sends them: the project's
+    /// own; the same under an instance mirrored in plan (the Mirror
+    /// command's, a determinant below 0); and the bottom side's view of
+    /// it, the model seen from below under the turn's plan mirror, which
+    /// together are the solid turned over. In each, every face's
+    /// direction as the vertex shader maps it (`normal_map`) looks away
+    /// from the solid's middle, so it is lit from outside. The winding
+    /// as placed is reversed exactly where the placement mirrors, which
+    /// is why the pass may cull nothing, and it culls nothing.
+    #[test]
+    fn a_mirrored_model_is_sent_with_its_faces_looking_outward() {
+        use dc_app::sim::{model_place, model_surface};
+        use dc_geometry::{Point3, Transform};
+        use dc_project::Face;
+
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../dc-project/tests/fixtures/dcv/v33/two-sided.dcv"
+        );
+        let project = dc_project::load(&std::fs::read(path).unwrap())
+            .unwrap()
+            .project;
+        let thickness_mm = project.stock.thickness_mm.unwrap();
+        let view = project.on_side(Face::Bottom).unwrap();
+        let placed = |project: &dc_project::Project, mirror: Option<Transform>| {
+            let model = project.models.first().expect("the fixture has a model");
+            let instance = project
+                .instances
+                .iter()
+                .find(|instance| {
+                    project.definitions[&instance.definition].model.as_ref() == Some(&model.id)
+                })
+                .expect("an instance places it");
+            let natural = dc_job::model::local_box(model).unwrap().natural_height_mm;
+            let transform = mirror.map_or(instance.transform, |m| instance.transform.then(m));
+            let place = model_place(
+                transform,
+                natural,
+                instance.z_top_mm.unwrap(),
+                instance.z_bottom_mm.unwrap(),
+            );
+            (model_surface(model).expect("a mesh"), place)
+        };
+        let cases = [
+            ("as placed", placed(&project, None), false),
+            (
+                "mirrored in plan",
+                placed(&project, Some(Transform::scale(-1.0, 1.0))),
+                true,
+            ),
+            ("seen from below, turned over", placed(&view, None), true),
+        ];
+        let mut spans = Vec::new();
+        for (what, (mesh, place), mirrors) in cases {
+            assert_eq!(place.determinant() < 0.0, mirrors, "{what}");
+            let bytes = mesh_bytes(&mesh);
+            let numbers = floats(&bytes);
+            let corners: Vec<[f32; 6]> = numbers.as_chunks::<6>().0.to_vec();
+            assert_eq!(corners.len(), mesh.triangles().len() * 3, "{what}");
+            let normals = normal_map(place);
+            let at = |c: &[f32; 6]| {
+                place.apply(Point3::new(
+                    f64::from(c[0]),
+                    f64::from(c[1]),
+                    f64::from(c[2]),
+                ))
+            };
+            let mapped = |c: &[f32; 6]| {
+                let n = [f64::from(c[3]), f64::from(c[4]), f64::from(c[5])];
+                // As `vs_model`: the map's rows as the matrix's columns.
+                let [x, y, z] = normals;
+                [
+                    x[0] * n[0] + y[0] * n[1] + z[0] * n[2],
+                    x[1] * n[0] + y[1] * n[1] + z[1] * n[2],
+                    x[2] * n[0] + y[2] * n[1] + z[2] * n[2],
+                ]
+            };
+            let points: Vec<Point3> = corners.iter().map(at).collect();
+            #[allow(clippy::cast_precision_loss, reason = "a few corners")]
+            let count = points.len() as f64;
+            let middle = points.iter().fold([0.0; 3], |m, p| {
+                [m[0] + p.x / count, m[1] + p.y / count, m[2] + p.z / count]
+            });
+            let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            for (three, placed) in corners
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .zip(points.as_chunks::<3>().0)
+            {
+                let [a, b, c] = placed;
+                let centre = [
+                    (a.x + b.x + c.x) / 3.0 - middle[0],
+                    (a.y + b.y + c.y) / 3.0 - middle[1],
+                    (a.z + b.z + c.z) / 3.0 - middle[2],
+                ];
+                let sent = mapped(&three[0]);
+                assert!(
+                    dot(sent, centre) > 0.0,
+                    "{what}: a face's direction looks into the solid"
+                );
+                // The winding as placed, against the direction sent.
+                let (u, v) = (
+                    [b.x - a.x, b.y - a.y, b.z - a.z],
+                    [c.x - a.x, c.y - a.y, c.z - a.z],
+                );
+                let wound = [
+                    u[1] * v[2] - u[2] * v[1],
+                    u[2] * v[0] - u[0] * v[2],
+                    u[0] * v[1] - u[1] * v[0],
+                ];
+                assert_eq!(
+                    dot(wound, sent) < 0.0,
+                    mirrors,
+                    "{what}: the winding is reversed where the placement mirrors"
+                );
+            }
+            let (low, high) = points.iter().fold((f64::MAX, f64::MIN), |(low, high), p| {
+                (low.min(p.z), high.max(p.z))
+            });
+            spans.push((low, high));
+        }
+        // The view's solid is the project's turned over: what was its
+        // underside is its top, measured from the other face.
+        let ((low, high), (turned_low, turned_high)) = (spans[0], spans[2]);
+        assert!((turned_high - (thickness_mm - low)).abs() < 1e-6);
+        assert!((turned_low - (thickness_mm - high)).abs() < 1e-6);
+        // Nothing is culled: a face wound the other way is still drawn.
+        let source = include_str!("renderer.rs");
+        assert!(!source.contains(concat!("cull_mode: ", "Some(")));
+    }
+
     /// The largest model a file may hold fits a buffer of wgpu's default
     /// limit, 256 MiB, with room to spare, and seven of them are kept at
     /// once; past either the model is refused, and the Simulate step

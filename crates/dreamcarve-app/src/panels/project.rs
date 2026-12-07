@@ -430,13 +430,73 @@ fn dropdown<T: Copy + PartialEq>(
     (picked.filter(|p| *p != current), response)
 }
 
-/// The stock's width, height and thickness, then *Fit to shapes*. No
-/// section header: the step's title names them.
+/// The stock's width, height and thickness, **Sides** under them, then
+/// *Fit to shapes*. No section header: the step's title names them.
 fn stock(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
     for field in [Field::StockWidth, Field::StockHeight, Field::StockThickness] {
         field_row(ui, cx, field, true, None, out);
     }
+    sides(ui, cx, out);
     fit_row(ui, cx, out);
+}
+
+/// **Sides**, under Thickness (two-sided functional spec, capabilities
+/// 155 and 157; design, "Visual design → Stock step"): *One* or *Two*,
+/// in place, one undo step; with Two, **Turned over**, each flip with
+/// its diagram, and under it what must stay put between the sides for
+/// the chosen work zero. What validation finds at `stock.sides` marks
+/// the row. *One* cannot be chosen while something of the project means
+/// nothing with one side: the control is off, and the reason is said
+/// under it.
+fn sides(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
+    let rows = dc_app::sides::rows(cx.project, cx.strings);
+    choice_row(ui, cx, Choice::Sides, |ui, problems| {
+        let options = [
+            cx.strings.get(StrKey::ProjectSidesOne),
+            cx.strings.get(StrKey::ProjectSidesTwo),
+        ];
+        let selected = usize::from(rows.sides.is_two());
+        let shown = problem::with_room(ui, problems, |ui| {
+            let width = ui.available_width();
+            ui.add_enabled_ui(rows.one_refused.is_none(), |ui| {
+                segmented(ui, Id::unique("project.sides"), &options, selected, width)
+            })
+        });
+        let shape = (shown.response.rect, theme::pill(theme::CONTROL_PX));
+        let _ = problem::mark(
+            ui,
+            shown.response,
+            cx.strings.get(Choice::Sides.label()),
+            problems,
+            Some(shape),
+            Place::Beside,
+        );
+        if let Some(picked) = shown.inner {
+            out.extend(dc_app::sides::set_two(cx.project, picked == 1).map(Action::run));
+        }
+    });
+    if let Some(reason) = &rows.one_refused {
+        row::hint(ui, reason);
+    }
+    let Some(flip) = rows.sides.flip() else {
+        return;
+    };
+    let row = ui.horizontal(|ui| {
+        row::label(
+            ui,
+            cx.strings.get(StrKey::ProjectSidesTurnedOver),
+            cx.strings.get(StrKey::ProjectSidesTurnedOverHelp),
+            None,
+        );
+        let width = ui.available_width();
+        crate::widgets::side_switch::flip_choice(ui, cx.strings, flip, width)
+    });
+    if let Some(picked) = row.inner {
+        out.extend(dc_app::sides::set_flip(cx.project, picked).map(Action::run));
+    }
+    for note in &rows.notes {
+        row::hint(ui, note);
+    }
 }
 
 /// *Fit to shapes* with the margin typed beside it (capability 61). The

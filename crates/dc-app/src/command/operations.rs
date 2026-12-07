@@ -6,7 +6,7 @@
 //! operation kind shares, which tool an operation uses, and the field an
 //! edit changed, for its label.
 
-use dc_project::{InstanceId, Operation, OperationId, Project, ToolId};
+use dc_project::{Face, InstanceId, Operation, OperationId, Project, ToolId};
 
 use crate::error::CommandError;
 use crate::strings::{StrKey, Strings};
@@ -83,6 +83,53 @@ pub(super) fn reorder(
     let operation = project.operations.remove(from);
     project.operations.insert(to, operation);
     Ok(())
+}
+
+/// `MoveOperationToSide`: operation `id` on side `face` of a two-sided
+/// project, every other setting as it was (two-sided functional spec,
+/// capability 160, acceptance 195). A Profile takes the placed tabs it
+/// alone cut round with it: those on its targets and on the side it
+/// leaves that no other Profile of that side targets, which would
+/// otherwise stand on a side where nothing crosses them.
+pub(super) fn move_to_side(
+    project: &Project,
+    id: &OperationId,
+    face: Face,
+) -> Result<Project, CommandError> {
+    let at = index_of(project, id)?;
+    if !project.stock.sides.is_two() {
+        return Err(CommandError::OneSided);
+    }
+    let Some(operation) = project.operations.get(at) else {
+        return Err(CommandError::UnknownOperation { id: id.clone() });
+    };
+    let from = operation.face();
+    if from == face {
+        return Err(CommandError::NothingToDo);
+    }
+    let mut next = project.clone();
+    if matches!(operation, Operation::Profile(_)) {
+        let shared = |instance: &InstanceId| {
+            project.operations.iter().any(|other| {
+                other.id() != id
+                    && other.face() == from
+                    && matches!(other, Operation::Profile(_))
+                    && other.targets().contains(instance)
+            })
+        };
+        for tab in &mut next.tabs {
+            if tab.face == from
+                && operation.targets().contains(&tab.instance)
+                && !shared(&tab.instance)
+            {
+                tab.face = face;
+            }
+        }
+    }
+    if let Some(slot) = next.operations.get_mut(at) {
+        *slot = operation.clone().with_face(face);
+    }
+    Ok(next)
 }
 
 /// `DuplicateOperation`: a copy under the next free `op<n>`, named

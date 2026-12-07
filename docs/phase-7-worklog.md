@@ -1455,6 +1455,60 @@ spec it belongs to.
   written by the code before the slice.
   **The gate** (on `5dda816c`; the merge adds only this worklog):
   clean; 4,885 tests pass, 0 fail, 59 are ignored.
+- **Slice 27, the window's sides, 2026-12-06** (built beside slice 28;
+  each "as built" is in `two-sided-design.md`, "Visual design").
+  **The mirror is in the camera.** The design had the Scene hold the
+  bottom view. Every Viewport tool reads the project and the Scene
+  together and writes commands in project space, so the Scene stays in
+  project space and `Camera::turned` draws it mirrored about the
+  pane's centre (`to_screen`, `to_world`, `pan`, the fit, and a
+  `mirror` in the two shaders' camera uniform). The stock stays on the
+  same rectangle of the pane, and drawing, moving, node editing and
+  tabs work on the bottom with the commands they have. What is made or
+  read in the bottom's frame goes through `Turn`: a bottom run is
+  `to_project` in plan with its Z as cut, and the read-out, the origin
+  and park marks, the axes, the grid and the grid snap are the
+  machine's for the side.
+  **Two commands**, each one undo step: `SetSides` (One refused by
+  name, `CommandError::KeepsTwoSides`, for the four cases settled
+  2026-12-06) and `MoveOperationToSide`, which takes a Profile's own
+  placed tabs with it (those no other Profile of the side it leaves
+  cuts round).
+  **`App::face`** is session state: the list, the Scene's operations
+  and Profile tabs, a new operation and a new tab are the side
+  shown's; the editor closes on an operation of the other side, and
+  opening one shows its side.
+  **Program Details** is `Ready::setups`: heading by setup (a side, a
+  board, or *Top side, female board, …* with an Inlay), each counted
+  from 1, the turn a row before the bottom's first program; the export
+  result's Files the same.
+  **One-sided invariance:** `a_one_sided_project_is_shown_as_it_was`
+  (every checked project: one Scene for either face, every row, no
+  switch, no chip, the camera not turned, the headings as they were)
+  and `a_one_sided_project_shows_no_sides` in the window. The one new
+  thing a one-sided project shows is the Stock step's **Sides** row,
+  reading *One*. No committed picture was taken again: any picture of
+  the Stock step is now without that row until slice 36 retakes them.
+  **The mesh pass under a mirror** (left open by slice 25):
+  `a_mirrored_model_is_sent_with_its_faces_looking_outward` sends the
+  fixture's model as placed, under a plan mirror, and as the bottom
+  view has it; every face's direction through `normal_map` looks
+  outward, the winding as placed is reversed exactly where the
+  placement mirrors, and the pass culls nothing. The Model layer still
+  draws the project's models (design, "The renderer"); on the 2D
+  Viewport a model's picture is of the model seen from the side shown.
+  **Departures, for the maintainer:** `T` and `B` are not bound to the
+  switch (`T` is the Tab tool, `B` breaks a path); the Viewport's
+  switch and chip are a pill at the bottom right, not the top left,
+  and show on every step with the 2D Viewport; the flip line has no
+  turn glyph; the switch does not scroll Program Details.
+  **Not checked by anyone's eye but one dumped frame:** how the pill,
+  the flip diagrams and the turn row look in both themes; the pointer
+  shapes on the handles and the sign of a rotation read-out on the
+  mirrored view; a model's picture from below on a real mesh.
+  **Still refused, and shown:** surface operations of a two-sided
+  project on their rows (slice 28); the Simulate step's refusal
+  (slices 31, 32).
 
 ## Where it stands
 
@@ -1696,7 +1750,7 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | 24 | The shapes. `lens`, the ball, `spoon`, `TwoFaced` (`dc-geometry`, test-support); with it, no empty tool-change program and a rough that cut nothing clears nothing | done |
 | 25 | The mirror. `Turn` (the two formulas, once), `Project::turned` and `on_side` (a side view is an ordinary project, its operations all on its top), the model seen from below (`z → h − z` with the instance's plan mirror: a half turn), a heightmap's flat base, `Model::key` by face, `dc_job::sides::to_project`, the handedness written out for slice 26; the generators and the safety pass still refuse | done |
 | 26 | Programs a side, 2.5D. `dc_job::build` on views, `EmitOp`'s face, setups, names, the header lines, S28, `export --side` | done |
-| 27 | The window, sides. The Stock step's Sides, the switch, the Bottom view, the per-side list, Program Details | |
+| 27 | The window, sides. The Stock step's Sides and Turned over, the side switch (`App::face`), the Bottom view (one mirror, in the camera), the list and the Scene of the side shown, a new operation and a new tab on it, an operation moved to the other side, Program Details by setup with the turn | done |
 | 28 | Surfaces from below, and the edge line. `Rim`'s lowest and `edge_at`, *Past the edge line* in `continued_at`, both surface kinds on the bottom, the safety pass on six post-processors | |
 | 29 | Model tabs in the surface. Footprints, every strategy, S23 on a tab | |
 | 30 | Never loose. `left_beside`, `holding`, `PartLoose` in `project_checks` and in `emit_programs`, `part_on_one_tab`, `side_order` | |

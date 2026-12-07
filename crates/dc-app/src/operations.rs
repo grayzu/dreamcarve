@@ -45,9 +45,9 @@
 use dc_geometry::as_circle;
 use dc_project::{
     BitmapId, BoreOp, Boundary, ClearanceStrategy, CutDirection, DrillCycle, DrillOp, EngraveOp,
-    Entry, FinishDirection, FinishStrategy, InlayOp, InstanceId, MaleBoard, Operation, OperationId,
-    PocketOp, Project, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, Tool, ToolId, ToolKind,
-    VCarveOp, VCarveStrategy, WallPass,
+    Entry, Face, FinishDirection, FinishStrategy, InlayOp, InstanceId, MaleBoard, Operation,
+    OperationId, PocketOp, Project, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, Tool, ToolId,
+    ToolKind, VCarveOp, VCarveStrategy, WallPass,
 };
 
 use crate::app::App;
@@ -633,6 +633,27 @@ pub fn add(
     selected: &[InstanceId],
     pictures: &[BitmapId],
 ) -> Option<Command> {
+    add_on(project, strings, kind, selected, pictures, Face::Top)
+}
+
+/// [`add`] on side `face` of a two-sided project (two-sided functional
+/// spec, capability 160: "a new operation is added to the side being
+/// looked at"). With one side the operation is the top's, whatever
+/// `face` says.
+#[must_use]
+pub fn add_on(
+    project: &Project,
+    strings: &Strings,
+    kind: Kind,
+    selected: &[InstanceId],
+    pictures: &[BitmapId],
+    face: Face,
+) -> Option<Command> {
+    let face = if project.stock.sides.is_two() {
+        face
+    } else {
+        Face::Top
+    };
     if !add_menu(project, strings, selected, pictures)
         .available
         .contains(&kind)
@@ -645,7 +666,7 @@ pub fn add(
     } else {
         new_operation(project, strings, kind, &cuttable(project, selected))?
     };
-    Some(Command::AddOperation(operation))
+    Some(Command::AddOperation(operation.with_face(face)))
 }
 
 /// Moving operation `id` to position `to`, or `None` when it is there.
@@ -654,6 +675,21 @@ pub fn reorder(project: &Project, id: &OperationId, to: usize) -> Option<Command
     let from = project.operations.iter().position(|o| o.id() == id)?;
     (from != to && to < project.operations.len())
         .then(|| Command::ReorderOperation { id: id.clone(), to })
+}
+
+/// Moving operation `id` to row `to` of `rows`, the list as shown
+/// ([`rows`]: one side's operations in a two-sided project): it takes
+/// the place in the project's list of the row that is there, so the
+/// other side's operations keep their order among themselves and it
+/// keeps its side. `None` when it is there, or `to` is no row.
+#[must_use]
+pub fn reorder_shown(
+    project: &Project,
+    rows: &[ListRow],
+    id: &OperationId,
+    to: usize,
+) -> Option<Command> {
+    reorder(project, id, rows.get(to)?.position)
 }
 
 /// The palette index of the colour of the operation at `position` in the
@@ -701,6 +737,13 @@ pub enum Status {
 pub struct ListRow {
     /// The operation.
     pub id: OperationId,
+    /// Its place in the project's list, from 0: the row's own place with
+    /// one side, and what [`reorder_shown`] moves by with two.
+    pub position: usize,
+    /// The side it could be moved to, in a two-sided project: the one it
+    /// is not on (its row's *Move to the bottom side*, or *top*). `None`
+    /// with one side.
+    pub other_side: Option<Face>,
     /// Its kind, for the glyph.
     pub kind: Kind,
     /// The palette index of its colour ([`colour`]): its glyph's, and its
@@ -785,17 +828,23 @@ pub fn shown_for_shape(
         .map(|op| op.id().clone())
 }
 
-/// The list's rows, in cut order (capability 65).
+/// The list's rows, in cut order (capability 65): in a two-sided
+/// project, those of the side shown ([`App::face`]; two-sided functional
+/// spec, capability 160), each with the colour of its place in the whole
+/// list.
 #[must_use]
 pub fn rows(app: &App) -> Vec<ListRow> {
     let project = app.project();
     let strings = app.strings();
     let findings = app.warnings();
     let generation = app.generation();
+    let two_sided = project.stock.sides.is_two();
+    let face = app.face();
     project
         .operations
         .iter()
         .enumerate()
+        .filter(|(_, op)| !two_sided || op.face() == face)
         .map(|(index, op)| {
             let kind = Kind::of(op);
             let tool = project
@@ -828,6 +877,8 @@ pub fn rows(app: &App) -> Vec<ListRow> {
             };
             ListRow {
                 id: op.id().clone(),
+                position: index,
+                other_side: two_sided.then(|| op.face().other()),
                 kind,
                 colour: colour_at(index),
                 name: op.name().to_owned(),

@@ -38,6 +38,10 @@ struct Camera {
     minor_alpha: f32,
     // 1 to colour cutting moves by depth, 0 by operation.
     by_depth: f32,
+    // The mirror a stock turned over is drawn by, a sign for each axis:
+    // (1, 1) for the top side, X negated turned over left to right, Y
+    // negated turned over front to back (`dc_app::Camera::mirror`).
+    mirror: vec2<f32>,
 };
 
 struct Style {
@@ -87,7 +91,7 @@ struct VertexOut {
 
 // A project point, mm, as physical pixels from the pane's centre (Y-up).
 fn to_px(p: vec2<f32>) -> vec2<f32> {
-    return (p - camera.centre_mm) * camera.px_per_mm;
+    return (p - camera.centre_mm) * camera.px_per_mm * camera.mirror;
 }
 
 @vertex

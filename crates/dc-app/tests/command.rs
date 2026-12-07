@@ -107,6 +107,15 @@ fn plaque_with_picture() -> Project {
         .expect("the picture imports")
 }
 
+/// `project` cut from both faces, turned over left to right.
+fn two_sided(project: &Project) -> Project {
+    Command::SetSides(dc_project::Sides::Two {
+        flip: dc_project::Flip::LeftToRight,
+    })
+    .apply(project)
+    .expect("a stock is given two sides")
+}
+
 /// The name of a `Command` variant, exhaustively: a variant added without
 /// a case in [`every_command`] fails to compile here.
 fn kind(command: &Command) -> &'static str {
@@ -145,6 +154,8 @@ fn kind(command: &Command) -> &'static str {
         Command::ReorderOperation { .. } => "ReorderOperation",
         Command::SetOperationEnabled { .. } => "SetOperationEnabled",
         Command::DuplicateOperation(_) => "DuplicateOperation",
+        Command::SetSides(_) => "SetSides",
+        Command::MoveOperationToSide { .. } => "MoveOperationToSide",
         Command::DeleteOperation(_) => "DeleteOperation",
         Command::PlaceTabs { .. } => "PlaceTabs",
         Command::AddTab(_) => "AddTab",
@@ -484,6 +495,19 @@ fn every_command() -> Vec<(Project, Command)> {
             },
         ),
         (plaque.clone(), Command::DuplicateOperation(op("op1"))),
+        (
+            plaque.clone(),
+            Command::SetSides(dc_project::Sides::Two {
+                flip: dc_project::Flip::LeftToRight,
+            }),
+        ),
+        (
+            two_sided(&plaque),
+            Command::MoveOperationToSide {
+                id: op("op1"),
+                side: dc_project::Face::Bottom,
+            },
+        ),
         (plaque.clone(), Command::DeleteOperation(op("op3"))),
         (plaque.clone(), Command::PlaceTabs { op: op("op4") }),
         (plaque.clone(), Command::AddTab(new_tab())),

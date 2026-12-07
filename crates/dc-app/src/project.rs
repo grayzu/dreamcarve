@@ -376,6 +376,9 @@ pub enum Choice {
     OriginXy,
     /// `origin.z`: the stock's top or bottom.
     OriginZ,
+    /// `stock.sides`: one side or two (two-sided functional spec,
+    /// capability 155).
+    Sides,
     /// `post_processor.id`: the bundled definition.
     Post,
     /// `post_processor.spindle_control`.
@@ -392,9 +395,10 @@ pub enum Choice {
 
 impl Choice {
     /// Every chosen row of the project's settings.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::OriginXy,
         Self::OriginZ,
+        Self::Sides,
         Self::Post,
         Self::SpindleControl,
         Self::ToolChangeMode,
@@ -409,6 +413,7 @@ impl Choice {
         match self {
             Self::OriginXy => "origin.xy",
             Self::OriginZ => "origin.z",
+            Self::Sides => "stock.sides",
             Self::Post => "post_processor.id",
             Self::SpindleControl => "post_processor.spindle_control",
             Self::ToolChangeMode => "post_processor.tool_change_mode",
@@ -424,6 +429,7 @@ impl Choice {
         match self {
             Self::OriginXy => StrKey::ProjectOriginXy,
             Self::OriginZ => StrKey::ProjectOriginZ,
+            Self::Sides => StrKey::ProjectSidesLabel,
             Self::Post => StrKey::ProjectPostController,
             Self::SpindleControl => StrKey::ProjectPostSpindle,
             Self::ToolChangeMode => StrKey::ProjectPostToolChange,
@@ -439,6 +445,7 @@ impl Choice {
         match self {
             Self::OriginXy => StrKey::ProjectOriginXyHelp,
             Self::OriginZ => StrKey::ProjectOriginZHelp,
+            Self::Sides => StrKey::ProjectSidesHelp,
             Self::Post => StrKey::ProjectPostControllerHelp,
             Self::SpindleControl => StrKey::ProjectPostSpindleHelp,
             Self::ToolChangeMode => StrKey::ProjectPostToolChangeHelp,

@@ -213,7 +213,7 @@ fn shown_step(state: &FrameState<'_>) -> Step {
 /// The current step: its title and summary, then its content.
 fn step(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     let step = shown_step(state);
-    title(ui, state, step);
+    title(ui, state, step, out);
     match step {
         Step::Design => design(ui, state, out),
         Step::Stock => panels::project::stock_step(ui, state, out),
@@ -226,7 +226,7 @@ fn step(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
 
 /// A step's title, 18-px SemiBold, over its one-line summary in
 /// text.secondary.
-fn title(ui: &mut Ui, state: &FrameState<'_>, step: Step) {
+fn title(ui: &mut Ui, state: &FrameState<'_>, step: Step, out: &mut Vec<Action>) {
     let palette = Palette::current(ui);
     let strings = state.app.strings();
     let name = strings.get(step.label());
@@ -245,6 +245,32 @@ fn title(ui: &mut Ui, state: &FrameState<'_>, step: Step) {
         font,
         palette.text_primary,
     );
+    // The side switch, at the same place in the header of each step
+    // that shows operations, in a two-sided project only (two-sided
+    // design, "Visual design → The side switch"). It takes no room of
+    // its own, so a one-sided project's header is what it was.
+    if matches!(step, Step::Operations | Step::Simulate | Step::Export)
+        && dc_app::sides::switched(state.app.project())
+    {
+        use crate::widgets::side_switch::{HEADER_SWITCH_PX, SWITCH_PX, side_switch};
+        let size = egui::vec2(SWITCH_PX, HEADER_SWITCH_PX);
+        let at = egui::Rect::from_min_size(
+            egui::pos2(
+                rect.right() - MARGIN_PX - size.x,
+                rect.center().y - size.y / 2.0,
+            ),
+            size,
+        );
+        let mut held = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("dc.step.side")
+                .max_rect(at)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        if let Some(face) = side_switch(&mut held, "step", strings, state.app.face(), size) {
+            out.push(Action::ShowSide(face));
+        }
+    }
     ui.add_space(2.0 - spacing);
     let summary = dc_app::steps::summary(state.app, &state.session, step);
     // The Simulate step's gouges (phase 7, capability 152, open question

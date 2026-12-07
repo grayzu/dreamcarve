@@ -79,6 +79,7 @@ fn camera_on(project: &Project) -> Camera {
         centre_mm: Point::new(0.0, 0.0),
         px_per_mm: 1.0,
         viewport_px: Vec2::new(1200.0, 800.0),
+        turned: None,
     };
     camera.fit(dc_geometry::Rect {
         min: Point::new(0.0, 0.0),

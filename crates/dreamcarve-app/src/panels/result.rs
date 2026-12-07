@@ -191,6 +191,10 @@ fn files(ui: &mut Ui, strings: &Strings, result: &ExportResult) {
     };
     table_row(ui, header, columns, None, true, &[]);
     for (k, row) in result.files.rows.iter().enumerate() {
+        if let Some(turn) = &row.turn {
+            ui.add_space(4.0);
+            crate::panels::export::turn_row(ui, turn);
+        }
         if let Some(board) = &row.board {
             ui.add_space(4.0);
             wrapped(

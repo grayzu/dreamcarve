@@ -79,12 +79,12 @@ impl Views {
     /// caller looks again soon.
     pub(super) fn follow(&mut self, models: &[SceneModel]) -> bool {
         self.views
-            .retain(|key, _| models.iter().any(|model| model.key == *key));
+            .retain(|key, _| models.iter().any(|model| model.picture_key == *key));
         let mut building = false;
         for model in models.iter().filter(|model| model.visible) {
             let view = self
                 .views
-                .remove(&model.key)
+                .remove(&model.picture_key)
                 .unwrap_or_else(|| start(model));
             let view = match view {
                 View::Building(landing) => match landing.try_recv() {
@@ -95,7 +95,7 @@ impl Views {
                 other => other,
             };
             building |= matches!(view, View::Building(_));
-            self.views.insert(model.key, view);
+            self.views.insert(model.picture_key, view);
         }
         building
     }
@@ -128,7 +128,7 @@ impl Views {
 fn start(model: &SceneModel) -> View {
     let (send, landing) = mpsc::channel();
     // The model's geometry is behind an `Arc`: this copies none of it.
-    let model = model.model.clone();
+    let model = model.picture.clone();
     let spawned = std::thread::Builder::new()
         .name("dreamcarve-model-view".to_owned())
         .spawn(move || {
@@ -198,13 +198,13 @@ pub(super) fn quads(
     models
         .iter()
         .filter(|model| model.visible)
-        .filter_map(|model| Some((model, views.of(model.key)?)))
+        .filter_map(|model| Some((model, views.of(model.picture_key)?)))
         .flat_map(|(model, made)| {
             let plan = made.plan;
             places(&model.instance, model.transform, dragged)
                 .into_iter()
                 .map(move |placement| PictureQuad {
-                    key: model.key,
+                    key: model.picture_key,
                     pixels: Arc::clone(&made.shade),
                     mips: Some(Arc::clone(&made.mips)),
                     rect_mm: [
@@ -216,7 +216,7 @@ pub(super) fn quads(
                     opacity: 1.0,
                     placement: placement.coeffs().map(renderer::gpu_f32),
                     tint: made.heights.as_ref().map(|heights| PictureTint {
-                        key: heights_key(model.key),
+                        key: heights_key(model.picture_key),
                         heights: Arc::clone(heights),
                         low: rgb(palette.model_tint_low),
                         high: rgb(palette.model_tint_high),

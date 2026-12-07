@@ -1279,6 +1279,63 @@ pub(super) struct Place {
     pub opacity: f32,
 }
 
+/// The side pill, at the pane's bottom right, in a two-sided project
+/// only (two-sided design, "Visual design → The side switch" and "Which
+/// side, at a glance"): the side switch, and while the bottom side is
+/// shown the chip that says so, *Bottom side · turned over left to
+/// right*, in `status.info`. Its rectangle, when it shows.
+pub(super) fn side(
+    ui: &mut Ui,
+    place: Place,
+    state: &FrameState<'_>,
+    out: &mut Vec<Action>,
+) -> Option<Rect> {
+    use crate::widgets::side_switch::{SWITCH_PX, side_switch};
+    let app = state.app;
+    if !dc_app::sides::switched(app.project()) {
+        return None;
+    }
+    let palette = Palette::current(ui);
+    let strings = app.strings();
+    let chip = dc_app::sides::chip(app);
+    let small = TextStyle::Small.resolve(ui.style());
+    let chip_px = chip.as_ref().map_or(0.0, |text| {
+        ui.painter()
+            .layout_no_wrap(text.clone(), small.clone(), palette.status_info.text)
+            .size()
+            .x
+            + GAP_PX
+            + 8.0
+    });
+    let padding = (PILL_PX - CONTROL_PX) / 2.0;
+    let width = 2.0 * padding + SWITCH_PX + chip_px;
+    let rect = Rect::from_min_size(
+        egui::pos2(
+            place.right - INSET_PX - width,
+            place.bottom - INSET_PX - PILL_PX,
+        ),
+        egui::vec2(width, PILL_PX),
+    );
+    pill(ui, rect, "side", place.opacity, |ui| {
+        if let Some(text) = &chip {
+            ui.add_space(8.0);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(text)
+                        .text_style(TextStyle::Small)
+                        .color(palette.status_info.text),
+                )
+                .selectable(false),
+            );
+        }
+        let size = egui::vec2(SWITCH_PX, CONTROL_PX);
+        if let Some(face) = side_switch(ui, "viewport", strings, app.face(), size) {
+            out.push(Action::ShowSide(face));
+        }
+    });
+    Some(rect)
+}
+
 /// Draws the three groups over the pane.
 pub(super) fn show(
     ui: &mut Ui,

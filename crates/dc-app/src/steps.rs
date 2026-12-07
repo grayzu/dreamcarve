@@ -438,7 +438,7 @@ pub fn summary(app: &App, session: &Session, step: Step) -> String {
                 ("height", height.as_str()),
                 ("unit", units::suffix(units)),
             ];
-            match project.stock.thickness_mm {
+            let stock = match project.stock.thickness_mm {
                 Some(thickness_mm) => {
                     let thickness = length(thickness_mm);
                     let mut args = size.to_vec();
@@ -446,6 +446,14 @@ pub fn summary(app: &App, session: &Session, step: Step) -> String {
                     strings.fmt(StrKey::StepsSummaryStock, &args)
                 }
                 None => strings.fmt(StrKey::StepsSummaryStockNoThickness, &size),
+            };
+            // A stock cut from both faces says so; one side says nothing
+            // new (two-sided functional spec, capability 155).
+            if project.stock.sides.is_two() {
+                [stock.as_str(), strings.get(StrKey::StepsSummaryTwoSides)]
+                    .join(strings.get(StrKey::ProjectSummarySeparator))
+            } else {
+                stock
             }
         }
         Step::Tools if project.tools.is_empty() => text(StrKey::StepsSummaryToolsEmpty),

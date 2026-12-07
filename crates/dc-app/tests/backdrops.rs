@@ -241,6 +241,7 @@ fn a_locked_picture_is_not_picked() {
         centre_mm: Point::new(0.0, 0.0),
         px_per_mm: 4.0,
         viewport_px: Vec2::new(2000.0, 1000.0),
+        turned: None,
     };
     camera.pan(-900.0, 0.0);
     let at = camera.to_screen(Point::new(60.0, 35.0));

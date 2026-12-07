@@ -647,6 +647,7 @@ fn preview(ui: &mut Ui, model: &DrawingImport) {
         ),
         px_per_mm,
         viewport_px: size_px,
+        turned: None,
     };
     #[allow(
         clippy::cast_possible_truncation,

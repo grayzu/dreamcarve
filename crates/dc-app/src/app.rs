@@ -106,6 +106,10 @@ pub struct App {
     /// project just opened.
     links: crate::links::Links,
     scene: Scene,
+    /// The side of a two-sided project being looked at
+    /// ([`App::face`], `crate::sides`). Session state, never saved; the
+    /// top whenever the project has one side.
+    pub(crate) face: dc_project::Face,
     /// How many times the project has been replaced (New, Open, New from
     /// drawing), so the shell can tell a new project from an edit.
     replaced: u64,
@@ -162,6 +166,7 @@ impl App {
             last_resets: Vec::new(),
             links: crate::links::Links::default(),
             scene: Scene::default(),
+            face: dc_project::Face::Top,
             replaced: 0,
         };
         app.refresh_artwork();
@@ -271,6 +276,9 @@ impl App {
         self.source_map = None;
         self.last_resets.clear();
         self.replaced += 1;
+        // Another project is looked at from its top.
+        self.face = dc_project::Face::Top;
+        self.keep_to_side();
         self.refresh_dirty();
         self.refresh_artwork();
         self.refresh_findings();
@@ -834,6 +842,7 @@ impl App {
         {
             self.previewed = None;
         }
+        self.keep_to_side();
         self.refresh_dirty();
         self.refresh_artwork();
         self.refresh_findings();
@@ -853,6 +862,40 @@ impl App {
         }
     }
 
+    /// Holds what is shown to the side shown (`crate::sides`): the top
+    /// in a project with one side; the camera drawing the stock as that
+    /// side has it, about the same point of the table; and the editor
+    /// closed on an operation of the other side, which the list no
+    /// longer shows.
+    fn keep_to_side(&mut self) {
+        let project = self.history.current();
+        if !project.stock.sides.is_two() {
+            self.face = dc_project::Face::Top;
+        }
+        crate::sides::turn_camera(&mut self.view.camera, project, self.face);
+        let face = self.face;
+        let other_side = |id: &OperationId| {
+            project
+                .operations
+                .iter()
+                .any(|op| op.id() == id && op.face() != face)
+        };
+        if self.editing.as_ref().is_some_and(other_side) {
+            self.editing = None;
+        }
+        if self.previewed.as_ref().is_some_and(other_side) {
+            self.previewed = None;
+        }
+    }
+
+    /// Shows side `face` (`crate::sides`, [`App::set_face`]): what
+    /// [`App::keep_to_side`] holds, and the Scene of that side.
+    pub(crate) fn show_side(&mut self, face: dc_project::Face) {
+        self.face = face;
+        self.keep_to_side();
+        self.rebuild_scene();
+    }
+
     /// Builds the Scene of the current snapshot and results under the
     /// next revision.
     fn rebuild_scene(&mut self) {
@@ -863,6 +906,7 @@ impl App {
             &self.generation,
             revision,
             &self.scene,
+            self.face,
         );
         self.refresh_marks();
     }
@@ -1024,6 +1068,18 @@ impl App {
                 .iter()
                 .any(|o| o.id() == id)
         });
+        // The editor shows an operation of the side shown: one of the
+        // other side brings its side with it (a Warnings row's link).
+        let face = self.editing.as_ref().and_then(|id| {
+            let project = self.history.current();
+            let op = project.operations.iter().find(|o| o.id() == id)?;
+            (project.stock.sides.is_two() && op.face() != self.face).then(|| op.face())
+        });
+        if let Some(face) = face {
+            let editing = self.editing.clone();
+            self.show_side(face);
+            self.editing = editing;
+        }
         self.refresh_marks();
     }
 

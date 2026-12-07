@@ -39,6 +39,10 @@ struct Camera {
     minor_alpha: f32,
     // 1 to colour cutting moves by depth, 0 by operation.
     by_depth: f32,
+    // The mirror a stock turned over is drawn by, a sign for each axis:
+    // (1, 1) for the top side, X negated turned over left to right, Y
+    // negated turned over front to back (`dc_app::Camera::mirror`).
+    mirror: vec2<f32>,
 };
 
 struct Quad {
@@ -81,7 +85,7 @@ fn vs_main(@builtin(vertex_index) vertex: u32) -> VertexOut {
         quad.matrix.x * local.x + quad.matrix.z * local.y + quad.offset.x,
         quad.matrix.y * local.x + quad.matrix.w * local.y + quad.offset.y,
     );
-    let p = (p_mm - camera.centre_mm) * camera.px_per_mm;
+    let p = (p_mm - camera.centre_mm) * camera.px_per_mm * camera.mirror;
 
     var out: VertexOut;
     out.position = vec4<f32>(p * 2.0 / camera.viewport_px, 0.0, 1.0);

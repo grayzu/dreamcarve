@@ -73,6 +73,12 @@ pub(crate) fn list(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         panels::side::empty_sentence(ui, app.strings().get(StrKey::AppPanelNoOperations));
         return;
     }
+    // A two-sided project lists the side shown; a side with nothing on
+    // it says how it gets something.
+    if operations::rows(app).is_empty() {
+        panels::side::empty_sentence(ui, app.strings().get(StrKey::OperationsNoneOnSide));
+        return;
+    }
     rows(ui, state, out);
 }
 
@@ -296,7 +302,10 @@ fn rows(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             if ui.input(|i| i.pointer.any_released()) {
                 ui.data_mut(|d| d.remove::<OperationId>(dragging_id()));
                 let to = if slot > from { slot - 1 } else { slot };
-                out.extend(operations::reorder(state.app.project(), &id, to).map(Action::run));
+                // The rows are the side's: the move is among them.
+                out.extend(
+                    operations::reorder_shown(state.app.project(), &rows, &id, to).map(Action::run),
+                );
             }
         },
     );
@@ -393,6 +402,18 @@ fn list_row(ui: &mut Ui, state: &FrameState<'_>, row: &ListRow, out: &mut Vec<Ac
         if ui.button(strings.get(StrKey::OperationsDelete)).clicked() {
             out.push(Action::run(Command::DeleteOperation(row.id.clone())));
             ui.close();
+        }
+        // In a two-sided project, to the other side with its settings
+        // (two-sided functional spec, capability 160).
+        if let Some((command, side)) = dc_app::sides::move_over(state.app.project(), &row.id) {
+            let label = strings.get(match side {
+                dc_project::Face::Top => StrKey::OperationsMoveToTop,
+                dc_project::Face::Bottom => StrKey::OperationsMoveToBottom,
+            });
+            if ui.button(label).clicked() {
+                out.push(Action::run(command));
+                ui.close();
+            }
         }
         // A Profile's tab request, placed as `tabs place` places it (#546).
         let requested = state.app.project().operations.iter().any(|o| {

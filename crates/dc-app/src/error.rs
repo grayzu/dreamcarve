@@ -75,6 +75,14 @@ pub enum CommandError {
     /// A command was given nothing to change.
     #[error("nothing to change")]
     NothingToDo,
+    /// A project was to go back to one side while something of it has a
+    /// meaning only with two (two-sided functional spec, capability
+    /// 155): nothing is deleted silently.
+    #[error("{0}")]
+    KeepsTwoSides(KeepsTwoSides),
+    /// An operation was to move to a side of a project that has one.
+    #[error("the project has one side: set Sides to Two on the Stock step first")]
+    OneSided,
     /// The project has no instance with this id.
     #[error("the project has no shape `{id}`")]
     UnknownInstance {
@@ -215,6 +223,46 @@ pub enum CommandError {
     /// or an unknown tool (capability 64a).
     #[error(transparent)]
     Library(#[from] dc_library::LibraryError),
+}
+
+/// What keeps a project two-sided (capability 155): the first of these
+/// it has, in the order validation names them
+/// (`bottom_side_in_one_sided`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum KeepsTwoSides {
+    /// An operation is on the bottom side.
+    BottomOperation {
+        /// Its name.
+        name: String,
+    },
+    /// A surface operation's *Past the edge line* is not 0.
+    PastEdge {
+        /// Its name.
+        name: String,
+    },
+    /// A Profile's tab is on the bottom side.
+    BottomTab,
+    /// A model has a tab.
+    ModelTab,
+}
+
+impl std::fmt::Display for KeepsTwoSides {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::BottomOperation { name } => write!(
+                f,
+                "“{name}” is on the bottom side: move it to the top side, or delete it"
+            ),
+            Self::PastEdge { name } => write!(
+                f,
+                "“{name}” has Past the edge line set, which only two sides read: set it to 0"
+            ),
+            Self::BottomTab => f.write_str("a tab is on the bottom side: delete it"),
+            Self::ModelTab => {
+                f.write_str("a model has tabs, which only two sides leave: delete them")
+            }
+        }
+    }
 }
 
 impl CommandError {

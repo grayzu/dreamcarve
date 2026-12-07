@@ -154,6 +154,25 @@ pub fn next_tab_id(project: &Project) -> TabId {
 /// (`holds_slug: false`), so a tab on a hole warns `tab_on_hole`.
 #[must_use]
 pub fn add_tab(project: &Project, at: &OutlinePoint, size: TabSize) -> Command {
+    add_tab_on(project, at, size, dc_project::Face::Top)
+}
+
+/// [`add_tab`] on side `face` of a two-sided project: a Profile's tab
+/// belongs to a side (two-sided functional spec, capability 155), the
+/// one being looked at when it is placed. With one side the tab is the
+/// top's, whatever `face` says.
+#[must_use]
+pub fn add_tab_on(
+    project: &Project,
+    at: &OutlinePoint,
+    size: TabSize,
+    face: dc_project::Face,
+) -> Command {
+    let face = if project.stock.sides.is_two() {
+        face
+    } else {
+        dc_project::Face::Top
+    };
     Command::AddTab(PlacedTab {
         id: next_tab_id(project),
         instance: at.instance.clone(),
@@ -164,7 +183,7 @@ pub fn add_tab(project: &Project, at: &OutlinePoint, size: TabSize) -> Command {
         height_mm: size.height_mm,
         shape: size.shape,
         holds_slug: Some(false),
-        face: dc_project::Face::Top,
+        face,
     })
 }
 

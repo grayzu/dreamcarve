@@ -35,6 +35,7 @@ pub mod properties;
 pub mod scene;
 pub mod selection;
 pub mod shape;
+pub mod sides;
 pub mod sim;
 pub mod snap;
 pub mod status;
@@ -54,7 +55,7 @@ pub mod test_support;
 
 pub use app::{App, Opened};
 pub use command::{Command, CopyLink};
-pub use error::CommandError;
+pub use error::{CommandError, KeepsTwoSides};
 pub use generation::{
     FinishJob, Generation, Job, JobResult, OperationResult, Progress, SnapshotId, Work,
 };

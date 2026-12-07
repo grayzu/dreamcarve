@@ -160,12 +160,16 @@ pub enum StyleId {
     /// Construction geometry, closed or open: 1 px, dashed 3/3, in its
     /// own colour (phase 5, capability 100).
     Construction,
+    /// The line a two-sided stock was turned about, drawn across it
+    /// while its bottom side is shown: 1.25 px, dashed 8/5
+    /// (`viewport.flip_line`).
+    FlipLine,
 }
 
 /// The style table's rows, in [`StyleId`] order. The operation colours
 /// follow them in the buffer, eight rows from here (`shader.wgsl`'s
 /// `OP_BASE`).
-pub const STYLE_COUNT: usize = 27;
+pub const STYLE_COUNT: usize = 28;
 /// The operation colour rows after the styles.
 pub const OPERATION_COLOURS: usize = 8;
 
@@ -369,6 +373,7 @@ pub fn styles(palette: &crate::theme::Palette) -> StyleTable {
             solid(per_op, TARGET_HALO_PT),
             dashed(per_op, TARGET_HALO_PT, 4.0, 3.0),
             dashed(palette.viewport_construction, 1.0, 3.0, 3.0),
+            dashed(palette.viewport_flip_line, 1.25, 8.0, 5.0),
         ],
         operations: std::array::from_fn(|k| palette.operation(k)),
         ramp: palette.depth_ramp,
@@ -403,7 +408,7 @@ const SEGMENT_BYTES: usize = 24;
 /// The bytes of one style row.
 const STYLE_BYTES: usize = 32;
 /// The camera uniform's bytes.
-const CAMERA_BYTES: usize = 32;
+const CAMERA_BYTES: usize = 40;
 /// The ramp texture's format: four `f32`s a texel, read by `textureLoad`,
 /// so dark steps keep their precision in linear light.
 const RAMP_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
@@ -571,6 +576,10 @@ pub struct Frame {
     pub centre_mm: [f32; 2],
     /// Logical pixels per millimetre.
     pub px_per_mm: f32,
+    /// The mirror a stock turned over is drawn by, a sign for each axis
+    /// of project space ([`dc_app::Camera::mirror`]): (1, 1) for the
+    /// top side.
+    pub mirror: [f32; 2],
     /// The grid's minor-line strength, 0 to 1.
     pub minor_alpha: f32,
     /// Colour cutting moves by depth.
@@ -975,6 +984,8 @@ impl Renderer {
             pixels_per_point,
             frame.minor_alpha,
             if frame.by_depth { 1.0 } else { 0.0 },
+            frame.mirror[0],
+            frame.mirror[1],
         ];
         let bytes: Vec<u8> = camera.iter().flat_map(|v| v.to_ne_bytes()).collect();
         queue.write_buffer(&self.camera, 0, &bytes);
@@ -1515,7 +1526,7 @@ mod tests {
     fn shader_reads_the_operation_colours_after_the_styles() {
         let source = include_str!("shader.wgsl");
         assert!(source.contains("const OP_BASE: u32 = 0u;"));
-        assert_eq!(StyleId::Construction as usize + 1, STYLE_COUNT);
+        assert_eq!(StyleId::FlipLine as usize + 1, STYLE_COUNT);
     }
 
     /// A style word keeps its parts apart: the row, the depth step, the

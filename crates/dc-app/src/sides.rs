@@ -1,0 +1,307 @@
+// Copyright 2026 The DreamCarve Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The sides of a two-sided project in the window
+//! (`docs/specs/phase-7/two-sided.md`, capabilities 155 to 157 and 160;
+//! `docs/specs/phase-7/two-sided-design.md`, "Visual design" and "The
+//! window, sides"): which side is being looked at ([`App::face`], session
+//! state, never saved), what the Stock step's **Sides** and **Turned
+//! over** rows say and do, and how the Viewport shows the bottom side.
+//!
+//! **One mirror, in the camera.** On the bottom side the Viewport shows
+//! the stock as it lies on the machine after the turn. Every shape,
+//! model, tab and point the app handles stays in project space, the top
+//! side's: [`crate::Camera::turned`] draws that space mirrored about the
+//! pane's centre, and `turn_camera` keeps the same point of the table
+//! at the centre when the side changes, so the stock does not move on
+//! the screen. So a shape is one thing: moving it on either side moves
+//! it on both, by the commands that move it on the top. What is made in
+//! the bottom side's own frame, its toolpaths, the [`crate::Scene`]
+//! brings back to project space through [`dc_project::Turn`], the one
+//! formula (S30). What is read in that frame, the cursor's read-out and
+//! the origin mark, goes through the same turn ([`read_out`],
+//! [`origin_shown`]).
+
+use dc_geometry::Point;
+use dc_project::{Face, Flip, Project, Sides, Stock, Turn};
+
+use crate::command::Command;
+use crate::error::KeepsTwoSides;
+use crate::project::OriginPreset;
+use crate::scene::Scene;
+use crate::strings::{StrKey, Strings};
+use crate::viewport::camera::Camera;
+use crate::{App, CommandError};
+
+/// The flip a project switched to two sides starts with: left to right,
+/// the first the Stock step offers.
+pub const DEFAULT_FLIP: Flip = Flip::LeftToRight;
+
+impl App {
+    /// The side being looked at: the top, but in a two-sided project
+    /// whose bottom side is shown ([`App::set_face`]). The Operations
+    /// list, a new operation, a new tab and the Viewport read it.
+    #[must_use]
+    pub const fn face(&self) -> Face {
+        self.face
+    }
+
+    /// Looks at side `face`: the side switch (capability 156). Not an
+    /// undo step, and nothing of it is saved. A project with one side
+    /// has only its top. The editor closes on an operation of the other
+    /// side, and the Viewport shows the stock as the side has it, about
+    /// the same point of the table. Nothing while an operation's targets
+    /// are being edited.
+    pub fn set_face(&mut self, face: Face) {
+        let face = if self.project().stock.sides.is_two() {
+            face
+        } else {
+            Face::Top
+        };
+        if face == self.face || self.target_editing().is_some() {
+            return;
+        }
+        self.show_side(face);
+    }
+}
+
+/// Whether the side switch is shown: only in a two-sided project.
+#[must_use]
+pub fn switched(project: &Project) -> bool {
+    project.stock.sides.is_two()
+}
+
+/// A side's name on the switch: *Top* or *Bottom*.
+#[must_use]
+pub fn face_text(strings: &Strings, face: Face) -> &str {
+    strings.get(match face {
+        Face::Top => StrKey::OperationsSideTop,
+        Face::Bottom => StrKey::OperationsSideBottom,
+    })
+}
+
+/// A flip in a sentence: *left to right* or *front to back*.
+#[must_use]
+pub fn flip_text(strings: &Strings, flip: Flip) -> &str {
+    strings.get(match flip {
+        Flip::LeftToRight => StrKey::AppViewportFlipLeftToRight,
+        Flip::FrontToBack => StrKey::AppViewportFlipFrontToBack,
+    })
+}
+
+/// A flip as the **Turned over** row offers it: *Left to right* or
+/// *Front to back*.
+#[must_use]
+pub fn flip_label(strings: &Strings, flip: Flip) -> &str {
+    strings.get(match flip {
+        Flip::LeftToRight => StrKey::ProjectSidesLeftToRight,
+        Flip::FrontToBack => StrKey::ProjectSidesFrontToBack,
+    })
+}
+
+/// What the Viewport's chip says while the bottom side is shown: *Bottom
+/// side · turned over left to right*. `None` on the top side, which
+/// needs no saying.
+#[must_use]
+pub fn chip(app: &App) -> Option<String> {
+    let flip = app.project().stock.sides.flip()?;
+    (app.face() == Face::Bottom).then(|| {
+        app.strings().fmt(
+            StrKey::AppViewportBottomSide,
+            &[("flip", flip_text(app.strings(), flip))],
+        )
+    })
+}
+
+/// What keeps `project` two-sided, when something does (capability 155):
+/// an operation on the bottom side or with a *Past the edge line* that
+/// is not 0, then a Profile's tab on the bottom side, then a tab on a
+/// model. The states validation's `bottom_side_in_one_sided` names in a
+/// file, in its order.
+#[must_use]
+pub fn keeps_two_sides(project: &Project) -> Option<KeepsTwoSides> {
+    let operation = project.operations.iter().find_map(|op| {
+        if op.face() == Face::Bottom {
+            return Some(KeepsTwoSides::BottomOperation {
+                name: op.name().to_owned(),
+            });
+        }
+        op.past_edge_mm()
+            .filter(|past_mm| past_mm.abs() > dc_geometry::EPS_MM)
+            .map(|_| KeepsTwoSides::PastEdge {
+                name: op.name().to_owned(),
+            })
+    });
+    operation
+        .or_else(|| {
+            project
+                .tabs
+                .iter()
+                .any(|tab| tab.face == Face::Bottom)
+                .then_some(KeepsTwoSides::BottomTab)
+        })
+        .or_else(|| (!project.model_tabs.is_empty()).then_some(KeepsTwoSides::ModelTab))
+}
+
+/// The Stock step's **Sides** and **Turned over** rows (capability 155;
+/// design, "Visual design → Stock step").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rows {
+    /// How many sides the stock is cut from.
+    pub sides: Sides,
+    /// Why *One* cannot be chosen, said beside it, while something of
+    /// the project means nothing with one side; `None` when it can, and
+    /// with one side.
+    pub one_refused: Option<String>,
+    /// Under **Turned over**, with two sides: what must stay put between
+    /// the sides for the chosen work zero, then that Z zero is set
+    /// again (capability 157). Empty with one side.
+    pub notes: Vec<String>,
+}
+
+/// The rows for `project`.
+#[must_use]
+pub fn rows(project: &Project, strings: &Strings) -> Rows {
+    let sides = project.stock.sides;
+    let two = sides.is_two();
+    Rows {
+        sides,
+        one_refused: keeps_two_sides(project)
+            .filter(|_| two)
+            .map(|kept| CommandError::KeepsTwoSides(kept).at_field()),
+        notes: if two {
+            vec![
+                zero_note(project, strings),
+                strings.get(StrKey::ProjectSidesZeroZ).to_owned(),
+            ]
+        } else {
+            Vec::new()
+        },
+    }
+}
+
+/// The one line that says, for `project`'s work zero, what must stay put
+/// between the sides.
+fn zero_note(project: &Project, strings: &Strings) -> String {
+    let corner = match OriginPreset::of(&project.origin.xy) {
+        OriginPreset::Centre => return strings.get(StrKey::ProjectSidesZeroCentre).to_owned(),
+        OriginPreset::Custom => return strings.get(StrKey::ProjectSidesZeroCustom).to_owned(),
+        OriginPreset::BottomLeft => StrKey::ProjectSidesCornerBottomLeft,
+        OriginPreset::BottomRight => StrKey::ProjectSidesCornerBottomRight,
+        OriginPreset::TopLeft => StrKey::ProjectSidesCornerTopLeft,
+        OriginPreset::TopRight => StrKey::ProjectSidesCornerTopRight,
+    };
+    strings.fmt(
+        StrKey::ProjectSidesZeroCorner,
+        &[("corner", strings.get(corner))],
+    )
+}
+
+/// Choosing *One* or *Two* on the **Sides** row: `None` when the project
+/// is so already. *Two* starts with [`DEFAULT_FLIP`]. *One* is refused
+/// by the command while [`keeps_two_sides`] names something.
+#[must_use]
+pub fn set_two(project: &Project, two: bool) -> Option<Command> {
+    (project.stock.sides.is_two() != two).then(|| {
+        Command::SetSides(if two {
+            Sides::Two { flip: DEFAULT_FLIP }
+        } else {
+            Sides::One
+        })
+    })
+}
+
+/// Choosing a flip on the **Turned over** row: `None` when it is the
+/// project's already, and with one side.
+#[must_use]
+pub fn set_flip(project: &Project, flip: Flip) -> Option<Command> {
+    let current = project.stock.sides.flip()?;
+    (current != flip).then_some(Command::SetSides(Sides::Two { flip }))
+}
+
+/// Moving operation `id` to the side it is not on (a row's *Move to the
+/// bottom side*, or *top*): the command and the side it goes to. `None`
+/// with one side, and for an operation the project does not have.
+#[must_use]
+pub fn move_over(project: &Project, id: &dc_project::OperationId) -> Option<(Command, Face)> {
+    if !project.stock.sides.is_two() {
+        return None;
+    }
+    let op = project.operations.iter().find(|op| op.id() == id)?;
+    let side = op.face().other();
+    Some((
+        Command::MoveOperationToSide {
+            id: id.clone(),
+            side,
+        },
+        side,
+    ))
+}
+
+/// The turn of `stock` by `flip` in plan, whatever its sides say and
+/// whether or not its thickness is set: what the camera's centre goes
+/// through. `None` for a stock with no size.
+fn plan_turn(stock: &Stock, flip: Flip) -> Option<Turn> {
+    Turn::of_stock(&Stock {
+        sides: Sides::Two { flip },
+        // Only heights read it, and the camera has none.
+        thickness_mm: Some(stock.thickness_mm.unwrap_or(1.0)),
+        ..stock.clone()
+    })
+    .ok()
+}
+
+/// Has `camera` draw `project`'s stock as side `face` has it
+/// ([`Camera::turned`]), the point of the table at the pane's centre
+/// staying there: turned over, the stock lies on the same rectangle of
+/// the table, so it does not move on the screen. Nothing when the camera
+/// draws it so already.
+pub(crate) fn turn_camera(camera: &mut Camera, project: &Project, face: Face) {
+    let turned = match face {
+        Face::Top => None,
+        Face::Bottom => project.stock.sides.flip(),
+    };
+    if camera.turned == turned {
+        return;
+    }
+    let through = |flip: Option<Flip>, p: Point| {
+        flip.and_then(|flip| plan_turn(&project.stock, flip))
+            .map_or(p, |turn| turn.point(p))
+    };
+    // The turn is its own inverse: out of the frame the camera was in,
+    // then into the one it is to draw.
+    let on_table = through(camera.turned, camera.centre_mm);
+    camera.centre_mm = through(turned, on_table);
+    camera.turned = turned;
+}
+
+/// Project point `p` as the read-out shows it (capability 156:
+/// "coordinates in the read-out are the machine's for the side shown"):
+/// itself on the top side, its [`Turn::point`] on the bottom.
+#[must_use]
+pub fn read_out(scene: &Scene, p: Point) -> Point {
+    scene.turn().map_or(p, |turn| turn.point(p))
+}
+
+/// Where the origin mark is drawn, in project space (capability 157):
+/// work zero is the same point of the table on both sides, so on the
+/// bottom side it is the project point that lies there once the stock
+/// is turned over. A custom zero is a point of the table and goes
+/// through the same turn.
+#[must_use]
+pub fn origin_shown(project: &Project, scene: &Scene) -> Point {
+    read_out(scene, project.origin.xy.point_mm(&project.stock))
+}
+
+/// The flip line across the stock, in project space, while the bottom
+/// side is shown: the centre line the stock was turned about. `None` on
+/// the top side.
+#[must_use]
+pub fn flip_line(project: &Project, scene: &Scene) -> Option<(Point, Point)> {
+    scene.turn()?;
+    let (w, h) = (project.stock.width_mm, project.stock.height_mm);
+    Some(match project.stock.sides.flip()? {
+        Flip::LeftToRight => (Point::new(w / 2.0, 0.0), Point::new(w / 2.0, h)),
+        Flip::FrontToBack => (Point::new(0.0, h / 2.0), Point::new(w, h / 2.0)),
+    })
+}

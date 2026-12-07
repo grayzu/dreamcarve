@@ -63,6 +63,22 @@
 //! it without reading a mesh in a frame. The model's outline is the
 //! instance's shape, like any other, so it is picked, snapped to and
 //! measured as one.
+//!
+//! In a two-sided project the Scene is of the side shown
+//! (`docs/specs/phase-7/two-sided-design.md`, "Visual design"; functional
+//! capabilities 156 and 160; [`Scene::face`]): that side's operations and
+//! Profile tabs alone, and each model's picture seen from that side
+//! ([`SceneModel::picture`]). Everything in it is still in project space,
+//! the top side's: the Viewport's camera draws it mirrored for the bottom
+//! side ([`crate::Camera::turned`]), so a shape is one thing, picked,
+//! moved and edited where the project has it, whichever side is shown. A
+//! bottom-side run is generated in the bottom side's own frame, the stock
+//! turned over, so the Scene holds it brought back in plan
+//! (`dc_job::sides::to_project`, each move's Z left as it is cut, down
+//! from the face that is up, which the depth colours and the marks
+//! read): drawn through the mirrored camera it lies where the machine
+//! cuts it. A bottom-side Inlay's male board, which is never turned
+//! over, is placed so that the same camera draws it unmirrored.
 
 use std::sync::Arc;
 
@@ -73,8 +89,8 @@ use dc_job::model::{LocalBox, Placement};
 use dc_job::preview::{self, Marks};
 use dc_job::{EmitOp, MoveKind, RunLabel, Toolpath};
 use dc_project::{
-    Bitmap, BitmapId, Board, DefinitionId, Grayscale, InstanceId, Model, Operation, OperationId,
-    Project, Shape as DrawnShape, TabId,
+    Bitmap, BitmapId, Board, DefinitionId, Face, Grayscale, InstanceId, Model, Operation,
+    OperationId, Project, Shape as DrawnShape, TabId, Turn,
 };
 
 use crate::generation::{Fnv, Generation, SnapshotId};
@@ -201,8 +217,17 @@ pub struct SceneModel {
     /// The model it places. Its geometry is shared with the project's,
     /// not copied.
     pub model: Model,
-    /// [`Model::key`] of it: what a picture of the model is kept by.
+    /// [`Model::key`] of it: what its triangles are kept by.
     pub key: u64,
+    /// The model as the 2D Viewport pictures it: the model itself on the
+    /// top side, and on the bottom side of a two-sided project the model
+    /// seen from below ([`Model::seen_from`]), its underside up. Placed
+    /// by `transform` like the model, and mirrored with everything else
+    /// by the camera, it is the turned model's view from above.
+    pub picture: Model,
+    /// [`Model::key`] of `picture`: what a picture of the model is kept
+    /// by. `key` itself on the top side.
+    pub picture_key: u64,
     /// How the instance places the model in plan.
     pub transform: Transform,
     /// The model's own box in definition space.
@@ -214,7 +239,7 @@ pub struct SceneModel {
 /// The instances of models in `project`, in file order, the boxes of
 /// `previous` kept where the model is the same, so a mesh is read once
 /// for a model and not once for a snapshot.
-fn models(project: &Project, previous: &[SceneModel]) -> Vec<SceneModel> {
+fn models(project: &Project, previous: &[SceneModel], face: Face) -> Vec<SceneModel> {
     project
         .instances
         .iter()
@@ -232,12 +257,22 @@ fn models(project: &Project, previous: &[SceneModel]) -> Vec<SceneModel> {
                 .map(|kept| kept.local)
                 .or_else(|| dc_job::model::local_box(model).ok())?;
             let placement = dc_job::model::placement_with(project, &instance.id, local).ok()?;
+            let picture = match face {
+                Face::Top => model.clone(),
+                // As `Project::turned` turns it: seen from the other face.
+                Face::Bottom => Model {
+                    seen_from: model.seen_from.other(),
+                    ..model.clone()
+                },
+            };
             Some(SceneModel {
                 instance: instance.id.clone(),
                 visible: instance.visible,
                 locked: instance.locked,
                 model: model.clone(),
                 key,
+                picture_key: picture.key(),
+                picture,
                 transform: instance.transform,
                 local,
                 placement,
@@ -293,6 +328,63 @@ pub struct MaleBoardView {
     /// drawn dashed as `--preview` draws it. None for a band grown from
     /// the design by the margin, and while the male is not cut.
     pub boundaries: Vec<Polyline>,
+}
+
+/// The male board of the side shown: that of the side's view, and for
+/// the bottom side every point of it at its mirror image
+/// ([`Turn::plan`]), so the camera that draws the turned stock mirrored
+/// draws the board, which is never turned over, as it lies: to the right
+/// of the stock, its design as its male cuts it.
+fn male_board_on(view: &Project, turn: Option<&Turn>) -> Option<MaleBoardView> {
+    let board = male_board(view)?;
+    let Some(turn) = turn else {
+        return Some(board);
+    };
+    let plan = turn.plan();
+    let at = |p: Point| plan.apply(p);
+    let (a, b) = (at(board.frame.min), at(board.frame.max));
+    let outlines = |outlines: &[Polyline]| -> Vec<Polyline> {
+        outlines
+            .iter()
+            .filter_map(|o| plan.apply_polyline(o).ok())
+            .collect()
+    };
+    let shapes = board
+        .shapes
+        .iter()
+        .map(|shape| {
+            let outlines = outlines(&shape.outlines);
+            let flat = outlines
+                .iter()
+                .map(|o| o.with_arcs_flattened(PICK_FLATTEN_MM))
+                .collect();
+            let bounds = outlines
+                .iter()
+                .filter_map(Polyline::bounds)
+                .fold(None, |acc, b| Some(join(acc, b)));
+            MaleShape {
+                op: shape.op.clone(),
+                outlines,
+                flat,
+                bounds,
+            }
+        })
+        .collect();
+    // The mirror of the offset, as a direction: a run brought back by
+    // the turn's plan lands on the board when moved by it.
+    let origin = at(Point::new(0.0, 0.0));
+    let moved = at(Point::new(board.offset.x, board.offset.y));
+    Some(MaleBoardView {
+        offset: Vec2::new(moved.x - origin.x, moved.y - origin.y),
+        frame: Rect {
+            min: Point::new(a.x.min(b.x), a.y.min(b.y)),
+            max: Point::new(a.x.max(b.x), a.y.max(b.y)),
+        },
+        origin_mm: at(board.origin_mm),
+        shapes,
+        boundaries: outlines(&board.boundaries),
+        ..board
+    })
 }
 
 /// The male board of `project`, when it has an enabled Inlay.
@@ -490,6 +582,11 @@ pub struct Scene {
     operations: Vec<SceneOperation>,
     bounds: Option<Rect>,
     male_board: Option<MaleBoardView>,
+    /// The side shown ([`Scene::face`]).
+    face: Face,
+    /// The turn the bottom side's runs were brought back by; `None` on
+    /// the top side.
+    turn: Option<Turn>,
 }
 
 /// How many lines one chunk of a [`CutIndex`] holds: consecutive moves
@@ -593,21 +690,46 @@ impl CutIndex {
     }
 }
 
-/// Each enabled operation of `project` with `generation`'s state and its
+/// `run`, made in the bottom side's frame, as project space has it in
+/// plan (`dc_job::sides::to_project`: every point at its mirror image,
+/// each arc's sense swapped), each move's Z left as it is cut. A male
+/// board's run is mapped the same way: [`male_board_on`] places its
+/// board to match.
+fn brought_back(turn: &Turn, run: &EmitOp) -> EmitOp {
+    let mut toolpath = dc_job::sides::to_project(turn, &run.toolpath);
+    for (mv, cut) in toolpath.moves.iter_mut().zip(&run.toolpath.moves) {
+        mv.to.z = cut.to.z;
+    }
+    EmitOp {
+        toolpath,
+        // The emitter's hole records are in the side's frame, and
+        // nothing drawn reads them.
+        holes: None,
+        ..run.clone()
+    }
+}
+
+/// Each enabled operation of the side shown (every one, with one side)
+/// with `generation`'s state and its
 /// stored runs, those of `previous` reused where their result stands. An
 /// operation that is stale with no result coming takes none of its
 /// stored runs: they are not what the project cuts, and nothing will
-/// replace them until the project validates again.
+/// replace them until the project validates again. With `turn`, the
+/// bottom side's, each run is [`brought_back`] and its marks are read
+/// from it so; `previous` must then have been brought back by the same
+/// turn.
 fn operations(
     project: &Project,
     generation: &Generation,
     previous: &[SceneOperation],
+    (face, turn): (Face, Option<&Turn>),
 ) -> Vec<SceneOperation> {
+    let two_sided = project.stock.sides.is_two();
     project
         .operations
         .iter()
         .enumerate()
-        .filter(|(_, op)| op.enabled())
+        .filter(|(_, op)| op.enabled() && (!two_sided || op.face() == face))
         .map(|(index, op)| {
             let stored = generation
                 .result(op.id())
@@ -619,19 +741,27 @@ fn operations(
             let (runs, cuts): (Arc<[SceneRun]>, Arc<CutIndex>) = match (kept, stored) {
                 (Some(kept), _) => (Arc::clone(&kept.runs), Arc::clone(&kept.cuts)),
                 (None, Some(stored)) => {
-                    let runs: Arc<[SceneRun]> = stored
-                        .runs
-                        .iter()
-                        .enumerate()
-                        .map(|(k, run)| SceneRun {
-                            marks: stored
-                                .marks
-                                .get(k)
-                                .cloned()
-                                .unwrap_or_else(|| preview::marks(&preview::Run::from(run))),
-                            run: run.clone(),
-                        })
-                        .collect();
+                    let runs: Arc<[SceneRun]> =
+                        stored
+                            .runs
+                            .iter()
+                            .enumerate()
+                            .map(|(k, run)| match turn {
+                                Some(turn) => {
+                                    let run = brought_back(turn, run);
+                                    SceneRun {
+                                        marks: preview::marks(&preview::Run::from(&run)),
+                                        run,
+                                    }
+                                }
+                                None => SceneRun {
+                                    marks: stored.marks.get(k).cloned().unwrap_or_else(|| {
+                                        preview::marks(&preview::Run::from(run))
+                                    }),
+                                    run: run.clone(),
+                                },
+                            })
+                            .collect();
                     let cuts = Arc::new(CutIndex::of(&runs));
                     (runs, cuts)
                 }
@@ -651,13 +781,17 @@ fn operations(
         .collect()
 }
 
-/// Every placed tab of `project` whose instance it has, placed, with the
-/// outline's direction at it and the enabled Profiles that cross it.
-fn tab_marks(project: &Project) -> Vec<TabMark> {
-    let mut crossings = crate::viewport::tabs::crossings(project);
+/// Every placed tab of the side shown whose instance `project` has,
+/// placed, with the outline's direction at it and the enabled Profiles
+/// that cross it: those of `view`, the side's own view, which holds that
+/// side's Profiles and tabs alone (with one side, the project itself).
+fn tab_marks(project: &Project, view: &Project, face: Face) -> Vec<TabMark> {
+    let two_sided = project.stock.sides.is_two();
+    let mut crossings = crate::viewport::tabs::crossings(view);
     project
         .tabs
         .iter()
+        .filter(|tab| !two_sided || tab.face == face)
         .filter_map(|tab| {
             let (at_mm, tangent) = crate::viewport::tabs::tab_frame(project, tab)?;
             Some(TabMark {
@@ -684,7 +818,17 @@ impl Scene {
     /// it); a hidden one is left out (capability 72: "hidden absent").
     #[must_use]
     pub fn build(project: &Project, generation: &Generation, revision: u64) -> Self {
-        Self::rebuild(project, generation, revision, &Self::default())
+        Self::build_on(project, generation, revision, Face::Top)
+    }
+
+    /// [`Scene::build`] of the side `face` of a two-sided project
+    /// (module docs): that side's operations and Profile tabs, its
+    /// models pictured from that side, a bottom side's runs brought back
+    /// to project space in plan. With one side `face` is not read: the
+    /// Scene is the top's, as it always was.
+    #[must_use]
+    pub fn build_on(project: &Project, generation: &Generation, revision: u64, face: Face) -> Self {
+        Self::rebuild(project, generation, revision, &Self::default(), face)
     }
 
     /// [`Scene::build`] for a new snapshot, the runs of `previous` kept
@@ -695,7 +839,20 @@ impl Scene {
         generation: &Generation,
         revision: u64,
         previous: &Self,
+        face: Face,
     ) -> Self {
+        let face = if project.stock.sides.is_two() {
+            face
+        } else {
+            Face::Top
+        };
+        // A stock that cannot be turned over (validation says why) has
+        // no bottom view: its bottom side is drawn unmapped.
+        let turn = (face == Face::Bottom)
+            .then(|| Turn::of(project).ok())
+            .flatten();
+        let own = dc_job::sides::view(project, face);
+        let view: &Project = own.as_deref().unwrap_or(project);
         let mut shapes = Vec::with_capacity(project.instances.len());
         let mut bounds = None;
         for instance in project.instances.iter().filter(|i| i.visible) {
@@ -744,7 +901,13 @@ impl Scene {
                 bounds: shape_bounds,
             });
         }
-        let tabs = tab_marks(project);
+        let tabs = tab_marks(project, view, face);
+        // Runs brought back by another turn, or by none, are not these.
+        let kept: &[SceneOperation] = if previous.turn == turn {
+            &previous.operations
+        } else {
+            &[]
+        };
         Self {
             revision,
             shapes_revision: revision,
@@ -753,11 +916,13 @@ impl Scene {
             targets_revision: previous.targets_revision,
             shapes,
             bitmaps: bitmaps(project, &previous.bitmaps),
-            models: models(project, &previous.models),
+            models: models(project, &previous.models, face),
             tabs,
-            operations: operations(project, generation, &previous.operations),
+            operations: operations(project, generation, kept, (face, turn.as_ref())),
             bounds,
-            male_board: male_board(project),
+            male_board: male_board_on(view, turn.as_ref()),
+            face,
+            turn,
         }
     }
 
@@ -772,8 +937,29 @@ impl Scene {
         generation: &Generation,
         revision: u64,
     ) {
-        self.operations = operations(project, generation, &self.operations);
+        self.operations = operations(
+            project,
+            generation,
+            &self.operations,
+            (self.face, self.turn.as_ref()),
+        );
         self.revision = revision;
+    }
+
+    /// The side shown: the top, but in a two-sided project whose bottom
+    /// side is being looked at ([`crate::App::face`]).
+    #[must_use]
+    pub fn face(&self) -> Face {
+        self.face
+    }
+
+    /// The turn that takes project space to the frame of the side shown
+    /// and back, on the bottom side; `None` on the top side. A point of
+    /// the Scene through [`Turn::point`] is where the machine has it
+    /// with that side up, which is what the read-out shows.
+    #[must_use]
+    pub fn turn(&self) -> Option<&Turn> {
+        self.turn.as_ref()
     }
 
     /// Which build this is: it changes on every rebuild and every result
