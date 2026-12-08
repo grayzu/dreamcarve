@@ -2020,6 +2020,53 @@ spec it belongs to.
   through 1502.3 mm² (1375.1 round the spoon, 127.2 the holes), removed
   224.65 cm³, uncut up to 2.191 and 2.224 mm; `check` clean. **Not
   verified:** the app's steps of the quick start (no window run).
+- **S29, two models side by side in one operation, fixed** (the 7.7
+  exit audit's open finding; red `199f0640`, green the commit that
+  records this). **Diagnosis** on two of the committed fixture's
+  six-cornered balls at (30, 30) and (47, 47) in a 90 × 90 × 26 mm
+  stock, the four surface operations naming both, 2 mm past the edge
+  line, `tab1` of the first aimed square at the second and the second
+  untabbed: `holding` said the second was held in one place
+  (`part_on_one_tab`), the top rough crossed `tab1`'s bar four times
+  between the balls and four beyond the second, the build wrote four
+  programs, and the simulated stock had the second ball apart. Two
+  faults, and the check was the one that erred towards "held": (1) a
+  bar ran out to the operation's far side whatever it met, so it ran
+  through the second ball and on to the uncut stock beyond, and
+  `holding` counted that far end as holding the second ball; (2) a
+  by-area rough cuts each target as a part with its own surface, which
+  read only its own target's tabs, so the ring round the second ball
+  cleared the first's bar; the safety pass holds a rough to the same
+  level areas, so it agreed with the cut and not with the tab, while
+  `holding` reads the operation as one surface with every tab. The
+  finishes (one surface) rode over the bar. **Fixed:** a bar ends where
+  it first meets any other model's outline (`model_tab::meets_mm`, the
+  one definition of a tab's body, used by every generator, the safety
+  pass and `holding`); in a two-sided stock each part of a by-area
+  rough keeps the whole operation's tabs (`rough::level_areas`, so the
+  generator, `surface_rough_areas` and the cleanup's terraces). The
+  second ball is now `PartLoose`; with three tabs of its own pointing
+  away both sides are written on grblHAL, LinuxCNC and Mach3, no
+  generated cutting move is in `tab1`'s bar, and no rough's level below
+  the bar's top may clear it. **Guard:** `holding_and_the_simulated_stock_agree`
+  now also holds every model `holding` calls held to the simulated
+  stock (`held_in_the_solid`: a cell of its body joined to the stock's
+  border by the simulation's own rule, through no other model's
+  outline), on its 18 cases and on four seeded layouts of two or three
+  balls with tabs anywhere, both flips (layout 0 is the pair above
+  with a third ball); before the fix it failed on layout 0. Its cost:
+  about 38 s more run alone (90 s in all, from 52). **One assertion
+  changed:** `dc_cam` `a_tab_between_two_models_holds_neither` held
+  the neighbour "in a third place" by the stock beyond it, the far end
+  of the bar that is now gone; it now says two places (its own tabs),
+  and loose with no tab of its own, a case added.
+  **Sabotage:** without the bar's end the test fails at the verdicts
+  (`OnePlace` for the second ball); without the whole's tabs in a part
+  it fails at `o2` may clear `tab1`'s bar at level 14. **One-sided
+  invariance:** a bar is read only in a two-sided stock and a part's
+  tabs change only there; no golden, program or `.dcv` changed, the
+  spoon's committed programs are byte for byte as they were (one
+  model, so no bar meets another), the 817-digest test untouched.
 
 ## Where it stands
 
@@ -2347,7 +2394,7 @@ clean. (Before the second half, at `b42e480e`: 5,055, 0, 59.)
 | 161 Its own side | `each_side_sees_its_own_face`, `a_rough_from_below_never_cuts_the_model`, `a_bottom_surface_operation_is_the_top_one_of_the_turned_model` | — |
 | 162 The edge line | `past_the_edge_line_overlaps_or_leaves_a_band`, `a_wall_is_cut_to_mid_stock_or_its_nearest_end_from_each_side`, `dc-job` `tests/sides/band.rs`, `the_ball_is_cut_to_its_equator_from_both_sides`, `a_flat_end_mill_leaves_no_fin_at_an_upright_edge` | Known limits below |
 | 163 Tabs on a model | `no_move_of_any_strategy_enters_a_tab`, `tabs_stand_under_the_whole_stock_and_inside_shapes`, `each_tab_is_left_at_its_width_and_thickness`, `a_tab_that_cannot_stand_is_refused_and_not_cut_away`; window `a_model_tab_has_a_thickness` | No *Add evenly*; a bar, not the design's strip |
-| 164 Never loose | `dc_cam::surface::tests::held`, `dc-job` `tests/sides/held.rs` (`a_loose_part_is_an_error_on_every_path`, `one_tab_warns_and_exports`, `holding_and_the_simulated_stock_agree`, `several_tabbed_models_in_one_operation_are_each_held`); window `the_loose_error_is_on_its_operation`; CLI `a_loose_part_is_not_exported` | **Side-by-side models** (below); parts of 2D shapes |
+| 164 Never loose | `dc_cam::surface::tests::held`, `dc-job` `tests/sides/held.rs` (`a_loose_part_is_an_error_on_every_path`, `one_tab_warns_and_exports`, `holding_and_the_simulated_stock_agree`, `several_tabbed_models_in_one_operation_are_each_held`, `a_tab_aimed_at_a_neighbour_holds_neither_and_stands`); window `the_loose_error_is_on_its_operation`; CLI `a_loose_part_is_not_exported` | Parts of 2D shapes |
 | 165 Order | `a_bottom_rough_listed_before_the_top_finish_warns` (dc-cam and dc-job) | — |
 | 166 Both faces | `dc_sim::solid::tests`; `dc-job` `tests/two_faces.rs`; `dc_app` `tests/sim_sides.rs`; window `the_turn_marker_stops_playback_once`, `the_bottom_view_is_a_preset`, `the_side_switch_and_the_timeline_agree`, `the_side_switch_moves_the_3d_view`, `gouges_are_listed_by_side` | No read-out from below; no piece count |
 | 167 The model from both faces | `a_model_is_pictured_from_the_side_shown`, `a_mirrored_model_is_sent_with_its_faces_looking_outward` | A real mesh from below seen by eye only in `j4`, `j11` |
@@ -2382,32 +2429,11 @@ within 0.4 mm, the tabs holding) is the maintainer's, at the machine.
 | Rule | Tests on written programs | Post-processors |
 | --- | --- | --- |
 | S28 one side a program | `no_program_holds_two_sides`, `every_header_names_its_side_on_six_posts`, `a_program_given_the_other_sides_span_is_refused`, `a_program_with_its_side_line_removed_is_refused` (sabotage); `the_spoon_exports_on_six_posts_and_both_splits` | six, both splits, mm and inches |
-| S29 held | `a_loose_part_is_an_error_on_every_path`, `the_emitter_refuses_a_loose_part_whatever_it_is_told` (sabotage), `a_program_lowered_into_a_tab_is_refused` (sabotage), `a_tabbed_model_passes_on_six_posts_and_both_splits`, CLI `a_loose_part_is_not_exported` | six, both splits; **open case below** |
+| S29 held | `a_loose_part_is_an_error_on_every_path`, `the_emitter_refuses_a_loose_part_whatever_it_is_told` (sabotage), `a_program_lowered_into_a_tab_is_refused` (sabotage), `a_tabbed_model_passes_on_six_posts_and_both_splits`, `side_by_side_models_are_written_only_when_each_is_held`, CLI `a_loose_part_is_not_exported` | six, both splits; side by side on three |
 | S30 the mirror | `a_bottom_program_cut_into_the_top_view_is_refused`, `a_bottom_program_of_the_other_flip_is_refused`, `a_bottom_program_into_the_underside_is_refused` (sabotage), `a_bottom_operation_is_the_top_operation_of_the_mirrored_drawing`, `a_bottom_surface_operation_is_the_top_one_of_the_turned_model`, `the_turned_project_simulates_to_the_mirrored_solid` | six |
 
 ### Found at the exit, open
 
-- **S29, two models side by side in one operation** (found by
-  `several_tabbed_models_in_one_operation_are_each_held`, 2026-12-07).
-  A model tab's bar runs out "for as far as the operation cuts", so
-  with two models in one operation a tab of the first that points at
-  the second crosses the second's cut. Reproduced with the ball
-  fixture of `tests/sides/held.rs` in a 120 × 60 × 26 mm stock, a
-  second instance 60 mm to the right, the rough and finish of each
-  side naming both, 2 mm past the edge line, turned over front to back,
-  and the second ball's own tabs removed: `holding` says the second
-  ball is held in one place (27.5 to 38.8 mm of its 62.8 mm outline,
-  `part_on_one_tab`, a warning), the build exports four programs, but
-  the top rough cuts 72 moves along the first ball's bar where it
-  crosses the second's ring at Z 12 (the bar's top 16) and the
-  simulated stock has the second ball as a piece of its own (1 384
-  cells). The check and the cut disagree in the unsafe direction: a
-  part freed with only a warning, and moves into a tab's body the
-  safety pass let through. Not fixed here (not small): **a follow-up
-  slice, the maintainer's to schedule**, before a user cuts two models
-  in one operation; the chapter's "What it does not check" says to
-  give each model its own tabs and point none at a neighbour, and the
-  committed test holds the case with the models apart.
 - **One-sided, slice 28's finding 2** (recommended follow-up slice, not
   touched): on a rim that is not level, *To the model's edge* Parallel
   passes are split wherever the rim's height changes: on the spoon
@@ -2416,8 +2442,24 @@ within 0.4 mm, the tabs holding) is the maintainer's, at the machine.
 - **Pictures**, listed in the review README: a thin line over the
   handle in the Bottom view (`j11`, likely the parked tool drawn
   through the stock); *Model* twice at the head of a model's
-  Properties (also the committed `c1`); the tab's Position frame
-  (`j5`).
+  Properties (also the committed `c1`; it predates 7.7); the tab's
+  Position frame (`j5`: on the Bottom side a model tab's Position reads
+  in project coordinates).
+- **Small, not fixed:** the Sides row shows only the first reason it is
+  locked (`j1`); *Add alignment holes* is not in the Shape menu, though
+  capability 159 names it there (it is on the Stock step and `sides
+  holes`).
+
+### Found at the exit, closed since
+
+- **S29, two models side by side in one operation** (found by
+  `several_tabbed_models_in_one_operation_are_each_held`, 2026-12-07):
+  `holding` called a model held in one place by a neighbour's tab that
+  the rough cut through and the safety pass let through. Fixed, and
+  why, in the last bullet of "Decisions made while building"; tests
+  `a_tab_aimed_at_a_neighbour_holds_neither_and_stands`,
+  `side_by_side_models_are_written_only_when_each_is_held`, and the
+  guard in `holding_and_the_simulated_stock_agree`.
 
 ### Departures from the two specs, awaiting the maintainer
 
@@ -2452,7 +2494,7 @@ the *Program Details* left-out line
 stock* and *Inside shapes*
 (`tabs_stand_under_the_whole_stock_and_inside_shapes`); several tabbed
 models in one operation (apart: `several_tabbed_models_in_one_operation_are_each_held`;
-side by side: the open finding above); the spoon in inches on the
+side by side: `a_tab_aimed_at_a_neighbour_holds_neither_and_stands`); the spoon in inches on the
 posts (`the_spoon_exports_on_six_posts_and_both_splits`, six posts); a
 flat end mill's fin (`a_flat_end_mill_leaves_no_fin_at_an_upright_edge`:
 0.0000 mm between the sides over 3 204 cells, both flips); the spoon's
@@ -2475,8 +2517,8 @@ tool from below while it cuts (a person, by eye); Windows and Linux
   `j1` to `j12` and the README's list).
 - Accepting ADR-0003's amendment of 2026-12-07 (and setting its
   `amended` date), and the departures above.
-- The follow-up slices: side-by-side models' tabs (S29) and the
-  one-sided Parallel split on a non-level rim.
+- The follow-up slice: the one-sided Parallel split on a non-level
+  rim.
 - Pushing `grayzu/Phase-7`, and the tags `v0.7.0-alpha.1` and
   `v0.7.0`.
 

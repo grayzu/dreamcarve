@@ -450,6 +450,14 @@ What follows from that:
   the part and it is refused.
 - A model with a hole is held by its outer edge; a tab on the hole's
   edge holds nothing. Each model is asked on its own.
+- **A tab aimed at another model.** A tab's bar runs out from its
+  model and ends where it first meets another model. What stands
+  between the two holds neither: a tab holds the model it belongs to,
+  never a neighbour, and never the stock beyond a neighbour. Every
+  surface operation that names the tab's model leaves the bar standing,
+  a Surface Rough that cuts several models one area at a time included,
+  and the export checks every written move against it. A model whose
+  only hold would be a neighbour's tab is loose, an error.
 
 What it does not check, so you must:
 
@@ -463,15 +471,10 @@ What it does not check, so you must:
 - **What it takes as removed.** A cut is taken where its bit may be,
   grown by half a cell, so it errs towards saying loose; a V-bit is
   taken through. The simulation shows what is really left.
-- **Several models in one operation, side by side.** A tab's bar runs
-  out across everything the operation cuts, so a tab of one model that
-  points at another model the same operation cuts reaches that model's
-  cut too. In this build the check then counts it as holding the
-  other model in one place (a `part_on_one_tab` warning), while the
-  rough cuts through it and the simulation shows that model loose.
-  Give every model in such an operation its own tabs, point no tab at
-  a neighbour, or cut each model with operations of its own, and
-  check in Simulate that each part stands on its tabs.
+- **Stock a neighbour leaves.** A part joined to the stock only
+  through another model, or only by stock a neighbour's tab leaves
+  beside it, is loose to the check, though the simulation may show it
+  hanging on. Give every model tabs of its own.
 
 The order warning `side_order` says when the list puts a bottom-side
 rough of a model before the top side's finish of it: the top side is

@@ -19,6 +19,13 @@
 //!   the model's own. A bar is the width asked for all the way out,
 //!   whatever the outline does beside it, and it is the same bar from
 //!   either face: the chord's ends are two places of the part.
+//! - **A bar ends at the first other model it meets** ([`meets_mm`]):
+//!   any model of the project but the tab's own, named by the operation
+//!   or not, so every operation of either side has the same bar. A tab
+//!   belongs to its model and holds that model (functional spec,
+//!   capability 163): it is no bridge through a neighbour to the stock
+//!   beyond it, and what stands between the two models holds neither
+//!   (`held.rs`). Another arm of the tab's own model does not end it.
 //! - In height it is `thickness / 2` either side of the **edge line**
 //!   where it stands, and never above the stock top: the view of the
 //!   other face reads the edge line at `T −` this one's, so the two
@@ -40,10 +47,13 @@
 
 use super::super::kept::Outline;
 use super::super::rim::{Rim, STRETCH_MM};
-use super::{BOUNDARY_TOLERANCE_MM, Plan, TabFootprint, single_region, stretch_of};
+use super::{
+    BOUNDARY_TOLERANCE_MM, Plan, TabFootprint, model_outline, single_region, stretch_of, united,
+};
 use crate::error::{CamError, ModelTabProblem};
 use dc_geometry::{
-    Contour, EPS_MM, Point, Polyline, Rect, Region, Vec2, Vertex, difference, nearest_point,
+    Contour, EPS_MM, Point, Polyline, Rect, Region, Vec2, Vertex, difference, intersection,
+    nearest_point,
 };
 use dc_project::{InstanceId, ModelTab, OperationId, Project};
 use std::sync::Arc;
@@ -166,10 +176,9 @@ impl Bridge {
             .fold(Rect::from_point(first), |all, &p| all.including(p))
     }
 
-    /// The body seen from above, as an area: the bar less the models'
-    /// outline. What a Surface Rough keeps its cutter's edge out of at
-    /// every level below the tab's top.
-    pub(super) fn column(&self) -> Vec<Region> {
+    /// The bar seen from above, before the models are taken off; `None`
+    /// for one of no length.
+    fn rectangle(&self) -> Option<Region> {
         let ring = Polyline::new(
             self.corners()
                 .iter()
@@ -177,7 +186,14 @@ impl Bridge {
                 .collect(),
             true,
         );
-        let Some(bar) = Contour::new(ring).ok().and_then(single_region) else {
+        Contour::new(ring).ok().and_then(single_region)
+    }
+
+    /// The body seen from above, as an area: the bar less the models'
+    /// outline. What a Surface Rough keeps its cutter's edge out of at
+    /// every level below the tab's top.
+    pub(super) fn column(&self) -> Vec<Region> {
+        let Some(bar) = self.rectangle() else {
             return Vec::new();
         };
         if self.models.regions.is_empty() {
@@ -225,12 +241,34 @@ pub(crate) fn footprints(
         return Ok(Vec::new());
     }
     let models = Arc::new(Models::of(around.outline, around.radius_mm));
-    project
+    let tabs: Vec<&ModelTab> = project
         .model_tabs
         .iter()
         .filter(|tab| around.targets.contains(&tab.instance))
+        .collect();
+    let mut outlines = Vec::new();
+    if !tabs.is_empty() {
+        for instance in &project.instances {
+            let is_model = project
+                .definitions
+                .get(&instance.definition)
+                .is_some_and(|d| d.model.is_some());
+            if is_model {
+                outlines.push((
+                    instance.id.clone(),
+                    model_outline(project, around.op, &instance.id)?,
+                ));
+            }
+        }
+    }
+    tabs.into_iter()
         .map(|tab| {
-            footprint(project, around, rim, tab, &models).map_err(|problem| {
+            let others: Vec<Region> = outlines
+                .iter()
+                .filter(|(instance, _)| *instance != tab.instance)
+                .flat_map(|(_, regions)| regions.iter().cloned())
+                .collect();
+            footprint(project, around, rim, tab, &models, &united(&others)).map_err(|problem| {
                 CamError::SurfaceModelTab {
                     op: around.op.clone(),
                     tab: tab.id.clone(),
@@ -258,6 +296,7 @@ fn footprint(
     rim: Option<&Rim>,
     tab: &ModelTab,
     models: &Arc<Models>,
+    others: &[Region],
 ) -> Result<TabFootprint, ModelTabProblem> {
     let size = |value_mm: f64| value_mm.is_finite() && value_mm > 0.0;
     if !(size(tab.width_mm)
@@ -292,7 +331,7 @@ fn footprint(
     .into_iter()
     .map(outward_mm)
     .fold(0.0, f64::max);
-    let bridge = Bridge {
+    let mut bridge = Bridge {
         origin,
         out,
         half_width_mm: half_mm,
@@ -300,6 +339,9 @@ fn footprint(
         length_mm: farthest_mm + 2.0 * around.radius_mm,
         models: Arc::clone(models),
     };
+    if let Some(meets_mm) = meets_mm(&bridge, others) {
+        bridge.length_mm = bridge.length_mm.min(meets_mm.max(0.0));
+    }
 
     // The edge line just outside the outline, at the tab's middle and a
     // stretch of the rim either side of it: the highest of them.
@@ -327,6 +369,30 @@ fn footprint(
         top_z_mm: (edge_mm + tab.thickness_mm / 2.0).min(around.stock_top_z_mm),
         plan: Plan::Bridge(bridge),
     })
+}
+
+/// How far outward of its chord `bridge` first meets `others`, the
+/// outlines of every model but the tab's own, mm: where the bar ends
+/// (module docs). `None` when it meets none on its way out. The outlines
+/// are read as chords within [`BOUNDARY_TOLERANCE_MM`] of their arcs,
+/// and the bar ends that much sooner, so that it never reaches into a
+/// curved neighbour.
+fn meets_mm(bridge: &Bridge, others: &[Region]) -> Option<f64> {
+    if others.is_empty() {
+        return None;
+    }
+    let met = intersection(&[bridge.rectangle()?], others, BOUNDARY_TOLERANCE_MM);
+    met.iter()
+        .flat_map(|region| std::iter::once(region.outer()).chain(region.holes()))
+        .flat_map(|contour| {
+            contour
+                .polyline()
+                .with_arcs_flattened(BOUNDARY_TOLERANCE_MM)
+                .vertices()
+                .to_vec()
+        })
+        .map(|v| bridge.offsets_mm(Point::new(v.x, v.y)).0 - BOUNDARY_TOLERANCE_MM)
+        .reduce(f64::min)
 }
 
 /// The outline `tab` is on, placed and counter-clockwise, and how far

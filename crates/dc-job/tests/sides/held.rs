@@ -1227,9 +1227,8 @@ fn cuts_that_name_no_model_are_counted_on_every_path() {
 /// tabs taken away it alone is loose, the error names it and not the
 /// first, and the simulated stock is in two pieces.
 ///
-/// Side by side, where the first ball's tab points at the second, the
-/// check and the cut disagree: the worklog's exit audit for sub-phase
-/// 7.7 has the case and its numbers.
+/// Side by side, where the first ball's tab points at the second, is
+/// `a_tab_aimed_at_a_neighbour_holds_neither_and_stands`.
 #[test]
 fn several_tabbed_models_in_one_operation_are_each_held() {
     let shape = ball();
@@ -1589,6 +1588,13 @@ fn side_by_side_models_are_written_only_when_each_is_held() {
         let case = format!("side by side on {post}, {flip:?}");
         let mut project = side_by_side(flip);
         project.post_processor = PostProcessorRef::latest(post).unwrap();
+        // A tool apart, which changes what is cut over the balls and
+        // nothing of what is cut round them.
+        for op in &mut project.operations {
+            if let Operation::SurfaceFinish(finish) = op {
+                finish.step_over_fraction = Some(1.0);
+            }
+        }
         let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
         assert!(built.programs.is_empty(), "{case}: wrote a loose part");
         assert!(

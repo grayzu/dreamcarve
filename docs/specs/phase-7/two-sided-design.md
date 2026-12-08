@@ -1129,6 +1129,42 @@ where it departs from the above:*
   message for a move into a tab is `BelowSurfaceFloor`'s, which does
   not say "tab".
 
+*As fixed after the 7.7 exit audit (S29, two models side by side in
+one operation):*
+
+- **A bar ends at the first other model it meets** (`model_tab::meets_mm`):
+  the bar's rectangle, run out as above, is cut short where it first
+  touches the outline of any model of the project but the tab's own
+  (named by the operation or not, so every operation of either side
+  has the same bar), the neighbour's arcs read as chords within a
+  thousandth and the bar a thousandth shorter still. It was cut short
+  by nothing, so a tab aimed at a neighbour ran through it and on to
+  the uncut stock beyond, and `holding` counted that far end as
+  holding the neighbour. Another arm of the tab's own model still does
+  not end it (above).
+- **A by-area rough keeps every target's tabs.** With several targets
+  cut by area, each is its own part with its own surface
+  (`rough::parts_of`), and a part's surface read only its own target's
+  tabs: the ring round the second model cleared the first model's bar
+  where it crossed it, and since the safety pass holds a rough to the
+  same level areas (`surface_rough_areas`), it let those moves through.
+  In a stock cut from two sides each part now keeps the tabs of the
+  whole operation's surface (`level_areas`, the generator's, the
+  safety pass's and the cleanup's one function), which is the surface
+  `holding` reads. One side is cut as it was.
+- **Found by** `dc-job` `tests/sides/held.rs`
+  `a_tab_aimed_at_a_neighbour_holds_neither_and_stands` (two
+  six-cornered balls in one operation, the first's tab square at the
+  second: before, `holding` said the second was held in one place, the
+  top rough crossed the bar four times and the simulated stock had the
+  second ball on its own) and
+  `side_by_side_models_are_written_only_when_each_is_held` (three
+  posts); guarded by `holding_and_the_simulated_stock_agree`, whose
+  layouts of two or three balls with tabs anywhere hold every model
+  `holding` calls held to the simulated stock. `dc_cam`'s
+  `a_tab_between_two_models_holds_neither` had counted that far end as
+  a third place holding the neighbour; it now has two, its own tabs.
+
 ### The part is never left loose (S29)
 
 `dc_cam::surface::holding(project)`, for a two-sided project. For each
@@ -1280,8 +1316,10 @@ departs from the above:*
   shows the ball joined by its fillet with both sides at the line, and
   `holding` says loose (`a_fin_at_the_edge_line_holds_nothing`).
 - **Several models:** each is asked, and has its own error. A model
-  tab whose bar runs to another model holds neither, where the other
-  model is the bar's only way out: no model is stock to pass through.
+  tab whose bar runs to another model holds neither: no model is stock
+  to pass through, and the bar ends there (slice 29's bar, as fixed
+  after the exit audit), so it never holds the other model from the
+  stock beyond it.
 - **A model with a hole** is asked round its outer edge only (outlines
   are filled, `model_outline`): what is cut in the hole is cut inside
   the part. A model tab on the hole's edge cannot be read

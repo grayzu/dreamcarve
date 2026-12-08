@@ -639,9 +639,12 @@ fn a_pocket_round_the_model_is_counted() {
 /// the other is not counted as holding the model it is on: it reaches
 /// a model, not the stock, so a model whose only tab is such a one is
 /// called loose though its neighbour is held (the check errs here). The
-/// tab's bar runs on past the neighbour, and the stock both sides leave
-/// there, from the neighbour's far side out to the stock, holds the
-/// neighbour in a third place.
+/// tab's bar ends at the neighbour (`model_tab::meets_mm`): it holds the
+/// neighbour from neither side, so the neighbour is held by its own two
+/// tabs, and with none of its own it is loose too. (Until the 7.7 exit
+/// audit's fix the bar ran on past the neighbour and this test counted
+/// the stock beyond as holding it in a third place: S29's side-by-side
+/// case, where a by-area rough cut that bar.)
 #[test]
 fn a_tab_between_two_models_holds_neither() {
     let shape = shapes::lens(14.0, 6.0, 3.0, 48, 8);
@@ -729,7 +732,10 @@ fn a_tab_between_two_models_holds_neither() {
         tab("c", "s2", 0.0, 14.0),
         tab("d", "s2", 0.0, -14.0),
     ];
-    assert_eq!(verdicts(&between), [Held::Loose, Held::Places(3)]);
+    assert_eq!(verdicts(&between), [Held::Loose, Held::Places(2)]);
+    // The neighbour with no tab of its own: nothing holds it.
+    between.model_tabs.truncate(1);
+    assert_eq!(verdicts(&between), [Held::Loose, Held::Loose]);
 }
 
 /// The check is of a model both sides cut round, in a project cut from

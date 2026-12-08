@@ -961,9 +961,15 @@ fn level_areas(
         .any(|t| matches!(t.placed, Placed::Picture(_)));
 
     // Each tab's material, made once: a level reads it, and there may be
-    // thousands of levels.
-    let tabs: Vec<(f64, Vec<Region>)> = surface
-        .tabs
+    // thousands of levels. In a stock cut from both sides, with several
+    // parts, every target's tabs (`whole`'s, which hold each part's own):
+    // a model's tab may cross the ring round another target, and is left
+    // there too (S29: `holding` reads the operation as one surface).
+    let standing = match whole {
+        Some(whole) if setup.project.stock.sides.is_two() => &whole.tabs,
+        _ => &surface.tabs,
+    };
+    let tabs: Vec<(f64, Vec<Region>)> = standing
         .iter()
         .map(|tab| (tab.top_z_mm, tab.column()))
         .collect();
