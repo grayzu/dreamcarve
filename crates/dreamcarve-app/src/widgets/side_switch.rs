@@ -151,7 +151,11 @@ pub(crate) fn flip_choice(
         let mut y = stock.bottom() + NAME_GAP_PX;
         for line in lines {
             let size = line.size();
-            painter.galley(egui::pos2(cell.center().x - size.x / 2.0, y), line, ink);
+            painter.galley_with_override_text_color(
+                egui::pos2(cell.center().x - size.x / 2.0, y),
+                line,
+                ink,
+            );
             y += size.y;
         }
         focus_ring_at(ui, &response, theme::CONTROL_RADIUS_PX);
@@ -160,8 +164,8 @@ pub(crate) fn flip_choice(
 }
 
 /// `name` in `font` as lines no wider than `room_px` where its words
-/// allow: whole when it fits, else a word at a time. Laid out with no
-/// colour of their own, so the painter gives them the card's ink.
+/// allow: whole when it fits, else a word at a time. The painter gives
+/// them the card's ink.
 fn name_lines(
     ui: &Ui,
     name: &str,
@@ -170,7 +174,7 @@ fn name_lines(
 ) -> Vec<std::sync::Arc<egui::Galley>> {
     let lay = |text: String| {
         ui.painter()
-            .layout_no_wrap(text, font.clone(), egui::Color32::PLACEHOLDER)
+            .layout_no_wrap(text, font.clone(), ui.visuals().text_color())
     };
     let whole = lay(name.to_owned());
     if whole.size().x <= room_px {
