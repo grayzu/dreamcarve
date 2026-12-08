@@ -99,9 +99,12 @@ pass, the model should be accurate.* It should, and it now is.
   which it never could: a model's underside is there to be looked at.
   A view of the stock alone still stops level with the bed.
 
-## Amendment, 2026-12-07 (draft, for the maintainer): a two-sided stock is two heightfields
+## Amendment, 2026-12-07: a two-sided stock is two heightfields
 
-<!-- Draft written with slice 36's book; the date and the front matter's `amended` are set when the maintainer accepts it. -->
+*Checked against the build at slice 36's end (`dc_sim::Solid`, the
+window's underside, the never-loose check); awaiting the maintainer's
+acceptance, after which the front matter's `amended` is set to its
+date.*
 
 Two-sided machining (`docs/specs/phase-7/two-sided.md` and
 `two-sided-design.md`, sub-phase 7.7) cuts one stock from both faces:

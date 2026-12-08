@@ -34,7 +34,7 @@ before that; its changes are those under Unreleased.
   `part_on_one_tab`, a bottom-side rough listed before the top side's
   finish is `side_order`, and a project with no alignment holes gets
   the hint `no_alignment_holes`, all in `check` and the Warnings
-  drawer. Parts made only of 2D shapes are not checked. In the window
+  drawer. In the window
   the Tab tool places a model's tabs on its outline from either side,
   each with its **Width** and **Thickness** in its panel; a surface
   operation's **Boundary** group has **Past the edge line**; and the
@@ -44,7 +44,9 @@ before that; its changes are those under Unreleased.
   them; **Centre in thickness** leaves as much stock above a model as
   below it. `dreamcarve sides set`, `sides move` and `sides holes`,
   `model set --centre`, and `tabs add`, `tabs list` and `tabs clear
-  --tab` for a model's tabs do the same from the command line. The Simulate step cuts both faces, stops at *Turn the
+  --tab` for a model's tabs do the same from the command line (no
+  command adds an operation: that is still an edit to the file). The
+  Simulate step cuts both faces, stops at *Turn the
   stock over*, looks up at the underside with the **Bottom** view
   (key 9), and lists uncut material and gouges a side, then what is
   open through and the thinnest left between the sides;
@@ -54,7 +56,11 @@ before that; its changes are those under Unreleased.
   is set again. A Photo V-Carve is cut from the top side only, and a
   heightmap is its flat base seen from below. New in the book: the
   chapter *Two-sided machining* and the quick start *Carve a spoon from
-  both sides*
+  both sides*, on `spoon.stl`, DreamCarve's own generated spoon (250 ×
+  60 × 22 mm, in `tests/fixtures/book/`), whose command-line steps run
+  as a test and whose project is the sub-phase's test part. Not yet
+  checked: parts made only of 2D shapes, and a model whose neighbour in
+  the same operation has a tab pointing at it
   ([Two-sided machining](docs/book/src/user-guide/two-sided.md),
   [ADR-0003](docs/adr/0003-heightfield-only-3d.md)).
 
