@@ -17,7 +17,11 @@
 //!   island, for "Carve a lake from a picture";
 //! - `tray-1.stl`, `tray-2.stl`: a 60 × 40 × 12 mm tray whose pocket is
 //!   6 mm deep and then 9 mm deep, standing in for two exports of one
-//!   design from a modelling program, for "Design in a 3D modeller".
+//!   design from a modelling program, for "Design in a 3D modeller";
+//! - `spoon.stl`: the two-sided test spoon,
+//!   `dc_geometry::mesh::shapes::two_faced::two_sided_spoon` (250 × 60 ×
+//!   22 mm, curved on both faces), as a binary STL, for "Carve a spoon
+//!   from both sides".
 //!
 //! To write them again after changing a builder:
 //!
@@ -229,6 +233,40 @@ fn the_relief_stl_is_the_relief_example() {
         (bounds.max.x - bounds.min.x, 60.0),
         (bounds.max.y - bounds.min.y, 60.0),
         (bounds.max.z - bounds.min.z, 8.0),
+    ] {
+        assert!((got - want).abs() < 1e-3, "{got} is not {want}");
+    }
+}
+
+/// `spoon.stl` is the generated two-sided spoon, read back at its size
+/// with its faces where its closed forms put them: the tip of the bowl
+/// at the origin, the handle along X, the underside at Z = 0.
+#[test]
+fn the_spoon_stl_is_the_generated_spoon() {
+    let spoon = dc_geometry::mesh::shapes::two_faced::two_sided_spoon();
+    let triangles: Vec<[[f32; 3]; 3]> = spoon
+        .mesh()
+        .corners()
+        .map(|corners| {
+            #[allow(clippy::cast_possible_truncation, reason = "an STL's f32")]
+            corners.map(|corner| [corner.x as f32, corner.y as f32, corner.z as f32])
+        })
+        .collect();
+    let stl = binary_stl("DreamCarve two-sided spoon", &triangles);
+    hold("spoon.stl", &stl);
+
+    let file = read_mesh(&stl, ModelFormat::Stl).expect("it reads");
+    assert_eq!(file.bodies.len(), 1, "one closed body");
+    assert_eq!(file.units, None, "an STL states no unit");
+    let mesh = file.bodies[0].mesh_f32.tri_mesh().expect("a mesh");
+    assert_eq!(mesh.triangles().len(), spoon.mesh().triangles().len());
+    let bounds = mesh.bounds();
+    for (got, want) in [
+        (bounds.min.x, 0.0),
+        (bounds.max.x, 250.0),
+        (bounds.max.y - bounds.min.y, 60.0),
+        (bounds.min.z, 0.0),
+        (bounds.max.z, 22.0),
     ] {
         assert!((got - want).abs() < 1e-3, "{got} is not {want}");
     }
