@@ -2731,3 +2731,96 @@ fn modeller_quick_start_runs() {
         "the pocket is cut 9 mm deep, not {deepest_inside}"
     );
 }
+
+/// The sub-phase 7.7 quick start (`docs/specs/phase-7/two-sided.md`,
+/// "Documentation deliverables"), relative to the repository root.
+const SPOON: &str = "docs/book/src/quick-start/spoon.md";
+
+/// "Carve a spoon from both sides", its command-line steps run as written
+/// on `tests/fixtures/book/spoon.stl`: the project is made two-sided and
+/// the spoon centred, the tools and the alignment holes go in, the
+/// surface operations are pasted and two moved to the bottom side, the
+/// four model tabs are placed, and `check`, `simulate` and `export` exit
+/// 0 printing what the chapter shows. The project is the committed
+/// `tests/fixtures/book/spoon.dcv` (the test part's project, which `dc-job`'s
+/// `the_spoon_exports_on_six_posts_and_both_splits` exports); the four
+/// programs are each of one side, say so in their header, keep to the
+/// stock and the tools' rates (S23, S26, S28).
+#[test]
+fn spoon_quick_start_runs() {
+    let text = chapter_text(SPOON);
+    for (needle, what) in [
+        ("--units mm", "says the units"),
+        (
+            "dreamcarve sides set spoon.dcv two",
+            "makes the project two-sided",
+        ),
+        ("--centre", "centres the spoon in the thickness"),
+        ("dreamcarve sides holes", "adds the alignment holes"),
+        ("dreamcarve sides move", "moves operations to the bottom"),
+        ("dreamcarve tabs add spoon.dcv spoon", "places model tabs"),
+        ("\"past_edge_mm\": 2.0", "goes past the edge line"),
+        ("Turn the stock over", "says when to turn the stock over"),
+        ("example", "presents the feeds as examples"),
+    ] {
+        assert!(text.contains(needle), "{SPOON} {what}");
+    }
+    let dir = run_chapter(
+        "spoon_quick_start_runs",
+        &Run {
+            chapter: SPOON,
+            drawing: ("tests/fixtures/book/spoon.stl", "spoon.stl"),
+            swap: None,
+        },
+    );
+
+    let fixture = "tests/fixtures/book/spoon.dcv";
+    let built = std::fs::read_to_string(dir.join("spoon.dcv")).expect("spoon.dcv written");
+    let committed = std::fs::read_to_string(repo_root().join(fixture))
+        .unwrap_or_else(|e| panic!("{fixture}: {e}"));
+    assert_same_project(&built, &committed, fixture, &dir.join("spoon.dcv"));
+
+    assert_eq!(
+        programs_in(&dir),
+        [
+            "spoon-bottom-1-T1.nc",
+            "spoon-bottom-2-T2.nc",
+            "spoon-top-1-T1.nc",
+            "spoon-top-2-T2.nc"
+        ]
+    );
+    for (name, side, feed, plunge) in [
+        ("spoon-top-1-T1.nc", "( Side 1 of 2: top )", 1500.0, 500.0),
+        ("spoon-top-2-T2.nc", "( Side 1 of 2: top )", 1000.0, 300.0),
+        (
+            "spoon-bottom-1-T1.nc",
+            "( Side 2 of 2: bottom )",
+            1500.0,
+            500.0,
+        ),
+        (
+            "spoon-bottom-2-T2.nc",
+            "( Side 2 of 2: bottom )",
+            1000.0,
+            300.0,
+        ),
+    ] {
+        let program = std::fs::read_to_string(dir.join(name)).expect("program readable");
+        // The Drill goes through the 25 mm stock with no allowance, and
+        // nothing goes further.
+        assert_surface_program(name, &program, 25.0, feed, plunge);
+        let header: Vec<&str> = program.lines().take(6).collect();
+        assert!(header.contains(&side), "{name}: {header:?}");
+        let other = if side.contains("top") {
+            "bottom )"
+        } else {
+            "top )"
+        };
+        assert!(
+            !program
+                .lines()
+                .any(|l| l.starts_with("( Side ") && l.ends_with(other)),
+            "{name} names both sides (S28)"
+        );
+    }
+}

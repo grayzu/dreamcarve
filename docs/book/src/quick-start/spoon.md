@@ -16,8 +16,6 @@ You use two bits, as examples: a 1/4 in (6.35 mm) end mill and a 1/8 in
 (3.175 mm) ball nose, and 1/4 in dowels. Use your own; the chapter says
 what to change.
 
-<!-- TODO(slice 36): `tests/fixtures/book/spoon.stl` is not in the repository yet. The second half of slice 36 builds it in `crates/dc-job/tests/book_fixtures.rs` from `dc_geometry::mesh::shapes::two_faced::two_sided_spoon` (as the relief's is built), wires this chapter into `crates/dreamcarve/tests/quick_start.rs`, and checks the printed blocks below against that file. They were taken from this build on a binary STL of that mesh, with the band rule and *Centre in thickness* of 2026-12-07 and the `sides` commands. -->
-
 ## What you need
 
 - The DreamCarve app, `dreamcarve-app`, and for the command line,
@@ -207,8 +205,8 @@ dreamcarve init spoon.stl --units mm
 ```text
 Wrote spoon.dcv: stock 270.00 × 80.00 × 22.00 mm, post-processor grblhal, 1 model(s) from spoon.stl.
 Added model m1 `spoon` to spoon.dcv: mesh, 250.000 × 60.000 × 22.000 mm, top 0.000 mm below the stock top, from spoon.stl.
-note: parts of `spoon` are hidden from above and will be cut as walls
 Next: add a tool and the operations that cut the model, then run `dreamcarve check spoon.dcv`.
+note: parts of `spoon` are hidden from above and will be cut as walls
 ```
 
 In `spoon.dcv`, set the stock's thickness to your board's, and put
@@ -231,20 +229,79 @@ spoon in the thickness:
 <!-- doc-test: run -->
 ```sh
 dreamcarve sides set spoon.dcv two
-dreamcarve model set spoon.dcv spoon --centre
 ```
 
 <!-- doc-test: prints -->
 ```text
 spoon.dcv is cut from two sides, the stock turned over left to right.
+```
+
+<!-- doc-test: run -->
+```sh
+dreamcarve model set spoon.dcv spoon --centre
+```
+
+<!-- doc-test: prints -->
+```text
 Changed model m1 `spoon` in spoon.dcv: mesh, 250.000 × 60.000 × 22.000 mm, top 1.500 mm below the stock top.
 ```
 
-Add the tools as in [Carve a relief](relief.md#3-add-the-tools), from
-a `my-tools.json` with the end mill as `lt1` and the ball nose as
-`lt2`, then the alignment holes. With no `--diameter` they take the
-end mill's, 6.35 mm, for 1/4 in dowels; give yours if they differ:
+Add the tools as in [Carve a relief](relief.md#3-add-the-tools). Save
+this as `my-tools.json` in the folder, with your own bits' feeds,
+plunge rates and spindle speeds (these are examples):
 
+<!-- doc-test: write my-tools.json -->
+```json
+{
+  "version": 3,
+  "tools": [
+    {
+      "id": "lt1",
+      "source": null,
+      "tool": {
+        "id": "lt1",
+        "name": "1/4 end mill",
+        "vendor": null,
+        "product_id": null,
+        "number": 1,
+        "cutter": "end_mill",
+        "diameter_mm": 6.35,
+        "flutes": 2,
+        "feed_mm_min": 1500.0,
+        "plunge_mm_min": 500.0,
+        "rpm": 18000,
+        "step_down_mm": 2.0,
+        "step_over_fraction": 0.4
+      }
+    },
+    {
+      "id": "lt2",
+      "source": null,
+      "tool": {
+        "id": "lt2",
+        "name": "1/8 ball nose",
+        "vendor": null,
+        "product_id": null,
+        "number": 2,
+        "cutter": "ball_nose",
+        "diameter_mm": 3.175,
+        "flutes": 2,
+        "feed_mm_min": 1000.0,
+        "plunge_mm_min": 300.0,
+        "rpm": 18000,
+        "step_down_mm": 1.5,
+        "step_over_fraction": 0.1
+      }
+    }
+  ]
+}
+```
+
+Then add them and the alignment holes. With no `--diameter` the holes
+take the end mill's diameter, 6.35 mm, for 1/4 in dowels; give yours if
+they differ:
+
+<!-- doc-test: run -->
 ```sh
 dreamcarve tools import my-tools.json
 dreamcarve tools add spoon.dcv lt1
@@ -252,6 +309,7 @@ dreamcarve tools add spoon.dcv lt2
 dreamcarve sides holes spoon.dcv
 ```
 
+<!-- doc-test: prints -->
 ```text
 Added `i2` (Alignment hole 1) at 10.000, 10.000 mm.
 Added `i3` (Alignment hole 2) at 260.000, 10.000 mm.
@@ -261,13 +319,34 @@ Added 4 alignment holes of 6.350 mm and Drill `op1` (Drill 1) through them on th
 ```
 
 The Drill, `op1`, is the project's first operation, so the holes are
-drilled first. No command adds an operation, so add the four surface
-operations to the file: after the Drill's closing `}` in
-`"operations"`, put a comma and these four, all on the top side for
-now:
+drilled first. No command adds an operation, so the four surface
+operations go into the file by hand: replace the `"operations"` block
+of `spoon.dcv` with this one, which is the Drill as `sides holes` wrote
+it followed by the four, all on the top side for now:
 
 <!-- doc-test: paste spoon.dcv operations -->
 ```json
+"operations": [
+  {
+    "kind": "drill",
+    "id": "op1",
+    "name": "Drill 1",
+    "enabled": true,
+    "targets": [
+      "i2",
+      "i3",
+      "i4",
+      "i5"
+    ],
+    "tool": "t1",
+    "cycle": "simple",
+    "dwell_s": 0.0,
+    "depth_mm": 25.0,
+    "retract_mm": 1.0,
+    "through_cut_allowance_mm": 0.0,
+    "safe_z_mm": 5.0,
+    "allow_tool_wider_than_hole": false
+  },
   {
     "kind": "surface_rough",
     "id": "op2",
@@ -348,6 +427,7 @@ now:
     "past_edge_mm": 2.0,
     "safe_z_mm": 10.0
   }
+],
 ```
 
 Move the last two to the bottom side, and give the spoon its four tabs,
@@ -356,6 +436,7 @@ handle. Each stands at the point of the outline nearest the point given,
 in the spoon's own coordinates, 10 mm wide and 6 mm thick unless
 `--width` and `--thickness` say otherwise:
 
+<!-- doc-test: run -->
 ```sh
 dreamcarve sides move spoon.dcv op4 bottom
 dreamcarve sides move spoon.dcv op5 bottom
@@ -366,6 +447,7 @@ dreamcarve tabs add spoon.dcv spoon --at 250,0
 dreamcarve tabs list spoon.dcv
 ```
 
+<!-- doc-test: prints -->
 ```text
 Model tabs:
 ID    INSTANCE  PROFILE  X_MM  Y_MM  WIDTH_MM  THICKNESS_MM
@@ -375,20 +457,26 @@ tab3  i1        0        42.5  -30   10        6
 tab4  i1        0        250   0     10        6
 ```
 
-Check, simulate and export:
+Check the project:
 
 <!-- doc-test: run -->
 ```sh
 dreamcarve check spoon.dcv
-dreamcarve simulate spoon.dcv --out spoon.png
-dreamcarve export spoon.dcv
 ```
 
 `check` lists each side's programs with the turn between them and ends
-`spoon.dcv: 0 error(s), 0 warning(s)`. `simulate` reports each side
-and then both together, and writes `spoon-top.png` and
-`spoon-bottom.png`, each side as the machine sees it:
+`spoon.dcv: 0 error(s), 0 warning(s)`. Then simulate it:
 
+<!-- doc-test: run -->
+```sh
+dreamcarve simulate spoon.dcv --out spoon.png
+```
+
+`simulate` reports each side and then both together, and writes
+`spoon-top.png` and `spoon-bottom.png`, each side as the machine sees
+it:
+
+<!-- doc-test: prints -->
 ```text
 Simulated the stock, 270.000 mm × 80.000 mm × 25.000 mm, cut from both sides, as 1024 × 304 cells of 0.264 mm a face.
 Top side, the stock as set up:
@@ -414,11 +502,21 @@ Both sides together:
 Open through the stock: 1502.3 mm².
 Thinnest left between the two sides: 0.010 mm.
 Removed from both sides, counted once: 224.65 cm³.
+Wrote heightmap spoon-top.png (1024 × 304 px, 16-bit, the top side as the machine sees it: white is the face that is up, black the bed).
+Wrote heightmap spoon-bottom.png (1024 × 304 px, 16-bit, the bottom side as the machine sees it: white is the face that is up, black the bed).
 ```
 
 Neither side cuts through by itself but for the Drill's holes,
-127.2 mm²; together they are open through round the spoon as well. `export` writes the four programs and lists them
-in the order to run them:
+127.2 mm²; together they are open through round the spoon as well.
+Export:
+
+<!-- doc-test: run -->
+```sh
+dreamcarve export spoon.dcv
+```
+
+`export` writes the four programs and lists them in the order to run
+them, each with its extents and estimated time (left out here):
 
 ```text
 Wrote 4 programs; run them in this order:
@@ -433,6 +531,7 @@ Bottom side, the stock turned over left to right, 270.000 mm × 80.000 mm × 25.
 
 Each bottom-side program starts with its side:
 
+<!-- doc-test: excerpt spoon-bottom-1-T1.nc -->
 ```gcode
 ( Project: spoon )
 ( Generated by DreamCarve on 2026-12-07 )

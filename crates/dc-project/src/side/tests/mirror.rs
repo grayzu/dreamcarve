@@ -700,7 +700,8 @@ fn a_one_sided_project_has_no_bottom_view() {
 
 /// One-sided invariance over every project file the repository commits:
 /// each that loads with one side is its own top view, field for field,
-/// and has no bottom view. The two-sided fixture is the one with both.
+/// and has no bottom view. The two-sided fixture and the spoon quick
+/// start's project are the two with both.
 #[test]
 fn every_committed_one_sided_project_is_its_own_top_view() {
     let mut files = Vec::new();
@@ -715,8 +716,15 @@ fn every_committed_one_sided_project_is_its_own_top_view() {
             two_sided += 1;
             let above = project.on_side(Face::Top).unwrap();
             let below = project.on_side(Face::Bottom).unwrap();
-            assert_eq!(ids(&above), vec!["o1 top", "o2 top", "o3 top"]);
-            assert_eq!(ids(&below), vec!["o4 top", "o5 top"]);
+            if path.ends_with("book/spoon.dcv") {
+                // The spoon quick start's project: the Drill, a rough
+                // and a finish on the top, a rough and a finish below.
+                assert_eq!(ids(&above), vec!["op1 top", "op2 top", "op3 top"]);
+                assert_eq!(ids(&below), vec!["op4 top", "op5 top"]);
+            } else {
+                assert_eq!(ids(&above), vec!["o1 top", "o2 top", "o3 top"]);
+                assert_eq!(ids(&below), vec!["o4 top", "o5 top"]);
+            }
             continue;
         }
         one_sided += 1;
@@ -734,7 +742,10 @@ fn every_committed_one_sided_project_is_its_own_top_view() {
         );
     }
     assert!(one_sided > 150, "only {one_sided} one-sided files load");
-    assert_eq!(two_sided, 1, "the fixture two-sided.dcv");
+    assert_eq!(
+        two_sided, 2,
+        "the fixture two-sided.dcv and the spoon quick start's spoon.dcv"
+    );
 }
 
 /// The geometry behind acceptance 197: a circle's centre found in the

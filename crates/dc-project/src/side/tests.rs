@@ -373,8 +373,8 @@ fn relief_v33_is_still_what_it_was() {
 /// the book's. Each that loads has one side, saves none of the new
 /// keys, and saves the same bytes again once loaded from them; each
 /// already at the current version and written by `save` saves the very
-/// bytes it holds, the three fixtures of format 33 among them. The two-sided fixture is the one file with two
-/// sides. Since a side's fields are the only change to what is written,
+/// bytes it holds, the three fixtures of format 33 among them. The two-sided fixture and the
+/// spoon quick start's project are the two files with two sides. Since a side's fields are the only change to what is written,
 /// and each is absent at its default, a one-sided project's file is what
 /// it was before them.
 #[test]
@@ -393,6 +393,13 @@ fn every_committed_project_file_saves_what_it_saved() {
         let saved = save(&loaded.project).unwrap();
         if path.ends_with("v33/two-sided.dcv") {
             assert!(loaded.project.stock.sides.is_two());
+            continue;
+        }
+        // The spoon quick start's project, the test part: two sides,
+        // written by `save`, so its own bytes.
+        if path.ends_with("book/spoon.dcv") {
+            assert!(loaded.project.stock.sides.is_two());
+            assert_eq!(saved, String::from_utf8_lossy(&bytes), "{}", path.display());
             continue;
         }
         assert_eq!(loaded.project.stock.sides, Sides::One, "{}", path.display());
