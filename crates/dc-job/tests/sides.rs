@@ -10,7 +10,8 @@
 //! the surface operations from below and the edge line, in
 //! `sides/surfaces.rs`. Slice 30 is the part never left loose, in
 //! `sides/held.rs`. The edge line of a model with an upright wall (the
-//! band rule, 2026-12-07) is in `sides/band.rs`.
+//! band rule, 2026-12-07) is in `sides/band.rs`. The test part, the
+//! generated spoon's project and programs, is in `sides/spoon.rs`.
 
 #![allow(
     clippy::panic,
@@ -31,6 +32,8 @@ mod held;
 mod holes;
 #[path = "sides/programs.rs"]
 mod programs;
+#[path = "sides/spoon.rs"]
+mod spoon;
 #[path = "sides/surfaces.rs"]
 mod surfaces;
 

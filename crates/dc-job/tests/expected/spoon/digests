@@ -1,0 +1,13 @@
+generic Mm default 4 a0262e75e6ca8e5f
+generic Inch default 4 062605d35454e856
+grbl Mm default 4 421a671ea2637425
+grbl Inch default 4 24b048373e964ab4
+grblhal Mm default 4 ddbe2edad6bbe415
+grblhal Mm one-program 2 30d687fe968c0171
+grblhal Inch default 4 8096bd1dfa9cf1b8
+linuxcnc Mm default 4 45cac4b0ba1cb70d
+linuxcnc Inch default 4 417e14ca83c4207a
+mach3 Mm default 4 8ddd32f3b37bcd8d
+mach3 Inch default 4 04f3b6c218c17745
+uccnc Mm default 4 dc8b44883e09f623
+uccnc Inch default 4 5ef3e52ac5b15d60
