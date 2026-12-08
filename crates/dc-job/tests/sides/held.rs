@@ -975,3 +975,115 @@ fn cuts_that_name_no_model_are_counted_on_every_path() {
         println!("{case}: {:.1?}", started.elapsed());
     }
 }
+
+/// Two balls in one stock, each with its four tabs, cut by one rough
+/// and one finish a side that name both, each 2 mm past the edge line
+/// (slice 29's unverified case: several tabbed models in one
+/// operation), the second ball 50 mm right of and above the first, so
+/// that no tab's bar points at the other ball. The surface rides over
+/// every tab of either model: the whole build exports on both sides,
+/// the safety pass having held every written move out of all eight
+/// tabs' bodies (S29's second half), and the simulated stock is one
+/// piece. Each model is asked of on its own: with the second ball's
+/// tabs taken away it alone is loose, the error names it and not the
+/// first, and the simulated stock is in two pieces.
+///
+/// Side by side, where the first ball's tab points at the second, the
+/// check and the cut disagree: the worklog's exit audit for sub-phase
+/// 7.7 has the case and its numbers.
+#[test]
+fn several_tabbed_models_in_one_operation_are_each_held() {
+    let shape = ball();
+    // A piece as large as a tenth of a ball seen from above.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a count of cells"
+    )]
+    let least = (std::f64::consts::PI * 100.0 / (CELL_MM * CELL_MM) / 10.0) as u32;
+    let two_balls = |flip: Flip, second_at: Point, stock: (f64, f64)| {
+        // 2 mm past the edge line, past the fillet a ball nose leaves
+        // beside the ball (`holding_and_the_simulated_stock_agree`).
+        let mut project = shape.project(flip, shape.all_tabs(), 2.0);
+        project.stock.width_mm = stock.0;
+        project.stock.height_mm = stock.1;
+        let mut second = project.instances[0].clone();
+        second.id = InstanceId::new("i9");
+        second.name = "Ball 2".into();
+        second.transform = Transform::translate(second_at.x, second_at.y);
+        project.instances.push(second);
+        let tabs: Vec<ModelTab> = project
+            .model_tabs
+            .iter()
+            .enumerate()
+            .map(|(k, tab)| ModelTab {
+                id: TabId::new(format!("tab{}", k + 5)),
+                instance: InstanceId::new("i9"),
+                ..tab.clone()
+            })
+            .collect();
+        project.model_tabs.extend(tabs);
+        for op in &mut project.operations {
+            match op {
+                Operation::SurfaceRough(rough) => rough.targets.push(InstanceId::new("i9")),
+                Operation::SurfaceFinish(finish) => finish.targets.push(InstanceId::new("i9")),
+                _ => {}
+            }
+        }
+        let validation = dc_job::validation(&project);
+        assert!(!validation.has_errors(), "{:?}", validation.errors);
+        project
+    };
+    let verdicts = |project: &Project| -> Vec<(String, dc_cam::surface::Held)> {
+        dc_cam::surface::holding(project)
+            .unwrap()
+            .into_iter()
+            .map(|held| (held.instance.as_str().to_owned(), held.verdict))
+            .collect()
+    };
+    let places = |n| dc_cam::surface::Held::Places(n);
+    {
+        let flip = Flip::LeftToRight;
+        let case = format!("two balls apart, {flip:?}");
+        let project = two_balls(flip, Point::new(50.0, 50.0), (100.0, 100.0));
+        assert_eq!(
+            verdicts(&project),
+            [("i1".to_owned(), places(4)), ("i9".to_owned(), places(4))],
+            "{case}"
+        );
+        let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+        assert_eq!(errors(&built.findings), [], "{case}");
+        for face in [Face::Top, Face::Bottom] {
+            assert!(
+                built.programs.iter().any(|p| p.face == Some(face)),
+                "{case}: no {} program",
+                face.as_str()
+            );
+        }
+        assert_eq!(pieces(&project, least), 1, "{case}");
+
+        let mut one_held = project.clone();
+        one_held
+            .model_tabs
+            .retain(|tab| tab.instance.as_str() == "i1");
+        assert_eq!(
+            verdicts(&one_held),
+            [
+                ("i1".to_owned(), places(4)),
+                ("i9".to_owned(), dc_cam::surface::Held::Loose)
+            ],
+            "{case}"
+        );
+        let checks = dc_job::project_checks(&one_held, &[]);
+        let found = errors(&checks);
+        let [(Some(_), message)] = &found[..] else {
+            panic!("{case}: {found:?}");
+        };
+        assert!(
+            message.contains("this cut would leave `Ball 2` loose"),
+            "{case}: {message}"
+        );
+        assert!(!message.contains("`Ball 1`"), "{case}: {message}");
+        assert_eq!(pieces(&one_held, least), 2, "{case}");
+    }
+}
