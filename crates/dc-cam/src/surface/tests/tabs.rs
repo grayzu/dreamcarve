@@ -818,6 +818,62 @@ fn no_move_of_any_strategy_enters_a_tab() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
+/// Slice 29's unverified boundaries: a model's tabs under *The whole
+/// stock* and under *Inside shapes* (a drawn rectangle round the ball,
+/// well inside the stock), which cut to the floor round the model and
+/// read no edge line for their own cut. On the ball in its block, both
+/// flips, both sides, a rough and a Parallel finish each: no point of
+/// the cutter, put down all along every cutting move with its true
+/// shape, is in any tab's body, and the cutter does come down beside
+/// the tabs and over them, so the check is of moves that are there.
+#[test]
+fn tabs_stand_under_the_whole_stock_and_inside_shapes() {
+    use crate::surface::parallel::tests::{add_rect, inside};
+    let mut failed = Vec::new();
+    for flip in FLIPS {
+        let mut tabbed = tabbed_ball(flip);
+        add_rect(&mut tabbed.sided.project, "w", 6.0, 6.0, 48.0, 48.0);
+        for (name, boundary) in [
+            ("the whole stock", Boundary::WholeStock),
+            ("inside shapes", inside(&["w"], &[])),
+        ] {
+            for face in FACES {
+                let case = format!("ball, {name}, the {} side, {flip:?}", face.as_str());
+                let finish = SurfaceFinishOp {
+                    boundary: boundary.clone(),
+                    ..to_edge("t2", 0.4, 0.0)
+                };
+                let rough = SurfaceRoughOp {
+                    boundary: boundary.clone(),
+                    ..rough_to_edge(0.0)
+                };
+                for (what, cut) in [
+                    ("finish", tabbed.sided.finish(face, None, &finish)),
+                    ("rough", tabbed.sided.rough(face, &rough)),
+                ] {
+                    let found = held(
+                        &tabbed,
+                        &format!("{case}, {what}"),
+                        face,
+                        &cut,
+                        None,
+                        false,
+                        &mut failed,
+                    );
+                    eprintln!("TABS {case}, {what}: {found:?}");
+                    if found.beside < 20 || found.over < 20 {
+                        failed.push(format!(
+                            "{case}, {what}: {} locations beside a tab and {} over one",
+                            found.beside, found.over
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 /// What the two sides leave at one tab, from their heightfields.
 #[derive(Debug, Clone, Copy)]
 struct Left {

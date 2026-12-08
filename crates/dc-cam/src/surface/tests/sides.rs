@@ -867,7 +867,7 @@ pub(super) const BALL_NOSE: Cutter = Cutter::TaperedBall {
     cap_radius_mm: 1.5875,
 };
 
-fn web_of(sided: &Sided, top: &CutOn, bottom: &CutOn, out_to_mm: f64) -> Web {
+fn web_of(sided: &Sided, top: &CutOn, bottom: &CutOn, out_to_mm: f64, cutter: Cutter) -> Web {
     const CELL_MM: f64 = 0.25;
     let stock = &sided.project.stock;
     let bounds = Rect {
@@ -882,7 +882,7 @@ fn web_of(sided: &Sided, top: &CutOn, bottom: &CutOn, out_to_mm: f64) -> Web {
             toolpath: cut.toolpath.clone(),
             board: Board::Female,
         };
-        field.cut_runs(&[run], |_| BALL_NOSE);
+        field.cut_runs(&[run], |_| cutter);
         field
     };
     let (above, below) = (field_of(top), field_of(bottom));
@@ -1020,7 +1020,7 @@ fn past_the_edge_line_overlaps_or_leaves_a_band() {
                         }
                     }
                 }
-                (web_of(&sided, &top, &bottom, TIP_MM), reached)
+                (web_of(&sided, &top, &bottom, TIP_MM, BALL_NOSE), reached)
             };
             let (meeting, _) = both(0.0);
             eprintln!(
@@ -1491,7 +1491,8 @@ fn flat_under(
 
 /// S24 for a rough from below, and its levels (the shadow of the
 /// levels above, `shadow.rs` and the rough's own). On all three shapes
-/// and both flips (the spoon left to right) a rough of the bottom, and of the top, never has its
+/// and both flips (the spoon turned over front to back at 0 past
+/// only) a rough of the bottom, and of the top, never has its
 /// flat cutter in the exact solid as that side sees it, though below
 /// the edge line the model recedes under itself; no level is under the
 /// view's floor; outside the outline no cutting point is lower than the
@@ -1509,8 +1510,9 @@ fn a_rough_from_below_never_cuts_the_model() {
                         sided.name,
                         face.as_str()
                     );
-                    // The spoon, the largest, with one flip.
-                    if sided.name == "spoon" && flip == Flip::FrontToBack {
+                    // The spoon, the largest, turned over front to back
+                    // at 0 past only (slice 28 left that flip unrun).
+                    if sided.name == "spoon" && flip == Flip::FrontToBack && past_edge_mm != 0.0 {
                         continue;
                     }
                     let op = rough_to_edge(past_edge_mm);
@@ -1741,6 +1743,60 @@ fn the_other_boundaries_cut_to_the_floor_from_either_side() {
                 assert!(found.deepest_mm <= NEVER_UNDER_MM, "{case}: {found:?}");
             }
         }
+    }
+}
+
+/// Slice 28's unverified fin, with a flat end mill: the ball, whose
+/// edge is upright at its equator, finished on each side by a Waterline
+/// with the 6.35 mm end mill `t1`, 0.5 mm a level, *Past the edge
+/// line* 0, both flips. A flat cutter's corner reaches the foot of the
+/// wall it is beside, so the ball nose's fillet (its tip's radius, up to
+/// 0.76 mm between the sides) is not left: between the two sides, in
+/// the ring from half a millimetre outside the outline to a cutter's
+/// radius, cut into two heightfields with the end mill's true shape,
+/// what stands is within twice the edge line's reading, and the two
+/// cuts never overlap by more than that. Measured: 0.0000 mm both ways
+/// over 3204 cells, both flips: the two flat floors meet at the line.
+#[test]
+fn a_flat_end_mill_leaves_no_fin_at_an_upright_edge() {
+    const FLAT_RADIUS_MM: f64 = 3.175;
+    for flip in FLIPS {
+        let sided = ball(flip);
+        let read_mm = edge_read_mm(sided.name);
+        let op = SurfaceFinishOp {
+            strategy: FinishStrategy::Waterline,
+            step_down_mm: Some(0.5),
+            adaptive: true,
+            ..to_edge("t1", 0.4, 0.0)
+        };
+        let (top, bottom) = (
+            sided.finish(Face::Top, None, &op),
+            sided.finish(Face::Bottom, None, &op),
+        );
+        let web = web_of(
+            &sided,
+            &top,
+            &bottom,
+            FLAT_RADIUS_MM,
+            Cutter::Flat {
+                radius_mm: FLAT_RADIUS_MM,
+            },
+        );
+        eprintln!(
+            "FIN flat, ball {flip:?}: at 0 the web is {:.4} to {:.4} mm over {} cells",
+            web.least_mm, web.most_mm, web.cells
+        );
+        assert!(web.cells > 300, "{flip:?}: {} cells", web.cells);
+        assert!(
+            web.least_mm >= -2.0 * read_mm,
+            "{flip:?}: the sides overlap by {} mm at 0",
+            -web.least_mm
+        );
+        assert!(
+            web.most_mm <= 2.0 * read_mm,
+            "{flip:?}: a fin of {} mm at 0 with a flat end mill",
+            web.most_mm
+        );
     }
 }
 
