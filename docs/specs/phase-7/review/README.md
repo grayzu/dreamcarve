@@ -2,7 +2,7 @@
 Copyright 2026 The DreamCarve Contributors
 SPDX-License-Identifier: Apache-2.0
 -->
-# Phase 7's review pictures (slices 7, 12, 14 to 18 and 20: the window, models, surface operations, links and gouges)
+# Phase 7's review pictures (slices 7, 12, 14 to 18 and 20: the window, models, surface operations, links and gouges; sub-phase 7.7: two sides)
 
 The window with a model in it, as the build draws it. The pictures are
 written by the app, through wgpu, not drawn:
@@ -11,7 +11,7 @@ written by the app, through wgpu, not drawn:
 cargo test -p dreamcarve-app --test review phase7_review -- --ignored
 ```
 
-64 scenes, each twice (`-dark-1x.png`, `-light-1x.png`), in a
+76 scenes, each twice (`-dark-1x.png`, `-light-1x.png`), in a
 1440 × 900 window (`a` to `e`, `g`, `h1`, `i`), a 1440 × 1100 one (`f`, so
 the whole of a model's Properties shows) or a 1440 × 1250 one (`h2` to
 `h15`, so the whole of an operation's editor shows with every group
@@ -59,6 +59,13 @@ a handle with a rounded underside.
 | `i3`, `i4` | Simulate with no operation: the spoon standing in the stock's outline, from Home and from under the bed |
 | `i5`, `i6` | The spoon with a cut-out round it and Layers ▸ Model on: at 100 % Stock opacity the stock hides the spoon but for its rim and the top of its handle, which lie in the stock's top, and the uncut stock still fills its bowl; at 30 % the whole spoon is seen in the veil |
 | `i7`, `i8` | The same from under the bed: through the veil, the spoon's rounded underside; and at 100 % the stock's own underside, with the cut-out's slot through it and the spoon hidden inside |
+| `j1`, `j2` | Two sides (sub-phase 7.7), on the test part: DreamCarve's generated spoon as the quick start makes it (`tests/fixtures/book/spoon.dcv`), in a 1440 × 1000 window. The Stock step: Sides *Two* (off, with the reason), Turned over *Left to right* with its diagram, what stays put for work zero at the centre, *Hole diameter* and **Add alignment holes**; then *Front to back* |
+| `j3`, `j4` | The Design step with the spoon selected: Properties with *Centre in thickness* and *1.50 mm of stock above the model, 1.50 mm below it*; on the Top side and on the Bottom side (the stock mirrored end for end in its cooler fill, the dashed flip line, the chip and the switch at the bottom right) |
+| `j5`, `j6` | A model tab selected from the Bottom view (Width, Thickness, Position, what leaves it standing); the Tab tool armed over the four tabs |
+| `j7`, `j8` | The Operations step: the top side's Drill, rough and finish; the bottom side's two, *Finish the bottom* open on its Boundary group with *Past the edge line* 2 mm |
+| `j9` | Program Details: the top side's programs, the turn's row, the bottom side's |
+| `j10`, `j11` | Simulate at the turn (the knob on the mark, the turn's row, the bottom's rows dimmed), and played on to the end, the view gone to the Bottom view: the spoon's underside, the cut open through but at the four tabs |
+| `j12` | The spoon with its tabs taken away: the error strip at the head of *Rough the bottom*, naming the spoon, with **Place tabs** |
 
 ## What was looked at
 
@@ -349,6 +356,41 @@ they were committed.
   Linux the commands were written from documentation, not run.
 - **Windows and Linux**, which CI renders when the branch reaches
   `main`.
+
+## Sub-phase 7.7 (2026-12-07)
+
+The `j` scenes were added by the agent that finished slice 36, which
+read every one of them in one theme at least (`j1`, `j3`, `j5`, `j7`,
+`j8`, `j10` dark; `j2`, `j4`, `j6`, `j9`, `j11`, `j12` light) and crops
+of `j1` in both. The rest of the run's pictures were not written into
+this folder (the run went to a scratch folder, `DC_REVIEW_DIR`).
+
+- **Fixed after the first take:** the flip cards' names ran over their
+  cards' borders at the Stock step's narrowest column (*Front to back*,
+  and *Left to right* in the medium face). A name that does not fit is
+  now set on two lines and both cards grow
+  (`widgets::side_switch::tests::each_name_is_inside_its_card`).
+- **The two new colour tokens** were measured against the 3:1 rule for
+  marks (`experience.md`, section 11): `viewport.flip_line` 4.7:1
+  (light) and 7.4:1 (dark) on `viewport.stock.bottom`, and at least
+  4.9:1 and 7.5:1 on the flip diagrams' cards. `viewport.stock.bottom`
+  is a fill, 1.06:1 and 1.15:1 on the Viewport, as the top's fill is.
+- **Looks wrong, or might, not fixed:** in `j11` (both themes) a thin
+  dark line stands on the handle at the work zero, on the stock's face
+  seen from below: most likely the parked tool drawn through the stock;
+  in `j3`, `j4` (and the committed `c1`) Properties head a model with
+  *Model* twice; in `j5` a model tab's Position reads the project's
+  coordinates from the bottom-left corner (10, 40) on the Bottom side,
+  where capability 156 has the read-out in the side's own frame (it is
+  not clear 156 covers Properties); the Sides row is off with the first
+  reason only (*Finish the top* has Past the edge line set) though the
+  bottom side's operations are reasons too; the subtitle *5 operations*
+  counts both sides while the list shows one. The underside's lighting
+  (`j11`) reads: the bowl's curve shows, the slots are dark (light
+  theme: the window behind).
+- **For a person:** the pointer shapes on the handles and the sign of a
+  rotation's read-out on the mirrored view, the view turning with the
+  playback (a still shows its end), the tool from below while it cuts.
 
 ## Taken again, 2026-12-06 (after the boundary, the units and the mesh display were joined)
 

@@ -19,7 +19,7 @@ work zero for each side, and anything neither face can see (a hollow
 under an overhang on both faces is left as walls). Nothing DreamCarve
 writes cuts the tabs or the part free.
 
-<!-- TODO(slice 36, pictures): a picture of the Stock step of the generated spoon with Sides Two, Turned over Left to right, the work-zero lines, and Hole diameter with Add alignment holes. -->
+![The Stock step of the two-sided spoon: Thickness 25, Sides Two (off, with the reason under it), Turned over Left to right with its diagram beside Front to back, the two lines on what stays put for work zero at the centre, Hole diameter 6.35 mm with Add alignment holes, and on the Viewport the four holes near the corners](figures/app/two-sided-stock.png)
 
 ## Sides and the turn
 
@@ -174,7 +174,7 @@ Viewport as a pill at its bottom right on every step that shows the 2D
 Viewport. They are one switch: change it in one place and it changes
 everywhere. A project with one side shows no switch.
 
-<!-- TODO(slice 36, pictures): a picture of the 2D Viewport on the Bottom side of the spoon: the cooler stock fill, the dashed flip line, the chip "Bottom side · turned over left to right" and the switch at the bottom right. -->
+![The Design step on the Bottom side of the spoon: the stock in its cooler fill, mirrored end for end with the bowl on the right, the dashed flip line across the middle, the bottom side's toolpaths, and at the bottom right the chip "Bottom side · turned over left to right" beside the switch](figures/app/two-sided-bottom.png)
 
 On **Bottom** the 2D Viewport draws the stock as it will lie on the
 machine once it is turned over: mirrored across the flip line, models
@@ -303,7 +303,9 @@ edge is rounded, and a fillet of the ball's radius beside an upright
 edge, since a ball cannot cut a square corner. Measured with a 1/8 in
 (3.175 mm) ball nose: 0.04 mm on a model whose edge is rounded all
 round, up to 0.76 mm beside an upright edge, and 0.43 mm round
-DreamCarve's own test spoon. With the tip's radius and a little more
+DreamCarve's own test spoon. A flat end mill's square corner leaves
+none beside an upright edge (measured: nothing between the sides on
+the ball at 0). With the ball's tip radius and a little more
 on each side, about 1.6 to 1.8 mm with that ball, nothing is left. A
 fin of a few tenths breaks off with the tabs and sands away; set a
 value when you want the edge clean off the machine and your bit is
@@ -334,7 +336,9 @@ It has:
 | **Width** | 10 mm | How wide the bridge is, along the outline |
 | **Thickness** | 6 mm | How thick it is, half above the edge line and half below. At most the stock's thickness |
 
-<!-- TODO(slice 36, pictures): four model tabs round the spoon, on the Top and on the Bottom view. -->
+![The spoon's four model tabs on the Top side: a bar across the cut at the tip of the bowl, at each side of the bowl and at the end of the handle](figures/app/two-sided-tabs-top.png)
+
+On the Bottom side the same four tabs stand where the turned stock has them (the picture under [The side switch](#the-side-switch)).
 
 Place model tabs with the **Tab tool** (**Shape ▸ Tab Tool**, T) on
 the model's outline, as you place a Profile's: click the outline where
@@ -459,6 +463,15 @@ What it does not check, so you must:
 - **What it takes as removed.** A cut is taken where its bit may be,
   grown by half a cell, so it errs towards saying loose; a V-bit is
   taken through. The simulation shows what is really left.
+- **Several models in one operation, side by side.** A tab's bar runs
+  out across everything the operation cuts, so a tab of one model that
+  points at another model the same operation cuts reaches that model's
+  cut too. In this build the check then counts it as holding the
+  other model in one place (a `part_on_one_tab` warning), while the
+  rough cuts through it and the simulation shows that model loose.
+  Give every model in such an operation its own tabs, point no tab at
+  a neighbour, or cut each model with operations of its own, and
+  check in Simulate that each part stands on its tabs.
 
 The order warning `side_order` says when the list puts a bottom-side
 rough of a model before the top side's finish of it: the top side is

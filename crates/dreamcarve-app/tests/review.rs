@@ -2317,6 +2317,8 @@ fn type_in_field(h: &mut H, label: &str, text: &str) {
 ///   changed, Source in each state, and the Export step's warning.
 /// - `g`: gouges ([`phase7_gouges`]): the list, the tint, the summary
 ///   line, the threshold refused, and a clean job.
+/// - `j`: two-sided machining ([`phase7_sides`], sub-phase 7.7): the
+///   test part on every step, from both sides.
 ///
 /// ```sh
 /// cargo test -p dreamcarve-app --test review phase7_review -- --ignored
@@ -2517,6 +2519,7 @@ fn phase7_review() {
     phase7_gouges(&shots);
     phase7_surface(&shots);
     phase7_meshes(&shots);
+    phase7_sides(&shots);
 }
 
 /// Scenes `i` of [`phase7_review`] (2026-12-06): a model drawn as its
@@ -2602,6 +2605,212 @@ fn phase7_meshes(shots: &Shots) {
             .stock_opacity_percent = 100;
         h.run();
         shots.take(&mut h, "i8-simulate-spoon-model-layer-from-below");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The radio button named `label` clicked (the first of that name).
+fn choose_radio(h: &mut H, label: &str) {
+    h.query_all_by_role(Role::RadioButton)
+        .find(|n| n.accesskit_node().label().as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("no option {label}"))
+        .click();
+    h.run();
+    settle(h);
+}
+
+/// Plays the job at the fastest speed until the playback stops, then
+/// lets the window settle.
+fn play_to_the_end(h: &mut H) {
+    while h.state().sim_speed() != Some(dc_app::sim::Speed::X500) {
+        h.key_press(egui::Key::Equals);
+        h.run();
+    }
+    h.get_by_role_and_label(Role::Button, "Play").click();
+    for _ in 0..20_000 {
+        h.step();
+        if !h.state().sim_playing() {
+            break;
+        }
+    }
+    assert!(!h.state().sim_playing(), "the playback stops");
+    settle(h);
+}
+
+/// Whether some node's label holds `text`.
+fn says(h: &H, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
+/// Scenes `j` of [`phase7_review`] (sub-phase 7.7, acceptance 207):
+/// two-sided machining on the test part, DreamCarve's generated spoon
+/// as the quick start makes it (`tests/fixtures/book/spoon.dcv`, with
+/// `spoon.stl` beside it):
+///
+/// - `j1`, `j2`: the Stock step with Sides *Two*: turned over left to
+///   right, with its diagram, what stays put for work zero at the
+///   centre, and *Hole diameter* with **Add alignment holes**; and
+///   front to back, the other diagram.
+/// - `j3`, `j4`: the Design step with the spoon selected, its
+///   Properties with *Centre in thickness* and the stock read back
+///   above and below it; on the top side and on the Bottom side, where
+///   the Viewport draws the stock turned over, says so in its chip and
+///   has the switch at its bottom right.
+/// - `j5`, `j6`: a model tab selected from the Bottom view, its Width
+///   and Thickness in Properties; and the Tab tool armed over the four
+///   tabs.
+/// - `j7`, `j8`: the Operations step on each side: the Drill and the
+///   top's rough and finish, then the bottom's two, with *Finish the
+///   bottom* open on its Boundary group and *Past the edge line*.
+/// - `j9`: the Export step's Program Details: the top side's programs,
+///   the turn's row, the bottom side's.
+/// - `j10`, `j11`: the Simulate step at the turn (the mark on the
+///   scrubber, the turn's row in the list), and at the end from the
+///   Bottom view: the spoon's underside, its four tabs across the cut.
+/// - `j12`: the spoon with its tabs taken away: the error strip at the
+///   head of the operation that frees it, naming the spoon, with
+///   **Place tabs**.
+fn phase7_sides(shots: &Shots) {
+    use dc_project::Face;
+    let dir = scratch("phase7-sides");
+    let spoon = dir.join("spoon.dcv");
+    std::fs::copy(fixture("book/spoon.dcv"), &spoon).unwrap();
+    std::fs::copy(fixture("book/spoon.stl"), dir.join("spoon.stl")).unwrap();
+    let Some(mut h) = window(&dir, Some(spoon.clone()), 1440.0, 1000.0) else {
+        return;
+    };
+    settle(&mut h);
+
+    // j1, j2: the Stock step.
+    go_to(&mut h, "Stock");
+    settle(&mut h);
+    assert!(says(&h, "Work zero is on the flip line."));
+    assert!(says(&h, "Set Z zero again after turning."));
+    assert!(h.query_all_by_label("Hole diameter").next().is_some());
+    shots.take(&mut h, "j1-stock-two-sides-left-to-right");
+    choose_radio(&mut h, "Front to back");
+    shots.take(&mut h, "j2-stock-two-sides-front-to-back");
+    command_key(&h, egui::Key::Z);
+    h.run();
+    settle(&mut h);
+
+    // j3, j4: the spoon's Properties, from both sides.
+    go_to(&mut h, "Design");
+    let spoon_id = dc_project::InstanceId::new("i1");
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(vec![spoon_id]));
+    h.run();
+    settle_model_pictures(&mut h);
+    assert!(says(
+        &h,
+        "1.50 mm of stock above the model, 1.50 mm below it"
+    ));
+    shots.take(&mut h, "j3-design-spoon-properties-top");
+    choose_radio(&mut h, "Bottom");
+    settle_model_pictures(&mut h);
+    assert!(says(&h, "Bottom side · turned over left to right"));
+    shots.take(&mut h, "j4-design-spoon-properties-bottom");
+
+    // j5, j6: a model tab, from below; the Tab tool.
+    h.state_mut()
+        .app_mut()
+        .select(dc_app::Selection::Instances(Vec::new()));
+    h.run();
+    let tab = h.state().app().project().model_tabs[0].clone();
+    let at = h
+        .state()
+        .app()
+        .project()
+        .instances
+        .iter()
+        .find(|i| i.id == tab.instance)
+        .unwrap()
+        .transform
+        .apply(dc_geometry::Point::new(tab.x_mm, tab.y_mm));
+    let at_screen = common::on_screen(&h, at);
+    common::click_at(&mut h, at_screen, egui::Modifiers::NONE);
+    settle(&mut h);
+    assert!(h.query_by_label("Properties · tab1").is_some());
+    shots.take(&mut h, "j5-design-model-tab-from-below");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.state_mut().app_mut().arm(dc_app::Tool::Tab);
+    h.run();
+    shots.take(&mut h, "j6-design-tab-tool-from-below");
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    // j7, j8: the Operations step on each side.
+    choose_radio(&mut h, "Top");
+    go_to(&mut h, "Operations");
+    settle(&mut h);
+    shots.take(&mut h, "j7-operations-top-side");
+    choose_radio(&mut h, "Bottom");
+    h.state_mut().app_mut().prefs_mut().sections.insert(
+        dc_app::editor::Group::Boundary.section(dc_app::operations::Kind::SurfaceFinish),
+        true,
+    );
+    open_operation(&mut h, "Finish the bottom");
+    settle(&mut h);
+    assert!(h.query_all_by_label("Past the edge line").next().is_some());
+    shots.take(&mut h, "j8-operations-bottom-side-past-the-edge-line");
+
+    // j9: Program Details.
+    h.state_mut()
+        .app_mut()
+        .prefs_mut()
+        .sections
+        .insert("export.details".to_owned(), true);
+    go_to(&mut h, "Export");
+    settle(&mut h);
+    assert!(says(&h, "Turn the stock over, left to right"));
+    shots.take(&mut h, "j9-export-program-details-turn");
+
+    // j10, j11: Simulate. Top on the switch seeks to the turn; Play
+    // from there runs the bottom side to the end, and the view goes to
+    // the Bottom view with it.
+    go_to(&mut h, "Simulate");
+    settle(&mut h);
+    choose_radio(&mut h, "Top");
+    assert!(h.state().sim_at_turn());
+    shots.take(&mut h, "j10-simulate-at-the-turn");
+    play_to_the_end(&mut h);
+    assert_eq!(h.state().app().face(), Face::Bottom);
+    assert_eq!(
+        h.state().sim_camera().and_then(|c| c.view()),
+        Some(dc_app::sim::View3::Bottom(dc_project::Flip::LeftToRight))
+    );
+    shots.take(&mut h, "j11-simulate-bottom-view");
+    drop(h);
+
+    // j12: no tab, and the error on the operation that frees the spoon.
+    let mut project = dc_project::load(&std::fs::read(&spoon).unwrap())
+        .unwrap()
+        .project;
+    project.model_tabs.clear();
+    let loose = dir.join("spoon-loose.dcv");
+    std::fs::write(&loose, dc_project::save(&project).unwrap()).unwrap();
+    if let Some(mut h) = window(&dir, Some(loose), 1440.0, 1000.0) {
+        settle(&mut h);
+        let freed: Vec<dc_project::Operation> = project
+            .operations
+            .iter()
+            .filter(|op| dc_app::sides::loose_part(h.state().app(), op.id()).is_some())
+            .cloned()
+            .collect();
+        let [freed] = freed.as_slice() else {
+            panic!("one operation frees the spoon: {freed:?}");
+        };
+        go_to(&mut h, "Operations");
+        if freed.face() == Face::Bottom {
+            choose_radio(&mut h, "Bottom");
+        }
+        open_operation(&mut h, freed.name());
+        settle(&mut h);
+        assert!(says(&h, "would leave “spoon” loose"));
+        assert!(h.query_by_label("Place tabs").is_some());
+        shots.take(&mut h, "j12-operations-loose-part-error");
     }
     std::fs::remove_dir_all(&dir).ok();
 }

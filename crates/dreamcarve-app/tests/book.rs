@@ -3829,4 +3829,152 @@ fn models_screenshots() {
         shoot(&mut h, &quick, "tray-02-updated", Crop::StepPanel);
     }
     std::fs::remove_dir_all(&dir).ok();
+    spoon_screenshots(&quick, &guide);
+}
+
+/// The radio button named `label` clicked: the first of that name, which
+/// is the step header's where the Viewport's switch has the same names.
+fn choose(h: &mut H, label: &str) {
+    h.query_all_by_role(Role::RadioButton)
+        .find(|n| n.accesskit_node().label().as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("no option {label}"))
+        .click();
+    h.run();
+    settle(h);
+}
+
+/// Whether a node's label holds `text`.
+fn says(h: &H, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
+/// Sub-phase 7.7's quick start "Carve a spoon from both sides" and the
+/// chapters Two-sided machining and Simulation, on DreamCarve's own
+/// generated spoon (`tests/fixtures/book/spoon.stl`). The quick start's
+/// first steps are driven in the window as the chapter says (New from
+/// model…, Millimetres, Thickness 25, Sides Two, XY zero Centre, Centre
+/// in thickness), and what the chapter says the window shows is held
+/// on the way; the rest is the test part the chapter's steps make
+/// (`tests/fixtures/book/spoon.dcv`): its Stock step, the 2D Viewport
+/// on the Bottom side, its four model tabs from both sides, the
+/// Operations step on the Bottom side, and the Simulate step at the
+/// turn and at the end from the Bottom view.
+fn spoon_screenshots(quick: &Path, guide: &Path) {
+    let dir = std::env::temp_dir().join("dreamcarve-book-spoon");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let dialogs = QueuedDialogs::default();
+    let stl = dir.join("spoon.stl");
+    std::fs::copy(common::fixture("book/spoon.stl"), &stl).expect("the spoon");
+
+    // Steps 1 to 3 of the quick start, in the window.
+    let Some(mut h) = window(&dir, None, &dialogs) else {
+        return;
+    };
+    dialogs.answer(&stl);
+    click_button(&mut h, "New from model…");
+    assert!(says(
+        &h,
+        "Parts of this model are hidden from above and will be cut as walls"
+    ));
+    common::choose_units(&mut h, "Millimetres");
+    click_in_sheet(&mut h, "Create project");
+    settle(&mut h);
+    {
+        let stock = &h.state().app().project().stock;
+        assert_eq!(
+            (stock.width_mm, stock.height_mm, stock.thickness_mm),
+            (270.0, 80.0, Some(22.0)),
+            "the spoon's size and a 10 mm margin"
+        );
+    }
+    go_to(&mut h, "Stock");
+    type_in(&mut h, "Thickness", "25");
+    choose(&mut h, "Two");
+    assert!(says(&h, "Turned over"));
+    // XY zero Centre: the dropdown's own command (in an 800-point
+    // window the Origin group is below the panel's fold, where a click
+    // does not reach it).
+    let centre = dc_app::project::set_origin_xy(
+        h.state().app().project(),
+        dc_app::project::OriginPreset::Centre,
+    )
+    .expect("a change");
+    h.state_mut().app_mut().run(centre).expect("it applies");
+    h.run();
+    settle(&mut h);
+    assert!(says(
+        &h,
+        "Work zero is on the flip line. Put the stock back on the same holes; do not touch X and Y zero."
+    ));
+    assert!(says(&h, "Set Z zero again after turning."));
+    shoot(&mut h, quick, "spoon-01-stock", Crop::Window);
+    go_to(&mut h, "Design");
+    select_first(&mut h);
+    settle_model_pictures(&mut h);
+    h.get_by_role_and_label(Role::Button, "Centre in thickness")
+        .click();
+    h.run();
+    settle(&mut h);
+    assert!(says(
+        &h,
+        "1.50 mm of stock above the model, 1.50 mm below it"
+    ));
+    drop(h);
+
+    // The test part.
+    let job = dir.join("spoon.dcv");
+    std::fs::copy(common::fixture("book/spoon.dcv"), &job).expect("the test part");
+    let Some(mut h) = window(&dir, Some(job), &dialogs) else {
+        return;
+    };
+    go_to(&mut h, "Stock");
+    settle(&mut h);
+    assert!(h.query_all_by_label("Hole diameter").next().is_some());
+    shoot(&mut h, guide, "two-sided-stock", Crop::Window);
+    go_to(&mut h, "Design");
+    settle_model_pictures(&mut h);
+    shoot(&mut h, guide, "two-sided-tabs-top", Crop::Window);
+    choose(&mut h, "Bottom");
+    settle_model_pictures(&mut h);
+    assert!(says(&h, "Bottom side · turned over left to right"));
+    shoot(&mut h, guide, "two-sided-bottom", Crop::Window);
+    go_to(&mut h, "Operations");
+    settle(&mut h);
+    assert!(says(&h, "Rough the bottom") && says(&h, "Finish the bottom"));
+    shoot(&mut h, quick, "spoon-02-bottom", Crop::Window);
+
+    // Simulate: the step opens at the end; Top on the switch is the turn.
+    go_to(&mut h, "Simulate");
+    settle(&mut h);
+    choose(&mut h, "Top");
+    assert!(h.state().sim_at_turn());
+    assert!(says(&h, "Turn the stock over"));
+    shoot(&mut h, quick, "spoon-03-turn", Crop::Window);
+    shoot(&mut h, guide, "simulate-two-sided-turn", Crop::Window);
+    // Play from the turn: the bottom side, the view going under with it.
+    while h.state().sim_speed() != Some(dc_app::sim::Speed::X500) {
+        h.key_press(egui::Key::Equals);
+        h.run();
+    }
+    h.get_by_role_and_label(Role::Button, "Play").click();
+    for _ in 0..20_000 {
+        h.step();
+        if !h.state().sim_playing() {
+            break;
+        }
+    }
+    settle(&mut h);
+    assert_eq!(
+        h.state().sim_camera().and_then(|c| c.view()),
+        Some(dc_app::sim::View3::Bottom(dc_project::Flip::LeftToRight)),
+        "the view turns to look up at the underside"
+    );
+    for heading in ["Top side", "Bottom side", "Both sides together"] {
+        assert!(says(&h, heading), "Result has {heading}");
+    }
+    shoot(&mut h, quick, "spoon-04-bottom-view", Crop::Window);
+    shoot(&mut h, guide, "simulate-two-sided-bottom", Crop::Window);
+    drop(h);
+    std::fs::remove_dir_all(&dir).ok();
 }

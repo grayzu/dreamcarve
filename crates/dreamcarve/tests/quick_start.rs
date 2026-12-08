@@ -2762,6 +2762,7 @@ fn spoon_quick_start_runs() {
         ("\"past_edge_mm\": 2.0", "goes past the edge line"),
         ("Turn the stock over", "says when to turn the stock over"),
         ("example", "presents the feeds as examples"),
+        ("figures/app/spoon-", "shows the app"),
     ] {
         assert!(text.contains(needle), "{SPOON} {what}");
     }

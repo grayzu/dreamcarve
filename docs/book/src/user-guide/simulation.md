@@ -250,7 +250,9 @@ stock turned over and the bottom side's from below, into the same
 stock. What is shown is what is left between the two faces, open
 where the two sides' cuts meet or pass each other.
 
-<!-- TODO(slice 36, pictures): the Simulate step of the spoon stopped at the turn (the mark on the scrubber and its chip), and the finished spoon from the Bottom view. -->
+![The Simulate step of the two-sided spoon stopped at the turn: the scrubber's knob on the mark "Turn the stock over", the top side's three operations cut, the turn's row in the list, the bottom side's two rows dimmed, and Result's Top side, Bottom side and Both sides together](figures/app/simulate-two-sided-turn.png)
+
+![The finished spoon from the Bottom view: its rounded underside up, the cut round it open through but at its four tabs, and the four alignment holes](figures/app/simulate-two-sided-bottom.png)
 
 - **The list** has the top side's operations, then a row with the turn
   (*Turn the stock over, left to right, and put it back in the same

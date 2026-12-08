@@ -54,7 +54,7 @@ Go to the **Stock** step.
    back on the same holes; do not touch X and Y zero.* and *Set Z zero
    again after turning.*
 
-<!-- TODO(slice 36, pictures): the Stock step of the spoon at this point: Thickness 25, Sides Two, Turned over Left to right with its diagram, XY zero Centre and the two lines under Turned over. -->
+![The Stock step at this point: Thickness 25, Sides Two, Turned over Left to right with its diagram, the two lines under it, and on the Viewport the spoon in its stock with the work zero at the centre](figures/app/spoon-01-stock.png)
 
 ## 3. Put the spoon in the middle of the stock
 
@@ -117,7 +117,7 @@ and the chip *Bottom side · turned over left to right*. The list says
 2. Name them *Rough the bottom* and *Finish the bottom*, so the
    programs' comments say which is which.
 
-<!-- TODO(slice 36, pictures): the Operations step on the Bottom side: the spoon's underside on the mirrored stock, the two bottom-side operations in the list, the switch on Bottom. -->
+![The Operations step on the Bottom side: Rough the bottom and Finish the bottom in the list, the switch on Bottom, and the stock mirrored end for end with the bowl on the right and the four tabs](figures/app/spoon-02-bottom.png)
 
 ## 8. Tabs
 
@@ -153,7 +153,9 @@ tabs standing across it. Tick **Uncut material**: each side's finish
 leaves a few places more than 0.3 mm above the spoon, up to about
 2 mm, which you sand off.
 
-<!-- TODO(slice 36, pictures): the Simulate step at the turn (the mark and its chip), and the finished spoon from the Bottom view standing on its four tabs, with Result's Top side, Bottom side and Both sides together. -->
+![The Simulate step at the turn: the knob on the mark "Turn the stock over", the top side cut, the turn's row between the sides](figures/app/spoon-03-turn.png)
+
+![The finished spoon from the Bottom view, its underside up, open through round it but at its four tabs; under Result, Top side, Bottom side and Both sides together](figures/app/spoon-04-bottom-view.png)
 
 ## 10. Export
 

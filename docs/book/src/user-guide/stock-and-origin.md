@@ -7,9 +7,8 @@ the app the first two are the **Stock** step; the heights are on the
 [`stock`](project-file.md#stock), [`origin`](project-file.md#origin) and
 [`heights`](project-file.md#heights).
 
-![The Stock step of the plaque: Units mm, Width 170, Height 120, Thickness 11.8, Margin 10 with Fit to shapes, and under Origin, XY zero Bottom-left and Z zero Top; on the Viewport the stock is the dashed rectangle and "0,0" marks its bottom-left corner](figures/app/stock-step.png)
+![The Stock step of the plaque: Units mm, Width 170, Height 120, Thickness 11.8, Sides One, Margin 10 with Fit to shapes, and under Origin, XY zero Bottom-left and Z zero Top; on the Viewport the stock is the dashed rectangle and "0,0" marks its bottom-left corner](figures/app/stock-step.png)
 
-<!-- TODO(slice 36, pictures): retake stock-step.png; since slice 27 the step has a Sides row (reading One), which this picture predates. -->
 
 
 **Project ▸ Project Settings…** opens this step too.
