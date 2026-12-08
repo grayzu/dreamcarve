@@ -521,6 +521,20 @@ const CELL_MM: f64 = 0.5;
 /// are cut into a field a face. The runs are generated an operation at
 /// a time, so a project the build refuses is cut all the same.
 fn pieces(project: &Project, least: u32) -> usize {
+    let (top, bottom) = faces(project);
+    let turn = Turn::of(project).unwrap();
+    let solid = Solid::new(&top, &bottom, &turn).unwrap();
+    solid
+        .pieces()
+        .iter()
+        .filter(|piece| piece.cells >= least)
+        .count()
+}
+
+/// The stock of a two-sided project cut by both sides' runs, a field a
+/// face (the top's, and the bottom's in its own frame), as [`pieces`]
+/// cuts it.
+fn faces(project: &Project) -> (Heightfield, Heightfield) {
     let mut runs: Vec<EmitOp> = Vec::new();
     for face in [Face::Top, Face::Bottom] {
         for op in project.operations.iter().filter(|op| op.face() == face) {
@@ -552,14 +566,86 @@ fn pieces(project: &Project, least: u32) -> usize {
             Outcome::Stopped => panic!("not told to stop"),
         }
     };
-    let (top, bottom) = (cut(Face::Top), cut(Face::Bottom));
-    let turn = Turn::of(project).unwrap();
-    let solid = Solid::new(&top, &bottom, &turn).unwrap();
-    solid
-        .pieces()
+    (cut(Face::Top), cut(Face::Bottom))
+}
+
+/// Whether the simulated stock `solid` holds the model `instance` of
+/// `project` as [`dc_cam::surface::holding`] means held: some cell of
+/// its body (a cell whose middle is in its outline) is joined, by the
+/// simulation's own rule for a piece, to a cell on the stock's border,
+/// through cells in no other model's outline (no model is stock to pass
+/// through: a part hanging only on its neighbour is not held).
+fn held_in_the_solid(project: &Project, solid: &Solid<'_>, instance: &InstanceId) -> bool {
+    let outlines: Vec<(bool, dc_geometry::Contour)> = project
+        .instances
         .iter()
-        .filter(|piece| piece.cells >= least)
-        .count()
+        .filter(|i| {
+            project
+                .definitions
+                .get(&i.definition)
+                .is_some_and(|d| d.model.is_some())
+        })
+        .flat_map(|i| {
+            let own = i.id == *instance;
+            project.definitions[&i.definition]
+                .profiles
+                .iter()
+                .map(move |profile| {
+                    let placed = i.transform.apply_polyline(profile).unwrap();
+                    (own, dc_geometry::Contour::new(placed).unwrap())
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let grid = solid.grid();
+    let (nx, ny) = (grid.nx(), grid.ny());
+    let (mut own, mut other) = (Vec::new(), Vec::new());
+    for j in 0..ny {
+        for i in 0..nx {
+            let centre = grid.centre(i, j);
+            let in_own = outlines
+                .iter()
+                .any(|(is_own, c)| *is_own && c.contains_point(centre));
+            let in_other = outlines
+                .iter()
+                .any(|(is_own, c)| !*is_own && c.contains_point(centre));
+            own.push(in_own);
+            other.push(in_other && !in_own);
+        }
+    }
+    let index = |i: u32, j: u32| (j * nx + i) as usize;
+    let mut seen = vec![false; (nx * ny) as usize];
+    let mut stack: Vec<(u32, u32)> = Vec::new();
+    for j in 0..ny {
+        for i in 0..nx {
+            if own[index(i, j)] && solid.span_mm(i, j).is_some() {
+                seen[index(i, j)] = true;
+                stack.push((i, j));
+            }
+        }
+    }
+    while let Some((i, j)) = stack.pop() {
+        if i == 0 || j == 0 || i + 1 == nx || j + 1 == ny {
+            return true;
+        }
+        let Some((top_mm, under_mm)) = solid.span_mm(i, j) else {
+            continue;
+        };
+        for (ni, nj) in [(i - 1, j), (i + 1, j), (i, j - 1), (i, j + 1)] {
+            let k = index(ni, nj);
+            if seen[k] || other[k] {
+                continue;
+            }
+            let joined = solid.span_mm(ni, nj).is_some_and(|(top, under)| {
+                top.min(top_mm) - under.max(under_mm) >= dc_job::sim::OPEN_MM
+            });
+            if joined {
+                seen[k] = true;
+                stack.push((ni, nj));
+            }
+        }
+    }
+    false
 }
 
 /// `holding`, which is worked out from the project, against the
@@ -621,11 +707,164 @@ fn holding_and_the_simulated_stock_agree() {
                     held,
                     "{case}: {holding:?}"
                 );
-                assert_eq!(pieces(&project, least), in_pieces, "{case}");
+                let (top, bottom) = faces(&project);
+                let turn = Turn::of(&project).unwrap();
+                let solid = Solid::new(&top, &bottom, &turn).unwrap();
+                let count = solid
+                    .pieces()
+                    .iter()
+                    .filter(|piece| piece.cells >= least)
+                    .count();
+                assert_eq!(count, in_pieces, "{case}");
+                if held {
+                    assert!(
+                        held_in_the_solid(&project, &solid, &InstanceId::new("i1")),
+                        "{case}: held, but not in the simulated stock"
+                    );
+                }
                 println!("{case}: {:.1?}", started.elapsed());
             }
         }
     }
+    // Several models, and tabs that may point anywhere (S29's guard):
+    // every model `holding` calls held is held in the simulated stock.
+    for seed in 0..LAYOUTS {
+        for flip in FLIPS {
+            let case = format!("layout {seed}, {flip:?}");
+            let project = layout(seed, flip);
+            let holding = dc_cam::surface::holding(&project).unwrap();
+            let (top, bottom) = faces(&project);
+            let turn = Turn::of(&project).unwrap();
+            let solid = Solid::new(&top, &bottom, &turn).unwrap();
+            for held in &holding {
+                let in_solid = held_in_the_solid(&project, &solid, &held.instance);
+                println!(
+                    "{case}: {} {:?}, in the solid {in_solid}",
+                    held.name, held.verdict
+                );
+                if held.verdict != dc_cam::surface::Held::Loose {
+                    assert!(
+                        in_solid,
+                        "{case}: `{}` is held ({:?}) but not in the simulated stock",
+                        held.name, held.verdict
+                    );
+                }
+            }
+            println!("{case}: {:.1?}", started.elapsed());
+        }
+    }
+}
+
+/// How many layouts [`holding_and_the_simulated_stock_agree`] asks.
+const LAYOUTS: u64 = 4;
+
+/// Layout `seed` of S29's guard: two or three of the committed
+/// fixture's six-cornered balls in a 90 × 70 × 26 mm stock turned over
+/// by `flip`, none nearer another than 3 mm, each with some of the four
+/// tabs the fixture gives a ball (a tab may point at a neighbour), and
+/// the fixture's four surface operations naming them all, each 1 or 2 mm
+/// past the edge line. Layout 0 is [`side_by_side`]'s pair, with a third
+/// ball. The same seed is the same layout on every machine: the
+/// positions and the tabs are drawn from a small linear congruential
+/// generator, not from a library.
+fn layout(seed: u64, flip: Flip) -> Project {
+    let mut state = seed
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    let mut next = move |below: u64| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) % below
+    };
+    let mut project = two_sided_project();
+    project.stock.width_mm = 90.0;
+    project.stock.height_mm = 70.0;
+    project.stock.sides = Sides::Two { flip };
+    project.instances.truncate(1);
+    project.operations.retain(|op| op.id().as_str() != "o1");
+    let corners = project.model_tabs.clone();
+    project.model_tabs.clear();
+    // The balls' middles, 1 mm apart on a grid, the diamonds of radius
+    // 10 mm 3 mm apart or more and 14 mm or more from the stock's edge.
+    let mut middles: Vec<(f64, f64)> = if seed == 0 {
+        vec![(30.0, 30.0), (47.0, 47.0)]
+    } else {
+        Vec::new()
+    };
+    let wanted = if seed == 0 {
+        3
+    } else {
+        2 + usize::from(next(2) == 1)
+    };
+    let mut tries = 0;
+    while middles.len() < wanted && tries < 10_000 {
+        tries += 1;
+        #[allow(clippy::cast_precision_loss, reason = "under 100")]
+        let at = (14.0 + next(63) as f64, 14.0 + next(43) as f64);
+        if middles
+            .iter()
+            .all(|m| (m.0 - at.0).abs() + (m.1 - at.1).abs() >= 23.0)
+        {
+            middles.push(at);
+        }
+    }
+    assert_eq!(middles.len(), wanted, "layout {seed}");
+    let mut targets = Vec::new();
+    for (k, at) in middles.iter().enumerate() {
+        let id = InstanceId::new(format!("i{}", k + 1));
+        let mut ball = project.instances[0].clone();
+        ball.id = id.clone();
+        ball.name = format!("Ball {}", k + 1);
+        ball.transform = Transform::translate(at.0, at.1);
+        if k > 0 {
+            project.instances.push(ball);
+        } else {
+            project.instances[0] = ball;
+        }
+        for tab in &corners {
+            // Layout 0's first ball has all four, so that `tab1` points
+            // at the second; its second ball has none.
+            let keep = match (seed, k) {
+                (0, 0) => true,
+                (0, 1) => false,
+                _ => next(5) < 3,
+            };
+            if keep {
+                project.model_tabs.push(ModelTab {
+                    id: TabId::new(format!("{}-{}", tab.id.as_str(), k + 1)),
+                    instance: id.clone(),
+                    ..tab.clone()
+                });
+            }
+        }
+        targets.push(id);
+    }
+    #[allow(clippy::cast_precision_loss, reason = "0 or 1")]
+    let past_edge_mm = 1.0 + next(2) as f64;
+    for op in &mut project.operations {
+        match op {
+            Operation::SurfaceRough(rough) => {
+                rough.targets.clone_from(&targets);
+                rough.past_edge_mm = past_edge_mm;
+            }
+            Operation::SurfaceFinish(finish) => {
+                finish.targets.clone_from(&targets);
+                finish.past_edge_mm = past_edge_mm;
+                // A tool apart, which changes what is cut over the balls
+                // and nothing of what is cut round them.
+                finish.step_over_fraction = Some(1.0);
+            }
+            _ => {}
+        }
+    }
+    let validation = dc_job::validation(&project);
+    assert!(
+        !validation.has_errors(),
+        "layout {seed}: {:?}",
+        validation.errors
+    );
+    project
 }
 
 /// Where the two disagree, by intent. With both sides stopping at the
@@ -1085,5 +1324,309 @@ fn several_tabbed_models_in_one_operation_are_each_held() {
         );
         assert!(!message.contains("`Ball 1`"), "{case}: {message}");
         assert_eq!(pieces(&one_held, least), 2, "{case}");
+    }
+}
+
+/// Two of the committed fixture's six-cornered balls side by side in a
+/// 90 × 90 × 26 mm stock turned over by `flip`, both named by the four
+/// surface operations (each 2 mm past the edge line, so that the two
+/// sides' cuts overlap) and no other operation: `Ball 1` (`i1`) where
+/// the fixture has it, at (30, 30), with its four tabs; `Ball 2` (`i9`)
+/// at (47, 47), with none. `tab1`, at the middle of `Ball 1`'s edge that
+/// faces up and right, is aimed square at `Ball 2`'s nearest edge,
+/// 9.9 mm away: its bar ([`TAB1`]) runs from the one ball to the other.
+/// The rings round the two balls overlap, so no uncut stock is between
+/// them.
+fn side_by_side(flip: Flip) -> Project {
+    let mut project = two_sided_project();
+    project.stock.width_mm = 90.0;
+    project.stock.height_mm = 90.0;
+    project.stock.sides = Sides::Two { flip };
+    project.instances.truncate(1);
+    project.operations.retain(|op| op.id().as_str() != "o1");
+    let mut second = project.instances[0].clone();
+    second.id = InstanceId::new("i9");
+    second.name = "Ball 2".into();
+    second.transform = Transform::translate(47.0, 47.0);
+    project.instances.push(second);
+    for op in &mut project.operations {
+        match op {
+            Operation::SurfaceRough(rough) => {
+                rough.targets.push(InstanceId::new("i9"));
+                rough.past_edge_mm = 2.0;
+            }
+            Operation::SurfaceFinish(finish) => {
+                finish.targets.push(InstanceId::new("i9"));
+                finish.past_edge_mm = 2.0;
+            }
+            _ => {}
+        }
+    }
+    let validation = dc_job::validation(&project);
+    assert!(!validation.has_errors(), "{:?}", validation.errors);
+    project
+}
+
+/// `tab1` of [`side_by_side`]'s `Ball 1` in project space: the middle of
+/// its chord, outward, half its width, where it meets `Ball 2` along
+/// that way, and its bottom and top (the edge line, 13 mm, ∓ 3), mm.
+struct Bar {
+    origin: Point,
+    out: (f64, f64),
+    half_width_mm: f64,
+    meets_mm: f64,
+    bottom_z_mm: f64,
+    top_z_mm: f64,
+}
+
+const TAB1: Bar = Bar {
+    origin: Point { x: 35.0, y: 35.0 },
+    out: (
+        std::f64::consts::FRAC_1_SQRT_2,
+        std::f64::consts::FRAC_1_SQRT_2,
+    ),
+    half_width_mm: 3.0,
+    // From x + y = 70 to `Ball 2`'s edge at x + y = 84.
+    meets_mm: 14.0 * std::f64::consts::FRAC_1_SQRT_2,
+    bottom_z_mm: 10.0,
+    top_z_mm: 16.0,
+};
+
+impl Bar {
+    /// Points inside the bar's body between the balls, `inset_mm` in
+    /// from each of its sides and ends, in project space.
+    fn inside(&self, inset_mm: f64) -> Vec<Point> {
+        let mut points = Vec::new();
+        let (along, across) = (
+            self.meets_mm - 2.0 * inset_mm,
+            self.half_width_mm - inset_mm,
+        );
+        for a in 0..=20 {
+            for b in -6..=6 {
+                let (o, c) = (
+                    inset_mm + along * f64::from(a) / 20.0,
+                    across * f64::from(b) / 6.0,
+                );
+                points.push(Point::new(
+                    self.origin.x + o * self.out.0 + c * self.out.1,
+                    self.origin.y + o * self.out.1 - c * self.out.0,
+                ));
+            }
+        }
+        points
+    }
+
+    /// True when the project point `p` is inside the bar between the
+    /// balls, `inset_mm` in from its sides and ends.
+    fn holds(&self, p: Point, inset_mm: f64) -> bool {
+        let (dx, dy) = (p.x - self.origin.x, p.y - self.origin.y);
+        let outward = dx * self.out.0 + dy * self.out.1;
+        let across = dx * self.out.1 - dy * self.out.0;
+        outward >= inset_mm
+            && outward <= self.meets_mm - inset_mm
+            && across.abs() <= self.half_width_mm - inset_mm
+    }
+}
+
+/// The cutting moves of the generated runs of every enabled operation of
+/// `project` whose tip is in `bar`'s body (a hundredth of a millimetre
+/// in), each as (operation, project point): a top side tip under the
+/// bar's top, a bottom side tip, turned back to project space, over its
+/// bottom. Moves are read every 0.1 mm.
+fn into_the_bar(project: &Project, bar: &Bar) -> Vec<(String, dc_geometry::Point3)> {
+    let turn = Turn::of(project).unwrap();
+    let mut found = Vec::new();
+    for op in project.operations.iter().filter(|op| op.enabled()) {
+        let generated = dc_job::generate_operation(project, op.id());
+        assert!(
+            !generated.findings.has_errors(),
+            "{:?}",
+            generated.findings.errors
+        );
+        let face = op.face();
+        for run in &generated.runs {
+            let mut from: Option<dc_geometry::Point3> = None;
+            for mv in &run.toolpath.moves {
+                let start = from.unwrap_or(mv.to);
+                from = Some(mv.to);
+                if matches!(mv.kind, dc_cam::MoveKind::Rapid) {
+                    continue;
+                }
+                let to = mv.to;
+                let length_mm = (to.x - start.x).hypot(to.y - start.y);
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "a count of steps"
+                )]
+                let steps = (length_mm / 0.1).ceil().max(1.0) as u32;
+                for step in 0..=steps {
+                    let t = f64::from(step) / f64::from(steps);
+                    let at = dc_geometry::Point3::new(
+                        start.x + (to.x - start.x) * t,
+                        start.y + (to.y - start.y) * t,
+                        start.z + (to.z - start.z) * t,
+                    );
+                    let (p, inside) = match face {
+                        Face::Top => (at, at.z < bar.top_z_mm - 0.01),
+                        Face::Bottom => {
+                            let p = turn.point3(at);
+                            (p, p.z > bar.bottom_z_mm + 0.01)
+                        }
+                    };
+                    if inside && bar.holds(Point::new(p.x, p.y), 0.01) {
+                        found.push((op.id().as_str().to_owned(), p));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// S29 with two models side by side in one operation, `tab1` of the
+/// first aimed at the second (the 7.7 exit audit's open case; the
+/// functional spec's capability 163: a tab belongs to its model and
+/// holds that model). On both flips:
+///
+/// - `holding` says `Ball 2`, which has no tab of its own and no skin,
+///   is loose, and the checks put the error on it alone; `tab1` holds
+///   neither ball (`Ball 1` is held in three places), so its bar does
+///   not run on past `Ball 2` to hold it from the far side;
+/// - every surface operation leaves `tab1`'s bar standing all the way
+///   to `Ball 2`: the levels each rough clears, which the safety pass
+///   holds a written rough to, are clear of it below its top, and no
+///   generated cutting move's tip is in it (a by-area rough cuts each
+///   target apart, and the second's ring crossed the first's tab);
+/// - the simulated stock agrees: `Ball 1` is joined to the stock's
+///   border, `Ball 2` only through `Ball 1`.
+#[test]
+fn a_tab_aimed_at_a_neighbour_holds_neither_and_stands() {
+    let started = Instant::now();
+    let places = dc_cam::surface::Held::Places;
+    for flip in FLIPS {
+        let case = format!("side by side, {flip:?}");
+        let project = side_by_side(flip);
+        let verdicts: Vec<(String, dc_cam::surface::Held)> = dc_cam::surface::holding(&project)
+            .unwrap()
+            .into_iter()
+            .map(|held| (held.instance.as_str().to_owned(), held.verdict))
+            .collect();
+        assert_eq!(
+            verdicts,
+            [
+                ("i1".to_owned(), places(3)),
+                ("i9".to_owned(), dc_cam::surface::Held::Loose)
+            ],
+            "{case}"
+        );
+        let checks = dc_job::project_checks(&project, &[]);
+        let found = errors(&checks);
+        let [(Some(_), message)] = &found[..] else {
+            panic!("{case}: {found:?}");
+        };
+        assert!(
+            message.contains("this cut would leave `Ball 2` loose"),
+            "{case}: {message}"
+        );
+
+        // What the safety pass holds each rough to.
+        let turn = Turn::of(&project).unwrap();
+        for (id, face) in [("o2", Face::Top), ("o4", Face::Bottom)] {
+            let view = project.on_side(face).unwrap();
+            let Some(Operation::SurfaceRough(rough)) =
+                view.operations.iter().find(|op| op.id().as_str() == id)
+            else {
+                panic!("{case}: no rough {id}");
+            };
+            let areas = dc_cam::surface::surface_rough_areas(&view, rough).unwrap();
+            assert!(!areas.is_empty(), "{case}: {id} clears nothing");
+            for area in areas.iter().filter(|a| a.z_mm < TAB1.top_z_mm - 0.01) {
+                for p in TAB1.inside(0.05) {
+                    let seen = match face {
+                        Face::Top => p,
+                        Face::Bottom => turn.point(p),
+                    };
+                    assert!(
+                        !area.regions.iter().any(|r| r.contains_point(seen)),
+                        "{case}: {id} may clear tab1's bar at {p:?}, level {}",
+                        area.z_mm
+                    );
+                }
+            }
+        }
+        let entered = into_the_bar(&project, &TAB1);
+        assert_eq!(entered, [], "{case}");
+
+        let (top, bottom) = faces(&project);
+        let solid = Solid::new(&top, &bottom, &turn).unwrap();
+        assert!(
+            held_in_the_solid(&project, &solid, &InstanceId::new("i1")),
+            "{case}"
+        );
+        assert!(
+            !held_in_the_solid(&project, &solid, &InstanceId::new("i9")),
+            "{case}"
+        );
+        println!("{case}: {:.1?}", started.elapsed());
+    }
+}
+
+/// The side-by-side pair written on three post-processors, through the
+/// safety pass (S23 to S25 and S29 on every written move): with `Ball 2`
+/// untabbed nothing is written for either side, with three tabs of its
+/// own that point away from `Ball 1` both sides are written, and no
+/// generated cutting move is in `tab1`'s bar.
+#[test]
+fn side_by_side_models_are_written_only_when_each_is_held() {
+    let started = Instant::now();
+    for (post, flip) in [
+        ("grblhal", Flip::LeftToRight),
+        ("linuxcnc", Flip::FrontToBack),
+        ("mach3", Flip::LeftToRight),
+    ] {
+        let case = format!("side by side on {post}, {flip:?}");
+        let mut project = side_by_side(flip);
+        project.post_processor = PostProcessorRef::latest(post).unwrap();
+        let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+        assert!(built.programs.is_empty(), "{case}: wrote a loose part");
+        assert!(
+            errors(&built.findings)
+                .iter()
+                .any(|(_, m)| m.contains("this cut would leave `Ball 2` loose")),
+            "{case}: {:?}",
+            errors(&built.findings)
+        );
+
+        let away: Vec<ModelTab> = project
+            .model_tabs
+            .iter()
+            .filter(|tab| tab.id.as_str() != "tab3")
+            .map(|tab| ModelTab {
+                id: TabId::new(format!("{}b", tab.id.as_str())),
+                instance: InstanceId::new("i9"),
+                ..tab.clone()
+            })
+            .collect();
+        project.model_tabs.extend(away);
+        let places = dc_cam::surface::Held::Places;
+        let verdicts: Vec<dc_cam::surface::Held> = dc_cam::surface::holding(&project)
+            .unwrap()
+            .into_iter()
+            .map(|held| held.verdict)
+            .collect();
+        assert_eq!(verdicts, [places(3), places(3)], "{case}");
+        let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+        assert_eq!(errors(&built.findings), [], "{case}");
+        for face in [Face::Top, Face::Bottom] {
+            assert!(
+                built.programs.iter().any(|p| p.face == Some(face)),
+                "{case}: no {} program",
+                face.as_str()
+            );
+        }
+        assert_eq!(into_the_bar(&project, &TAB1), [], "{case}");
+        println!("{case}: {:.1?}", started.elapsed());
     }
 }
