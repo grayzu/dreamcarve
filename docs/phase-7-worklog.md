@@ -2270,4 +2270,223 @@ docs/book` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
 | 33 | Alignment holes and Centre in thickness. `dc_job::sides::alignment_holes` (pairs through `Turn::point`), `AddAlignmentHoles` (the circles in a group, one top-side Drill through the stock), the hint at the button, `ModelEdit::CentreInThickness` (the edge line at half the thickness) and its row in Properties; with it the joined tree's gate, slice 31's two tab tests, and the Simulate decisions of 2026-12-07 (the view with the switch, 9 for the Bottom view) | done |
 | 34 | The window, tabs and the error. The Tab tool on a model, Thickness, *Past the edge line*'s row, the loose error with *Place tabs*; with it the tab Problems of slice 29 and the model tabs in the generation digest | done |
 | 35 | Links and copies. Tabs through an update (by fraction from the anchor, or left for validation), tabs on a copy (each copy its own, new ids, two sides only) | done |
-| 36 | The spoon, the book and the exit | |
+| 36 | The spoon, the book and the exit. First half: the book drafted. Second half: `spoon.stl` generated and held, the test part's project and programs on six posts, the quick start run as written, the book's and the review's pictures (the flip cards' names fixed), the 7.7 loose ends closed or carried, ADR-0003's amendment finalised for the maintainer, the exit audit ("Sub-phase 7.7: where it stands") | done |
+
+## Sub-phase 7.7: where it stands (slice 36's exit audit, 2026-12-07)
+
+The form of "Where it stands" above, for two-sided machining
+(`docs/specs/phase-7/two-sided.md`, capabilities 155–170, acceptance
+195–207, S28–S30; `two-sided-design.md`). Every test named here ran
+in the gate on this branch's last commit on macOS: `cargo test --workspace
+--no-fail-fast` 5,066 passed, 0 failed, 59 ignored; fmt, clippy
+`-D warnings`, the headers, `mdbook build` and `cargo doc -D warnings`
+clean. (Before the second half, at `b42e480e`: 5,055, 0, 59.)
+
+### Slice 36, second half, as built
+
+- **The fixture.** `tests/fixtures/book/spoon.stl`, a binary STL of
+  `dc_geometry::mesh::shapes::two_faced::two_sided_spoon` (250 × 60 ×
+  22 mm, 4 288 triangles, f32 corners, zero normals), written by
+  `dc-job` `tests/book_fixtures.rs`
+  (`the_spoon_stl_is_the_generated_spoon`), which holds the committed
+  file to what it builds byte for byte (`DC_BLESS=1` writes it); the
+  folder's README says it is DreamCarve's own, Apache-2.0.
+- **The test part.** `tests/fixtures/book/spoon.dcv`, the project the
+  quick start's command-line steps make (Sides Two, left to right,
+  25 mm stock, work zero at the centre, the spoon centred 1.5 mm each
+  way, four alignment holes of 6.35 mm and their top-side Drill, a
+  Surface Rough with the 1/4 in end mill and a Parallel Surface Finish
+  with the 1/8 in ball nose on each side, *To the model's edge*, the
+  finishes 2 mm past the edge line, four model tabs 10 × 6 mm at the
+  bowl's tip, both sides of the bowl and the handle's end; the tools'
+  feeds are the quick start's stated examples). `quick_start.rs`
+  `spoon_quick_start_runs` runs the chapter as written (every command,
+  every printed block, the pasted operations, the program excerpt) and
+  holds the project to the committed file. Its programs:
+  `dc-job` `tests/sides/spoon.rs`
+  `the_spoon_exports_on_six_posts_and_both_splits` (the design's name;
+  in `tests/sides/spoon.rs`, a module of `tests/sides.rs`) writes them
+  on six post-processors in millimetres and inches, the second split
+  where a post has one, checks each (one side, its header, its order,
+  its name, nothing below the bed but the written rounding) and holds
+  them to `crates/dc-job/tests/expected/spoon/`: a digest a case and the
+  chapter's four grblHAL programs in full.
+- **The pictures.** Book: `spoon-01-stock` to `spoon-04-bottom-view`,
+  `two-sided-stock`, `two-sided-bottom`, `two-sided-tabs-top`,
+  `simulate-two-sided-turn`, `simulate-two-sided-bottom` (by
+  `book::models_screenshots`, which drives the quick start's steps 1
+  to 3 in the window and holds what the chapter says there), and
+  `stock-step` taken again with its Sides row. Review: `j1` to `j12`,
+  both themes, by `review::phase7_review` (`phase7_sides`; the design
+  named a `two_sided_review` generator: the scenes joined the existing
+  one so no ignored test was added). Each was looked at; what looked
+  wrong is in `docs/specs/phase-7/review/README.md`, "Sub-phase 7.7".
+  **Fixed:** the flip cards' names ran over their cards
+  (`widgets::side_switch::tests::each_name_is_inside_its_card`, red
+  then green). **Measured:** `viewport.flip_line` 4.7:1 / 7.4:1 on the
+  bottom side's stock, at least 4.9:1 / 7.5:1 on the cards, against
+  the 3:1 rule for marks; `experience.md` has the numbers.
+- **ADR-0003's third amendment** matches the build and is no longer
+  marked a draft; it is the maintainer's to accept.
+- **Test time added** by the second half: the quick start about 75 s
+  (three 25 s runs of `check`, `simulate` and `export` on the spoon),
+  the spoon's programs about 46 s (thirteen cases side by side), two
+  tabbed balls about 130 s, the spoon's rough front to back about
+  25 s; the rest a few seconds.
+
+### Capabilities 155–170
+
+| # | Carried by | Gap |
+| --- | --- | --- |
+| 155 Sides | `dc_project::side::tests::{two_sides_round_trip, a_one_sided_project_saves_nothing_new}`; `dc_app` `one_is_refused_while_something_needs_two_sides`; window `sides_and_turned_over_on_the_stock_step`, `one_is_refused_while_the_bottom_has_an_operation`; CLI `sides set` (`cli/sides.rs`) | The Sides row says the first reason only (`j1`) |
+| 156 The side switch | window `the_switch_is_one_state_on_three_steps`, `the_bottom_view_draws_the_mirror_and_says_so`, `a_frame_of_the_bottom_side_is_the_mirror`; `dc_app` `the_bottom_side_is_drawn_as_the_stock_lies_turned_over` | A model tab's Position in Properties is the project's, not the side's (`j5`): whether 156's read-out covers Properties is the maintainer's |
+| 157 Work zero | `work_zero_is_not_turned`, `a_marked_point_is_cut_at_its_mirror_image`; `dc_app` `the_stock_step_says_what_stays_put_for_the_work_zero` | — |
+| 158 In the thickness | `dc-job` `tests/sides/centre.rs`; window `centre_in_thickness_is_in_a_models_properties`; `model_outside_stock` | — |
+| 159 Alignment holes | `sides::holes::tests`, `the_drill_stays_within_the_allowance`, `add_alignment_holes_is_one_undo_step` (both crates), `project_checks_carries_the_hint` | **Not in the Shape menu**, only on the Stock step and `sides holes` (159 names both): the maintainer's |
+| 160 Operations on a side | `a_bottom_operation_is_the_top_operation_of_the_mirrored_drawing`, `climb_on_the_bottom_has_the_stock_on_the_same_hand`, `a_pocket_on_the_bottom_lands_under_the_part`; `photo_on_bottom_side`; `dc_app` `the_list_and_a_new_operation_are_the_side_shown` | — |
+| 161 Its own side | `each_side_sees_its_own_face`, `a_rough_from_below_never_cuts_the_model`, `a_bottom_surface_operation_is_the_top_one_of_the_turned_model` | — |
+| 162 The edge line | `past_the_edge_line_overlaps_or_leaves_a_band`, `a_wall_is_cut_to_mid_stock_or_its_nearest_end_from_each_side`, `dc-job` `tests/sides/band.rs`, `the_ball_is_cut_to_its_equator_from_both_sides`, `a_flat_end_mill_leaves_no_fin_at_an_upright_edge` | Known limits below |
+| 163 Tabs on a model | `no_move_of_any_strategy_enters_a_tab`, `tabs_stand_under_the_whole_stock_and_inside_shapes`, `each_tab_is_left_at_its_width_and_thickness`, `a_tab_that_cannot_stand_is_refused_and_not_cut_away`; window `a_model_tab_has_a_thickness` | No *Add evenly*; a bar, not the design's strip |
+| 164 Never loose | `dc_cam::surface::tests::held`, `dc-job` `tests/sides/held.rs` (`a_loose_part_is_an_error_on_every_path`, `one_tab_warns_and_exports`, `holding_and_the_simulated_stock_agree`, `several_tabbed_models_in_one_operation_are_each_held`); window `the_loose_error_is_on_its_operation`; CLI `a_loose_part_is_not_exported` | **Side-by-side models** (below); parts of 2D shapes |
+| 165 Order | `a_bottom_rough_listed_before_the_top_finish_warns` (dc-cam and dc-job) | — |
+| 166 Both faces | `dc_sim::solid::tests`; `dc-job` `tests/two_faces.rs`; `dc_app` `tests/sim_sides.rs`; window `the_turn_marker_stops_playback_once`, `the_bottom_view_is_a_preset`, `the_side_switch_and_the_timeline_agree`, `the_side_switch_moves_the_3d_view`, `gouges_are_listed_by_side` | No read-out from below; no piece count |
+| 167 The model from both faces | `a_model_is_pictured_from_the_side_shown`, `a_mirrored_model_is_sent_with_its_faces_looking_outward` | A real mesh from below seen by eye only in `j4`, `j11` |
+| 168 Programs a side | `dc-job` `tests/sides/programs.rs`, `tests/sides/spoon.rs`; `dc-gcode` `safety/tests/sides.rs`; CLI `export_side_writes_one_sides_files`, `side_with_the_male_board_is_refused`; `program_details_lists_the_turn` (both), `program_details_says_what_is_left_out`; `setup_sheet` `a_two_sided_sheet_has_the_turn_between_the_sides` | — |
+| 169 In the file | `every_committed_project_file_saves_what_it_saved`, `two_sides_round_trip`, `every_kind_has_a_face_and_keeps_its_settings_when_moved` | — |
+| 170 Everything else | `an_updated_model_keeps_its_tabs_by_fraction`, `a_copy_carries_its_tabs_and_both_sides`; the undo tests of each command | Tabs are not re-seated on a restand or a turn of the model |
+
+### Acceptance tests 195–207
+
+| # | Carried by | Runs |
+| --- | --- | --- |
+| 195 | `a_one_sided_project_saves_nothing_new`, `one_is_refused_while_something_needs_two_sides`, `one_is_refused_while_the_bottom_has_an_operation`, `an_operation_moved_to_the_other_side_keeps_its_settings` (dc-app, window), `every_kind_has_a_face_and_keeps_its_settings_when_moved` | suite |
+| 196 | `each_flip_is_its_table`, `work_zero_is_not_turned`, `a_marked_point_is_cut_at_its_mirror_image` (both flips × centre and four corners), `the_bottom_side_is_drawn_as_the_stock_lies_turned_over` | suite |
+| 197 | `a_hole_from_both_sides_meets_itself`, `a_hole_seen_from_both_sides_is_on_one_axis` | suite |
+| 198 | `each_side_sees_its_own_face` (the lens, four tips) | suite |
+| 199 | `past_the_edge_line_overlaps_or_leaves_a_band`, `the_ball_is_cut_to_its_equator_from_both_sides`, `a_band_left_is_uncut_on_both_faces` | suite |
+| 200 | `no_move_of_any_strategy_enters_a_tab`, `tabs_stand_under_the_whole_stock_and_inside_shapes`, `the_cut_round_the_ball_is_open_except_at_its_tabs`, `a_model_tabs_body_stands_between_the_faces_and_joins_the_pieces` | suite |
+| 201 | `a_loose_part_is_an_error_on_every_path`, `a_loose_part_writes_nothing_for_either_side`, `one_tab_warns_and_exports`, `a_negative_past_the_edge_line_is_a_skin_all_round` | suite |
+| 202 | `a_bottom_rough_listed_before_the_top_finish_warns` | suite |
+| 203 | `the_ball_stands_within_tolerance_on_both_faces`, `the_cut_round_the_ball_is_open_except_at_its_tabs`, `playback_through_the_turn_ends_where_the_build_ends`, `a_gouge_on_the_bottom_is_the_bottoms` | suite |
+| 204 | `no_program_holds_two_sides`, `every_header_names_its_side_on_six_posts` (both crates), `the_ball_and_the_spoon_pass_on_six_posts_and_both_splits`, `the_spoon_exports_on_six_posts_and_both_splits` (the test part, mm and inches), `the_bottom_programs_cut_the_underside_of_turned_stock`, `export_side_writes_one_sides_files` | suite (macOS; the three platforms are CI's) |
+| 205 | `a_pocket_on_the_bottom_lands_under_the_part` | suite |
+| 206 | `an_updated_model_keeps_its_tabs_by_fraction` | suite |
+| 207 | window `sides_and_turned_over_on_the_stock_step`, `the_switch_is_one_state_on_three_steps`, `add_alignment_holes_is_one_undo_step`, `a_model_tab_has_a_thickness`, `the_loose_error_is_on_its_operation`, `the_bottom_view_is_a_preset`; the pictures `j1` to `j12` by `review::phase7_review` (ignored, a generator) | suite; the pictures by hand |
+
+So: 13 acceptance tests, all carried by tests that run and pass. The
+test part's success (the faces meeting within 0.3 mm, the bowl's wall
+within 0.4 mm, the tabs holding) is the maintainer's, at the machine.
+
+### Safety requirements S28–S30
+
+| Rule | Tests on written programs | Post-processors |
+| --- | --- | --- |
+| S28 one side a program | `no_program_holds_two_sides`, `every_header_names_its_side_on_six_posts`, `a_program_given_the_other_sides_span_is_refused`, `a_program_with_its_side_line_removed_is_refused` (sabotage); `the_spoon_exports_on_six_posts_and_both_splits` | six, both splits, mm and inches |
+| S29 held | `a_loose_part_is_an_error_on_every_path`, `the_emitter_refuses_a_loose_part_whatever_it_is_told` (sabotage), `a_program_lowered_into_a_tab_is_refused` (sabotage), `a_tabbed_model_passes_on_six_posts_and_both_splits`, CLI `a_loose_part_is_not_exported` | six, both splits; **open case below** |
+| S30 the mirror | `a_bottom_program_cut_into_the_top_view_is_refused`, `a_bottom_program_of_the_other_flip_is_refused`, `a_bottom_program_into_the_underside_is_refused` (sabotage), `a_bottom_operation_is_the_top_operation_of_the_mirrored_drawing`, `a_bottom_surface_operation_is_the_top_one_of_the_turned_model`, `the_turned_project_simulates_to_the_mirrored_solid` | six |
+
+### Found at the exit, open
+
+- **S29, two models side by side in one operation** (found by
+  `several_tabbed_models_in_one_operation_are_each_held`, 2026-12-07).
+  A model tab's bar runs out "for as far as the operation cuts", so
+  with two models in one operation a tab of the first that points at
+  the second crosses the second's cut. Reproduced with the ball
+  fixture of `tests/sides/held.rs` in a 120 × 60 × 26 mm stock, a
+  second instance 60 mm to the right, the rough and finish of each
+  side naming both, 2 mm past the edge line, turned over front to back,
+  and the second ball's own tabs removed: `holding` says the second
+  ball is held in one place (27.5 to 38.8 mm of its 62.8 mm outline,
+  `part_on_one_tab`, a warning), the build exports four programs, but
+  the top rough cuts 72 moves along the first ball's bar where it
+  crosses the second's ring at Z 12 (the bar's top 16) and the
+  simulated stock has the second ball as a piece of its own (1 384
+  cells). The check and the cut disagree in the unsafe direction: a
+  part freed with only a warning, and moves into a tab's body the
+  safety pass let through. Not fixed here (not small): **a follow-up
+  slice, the maintainer's to schedule**, before a user cuts two models
+  in one operation; the chapter's "What it does not check" says to
+  give each model its own tabs and point none at a neighbour, and the
+  committed test holds the case with the models apart.
+- **One-sided, slice 28's finding 2** (recommended follow-up slice, not
+  touched): on a rim that is not level, *To the model's edge* Parallel
+  passes are split wherever the rim's height changes: on the spoon
+  85 mm of pass is cut beside the model one-sided against 527 mm
+  two-sided.
+- **Pictures**, listed in the review README: a thin line over the
+  handle in the Bottom view (`j11`, likely the parked tool drawn
+  through the stock); *Model* twice at the head of a model's
+  Properties (also the committed `c1`); the tab's Position frame
+  (`j5`).
+
+### Departures from the two specs, awaiting the maintainer
+
+Each is in `two-sided-design.md` where it was built: a model tab's
+body is a bar, not the nearest-point strip (slice 29); `T` and `B` are
+not the switch's keys, the switch is a pill at the Viewport's bottom
+right, the flip line has no turn glyph, the switch does not scroll
+Program Details (slice 27); the shader has no mirror, `View3::Bottom`
+carries the flip (slice 32); every operation is counted by the
+never-loose check, a Profile's tabs do not outlast surfacing from the
+other side, the bottom's finish is named where the rough leaves a skin
+(slice 30); the loose error is found by its wording, and
+`model_tab_not_cut_round` is drawn hollow but not raised (slice 34);
+`simulate --side` names the picture by its side, a `part.png` that is
+not a heightmap still refuses a two-sided run (slice 31); the fillet a
+ball leaves at an upright edge is listed as uncut material (the joined
+tree of slices 28 and 31); *Add alignment holes* is not in the Shape
+menu; the design's `two_sided_review` generator is scenes `j` of
+`phase7_review`. Settled already by the maintainer on 2026-12-07: the
+band rule, *Centre in thickness* on the model's height, the CLI
+commands, the timeline driving the switch, the Bottom view with the
+switch and key 9.
+
+### Loose ends of the 7.7 bullets
+
+Closed with a test: the setup sheet's turn line
+(`a_two_sided_sheet_has_the_turn_between_the_sides`); the carve facts
+of a bottom-side Inlay (`a_bottom_inlays_carve_facts_are_the_mirrored_drawings`);
+`--side` with `--board male` (`side_with_the_male_board_is_refused`);
+the *Program Details* left-out line
+(`program_details_says_what_is_left_out`); tabs under *The whole
+stock* and *Inside shapes*
+(`tabs_stand_under_the_whole_stock_and_inside_shapes`); several tabbed
+models in one operation (apart: `several_tabbed_models_in_one_operation_are_each_held`;
+side by side: the open finding above); the spoon in inches on the
+posts (`the_spoon_exports_on_six_posts_and_both_splits`, six posts); a
+flat end mill's fin (`a_flat_end_mill_leaves_no_fin_at_an_upright_edge`:
+0.0000 mm between the sides over 3 204 cells, both flips); the spoon's
+rough front to back (`a_rough_from_below_never_cuts_the_model`, now
+both flips for the spoon at 0 past); the app's steps 1 to 3 of the
+quick start (driven in the window by the book's generator); the lens
+and the spoon in slice 25's shape tests (already in). Carried, open:
+the neck tab's width by a line across it (slice 29; a person or a
+follow-up); the simulation's cost at Fine on a large stock (slice 31,
+unmeasured); the pointer shapes on the handles and a rotation's
+read-out on the mirrored view, the view turning with the playback, the
+tool from below while it cuts (a person, by eye); Windows and Linux
+(CI).
+
+### What remains the maintainer's
+
+- The spoon cut at the machine and the functional spec's test-part row
+  filled.
+- The review of the working build by eye (`docs/specs/phase-7/review/`,
+  `j1` to `j12` and the README's list).
+- Accepting ADR-0003's amendment of 2026-12-07 (and setting its
+  `amended` date), and the departures above.
+- The follow-up slices: side-by-side models' tabs (S29) and the
+  one-sided Parallel split on a non-level rim.
+- Pushing `grayzu/Phase-7`, and the tags `v0.7.0-alpha.1` and
+  `v0.7.0`.
+
+### Known limits (in the book)
+
+Parts made only of 2D shapes are not checked for being cut loose; the
+check errs towards "loose" (a fin, a V-bit taken through, footprints
+grown by half a cell); a Parallel finish leaves up to 1.5 mm at an
+upright edge whatever *Past the edge line* says; a rough's ring stops
+up to a step-down above the line; no *Add evenly* for model tabs; a
+new model tab takes the default size, not the last typed; model tabs
+are not in the Design Tree; no CLI command adds an operation, sets the
+thickness or the work zero (the quick start edits the file there).
