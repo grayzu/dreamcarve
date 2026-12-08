@@ -49,14 +49,22 @@ pub(crate) fn side_switch(
     shown.inner.and_then(|n| FACES.get(n).copied())
 }
 
-/// A flip option's height, px: its diagram over its name.
+/// A flip option's least height, px: its diagram over its name on one
+/// line.
 const FLIP_PX: f32 = 64.0;
 /// The diagram's stock, px.
 const DIAGRAM_PX: egui::Vec2 = egui::vec2(40.0, 26.0);
+/// The least room between a flip's name and its card's border, px.
+const NAME_PAD_PX: f32 = 4.0;
+/// Above the diagram, between it and the name, and under the name, px.
+const DIAGRAM_TOP_PX: f32 = 8.0;
+const NAME_GAP_PX: f32 = 9.0;
+const NAME_FOOT_PX: f32 = 5.0;
 
 /// **Turned over**: *Left to right* and *Front to back* across
 /// `width_px`, each with a small diagram of the stock and its flip line,
-/// `flip` chosen. The flip picked this frame, if the other.
+/// `flip` chosen. The flip picked this frame, if the other. A name wider
+/// than its card is set on two lines and both cards grow to hold it.
 pub(crate) fn flip_choice(
     ui: &mut Ui,
     strings: &Strings,
@@ -66,15 +74,35 @@ pub(crate) fn flip_choice(
     const FLIPS: [Flip; 2] = [Flip::LeftToRight, Flip::FrontToBack];
     let palette = Palette::current(ui);
     let gap = theme::GAP_PX;
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width_px, FLIP_PX), Sense::hover());
-    let cell_px = (rect.width() - gap) / 2.0;
+    let cell_px = (width_px - gap) / 2.0;
+    let room_px = cell_px - 2.0 * NAME_PAD_PX;
     let enabled = ui.is_enabled();
+    let names = FLIPS.map(|option| {
+        let style = if option == flip {
+            TextStyle::Name(theme::MEDIUM_STYLE.into())
+        } else {
+            TextStyle::Body
+        };
+        let name = dc_app::sides::flip_label(strings, option);
+        (
+            name,
+            name_lines(ui, name, &style.resolve(ui.style()), room_px),
+        )
+    });
+    let text_px = names
+        .iter()
+        .map(|(_, lines)| lines.iter().map(|l| l.size().y).sum::<f32>())
+        .fold(0.0, f32::max);
+    // The diagram and its margins over the name, a margin under it.
+    let height_px =
+        (DIAGRAM_TOP_PX + DIAGRAM_PX.y + NAME_GAP_PX + text_px + NAME_FOOT_PX).max(FLIP_PX);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width_px, height_px), Sense::hover());
     let mut picked = None;
-    for (n, option) in FLIPS.into_iter().enumerate() {
+    for (n, (option, (name, lines))) in FLIPS.into_iter().zip(names).enumerate() {
         #[allow(clippy::cast_precision_loss, reason = "0 or 1")]
         let left = rect.left() + n as f32 * (cell_px + gap);
-        let cell = Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(cell_px, FLIP_PX));
-        let name = dc_app::sides::flip_label(strings, option);
+        let cell =
+            Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(cell_px, height_px));
         let response = ui.interact(cell, Id::unique(("dc.project.flip", n)), Sense::click());
         let chosen = option == flip;
         response.widget_info(|| {
@@ -111,25 +139,62 @@ pub(crate) fn flip_choice(
             StrokeKind::Inside,
         );
         let stock = Rect::from_center_size(
-            egui::pos2(cell.center().x, cell.top() + 8.0 + DIAGRAM_PX.y / 2.0),
+            egui::pos2(
+                cell.center().x,
+                cell.top() + DIAGRAM_TOP_PX + DIAGRAM_PX.y / 2.0,
+            ),
             DIAGRAM_PX,
         );
         diagram(painter, stock, option, palette, text);
-        let style = if chosen {
-            TextStyle::Name(theme::MEDIUM_STYLE.into())
-        } else {
-            TextStyle::Body
-        };
-        painter.text(
-            egui::pos2(cell.center().x, cell.bottom() - 13.0),
-            egui::Align2::CENTER_CENTER,
-            name,
-            style.resolve(ui.style()),
-            if enabled { text } else { palette.text_disabled },
-        );
+        // The name's lines, each centred, under the diagram.
+        let ink = if enabled { text } else { palette.text_disabled };
+        let mut y = stock.bottom() + NAME_GAP_PX;
+        for line in lines {
+            let size = line.size();
+            painter.galley(egui::pos2(cell.center().x - size.x / 2.0, y), line, ink);
+            y += size.y;
+        }
         focus_ring_at(ui, &response, theme::CONTROL_RADIUS_PX);
     }
     picked
+}
+
+/// `name` in `font` as lines no wider than `room_px` where its words
+/// allow: whole when it fits, else a word at a time. Laid out with no
+/// colour of their own, so the painter gives them the card's ink.
+fn name_lines(
+    ui: &Ui,
+    name: &str,
+    font: &egui::FontId,
+    room_px: f32,
+) -> Vec<std::sync::Arc<egui::Galley>> {
+    let lay = |text: String| {
+        ui.painter()
+            .layout_no_wrap(text, font.clone(), egui::Color32::PLACEHOLDER)
+    };
+    let whole = lay(name.to_owned());
+    if whole.size().x <= room_px {
+        return vec![whole];
+    }
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in name.split(' ') {
+        let longer = if line.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{line} {word}")
+        };
+        if !line.is_empty() && lay(longer.clone()).size().x > room_px {
+            lines.push(lay(std::mem::take(&mut line)));
+            line = word.to_owned();
+        } else {
+            line = longer;
+        }
+    }
+    if !line.is_empty() {
+        lines.push(lay(line));
+    }
+    lines
 }
 
 /// The stock in plan with the line it is turned about, dashed, and an
@@ -170,5 +235,92 @@ fn diagram(
     for (tip, back) in [(a, along), (b, -along)] {
         painter.line_segment([tip, tip + back * 3.5 + across * 2.5], arrow);
         painter.line_segment([tip, tip + back * 3.5 - across * 2.5], arrow);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    use super::*;
+
+    /// The control column of the Stock step at the panel's least width,
+    /// px, where the Turned over row has its two cards.
+    const WIDTH_PX: f32 = 160.0;
+
+    /// Both flips' names in English.
+    fn strings() -> Strings {
+        Strings::english()
+    }
+
+    /// The two cards in `width_px`, once the app's styles are applied.
+    fn cards(ui: &mut Ui, width_px: f32) {
+        let styled = ui
+            .style()
+            .text_styles
+            .contains_key(&TextStyle::Name(theme::MEDIUM_STYLE.into()));
+        if !styled {
+            theme::apply(ui.ctx(), dc_app::Theme::Dark);
+            ui.ctx().request_repaint();
+            return;
+        }
+        let _ = flip_choice(ui, &strings(), Flip::LeftToRight, width_px);
+    }
+
+    /// Each flip's name is drawn whole inside its own card, with room to
+    /// its border, at the Stock step's column width and wider: *Front to
+    /// back* in a 76-px card was drawn over the card's right edge
+    /// (sub-phase 7.7's review pictures, `j1` and `j2`). Where it does
+    /// not fit on one line it is on two, and the cards are taller.
+    #[test]
+    fn each_name_is_inside_its_card() {
+        for width_px in [WIDTH_PX, 200.0, 296.0] {
+            let mut h = Harness::new_ui(move |ui| cards(ui, width_px));
+            h.run();
+            let cells: Vec<(String, Rect)> = ["Left to right", "Front to back"]
+                .into_iter()
+                .map(|name| {
+                    (
+                        name.to_owned(),
+                        h.get_by_role_and_label(Role::RadioButton, name).rect(),
+                    )
+                })
+                .collect();
+            let texts: Vec<(String, Rect)> = h
+                .output()
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    // The whole galley, not what a clip leaves of it: a
+                    // name cut at the border is no better than one over it.
+                    egui::Shape::Text(text) => Some((
+                        text.galley.text().to_owned(),
+                        Rect::from_min_size(text.pos, text.galley.size()),
+                    )),
+                    _ => None,
+                })
+                .collect();
+            for (name, cell) in &cells {
+                // The lines drawn in the card, top to bottom, are its
+                // name, and each is inside it.
+                let mut lines: Vec<&(String, Rect)> = texts
+                    .iter()
+                    .filter(|(_, drawn)| cell.contains(drawn.center()))
+                    .collect();
+                lines.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
+                let said: Vec<&str> = lines.iter().map(|(text, _)| text.as_str()).collect();
+                assert_eq!(said.join(" "), *name, "{width_px}: {texts:?}");
+                for (text, drawn) in lines {
+                    assert!(
+                        drawn.left() >= cell.left() + 2.0
+                            && drawn.right() <= cell.right() - 2.0
+                            && drawn.bottom() <= cell.bottom(),
+                        "{width_px}: {text} is drawn at {drawn:?}, past its card {cell:?}"
+                    );
+                }
+            }
+        }
     }
 }
