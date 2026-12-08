@@ -294,6 +294,62 @@ fn the_male_board_is_its_own_picture() {
     );
 }
 
+/// Two-sided capability 168 (slice 31's unverified line): the male board
+/// of an Inlay is never turned over, so `--side` with `--board male` is
+/// refused by name and writes nothing, while `--board male` alone
+/// simulates it; the female board of the same two-sided project takes
+/// `--side`.
+#[test]
+fn side_with_the_male_board_is_refused() {
+    let dir = work_dir("simulate_side_male");
+    let bytes = std::fs::read(project("dc.dcv")).expect("dc.dcv");
+    let mut two = dc_project::load(&bytes).expect("it loads").project;
+    two.stock.sides = dc_project::Sides::Two {
+        flip: dc_project::Flip::LeftToRight,
+    };
+    std::fs::write(
+        dir.join("dc.dcv"),
+        dc_project::save(&two).expect("it saves"),
+    )
+    .expect("written");
+    let simulate = |extra: &[&str]| {
+        let mut args = vec!["simulate", "dc.dcv", "--quality", "draft"];
+        args.extend_from_slice(extra);
+        run(&dir, &args)
+    };
+    for side in ["top", "bottom"] {
+        let out = simulate(&["--side", side, "--board", "male", "--out", "dc.png"]);
+        assert_eq!(out.status.code(), Some(1), "{side}: {}", stdout(&out));
+        assert!(
+            stderr(&out).contains(&format!(
+                "--side {side}: the male board is not turned over, so it has no side to choose: leave --side out"
+            )),
+            "{side}: {}",
+            stderr(&out)
+        );
+        let pictures: Vec<_> = std::fs::read_dir(&dir)
+            .expect("the folder")
+            .filter_map(Result::ok)
+            .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
+            .collect();
+        assert!(pictures.is_empty(), "{side}: {pictures:?}");
+    }
+    let male = simulate(&["--board", "male"]);
+    assert_eq!(male.status.code(), Some(0), "{}", stderr(&male));
+    assert!(
+        stdout(&male).starts_with("Simulated the male board, "),
+        "{}",
+        stdout(&male)
+    );
+    let top = simulate(&["--side", "top"]);
+    assert_eq!(top.status.code(), Some(0), "{}", stderr(&top));
+    assert!(
+        stdout(&top).contains("Top side, the stock as set up:"),
+        "{}",
+        stdout(&top)
+    );
+}
+
 /// Acceptance 131: a cell too small for the board is refused with the
 /// smallest that fits; one under the least cell, and a threshold out of
 /// its range, are refused too; `--cell` and `--quality` do not go

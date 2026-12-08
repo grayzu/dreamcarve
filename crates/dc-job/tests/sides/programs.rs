@@ -1858,3 +1858,37 @@ fn a_floor_cleared_from_the_other_side_clears_nothing() {
     let view = across.on_side(Face::Bottom).unwrap();
     assert!(dc_project::cleared_start_plane(&view, &view.operations[0]).is_none());
 }
+
+/// The carve facts `check` and `export` print for an Inlay on the bottom
+/// side (slice 26's unverified item): its female's and its male's, each
+/// the facts of the same Inlay on the top of the drawing mirrored by
+/// hand, word for word, for both flips. Depths, floor ridges, the band's
+/// drawn edge and the cut-out read the operation's own side, not the
+/// unturned project.
+#[test]
+fn a_bottom_inlays_carve_facts_are_the_mirrored_drawings() {
+    for flip in FLIPS {
+        let mut inlay = targeting(sample_inlay(), "k", "i5", |op, id, targets| {
+            op.id = id;
+            op.targets = targets;
+        });
+        inlay.plug_depth_mm = Some(0.9);
+        inlay.male_board.thickness_mm = Some(8.0);
+        let bottom = with(
+            plaque(flip),
+            vec![Operation::Inlay(inlay).with_face(Face::Bottom)],
+        );
+        let by_hand = mirrored_by_hand(&bottom);
+        let facts = |project: &Project| {
+            let runs = runs_of(project, "k");
+            dc_job::summary::format_carves(&dc_job::carve_facts(project, &runs))
+        };
+        let (got, want) = (facts(&bottom), facts(&by_hand));
+        assert!(
+            want.len() >= 2,
+            "{}: the female's and the male's: {want:?}",
+            flip.describe()
+        );
+        assert_eq!(got, want, "{}", flip.describe());
+    }
+}

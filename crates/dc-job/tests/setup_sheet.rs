@@ -335,3 +335,55 @@ fn uses_display_units() {
     }
     assert!(!html.contains(" mm"), "no length in millimetres:\n{html}");
 }
+
+/// Two-sided machining (functional 168; slice 26's unverified setup
+/// sheet): a two-sided project's sheet lists the top side's programs
+/// under the top side's heading, then the turn's instruction once, then
+/// the bottom side's heading and programs, as `export` prints them; each
+/// program is numbered from 1 within its side.
+#[test]
+fn a_two_sided_sheet_has_the_turn_between_the_sides() {
+    let project = dc_project::test_support::two_sided_project();
+    let turn = dc_job::summary::turn_instruction(&project).expect("two sides");
+    let exported = export(project, "two-sides");
+    let html = render(&exported);
+    let faces: Vec<_> = exported
+        .programs
+        .iter()
+        .map(|summary| summary.program.face.expect("a side"))
+        .collect();
+    assert!(faces.contains(&dc_project::Face::Top), "{faces:?}");
+    assert!(faces.contains(&dc_project::Face::Bottom), "{faces:?}");
+
+    assert_eq!(html.matches(&escaped(&turn)).count(), 1, "{html}");
+    let at = |needle: &str| {
+        html.find(needle)
+            .unwrap_or_else(|| panic!("the sheet has no `{needle}`:\n{html}"))
+    };
+    let top = at("<h2>Top side, the stock as set up");
+    let turned = at(&escaped(&turn));
+    let bottom = at("<h2>Bottom side, the stock turned over left to right");
+    assert!(top < turned && turned < bottom, "{html}");
+    for (name, summary) in exported.names.iter().zip(&exported.programs) {
+        let program = html.find(&escaped(name)).expect("each program is listed");
+        match summary.program.face.expect("a side") {
+            dc_project::Face::Top => assert!(program > top && program < turned, "{name}"),
+            dc_project::Face::Bottom => assert!(program > bottom, "{name}"),
+        }
+    }
+    // Numbered from 1 again on the bottom side.
+    let first_bottom = exported
+        .names
+        .iter()
+        .zip(&exported.programs)
+        .find(|(_, summary)| summary.program.face == Some(dc_project::Face::Bottom))
+        .map(|(name, _)| name)
+        .expect("a bottom program");
+    let first = text(&english(), Label::Program)
+        .replace("{number}", "1")
+        .replace("{file}", first_bottom);
+    assert!(
+        html[bottom..].contains(&escaped(&first)),
+        "the bottom side's first program is numbered 1:\n{html}"
+    );
+}
