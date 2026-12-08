@@ -670,6 +670,85 @@ fn program_details_lists_the_turn() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Program Details says which operation is in no program because it
+/// cuts nothing (slice 24's line, `Ready::left_out`, which had no test in
+/// the window): a top-side Pocket of a screw hole narrower than its
+/// 6.35 mm end mill, first in the list and so a tool run of its own,
+/// cuts nothing and has no program; under the programs the line reads
+/// *op9 `Too small` cuts nothing and is left out*, below the bottom
+/// side's programs. Without that Pocket the line is not there.
+#[test]
+fn program_details_says_what_is_left_out() {
+    let dir = scratch("sides-left-out");
+    let path = two_sided_plaque(&dir, Flip::LeftToRight);
+    let mut project = dc_project::load(&std::fs::read(&path).unwrap())
+        .unwrap()
+        .project;
+    let mut too_small = project
+        .operations
+        .iter()
+        .find_map(|op| match op {
+            dc_project::Operation::Pocket(pocket) if pocket.id.as_str() == "op1" => {
+                Some(pocket.clone())
+            }
+            _ => None,
+        })
+        .expect("the Panel");
+    too_small.id = OperationId::new("op9");
+    too_small.name = "Too small".into();
+    too_small.targets = vec![InstanceId::new("i5")];
+    too_small.depth_mm = Some(2.0);
+    // First in the list, a tool run of its own before the Engrave's.
+    project
+        .operations
+        .insert(0, dc_project::Operation::Pocket(too_small));
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    let left_out = "op9 `Too small` cuts nothing and is left out";
+
+    let mut h = window(&dir, path);
+    h.state_mut()
+        .app_mut()
+        .prefs_mut()
+        .sections
+        .insert("export.details".to_owned(), true);
+    go_to(&mut h, "Export");
+    settle(&mut h);
+    assert!(says(&h, left_out), "Program Details lists it");
+    let y = |text: &str| {
+        h.query_all_by_label_contains(text)
+            .next()
+            .unwrap()
+            .accesskit_node()
+            .raw_bounds()
+            .unwrap()
+            .y0
+    };
+    assert!(
+        y("plaque-bottom-1-") < y(left_out),
+        "the line is under the programs"
+    );
+    assert!(
+        says(&h, "plaque-top-1-"),
+        "the top side still has its programs"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    // The plaque as it was says nothing of the kind.
+    let dir = scratch("sides-left-out-none");
+    let path = two_sided_plaque(&dir, Flip::LeftToRight);
+    let mut h = window(&dir, path);
+    h.state_mut()
+        .app_mut()
+        .prefs_mut()
+        .sections
+        .insert("export.details".to_owned(), true);
+    go_to(&mut h, "Export");
+    settle(&mut h);
+    assert!(says(&h, "plaque-top-1-"));
+    assert!(!says(&h, "left out"), "nothing is left out");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// "A project with one side is what it was": on every step of the
 /// one-sided plaque there is no side switch, no chip, no *Turned over*,
 /// no *Move to the … side* in a row's menu, and Program Details has no
