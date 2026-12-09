@@ -229,13 +229,90 @@ fn a_mesh_lands_at_the_corner_with_its_top_at_the_stock_top() {
         Err(JobError::ModelOutOfRange { .. })
     ));
 
-    // No thickness, no stock top to stand the model at.
+    // No thickness yet: the model is placed all the same, its top at
+    // the stock top, which stands at the stock's bottom until the
+    // thickness is set (the maintainer's report on phase 7).
     let mut bare = project;
     bare.stock.thickness_mm = None;
-    assert!(matches!(
-        place_mesh(&bare, &file, &in_mm("cube"), None),
-        Err(JobError::ModelNeedsThickness)
-    ));
+    let placed = place_mesh(&bare, &file, &in_mm("cube"), None).expect("placed with no thickness");
+    assert_approx_eq!(placed.instances[0].z_top_mm.unwrap(), 0.0, TOL_MM);
+    assert_approx_eq!(placed.instances[0].z_bottom_mm.unwrap(), -10.0, TOL_MM);
+}
+
+/// The maintainer's report on phase 7: a model is added before the
+/// stock has a thickness, or with a thickness of 0, as a drawing is.
+/// Its Top (how far its highest point is below the stock top) is what
+/// is kept: with no thickness the stock top is taken at the stock's
+/// bottom, so a new model's top is at 0, and setting the thickness then
+/// lifts it with the stock top, as a change of thickness does. A Top set
+/// by hand before the thickness is kept too, for a mesh and for a
+/// heightmap's White at and Black at, and taking the thickness away
+/// again puts every model back where it was.
+#[test]
+fn a_model_added_before_the_thickness_follows_it() {
+    for thickness_mm in [None, Some(0.0)] {
+        let mut project = sample_project();
+        project.stock.thickness_mm = thickness_mm;
+        let (with_cube, placed) = with_mesh(&project, &cube_file(), "cube");
+        let (cube, cube_id) = (ModelId::new("m1"), placed[0].id.clone());
+        let read = placement(&with_cube, &cube_id).expect("a placement");
+        assert_approx_eq!(read.top_mm.expect("a Top"), 0.0, TOL_MM);
+        assert_approx_eq!(read.bottom_mm.expect("a bottom"), 10.0, TOL_MM);
+
+        let placed = place_heightmap(
+            &with_cube,
+            &picture(2, 2, &[0, 65_535, 0, 65_535]),
+            &relief(),
+            None,
+        )
+        .expect("a heightmap with no thickness");
+        let map_id = placed.instances[0].id.clone();
+        let both = add(&with_cube, &placed).expect("added");
+        assert_eq!(depths(&both, &map_id).unwrap(), Some((1.0, 5.0)));
+
+        // The cube lowered by hand, 2 mm under the stock top.
+        let top = ModelEdit::Top {
+            instance: cube_id.clone(),
+            top_mm: 2.0,
+        };
+        let lowered = edit(&both, &cube, &top).expect("a Top with no thickness");
+        assert_eq!(heights(&lowered, &cube_id), (-2.0, -12.0));
+        // Below 0 while there is no thickness is not below the stock:
+        // the stock's own problem says what is missing.
+        if thickness_mm.is_none() {
+            let problems = dc_project::validate(&lowered);
+            assert!(
+                problems
+                    .iter()
+                    .all(|p| !matches!(p, dc_project::Problem::ModelBelowStock { .. })),
+                "{problems:?}"
+            );
+            assert!(problems.contains(&dc_project::Problem::StockThicknessUnset));
+        }
+
+        // The thickness set: both keep their Top and lift with the top.
+        let mut thick = lowered.clone();
+        thick.stock.thickness_mm = Some(20.0);
+        let thick = keep_tops(&thick, lowered.stock.thickness_mm);
+        assert_eq!(heights(&thick, &cube_id), (18.0, 8.0));
+        assert_approx_eq!(
+            placement(&thick, &cube_id).unwrap().top_mm.unwrap(),
+            2.0,
+            TOL_MM
+        );
+        assert_eq!(heights(&thick, &map_id), (19.0, 15.0));
+        assert_eq!(depths(&thick, &map_id).unwrap(), Some((1.0, 5.0)));
+        let errors: Vec<_> = dc_project::validate(&thick)
+            .into_iter()
+            .filter(dc_project::Problem::is_error)
+            .collect();
+        assert!(errors.is_empty(), "{errors:?}");
+
+        // Taken away again: back where they were.
+        let mut bare = thick.clone();
+        bare.stock.thickness_mm = thickness_mm;
+        assert_eq!(keep_tops(&bare, thick.stock.thickness_mm), lowered);
+    }
 }
 
 /// Functional 130, acceptance 163: a file of two bodies is a group named

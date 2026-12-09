@@ -178,13 +178,98 @@ fn the_sheet_waits_for_units() {
             .iter()
             .all(|i| i.id != placed)
     );
+}
 
-    // A stock with no thickness has no top to stand a model at.
-    let blank = Harness::from_project(App::new_project().unwrap());
-    let why = sheet
-        .blocked(&strings, blank.app.project())
-        .expect("no thickness");
-    assert!(why.reason.contains("thickness"), "{}", why.reason);
+/// The maintainer's report on phase 7: a model is added before the
+/// stock's thickness is set (or while it is 0), as a drawing is, and
+/// the thickness set afterwards. The sheet's button is on, a mesh and a
+/// heightmap are added with their tops at the stock top, and setting the
+/// thickness lifts them with it, as one undo step; a Top set by hand
+/// before the thickness is kept. Generation waits on the stock's own
+/// problem meanwhile, and runs once the thickness is set.
+#[test]
+fn a_model_is_added_before_the_stock_has_a_thickness() {
+    let strings = Strings::english();
+    for thickness_mm in [None, Some(0.0)] {
+        let mut project = App::new_project().expect("a new project");
+        project.stock.thickness_mm = thickness_mm;
+        let mut harness = Harness::from_project(project);
+        let mut cube = fixture_sheet("models/cube.stl");
+        cube.set_units(Some(MeshUnits::Mm));
+        assert_eq!(cube.blocked(&strings, harness.app.project()), None);
+        harness.app.import_model(&cube).expect("the cube is added");
+        let cube_at = harness.app.project().instances.last().unwrap().id.clone();
+        let mut ramp = fixture_sheet("models/gradient.png");
+        ramp.set_width_mm(Some(80.0));
+        ramp.set_white_at_mm(Some(0.0));
+        ramp.set_black_at_mm(Some(3.0));
+        assert_eq!(ramp.blocked(&strings, harness.app.project()), None);
+        harness
+            .app
+            .import_model(&ramp)
+            .expect("the heightmap is added");
+        let ramp_at = harness.app.project().instances.last().unwrap().id.clone();
+        let read = placement(harness.app.project(), &cube_at).unwrap();
+        assert_approx_eq!(read.top_mm.expect("a Top"), 0.0, TOL_MM);
+        // Nothing generates without a thickness: the stock says why.
+        harness.generate();
+        assert!(
+            harness
+                .warnings()
+                .iter()
+                .any(|f| f.code.as_deref() == Some("stock_thickness_unset")
+                    || f.message.contains("thickness")),
+            "{:?}",
+            harness.warnings()
+        );
+
+        // The cube lowered by hand, 1 mm under the stock top.
+        let cube_model = harness.app.project().models[0].id.clone();
+        harness
+            .run(Command::SetModel {
+                id: cube_model,
+                edit: ModelEdit::Top {
+                    instance: cube_at.clone(),
+                    top_mm: 1.0,
+                },
+            })
+            .expect("a Top with no thickness");
+        let before = harness.app.project().clone();
+
+        let mut stock = before.stock.clone();
+        stock.thickness_mm = Some(15.0);
+        harness
+            .run(Command::SetStock(stock))
+            .expect("the thickness is set");
+        let project = harness.app.project();
+        let z = |id: &InstanceId| {
+            let i = project.instances.iter().find(|i| &i.id == id).unwrap();
+            (i.z_top_mm.unwrap(), i.z_bottom_mm.unwrap())
+        };
+        assert_eq!(z(&cube_at), (14.0, 4.0), "the hand-set Top is kept");
+        assert_eq!(
+            z(&ramp_at),
+            (15.0, 12.0),
+            "the heightmap's top is the stock top"
+        );
+        assert_approx_eq!(
+            placement(project, &cube_at).unwrap().top_mm.unwrap(),
+            1.0,
+            TOL_MM
+        );
+        let after = project.clone();
+        assert!(
+            dc_project::validate(&after).iter().all(|p| !p.is_error()),
+            "{:?}",
+            dc_project::validate(&after)
+        );
+
+        // One step, undone and redone.
+        harness.app.undo();
+        assert_eq!(harness.app.project(), &before);
+        harness.app.redo();
+        assert_eq!(harness.app.project(), &after);
+    }
 }
 
 /// Capability 130, acceptance 161 and 163: a 3MF states its unit, so

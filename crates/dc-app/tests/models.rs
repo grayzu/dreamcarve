@@ -717,8 +717,8 @@ fn deleting_a_models_last_instance_removes_the_model() {
 /// same model: either way nothing is embedded twice. Cut takes the model out with its last instance, and
 /// a paste brings it back. In another project the model comes with the
 /// shape, its payload the very one copied, under an id that project has
-/// free; its Top is kept against that project's stock. A project whose
-/// stock has no thickness refuses it. Every project is valid.
+/// free; its Top is kept against that project's stock, also one with no
+/// thickness yet. Every project with a thickness is valid.
 #[test]
 fn a_pasted_model_shares_its_model_here_and_brings_it_elsewhere() {
     let mut app = relief().app;
@@ -811,14 +811,23 @@ fn a_pasted_model_shares_its_model_here_and_brings_it_elsewhere() {
     app.redo();
     assert_eq!(app.project(), &before);
 
-    // No thickness: nothing says where the stock top is.
+    // No thickness yet: pasted all the same, with its Top kept against
+    // the stock top, which stands at the stock's bottom until the
+    // thickness is set (the maintainer's report on phase 7).
     let mut flat = App::new_project().expect("a new project");
     flat.stock.thickness_mm = None;
     let flat = dc_project::save(&flat).expect("saves");
     app.open(flat.as_bytes(), None).expect("opens");
-    assert!(app.paste(None).is_err(), "refused, with the reason");
-    assert!(app.project().models.is_empty());
-    assert!(app.project().instances.is_empty());
+    app.paste(None).expect("pasted with no thickness");
+    let project = app.project();
+    assert_eq!(project.models.len(), 1);
+    for instance in &project.instances {
+        // Top 0 in a 6 mm stock is a top at 0 with no thickness.
+        assert_eq!(
+            (instance.z_top_mm, instance.z_bottom_mm),
+            (Some(0.0), Some(-4.0))
+        );
+    }
 }
 
 /// Tells the links the file `models/block.stl` now holds what `found`
