@@ -753,8 +753,10 @@ fn shape(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         out,
     );
     // The Tab tool, ticked while it is in hand: a click on an outline
-    // adds a tab. It is here and on its key, not in the tool strip,
-    // since tabs are mostly placed by a Profile's own request.
+    // adds a tab. It is here and on its key; in a two-sided project it is
+    // in the tool strip too, since a model's tabs are placed with it (or
+    // by Add evenly in the model's Properties), where in a one-sided
+    // project a Profile's own request places most tabs.
     ui.separator();
     let tab_armed = app.tool() == dc_app::Tool::Tab;
     let tab = checked_item_with(

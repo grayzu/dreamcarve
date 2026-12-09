@@ -602,6 +602,8 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &m
     ui.add_space(4.0);
     mesh_rows(ui, state, &section, out);
     heightmap_rows(ui, state, &section, out);
+    // A two-sided project's tabs on the model (capability 163).
+    super::model_tabs::show(ui, state, id, out);
     source(ui, state, &section, out);
     ui.add_space(8.0);
     let (rule, _) =

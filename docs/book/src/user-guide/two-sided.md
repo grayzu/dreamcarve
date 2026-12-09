@@ -340,20 +340,47 @@ It has:
 
 On the Bottom side the same four tabs stand where the turned stock has them (the picture under [The side switch](#the-side-switch)).
 
-Place model tabs with the **Tab tool** (**Shape ▸ Tab Tool**, T) on
-the model's outline, as you place a Profile's: click the outline where
-the tab goes, from the Top view or the Bottom view, and it stands on
-the outline at that place of the part. Click a tab to select it, drag
-it along the outline to move it, and Delete removes it; each is one
-undo step. Its panel has **Width** and **Thickness**, each with what is
-wrong with it said at the field, where it stands, and the surface
-operations that leave it standing. A model tab is drawn across the cut
-round the model, a bar from the outline outward, on both sides; it is
-drawn hollow while no surface operation cuts round the model. Four
-tabs spaced round the outline are usual: one tab lets the part swing.
-A model's tabs go on its outer edge: a click on the edge of a hole in
-it is refused, since what is cut in a hole is cut inside the part.
-There is no *Add evenly* for a model's tabs: place each one.
+Select the model on the **Design** step: in a two-sided project its
+Properties have a **Tabs** group, under the model's sizes and turns:
+
+| Control | What it does |
+| --- | --- |
+| How many | *4 tabs*, or *No tabs yet* |
+| **Place tabs** | Selects the model and takes the Tab tool, to place tabs one at a time where you click |
+| **Clear tabs** | Deletes every tab of the model, one undo step. Off while it has none |
+| **Count** and **Add evenly** | Replaces the model's tabs with Count tabs (4 to start with) spaced equally round its outer outline, at the default width and thickness, one undo step, *Undo Add 4 tabs evenly round “Spoon 1”*. The model stays selected |
+
+*Add evenly* spaces the tabs by length round the outline as the model
+is placed: the first half a spacing past the outline's first point,
+then one spacing apart, as a Profile's *Count* lays its tabs. It does
+not move a tab off a corner (a model's outline is its silhouette, not
+a bit's path). It needs room: when the tabs would cover more than half
+of the outline, or stand less than 2 mm apart, the Count field says so
+as you type, with how many fit, and *Add evenly* is off. Change the
+count, or add evenly and then narrow them all at once (select the
+tabs, type a Width).
+
+The **Tab tool** places one tab where you click: **Place tabs**, the
+**Tab Tool** button in the Viewport's tool strip (under *Edit nodes*,
+in a two-sided project), **Shape ▸ Tab Tool**, or T. Click the model's
+outline where the tab goes, from the Top view or the Bottom view, and
+it stands on the outline at that place of the part. Click a tab to
+select it, drag it along the outline to move it, and Delete removes
+it; each is one undo step. Its panel has **Width** and **Thickness**,
+each with what is wrong with it said at the field, where it stands,
+and the surface operations that leave it standing. A model tab is
+drawn across the cut round the model, a bar from the outline outward,
+on both sides; it is drawn hollow while no surface operation cuts
+round the model. Four tabs spaced round the outline are usual: one
+tab lets the part swing. A model's tabs go on its outer edge: a click
+on the edge of a hole in it is refused, and *Add evenly* puts none
+there, since what is cut in a hole is cut inside the part.
+
+A model's tabs are listed on the Design step under **Tabs**, on the
+model's row with a Profile's tabs (*Spoon 1 · 4 tabs*), each with its
+id and where it stands. Click the model's row to select all of them,
+or a tab's row to select it, as a click on its mark does; Delete
+removes what is selected.
 
 In the project file model tabs are the list `model_tabs`, each with
 its instance, outline, point, width and thickness ([The project

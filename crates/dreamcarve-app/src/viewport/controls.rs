@@ -62,10 +62,15 @@ const STRIP_BUTTONS: f32 = 14.0;
 const STRIP_RULES: f32 = 3.0;
 /// The tool strip's height, px: its buttons, the gaps between what it
 /// holds, its rules, and the pill round them.
-const STRIP_PX: f32 = PILL_PX - CONTROL_PX
-    + STRIP_BUTTONS * CONTROL_PX
-    + STRIP_RULES * RULE_PX
-    + (STRIP_BUTTONS + STRIP_RULES - 1.0) * GAP_PX;
+const STRIP_PX: f32 = strip_px(STRIP_BUTTONS);
+/// The strip's height, px, holding `buttons` buttons: one more, the Tab
+/// tool's, in a two-sided project.
+const fn strip_px(buttons: f32) -> f32 {
+    PILL_PX - CONTROL_PX
+        + buttons * CONTROL_PX
+        + STRIP_RULES * RULE_PX
+        + (buttons + STRIP_RULES - 1.0) * GAP_PX
+}
 /// What the tool strip takes of the pane's left, px: its inset, itself,
 /// and the same inset again. The tool bar and Fit keep clear of it.
 pub(super) const STRIP_CLEAR_PX: f32 = INSET_PX + PILL_PX + INSET_PX;
@@ -835,8 +840,12 @@ fn modify_group_button(
 /// *Text*), what changes what is drawn (five groups: *Weld*, *Subtract*,
 /// *Intersect*; *Chamfer*, *Fillet*; *Array*, *Mirror*; *Join*, *Trim*,
 /// *Repair Outline*; *Offset*), and what helps with any of it
-/// (*Measure*, *Snapping*, *Sketch options*). The Tab tool is in the Shape menu and on
-/// its key: it is seldom wanted. Returns the strip's rectangle.
+/// (*Measure*, *Snapping*, *Sketch options*). In a two-sided project the
+/// Tab tool follows *Edit nodes* (the maintainer's report of 2026-12-09:
+/// a model's tabs are placed with it, or by *Add evenly* in its
+/// Properties); in a one-sided project a Profile's *Place tabs* places
+/// most tabs, and the tool is in the Shape menu and on its key. Returns
+/// the strip's rectangle.
 fn strip(
     ui: &mut Ui,
     (pane, top): (Rect, f32),
@@ -846,12 +855,20 @@ fn strip(
 ) -> Rect {
     let strings = state.app.strings();
     let editing_targets = state.app.target_editing().is_some();
+    let two_sided = state.app.project().stock.sides.is_two();
     let rect = Rect::from_min_size(
         egui::pos2(
             pane.left() + INSET_PX,
             top + INSET_PX + PILL_PX + BETWEEN_PX,
         ),
-        egui::vec2(PILL_PX, STRIP_PX),
+        egui::vec2(
+            PILL_PX,
+            if two_sided {
+                strip_px(STRIP_BUTTONS + 1.0)
+            } else {
+                STRIP_PX
+            },
+        ),
     );
     let palette = Palette::current(ui);
     // It takes the pointer and not the focus, as a pill does.
@@ -930,6 +947,19 @@ fn strip(
         dc_app::Tool::Nodes,
         out,
     );
+    if two_sided {
+        arm(
+            ui,
+            (
+                StrKey::AppMenuTabTool,
+                StrKey::AppViewportTabToolHelp,
+                Icon::Bookmark,
+            ),
+            Some(Shortcut::TabTool),
+            dc_app::Tool::Tab,
+            out,
+        );
+    }
     strip_rule(ui);
     // What draws: the three groups, and Text.
     for group in ToolGroup::ALL {

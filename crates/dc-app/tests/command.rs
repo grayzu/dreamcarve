@@ -166,6 +166,7 @@ fn kind(command: &Command) -> &'static str {
         Command::DeleteTabs(_) => "DeleteTabs",
         Command::AddModelTab(_) => "AddModelTab",
         Command::UpdateModelTabs(_) => "UpdateModelTabs",
+        Command::SetModelTabs { .. } => "SetModelTabs",
         Command::CentreOnStock(_) => "CentreOnStock",
         Command::FitStockToShapes { .. } => "FitStockToShapes",
         Command::AddShapes(_) => "AddShapes",
@@ -569,6 +570,18 @@ fn every_command() -> Vec<(Project, Command)> {
                 ..ball.model_tabs[0].clone()
             };
             (ball, Command::UpdateModelTabs(vec![tab]))
+        },
+        {
+            // A model's Properties' Clear tabs (2026-12-09).
+            let ball = dc_project::test_support::two_sided_project();
+            let instance = ball.model_tabs[0].instance.clone();
+            (
+                ball,
+                Command::SetModelTabs {
+                    instance,
+                    tabs: Vec::new(),
+                },
+            )
         },
         (plaque.clone(), Command::CentreOnStock(vec![instance("i4")])),
         (plaque.clone(), Command::FitStockToShapes { margin_mm: 5.0 }),

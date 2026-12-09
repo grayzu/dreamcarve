@@ -78,8 +78,41 @@ fn carries_tabs(project: &Project, id: &InstanceId) -> bool {
 /// for an instance that places no mesh.
 #[must_use]
 pub fn group(app: &App, id: &InstanceId) -> Option<TabsGroup> {
-    let _ = (app, id, carries_tabs as fn(&Project, &InstanceId) -> bool);
-    None
+    let project = app.project();
+    if !carries_tabs(project, id) {
+        return None;
+    }
+    let strings = app.strings();
+    let tabs: Vec<TabId> = project
+        .model_tabs
+        .iter()
+        .filter(|t| t.instance == *id)
+        .map(|t| t.id.clone())
+        .collect();
+    let count = if tabs.is_empty() {
+        strings.get(StrKey::ModelTabsNone).to_owned()
+    } else {
+        strings.fmt(
+            StrKey::ModelTabsCount,
+            &[("count", &tabs.len().to_string())],
+        )
+    };
+    let pair =
+        |label: StrKey, help: StrKey| (strings.get(label).to_owned(), strings.get(help).to_owned());
+    Some(TabsGroup {
+        instance: id.clone(),
+        heading: strings.get(StrKey::ModelTabs).to_owned(),
+        help: strings.get(StrKey::ModelTabsHelp).to_owned(),
+        count,
+        tabs,
+        place: pair(StrKey::ModelTabsPlace, StrKey::ModelTabsPlaceHelp),
+        count_field: pair(
+            StrKey::ModelTabsEvenlyCount,
+            StrKey::ModelTabsEvenlyCountHelp,
+        ),
+        evenly: pair(StrKey::ModelTabsEvenly, StrKey::ModelTabsEvenlyHelp),
+        clear: pair(StrKey::ModelTabsClear, StrKey::ModelTabsClearHelp),
+    })
 }
 
 /// *Add evenly* with `count` typed: instance `id`'s tabs replaced by
@@ -94,14 +127,48 @@ pub fn group(app: &App, id: &InstanceId) -> Option<TabsGroup> {
 /// shape, a heightmap, an outline too short for the tabs); and
 /// [`CommandError::NothingToDo`] when the tabs are there already.
 pub fn evenly(project: &Project, id: &InstanceId, count: &str) -> Result<Command, CommandError> {
-    let _ = (
+    let count = count
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or(CommandError::ModelTab(ModelTabRefusal::Count))?;
+    let tabs = dc_job::sides::model_tabs_evenly(
         project,
         id,
         count,
         MODEL_TAB_WIDTH_MM,
         MODEL_TAB_THICKNESS_MM,
-    );
-    Err(CommandError::NothingToDo)
+    )?;
+    // The same tabs, but for their ids, are nothing to do.
+    let mine: Vec<_> = project
+        .model_tabs
+        .iter()
+        .filter(|t| t.instance == *id)
+        .collect();
+    let same = mine.len() == tabs.len()
+        && mine.iter().zip(&tabs).all(|(was, new)| {
+            (
+                was.profile,
+                was.x_mm,
+                was.y_mm,
+                was.width_mm,
+                was.thickness_mm,
+            ) == (
+                new.profile,
+                new.x_mm,
+                new.y_mm,
+                new.width_mm,
+                new.thickness_mm,
+            )
+        });
+    if same {
+        return Err(CommandError::NothingToDo);
+    }
+    Ok(Command::SetModelTabs {
+        instance: id.clone(),
+        tabs,
+    })
 }
 
 /// *Clear tabs*: every tab of instance `id` deleted, one
@@ -111,6 +178,11 @@ pub fn evenly(project: &Project, id: &InstanceId, count: &str) -> Result<Command
 ///
 /// [`CommandError::NothingToDo`] when it has none.
 pub fn clear(project: &Project, id: &InstanceId) -> Result<Command, CommandError> {
-    let _ = (project, id);
-    Err(CommandError::NothingToDo)
+    if !project.model_tabs.iter().any(|t| t.instance == *id) {
+        return Err(CommandError::NothingToDo);
+    }
+    Ok(Command::SetModelTabs {
+        instance: id.clone(),
+        tabs: Vec::new(),
+    })
 }

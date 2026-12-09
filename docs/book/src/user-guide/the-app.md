@@ -114,7 +114,9 @@ of snap, has a box at its left, empty or ticked. Clicking it leaves
 the menu open, so you can set several in turn; click elsewhere or press
 Escape to close it.
 
-The **Tab tool** (T) is in the **Shape** menu ([Tabs](tabs.md)).
+The **Tab tool** (T) is in the **Shape** menu ([Tabs](tabs.md)), and
+in a two-sided project in the strip too, under **Edit nodes**
+([Two-sided machining](two-sided.md#tabs-on-a-model)).
 
 The pill above the strip is the view's: **Fit** and the zoom.
 

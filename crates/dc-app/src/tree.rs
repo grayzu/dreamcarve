@@ -7,7 +7,8 @@
 //! else: the instances in file order, each with its eye, padlock, shape
 //! glyph (a closed outline, a circle or an open path: never a word, slice
 //! 25, #617), *linked* badge and the operations targeting it; then the
-//! placed tabs grouped by the outline they sit on; then the pictures, one
+//! placed tabs grouped by the outline they sit on, a model's own tabs
+//! with them (two-sided capability 163); then the pictures, one
 //! row per bitmap with its eye, its padlock and the Photo V-Carves that
 //! carve it (capability 56). An empty section is its header alone
 //! ([`Tree::rows`]).
@@ -122,7 +123,8 @@ pub struct GroupRow {
     pub locked: Option<bool>,
 }
 
-/// The placed tabs on one outline, as one row.
+/// The placed tabs on one outline, as one row: a Profile's, then the
+/// model's own, each in file order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TabRow {
     /// The instance whose outline holds them.
@@ -262,10 +264,22 @@ impl Tree {
                 .get(&instance.definition)
                 .map_or(0, |d| d.profiles.len());
             let mut on: Vec<(usize, Vec<TabId>)> = Vec::new();
-            for tab in project.tabs.iter().filter(|t| t.instance == instance.id) {
-                match on.iter_mut().find(|(profile, _)| *profile == tab.profile) {
-                    Some((_, ids)) => ids.push(tab.id.clone()),
-                    None => on.push((tab.profile, vec![tab.id.clone()])),
+            // A model's own tabs (two-sided capability 163) are listed
+            // with a Profile's, on the row of the outline they stand on.
+            let placed = project
+                .tabs
+                .iter()
+                .filter(|t| t.instance == instance.id)
+                .map(|t| (&t.id, t.profile));
+            let of_model = project
+                .model_tabs
+                .iter()
+                .filter(|t| t.instance == instance.id)
+                .map(|t| (&t.id, t.profile));
+            for (id, profile) in placed.chain(of_model) {
+                match on.iter_mut().find(|(at, _)| *at == profile) {
+                    Some((_, ids)) => ids.push(id.clone()),
+                    None => on.push((profile, vec![id.clone()])),
                 }
             }
             on.sort_by_key(|(profile, _)| *profile);

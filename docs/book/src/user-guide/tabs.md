@@ -90,8 +90,10 @@ step and its tabs go with it.
 ### The Tab tool
 
 The **Tab tool** adds one tab at a time, where you click. It is
-**Shape ▸ Tab Tool**, and the T key; it has no button on the Viewport,
-since a Profile's **Place tabs** places most tabs for you.
+**Shape ▸ Tab Tool**, and the T key. In a one-sided project it has no
+button on the Viewport, since a Profile's **Place tabs** places most
+tabs for you; in a two-sided project it is in the tool strip, for a
+model's own tabs ([Two-sided machining](two-sided.md#tabs-on-a-model)).
 
 1. Choose **Shape ▸ Tab Tool**, or press T.
 2. Click an outline where you want a tab. Each click adds one, *Undo Add

@@ -18,7 +18,7 @@ parts:
 
 | Part | Tools | What they do |
 | --- | --- | --- |
-| Select and edit | **Select** (V), **Edit nodes** (N) | Select, move, resize and turn shapes; reshape a path ([Editing nodes](editing-nodes.md)) |
+| Select and edit | **Select** (V), **Edit nodes** (N), and in a two-sided project the **Tab Tool** (T) | Select, move, resize and turn shapes; reshape a path ([Editing nodes](editing-nodes.md)); place a model's tabs ([Two-sided machining](two-sided.md#tabs-on-a-model)) |
 | Draw | The **line tools**, the **shape tools**, the **slot and gear tools**, **Text** (Shift+T) | Draw new shapes |
 | Change what is drawn | Five groups: **Weld**, **Subtract**, **Intersect**; **Chamfer**, **Fillet**; **Array**, **Mirror**; **Join** (Ctrl+J, ⌘J), **Trim**, **Repair Outline**; **Offset** (Shift+O) | Combine closed shapes, round or cut corners, copy or mirror the selection, make one path of several, cut an outline at a crossing, repair an outline, make an outline a set distance from another ([Changing shapes](changing-shapes.md); [Copies, arrays and alignment](copies-and-arrays.md#arrays)) |
 | Measure and snap | **Measure** (K), **Snapping** (Shift+S) | Read a distance ([Measuring](measuring.md)); turn snapping on or off, and choose what a point snaps to ([Snapping and the grid](snapping.md)) |
@@ -28,8 +28,10 @@ button does the command of its group you used last, and the list beside
 it has the others. They act on the selection; one with too little
 selected says what it needs in the status bar.
 
-The **Tab tool** is not in the strip. It is **Shape ▸ Tab Tool**, and
-the T key ([Tabs](tabs.md#the-tab-tool)).
+The **Tab tool** is **Shape ▸ Tab Tool** and the T key
+([Tabs](tabs.md#the-tab-tool)). It is in the strip, under **Edit
+nodes**, only in a project cut from two sides, where a model's tabs are
+placed with it.
 
 Three of the drawing buttons are **groups**, marked with a small
 triangle at the corner. A group's button shows the tool of the group

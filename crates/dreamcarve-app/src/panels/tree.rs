@@ -1702,21 +1702,18 @@ fn tab_row(ui: &mut Ui, state: &FrameState<'_>, row: &TabRow, out: &mut Vec<Acti
     }
 }
 
-/// One placed tab under its outline's row (mock-up 08: its id and its
-/// point in project space): a click selects it, Shift adds it, Ctrl/⌘
-/// toggles it, and the Viewport selects the same tab.
+/// One placed tab, a Profile's or a model's, under its outline's row
+/// (mock-up 08: its id and its point in project space): a click selects
+/// it, Shift adds it, Ctrl/⌘ toggles it, and the Viewport selects the
+/// same tab.
 fn tab_item(ui: &mut Ui, state: &FrameState<'_>, id: &dc_project::TabId, out: &mut Vec<Action>) {
     let palette = Palette::current(ui);
     let strings = state.app.strings();
     let project = state.app.project();
     let selected = state.app.selection().tabs().contains(id);
     let units = project.display_units;
-    let (x, y) = project
-        .tabs
-        .iter()
-        .find(|t| t.id == *id)
-        .and_then(|t| dc_job::tabs::tab_point(project, t))
-        .map_or_else(Default::default, |p| {
+    let (x, y) =
+        dc_app::viewport::tabs::tab_point(project, id).map_or_else(Default::default, |p| {
             (
                 dc_app::units::summary_text(p.x, units),
                 dc_app::units::summary_text(p.y, units),

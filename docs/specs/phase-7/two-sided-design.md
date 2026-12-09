@@ -1847,6 +1847,31 @@ editor}.rs`:*
 - **Not built:** *Add evenly* for a model's tabs (each is placed by a
   click); model tabs in the Design Tree (Profile tabs are listed
   there).
+  *Closed (the maintainer, 2026-12-09):* both were reported as bugs
+  ("How do I add tabs to my two sided 3d model?"; "Tabs placed on
+  double sided carves don't show in design panel"). A model's
+  Properties in a two-sided project have a **Tabs** group
+  (`dc_app::model_tabs`, `dreamcarve-app` `panels/model_tabs.rs`): the
+  count, **Place tabs** (`App::place_model_tabs`), **Clear tabs**, and
+  **Count** (4) with **Add evenly**, one `Command::SetModelTabs` each
+  (`dc_job::sides::{model_tabs_evenly, set_model_tabs}`). Add evenly
+  replaces the model's tabs with Count per outer outline (closed, not
+  a hole's edge), at `MODEL_TAB_WIDTH_MM` and `MODEL_TAB_THICKNESS_MM`,
+  spaced equally by length round the outline as placed, the first at
+  `L / 2n` as a Profile's count request lays them; no tab is moved off
+  a corner, since `avoid_corners` is measured along a bit's path by its
+  diameter and a model tab has neither. A count whose tabs would cover
+  more than half the outline (a Profile request's rule) or stand less
+  than `HOLD_LEAST_MM` apart is `ModelTabRefusal::TooShort`, with how
+  many fit, said at the Count field as it is typed, the button off. A
+  heightmap and a one-sided project have no Tabs group. The Design
+  Tree lists a model's tabs with a Profile's, on the row of the outline
+  they stand on (`tree::Tree::build`; a tab's point is
+  `viewport::tabs::tab_point`), so a click there selects them as on
+  the Viewport and Delete deletes them. The Tab tool is in the tool
+  strip, under *Edit nodes*, in a two-sided project only (a one-sided
+  project's Profile request places most tabs, and its strip and
+  pictures stay as they were).
 - ***Past the edge line*'s row** (`editor::fields`, after Boundary, both
   surface kinds) is shown in a two-sided project with *To the model's
   edge*, and wherever it is not 0 (`editor::surface::absent`), so a

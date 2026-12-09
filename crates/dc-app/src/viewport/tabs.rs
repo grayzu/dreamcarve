@@ -188,6 +188,20 @@ pub fn moved(project: &Project, id: &TabId, x_mm: f64, y_mm: f64) -> Option<Comm
     })
 }
 
+/// Where tab `id`, of either list, stands in project space: a Profile's
+/// tab at the point of its outline it is cut at
+/// ([`dc_job::tabs::tab_point`]), a model's at its own point placed by
+/// its instance. `None` when the project has no such tab, or its
+/// instance is not in the project. The Design Tree's tab rows show it.
+#[must_use]
+pub fn tab_point(project: &Project, id: &TabId) -> Option<Point> {
+    if let Some(tab) = project.tabs.iter().find(|t| t.id == *id) {
+        return dc_job::tabs::tab_point(project, tab);
+    }
+    let tab = project.model_tabs.iter().find(|t| t.id == *id)?;
+    model_tab_frame(project, tab).map(|(at_mm, ..)| at_mm)
+}
+
 /// Where tab `id`, of either list, is drawn while dragged to
 /// `(x_mm, y_mm)` of its outline: as [`tab_frame`] has it there.
 #[must_use]
