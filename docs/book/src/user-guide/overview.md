@@ -407,7 +407,9 @@ file is beside or below it.
 
 - `model add <dcv> <file>` puts the model on the stock with the file's
   origin at the stock's bottom-left corner and its highest point at the
-  stock top, so the stock needs a thickness first. A mesh takes `--units
+  stock top. A stock with no thickness yet has its top at its bottom: the
+  command says so, and after you set the thickness, `model set <dcv>
+  <model> --top 0` puts the model at the top. A mesh takes `--units
   mm|inch`, `--up z|y|x` (which of the file's axes points out of the
   stock) and `--flip`. An STL or an OBJ does not say what its units are,
   and DreamCarve does not guess a size: without `--units` it is refused.

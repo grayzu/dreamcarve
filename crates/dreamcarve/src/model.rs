@@ -259,7 +259,8 @@ fn place(
 }
 
 /// Prints the `models` a command added to `project`, in `group` when
-/// they are several: a line a model, and a note for each
+/// they are several: a line a model, what to do once the thickness is
+/// set when the stock has none yet, and a note for each
 /// whose overhangs will be cut as walls (functional spec, capability
 /// 134).
 pub fn report_added(
@@ -282,6 +283,18 @@ pub fn report_added(
             describe(row),
             source.path,
         )?;
+        // With no thickness the stock top is at its bottom; the window
+        // lifts the model when the thickness is set, a hand edit of the
+        // file does not.
+        if project.stock.thickness_mm.is_none() {
+            outln!(
+                "The stock has no thickness yet: the model's top is placed at the stock's bottom. \
+                 After setting stock.thickness_mm, run `dreamcarve model set {} {} --top 0` to put \
+                 it at the stock top.",
+                dcv.display(),
+                row.id,
+            )?;
+        }
         let overhangs = model
             .local_mesh()
             .map_err(Failure::error)?

@@ -317,12 +317,9 @@ fn paste_model(
     placed: &mut FeatureInstance,
 ) -> Result<ModelId, CommandError> {
     // Where the stock top is, here and where it was copied: a model is
-    // placed from the top down, and a stock with no thickness has none.
-    let thickness_mm = next
-        .stock
-        .thickness_mm
-        .ok_or(JobError::ModelNeedsThickness)?;
-    let lift_mm = thickness_mm - held.thickness_mm.unwrap_or(thickness_mm);
+    // placed from the top down, and a stock with no thickness has its
+    // top at its bottom (`dc_job::model::keep_tops`).
+    let lift_mm = next.stock.thickness_mm.unwrap_or(0.0) - held.thickness_mm.unwrap_or(0.0);
     if lift_mm != 0.0 {
         placed.z_top_mm = placed.z_top_mm.map(|z| round_length_mm(z + lift_mm));
         placed.z_bottom_mm = placed.z_bottom_mm.map(|z| round_length_mm(z + lift_mm));

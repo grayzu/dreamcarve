@@ -5829,7 +5829,10 @@ impl Validator {
                 thickness_mm,
             });
         }
-        if z_bottom_mm < -EPS_MM {
+        // With no thickness the stock top is at its bottom, so a model
+        // there is below 0 until the thickness is set; the stock's own
+        // problem says what is missing.
+        if thickness_mm.is_some() && z_bottom_mm < -EPS_MM {
             self.problems.push(Problem::ModelBelowStock {
                 instance: inst.id.clone(),
                 name: inst.name.clone(),

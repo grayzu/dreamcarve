@@ -217,8 +217,8 @@ fn a_model_is_added_before_the_stock_has_a_thickness() {
             harness
                 .warnings()
                 .iter()
-                .any(|f| f.code.as_deref() == Some("stock_thickness_unset")
-                    || f.message.contains("thickness")),
+                .any(|f| f.tier == dc_job::Tier::Error
+                    && f.field.as_deref() == Some("stock.thickness_mm")),
             "{:?}",
             harness.warnings()
         );

@@ -44,9 +44,14 @@ it needs is set.
 ![The model sheet on the relief's STL: the file, the line of facts, the shaded tile, and How it stands with Units Millimetres, Up Z and Flip over](../quick-start/figures/app/relief-01-sheet.png)
 
 A new model lands with the file's origin at the stock's bottom-left
-corner and its highest point at the stock top, so the stock needs a
-thickness first. *New from model…* and `init` size the stock round the
-model, with a 10 mm margin, and make it as thick as the model is tall.
+corner and its highest point at the stock top. You can add it before
+you set the stock's thickness, as you add a drawing: until there is a
+thickness the stock top is taken at the stock's bottom, and when you
+set the thickness on the Stock step the model rises with the top, so
+its **Top** is what you left it at. Nothing is generated until the
+thickness is set; the Stock step's Thickness field says so. *New from
+model…* and `init` size the stock round the model, with a 10 mm margin,
+and make it as thick as the model is tall.
 
 ## Units and up
 
@@ -221,8 +226,7 @@ its overhangs as they are, so you can see what the cut will not reach.
   cannot be node-edited, joined, offset, filleted or used in a boolean;
   those commands are off on it, with the reason. To cut round a model
   with a margin, draw a shape round it.
-- **Flat files are refused**: a mesh with no height, and a stock with no
-  thickness.
+- **Flat files are refused**: a mesh with no height.
 
 ## The command line
 

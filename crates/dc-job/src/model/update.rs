@@ -477,7 +477,7 @@ pub fn place_added(project: &Project, update: &Update) -> Result<Placed, JobErro
         path: update.path.clone(),
         stamp: update.stamp,
     };
-    let mut pieces = mesh_pieces(&file, &choice, Some(&source), stock_top_mm(project)?)?;
+    let mut pieces = mesh_pieces(&file, &choice, Some(&source), stock_top_mm(project))?;
     for (piece, added) in pieces.iter_mut().zip(&update.added) {
         if let Some(source) = &mut piece.source {
             source.body = added.index;

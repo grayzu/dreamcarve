@@ -1447,12 +1447,10 @@ impl ModelImport {
                 waiting: true,
             })
         };
-        // The open project's stock top is where a model stands.
-        let top_mm = match self.purpose {
-            Purpose::Import => project.stock.thickness_mm,
-            Purpose::New => None,
-        };
-        let no_top = || refused(None, JobError::ModelNeedsThickness.to_string());
+        // The open project's stock top is where a model stands: its
+        // bottom while it has no thickness, since a model is added before
+        // the thickness is set as a drawing is.
+        let top_mm = project.stock.thickness_mm.unwrap_or(0.0);
         match &self.read {
             Err(reason) => refused(Some(ModelField::File), reason.clone()),
             Ok(ModelRead::Mesh(_)) => {
@@ -1464,9 +1462,6 @@ impl ModelImport {
                 }
                 if let Some(Err(reason)) = self.stand() {
                     return refused(None, reason.clone());
-                }
-                if self.purpose == Purpose::Import && top_mm.is_none() {
-                    return no_top();
                 }
                 None
             }
@@ -1484,10 +1479,7 @@ impl ModelImport {
                 }
                 let choice = self.heightmap_choice()?;
                 let top_mm = match self.purpose {
-                    Purpose::Import => match top_mm {
-                        Some(top_mm) => Ok(top_mm),
-                        None => return no_top(),
-                    },
+                    Purpose::Import => Ok(top_mm),
                     Purpose::New => dc_job::project_from::heightmap_thickness_mm(&choice),
                 };
                 let picture = &heights.file.picture;
