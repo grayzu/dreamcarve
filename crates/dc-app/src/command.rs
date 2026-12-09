@@ -481,6 +481,15 @@ pub enum Command {
     /// along its outline, or the Properties panel's Width or Thickness
     /// over the selected model tabs.
     UpdateModelTabs(Vec<ModelTab>),
+    /// Replace every model tab of one instance with `tabs`, one step: a
+    /// model's Properties' *Add evenly* (the tabs spaced round it,
+    /// [`dc_job::sides::model_tabs_evenly`]) and *Clear tabs* (none).
+    SetModelTabs {
+        /// The instance of the model.
+        instance: InstanceId,
+        /// Its tabs after the step, each on it.
+        tabs: Vec<ModelTab>,
+    },
     /// Move instances so their joint bounding box is centred on the stock
     /// (capability 61). Refused when any is locked.
     CentreOnStock(Vec<InstanceId>),
@@ -918,6 +927,9 @@ impl Command {
                     *slot = tab.clone();
                 }
             }
+            Self::SetModelTabs { instance, tabs } => {
+                next = dc_job::sides::set_model_tabs(project, instance, tabs)?;
+            }
             Self::AddShapes(new) => next = shapes::add(project, new)?,
             Self::SetOutline {
                 instance,
@@ -1234,6 +1246,17 @@ impl Command {
                     strings.fmt(
                         StrKey::CommandLabelUpdateTabs,
                         &[("count", &tabs.len().to_string())],
+                    )
+                }
+            }
+            Self::SetModelTabs { instance, tabs } => {
+                let subject = subject_of(std::slice::from_ref(instance));
+                if tabs.is_empty() {
+                    with_subject(StrKey::CommandLabelClearModelTabs, &subject)
+                } else {
+                    strings.fmt(
+                        StrKey::CommandLabelAddTabsEvenly,
+                        &[("count", &tabs.len().to_string()), ("subject", &subject)],
                     )
                 }
             }

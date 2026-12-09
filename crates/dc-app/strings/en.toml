@@ -97,6 +97,9 @@ add_tab = "Add tab"
 move_tab = "Move tab"
 update_tab = "Edit tab"
 update_tabs = "Edit {count} {count|tab|tabs}"
+# A model's Properties, Tabs (capability 163; 2026-12-09).
+add_tabs_evenly = "Add {count} {count|tab|tabs} evenly round {subject}"
+clear_model_tabs = "Clear the tabs of {subject}"
 # Phase 5: a shape drawn in the app (capability 90).
 draw = "Draw {subject}"
 add_shapes = "Add {count} {count|shape|shapes}"
@@ -594,6 +597,8 @@ font_added = "Added the font {name}"
 font_failed = "Cannot add {name}: {reason}"
 
 [app.viewport]
+# The Tab tool in the tool strip, in a two-sided project (2026-12-09).
+tab_tool_help = "Tab tool: click an outline to place a tab there. On a model it is a model tab, which holds the part once both sides are cut. Drag a tab to move it along the outline"
 origin = "0,0"
 # Two-sided machining: the chip that says the bottom side is shown, and
 # the flip in its words.
@@ -1871,6 +1876,21 @@ update_from_help = "Updates the model from a file you choose, once. For a model 
 follow = "Update automatically"
 follow_help = "On, a change to the file is taken without asking while the project is open: one undo step, said in the status bar, never during an export."
 follow_off_help = "A file that is not followed is never updated from automatically."
+# A model's Tabs in a two-sided project (capability 163; the
+# maintainer's report of 2026-12-09).
+tabs = "Tabs"
+tabs_help = "Bridges of stock from the model across the cut round it, which both sides leave standing so the part stays held once both sides are cut. Two or more are needed; four are usual."
+tabs_none = "No tabs yet: nothing holds the model once both sides are cut, unless a skin does."
+tabs_count = "{count} {count|tab|tabs}"
+tabs_place = "Place tabs"
+tabs_place_help = "Selects the model and takes the Tab tool (T): click its outline on the Viewport to place a tab there, and drag a tab to move it along the outline."
+tabs_evenly_count = "Count"
+tabs_evenly_count_help = "How many tabs Add evenly spaces round the model's outer outline: 1 or more. One tab lets the part swing; four are usual."
+tabs_evenly = "Add evenly"
+tabs_evenly_help = "Replaces the model's tabs with Count tabs spaced equally round its outer outline, at the default width and thickness. One undo step."
+tabs_clear = "Clear tabs"
+tabs_clear_help = "Deletes every tab of this model. One undo step."
+tabs_clear_none = "This model has no tabs to clear."
 
 [arrange]
 rotate_clockwise = "Rotate 90° clockwise"

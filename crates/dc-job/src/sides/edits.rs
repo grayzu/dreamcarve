@@ -12,10 +12,10 @@
 //! returns the project changed, or why not ([`SideEditError`], whose
 //! words are the window's).
 
-use dc_geometry::{GeometryError, Transform};
+use dc_geometry::{GeometryError, Polyline, Transform};
 use dc_project::{
     DefinitionId, Face, FeatureDefinition, FeatureInstance, Flip, Group, GroupId, InstanceId,
-    ModelTab, Operation, OperationId, Project, Shape, Sides, TabId, ToolId, ToolKind,
+    ModelShape, ModelTab, Operation, OperationId, Project, Shape, Sides, TabId, ToolId, ToolKind,
 };
 
 use crate::error::JobError;
@@ -161,6 +161,27 @@ pub enum ModelTabRefusal {
         /// The instance's name.
         name: String,
     },
+    /// Tabs spaced evenly round a heightmap, which has no edge line to
+    /// stand a tab on.
+    Heightmap {
+        /// The instance's name.
+        name: String,
+    },
+    /// A count of tabs to space evenly that is not a whole number, 1 or
+    /// more.
+    Count,
+    /// Tabs spaced evenly round an outline too short for them: together
+    /// they would cover more than half of it, as a Profile's request is
+    /// held to, or stand nearer each other than a hold
+    /// ([`dc_cam::surface::HOLD_LEAST_MM`]).
+    TooShort {
+        /// The instance's name.
+        name: String,
+        /// The tabs asked for.
+        count: u32,
+        /// The most that fit.
+        most: u32,
+    },
 }
 
 impl std::fmt::Display for ModelTabRefusal {
@@ -180,6 +201,21 @@ impl std::fmt::Display for ModelTabRefusal {
                 f,
                 "that is the edge of a hole in “{name}”: a model's tab stands on its outer edge, where the cut round it is"
             ),
+            Self::Heightmap { name } => write!(
+                f,
+                "“{name}” is a heightmap, which has no edge line: it cannot carry model tabs"
+            ),
+            Self::Count => f.write_str("type a whole number of tabs, 1 or more"),
+            Self::TooShort { name, count, most } => match most {
+                0 => write!(
+                    f,
+                    "the outline of “{name}” is too short for a tab this wide: narrow the tabs, or place one with the Tab tool"
+                ),
+                _ => write!(
+                    f,
+                    "the outline of “{name}” is too short for {count} tabs this wide: they would cover more than half of it. {most} fit"
+                ),
+            },
         }
     }
 }
@@ -384,6 +420,188 @@ pub fn add_model_tab(project: &Project, tab: &ModelTab) -> Result<Project, SideE
     check_model_tab(project, tab)?;
     let mut next = project.clone();
     next.model_tabs.push(tab.clone());
+    Ok(next)
+}
+
+/// Whether `count` tabs `width_mm` wide fit evenly round an outline
+/// `outline_mm` long: together they cover at most half of it, as a
+/// Profile's request is held to (`dc_cam::tabs`), and the gap between
+/// two of them is a hold's length or more
+/// ([`dc_cam::surface::HOLD_LEAST_MM`]: nearer, the never-loose check
+/// counts them as one place).
+fn fits(count: u32, width_mm: f64, outline_mm: f64) -> bool {
+    let n = f64::from(count);
+    count > 0
+        && n * width_mm <= outline_mm / 2.0 + dc_geometry::EPS_MM
+        && outline_mm / n - width_mm >= dc_cam::surface::HOLD_LEAST_MM - dc_geometry::EPS_MM
+}
+
+/// The model tabs *Add evenly* puts round instance `instance` of a
+/// model in a two-sided project (capability 163; the maintainer's
+/// report of 2026-12-09): on each outer outline of its definition (one
+/// that is closed and not a hole's edge), `count` tabs `width_mm` wide
+/// and `thickness_mm` thick spaced equally by length round the outline
+/// as it is placed, `L / count` apart from `L / (2 count)` past its
+/// first point, as a Profile's count request lays them
+/// (`dc_cam::tabs::tab_centres_mm`). Each stands at the point of its
+/// outline there, in definition space. Ids are `tab<n>` after every
+/// tab `project` has. No tab is moved off a corner: a model's outline is
+/// its silhouette, and a model tab is no bit's path.
+///
+/// # Errors
+///
+/// [`SideEditError::InvalidValue`] for a size that is not finite;
+/// [`SideEditError::UnknownInstance`] and
+/// [`SideEditError::UnknownDefinition`] for what the project has not;
+/// [`SideEditError::ModelTab`] for a one-sided project, a drawn shape, a
+/// heightmap, a count of 0, a model with no outer outline, or an outline
+/// too short for the tabs ([`ModelTabRefusal::TooShort`], with how many
+/// fit).
+pub fn model_tabs_evenly(
+    project: &Project,
+    instance: &InstanceId,
+    count: u32,
+    width_mm: f64,
+    thickness_mm: f64,
+) -> Result<Vec<ModelTab>, SideEditError> {
+    for (field, value) in [
+        ("model_tabs[].width_mm", width_mm),
+        ("model_tabs[].thickness_mm", thickness_mm),
+    ] {
+        if !value.is_finite() {
+            return Err(SideEditError::InvalidValue { field, value });
+        }
+    }
+    if !project.stock.sides.is_two() {
+        return Err(SideEditError::ModelTab(ModelTabRefusal::OneSided));
+    }
+    let placed = project
+        .instances
+        .iter()
+        .find(|i| i.id == *instance)
+        .ok_or_else(|| SideEditError::UnknownInstance {
+            id: instance.clone(),
+        })?;
+    let definition = project.definitions.get(&placed.definition).ok_or_else(|| {
+        SideEditError::UnknownDefinition {
+            instance: placed.id.clone(),
+            definition: placed.definition.clone(),
+        }
+    })?;
+    let name = placed.name.clone();
+    let Some(model) = definition.model.as_ref() else {
+        return Err(SideEditError::ModelTab(ModelTabRefusal::NotAModel { name }));
+    };
+    if project
+        .models
+        .iter()
+        .any(|m| m.id == *model && matches!(m.shape, ModelShape::Heightmap(_)))
+    {
+        return Err(SideEditError::ModelTab(ModelTabRefusal::Heightmap { name }));
+    }
+    if count == 0 {
+        return Err(SideEditError::ModelTab(ModelTabRefusal::Count));
+    }
+    let outer: Vec<usize> = (0..definition.profiles.len())
+        .filter(|&k| {
+            definition.profiles.get(k).is_some_and(Polyline::is_closed) && !definition.is_hole(k)
+        })
+        .collect();
+    let inverse = placed.transform.inverse();
+    let (Some(inverse), false) = (inverse, outer.is_empty()) else {
+        return Err(SideEditError::ModelTab(ModelTabRefusal::NoOutline {
+            name,
+            profile: 0,
+        }));
+    };
+    let mut number = next_tab_id(project)
+        .as_str()
+        .strip_prefix("tab")
+        .and_then(|n| n.parse::<u64>().ok())
+        .unwrap_or(1);
+    let mut tabs = Vec::new();
+    for k in outer {
+        let Some(outline) = definition.profiles.get(k) else {
+            continue;
+        };
+        let on_stock = placed.transform.apply_polyline(outline)?;
+        let length_mm = on_stock.length_mm();
+        if !fits(count, width_mm, length_mm) {
+            let most = (1..count)
+                .rev()
+                .find(|&n| fits(n, width_mm, length_mm))
+                .unwrap_or(0);
+            return Err(SideEditError::ModelTab(ModelTabRefusal::TooShort {
+                name,
+                count,
+                most,
+            }));
+        }
+        let n = f64::from(count);
+        for i in 0..count {
+            let along_mm = length_mm * (2.0 * f64::from(i) + 1.0) / (2.0 * n);
+            let Some((at, _)) = on_stock.point_at(along_mm) else {
+                continue;
+            };
+            let Some(near) = dc_geometry::nearest_point(outline, inverse.apply(at)) else {
+                continue;
+            };
+            tabs.push(ModelTab {
+                id: TabId::new(format!("tab{number}")),
+                instance: instance.clone(),
+                profile: k,
+                x_mm: near.point.x,
+                y_mm: near.point.y,
+                width_mm,
+                thickness_mm,
+            });
+            number = number.saturating_add(1);
+        }
+    }
+    Ok(tabs)
+}
+
+/// `project` with the model tabs of instance `instance` replaced by
+/// `tabs`, all of them on it: *Add evenly* and *Clear tabs* in a model's
+/// Properties (capability 163). Each is checked as [`add_model_tab`]
+/// checks one, against the project without the instance's old tabs.
+///
+/// # Errors
+///
+/// [`SideEditError::UnknownInstance`] for an instance the project has
+/// not; [`SideEditError::NothingToDo`] when the instance has these tabs
+/// already, or a tab is on another instance;
+/// [`SideEditError::DuplicateId`] for an id another tab has, or two of
+/// `tabs` share; then what [`check_model_tab`] refuses.
+pub fn set_model_tabs(
+    project: &Project,
+    instance: &InstanceId,
+    tabs: &[ModelTab],
+) -> Result<Project, SideEditError> {
+    if !project.instances.iter().any(|i| i.id == *instance) {
+        return Err(SideEditError::UnknownInstance {
+            id: instance.clone(),
+        });
+    }
+    if tabs.iter().any(|t| t.instance != *instance) {
+        return Err(SideEditError::NothingToDo);
+    }
+    let mut next = project.clone();
+    next.model_tabs.retain(|t| t.instance != *instance);
+    for (k, tab) in tabs.iter().enumerate() {
+        let twice = tabs.iter().skip(k + 1).any(|t| t.id == tab.id);
+        if twice || next.tab_ids().any(|id| *id == tab.id) {
+            return Err(SideEditError::DuplicateId {
+                kind: "a tab",
+                id: tab.id.as_str().to_owned(),
+            });
+        }
+        check_model_tab(project, tab)?;
+    }
+    next.model_tabs.extend(tabs.iter().cloned());
+    if next.model_tabs == project.model_tabs {
+        return Err(SideEditError::NothingToDo);
+    }
     Ok(next)
 }
 

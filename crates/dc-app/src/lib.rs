@@ -23,6 +23,7 @@ pub mod library;
 pub mod links;
 pub mod mirror;
 pub mod mixed;
+pub mod model_tabs;
 pub mod models;
 pub mod onboarding;
 pub mod operations;
