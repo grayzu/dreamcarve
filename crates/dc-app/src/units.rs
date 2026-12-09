@@ -216,6 +216,12 @@ fn parse(
     if trimmed.is_empty() {
         return Err(refused("nothing was typed".to_owned()));
     }
+    // A decimal comma is not read as a point, as a plain number's field
+    // refuses it (`editor::parse_plain`): said, rather than the grammar's
+    // general refusal.
+    if trimmed.contains(',') {
+        return Err(refused("use a dot for decimals".to_owned()));
+    }
     let with_unit = if trimmed.chars().any(char::is_alphabetic) {
         trimmed.to_owned()
     } else {
