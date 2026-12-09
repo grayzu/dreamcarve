@@ -129,6 +129,9 @@ fn kept_through(harness: &mut Harness, edit: &dyn Fn(&mut Harness)) -> Vec<Strin
     wrong
 }
 
+/// A step made on the harness: an edit, an undo or a redo.
+type Step<'a> = &'a dyn Fn(&mut Harness);
+
 /// One edit, its undo and its redo, each generated to the end: what
 /// each left wrong.
 fn check(
@@ -148,8 +151,7 @@ fn check(
     let redo = |h: &mut Harness| {
         h.app.redo().expect("a redo");
     };
-    let steps: [(&str, &dyn Fn(&mut Harness)); 3] =
-        [("edit", edit), ("undo", &undo), ("redo", &redo)];
+    let steps: [(&str, Step<'_>); 3] = [("edit", edit), ("undo", &undo), ("redo", &redo)];
     for (step, run) in steps {
         let at_once = kept_through(&mut harness, run);
         wrong.extend(at_once.into_iter().map(|w| format!("{name}, {step}: {w}")));
