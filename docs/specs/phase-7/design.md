@@ -794,9 +794,15 @@ As built in slice 6 (`dc_job::model`, `dc_app::command::models`,
   a disk, and `dreamcarve_shell::model_source::read` makes them
   absolute, reads the file and stamps it. `place_heightmap` takes the
   whole `HeightsFile`, for its `value_range`.
-- **Placing needs a stock top.** A project whose stock has no thickness
-  refuses a model (`JobError::ModelNeedsThickness`), as it refuses a
-  Top or a White at: nothing is guessed. `project_from::mesh` and
+- **Placing measures from the stock top.** A project whose stock has
+  no thickness yet takes its top at its bottom, 0, so a model is added
+  before the thickness as a drawing is, and a Top or a White at is
+  measured from there; `keep_tops` lifts every model with the top when
+  the thickness is set, so each keeps its Top (amended after the
+  maintainer's report on phase 7, which found the refusal,
+  `JobError::ModelNeedsThickness`, forced the thickness before the
+  model). Generation still waits on `stock_thickness_unset`.
+  `project_from::mesh` and
   `project_from::heightmap` (`init` on a model, *New from model…*)
   take the thickness from the model: the height its bodies reach
   together, or the deeper of White at and Black at, rounded up to
