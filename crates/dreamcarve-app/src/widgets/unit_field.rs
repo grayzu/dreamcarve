@@ -473,3 +473,155 @@ pub fn row<R>(
     })
     .inner
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+    /// A form of one field as the operation editor keeps it: the value,
+    /// and the reason it refused what was typed at `id.with("refused")`.
+    struct Form {
+        value: String,
+        /// How many values were taken: the editor's undo steps.
+        taken: usize,
+    }
+
+    fn id() -> Id {
+        Id::new("leave")
+    }
+
+    /// The form's field, writing what it takes and keeping its refusal
+    /// as the editor does: a number with a dot, or nothing taken.
+    fn form(ui: &mut Ui, form: &mut Form) {
+        // The app's fonts and styles are the context's from the frame
+        // after they are applied.
+        let styled = ui
+            .style()
+            .text_styles
+            .contains_key(&TextStyle::Name(theme::MEDIUM_STYLE.into()));
+        if !styled {
+            theme::apply(ui.ctx(), dc_app::Theme::Dark);
+            ui.ctx().request_repaint();
+            return;
+        }
+        ui.set_width(240.0);
+        let strings = dc_app::Strings::english();
+        let refused_id = id().with("refused");
+        let problems = ui
+            .data(|d| d.get_temp::<String>(refused_id))
+            .map_or_else(Problems::none, |reason| {
+                Problems::refused(&strings, &reason)
+            });
+        let output = field(
+            ui,
+            UnitField {
+                problems: Some(&problems),
+                ..UnitField::new(id(), "Leave across", &form.value, "mm")
+            },
+        );
+        if let Some(text) = output.committed {
+            match text.trim().parse::<f64>() {
+                Ok(_) if !text.contains(',') => {
+                    ui.data_mut(|d| d.remove::<String>(refused_id));
+                    form.value = text;
+                    form.taken += 1;
+                }
+                _ => ui.data_mut(|d| {
+                    d.insert_temp(refused_id, format!("`{text}` is not a length"));
+                }),
+            }
+        }
+    }
+
+    fn harness() -> Harness<'static, Form> {
+        Harness::new_ui_state(
+            |ui, state: &mut Form| form(ui, state),
+            Form {
+                value: "0".to_owned(),
+                taken: 0,
+            },
+        )
+    }
+
+    fn shown(h: &Harness<'_, Form>) -> String {
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .accesskit_node()
+            .value()
+            .unwrap_or_default()
+    }
+
+    fn said(h: &Harness<'_, Form>) -> String {
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .accesskit_node()
+            .description()
+            .unwrap_or_default()
+    }
+
+    /// Types `text` over the field and leaves it by `key`.
+    fn type_in(h: &mut Harness<'_, Form>, text: &str, key: Key) {
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .focus();
+        h.run();
+        h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        h.run();
+        h.event(egui::Event::Text(text.to_owned()));
+        h.run();
+        h.key_press(key);
+        h.run();
+    }
+
+    /// The maintainer's report on phase 7: a field that refuses what was
+    /// typed ("0,") keeps showing it, with the reason beside it, where it
+    /// showed the last value it took under an error about another; a
+    /// value it takes then clears the error and is one step; Escape over
+    /// a refused entry goes back to the value and clears the error.
+    #[test]
+    fn a_refused_entry_stays_in_the_field_with_its_reason() {
+        let mut h = harness();
+        h.run();
+        assert_eq!(shown(&h), "0");
+
+        type_in(&mut h, "0,", Key::Tab);
+        assert_eq!(shown(&h), "0,", "what was typed stays");
+        assert!(said(&h).contains("`0,` is not a length"), "{}", said(&h));
+        assert_eq!(h.state().value, "0");
+        assert_eq!(h.state().taken, 0, "nothing taken");
+
+        // Left again unchanged, it is still what was typed.
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .focus();
+        h.run();
+        h.key_press(Key::Tab);
+        h.run();
+        assert_eq!(shown(&h), "0,");
+
+        type_in(&mut h, "0.4", Key::Tab);
+        assert_eq!(shown(&h), "0.4");
+        assert_eq!(said(&h), "", "the error is gone");
+        assert_eq!((h.state().value.as_str(), h.state().taken), ("0.4", 1));
+
+        // Escape over a refused entry: the value, and no error.
+        type_in(&mut h, "abc", Key::Tab);
+        assert_eq!(shown(&h), "abc");
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .focus();
+        h.run();
+        h.key_press(Key::Escape);
+        h.run();
+        assert_eq!(shown(&h), "0.4");
+        assert_eq!(said(&h), "");
+        assert_eq!(h.state().taken, 1);
+
+        // A value changed elsewhere (an undo) under a refused entry: the
+        // field shows it, and the refusal is dropped with what was typed.
+        type_in(&mut h, "x", Key::Tab);
+        assert_eq!(shown(&h), "x");
+        h.state_mut().value = "0.2".to_owned();
+        h.run();
+        assert_eq!(shown(&h), "0.2");
+        assert_eq!(said(&h), "");
+    }
+}
