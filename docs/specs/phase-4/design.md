@@ -396,8 +396,11 @@ the new result arrives. When none will arrive, because validation
 refuses the project and no generator runs, the operation is **blocked**
 (`Generation::is_blocked`) and the Scene holds no run of it: capability
 71's "the operation draws nothing". Its stored result is kept, so an
-undo that makes its digest current again draws it at once. A result whose `snapshot` is not the current one
-is dropped. **Stop** clears `pending` and marks the running job's result
+undo that makes its digest current again draws it at once. A result
+whose digest is no longer its operation's is dropped; one handed out for
+an earlier snapshot whose digest an edit elsewhere left alone is kept
+(amended in phase 7, the maintainer's report: removing an operation
+after a slow Surface Rough threw its result away). **Stop** clears `pending` and marks the running job's result
 to be dropped; the worker thread finishes the job it is on, since the
 generators have no cancellation point, and the UI shows it stopped at
 once. Acceptance 87's second is the UI's.
