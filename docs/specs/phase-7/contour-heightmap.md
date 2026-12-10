@@ -1,6 +1,7 @@
 # Phase 7 addendum: Contour heightmaps — Functional Spec
 
-**Status:** draft, amended twice on 2026-12-10 with the maintainer's
+**Status:** accepted 2026-12-10, every open question decided by the
+maintainer. Amended twice on 2026-12-10 with the maintainer's
 reviews: up or down, even spacing, heights from the vectors; then the
 band margin and clearing the rest. Written 2026-12-08 at their
 request; their review that day took SVG only, agreed the name, and
@@ -907,7 +908,7 @@ failing.
 ## Open questions
 
 Decided by the maintainer on 2026-12-08 and in their reviews of
-2026-12-10, except 14, which this amendment proposes.
+2026-12-10.
 
 | # | Question | Decided |
 | --- | --- | --- |
@@ -924,4 +925,4 @@ Decided by the maintainer on 2026-12-08 and in their reviews of
 | 11 | **Up or down by default.** | **Up** (Invert off), for the reasons in 174 (agreed 2026-12-10). |
 | 12 | **What stands round the drawing.** | Both of the maintainer's answers (2026-12-10): a **Band margin**, as an Inlay's, by which the outermost layer reaches past the drawing (default 0, round corners); and the rest of the stock cleared by the existing boundary *The whole stock*, down to the **Rest**: going up, one even step below the lowest layer (the bottom); going down, the Top unless set to the bottom. A separate clear-to depth was not added: the Rest's custom height is one (174). |
 | 13 | **Smoothing for a contour heightmap.** | None: Smoothing and Curve work on pixels and do not apply; softened walls are what Slopes (44) are for (agreed 2026-12-10). |
-| 14 | **Rest going down: left at the Top by default?** | **Proposed: yes**, so a lake is carved into its board and nothing round it is cut unless asked; *Cleared to the bottom* with a Band margin makes the dish with a rim of the worked example. The alternative, cleared by default in both directions, cuts away the land round every lake. |
+| 14 | **Rest going down: left at the Top by default?** | **Yes** (agreed 2026-12-10), so a lake is carved into its board and nothing round it is cut unless asked; *Cleared to the bottom* with a Band margin makes the dish with a rim of the worked example. The alternative, cleared by default in both directions, cuts away the land round every lake. |
