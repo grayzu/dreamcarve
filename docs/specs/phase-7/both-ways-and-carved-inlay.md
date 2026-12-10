@@ -1,21 +1,28 @@
-# Phase 7 addendum: Both ways, and an inlay carved over — Functional Spec
+# Phase 7 addendum: Both ways, and an inlay in a carved surface — Functional Spec
 
-**Status:** draft for the maintainer's review, 2026-12-09; not accepted.
-Written that day from two requests made while testing the phase 7
-build, quoted whole: *"Allow carving both directions: conventional +
-climb"* and *"Inlay on 3d model"*. Both are short, so each feature
-starts by setting out what it most likely means and asks first
-whether that is right (open questions F3-1 and F4-1).
+**Status:** draft, amended 2026-12-09: feature 4 is the inlay on the
+carved surface (maintainer); not accepted. Written that day from two
+requests made while testing the phase 7 build, quoted whole: *"Allow
+carving both directions: conventional + climb"* and *"Inlay on 3d
+model"*. The first draft read the second as "inlay first, glue up, then
+carve the relief over it" (its reading (b)). The maintainer answered the
+same day: *"For the inlay, I do want it to be on the 3D surface, not
+before the relief is done."* So feature 4 is rewritten for its reading
+(a), and the glue-up-before-carving items of the first draft are
+withdrawn (2026-12-09). The workflow below is the one woodworkers use
+for an inlay in a curved surface, described in DreamCarve's terms.
 **Augments:** `functional.md` (capabilities 128–154, acceptance
 159–194, S23–S27), `two-sided.md` (155–170, 195–207, S28–S30) and
-`contour-heightmap.md` (171–187, 208–219, S31; slices 37–45). Another
-v0.7.1 addendum holds 188–199, 220–229, S32–S33 and slices 46–51.
-Numbering here: capabilities 200–214, acceptance tests 230–239, safety
-rules S34–S35, slices 52–58.
+`contour-heightmap.md` (171–187, 208–219, S31; slices 37–45), and the
+phase 3 Inlay (`docs/specs/phase-3/design.md`, "Algorithms → Inlay").
+Another v0.7.1 addendum holds 188–199, 220–229, S32–S33 and slices
+46–51. Numbering here: capabilities 200–214, acceptance tests 230–239,
+safety rules S34–S35, slices 52–58.
 **Decision records:** ADR-0001 (Y-up, millimetres) and ADR-0003 (3D is
-heightfields only) are kept. Nothing here needs more than one height
-over each point of the plan. The reading that would need a carved back
-on the male (reading 4a) is the one this addendum leaves for later.
+heightfields only) are kept. The plug's face is the carved surface
+over the design's area turned over: mirrored and negated, which is
+again one height over each point of the plan, so a heightfield. The
+male board stays one-sided; nothing is carved on its back.
 **Delivered as:** part of sub-phase 7.8, released as `v0.7.1` with the
 contour heightmap, unless the maintainer splits it out.
 
@@ -221,193 +228,290 @@ pass it left) hold for it. A Profile's straight plunge between passes
 is the move Engrave already makes, under S1–S3 and S10. **No new
 rule.**
 
-# Feature 4: an inlay carved over
+# Feature 4: an inlay in a carved surface
 
-## Readings
+## The workflow
 
-**(a) An inlay pocket cut into a carved surface.** The relief is
-carved first. The female's V-walls then start at the carved surface
-rather than at a flat top, and its floor follows the surface down.
-The plug then needs a back shaped to the surface: its start "plane"
-becomes the relief mirrored. That means either a male carved on both
-faces (two-sided, on the male board, registered to the design), or a
-flat male glued in and then carved flush by a second Surface Finish
-with the stock put back exactly. Under ADR-0003 this is possible: each
-board is still a heightfield from each face. But the glue gap must
-hold to a tenth of a millimetre over a curved seat, and the plug must
-be registered in three places. Cost: a V-carve whose depth reference
-is a surface, a two-sided male, new checks, and test cuts. Several
-slices, high risk. **Later**, if ever.
+The relief is carved first, and the inlay is cut into the carved
+surface. A woodworker doing this takes these steps,
+each for a reason:
 
-**(b) Inlay first, then carve the relief over the glued-up board.**
-The existing flat Inlay is cut, the plug is glued in and planed flush,
-and the board goes back on the machine for Surface Rough and Surface
-Finish over the design. This is how a carved piece with a contrasting
-wood is usually made by hand. Most of it can be done today with two
-projects, but nothing joins them. Nothing:
-- says the second job starts after a glue-up;
-- treats the pocket as solid again (the simulation shows air, and the
-  hold analysis counts the female as cut through);
-- warns that the relief goes deeper than the plug;
-- says where the inlay's edge will show on the carved surface.
+1. **Female, in the same setup as the relief.** After the relief's
+   Surface Rough and Surface Finish, a V-carve of the design whose
+   start and flat depths are measured down from the carved surface at
+   each point, not from the flat stock top. So the pocket's walls start
+   at the surface and its floor is the surface lowered by the inlay's
+   depth. The floor is curved, so it is cleared with a small tapered
+   ball nose at a small step-over: a flat end mill leaves steps on it.
+   The design is kept off steep and upright parts of the surface, where
+   the bit cannot follow.
+2. **Male, on a separate small board.** The board is just bigger than
+   the design, and the design keeps exactly its place relative to the
+   model: moved alone, the plug never fits. The board's top is first
+   carved, with a rough and a finish limited to a boundary just round
+   the design, into the carved surface **turned over**, so that when
+   the plug is turned over and pressed in its face follows the pocket's
+   curved floor. That surface is raised in the board so enough wood is
+   left behind the plug.
+3. **The plug's walls.** A V-carve of the design's surround measured
+   from that turned-over surface, with its own start and flat depths as
+   in a flat inlay (the glue gap), and an outer boundary for the
+   surround. A tapered ball nose leaves a ridge at the foot of the
+   walls that can stop the plug seating, so a second pass that only
+   clears, a little deeper, cleans it.
+4. **Free, glue, flush.** The plug is cut free or sawn off and glued
+   in. Once cured it stands proud of the carved surface. Bringing it
+   flush is not part of the workflow as described (it ends at the
+   plug); this spec adds it: the plug's back is sawn down, and the
+   relief's rough and finish are run again over the design's area.
 
-That last point matters. A V-walled plug is narrower the deeper it
-goes, so on a surface carved `h` below the top the inlay's edge lies
-`h · tan(α/2)` inside the drawn outline. That is 1.7 mm at 3 mm deep
-with a 60° bit, and 0.35 mm with a tapered ball nose of 6.7° a side.
-Thin parts of the design narrower than `2 · h · tan(α/2)` disappear.
+## How DreamCarve does each step
 
-**(c) A model's outline as the inlay's design.** The design is the
-outline of a model in the project. Combined with (b), a leaf's plug is
-inlaid in its own outline and then carved as the leaf. A 2.5D
-operation may already name a model's outline as a shape
-(`functional.md`, 134). The Inlay resolves its targets' profiles, a
-model's definition holds its outline as profiles, and validation
-refuses non-models only for the surface operations. So (c) probably
-works today. **Not verified by a build**: it needs a test.
-
-**Recommended for v0.7.1: (b) with (c).** Inlay, glue-up, then carve,
-in one project, with the pocket refilled, the depths checked, and a
-model's outline accepted as the design. (a) is out of this sub-phase
-(see "Not in this sub-phase").
+| Step | What exists (read at `13b68170`) | What is new |
+| --- | --- | --- |
+| Female V-carve | The Inlay's female is a V-Carve with start depth 0 and flat depth `D` from a flat start plane, `thickness − start_depth` (`dc-cam/src/inlay.rs`, `Values::start_depth_mm`, `side_of`; `vcarve::Carve`) | The start plane becomes the carved surface, a height per point (205, 206) |
+| Curved floor | Clearing passes are flat end mills at one Z (`ClearingPass`); the V-bit clears what is left (`vcarve/floor`) | Every floor pass dropped onto the floor surface by the surface machinery (207) |
+| Male board | `Project::on_male_board` (`dc-project/src/inlay.rs`) swaps the stock for `MaleBoard::stock`; the board shares the stock's bottom-left corner; `male_mirror` mirrors the design about its centre line | One transform, mirror then centre, for the design and the surface; the board's size computed (209) |
+| Male's face | Nothing: the male's top is the flat board top | The turned-over surface, cut by the relief's own rough and finish limited to the area (209, 210) |
+| Plug walls | Male start plane `D − G` below the top, flat `P` below that, band `margin_mm` wide (`male_band`), cut-out (`cut_out_paths`) | Measured from the plug's face; a clean-up pass (210) |
+| Glue-up, flush-up | Nothing | A stop between setups, the plug solid after it, the rough and finish again over the area (211, 212) |
+| The surface | `dc_cam::surface::Surface`: one surface from named models (mesh or heightmap), its heights (`model_grid`, `refined`, `FINE_CELL_MM` 0.04 mm), the boundary *Inside shapes* (`Boundary::Shapes`), the drop of any cutter shape onto it (`drop_tip_mm`) | Built for an Inlay from its models; turned over for the male |
 
 ## Capabilities
 
-205. **A glue-up.** An Inlay gains **Glue up, then carve**
-     (`glue_up`). Set, it divides the stock's operations in two.
-     Everything up to and including the Inlay's female is cut
-     **before** the glue-up. Every enabled operation after the Inlay
-     in the list, on the stock, is cut **after** it. The Inlay's male
-     is cut on its male board as today. One Inlay in a project may
-     have a glue-up, and only in a one-sided project (213).
+205. **On the model's surface.** An Inlay and a V-Carve gain **On the
+     model's surface** (`surface`). Set, it names the models whose
+     surface the carve follows (the panel fills in every model under
+     the design), and every depth of the carve is measured straight
+     down from the **carved surface** `C(p)`: those models' surface as
+     the surface operations read it (`Surface`, mesh or heightmap
+     alike), raised by the stock to leave of the last Surface Finish
+     that cut it (normally 0). The Inlay's female is still "the same
+     carve as a V-Carve with start depth 0 and flat depth `D`", now
+     both on the surface, move for move. Off, nothing changes.
 
-206. **The stock after the glue-up.** After the glue-up the female's
-     pocket is solid again, to the top. The plug fills it and is
-     planed flush. **Planed off** (`planed_off_mm`, 0 or more, default
-     0) is how much the planing took from the whole top. The stock
-     after the glue-up is that much thinner, and Z zero is set again on
-     the planed top. The simulation, the hold analysis
-     (`surface/held.rs`), the material model of the safety pass, and
-     the surface operations' floors all start the after part from that
-     block. The simulation shows the plug in its own tint (the male
-     board's wood colour, or a second stock tint) down to its face,
-     which is `depth_mm − glue_gap_mm − planed_off_mm` under the
-     planed top at the outline and narrows with the V-walls. So a
-     carve shows where the inlay will show.
+206. **Depth at a point, and how steep.** A cutting point of the V-bit
+     at depth `d` cuts a circle of radius `d · tan(α/2)` at the surface
+     (`β` for a tapered ball nose). Its depth is measured from the
+     **highest** carved surface over that circle. On a level surface
+     that is `C(p)` itself and the carve is exactly the flat one. On a
+     slope the cut's edge then lies on or inside the drawn outline,
+     never outside it (S35), by at most `Δ · tan(α/2)`, where `Δ` is
+     the surface's rise across the circle. That holds only while the
+     surface is less steep than the bit's flank, so the surface's slope
+     anywhere under the design, grown by the widest cut, must be under
+     `90° − α/2 − 5°` (70° for a 30° bit, 40° for a 90° bit;
+     `90° − β − 5°` for a tapered ball nose). Steeper is refused,
+     naming the point and its slope (214). Over 45° it warns: the glue
+     gap across the surface there is under 0.71 of its height.
 
-207. **Programs and setups.** The glue-up is a stop between setups,
-     as turning the stock over is (`two-sided-design.md`, setups):
-     - the setups are, in order: the stock before the glue-up, the male
-       board, then the stock after the glue-up;
-     - the after programs are named `<stem>-glued-<k>-T<n>.<ext>`;
-     - each after program's header gains a comment line, `Plug glued
-       in and planed flush; Z zero on the planed top`, written through
-       `comment_text` as the side lines are, so no bundled definition
-       changes;
-     - Program Details, the setup sheet and the Export step list a row
-       between the setups: *Glue the plug in and let it cure. Cut and
-       plane it flush. Put the stock back against the same stops at the
-       same X and Y zero, and set Z zero on its top.*
+207. **The floor on a curve.** The floor is `C(p) − D` (the male's,
+     210, likewise from its face). Every pass that clears it, the
+     V-bit's own floor rings and each clearing pass, is dropped onto
+     that floor surface by the surface machinery, so no part of the
+     tool is below it (S24 for the floor), and kept off the V walls as
+     the flat floor's passes are. A clearing pass may be a ball nose, a
+     tapered ball nose or an end mill, at its own step-over, as a
+     Parallel finish over the floor's region. An end mill is allowed
+     (it never gouges) and warns `inlay_floor_stepped` with the height
+     of the steps it leaves when they are over half the glue gap
+     (open question F4-4).
 
-208. **The carve stays in the plug.** In the design's area, after the
-     glue-up, any cutting point deeper than the plug reaches (its face,
-     206) raises `inlay_carved_through`. It names the operation, the
-     deepest point and the depth over the plug's limit, inline on that
-     operation and in `check`. It is a warning (open question F4-2):
-     carving through to the female wood can be what the user wants.
+208. **Carved first.** On a surface the Inlay (or V-Carve) must come
+     after an enabled Surface Finish that names its models and covers
+     the design's area grown by the widest cut; otherwise it is refused
+     (`inlay_surface_not_carved`): its V-bit would meet uncut stock. It
+     is cut in the same setup as the relief, so the pocket follows the
+     surface as the machine cut it, with no re-registration.
 
-209. **Where the edge will show.** For each after operation that cuts
-     over the design's outline, the Inlay's panel shows a line: *The
-     inlay's edge moves in up to 1.7 mm where the carve is 3.0 mm
-     deep (60° bit)*. That is the largest `h · tan(α/2)` along the
-     outline, using the tool's half-angle (or the tapered ball nose's
-     taper). A part of the design that is gone at its carved depth
-     raises `inlay_design_carved_away`, a warning that names where. The
-     book explains the rule and recommends a narrow V-bit or a tapered
-     ball nose for an inlay that will be carved.
+209. **The male follows the surface.** With On the model's surface, the
+     Inlay's male gets its face from the female's surface, with nothing
+     modelled by hand:
+     - **The area** is the male's band (`male_band`: the design grown by
+       `margin_mm`, or the drawn boundary) grown by **Surface margin**
+       (`surface.margin_mm`, default the male finish cutter's diameter),
+       so the V-bit works over finished face everywhere.
+     - **One transform.** The male's design, band, face and cut-out are
+       all the female's design and surface taken through one transform
+       `W`: the mirror of `male_mirror`, then the move that centres the
+       area on the male board. `W` is computed once per generation from
+       the design and the board. Nothing on the male is placed on its
+       own, so moving the design and the model together changes no male
+       program, and moving the design alone moves the face with it.
+     - **The plug's face** over the area is `F(W(p)) = K − C(p)`: the
+       carved surface mirrored and negated, read on the female's own
+       grid cell for cell (a heightmap's pixels, a mesh at
+       `FINE_CELL_MM`), so both boards read one height function. `K`
+       hangs the face from the board: its highest point is at the male
+       board's top, which leaves least to cut.
+     - **Raise** (`surface.raise_mm`, default 6 mm, the phase 3 plug
+       base): the board left under the male's deepest floor. The board
+       needed is `Raise + (D − G) + P + (highest − lowest C over the
+       area)`; a thicker board leaves more base. The panel says the
+       size needed, and a thinner board is refused
+       (`inlay_male_board_too_thin`, with both figures).
+     - **The board's size.** An unset male width or height is computed:
+       the area's box grown by the cut-out tool's diameter (or the
+       finish cutter's) and 5 mm a side for holding, rounded up to the
+       millimetre. A set size smaller than that is refused
+       (`inlay_male_board_small`). The male program's X and Y zero is
+       the male board's own bottom-left corner, as today.
 
-210. **A model's outline as the design.** An Inlay's targets may be a
-     model's instance. Its design is the model's outline, on both
-     boards, exactly as a drawn shape with the same outline would be.
-     A model's outline is never edited by hand, so an update to the
-     model (136–139) changes the design, and the Inlay is regenerated
-     like any operation. The update line says so.
+210. **The male's programs.** On the male board, in order: the relief's
+     own enabled Surface Roughs and Surface Finishes that name the
+     Inlay's models, each with its tools and settings, its boundary
+     replaced by the area, cut on the plug's face; the floor's clearing
+     passes and the V-bit, with start depth `D − G` and flat depth `P`
+     measured from the face (206, 207); the **clean-up pass** if set
+     (`surface.clean_up_mm`, off by default): the clearing passes only,
+     floor `P + c` from the face, which cleans the ridge a tapered ball
+     nose leaves at the wall's foot so the plug seats. It lowers only
+     the floor, in the part of the plug that stands above the female's
+     surface and is flushed off. Last the cut-out, if set, from the
+     floor's highest point along its path, through the board as today.
+     The male's cone check reads `D − G + P` (+ `c`) as today.
 
-211. **In the window.** In the Inlay's panel, **Glue up, then carve**
-     is a toggle in its own group, with **Planed off** under it and the
-     line of 209 under that. Problems stand under their rows, inline.
-     In the Operations list, a divider row, *Glue-up*, sits after the
-     Inlay. It moves with the Inlay, and an operation dragged past it
-     changes sides of the glue-up. Simulate plays the before setup,
-     pauses at the divider with the plug shown filling the pocket,
-     then plays the after setup. Nothing opens a dialog.
+211. **The glue-up and the flush-up.** An Inlay on the surface divides
+     the stock's programs at a **glue-up**: everything up to and
+     including its female is cut before; every enabled operation after
+     it in the list (the part's cut-out Profile, say) after. With
+     **Flush up** (`surface.flush_up`, on by default), the first after
+     programs are the **flush-up**: the same relief Surface Roughs and
+     Finishes again, limited to the plug's footprint (the band's edge,
+     taken back through `W`) grown by the finish cutter's diameter. The
+     finish's passes are the original finish's passes clipped to that
+     area, so they lie on the same lines and leave no seam. The setups,
+     in order: the stock before the glue-up, the male board, the stock
+     after it. The after programs are named
+     `<stem>-glued-<k>-T<n>.<ext>`, each with a header comment `Plug
+     glued in, back sawn to the stock top` written through
+     `comment_text`. Program Details, the setup sheet and the Export
+     step print the step between: *Glue the plug in and let it cure.
+     Leave the stock clamped if you can. Saw the plug's back down to the
+     stock top or below. If the stock came off, put it back against the
+     same stops and set Z zero on its uncut top.* The panel gives how
+     far the plug's back stands above the stock top: once seated it is
+     flat at `min C + T_male − (D − G)` over the area.
 
-212. **On the command line.** `export --glue-up before|after` writes
-     one part (with `--board` as today). `check` reports 208, 209 and
-     213. The fields are `glue_up` on the Inlay in the project file.
+212. **The stock after the glue-up.** Over the plug's footprint the
+     stock is solid to the stock top (S34); elsewhere it is as cut. The
+     simulation, the hold analysis (`surface/held.rs`) and the safety
+     pass's material model all start the after setup from it. Simulate
+     plays the before setup, pauses at the glue-up with the plug in its
+     own tint (the male board's wood colour) filling its footprint to
+     the stock top, then plays the flush-up, which leaves the plug's
+     outline showing on the surface.
 
-213. **Refused.** Each is an error, inline and in `check`, and export
+213. **In the window and on the command line.** In the Inlay's panel,
+     **On the model's surface** is a group of its own: the models,
+     Raise, Surface margin, Clean-up pass and Flush up, with three
+     lines under them: the male board needed (*Male board at least 60 ×
+     58 × 13.8 mm*), how far the plug's back stands above the stock top,
+     and the largest seat lift (accuracy, below). The V-Carve panel has
+     the toggle and the models only. In the Operations list a divider
+     row, *Glue-up*, follows the Inlay, with the flush-up under it; an
+     operation dragged past it changes sides. Problems stand under
+     their rows; nothing opens a dialog. `export --glue-up
+     before|after` writes one part (with `--board` as today); `check`
+     reports 214.
+
+214. **Refused and warned.** Errors, inline and in `check`; export
      stops:
-     - `glue_up_two_sided`: a glue-up in a two-sided project;
-     - `glue_up_twice`: a second Inlay with a glue-up;
-     - `glue_up_nothing_after`: a glue-up with no enabled operation
-       after it on the stock (a warning, not an error);
-     - `glue_up_planed_too_much`: `planed_off_mm` at or past the plug's
-       face at the outline.
+     - `inlay_surface_off_model`: the design, grown by the widest cut,
+       is not wholly over the named models;
+     - `inlay_surface_too_steep` (206), `inlay_surface_not_carved` (208),
+       `inlay_male_board_too_thin`, `inlay_male_board_small` (209);
+     - `inlay_surface_twice`: a second Inlay on a surface in a project;
+     - `inlay_floor_through`: in a two-sided project, the pocket's floor
+       within 2 mm of the other face's carved surface (F4-6).
 
-     An operation before the glue-up that cuts the design's area other
-     than the Inlay itself is a warning, `glue_up_cut_before`: its cut
-     is filled by the plug.
+     Warnings: `inlay_surface_steep` (206), `inlay_floor_stepped`
+     (207), `inlay_glue_gap_small` and `inlay_seat_lift` (accuracy),
+     `glue_up_nothing_after` (flush-up off and no operation after).
 
-214. **What (b) does not do.** It does not trim the proud plug by
-     machine. It does not register the stock by alignment holes in a
-     one-sided project, and it does not grow the design so the
-     carved edge lands on the outline (open questions F4-4, F4-5,
-     F4-8).
+## How well the plug fits
+
+Phase 7 reads a surface within stated bounds: no cutter is below it by
+more than 0.01 mm (S24), and a finish comes within 0.10 mm of touching
+it (acceptance 178). The fit rests on these:
+
+- **One height function.** Both boards read `C` on the same grid, the
+  male's mirrored cell for cell, so the pocket's floor `C − D` and the
+  plug's face are the same surface offset straight up and down: they
+  are parallel everywhere, the gap `G` measured vertically (`G · cos θ`
+  across a slope `θ`).
+- **The face must not land first.** The plug seats on its walls. The
+  glue gap must exceed the female floor's scallop, the male face's
+  scallop and both sampling bounds together; the panel computes that
+  sum from the tools and step-overs and warns `inlay_glue_gap_small`
+  when `G` is under it.
+- **Walls.** Where the surface is level across a groove the walls are
+  the flat inlay's and mate exactly. On a slope, 206 keeps the pocket
+  inside the outline and the plug outside its mirror, each by up to
+  `Δ · tan(α/2)`, so the plug seats higher, never loose. The seat lift
+  is at most `Δ_female + Δ_male`; the panel shows the largest, and over
+  half of `D − G` warns `inlay_seat_lift`. A narrow bit keeps it small:
+  `Δ = 1 mm` moves a 15° wall 0.13 mm and a 90° wall 1 mm.
+- **Registration.** The female is cut in the relief's setup, the male
+  through `W` alone. The only re-registration is the flush-up's, if the
+  stock was unclamped: its error shows as a step at the plug's edge.
 
 ## Project file
 
-Format **34**. `InlayOp` gains `glue_up: Option<GlueUp>`, with
-`GlueUp { planed_off_mm: f64 }`, saved as `"glue_up": null` or
-`{ "planed_off_mm": 0.0 }`, in the project's units on input as every
-length is (`units_input::mm`). Migration from 33 writes `null`, so the
-programs are byte-equal. The migration is one step, `v33_to_v34`,
-with the Profile field of 203. The CHANGELOG records the format.
+Format **34**. `InlayOp` gains `surface: Option<InlaySurface>`,
+`InlaySurface { models: Vec<InstanceId>, raise_mm: f64, margin_mm:
+Option<f64>, clean_up_mm: Option<f64>, flush_up: bool }` (`margin_mm`
+`None` is the finish cutter's diameter); `VCarveOp` gains
+`surface_models: Vec<InstanceId>`, empty for a flat carve. Lengths in the
+project's units on input (`units_input::mm`). Migration from 33 writes
+`null` and `[]`, so the programs are byte-equal; one step, `v33_to_v34`,
+with the Profile field of 203. `MaleBoard` is unchanged: an unset width
+or height means computed (209) only when the Inlay is on a surface.
 
 ## Safety requirements (both features)
 
-S1–S31 apply. Feature 4 brings two new ways to cut wrong, a plug that
-stands proud and a pocket taken for air:
+S1–S31 apply; S23–S27 hold for every move of the female's and male's
+carves on a surface, their floor passes, and the male's rough and finish.
+Feature 4 brings three ways to cut wrong: a V-bit that leaves the design
+on a slope, a pocket taken for air after the glue-up, and a proud plug
+under the rapids.
 
-- **S34 A glue-up is a stop.** No program holds moves from both sides
-  of a glue-up. Each after program's header names the glue-up (207),
-  and the operator's step is printed between the setups. A plug left
-  proud of the top would stand in the path of rapids at safe Z, so the
-  after setup is cut only from the planed top: the step says to plane
-  flush and set Z zero there, and the depths are measured from it.
-  Checked on every written file (acceptance 235).
-- **S35 After a glue-up the pocket is solid.** Nothing in an after
-  program relies on the female's pocket being empty. The simulation,
-  the hold analysis, the surface operations' floors and the safety
-  pass's material model all take the pocket as stock to the planed
-  top. A rapid below safe Z over the design's area, or a descent
-  faster than the plunge rate into it, is refused as it would be over
-  uncut stock (S2, S26). Checked by a constructed program that does
-  both (acceptance 236).
+- **S34 A glue-up is a stop, and after it the plug is solid.** No
+  program holds moves from both sides of a glue-up. Each after program
+  names it in its header, and the operator's step, which says to saw
+  the plug's back to the stock top, is printed between the setups.
+  Every after program is checked against a stock solid to the stock top
+  over the plug's footprint: a rapid below safe Z there, or a descent
+  faster than the plunge rate into it, is refused as over uncut stock
+  (S2, S26). Checked on every written file (acceptance 238).
+- **S35 A carve on a surface stays in its design.** No cutting move of a
+  V-Carve or Inlay on a surface puts any part of the bit (tip, flank,
+  ball) below the carved surface outside the design's outline (on the
+  male, inside the plug's mirrored outline) by more than 0.01 mm, nor
+  below the floor `C − D` (male: its face less `D − G + P + c`) inside
+  it. Checked by sweeping the true tool shape along the written moves
+  against the surface, as S24 is (acceptance 235, 236).
+
+The first draft's S34 (a glue-up before carving) and S35 (the pocket
+refilled before carving) are withdrawn (2026-12-09); the new S34 keeps
+their stop and their solid pocket.
 
 ## Out of scope
 
-- Reading (a), and any female whose depth follows a surface.
-- Trimming the proud plug by machine (a facing pass over the plug).
-- An inlay of a model's 3D shape (a plug carved as a relief on both
-  faces).
+- Reading (b), inlay then carve over it, and reading (c), a model's
+  outline as the design: withdrawn (2026-12-09).
+- A depth measured along the surface's normal (F4-10).
+- Facing the plug's back by machine; the operator saws it (S34).
+- A male carved on both faces, and an inlay of a model's 3D shape.
 - A raster cut one way only, and a spring pass on a surface finish.
-- Any change to the Inlay's own toolpaths, the V-bit rules, or S17.
+- Any change to the flat Inlay's toolpaths, the V-bit rules, or S17.
 
 ## Acceptance tests
 
-Numbered from 230. Fixtures are generated: the dome of "Time saved", a
-disc design, and the hemisphere scaled to 3 mm high.
+Numbered from 230. Fixtures are generated: the dome of "Time saved";
+the **lens**, the same hemisphere scaled to 8 mm high, its top at the
+stock top of a 100 × 100 × 19 mm stock; and a five-point star 30 mm
+across centred on it.
 
 230. **Direction pinned** (200, 204). For each row of the table: a
      Parallel's passes all `+u` (Conventional), all `−u` (Climb),
@@ -432,78 +536,99 @@ disc design, and the hemisphere scaled to 3 mm high.
      they did. Closed outlines and every Profile with it off are
      byte-equal to v0.7.0. On the bottom side, the mirrored program
      equals the top program of the mirrored drawing (S30).
-234. **Format 34** (203, 205). A format 33 file with every operation
-     kind loads, saves as 34 with `false` and `null`, and exports
+234. **Format 34** (203, 205, 209). A format 33 file with every operation
+     kind loads, saves as 34 with `false`, `[]` and `null`, and exports
      byte-equal programs. A 34 file is refused by v0.7.0 by name.
-235. **Glue-up setups** (205, 207, S34). The disc inlay with a Surface
-     Rough and a Surface Finish after it: three setups in order; the
-     names; the header line on all six post-processors and only on the
-     after programs; the operator row in Program Details and the setup
-     sheet; no written program mixes the setups; `export --glue-up`
-     writes each part alone.
-236. **The pocket refilled** (206, S35). After the glue-up, a Surface
-     Rough over the disc inlay with `planed_off_mm` 0 is byte-equal to
-     the same rough in the project without the Inlay. With 0.5 mm it
-     equals that rough on stock 0.5 mm thinner. The simulation's
-     heights after the glue-up equal the block's, and the plug's tint
-     covers the cells inside the plug's face. The hold analysis gives
-     the same verdict as without the Inlay. A constructed program
-     with a rapid 1 mm under the top over the pocket is refused.
-237. **Depth and edge** (208, 209). The dome 3 mm high over a disc
-     inlay: `inlay_carved_through` when `depth − glue gap − planed off`
-     is under 3 mm, and not otherwise; the edge line gives
-     `3 · tan(α/2)` within 0.05 mm for a 60° and a 90° V-bit and a
-     tapered ball nose; a strip of the design 1 mm wide is reported
-     carved away at 1 mm deep with a 90° bit.
-238. **A model's outline as the design** (210). An Inlay on the dome's
-     instance makes both boards byte-equal to an Inlay on a drawn
-     circle of the same outline. After the model is updated to a
-     larger dome, the design follows and the update line says so.
-239. **Window and CLI** (211–213). Through the accessibility tree: the
+235. **The female on the lens** (205–208, 214, S35). The star, `D` 3 mm,
+     a 30° V-bit and a tapered ball nose clearing pass, after a Parallel
+     finish: at 200 sampled floor points the simulated stock is `D`
+     below the lens within 0.02 mm plus the clearing pass's scallop;
+     along the outline the walls meet the surface on or inside it, by
+     no more than `Δ · tan(α/2)` + 0.02 mm; outside the star the
+     simulated stock equals that after the finish within 0.01 mm. A
+     constructed program with one move 0.05 mm under the surface
+     outside the star is refused (S35). A V-Carve on the surface with
+     flat depth `D` equals the female move for move. Each error of 214
+     is raised by the smallest project that should (the star off the
+     lens's edge; the lens 30 mm high under it; the Inlay before the
+     finish), and an end-mill clearing pass warns `inlay_floor_stepped`.
+236. **The male follows** (209, 210, S35). The simulated male board's
+     face over the area equals `K − C`, through `W`, within the finish's
+     0.10 mm and never below it by 0.01 mm; outside the area the board
+     is uncut; the clean-up pass lowers only the floor, by `c`. The
+     computed board is 60 × 58 × 13.8 mm; 1 mm thinner is
+     `inlay_male_board_too_thin`. Moving the star and the lens together
+     by (17, −9) mm changes no male program by a byte; moving the star
+     alone moves the face with it.
+237. **The fit** (accuracy). The simulated male, turned over through
+     `W` and lowered onto the simulated female until it touches,
+     touches on the walls, not the floor; its face stands above the
+     floor by `G` within the two scallops at every sampled point; the
+     gap across the walls at the surface is under 0.05 mm; the seat
+     lift is under the panel's figure. On a flat heightmap at the stock
+     top both boards equal the flat Inlay's byte for byte, the male's
+     rough and finish apart.
+238. **Glue-up and flush-up** (211, 212, S34). Three setups in order;
+     the names; the header line on all six post-processors and only on
+     the after programs; the operator's step in Program Details and the
+     setup sheet; no program mixes setups; `export --glue-up` writes
+     each part alone. The after material is solid to the stock top over
+     the footprint, and a constructed rapid 1 mm under the top there is
+     refused. The flush-up's finish passes lie on the original finish's
+     lines, and the simulated surface over the star after it is the
+     lens within the finish's bound and never below by 0.01 mm. Flush
+     up off writes no flush-up.
+239. **Window and CLI** (213, 214). Through the accessibility tree: the
      Profile's Alternate direction (shown only with an open path); the
-     Surface Finish hint; the Inlay's toggle, Planed off and edge line;
-     the Glue-up divider, dragging across it; Simulate's pause; each
-     refusal of 213 under its row, with export disabled and the reason
-     given. `check` and `export --glue-up` give the app's results.
-     Pictures of each state are in `docs/specs/phase-7/review/`.
+     Surface Finish hint; the Inlay's surface group and its three
+     lines; the V-Carve toggle; the Glue-up divider and dragging across
+     it; Simulate's pause; each error of 214 under its row, with export
+     disabled and the reason given. `check` and `export --glue-up` give
+     the app's results. Pictures of each state are in
+     `docs/specs/phase-7/review/`.
 
 ## Test part
 
-**A carved medallion.** A disc 70 mm across inlaid 5 mm deep (glue
-gap 0.5 mm) with a 60° V-bit into a 100 × 100 × 19 mm board, the plug
-from a board of a contrasting wood. After the glue-up, the generated
-dome (60 mm across, scaled to 3 mm high, centred on the disc) is cut
-with Surface Rough using a 1/4 in end mill and Surface Finish Parallel
-*Both ways* using a 1/8 in ball nose. Success: no glue line or female
-wood shows on the dome; the inlay's edge on the flat round the dome
-lies within 0.3 mm of the drawn circle; the medallion is back in
-register within 0.3 mm (the dome's centre to the disc's). Generic
-woods. A tester may use their own design; none is committed.
+**An inlaid lens.** The lens on a 100 × 100 × 19 mm board, roughed with
+a 1/4 in end mill and finished Parallel with a 1/8 in ball nose; the
+star inlaid 3 mm deep (glue gap 0.5 mm, plug depth 3 mm) with a 30°
+V-bit, the floor cleared with a 1/8 in tapered ball nose at 0.1 mm
+step-over; the plug from a 19 mm board of a contrasting wood, with the
+clean-up pass at 0.5 mm; then the glue-up and the flush-up. Success: the
+plug seats on its walls by hand pressure; after the flush-up no glue
+line or female wood shows inside the star and no gap at its edge; the
+star's points lie within 0.3 mm of where they are drawn; no step at the
+plug's edge can be felt. Generic woods. A tester may use their own
+design and model; none is committed.
 
 | Part | Date | Outcome | Deviation |
 | --- | --- | --- | --- |
-| Carved medallion | | | |
+| Inlaid lens | | | |
 | Open-path Profile, Alternate direction (a slot along a curve) | | | |
 
 ## Documentation deliverables
 
 - User guide, Surface Finish: *Both ways*, what it saves and what it
   can show on the surface. Profile: Alternate direction.
-- User guide, Inlay: a section **Inlay, then carve** (the glue-up,
-  planing flush, putting the stock back, why the edge moves in, which
-  bit to choose, a model's outline as the design).
-- Quick start: **Carve over an inlay** (the medallion).
-- `CONTEXT.md` (proposed): **Glue-up**, the stop an Inlay may make
-  between its female and the operations that carve over its plug,
-  after which the pocket is solid and the top is planed flush.
-  _Avoid_: Stage, phase, second job. **Both ways** revised to name
-  Profile's Alternate direction.
+- User guide, Inlay: a section **An inlay in a carved surface** (the
+  order of the work, keeping the design off steep parts, which bits,
+  the male board and Raise, the clean-up pass, the glue-up, sawing the
+  back, the flush-up, what the fit depends on). V-Carve: on the surface.
+- Quick start: **Inlay a star into a lens**.
+- `CONTEXT.md` (proposed): **Carved Surface**, the models' surface a
+  carve on the surface measures its depths from. **Plug Face**, the
+  male board's top carved to the carved surface turned over, so the
+  seated plug follows the pocket's floor; _Avoid_: inverse model,
+  negative. **Glue-up**, the stop after an Inlay on a surface, after
+  which its plug is solid to the stock top; _Avoid_: stage, second job.
+  **Flush-up**, the relief's rough and finish run again over the plug.
+  **Both ways** revised to name Profile's Alternate direction.
 
 ## Exit criteria
 
 - [ ] Acceptance 230–239 green on macOS, then on all three platforms.
 - [ ] S34 and S35 tested on written programs for all six post-processors.
-- [ ] The medallion and the open-path Profile cut, rows filled.
+- [ ] The inlaid lens and the open-path Profile cut, rows filled.
 - [ ] The book sections and the quick start, with screenshots.
 - [ ] The maintainer's review of the working build.
 
@@ -517,10 +642,10 @@ failing.
 | 52 | **Direction pinned and said**: tests of today's behaviour, the Rough and Pocket help (200, 204; 230) | — |
 | 53 | **Lifting hint**: lift time from the toolpath, the line under Direction (202; 231, 232) | 52 |
 | 54 | **Profile Alternate direction** and format 34's step (203; 233, 234) | 52 |
-| 55 | **Glue-up data and setups**: `glue_up`, the split, names, header, operator row, `export --glue-up`, refusals (205, 207, 212, 213, S34; 234, 235) | 54 |
-| 56 | **The refilled stock**: simulation and plug tint, hold analysis, floors, safety pass (206, S35; 236) | 55 |
-| 57 | **Depth and edge checks; a model's outline as the design** (208–210; 237, 238) | 56 |
-| 58 | **Window and book**: panels, divider, Simulate's pause, review pictures, the medallion cut; joins slice 45's release (211; 239) | 53–57 |
+| 55 | **Carve on a surface**: `surface` on V-Carve and Inlay, the carved surface, depth at a point, the slope rule, floor passes dropped onto the floor, carved first, the female's refusals, S35 (205–208, 214; 235) | 54 |
+| 56 | **The male follows**: the area, `W`, the plug face, Raise, the board's size, the male's rough and finish, walls from the face, clean-up pass (209, 210; 236, 237) | 55 |
+| 57 | **Glue-up and flush-up**: the split, setups, names, header, operator's step, solid footprint, flush-up, Simulate's pause, two-sided per F4-6, S34 (211, 212; 238) | 56 |
+| 58 | **Window and book**: panels, divider, review pictures, the inlaid lens cut; joins slice 45's release (213; 239) | 53–57 |
 
 ## Open questions
 
@@ -529,15 +654,18 @@ All for the maintainer.
 | # | Question | Options | Recommended |
 | --- | --- | --- | --- |
 | F3-1 | **Is this what you meant?** | A: Parallel cut both ways (built: Direction ▸ *Both ways*); B: the same for open-path Profiles; C: each pass cut once each way; D: a direction per operation (built) | A, shown in place (202), plus B (203). Tell us if it was C, or an operation not in the table. |
-| F3-2 | Default Direction of a new Parallel finish | Conventional (today); *Both ways* | Keep Conventional, as asked, with the hint. *Both ways* would save the most for most users, and the faint corduroy of 201 is the cost. |
+| F3-2 | Default Direction of a new Parallel finish | Conventional (today); *Both ways* | **Decided 2026-12-09 (maintainer): keep Conventional** ("leave the default as is for now"); *Both ways* stays an option, with the hint of 202. |
 | F3-3 | On an alternating Profile, which pass is in Direction? | The last (wall finish); the first (as Engrave) | The last. |
 | F3-4 | *Both ways* on a Constant scallop's open passes | Offer it; keep it refused | Keep it refused. |
 | F3-5 | A spring pass on a surface finish | A setting; a second operation | A second operation (already possible). |
-| F4-1 | **Is this what you meant?** | (a) a pocket into a carved surface; (b) inlay, glue-up, then carve over it; (c) a model's outline as the design | (b) with (c) for v0.7.1; (a) later, if asked. |
-| F4-2 | Carving deeper than the plug | Warning; error | Warning: it can be intended. |
-| F4-3 | **Planed off** | A field; always 0 | A field, default 0: sanding flush often takes 0.2–0.5 mm. |
-| F4-4 | The proud plug | Always planed flush by hand; trimmed by a machine pass | By hand for v0.7.1 (S34); a facing pass later. |
-| F4-5 | Putting the stock back after the glue-up | Same stops and corner zero (book); alignment holes in a one-sided project | Stops and corner zero; holes later. |
-| F4-6 | A glue-up in a two-sided project | Refuse; allow on either side | Refuse in v0.7.1. |
+| F3-6 | **Where is *Both ways*?** The maintainer could not find it on a Parallel Surface Finish (passes run the model's length, lift, return, lower) | — | It is there: Direction offers Conventional, Climb and *Both ways* for Parallel (`dc-app/src/editor/fields.rs`, `FINISH_DIRECTIONS`), hidden only for Waterline and Constant scallop (`editor/surface.rs`, `offered`). The remedy is visibility: the lifting line of 202 under Direction. Surface Rough has no *Both ways* because its raster already alternates and Direction only sets the wall rings; show that as a note under its Direction (200's text, visible, not only in help). |
+| F4-1 | **Is this what you meant?** | (a) a pocket into the carved surface; (b) inlay, glue-up, then carve; (c) a model's outline as the design | **Decided 2026-12-09 (maintainer): (a)**, on the carved surface. (b) and (c) withdrawn. |
+| F4-2 | Name of the option | *On the model's surface*; *Follow the model*; *On the relief* | *On the model's surface* (`surface`): it says what the depths are measured from. |
+| F4-3 | Does plain V-Carve get it, not only Inlay? | Yes; Inlay only | Yes, in slice 55: the female is that carve, so it costs one field and one test (a carved name on a curved panel). |
+| F4-4 | An end mill clearing a curved floor | Refuse; warn; allow silently | Warn with the step height when it is over half the glue gap (207): it never gouges, and it is fine for the male's clean-up pass. |
+| F4-5 | Defaults of Surface margin and Raise | Margin: the finish cutter's diameter, or a fixed 3 mm; Raise: 6 mm, or 0 | Margin the finish cutter's diameter, so the V-bit works only on finished face; Raise 6 mm, the phase 3 plug base. |
+| F4-6 | Two-sided projects | Refuse; top face only; either face | Either face (a spoon's bowl is natural): the glue-up and flush-up fall in that face's programs, before the stock is turned over or after, as the face's order says; the male board stays one-sided; `inlay_floor_through` keeps 2 mm under the floor. Built so unless you say otherwise. |
 | F4-7 | Format number | One bump, 34, for all of v0.7.1; one per feature | One bump shared with the contour heightmap and the other addendum, whichever slice lands first writes `v33_to_v34`. |
-| F4-8 | Growing the design so the carved edge lands on the outline | Never; a setting later | Later: the inset varies with the carved depth along the outline, and a uniform grow puts plug wood outside the outline where the carve is shallow. The line of 209 says how far it moves. |
+| F4-8 | The flush-up | Rough and finish again; finish only | Both: the plug's back stands up to the stock top. A finish only when the back is within the finish's leave is a later setting. |
+| F4-9 | More than one inlay on a surface | One per project; several, one glue-up | One in v0.7.1 (`inlay_surface_twice`); several sharing one glue-up later. |
+| F4-10 | Depth measured straight down or along the surface's normal | Vertical; normal | Vertical: the floor and the plug's face stay one surface offset, a heightfield; the book says the gap across a slope is `G · cos θ`. |
