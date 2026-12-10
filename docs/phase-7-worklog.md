@@ -2091,6 +2091,25 @@ spec it belongs to.
   so this is the likely cause, not a confirmed one. Spec sentences
   amended in `ee47a2f7`. **The gate on the joined tree:** clean; 5,088
   pass, 0 fail, 59 ignored.
+- **More from the maintainer's testing, 2026-12-09/10.** (1) *Only the
+  selected operation* drew nothing (`fa5e0070`, `95babcfd`): it read
+  the selection, but a click on an Operations row only opens the
+  editor; it now follows `App::current_operation()` (the editor's, or
+  a selected one), and with none open draws every eye-open operation.
+  (2) *A model field's refusal went to the status bar only*
+  (`c03a4d38`, `02c4ccc7`): every model Properties field put the old
+  value back; a refusal now stays in its field with its reason. The
+  reported White at 0 was a true refusal (Black at was 0 on an
+  inverted heightmap). (3) *Top, Depth and Invert* replace White at
+  and Black at for a heightmap in Properties, the import sheet and the
+  CLI (`30c94f34`, `04f872dc`; the maintainer's decision): no file
+  change (`z_top_mm`, `z_top_mm − z_bottom_mm`, `!white_is_high`);
+  Depth is never guessed; `--white-at`/`--black-at` are refused naming
+  the new flags. `lake-01-sheet.png` and
+  `model-heightmap-properties.png` still show the old fields.
+  (4) The rough's chapter described the old edge-line rule
+  (`a04353a7`). **The gate on the joined tree:** clean; 5,095 pass, 0
+  fail, 59 ignored.
 
 ## Where it stands
 
