@@ -3745,12 +3745,7 @@ fn models_screenshots() {
     h.run();
     dialogs.answer(&png);
     click_button(&mut h, "New from model…");
-    for (label, value) in [
-        ("Width", "80"),
-        ("White at", "0"),
-        ("Black at", "6"),
-        ("Smoothing", "1"),
-    ] {
+    for (label, value) in [("Width", "80"), ("Depth", "6"), ("Smoothing", "1")] {
         type_in_sheet(&mut h, label, value);
     }
     settle(&mut h);

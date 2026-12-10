@@ -29,7 +29,7 @@
 //!
 //! On a model (phase 7 functional spec, capabilities 128 and 153): a mesh
 //! (`.stl`, `.obj`, `.3mf`), a TIFF of heights, or a PNG or JPEG given
-//! `--white-at` and `--black-at`, `init` writes the project
+//! `--depth`, `init` writes the project
 //! [`dc_job::project_from::mesh`] or [`dc_job::project_from::heightmap`]
 //! builds, as the app's *New from model…* does: the stock sized round the
 //! model with the drawing's margin, its thickness taken from the model,
@@ -76,17 +76,18 @@ pub fn run(args: &InitArgs) -> Result<ExitCode, Failure> {
     // A drawing and a picture are in millimetres or inches.
     let project_units = args.units.map(UnitsArg::of_project).transpose()?;
     let options = &args.model;
+    model::refuse_white_and_black(options.white_at, options.black_at)?;
     if options.up.is_some()
         || options.flip
-        || options.white_at.is_some()
-        || options.black_at.is_some()
+        || options.top.is_some()
+        || options.depth.is_some()
         || options.invert
         || options.gamma.is_some()
         || options.smoothing.is_some()
     {
         return Err(Failure::usage(
-            "--up, --flip, --white-at, --black-at, --invert, --gamma and --smoothing apply to \
-             models only: a mesh (.stl, .obj, .3mf) or a picture of heights",
+            "--up, --flip, --top, --depth, --invert, --gamma and --smoothing apply to models \
+             only: a mesh (.stl, .obj, .3mf) or a picture of heights",
         ));
     }
     let picture = picture_format(&args.drawing);
@@ -188,10 +189,13 @@ pub fn run(args: &InitArgs) -> Result<ExitCode, Failure> {
 
 /// Whether `init` reads the file as a model, and not as a drawing or a
 /// picture to Photo V-Carve: a mesh and a TIFF are always a model; a PNG
-/// or a JPEG is one when `--white-at` or `--black-at` says its
-/// brightness is height.
+/// or a JPEG is one when `--depth` says its brightness is height (or
+/// `--white-at` or `--black-at`, refused since, so that the refusal names
+/// the flags that replaced them).
 fn is_model(args: &InitArgs) -> bool {
-    let heights_asked = args.model.white_at.is_some() || args.model.black_at.is_some();
+    let heights_asked = args.model.depth.is_some()
+        || args.model.white_at.is_some()
+        || args.model.black_at.is_some();
     model::format_by_name(&args.drawing)
         .is_some_and(|format| format.is_mesh() || format == ModelFormat::Tiff || heights_asked)
 }

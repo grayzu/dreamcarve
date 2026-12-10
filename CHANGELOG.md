@@ -165,8 +165,8 @@ before that; its changes are those under Unreleased.
   millimetres, centimetres, metres, inches or feet, `--units
   mm|cm|m|inch|ft`, with the size the choice comes to and a hint when
   it is under 1 mm or over 3 m), which
-  axis is up and a flip, and for a picture of heights its width, White
-  at, Black at, Invert, Curve and Smoothing. A PNG or JPEG is a model
+  axis is up and a flip, and for a picture of heights its width, Top,
+  Depth, Invert, Curve and Smoothing. A PNG or JPEG is a model
   only when asked (*Add as a model instead…*). A file of several bodies
   adds one model a body, as a group. A model's Properties hold its size
   (locked or Z alone), its Top, turns about X and Y, and a heightmap's

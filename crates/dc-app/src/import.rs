@@ -813,10 +813,11 @@ pub enum ModelField {
     Width,
     /// A heightmap's height.
     Height,
-    /// A heightmap's White at.
-    WhiteAt,
-    /// A heightmap's Black at.
-    BlackAt,
+    /// A heightmap's Top: how far below the stock top its highest point
+    /// is.
+    Top,
+    /// A heightmap's Depth: its relief's height, top to bottom.
+    Depth,
     /// A heightmap's curve.
     Curve,
     /// A heightmap's smoothing.
@@ -842,7 +843,7 @@ pub struct ModelBlocked {
     /// The reason, as the reader or the placing words it.
     pub reason: String,
     /// Whether it only waits for something not typed yet (a heightmap's
-    /// width and depths): a hint under the fields, not a mark on one.
+    /// width, Top and Depth): a hint under the fields, not a mark on one.
     /// Units not chosen are not this: the control is marked until they
     /// are.
     pub waiting: bool,
@@ -864,7 +865,7 @@ pub struct ModelPreview {
     pub view: Arc<TopView>,
     /// Each pixel's height as the model will stand: 0 where there is no
     /// surface, else 1 at its lowest to 255 at its highest. A mesh's is
-    /// its picture's own; a heightmap's follows White at and Black at.
+    /// its picture's own; a heightmap's follows Invert.
     pub relief: Arc<Grayscale>,
     /// Its size along X, Y and Z, mm; for a mesh whose units are not
     /// chosen yet, in the file's own numbers.
@@ -921,8 +922,13 @@ pub struct ModelImport {
     /// Its height, mm, when the proportions are free.
     height_mm: Option<f64>,
     proportions_free: bool,
-    white_at_mm: Option<f64>,
-    black_at_mm: Option<f64>,
+    /// A heightmap's Top, mm: 0, the stock top, until another is typed;
+    /// `None` while the field is empty.
+    top_mm: Option<f64>,
+    /// Its Depth, mm; never defaulted, as the width is not.
+    depth_mm: Option<f64>,
+    /// Invert: white is the low end.
+    inverted: bool,
     gamma: f64,
     smoothing_px: f64,
 }
@@ -990,8 +996,9 @@ impl ModelImport {
             width_mm: None,
             height_mm: None,
             proportions_free: false,
-            white_at_mm: None,
-            black_at_mm: None,
+            top_mm: Some(0.0),
+            depth_mm: None,
+            inverted: false,
             gamma: LINEAR_GAMMA,
             smoothing_px: 0.0,
         }
@@ -1186,31 +1193,39 @@ impl ModelImport {
         self.proportions_free = free;
     }
 
-    /// How far below the stock top the brightest pixel is, mm.
+    /// Top: how far below the stock top the model's highest point is,
+    /// mm.
     #[must_use]
-    pub fn white_at_mm(&self) -> Option<f64> {
-        self.white_at_mm
+    pub fn top_mm(&self) -> Option<f64> {
+        self.top_mm
     }
 
-    /// Sets White at, mm; `None` when the field is emptied.
-    pub fn set_white_at_mm(&mut self, depth_mm: Option<f64>) {
-        self.white_at_mm = depth_mm;
+    /// Sets Top, mm; `None` when the field is emptied.
+    pub fn set_top_mm(&mut self, top_mm: Option<f64>) {
+        self.top_mm = top_mm;
     }
 
-    /// How far below the stock top the darkest pixel is, mm.
+    /// Depth: the relief's height from its highest point to its lowest,
+    /// mm.
     #[must_use]
-    pub fn black_at_mm(&self) -> Option<f64> {
-        self.black_at_mm
+    pub fn depth_mm(&self) -> Option<f64> {
+        self.depth_mm
     }
 
-    /// Sets Black at, mm; `None` when the field is emptied.
-    pub fn set_black_at_mm(&mut self, depth_mm: Option<f64>) {
-        self.black_at_mm = depth_mm;
+    /// Sets Depth, mm; `None` when the field is emptied.
+    pub fn set_depth_mm(&mut self, depth_mm: Option<f64>) {
+        self.depth_mm = depth_mm;
     }
 
-    /// **Invert**: White at and Black at change places.
-    pub fn invert(&mut self) {
-        std::mem::swap(&mut self.white_at_mm, &mut self.black_at_mm);
+    /// Invert: white is the low end.
+    #[must_use]
+    pub const fn inverted(&self) -> bool {
+        self.inverted
+    }
+
+    /// Sets Invert.
+    pub fn set_inverted(&mut self, inverted: bool) {
+        self.inverted = inverted;
     }
 
     /// The curve: 1 is linear.
@@ -1412,15 +1427,16 @@ impl ModelImport {
         }
     }
 
-    /// What the heightmap is added with, once its width and its two
-    /// depths are typed.
+    /// What the heightmap is added with, once its width, its Top and its
+    /// Depth are typed.
     fn heightmap_choice(&self) -> Option<HeightmapChoice> {
         Some(HeightmapChoice {
             name: self.stem().to_owned(),
             width_mm: self.width_mm?,
             height_mm: self.height_mm.filter(|_| self.proportions_free),
-            white_at_mm: self.white_at_mm?,
-            black_at_mm: self.black_at_mm?,
+            top_mm: self.top_mm?,
+            depth_mm: self.depth_mm?,
+            inverted: self.inverted,
             gamma: self.gamma,
             smoothing_px: self.smoothing_px,
         })
@@ -1469,13 +1485,11 @@ impl ModelImport {
                 if self.width_mm.is_none() {
                     return waiting(ModelField::Width, StrKey::AppModelWidthMissing);
                 }
-                if self.white_at_mm.is_none() || self.black_at_mm.is_none() {
-                    let field = if self.white_at_mm.is_none() {
-                        ModelField::WhiteAt
-                    } else {
-                        ModelField::BlackAt
-                    };
-                    return waiting(field, StrKey::AppModelDepthsMissing);
+                if self.top_mm.is_none() {
+                    return waiting(ModelField::Top, StrKey::AppModelTopMissing);
+                }
+                if self.depth_mm.is_none() {
+                    return waiting(ModelField::Depth, StrKey::AppModelDepthMissing);
                 }
                 let choice = self.heightmap_choice()?;
                 let top_mm = match self.purpose {
@@ -1498,8 +1512,8 @@ impl ModelImport {
                             JobError::ModelSetting { field, .. } => match *field {
                                 "width_mm" => Some(ModelField::Width),
                                 "height_mm" => Some(ModelField::Height),
-                                "white_at_mm" => Some(ModelField::WhiteAt),
-                                "black_at_mm" => Some(ModelField::BlackAt),
+                                "top_mm" => Some(ModelField::Top),
+                                "depth_mm" => Some(ModelField::Depth),
                                 "gamma" => Some(ModelField::Curve),
                                 "smoothing_px" => Some(ModelField::Smoothing),
                                 _ => None,
@@ -1626,14 +1640,10 @@ impl ModelImport {
             number(f64::from(u8::from(self.flipped)));
             number(self.mesh_units().map_or(0.0, MeshUnits::mm_per_unit));
         } else {
-            for value in [
-                self.width_mm,
-                self.height_mm(),
-                self.white_at_mm,
-                self.black_at_mm,
-            ] {
+            for value in [self.width_mm, self.height_mm(), self.top_mm, self.depth_mm] {
                 number(value.unwrap_or(f64::NAN));
             }
+            number(f64::from(u8::from(self.inverted)));
             number(self.gamma);
             number(self.smoothing_px);
         }
@@ -1669,11 +1679,8 @@ impl ModelImport {
                 let height_mm = self.height_mm().unwrap_or_else(|| {
                     width_mm * f64::from(picture.height_px) / f64::from(picture.width_px.max(1))
                 });
-                let (white, black) = (
-                    self.white_at_mm.unwrap_or(0.0),
-                    self.black_at_mm.unwrap_or(1.0),
-                );
-                let white_is_high = white <= black;
+                let depth_mm = self.depth_mm.unwrap_or(1.0);
+                let white_is_high = !self.inverted;
                 let usable = |v: f64| v.is_finite() && v > 0.0;
                 if !(usable(width_mm) && usable(height_mm)) {
                     return None;
@@ -1716,7 +1723,7 @@ impl ModelImport {
                 Some(ModelPreview {
                     view: Arc::new(view),
                     relief: Arc::new(relief),
-                    size: [width_mm, height_mm, (white - black).abs()],
+                    size: [width_mm, height_mm, depth_mm],
                 })
             }
         }

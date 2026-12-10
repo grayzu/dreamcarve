@@ -159,6 +159,10 @@ change is one undo step.
        the brightest and the darkest pixel. Either may be the deeper,
        so a depth chart (dark is deep) and a terrain tile (light is
        high) both import as they are. **Invert** swaps the two;
+       *amended 2026-12-09 (the maintainer's decision): **Top** (0, the
+       stock top, by default), **Depth** (above 0, required) and
+       **Invert** (white is the low end) replace White at and Black at,
+       in the sheet, Properties and the command line;*
      - **Curve**: linear, or a gamma, for charts drawn to look even
        rather than to measure;
      - **Smoothing**: a radius in pixels, 0 to 50, 0 by default, for

@@ -76,7 +76,7 @@ An update replaces the model's geometry and nothing else:
 - its **scale**: a model you set to half size stays at half the new
   size, and a tray made 4 mm deeper in the modeller is 4 mm deeper on
   the stock, grown down from its top;
-- for a heightmap, its width, White at, Black at, curve and smoothing;
+- for a heightmap, its width, Depth, Invert, curve and smoothing;
 - every operation that cuts it, on either side of a two-sided project,
   which is made again from the new shape;
 - in a two-sided project, its [model tabs](two-sided.md#tabs-on-a-model),

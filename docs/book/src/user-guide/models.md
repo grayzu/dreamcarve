@@ -30,7 +30,7 @@ The file's extension says what it is:
 | --- | --- |
 | `.stl` (binary or text), `.obj`, `.3mf` | A mesh |
 | `.tif`, `.tiff` | A heightmap: 8- or 16-bit gray, or 32-bit floating-point or signed heights |
-| `.png`, `.jpg`, `.jpeg` | A picture: a backdrop or a Photo V-Carve ([Images](images.md)). As a model only when you ask: **Add as a model instead…** at the foot of the picture sheet, **New from model…**, or on the command line `--white-at` and `--black-at` |
+| `.png`, `.jpg`, `.jpeg` | A picture: a backdrop or a Photo V-Carve ([Images](images.md)). As a model only when you ask: **Add as a model instead…** at the foot of the picture sheet, **New from model…**, or on the command line `--depth` |
 
 Both kinds open the **model sheet**: the file, a line of facts (*STL ·
 2 432 triangles · 1 body · 60 × 60 × 8 mm*), the model in 3D as it will
@@ -136,14 +136,14 @@ model set <project> <model> --top 0` after one.
 A heightmap's brightness is its height. Its settings, in the sheet and
 in its Properties:
 
-![A heightmap's Properties beside its picture on the Design step: Width and Height with their link, White at, Black at, Invert, Curve, Smoothing, and Source](figures/app/model-heightmap-properties.png)
+![A heightmap's Properties beside its picture on the Design step: Width and Height with their link, Top, Depth, Invert, Curve, Smoothing, and Source](figures/app/model-heightmap-properties.png)
 
 | Setting | Default | Means | Command line |
 | --- | --- | --- | --- |
 | **Width**, **Height** | none: Width is needed | The picture's size on the stock. With the link closed one follows the other by the picture's proportions | `--width`, `--height` |
-| **White at** | none: needed | How far below the stock top the brightest pixel is. 0 is the stock top | `--white-at` |
-| **Black at** | none: needed | How far below the stock top the darkest pixel is. Either may be the deeper, so a terrain tile (white high) and a depth chart (black deep) both import as they are | `--black-at` |
-| **Invert** | | Swaps White at and Black at | `--invert` |
+| **Top** | 0 | How far the model's highest point is below the stock top. 0 is the stock top; below 0 stands above the stock, which is air and is warned of. Changing it moves the model and keeps its Depth | `--top` |
+| **Depth** | none: needed | How deep the relief is, from its highest point to its lowest: above 0. Changing it keeps the Top and moves the bottom. On an 18 mm stock, Top 0 and Depth 5 carve from 18 mm down to 13 mm | `--depth` |
+| **Invert** | off | Off, white is the highest point and black the lowest, as for a terrain tile; on, white is the lowest, as for a depth chart that draws deep water light. The model stays where it is | `--invert` |
 | **Curve** | 1 | How brightness becomes height: 1 is a straight line, as a measured chart wants. From 0.1 to 10, a gamma, for a picture drawn to look even | `--gamma` |
 | **Smoothing** | 0 | A blur before brightness becomes height, as a radius in the picture's pixels, 0 to 50. For a noisy scan, or to hide the steps between an 8-bit picture's 256 levels | `--smoothing` |
 
@@ -168,7 +168,7 @@ slope without it.
 A TIFF of 32-bit floating-point or signed heights, as elevation data
 often is, is spread from its least value (black) to its greatest
 (white). The sheet and Properties show that range, *Values −14.2 to 0
-in the file*, so you can tell what White at and Black at stand for. A
+in the file*, so you can tell what black and white stand for. A
 cell marked as having no data (the file's no-data value, or not a
 number) is taken as the lowest, and the sheet counts them. A float or
 signed TIFF stored white-is-zero is refused.

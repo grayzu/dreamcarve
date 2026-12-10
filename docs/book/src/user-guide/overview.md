@@ -415,10 +415,12 @@ file is beside or below it.
   and DreamCarve does not guess a size: without `--units` it is refused.
   A 3MF states its own. A file of several bodies becomes a group with
   one model a body. A picture of heights takes `--width <MM>` (and
-  `--height <MM>` to stretch it), `--white-at <MM>` and `--black-at
-  <MM>`, the depth below the stock top of its brightest and its darkest
-  pixel, either of which may be the deeper, and optionally `--invert`,
-  `--gamma <G>` and `--smoothing <PX>`. `--name <NAME>` names the model.
+  `--height <MM>` to stretch it) and `--depth <MM>`, how deep the relief
+  is from its highest point to its lowest, and optionally `--top <MM>`
+  (how far its highest point is below the stock top, 0 unless given),
+  `--invert` (white is the lowest point, not the highest), `--gamma
+  <G>` and `--smoothing <PX>`. The old `--white-at` and `--black-at`
+  are refused with a message naming these. `--name <NAME>` names the model.
 - `model list <dcv>` shows each model's id, name, kind, size as placed,
   depth of its top below the stock top, source file, and the state of
   that file: `same` when it holds what the model was made from,
@@ -433,8 +435,8 @@ file is beside or below it.
   relief is made shallower; `--top <MM>` is how far its highest point is
   below the stock top; `--units`, `--up`, `--flip true|false`, `--turn-x`
   and `--turn-y <DEG>` stand a mesh another way; `--width`, `--height`,
-  `--white-at`, `--black-at`, `--invert`, `--gamma` and `--smoothing`
-  are a heightmap's; `--name` renames it; `--follow on|off` is the
+  `--depth <MM>` (the top stays, the bottom moves), `--invert
+  true|false`, `--gamma` and `--smoothing` are a heightmap's; `--name` renames it; `--follow on|off` is the
   app's *Update automatically* switch, which the CLI records and never
   acts on. In a [two-sided](two-sided.md) project `--centre` is the
   app's *Centre in thickness*: each instance of the model moves up or
@@ -483,7 +485,7 @@ updated.
 ([`model_source_changed`](warnings.md#models)); the
 program is always made from the model the project holds, so a script
 runs `dreamcarve model update` before `dreamcarve export`. `dreamcarve init <file>` on a mesh or
-a TIFF, or on a PNG or JPEG given `--white-at` and `--black-at`, starts a
+a TIFF, or on a PNG or JPEG given `--depth`, starts a
 project from the model instead: the stock is sized round it with the
 10 mm margin a drawing gets, and is as thick as the model is tall. The
 operations that carve it, Surface Rough and Surface Finish, are added to

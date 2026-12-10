@@ -40,7 +40,7 @@ pub(super) fn set_model(
     match change {
         ModelEdit::Size { instance, .. }
         | ModelEdit::Top { instance, .. }
-        | ModelEdit::Depths { instance, .. }
+        | ModelEdit::Depth { instance, .. }
         | ModelEdit::CentreInThickness { instance } => {
             require_unlocked(project, std::slice::from_ref(instance))?;
         }
@@ -165,7 +165,7 @@ pub(super) fn set_label(
         ModelEdit::Up(_) => StrKey::CommandLabelModelUp,
         ModelEdit::Flipped(_) => StrKey::CommandLabelModelFlip,
         ModelEdit::Turn { .. } => StrKey::CommandLabelModelTurn,
-        ModelEdit::Depths { .. } => StrKey::CommandLabelModelDepths,
+        ModelEdit::Depth { .. } => StrKey::CommandLabelModelDepth,
         ModelEdit::Invert => StrKey::CommandLabelModelInvert,
         ModelEdit::Gamma(_) => StrKey::CommandLabelModelCurve,
         ModelEdit::Smoothing { .. } => StrKey::CommandLabelModelSmoothing,

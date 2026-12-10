@@ -246,7 +246,7 @@ fn a_mesh_lands_at_the_corner_with_its_top_at_the_stock_top() {
 /// bottom, so a new model's top is at 0, and setting the thickness then
 /// lifts it with the stock top, as a change of thickness does. A Top set
 /// by hand before the thickness is kept too, for a mesh and for a
-/// heightmap's White at and Black at, and taking the thickness away
+/// heightmap's Top and Depth, and taking the thickness away
 /// again puts every model back where it was.
 #[test]
 fn a_model_added_before_the_thickness_follows_it() {
@@ -268,7 +268,9 @@ fn a_model_added_before_the_thickness_follows_it() {
         .expect("a heightmap with no thickness");
         let map_id = placed.instances[0].id.clone();
         let both = add(&with_cube, &placed).expect("added");
-        assert_eq!(depths(&both, &map_id).unwrap(), Some((1.0, 5.0)));
+        assert_eq!(depth(&both, &map_id).unwrap(), Some(4.0));
+        let read = placement(&both, &map_id).unwrap();
+        assert_approx_eq!(read.top_mm.unwrap(), 1.0, TOL_MM);
 
         // The cube lowered by hand, 2 mm under the stock top.
         let top = ModelEdit::Top {
@@ -301,7 +303,9 @@ fn a_model_added_before_the_thickness_follows_it() {
             TOL_MM
         );
         assert_eq!(heights(&thick, &map_id), (19.0, 15.0));
-        assert_eq!(depths(&thick, &map_id).unwrap(), Some((1.0, 5.0)));
+        assert_eq!(depth(&thick, &map_id).unwrap(), Some(4.0));
+        let read = placement(&thick, &map_id).unwrap();
+        assert_approx_eq!(read.top_mm.unwrap(), 1.0, TOL_MM);
         let errors: Vec<_> = dc_project::validate(&thick)
             .into_iter()
             .filter(dc_project::Problem::is_error)
@@ -586,29 +590,62 @@ pub(super) fn picture(width_px: u32, height_px: u32, samples: &[u16]) -> Heights
     }
 }
 
-/// A heightmap named `relief`, 20 mm wide, white 1 mm and black 5 mm
-/// below the stock top, linear and not smoothed.
+/// A heightmap named `relief`, 20 mm wide, its top 1 mm below the stock
+/// top and 4 mm deep, white the top, linear and not smoothed.
 pub(super) fn relief() -> HeightmapChoice {
     HeightmapChoice {
         name: "relief".into(),
         width_mm: 20.0,
         height_mm: None,
-        white_at_mm: 1.0,
-        black_at_mm: 5.0,
+        top_mm: 1.0,
+        depth_mm: 4.0,
+        inverted: false,
         gamma: 1.0,
         smoothing_px: 0.0,
     }
 }
 
-/// Functional 132, acceptance 165, on a 2 × 2 picture under a 12 mm
-/// stock: white 1 mm down and black 5 mm down are the instance's two
-/// heights, 11 and 7, and white is the high end; Invert swaps what the
-/// two read and moves neither height; black above white works the same
-/// with black the high end; equal depths are refused. The stored
-/// picture keeps its 16-bit levels, width alone keeps the proportions,
-/// and the outline is the footprint's rectangle.
+/// The maintainer's case (2026-12-09): on an 18 mm stock a heightmap
+/// with Top 0 and Depth 5 spans 13 to 18 mm, and nothing is said of it.
 #[test]
-fn white_at_and_black_at_are_the_two_heights_and_invert_swaps_them() {
+fn top_0_and_depth_5_on_an_18_mm_stock() {
+    let project = stocked(18.0);
+    let choice = HeightmapChoice {
+        top_mm: 0.0,
+        depth_mm: 5.0,
+        ..relief()
+    };
+    let file = picture(2, 2, &[0, 65_535, 21_845, 43_690]);
+    let placed = place_heightmap(&project, &file, &choice, None).expect("placed");
+    let id = placed.instances[0].id.clone();
+    let next = add(&project, &placed).expect("added");
+    assert_eq!(heights(&next, &id), (18.0, 13.0));
+    let read = placement(&next, &id).unwrap();
+    assert_approx_eq!(read.top_mm.unwrap(), 0.0, TOL_MM);
+    assert_approx_eq!(read.bottom_mm.unwrap(), 5.0, TOL_MM);
+    let said: Vec<_> = validate(&next)
+        .into_iter()
+        .filter(|problem| {
+            matches!(
+                problem,
+                dc_project::Problem::ModelAboveStock { .. }
+                    | dc_project::Problem::ModelBelowStock { .. }
+            )
+        })
+        .collect();
+    assert!(said.is_empty(), "{said:?}");
+}
+
+/// Functional 132, acceptance 165, on a 2 × 2 picture under a 12 mm
+/// stock: Top 1 and Depth 4 are the instance's two heights, 11 and 7,
+/// and white is the top; Invert makes white the low end and moves
+/// neither height; Top moves the model keeping its Depth, and Depth
+/// moves the bottom keeping the Top (the maintainer's decision of
+/// 2026-12-09); a Depth of 0 or less is refused. The stored picture
+/// keeps its 16-bit levels, width alone keeps the proportions, and the
+/// outline is the footprint's rectangle.
+#[test]
+fn top_depth_and_invert_place_a_heightmap() {
     let project = stocked(12.0);
     // Black, white; a third, two thirds.
     let file = picture(2, 2, &[0, 65_535, 21_845, 43_690]);
@@ -634,13 +671,10 @@ fn white_at_and_black_at_are_the_two_heights_and_invert_swaps_them() {
     assert_eq!(placed.instances[0].transform, Transform::IDENTITY);
 
     let next = add(&project, &placed).expect("added");
-    let (top, bottom) = heights(&next, &id);
-    assert_approx_eq!(top, 11.0, TOL_MM);
-    assert_approx_eq!(bottom, 7.0, TOL_MM);
-    let (white_at, black_at) = depths(&next, &id).unwrap().expect("a heightmap's depths");
-    assert_approx_eq!(white_at, 1.0, TOL_MM);
-    assert_approx_eq!(black_at, 5.0, TOL_MM);
+    assert_eq!(heights(&next, &id), (11.0, 7.0));
+    assert_eq!(depth(&next, &id).unwrap(), Some(4.0));
     // The white pixel (column 1 of the top row) is at the top.
+    let (top, bottom) = heights(&next, &id);
     let white_mm = bottom + levels.sample(1, 0).unwrap() * (top - bottom);
     assert_approx_eq!(white_mm, 11.0, TOL_MM);
     let errors: Vec<_> = validate(&next)
@@ -649,50 +683,80 @@ fn white_at_and_black_at_are_the_two_heights_and_invert_swaps_them() {
         .collect();
     assert!(errors.is_empty(), "{errors:?}");
 
+    // Invert: white the low end, the model where it was.
     let inverted = edit(&next, &model, &ModelEdit::Invert).unwrap();
-    let (white_at, black_at) = depths(&inverted, &id).unwrap().unwrap();
-    assert_approx_eq!(white_at, 5.0, TOL_MM);
-    assert_approx_eq!(black_at, 1.0, TOL_MM);
-    assert_eq!(heights(&inverted, &id), heights(&next, &id));
-
-    // Black above white: a depth chart, dark is deep reversed.
-    let reversed = ModelEdit::Depths {
-        instance: id.clone(),
-        white_at_mm: 6.0,
-        black_at_mm: 2.0,
-    };
-    let reversed = edit(&next, &model, &reversed).unwrap();
-    let (top, bottom) = heights(&reversed, &id);
-    assert_approx_eq!(top, 10.0, TOL_MM);
-    assert_approx_eq!(bottom, 6.0, TOL_MM);
-    let ModelShape::Heightmap(heightmap) = &reversed.models[0].shape else {
+    let ModelShape::Heightmap(heightmap) = &inverted.models[0].shape else {
         panic!("a heightmap");
     };
     assert!(!heightmap.white_is_high);
-    let (white_at, black_at) = depths(&reversed, &id).unwrap().unwrap();
-    assert_approx_eq!(white_at, 6.0, TOL_MM);
-    assert_approx_eq!(black_at, 2.0, TOL_MM);
-    let placed_reversed = place_heightmap(
+    assert_eq!(heights(&inverted, &id), heights(&next, &id));
+    let placed_inverted = place_heightmap(
         &project,
         &file,
         &HeightmapChoice {
-            white_at_mm: 6.0,
-            black_at_mm: 2.0,
+            inverted: true,
             ..relief()
         },
         None,
     )
-    .expect("placed with black above white");
-    assert_eq!(placed_reversed.models[0].shape, reversed.models[0].shape);
+    .expect("placed inverted");
+    assert_eq!(placed_inverted.models[0].shape, inverted.models[0].shape);
 
-    let level = HeightmapChoice {
-        black_at_mm: 1.0,
-        ..relief()
+    // Top moves the model whole; Depth keeps the top.
+    let lowered = ModelEdit::Top {
+        instance: id.clone(),
+        top_mm: 3.0,
     };
-    assert!(matches!(
-        place_heightmap(&project, &file, &level, None),
-        Err(JobError::ModelSetting { .. })
-    ));
+    let lowered = edit(&next, &model, &lowered).unwrap();
+    assert_eq!(heights(&lowered, &id), (9.0, 5.0));
+    assert_eq!(depth(&lowered, &id).unwrap(), Some(4.0));
+    let deeper = ModelEdit::Depth {
+        instance: id.clone(),
+        depth_mm: 6.5,
+    };
+    let deeper = edit(&lowered, &model, &deeper).unwrap();
+    assert_eq!(heights(&deeper, &id), (9.0, 2.5));
+    assert_approx_eq!(
+        placement(&deeper, &id).unwrap().top_mm.unwrap(),
+        3.0,
+        TOL_MM
+    );
+
+    // No height is refused, typed or placed.
+    for depth_mm in [0.0, -5.0, f64::NAN] {
+        let flat = ModelEdit::Depth {
+            instance: id.clone(),
+            depth_mm,
+        };
+        assert!(
+            matches!(
+                edit(&next, &model, &flat),
+                Err(JobError::ModelSetting {
+                    field: "depth_mm",
+                    ..
+                })
+            ),
+            "{depth_mm}"
+        );
+        let level = HeightmapChoice {
+            depth_mm,
+            ..relief()
+        };
+        assert!(matches!(
+            place_heightmap(&project, &file, &level, None),
+            Err(JobError::ModelSetting {
+                field: "depth_mm",
+                ..
+            })
+        ));
+    }
+    // A Depth on a mesh is refused.
+    let (with_cube, cubes) = with_mesh(&project, &cube_file(), "cube");
+    let cube_depth = ModelEdit::Depth {
+        instance: cubes[0].id.clone(),
+        depth_mm: 2.0,
+    };
+    assert!(edit(&with_cube, &ModelId::new("m1"), &cube_depth).is_err());
 
     // Width alone keeps a 4 × 2 picture's proportions; so does a new
     // width typed later, and the outline follows.

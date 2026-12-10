@@ -159,8 +159,9 @@ fn lake_bed() -> Project {
         name: "lake bed".into(),
         width_mm: 60.0,
         height_mm: None,
-        white_at_mm: 0.0,
-        black_at_mm: 5.0,
+        top_mm: 0.0,
+        depth_mm: 5.0,
+        inverted: false,
         gamma: 1.0,
         smoothing_px: 0.0,
     };

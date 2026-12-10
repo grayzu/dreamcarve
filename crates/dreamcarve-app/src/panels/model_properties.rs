@@ -12,12 +12,13 @@
 //! each with buttons a quarter turn either way, and *Reset*; and how it
 //! was stood when it was added: its units, its up axis and the flip. A
 //! heightmap shows its **Width** and **Height**, with the link that
-//! keeps the picture's proportions; **Top**; **White at** and **Black
-//! at** with *Invert*; its **Curve** and its **Smoothing**.
+//! keeps the picture's proportions; **Top**; its **Depth** and
+//! **Invert** (the maintainer's decision of 2026-12-09, which replaced
+//! White at and Black at); its **Curve** and its **Smoothing**.
 //!
 //! The rows and their commands are `dc_app::models`'; each edit is one
-//! `SetModel`, and a value it refuses is said in the status bar, as a
-//! placement field's is. A model standing above the stock top or
+//! `SetModel`, and a value it refuses stays in its field with the
+//! reason, as every refused number does. A model standing above the stock top or
 //! reaching below its bottom is allowed: validation's warning marks Top,
 //! or stands under Bottom.
 //!
@@ -30,6 +31,7 @@
 //! the place marked in [`show`].
 
 use dc_app::models::{self, ModelSection, Row};
+use dc_app::problems::Problems;
 use dc_app::{CommandError, StrKey};
 use dc_job::model::ModelEdit;
 use dc_project::{InstanceId, MeshUnits, UpAxis};
@@ -41,7 +43,7 @@ use crate::widgets::button::{ButtonSpec, Kind, button, text};
 use crate::widgets::icon::Icon;
 use crate::widgets::segmented::segmented;
 use crate::widgets::toggle::toggle;
-use crate::widgets::unit_field::{UnitField, field as unit_field, row};
+use crate::widgets::unit_field::{UnitField, field as unit_field, refused_id, row};
 
 /// The lock's column right of the size fields, px, and its toggle.
 const LOCK_COLUMN_PX: f32 = 28.0;
@@ -122,6 +124,16 @@ fn field_row(
 ) -> f32 {
     let strings = state.app.strings();
     let id = Id::unique(("model_field", shown.field.key()));
+    // What the field refused of what was typed: kept beside the typed
+    // text, as every refused number is (the maintainer's report on
+    // phase 7: a refused depth went back to the old value with only the
+    // status bar saying why).
+    let refused_id = refused_id(id);
+    let refused: Option<String> = ui.data(|d| d.get_temp(refused_id));
+    let problems = match &refused {
+        Some(reason) => Problems::refused(strings, reason).with(shown.problems.clone()),
+        None => shown.problems.clone(),
+    };
     let (label, output) = row(ui, &shown.label, &shown.help, |ui| {
         if column_px > 0.0 {
             ui.set_max_width((ui.available_width() - column_px).max(0.0));
@@ -131,7 +143,7 @@ fn field_row(
             UnitField {
                 enabled: shown.enabled,
                 disabled_reason: (!shown.enabled).then(|| strings.get(StrKey::PlacementLockedNote)),
-                problems: Some(&shown.problems),
+                problems: Some(&problems),
                 ..UnitField::new(id, &shown.label, &shown.text, shown.unit)
             },
         )
@@ -139,10 +151,23 @@ fn field_row(
     let _ = output.response.labelled_by(label.id);
     if let Some(typed) = output.committed {
         let free = sizes_free(ui.ctx(), section);
-        push(
-            models::typed(state.app, section, shown.field, &typed, free),
-            out,
-        );
+        // The command is tried on the project first, so a value it
+        // refuses is the field's to say, not only the status bar's.
+        let project = state.app.project();
+        let result = models::typed(state.app, section, shown.field, &typed, free)
+            .and_then(|command| command.apply(project).map(|_| command));
+        match result {
+            Ok(command) => {
+                ui.data_mut(|d| d.remove::<String>(refused_id));
+                out.push(Action::Run(Box::new(command)));
+            }
+            Err(CommandError::NothingToDo) => {
+                ui.data_mut(|d| d.remove::<String>(refused_id));
+            }
+            Err(e) => ui.data_mut(|d| {
+                d.insert_temp(refused_id, e.at_field());
+            }),
+        }
     }
     label.rect.center().y
 }
@@ -347,7 +372,7 @@ fn mesh_rows(ui: &mut Ui, state: &FrameState<'_>, section: &ModelSection, out: &
     }
 }
 
-/// A heightmap's rows: its two depths with *Invert*, its curve and its
+/// A heightmap's rows: its Depth and *Invert*, its curve and its
 /// smoothing, and what its values were in a 32-bit file.
 fn heightmap_rows(
     ui: &mut Ui,
@@ -359,17 +384,14 @@ fn heightmap_rows(
         return;
     };
     let strings = state.app.strings();
-    for shown in &heightmap.depths {
-        field_row(ui, state, section, shown, 0.0, out);
-    }
-    ui.horizontal(|ui| {
-        ui.add_space(crate::widgets::row::FIELD_COLUMN_PX);
-        let invert = ButtonSpec::new(Kind::Secondary, strings.get(StrKey::AppModelInvert))
-            .tooltip(strings.get(StrKey::AppModelInvertHelp));
-        if button(ui, invert).clicked() {
-            out.push(Action::run(models::set(section, ModelEdit::Invert)));
-        }
+    field_row(ui, state, section, &heightmap.depth, 0.0, out);
+    let invert = strings.get(StrKey::AppModelInvert);
+    let (label, switch) = row(ui, invert, strings.get(StrKey::AppModelInvertHelp), |ui| {
+        toggle(ui, heightmap.inverted, invert)
     });
+    if switch.labelled_by(label.id).clicked() {
+        out.push(Action::run(models::set(section, ModelEdit::Invert)));
+    }
     ui.add_space(4.0);
     field_row(ui, state, section, &heightmap.curve, 0.0, out);
     field_row(ui, state, section, &heightmap.smoothing, 0.0, out);

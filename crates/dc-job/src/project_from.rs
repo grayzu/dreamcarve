@@ -445,20 +445,21 @@ pub fn mesh(
 }
 
 /// The thickness of the stock a project started from a heightmap gets
-/// ([`heightmap`]): the deeper of White at and Black at, rounded up to
-/// 0.01 mm.
+/// ([`heightmap`]): Top and Depth together, the model's bottom, rounded
+/// up to 0.01 mm.
 ///
 /// # Errors
 ///
-/// [`JobError::ModelSetting`] when neither depth is below the stock top.
+/// [`JobError::ModelSetting`] when the model's bottom is not below the
+/// stock top.
 pub fn heightmap_thickness_mm(choice: &HeightmapChoice) -> Result<f64, JobError> {
-    let deepest_mm = choice.white_at_mm.max(choice.black_at_mm);
+    let deepest_mm = choice.top_mm + choice.depth_mm;
     if !(deepest_mm.is_finite() && deepest_mm > 0.0 && deepest_mm <= MAX_COORDINATE_MM) {
         return Err(JobError::ModelSetting {
-            field: "black_at_mm",
+            field: "depth_mm",
             value: deepest_mm,
-            expected: "a depth below the stock top, for one of White at and Black at: \
-                       the stock is as thick as the deeper",
+            expected: "a bottom below the stock top, Top and Depth together: \
+                       the stock is as thick as the model's bottom is deep",
         });
     }
     Ok(round_up_mm(deepest_mm))
@@ -466,13 +467,13 @@ pub fn heightmap_thickness_mm(choice: &HeightmapChoice) -> Result<f64, JobError>
 
 /// The project `dreamcarve init` writes for the picture of heights
 /// `file`, named `choice.name`: [`mesh`] for a heightmap. The thickness
-/// is the deeper of White at and Black at, rounded up to 0.01 mm, so the
+/// is Top and Depth together, rounded up to 0.01 mm, so the
 /// model's lowest point is at the stock's bottom.
 ///
 /// # Errors
 ///
 /// What [`crate::model::place_heightmap`] fails with;
-/// [`JobError::ModelSetting`] when neither depth is below the stock top,
+/// [`JobError::ModelSetting`] when the model's bottom is not below the stock top,
 /// so there is no thickness to take; and [`JobError::StockTooLarge`].
 pub fn heightmap(
     file: &HeightsFile,

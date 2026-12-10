@@ -2391,8 +2391,7 @@ fn phase7_review() {
     common::settle_picture(&mut h);
     shots.take(&mut h, "b8-sheet-heightmap-waiting");
     type_in_field(&mut h, "Width", "45");
-    type_in_field(&mut h, "White at", "0");
-    type_in_field(&mut h, "Black at", "8");
+    type_in_field(&mut h, "Depth", "8");
     shots.take(&mut h, "b9-sheet-heightmap-ready");
     h.get_by_role(Role::Dialog)
         .get_by_label("Add 1 model")

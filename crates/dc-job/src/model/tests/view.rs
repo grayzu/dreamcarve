@@ -106,10 +106,9 @@ fn a_picture_is_held_to_its_longest_side() {
 fn a_heightmaps_picture_is_its_own() {
     let samples = [0, 21_845, 43_690, 65_535, 65_535, 43_690, 21_845, 0];
     let file = picture(4, 2, &samples);
-    for (white_at_mm, black_at_mm) in [(1.0, 5.0), (5.0, 1.0)] {
+    for inverted in [false, true] {
         let choice = HeightmapChoice {
-            white_at_mm,
-            black_at_mm,
+            inverted,
             ..relief()
         };
         let placed = place_heightmap(&stocked(12.0), &file, &choice, None).expect("placed");
@@ -119,7 +118,7 @@ fn a_heightmaps_picture_is_its_own() {
         assert_eq!(
             view.shade.bytes,
             [0, 85, 170, 255, 255, 170, 85, 0],
-            "white at {white_at_mm}, black at {black_at_mm}"
+            "inverted {inverted}"
         );
         assert_eq!(
             view.plan,
