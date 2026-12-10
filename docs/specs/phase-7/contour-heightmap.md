@@ -1,10 +1,10 @@
 # Phase 7 addendum: Contour heightmaps — Functional Spec
 
-**Status:** draft, amended 2026-12-10 with the maintainer's review: up
-or down, even spacing, heights from the vectors. Written 2026-12-08 at
-their request; their review that day took SVG only ("let's leave both
-eps and dxf out for now"), agreed the name, and made it part of the
-existing model flow (180).
+**Status:** draft, amended twice on 2026-12-10 with the maintainer's
+reviews: up or down, even spacing, heights from the vectors; then the
+band margin and clearing the rest. Written 2026-12-08 at their
+request; their review that day took SVG only, agreed the name, and
+made it part of the existing model flow (180).
 **Augments:** `functional.md` (capabilities 128–154, acceptance
 159–194, S23–S27) and `two-sided.md` (capabilities 155–170, acceptance
 195–207, S28–S30). Numbering continues from there: capabilities from
@@ -107,6 +107,9 @@ Every setting stays editable in its Properties.
   Rough with an end mill cuts the terraces; Simulate shows them flat.
 - **Robin** has a mountain drawn as stacked sheets, lowest first. *Add
   model* shows it right way up; Robin sets Depth to 10 mm and adds it.
+  Robin sets **Band margin** to 3 mm so the lowest layer reaches
+  3 mm past its contour, and cuts with the boundary *The whole stock*,
+  which clears the rest of the board one step lower.
   Later Robin opens **Custom heights** and sets one band 1 mm lower
   than its even place; when Depth is changed to 12 mm afterwards,
   every band, that one with them, scales with it.
@@ -129,11 +132,15 @@ Every setting stays editable in its Properties.
      regions as vectors, never as a picture. Its surface at a point is
      the height of the **topmost** included height region covering it:
      the one painted last (document order, as SVG paints), or for one
-     file per region, the last file in the list. Where no included
-     region covers a point the surface is at the **base** (174). The
-     model's rectangle is the SVG's page; a region is clipped to it.
-     Outside the rectangle the surface continues at the height of the
-     nearest point of its edge, as a picture heightmap's does (132).
+     file per region, the last file in the list. Round the drawing is
+     the **band**, **Band margin** wide, at the band's level; the
+     drawing and its band together are the model's **footprint**,
+     which is its outline. Beyond the footprint the surface continues
+     at the **Rest** level, whatever the boundary, as a picture
+     heightmap's continues at its edge height beyond its rectangle
+     (132). Both are under "Band margin and the rest of the stock"
+     (174). The page only frames the drawing: a region is clipped to
+     it, and the band is not.
 
      The height is exact to the drawing: each region's area is its
      paths' fill under their fill rules (`dc_geometry::resolve_fill`),
@@ -202,19 +209,104 @@ Every setting stays editable in its Properties.
      for layered maps, reads right that way for lakes and mountains
      alike. Only nested shapes drawn deepest-inward need Invert.
 
-     **Even by default.** The included regions are spaced evenly over
-     the Depth below the Top, bottom first: with `n` levels counted
-     from the one painted first, level `k` (0 to `n − 1`) is at
+     **Even by default.** The levels are spaced evenly over the Depth
+     below the Top, bottom first: with `n` levels counted from the one
+     the stack starts from, level `k` (0 to `n − 1`) is at
      `Top + Depth × (n − 1 − k) / (n − 1)` below the stock top going
-     up, and `Top + Depth × k / (n − 1)` going down. The **base**,
-     where no included region covers, counts as the first level when
-     any of the rectangle is uncovered, so the stack starts from it:
-     at the bottom going up (the plain round a mountain), at the Top
-     going down (the land round a lake, the decision of 2026-12-08 for
-     the base, open question 9). When the regions cover the whole
-     rectangle the base is not a level. One level alone stands at the
-     Top. The user sets only Top, Depth and Invert; leaving a region
-     out, reordering, or changing Group by spaces the levels again.
+     up, and `Top + Depth × k / (n − 1)` going down. The levels are
+     the included regions' and the one the stack starts from where
+     nothing is drawn, when it shows: going up, the **Rest** when it
+     is cleared (the plain round a mountain, the bottom level); going
+     down, the land round the drawing at the Top (the decision of
+     2026-12-08, open question 9), when the band or the Rest shows
+     it. When it does not show (the drawing covers everything, as
+     stacked sheets do) it is not a level. One level alone stands at
+     the Top. The user sets only Top, Depth and Invert; leaving a
+     region out, reordering, or changing Group by spaces the levels
+     again.
+
+     **Band margin and the rest of the stock** (the maintainer's
+     answer to open question 12, 2026-12-10: *"provide a way to clear
+     the remainder of the stock for this scenario or provide a
+     parameter where the user can say how far out this layer goes
+     from the contour line. Similar to the boundary for an inlay."*).
+     Two settings, both after the Inlay's band and the surface
+     operations' boundaries, which do the clearing:
+
+     | Setting | Default | Means | Command line |
+     | --- | --- | --- | --- |
+     | **Band margin** | 0 | How far the outermost layer reaches beyond the drawing's outer edge, in the project's units, 0 or more. The Inlay's **Band margin** (`margin_mm`) is the same idea: the band round its design | `--margin` |
+     | **Rest** | going up, *Cleared to the bottom*; going down, *Left at the Top* | The level beyond the footprint: *Cleared to the bottom* (Top + Depth, the model's bottom) or *Left at the Top*. Under Custom heights it is a row of its own and may be any height in the stock (S31) | `--rest bottom\|top` |
+
+     Rest follows Invert until the user sets it, as one undo step with
+     Invert; once set it stays. Band margin and Rest are each one
+     undo step, in Properties and through `model set`, like every
+     other setting.
+
+     - **The band.** The drawing's outer edge is the outer edge of the
+       included regions, united. The band is that edge offset outward
+       by the margin, less the drawing, with **round corners**, as
+       every DreamCarve offset is and as the Inlay's band is
+       (`dc_geometry::surround`, which makes it). Its level is the
+       outermost layer's: going up, the lowest drawn level (the
+       mountain's foot reaches out); going down, the Top (the land
+       round the lake). An area the drawing encloses but does not
+       cover (an undrawn island, a crater) is inside the footprint
+       and takes the band's level whatever the margin. With a margin
+       of 0 there is no band and the footprint is the drawing.
+     - **The footprint** is the drawing and its band: the model's
+       outline, which the Viewport draws, *To the model's edge* and
+       *Around the model* follow, and other operations keep out of.
+       It is not clipped to the page. Where it leaves the stock it is
+       as any model placed partly off the stock: only the stock is
+       cut, since every surface operation's reach is the stock seen
+       from above (`boundary::stock_area`), grown by the bit's radius
+       for a rough so its edge clears the stock's.
+     - **The rest** is everything beyond the footprint, on the page
+       and off it. The model's surface continues there at the Rest
+       level, whatever the boundary. So what is cleared, and how far,
+       is the surface operation's **Boundary**, unchanged: *To the
+       model's edge* (the default) cuts the footprint and a ring one
+       pass wide round it, down to the Rest; *Around the model, down
+       to its base* the same ring down to the floor, which is the
+       Rest when it is cleared; **The whole stock** clears all of the
+       rest of the stock, to its edges, down to the Rest; *Inside
+       shapes* clears only within the shapes drawn. The whole stock is
+       the "clear the remainder of the stock" the maintainer asked
+       for; nothing new is needed to cut it.
+     - **What is new** is only where the rest stands. A stated depth
+       below the lowest layer was weighed and is not a setting: going
+       up, the even spacing puts the Rest one step below the lowest
+       layer already, and a different depth is a custom height of
+       its row. *Left at the Top* keeps the board round a lake.
+     - **The outermost contour always shows.** With the defaults,
+       going up, the Rest is a level of its own one step below the
+       lowest layer; going down, the land at the Top is one step above
+       the outermost layer. So the drawing's outer edge, or the band's
+       when the margin is over 0, is a step in either direction. Going
+       down with *Cleared to the bottom*, the band's outer edge is a
+       step from the Top to the bottom.
+
+     *Worked example, going up.* 18 mm stock, Top 0, Depth 5, five
+     nested layers, Band margin 3 mm, Rest cleared to the bottom, a
+     Surface Rough with *The whole stock*. Six levels, 1 mm apart:
+     the summit layer at 0 below the stock top (18 mm above the
+     bottom), then 1, 2, 3 and 4 mm; the lowest layer at 4 mm below
+     (14 mm) reaches 3 mm past its contour, with round corners; beyond
+     that the rest of the stock, to its edges, is cleared to 5 mm
+     below (13 mm). The outermost step is 1 mm, 3 mm outside the
+     drawn contour.
+
+     *Worked example, going down.* The same stock and settings with
+     Invert on and Rest *Cleared to the bottom*. The land is a level,
+     since the band shows it: six levels, 1 mm apart. A band 3 mm wide
+     round the shoreline stands at the Top (18 mm); the shoreline
+     layer is 1 mm below, then 2, 3, 4 and 5 mm at the deepest
+     (13 mm). The whole stock clears the rest round the band to 5 mm
+     below (13 mm): the lake stands as a dish with a 3 mm rim. With
+     the default Rest, *Left at the Top*, nothing is cleared round the
+     band and it is the board itself: a lake carved into the board,
+     the band no different from the rest.
 
      **The regions list** shows each height region in stacking order,
      bottom first: a swatch (the fill colour), its name (the colour's
@@ -228,8 +320,8 @@ Every setting stays editable in its Properties.
      shows through.
 
      **Custom heights (advanced).** Folded under the list, **Custom
-     heights** makes each row's Below top editable, and the base's,
-     as a last row *Where nothing is drawn*. Editing one turns the
+     heights** makes each row's Below top editable, and the Rest's, as
+     a last row *Rest of the stock*. Editing one turns the
      model from even to custom spacing; **Space evenly** turns it
      back. A custom height belongs to its region, not its place: it
      follows the region when rows are reordered, and a region left
@@ -248,8 +340,8 @@ Every setting stays editable in its Properties.
      *Custom heights turn over with it.*
 
      **Editable after import.** Every setting, Group by, Top, Depth,
-     Invert, the order, Include, custom heights, Space evenly, Width
-     and Fit to stock, is in the model's Properties after it is added,
+     Invert, Band margin, Rest, the order, Include, custom heights,
+     Space evenly, Width and Fit to stock, is in the model's Properties after it is added,
      and on the command line (181). Each change is one undo step and
      recalculates the toolpaths, as any edit.
 
@@ -276,7 +368,10 @@ Every setting stays editable in its Properties.
      corners as round as the bit, which is the finished cut, as for a
      tray. Nothing is set for it: it is the rule a mesh's flats
      already follow. A terrace too narrow for the bit is warned of
-     (`surface_floor_collapsed`) and left, as a mesh's is.
+     (`surface_floor_collapsed`) and left, as a mesh's is. The band is
+     a terrace like any other, and the Rest, when cleared, is the
+     rough's floor; with *The whole stock* the rough clears it to the
+     stock's edges at that floor.
 
      *What a Surface Finish adds.* Nothing on the floors of a stepped
      model cut by an end mill. It is needed for **Slopes** (below); for
@@ -329,8 +424,8 @@ Every setting stays editable in its Properties.
 
 179. **Update from the file.** A contour heightmap's source is its file
      or files (136). Update (138) reads them again and keeps Group by,
-     the order, Include, Top, Depth, Invert and any custom heights
-     when the regions still **match**: the same keys (colour, group,
+     the order, Include, Top, Depth, Invert, Band margin, Rest and any
+     custom heights when the regions still **match**: the same keys (colour, group,
      path id or file) in the same stacking order. Geometry may change
      freely, and the update's line says *regions changed: 3 of 8*.
      When the keys differ, a key still present keeps its Include and
@@ -348,9 +443,10 @@ Every setting stays editable in its Properties.
      `dreamcarve model add` take `.svg` beside meshes and pictures, one
      file or several. The sheet is the model sheet of 128, in place
      with no OK/Cancel form; for an SVG it shows the 3D preview and
-     beside it the plan tinted by height, Group by, Top, Depth, Invert
-     with its caption, the regions list of 174 with Custom heights
-     folded under it, Width and Fit to stock, and a facts line (size,
+     beside it the plan tinted by height with the footprint's edge
+     dashed, Group by, Top, Depth, Invert with its caption, Band
+     margin, Rest, the regions list of 174 with Custom heights folded
+     under it, Width and Fit to stock, and a facts line (size,
      regions, loops, vertices). Each Problem stands under the row or
      field it is about, and *Add* is disabled with the first error as
      its reason. Once added, the same controls are in the model's
@@ -362,7 +458,9 @@ Every setting stays editable in its Properties.
      each visible part of a region a flat top at its height, its
      outline's edges walls down to the model's bottom, the rectangle's
      sides and a flat underside (the amendment of 2026-12-06 to
-     ADR-0003: a heightmap is drawn as the solid under its surface).
+     ADR-0003: a heightmap is drawn as the solid under its surface),
+     the band among them; the solid ends at the footprint, and the
+     rest is not drawn as model.
      Where two parts meet, the lower one's wall is hidden by the
      higher, so every step is drawn as an upright wall exactly where
      the drawing has its edge. A top is triangulated with its holes;
@@ -379,13 +477,14 @@ Every setting stays editable in its Properties.
 
 181. **On the command line.** `dreamcarve model add <project> <file>…`
      with `--group colour|layer|path|file`, `--top`, `--depth`,
-     `--invert`, `--below-top d1,d2,…` (custom heights, bottom first,
-     included regions only, then the base's if it shows),
-     `--leave-out n,…` (1-based, in stacking order), `--reverse`,
-     `--width`. `model list` prints the regions table with each key,
+     `--invert`, `--margin`, `--rest bottom|top`, `--below-top
+     d1,d2,…` (custom heights, bottom first, included regions only,
+     then the Rest's), `--leave-out n,…` (1-based, in stacking
+     order), `--reverse`, `--width`. `model list` prints the regions table with each key,
      Include and Below top, and whether the spacing is even or custom.
      `model set <project> <model>` takes `--top`, `--depth`,
-     `--invert` / `--no-invert` and `--space-evenly` as for the model,
+     `--invert` / `--no-invert`, `--margin`, `--rest` and
+     `--space-evenly` as for the model,
      and `--region <n>` with `--below-top <d>`, `--include` or
      `--exclude` for one row. An error stops the command with its name
      and message, as validation does.
@@ -398,10 +497,13 @@ How 171's height is worked out, and what it costs. No setting.
   Group by, the order, Include or the source change, each included
   region's visible part is worked out: its area, clipped to the
   rectangle, less the union of the included regions painted over it
-  (`dc_geometry::difference` and `union`). The base's part is the
-  rectangle less all of them. The parts are disjoint and together are
-  the rectangle, each with a height; Top, Depth, Invert and custom
-  heights change only the heights, not the parts. This is the flat
+  (`dc_geometry::difference` and `union`). The band's part is the
+  drawing's outer edge offset by the margin less the drawing
+  (`dc_geometry::surround`), with the enclosed undrawn areas; it is
+  worked out again when the margin changes. The parts are disjoint
+  and together are the footprint, each with a height; beyond it every
+  point is at the Rest. Top, Depth, Invert, Rest and custom heights
+  change only the heights, not the parts. This is the flat
   map every reader uses; nothing finds a topmost region at a point
   any more.
 - **An index of edges.** The parts' edges go into a uniform grid of
@@ -574,8 +676,8 @@ part, below), so every height has a closed-form answer.
      At 10,000 random points more than 0.01 mm from any drawn edge,
      the height equals the closed-form height to within 10⁻⁹ mm, for
      stacked sheets and nested shapes, one file and per-file input;
-     outside every region it is the base; outside the rectangle, the
-     edge's height. For 10,000 random cells of 0.04 to 2 mm, the
+     in the band, the band's level; beyond the footprint, on the page
+     and off it, the Rest. For 10,000 random cells of 0.04 to 2 mm, the
      highest over the cell equals the oracle's highest (the highest of
      every band the cell reaches into), and never less than the height
      at any of 1,000 points of the cell. A wall lies within 0.01 mm of
@@ -584,10 +686,12 @@ part, below), so every height has a closed-form answer.
      tiles of a whole A3 page and the visible parts against the
      figures there.
 212. **Up or down, Top, Depth, and the table** (174). Five nested
-     regions and an uncovered margin get six levels spaced evenly
-     from Top over Depth: going up the margin lowest, going down the
-     margin at the Top; stacked sheets covering the page get five, the
-     base no level. Invert turns them over and keeps Top and Depth;
+     regions with nothing round them get six levels spaced evenly
+     from Top over Depth: going up the Rest lowest, going down the
+     land at the Top; stacked sheets covering the page get five, the
+     Rest no level. With the defaults in either direction the
+     outermost contour is a step of one level. Rest follows Invert
+     until set. Invert turns them over and keeps Top and Depth;
      Reverse order changes which region covers which and Invert does
      not. Leaving one out shows the one beneath and spaces the rest.
      With custom heights: Top moves all by one amount; Depth 10 → 15
@@ -595,7 +699,14 @@ part, below), so every height has a closed-form answer.
      place `p` to `1 − p`; a custom height follows its region through
      a reorder and back through leave-out and include; a height typed
      past the bottom extends Depth; Space evenly restores even
-     spacing. Each change is one undo step, in Properties and through
+     spacing. **Band margin** (174): for 0, 0.5, 3 and 20 mm, on a
+     drawing with an undrawn island, a concave notch and a sharp
+     corner, the footprint equals the drawing's outer edge offset by
+     the margin with round corners (`dc_geometry::surround`) within
+     the boundary tolerance, the island inside it at the band's
+     level; the band's level is the lowest drawn level going up and
+     the Top going down; a negative margin is refused in its field.
+     Each change is one undo step, in Properties and through
      `model set`.
 213. Withdrawn (2026-12-10): heights are computed from the vectors;
      there is no cell.
@@ -629,7 +740,18 @@ part, below), so every height has a closed-form answer.
      mesh get the same levels and grids within 10⁻⁶ mm. A terrace
      narrower than the bit raises `surface_floor_collapsed`. A Surface
      Finish after the rough cuts nothing below the terraces (gouge
-     check clean).
+     check clean). **Clearing the rest:** the two worked examples of
+     174 (18 mm stock, Top 0, Depth 5, five layers, Band margin 3 mm),
+     roughed with *The whole stock*: every simulated cell beyond the
+     footprint and on the stock is at 13 mm (5 mm below the top)
+     within 0.001 mm wherever the bit reaches; the band at 14 mm going
+     up and 18 mm going down; going down with Rest *Left at the Top*,
+     nothing beyond the footprint is cut. With *To the model's edge*
+     only a ring one pass wide round the footprint is cut to the Rest;
+     with *Inside shapes*, only within the shapes. With the footprint
+     reaching past the stock's edge, no cutting move's footprint
+     reaches outside the stock grown by the bit's radius, and the
+     safety pass finds no move outside the operation's domain.
 218. **Programs** (171, S23–S27, S31). The test part exports on all six
      post-processors; every program passes the safety pass; a Top or
      a Depth or a custom height that puts any level past the stock
@@ -657,7 +779,7 @@ silent update) cover it as they cover a picture. New:
 
 - **S31 A typed height stays in the stock.** A contour heightmap's
   heights are typed by the user (Top, Depth, custom heights), unlike a
-  mesh whose shape comes from its file. A level, the base's included,
+  mesh whose shape comes from its file. A level, the Rest's included,
   above the stock top or below the stock bottom is an error
   (`contour_depth_out_of_stock`, naming the region and its height)
   that stops export; it is never clamped. Clamping would cut two
@@ -693,7 +815,10 @@ the other way up.
 
 Cut in MDF: Surface Rough with a 1/4 in end mill, Leave 0, alone;
 then, on a second blank, the same rough and a Surface Finish Parallel
-with a 1/8 in ball nose. Success: each terrace floor measures within
+with a 1/8 in ball nose; then the mountain fixture going up with Band
+margin 3 mm and *The whole stock*. Success: the rest of the blank is
+cleared flat one step below the lowest layer, the band's edge 3 mm
+outside its contour within 0.5 mm; each terrace floor measures within
 0.2 mm of its height; each wall stands within 0.5 mm of where it is
 drawn; the island stands. A tester may carve a design of their own at
 the bench; only the generated pond is in the repository, and no
@@ -702,6 +827,7 @@ purchased design is committed, pictured or named.
 | Part | Date | Outcome | Deviation |
 | --- | --- | --- | --- |
 | Layered pond (rough alone) | | | |
+| Layered pond going up, Band margin 3 mm, *The whole stock* | | | |
 | Layered pond (rough and finish) | | | |
 | Layered pond (slopes), if slice 44 is built | | | |
 
@@ -713,12 +839,14 @@ purchased design is committed, pictured or named.
 - User guide, Models chapter: a section **Contour heightmaps** (which
   files work, Group by, up or down and why up is the default, Top and
   Depth as for a picture, even spacing and custom heights and what
-  happens to them when Depth or Invert change, accuracy to the
+  happens to them when Depth or Invert change, Band margin and Rest
+  with the two worked examples, which boundary clears what, accuracy to the
   drawing, one file per layer, updating, why the model entry points
   read SVG and the drawing entry points make shapes, and how to save
   an EPS or DXF as SVG).
 - Surface Rough chapter: a contour heightmap's terraces are flats, so
-  a rough alone cuts them.
+  a rough alone cuts them; *The whole stock* clears the rest to the
+  Rest level.
 - Updated: Importing (the dropped SVG's *Add as a model instead…*),
   Linked models, Safety, The project file, the CLI reference.
 - `CONTEXT.md`: **Contour Heightmap** and **Height Region** (below);
@@ -729,8 +857,9 @@ Proposed entries:
 > **Contour Heightmap**: A heightmap made from an SVG's closed, filled
 > regions, grouped into height regions, each at one height; the
 > surface at a point is the height of the topmost region over it, the
-> base where none is, worked out from the regions themselves, never
-> from a picture. Set by Top, Depth and Invert as a picture heightmap
+> band (Band margin wide, as an Inlay's) round the drawing at the
+> outermost layer's level, and the Rest beyond; worked out from the
+> regions themselves, never from a picture. Set by Top, Depth and Invert as a picture heightmap
 > is, Invert saying whether a region painted on top stands lower;
 > spaced evenly unless custom heights are set. Added and linked like
 > any model.
@@ -768,17 +897,17 @@ failing.
 | 37 | **Generated layered pond**: the SVG generator (stacked sheets and nested shapes, one file and per-file, mm and inch), the mountain fixture, the large map for the benchmark, closed-form height oracle | — |
 | 38 | **SVG regions**: paint, fill rule and group reaching the importer (182); the DOCTYPE test (183); regions in paint order, Group by | 37 |
 | 39 | Withdrawn (DXF, 2026-12-08). | |
-| 40 | **Heights from the regions**: the contour model kind in `dc-project` and the project file (regions as vectors, Top, Depth, Invert, even or custom heights, base); the visible parts, the edge index, the height at a point and the highest over a cell; every reader of a heightmap taking it (`dc-cam`'s targets, the simulation's kept surface, the top view, validation); S31 in validation; the benchmark | 38 |
-| 41 | **SVG in the model flow**: the model sheet and Properties for an SVG, Top, Depth and Invert, the regions list and Custom heights, Problems inline, the drawn solid (180), *Add as a model instead…* on a dropped SVG, `model add/list/set`, and EPS and DXF named (187) | 40 |
+| 40 | **Heights from the regions**: the contour model kind in `dc-project` and the project file (regions as vectors, Top, Depth, Invert, even or custom heights, Band margin, Rest); the visible parts, the band and the footprint as the model's outline, the edge index, the height at a point and the highest over a cell; every reader of a heightmap taking it (`dc-cam`'s targets, the simulation's kept surface, the top view, validation); S31 in validation; the benchmark | 38 |
+| 41 | **SVG in the model flow**: the model sheet and Properties for an SVG, Top, Depth and Invert, Band margin and Rest, the footprint drawn, the regions list and Custom heights, Problems inline, the drawn solid (180), *Add as a model instead…* on a dropped SVG, `model add/list/set`, and EPS and DXF named (187) | 40 |
 | 42 | **One file per region and Update**: several sources, match by key, `contour_region_new`, following | 41 |
-| 43 | **Terraces for the rough** (175): a contour heightmap's flats and its sections from the regions, so a Surface Rough levels at every terrace; the Surface Rough chapter's paragraph. Was *EPS and DXF named*, moved into 41 (2026-12-10) | 40 |
+| 43 | **Terraces for the rough** (175): a contour heightmap's flats and its sections from the regions, so a Surface Rough levels at every terrace; the Rest as its floor and the clearing checks of 217 with each boundary; the Surface Rough chapter's paragraph. Was *EPS and DXF named*, moved into 41 (2026-12-10) | 40 |
 | 44 | **Slopes** (175), optional, after `v0.7.1` if not by then | 40 |
 | 45 | **Release `v0.7.1`**: the pond cut, the book, review pictures, exit audit | 37–43 |
 
 ## Open questions
 
-Decided by the maintainer on 2026-12-08 and in their review of
-2026-12-10, except 11 to 13, which this amendment proposes.
+Decided by the maintainer on 2026-12-08 and in their reviews of
+2026-12-10, except 14, which this amendment proposes.
 
 | # | Question | Decided |
 | --- | --- | --- |
@@ -790,8 +919,9 @@ Decided by the maintainer on 2026-12-08 and in their review of
 | 6 | Two layers sharing a DXF colour. | Withdrawn (DXF, 2026-12-08). |
 | 7 | **Release.** | A point release after `v0.7.0`: `v0.7.1`. Not part of `v0.7.0`'s exit. |
 | 8 | **The term**, and how it is reached. | **Contour Heightmap** and **Height Region**. It is part of the existing model flow, not a separate import or wizard: the model entry points make one from an SVG, its settings live in the model's Properties, and the 2D entry points keep making shapes (180). |
-| 9 | Default **Base**. | The shallowest region's depth (2026-12-08), for a lake. With up and down both first-class (2026-12-10) it is the level the stack starts from: the Top going down, which is that decision, and the bottom going up (174; see 12). |
+| 9 | Default **Base**. | The shallowest region's depth (2026-12-08), for a lake. With up and down both first-class (2026-12-10) the base became the **Rest** and the band (174; see 12): going down the land at the Top, which is that decision. |
 | 10 | Default **Cell**, and is it shown? | Withdrawn (2026-12-10): heights are computed from the vectors; there is no cell (176). |
-| 11 | **Up or down by default.** | **Proposed: up** (Invert off), for the reasons in 174: as a picture with Invert off, as paper cut-outs stack, and right for the stacked-sheet habit whether the map is a lake or a mountain; the preview shows a wrong guess before *Add*. The other choice, down, suits only nested shapes drawn deepest inward. |
-| 12 | **The base going up.** | **Proposed: the lowest level**, so a mountain drawn without a background stands on a plain one step below its lowest band, and its outermost contour shows. The alternative, the bottom region's own height, hides that contour. |
-| 13 | **Smoothing for a contour heightmap.** | **Proposed: none.** Smoothing and Curve work on pixels; softened walls are what Slopes (44) are for. |
+| 11 | **Up or down by default.** | **Up** (Invert off), for the reasons in 174 (agreed 2026-12-10). |
+| 12 | **What stands round the drawing.** | Both of the maintainer's answers (2026-12-10): a **Band margin**, as an Inlay's, by which the outermost layer reaches past the drawing (default 0, round corners); and the rest of the stock cleared by the existing boundary *The whole stock*, down to the **Rest**: going up, one even step below the lowest layer (the bottom); going down, the Top unless set to the bottom. A separate clear-to depth was not added: the Rest's custom height is one (174). |
+| 13 | **Smoothing for a contour heightmap.** | None: Smoothing and Curve work on pixels and do not apply; softened walls are what Slopes (44) are for (agreed 2026-12-10). |
+| 14 | **Rest going down: left at the Top by default?** | **Proposed: yes**, so a lake is carved into its board and nothing round it is cut unless asked; *Cleared to the bottom* with a Band margin makes the dish with a rim of the worked example. The alternative, cleared by default in both directions, cuts away the land round every lake. |
