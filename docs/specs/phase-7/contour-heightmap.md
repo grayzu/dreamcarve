@@ -1,20 +1,19 @@
 # Phase 7 addendum: Contour heightmaps — Functional Spec
 
-**Status:** draft, amended 2026-12-08 with the maintainer's decisions;
-awaiting their review of the text; question on cell size open. Written
-that day at their request (support for SVG, EPS and DXF in the model
-import, for files made to be heightmaps). Their review the same day
-took SVG only ("let's leave both eps and dxf out for now"), agreed the
-name, and asked that it be part of the existing model flow (180).
+**Status:** draft, amended 2026-12-10 with the maintainer's review: up
+or down, even spacing, heights from the vectors. Written 2026-12-08 at
+their request; their review that day took SVG only ("let's leave both
+eps and dxf out for now"), agreed the name, and made it part of the
+existing model flow (180).
 **Augments:** `functional.md` (capabilities 128–154, acceptance
 159–194, S23–S27) and `two-sided.md` (capabilities 155–170, acceptance
 195–207, S28–S30). Numbering continues from there: capabilities from
 171, acceptance tests from 208, safety rules from S31. Items dropped
-with DXF keep their numbers, marked withdrawn.
+keep their numbers, marked withdrawn.
 **Decision records:** ADR-0003 (3D is heightfields only) is kept: a
 contour heightmap is a heightmap, one height over each point of the
-plan. ADR-0001 (Y-up, millimetres) is kept: the SVG reader flips Y as
-it does today.
+plan ("ADR-0003", below). ADR-0001 (Y-up, millimetres) is kept: the
+SVG reader flips Y as it does today.
 **Delivered as:** sub-phase 7.8, released as `v0.7.1` after `v0.7.0`
 (open question 7). It is not part of `v0.7.0`'s exit.
 
@@ -22,19 +21,30 @@ it does today.
 
 A phase 7 model is a mesh (STL, OBJ, 3MF) or a heightmap read from a
 grayscale picture (132). A common kind of design for carved maps is
-neither: a **layered depth map**, drawn in a vector program as stacked
-filled regions, one per depth band, the deepest painted first and each
-shallower one painted over it. Such designs come either with all
-layers in one file or as one file per layer, every file the same page
-so they register (a third arrangement, layers side by side for cutting
-each from its own sheet, is not read; open question 4).
+neither: a **layered map**, drawn in a vector program as stacked
+filled regions, one per height band. It may be a lake, each band
+deeper than the one round it, or a mountain, each band higher. Such
+designs come either with all layers in one file or as one file per
+layer, every file the same page so they register (a third arrangement,
+layers side by side for cutting each from its own sheet, is not read;
+open question 4).
 
 As SVG such a file is typically one group holding one filled path per
 layer, fills given by CSS classes in a `<style>` block, `fill-rule:
 evenodd`, no strokes, `width` and `height` in mm with a `viewBox`, and
-a plain `<!DOCTYPE svg PUBLIC …>` line. Each layer may be the page
-rectangle with the deeper areas cut out as holes, so painting in order
-leaves each point the colour of the shallowest sheet over it.
+a plain `<!DOCTYPE svg PUBLIC …>` line. Two drawing habits are common,
+and the same lake may be drawn either way:
+
+- **Stacked sheets.** Each layer is the page rectangle with a hole
+  where the next band begins, painted from the lowest band up, so each
+  sheet laid on stands higher, like paper cut-outs.
+- **Nested shapes.** Each layer is a closed shape inside the last,
+  painted from the largest in. For a mountain each shape is higher than
+  the one under it; for a lake, deeper.
+
+Painting order says which region covers each point. Whether a region
+painted on top is higher or deeper is not in the file, so it is a
+setting (174).
 
 PureCutCNC has no model from vectors. Its SVG reader resolves each
 element's fill through CSS inheritance (`src/import/svg.ts`,
@@ -42,31 +52,67 @@ element's fill through CSS inheritance (`src/import/svg.ts`,
 (`src/import/classifier.ts`, `buildNestingTree`) is **not** ported:
 an SVG path's fill rule and the document's paint order already say
 exactly which region covers each point, so nothing needs nesting. It
-was needed only for DXF, which has neither. The heightmap produced is
-consumed by surface code already ported in phase 7.
+was needed only for DXF, which has neither.
+
+### Why there is no picture (2026-12-10)
+
+The draft of 2026-12-08 turned the drawing into a grid of heights, a
+picture, so that it could be stored and read as a picture heightmap
+is. The maintainer asked why. Reading the code answered it: nothing
+needs a stored grid. Every reader of a heightmap asks for heights over
+cells it chooses:
+
+- The surface operations build their grids with `HeightGrid::from_fn`,
+  asking each heightmap for the highest it reaches over a cell
+  (`crates/dc-cam/src/surface/mod.rs:930` and `:937`, through
+  `Picture::highest_over`, `heights.rs:142`). The fine grid a finish's
+  cutter is dropped on is made the same way, tile by tile, in cells of
+  0.04 mm or less, only where a cutter comes near (`refined.rs:74`,
+  `FINE_CELL_MM`, and `:443`).
+- The simulation's kept surface asks at each of its cells' middles
+  (`crates/dc-job/src/model/view.rs:364`).
+- The window draws a heightmap from heights it asks for at up to 512
+  points a side (`crates/dc-app/src/sim/model.rs:214`, `heights_mesh`).
+- A Surface Rough's levels read a grid of a heightmap made the same
+  way and contoured (`mod.rs:1094`; `section.rs:133`).
+
+So a grid made at import would be sampled a second time by every
+reader: two losses where none is needed, a cell-size setting nobody
+should have to choose, and 25 MB for an A3 drawing. Instead the model
+keeps its regions as vectors, and its height at any point is worked
+out from them, exactly (171, 176 withdrawn). The readers still sample,
+each at its own cells, as they sample a mesh; that is reading, not a
+conversion. And because the model's flats and walls are known exactly,
+a Surface Rough can cut the terraces flat at their own heights (175).
 
 ## Goal
 
-A hobbyist with a layered depth map in SVG adds it the way any model
-is added. DreamCarve reads its filled regions, groups them into
-**height regions** (one per layer), lists them in stacking order with
-an evenly spaced depth each, and shows the relief in 3D. The user
-edits a depth, leaves out the page background, and adds the model.
-From then on it is a heightmap: placed, linked to its file, cut by
-Surface Rough and Surface Finish, simulated, checked for gouges,
-exported. Its regions and depths stay editable in its Properties.
+A hobbyist with a layered map in SVG adds it the way any model is
+added. DreamCarve reads its filled regions, groups them into **height
+regions** (one per layer), and shows the relief in 3D, its bands
+spaced evenly over a Depth below a Top, going up or down. The user
+leaves out the page background if it is not wanted, flips the
+direction if the map came out upside down, and adds the model. From
+then on it is a heightmap: placed, linked to its file, cut by Surface
+Rough and Surface Finish, simulated, checked for gouges, exported.
+Every setting stays editable in its Properties.
 
 ## Users and scenarios
 
-- **Alex** has a lake chart as one SVG: eight filled layers. *Add
-  model* reads it and the sheet lists eight regions by fill colour,
-  bottom first, spaced 0 to 7 mm deep. Alex sets the deepest to 14 mm,
-  presses *Space evenly*, unticks the land colour so the shore stands
-  at the stock top, and adds it. A Surface Rough and a Surface Finish
-  later, Simulate shows terraces.
-- **Jo** has the same chart as eight files, one per layer. *Add model*
-  with all eight selected, or `dreamcarve model add lake.dcv L*.svg`,
-  reads them as one model, a region a file, in file-name order.
+- **Alex** has a lake chart as one SVG: eight nested shapes, the
+  largest the shoreline. *Add model* reads it and the 3D preview shows
+  a hill: the stack goes up by default. Alex turns **Invert** on
+  (*regions go down*), sets Depth to 14 mm, and adds it: the land round
+  the lake at the stock top, then the eight bands 1.75 mm apart. A Surface
+  Rough with an end mill cuts the terraces; Simulate shows them flat.
+- **Robin** has a mountain drawn as stacked sheets, lowest first. *Add
+  model* shows it right way up; Robin sets Depth to 10 mm and adds it.
+  Later Robin opens **Custom heights** and sets one band 1 mm lower
+  than its even place; when Depth is changed to 12 mm afterwards,
+  every band, that one with them, scales with it.
+- **Jo** has a chart as eight files, one per layer. *Add model* with
+  all eight selected, or `dreamcarve model add lake.dcv L*.svg`, reads
+  them as one model, a region a file, in file-name order.
 - **Sam** drops the SVG on the window. It opens as a drawing, as every
   dropped SVG does; the sheet's *Add as a model instead…* makes it a
   contour heightmap.
@@ -79,21 +125,31 @@ exported. Its regions and depths stay editable in its Properties.
 
 171. **A model from filled regions.** A **contour heightmap** is a
      model made from an SVG's closed, filled regions, grouped into
-     **height regions** (172), each with one depth. The surface at a
-     point is the depth of the **topmost** height region covering it:
+     **height regions** (172), each at one height. The model keeps the
+     regions as vectors, never as a picture. Its surface at a point is
+     the height of the **topmost** included height region covering it:
      the one painted last (document order, as SVG paints), or for one
      file per region, the last file in the list. Where no included
-     region covers a point the surface is at the **base** depth
-     (default: the shallowest region's, so a left-out land colour
-     stands at the top). The model's rectangle is the SVG's page;
-     outside it the surface continues at its edge height, as a
-     heightmap's does (132).
+     region covers a point the surface is at the **base** (174). The
+     model's rectangle is the SVG's page; a region is clipped to it.
+     Outside the rectangle the surface continues at the height of the
+     nearest point of its edge, as a picture heightmap's does (132).
+
+     The height is exact to the drawing: each region's area is its
+     paths' fill under their fill rules (`dc_geometry::resolve_fill`),
+     its curves flattened within the SVG import's tolerance (0.01 mm),
+     so a floor is exactly its height and a wall stands where the
+     drawn line is, within 0.01 mm. On a drawn line a point takes the
+     higher side, so the surface is never below the drawing. How the
+     height is worked out, and what it costs, is under "Heights from
+     the vectors" below.
 
      In every other respect it is a heightmap: placed by 131 (Turn
      excepted), linked by 136–139, cut by 143–150, checked by 151–152,
      and in a two-sided project treated as a heightmap is (a flat
      underside, no edge line, no model tabs). Nothing in those
-     capabilities changes.
+     capabilities changes, except that a Surface Rough gets a level at
+     each terrace (175).
 
 172. **Height regions: how layers are told apart.** One rule, **Group
      by**, in the sheet and Properties, changeable at any time:
@@ -120,65 +176,140 @@ exported. Its regions and depths stay editable in its Properties.
      (`contour_files_page_differs`), naming the files. Each file is a
      source (136): a change to any one offers Update.
 
-174. **Depths.** The sheet lists the height regions in stacking order,
-     bottom first. Each row: a swatch (the fill colour), its name (the
-     colour's hex, the group name, the path id or the file name), how
-     many loops and its area, **Include**, and **Depth**: how far below
-     the stock top the region's surface is, in the project's units, as
-     *White at* and *Black at* are for a picture. The default spaces
-     the included regions evenly from **Deepest** (6 mm, or 1/4 in in
-     an inch project, or half the stock's thickness if less) for the
-     bottom region to 0 for the top one; *Space evenly* reapplies it,
-     **Reverse** turns the order over (for a drawing painted shallowest
-     first), and rows can be dragged into another order. A region left
-     out is as if it were not drawn: what is beneath shows through.
-     **Base** sets the depth where nothing covers. Top (131) reads back
-     the shallowest depth, and setting it moves every depth by the
-     same amount. Each change is one undo step.
+174. **Heights: up or down, Top and Depth.** A contour heightmap is set
+     the way a picture heightmap is, with the same three settings and
+     their meanings exactly (the decision of 2026-12-09 for pictures):
 
-175. **Steps, and slopes later.** Between regions the surface is
-     **stepped**: each region a flat floor at its depth with a wall at
-     its edge, true to the drawing. Smoothing (132, 0 to 50 cells)
-     softens the walls. *Slopes* (each band a ramp from one contour to
-     the next, never leaving the range of its two depths; a region
-     with no contour inside it flat at its own depth) is an optional
-     later slice (44); the slices before it do not depend on it.
+     | Setting | Default | Means | Command line |
+     | --- | --- | --- | --- |
+     | **Top** | 0 | How far the model's highest point is below the stock top. Changing it moves the model and keeps its Depth | `--top` |
+     | **Depth** | 6 mm (1/4 in in an inch project), or half the stock's thickness if less | How deep the relief is, from its highest point to its lowest: above 0. Changing it keeps the Top and moves the bottom | `--depth` |
+     | **Invert** | off: regions go up | Off, each region painted over another stands **higher** (a terrain, or a lake drawn as stacked sheets); on, each stands **deeper** (a lake drawn as nested shapes). The model stays where it is | `--invert` |
 
-176. **Cell size and accuracy.** A drawing has no pixels, so DreamCarve
-     samples its regions onto a square grid of heights; **Cell** is
-     that grid's spacing, 0.1 mm by default. It sets how closely a
-     step's edge follows the drawn curve (within half a cell: 0.05 mm
-     at the default) and how much memory and time the model takes: an
-     A4 drawing at 0.1 mm is about 6.2 million cells (2,100 × 2,970)
-     and an A3 one about 12.5 million, 25 MB at two bytes a cell. Most
-     users never change it, so it is recommended as an advanced
-     setting, shown folded under the sheet's other choices (open
-     question 10).
+     In the sheet and Properties, Invert is one toggle whose caption
+     says what it does, *Regions go up* or *Regions go down*, beside a
+     small stack picture with an arrow. A picture's Invert says white
+     is low; a contour heightmap's says the last painted is low. Both
+     read the same in the project file and on the command line.
 
-     Cell runs from 0.02 to 2 mm and is made coarser when needed so
-     that neither side exceeds 8192 cells (a picture heightmap's
-     limit; the sheet then says the cell it used). A cell takes the
-     depth at its centre, with no blending across an edge, so every
-     floor is exactly its depth (to the stored 16-bit value, within
-     1/65,535 of the model's depth range). Between cell centres the
-     surface is blended as a heightmap's is (132), so a wall is a ramp
-     one cell wide. The book says: *floors exact; edges within one
-     cell; a cutter cannot follow a wall closer than its own radius
-     anyway.* Changing any setting rebuilds the surface and
+     **Why up by default.** The file cannot say, and asking before the
+     preview is not allowed, so a default is chosen and the preview
+     shows it at once: a wrong guess is one click, seen before *Add*.
+     Up is chosen because it is what a picture heightmap does with
+     Invert off (the brighter, or here the later, is higher); because
+     a drawing read as paper cut-outs stands higher where more sheets
+     are laid on; and because the stacked-sheet habit, the usual one
+     for layered maps, reads right that way for lakes and mountains
+     alike. Only nested shapes drawn deepest-inward need Invert.
+
+     **Even by default.** The included regions are spaced evenly over
+     the Depth below the Top, bottom first: with `n` levels counted
+     from the one painted first, level `k` (0 to `n − 1`) is at
+     `Top + Depth × (n − 1 − k) / (n − 1)` below the stock top going
+     up, and `Top + Depth × k / (n − 1)` going down. The **base**,
+     where no included region covers, counts as the first level when
+     any of the rectangle is uncovered, so the stack starts from it:
+     at the bottom going up (the plain round a mountain), at the Top
+     going down (the land round a lake, the decision of 2026-12-08 for
+     the base, open question 9). When the regions cover the whole
+     rectangle the base is not a level. One level alone stands at the
+     Top. The user sets only Top, Depth and Invert; leaving a region
+     out, reordering, or changing Group by spaces the levels again.
+
+     **The regions list** shows each height region in stacking order,
+     bottom first: a swatch (the fill colour), its name (the colour's
+     hex, the group name, the path id or the file name), how many loops
+     and its area, **Include**, and its height, read-only, as **Below
+     top** (how far below the stock top, as Top is measured). Rows can
+     be dragged into another order, and **Reverse order** turns the
+     list over (for files listed top first). Order says which region
+     covers which; Invert keeps the order and turns the heights over.
+     A region left out is as if it were not drawn: what is beneath
+     shows through.
+
+     **Custom heights (advanced).** Folded under the list, **Custom
+     heights** makes each row's Below top editable, and the base's,
+     as a last row *Where nothing is drawn*. Editing one turns the
+     model from even to custom spacing; **Space evenly** turns it
+     back. A custom height belongs to its region, not its place: it
+     follows the region when rows are reordered, and a region left
+     out and included again comes back at its own height. A height
+     typed beyond the Top or the bottom extends the range: Top or
+     Depth reads back the new end, and the other rows keep their
+     heights.
+
+     **When Top, Depth or Invert change after custom heights.** Each
+     custom height is kept as its place in the range, from 0 at the
+     Top to 1 at the bottom. So a new Top moves every height by the
+     same amount; a new Depth **scales** every height in proportion,
+     about the Top; and Invert turns the range over, each place `p`
+     becoming `1 − p`, so the shape is kept upside down. Depth's field
+     help says so: *Custom heights scale with the Depth.* Invert's:
+     *Custom heights turn over with it.*
+
+     **Editable after import.** Every setting, Group by, Top, Depth,
+     Invert, the order, Include, custom heights, Space evenly, Width
+     and Fit to stock, is in the model's Properties after it is added,
+     and on the command line (181). Each change is one undo step and
      recalculates the toolpaths, as any edit.
+
+175. **Steps, cut as terraces; slopes later.** Between regions the
+     surface is **stepped**: each region a flat floor at its height
+     with a vertical wall at its edge, true to the drawing.
+
+     *Cut by a Surface Rough alone.* A Surface Rough adds a level at
+     every **flat** of its models wide enough for its bit (the Surface
+     Rough chapter, "Levels and flats"). A mesh's flats are its level
+     faces; until now a heightmap had none (`rough.rs:205`). A contour
+     heightmap's flats are its terraces: each height at which the
+     visible parts of the regions have, together, the least area a
+     flat needs today (`π r²` for the bit's radius `r`). So the rough's
+     levels fall exactly on the terrace heights, with its step-down
+     levels between them where a wall is taller than a step, whichever
+     its Order (by area or by level). Each level is cleared by the
+     Pocket code (`crate::pocket::level`), keeping the bit's radius,
+     and the Leave across, off the section above it, and that section
+     is worked out from the regions themselves, not contoured from a
+     grid: the visible regions higher than the level, united. So with
+     an end mill and Leave 0, the rough leaves every floor flat at its
+     height and every wall upright where it is drawn, its inside
+     corners as round as the bit, which is the finished cut, as for a
+     tray. Nothing is set for it: it is the rule a mesh's flats
+     already follow. A terrace too narrow for the bit is warned of
+     (`surface_floor_collapsed`) and left, as a mesh's is.
+
+     *What a Surface Finish adds.* Nothing on the floors of a stepped
+     model cut by an end mill. It is needed for **Slopes** (below); for
+     a ball-nose look, its rounded edges and scallops; or after a rough
+     that leaves a skin, where its cleanup of the terraces' walls and
+     floors (146) takes the skin off. The book says: *a stepped contour
+     heightmap is roughed and done; finish it only for slopes or a
+     rounded look.*
+
+     *Slopes* (each band a ramp from one contour to the next, never
+     leaving the range of its two heights; a region with no contour
+     inside it flat at its own height) is an optional later slice
+     (44); the slices before it do not depend on it. A sloped model
+     has no flats but its flat regions, and is finished as any relief.
+     A picture heightmap's Smoothing and Curve work on pixels and do
+     not apply: a contour heightmap has neither.
+
+176. Withdrawn (2026-12-10): heights are computed from the vectors
+     (171); there is no cell to set.
 
 177. **Size and units.** The size comes from the SVG's `width` and
      `height` with their units and its `viewBox`, as the SVG import
      reads it today; a size in px or none is read at 96 per inch and
      the facts line says so. **Width** (Height locked to the drawing's
      proportions unless unlocked) scales the model, and **Fit to
-     stock** scales it to the stock's inside, proportions kept. Depths
+     stock** scales it to the stock's inside, proportions kept. Heights
      are not scaled by the plan size.
 
 178. **What is read, and what is refused.** Read: every closed shape
      with a fill, after transforms, `use` and CSS. Listed in a note and
-     left out: text, images and unfilled shapes. Problems (each named,
-     inline; the model is not added while an error stands):
+     left out: text, images, unfilled shapes, and any part of a region
+     outside the page. Problems (each named, inline; the model is not
+     added while an error stands):
 
      | Problem | Kind | When |
      | --- | --- | --- |
@@ -187,8 +318,8 @@ exported. Its regions and depths stay editable in its Properties.
      | `contour_too_many_regions` | error | more than 256 height regions, more than 200,000 loops, or more vertices than an import may have (5,000,000) |
      | `contour_depth_out_of_stock` | error | S31 |
      | `contour_files_page_differs` | error | 173 |
-     | `contour_depths_equal` | warning | two neighbouring included regions at the same depth: their edge will not show |
-     | `contour_region_new` | warning | 179: a region an update added, at a depth DreamCarve chose |
+     | `contour_depths_equal` | warning | two regions that meet are at the same height: their edge will not show |
+     | `contour_region_new` | warning | 179: a region an update added, at a height DreamCarve chose |
 
      A path that crosses itself is read by its fill rule, which
      defines it exactly. A file the SVG reader refuses today is
@@ -198,16 +329,17 @@ exported. Its regions and depths stay editable in its Properties.
 
 179. **Update from the file.** A contour heightmap's source is its file
      or files (136). Update (138) reads them again and keeps Group by,
-     the order, Include, the depths, Base and Cell when the regions
-     still **match**: the same keys (colour, group, path id or file) in
-     the same stacking order. Geometry may change freely, and the
-     update's line says *regions changed: 3 of 8*. When the keys
-     differ, a key still present keeps its depth and Include; a new
-     key is placed where the file puts it, given the depth of the
-     region beneath it, and raised as `contour_region_new` until its
-     depth is edited or confirmed; a key gone is listed. Automatic
-     following (139) applies an update only when the keys match;
-     otherwise it offers it.
+     the order, Include, Top, Depth, Invert and any custom heights
+     when the regions still **match**: the same keys (colour, group,
+     path id or file) in the same stacking order. Geometry may change
+     freely, and the update's line says *regions changed: 3 of 8*.
+     When the keys differ, a key still present keeps its Include and
+     its custom height; a new key is placed where the file puts it
+     and, with even spacing, spaced with the rest; with custom
+     heights, given the height of the region beneath it and raised as
+     `contour_region_new` until its height is edited or confirmed; a
+     key gone is listed. Automatic following (139) applies an update
+     only when the keys match; otherwise it offers it.
 
 180. **Part of the model flow.** A contour heightmap is not a separate
      import, mode or wizard: it is what the model entry points make of
@@ -216,13 +348,26 @@ exported. Its regions and depths stay editable in its Properties.
      `dreamcarve model add` take `.svg` beside meshes and pictures, one
      file or several. The sheet is the model sheet of 128, in place
      with no OK/Cancel form; for an SVG it shows the 3D preview and
-     beside it the plan tinted by depth, Group by, the regions table of
-     174, Deepest, Base, Smoothing, Width and Fit to stock, Cell under
-     the advanced choices, and a facts line (size, regions, loops,
-     cell, grid). Each Problem stands under the row or field it is
-     about, and *Add* is disabled with the first error as its reason.
-     Once added, the same controls are in the model's Properties under
-     its Source, edited in place as a picture heightmap's settings are.
+     beside it the plan tinted by height, Group by, Top, Depth, Invert
+     with its caption, the regions list of 174 with Custom heights
+     folded under it, Width and Fit to stock, and a facts line (size,
+     regions, loops, vertices). Each Problem stands under the row or
+     field it is about, and *Add* is disabled with the first error as
+     its reason. Once added, the same controls are in the model's
+     Properties under its Source, edited in place as a picture
+     heightmap's settings are.
+
+     The preview and the Simulate step's Model layer draw the model as
+     its own solid, worked out from the regions, not from samples:
+     each visible part of a region a flat top at its height, its
+     outline's edges walls down to the model's bottom, the rectangle's
+     sides and a flat underside (the amendment of 2026-12-06 to
+     ADR-0003: a heightmap is drawn as the solid under its surface).
+     Where two parts meet, the lower one's wall is hidden by the
+     higher, so every step is drawn as an upright wall exactly where
+     the drawing has its edge. A top is triangulated with its holes;
+     a model of 300,000 vertices is about a million triangles, drawn
+     as a mesh of that size is.
 
      **The entry point decides, never the file.** An SVG is also what
      the 2D import reads. The 2D entry points are unchanged and keep
@@ -233,14 +378,84 @@ exported. Its regions and depths stay editable in its Properties.
      for an existing SVG import.
 
 181. **On the command line.** `dreamcarve model add <project> <file>…`
-     with `--group colour|layer|path|file`, `--deepest`, `--base`,
-     `--depths d1,d2,…` (bottom first, included regions only),
+     with `--group colour|layer|path|file`, `--top`, `--depth`,
+     `--invert`, `--below-top d1,d2,…` (custom heights, bottom first,
+     included regions only, then the base's if it shows),
      `--leave-out n,…` (1-based, in stacking order), `--reverse`,
-     `--cell`, `--smoothing`, `--width`. `model list` prints the
-     regions table with each key and depth. `model set <project>
-     <model> --region <n> --depth <d>` (and `--include`, `--exclude`)
-     edits one row. An error stops the command with its name and
-     message, as validation does.
+     `--width`. `model list` prints the regions table with each key,
+     Include and Below top, and whether the spacing is even or custom.
+     `model set <project> <model>` takes `--top`, `--depth`,
+     `--invert` / `--no-invert` and `--space-evenly` as for the model,
+     and `--region <n>` with `--below-top <d>`, `--include` or
+     `--exclude` for one row. An error stops the command with its name
+     and message, as validation does.
+
+### Heights from the vectors
+
+How 171's height is worked out, and what it costs. No setting.
+
+- **Visible parts, once.** When the model is read, and again only when
+  Group by, the order, Include or the source change, each included
+  region's visible part is worked out: its area, clipped to the
+  rectangle, less the union of the included regions painted over it
+  (`dc_geometry::difference` and `union`). The base's part is the
+  rectangle less all of them. The parts are disjoint and together are
+  the rectangle, each with a height; Top, Depth, Invert and custom
+  heights change only the heights, not the parts. This is the flat
+  map every reader uses; nothing finds a topmost region at a point
+  any more.
+- **An index of edges.** The parts' edges go into a uniform grid of
+  buckets about 1 mm across (capped at 4096 a side), each bucket
+  listing the edges that reach it and each edge carrying its part's
+  height, as the kept outline's index does today
+  (`dc_cam::surface::kept::Outline`).
+- **Height at a point:** the height of the part that holds it, found
+  by counting the edges a ray to the right crosses in the point's row
+  of buckets, by part. Consecutive points along one row, as
+  `HeightGrid::from_fn` asks them, reuse that row's sorted crossings,
+  so after the first each costs a binary search.
+- **Highest over a cell**, what the surface grids, the fine tiles and
+  the simulation ask: the height at the cell's middle, raised to the
+  height of every part with an edge that reaches more than a
+  billionth of a cell into the cell. Exact for a stepped surface:
+  every part that reaches into a cell either holds its middle or has
+  an edge inside it. Never below the surface, and never above it by
+  any amount, unlike a picture's blend.
+- **A section at a level** (a Surface Rough's, a Waterline's): the
+  visible parts higher than the level, united, thinned within the
+  operation's tolerance as a mesh's section is. Built once for all
+  levels from the highest part down, each one more part united to the
+  last.
+
+**What it costs.** A large map, 300 regions, 3,000 loops and 300,000
+edges on an A3 page (297 × 420 mm), and a horizontal line crossing
+150 to 300 of them: a row of buckets 1 mm high then holds 300 to 600
+edges.
+
+- A point asked alone costs that row: a few hundred edge tests.
+  Asked naively at every fine cell a Parallel finish can reach,
+  78 million of 0.04 mm on A3, that would be some 10¹⁰ tests, tens of
+  seconds. That is why rows are reused: per row of fine cells the
+  crossings are sorted once, a few hundred, and each cell then costs
+  a lookup and the few edges in its own bucket. A tile of 64 × 64 fine
+  cells costs about 64 × 500 + 4,096 ≈ 36,000 steps, and the 19,000
+  tiles of an A3 page together about 7 × 10⁸, under a second on one
+  core, if a finish reaches every one. That is of the order a picture
+  heightmap's exact `highest_over` costs today, a few tens of steps a
+  cell.
+- A coarse surface grid of the 4 million cells allowed
+  (`MAX_SURFACE_CELLS`) is some 2,000 rows of a few thousand steps:
+  tens of milliseconds. The simulation's kept surface is the same.
+- The visible parts: one difference and one union a region, a few
+  seconds at most for 300 regions of 1,000 edges each, done when the
+  regions change and not when a height does.
+- Memory: 300,000 edges at two `f64` points and a height, under
+  10 MB with the index; the picture of the 2026-12-08 draft was
+  25 MB for A3 at its default cell, and lost the edges.
+
+The slice's benchmark (acceptance 211) holds these figures; a build
+more than twice as slow on the reference machine is a finding to fix,
+not a test that fails on a busy CI runner.
 
 ### Importer gaps closed on the way
 
@@ -281,6 +496,23 @@ Prerequisites found by reading the SVG reader, in
      the steps). Nothing is run. A `.dxf` given to the 2D entry points
      is read as a drawing exactly as today.
 
+## ADR-0003
+
+A stepped contour heightmap has one height over each point of the
+plan, so it is a heightfield and fits the decision. The ADR does not
+assume a model is gridded: its decision is about the simulated stock,
+which stays a grid, and its amendment of 2026-12-06 says a heightmap
+"is drawn as the solid under its surface, flat underneath", which 180
+does from the regions. The visible parts are 2D booleans of outlines,
+which the amendment of 2026-12-02 already counts as kept material
+("outlines and heights"), not solid modelling. **No amendment is
+needed.** If the maintainer wants the kinds named, one line under the
+amendment of 2026-12-06 would do:
+
+> A heightmap's surface is given by a picture's pixels or, for a
+> contour heightmap, by filled regions each at one height; either is
+> one height a point of the plan, and neither needs CSG.
+
 ## Not in this sub-phase
 
 Decided 2026-12-08. The analysis is kept so either can be taken up
@@ -318,12 +550,14 @@ later.
 - Writing a contour heightmap back out as vectors or as a picture.
 - Cutting each layer from its own sheet as 2.5D parts (a Profile per
   region, which the 2D import already allows).
-- Any change to the surface operations, the simulation, or G-code.
+- Any change to how the surface operations cut a mesh or a picture
+  heightmap, to the simulation's stock, or to G-code. The rough's
+  levels at terraces (175) are the rule meshes already follow.
 
 ## Acceptance tests
 
 Numbered from 208. Every drawing is generated by the test (the test
-part, below), so every depth has a closed-form answer.
+part, below), so every height has a closed-form answer.
 
 208. **SVG regions** (171, 172, 182, 183). The generated SVG, with a
      DOCTYPE line, fills by class in a `<style>` CDATA block, one path
@@ -336,52 +570,83 @@ part, below), so every depth has a closed-form answer.
      make the same model as the single file, to the byte of its stored
      data; `L10` sorts after `L9`; a file with a different page raises
      `contour_files_page_differs` naming it.
-211. **Heights** (171, 174, 176). At 10,000 random points more than one
-     cell from any drawn edge, the height equals the closed-form depth
-     within 1/65,535 of the depth range, for one file and per-file
-     input; outside every region it is the base; outside the
-     rectangle, the edge height; no point is outside the range of the
-     two depths that meet nearest it.
-212. **Defaults and the table** (174). Five regions get 0 to Deepest
-     evenly, bottom deepest; Reverse turns them over; leaving one out
-     shows the one beneath; Space evenly after an edit; Top moves all
-     depths together; each is one undo step.
-213. **Resolution** (176). A 300 mm drawing gets a 0.1 mm cell; a
-     1200 mm one is coarsened to fit 8192 cells and says so; a step's
-     wall lies within half a cell of the drawn line on every row.
+211. **Heights from the vectors** (171, "Heights from the vectors").
+     At 10,000 random points more than 0.01 mm from any drawn edge,
+     the height equals the closed-form height to within 10⁻⁹ mm, for
+     stacked sheets and nested shapes, one file and per-file input;
+     outside every region it is the base; outside the rectangle, the
+     edge's height. For 10,000 random cells of 0.04 to 2 mm, the
+     highest over the cell equals the oracle's highest (the highest of
+     every band the cell reaches into), and never less than the height
+     at any of 1,000 points of the cell. A wall lies within 0.01 mm of
+     the formula on every row. A benchmark of the large map of
+     "What it costs" (generated) records the coarse grid, the fine
+     tiles of a whole A3 page and the visible parts against the
+     figures there.
+212. **Up or down, Top, Depth, and the table** (174). Five nested
+     regions and an uncovered margin get six levels spaced evenly
+     from Top over Depth: going up the margin lowest, going down the
+     margin at the Top; stacked sheets covering the page get five, the
+     base no level. Invert turns them over and keeps Top and Depth;
+     Reverse order changes which region covers which and Invert does
+     not. Leaving one out shows the one beneath and spaces the rest.
+     With custom heights: Top moves all by one amount; Depth 10 → 15
+     scales every custom height by 1.5 about the Top; Invert maps each
+     place `p` to `1 − p`; a custom height follows its region through
+     a reorder and back through leave-out and include; a height typed
+     past the bottom extends Depth; Space evenly restores even
+     spacing. Each change is one undo step, in Properties and through
+     `model set`.
+213. Withdrawn (2026-12-10): heights are computed from the vectors;
+     there is no cell.
 214. **Slopes** (175, slice 44 only). Between two concentric circles
-     the depth along a radius is linear within one cell; the inner
+     the height along a radius is linear within 0.01 mm; the inner
      pool is flat; no point leaves its two neighbours' range.
 215. **Problems and refusals** (178, 187). Each Problem of 178 is
      raised by the smallest drawing that should raise it and by no
-     fixture that should not; text, images and unfilled shapes go to
-     the note; an open path, too many regions, a compressed SVG and an
-     SVG with an internal subset are refused with the project
-     unchanged; an EPS and a DXF given as a model are refused naming
-     the route, nothing read past the name; the same DXF given to the
-     2D import reads as before.
+     fixture that should not; text, images, unfilled shapes and a
+     region's part off the page go to the note; an open path, too many
+     regions, a compressed SVG and an SVG with an internal subset are
+     refused with the project unchanged; an EPS and a DXF given as a
+     model are refused naming the route, nothing read past the name;
+     the same DXF given to the 2D import reads as before.
 216. **Update** (179). The SVG regenerated with one curve moved keeps
-     every depth and offers the update with *regions changed: 1 of
-     5*; with a region added, it is placed by the file's order with
-     `contour_region_new`; with one removed, it is listed; with *Update
-     automatically* on, the first applies and the second waits.
-217. **A contour heightmap cuts as a heightmap does** (171). The same
-     surface stored as a 16-bit picture heightmap gives byte-equal
-     Surface Rough and Surface Finish programs.
+     Top, Depth, Invert and every custom height and offers the update
+     with *regions changed: 1 of 5*; with a region added, it is placed
+     by the file's order (spaced with the rest when even, with
+     `contour_region_new` when custom); with one removed, it is
+     listed; with *Update automatically* on, the first applies and the
+     second waits.
+217. **The terraces are cut flat** (171, 175). For the test part:
+     the Surface Rough's levels include every terrace height (plus
+     Leave down) and no other level that is not a step-down or the
+     floor, whichever its Order; each level's protected section equals
+     the union of the visible parts above it within the thinning
+     tolerance; with a 1/4 in end mill and Leave 0, the simulated
+     floors are at their heights within 0.001 mm wherever the bit
+     reaches, and the walls within 0.01 mm plus the bit's radius in
+     inside corners. The same terraces given as a generated extruded
+     mesh get the same levels and grids within 10⁻⁶ mm. A terrace
+     narrower than the bit raises `surface_floor_collapsed`. A Surface
+     Finish after the rough cuts nothing below the terraces (gouge
+     check clean).
 218. **Programs** (171, S23–S27, S31). The test part exports on all six
-     post-processors; every program passes the safety pass; a depth
-     below the stock bottom refuses export.
-219. **The model flow and the CLI** (180, 181). Through the
-     accessibility tree: an SVG chosen by *Add model* and by *New from
-     model…* opens the model sheet with Group by, the table with
-     Include, Depth, Reverse and Space evenly, Deepest, Base, Cell
-     under the advanced choices, each Problem under its row, *Add*
-     disabled with its reason; the added model's Properties show the
-     same controls. The same SVG through *Add Drawing to Project…*,
-     *New from drawing…* and a drop makes shapes as before, byte-equal
-     to the project the last release makes. `model add`, `list` and
-     `set` give the app's project file. Pictures of every state are in
-     `docs/specs/phase-7/review/`.
+     post-processors; every program passes the safety pass; a Top or
+     a Depth or a custom height that puts any level past the stock
+     refuses export.
+219. **The model flow, the drawing and the CLI** (180, 181). Through
+     the accessibility tree: an SVG chosen by *Add model* and by *New
+     from model…* opens the model sheet with Group by, Top, Depth,
+     Invert and its caption, the regions list with Include, Below top,
+     Reverse order and Custom heights folded, each Problem under its
+     row, *Add* disabled with its reason; the added model's Properties
+     show the same controls. The drawn solid's tops are at the
+     regions' heights and its walls on their outlines within 0.01 mm,
+     with no triangle off the rectangle. The same SVG through *Add
+     Drawing to Project…*, *New from drawing…* and a drop makes shapes
+     as before, byte-equal to the project the last release makes.
+     `model add`, `list` and `set` give the app's project file.
+     Pictures of every state are in `docs/specs/phase-7/review/`.
 
 ## Safety requirements
 
@@ -390,19 +655,23 @@ the stock bottom or the floor), S24 (the cutter stays out of the
 model), S25 (kept material), S26 (descents as plunges) and S27 (no
 silent update) cover it as they cover a picture. New:
 
-- **S31 A typed depth stays in the stock.** Each included region's
-  depth and the base are typed by the user, unlike a mesh whose shape
-  comes from its file. A depth above the stock top or below the stock
-  bottom is an error (`contour_depth_out_of_stock`, naming the region
-  and the depth) that stops export; it is never clamped. Clamping
-  would cut two different depths as one terrace without a word, and a
-  depth past the stock is almost always a typing slip or a unit
-  mistake. Checked in validation and on the Export step, and on the
-  written programs by the existing safety pass (acceptance 218).
+- **S31 A typed height stays in the stock.** A contour heightmap's
+  heights are typed by the user (Top, Depth, custom heights), unlike a
+  mesh whose shape comes from its file. A level, the base's included,
+  above the stock top or below the stock bottom is an error
+  (`contour_depth_out_of_stock`, naming the region and its height)
+  that stops export; it is never clamped. Clamping would cut two
+  different heights as one terrace without a word, and a height past
+  the stock is almost always a typing slip or a unit mistake. This is
+  stricter than a picture heightmap, whose Top above the stock is a
+  warning (the decision of 2026-12-08, open question 5). Checked in
+  validation and on the Export step, and on the written programs by
+  the existing safety pass (acceptance 218).
 
 The Safety chapter's 3D section gains one paragraph: a terraced relief
-has vertical walls, which a ball nose leaves rounded by its radius and
-a Surface Rough leaves stepped by its step-down.
+has vertical walls, which an end mill leaves upright with inside
+corners as round as the bit, and a ball nose leaves rounded by its
+radius.
 
 ## Test part
 
@@ -412,35 +681,44 @@ writes, 200 × 140 mm: five nested closed curves, each
 plus one circular island 8 mm across inside the second band, and the
 page rectangle. Written as SVG (curves as cubic Béziers within
 0.001 mm of the formula) as stacked sheets (each layer the page
-rectangle with the curve inside cut out, `evenodd`, deepest first) and
-again as nested discs painted largest first; in one file and one file
-per region; in millimetres and in inches. Depth at a point: the depth
-of the innermost curve containing it, by the polar test
-`|p − c| < r(θ)`, the island's ring excepted. Default depths 0 to
-7.5 mm in 1.5 mm steps. The generator lives with the importer's test
-support and `tools/`; no outside drawing is used.
+rectangle with the curve inside cut out, `evenodd`, deepest first;
+read with Invert off) and again as nested shapes painted largest first
+(read with Invert on); in one file and one file per region; in
+millimetres and in inches. Height at a point: by the polar test
+`|p − c| < r(θ)`, the band of the innermost curve containing it, the
+island's ring excepted. Top 0, Depth 7.5 mm: bands 1.5 mm apart. The
+generator lives with the importer's test support and `tools/`; no
+outside drawing is used. A mountain fixture is the same curves read
+the other way up.
 
-Cut in MDF: Surface Rough with a 1/4 in end mill, Surface Finish
-Parallel with a 1/8 in ball nose. Success: each terrace floor measures
-within 0.2 mm of its depth; each wall stands within 0.5 mm of where it
-is drawn; the island stands. A tester may carve a design of their own
-at the bench; only the generated pond is in the repository, and no
+Cut in MDF: Surface Rough with a 1/4 in end mill, Leave 0, alone;
+then, on a second blank, the same rough and a Surface Finish Parallel
+with a 1/8 in ball nose. Success: each terrace floor measures within
+0.2 mm of its height; each wall stands within 0.5 mm of where it is
+drawn; the island stands. A tester may carve a design of their own at
+the bench; only the generated pond is in the repository, and no
 purchased design is committed, pictured or named.
 
 | Part | Date | Outcome | Deviation |
 | --- | --- | --- | --- |
-| Layered pond (steps) | | | |
+| Layered pond (rough alone) | | | |
+| Layered pond (rough and finish) | | | |
 | Layered pond (slopes), if slice 44 is built | | | |
 
 ## Documentation deliverables
 
 - Quick start: **Carve a layered map** (the generated pond, SVG to cut
-  part, with the depth table).
+  part with a Surface Rough alone: Top, Depth, and Invert if the
+  preview is upside down).
 - User guide, Models chapter: a section **Contour heightmaps** (which
-  files work, Group by, the depth table, cell size and accuracy, one
-  file per layer, updating, why the model entry points read SVG and
-  the drawing entry points make shapes, and how to save an EPS or DXF
-  as SVG).
+  files work, Group by, up or down and why up is the default, Top and
+  Depth as for a picture, even spacing and custom heights and what
+  happens to them when Depth or Invert change, accuracy to the
+  drawing, one file per layer, updating, why the model entry points
+  read SVG and the drawing entry points make shapes, and how to save
+  an EPS or DXF as SVG).
+- Surface Rough chapter: a contour heightmap's terraces are flats, so
+  a rough alone cuts them.
 - Updated: Importing (the dropped SVG's *Add as a model instead…*),
   Linked models, Safety, The project file, the CLI reference.
 - `CONTEXT.md`: **Contour Heightmap** and **Height Region** (below);
@@ -449,10 +727,13 @@ purchased design is committed, pictured or named.
 Proposed entries:
 
 > **Contour Heightmap**: A heightmap made from an SVG's closed, filled
-> regions, grouped into height regions, each at one depth below the
-> stock top; the surface at a point is the depth of the topmost region
-> over it, the base where none is. Sampled on a square grid of a set
-> cell. Added and linked like any model.
+> regions, grouped into height regions, each at one height; the
+> surface at a point is the height of the topmost region over it, the
+> base where none is, worked out from the regions themselves, never
+> from a picture. Set by Top, Depth and Invert as a picture heightmap
+> is, Invert saying whether a region painted on top stands lower;
+> spaced evenly unless custom heights are set. Added and linked like
+> any model.
 > _Avoid_: Layered relief, vector heightmap, layer (a DXF's, or the
 > Viewport's display toggles), level (a Surface Rough's), band (an
 > Inlay's)
@@ -460,16 +741,17 @@ Proposed entries:
 > **Height Region**: One row of a contour heightmap's table: the
 > regions that share a key (a fill colour, a group, a path, a file),
 > their place in the stacking order, whether they are included, and
-> their depth.
+> their height below the stock top.
 > _Avoid_: Layer, tier, step
 
 ## Exit criteria
 
-- [ ] Acceptance tests 208–219 (209 is withdrawn; 214 only with slice
-      44) green on macOS, then on all three platforms in CI.
+- [ ] Acceptance tests 208–219 (209 and 213 are withdrawn; 214 only
+      with slice 44) green on macOS, then on all three platforms in
+      CI.
 - [ ] S31 has tests in validation and on written programs for all six
       post-processors.
-- [ ] The layered pond cut and its row filled.
+- [ ] The layered pond cut and its rows filled.
 - [ ] The quick start and the section written, with screenshots.
 - [ ] `CONTEXT.md` updated.
 - [ ] The maintainer's review of the working build, with their own
@@ -483,19 +765,20 @@ failing.
 
 | # | Slice | Depends on |
 | --- | --- | --- |
-| 37 | **Generated layered pond**: the SVG generator (one file and per-file, mm and inch), fixtures, closed-form depth oracle | — |
+| 37 | **Generated layered pond**: the SVG generator (stacked sheets and nested shapes, one file and per-file, mm and inch), the mountain fixture, the large map for the benchmark, closed-form height oracle | — |
 | 38 | **SVG regions**: paint, fill rule and group reaching the importer (182); the DOCTYPE test (183); regions in paint order, Group by | 37 |
 | 39 | Withdrawn (DXF, 2026-12-08). | |
-| 40 | **Rasterising to a heightmap**: cell, sampling at centres, base, the rectangle, storage in the project file, S31 in validation | 38 |
-| 41 | **SVG in the model flow**: the model sheet and Properties for an SVG, the regions table, Problems inline, *Add as a model instead…* on a dropped SVG, `model add/list/set` | 40 |
+| 40 | **Heights from the regions**: the contour model kind in `dc-project` and the project file (regions as vectors, Top, Depth, Invert, even or custom heights, base); the visible parts, the edge index, the height at a point and the highest over a cell; every reader of a heightmap taking it (`dc-cam`'s targets, the simulation's kept surface, the top view, validation); S31 in validation; the benchmark | 38 |
+| 41 | **SVG in the model flow**: the model sheet and Properties for an SVG, Top, Depth and Invert, the regions list and Custom heights, Problems inline, the drawn solid (180), *Add as a model instead…* on a dropped SVG, `model add/list/set`, and EPS and DXF named (187) | 40 |
 | 42 | **One file per region and Update**: several sources, match by key, `contour_region_new`, following | 41 |
-| 43 | **EPS and DXF named** (187) | — |
+| 43 | **Terraces for the rough** (175): a contour heightmap's flats and its sections from the regions, so a Surface Rough levels at every terrace; the Surface Rough chapter's paragraph. Was *EPS and DXF named*, moved into 41 (2026-12-10) | 40 |
 | 44 | **Slopes** (175), optional, after `v0.7.1` if not by then | 40 |
 | 45 | **Release `v0.7.1`**: the pond cut, the book, review pictures, exit audit | 37–43 |
 
 ## Open questions
 
-Decided by the maintainer on 2026-12-08, except 10.
+Decided by the maintainer on 2026-12-08 and in their review of
+2026-12-10, except 11 to 13, which this amendment proposes.
 
 | # | Question | Decided |
 | --- | --- | --- |
@@ -503,9 +786,12 @@ Decided by the maintainer on 2026-12-08, except 10.
 | 2 | **DXF**: read layered maps from DXF? | Not for now: this sub-phase reads SVG only, and a `.dxf` given as a model is refused by name (187). Ordinary 2D DXF import is unchanged. See "Not in this sub-phase". |
 | 3 | Steps or slopes by default, and are Slopes built? | Steps by default; Slopes an optional later slice (44). |
 | 4 | Layers laid out side by side in one file: supported? | No. |
-| 5 | A depth past the stock (S31): error or clamp? | An error that stops export, never clamped. |
+| 5 | A height past the stock (S31): error or clamp? | An error that stops export, never clamped. |
 | 6 | Two layers sharing a DXF colour. | Withdrawn (DXF, 2026-12-08). |
 | 7 | **Release.** | A point release after `v0.7.0`: `v0.7.1`. Not part of `v0.7.0`'s exit. |
 | 8 | **The term**, and how it is reached. | **Contour Heightmap** and **Height Region**. It is part of the existing model flow, not a separate import or wizard: the model entry points make one from an SVG, its settings live in the model's Properties, and the 2D entry points keep making shapes (180). |
-| 9 | Default **Base**. | The shallowest region's depth. |
-| 10 | Default **Cell**, and is it shown? | **Open.** What it is for is in 176. Options: 0.05, 0.1 or 0.2 mm. Recommended: **0.1 mm** (edges within 0.05 mm, finer than any cutter follows; an A3 drawing about 12.5 million cells, well inside the 8192-per-side limit), shown as an **advanced** setting folded under the sheet's other choices and in Properties, since most users never change it. |
+| 9 | Default **Base**. | The shallowest region's depth (2026-12-08), for a lake. With up and down both first-class (2026-12-10) it is the level the stack starts from: the Top going down, which is that decision, and the bottom going up (174; see 12). |
+| 10 | Default **Cell**, and is it shown? | Withdrawn (2026-12-10): heights are computed from the vectors; there is no cell (176). |
+| 11 | **Up or down by default.** | **Proposed: up** (Invert off), for the reasons in 174: as a picture with Invert off, as paper cut-outs stack, and right for the stacked-sheet habit whether the map is a lake or a mountain; the preview shows a wrong guess before *Add*. The other choice, down, suits only nested shapes drawn deepest inward. |
+| 12 | **The base going up.** | **Proposed: the lowest level**, so a mountain drawn without a background stands on a plain one step below its lowest band, and its outermost contour shows. The alternative, the bottom region's own height, hides that contour. |
+| 13 | **Smoothing for a contour heightmap.** | **Proposed: none.** Smoothing and Curve work on pixels; softened walls are what Slopes (44) are for. |
