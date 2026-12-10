@@ -2162,3 +2162,129 @@ fn a_frame_tints_a_gouge_and_the_gouge_wins() {
     assert!(near(pixel, gouge_colour), "the tint is back: {pixel:?}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// A heightmap added through the sheet on the window `h`: the gradient
+/// 80 mm wide, White at 0 and Black at 12, inverted when `inverted`
+/// (black then the top).
+fn added_heightmap(h: &mut H, inverted: bool) {
+    drop_file(h, &fixture("models/gradient.png"));
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Add as a model instead…")
+        .click();
+    settle_picture(h);
+    type_in(h, "Width", "80");
+    type_in(h, "White at", "0");
+    type_in(h, "Black at", "12");
+    if inverted {
+        h.get_by_role(Role::Dialog).get_by_label("Invert").click();
+        h.run();
+    }
+    h.get_by_role(Role::Dialog)
+        .get_by_label("Add 1 model")
+        .click();
+    h.run();
+}
+
+/// White at, Black at and Top as Properties show them.
+fn depths_shown(h: &H) -> [String; 3] {
+    ["White at", "Black at", "Top"].map(|label| field_value(h, label))
+}
+
+/// The maintainer's report on phase 7 (2026-12-09): an inverted
+/// heightmap (Black at is its top, so Top shows the same number) whose
+/// White at was changed could not be put back to 0; the field went back
+/// to the old value. 0 is White at equal to Black at, which is refused
+/// (a heightmap needs some height), and the refusal is the field's: the
+/// typed 0 stays with the reason, as every refused number does
+/// (capability 52), and nothing changes.
+#[test]
+fn a_refused_depth_stays_in_its_field_with_the_reason() {
+    let dir = scratch("model-depth-refused");
+    let dialogs = QueuedDialogs::default();
+    let mut h = stocked(&dir, &dialogs);
+    added_heightmap(&mut h, true);
+    assert_eq!(depths_shown(&h), ["12", "0", "0"]);
+    type_in(&mut h, "White at", "5");
+    assert_eq!(depths_shown(&h), ["5", "0", "0"]);
+    let placed = |h: &H| {
+        let placed = h.state().app().project().instances.last().unwrap();
+        (placed.z_top_mm, placed.z_bottom_mm)
+    };
+    assert_eq!(placed(&h), (Some(20.0), Some(15.0)));
+
+    type_in(&mut h, "White at", "0");
+    assert_eq!(field_value(&h, "White at"), "0", "what was typed stays");
+    let white = h.get_by_role_and_label(Role::TextInput, "White at");
+    assert!(
+        white
+            .accesskit_node()
+            .description()
+            .is_some_and(|said| said.contains("a depth other than White at")),
+        "{:?}",
+        white.accesskit_node().description()
+    );
+    assert_eq!(placed(&h), (Some(20.0), Some(15.0)), "nothing changed");
+    // Escape goes back to the value; Black at set elsewhere, White at 0
+    // is taken.
+    h.get_by_role_and_label(Role::TextInput, "White at").focus();
+    h.run();
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert_eq!(field_value(&h, "White at"), "5");
+    type_in(&mut h, "Black at", "3");
+    type_in(&mut h, "White at", "0");
+    assert_eq!(depths_shown(&h), ["0", "3", "0"]);
+    assert_eq!(placed(&h), (Some(20.0), Some(17.0)));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The same report: White at goes back to 0 when Black at is not 0,
+/// with a thickness and without one; passing through Top without
+/// typing writes nothing back; Top moves both depths together.
+#[test]
+fn white_at_goes_back_to_zero_and_top_moves_both_depths() {
+    for thickness in [true, false] {
+        let dir = scratch("model-white-at-zero");
+        let dialogs = QueuedDialogs::default();
+        let mut h = if thickness {
+            stocked(&dir, &dialogs)
+        } else {
+            let mut h = harness(options(&dir.join("config"), None, &dialogs), 1280.0, 900.0);
+            h.run();
+            h
+        };
+        let top_mm = if thickness { 20.0 } else { 0.0 };
+        added_heightmap(&mut h, false);
+        let placed = |h: &H| {
+            let placed = h.state().app().project().instances.last().unwrap();
+            (placed.z_top_mm.unwrap(), placed.z_bottom_mm.unwrap())
+        };
+        assert_eq!(depths_shown(&h), ["0", "12", "0"]);
+        type_in(&mut h, "White at", "2");
+        assert_eq!(depths_shown(&h), ["2", "12", "2"]);
+        type_in(&mut h, "White at", "0");
+        assert_eq!(depths_shown(&h), ["0", "12", "0"], "{thickness}");
+        assert_eq!(placed(&h), (top_mm, top_mm - 12.0));
+
+        // White at typed, then Top clicked into and left untouched.
+        h.get_by_role_and_label(Role::TextInput, "White at").focus();
+        h.run();
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run();
+        h.event(egui::Event::Text("4".to_owned()));
+        h.run();
+        h.get_by_role_and_label(Role::TextInput, "Top").focus();
+        h.run();
+        h.key_press(egui::Key::Tab);
+        h.run();
+        h.run();
+        assert_eq!(depths_shown(&h), ["4", "12", "4"]);
+        assert_eq!(placed(&h), (top_mm - 4.0, top_mm - 12.0));
+
+        // Top moves the model whole: both depths by as much.
+        type_in(&mut h, "Top", "1");
+        assert_eq!(depths_shown(&h), ["1", "9", "1"]);
+        assert_eq!(placed(&h), (top_mm - 1.0, top_mm - 9.0));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

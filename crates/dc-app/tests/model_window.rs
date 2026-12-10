@@ -1130,3 +1130,60 @@ fn the_sheet_shows_the_size_each_unit_comes_to_and_hints_at_a_wrong_one() {
     keys.dedup();
     assert_eq!(keys.len(), 5);
 }
+
+/// The maintainer's report on phase 7 (2026-12-09): a heightmap's White
+/// at, once changed, goes back to 0, in either order of the depths, in
+/// inches, and on the sheet; 0 is refused only where Black at is 0 too,
+/// at Black at on the sheet and by the command in Properties.
+#[test]
+fn white_at_goes_back_to_zero() {
+    let mut harness = relief();
+    // i3 stands from 3 to 6 mm on a 6 mm stock: White at 0, Black at 3.
+    typed(&mut harness, "i3", Field::WhiteAt, "2", false);
+    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "2");
+    typed(&mut harness, "i3", Field::WhiteAt, "0", false);
+    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0");
+    assert_eq!(row_text(&harness, "i3", Field::Top), "0");
+    let placed = &harness.app.project().instances;
+    let i3 = placed.iter().find(|i| i.id == id("i3")).unwrap();
+    assert_eq!((i3.z_top_mm, i3.z_bottom_mm), (Some(6.0), Some(3.0)));
+    // White below Black, and back.
+    typed(&mut harness, "i3", Field::WhiteAt, "5", false);
+    assert_eq!(row_text(&harness, "i3", Field::Top), "3");
+    typed(&mut harness, "i3", Field::WhiteAt, "0", false);
+    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0");
+    // Black at 0 too: refused, and nothing changes.
+    typed(&mut harness, "i3", Field::BlackAt, "0.5", false);
+    let section = models::section(&harness.app, &id("i3")).unwrap();
+    let invert = models::set(&section, ModelEdit::Invert);
+    harness.run(invert).unwrap();
+    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0.5");
+    assert_eq!(row_text(&harness, "i3", Field::BlackAt), "0");
+    let section = models::section(&harness.app, &id("i3")).unwrap();
+    let flat = models::typed(&harness.app, &section, Field::WhiteAt, "0", false).unwrap();
+    let refusal = harness.run(flat).unwrap_err().to_string();
+    assert!(refusal.contains("a depth other than White at"), "{refusal}");
+    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0.5");
+
+    // In inches.
+    let harness = relief();
+    let mut project = harness.app.project().clone();
+    project.display_units = Units::Inch;
+    let mut harness = Harness::from_project(project);
+    typed(&mut harness, "i3", Field::WhiteAt, "0.1", false);
+    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0.1");
+    typed(&mut harness, "i3", Field::WhiteAt, "0", false);
+    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0");
+
+    // On the sheet.
+    let strings = Strings::english();
+    let project = stocked().app.project().clone();
+    let mut sheet = fixture_sheet("models/gradient.png");
+    sheet.set_width_mm(Some(80.0));
+    sheet.set_black_at_mm(Some(12.0));
+    sheet.set_white_at_mm(Some(2.0));
+    assert_eq!(sheet.blocked(&strings, &project), None);
+    sheet.set_white_at_mm(Some(0.0));
+    assert_eq!(sheet.white_at_mm(), Some(0.0));
+    assert_eq!(sheet.blocked(&strings, &project), None);
+}
