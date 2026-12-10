@@ -502,7 +502,7 @@ crates/dc-job/src/{model.rs (place_contour), model/{edit.rs, update.rs, view.rs}
 crates/dc-app/src/{import.rs, models.rs, command/models.rs, sim/model.rs}
 crates/dreamcarve-app/src/panels/{model.rs, model_properties.rs}
 crates/dreamcarve/src/{cli.rs, model.rs}
-tools/contour-pond (new: writes tests/fixtures/contour/ from the generator)
+crates/dc-import/tests/contour_pond.rs (new: holds tests/fixtures/contour/ to the generator; DC_BLESS=1 writes them)
 tests/fixtures/contour/*.svg                                                        (generated)
 ```
 
@@ -538,10 +538,15 @@ over the same `viewBox`. The contour reader fits curves within
 unions flatten arcs within 0.001 mm, so a wall is within 0.01 mm of
 the formula with room for `usvg`'s `f32`.
 
-- `the_pond_is_written_the_same_in_every_build` (the committed files
-  are the generator's bytes; `tools/contour-pond` rewrites them),
+- `the_committed_pond_files_are_the_generators_bytes` (with
+  `DC_BLESS=1` the test writes them, the repository's convention for
+  generated fixtures, so no tool crate is added),
 - `every_curve_is_within_a_micrometre_of_its_formula`,
-- `a_layer_file_has_the_same_page`, `layer_files_sort_naturally`,
+- `a_layer_file_has_the_whole_files_page`, `every_curve_is_on_the_page`,
+  `the_oracle_counts_the_curves_round_a_point`,
+  `the_island_is_clear_of_curves_two_and_three`,
+  `the_large_map_is_the_size_what_it_costs_names` (natural file-name
+  order is slice 42's),
 - the README line under `tests/fixtures/README.md`.
 
 ### SVG regions (slice 38)
@@ -595,8 +600,8 @@ As 219 and 216 list; the test names are fixed when the slice starts.
 
 Each test-first; each ends with the gate green.
 
-37. **The pond.** *Files:* `dc-import` `contour/pond.rs`;
-    `tools/contour-pond`; `tests/fixtures/contour/`. [—]
+37. **The pond.** *Files:* `dc-import` `contour/pond.rs`,
+    `tests/contour_pond.rs`; `tests/fixtures/contour/`. [—]
 38. **SVG regions.** *Files:* `dc-import` `contour.rs`, `lib.rs`,
     `svg.rs` (visibility of helpers); `dc-project` `contour.rs`
     (grouping only). [37]

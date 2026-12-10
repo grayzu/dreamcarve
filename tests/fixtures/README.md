@@ -318,3 +318,18 @@ were imported as arcs (2026-12-01): the circle as 224 straight edges, the
 kind of outline export's arc fitting works on
 (`cli::null_arc_fit_tolerance_exports_the_unfitted_program`). Keep it as
 it is.
+
+## `contour/`
+
+The layered pond of the contour heightmap addendum
+(`docs/specs/phase-7/contour-heightmap.md`, "Test part"): five nested
+curves `r(θ) = Rₖ (1 + 0.15 cos 3θ)` and an island on a 200 × 140 mm
+page, as stacked sheets and as nested shapes, in one file (in mm and in
+inches) and one file a region (`-L1` to `-L6`). DreamCarve's own work,
+written by `dc_import::contour::pond` and held to the same bytes by
+`crates/dc-import/tests/contour_pond.rs`. Do not edit them by hand;
+change the generator and write them again:
+
+```sh
+DC_BLESS=1 cargo test -p dc-import --test contour_pond
+```
