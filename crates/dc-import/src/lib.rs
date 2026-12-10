@@ -16,6 +16,7 @@
 //! makes the result untrustworthy is an [`ImportError`].
 
 pub mod bitmap;
+pub mod contour;
 pub mod dxf;
 pub mod model;
 pub mod prep;
