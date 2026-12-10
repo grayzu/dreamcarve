@@ -42,7 +42,7 @@ use dc_import::model::{HeightsFile, MeshFile, ModelFormat, read_heights, read_me
 use dc_job::JobError;
 use dc_job::model::{
     HeightmapChoice, MeshChoice, ModelEdit, ModelRow, NotFollowed, Placed, Reread, SizeAxis,
-    SizeLock, SourceFile, SourceState, add, apply_update, depths, edit, find_named, instances_of,
+    SizeLock, SourceFile, SourceState, add, apply_update, edit, find_named, instances_of,
     model_rows, place_added, place_heightmap, place_mesh, relink, relinked, update,
 };
 use dc_project::{Group, MeshUnits, Model, ModelShape, Project, UpAxis};
@@ -137,16 +137,17 @@ pub fn mesh_choice(
     width_or_height: bool,
     options: &ModelOptions,
 ) -> Result<MeshChoice, Failure> {
+    refuse_white_and_black(options.white_at, options.black_at)?;
     if width_or_height
-        || options.white_at.is_some()
-        || options.black_at.is_some()
+        || options.top.is_some()
+        || options.depth.is_some()
         || options.invert
         || options.gamma.is_some()
         || options.smoothing.is_some()
     {
         return Err(Failure::usage(
-            "--width, --height, --white-at, --black-at, --invert, --gamma and --smoothing apply \
-             to a picture of heights only",
+            "--width, --height, --top, --depth, --invert, --gamma and --smoothing apply to a \
+             picture of heights only",
         ));
     }
     Ok(MeshChoice {
@@ -157,9 +158,26 @@ pub fn mesh_choice(
     })
 }
 
-/// The choices for a heightmap, from the flags: `--width`, `--white-at`
-/// and `--black-at` are required (a size and a depth are never guessed),
-/// and a flag that belongs to a mesh is a usage error.
+/// `--white-at` and `--black-at`, replaced by `--top`, `--depth` and
+/// `--invert` (the maintainer's decision of 2026-12-09): refused with a
+/// message naming the new flags, not taken as aliases, since the two
+/// signed depths were what confused.
+pub fn refuse_white_and_black(white_at: Option<f64>, black_at: Option<f64>) -> Result<(), Failure> {
+    if white_at.is_some() || black_at.is_some() {
+        return Err(Failure::usage(
+            "--white-at and --black-at are replaced by --top, --depth and --invert: --top is how \
+             far the model's highest point is below the stock top (0 is the stock top), --depth \
+             how deep the relief is from its highest point to its lowest, and --invert makes \
+             white the lowest point",
+        ));
+    }
+    Ok(())
+}
+
+/// The choices for a heightmap, from the flags: `--width` and `--depth`
+/// are required (a size and a depth are never guessed), `--top` is 0,
+/// the stock top, unless given, and a flag that belongs to a mesh is a
+/// usage error.
 pub fn heightmap_choice(
     name: String,
     width: Option<f64>,
@@ -171,25 +189,20 @@ pub fn heightmap_choice(
             "--up and --flip apply to a mesh (.stl, .obj, .3mf) only",
         ));
     }
-    let (Some(width_mm), Some(white_at_mm), Some(black_at_mm)) =
-        (width, options.white_at, options.black_at)
-    else {
+    refuse_white_and_black(options.white_at, options.black_at)?;
+    let (Some(width_mm), Some(depth_mm)) = (width, options.depth) else {
         return Err(Failure::usage(
-            "a picture of heights needs --width, --white-at and --black-at, in mm: its width on \
-             the stock, and how far below the stock top its brightest and its darkest pixel are",
+            "a picture of heights needs --width and --depth, in mm: its width on the stock, and \
+             how deep the relief is from its highest point to its lowest",
         ));
-    };
-    let (white_at_mm, black_at_mm) = if options.invert {
-        (black_at_mm, white_at_mm)
-    } else {
-        (white_at_mm, black_at_mm)
     };
     Ok(HeightmapChoice {
         name,
         width_mm,
         height_mm: height,
-        white_at_mm,
-        black_at_mm,
+        top_mm: options.top.unwrap_or(0.0),
+        depth_mm,
+        inverted: options.invert,
         gamma: options.gamma.unwrap_or(LINEAR_GAMMA),
         smoothing_px: options.smoothing.unwrap_or(0.0),
     })
@@ -626,11 +639,11 @@ fn relink_model(args: &ModelRelinkArgs) -> Result<(), Failure> {
 }
 
 /// `model set`: each flag is one [`ModelEdit`], made in a fixed order
-/// (how the model stands, a heightmap's settings, the sizes, the Top,
-/// the name), and the project is saved once. `--centre` is the window's
-/// *Centre in thickness*, an edit of each instance after the Top. A size, the Top and the
-/// depths are an instance's: they are set on every instance of the
-/// model.
+/// (how the model stands, a heightmap's settings and Invert, the sizes,
+/// the Top, a heightmap's Depth, the name), and the project is saved
+/// once. `--centre` is the window's *Centre in thickness*, an edit of
+/// each instance after the Depth. A size, the Top and the Depth are an
+/// instance's: they are set on every instance of the model.
 fn set(args: &ModelSetArgs) -> Result<(), Failure> {
     let (raw, _) = load_project(&args.dcv)?;
     let (mut project, warnings) = place_requests(&raw).map_err(Failure::error)?;
@@ -645,30 +658,16 @@ fn set(args: &ModelSetArgs) -> Result<(), Failure> {
     } else {
         SizeLock::Locked
     };
-    for instance in &instances {
-        if args.white_at.is_some() || args.black_at.is_some() {
-            // One alone keeps the other where it is.
-            let now = depths(&project, instance).map_err(Failure::error)?;
-            let (white_at_mm, black_at_mm) = match (args.white_at, args.black_at, now) {
-                (Some(white), Some(black), _) => (white, black),
-                (Some(white), None, Some((_, black))) => (white, black),
-                (None, Some(black), Some((white, _))) => (white, black),
-                _ => {
-                    return Err(Failure::usage(
-                        "give both --white-at and --black-at: the model has no depths to keep \
-                         one of",
-                    ));
-                }
-            };
-            edits.push(ModelEdit::Depths {
-                instance: instance.clone(),
-                white_at_mm,
-                black_at_mm,
-            });
+    refuse_white_and_black(args.white_at, args.black_at)?;
+    if let Some(inverted) = args.invert {
+        // Invert says which end is white; asked again, it is no change.
+        if let ModelShape::Heightmap(heightmap) = &model.shape {
+            if heightmap.white_is_high == inverted {
+                edits.push(ModelEdit::Invert);
+            }
+        } else {
+            edits.push(ModelEdit::Invert);
         }
-    }
-    if args.invert {
-        edits.push(ModelEdit::Invert);
     }
     for instance in &instances {
         for (axis, size_mm) in [
@@ -691,6 +690,12 @@ fn set(args: &ModelSetArgs) -> Result<(), Failure> {
                 top_mm,
             });
         }
+        if let Some(depth_mm) = args.depth {
+            edits.push(ModelEdit::Depth {
+                instance: instance.clone(),
+                depth_mm,
+            });
+        }
         if args.centre {
             edits.push(ModelEdit::CentreInThickness {
                 instance: instance.clone(),
@@ -700,7 +705,9 @@ fn set(args: &ModelSetArgs) -> Result<(), Failure> {
     if let Some(name) = &args.name {
         edits.push(ModelEdit::Rename { name: name.clone() });
     }
-    if edits.is_empty() {
+    // `--invert` as the model already is changes nothing, and is no
+    // usage error, as `--flip` the way the model stands is not.
+    if edits.is_empty() && args.invert.is_none() {
         return Err(Failure::usage(if args.unlock {
             "--unlock goes with --size-x, --size-y or --size-z"
         } else {

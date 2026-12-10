@@ -382,7 +382,9 @@ As built in slice 2:
   *Top* is `thickness − z_top_mm`; its lock holds the plan scale and the
   Z scale equal and is the Inspector's own state, on when they agree. A
   heightmap has `h = 1`, so White at and Black at are the two fields,
-  swapped by `white_is_high`. `SetStock` keeps every model's Top when
+  swapped by `white_is_high` (amended 2026-12-09: the fields are Top,
+  Depth `z_top_mm − z_bottom_mm` and Invert `!white_is_high`; the file
+  is unchanged). `SetStock` keeps every model's Top when
   the thickness changes.
 - **The outline** is computed by `dc_job::model` when a model is added,
   turned or updated, and stored as the definition's `profiles`, largest
@@ -731,12 +733,14 @@ pub struct SourceFile { pub path: String, pub stamp: SourceStamp }     // path: 
 pub struct MeshChoice { pub name: String, pub units: Option<MeshUnits>, pub up: UpAxis, pub flipped: bool }
 pub struct HeightmapChoice { pub name: String, pub width_mm: f64, pub height_mm: Option<f64>,
                              pub white_at_mm: f64, pub black_at_mm: f64, pub gamma: f64, pub smoothing_px: f64 }
+// Amended 2026-12-09 (the maintainer's decision): `top_mm, depth_mm, inverted` replace `white_at_mm, black_at_mm`.
 pub fn place_mesh(project: &Project, file: &MeshFile, choice: &MeshChoice, source: Option<&SourceFile>) -> Result<Placed, JobError>;
 pub fn place_heightmap(project: &Project, file: &HeightsFile, choice: &HeightmapChoice, source: Option<&SourceFile>) -> Result<Placed, JobError>;
 pub fn add(project: &Project, placed: &Placed) -> Result<Project, JobError>;
 pub enum ModelEdit { Rename { .. }, Size { instance, axis, size_mm, lock }, Top { instance, top_mm }, Units(..), Up(..), Flipped(..),
                      Turn { x_deg, y_deg }, Footprint { width_mm, height_mm }, Depths { instance, white_at_mm, black_at_mm },
                      Invert, Gamma(..), Smoothing { smoothing_px } }
+// Amended 2026-12-09: `Depth { instance, depth_mm }` (the top stays) replaces `Depths`; `depth()` replaces `depths()`.
 pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Project, JobError>;
 pub fn keep_tops(project: &Project, thickness_before_mm: Option<f64>) -> Project;          // SetStock
 pub fn placement(project: &Project, instance: &InstanceId) -> Result<Placement, JobError>; // size, scale, Top, Bottom
@@ -859,7 +863,8 @@ As built in slice 6 (`dc_job::model`, `dc_app::command::models`,
   stays. `generation::digest` hashes `Model::key` for each target that
   places a model.
 - **`init` reads a PNG or a JPEG as a model only when `--white-at` or
-  `--black-at` is given**; without them it is the picture a Photo
+  `--black-at` is given** (amended 2026-12-09: `--depth`; the two old
+  flags are refused, naming `--top`, `--depth` and `--invert`); without them it is the picture a Photo
   V-Carve carves, as before. A TIFF and a mesh are always a model.
 - **As built in slice 7** (`dc_sim::design`, `dc_job::model::view`,
   `dc_app::{import, models, scene}`, the window):
@@ -2631,7 +2636,8 @@ them:
   As built in slice 7: a mesh also shows the units, the up axis and
   the flip it was added with, to choose again; a heightmap shows Width
   and Height with the proportion link in place of the three sizes
-  (its depth is White at and Black at), then Curve and Smoothing.
+  (its depth is White at and Black at; since 2026-12-09 Depth and
+  Invert), then Curve and Smoothing.
   Source is slice 14's, under the section.
 - **Operations.** A Surface Rough whose two stocks to leave are 0
   shows a hint offering a fifth of the radius of the finish tool that
@@ -2734,6 +2740,7 @@ to rounding.
 `a_mirrored_instance_is_the_mirror_image` (port:
 `importedModelTransform.test.ts`, the five transforms; acc 164),
 `white_at_and_black_at_are_the_two_heights_and_invert_swaps_them`
+(since 2026-12-09 `top_depth_and_invert_place_a_heightmap`)
 (acc 165), `a_model_records_its_source_relative_to_the_project` (acc
 169), `a_profile_cuts_round_a_models_outline_with_tabs` (functional
 134); `dreamcarve` `tests/cli/model.rs`: `add_list_set` (acc 193).

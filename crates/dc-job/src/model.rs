@@ -169,11 +169,15 @@ pub struct HeightmapChoice {
     /// The footprint's height, mm; `None` follows the picture's
     /// proportions.
     pub height_mm: Option<f64>,
-    /// How far below the stock top the brightest pixel is, mm.
-    pub white_at_mm: f64,
-    /// How far below the stock top the darkest pixel is, mm. Either may
-    /// be the deeper.
-    pub black_at_mm: f64,
+    /// Top: how far below the stock top the model's highest point is,
+    /// mm; negative is above the stock (the maintainer's decision of
+    /// 2026-12-09, which replaced White at and Black at).
+    pub top_mm: f64,
+    /// Depth: the relief's height from its top to its bottom, mm, above
+    /// 0.
+    pub depth_mm: f64,
+    /// Invert: white is the low end. Off, white is the top.
+    pub inverted: bool,
     /// The curve: 1 is linear.
     pub gamma: f64,
     /// The smoothing's radius, pixels; 0 is none.
@@ -234,14 +238,15 @@ pub fn place_mesh(
 
 /// The model of the picture of heights `file`, placed for `project`
 /// (functional spec, capability 132): its footprint's bottom-left corner
-/// at the stock's, its brightest pixel `choice.white_at_mm` below the
-/// stock top and its darkest `choice.black_at_mm`. The picture is stored
+/// at the stock's, its highest point `choice.top_mm` below the stock top
+/// and its lowest `choice.depth_mm` under that; white is the top unless
+/// `choice.inverted`. The picture is stored
 /// as a 16-bit grayscale PNG whatever the file was.
 ///
 /// # Errors
 ///
 /// [`JobError::ModelSetting`] for a width, a height, a depth, a curve or
-/// a smoothing that cannot be used, and for White at equal to Black at;
+/// a smoothing that cannot be used, and for a Depth that is not above 0;
 /// [`JobError::ModelOutOfRange`] for a footprint past
 /// [`MAX_COORDINATE_MM`]; [`JobError::Picture`] when the picture cannot
 /// be encoded.
@@ -523,33 +528,39 @@ fn footprint_mm(
     Ok((width_mm, height_mm))
 }
 
-/// The heights above the stock's bottom of a heightmap whose white is
-/// `white_at_mm` below `top_mm` and whose black is `black_at_mm`:
-/// whether white is the high end, then the top and the bottom.
+/// The heights above the stock's bottom of a heightmap whose highest
+/// point is `top_mm` below `stock_top_mm` and whose relief is
+/// `depth_mm` deep: its top, then its bottom.
 fn heightmap_heights(
+    stock_top_mm: f64,
     top_mm: f64,
-    white_at_mm: f64,
-    black_at_mm: f64,
-) -> Result<(bool, f64, f64), JobError> {
-    if !white_at_mm.is_finite() {
-        return Err(setting("white_at_mm", white_at_mm, "a depth in mm"));
+    depth_mm: f64,
+) -> Result<(f64, f64), JobError> {
+    if !top_mm.is_finite() {
+        return Err(setting("top_mm", top_mm, "a depth in mm"));
     }
-    if !black_at_mm.is_finite() {
-        return Err(setting("black_at_mm", black_at_mm, "a depth in mm"));
+    let z_top_mm = round_length_mm(stock_top_mm - top_mm);
+    let z_bottom_mm = bottom_under(z_top_mm, depth_mm)?;
+    Ok((z_top_mm, z_bottom_mm))
+}
+
+/// The bottom of a relief `depth_mm` deep under its top `z_top_mm`,
+/// rounded as every stored length is.
+///
+/// # Errors
+///
+/// [`JobError::ModelSetting`] for a Depth that is not above 0, or that
+/// rounds to none.
+pub(crate) fn bottom_under(z_top_mm: f64, depth_mm: f64) -> Result<f64, JobError> {
+    let z_bottom_mm = round_length_mm(z_top_mm - depth_mm);
+    if !(depth_mm.is_finite() && depth_mm > 0.0 && z_bottom_mm < z_top_mm) {
+        return Err(setting(
+            "depth_mm",
+            depth_mm,
+            "a length above 0: a heightmap needs some height",
+        ));
     }
-    let white_mm = round_length_mm(top_mm - white_at_mm);
-    let black_mm = round_length_mm(top_mm - black_at_mm);
-    if white_mm > black_mm {
-        Ok((true, white_mm, black_mm))
-    } else if black_mm > white_mm {
-        Ok((false, black_mm, white_mm))
-    } else {
-        Err(setting(
-            "black_at_mm",
-            black_at_mm,
-            "a depth other than White at: a heightmap needs some height",
-        ))
-    }
+    Ok(z_bottom_mm)
 }
 
 /// What a heightmap of `width_px × height_px` pixels would be on a
@@ -561,7 +572,7 @@ fn heightmap_heights(
 /// # Errors
 ///
 /// [`JobError::ModelSetting`] for a width, a height, a depth, a curve or
-/// a smoothing that cannot be used, and for White at equal to Black at;
+/// a smoothing that cannot be used, and for a Depth that is not above 0;
 /// [`JobError::ModelOutOfRange`] and [`JobError::ModelFlat`] for heights
 /// that cannot be stored.
 pub fn check_heightmap(
@@ -573,8 +584,7 @@ pub fn check_heightmap(
     let footprint = footprint_mm(Some(choice.width_mm), choice.height_mm, width_px, height_px)?;
     check_gamma(choice.gamma)?;
     check_smoothing(choice.smoothing_px)?;
-    let (_, z_top_mm, z_bottom_mm) =
-        heightmap_heights(top_mm, choice.white_at_mm, choice.black_at_mm)?;
+    let (z_top_mm, z_bottom_mm) = heightmap_heights(top_mm, choice.top_mm, choice.depth_mm)?;
     check_heights(&choice.name, z_top_mm, z_bottom_mm)?;
     Ok(footprint)
 }
@@ -595,9 +605,9 @@ fn heightmap_piece(
     )?;
     check_gamma(choice.gamma)?;
     check_smoothing(choice.smoothing_px)?;
-    let (white_is_high, z_top_mm, z_bottom_mm) =
-        heightmap_heights(top_mm, choice.white_at_mm, choice.black_at_mm)?;
+    let (z_top_mm, z_bottom_mm) = heightmap_heights(top_mm, choice.top_mm, choice.depth_mm)?;
     check_heights(&choice.name, z_top_mm, z_bottom_mm)?;
+    let white_is_high = !choice.inverted;
     Ok(Piece {
         name: choice.name.clone(),
         source: source.map(|file| model_source(file, 0)),
@@ -869,27 +879,20 @@ pub fn placement_with(
     })
 }
 
-/// A heightmap's White at and Black at as its instance `instance` places
-/// it, `(white_at_mm, black_at_mm)`: how far below the stock top its
-/// brightest and its darkest pixel are, the top at the stock's bottom
-/// while it has no thickness (0). `None` for a mesh.
+/// A heightmap's Depth as its instance `instance` places it: the
+/// relief's height from its top to its bottom, mm. `None` for a mesh,
+/// whose height is its Size Z.
 ///
 /// # Errors
 ///
 /// As [`placement`].
-pub fn depths(project: &Project, instance: &InstanceId) -> Result<Option<(f64, f64)>, JobError> {
+pub fn depth(project: &Project, instance: &InstanceId) -> Result<Option<f64>, JobError> {
     let (instance, model) = placed_model(project, instance)?;
-    let ModelShape::Heightmap(heightmap) = &model.shape else {
+    if !matches!(model.shape, ModelShape::Heightmap(_)) {
         return Ok(None);
-    };
-    let thickness_mm = stock_top_mm(project);
+    }
     let (top, bottom) = heights_of(instance)?;
-    let (high_at, low_at) = (thickness_mm - top, thickness_mm - bottom);
-    Ok(Some(if heightmap.white_is_high {
-        (high_at, low_at)
-    } else {
-        (low_at, high_at)
-    }))
+    Ok(Some(top - bottom))
 }
 
 /// The mesh of the instance `instance` where the project puts it:

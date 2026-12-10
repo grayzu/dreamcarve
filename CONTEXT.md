@@ -144,10 +144,12 @@ _PureCutCNC_: `stl` feature kind, "imported model"
 **Heightmap**:
 A model defined by a grayscale picture (PNG, JPEG, or TIFF of 8 or 16
 bits, or of 32-bit float or signed heights): each pixel's brightness is a
-height. Its settings are Width and Height on the stock, White at and Black
-at (how far below the stock top the brightest and the darkest pixel are,
-either the deeper), Invert, Curve (a gamma) and Smoothing (a blur in
-pixels). Outside its rectangle the surface continues flat at the height
+height. Its settings are Width and Height on the stock, Top (how far its
+highest point is below the stock top), Depth (the relief's height, top to
+bottom), Invert (white is the lowest point), Curve (a gamma) and
+Smoothing (a blur in pixels). White at and Black at, two signed depths,
+were replaced by Top, Depth and Invert (the maintainer's decision of
+2026-12-09). Outside its rectangle the surface continues flat at the height
 of the nearest point of its edge. Stored as a 16-bit gray PNG with the value range a float TIFF
 stood for. Not a mesh, and not a bitmap.
 _Avoid_: Depth map, grayscale relief, bump map, height field (that is the

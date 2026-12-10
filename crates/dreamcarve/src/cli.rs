@@ -424,17 +424,25 @@ pub struct ModelOptions {
     /// Mesh only: turn the model upside down.
     #[arg(long)]
     pub flip: bool,
-    /// Heightmap only, and required: how far below the stock top the
-    /// brightest pixel is, mm.
+    /// Heightmap only: how far the model's highest point is below the
+    /// stock top, mm; negative is above it [default: 0, the stock top].
     #[arg(long, value_name = "MM", allow_negative_numbers = true)]
-    pub white_at: Option<f64>,
-    /// Heightmap only, and required: how far below the stock top the
-    /// darkest pixel is, mm. Either may be the deeper.
+    pub top: Option<f64>,
+    /// Heightmap only, and required: how deep the relief is, from its
+    /// highest point to its lowest, mm; above 0.
     #[arg(long, value_name = "MM", allow_negative_numbers = true)]
-    pub black_at: Option<f64>,
-    /// Heightmap only: swap --white-at and --black-at.
+    pub depth: Option<f64>,
+    /// Heightmap only: white is the lowest point, black the highest
+    /// [default: white is the highest].
     #[arg(long)]
     pub invert: bool,
+    /// Replaced by --top, --depth and --invert: refused with a message
+    /// that says so.
+    #[arg(long, hide = true, allow_negative_numbers = true)]
+    pub white_at: Option<f64>,
+    /// Replaced by --top, --depth and --invert, as --white-at.
+    #[arg(long, hide = true, allow_negative_numbers = true)]
+    pub black_at: Option<f64>,
     /// Heightmap only: the curve between black and white, 0.1 to 10
     /// [default: 1, linear].
     #[arg(long, allow_negative_numbers = true)]
@@ -530,17 +538,21 @@ pub struct ModelSetArgs {
     /// width follows the picture's proportions.
     #[arg(long, value_name = "MM", allow_negative_numbers = true)]
     pub height: Option<f64>,
-    /// Heightmap only: how far below the stock top the brightest pixel
-    /// is, mm.
+    /// Heightmap only: how deep the relief is, from its highest point to
+    /// its lowest, mm; above 0. The top stays where it is.
     #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub depth: Option<f64>,
+    /// Heightmap only: whether white is the lowest point. The model
+    /// stays where it is.
+    #[arg(long, value_name = "true|false")]
+    pub invert: Option<bool>,
+    /// Replaced by --top, --depth and --invert: refused with a message
+    /// that says so.
+    #[arg(long, hide = true, allow_negative_numbers = true)]
     pub white_at: Option<f64>,
-    /// Heightmap only: how far below the stock top the darkest pixel
-    /// is, mm.
-    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    /// Replaced by --top, --depth and --invert, as --white-at.
+    #[arg(long, hide = true, allow_negative_numbers = true)]
     pub black_at: Option<f64>,
-    /// Heightmap only: swap White at and Black at.
-    #[arg(long)]
-    pub invert: bool,
     /// Heightmap only: the curve between black and white, 0.1 to 10; 1
     /// is linear.
     #[arg(long, allow_negative_numbers = true)]
@@ -654,7 +666,7 @@ pub struct InitArgs {
     /// The drawing to import: an SVG (.svg) or a DXF (.dxf); or a picture
     /// to Photo V-Carve: a PNG (.png) or JPEG (.jpg, .jpeg); or a model to
     /// carve: a mesh (.stl, .obj, .3mf), a TIFF of heights (.tif, .tiff),
-    /// or a PNG or JPEG given --white-at and --black-at. By extension.
+    /// or a PNG or JPEG given --depth. By extension.
     pub drawing: PathBuf,
     /// Where to write the project [default: the drawing's name with .dcv].
     #[arg(short, long, value_name = "DCV")]

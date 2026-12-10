@@ -12,8 +12,9 @@
 //! each with buttons a quarter turn either way, and *Reset*; and how it
 //! was stood when it was added: its units, its up axis and the flip. A
 //! heightmap shows its **Width** and **Height**, with the link that
-//! keeps the picture's proportions; **Top**; **White at** and **Black
-//! at** with *Invert*; its **Curve** and its **Smoothing**.
+//! keeps the picture's proportions; **Top**; its **Depth** and
+//! **Invert** (the maintainer's decision of 2026-12-09, which replaced
+//! White at and Black at); its **Curve** and its **Smoothing**.
 //!
 //! The rows and their commands are `dc_app::models`'; each edit is one
 //! `SetModel`, and a value it refuses stays in its field with the
@@ -125,8 +126,8 @@ fn field_row(
     let id = Id::unique(("model_field", shown.field.key()));
     // What the field refused of what was typed: kept beside the typed
     // text, as every refused number is (the maintainer's report on
-    // phase 7: White at typed equal to Black at went back to the old
-    // value with only the status bar saying why).
+    // phase 7: a refused depth went back to the old value with only the
+    // status bar saying why).
     let refused_id = refused_id(id);
     let refused: Option<String> = ui.data(|d| d.get_temp(refused_id));
     let problems = match &refused {
@@ -371,7 +372,7 @@ fn mesh_rows(ui: &mut Ui, state: &FrameState<'_>, section: &ModelSection, out: &
     }
 }
 
-/// A heightmap's rows: its two depths with *Invert*, its curve and its
+/// A heightmap's rows: its Depth and *Invert*, its curve and its
 /// smoothing, and what its values were in a 32-bit file.
 fn heightmap_rows(
     ui: &mut Ui,
@@ -383,17 +384,14 @@ fn heightmap_rows(
         return;
     };
     let strings = state.app.strings();
-    for shown in &heightmap.depths {
-        field_row(ui, state, section, shown, 0.0, out);
-    }
-    ui.horizontal(|ui| {
-        ui.add_space(crate::widgets::row::FIELD_COLUMN_PX);
-        let invert = ButtonSpec::new(Kind::Secondary, strings.get(StrKey::AppModelInvert))
-            .tooltip(strings.get(StrKey::AppModelInvertHelp));
-        if button(ui, invert).clicked() {
-            out.push(Action::run(models::set(section, ModelEdit::Invert)));
-        }
+    field_row(ui, state, section, &heightmap.depth, 0.0, out);
+    let invert = strings.get(StrKey::AppModelInvert);
+    let (label, switch) = row(ui, invert, strings.get(StrKey::AppModelInvertHelp), |ui| {
+        toggle(ui, heightmap.inverted, invert)
     });
+    if switch.labelled_by(label.id).clicked() {
+        out.push(Action::run(models::set(section, ModelEdit::Invert)));
+    }
     ui.add_space(4.0);
     field_row(ui, state, section, &heightmap.curve, 0.0, out);
     field_row(ui, state, section, &heightmap.smoothing, 0.0, out);

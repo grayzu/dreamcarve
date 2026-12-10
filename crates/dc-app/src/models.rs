@@ -10,8 +10,9 @@
 //! lock is opened, its **Top** with **Bottom** read back, its **Turn**
 //! about X and about Y, and the units, the up axis and the flip chosen
 //! when it was added. A heightmap has its **Width** and **Height**, its
-//! **Top**, **White at** and **Black at**, its **Curve** and its
-//! **Smoothing**. Every edit is one [`Command::SetModel`], which is
+//! **Top**, its **Depth** and **Invert** (the maintainer's decision of
+//! 2026-12-09, which replaced White at and Black at), its **Curve** and
+//! its **Smoothing**. Every edit is one [`Command::SetModel`], which is
 //! `dc_job::model::edit`, the function `dreamcarve model set` runs; a
 //! value that cannot be used comes back as the refusal the field shows.
 //!
@@ -23,7 +24,7 @@
 //! **Source** ([`SourceRows`]; capabilities 136, 137 and 139), read from
 //! the session's links ([`crate::links`]).
 
-use dc_job::model::{ModelEdit, SizeAxis, SizeLock, depths};
+use dc_job::model::{ModelEdit, SizeAxis, SizeLock, depth};
 use dc_project::{InstanceId, MeshUnits, ModelId, ModelShape, UpAxis};
 
 use crate::app::App;
@@ -52,10 +53,8 @@ pub enum ModelField {
     Width,
     /// A heightmap's height on the stock.
     Height,
-    /// How far below the stock top a heightmap's brightest pixel is.
-    WhiteAt,
-    /// How far below the stock top its darkest pixel is.
-    BlackAt,
+    /// A heightmap's Depth: its relief's height, top to bottom.
+    Depth,
     /// A heightmap's curve.
     Curve,
     /// A heightmap's smoothing, pixels.
@@ -75,8 +74,7 @@ impl ModelField {
             Self::TurnY => "turn_y",
             Self::Width => "width",
             Self::Height => "height",
-            Self::WhiteAt => "white_at",
-            Self::BlackAt => "black_at",
+            Self::Depth => "depth",
             Self::Curve => "curve",
             Self::Smoothing => "smoothing",
         }
@@ -92,8 +90,7 @@ impl ModelField {
             Self::TurnY => StrKey::ModelTurnY,
             Self::Width => StrKey::ModelWidth,
             Self::Height => StrKey::ModelHeight,
-            Self::WhiteAt => StrKey::ModelWhiteAt,
-            Self::BlackAt => StrKey::ModelBlackAt,
+            Self::Depth => StrKey::ModelDepth,
             Self::Curve => StrKey::ModelCurve,
             Self::Smoothing => StrKey::ModelSmoothing,
         }
@@ -109,8 +106,7 @@ impl ModelField {
             Self::TurnY => StrKey::ModelTurnYHelp,
             Self::Width => StrKey::ModelWidthHelp,
             Self::Height => StrKey::ModelHeightHelp,
-            Self::WhiteAt => StrKey::ModelWhiteAtHelp,
-            Self::BlackAt => StrKey::ModelBlackAtHelp,
+            Self::Depth => StrKey::ModelDepthHelp,
             Self::Curve => StrKey::ModelCurveHelp,
             Self::Smoothing => StrKey::ModelSmoothingHelp,
         }
@@ -121,7 +117,7 @@ impl ModelField {
     const fn places(self) -> bool {
         matches!(
             self,
-            Self::SizeX | Self::SizeY | Self::SizeZ | Self::Top | Self::WhiteAt | Self::BlackAt
+            Self::SizeX | Self::SizeY | Self::SizeZ | Self::Top | Self::Depth
         )
     }
 }
@@ -164,8 +160,10 @@ pub struct MeshRows {
 /// What a heightmap's Properties add.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeightmapRows {
-    /// White at, then Black at.
-    pub depths: [Row; 2],
+    /// Its Depth.
+    pub depth: Row,
+    /// Invert: white is the low end.
+    pub inverted: bool,
     /// Its curve.
     pub curve: Row,
     /// Its smoothing.
@@ -425,21 +423,16 @@ pub fn section(app: &App, id: &InstanceId) -> Option<ModelSection> {
             None,
         ),
         ModelShape::Heightmap(heightmap) => {
-            let (white, black) = depths(project, id).ok().flatten().unzip();
-            let depth = |field: ModelField, mm: Option<f64>| {
-                row(
-                    field,
-                    mm.map_or_else(String::new, |mm| units::field_text(mm, display)),
-                    unit,
-                )
-            };
+            let depth_mm = depth(project, id).ok().flatten();
             (
                 None,
                 Some(HeightmapRows {
-                    depths: [
-                        depth(ModelField::WhiteAt, white),
-                        depth(ModelField::BlackAt, black),
-                    ],
+                    depth: row(
+                        ModelField::Depth,
+                        depth_mm.map_or_else(String::new, |mm| units::field_text(mm, display)),
+                        unit,
+                    ),
+                    inverted: !heightmap.white_is_high,
                     curve: row(ModelField::Curve, number_text(heightmap.gamma, 3), ""),
                     smoothing: row(
                         ModelField::Smoothing,
@@ -648,22 +641,13 @@ pub fn typed(
                 },
             }
         }
-        ModelField::WhiteAt | ModelField::BlackAt => {
-            let (white_at_mm, black_at_mm) =
-                depths(project, &section.instance)?.ok_or(dc_job::JobError::ModelNeedsThickness)?;
-            let mm = units::parse_length_mm(typed, display)?;
-            if field == ModelField::WhiteAt {
-                ModelEdit::Depths {
-                    instance,
-                    white_at_mm: mm,
-                    black_at_mm,
-                }
-            } else {
-                ModelEdit::Depths {
-                    instance,
-                    white_at_mm,
-                    black_at_mm: mm,
-                }
+        ModelField::Depth => {
+            if !matches!(scene.model.shape, ModelShape::Heightmap(_)) {
+                return Err(CommandError::NothingToDo);
+            }
+            ModelEdit::Depth {
+                instance,
+                depth_mm: units::parse_length_mm(typed, display)?,
             }
         }
         ModelField::Curve => ModelEdit::Gamma(parse_number(strings, typed)?),

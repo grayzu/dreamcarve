@@ -44,12 +44,12 @@ Run every command below from that folder.
 
 A picture on its own is taken as a photo to V-carve
 ([Carving a photo](photo.md)). To take it as heights, say what its
-brightness means: how far below the stock top its brightest pixel
-(**White at**) and its darkest pixel (**Black at**) are.
+brightness means: how deep the relief is (**Depth**), from its highest
+point, white, to its lowest, black.
 
 <!-- doc-test: run -->
 ```sh
-dreamcarve init lake.png --width 80 --white-at 0 --black-at 6 --smoothing 1
+dreamcarve init lake.png --width 80 --depth 6 --smoothing 1
 ```
 
 <!-- doc-test: prints -->
@@ -61,13 +61,13 @@ Next: add a tool and the operations that cut the model, then run `dreamcarve che
 
 - **`--width 80`**: the picture is 80 mm wide on the stock, and 60 mm
   high by its proportions. (`--height` as well would stretch it.)
-- **`--white-at 0`**: the shore and the island's top, which are white,
-  are at the stock top.
-- **`--black-at 6`**: the deepest water, black, is 6 mm down. Grays are
-  in between, in a straight line: a pixel halfway between black and
-  white is 3 mm down. Either of the two may be the deeper, so a chart
-  that draws deep water light needs no editing: give its White at the
-  greater depth, or add `--invert`.
+- **`--depth 6`**: the deepest water, black, is 6 mm below the shore
+  and the island's top, which are white. Grays are in between, in a
+  straight line: a pixel halfway between black and white is 3 mm down.
+  A chart that draws deep water light needs no editing: add `--invert`,
+  and white is the lowest point.
+- The model's top, the shore, is at the stock top. That is **Top** 0,
+  the default; `--top 2` would put it 2 mm below the stock top.
 - **`--smoothing 1`**: blurs the picture by a radius of one pixel before
   it becomes heights, so the steps between the picture's 256 grays do
   not show as terraces. 0 to 50; 0 is none.
@@ -327,10 +327,11 @@ extents, an air cut first, Z zero set on the stock top with each bit.
    `lake.png`. (A picture dropped on the window, or added with **Add
    picture**, opens the picture sheet instead; its **Add as a model
    instead…** at the foot turns it into this sheet.)
-2. Type **Width** 80, **White at** 0, **Black at** 6, and **Smoothing**
-   1. The preview shows the lake as it will stand; **Create project**.
+2. Type **Width** 80, **Depth** 6, and **Smoothing** 1; leave **Top**
+   at 0 and **Invert** off. The preview shows the lake as it will stand;
+   **Create project**.
 
-   ![The model sheet for a picture of heights: Width 80 mm with the link that keeps the proportions, White at 0, Black at 6, Invert, Curve 1 and Smoothing 1, and the lake bed shaded in 3D with its island](figures/app/lake-01-sheet.png)
+   ![The model sheet for a picture of heights: Width 80 mm with the link that keeps the proportions, Top 0, Depth 6, Invert off, Curve 1 and Smoothing 1, and the lake bed shaded in 3D with its island](figures/app/lake-01-sheet.png)
 
 3. On the Stock step set the thickness to 12 mm; the lake's top stays at
    the stock top. Then the tools and the three operations as in [Carve a
@@ -349,16 +350,16 @@ A chart from a survey or a data portal works the same way. Before you
 carve one, check three things:
 
 - **What black and white mean.** Most depth charts draw deep water dark,
-  as this one does, but not all. Read the chart's legend, and set White
-  at and Black at to match, or use **Invert**.
-- **How deep it should be.** Black at is how deep the deepest point is
-  carved, not how deep the lake is: a 40 m lake carved 6 mm deep is
-  exaggerated or flattened to suit your board.
+  as this one does, but not all. Read the chart's legend, and turn
+  **Invert** on for one that draws deep water light.
+- **How deep it should be.** Depth is how deep the deepest point is
+  carved below the shore, not how deep the lake is: a 40 m lake carved
+  6 mm deep is exaggerated or flattened to suit your board.
 - **A 32-bit TIFF.** Elevation data often comes as a TIFF of 32-bit
   floating-point heights. DreamCarve reads it and spreads its least to
   its greatest value over black to white; the sheet's facts line shows
   that range (*values −14.2 to 0*), and the model's Properties show it
-  again, so you can see what White at and Black at stand for. Cells
+  again, so you can see what black and white stand for. Cells
   marked as having no data are taken as the lowest. A float TIFF stored
   white-is-zero is refused.
 

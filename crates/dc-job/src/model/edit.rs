@@ -9,7 +9,7 @@
 //! flip, a turn; a heightmap's footprint, curve and smoothing) is the
 //! model's, so linked copies follow: the outline is made again, and each
 //! instance keeps its transform, its top and its Z scale. A change to
-//! **how it is placed** (Size, Top, White at and Black at) is one
+//! **how it is placed** (Size, Top, a heightmap's Depth) is one
 //! instance's.
 
 use dc_geometry::{EPS_MM, MAX_COORDINATE_MM, Transform};
@@ -20,7 +20,7 @@ use dc_project::{
 };
 
 use super::{
-    box_of, check_gamma, check_heights, check_smoothing, find, footprint_mm, heightmap_heights,
+    bottom_under, box_of, check_gamma, check_heights, check_smoothing, find, footprint_mm,
     heights_of, instances_of, placed_model, plan_scales, setting, stock_top_mm, stood,
 };
 use crate::error::JobError;
@@ -96,18 +96,19 @@ pub enum ModelEdit {
         /// The height.
         height_mm: Option<f64>,
     },
-    /// White at and Black at for one instance of a heightmap: how far
-    /// below the stock top the brightest and the darkest pixel are, mm.
-    /// Which is the higher is the model's, so linked copies follow it.
-    Depths {
+    /// Depth for one instance of a heightmap: the relief's height from
+    /// its top to its bottom, mm, above 0. The top stays; the bottom
+    /// moves (the maintainer's decision of 2026-12-09, which replaced
+    /// White at and Black at with Top, Depth and Invert).
+    Depth {
         /// The instance.
         instance: InstanceId,
-        /// The brightest pixel's depth.
-        white_at_mm: f64,
-        /// The darkest pixel's depth.
-        black_at_mm: f64,
+        /// The relief's height.
+        depth_mm: f64,
     },
-    /// Swap a heightmap's White at and Black at.
+    /// Turn a heightmap's Invert over: white the low end, or the top
+    /// again. The model stays where it is. Which end is white is the
+    /// model's, so linked copies follow it.
     Invert,
     /// A heightmap's curve.
     Gamma(f64),
@@ -208,19 +209,13 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
                 }
             }
         }
-        ModelEdit::Depths {
-            instance,
-            white_at_mm,
-            black_at_mm,
-        } => {
-            let thickness_mm = stock_top_mm(&next);
-            let (white_is_high, z_top_mm, z_bottom_mm) =
-                heightmap_heights(thickness_mm, *white_at_mm, *black_at_mm)?;
+        ModelEdit::Depth { instance, depth_mm } => {
+            heightmap_mut(&mut next, id)?;
             let name = find(project, id)?.name.clone();
-            check_heights(&name, z_top_mm, z_bottom_mm)?;
-            heightmap_mut(&mut next, id)?.white_is_high = white_is_high;
             let instance = instance_mut(&mut next, id, instance)?;
-            instance.z_top_mm = Some(z_top_mm);
+            let (top, _) = heights_of(instance)?;
+            let z_bottom_mm = bottom_under(top, *depth_mm)?;
+            check_heights(&name, top, z_bottom_mm)?;
             instance.z_bottom_mm = Some(z_bottom_mm);
         }
         ModelEdit::Invert => {

@@ -13,8 +13,9 @@
 //! until one is chosen, since DreamCarve does not guess a size; and
 //! which way is **Up**, with a flip. For a picture of heights it is its
 //! **Width** and **Height** on the stock, with the link between them
-//! that keeps the picture's proportions, **White at** and **Black at**
-//! with **Invert**, its **Curve** and its **Smoothing**. What the reader
+//! that keeps the picture's proportions, its **Top**, its **Depth** and
+//! **Invert** (the maintainer's decision of 2026-12-09, which replaced
+//! White at and Black at), its **Curve** and its **Smoothing**. What the reader
 //! left out, that parts of a mesh are hidden from above, and that its
 //! skin has holes, are listed under the choices. The footer's one primary
 //! button says what it adds (*Add 1 model*, *Add 3 models*, or *Create
@@ -846,7 +847,8 @@ struct Asked<'a> {
     linked: bool,
 }
 
-/// A heightmap's choices: its size on the stock, its two depths, its
+/// A heightmap's choices: its size on the stock, its Top, Depth and
+/// Invert, its
 /// curve and its smoothing.
 fn size(
     ui: &mut Ui,
@@ -881,18 +883,18 @@ fn size(
             linked: true,
         },
         Asked {
-            field: ModelField::WhiteAt,
-            label: StrKey::AppModelWhiteAt,
-            help: StrKey::AppModelWhiteAtHelp,
-            value: length(model.white_at_mm()),
+            field: ModelField::Top,
+            label: StrKey::AppModelTop,
+            help: StrKey::AppModelTopHelp,
+            value: length(model.top_mm()),
             unit,
             linked: false,
         },
         Asked {
-            field: ModelField::BlackAt,
-            label: StrKey::AppModelBlackAt,
-            help: StrKey::AppModelBlackAtHelp,
-            value: length(model.black_at_mm()),
+            field: ModelField::Depth,
+            label: StrKey::AppModelDepth,
+            help: StrKey::AppModelDepthHelp,
+            value: length(model.depth_mm()),
             unit,
             linked: false,
         },
@@ -957,16 +959,17 @@ fn size(
             ui.ctx().request_repaint();
         }
         ui.add_space(4.0);
-        // Invert, under the two depths it swaps.
-        if asked.field == ModelField::BlackAt {
-            ui.horizontal(|ui| {
-                ui.add_space(crate::widgets::row::FIELD_COLUMN_PX);
-                let invert = ButtonSpec::new(Kind::Secondary, strings.get(StrKey::AppModelInvert))
-                    .tooltip(strings.get(StrKey::AppModelInvertHelp));
-                if button(ui, invert).clicked() {
-                    sheet.model.invert();
-                }
-            });
+        // Invert, under the Depth whose ends it turns over.
+        if asked.field == ModelField::Depth {
+            let invert = strings.get(StrKey::AppModelInvert);
+            let inverted = sheet.model.inverted();
+            let (label, switch) =
+                field_row(ui, invert, strings.get(StrKey::AppModelInvertHelp), |ui| {
+                    toggle(ui, inverted, invert)
+                });
+            if switch.labelled_by(label.id).clicked() {
+                sheet.model.set_inverted(!inverted);
+            }
             ui.add_space(4.0);
         }
     }
@@ -1052,18 +1055,18 @@ fn commit(sheet: &mut Sheet, strings: &Strings, field: ModelField, typed: &str, 
             model.set_height_mm(None);
             Ok(())
         }
-        ModelField::WhiteAt if empty => {
-            model.set_white_at_mm(None);
+        ModelField::Top if empty => {
+            model.set_top_mm(None);
             Ok(())
         }
-        ModelField::BlackAt if empty => {
-            model.set_black_at_mm(None);
+        ModelField::Depth if empty => {
+            model.set_depth_mm(None);
             Ok(())
         }
         ModelField::Width => length().map(|mm| model.set_width_mm(Some(mm))),
         ModelField::Height => length().map(|mm| model.set_height_mm(Some(mm))),
-        ModelField::WhiteAt => length().map(|mm| model.set_white_at_mm(Some(mm))),
-        ModelField::BlackAt => length().map(|mm| model.set_black_at_mm(Some(mm))),
+        ModelField::Top => length().map(|mm| model.set_top_mm(Some(mm))),
+        ModelField::Depth => length().map(|mm| model.set_depth_mm(Some(mm))),
         ModelField::Curve => number().map(|value| model.set_gamma(value)),
         ModelField::Smoothing => number().map(|value| model.set_smoothing_px(value)),
         ModelField::File | ModelField::Units => Ok(()),
