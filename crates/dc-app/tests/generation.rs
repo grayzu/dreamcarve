@@ -565,10 +565,11 @@ fn editing_one_operation_regenerates_only_dependents() {
     assert!(harness.app.needs_finish());
 }
 
-/// The design's rule: a result whose snapshot is not the current one is
+/// The design's rule: a result for inputs an edit has since changed is
 /// dropped, even when it arrives after the edit, so a late answer never
 /// replaces what the current project generates; the operation is pending
-/// again and the Scene keeps drawing it stale.
+/// again and the Scene keeps drawing it stale. (One whose inputs the edit
+/// left alone is kept: `tests/previews.rs`.)
 #[test]
 fn results_from_an_old_snapshot_are_dropped() {
     let mut harness = Harness::from_project(every_kind());

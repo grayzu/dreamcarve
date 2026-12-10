@@ -174,6 +174,12 @@ leave it, however you leave it: Enter, Tab, a click anywhere else in the
 window, a menu, another step, or switching to another program. Only
 Escape leaves it and keeps the old value.
 
+A value a field cannot take (a word in a length, `0,` with a comma for
+the decimal point) is not applied: the field keeps what you typed,
+outlined in red, and its mark says why and what it takes. Numbers take a
+dot for the decimal point. Type a value it takes to apply it, or press
+Escape in the field to go back to the value it had.
+
 Every field has help. Hold the pointer on a field or on its label to
 read what it does, its unit, the values it takes and what leaving it
 empty means. While you type in a field, the same help is on a line at

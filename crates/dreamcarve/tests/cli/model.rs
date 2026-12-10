@@ -42,11 +42,63 @@ fn as_saved(dcv: &Path) -> Project {
         .0
 }
 
+/// The maintainer's report on phase 7: `model add` on a project whose
+/// stock has no thickness yet adds the model, as the window does, its
+/// top at the stock top, which stands at the stock's bottom until the
+/// thickness is set, and says so: a hand edit of the thickness does not
+/// move a model, so it says how to put the model back at the top.
+#[test]
+fn add_before_the_thickness() {
+    let dir = work_dir("model_add_before_the_thickness");
+    copy_model(&dir, "cube.stl", "cube.stl");
+    copy_model(&dir, "gradient.png", "gradient.png");
+    let dcv = init_coaster(&dir);
+    assert_eq!(load_file(&dcv).project.stock.thickness_mm, None);
+    let out = run(
+        &dir,
+        &["model", "add", "coaster.dcv", "cube.stl", "--units", "mm"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Added model m1 `cube` to coaster.dcv: mesh, 10.000 × 10.000 × 10.000 mm, top 0.000 mm \
+         below the stock top, from cube.stl.\n\
+         The stock has no thickness yet: the model's top is placed at the stock's bottom. After \
+         setting stock.thickness_mm, run `dreamcarve model set coaster.dcv m1 --top 0` to put it \
+         at the stock top.\n"
+    );
+    let out = run(
+        &dir,
+        &[
+            "model",
+            "add",
+            "coaster.dcv",
+            "gradient.png",
+            "--width",
+            "40",
+            "--white-at",
+            "0",
+            "--black-at",
+            "3",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let project = load_file(&dcv).project;
+    let heights: Vec<_> = project
+        .instances
+        .iter()
+        .filter(|i| project.definitions[&i.definition].model.is_some())
+        .map(|i| (i.z_top_mm, i.z_bottom_mm))
+        .collect();
+    assert_eq!(heights, [(Some(0.0), Some(-10.0)), (Some(0.0), Some(-3.0))]);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// Acceptance 162, 169 and 193, capability 153.
 ///
 /// - An STL says nothing of its units: without `--units` it is refused
 ///   (exit 2) with a message that says why, and the project is not
-///   touched. A stock with no thickness has no top to stand a model at.
+///   touched.
 /// - `model add` prints the model's id, kind, size, Top and source, and
 ///   saves the project the app's `AddModels` makes: the source is
 ///   recorded relative to the project, `cube.stl` beside it and
@@ -63,17 +115,7 @@ fn add_list_set() {
     std::fs::create_dir(dir.join("models")).expect("a folder below the project");
     let gradient = copy_model(&dir, "gradient.png", "models/gradient.png");
 
-    // No thickness, no stock top.
     let bare = init_coaster(&dir);
-    let untouched = std::fs::read(&bare).expect("dcv readable");
-    let out = run(
-        &dir,
-        &["model", "add", "coaster.dcv", "cube.stl", "--units", "mm"],
-    );
-    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
-    assert!(stderr(&out).contains("thickness"), "{}", stderr(&out));
-    assert_eq!(std::fs::read(&bare).expect("dcv readable"), untouched);
-
     let mut project = load_file(&bare).project;
     project.stock.thickness_mm = Some(12.0);
     std::fs::write(&bare, save(&project).expect("project saves")).expect("dcv written");

@@ -1420,3 +1420,46 @@ fn a_ball_nose_is_not_offered_the_floors() {
     assert!(!switch(&h, "Floors"));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// The maintainer's report on phase 7: "0," typed into a Surface
+/// Rough's *Leave across* is refused, and the field keeps showing "0,"
+/// with the reason, which says to use a dot, where it showed the last
+/// value under the error. A value it takes clears the error and updates
+/// the operation, one undo step.
+#[test]
+fn a_refused_leave_stays_in_its_field_with_the_reason() {
+    let (mut h, dir) = window("surface-leave-refused");
+    let rough = add(&mut h, "Surface Rough");
+    pick_tool(&mut h, "1/4 end mill (T1)");
+    let shown = |h: &H| {
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .accesskit_node()
+            .value()
+            .unwrap_or_default()
+    };
+    let leave = |h: &H| {
+        let Operation::SurfaceRough(op) = operation(h, &rough) else {
+            panic!("a rough");
+        };
+        op.leave_radial_mm
+    };
+    assert_eq!(shown(&h), "0");
+    let steps = undo_steps(&h);
+
+    type_in(&mut h, "Leave across", "0,");
+    assert_eq!(shown(&h), "0,", "what was typed stays in the field");
+    assert!(
+        said_at(&h, "Leave across").contains("use a dot for decimals"),
+        "{}",
+        said_at(&h, "Leave across")
+    );
+    assert_eq!(leave(&h), 0.0);
+    assert_eq!(undo_steps(&h), steps, "nothing written");
+
+    type_in(&mut h, "Leave across", "0.25");
+    assert_eq!(shown(&h), "0.25");
+    assert_eq!(said_at(&h, "Leave across"), "");
+    assert!((leave(&h) - 0.25).abs() < 1e-12);
+    assert_eq!(undo_steps(&h), steps + 1, "one step");
+    std::fs::remove_dir_all(&dir).ok();
+}

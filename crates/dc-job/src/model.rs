@@ -218,9 +218,7 @@ struct Piece {
 /// # Errors
 ///
 /// [`JobError::ModelUnits`] when neither the file nor `choice` says what
-/// the numbers are; [`JobError::ModelNeedsThickness`] when the stock has
-/// no thickness, so no top to stand the model at;
-/// [`JobError::ModelOutOfRange`] when the model in millimetres reaches
+/// the numbers are; [`JobError::ModelOutOfRange`] when the model in millimetres reaches
 /// past [`MAX_COORDINATE_MM`]; [`JobError::ModelFlat`] for a body with
 /// no height as it stands; and whatever the outline fails with.
 pub fn place_mesh(
@@ -229,7 +227,7 @@ pub fn place_mesh(
     choice: &MeshChoice,
     source: Option<&SourceFile>,
 ) -> Result<Placed, JobError> {
-    let top_mm = stock_top_mm(project)?;
+    let top_mm = stock_top_mm(project);
     let pieces = mesh_pieces(file, choice, source, top_mm)?;
     Ok(placed(project, &choice.name, pieces))
 }
@@ -242,7 +240,6 @@ pub fn place_mesh(
 ///
 /// # Errors
 ///
-/// [`JobError::ModelNeedsThickness`] when the stock has no thickness;
 /// [`JobError::ModelSetting`] for a width, a height, a depth, a curve or
 /// a smoothing that cannot be used, and for White at equal to Black at;
 /// [`JobError::ModelOutOfRange`] for a footprint past
@@ -254,7 +251,7 @@ pub fn place_heightmap(
     choice: &HeightmapChoice,
     source: Option<&SourceFile>,
 ) -> Result<Placed, JobError> {
-    let top_mm = stock_top_mm(project)?;
+    let top_mm = stock_top_mm(project);
     let piece = heightmap_piece(file, choice, source, top_mm)?;
     Ok(placed(project, &choice.name, vec![piece]))
 }
@@ -300,12 +297,13 @@ pub fn add(project: &Project, placed: &Placed) -> Result<Project, JobError> {
 }
 
 /// The height of the stock's top above its bottom, where a new model's
-/// top goes.
-fn stock_top_mm(project: &Project) -> Result<f64, JobError> {
-    project
-        .stock
-        .thickness_mm
-        .ok_or(JobError::ModelNeedsThickness)
+/// top goes and what its Top is measured from: the thickness, or 0, the
+/// stock's bottom, while it has none (the maintainer's report on phase
+/// 7: a model is added before the thickness is set, as a drawing is).
+/// [`keep_tops`] lifts every model with the top when the thickness is
+/// set, so a model keeps its Top whichever comes first.
+pub(crate) fn stock_top_mm(project: &Project) -> f64 {
+    project.stock.thickness_mm.unwrap_or(0.0)
 }
 
 /// What the numbers of `file` are: the file's own word, else the
@@ -810,8 +808,9 @@ pub struct Placement {
     /// How much the instance scales the model along its X, Y and Z. A
     /// heightmap's Z scale is its height in mm, its own being 1.
     pub scale: [f64; 3],
-    /// How far the model's highest point is below the stock top, mm;
-    /// `None` while the stock has no thickness.
+    /// How far the model's highest point is below the stock top, mm,
+    /// the top at the stock's bottom while it has no thickness
+    /// (0). Always set; an `Option` for its readers.
     pub top_mm: Option<f64>,
     /// How far its lowest point is below the stock top, mm.
     pub bottom_mm: Option<f64>,
@@ -865,26 +864,25 @@ pub fn placement_with(
             span_mm,
         ],
         scale: [scale_x, scale_y, span_mm / natural_mm],
-        top_mm: project.stock.thickness_mm.map(|t| t - top),
-        bottom_mm: project.stock.thickness_mm.map(|t| t - bottom),
+        top_mm: Some(stock_top_mm(project) - top),
+        bottom_mm: Some(stock_top_mm(project) - bottom),
     })
 }
 
 /// A heightmap's White at and Black at as its instance `instance` places
 /// it, `(white_at_mm, black_at_mm)`: how far below the stock top its
-/// brightest and its darkest pixel are. `None` for a mesh, and while the
-/// stock has no thickness.
+/// brightest and its darkest pixel are, the top at the stock's bottom
+/// while it has no thickness (0). `None` for a mesh.
 ///
 /// # Errors
 ///
 /// As [`placement`].
 pub fn depths(project: &Project, instance: &InstanceId) -> Result<Option<(f64, f64)>, JobError> {
     let (instance, model) = placed_model(project, instance)?;
-    let (ModelShape::Heightmap(heightmap), Some(thickness_mm)) =
-        (&model.shape, project.stock.thickness_mm)
-    else {
+    let ModelShape::Heightmap(heightmap) = &model.shape else {
         return Ok(None);
     };
+    let thickness_mm = stock_top_mm(project);
     let (top, bottom) = heights_of(instance)?;
     let (high_at, low_at) = (thickness_mm - top, thickness_mm - bottom);
     Ok(Some(if heightmap.white_is_high {

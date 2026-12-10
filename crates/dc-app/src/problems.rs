@@ -64,13 +64,19 @@ const fn rank(tier: Tier) -> u8 {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Problems {
     list: Vec<Problem>,
+    /// Whether one of them is the field's refusal of what was typed
+    /// ([`Problems::refused`]): the field then keeps showing the text.
+    refused: bool,
 }
 
 impl Problems {
     /// Nothing wrong.
     #[must_use]
     pub const fn none() -> Self {
-        Self { list: Vec::new() }
+        Self {
+            list: Vec::new(),
+            refused: false,
+        }
     }
 
     /// `findings` ([`crate::App::warnings`]'s, already worded for the
@@ -106,6 +112,7 @@ impl Problems {
                 code: None,
                 row: None,
             }],
+            refused: false,
         }
     }
 
@@ -113,13 +120,25 @@ impl Problems {
     /// what it takes. An error with no drawer row.
     #[must_use]
     pub fn refused(strings: &Strings, reason: &str) -> Self {
-        Self::said(strings, Tier::Error, reason)
+        Self {
+            refused: true,
+            ..Self::said(strings, Tier::Error, reason)
+        }
+    }
+
+    /// Whether the field refused what was typed: it then shows that text
+    /// with the reason, not the value it holds (the maintainer's report on
+    /// phase 7).
+    #[must_use]
+    pub const fn refuses(&self) -> bool {
+        self.refused
     }
 
     /// These and `more`, most severe first, these before `more`'s within
     /// a tier.
     #[must_use]
     pub fn with(mut self, more: Self) -> Self {
+        self.refused |= more.refused;
         for problem in more.list {
             self.push(problem);
         }

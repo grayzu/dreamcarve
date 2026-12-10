@@ -11,7 +11,11 @@
 //! types lives in egui's memory while the field has focus; it commits on
 //! leaving the field by any means (Tab, Enter, a click anywhere, the
 //! window losing the focus, a command's key) and Escape restores the
-//! value, so an edit is one undo step. A tool-derived field shows the
+//! value, so an edit is one undo step. What the field refuses stays in
+//! it, with the reason, until a value is taken, Escape goes back to the
+//! value (and clears the refusal), or the value changes under it (the
+//! maintainer's report on phase 7: "0," refused while the field showed
+//! "0"). A tool-derived field shows the
 //! tool's value as grey placeholder text while empty, and a ⟲ inside its
 //! right end while it holds a value of its own.
 //!
@@ -132,6 +136,25 @@ struct Draft {
     frame_nr: u64,
 }
 
+/// What was typed and refused, kept in the field after it was left: the
+/// text, and the value it was typed over (the maintainer's report on
+/// phase 7). The field shows the text, not the value, while the value is
+/// the same and the caller still says it refused it
+/// ([`Problems::refuses`]).
+#[derive(Debug, Clone)]
+struct Kept {
+    typed: String,
+    over: String,
+}
+
+/// Where a field's caller keeps the reason it refused what was typed, as
+/// the panels do: the field clears it when it goes back to the value
+/// (Escape, or the value changed under the refused text), so no error
+/// stays beside a value it is not about.
+pub(crate) fn refused_id(id: Id) -> Id {
+    id.with("refused")
+}
+
 /// Where the frame a flush was asked in is kept.
 fn flush_id() -> Id {
     Id::unique("dc.unit_field.flush")
@@ -206,6 +229,24 @@ pub(crate) fn field(ui: &mut Ui, spec: UnitField<'_>) -> FieldOutput {
     let draft = ui
         .data(|d| d.get_temp::<Draft>(buffer_id))
         .filter(|draft| draft.frame_nr + 1 >= frame_nr);
+    // What was typed and refused stays in the field, with the reason
+    // beside it, until a value is taken, Escape, or the value changes
+    // under it (an undo); then the refusal goes with it.
+    let kept_id = spec.id.with("kept");
+    let refuses = spec.problems.is_some_and(Problems::refuses);
+    let kept = match ui.data(|d| d.get_temp::<Kept>(kept_id)) {
+        Some(kept) if kept.over == spec.value && refuses => Some(kept.typed),
+        Some(kept) => {
+            ui.data_mut(|d| d.remove::<Kept>(kept_id));
+            if kept.over != spec.value {
+                ui.data_mut(|d| d.remove::<String>(refused_id(spec.id)));
+                // The refusal was read for this frame: the next shows none.
+                ui.ctx().request_repaint();
+            }
+            None
+        }
+        None => None,
+    };
     // While nothing has been typed over the value the draft started from
     // the field follows the project: a field tabbed into as its neighbour
     // commits (W, then H, which follows W) shows the new value, and
@@ -214,7 +255,10 @@ pub(crate) fn field(ui: &mut Ui, spec: UnitField<'_>) -> FieldOutput {
         Some(draft) if draft.typed != draft.seed || draft.seed == spec.value => {
             (draft.typed.clone(), draft.seed.clone())
         }
-        _ => (spec.value.to_owned(), spec.value.to_owned()),
+        _ => (
+            kept.clone().unwrap_or_else(|| spec.value.to_owned()),
+            spec.value.to_owned(),
+        ),
     };
 
     // The frame is painted under the text, into a slot taken before it.
@@ -305,7 +349,26 @@ pub(crate) fn field(ui: &mut Ui, spec: UnitField<'_>) -> FieldOutput {
         });
     } else if draft.is_some() {
         ui.data_mut(|d| d.remove::<Draft>(buffer_id));
-        if !escaped && text != spec.value {
+        if escaped {
+            // Back to the value: what was typed, and its refusal, go.
+            if kept.is_some() {
+                ui.data_mut(|d| {
+                    d.remove::<Kept>(kept_id);
+                    d.remove::<String>(refused_id(spec.id));
+                });
+                ui.ctx().request_repaint();
+            }
+        } else if text != spec.value {
+            // Kept until the caller takes it or says why not.
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    kept_id,
+                    Kept {
+                        typed: text.clone(),
+                        over: spec.value.to_owned(),
+                    },
+                );
+            });
             committed = Some(text);
             if flushed {
                 ui.data_mut(|d| d.insert_temp(flushed_id(), frame_nr));
@@ -472,4 +535,157 @@ pub fn row<R>(
         (label_response, inner)
     })
     .inner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+    /// A form of one field as the operation editor keeps it: the value,
+    /// and the reason it refused what was typed at `id.with("refused")`.
+    struct Form {
+        value: String,
+        /// How many values were taken: the editor's undo steps.
+        taken: usize,
+    }
+
+    fn id() -> Id {
+        Id::unique("dc.test.leave")
+    }
+
+    /// The form's field, writing what it takes and keeping its refusal
+    /// as the editor does: a number with a dot, or nothing taken.
+    fn form(ui: &mut Ui, form: &mut Form) {
+        // The app's fonts and styles are the context's from the frame
+        // after they are applied.
+        let styled = ui
+            .style()
+            .text_styles
+            .contains_key(&TextStyle::Name(theme::MEDIUM_STYLE.into()));
+        if !styled {
+            theme::apply(ui.ctx(), dc_app::Theme::Dark);
+            ui.ctx().request_repaint();
+            return;
+        }
+        ui.set_width(240.0);
+        let strings = dc_app::Strings::english();
+        let refused_id = id().with("refused");
+        let problems = ui
+            .data(|d| d.get_temp::<String>(refused_id))
+            .map_or_else(Problems::none, |reason| {
+                Problems::refused(&strings, &reason)
+            });
+        let output = field(
+            ui,
+            UnitField {
+                problems: Some(&problems),
+                ..UnitField::new(id(), "Leave across", &form.value, "mm")
+            },
+        );
+        if let Some(text) = output.committed {
+            match text.trim().parse::<f64>() {
+                Ok(_) if !text.contains(',') => {
+                    ui.data_mut(|d| d.remove::<String>(refused_id));
+                    form.value = text;
+                    form.taken += 1;
+                }
+                _ => ui.data_mut(|d| {
+                    d.insert_temp(refused_id, format!("`{text}` is not a length"));
+                }),
+            }
+        }
+    }
+
+    fn harness() -> Harness<'static, Form> {
+        Harness::new_ui_state(
+            |ui, state: &mut Form| form(ui, state),
+            Form {
+                value: "0".to_owned(),
+                taken: 0,
+            },
+        )
+    }
+
+    fn shown(h: &Harness<'_, Form>) -> String {
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .accesskit_node()
+            .value()
+            .unwrap_or_default()
+    }
+
+    fn said(h: &Harness<'_, Form>) -> String {
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .accesskit_node()
+            .description()
+            .unwrap_or_default()
+    }
+
+    /// Types `text` over the field and leaves it by `key` (Enter: with
+    /// one field, Tab would come back to it).
+    fn type_in(h: &mut Harness<'_, Form>, text: &str, key: Key) {
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .focus();
+        h.run();
+        h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        h.run();
+        h.event(egui::Event::Text(text.to_owned()));
+        h.run();
+        h.key_press(key);
+        h.run();
+    }
+
+    /// The maintainer's report on phase 7: a field that refuses what was
+    /// typed ("0,") keeps showing it, with the reason beside it, where it
+    /// showed the last value it took under an error about another; a
+    /// value it takes then clears the error and is one step; Escape over
+    /// a refused entry goes back to the value and clears the error.
+    #[test]
+    fn a_refused_entry_stays_in_the_field_with_its_reason() {
+        let mut h = harness();
+        h.run();
+        assert_eq!(shown(&h), "0");
+
+        type_in(&mut h, "0,", Key::Enter);
+        assert_eq!(shown(&h), "0,", "what was typed stays");
+        assert!(said(&h).contains("`0,` is not a length"), "{}", said(&h));
+        assert_eq!(h.state().value, "0");
+        assert_eq!(h.state().taken, 0, "nothing taken");
+
+        // Left again unchanged, it is still what was typed.
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .focus();
+        h.run();
+        h.key_press(Key::Enter);
+        h.run();
+        assert_eq!(shown(&h), "0,");
+
+        type_in(&mut h, "0.4", Key::Enter);
+        assert_eq!(shown(&h), "0.4");
+        assert_eq!(said(&h), "", "the error is gone");
+        assert_eq!((h.state().value.as_str(), h.state().taken), ("0.4", 1));
+
+        // Escape over a refused entry: the value, and no error.
+        type_in(&mut h, "abc", Key::Enter);
+        assert_eq!(shown(&h), "abc");
+        h.get_by_role_and_label(Role::TextInput, "Leave across")
+            .focus();
+        h.run();
+        h.key_press(Key::Escape);
+        h.run();
+        assert_eq!(shown(&h), "0.4");
+        assert_eq!(said(&h), "");
+        assert_eq!(h.state().taken, 1);
+
+        // A value changed elsewhere (an undo) under a refused entry: the
+        // field shows it, and the refusal is dropped with what was typed.
+        type_in(&mut h, "x", Key::Enter);
+        assert_eq!(shown(&h), "x");
+        h.state_mut().value = "0.2".to_owned();
+        h.run();
+        assert_eq!(shown(&h), "0.2");
+        assert_eq!(said(&h), "");
+    }
 }

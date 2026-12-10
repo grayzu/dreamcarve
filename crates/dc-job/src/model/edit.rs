@@ -21,7 +21,7 @@ use dc_project::{
 
 use super::{
     box_of, check_gamma, check_heights, check_smoothing, find, footprint_mm, heightmap_heights,
-    heights_of, instances_of, placed_model, plan_scales, setting, stood,
+    heights_of, instances_of, placed_model, plan_scales, setting, stock_top_mm, stood,
 };
 use crate::error::JobError;
 
@@ -142,8 +142,8 @@ pub enum ModelEdit {
 /// heightmap or the reverse; [`JobError::ModelSetting`] for a value that
 /// cannot be used; [`JobError::ModelWithoutSource`] for Update
 /// automatically on a model with no file;
-/// [`JobError::ModelNeedsThickness`] for a depth below a
-/// stock top that is not known; [`JobError::ModelOutOfRange`] and
+/// [`JobError::ModelNeedsThickness`] for *Centre in thickness* on a
+/// stock with no thickness; [`JobError::ModelOutOfRange`] and
 /// [`JobError::ModelFlat`] when the result reaches past the coordinate
 /// limit or has no height; and whatever reading the model or making its
 /// outline fails with.
@@ -159,10 +159,7 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
             lock,
         } => resize(&mut next, id, instance, *axis, *size_mm, *lock)?,
         ModelEdit::Top { instance, top_mm } => {
-            let thickness_mm = next
-                .stock
-                .thickness_mm
-                .ok_or(JobError::ModelNeedsThickness)?;
+            let thickness_mm = stock_top_mm(&next);
             if !top_mm.is_finite() {
                 return Err(setting("top_mm", *top_mm, "a depth in mm"));
             }
@@ -216,10 +213,7 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
             white_at_mm,
             black_at_mm,
         } => {
-            let thickness_mm = next
-                .stock
-                .thickness_mm
-                .ok_or(JobError::ModelNeedsThickness)?;
+            let thickness_mm = stock_top_mm(&next);
             let (white_is_high, z_top_mm, z_bottom_mm) =
                 heightmap_heights(thickness_mm, *white_at_mm, *black_at_mm)?;
             let name = find(project, id)?.name.clone();
@@ -309,16 +303,17 @@ const CENTRED_MM: f64 = 1e-9;
 /// `project`, whose stock's thickness was `thickness_before_mm` and is
 /// now what it holds, with every model's Top kept (design, "Data model →
 /// dc-project": *`SetStock` keeps every model's Top*): both heights of
-/// each instance of a model move by what the stock top moved. Nothing
-/// moves while either thickness is not set.
+/// each instance of a model move by what the stock top moved. A stock
+/// with no thickness has its top at its bottom, so a
+/// model added before the thickness is set rises with the top once it
+/// is, and one whose Top was set by hand keeps it.
 #[must_use]
 pub fn keep_tops(project: &Project, thickness_before_mm: Option<f64>) -> Project {
     let mut next = project.clone();
-    let (Some(before_mm), Some(after_mm)) = (thickness_before_mm, project.stock.thickness_mm)
-    else {
+    let rise_mm = stock_top_mm(project) - thickness_before_mm.unwrap_or(0.0);
+    if rise_mm == 0.0 || !rise_mm.is_finite() {
         return next;
-    };
-    let rise_mm = after_mm - before_mm;
+    }
     let definitions = &next.definitions;
     for instance in &mut next.instances {
         let places_a_model = definitions

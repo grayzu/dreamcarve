@@ -441,3 +441,28 @@ fn every_length_and_rate_field_accepts_unit_strings() {
         );
     }
 }
+
+/// The maintainer's report on phase 7: "0," in a length field. A
+/// decimal comma is not read as a point, in a length or a rate as in a
+/// plain number, and the reason says what is taken.
+#[test]
+fn a_decimal_comma_is_refused_with_what_is_taken() {
+    for text in ["0,", "1,5", "1,5 mm"] {
+        let length = units::parse_length_mm(text, Units::Mm)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            length.contains("use a dot for decimals"),
+            "{text}: {length}"
+        );
+        let rate = units::parse_rate_mm_min(text, Units::Mm)
+            .unwrap_err()
+            .to_string();
+        assert!(rate.contains("use a dot for decimals"), "{text}: {rate}");
+    }
+    assert_close(
+        units::parse_length_mm("0.5", Units::Mm).unwrap(),
+        0.5,
+        "a dot",
+    );
+}
