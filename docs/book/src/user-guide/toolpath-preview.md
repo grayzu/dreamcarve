@@ -123,7 +123,7 @@ depth, a line saying how the colours read.
 | **Direction arrows** | Arrows along each cut, showing which way the bit goes. Off to begin with |
 | **Start points** | The circle and tick where each cut starts |
 | **Tab marks** | The marks where a cut rises over a tab |
-| **Only the selected operation** | Hides every toolpath but the selected operation's |
+| **Only the selected operation** | Hides every toolpath but that of the operation open in the editor (the row you clicked in the Operations list, or the toolpath you clicked). With no operation open, every toolpath whose eye is open is drawn |
 | **Program extents** | The boxes described below |
 
 **Show all** and **Hide all** set every operation's toolpath at once.

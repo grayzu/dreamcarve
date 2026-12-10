@@ -102,7 +102,14 @@ fn body(ui: &mut Ui, app: &App, out: &mut Vec<Action>) {
         for (key, flag) in toggles {
             let mut next = view.visibility;
             let value = flag(&mut next);
-            if checkbox(ui, key, value, strings.get(key)).changed() {
+            let mut response = checkbox(ui, key, value, strings.get(key));
+            // An empty Viewport would read as a fault: the tick says what
+            // it draws with no operation open.
+            if key == StrKey::AppToolpathsOnlySelected {
+                response =
+                    response.on_hover_text(strings.get(StrKey::AppToolpathsOnlySelectedHelp));
+            }
+            if response.changed() {
                 out.push(Action::SetVisibility(next));
             }
         }

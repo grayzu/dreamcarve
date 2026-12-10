@@ -382,11 +382,19 @@ fn only_selected_draws_the_operation_in_the_editor() {
         matches!(harness.app.selection(), Selection::Instances(_)),
         "the shapes stay selected"
     );
-    assert_eq!(drawn(&harness), [panel.clone()], "the one in the editor");
+    assert_eq!(
+        drawn(&harness),
+        std::slice::from_ref(&panel),
+        "the one in the editor"
+    );
 
     let other = every[2].clone();
     harness.app.edit(Some(other.clone()));
-    assert_eq!(drawn(&harness), [other.clone()], "the editor moved");
+    assert_eq!(
+        drawn(&harness),
+        std::slice::from_ref(&other),
+        "the editor moved"
+    );
 
     // None in the editor: all whose eye is open.
     harness.app.edit(None);

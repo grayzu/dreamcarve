@@ -37,7 +37,6 @@ use crate::app::App;
 use crate::strings::{StrKey, Strings};
 
 use crate::scene::Scene;
-use crate::selection::Selection;
 pub use crate::viewport::camera::Camera;
 
 /// What the user is looking at and how.
@@ -55,14 +54,16 @@ pub struct View {
 
 impl View {
     /// Whether operation `op`'s toolpath is drawn: its eye is open and,
-    /// with *Only the selected operation* on, it is the selected
-    /// operation. With that on and no operation selected, none is.
+    /// with *Only the selected operation* on, it is `current`, the
+    /// operation in the editor ([`App::current_operation`]). With that on
+    /// and no operation current, every operation whose eye is open is
+    /// drawn: an empty Viewport would read as a fault.
     #[must_use]
-    pub fn shows(&self, op: &OperationId, selection: &Selection) -> bool {
+    pub fn shows(&self, op: &OperationId, current: Option<&OperationId>) -> bool {
         if self.hidden_ops.contains(op) {
             return false;
         }
-        !self.visibility.only_selected || matches!(selection, Selection::Operation(id) if id == op)
+        !self.visibility.only_selected || current.is_none_or(|id| id == op)
     }
 
     /// *Show all*: every operation's eye open.

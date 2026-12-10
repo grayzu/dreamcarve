@@ -459,7 +459,7 @@ impl ViewportState {
                 pane_pos(pane, p),
                 PICK_TOLERANCE_PX,
                 0,
-                &pick::shown_cuts(app.scene(), app.view(), app.selection()),
+                &pick::shown_cuts(app),
             ),
             _ => Hit::Nothing,
         };
@@ -1388,7 +1388,7 @@ fn gestures(
                 camera,
                 pane_pos(pane, pos),
                 PICK_TOLERANCE_PX,
-                &pick::shown_cuts(app.scene(), app.view(), selection),
+                &pick::shown_cuts(app),
             );
             match hit {
                 // A cut opens its operation; the shapes stay selected.
@@ -1683,8 +1683,9 @@ fn frame(
 
 /// The operations whose toolpaths `app` draws, bottom first: every
 /// operation of the Scene with runs whose eye is open (and, with *Only the
-/// selected operation* on, the selected one), the selected operation last
-/// so it draws on top (`experience.md`, section 9).
+/// selected operation* on, the current one, [`App::current_operation`],
+/// or all with none current), the selected operation last so it draws on
+/// top (`experience.md`, section 9).
 pub(crate) fn drawn_operations(app: &App) -> Vec<OperationId> {
     let view = app.view();
     let selection = app.selection();
@@ -1692,7 +1693,7 @@ pub(crate) fn drawn_operations(app: &App) -> Vec<OperationId> {
         .scene()
         .operations()
         .iter()
-        .filter(|o| !o.runs.is_empty() && view.shows(&o.id, selection))
+        .filter(|o| !o.runs.is_empty() && view.shows(&o.id, app.current_operation()))
         .map(|o| o.id.clone())
         .collect();
     if let Selection::Operation(selected) = selection

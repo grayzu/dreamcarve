@@ -25,8 +25,9 @@
 //! PureCutCNC, where the outline is what a click aims at. A cut beats
 //! the inside of a shape, since a pocket's cuts all lie inside its shape.
 //! Only the cuts drawn are picked ([`shown_cuts`]): not an operation's
-//! whose eye is closed, none with *Cuts* off, and only the selected
-//! operation's with *Only the selected operation* on. The cuts come from
+//! whose eye is closed, none with *Cuts* off, and only the current
+//! operation's (the one in the editor) with *Only the selected operation*
+//! on, or all of them with none current. The cuts come from
 //! the Scene's [`crate::scene::CutIndex`], built with its runs.
 //!
 //! The male inlay board's shapes (slice 14, #543) are the female's
@@ -49,9 +50,9 @@
 use dc_geometry::{Point, Polyline, Rect, point_segment_distance_mm};
 use dc_project::{BitmapId, InstanceId, OperationId, TabId};
 
+use crate::app::App;
 use crate::scene::{Scene, Shape};
 use crate::selection::Selection;
-use crate::view::View;
 use crate::viewport::camera::{Camera, Pos};
 use crate::viewport::tabs;
 
@@ -227,19 +228,22 @@ fn shapes_at(
     )
 }
 
-/// The operations whose cutting moves a click can land on: those the
-/// Viewport draws, in its draw order, bottom first (the selected
+/// The operations whose cutting moves a click can land on in `app`: those
+/// the Viewport draws, in its draw order, bottom first (the selected
 /// operation last). None with *Cuts* off; never one whose eye is closed;
-/// with *Only the selected operation* on, only the selected one.
+/// with *Only the selected operation* on, only the current one
+/// ([`App::current_operation`]), or all with none current.
 #[must_use]
-pub fn shown_cuts(scene: &Scene, view: &View, selection: &Selection) -> Vec<OperationId> {
+pub fn shown_cuts(app: &App) -> Vec<OperationId> {
+    let (scene, view, selection) = (app.scene(), app.view(), app.selection());
     if !view.visibility.cuts {
         return Vec::new();
     }
+    let current = app.current_operation();
     let mut ids: Vec<OperationId> = scene
         .operations()
         .iter()
-        .filter(|o| !o.cuts.is_empty() && view.shows(&o.id, selection))
+        .filter(|o| !o.cuts.is_empty() && view.shows(&o.id, current))
         .map(|o| o.id.clone())
         .collect();
     if let Selection::Operation(selected) = selection

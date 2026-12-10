@@ -1054,6 +1054,19 @@ impl App {
         self.editing.as_ref()
     }
 
+    /// The current operation, which *Only the selected operation* draws
+    /// alone: the one in the editor, or else the operation selected.
+    /// Clicking an operation's row opens it in the editor and leaves the
+    /// shapes selected (capability 67), so the editor, not the
+    /// selection, says which operation the user is on.
+    #[must_use]
+    pub fn current_operation(&self) -> Option<&OperationId> {
+        self.editing.as_ref().or(match &self.selection {
+            Selection::Operation(id) => Some(id),
+            _ => None,
+        })
+    }
+
     /// Shows operation `id` in the editor, or none; the shapes selected
     /// stay selected, and the operation's targets are marked on the
     /// Viewport and in the Design Tree (capability 67). Not an undo step.
