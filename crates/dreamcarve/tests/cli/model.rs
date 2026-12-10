@@ -76,9 +76,7 @@ fn add_before_the_thickness() {
             "gradient.png",
             "--width",
             "40",
-            "--white-at",
-            "0",
-            "--black-at",
+            "--depth",
             "3",
         ],
     );
@@ -179,9 +177,7 @@ fn add_list_set() {
             "models/gradient.png",
             "--width",
             "40",
-            "--white-at",
-            "0",
-            "--black-at",
+            "--depth",
             "3",
             "--name",
             "ramp",
@@ -202,8 +198,9 @@ fn add_list_set() {
         name: "ramp".into(),
         width_mm: 40.0,
         height_mm: None,
-        white_at_mm: 0.0,
-        black_at_mm: 3.0,
+        top_mm: 0.0,
+        depth_mm: 3.0,
+        inverted: false,
         gamma: 1.0,
         smoothing_px: 0.0,
     };
@@ -298,6 +295,7 @@ fn add_list_set() {
             "coaster.dcv",
             "m2",
             "--invert",
+            "true",
             "--width",
             "80",
         ],
@@ -372,7 +370,7 @@ fn add_list_set() {
                 "--width",
                 "40",
             ][..],
-            "--white-at",
+            "--depth",
         ),
         (
             &[
@@ -407,8 +405,8 @@ fn add_list_set() {
 /// drawing, 10 mm from every edge, and takes its thickness from the
 /// model's height, so the model's top is the stock's top and its bottom
 /// the stock's bottom; no tool and no operation. An STL needs `--units`.
-/// A picture is a heightmap when `--white-at` and `--black-at` say its
-/// brightness is height (the thickness is the deeper of the two), and a
+/// A picture is a heightmap when `--depth` says its brightness is height
+/// (the thickness is Top and Depth together), and a
 /// 3MF of two build items is a group of two models.
 #[test]
 fn init_on_a_model_sizes_the_stock_and_takes_its_thickness() {
@@ -467,16 +465,7 @@ fn init_on_a_model_sizes_the_stock_and_takes_its_thickness() {
     // A picture whose brightness is height.
     let out = run(
         &dir,
-        &[
-            "init",
-            "gradient.png",
-            "--width",
-            "50",
-            "--white-at",
-            "0",
-            "--black-at",
-            "4",
-        ],
+        &["init", "gradient.png", "--width", "50", "--depth", "4"],
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let project = load_file(&dir.join("gradient.dcv")).project;
@@ -1348,4 +1337,112 @@ fn cube_stl(side: f64) -> String {
     }
     text.push_str("endsolid cube\n");
     text
+}
+
+/// The maintainer's decision of 2026-12-09: a heightmap is placed by
+/// `--top`, `--depth` and `--invert`. On an 18 mm stock `--depth 5`
+/// alone (Top 0) puts it from 13 to 18 mm; `model set --top` keeps the
+/// Depth, `--depth` keeps the Top, and `--invert true|false` says which
+/// end is white without moving it. `--white-at` and `--black-at` are
+/// refused, naming the flags that replaced them, and write nothing.
+#[test]
+fn top_depth_and_invert_from_the_command_line() {
+    let dir = work_dir("model_top_depth_and_invert");
+    copy_model(&dir, "gradient.png", "gradient.png");
+    let dcv = thick_coaster(&dir, 18.0);
+    let z = |dcv: &Path| {
+        let project = load_file(dcv).project;
+        let placed = project.instances.last().expect("an instance").clone();
+        let ModelShape::Heightmap(heightmap) = &project.models[0].shape else {
+            panic!("a heightmap");
+        };
+        (
+            placed.z_top_mm.unwrap(),
+            placed.z_bottom_mm.unwrap(),
+            heightmap.white_is_high,
+        )
+    };
+    let ok = |args: &[&str]| {
+        let out = run(&dir, args);
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {}", stderr(&out));
+    };
+    ok(&[
+        "model",
+        "add",
+        "coaster.dcv",
+        "gradient.png",
+        "--width",
+        "40",
+        "--depth",
+        "5",
+    ]);
+    assert_eq!(z(&dcv), (18.0, 13.0, true));
+    ok(&["model", "set", "coaster.dcv", "m1", "--top", "2"]);
+    assert_eq!(z(&dcv), (16.0, 11.0, true));
+    ok(&["model", "set", "coaster.dcv", "m1", "--depth", "3"]);
+    assert_eq!(z(&dcv), (16.0, 13.0, true));
+    ok(&["model", "set", "coaster.dcv", "m1", "--invert", "true"]);
+    assert_eq!(z(&dcv), (16.0, 13.0, false));
+    ok(&["model", "set", "coaster.dcv", "m1", "--invert", "true"]);
+    assert_eq!(z(&dcv), (16.0, 13.0, false), "asked again, no change");
+
+    let untouched = std::fs::read(&dcv).expect("dcv readable");
+    for args in [
+        &["model", "set", "coaster.dcv", "m1", "--white-at", "0"][..],
+        &["model", "set", "coaster.dcv", "m1", "--black-at", "4"][..],
+        &["model", "set", "coaster.dcv", "m1", "--depth", "0"][..],
+        &[
+            "model",
+            "add",
+            "coaster.dcv",
+            "gradient.png",
+            "--width",
+            "40",
+            "--white-at",
+            "0",
+            "--black-at",
+            "5",
+        ][..],
+        &[
+            "model",
+            "add",
+            "coaster.dcv",
+            "gradient.png",
+            "--width",
+            "40",
+            "--depth",
+            "-1",
+        ][..],
+    ] {
+        let out = run(&dir, args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {}", stderr(&out));
+        let said = stderr(&out);
+        if args.contains(&"--white-at") || args.contains(&"--black-at") {
+            assert!(
+                said.contains("replaced by --top, --depth and --invert"),
+                "{said}"
+            );
+        } else {
+            assert!(said.contains("depth_mm"), "{args:?}: {said}");
+        }
+        assert_eq!(std::fs::read(&dcv).expect("dcv readable"), untouched);
+    }
+    // `init` refuses the old flags the same way.
+    let out = run(
+        &dir,
+        &[
+            "init",
+            "gradient.png",
+            "--width",
+            "50",
+            "--white-at",
+            "0",
+            "--black-at",
+            "4",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert!(stderr(&out).contains("replaced by --top, --depth and --invert"));
+    assert!(!dir.join("gradient.dcv").exists());
+    std::fs::remove_dir_all(&dir).ok();
 }

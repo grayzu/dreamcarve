@@ -169,12 +169,11 @@ fn changing_a_model_is_one_undo_step_with_a_name() {
             "Set smoothing of “Terrain”",
         ),
         (
-            ModelEdit::Depths {
+            ModelEdit::Depth {
                 instance: InstanceId::new("i3"),
-                white_at_mm: 1.0,
-                black_at_mm: 2.0,
+                depth_mm: 2.0,
             },
-            "Set depths of “Terrain”",
+            "Set depth of “Terrain”",
         ),
         (
             ModelEdit::Footprint {

@@ -343,8 +343,8 @@ fn a_dropped_picture_is_a_picture_until_it_is_made_a_model() {
     );
     type_in(&mut h, "Width", "80");
     assert_eq!(field_value(&h, "Height"), "20", "the picture's proportions");
-    type_in(&mut h, "White at", "0");
-    type_in(&mut h, "Black at", "12");
+    assert_eq!(field_value(&h, "Top"), "0", "the stock top");
+    type_in(&mut h, "Depth", "12");
     let sheet = h.get_by_role(Role::Dialog);
     assert!(
         !sheet
@@ -352,11 +352,11 @@ fn a_dropped_picture_is_a_picture_until_it_is_made_a_model() {
             .accesskit_node()
             .is_disabled()
     );
-    // Invert swaps the two depths.
+    // Invert says white is the low end; the depths stay.
     sheet.get_by_label("Invert").click();
     h.run();
-    assert_eq!(field_value(&h, "White at"), "12");
-    assert_eq!(field_value(&h, "Black at"), "0");
+    assert_eq!(field_value(&h, "Top"), "0");
+    assert_eq!(field_value(&h, "Depth"), "12");
     h.get_by_role(Role::Dialog)
         .get_by_label("Add 1 model")
         .click();
@@ -376,7 +376,7 @@ fn a_dropped_picture_is_a_picture_until_it_is_made_a_model() {
     );
     // Its Properties are a heightmap's: no turn, its depths.
     assert_eq!(field_value(&h, "Width"), "80");
-    assert_eq!(field_value(&h, "Black at"), "0");
+    assert_eq!(field_value(&h, "Depth"), "12");
     assert!(
         h.query_by_role_and_label(Role::TextInput, "Turn X")
             .is_none()
@@ -2164,8 +2164,7 @@ fn a_frame_tints_a_gouge_and_the_gouge_wins() {
 }
 
 /// A heightmap added through the sheet on the window `h`: the gradient
-/// 80 mm wide, White at 0 and Black at 12, inverted when `inverted`
-/// (black then the top).
+/// 80 mm wide, Top 0 and Depth 12, inverted when `inverted`.
 fn added_heightmap(h: &mut H, inverted: bool) {
     drop_file(h, &fixture("models/gradient.png"));
     h.get_by_role(Role::Dialog)
@@ -2173,8 +2172,7 @@ fn added_heightmap(h: &mut H, inverted: bool) {
         .click();
     settle_picture(h);
     type_in(h, "Width", "80");
-    type_in(h, "White at", "0");
-    type_in(h, "Black at", "12");
+    type_in(h, "Depth", "12");
     if inverted {
         h.get_by_role(Role::Dialog).get_by_label("Invert").click();
         h.run();
@@ -2185,89 +2183,98 @@ fn added_heightmap(h: &mut H, inverted: bool) {
     h.run();
 }
 
-/// White at, Black at and Top as Properties show them.
-fn depths_shown(h: &H) -> [String; 3] {
-    ["White at", "Black at", "Top"].map(|label| field_value(h, label))
+/// Top and Depth as Properties show them.
+fn placing_shown(h: &H) -> [String; 2] {
+    ["Top", "Depth"].map(|label| field_value(h, label))
 }
 
-/// The maintainer's report on phase 7 (2026-12-09): an inverted
-/// heightmap (Black at is its top, so Top shows the same number) whose
-/// White at was changed could not be put back to 0; the field went back
-/// to the old value. 0 is White at equal to Black at, which is refused
-/// (a heightmap needs some height), and the refusal is the field's: the
-/// typed 0 stays with the reason, as every refused number does
-/// (capability 52), and nothing changes.
+/// The top and the bottom of the last instance, mm.
+fn placed(h: &H) -> (f64, f64) {
+    let placed = h.state().app().project().instances.last().unwrap();
+    (placed.z_top_mm.unwrap(), placed.z_bottom_mm.unwrap())
+}
+
+/// The maintainer's report on phase 7 (2026-12-09): a heightmap's depth
+/// typed and refused went back to the old value, with only the status
+/// bar saying why. A Depth of 0 (a heightmap needs some height) is
+/// refused at its field: the typed 0 stays with the reason, as every
+/// refused number does (capability 52), and nothing changes; Escape
+/// puts the value back.
 #[test]
 fn a_refused_depth_stays_in_its_field_with_the_reason() {
     let dir = scratch("model-depth-refused");
     let dialogs = QueuedDialogs::default();
     let mut h = stocked(&dir, &dialogs);
     added_heightmap(&mut h, true);
-    assert_eq!(depths_shown(&h), ["12", "0", "0"]);
-    type_in(&mut h, "White at", "5");
-    assert_eq!(depths_shown(&h), ["5", "0", "0"]);
-    let placed = |h: &H| {
-        let placed = h.state().app().project().instances.last().unwrap();
-        (placed.z_top_mm, placed.z_bottom_mm)
-    };
-    assert_eq!(placed(&h), (Some(20.0), Some(15.0)));
+    assert_eq!(placing_shown(&h), ["0", "12"]);
+    type_in(&mut h, "Depth", "5");
+    assert_eq!(placing_shown(&h), ["0", "5"]);
+    assert_eq!(placed(&h), (20.0, 15.0));
 
-    type_in(&mut h, "White at", "0");
-    assert_eq!(field_value(&h, "White at"), "0", "what was typed stays");
-    let white = h.get_by_role_and_label(Role::TextInput, "White at");
+    type_in(&mut h, "Depth", "0");
+    assert_eq!(field_value(&h, "Depth"), "0", "what was typed stays");
+    let depth = h.get_by_role_and_label(Role::TextInput, "Depth");
     assert!(
-        white
+        depth
             .accesskit_node()
             .description()
-            .is_some_and(|said| said.contains("a depth other than White at")),
+            .is_some_and(|said| said.contains("a length above 0")),
         "{:?}",
-        white.accesskit_node().description()
+        depth.accesskit_node().description()
     );
-    assert_eq!(placed(&h), (Some(20.0), Some(15.0)), "nothing changed");
-    // Escape goes back to the value; Black at set elsewhere, White at 0
-    // is taken.
-    h.get_by_role_and_label(Role::TextInput, "White at").focus();
+    assert_eq!(placed(&h), (20.0, 15.0), "nothing changed");
+    h.get_by_role_and_label(Role::TextInput, "Depth").focus();
     h.run();
     h.key_press(egui::Key::Escape);
     h.run();
-    assert_eq!(field_value(&h, "White at"), "5");
-    type_in(&mut h, "Black at", "3");
-    type_in(&mut h, "White at", "0");
-    assert_eq!(depths_shown(&h), ["0", "3", "0"]);
-    assert_eq!(placed(&h), (Some(20.0), Some(17.0)));
+    assert_eq!(field_value(&h, "Depth"), "5");
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// The same report: White at goes back to 0 when Black at is not 0,
-/// with a thickness and without one; passing through Top without
-/// typing writes nothing back; Top moves both depths together.
+/// The maintainer's decision of 2026-12-09: a heightmap's Properties are
+/// Top, Depth and Invert. Their case: on an 18 mm stock Top 0 and Depth
+/// 5 put it from 13 to 18 mm, with no warning, with a thickness and
+/// without one. Passing through Top without typing writes nothing back;
+/// Top moves the model keeping its Depth; Invert moves nothing.
 #[test]
-fn white_at_goes_back_to_zero_and_top_moves_both_depths() {
+fn top_depth_and_invert_in_properties() {
     for thickness in [true, false] {
-        let dir = scratch("model-white-at-zero");
+        let dir = scratch("model-top-depth");
         let dialogs = QueuedDialogs::default();
         let mut h = if thickness {
-            stocked(&dir, &dialogs)
+            let mut h = stocked(&dir, &dialogs);
+            let mut stock = h.state().app().project().stock.clone();
+            stock.thickness_mm = Some(18.0);
+            h.state_mut()
+                .app_mut()
+                .run(dc_app::Command::SetStock(stock))
+                .expect("a thickness");
+            h.run();
+            h
         } else {
             let mut h = harness(options(&dir.join("config"), None, &dialogs), 1280.0, 900.0);
             h.run();
             h
         };
-        let top_mm = if thickness { 20.0 } else { 0.0 };
+        let top_mm = if thickness { 18.0 } else { 0.0 };
         added_heightmap(&mut h, false);
-        let placed = |h: &H| {
-            let placed = h.state().app().project().instances.last().unwrap();
-            (placed.z_top_mm.unwrap(), placed.z_bottom_mm.unwrap())
-        };
-        assert_eq!(depths_shown(&h), ["0", "12", "0"]);
-        type_in(&mut h, "White at", "2");
-        assert_eq!(depths_shown(&h), ["2", "12", "2"]);
-        type_in(&mut h, "White at", "0");
-        assert_eq!(depths_shown(&h), ["0", "12", "0"], "{thickness}");
-        assert_eq!(placed(&h), (top_mm, top_mm - 12.0));
+        assert_eq!(placing_shown(&h), ["0", "12"]);
+        type_in(&mut h, "Depth", "5");
+        assert_eq!(placing_shown(&h), ["0", "5"], "{thickness}");
+        assert_eq!(placed(&h), (top_mm, top_mm - 5.0));
+        if thickness {
+            let top = h.get_by_role_and_label(Role::TextInput, "Top");
+            assert!(
+                top.accesskit_node()
+                    .description()
+                    .is_none_or(|said| !said.contains("above the stock top")),
+                "{:?}",
+                top.accesskit_node().description()
+            );
+        }
 
-        // White at typed, then Top clicked into and left untouched.
-        h.get_by_role_and_label(Role::TextInput, "White at").focus();
+        // Depth typed, then Top clicked into and left untouched.
+        h.get_by_role_and_label(Role::TextInput, "Depth").focus();
         h.run();
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
         h.run();
@@ -2278,13 +2285,21 @@ fn white_at_goes_back_to_zero_and_top_moves_both_depths() {
         h.key_press(egui::Key::Tab);
         h.run();
         h.run();
-        assert_eq!(depths_shown(&h), ["4", "12", "4"]);
-        assert_eq!(placed(&h), (top_mm - 4.0, top_mm - 12.0));
+        assert_eq!(placing_shown(&h), ["0", "4"]);
+        assert_eq!(placed(&h), (top_mm, top_mm - 4.0));
 
-        // Top moves the model whole: both depths by as much.
+        // Top moves the model whole.
         type_in(&mut h, "Top", "1");
-        assert_eq!(depths_shown(&h), ["1", "9", "1"]);
-        assert_eq!(placed(&h), (top_mm - 1.0, top_mm - 9.0));
+        assert_eq!(placing_shown(&h), ["1", "4"]);
+        assert_eq!(placed(&h), (top_mm - 1.0, top_mm - 5.0));
+        // Invert moves nothing.
+        h.get_by_role_and_label(Role::Switch, "Invert").click();
+        h.run();
+        assert_eq!(placed(&h), (top_mm - 1.0, top_mm - 5.0));
+        let ModelShape::Heightmap(heightmap) = &h.state().app().project().models[0].shape else {
+            panic!("a heightmap");
+        };
+        assert!(!heightmap.white_is_high);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

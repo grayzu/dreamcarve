@@ -264,13 +264,14 @@ fn mesh_project(name: &str, mesh: RawMesh) -> Project {
     .expect("a project")
 }
 
-fn heightmap_project(name: &str, file: &HeightsFile, width_mm: f64, black_at_mm: f64) -> Project {
+fn heightmap_project(name: &str, file: &HeightsFile, width_mm: f64, depth_mm: f64) -> Project {
     let choice = HeightmapChoice {
         name: name.into(),
         width_mm,
         height_mm: None,
-        white_at_mm: 0.0,
-        black_at_mm,
+        top_mm: 0.0,
+        depth_mm,
+        inverted: false,
         gamma: 1.0,
         smoothing_px: 0.0,
     };

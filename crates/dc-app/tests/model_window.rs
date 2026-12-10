@@ -201,8 +201,7 @@ fn a_model_is_added_before_the_stock_has_a_thickness() {
         let cube_at = harness.app.project().instances.last().unwrap().id.clone();
         let mut ramp = fixture_sheet("models/gradient.png");
         ramp.set_width_mm(Some(80.0));
-        ramp.set_white_at_mm(Some(0.0));
-        ramp.set_black_at_mm(Some(3.0));
+        ramp.set_depth_mm(Some(3.0));
         assert_eq!(ramp.blocked(&strings, harness.app.project()), None);
         harness
             .app
@@ -407,10 +406,11 @@ fn the_preview_follows_up_and_flip() {
 }
 
 /// Capability 132, acceptance 165: a heightmap's sheet asks for a width
-/// and the two depths, and guesses none of them. The height follows the
-/// picture's proportions until the link is opened; Invert swaps the two
-/// depths; equal depths are refused at Black at. Added, the model's
-/// brightest pixel is where White at says.
+/// and a Depth, and guesses neither; Top starts at 0, the stock top
+/// (the maintainer's decision of 2026-12-09). The height follows the
+/// picture's proportions until the link is opened; Invert makes white
+/// the low end without moving the model; a Depth of 0 is refused at
+/// Depth. Added, the model's top is where Top says.
 #[test]
 fn a_heightmap_sheet_asks_for_width_and_depths() {
     let strings = Strings::english();
@@ -434,17 +434,27 @@ fn a_heightmap_sheet_asks_for_width_and_depths() {
 
     sheet.set_width_mm(Some(80.0));
     assert_eq!(sheet.height_mm(), Some(20.0), "the picture's proportions");
-    let waiting = sheet.blocked(&strings, &project).expect("no depths yet");
-    assert_eq!(waiting.field, Some(ModelField::WhiteAt));
+    assert_eq!(sheet.top_mm(), Some(0.0), "the stock top");
+    assert!(!sheet.inverted());
+    let waiting = sheet.blocked(&strings, &project).expect("no Depth yet");
+    assert_eq!(waiting.field, Some(ModelField::Depth));
     assert!(waiting.waiting);
-    sheet.set_white_at_mm(Some(0.0));
-    let waiting = sheet.blocked(&strings, &project).expect("no Black at yet");
-    assert_eq!(waiting.field, Some(ModelField::BlackAt));
-    sheet.set_black_at_mm(Some(0.0));
-    let refused = sheet.blocked(&strings, &project).expect("no height");
-    assert_eq!(refused.field, Some(ModelField::BlackAt));
-    assert!(!refused.waiting);
-    sheet.set_black_at_mm(Some(12.0));
+    assert!(
+        waiting.reason.contains("Type the Depth"),
+        "{}",
+        waiting.reason
+    );
+    for flat in [0.0, -3.0] {
+        sheet.set_depth_mm(Some(flat));
+        let refused = sheet.blocked(&strings, &project).expect("no height");
+        assert_eq!(refused.field, Some(ModelField::Depth));
+        assert!(!refused.waiting);
+    }
+    sheet.set_top_mm(None);
+    let waiting = sheet.blocked(&strings, &project).expect("no Top");
+    assert_eq!(waiting.field, Some(ModelField::Top));
+    sheet.set_top_mm(Some(0.0));
+    sheet.set_depth_mm(Some(12.0));
     assert_eq!(sheet.blocked(&strings, &project), None);
 
     // Typing the height with the link closed sets the width.
@@ -461,7 +471,7 @@ fn a_heightmap_sheet_asks_for_width_and_depths() {
     sheet.set_proportions_free(false);
     assert_eq!(sheet.height_mm(), Some(10.0));
 
-    // Invert swaps the depths, and the preview's relief with them: the
+    // Invert turns the preview's relief over, and leaves its depth: the
     // gradient is black at the left.
     let before = sheet.preview().unwrap();
     assert!(
@@ -470,11 +480,8 @@ fn a_heightmap_sheet_asks_for_width_and_depths() {
     );
     assert_approx_eq!(before.size[2], 12.0, TOL_MM);
     let key = sheet.preview_key();
-    sheet.invert();
-    assert_eq!(
-        (sheet.white_at_mm(), sheet.black_at_mm()),
-        (Some(12.0), Some(0.0))
-    );
+    sheet.set_inverted(true);
+    assert_eq!((sheet.top_mm(), sheet.depth_mm()), (Some(0.0), Some(12.0)));
     assert_ne!(sheet.preview_key(), key);
     let after = sheet.preview().unwrap();
     assert!(
@@ -485,7 +492,8 @@ fn a_heightmap_sheet_asks_for_width_and_depths() {
         before.view.shade, after.view.shade,
         "the picture is its own"
     );
-    sheet.invert();
+    assert_approx_eq!(after.size[2], 12.0, TOL_MM);
+    sheet.set_inverted(false);
 
     // Out of range, the curve and the smoothing are refused at their
     // fields.
@@ -671,12 +679,10 @@ fn typed(harness: &mut Harness, instance: &str, field: Field, text: &str, free: 
 fn row_text(harness: &Harness, instance: &str, field: Field) -> String {
     let section = models::section(&harness.app, &id(instance)).expect("a model");
     let mesh = section.mesh.iter().flat_map(|mesh| mesh.turn.iter());
-    let heightmap = section.heightmap.iter().flat_map(|heightmap| {
-        heightmap
-            .depths
-            .iter()
-            .chain([&heightmap.curve, &heightmap.smoothing])
-    });
+    let heightmap = section
+        .heightmap
+        .iter()
+        .flat_map(|heightmap| [&heightmap.depth, &heightmap.curve, &heightmap.smoothing]);
     section
         .sizes
         .iter()
@@ -817,7 +823,7 @@ fn properties_show_size_top_and_turn() {
 }
 
 /// Capability 132: a heightmap's Properties are its width and height,
-/// its Top, White at and Black at, its curve and its smoothing; no turn.
+/// its Top, Depth and Invert, its curve and its smoothing; no turn.
 /// A model raised above the stock is allowed, and warned of at Top; one
 /// that reaches below it, at Bottom (capability 131, S23).
 #[test]
@@ -829,8 +835,8 @@ fn a_heightmaps_properties_and_the_stock_warnings() {
     let labels: Vec<&str> = section.sizes.iter().map(|row| row.label.as_str()).collect();
     assert_eq!(labels, ["Width", "Height"]);
     assert_eq!(row_text(&harness, "i3", Field::Width), "20");
-    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0");
-    assert_eq!(row_text(&harness, "i3", Field::BlackAt), "3");
+    assert_eq!(row_text(&harness, "i3", Field::Top), "0");
+    assert_eq!(row_text(&harness, "i3", Field::Depth), "3");
     assert_eq!(row_text(&harness, "i3", Field::Curve), "1");
     assert_eq!(row_text(&harness, "i3", Field::Smoothing), "0");
     assert!(section.top.problems.is_empty() && section.bottom_problems.is_empty());
@@ -847,15 +853,17 @@ fn a_heightmaps_properties_and_the_stock_warnings() {
     assert_eq!(row_text(&harness, "i3", Field::Height), "10");
 
     assert_eq!(
-        typed(&mut harness, "i3", Field::BlackAt, "5", false),
-        "Set depths of “Terrain”"
+        typed(&mut harness, "i3", Field::Depth, "5", false),
+        "Set depth of “Terrain”"
     );
-    assert_eq!(row_text(&harness, "i3", Field::BlackAt), "5");
-    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0");
+    assert_eq!(row_text(&harness, "i3", Field::Depth), "5");
+    assert_eq!(row_text(&harness, "i3", Field::Top), "0");
     let section = models::section(&harness.app, &id("i3")).unwrap();
     let invert = models::set(&section, ModelEdit::Invert);
     assert_eq!(harness.run(invert).unwrap(), "Invert “Terrain”");
-    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "5");
+    assert_eq!(row_text(&harness, "i3", Field::Depth), "5");
+    let section = models::section(&harness.app, &id("i3")).unwrap();
+    assert!(section.heightmap.unwrap().inverted);
     assert_eq!(
         typed(&mut harness, "i3", Field::Curve, "2", false),
         "Set curve of “Terrain”"
@@ -1131,59 +1139,138 @@ fn the_sheet_shows_the_size_each_unit_comes_to_and_hints_at_a_wrong_one() {
     assert_eq!(keys.len(), 5);
 }
 
-/// The maintainer's report on phase 7 (2026-12-09): a heightmap's White
-/// at, once changed, goes back to 0, in either order of the depths, in
-/// inches, and on the sheet; 0 is refused only where Black at is 0 too,
-/// at Black at on the sheet and by the command in Properties.
+/// The maintainer's decision of 2026-12-09: a heightmap is placed by
+/// Top, Depth and Invert. Their case: on an 18 mm stock, Top 0 and
+/// Depth 5 put the model from 13 to 18 mm, with no warning. Top moves
+/// it keeping its Depth; Depth keeps its Top and moves the bottom;
+/// Invert moves neither; each is one undo step. A Depth of 0 or less is
+/// refused; the same in inches and with no thickness.
 #[test]
-fn white_at_goes_back_to_zero() {
-    let mut harness = relief();
-    // i3 stands from 3 to 6 mm on a 6 mm stock: White at 0, Black at 3.
-    typed(&mut harness, "i3", Field::WhiteAt, "2", false);
-    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "2");
-    typed(&mut harness, "i3", Field::WhiteAt, "0", false);
-    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0");
+fn top_depth_and_invert_place_a_heightmap() {
+    let mut project = relief_project();
+    project.stock.thickness_mm = Some(18.0);
+    let text = dc_project::save(&project).expect("saves");
+    let mut harness = Harness::open(text.as_bytes()).expect("opens");
+    let z = |harness: &Harness| {
+        let i3 = harness.app.project().instances.iter();
+        let i3 = i3.clone().find(|i| i.id == id("i3")).unwrap();
+        (i3.z_top_mm.unwrap(), i3.z_bottom_mm.unwrap())
+    };
+    let section = models::section(&harness.app, &id("i3")).unwrap();
+    let labels: Vec<&str> = [&section.top, &section.heightmap.as_ref().unwrap().depth]
+        .iter()
+        .map(|row| row.label.as_str())
+        .collect();
+    assert_eq!(labels, ["Top", "Depth"]);
+    assert!(!section.heightmap.unwrap().inverted);
+
+    assert_eq!(
+        typed(&mut harness, "i3", Field::Top, "0", false),
+        "Set top of “Terrain”"
+    );
+    assert_eq!(
+        typed(&mut harness, "i3", Field::Depth, "5", false),
+        "Set depth of “Terrain”"
+    );
+    assert_eq!(z(&harness), (18.0, 13.0));
     assert_eq!(row_text(&harness, "i3", Field::Top), "0");
-    let placed = &harness.app.project().instances;
-    let i3 = placed.iter().find(|i| i.id == id("i3")).unwrap();
-    assert_eq!((i3.z_top_mm, i3.z_bottom_mm), (Some(6.0), Some(3.0)));
-    // White below Black, and back.
-    typed(&mut harness, "i3", Field::WhiteAt, "5", false);
-    assert_eq!(row_text(&harness, "i3", Field::Top), "3");
-    typed(&mut harness, "i3", Field::WhiteAt, "0", false);
-    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0");
-    // Black at 0 too: refused, and nothing changes.
-    typed(&mut harness, "i3", Field::BlackAt, "0.5", false);
+    assert_eq!(row_text(&harness, "i3", Field::Depth), "5");
     let section = models::section(&harness.app, &id("i3")).unwrap();
-    let invert = models::set(&section, ModelEdit::Invert);
-    harness.run(invert).unwrap();
-    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0.5");
-    assert_eq!(row_text(&harness, "i3", Field::BlackAt), "0");
+    assert!(
+        section.top.problems.is_empty(),
+        "{:?}",
+        section.top.problems
+    );
+    assert!(section.bottom_problems.is_empty());
+    harness.generate();
+    assert!(
+        harness.warnings().iter().all(|f| !f
+            .field
+            .as_deref()
+            .is_some_and(|f| f.contains("instances[i3]"))),
+        "{:?}",
+        harness.warnings()
+    );
+
+    // Top keeps the Depth; Depth keeps the Top.
+    typed(&mut harness, "i3", Field::Top, "2", false);
+    assert_eq!(z(&harness), (16.0, 11.0));
+    assert_eq!(row_text(&harness, "i3", Field::Depth), "5");
+    typed(&mut harness, "i3", Field::Depth, "3", false);
+    assert_eq!(z(&harness), (16.0, 13.0));
+    assert_eq!(row_text(&harness, "i3", Field::Top), "2");
+    // Invert moves nothing.
     let section = models::section(&harness.app, &id("i3")).unwrap();
-    let flat = models::typed(&harness.app, &section, Field::WhiteAt, "0", false).unwrap();
-    let refusal = harness.run(flat).unwrap_err().to_string();
-    assert!(refusal.contains("a depth other than White at"), "{refusal}");
-    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0.5");
+    assert_eq!(
+        harness
+            .run(models::set(&section, ModelEdit::Invert))
+            .unwrap(),
+        "Invert “Terrain”"
+    );
+    assert_eq!(z(&harness), (16.0, 13.0));
+    let section = models::section(&harness.app, &id("i3")).unwrap();
+    assert!(section.heightmap.unwrap().inverted);
+    // One undo step each.
+    assert_eq!(harness.app.undo().as_deref(), Some("Invert “Terrain”"));
+    assert_eq!(
+        harness.app.undo().as_deref(),
+        Some("Set depth of “Terrain”")
+    );
+    assert_eq!(z(&harness), (16.0, 11.0));
+    assert_eq!(
+        harness.app.redo().as_deref(),
+        Some("Set depth of “Terrain”")
+    );
+    assert_eq!(z(&harness), (16.0, 13.0));
+
+    // No height is refused, and nothing changes.
+    for flat in ["0", "-2"] {
+        let section = models::section(&harness.app, &id("i3")).unwrap();
+        let command = models::typed(&harness.app, &section, Field::Depth, flat, false).unwrap();
+        let refusal = harness.run(command).unwrap_err().to_string();
+        assert!(refusal.contains("a length above 0"), "{refusal}");
+        assert_eq!(z(&harness), (16.0, 13.0));
+    }
+    // A mesh has no Depth.
+    let mesh = models::section(&harness.app, &id("i2")).unwrap();
+    assert!(matches!(
+        models::typed(&harness.app, &mesh, Field::Depth, "2", false),
+        Err(CommandError::NothingToDo)
+    ));
 
     // In inches.
-    let harness = relief();
     let mut project = harness.app.project().clone();
     project.display_units = Units::Inch;
     let mut harness = Harness::from_project(project);
-    typed(&mut harness, "i3", Field::WhiteAt, "0.1", false);
-    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0.1");
-    typed(&mut harness, "i3", Field::WhiteAt, "0", false);
-    assert_eq!(row_text(&harness, "i3", Field::WhiteAt), "0");
+    typed(&mut harness, "i3", Field::Depth, "0.25", false);
+    assert_eq!(z(&harness), (16.0, 9.65));
+    assert_eq!(row_text(&harness, "i3", Field::Depth), "0.25");
+    typed(&mut harness, "i3", Field::Top, "0", false);
+    assert_eq!(z(&harness), (18.0, 11.65));
 
-    // On the sheet.
+    // With no thickness the stock top is at its bottom.
+    let mut project = relief_project();
+    project.stock.thickness_mm = None;
+    let mut harness = Harness::from_project(project);
+    typed(&mut harness, "i3", Field::Top, "0", false);
+    typed(&mut harness, "i3", Field::Depth, "5", false);
+    assert_eq!(z(&harness), (0.0, -5.0));
+    assert_eq!(row_text(&harness, "i3", Field::Top), "0");
+    assert_eq!(row_text(&harness, "i3", Field::Depth), "5");
+
+    // On the sheet: Top 0 and Depth 5 on the 18 mm stock.
     let strings = Strings::english();
-    let project = stocked().app.project().clone();
+    let mut stock = relief_project();
+    stock.stock.thickness_mm = Some(18.0);
+    let mut harness = Harness::from_project(stock);
     let mut sheet = fixture_sheet("models/gradient.png");
     sheet.set_width_mm(Some(80.0));
-    sheet.set_black_at_mm(Some(12.0));
-    sheet.set_white_at_mm(Some(2.0));
-    assert_eq!(sheet.blocked(&strings, &project), None);
-    sheet.set_white_at_mm(Some(0.0));
-    assert_eq!(sheet.white_at_mm(), Some(0.0));
-    assert_eq!(sheet.blocked(&strings, &project), None);
+    sheet.set_depth_mm(Some(5.0));
+    assert_eq!(sheet.blocked(&strings, harness.app.project()), None);
+    harness.app.import_model(&sheet).expect("added");
+    let placed = harness.app.project().instances.last().unwrap();
+    assert_eq!(
+        (placed.z_top_mm, placed.z_bottom_mm),
+        (Some(18.0), Some(13.0))
+    );
 }

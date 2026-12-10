@@ -2518,7 +2518,7 @@ fn relief_quick_start_runs() {
 fn lake_quick_start_runs() {
     let text = chapter_text(LAKE);
     for (needle, what) in [
-        ("--white-at 0 --black-at 6", "says what white and black are"),
+        ("--depth 6", "says how deep the relief is"),
         ("--smoothing", "smooths the picture"),
         ("32-bit", "says what a float TIFF shows"),
         ("figures/app/lake-", "shows the app"),
