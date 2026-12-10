@@ -304,7 +304,7 @@ const CENTRED_MM: f64 = 1e-9;
 /// now what it holds, with every model's Top kept (design, "Data model →
 /// dc-project": *`SetStock` keeps every model's Top*): both heights of
 /// each instance of a model move by what the stock top moved. A stock
-/// with no thickness has its top at its bottom ([`stock_top_mm`]), so a
+/// with no thickness has its top at its bottom, so a
 /// model added before the thickness is set rises with the top once it
 /// is, and one whose Top was set by hand keeps it.
 #[must_use]

@@ -810,7 +810,7 @@ pub struct Placement {
     pub scale: [f64; 3],
     /// How far the model's highest point is below the stock top, mm,
     /// the top at the stock's bottom while it has no thickness
-    /// ([`stock_top_mm`]). Always set; an `Option` for its readers.
+    /// (0). Always set; an `Option` for its readers.
     pub top_mm: Option<f64>,
     /// How far its lowest point is below the stock top, mm.
     pub bottom_mm: Option<f64>,
@@ -872,7 +872,7 @@ pub fn placement_with(
 /// A heightmap's White at and Black at as its instance `instance` places
 /// it, `(white_at_mm, black_at_mm)`: how far below the stock top its
 /// brightest and its darkest pixel are, the top at the stock's bottom
-/// while it has no thickness ([`stock_top_mm`]). `None` for a mesh.
+/// while it has no thickness (0). `None` for a mesh.
 ///
 /// # Errors
 ///
