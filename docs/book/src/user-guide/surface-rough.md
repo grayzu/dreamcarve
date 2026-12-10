@@ -162,9 +162,9 @@ own shapes and bit, are how a large relief is cut coarsely overall and
 finely in its detail.
 
 **With two sides** ([Two-sided machining](two-sided.md)), *To the
-model's edge* cuts round the model down to its **edge line**, half way
-between the highest and the lowest the model reaches at its outline,
-and no lower; the other side cuts up to the same line from below, so
+model's edge* cuts round the model down to its **edge line**, where
+the model is widest, or the middle of the stock on an upright wall
+that crosses it, and no lower; the other side cuts up to the same line from below, so
 the stock round the model is cut through. **Past the edge line**
 (`past_edge_mm`, 0 by default) takes each side that much further, to
 overlap, or stops it short of the line when negative. A rough's ring
