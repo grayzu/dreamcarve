@@ -2067,6 +2067,30 @@ spec it belongs to.
   tabs change only there; no golden, program or `.dcv` changed, the
   spoon's committed programs are byte for byte as they were (one
   model, so no bar meets another), the 817-digest test untouched.
+- **From the maintainer's testing, 2026-12-09.** (1) *Model tabs in
+  the window* (`b2525558` red, `b9f7b33b` green): a Tabs group in a
+  two-sided model's Properties (count, *Place tabs*, *Clear tabs*,
+  *Add evenly* with a Count, one undo step each; Add evenly spaces
+  equally by length on each outer outline, half a spacing in, does not
+  steer off corners, and refuses more than half the outline covered or
+  tabs under 2 mm apart); model tabs listed in the Design Tree as a
+  Profile's are; the Tab tool in the Viewport strip. Closes slice 34's
+  departures "no Add evenly" and "not in the Design Tree"
+  (maintainer). The `two-sided-*` book pictures are one strip button
+  out of date. (2) *A model before the thickness* (`4fe3cd83`,
+  `39b78a13`): with no thickness the stock top counts as 0; setting it
+  later lifts every model, keeping each Top. (3) *A refused number*
+  (`b1ee050a`, `085dcb5c`): the shared unit field keeps the refused
+  text with its error until a value is taken; Escape returns to the
+  value; lengths and rates refuse a decimal comma. The Import sheet,
+  tool bar and export panel still keep the error after Escape. (4)
+  *A preview lost* (`bcf50622`, `1cea8a19`, `c30ebbea`): a list edit
+  made while a slow rough generated dropped its result; a job whose
+  inputs the edit left alone now survives. Six such cases were broken;
+  the vanishing seen by the maintainer was not reproduced on screen,
+  so this is the likely cause, not a confirmed one. Spec sentences
+  amended in `ee47a2f7`. **The gate on the joined tree:** clean; 5,088
+  pass, 0 fail, 59 ignored.
 
 ## Where it stands
 
