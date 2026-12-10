@@ -6790,7 +6790,7 @@ fn on_a_cut(h: &Harness<'_, dreamcarve_app::Shell>, op: &dc_project::OperationId
     let app = h.state().app();
     let camera = app.view().camera;
     let pane = h.state().layout().viewport.shrink(20.0);
-    let cuts = pick::shown_cuts(app.scene(), app.view(), app.selection());
+    let cuts = pick::shown_cuts(app);
     let clear_mm = camera.px_to_mm(2.0 * PICK_TOLERANCE_PX);
     let away = |p: dc_geometry::Point| {
         app.scene()

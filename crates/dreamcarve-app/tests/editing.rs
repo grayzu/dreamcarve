@@ -2304,3 +2304,52 @@ fn bar_says_linked(h: &Harness<'_, Shell>) -> bool {
         .expect("the bar has Linked Copies");
     choice.options[choice.selected].label == "Linked"
 }
+
+/// The maintainer's report (2026-12-09): with *Only the selected
+/// operation* on, a click on an operation's row in the Operations list
+/// draws that operation's toolpath alone, though the shapes stay
+/// selected; with no operation open, every one.
+#[test]
+fn only_selected_follows_the_row_clicked() {
+    let (mut h, dir) = plaque("only-selected-row");
+    common::go_to(&mut h, "Operations");
+    let app = h.state_mut().app_mut();
+    let mut visibility = app.view().visibility;
+    visibility.only_selected = true;
+    app.set_visibility(visibility);
+    app.edit(None);
+    let square = InstanceId::new("i4");
+    app.select(Selection::Instances(vec![square]));
+    h.run();
+    let drawn = |h: &Harness<'_, Shell>| -> Vec<dc_project::OperationId> {
+        let app = h.state().app();
+        app.project()
+            .operations
+            .iter()
+            .map(|o| o.id().clone())
+            .filter(|id| app.view().shows(id, app.current_operation()))
+            .collect()
+    };
+    let every = h.state().app().project().operations.len();
+    assert_eq!(drawn(&h).len(), every, "none open, all");
+
+    h.get_by_role_and_label(Role::ListItem, "Panel").click();
+    h.run();
+    let panel = h
+        .state()
+        .app()
+        .project()
+        .operations
+        .iter()
+        .find(|o| o.name() == "Panel")
+        .expect("the plaque's Panel")
+        .id()
+        .clone();
+    assert_eq!(h.state().app().editing(), Some(&panel));
+    assert!(matches!(
+        h.state().app().selection(),
+        Selection::Instances(_)
+    ));
+    assert_eq!(drawn(&h), [panel], "the row clicked alone");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -633,7 +633,7 @@ fn toolpath_hit_selects_its_operation() {
     let panel = OperationId::new("op1");
     let p = panel_raster_point(scene, &camera);
     let at = camera.to_screen(p);
-    let cuts = pick::shown_cuts(scene, harness.app.view(), harness.app.selection());
+    let cuts = pick::shown_cuts(&harness.app);
     assert_eq!(cuts.len(), 5, "every operation's cuts are drawn");
 
     let hit = pick::pick_with_cuts(scene, &camera, at, PICK_TOLERANCE_PX, 0, &cuts);
@@ -679,7 +679,7 @@ fn shape_wins_over_toolpath_within_tolerance() {
         .find(|p| outlines_mm(scene, *p) < 0.01)
         .expect("the Engrave cuts on an outline");
     let at = camera.to_screen(p);
-    let cuts = pick::shown_cuts(scene, harness.app.view(), harness.app.selection());
+    let cuts = pick::shown_cuts(&harness.app);
     let shapes = pick::candidates(scene, &camera, at, PICK_TOLERANCE_PX);
     let first = shapes
         .first()
@@ -713,7 +713,7 @@ fn hidden_toolpaths_are_not_picked() {
     let at = camera.to_screen(p);
     let hit = |harness: &Harness| {
         let app = &harness.app;
-        let cuts = pick::shown_cuts(app.scene(), app.view(), app.selection());
+        let cuts = pick::shown_cuts(app);
         pick::pick_with_cuts(app.scene(), &camera, at, PICK_TOLERANCE_PX, 0, &cuts)
     };
     let toolpath = |h: &Hit| matches!(h, Hit::Toolpath(_));
@@ -748,7 +748,22 @@ fn hidden_toolpaths_are_not_picked() {
         hit(&harness)
     );
     harness.app.select(Selection::Operation(panel.clone()));
-    assert_eq!(hit(&harness), Hit::Toolpath(panel));
+    assert_eq!(hit(&harness), Hit::Toolpath(panel.clone()));
+
+    // The operation in the editor, the shapes selected (the maintainer's
+    // report, 2026-12-09): another open hides this one; none open, all.
+    let shape = harness.app.project().instances[0].id.clone();
+    harness.app.select(Selection::Instances(vec![shape]));
+    harness.app.edit(Some(OperationId::new("op2")));
+    assert!(
+        !toolpath(&hit(&harness)),
+        "another operation in the editor: {:?}",
+        hit(&harness)
+    );
+    harness.app.edit(Some(panel.clone()));
+    assert_eq!(hit(&harness), Hit::Toolpath(panel.clone()));
+    harness.app.edit(None);
+    assert_eq!(hit(&harness), Hit::Toolpath(panel), "none open, all");
 }
 
 /// Acceptance 75 with an Inlay (capability 72; slice 14, #543): the male

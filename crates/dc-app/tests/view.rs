@@ -285,15 +285,14 @@ fn visibility_toggles_change_no_file_and_no_history() {
     // The eyes: one hidden, Hide all, Show all.
     let panel = OperationId::new("op1");
     harness.app.view_mut().hidden_ops.insert(panel.clone());
-    let selection = Selection::Nothing;
-    assert!(!harness.app.view().shows(&panel, &selection));
+    assert!(!harness.app.view().shows(&panel, None));
     let scene = harness.app.scene().clone();
     harness.app.view_mut().hide_all(&scene);
     assert!(
         scene
             .operations()
             .iter()
-            .all(|o| !harness.app.view().shows(&o.id, &selection)),
+            .all(|o| !harness.app.view().shows(&o.id, None)),
         "Hide all hides every operation"
     );
     harness.app.view_mut().show_all();
@@ -304,16 +303,20 @@ fn visibility_toggles_change_no_file_and_no_history() {
         scene
             .operations()
             .iter()
-            .all(|o| harness.app.view().shows(&o.id, &selection)),
+            .all(|o| harness.app.view().shows(&o.id, None)),
         "Show all shows every operation"
     );
 
     // Only the selected operation.
     visibility.only_selected = true;
     harness.app.set_visibility(visibility);
-    let pocket = Selection::Operation(panel.clone());
-    assert!(harness.app.view().shows(&panel, &pocket));
-    assert!(!harness.app.view().shows(&OperationId::new("op4"), &pocket));
+    assert!(harness.app.view().shows(&panel, Some(&panel)));
+    assert!(
+        !harness
+            .app
+            .view()
+            .shows(&OperationId::new("op4"), Some(&panel))
+    );
 
     // Pan and zoom.
     let camera = &mut harness.app.view_mut().camera;
@@ -334,4 +337,71 @@ fn visibility_toggles_change_no_file_and_no_history() {
         .run(Command::SetDisplayUnits(dc_project::Units::Inch))
         .unwrap();
     assert!(harness.app.can_undo());
+}
+
+/// The operations whose toolpaths `harness`'s Viewport draws.
+fn drawn(harness: &Harness) -> Vec<OperationId> {
+    let app = &harness.app;
+    app.scene()
+        .operations()
+        .iter()
+        .filter(|o| app.view().shows(&o.id, app.current_operation()))
+        .map(|o| o.id.clone())
+        .collect()
+}
+
+/// The maintainer's report (2026-12-09): with *Only the selected
+/// operation* on, the operation is the one in the editor, as a click on
+/// its row in the Operations list opens it, though the shapes stay
+/// selected (capability 67). With none open every operation whose eye
+/// is open is drawn, not none; a closed eye stays closed.
+#[test]
+fn only_selected_draws_the_operation_in_the_editor() {
+    let mut harness = Harness::open(&plaque_bytes()).expect("the plaque opens");
+    harness.generate();
+    let every: Vec<OperationId> = harness
+        .app
+        .scene()
+        .operations()
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
+    assert!(every.len() > 2, "the plaque has several operations");
+    let panel = OperationId::new("op1");
+    let shape = harness.app.project().instances[0].id.clone();
+    harness.app.select(Selection::Instances(vec![shape]));
+
+    // Off: the editor changes nothing.
+    harness.app.edit(Some(panel.clone()));
+    assert_eq!(drawn(&harness), every, "off, every operation");
+
+    let mut visibility = harness.app.view().visibility;
+    visibility.only_selected = true;
+    harness.app.set_visibility(visibility);
+    assert!(
+        matches!(harness.app.selection(), Selection::Instances(_)),
+        "the shapes stay selected"
+    );
+    assert_eq!(drawn(&harness), [panel.clone()], "the one in the editor");
+
+    let other = every[2].clone();
+    harness.app.edit(Some(other.clone()));
+    assert_eq!(drawn(&harness), [other.clone()], "the editor moved");
+
+    // None in the editor: all whose eye is open.
+    harness.app.edit(None);
+    assert_eq!(drawn(&harness), every, "none open, all");
+    harness.app.toggle_hidden(&other);
+    let open: Vec<OperationId> = every.iter().filter(|id| **id != other).cloned().collect();
+    assert_eq!(drawn(&harness), open, "none open, all with an open eye");
+
+    // A closed eye stays closed in the editor.
+    harness.app.edit(Some(other.clone()));
+    assert!(drawn(&harness).is_empty(), "hidden though in the editor");
+    harness.app.toggle_hidden(&other);
+    assert_eq!(drawn(&harness), [other]);
+
+    // An operation selected, as a click on its toolpath does.
+    harness.app.select(Selection::Operation(panel.clone()));
+    assert_eq!(drawn(&harness), [panel]);
 }
