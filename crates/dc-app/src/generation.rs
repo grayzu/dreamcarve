@@ -422,11 +422,12 @@ pub struct Generation {
     /// Operations Stop held, at the digest they had: not pending until
     /// their digest changes or Regenerate all.
     held: BTreeMap<OperationId, u64>,
-    /// Jobs handed out and not yet answered, with the digest each
-    /// carries: kept across snapshots while that digest is the
-    /// operation's, since the job's result is then the current
-    /// project's.
-    in_flight: BTreeMap<OperationId, u64>,
+    /// Jobs handed out and not yet answered, by operation: kept across
+    /// snapshots while the digest a job carries is its operation's,
+    /// since its result is then the current project's. A result is
+    /// kept only for the very job handed out, so a late answer to
+    /// another project's job with the same id and digest is not.
+    in_flight: BTreeMap<OperationId, Job>,
     /// Whether the `finish` of this snapshot is handed out.
     finishing: bool,
     /// Whether Stop held the project-level pass of this snapshot.
@@ -493,7 +494,7 @@ impl Generation {
         // does not throw away the rough being generated.
         let digests = &self.digests;
         self.in_flight
-            .retain(|op, digest| digests.get(op) == Some(digest));
+            .retain(|op, job| digests.get(op) == Some(&job.digest));
         self.finishing = false;
         self.finish_held = false;
         self.results
@@ -621,7 +622,7 @@ impl Generation {
     pub fn take_pending(&mut self) -> Vec<Job> {
         let jobs = self.pending();
         self.in_flight
-            .extend(jobs.iter().map(|j| (j.op.clone(), j.digest)));
+            .extend(jobs.iter().map(|j| (j.op.clone(), j.clone())));
         jobs
     }
 
@@ -630,7 +631,7 @@ impl Generation {
     /// nothing.
     pub fn next_work(&mut self) -> Option<Work> {
         if let Some(job) = self.pending().into_iter().next() {
-            self.in_flight.insert(job.op.clone(), job.digest);
+            self.in_flight.insert(job.op.clone(), job.clone());
             return Some(Work::Operation(job));
         }
         let job = self.finish_job()?;
@@ -651,7 +652,7 @@ impl Generation {
                 marks,
                 carves,
             } => {
-                if self.in_flight.get(&job.op) != Some(&job.digest) {
+                if self.in_flight.get(&job.op) != Some(&job) {
                     return false;
                 }
                 self.in_flight.remove(&job.op);
@@ -888,12 +889,34 @@ mod tests {
         assert!(generation.needs_finish());
     }
 
+    /// A job handed out for an older snapshot answers the current one
+    /// when its operation's digest is unchanged (the maintainer's report
+    /// on phase 7), and is dropped when it changed: the operation is
+    /// pending again.
     #[test]
-    fn results_from_an_old_snapshot_are_dropped() {
+    fn results_from_an_old_snapshot_are_dropped_when_their_inputs_changed() {
         let project = sample_project();
         let mut generation = Generation::new(&project, true);
         let jobs = generation.take_pending();
         generation.advance(&project, true);
+        assert!(generation.pending().is_empty(), "still in flight");
+        for job in jobs {
+            assert!(generation.accept(JobResult::Operation {
+                job,
+                generated: Generated::default(),
+                marks: Vec::new(),
+                carves: Vec::new(),
+            }));
+        }
+        assert!(generation.needs_finish());
+
+        let mut wider = project.clone();
+        wider.stock.width_mm += 10.0;
+        let jobs = {
+            generation.regenerate_all();
+            generation.take_pending()
+        };
+        generation.advance(&wider, true);
         for job in jobs {
             assert!(!generation.accept(JobResult::Operation {
                 job,
