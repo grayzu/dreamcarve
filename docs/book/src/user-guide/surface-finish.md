@@ -114,6 +114,18 @@ The usual answer for a model with both steep and shallow parts is
 both: a Waterline on the steep parts and a Parallel on the rest, each
 limited by a [slope range](#the-slope-range).
 
+**Lifting between passes.** A Parallel finish set to Conventional or
+Climb cuts every pass the same way and lifts to come back to the start
+of the next. When those lifts are a good part of its time, the panel
+says so under Direction, from the toolpath it already has: *Lifting
+between passes: about 4 min of 12. Both ways links most passes.* The
+two numbers are the export estimate's own arithmetic, so they agree
+with Program Details. *Both ways* links the passes nearest end first
+and lifts only where a pass climbs a steep rim; on the dome of the
+both-ways tests it lifted a quarter less often and took about 20 %
+less time. The line is not shown for Both ways, Waterline or Constant
+scallop, nor when the lifts are a small part of the time.
+
 ## Waterline
 
 A Waterline cuts the model at levels: the top of what there is to cut,

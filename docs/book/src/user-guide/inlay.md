@@ -1053,10 +1053,12 @@ The order of the work:
    otherwise it is refused (`its V-bit would meet uncut stock`).
 2. **Cut the female**, in the same setup, so the pocket follows the
    surface as the machine cut it.
-3. The male, the glue-up and the flush-up follow; in this build the
-   male of an inlay in a carved surface is not cut yet: with its board's
-   thickness set, the Inlay is refused with a message that says so.
-   Export the female alone (`export --board female`).
+3. **Cut the male** on its own board: the relief's surface turned
+   over is carved into the board's top, and the plug is cut from it.
+4. **Glue the plug in**, let it cure, and saw its back down to the
+   stock top. This is the **glue-up**, a stop between programs.
+5. **Flush it up**: the relief's rough and finish run again over the
+   plug, so the star ends flush with the lens.
 
 **Keep the design off steep parts.** The bit follows the surface while
 it is less steep than its flank, so a design over a slope steeper than
@@ -1077,6 +1079,131 @@ carved surface it makes again from the project (S35).
 
 <!-- TODO(v0.7.1 pictures): the star inlaid into the lens: the female's
 pocket in Preview over the finished relief. -->
+
+### In the window
+
+The Inlay's panel has a group of its own, **On the model's surface**:
+a switch, which turns it on with the models under the design (with
+one model in the project it is that one; with more, a **Models** list
+shows which, to tick in or out), then **Raise**, **Surface margin**
+(off: the finish cutter's diameter), **Clean-up pass** (off until
+switched on and typed) and **Flush up**. Under them stand what
+generating the Inlay found, in the project's units:
+
+- *pocket floor 3.2 mm to 10.75 mm below the stock top*: where the
+  floor lies under the design;
+- *steepest slope under the design 32° (the bit follows up to 70°)*,
+  in red past the limit;
+- *male board at least 60 mm × 58 mm × 13.8 mm*, in red when the board
+  set is thinner;
+- *the plug's back stands 4.25 mm above the stock top once seated*,
+  once the male board's thickness is set.
+
+A refusal stands under the row it is about: off the model, too steep
+or before the finish under the switch, a male board too thin under its
+thickness, too small under its width. Every change is one undo step.
+In the Operations list a **Glue-up** divider follows the Inlay; what is
+below it is cut after the glue-up, and an operation dragged past it
+changes sides. Simulate plays the stock's programs, stops once at the
+glue-up with the step to do there, the plug filling its footprint to
+the stock top, and Play goes on with the flush-up.
+
+<!-- TODO(v0.7.1 pictures): the Inlay's On the model's surface group
+open, with its four lines; the Operations list with the Glue-up
+divider; Simulate stopped at the glue-up. -->
+
+### The male board and Raise
+
+The male's board is carved first by the relief's own enabled Surface
+Roughs and Surface Finishes, bounded to the male's area: the band round
+the design grown by `margin_mm` (the **Surface margin**; unset, the
+relief finish cutter's diameter). They cut the **plug face**: the carved
+surface turned over, so the seated plug follows the pocket's floor. The
+male's carve is then measured from that face, and the cut-out frees the
+plug as for a flat inlay.
+
+The male is centred on its board. Leave the board's width and height
+unset and DreamCarve works them out: the area's box grown by the
+cut-out tool's diameter (or the finish cutter's) and 5 mm a side,
+rounded up to the millimetre; a set size smaller than that is refused
+(`needs a male board at least … × … mm`, with the board's). **Raise** (`raise_mm`,
+default 6 mm) is the board left under the male's deepest floor. The
+board must be at least `raise_mm + (depth_mm − glue_gap_mm) +
+plug_depth_mm` plus the relief's rise over the area thick; a thinner
+one is refused (`needs a male board at least … mm thick`, with the
+board's).
+
+**The clean-up pass** (`clean_up_mm`, off at `null`) runs the clearing
+passes again that much lower on the male. A tapered ball nose leaves a
+small ridge at the foot of each wall; the clean-up takes it off so the
+plug seats on its walls. It lowers only the floor of the plug's part
+that stands proud and is flushed off.
+
+On a curved floor the clearing passes are end mills in this build
+(`inlay_floor_stepped` says when their steps are over half the glue
+gap); the plug seats on its walls.
+
+### The glue-up
+
+An Inlay on the model's surface divides the stock's programs at a
+**glue-up**: everything up to and including the Inlay's female is cut
+before it; every enabled operation after the Inlay in the list (the
+part's cut-out Profile, say) after it. The programs are three setups,
+in order:
+
+1. the stock before the glue-up (`<name>-female-1-T…`, …);
+2. the male board (`<name>-male-1-T…`, …);
+3. the stock after the glue-up, named `<name>-glued-1-T…`, … (in a
+   two-sided project `-top-glued-` or `-bottom-glued-`). Each has the
+   header comment *Plug glued in, back sawn to the stock top*.
+
+Between the male board's programs and the glued ones, Program Details,
+the export summary and the setup sheet print the step:
+
+> Glue the plug in and let it cure. Leave the stock clamped if you can.
+> Saw the plug's back down to the stock top or below. If the stock came
+> off, put it back against the same stops and set Z zero on its uncut
+> top.
+
+After the glue-up the plug is solid to the stock top over its
+**footprint** (the male's band edge, where the cut-out freed it).
+Every program after it is checked against that: a rapid that would pass
+through the plug below the stock top is refused, whatever was cut there
+before (S34). `export --glue-up before` or `--glue-up after` writes one
+part of the stock's programs; everything is still built and checked.
+
+### The flush-up
+
+With **Flush up** on (`flush_up`, the default), the first programs after
+the glue-up are the **flush-up**: the relief's Surface Roughs and
+Surface Finishes again: the finishes bounded to the plug's footprint
+grown by the finish cutter's diameter, the roughs to that grown again
+by the widest rough cutter's diameter, so a rough has room beside the
+relief to take the plug's back down. A rough with no room writes
+nothing. The rough cuts the plug's back down from the stock top; the finish's passes lie on the original finish's lines, so
+they leave no seam, and leave the plug flush with the relief. Simulate
+shows the pocket empty before the stop, the plug filling its footprint
+to the stock top after it, and the surface whole again after the
+flush-up.
+
+With Flush up off and nothing after the Inlay, the plug's back is left
+as sawn; that is the warning `glue_up_nothing_after`.
+
+### What the fit depends on
+
+Both boards read one carved surface, cell for cell, so the pocket's
+floor and the plug's face are the same surface a glue gap apart,
+measured straight down. On a slope the walls stay inside the outline
+on the female and outside its mirror on the male, so the plug seats a
+little higher, never loose. Keep the glue gap above the floor's and the
+face's scallops (`inlay_glue_gap_small`); a narrow V-bit keeps the
+seat lift small (`inlay_seat_lift`). If the stock was unclamped for the
+glue-up, any error in putting it back shows as a step at the plug's
+edge after the flush-up.
+
+<!-- TODO(v0.7.1 pictures): Simulate paused at the glue-up, the plug in
+the male board's wood colour filling the star to the stock top; and the
+lens after the flush-up, the star's outline showing on the surface. -->
 
 ## Safety
 
@@ -1135,6 +1262,7 @@ neither the operation nor its V-bit sets `step_over_fraction`.
 
 | Code | When |
 | --- | --- |
+| `glue_up_nothing_after` | An Inlay on the model's surface has Flush up off and no enabled operation after it on its side: the plug's back is left as sawn, at the stock top. Turn Flush up on, or add the operations that finish the part. |
 | `inlay_male_board_unset` | The male board has no thickness set, so only the female is cut. Measure the male board and set `male_board.thickness_mm`. |
 | `inlay_male_mirrored` | Every Inlay that cuts its male, once: a note giving the mirror line. |
 | `inlay_plug_base_thin` | The male leaves less than 6 mm of the male board under its band. |
@@ -1154,7 +1282,10 @@ neither the operation nor its V-bit sets `step_over_fraction`.
 
 ## Limits
 
-- 2D inlays on flat boards only; no inlays on curved surfaces.
+- One Inlay on the model's surface in a project: its glue-up stops the
+  stock's programs once. Use one per project.
+- On a curved floor the clearing passes are end mills; a ball nose or a
+  tapered ball nose clears only a flat floor.
 - Every male of a project is cut on one male board.
 - The cut-out frees the plug on its backing; the backing is not removed:
   that is a saw and a plane, after the glue-up.

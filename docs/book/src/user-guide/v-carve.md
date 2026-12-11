@@ -425,6 +425,11 @@ design on a slope steeper than `90° − α/2 − 5°` is refused, naming the
 point and its slope (70° for a 30° bit, 40° for a 90° bit). Over 45°
 the carve warns: a narrower bit follows a steeper surface.
 
+In the panel, **On the model's surface** is a switch in a group of its
+own: on, it names the models under the design (a **Models** list shows
+when the project has more than one); off, the carve is flat. A refusal
+stands under it.
+
 It must come after the finish: a V-Carve on the surface with no
 enabled Surface Finish before it that names its models and cuts the
 design's area is refused, since its bit would meet uncut stock. Cut it

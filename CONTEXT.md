@@ -573,6 +573,28 @@ cut it, raised by that finish's stock to leave. Depths are measured
 straight down from it.
 _Avoid_: relief top, model top
 
+**Plug Face**:
+The male board's top carved to the Carved Surface turned over (mirrored
+and upside down, through the one transform that centres the male on its
+board), so the seated plug follows the pocket's floor. Cut by copies of
+the relief's own Surface Roughs and Finishes over the male's area.
+_Avoid_: inverse model, negative
+
+**Glue-up**:
+The stop after an Inlay on the model's surface, between the stock's
+programs before it and after it (with the male board's between): the
+plug is glued in and its back sawn to the stock top. After it the plug
+is solid to the stock top over its footprint, and every program after
+it is checked so (S34). The programs after it are named `-glued-`.
+_Avoid_: stage, second job
+
+**Flush-up**:
+The relief's Surface Roughs and Finishes run again after the Glue-up,
+bounded to the plug's footprint grown by the finish cutter's diameter,
+the finish on its original lines, so the plug ends flush with the
+relief.
+_Avoid_: re-finish, planing pass
+
 **Waterline**:
 The Surface Finish strategy that cuts closed rings at levels a
 step-down apart (`step_down_mm`, or from the scallop height for a ball

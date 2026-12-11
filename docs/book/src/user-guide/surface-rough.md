@@ -56,7 +56,7 @@ and ball noses, and says so.
 | | **Leave across** | 0 | `leave_radial_mm` | The skin left on the model's sides for the finish |
 | | **Leave down** | 0 | `leave_axial_mm` | The skin left above the model; it raises the floor by as much. Less than the model is tall |
 | **Strategy** | **Clearance** | Offset | `clearance` | How each level is cleared: rings stepping in from the edge (`"offset"`), or parallel lines at an angle (`{ "raster": { "angle_deg": 45.0 } }`), as a [Pocket's](pocket.md#how-the-pocket-is-cleared) |
-| | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"` |
+| | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"`: the sense of the rings along the walls. Raster lines are cut back and forth whatever it is, which the panel says under the field |
 | | **Stepover** | the tool's | `step_over_fraction` | Between the passes of a level, as a fraction of the bit's diameter; the distance is shown under the field |
 | **Boundary** | **Boundary** | To the model's edge | `boundary` | Where it cuts ([below](#boundary)) |
 | | **Past the edge line** | 0 | `past_edge_mm` | In a two-sided project, with *To the model's edge*: how far below the model's edge line the cut goes round the model, to overlap the other side; less than 0 stops short ([Two-sided machining](two-sided.md#past-the-edge-line)). The row is under **Boundary** there, and anywhere else only while it is not 0, so a value that does nothing can be seen and cleared |

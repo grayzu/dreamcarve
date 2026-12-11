@@ -164,6 +164,7 @@ default ([Projects with more than one tool](post-processors.md#projects-with-mor
 | `--one-program` | One program with `T<n> M6` tool changes, whatever the project's `tool_change_mode` says; an error on a post-processor without `M6` (every one but grblHAL). Not saved to the project. Cannot be combined with `--programs-per-tool`. |
 | `--board <female\|male>` | With an Inlay: write one board's programs only, the stock's (`female`) or the male board's (`male`), to cut that board again. Not saved to the project ([Inlay: cutting one board again](inlay.md#cutting-one-board-again)). |
 | `--side <top\|bottom>` | In a two-sided project: write one side's programs only. Both sides are still built and checked. Not saved to the project ([Programs by side](post-processors.md#programs-by-side)). |
+| `--glue-up <before\|after>` | With an Inlay on the model's surface: write the stock's programs from before the glue-up only, or from after it (the flush-up and what follows). Everything is still built and checked. Refused for a project with no glue-up. Not saved to the project ([Inlay: the glue-up](inlay.md#the-glue-up)). |
 | `--preview <SVG>` | Also write a picture of the toolpaths to this `.svg` file, with the programs ([Toolpath preview](#toolpath-preview)). In a two-sided project the picture is of the top side, with the bottom side's cuts drawn where they are in the stock, seen from the top. |
 
 Export writes nothing unless every step succeeds. It refuses a project with

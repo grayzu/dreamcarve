@@ -21,7 +21,11 @@
 //! - `spoon.stl`: the two-sided test spoon,
 //!   `dc_geometry::mesh::shapes::two_faced::two_sided_spoon` (250 × 60 ×
 //!   22 mm, curved on both faces), as a binary STL, for "Carve a spoon
-//!   from both sides".
+//!   from both sides";
+//! - `lens.stl`: the generated lens of the carved-inlay addendum,
+//!   `dc_geometry::mesh::shapes::hemisphere(30.0, 48, 12)` scaled to
+//!   8 mm high (60 × 60 × 8 mm) and centred on (50, 50) mm, the middle of
+//!   a 100 mm board, as a binary STL, for "Inlay a star into a lens".
 //!
 //! To write them again after changing a builder:
 //!
@@ -233,6 +237,44 @@ fn the_relief_stl_is_the_relief_example() {
         (bounds.max.x - bounds.min.x, 60.0),
         (bounds.max.y - bounds.min.y, 60.0),
         (bounds.max.z - bounds.min.z, 8.0),
+    ] {
+        assert!((got - want).abs() < 1e-3, "{got} is not {want}");
+    }
+}
+
+/// `lens.stl` is the generated lens: the hemisphere of radius 30 mm
+/// scaled to 8 mm high, centred on (50, 50) mm with its base at Z = 0,
+/// read back at that size and place.
+#[test]
+fn the_lens_stl_is_the_generated_lens() {
+    let dome = dc_geometry::mesh::shapes::hemisphere(30.0, 48, 12);
+    let triangles: Vec<[[f32; 3]; 3]> = dome
+        .mesh()
+        .corners()
+        .map(|corners| {
+            #[allow(clippy::cast_possible_truncation, reason = "an STL's f32")]
+            corners.map(|c| {
+                [
+                    (c.x + 50.0) as f32,
+                    (c.y + 50.0) as f32,
+                    (c.z * 8.0 / 30.0) as f32,
+                ]
+            })
+        })
+        .collect();
+    let stl = binary_stl("DreamCarve lens", &triangles);
+    hold("lens.stl", &stl);
+
+    let file = read_mesh(&stl, ModelFormat::Stl).expect("it reads");
+    let mesh = file.bodies[0].mesh_f32.tri_mesh().expect("a mesh");
+    let bounds = mesh.bounds();
+    for (got, want) in [
+        (bounds.min.x, 20.0),
+        (bounds.max.x, 80.0),
+        (bounds.min.y, 20.0),
+        (bounds.max.y, 80.0),
+        (bounds.min.z, 0.0),
+        (bounds.max.z, 8.0),
     ] {
         assert!((got - want).abs() < 1e-3, "{got} is not {want}");
     }

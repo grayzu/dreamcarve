@@ -2876,3 +2876,70 @@ fn layered_map_quick_start_runs() {
     assert_eq!(code, Some(0), "{report}");
     assert!(report.contains("No gouges"), "{report}");
 }
+
+const CARVED_INLAY: &str = "docs/book/src/quick-start/carved-inlay.md";
+
+/// The carved-inlay addendum's quick start, *Inlay a star into a lens*
+/// (slice 58): the generated lens added as a model, roughed and
+/// finished, and the star inlaid on its surface. The programs are the
+/// stock's before the glue-up, the male board's and the stock's after
+/// it, each fed no faster than its tool and none below what it may cut:
+/// the female 3 mm under the lens at most, the male within its board,
+/// the flush-up no deeper than the lens; only the glued programs carry
+/// the glue-up's header line.
+#[test]
+fn carved_inlay_quick_start_runs() {
+    let text = chapter_text(CARVED_INLAY);
+    for (needle, what) in [
+        ("--units mm", "says the units"),
+        ("\"surface\": {", "puts the Inlay on the surface"),
+        ("Glue the plug in", "gives the glue-up's step"),
+        ("--glue-up before", "names --glue-up"),
+        ("example", "presents the feeds as examples"),
+        ("TODO(v0.7.1 pictures)", "marks the pictures to take"),
+    ] {
+        assert!(text.contains(needle), "{CARVED_INLAY} {what}");
+    }
+    let dir = run_chapter(
+        "carved_inlay_quick_start_runs",
+        &Run {
+            chapter: CARVED_INLAY,
+            drawing: ("tests/fixtures/book/lens.stl", "lens.stl"),
+            swap: None,
+        },
+    );
+    let programs = programs_in(&dir);
+    assert_eq!(
+        programs,
+        [
+            "lens-female-1-T1.nc",
+            "lens-female-2-T2.nc",
+            "lens-female-3-T4.nc",
+            "lens-female-4-T3.nc",
+            "lens-glued-1-T1.nc",
+            "lens-glued-2-T2.nc",
+            "lens-male-1-T1.nc",
+            "lens-male-2-T2.nc",
+            "lens-male-3-T4.nc",
+            "lens-male-4-T3.nc",
+        ]
+    );
+    for name in &programs {
+        let program = std::fs::read_to_string(dir.join(name)).expect("program readable");
+        // The lens is 8 mm high; the pocket 3 mm under it; the male
+        // board 19 mm thick.
+        let floor_mm = if name.contains("-female-") {
+            8.0 + 3.0
+        } else if name.contains("-glued-") {
+            8.0
+        } else {
+            19.0
+        };
+        assert_surface_program(name, &program, floor_mm, 1000.0, 300.0);
+        assert_eq!(
+            program.contains("Plug glued in, back sawn to the stock top"),
+            name.contains("-glued-"),
+            "{name}"
+        );
+    }
+}

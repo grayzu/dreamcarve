@@ -230,6 +230,59 @@ before that; its changes are those under Unreleased.
   Surface Rough and Surface Finish. A format 32 project opens unchanged and saves with an empty
   list of models and nothing else new
   ([The project file](docs/book/src/user-guide/project-file.md#models)).
+- **Twins and Through (0.7.1, project format 34).** A depth can now be
+  a number, **Through**, **Leave** (what stays under the cut) or **To
+  the middle** of a two-sided stock, from the depth field's ⋯ menu or
+  typed as words; one resolver gives every operation its depth. An
+  operation can have a **twin** on the other side kept equal to it:
+  *Copy to the other side*, *Link to…*, *Unlink* and *Delete both* on a
+  row's menu, and `sides copy|link|unlink` on the command line. Two To
+  the middle cuts overlap by twice the through-cut allowance. The
+  never-loose check now covers parts made of drawn shapes in two-sided
+  projects (`shape_loose`, S36); a cut-out reaching the stock's edge is
+  exempt and a Profile's tab request counts as tabs
+  ([Two-sided machining: twins](docs/book/src/user-guide/two-sided.md#twins)).
+- **Contour heightmaps (0.7.1).** A model can be made from an SVG's
+  filled regions, kept as vectors: each region a terrace at its height,
+  with Top, Depth and Invert, evenly spaced heights or a per-region
+  table, a band margin and Rest. A Surface Rough's levels land on the
+  terraces (S31); the model has its sheet, Properties and CLI, and is
+  read again by Update from file. From below in a two-sided project it
+  is its flat base. A quick start builds a generated pond
+  ([Models: contour heightmaps](docs/book/src/user-guide/models.md#contour-heightmaps)).
+- **Both ways (0.7.1).** A Profile's **Alternate direction** cuts an
+  open path's passes back and forth, the last pass in its Direction,
+  with no lift between. The Surface Finish panel shows how long a
+  Parallel finish spends lifting between passes when it is a good part
+  of the time, and says that *Both ways* links most of them; Surface
+  Rough's and Pocket's Direction now say that raster lines go back and
+  forth whatever it is ([Profile](docs/book/src/user-guide/profile.md),
+  [Surface Finish](docs/book/src/user-guide/surface-finish.md)).
+- **An inlay in a carved surface (0.7.1).** A V-Carve and an Inlay can
+  be cut *on the model's surface*: every depth is measured straight
+  down from the relief as its last Surface Finish cut it, the walls stay
+  inside the design on a slope (S35), and a design over a slope too
+  steep for the bit, off the model, or before the finish is refused by
+  name. The Inlay's male carves the relief's surface turned over into
+  its board with the relief's own rough and finish (Raise, Surface
+  margin, an optional clean-up pass, the board's size worked out), and
+  is centred on its board. The stock's programs stop at a **glue-up**
+  (glue the plug in, saw its back to the stock top): the programs after
+  it are named `-glued-`, say so in their header, and are checked
+  against the plug standing solid to the stock top (S34); the
+  **flush-up** runs the relief's rough and finish again over the plug,
+  the finish on its original lines. Program Details, the export summary
+  and the setup sheet print the glue-up's step; Simulate stops once at
+  the glue-up with that step and fills the plug to the stock top;
+  `export --glue-up before|after` writes one part; Flush up off with
+  nothing after is `glue_up_nothing_after`. In the window the Inlay has
+  a group of its own, *On the model's surface* (the models, Raise,
+  Surface margin, Clean-up pass, Flush up, and lines giving the pocket
+  floor, the slope against the bit, the male board needed and where
+  the plug's back stands), a V-Carve the switch and the models, each
+  refusal under its row, and the Operations list a *Glue-up* divider
+  after the Inlay
+  ([Inlay: an inlay in a carved surface](docs/book/src/user-guide/inlay.md#an-inlay-in-a-carved-surface)).
 
 ### Fixed
 
