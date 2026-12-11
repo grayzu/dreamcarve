@@ -8,9 +8,9 @@
 //! marked 33 that holds what only 34 can: an operation's `twin`, or a
 //! `depth_mm` that is `"through"`, `"middle"` or `{ "leave_mm": … }`.
 //!
-//! The contour heightmap, built beside this, asks its own of the same
-//! step; [`check_v33`] is this feature's half of it, kept apart so the
-//! two meet in one call each.
+//! The contour heightmap asks its own of the same step
+//! ([`super::contour_heightmap::check_v33`]); [`check_v33`] is this
+//! feature's half of it, and `v33_to_v34` runs both.
 
 use serde_json::{Map, Value};
 

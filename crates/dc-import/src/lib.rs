@@ -16,6 +16,7 @@
 //! makes the result untrustworthy is an [`ImportError`].
 
 pub mod bitmap;
+pub mod contour;
 pub mod dxf;
 pub mod model;
 pub mod prep;
@@ -365,6 +366,19 @@ pub enum ImportError {
         /// has no value at all that is a number and not no-data.
         value: f64,
     },
+    /// A filled subpath of a contour heightmap's drawing is open, its
+    /// ends further apart than [`contour::CONTOUR_JOIN_TOLERANCE_MM`]:
+    /// its fill would close it with a straight line nobody drew
+    /// (capability 178, `contour_region_open`).
+    #[error(
+        "`{path}` is filled but not closed: its ends are {gap_mm:.3} mm apart, and the fill would close it with a straight line nobody drew; close it in the program that made it"
+    )]
+    ContourRegionOpen {
+        /// The path's id, or `path-N`.
+        path: String,
+        /// How far apart its ends are, mm.
+        gap_mm: f64,
+    },
     /// A mesh covers no area seen from above (every triangle stands on
     /// edge), so it has no outline ([`model::outline`]).
     #[error("the mesh covers no area seen from above, so it has no outline; turn it to lie flat")]
@@ -373,13 +387,15 @@ pub enum ImportError {
 
 impl ImportError {
     /// The stable `snake_case` code of an image-prep error (functional
-    /// 49g); `None` for the importer's other errors.
+    /// 49g) or of a contour heightmap's (`contour_region_open`); `None`
+    /// for the importer's other errors.
     #[must_use]
     pub const fn code(&self) -> Option<&'static str> {
         match self {
             Self::PrepThresholdRange { .. } => Some("prep_threshold_range"),
             Self::PrepNothingLeft => Some("prep_nothing_left"),
             Self::PrepOutputUnreadable { .. } => Some("prep_output_unreadable"),
+            Self::ContourRegionOpen { .. } => Some("contour_region_open"),
             _ => None,
         }
     }
@@ -695,6 +711,22 @@ pub enum ImportWarning {
         /// How many samples.
         cells: usize,
     },
+    /// Shapes with no fill (`fill="none"`), or hidden, are not height
+    /// regions of a contour heightmap and were left out (contour
+    /// heightmap addendum, capability 172, `contour_unfilled_shapes`).
+    UnfilledShapes {
+        /// How many shapes.
+        count: usize,
+        /// The first one's id, or `path-N`.
+        first: String,
+    },
+    /// Part of path `path` lies off the page; a contour heightmap's
+    /// region is clipped to the page, so that part was left out
+    /// (capability 178, `contour_off_page`).
+    ContourOffPage {
+        /// The path's id, or `path-N`.
+        path: String,
+    },
 }
 
 /// The kinds of SVG content that cannot become shapes
@@ -773,6 +805,8 @@ impl ImportWarning {
             Self::MeshMaterialsIgnored => "mesh_materials_ignored",
             Self::MeshBuildItemEmpty { .. } => "mesh_build_item_empty",
             Self::HeightsNoData { .. } => "heights_no_data",
+            Self::UnfilledShapes { .. } => "contour_unfilled_shapes",
+            Self::ContourOffPage { .. } => "contour_off_page",
         }
     }
 }
@@ -1033,6 +1067,14 @@ impl std::fmt::Display for ImportWarning {
             Self::HeightsNoData { cells } => write!(
                 f,
                 "{cells} cell(s) of the TIFF have no data (the file's no-data value, or not a number); they were read as the lowest height"
+            ),
+            Self::UnfilledShapes { count, first } => write!(
+                f,
+                "{count} shape(s) with no fill or hidden, the first `{first}`, are not height regions and were left out"
+            ),
+            Self::ContourOffPage { path } => write!(
+                f,
+                "part of `{path}` lies off the page; a region is clipped to the page, so that part was left out"
             ),
         }
     }

@@ -510,11 +510,9 @@ pub fn model_tabs_evenly(
     let Some(model) = definition.model.as_ref() else {
         return Err(SideEditError::ModelTab(ModelTabRefusal::NotAModel { name }));
     };
-    if project
-        .models
-        .iter()
-        .any(|m| m.id == *model && matches!(m.shape, ModelShape::Heightmap(_)))
-    {
+    if project.models.iter().any(|m| {
+        m.id == *model && matches!(m.shape, ModelShape::Heightmap(_) | ModelShape::Contour(_))
+    }) {
         return Err(SideEditError::ModelTab(ModelTabRefusal::Heightmap { name }));
     }
     if count == 0 {

@@ -8,6 +8,7 @@
 //! migrates older files to [`CURRENT_VERSION`] and runs [`validate`](fn@validate).
 
 mod bitmap;
+mod contour;
 mod countersink;
 mod depth;
 mod history;
@@ -33,6 +34,10 @@ mod validate;
 pub mod test_support;
 
 pub use bitmap::{BitmapColour, BitmapError, BitmapHeader, Grayscale, MAX_BITMAP_SIDE_PX};
+pub use contour::{
+    ContourDrawing, ContourModel, ContourPath, GroupBy, HeightRow, Levels, MAX_CONTOUR_LOOPS,
+    MAX_CONTOUR_REGIONS, NO_LAYER_NAME, PathFillRule, RegionGroup, RestLevel, group_paths,
+};
 pub use countersink::{COUNTERSINK_TOLERANCE_MM, countersink_depth_mm};
 pub use dc_geometry::shapes::gear::{GearCrest, GearFlanks, GearProblem, GearRoot};
 pub use depth::{Depth, SHORT_OF_THROUGH_MM, Unresolved, opt_depth, resolve_depth_mm};

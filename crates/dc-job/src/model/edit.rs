@@ -19,6 +19,7 @@ use dc_project::{
     UpAxis, round_length_mm,
 };
 
+use super::contour::{ContourEdit, Span, change_contour, footprint_outline, invert_contour};
 use super::{
     bottom_under, box_of, check_gamma, check_heights, check_smoothing, find, footprint_mm,
     heights_of, instances_of, placed_model, plan_scales, setting, stock_top_mm, stood,
@@ -131,6 +132,17 @@ pub enum ModelEdit {
         /// The instance.
         instance: InstanceId,
     },
+    /// A contour heightmap's own setting (contour heightmap addendum,
+    /// capability 174). A custom height typed past the Top or the bottom
+    /// moves `instance`'s heights; the rest are the model's, so linked
+    /// copies follow.
+    Contour {
+        /// The instance whose Top and Depth custom heights are read
+        /// against.
+        instance: InstanceId,
+        /// The change.
+        change: ContourEdit,
+    },
 }
 
 /// `project` with `change` made to its model `id`.
@@ -190,6 +202,30 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
         ModelEdit::Footprint {
             width_mm,
             height_mm,
+        } if is_contour(project, id) => {
+            let contour = contour_mut(&mut next, id)?;
+            let (page_w, page_h) = (
+                contour.drawing.page_width_mm(),
+                contour.drawing.page_height_mm(),
+            );
+            let (width_mm, height_mm) = match (width_mm, height_mm) {
+                (Some(w), Some(h)) => (*w, *h),
+                (Some(w), None) => (*w, w * page_h / page_w),
+                (None, Some(h)) => (h * page_w / page_h, *h),
+                (None, None) => (contour.width_mm, contour.height_mm),
+            };
+            for (field, mm) in [("width_mm", width_mm), ("height_mm", height_mm)] {
+                if !(mm.is_finite() && mm > 0.0 && mm <= MAX_COORDINATE_MM) {
+                    return Err(setting(field, mm, "a length above 0"));
+                }
+            }
+            contour.width_mm = round_length_mm(width_mm);
+            contour.height_mm = round_length_mm(height_mm);
+            reoutline(&mut next, id)?;
+        }
+        ModelEdit::Footprint {
+            width_mm,
+            height_mm,
         } => {
             let heightmap = heightmap_mut(&mut next, id)?;
             let header = heightmap.picture.header().map_err(|reason| {
@@ -210,13 +246,18 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
             }
         }
         ModelEdit::Depth { instance, depth_mm } => {
-            heightmap_mut(&mut next, id)?;
+            if !is_contour(project, id) {
+                heightmap_mut(&mut next, id)?;
+            }
             let name = find(project, id)?.name.clone();
             let instance = instance_mut(&mut next, id, instance)?;
             let (top, _) = heights_of(instance)?;
             let z_bottom_mm = bottom_under(top, *depth_mm)?;
             check_heights(&name, top, z_bottom_mm)?;
             instance.z_bottom_mm = Some(z_bottom_mm);
+        }
+        ModelEdit::Invert if is_contour(project, id) => {
+            invert_contour(contour_mut(&mut next, id)?);
         }
         ModelEdit::Invert => {
             let heightmap = heightmap_mut(&mut next, id)?;
@@ -232,6 +273,9 @@ pub fn edit(project: &Project, id: &ModelId, change: &ModelEdit) -> Result<Proje
         }
         ModelEdit::CentreInThickness { instance } => {
             centre_in_thickness(&mut next, id, instance)?;
+        }
+        ModelEdit::Contour { instance, change } => {
+            contour_edit(&mut next, id, instance, change)?;
         }
         ModelEdit::Follow(follow) => {
             let model = model_mut(&mut next, id)?;
@@ -342,11 +386,78 @@ fn heightmap_mut<'a>(
     let model = model_mut(project, id)?;
     match &mut model.shape {
         ModelShape::Heightmap(heightmap) => Ok(heightmap),
-        ModelShape::Mesh(_) => Err(JobError::ModelKind {
+        ModelShape::Mesh(_) | ModelShape::Contour(_) => Err(JobError::ModelKind {
             name: model.name.clone(),
             wanted: "heightmap",
         }),
     }
+}
+
+/// Whether the model `id` of `project` is a contour heightmap.
+fn is_contour(project: &Project, id: &ModelId) -> bool {
+    project
+        .models
+        .iter()
+        .any(|m| m.id == *id && matches!(m.shape, ModelShape::Contour(_)))
+}
+
+/// The contour heightmap the model `id` is, to change.
+fn contour_mut<'a>(
+    project: &'a mut Project,
+    id: &ModelId,
+) -> Result<&'a mut dc_project::ContourModel, JobError> {
+    let model = model_mut(project, id)?;
+    match &mut model.shape {
+        ModelShape::Contour(contour) => Ok(contour),
+        ModelShape::Mesh(_) | ModelShape::Heightmap(_) => Err(JobError::ModelKind {
+            name: model.name.clone(),
+            wanted: "contour heightmap",
+        }),
+    }
+}
+
+/// The outline of the contour heightmap `id` made again and stored on
+/// every definition that names it.
+fn reoutline(project: &mut Project, id: &ModelId) -> Result<(), JobError> {
+    let outline = footprint_outline(contour_mut(project, id)?)?;
+    for definition in project.definitions.values_mut() {
+        if definition.model.as_ref() == Some(id) {
+            definition.profiles.clone_from(&outline);
+        }
+    }
+    Ok(())
+}
+
+/// [`ModelEdit::Contour`]: `change` made to the contour heightmap `id`,
+/// read against `instance`'s Top and Depth, which move when a custom
+/// height extends the range.
+fn contour_edit(
+    project: &mut Project,
+    id: &ModelId,
+    instance: &InstanceId,
+    change: &ContourEdit,
+) -> Result<(), JobError> {
+    let stock_top = stock_top_mm(project);
+    let name = find(project, id)?.name.clone();
+    let (top, bottom) = heights_of(instance_mut(project, id, instance)?)?;
+    let mut span = Span {
+        top_mm: stock_top - top,
+        depth_mm: top - bottom,
+    };
+    let before = span;
+    change_contour(contour_mut(project, id)?, &mut span, change)?;
+    if change.moves_footprint() {
+        reoutline(project, id)?;
+    }
+    if span != before {
+        let z_top_mm = round_length_mm(stock_top - span.top_mm);
+        let z_bottom_mm = bottom_under(z_top_mm, span.depth_mm)?;
+        check_heights(&name, z_top_mm, z_bottom_mm)?;
+        let placed = instance_mut(project, id, instance)?;
+        placed.z_top_mm = Some(z_top_mm);
+        placed.z_bottom_mm = Some(z_bottom_mm);
+    }
+    Ok(())
 }
 
 /// The instance `instance` of the model `id`, to change.

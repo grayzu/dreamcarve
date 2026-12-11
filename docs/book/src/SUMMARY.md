@@ -19,6 +19,7 @@
 - [Carving a photo](quick-start/photo.md)
 - [Carve a relief](quick-start/relief.md)
 - [Carve a lake from a picture](quick-start/lake.md)
+- [Carve a layered map](quick-start/layered-map.md)
 - [Design in a 3D modeller](quick-start/modeller.md)
 - [Carve a spoon from both sides](quick-start/spoon.md)
 

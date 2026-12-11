@@ -400,6 +400,55 @@ fn heightmap_rows(
     }
 }
 
+/// A contour heightmap's rows (contour heightmap addendum, capability
+/// 180): its Depth, then the rows the model sheet shows too, each change
+/// one `SetModel`, tried on the project first so a refusal stays at its
+/// field.
+fn contour_rows(
+    ui: &mut Ui,
+    state: &FrameState<'_>,
+    section: &ModelSection,
+    out: &mut Vec<Action>,
+) {
+    use super::contour::{Asked, refuse};
+    let Some(rows) = &section.contour else {
+        return;
+    };
+    field_row(ui, state, section, &rows.depth, 0.0, out);
+    let strings = state.app.strings();
+    let project = state.app.project();
+    let display = project.display_units;
+    let salt = section.instance.as_str();
+    let unit = dc_app::units::suffix(display);
+    for asked in super::contour::show(ui, strings, salt, &rows.shown, unit) {
+        let command = match &asked {
+            Asked::Invert => Ok(models::set(section, ModelEdit::Invert)),
+            Asked::Change(change) => Ok(models::contour_change(section, change.clone())),
+            Asked::Margin(typed) => {
+                models::typed(state.app, section, models::ModelField::Margin, typed, false)
+            }
+            Asked::BelowTop(key, typed) => {
+                dc_app::models::contour::below_top(key.as_deref(), typed, display)
+                    .map(|change| models::contour_change(section, change))
+            }
+        };
+        match command.and_then(|command| command.apply(project).map(|_| command)) {
+            Ok(command) => {
+                refuse(ui.ctx(), salt, &asked, None);
+                out.push(Action::Run(Box::new(command)));
+            }
+            Err(CommandError::NothingToDo) => refuse(ui.ctx(), salt, &asked, None),
+            Err(e) => {
+                if asked.field(salt).is_some() {
+                    refuse(ui.ctx(), salt, &asked, Some(e.at_field()));
+                } else {
+                    out.push(Action::Refused(e.to_string()));
+                }
+            }
+        }
+    }
+}
+
 /// *Centre in thickness*, in a two-sided project (two-sided functional
 /// spec, capability 158): the button under Top, and under it the stock
 /// left above the model and below it. A refusal is said in the status
@@ -624,6 +673,7 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, id: &InstanceId, out: &m
     ui.add_space(4.0);
     mesh_rows(ui, state, &section, out);
     heightmap_rows(ui, state, &section, out);
+    contour_rows(ui, state, &section, out);
     // A two-sided project's tabs on the model (capability 163).
     super::model_tabs::show(ui, state, id, out);
     source(ui, state, &section, out);

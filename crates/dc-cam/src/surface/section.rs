@@ -105,6 +105,9 @@ pub struct Sections<'s> {
     pub(crate) rim: bool,
     /// The cell the tool asked for, mm, for the warning.
     pub(crate) asked_cell_mm: f64,
+    /// The surface's area: where a contour heightmap's Rest stands in a
+    /// section when it is above the level.
+    pub(crate) area: Rect,
 }
 
 /// The height above a level a model is sectioned at, mm, for a model
@@ -141,6 +144,24 @@ impl Sections<'_> {
         let mut corners = 0_usize;
         let (mut low_mm, mut high_mm) = (f64::INFINITY, f64::NEG_INFINITY);
         for target in self.targets {
+            if let Placed::Contour(terraces) = &target.placed {
+                // From the vectors (contour heightmap addendum, 175): the
+                // parts higher than a hair above the level, united.
+                let hair = hair_mm(target.z_bottom_mm, target.z_top_mm);
+                let above = terraces.section_above(z_mm + hair, self.area);
+                corners += above
+                    .iter()
+                    .map(|r| {
+                        r.outer().polyline().vertices().len()
+                            + r.holes()
+                                .iter()
+                                .map(|h| h.polyline().vertices().len())
+                                .sum::<usize>()
+                    })
+                    .sum::<usize>();
+                section.regions = joined(section.regions, above);
+                continue;
+            }
             let Placed::Mesh { index, .. } = &target.placed else {
                 (low_mm, high_mm) = (low_mm.min(target.z_bottom_mm), high_mm.max(target.z_top_mm));
                 continue;
@@ -216,7 +237,7 @@ impl Sections<'_> {
             .iter()
             .filter_map(|target| match &target.placed {
                 Placed::Mesh { mesh, .. } => Some(mesh.corners()),
-                Placed::Picture(_) => None,
+                Placed::Picture(_) | Placed::Contour(_) => None,
             })
             .flatten()
             .collect();

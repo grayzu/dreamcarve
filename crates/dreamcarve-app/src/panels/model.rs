@@ -239,7 +239,7 @@ fn refresh(ctx: &egui::Context, sheet: &mut Sheet, palette: &Palette) {
         preview.field = preview
             .shown
             .as_ref()
-            .filter(|_| !sheet.model.is_mesh())
+            .filter(|_| !sheet.model.is_mesh() && !sheet.model.is_contour())
             .and_then(standing)
             .map(|field| (Shading::of(&field), field))
             .map(|(shading, field)| (field, shading));
@@ -342,6 +342,11 @@ fn body(
                 if sheet.model.is_read() {
                     heading(ui, strings.get(StrKey::AppModelStand));
                     stand(ui, strings, sheet, blocked.as_ref(), project.display_units);
+                }
+            } else if sheet.model.is_contour() {
+                if sheet.model.is_read() {
+                    heading(ui, strings.get(StrKey::AppModelSizeHeading));
+                    contour(ui, strings, project, sheet, blocked.as_ref());
                 }
             } else if sheet.model.is_read() {
                 heading(ui, strings.get(StrKey::AppModelSizeHeading));
@@ -499,7 +504,7 @@ fn preview(
     };
     let Sheet { model, preview, .. } = sheet;
     let drawn = render_state.and_then(|state| {
-        if model.is_mesh() {
+        if model.is_mesh() || model.is_contour() {
             turning_mesh(ui, rect, &response, state, model, preview)
         } else {
             turning(ui, rect, &response, state, preview)
@@ -976,6 +981,117 @@ fn size(
     let [w_y, h_y] = middles;
     proportions(ui, strings, sheet, (w_y, h_y));
     // What to type next, until it is typed: a note, not a problem.
+    if let Some(blocked) = blocked.filter(|blocked| blocked.waiting) {
+        row::hint(ui, &blocked.reason);
+    }
+}
+
+/// An SVG's choices (contour heightmap addendum, capability 180): its
+/// Width (the Height follows the page), Top and Depth as a picture
+/// heightmap's, then the rows Properties shows too.
+fn contour(
+    ui: &mut Ui,
+    strings: &Strings,
+    project: &Project,
+    sheet: &mut Sheet,
+    blocked: Option<&ModelBlocked>,
+) {
+    use super::contour::{Asked, refuse};
+    let units = project.display_units;
+    let unit = dc_app::units::suffix(units);
+    let length =
+        |mm: Option<f64>| mm.map_or_else(String::new, |mm| dc_app::units::field_text(mm, units));
+    let model = &sheet.model;
+    let rows = [
+        (
+            ModelField::Width,
+            StrKey::AppModelWidth,
+            StrKey::AppModelWidthHelp,
+            length(model.width_mm()),
+        ),
+        (
+            ModelField::Top,
+            StrKey::AppModelTop,
+            StrKey::AppModelTopHelp,
+            length(model.top_mm()),
+        ),
+        (
+            ModelField::Depth,
+            StrKey::AppModelDepth,
+            StrKey::ModelContourDepthHelp,
+            length(model.depth_mm()),
+        ),
+    ];
+    for (at, (field, label, help, value)) in rows.into_iter().enumerate() {
+        let typed_wrong = sheet
+            .refused
+            .as_ref()
+            .filter(|(f, _)| *f == field)
+            .map(|(_, reason)| reason.clone());
+        let refused = blocked.filter(|b| !b.waiting && b.field == Some(field));
+        let problems = match (&typed_wrong, refused) {
+            (Some(reason), _) => Problems::refused(strings, reason),
+            (None, Some(blocked)) => Problems::said(strings, Tier::Error, &blocked.reason),
+            _ => Problems::none(),
+        };
+        let label = strings.get(label);
+        let (label_response, output) = field_row(ui, label, strings.get(help), |ui| {
+            unit_field(
+                ui,
+                UnitField {
+                    problems: Some(&problems),
+                    ..UnitField::new(
+                        egui::Id::unique(("add_model_contour_field", at)),
+                        label,
+                        &value,
+                        unit,
+                    )
+                },
+            )
+        });
+        let _ = output.response.labelled_by(label_response.id);
+        if let Some(typed) = output.committed {
+            commit(sheet, strings, field, &typed, units);
+            ui.ctx().request_repaint();
+        }
+        ui.add_space(4.0);
+        if field == ModelField::Width
+            && let Some(height) = sheet.model.height_mm()
+        {
+            row::hint(
+                ui,
+                &format!(
+                    "{} {} {unit}",
+                    strings.get(StrKey::AppModelHeight),
+                    dc_app::units::field_text(height, units)
+                ),
+            );
+        }
+    }
+    let Some(shown) = sheet.model.contour_shown(strings, units, project) else {
+        return;
+    };
+    let salt = "add_model";
+    for asked in super::contour::show(ui, strings, salt, &shown, unit) {
+        let result = match &asked {
+            Asked::Invert => {
+                let inverted = sheet.model.inverted();
+                sheet.model.set_inverted(!inverted);
+                Ok(())
+            }
+            Asked::Change(change) => sheet.model.change_contour(change),
+            Asked::Margin(typed) => dc_app::models::contour::margin(typed, units)
+                .map_err(|e| e.to_string())
+                .and_then(|change| sheet.model.change_contour(&change)),
+            Asked::BelowTop(key, typed) => {
+                dc_app::models::contour::below_top(key.as_deref(), typed, units)
+                    .map_err(|e| e.to_string())
+                    .and_then(|change| sheet.model.change_contour(&change))
+            }
+        };
+        refuse(ui.ctx(), salt, &asked, result.err());
+        ui.ctx().request_repaint();
+    }
     if let Some(blocked) = blocked.filter(|blocked| blocked.waiting) {
         row::hint(ui, &blocked.reason);
     }

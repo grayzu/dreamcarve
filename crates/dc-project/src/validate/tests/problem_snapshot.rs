@@ -1158,6 +1158,37 @@ fn model_samples() -> Vec<Problem> {
             twin: "Profile 2".into(),
             setting: "safe_z_mm".into(),
         },
+        Problem::ContourDepthOutOfStock {
+            instance: instance(),
+            name: "Pond".into(),
+            level: "the rest".into(),
+            z_mm: -1.5,
+            thickness_mm: 18.0,
+        },
+        Problem::ContourNoRegions {
+            model: ModelId::new("m1"),
+            name: "Pond".into(),
+        },
+        Problem::ContourTooManyRegions {
+            model: ModelId::new("m1"),
+            name: "Pond".into(),
+            what: "height regions",
+            count: 300,
+            limit: 256,
+        },
+        Problem::ContourRowsMismatch {
+            model: ModelId::new("m1"),
+            name: "Pond".into(),
+            key: "#1f5f8f".into(),
+            problem: "that no path of its drawing has",
+        },
+        Problem::ContourSettingRange {
+            model: ModelId::new("m1"),
+            name: "Pond".into(),
+            field: "margin_mm".into(),
+            value: -1.0,
+            expected: "0 or more",
+        },
     ]
 }
 

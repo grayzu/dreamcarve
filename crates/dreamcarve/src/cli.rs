@@ -487,9 +487,12 @@ pub struct ModelOptions {
 pub struct ModelAddArgs {
     /// The project to add the model to.
     pub dcv: PathBuf,
-    /// The model: a mesh (.stl, .obj, .3mf) or a picture of heights
-    /// (.png, .jpg, .jpeg, .tif, .tiff).
-    pub file: PathBuf,
+    /// The model: a mesh (.stl, .obj, .3mf), a picture of heights
+    /// (.png, .jpg, .jpeg, .tif, .tiff), or a layered map as SVG, read as
+    /// a contour heightmap. Several SVGs make one model, one region a
+    /// file, in natural file-name order (L2 before L10).
+    #[arg(required = true, num_args = 1.., value_name = "FILE")]
+    pub files: Vec<PathBuf>,
     /// Mesh only: what the file's numbers are: mm, cm, m, inch or ft.
     /// Required for an STL or an OBJ, which do not say; a 3MF states
     /// its own.
@@ -510,6 +513,79 @@ pub struct ModelAddArgs {
     /// How the model stands and what its brightness means.
     #[command(flatten)]
     pub options: ModelOptions,
+    /// A contour heightmap's regions.
+    #[command(flatten)]
+    pub contour: ContourOptions,
+}
+/// What a contour heightmap (an SVG given to `model add`) is read with
+/// (contour heightmap addendum, capability 181). `--top`, `--depth`,
+/// `--invert` and `--width` are the picture heightmap's.
+#[derive(Debug, Clone, Default, clap::Args)]
+pub struct ContourOptions {
+    /// SVG only: how filled shapes are told apart into height regions
+    /// [default: file for several files; else colour when there are
+    /// several fill colours, else layer when there are several top-level
+    /// groups, else path].
+    #[arg(long, value_enum)]
+    pub group: Option<GroupArg>,
+    /// SVG only: the Band margin, how far the outermost layer reaches
+    /// beyond the drawing's outer edge, mm, 0 or more [default: 0].
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub margin: Option<f64>,
+    /// SVG only: what stands beyond the model's outline [default:
+    /// bottom going up, top going down (--invert)].
+    #[arg(long, value_enum)]
+    pub rest: Option<RestArg>,
+    /// SVG only: custom heights, mm below the stock top, one for each
+    /// included region bottom first, then the Rest's: `d1,d2,…`.
+    #[arg(long, value_name = "MM,…", allow_hyphen_values = true)]
+    pub below_top: Option<String>,
+    /// SVG only: regions to leave out, by their place in the stacking
+    /// order from 1 (bottom): `n,…`.
+    #[arg(long, value_name = "N,…")]
+    pub leave_out: Option<String>,
+    /// SVG only: turn the stacking order over, for files listed top
+    /// first.
+    #[arg(long)]
+    pub reverse: bool,
+}
+/// `--group` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum GroupArg {
+    /// One region a fill colour.
+    Colour,
+    /// One region a top-level group (an Inkscape layer).
+    Layer,
+    /// One region a shape.
+    Path,
+    /// One region a file.
+    File,
+}
+impl From<GroupArg> for dc_project::GroupBy {
+    fn from(group: GroupArg) -> Self {
+        match group {
+            GroupArg::Colour => Self::Colour,
+            GroupArg::Layer => Self::Layer,
+            GroupArg::Path => Self::Path,
+            GroupArg::File => Self::File,
+        }
+    }
+}
+/// `--rest` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum RestArg {
+    /// Cleared to the model's bottom, Top + Depth.
+    Bottom,
+    /// Left at the Top.
+    Top,
+}
+impl From<RestArg> for dc_project::RestLevel {
+    fn from(rest: RestArg) -> Self {
+        match rest {
+            RestArg::Bottom => Self::Bottom,
+            RestArg::Top => Self::Top,
+        }
+    }
 }
 /// Arguments of `model set`.
 #[derive(Debug, clap::Args)]
@@ -596,6 +672,46 @@ pub struct ModelSetArgs {
     /// never updates by itself: run `model update`.
     #[arg(long, value_enum)]
     pub follow: Option<SwitchArg>,
+    /// Contour heightmap only: how filled shapes are told apart into
+    /// height regions. Each region keeps its Include and custom height
+    /// where its key is still a region; the levels are spaced evenly
+    /// again.
+    #[arg(long, value_enum)]
+    pub group: Option<GroupArg>,
+    /// Contour heightmap only: the Band margin, mm, 0 or more.
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    pub margin: Option<f64>,
+    /// Contour heightmap only: what stands beyond the model's outline.
+    #[arg(long, value_enum)]
+    pub rest: Option<RestArg>,
+    /// Contour heightmap only: turn the stacking order over.
+    #[arg(long)]
+    pub reverse: bool,
+    /// Contour heightmap only: forget the custom heights and space the
+    /// levels evenly.
+    #[arg(long)]
+    pub space_evenly: bool,
+    /// Contour heightmap only: the region --below-top, --include or
+    /// --exclude is for, by its place in the stacking order from 1
+    /// (bottom), as `model list` numbers it; `rest` for the Rest.
+    #[arg(long, value_name = "N|rest")]
+    pub region: Option<String>,
+    /// Contour heightmap only, with --region: its custom height, mm
+    /// below the stock top. Custom heights come on; a height past the Top
+    /// or the bottom moves it, and the others keep their heights.
+    #[arg(
+        long,
+        value_name = "MM",
+        allow_negative_numbers = true,
+        requires = "region"
+    )]
+    pub below_top: Option<f64>,
+    /// Contour heightmap only, with --region: include the region.
+    #[arg(long, requires = "region", conflicts_with = "exclude")]
+    pub include: bool,
+    /// Contour heightmap only, with --region: leave the region out.
+    #[arg(long, requires = "region")]
+    pub exclude: bool,
 }
 /// `--up` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

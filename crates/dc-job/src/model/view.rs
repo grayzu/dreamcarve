@@ -90,10 +90,67 @@ pub fn top_view(model: &Model, longest_px: u32) -> Result<TopView, JobError> {
             })?;
             let white_is_high = match &model.shape {
                 ModelShape::Heightmap(heightmap) => heightmap.white_is_high,
-                ModelShape::Mesh(_) => true,
+                ModelShape::Mesh(_) | ModelShape::Contour(_) => true,
             };
             Ok(heightmap_view(&samples, white_is_high, longest_px))
         }
+        ModelShape::Contour(contour) => {
+            let terraces = model.local_terraces()?.ok_or_else(|| JobError::ModelKind {
+                name: model.name.clone(),
+                wanted: "contour heightmap",
+            })?;
+            Ok(contour_view(
+                &terraces,
+                contour.width_mm,
+                contour.height_mm,
+                longest_px,
+            ))
+        }
+    }
+}
+
+/// A contour heightmap's picture from above: its page, each pixel its
+/// height at the pixel's middle, white the highest, as a picture's
+/// shade is.
+fn contour_view(
+    terraces: &dc_geometry::terrace::Terraces,
+    width_mm: f64,
+    height_mm: f64,
+    longest_px: u32,
+) -> TopView {
+    let longest_mm = width_mm.max(height_mm).max(f64::MIN_POSITIVE);
+    let px_mm = longest_mm / f64::from(longest_px.max(1));
+    let side = |mm: f64| -> u32 {
+        // At most `longest_px` before the cast.
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to 1..=longest_px first"
+        )]
+        let px = (mm / px_mm).ceil().clamp(1.0, f64::from(longest_px.max(1))) as u32;
+        px
+    };
+    let (out_w, out_h) = (side(width_mm), side(height_mm));
+    let mut bytes = Vec::with_capacity(out_w as usize * out_h as usize);
+    for row in 0..out_h {
+        // The top row first, at the highest Y.
+        let y = height_mm - (f64::from(row) + 0.5) * height_mm / f64::from(out_h);
+        for column in 0..out_w {
+            let x = (f64::from(column) + 0.5) * width_mm / f64::from(out_w);
+            bytes.push(byte(terraces.height_at(Point::new(x, y))));
+        }
+    }
+    TopView {
+        plan: Rect {
+            min: Point::new(0.0, 0.0),
+            max: Point::new(width_mm, height_mm),
+        },
+        shade: Grayscale {
+            width_px: out_w,
+            height_px: out_h,
+            bytes,
+        },
+        heights: None,
     }
 }
 
@@ -351,6 +408,23 @@ fn heights_over(
     };
     if let Some(mesh) = super::world_mesh(project, instance)? {
         return HeightGrid::of_mesh(&mesh, area, cell_mm).map_err(|_| out_of_range());
+    }
+    if let Some(local) = model.local_terraces()? {
+        // A contour heightmap: its terraces, placed, asked at each
+        // cell's middle; beyond its footprint, the Rest when continued.
+        let (top_mm, bottom_mm) = heights_of(placed)?;
+        let span_mm = top_mm - bottom_mm;
+        let terraces = local
+            .placed(placed.transform, |f| bottom_mm + f * span_mm)
+            .map_err(|_| out_of_range())?;
+        return HeightGrid::from_fn(area, cell_mm, |cell| {
+            let middle = Point::new(
+                f64::midpoint(cell.min.x, cell.max.x),
+                f64::midpoint(cell.min.y, cell.max.y),
+            );
+            (continued || terraces.on_footprint(middle)).then(|| terraces.height_at(middle))
+        })
+        .map_err(|_| out_of_range());
     }
     let samples = model.local_heights()?.ok_or_else(|| JobError::ModelKind {
         name: model.name.clone(),

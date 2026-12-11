@@ -16,7 +16,7 @@ use crate::validate::validate;
 use serde_json::json;
 
 /// The sample project as this build saves it.
-const CURRENT_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v33/sample.dcv");
+const CURRENT_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v34/sample.dcv");
 const V1_FIXTURE: &str = include_str!("../../tests/fixtures/dcv/v1/sample.dcv");
 /// The sample in the layout before #76: geometry first, and each vertex
 /// over five lines.
@@ -96,10 +96,7 @@ fn placed_tabs_round_trip() {
 
 #[test]
 fn keys_are_stable() {
-    assert_eq!(
-        save(&sample_project()).unwrap(),
-        crate::test_support::at_current_version(CURRENT_FIXTURE)
-    );
+    assert_eq!(save(&sample_project()).unwrap(), CURRENT_FIXTURE);
 }
 
 #[test]
@@ -283,8 +280,8 @@ fn saving_nan_fails() {
 
 #[test]
 fn missing_version_is_rejected() {
-    let line = "  \"version\": 33,\n";
-    let text = CURRENT_FIXTURE.replacen(line, "", 1);
+    let line = format!("  \"version\": {},\n", crate::CURRENT_VERSION);
+    let text = CURRENT_FIXTURE.replacen(&line, "", 1);
     assert_ne!(text, CURRENT_FIXTURE, "fixture layout changed");
     assert_eq!(load(text.as_bytes()), Err(LoadError::MissingVersion));
 }
@@ -568,10 +565,7 @@ fn vertices_are_one_per_line() {
         assert!(line.ends_with(" }"), "{line}");
     }
     assert!(!text.contains("\"y\": 0.0,\n"), "{text}");
-    assert_eq!(
-        text,
-        crate::test_support::at_current_version(CURRENT_FIXTURE)
-    );
+    assert_eq!(text, CURRENT_FIXTURE);
 }
 
 /// The compact layout loses nothing: every `f64` comes back

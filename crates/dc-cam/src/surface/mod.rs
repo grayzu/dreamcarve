@@ -519,7 +519,7 @@ impl Surface {
             .iter()
             .filter_map(|t| match &t.placed {
                 Placed::Mesh { mesh, .. } => Some(mesh.clone()),
-                Placed::Picture(_) => None,
+                Placed::Picture(_) | Placed::Contour(_) => None,
             })
             .collect();
         let mesh = if meshes.is_empty() {
@@ -801,10 +801,7 @@ impl Surface {
         };
         self.targets
             .iter()
-            .filter_map(|t| match &t.placed {
-                Placed::Picture(picture) => picture.beyond_at(p),
-                Placed::Mesh { .. } => None,
-            })
+            .filter_map(|t| beyond_at(&t.placed, p))
             .chain(beside)
             .map(|z_mm| z_mm.min(self.stock_top_z_mm))
             .reduce(f64::max)
@@ -859,10 +856,7 @@ impl Surface {
         let floor_mm = self.floor_within(p, 0.0);
         self.targets
             .iter()
-            .filter_map(|t| match &t.placed {
-                Placed::Picture(picture) => picture.beyond_at(p),
-                Placed::Mesh { .. } => None,
-            })
+            .filter_map(|t| beyond_at(&t.placed, p))
             .map(|z_mm| z_mm.min(self.stock_top_z_mm))
             .fold(floor_mm, f64::max)
     }
@@ -914,13 +908,11 @@ impl Surface {
         area: Rect,
         cell_mm: f64,
     ) -> Result<HeightGrid, CamError> {
-        let pictures: Vec<&heights::Picture> = self
+        let pictures: Vec<&Placed> = self
             .targets
             .iter()
-            .filter_map(|t| match &t.placed {
-                Placed::Picture(picture) => Some(picture),
-                Placed::Mesh { .. } => None,
-            })
+            .map(|t| &t.placed)
+            .filter(|placed| !matches!(placed, Placed::Mesh { .. }))
             .collect();
         let of_mesh = match mesh {
             Some(mesh) => Some(HeightGrid::of_mesh(mesh, area, cell_mm)?),
@@ -948,7 +940,7 @@ impl Surface {
     /// what the operation goes past it, when the boundary continues the
     /// surface there ([`Surface::continued_at`]). Never below either at
     /// any point of the cell.
-    fn beside_over(&self, pictures: &[&heights::Picture], cell: Rect) -> Option<f64> {
+    fn beside_over(&self, pictures: &[&Placed], cell: Rect) -> Option<f64> {
         let beside = match (&self.rim, self.past_edge_mm) {
             (None, _) => None,
             (Some(rim), None) => rim.highest_over(cell),
@@ -958,7 +950,11 @@ impl Surface {
         };
         pictures
             .iter()
-            .filter_map(|picture| picture.highest_over(cell))
+            .filter_map(|placed| match placed {
+                Placed::Picture(picture) => picture.highest_over(cell),
+                Placed::Contour(terraces) => Some(terraces.highest_over(cell)),
+                Placed::Mesh { .. } => None,
+            })
             .chain(beside)
             .reduce(f64::max)
     }
@@ -1082,13 +1078,13 @@ impl Surface {
                     ),
                 };
                 let cell_mm = limited_cell_mm(area, asked_cell_mm);
-                let pictures: Vec<&heights::Picture> = self
+                // A contour heightmap's sections are cut from its
+                // vectors, so it is not in the grid.
+                let pictures: Vec<&Placed> = self
                     .targets
                     .iter()
-                    .filter_map(|t| match &t.placed {
-                        Placed::Picture(picture) => Some(picture),
-                        Placed::Mesh { .. } => None,
-                    })
+                    .map(|t| &t.placed)
+                    .filter(|placed| matches!(placed, Placed::Picture(_)))
                     .collect();
                 let grid =
                     HeightGrid::from_fn(area, cell_mm, |cell| self.beside_over(&pictures, cell))?;
@@ -1102,9 +1098,21 @@ impl Surface {
                 grid,
                 rim: self.rim.is_some(),
                 asked_cell_mm,
+                area: self.area,
             },
             warning,
         ))
+    }
+}
+
+/// Where the surface of `placed` continues beyond its footprint at `p`,
+/// mm: a picture's edge height off its rectangle, a contour heightmap's
+/// Rest off its footprint; `None` on them, and for a mesh.
+fn beyond_at(placed: &Placed, p: Point) -> Option<f64> {
+    match placed {
+        Placed::Picture(picture) => picture.beyond_at(p),
+        Placed::Contour(terraces) => (!terraces.on_footprint(p)).then(|| terraces.beyond()),
+        Placed::Mesh { .. } => None,
     }
 }
 

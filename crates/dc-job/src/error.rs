@@ -234,6 +234,55 @@ pub enum JobError {
         /// The stock's thickness, mm.
         thickness_mm: f64,
     },
+    /// An EPS, PostScript or DXF file given as a model (contour heightmap
+    /// addendum, capability 187): refused by its name, before a byte is
+    /// read.
+    #[error(
+        "{name} is {format}, which DreamCarve does not read as a model: layered maps are read \
+         as SVG. Most such designs also come as SVG; if this one does not, open it in a free \
+         vector program you run, such as Inkscape, and save it as plain SVG (the Models chapter \
+         of the user guide has the steps).{drawing}"
+    )]
+    ModelFormatRefused {
+        /// The file's name.
+        name: String,
+        /// `an EPS file`, `a PostScript file` or `a DXF file`.
+        format: &'static str,
+        /// What else the file can be, said after: for a DXF, that *Add
+        /// Drawing* reads it as shapes.
+        drawing: &'static str,
+    },
+    /// A contour heightmap's files are not on one page (capability 173,
+    /// `contour_files_page_differs`).
+    #[error(
+        "contour_files_page_differs: {other} is on a page of {other_w_mm:.2} × {other_h_mm:.2} mm \
+         and {first} on {first_w_mm:.2} × {first_h_mm:.2} mm; the files of one model must share \
+         one page, within 0.01 mm, so their layers register"
+    )]
+    ContourPagesDiffer {
+        /// The first file's name.
+        first: String,
+        /// Its page, mm.
+        first_w_mm: f64,
+        /// Its page's height, mm.
+        first_h_mm: f64,
+        /// The file whose page differs.
+        other: String,
+        /// Its page, mm.
+        other_w_mm: f64,
+        /// Its page's height, mm.
+        other_h_mm: f64,
+    },
+    /// A change to a contour heightmap's regions that cannot be made: a
+    /// region it has no row for, an order that is not its regions', or
+    /// the last region left out.
+    #[error("region `{key}` {problem}")]
+    ContourRegion {
+        /// The region's key, or what was asked.
+        key: String,
+        /// What is wrong.
+        problem: &'static str,
+    },
     /// An alignment hole's diameter is not a length above 0
     /// ([`crate::sides::alignment_holes`]).
     #[error("an alignment hole's diameter must be a length above 0 mm, not {diameter_mm}")]

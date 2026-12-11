@@ -289,7 +289,10 @@ const UPDATE: &str = "DC_PROJECT_UPDATE_V33_FIXTURES";
 fn two_sided_v33_loads_and_saves_the_same() {
     let path = v33("two-sided.dcv");
     if std::env::var_os(UPDATE).is_some() {
-        std::fs::write(&path, save(&two_sided_project()).unwrap()).unwrap();
+        // The current version's; version 33's is kept as it was written.
+        let current =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/dcv/v34/two-sided.dcv");
+        std::fs::write(&current, save(&two_sided_project()).unwrap()).unwrap();
         panic!("{UPDATE} is set: the fixture was rewritten, not checked");
     }
     let text = std::fs::read_to_string(&path).unwrap();
@@ -397,7 +400,7 @@ fn every_committed_project_file_saves_what_it_saved() {
         };
         loaded_count += 1;
         let saved = save(&loaded.project).unwrap();
-        if path.ends_with("v33/two-sided.dcv") {
+        if path.ends_with("v33/two-sided.dcv") || path.ends_with("v34/two-sided.dcv") {
             assert!(loaded.project.stock.sides.is_two());
             continue;
         }
@@ -422,18 +425,19 @@ fn every_committed_project_file_saves_what_it_saved() {
         );
         let again = load(saved.as_bytes()).unwrap();
         assert_eq!(save(&again.project).unwrap(), saved, "{}", path.display());
-        let text = String::from_utf8_lossy(&bytes);
-        // Format 34 adds nothing a file that uses neither of its features
-        // holds: the newest files are 33's, written by `save`.
-        if text.contains("\"version\": 33,") {
-            // A file of the newest version is one `save` wrote: it is
+        let text = crate::test_support::at_current_version(&String::from_utf8_lossy(&bytes));
+        // A file of format 33 or 34 that uses none of 34's features: 34
+        // changes only its version line (twins and through, and contour
+        // heightmap, design addenda, "Format 34").
+        if text.contains(&format!("\"version\": {},", crate::CURRENT_VERSION)) {
+            // A file of the current version is one `save` wrote: it is
             // its own bytes but for the version line.
             current += 1;
             // A file `save` wrote is its own bytes. Thirteen of the
             // golden corpus's and the CLI's are laid out by hand or by
             // another writer (a list on one line, a vertex on four) and
             // are not; those are held to the rest of this test.
-            if saved == crate::test_support::at_current_version(&text) {
+            if saved == text {
                 same_bytes += 1;
             }
         }

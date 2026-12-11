@@ -496,6 +496,39 @@ pub fn heightmap(
     )
 }
 
+/// The project *New from model…* and `dreamcarve init` make round the
+/// contour heightmap `model` (contour heightmap addendum, capability
+/// 180), named `name`, its Top and Depth `span`: the stock round its
+/// footprint and as thick as Top and Depth together, rounded up to
+/// 0.01 mm.
+///
+/// # Errors
+///
+/// What [`crate::model::place_contour_model`] fails with, and
+/// [`JobError::ModelSetting`] for a bottom not below the stock top.
+pub fn contour(
+    name: &str,
+    model: dc_project::ContourModel,
+    span: crate::model::Span,
+    source: Option<&crate::model::SourceFile>,
+    post_processor: PostProcessorRef,
+    display_units: Units,
+) -> Result<Project, JobError> {
+    let deepest_mm = span.top_mm + span.depth_mm;
+    if !(deepest_mm.is_finite() && deepest_mm > 0.0 && deepest_mm <= MAX_COORDINATE_MM) {
+        return Err(JobError::ModelSetting {
+            field: "depth_mm",
+            value: deepest_mm,
+            expected: "a bottom below the stock top, Top and Depth together: \
+                       the stock is as thick as the model's bottom is deep",
+        });
+    }
+    let thickness_mm = round_up_mm(deepest_mm);
+    let blank = blank_project(name, thickness_mm, &post_processor, display_units);
+    let placed = crate::model::place_contour_model(&blank, name, source, model, span)?;
+    model_project(name, placed, thickness_mm, post_processor, display_units)
+}
+
 /// A project with nothing in it and a stock `thickness_mm` thick, for a
 /// model to be placed in before its stock is sized ([`model_project`]).
 fn blank_project(

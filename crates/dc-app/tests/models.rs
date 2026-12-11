@@ -283,7 +283,7 @@ fn taller(project: &Project) -> Update {
 fn block_payload(project: &Project) -> &Arc<dc_project::MeshData> {
     match &project.models[0].shape {
         ModelShape::Mesh(mesh) => &mesh.data,
-        ModelShape::Heightmap(_) => panic!("m1 is a mesh"),
+        ModelShape::Heightmap(_) | ModelShape::Contour(_) => panic!("m1 is a mesh"),
     }
 }
 

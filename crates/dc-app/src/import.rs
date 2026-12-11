@@ -901,7 +901,12 @@ struct HeightsRead {
 enum ModelRead {
     Mesh(MeshRead),
     Heights(HeightsRead),
+    /// An SVG's filled regions: a contour heightmap.
+    Contour(contour::ContourRead),
 }
+
+mod contour;
+pub use contour::{CONTOUR_DEPTH_MM, ContourInput};
 
 /// The model sheet's state (phase 7 functional spec, capabilities 128 to
 /// 134): the file, read once, and the choices.
@@ -975,7 +980,10 @@ impl ModelImport {
         source: Option<SourceFile>,
         purpose: Purpose,
     ) -> Self {
-        let read = if format.is_mesh() {
+        let read = if format == ModelFormat::Svg {
+            contour::read(vec![(name.to_owned(), bytes.to_vec(), source.clone())])
+                .map(ModelRead::Contour)
+        } else if format.is_mesh() {
             dc_import::model::read_mesh(bytes, format)
                 .map_err(|e| e.to_string())
                 .map(|file| ModelRead::Mesh(mesh_read(name, file)))
@@ -997,7 +1005,9 @@ impl ModelImport {
             height_mm: None,
             proportions_free: false,
             top_mm: Some(0.0),
-            depth_mm: None,
+            // A contour heightmap's Depth starts at 6 mm (capability 174);
+            // a picture's is never guessed.
+            depth_mm: (format == ModelFormat::Svg).then_some(CONTOUR_DEPTH_MM),
             inverted: false,
             gamma: LINEAR_GAMMA,
             smoothing_px: 0.0,
@@ -1069,7 +1079,7 @@ impl ModelImport {
     pub fn count(&self) -> usize {
         match &self.read {
             Ok(ModelRead::Mesh(mesh)) => mesh.file.bodies.len(),
-            Ok(ModelRead::Heights(_)) => 1,
+            Ok(ModelRead::Heights(_) | ModelRead::Contour(_)) => 1,
             Err(_) => 0,
         }
     }
@@ -1143,13 +1153,16 @@ impl ModelImport {
     /// A heightmap's width as typed, mm.
     #[must_use]
     pub fn width_mm(&self) -> Option<f64> {
-        self.width_mm
+        self.contour().map(|c| c.draft.width_mm).or(self.width_mm)
     }
 
     /// A heightmap's height, mm: as typed while the proportions are
     /// free, else what follows from the width and the pixels.
     #[must_use]
     pub fn height_mm(&self) -> Option<f64> {
+        if let Some(contour) = self.contour() {
+            return Some(contour.draft.height_mm);
+        }
         if self.proportions_free {
             return self.height_mm;
         }
@@ -1163,6 +1176,7 @@ impl ModelImport {
     /// Sets a heightmap's width, mm; `None` when the field is emptied.
     pub fn set_width_mm(&mut self, width_mm: Option<f64>) {
         self.width_mm = width_mm;
+        self.size_contour(width_mm);
     }
 
     /// Sets a heightmap's height, mm. With the proportions locked the
@@ -1225,6 +1239,9 @@ impl ModelImport {
 
     /// Sets Invert.
     pub fn set_inverted(&mut self, inverted: bool) {
+        if inverted != self.inverted {
+            self.invert_contour();
+        }
         self.inverted = inverted;
     }
 
@@ -1298,8 +1315,12 @@ impl ModelImport {
     #[must_use]
     pub fn facts(&self, strings: &Strings, display: Units) -> String {
         let format = self.format.name();
+        if let Some(line) = self.contour_facts(strings, display) {
+            return line;
+        }
         match &self.read {
             Err(_) => strings.fmt(StrKey::AppImportSummaryUnread, &[("format", format)]),
+            Ok(ModelRead::Contour(_)) => String::new(),
             Ok(ModelRead::Mesh(mesh)) => {
                 let size = match (self.stand(), self.mesh_units()) {
                     (Some(Ok(standing)), Some(units)) => {
@@ -1384,12 +1405,25 @@ impl ModelImport {
                 &mesh.file.notes
             }
             Ok(ModelRead::Heights(heights)) => &heights.file.notes,
-            Err(_) => &[],
+            Ok(ModelRead::Contour(_)) | Err(_) => &[],
         };
         notes.extend(read.iter().map(|warning| ModelNote {
             tier: Tier::Warning,
             text: warning.to_string(),
         }));
+        let several = self.contour().is_some_and(|c| c.files.len() > 1);
+        notes.extend(
+            self.contour_notes()
+                .into_iter()
+                .map(|(file, warning)| ModelNote {
+                    tier: Tier::Warning,
+                    text: if several {
+                        format!("{file}: {warning}")
+                    } else {
+                        warning.to_string()
+                    },
+                }),
+        );
         notes
     }
 
@@ -1398,17 +1432,28 @@ impl ModelImport {
     /// `model add` prints it.
     #[must_use]
     pub fn panel_notes(&self, strings: &Strings) -> Vec<String> {
-        let read: &[ImportWarning] = match &self.read {
-            Ok(ModelRead::Mesh(mesh)) => &mesh.file.notes,
-            Ok(ModelRead::Heights(heights)) => &heights.file.notes,
-            Err(_) => &[],
+        let read: Vec<(String, ImportWarning)> = match &self.read {
+            Ok(ModelRead::Mesh(mesh)) => mesh
+                .file
+                .notes
+                .iter()
+                .map(|w| (self.name.clone(), w.clone()))
+                .collect(),
+            Ok(ModelRead::Heights(heights)) => heights
+                .file
+                .notes
+                .iter()
+                .map(|w| (self.name.clone(), w.clone()))
+                .collect(),
+            Ok(ModelRead::Contour(_)) => self.contour_notes(),
+            Err(_) => Vec::new(),
         };
         read.iter()
-            .map(|warning| {
+            .map(|(name, warning)| {
                 strings.fmt(
                     StrKey::AppPictureNote,
                     &[
-                        ("name", &self.name),
+                        ("name", name),
                         ("code", warning.code()),
                         ("note", &warning.to_string()),
                     ],
@@ -1469,6 +1514,36 @@ impl ModelImport {
         let top_mm = project.stock.thickness_mm.unwrap_or(0.0);
         match &self.read {
             Err(reason) => refused(Some(ModelField::File), reason.clone()),
+            Ok(ModelRead::Contour(_)) => {
+                if self.top_mm.is_none() {
+                    return waiting(ModelField::Top, StrKey::AppModelTopMissing);
+                }
+                if self.depth_mm.is_none() {
+                    return waiting(ModelField::Depth, StrKey::AppModelDepthMissing);
+                }
+                let checked = match self.purpose {
+                    Purpose::Import => self.placed_contour(project).map(|_| ()),
+                    Purpose::New => self
+                        .contour_project(project.post_processor.clone())
+                        .map(|_| ()),
+                };
+                if let Err(reason) = checked {
+                    let field = if reason.contains("`depth_mm`") {
+                        Some(ModelField::Depth)
+                    } else if reason.contains("`top_mm`") {
+                        Some(ModelField::Top)
+                    } else if reason.contains("`width_mm`") {
+                        Some(ModelField::Width)
+                    } else {
+                        None
+                    };
+                    return refused(field, reason);
+                }
+                self.contour_problems(project)
+                    .into_iter()
+                    .find(dc_project::Problem::is_error)
+                    .and_then(|p| refused(None, p.to_string()))
+            }
             Ok(ModelRead::Mesh(_)) => {
                 if self.mesh_units().is_none() {
                     return refused(
@@ -1539,6 +1614,7 @@ impl ModelImport {
         let source = self.source.as_ref();
         match &self.read {
             Err(reason) => Err(reason.clone()),
+            Ok(ModelRead::Contour(_)) => self.placed_contour(project),
             Ok(ModelRead::Mesh(mesh)) => {
                 dc_job::model::place_mesh(project, &mesh.file, &self.mesh_choice(), source)
                     .map_err(|e| e.to_string())
@@ -1575,6 +1651,7 @@ impl ModelImport {
         let source = self.source.as_ref();
         match &self.read {
             Err(reason) => Err(reason.clone()),
+            Ok(ModelRead::Contour(_)) => self.contour_project(post_processor),
             Ok(ModelRead::Mesh(mesh)) => {
                 let display = match self.units {
                     Some(units) if units.is_imperial() => Units::Inch,
@@ -1616,6 +1693,9 @@ impl ModelImport {
     /// [`ModelImport::preview_key`] changes.
     #[must_use]
     pub fn preview_mesh(&self) -> Option<dc_geometry::TriMesh> {
+        if self.is_contour() {
+            return self.contour_preview_mesh();
+        }
         // A way it cannot stand has no picture either.
         self.stand()?.as_ref().ok()?;
         let mesh = self.mesh()?;
@@ -1639,6 +1719,32 @@ impl ModelImport {
             });
             number(f64::from(u8::from(self.flipped)));
             number(self.mesh_units().map_or(0.0, MeshUnits::mm_per_unit));
+        } else if let Some(contour) = self.contour() {
+            let draft = &contour.draft;
+            hash.bytes(format!("{:?}", draft.rows).as_bytes());
+            let mut number = |value: f64| hash.bytes(&value.to_bits().to_le_bytes());
+            for value in [
+                draft.width_mm,
+                draft.height_mm,
+                draft.margin_mm,
+                draft.rest_place.unwrap_or(f64::NAN),
+                self.top_mm.unwrap_or(f64::NAN),
+                self.depth_mm.unwrap_or(f64::NAN),
+            ] {
+                number(value);
+            }
+            number(f64::from(u8::from(draft.inverted)));
+            number(f64::from(u8::from(draft.custom)));
+            number(match draft.rest_level() {
+                dc_project::RestLevel::Bottom => 0.0,
+                dc_project::RestLevel::Top => 1.0,
+            });
+            number(match draft.group_by {
+                dc_project::GroupBy::Colour => 0.0,
+                dc_project::GroupBy::Layer => 1.0,
+                dc_project::GroupBy::Path => 2.0,
+                dc_project::GroupBy::File => 3.0,
+            });
         } else {
             for value in [self.width_mm, self.height_mm(), self.top_mm, self.depth_mm] {
                 number(value.unwrap_or(f64::NAN));
@@ -1662,6 +1768,24 @@ impl ModelImport {
     #[must_use]
     pub fn preview(&self) -> Option<ModelPreview> {
         match self.read.as_ref().ok()? {
+            ModelRead::Contour(contour) => {
+                let model = self.contour_preview_model()?;
+                let view = dc_job::model::top_view(&model, MODEL_PREVIEW_PX).ok()?;
+                let relief = Grayscale {
+                    width_px: view.shade.width_px,
+                    height_px: view.shade.height_px,
+                    bytes: view.shade.bytes.iter().map(|b| (*b).max(1)).collect(),
+                };
+                Some(ModelPreview {
+                    view: Arc::new(view),
+                    relief: Arc::new(relief),
+                    size: [
+                        contour.draft.width_mm,
+                        contour.draft.height_mm,
+                        self.depth_mm.unwrap_or(1.0),
+                    ],
+                })
+            }
             ModelRead::Mesh(_) => {
                 let standing = self.stand()?.as_ref().ok()?;
                 let factor = self.mesh_units().map_or(1.0, MeshUnits::mm_per_unit);

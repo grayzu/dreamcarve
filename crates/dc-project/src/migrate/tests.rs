@@ -4014,7 +4014,8 @@ fn update_v33_fixtures() {
     if std::env::var_os(UPDATE_V33).is_none() {
         return;
     }
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dcv/v33");
+    // The current version's: version 33's are kept as they were written.
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dcv/v34");
     for (name, project) in [
         ("sample", sample_project()),
         ("drawing", drawing_project()),
@@ -4152,10 +4153,62 @@ fn every_boundary_round_trips() {
     );
 }
 
-/// A version 32 reader refuses a version 33 file as newer (ADR-0002).
+/// A version 33 reader refuses a version 34 file as newer (ADR-0002).
 #[test]
-fn version_33_is_newer_than_32() {
-    const { assert!(CURRENT_VERSION >= 33) };
+fn version_34_is_newer_than_33() {
+    const { assert!(CURRENT_VERSION >= 34) };
     let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
     assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
+}
+
+/// Format 34 (contour heightmap design addendum): every version 33
+/// fixture loads through the step from 33 to what it was, and the step
+/// changes nothing but the version.
+#[test]
+fn v33_to_v34_changes_nothing() {
+    for name in ["sample", "drawing", "relief", "two-sided"] {
+        let path = format!(
+            "{}/tests/fixtures/dcv/v33/{name}.dcv",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = std::fs::read_to_string(path).unwrap();
+        let root: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let migrated = migrate(root.clone(), 33).unwrap();
+        assert_eq!(
+            migrated,
+            edited(root, |root| root["version"] = json!(34)),
+            "{name}"
+        );
+        let current = format!(
+            "{}/tests/fixtures/dcv/v34/{name}.dcv",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let loaded = load(text.as_bytes()).unwrap();
+        assert_eq!(
+            crate::save(&loaded.project).unwrap(),
+            std::fs::read_to_string(current).unwrap(),
+            "{name}"
+        );
+    }
+}
+
+/// A contour heightmap cannot be in a version 33 file.
+#[test]
+fn a_contour_model_is_refused_in_a_v33_file() {
+    let root = json!({
+        "version": 33,
+        "models": [{ "id": "m1", "shape": { "kind": "contour" } }],
+    });
+    let err = migrate(root, 33).unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            LoadError::Migration {
+                from: 33,
+                to: 34,
+                ..
+            }
+        ),
+        "{err:?}"
+    );
 }

@@ -2003,6 +2003,85 @@ pub enum Problem {
         /// The first shared setting that differs, as the file names it.
         setting: String,
     },
+    /// A contour heightmap's level stands above the stock top or below
+    /// its bottom (format 34; contour heightmap addendum, S31). An error,
+    /// never clamped: two heights cut as one terrace without a word, and
+    /// a height past the stock is almost always a slip.
+    #[error(
+        "`{name}` (`{instance}`) puts {level} at {z_mm} mm, outside the stock (0 to {thickness_mm} mm); change its Top, Depth or custom height so every level is in the stock"
+    )]
+    ContourDepthOutOfStock {
+        /// The instance.
+        instance: InstanceId,
+        /// Its display name.
+        name: String,
+        /// The level: `region `key``, `the band` or `the rest`.
+        level: String,
+        /// Its height above the stock bottom, mm.
+        z_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+    },
+    /// A contour heightmap has no included region with a path (format
+    /// 34; capability 178, `contour_no_regions`).
+    #[error(
+        "`{name}` (`{model}`) has no filled region to stand on: include a region, or add the model again from a drawing with filled shapes"
+    )]
+    ContourNoRegions {
+        /// The model.
+        model: ModelId,
+        /// Its display name.
+        name: String,
+    },
+    /// A contour heightmap has more regions or loops than it may
+    /// (format 34; capability 178, `contour_too_many_regions`).
+    #[error(
+        "`{name}` (`{model}`) has {count} {what}, more than the {limit} a contour heightmap may have; merge layers in the program that made it"
+    )]
+    ContourTooManyRegions {
+        /// The model.
+        model: ModelId,
+        /// Its display name.
+        name: String,
+        /// `height regions` or `loops`.
+        what: &'static str,
+        /// How many it has.
+        count: usize,
+        /// How many it may have.
+        limit: usize,
+    },
+    /// A contour heightmap's rows do not match its drawing's regions: a
+    /// row whose key no path has, or a region with no row (format 34; a
+    /// hand-edited file).
+    #[error(
+        "`{name}` (`{model}`) lists region `{key}` {problem}; update the model from its file, or edit its rows"
+    )]
+    ContourRowsMismatch {
+        /// The model.
+        model: ModelId,
+        /// Its display name.
+        name: String,
+        /// The key at fault.
+        key: String,
+        /// What is wrong with it.
+        problem: &'static str,
+    },
+    /// A contour heightmap's custom place is not a number, or custom
+    /// heights are on and an included row or the Rest has none, or its
+    /// Band margin is below 0 (format 34).
+    #[error("`{name}` (`{model}`) has {field} {value}, and it must be {expected}")]
+    ContourSettingRange {
+        /// The model.
+        model: ModelId,
+        /// Its display name.
+        name: String,
+        /// The field, as the file names it.
+        field: String,
+        /// Its value; not a number for one that is missing.
+        value: f64,
+        /// What it must be.
+        expected: &'static str,
+    },
 }
 
 /// What is wrong with a twin link ([`Problem::TwinBroken`]), worded as
@@ -2590,6 +2669,8 @@ problem_codes! {
     DepthPastStock, DepthShortOfThrough, DepthLeavePastStock, DepthMiddleThrough,
     DepthMiddleOneSided, DepthChoiceRefused, TwinBroken, TwinKindRefused,
     TwinDiffers,
+    ContourDepthOutOfStock, ContourNoRegions, ContourTooManyRegions, ContourRowsMismatch,
+    ContourSettingRange,
 }
 
 impl Problem {
@@ -2968,6 +3049,17 @@ impl Problem {
             Self::TwinBroken { operation, .. }
             | Self::TwinKindRefused { operation, .. }
             | Self::TwinDiffers { operation, .. } => Some(format!("operations[{operation}].twin")),
+            Self::ContourDepthOutOfStock { instance, .. } => {
+                Some(format!("instances[{instance}].z_top_mm"))
+            }
+            Self::ContourNoRegions { model, .. }
+            | Self::ContourTooManyRegions { model, .. }
+            | Self::ContourRowsMismatch { model, .. } => {
+                Some(format!("models[{model}].shape.rows"))
+            }
+            Self::ContourSettingRange { model, field, .. } => {
+                Some(format!("models[{model}].shape.{field}"))
+            }
             Self::SurfaceTargetNotModel { operation, .. }
             | Self::SurfaceNoTargets { operation, .. } => {
                 Some(format!("operations[{operation}].targets"))
@@ -3802,6 +3894,7 @@ impl Validator {
             }
             if places_model && heights_ok {
                 self.model_heights(p, inst);
+                self.contour_levels(p, inst);
             }
         }
 
@@ -6115,6 +6208,151 @@ impl Validator {
         }
     }
 
+    /// S31 (format 34): every level of a contour heightmap's instance,
+    /// the band's and the Rest's among them, is in the stock. Read only
+    /// once the model's own settings are sound, so the levels can be
+    /// worked out.
+    fn contour_levels(&mut self, p: &Project, inst: &FeatureInstance) {
+        let (Some(z_top_mm), Some(z_bottom_mm), Some(thickness_mm)) = (
+            inst.z_top_mm,
+            inst.z_bottom_mm,
+            p.stock.thickness_mm.filter(|t| t.is_finite()),
+        ) else {
+            return;
+        };
+        let Some(ModelShape::Contour(contour)) = p
+            .definitions
+            .get(&inst.definition)
+            .and_then(|d| d.model.as_ref())
+            .and_then(|id| p.models.iter().find(|m| &m.id == id))
+            .map(|m| &m.shape)
+        else {
+            return;
+        };
+        let Ok(parts) = contour.parts() else {
+            return;
+        };
+        let levels = contour.levels(&parts);
+        let span_mm = z_top_mm - z_bottom_mm;
+        let mut each: Vec<(String, f64)> = contour
+            .rows
+            .iter()
+            .zip(&levels.rows)
+            .filter_map(|(row, level)| level.map(|f| (format!("region `{}`", row.key), f)))
+            .collect();
+        if parts.band_shows {
+            each.push(("the band".to_owned(), levels.band));
+        }
+        each.push(("the rest".to_owned(), levels.rest));
+        for (level, fraction) in each {
+            let z_mm = z_bottom_mm + fraction * span_mm;
+            if z_mm > thickness_mm + EPS_MM || z_mm < -EPS_MM {
+                self.problems.push(Problem::ContourDepthOutOfStock {
+                    instance: inst.id.clone(),
+                    name: inst.name.clone(),
+                    level,
+                    z_mm,
+                    thickness_mm,
+                });
+            }
+        }
+    }
+
+    /// A contour heightmap's own settings and rows (format 34).
+    fn contour_model(&mut self, model: &Model, contour: &crate::contour::ContourModel) {
+        let at = format!("models[{}].shape", model.id);
+        let range = |field: String, value: f64, expected| Problem::ContourSettingRange {
+            model: model.id.clone(),
+            name: model.name.clone(),
+            field,
+            value,
+            expected,
+        };
+        for (field, side_mm) in [
+            ("width_mm", contour.width_mm),
+            ("height_mm", contour.height_mm),
+        ] {
+            self.stock_side(&format!("{at}.{field}"), side_mm);
+        }
+        if !(contour.margin_mm.is_finite() && contour.margin_mm >= 0.0) {
+            self.problems
+                .push(range("margin_mm".into(), contour.margin_mm, "0 or more"));
+        }
+        let groups = contour.groups();
+        let (loops, _) = contour.drawing.counts();
+        let too_many = |what, count, limit| Problem::ContourTooManyRegions {
+            model: model.id.clone(),
+            name: model.name.clone(),
+            what,
+            count,
+            limit,
+        };
+        if groups.len() > crate::contour::MAX_CONTOUR_REGIONS {
+            self.problems.push(too_many(
+                "height regions",
+                groups.len(),
+                crate::contour::MAX_CONTOUR_REGIONS,
+            ));
+        }
+        if loops > crate::contour::MAX_CONTOUR_LOOPS {
+            self.problems
+                .push(too_many("loops", loops, crate::contour::MAX_CONTOUR_LOOPS));
+        }
+        let mismatch = |key: &str, problem| Problem::ContourRowsMismatch {
+            model: model.id.clone(),
+            name: model.name.clone(),
+            key: key.to_owned(),
+            problem,
+        };
+        for row in &contour.rows {
+            if !groups.iter().any(|g| g.key == row.key) {
+                self.problems
+                    .push(mismatch(&row.key, "that no path of its drawing has"));
+            }
+        }
+        for group in &groups {
+            if !contour.rows.iter().any(|r| r.key == group.key) {
+                self.problems
+                    .push(mismatch(&group.key, "nowhere, though its drawing has it"));
+            }
+        }
+        if !contour
+            .rows
+            .iter()
+            .any(|r| r.include && groups.iter().any(|g| g.key == r.key))
+        {
+            self.problems.push(Problem::ContourNoRegions {
+                model: model.id.clone(),
+                name: model.name.clone(),
+            });
+        }
+        for (k, row) in contour.rows.iter().enumerate() {
+            let field = format!("rows[{k}].place");
+            match row.place {
+                Some(place) if !place.is_finite() => {
+                    self.problems.push(range(field, place, "a number"));
+                }
+                None if contour.custom && row.include => {
+                    self.problems
+                        .push(range(field, f64::NAN, "set while custom heights are on"));
+                }
+                _ => {}
+            }
+        }
+        match contour.rest_place {
+            Some(place) if !place.is_finite() => {
+                self.problems
+                    .push(range("rest_place".into(), place, "a number"));
+            }
+            None if contour.custom => self.problems.push(range(
+                "rest_place".into(),
+                f64::NAN,
+                "set while custom heights are on",
+            )),
+            _ => {}
+        }
+    }
+
     /// A model's settings, in file order, and its stored geometry
     /// (format 33). The geometry is read once for a payload, however
     /// often a project that holds it is validated
@@ -6197,6 +6435,7 @@ impl Validator {
                     Err(reason) => self.problems.push(unreadable("picture", reason)),
                 }
             }
+            ModelShape::Contour(contour) => self.contour_model(model, contour),
         }
     }
 
@@ -6403,9 +6642,13 @@ impl Validator {
                 }
                 (Some(instance), Some(definition)) => {
                     let heightmap = definition.model.as_ref().is_some_and(|id| {
-                        p.models
-                            .iter()
-                            .any(|m| m.id == *id && matches!(m.shape, ModelShape::Heightmap(_)))
+                        p.models.iter().any(|m| {
+                            m.id == *id
+                                && matches!(
+                                    m.shape,
+                                    ModelShape::Heightmap(_) | ModelShape::Contour(_)
+                                )
+                        })
                     });
                     if definition.profiles.get(tab.profile).is_none() {
                         Some(NotOnModel::NoProfile {

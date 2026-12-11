@@ -197,6 +197,9 @@ fn is_model(args: &InitArgs) -> bool {
         || args.model.white_at.is_some()
         || args.model.black_at.is_some();
     model::format_by_name(&args.drawing)
+        // An SVG given to `init` is a drawing, whatever is asked: the
+        // entry point decides (contour heightmap addendum, capability 180).
+        .filter(|format| *format != ModelFormat::Svg)
         .is_some_and(|format| format.is_mesh() || format == ModelFormat::Tiff || heights_asked)
 }
 
@@ -237,6 +240,13 @@ fn init_model(args: &InitArgs, post: dc_project::PostProcessorRef) -> Result<Exi
                 .unwrap_or(dc_project::Units::Mm);
             project_from::heightmap(heights, &choice, Some(&source), post, display_units)
                 .map_err(refused)?
+        }
+        // `is_model` keeps an SVG a drawing: `init` never reads one as a
+        // model (contour heightmap addendum, capability 180).
+        ModelFile::Contour(_) => {
+            return Err(Failure::usage(
+                "an SVG given to `init` is a drawing; add it as a model with `dreamcarve model add`",
+            ));
         }
     };
     let text = dc_project::save(&project).map_err(Failure::error)?;

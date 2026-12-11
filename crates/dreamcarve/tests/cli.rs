@@ -36,6 +36,10 @@ use dreamcarve_shell::clock;
 /// (`docs/specs/phase-3/audit.md`).
 #[path = "cli/acceptance_3.rs"]
 mod acceptance_3;
+/// Contour heightmaps: `model add`, `list` and `set` on SVGs (v0.7.1,
+/// slice 41).
+#[path = "cli/contour.rs"]
+mod contour;
 /// Models: `model add`, `model list`, `model set`, `init` on a model
 /// (phase 7, slice 6).
 #[path = "cli/model.rs"]
@@ -8519,6 +8523,8 @@ fn preview_draws_the_boundary_on_the_male_board() {
 fn dc_boundary_fixture_is_the_frame_as_boundary() {
     let text = std::fs::read_to_string(tests_fixture("dc-boundary.dcv")).expect("fixture readable");
     // The boundary is format 26's; the file is kept at the current format.
+    // At format 33, which 34 reads unchanged (contour heightmap design
+    // addendum, "Format 34").
     let current = format!("\"version\": {},", dc_project::CURRENT_VERSION);
     assert!(
         dc_project::test_support::at_current_version(&text).contains(&current),

@@ -201,6 +201,9 @@ pub fn model_surface(model: &Model) -> Option<TriMesh> {
         ModelShape::Heightmap(_) => {
             heights_mesh(&model.local_heights().ok()??, HEIGHTMAP_MESH_CELLS)
         }
+        // The exact solid from its regions (capability 180): tops at
+        // their heights, walls on the drawn lines, a flat underside.
+        ModelShape::Contour(_) => model.local_terraces().ok()??.solid(0.0),
     }
 }
 

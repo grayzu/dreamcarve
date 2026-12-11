@@ -28,6 +28,7 @@
 //! ([`SourceStamp::of`]) and says where they came from
 //! ([`source_path`]).
 
+mod contour;
 mod edit;
 mod source;
 #[cfg(test)]
@@ -51,6 +52,11 @@ use dc_project::{
 use crate::error::JobError;
 use crate::import::next_free;
 
+pub use contour::{
+    ContourChoice, ContourEdit, ContourFile, PAGE_TOLERANCE_MM, RegionRow, RegionTable, Span,
+    change_contour, contour_model, footprint_outline, invert_contour, model_format_refused,
+    natural_order, place_contour, place_contour_model, region_table,
+};
 pub use edit::{ModelEdit, SizeAxis, SizeLock, edit, keep_tops, scale_height};
 pub use source::{
     FileStat, Located, NotFollowed, Recorded, SOURCE_CHANGED_CODE, SourceState, classify,
@@ -788,6 +794,14 @@ fn box_of(model: &Model) -> Result<(Rect, f64), JobError> {
             },
             1.0,
         )),
+        // Its page: a band may reach past it, as its outline shows.
+        ModelShape::Contour(contour) => Ok((
+            Rect {
+                min: dc_geometry::Point::new(0.0, 0.0),
+                max: dc_geometry::Point::new(contour.width_mm, contour.height_mm),
+            },
+            1.0,
+        )),
     }
 }
 
@@ -888,7 +902,10 @@ pub fn placement_with(
 /// As [`placement`].
 pub fn depth(project: &Project, instance: &InstanceId) -> Result<Option<f64>, JobError> {
     let (instance, model) = placed_model(project, instance)?;
-    if !matches!(model.shape, ModelShape::Heightmap(_)) {
+    if !matches!(
+        model.shape,
+        ModelShape::Heightmap(_) | ModelShape::Contour(_)
+    ) {
         return Ok(None);
     }
     let (top, bottom) = heights_of(instance)?;
@@ -951,6 +968,27 @@ pub struct ModelRow {
     pub instances: Vec<InstanceId>,
 }
 
+/// Every file `model` is made from, in order: its source, then a contour
+/// heightmap's further files (one file a region; contour heightmap
+/// addendum, capability 173).
+#[must_use]
+pub fn sources_of(model: &Model) -> Vec<&ModelSource> {
+    let mut out: Vec<&ModelSource> = model.source.iter().collect();
+    if let ModelShape::Contour(contour) = &model.shape {
+        out.extend(&contour.more_sources);
+    }
+    out
+}
+
+/// [`sources_of`], to change.
+pub fn sources_of_mut(model: &mut Model) -> Vec<&mut ModelSource> {
+    let mut out: Vec<&mut ModelSource> = model.source.iter_mut().collect();
+    if let ModelShape::Contour(contour) = &mut model.shape {
+        out.extend(contour.more_sources.iter_mut());
+    }
+    out
+}
+
 /// The models of `project`, in its order.
 ///
 /// # Errors
@@ -978,6 +1016,7 @@ pub fn model_rows(project: &Project) -> Result<Vec<ModelRow>, JobError> {
                 kind: match model.shape {
                     ModelShape::Mesh(_) => "mesh",
                     ModelShape::Heightmap(_) => "heightmap",
+                    ModelShape::Contour(_) => "contour heightmap",
                 },
                 size_mm,
                 top_mm: placed.and_then(|placed| placed.top_mm),

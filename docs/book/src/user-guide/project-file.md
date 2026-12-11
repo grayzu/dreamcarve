@@ -783,7 +783,7 @@ its `z_top_mm` and `z_bottom_mm` in height.
 | `id` | `"m1"`, `"m2"`, …, unique among the models (`duplicate_model_id`). A definition's `model` names it. |
 | `name` | Your name for it. |
 | `source` | Where the model came from, or `null`: the file's `path` (relative to the project file, with `/`, when the file is beside or below it; absolute otherwise), its length in `bytes`, the FNV-1a hash of its contents as 16 hex digits (`fnv1a_64`), which `body` of the file the model is, and `follow`, whether the model is updated without asking when the file changes. Nothing that is cut reads it. A `path` on a network (`\\host\…`, `//host/…`), a device path, or a relative one that leaves the project's folder is never opened unless you name the file: the warning `model_source_not_followed`. |
-| `shape` | What the model is: `kind` is `"mesh"` or `"heightmap"`, with the fields below. |
+| `shape` | What the model is: `kind` is `"mesh"`, `"heightmap"` or `"contour"` (from format 34), with the fields below. |
 
 A mesh's fields:
 
@@ -809,6 +809,25 @@ A heightmap's fields:
 | `smoothing_px` | The radius, in pixels, the picture is smoothed by before it is read (the standard deviation of a Gaussian), from 0 to 50 (`heightmap_smoothing_range` otherwise). `0.0` is none. |
 | `value_range` | `null`, or `[lowest, highest]`: the values black and white stood for in a source of measured heights. For you to read; it changes no height. |
 | `picture` | `png_base64`: an 8- or 16-bit grayscale PNG (`heightmap_not_grayscale` otherwise), base64-encoded with padding, on one line. At most 8192 pixels a side (`model_unreadable`). Smoothing and the curve are applied when it is read; the stored picture is never changed. |
+
+A contour heightmap's fields (format 34; [Models](models.md#contour-heightmaps)):
+
+| Field | Meaning |
+| --- | --- |
+| `width_mm`, `height_mm` | The drawing's page as placed, in millimetres, each above 0. |
+| `group_by` | `"colour"`, `"layer"`, `"path"` or `"file"`: how the drawing's paths are told apart into regions. |
+| `inverted` | `true`: each region painted over another stands deeper (*Regions go down*). |
+| `margin_mm` | The Band margin, 0 or more. |
+| `rest` | `"bottom"`, `"top"`, or `null`, which follows `inverted`: the bottom going up, the Top going down. |
+| `custom` | `true`: each row's `place` is its height; `false`: the levels are spaced evenly. |
+| `rows` | The regions in stacking order, bottom first: each a `key` (the colour, group, path id or file name), `include`, and `place`, its custom height from 0 at the Top to 1 at the bottom, kept while it is left out. |
+| `rest_place` | The Rest's place under custom heights, as a row's. |
+| `more_sources` | The files after the first, for a model of one file a layer, each as `source`. |
+| `drawing` | The paths as read, in paint order, each with its file, id, fill colour, group and fill rule, and its closed loops in millimetres. Never rewritten by an edit. |
+
+The instance's `z_top_mm` and `z_bottom_mm` are its Top and Depth, as a
+heightmap's are. A level they put above the stock top or below its
+bottom is the error `contour_depth_out_of_stock`.
 
 ## `groups`
 
@@ -904,7 +923,7 @@ that changes the project). A file from a newer DreamCarve is refused.
 | 31 | Replaces an Engrave's `enter_fraction` and `leave_fraction` with `enter` and `leave`, in their place, which also take a distance from either end of the path or a point near which ([Engrave](engrave.md#where-the-bit-enters-and-leaves)). On upgrade `null` becomes `"auto"` and a number `f` becomes `{ "fraction": { "length_fraction": f } }`, so a version 30 file exports the same programs, byte for byte; an older DreamCarve refuses a version 31 file rather than drop where an Engrave enters. A version 30 file that already holds `enter` or `leave` is refused. |
 | 32 | Adds `post_processor.first_tool`, `tool_numbers` and `max_tool_number`, last in the block, set to `"set_current"`, `"as_numbered"` and `null` on upgrade: a program that changes tools starts with `M61 Q<n>` and writes each tool's own number, with no limit, as every older one did, so a version 31 file exports the same programs, byte for byte. `"tool_change"` starts it with a `T<n> M6` stop instead ([The first tool](post-processors.md#the-first-tool)); a new project numbers its tools in cut order, `"in_cut_order"` ([Tool numbers](post-processors.md#tool-numbers)). A version 31 file that already holds any of them is refused. It also adds `depth_passes` to every Profile, Pocket and Engrave, after `step_down_mm`, and to every V-Carve and Inlay, after `clearing`, set to `"full_steps_first"` on upgrade: full step-downs and the remainder last, as every older operation cut, so the programs stay the same; a new operation's is `"even"`. A version 31 file whose operation already holds it is refused. |
 | 33 | Adds `models`, after `bitmaps`, `[]` on upgrade: the meshes and heightmaps a project holds ([`models`](#models)), and with them a definition's `model` and the `"surface_rough"` and `"surface_finish"` operation kinds. An older file holds none of them, so the upgrade adds the empty list and changes nothing else; an older DreamCarve refuses a version 33 file as newer. Version 33 also holds the fields of a two-sided project ([Two sides](#two-sides)), each left out when it says nothing, so a project with one side saves the same file with or without them. |
-| 34 | Lets an operation's `depth_mm` be `"through"`, `"middle"` or `{ "leave_mm": n }` besides a number ([Operations in the app](operations.md)), and adds an operation's `twin` on the other side of a two-sided project ([Two-sided machining](two-sided.md)). An older file holds neither, so the upgrade changes nothing but the version; a version 33 file that already holds either is refused, and an older DreamCarve refuses a version 34 file as newer. |
+| 34 | Lets an operation's `depth_mm` be `"through"`, `"middle"` or `{ "leave_mm": n }` besides a number ([Operations in the app](operations.md)), adds an operation's `twin` on the other side of a two-sided project ([Two-sided machining](two-sided.md)), and adds the `"contour"` model kind, a contour heightmap made from an SVG's filled regions ([`models`](#models)). An older file holds none of them, so the upgrade changes nothing but the version; a version 33 file that already holds any of them is refused, and an older DreamCarve refuses a version 34 file as newer. |
 
 ## What `check` reports
 

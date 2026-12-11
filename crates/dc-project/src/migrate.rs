@@ -925,12 +925,15 @@ fn v32_to_v33(mut root: Map<String, Value>) -> Result<Map<String, Value>, String
     Ok(root)
 }
 
-/// Version 33 → 34 (`docs/specs/phase-7/twins-and-through-design.md`,
-/// "Format 34"): twins and depths from the stock, which nothing older
-/// holds. Changes nothing; fails on a file marked 33 that holds them
-/// ([`twins_and_through::check_v33`]).
+/// Version 33 → 34 (`docs/specs/phase-7/twins-and-through-design.md` and
+/// `docs/specs/phase-7/contour-heightmap-design.md`, each "Format 34"):
+/// twins, depths from the stock and contour heightmaps, which nothing
+/// older holds. Changes nothing; fails on a file marked 33 that holds
+/// any of them ([`twins_and_through::check_v33`],
+/// [`contour_heightmap::check_v33`]).
 fn v33_to_v34(root: Map<String, Value>) -> Result<Map<String, Value>, String> {
     twins_and_through::check_v33(&root)?;
+    contour_heightmap::check_v33(&root)?;
     Ok(root)
 }
 
@@ -1199,6 +1202,7 @@ fn untag(value: Value, path: &str) -> Result<Value, String> {
     }
 }
 
+mod contour_heightmap;
 mod twins_and_through;
 
 #[cfg(test)]

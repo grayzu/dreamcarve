@@ -33,7 +33,7 @@
 //! The reading, the placing and the edits are the library's, so the app
 //! gets the same project; this module reads, prints and writes.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dc_cam::placed_tabs::place_requests;
@@ -54,6 +54,8 @@ use crate::cli::{
 };
 use crate::export::load_project;
 use crate::output::{errln, outln};
+
+mod contour;
 
 /// The curve a heightmap has unless `--gamma` says: linear.
 const LINEAR_GAMMA: f64 = 1.0;
@@ -87,6 +89,8 @@ pub enum ModelFile {
     Mesh(MeshFile),
     /// A picture of heights.
     Heights(HeightsFile),
+    /// An SVG's filled regions: one file of a contour heightmap.
+    Contour(dc_import::contour::ReadRegions),
 }
 
 /// Reads `bytes`, the file at `path`, as a model: what it is by its
@@ -102,7 +106,10 @@ pub fn read_model(path: &Path, bytes: &[u8]) -> Result<ModelFile, Failure> {
         ))
     })?;
     let cannot = |e| Failure::error(format!("cannot import {}: {e}", path.display()));
-    let (file, notes) = if format.is_mesh() {
+    let (file, notes) = if format == ModelFormat::Svg {
+        let (read, notes) = dc_import::contour::read_regions(bytes, 0).map_err(cannot)?;
+        (ModelFile::Contour(read), notes)
+    } else if format.is_mesh() {
         let file = read_mesh(bytes, format).map_err(cannot)?;
         let notes = file.notes.clone();
         (ModelFile::Mesh(file), notes)
@@ -222,14 +229,38 @@ pub fn placement_failure(path: &Path, error: JobError) -> Failure {
     }
 }
 
-/// `model add`.
+/// `model add`. An EPS, a PostScript or a DXF file is refused by its
+/// name before anything is read (contour heightmap addendum, capability
+/// 187); one SVG or several make a contour heightmap.
 fn add_model(args: &ModelAddArgs) -> Result<(), Failure> {
+    for path in &args.files {
+        if let Some(refused) = dc_job::model::model_format_refused(&path.to_string_lossy()) {
+            return Err(Failure::usage(refused));
+        }
+    }
+    let Some(first) = args.files.first() else {
+        return Err(Failure::usage("name the model's file"));
+    };
+    let svg = |path: &Path| format_by_name(path) == Some(ModelFormat::Svg);
+    if svg(first) || args.files.len() > 1 {
+        if !args.files.iter().all(|p| svg(p)) {
+            return Err(Failure::usage(
+                "several files make one model only as SVGs, one region a file: give each mesh                  or picture to its own `model add`",
+            ));
+        }
+        return add_contour(args, first);
+    }
+    if contour::any(&args.contour) {
+        return Err(Failure::usage(
+            "--group, --margin, --rest, --below-top, --leave-out and --reverse apply to an SVG              only",
+        ));
+    }
     let (raw, _) = load_project(&args.dcv)?;
-    let (bytes, source) = dreamcarve_shell::model_source::read(&args.dcv, &args.file)?;
-    let file = read_model(&args.file, &bytes)?;
+    let (bytes, source) = dreamcarve_shell::model_source::read(&args.dcv, first)?;
+    let file = read_model(first, &bytes)?;
     let (project, warnings) = place_requests(&raw).map_err(Failure::error)?;
     crate::tabs::print_warnings(&warnings);
-    let name = args.name.clone().unwrap_or_else(|| model_name(&args.file));
+    let name = args.name.clone().unwrap_or_else(|| model_name(first));
     let placed = place(&project, &file, name, args, &source)?;
     let project = add(&project, &placed).map_err(Failure::error)?;
     let text = dc_project::save(&project).map_err(Failure::error)?;
@@ -243,6 +274,24 @@ fn add_model(args: &ModelAddArgs) -> Result<(), Failure> {
     )
 }
 
+/// `model add` of one SVG or several: a contour heightmap.
+fn add_contour(args: &ModelAddArgs, first: &Path) -> Result<(), Failure> {
+    let (raw, _) = load_project(&args.dcv)?;
+    let (project, warnings) = place_requests(&raw).map_err(Failure::error)?;
+    crate::tabs::print_warnings(&warnings);
+    let name = args.name.clone().unwrap_or_else(|| model_name(first));
+    let (placed, notes, first_source) = contour::place(&project, args, name)?;
+    for note in notes {
+        errln!("warning: {note}");
+    }
+    let project = add(&project, &placed).map_err(Failure::error)?;
+    let text = dc_project::save(&project).map_err(Failure::error)?;
+    StagedFile::write(&args.dcv, text.as_bytes())?.commit()?;
+    // What `model add` says of any model: its size and Top, from its
+    // first file, and what to do while the stock has no thickness.
+    report_added(&project, &placed.models, None, &args.dcv, &first_source)
+}
+
 /// The models of `file` placed for `project`, as the flags say.
 fn place(
     project: &Project,
@@ -251,13 +300,17 @@ fn place(
     args: &ModelAddArgs,
     source: &SourceFile,
 ) -> Result<Placed, Failure> {
-    let refused = |error| placement_failure(&args.file, error);
+    let file_path = args.files.first().map_or(Path::new(""), PathBuf::as_path);
+    let refused = |error| placement_failure(file_path, error);
     match file {
         ModelFile::Mesh(mesh) => {
             let sized = args.width.is_some() || args.height.is_some();
             let choice = mesh_choice(name, args.units, sized, &args.options)?;
             place_mesh(project, mesh, &choice, Some(source)).map_err(refused)
         }
+        ModelFile::Contour(_) => Err(Failure::usage(
+            "an SVG is added as a contour heightmap: name it with `model add` alone",
+        )),
         ModelFile::Heights(heights) => {
             if args.units.is_some() {
                 return Err(Failure::usage(
@@ -379,6 +432,7 @@ fn list(dcv: &Path) -> Result<(), Failure> {
             state.to_owned(),
         ]);
     }
+    let regions = || contour::print_regions(&project);
     let mut widths = [0_usize; 7];
     for cells in &table {
         for (width, cell) in widths.iter_mut().zip(cells) {
@@ -394,7 +448,7 @@ fn list(dcv: &Path) -> Result<(), Failure> {
             .join("  ");
         outln!("{}", line.trim_end())?;
     }
-    Ok(())
+    regions()
 }
 
 /// The warnings of model files that have changed and not been taken
@@ -419,9 +473,13 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
     };
     let mut paths: Vec<&str> = Vec::new();
     match named {
-        Some(model) => match &model.source {
-            Some(source) => paths.push(&source.path),
-            None => {
+        Some(model) => match dc_job::model::sources_of(model).as_slice() {
+            [_, ..] => {
+                for source in dc_job::model::sources_of(model) {
+                    paths.push(&source.path);
+                }
+            }
+            [] => {
                 return Err(Failure::usage(format!(
                     "model `{}` has no source file to update from: `dreamcarve model relink` \
                      gives it one",
@@ -430,7 +488,7 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
             }
         },
         None => {
-            for source in start.models.iter().filter_map(|m| m.source.as_ref()) {
+            for source in start.models.iter().flat_map(dc_job::model::sources_of) {
                 if !paths.contains(&source.path.as_str()) {
                     paths.push(&source.path);
                 }
@@ -443,7 +501,11 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
     let mut lines = Vec::new();
     let mut added: Vec<(Placed, SourceFile)> = Vec::new();
     for path in paths {
-        let from_file = |model: &&Model| model.source.as_ref().is_some_and(|s| s.path == path);
+        let from_file = |model: &&Model| {
+            dc_job::model::sources_of(model)
+                .iter()
+                .any(|s| s.path == path)
+        };
         let reread = match &args.from {
             // A file the user names is read wherever it is.
             Some(file) => {
@@ -506,7 +568,11 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
             .models
             .iter()
             .filter(from_file)
-            .filter(|model| !model.source.as_ref().is_some_and(|s| stamp.is_of(s)))
+            .filter(|model| {
+                !dc_job::model::sources_of(model)
+                    .iter()
+                    .any(|s| s.path == path && stamp.is_of(s))
+            })
             .map(|model| model.id.clone())
             .collect();
         // A file that has not changed is not read as a model, unless a
@@ -517,6 +583,7 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
         let reread = match read_model(&file, &bytes)? {
             ModelFile::Mesh(mesh) => Reread::Mesh(mesh),
             ModelFile::Heights(heights) => Reread::Heights(heights),
+            ModelFile::Contour(read) => Reread::Contour(read),
         };
         // The file as the user knows it: the one named, else the recorded.
         let shown = args
@@ -653,6 +720,7 @@ fn set(args: &ModelSetArgs) -> Result<(), Failure> {
         .clone();
     let instances = instances_of(&project, &model.id);
     let mut edits = model_edits(args, &model.shape);
+    edits.extend(contour::edits(args, &model, instances.first())?);
     let lock = if args.unlock {
         SizeLock::Unlocked
     } else {
@@ -718,6 +786,7 @@ fn set(args: &ModelSetArgs) -> Result<(), Failure> {
         project = edit(&project, &model.id, change).map_err(|error| match error {
             JobError::ModelSetting { .. }
             | JobError::ModelKind { .. }
+            | JobError::ContourRegion { .. }
             | JobError::ModelWithoutSource { .. } => Failure::usage(error),
             other => Failure::error(other),
         })?;
@@ -756,7 +825,7 @@ fn model_edits(args: &ModelSetArgs, shape: &ModelShape) -> Vec<ModelEdit> {
     if args.turn_x.is_some() || args.turn_y.is_some() {
         let (now_x, now_y) = match shape {
             ModelShape::Mesh(mesh) => (mesh.turn_x_deg, mesh.turn_y_deg),
-            ModelShape::Heightmap(_) => (0.0, 0.0),
+            ModelShape::Heightmap(_) | ModelShape::Contour(_) => (0.0, 0.0),
         };
         edits.push(ModelEdit::Turn {
             x_deg: args.turn_x.unwrap_or(now_x),

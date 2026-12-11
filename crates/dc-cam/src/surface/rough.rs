@@ -202,7 +202,10 @@ pub(super) fn levels_of(
 /// level faces that look up together have an area of at least `π ·
 /// clear_mm²` (upstream's `minMachinableFloorArea`: a necessary bound,
 /// which a long sliver passes and the level's own inset then refuses).
-/// Heights within [`Z_TOLERANCE_MM`] are one. A heightmap has no flats.
+/// Heights within [`Z_TOLERANCE_MM`] are one. A picture heightmap has
+/// no flats; a contour heightmap's are its terraces, each height its
+/// visible parts stand at with their area (contour heightmap addendum,
+/// capability 175).
 ///
 /// Changed from upstream, which counts every level face: one that
 /// looks down (a model's own bottom, the underside of an overhang) is
@@ -212,6 +215,10 @@ pub(super) fn levels_of(
 pub(super) fn flats_mm(surface: &Surface, clear_mm: f64) -> Vec<f64> {
     let mut faces: Vec<(f64, f64)> = Vec::new();
     for target in &surface.targets {
+        if let Placed::Contour(terraces) = &target.placed {
+            faces.extend(terraces.levels(Z_TOLERANCE_MM));
+            continue;
+        }
         let Placed::Mesh { mesh, .. } = &target.placed else {
             continue;
         };
@@ -958,7 +965,7 @@ fn level_areas(
     let has_picture = surface
         .targets
         .iter()
-        .any(|t| matches!(t.placed, Placed::Picture(_)));
+        .any(|t| matches!(t.placed, Placed::Picture(_) | Placed::Contour(_)));
 
     // Each tab's material, made once: a level reads it, and there may be
     // thousands of levels. In a stock cut from both sides, with several

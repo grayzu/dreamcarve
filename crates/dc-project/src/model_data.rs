@@ -41,6 +41,7 @@
 use crate::bitmap::{
     BitmapColour, BitmapError, BitmapHeader, check_base64, check_size, decode_gray, png_header,
 };
+use crate::contour::ContourModel;
 use crate::ids::ModelId;
 use crate::serialize::LoadError;
 use crate::side::Face;
@@ -108,7 +109,8 @@ pub struct Model {
     pub seen_from: Face,
 }
 
-/// What a model is. Tagged by `kind` in the file: `mesh` or `heightmap`.
+/// What a model is. Tagged by `kind` in the file: `mesh`, `heightmap`
+/// or (format 34) `contour`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ModelShape {
@@ -116,6 +118,9 @@ pub enum ModelShape {
     Mesh(MeshModel),
     /// A grayscale picture whose brightness is height.
     Heightmap(HeightmapModel),
+    /// An SVG's filled regions, each at one height: a contour heightmap
+    /// (format 34; contour heightmap addendum, capability 171).
+    Contour(ContourModel),
 }
 
 /// The file a model was read from (phase 7 functional spec, capability
@@ -819,8 +824,29 @@ impl Model {
                 .local_mesh()
                 .map(|mesh| mesh.bounds().height_mm())
                 .map_err(|reason| self.load_error(reason)),
-            ModelShape::Heightmap(_) => Ok(1.0),
+            ModelShape::Heightmap(_) | ModelShape::Contour(_) => Ok(1.0),
         }
+    }
+
+    /// A contour heightmap as terraces in definition space, its heights
+    /// fractions of 0 to 1 (contour heightmap design addendum, "Reading
+    /// it"). `None` for a mesh or a picture. Seen from below
+    /// ([`Model::seen_from`]) every part, and the Rest, is at 1: its flat
+    /// underside, as a picture's.
+    ///
+    /// Fails with [`LoadError::Model`] when a size, the margin or a
+    /// place is not a number the terraces can be made from.
+    pub fn local_terraces(&self) -> Result<Option<dc_geometry::terrace::Terraces>, LoadError> {
+        let ModelShape::Contour(contour) = &self.shape else {
+            return Ok(None);
+        };
+        let above = contour
+            .local_terraces()
+            .map_err(|reason| self.load_error(reason))?;
+        Ok(Some(match self.seen_from {
+            Face::Top => above,
+            Face::Bottom => above.flat(1.0),
+        }))
     }
 
     /// A hash of everything [`Self::local_mesh`] and
@@ -863,6 +889,7 @@ impl Model {
                 digest.f64(heightmap.gamma);
                 digest.f64(heightmap.smoothing_px);
             }
+            ModelShape::Contour(contour) => contour.digest(&mut digest),
         }
         // Only for the bottom, so the top's key is what it was.
         if self.seen_from == Face::Bottom {

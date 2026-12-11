@@ -52,14 +52,18 @@ fn definition_mut<'a>(p: &'a mut Project, id: &str) -> &'a mut FeatureDefinition
 fn mesh_data_mut(p: &mut Project) -> &mut Arc<MeshData> {
     match &mut p.models[0].shape {
         ModelShape::Mesh(mesh) => &mut mesh.data,
-        ModelShape::Heightmap(_) => panic!("the relief's first model is its mesh"),
+        ModelShape::Heightmap(_) | ModelShape::Contour(_) => {
+            panic!("the relief's first model is its mesh")
+        }
     }
 }
 
 fn picture_mut(p: &mut Project) -> &mut Arc<PictureData> {
     match &mut p.models[1].shape {
         ModelShape::Heightmap(heightmap) => &mut heightmap.picture,
-        ModelShape::Mesh(_) => panic!("the relief's second model is its heightmap"),
+        ModelShape::Mesh(_) | ModelShape::Contour(_) => {
+            panic!("the relief's second model is its heightmap")
+        }
     }
 }
 

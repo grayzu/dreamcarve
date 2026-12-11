@@ -1584,6 +1584,11 @@ impl Shell {
     /// ([`Shell::poll_picture`]).
     fn open_model(&mut self, path: &Path, purpose: Purpose) {
         let name = files::file_name(path);
+        // EPS and DXF are named, not read (capability 187).
+        if let Some(refused) = dc_job::model::model_format_refused(&name) {
+            self.message = Some(refused.to_string());
+            return;
+        }
         let Some(format) = FileKind::as_model(&name) else {
             self.message = Some(
                 self.strings()
@@ -1799,6 +1804,11 @@ impl Shell {
         };
         match request {
             panels::import::Request::Close | panels::import::Request::Resize { .. } => {}
+            // The drawing is a layered map: the model sheet takes it.
+            panels::import::Request::AsModel => {
+                let (path, purpose) = (sheet.path().to_path_buf(), sheet.model().purpose());
+                self.open_model(&path, purpose);
+            }
             panels::import::Request::Choose => {
                 let title = self.strings().get(StrKey::AppDialogDrawingTitle).to_owned();
                 let purpose = sheet.model().purpose();

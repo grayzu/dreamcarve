@@ -987,6 +987,15 @@ pub fn follow(ctx: &egui::Context, theme: dc_app::Theme) {
     }
 }
 
+/// A drawing's own fill colour, `#rrggbb`, as a contour heightmap's
+/// region swatch shows it (contour heightmap addendum, capability 174):
+/// the file's colour, not the theme's. `None` for text that is not one.
+pub(crate) fn swatch(hex: &str) -> Option<Color32> {
+    let hex = hex.strip_prefix('#')?;
+    let byte = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
+    Some(Color32::from_rgb(byte(0)?, byte(2)?, byte(4)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

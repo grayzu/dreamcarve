@@ -36,14 +36,14 @@ fn mesh_of_model(model: &Model) -> TriMesh {
 fn mesh_settings(model: &mut Model) -> &mut MeshModel {
     match &mut model.shape {
         ModelShape::Mesh(mesh) => mesh,
-        ModelShape::Heightmap(_) => panic!("a mesh model"),
+        ModelShape::Heightmap(_) | ModelShape::Contour(_) => panic!("a mesh model"),
     }
 }
 
 fn heightmap_settings(model: &mut Model) -> &mut HeightmapModel {
     match &mut model.shape {
         ModelShape::Heightmap(heightmap) => heightmap,
-        ModelShape::Mesh(_) => panic!("a heightmap model"),
+        ModelShape::Mesh(_) | ModelShape::Contour(_) => panic!("a heightmap model"),
     }
 }
 
@@ -397,11 +397,11 @@ fn snapshots_share_a_models_payload() {
     fn payloads(project: &Project) -> (&Arc<MeshData>, &Arc<PictureData>) {
         let mesh = project.models.iter().find_map(|m| match &m.shape {
             ModelShape::Mesh(mesh) => Some(&mesh.data),
-            ModelShape::Heightmap(_) => None,
+            ModelShape::Heightmap(_) | ModelShape::Contour(_) => None,
         });
         let picture = project.models.iter().find_map(|m| match &m.shape {
             ModelShape::Heightmap(heightmap) => Some(&heightmap.picture),
-            ModelShape::Mesh(_) => None,
+            ModelShape::Mesh(_) | ModelShape::Contour(_) => None,
         });
         (mesh.unwrap(), picture.unwrap())
     }

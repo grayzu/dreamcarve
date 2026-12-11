@@ -249,7 +249,12 @@ impl Dialogs for NativeDialogs {
             .set_title(title)
             .add_filter(
                 &self.model_filter,
-                &["stl", "obj", "3mf", "png", "jpg", "jpeg", "tif", "tiff"],
+                // An SVG is a layered map; an EPS, a PostScript or a DXF is
+                // offered to be refused by name (capability 187).
+                &[
+                    "stl", "obj", "3mf", "png", "jpg", "jpeg", "tif", "tiff", "svg", "eps", "ps",
+                    "dxf",
+                ],
             )
             .pick_file()
     }
