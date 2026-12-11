@@ -56,8 +56,7 @@ impl Validator {
                 .push(Problem::DepthMiddleOneSided { operation, name });
             return;
         }
-        let Some(thickness_mm) = p.stock.thickness_mm.filter(|t| t.is_finite() && *t > 0.0)
-        else {
+        let Some(thickness_mm) = p.stock.thickness_mm.filter(|t| t.is_finite() && *t > 0.0) else {
             return;
         };
         let allowance_mm = op.through_cut_allowance_mm();

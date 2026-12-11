@@ -23,9 +23,30 @@ use serde_json::{Map, Value};
 /// The first operation with a `twin`, or with a `depth_mm` that is not
 /// a number, a string with a unit or `null`.
 pub(super) fn check_v33(root: &Map<String, Value>) -> Result<(), String> {
-    // Red: not yet written. Refuses every file, so nothing slips through.
-    let _ = root;
-    Err("the step from 33 to 34 is not written yet".to_owned())
+    let Some(operations) = root.get("operations").and_then(Value::as_array) else {
+        return Ok(());
+    };
+    for (i, operation) in operations.iter().enumerate() {
+        if operation.get("twin").is_some() {
+            return Err(format!(
+                "`operations[{i}].twin` names a twin, which a version 33 file cannot hold"
+            ));
+        }
+        match operation.get("depth_mm") {
+            Some(Value::String(word)) if word == "through" || word == "middle" => {
+                return Err(format!(
+                    "`operations[{i}].depth_mm` is \"{word}\", which a version 33 file cannot hold"
+                ));
+            }
+            Some(Value::Object(_)) => {
+                return Err(format!(
+                    "`operations[{i}].depth_mm` is a Leave, which a version 33 file cannot hold"
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

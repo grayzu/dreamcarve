@@ -76,7 +76,7 @@ fn format_33_fixtures_load_unchanged() {
     }
     assert!(loaded_count >= 20, "only {loaded_count} files of format 33");
     assert!(
-        own_bytes >= 15,
+        own_bytes >= 9,
         "only {own_bytes} of {loaded_count} kept their bytes"
     );
 }

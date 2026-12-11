@@ -215,6 +215,20 @@ pub fn sample_project() -> Project {
     }
 }
 
+/// `text`, a file `save` wrote at format 33, as `save` writes it now:
+/// its version line changed, and nothing else, since format 34 adds
+/// nothing a file that uses neither twins nor depths from the stock
+/// holds (`docs/specs/phase-7/twins-and-through-design.md`, "Format
+/// 34").
+#[must_use]
+pub fn at_current_version(text: &str) -> String {
+    text.replacen(
+        "\"version\": 33,",
+        &format!("\"version\": {CURRENT_VERSION},"),
+        1,
+    )
+}
+
 /// A 6 × 2 mm rect tab `id` on the sample rectangle's outline, its centre
 /// at (`x_mm`, `y_mm`) in definition space (#105), placed by hand: it
 /// does not hold a slug (#302).

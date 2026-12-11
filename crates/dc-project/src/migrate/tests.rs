@@ -3912,7 +3912,7 @@ const V33_RELIEF_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v33/r
 #[test]
 fn v32_to_v33_adds_no_models() {
     use crate::test_support::{drawing_project, photo_project};
-    assert_eq!(CURRENT_VERSION, 33);
+    assert!(CURRENT_VERSION >= 33);
     for project in [sample_project(), photo_project(), drawing_project()] {
         let expected = serde_json::to_value(&project).unwrap();
         let mut root = expected.clone();
@@ -3936,7 +3936,7 @@ fn v32_to_v33_adds_no_models() {
         // apart from the migration.
         assert_eq!(
             migrated,
-            with_format_33(&edited(root, |root| root["version"] = json!(33)))
+            with_format_33(&edited(root, |root| root["version"] = json!(CURRENT_VERSION)))
         );
         let keys: Vec<&String> = migrated.as_object().unwrap().keys().collect();
         let at = keys.iter().position(|key| *key == "models").unwrap();
@@ -4046,7 +4046,10 @@ fn version_33_fixtures_load() {
         let loaded = load(fixture).unwrap();
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
-        assert_eq!(crate::save(&loaded.project).unwrap(), text);
+        assert_eq!(
+            crate::save(&loaded.project).unwrap(),
+            crate::test_support::at_current_version(text)
+        );
     }
 }
 
@@ -4065,7 +4068,10 @@ fn relief_v33_loads_and_saves_the_same() {
     assert_eq!(loaded.project, relief_project());
     assert_eq!(loaded.problems, vec![]);
     assert_eq!(loaded.notes, vec![]);
-    assert_eq!(crate::save(&loaded.project).unwrap(), text);
+    assert_eq!(
+        crate::save(&loaded.project).unwrap(),
+        crate::test_support::at_current_version(text)
+    );
 
     // What the file holds, by its keys.
     for key in [
@@ -4149,7 +4155,7 @@ fn every_boundary_round_trips() {
 /// A version 32 reader refuses a version 33 file as newer (ADR-0002).
 #[test]
 fn version_33_is_newer_than_32() {
-    assert_eq!(CURRENT_VERSION, 33);
+    assert!(CURRENT_VERSION >= 33);
     let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
     assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
 }

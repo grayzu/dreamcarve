@@ -298,7 +298,10 @@ fn two_sided_v33_loads_and_saves_the_same() {
     assert_eq!(loaded.project, two_sided_project());
     assert_eq!(loaded.problems, vec![]);
     assert_eq!(loaded.notes, vec![]);
-    assert_eq!(save(&loaded.project).unwrap(), text);
+    assert_eq!(
+        save(&loaded.project).unwrap(),
+        crate::test_support::at_current_version(&text)
+    );
     assert_eq!(
         new_keys_in(&text),
         vec![
@@ -365,7 +368,10 @@ fn relief_v33_is_still_what_it_was() {
             .all(|op| op.past_edge_mm().unwrap_or(0.0).abs() <= 0.0)
     );
     assert_eq!(validate(project), vec![]);
-    assert_eq!(save(project).unwrap(), text);
+    assert_eq!(
+        save(project).unwrap(),
+        crate::test_support::at_current_version(&text)
+    );
 }
 
 /// Capability 169 over every project file the repository commits: the
@@ -399,7 +405,12 @@ fn every_committed_project_file_saves_what_it_saved() {
         // written by `save`, so its own bytes.
         if path.ends_with("book/spoon.dcv") {
             assert!(loaded.project.stock.sides.is_two());
-            assert_eq!(saved, String::from_utf8_lossy(&bytes), "{}", path.display());
+            assert_eq!(
+                saved,
+                crate::test_support::at_current_version(&String::from_utf8_lossy(&bytes)),
+                "{}",
+                path.display()
+            );
             continue;
         }
         assert_eq!(loaded.project.stock.sides, Sides::One, "{}", path.display());
@@ -412,15 +423,17 @@ fn every_committed_project_file_saves_what_it_saved() {
         let again = load(saved.as_bytes()).unwrap();
         assert_eq!(save(&again.project).unwrap(), saved, "{}", path.display());
         let text = String::from_utf8_lossy(&bytes);
-        if text.contains(&format!("\"version\": {},", crate::CURRENT_VERSION)) {
-            // A file of the current version is one `save` wrote: it is
-            // its own bytes.
+        // Format 34 adds nothing a file that uses neither of its features
+        // holds: the newest files are 33's, written by `save`.
+        if text.contains("\"version\": 33,") {
+            // A file of the newest version is one `save` wrote: it is
+            // its own bytes but for the version line.
             current += 1;
             // A file `save` wrote is its own bytes. Thirteen of the
             // golden corpus's and the CLI's are laid out by hand or by
             // another writer (a list on one line, a vertex on four) and
             // are not; those are held to the rest of this test.
-            if saved == text {
+            if saved == crate::test_support::at_current_version(&text) {
                 same_bytes += 1;
             }
         }
@@ -434,6 +447,10 @@ fn every_committed_project_file_saves_what_it_saved() {
     for name in ["sample.dcv", "drawing.dcv", "relief.dcv"] {
         let text = std::fs::read_to_string(v33(name)).unwrap();
         let loaded = load(text.as_bytes()).unwrap();
-        assert_eq!(save(&loaded.project).unwrap(), text, "{name}");
+        assert_eq!(
+            save(&loaded.project).unwrap(),
+            crate::test_support::at_current_version(&text),
+            "{name}"
+        );
     }
 }
