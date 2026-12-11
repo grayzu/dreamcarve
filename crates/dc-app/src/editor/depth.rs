@@ -10,7 +10,7 @@
 //! what they return.
 
 use dc_geometry::EPS_MM;
-use dc_project::{Depth, Operation, OperationId, Project, Units};
+use dc_project::{Depth, Operation, OperationId, Project, SHORT_OF_THROUGH_MM, Units};
 use serde_json::Value;
 
 use crate::command::Command;
@@ -491,6 +491,38 @@ pub fn fix(project: &Project, strings: &Strings, op: &Operation) -> Option<Fix> 
                 ],
             ),
             actions: through().into_iter().collect(),
+        });
+    }
+    // Leaves less than 1 mm: a through cut that no longer reaches, or a
+    // skin a Leave would keep (`depth_short_of_through`).
+    if depth_mm > thickness_mm - SHORT_OF_THROUGH_MM && depth_mm < thickness_mm - EPS_MM {
+        let leaves_mm = thickness_mm - depth_mm;
+        let leave = set_depths(
+            project,
+            &[(
+                op.id().clone(),
+                Depth::Leave {
+                    leave_mm: leaves_mm,
+                },
+            )],
+        )
+        .ok()
+        .map(|command| {
+            (
+                strings.get(StrKey::EditorDepthLeaveThisMuch).to_owned(),
+                command,
+            )
+        });
+        return Some(Fix {
+            text: strings.fmt(
+                StrKey::EditorDepthShortOfThrough,
+                &[
+                    ("depth", &length(depth_mm, units)),
+                    ("leaves", &length(leaves_mm, units)),
+                    ("thickness", &length(thickness_mm, units)),
+                ],
+            ),
+            actions: through().into_iter().chain(leave).collect(),
         });
     }
     None

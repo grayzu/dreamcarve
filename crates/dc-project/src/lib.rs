@@ -35,7 +35,7 @@ pub mod test_support;
 pub use bitmap::{BitmapColour, BitmapError, BitmapHeader, Grayscale, MAX_BITMAP_SIDE_PX};
 pub use countersink::{COUNTERSINK_TOLERANCE_MM, countersink_depth_mm};
 pub use dc_geometry::shapes::gear::{GearCrest, GearFlanks, GearProblem, GearRoot};
-pub use depth::{Depth, Unresolved, opt_depth, resolve_depth_mm};
+pub use depth::{Depth, SHORT_OF_THROUGH_MM, Unresolved, opt_depth, resolve_depth_mm};
 pub use history::{History, MAX_UNDO_STEPS};
 pub use ids::{BitmapId, DefinitionId, GroupId, InstanceId, ModelId, OperationId, TabId, ToolId};
 pub use inlay::{

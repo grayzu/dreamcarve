@@ -1888,6 +1888,25 @@ pub enum Problem {
         /// Its through-cut allowance, mm.
         allowance_mm: f64,
     },
+    /// A plain depth that leaves less than 1 mm of stock above the far
+    /// face (twins-and-through capability 198, open question 9): a through
+    /// cut that no longer reaches, or a skin a Leave would keep. A
+    /// warning: it still exports.
+    #[error(
+        "operation `{name}` (`{operation}`) is {depth_mm} mm deep in {thickness_mm} mm stock and leaves {leaves_mm} mm above the far face: make it Through to cut through, or Leave that much to keep a skin"
+    )]
+    DepthShortOfThrough {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its depth, mm.
+        depth_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+        /// What it leaves above the far face, mm.
+        leaves_mm: f64,
+    },
     /// A Leave of the stock's thickness or more (capability 198): it
     /// would cut nothing.
     #[error(
@@ -2568,7 +2587,7 @@ problem_codes! {
     BottomSideInOneSided, TwoSidedNeedsThickness, ModelOutsideStock,
     PastEdgeNeedsModelEdge, PastEdgeOutOfRange, ModelTabNotOnModel,
     ModelTabSize, PhotoOnBottomSide,
-    DepthPastStock, DepthLeavePastStock, DepthMiddleThrough,
+    DepthPastStock, DepthShortOfThrough, DepthLeavePastStock, DepthMiddleThrough,
     DepthMiddleOneSided, DepthChoiceRefused, TwinBroken, TwinKindRefused,
     TwinDiffers,
 }
@@ -2604,6 +2623,7 @@ impl Problem {
                 | Self::ModelAboveStock { .. }
                 | Self::ModelBelowStock { .. }
                 | Self::ModelSourceNotFollowed { .. }
+                | Self::DepthShortOfThrough { .. }
         );
         if warning {
             Severity::Warning
@@ -2938,6 +2958,7 @@ impl Problem {
                 Some(format!("operations[{operation}].face"))
             }
             Self::DepthPastStock { operation, .. }
+            | Self::DepthShortOfThrough { operation, .. }
             | Self::DepthLeavePastStock { operation, .. }
             | Self::DepthMiddleThrough { operation, .. }
             | Self::DepthMiddleOneSided { operation, .. }

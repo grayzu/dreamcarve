@@ -25,6 +25,12 @@ use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
+/// A plain depth that leaves less than this above the far face is the
+/// warning `depth_short_of_through` (twins-and-through capability 198:
+/// "less than 1 mm (0.04 in)"): validation raises it and the depth field
+/// offers its fixes.
+pub const SHORT_OF_THROUGH_MM: f64 = 1.0;
+
 /// A cut's final depth, as chosen (capability 195).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Depth {

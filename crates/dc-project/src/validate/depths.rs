@@ -3,13 +3,14 @@
 
 //! A depth read against the stock (`docs/specs/phase-7/twins-and-through.md`,
 //! capabilities 195 and 198, S32; design addendum, "Validation"): a plain
-//! depth past the stock, a Leave of all of it, To the middle through the
-//! stock or with one side, and a choice where none is taken. Each stands
+//! depth past the stock or just short of the far face, a Leave of all of
+//! it, To the middle through the stock or with one side, and a choice
+//! where none is taken. Each stands
 //! on the operation's `depth_mm`. With the thickness unset only the
 //! choices' own refusals are said: `stock_thickness_unset` is the error.
 
 use super::{Problem, Validator};
-use crate::depth::Depth;
+use crate::depth::{Depth, SHORT_OF_THROUGH_MM};
 use crate::model::{Operation, Project};
 use dc_geometry::EPS_MM;
 
@@ -72,6 +73,17 @@ impl Validator {
                         depth_mm,
                         thickness_mm,
                         allowance_mm,
+                    });
+                } else if depth_mm.is_finite()
+                    && depth_mm > thickness_mm - SHORT_OF_THROUGH_MM
+                    && depth_mm < thickness_mm - EPS_MM
+                {
+                    self.problems.push(Problem::DepthShortOfThrough {
+                        operation,
+                        name,
+                        depth_mm,
+                        thickness_mm,
+                        leaves_mm: thickness_mm - depth_mm,
                     });
                 }
             }
