@@ -833,7 +833,11 @@ fn s17_uses_no_generator() {
         "carved::Limits",
         "carved::OnSurface",
     ];
-    const RULES: [&str; 6] = [
+    const RULES: [&str; 7] = [
+        // The male board's project of an Inlay on the model's surface,
+        // which the male's programs are checked against (carved-inlay
+        // addendum, D-4 as widened in slice 56).
+        "dc_cam::carved::male::male_of",
         "dc_cam::last_pass_step_reach_mm",
         "dc_cam::placed_tabs::place",
         "dc_cam::placed_tabs::place_shared",

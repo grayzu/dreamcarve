@@ -21,7 +21,7 @@
 //! - the Inlay itself, its surface the face.
 //!
 //! The male's carve is then the female machinery on that project: the
-//! flat male re-heighted from the face less `D − G` ([`super::onto_surface`]).
+//! flat male re-heighted from the face less `D − G` (`onto_surface`).
 
 use dc_geometry::{EPS_MM, Point, Polyline, Rect, Region, Transform};
 use dc_project::{

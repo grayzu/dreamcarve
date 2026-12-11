@@ -76,7 +76,12 @@ file); it is not a `dc-*` crate.
   only `dc-cam`'s toolpath data types and, for a surface operation's
   material, `dc_cam::surface`; never its generators, and it knows nothing
   about how a toolpath was generated. `dc_cam::carved`'s surface and
-  limits are such a description, read by `material/surface.rs` alone.
+  limits are such a description, read by `material/surface.rs` alone;
+  and `dc_cam::carved::male::male_of`, the male board's project of an
+  Inlay on the model's surface (its plug's face, its area, the relief's
+  operations copied onto it), which the emitter checks the male's
+  programs against, as it checks a flat male's against
+  `Project::on_male_board` (D-4, widened in slice 56).
 - The GUI crates (`dc-app`, `dreamcarve-app`) depend on `dc-cam` and
   `dc-gcode` only through `dc-job`, which Cargo enforces: neither appears
   in their manifests, and the types they need (`Toolpath`, `Move`,
