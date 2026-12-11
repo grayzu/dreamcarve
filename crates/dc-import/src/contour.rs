@@ -72,16 +72,82 @@ pub fn read_regions(
     bytes: &[u8],
     file: u32,
 ) -> Result<(ReadRegions, Vec<ImportWarning>), ImportError> {
-    let _ = (
-        bytes,
+    within_xml_limits(bytes)?;
+    let tree = usvg::Tree::from_data(bytes, &usvg_options())?;
+    let root = inspect_root(bytes)?;
+    let (page_width_mm, page_height_mm) = page_size_mm(&tree)?;
+    let labels = labels(bytes)?;
+    let mut warnings = Vec::new();
+    if root.view_box_width.is_none() && root.units != RootUnits::CssPixels {
+        warnings.push(ImportWarning::PhysicalSizeWithoutViewBox { units: root.units });
+    }
+    if root.text_count > 0 {
+        warnings.push(ImportWarning::TextIgnored {
+            count: root.text_count,
+        });
+    }
+    if root.image_count > 0 {
+        warnings.push(ImportWarning::ImagesIgnored {
+            count: root.image_count,
+        });
+    }
+    let mut walker = Walker {
         file,
-        labels(bytes),
-        Walker::stub(),
-        closed,
-        hex(BLACK),
-        Layer::none(),
-    );
-    Err(ImportError::MeshNoOutline)
+        px_to_mm: Affine::new([MM_PER_PX, 0.0, 0.0, -MM_PER_PX, 0.0, page_height_mm]),
+        page: (page_width_mm, page_height_mm),
+        vertex_count: 0,
+        path_count: 0,
+        unfilled: 0,
+        first_unfilled: String::new(),
+        paths: Vec::new(),
+        warnings,
+    };
+    // usvg wraps the whole drawing in one group with no id when the
+    // `viewBox` scales it; a user's lone group with no id is unwrapped
+    // too, which makes no difference to Group by Layer (one layer or
+    // none is one region either way).
+    let mut top = tree.root();
+    while let [usvg::Node::Group(only)] = top.children() {
+        if !only.id().is_empty() {
+            break;
+        }
+        top = only;
+    }
+    let mut layer_count = 0;
+    for child in top.children() {
+        match child {
+            usvg::Node::Group(group) => {
+                layer_count += 1;
+                let key = if group.id().is_empty() {
+                    format!("layer-{layer_count}")
+                } else {
+                    group.id().to_owned()
+                };
+                let name = labels
+                    .iter()
+                    .find(|(id, _)| *id == key)
+                    .map_or_else(|| key.clone(), |(_, label)| label.clone());
+                walker.walk_group(group, &Layer { key, name })?;
+            }
+            usvg::Node::Path(path) => walker.read_path(path, &Layer::none())?,
+            usvg::Node::Image(_) | usvg::Node::Text(_) => {}
+        }
+    }
+    if walker.unfilled > 0 {
+        walker.warnings.push(ImportWarning::UnfilledShapes {
+            count: walker.unfilled,
+            first: walker.first_unfilled.clone(),
+        });
+    }
+    Ok((
+        ReadRegions {
+            page_width_mm,
+            page_height_mm,
+            units: root.units,
+            paths: walker.paths,
+        },
+        walker.warnings,
+    ))
 }
 
 /// Each element's `inkscape:label`, by its id.
@@ -134,10 +200,6 @@ struct Walker {
 }
 
 impl Walker {
-    fn stub() -> Option<Self> {
-        None
-    }
-
     fn walk_group(&mut self, group: &usvg::Group, layer: &Layer) -> Result<(), ImportError> {
         if group.clip_path().is_some() {
             self.warnings.push(ImportWarning::ClipPathIgnored {

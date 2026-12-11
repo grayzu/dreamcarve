@@ -387,7 +387,8 @@ pub enum ImportError {
 
 impl ImportError {
     /// The stable `snake_case` code of an image-prep error (functional
-    /// 49g); `None` for the importer's other errors.
+    /// 49g) or of a contour heightmap's (`contour_region_open`); `None`
+    /// for the importer's other errors.
     #[must_use]
     pub const fn code(&self) -> Option<&'static str> {
         match self {
