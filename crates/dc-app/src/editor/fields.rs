@@ -653,6 +653,15 @@ const DIRECTION: Row = row(
     StrKey::EditorFieldDirection,
     StrKey::EditorFieldDirectionHelp,
 );
+/// Direction of a Pocket and a Surface Rough, whose raster lines go
+/// back and forth whatever it is (both-ways addendum, capability 200).
+const RASTER_DIRECTION: Row = row(
+    Group::Strategy,
+    "direction",
+    FieldKind::Choice(DIRECTIONS),
+    StrKey::EditorFieldDirection,
+    StrKey::EditorFieldRasterDirectionHelp,
+);
 const ENTRY: Row = row(
     Group::EntryAndLeads,
     "entry",
@@ -1206,7 +1215,7 @@ const POCKET: &[Row] = &[
         StrKey::EditorFieldRasterAngleHelp,
     )
     .summarised(StrKey::EditorSummaryRaster),
-    DIRECTION,
+    RASTER_DIRECTION,
     row(
         Group::Strategy,
         "wall_pass",
@@ -2087,7 +2096,7 @@ const SURFACE_ROUGH: &[Row] = &[
         StrKey::EditorFieldRasterAngle,
         StrKey::EditorFieldRasterAngleHelp,
     ),
-    DIRECTION,
+    RASTER_DIRECTION,
     tool_row(
         Group::Strategy,
         "step_over_fraction",

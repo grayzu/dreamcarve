@@ -928,6 +928,19 @@ pub fn notes(project: &Project, strings: &Strings, op: &Operation, slot: &Slot<'
                 None => Vec::new(),
             }
         }
+        // A Surface Rough's raster already goes back and forth (both-ways
+        // addendum, F3-6): said under its Direction, not only in help.
+        (FieldKind::Choice(_), Operation::SurfaceRough(rough))
+            if slot.key() == "direction"
+                && matches!(
+                    rough.clearance,
+                    dc_project::ClearanceStrategy::Raster { .. }
+                ) =>
+        {
+            vec![Note::hint(
+                strings.get(StrKey::EditorRoughRasterDirection).to_owned(),
+            )]
+        }
         // The spacing a scallop height comes to, read back.
         (FieldKind::Length, Operation::SurfaceFinish(_)) if slot.key() == "scallop_height_mm" => {
             surface::scallop_note(project, strings, op)
