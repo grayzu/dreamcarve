@@ -1,7 +1,8 @@
 # Phase 7 addendum: Both ways, and an inlay in a carved surface — Functional Spec
 
-**Status:** draft, amended 2026-12-09: feature 4 is the inlay on the
-carved surface (maintainer); not accepted. Written that day from two
+**Status:** accepted 2026-12-11: the maintainer read it whole and agreed
+every recommendation in the open questions. Amended 2026-12-09: feature
+4 is the inlay on the carved surface (maintainer). Written that day from two
 requests made while testing the phase 7 build, quoted whole: *"Allow
 carving both directions: conventional + climb"* and *"Inlay on 3d
 model"*. The first draft read the second as "inlay first, glue up, then
@@ -649,7 +650,9 @@ failing.
 
 ## Open questions
 
-All for the maintainer.
+All decided on 2026-12-11: the maintainer agreed the recommended answer
+in every row below ("it looks good and I agree with your
+recommendations"). The Recommended column is what is to be built.
 
 | # | Question | Options | Recommended |
 | --- | --- | --- | --- |
