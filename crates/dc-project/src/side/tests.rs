@@ -368,12 +368,20 @@ fn relief_v33_is_still_what_it_was() {
             .all(|op| op.past_edge_mm().unwrap_or(0.0).abs() <= 0.0)
     );
     assert_eq!(validate(project), vec![]);
-    assert_eq!(save(project).unwrap(), at_current(&text));
+    assert_eq!(saved_as_33(&save(project).unwrap()), at_current(&text));
 }
 
-/// `text`, a file written at format 33, as `save` writes it now: the
-/// step from 33 to 34 changes nothing but the version line (contour
-/// heightmap design addendum, "Format 34"). Any other file as it is.
+/// `saved`, as `save` writes a project now, without the lines format 34
+/// gave its Profiles and carves (both-ways and carved-inlay design
+/// addendum, "Data model"), to compare with a file written before.
+fn saved_as_33(saved: &str) -> String {
+    crate::test_support::without_format_34_lines(saved)
+}
+
+/// `text`, a file written at format 33, as `save` writes it now but for
+/// the lines [`saved_as_33`] takes out: the step from 33 to 34 changes
+/// the version line, and adds those (contour heightmap design addendum,
+/// "Format 34"). Any other file as it is.
 fn at_current(text: &str) -> String {
     text.replacen(
         "\"version\": 33,",
@@ -414,8 +422,8 @@ fn every_committed_project_file_saves_what_it_saved() {
         if path.ends_with("book/spoon.dcv") {
             assert!(loaded.project.stock.sides.is_two());
             assert_eq!(
-                saved,
-                at_current(&String::from_utf8_lossy(&bytes)),
+                saved_as_33(&saved),
+                saved_as_33(&at_current(&String::from_utf8_lossy(&bytes))),
                 "{}",
                 path.display()
             );
@@ -439,7 +447,7 @@ fn every_committed_project_file_saves_what_it_saved() {
             // golden corpus's and the CLI's are laid out by hand or by
             // another writer (a list on one line, a vertex on four) and
             // are not; those are held to the rest of this test.
-            if saved == text {
+            if saved_as_33(&saved) == saved_as_33(&text) {
                 same_bytes += 1;
             }
         }
@@ -453,6 +461,10 @@ fn every_committed_project_file_saves_what_it_saved() {
     for name in ["sample.dcv", "drawing.dcv", "relief.dcv"] {
         let text = std::fs::read_to_string(v33(name)).unwrap();
         let loaded = load(text.as_bytes()).unwrap();
-        assert_eq!(save(&loaded.project).unwrap(), at_current(&text), "{name}");
+        assert_eq!(
+            saved_as_33(&save(&loaded.project).unwrap()),
+            at_current(&text),
+            "{name}"
+        );
     }
 }

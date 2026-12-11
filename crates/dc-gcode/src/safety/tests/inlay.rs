@@ -131,6 +131,7 @@ pub(super) fn inlay(side: Board, tool: &str, plug_mm: f64, margin_mm: f64) -> In
         safe_z_mm: 5.0,
         cut_out: None,
         face: dc_project::Face::Top,
+        surface: None,
     }
 }
 

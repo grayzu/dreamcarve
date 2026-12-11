@@ -228,6 +228,7 @@ save:
     "step_down_mm": null,
     "depth_passes": "even",
     "direction": "climb",
+    "alternate_direction": false,
     "through_cut_allowance_mm": 0.2,
     "safe_z_mm": 15.0,
     "tabs": {
@@ -525,6 +526,7 @@ Paste these operations over the ones in `relief.dcv`, as in step 4:
     "step_down_mm": null,
     "depth_passes": "even",
     "direction": "climb",
+    "alternate_direction": false,
     "through_cut_allowance_mm": 0.2,
     "safe_z_mm": 15.0,
     "tabs": {

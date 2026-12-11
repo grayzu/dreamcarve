@@ -18,6 +18,7 @@ bit's centre on it without an entry or tabs, use [Engrave](engrave.md).
   "step_down_mm": null,
   "depth_passes": "even",
   "direction": "climb",
+  "alternate_direction": false,
   "through_cut_allowance_mm": 0.2,
   "safe_z_mm": 5.0,
   "tabs": {

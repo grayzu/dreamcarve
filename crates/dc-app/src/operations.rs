@@ -533,6 +533,7 @@ fn with_tool(
             through_cut_allowance_mm,
             safe_z_mm,
             face: dc_project::Face::Top,
+            surface_models: Vec::new(),
         }),
         Kind::Inlay => Operation::Inlay(InlayOp {
             id,
@@ -555,6 +556,7 @@ fn with_tool(
             safe_z_mm,
             cut_out: None,
             face: dc_project::Face::Top,
+            surface: None,
         }),
         Kind::PhotoVCarve => {
             let image = photo_target(project, &[]).ok()?;

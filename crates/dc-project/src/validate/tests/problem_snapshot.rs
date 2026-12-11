@@ -187,6 +187,10 @@ fn samples() -> Vec<Problem> {
             operation: op(),
             name: name(),
         },
+        Problem::AlternateDirectionUnused {
+            operation: op(),
+            name: name(),
+        },
         Problem::CannedCyclesUnsupported {
             post: "grbl".into(),
         },
@@ -1112,7 +1116,7 @@ fn render(problems: &[Problem]) -> String {
 fn every_problem_reads_as_the_snapshot_says() {
     let samples = samples();
     let codes: BTreeSet<&str> = samples.iter().map(Problem::code).collect();
-    assert_eq!(codes.len(), 124, "a variant has no sample: {codes:?}");
+    assert_eq!(codes.len(), 125, "a variant has no sample: {codes:?}");
     let actual = render(&samples);
     if std::env::var_os(UPDATE).is_some() {
         std::fs::write(SNAPSHOT_PATH, &actual).unwrap();

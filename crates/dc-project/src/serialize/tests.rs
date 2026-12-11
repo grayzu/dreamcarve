@@ -980,6 +980,7 @@ fn v_carve_round_trips() {
             "flat_depth_mm",
             "start_depth_mm",
             "start_plane_cleared_externally",
+            "surface_models",
             "step_over_fraction",
             "machining_order",
             "through_cut_allowance_mm",
@@ -1074,6 +1075,7 @@ fn inlay_round_trips() {
             "machining_order",
             "through_cut_allowance_mm",
             "safe_z_mm",
+            "surface",
             "cut_out"
         ]
     );

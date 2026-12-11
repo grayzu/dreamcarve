@@ -568,6 +568,7 @@ fn profile_project_of(
                         }),
                         start,
                         face: dc_project::Face::Top,
+                        alternate_direction: false,
                     })
                 })
             },

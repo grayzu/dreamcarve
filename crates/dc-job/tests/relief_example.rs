@@ -184,14 +184,14 @@ fn the_relief_example_is_built_from_code() {
         std::fs::write(&path, &text).expect("written");
     }
     let committed = std::fs::read_to_string(&path).expect("the committed example");
-    // Committed at format 33, which 34 reads unchanged: only the version
-    // line differs.
+    // Committed at format 33, which 34 reads unchanged: the version
+    // line differs, and the lines 34 gave Profiles and carves.
     assert!(
         committed.replacen(
             "\"version\": 33,",
             &format!("\"version\": {},", dc_project::CURRENT_VERSION),
             1
-        ) == text,
+        ) == dc_project::test_support::without_format_34_lines(&text),
         "tests/fixtures/relief.dcv is not what this test builds; run it with DC_BLESS=1"
     );
 

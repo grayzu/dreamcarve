@@ -58,6 +58,11 @@ fn as_v24(op: &mut Value) {
     };
     fields.shift_remove("depth_passes");
     fields.shift_remove("boundary");
+    for key in ["alternate_direction", "surface_models", "surface"] {
+        if fields.get("kind") != Some(&json!("engrave")) {
+            fields.shift_remove(key);
+        }
+    }
     let Some(board) = fields.get("male_board") else {
         return;
     };
@@ -150,7 +155,7 @@ fn with_format_32(root: &Value) -> Value {
 fn with_format_33(root: &Value) -> Value {
     let fields = root.as_object().unwrap();
     if fields.contains_key("models") {
-        return root.clone();
+        return with_format_34(root);
     }
     let mut out = Map::new();
     for (key, value) in fields {
@@ -159,12 +164,66 @@ fn with_format_33(root: &Value) -> Value {
             out.insert("models".into(), json!([]));
         }
     }
-    Value::Object(out)
+    with_format_34(&Value::Object(out))
 }
 
-/// Takes out of `root` what format 33 added: its list of models.
+/// What format 34 adds to an operation of `kind`: the field it follows,
+/// and the field with its value (both-ways and carved-inlay design
+/// addendum, "Data model").
+fn format_34_field(kind: &str) -> Option<(&'static str, &'static str, Value)> {
+    match kind {
+        "profile" => Some(("direction", "alternate_direction", json!(false))),
+        "v_carve" => Some((
+            "start_plane_cleared_externally",
+            "surface_models",
+            json!([]),
+        )),
+        "inlay" => Some(("safe_z_mm", "surface", Value::Null)),
+        _ => None,
+    }
+}
+
+/// `root`, a file from before format 34, with what format 34 adds as the
+/// current version writes it ([`format_34_field`]); an operation that
+/// has the field already, or lacks the one it follows, is left as it is.
+/// Written apart from the migration, so the two are checked against each
+/// other.
+fn with_format_34(root: &Value) -> Value {
+    let mut out = root.clone();
+    if let Some(Value::Array(operations)) = out.get_mut("operations") {
+        for operation in operations {
+            let Some((after, key, value)) = operation["kind"].as_str().and_then(format_34_field)
+            else {
+                continue;
+            };
+            let fields = operation.as_object().unwrap();
+            if fields.contains_key(key) || !fields.contains_key(after) {
+                continue;
+            }
+            *operation = Value::Object(insert_after(fields, after, &[(key, value)]));
+        }
+    }
+    out
+}
+
+/// Takes out of `root` what format 33 added, its list of models, and
+/// what format 34 added ([`without_format_34`]).
 fn without_format_33(root: &mut Value) {
     root.as_object_mut().unwrap().shift_remove("models");
+    without_format_34(root);
+}
+
+/// Takes out of `root` what format 34 added to its operations
+/// ([`format_34_field`]).
+fn without_format_34(root: &mut Value) {
+    if let Some(Value::Array(operations)) = root.get_mut("operations") {
+        for operation in operations {
+            let Some((_, key, _)) = operation["kind"].as_str().and_then(format_34_field) else {
+                continue;
+            };
+            operation.as_object_mut().unwrap().shift_remove(key);
+        }
+    }
 }
 
 /// The end of a version 31 post-processor block as a saved file writes
@@ -429,6 +488,9 @@ fn assert_saved_adds_format_29_only(saved: &str, before: &str, what: &str) {
 
 fn sample_root_at(version: u32) -> Value {
     let mut root = serde_json::to_value(sample_project()).unwrap();
+    if version < 34 {
+        without_format_34(&mut root);
+    }
     if version < 33 {
         without_format_33(&mut root);
     }
@@ -2565,7 +2627,7 @@ fn v24_root_with_inlay(inlay: &crate::model::InlayOp, side: &str) -> Value {
     for (k, v) in fields {
         if k == "male_board" {
             old.insert("side".into(), json!(side));
-        } else if k != "boundary" && k != "depth_passes" {
+        } else if k != "boundary" && k != "depth_passes" && k != "surface" {
             old.insert(k, v);
         }
     }
@@ -2724,6 +2786,7 @@ fn v25_inlay(inlay: &crate::model::InlayOp) -> Value {
     let mut op = serde_json::to_value(Operation::Inlay(inlay.clone())).unwrap();
     op.as_object_mut().unwrap().shift_remove("boundary");
     op.as_object_mut().unwrap().shift_remove("depth_passes");
+    op.as_object_mut().unwrap().shift_remove("surface");
     op
 }
 
@@ -3322,7 +3385,10 @@ fn version_29_fixtures_load() {
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
         assert_eq!(loaded.notes, vec![]);
-        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 29));
+        assert_eq!(
+            crate::test_support::without_format_34_lines(&crate::save(&loaded.project).unwrap()),
+            saved_now(text, 29)
+        );
     }
 }
 
@@ -3429,7 +3495,10 @@ fn version_30_fixtures_load() {
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
         assert_eq!(loaded.notes, vec![]);
-        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 30));
+        assert_eq!(
+            crate::test_support::without_format_34_lines(&crate::save(&loaded.project).unwrap()),
+            saved_now(text, 30)
+        );
     }
 }
 
@@ -3559,7 +3628,10 @@ fn version_31_fixtures_load() {
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
         assert_eq!(loaded.notes, vec![]);
-        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 31));
+        assert_eq!(
+            crate::test_support::without_format_34_lines(&crate::save(&loaded.project).unwrap()),
+            saved_now(text, 31)
+        );
     }
 }
 
@@ -3696,7 +3768,10 @@ fn version_32_fixtures_load() {
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
         assert_eq!(loaded.notes, vec![]);
-        assert_eq!(crate::save(&loaded.project).unwrap(), saved_now(text, 32));
+        assert_eq!(
+            crate::test_support::without_format_34_lines(&crate::save(&loaded.project).unwrap()),
+            saved_now(text, 32)
+        );
     }
     // What the drawing holds, by its keys in the file.
     let text = std::str::from_utf8(V32_DRAWING_FIXTURE).unwrap();
@@ -4030,9 +4105,9 @@ fn update_v33_fixtures() {
 fn version_33_fixtures_load() {
     use crate::test_support::drawing_project;
     update_v33_fixtures();
-    for (fixture, project) in [
-        (V33_FIXTURE, sample_project()),
-        (V33_DRAWING_FIXTURE, drawing_project()),
+    for (fixture, project, name) in [
+        (V33_FIXTURE, sample_project(), "sample"),
+        (V33_DRAWING_FIXTURE, drawing_project(), "drawing"),
     ] {
         let text = std::str::from_utf8(fixture).unwrap();
         assert!(text.contains("\"version\": 33,"), "a version 33 file");
@@ -4041,7 +4116,7 @@ fn version_33_fixtures_load() {
         let loaded = load(fixture).unwrap();
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
-        assert_eq!(crate::save(&loaded.project).unwrap(), at_34(text));
+        assert_eq!(crate::save(&loaded.project).unwrap(), at_34(name));
     }
 }
 
@@ -4060,7 +4135,7 @@ fn relief_v33_loads_and_saves_the_same() {
     assert_eq!(loaded.project, relief_project());
     assert_eq!(loaded.problems, vec![]);
     assert_eq!(loaded.notes, vec![]);
-    assert_eq!(crate::save(&loaded.project).unwrap(), at_34(text));
+    assert_eq!(crate::save(&loaded.project).unwrap(), at_34("relief"));
 
     // What the file holds, by its keys.
     for key in [
@@ -4149,18 +4224,63 @@ fn version_34_is_newer_than_33() {
     assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
 }
 
-/// `text`, a file `save` wrote at format 33, as `save` writes it at 34:
-/// the step from 33 changes nothing but the version line.
-fn at_34(text: &str) -> String {
-    assert_eq!(text.matches("\"version\": 33,").count(), 1);
-    text.replacen("\"version\": 33,", "\"version\": 34,", 1)
+/// The version 33 fixture `name` as `save` writes it at 34: the version
+/// 34 fixture of the same name, which the step from 33 makes of it.
+fn at_34(name: &str) -> String {
+    let path = format!(
+        "{}/tests/fixtures/dcv/v34/{name}.dcv",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    std::fs::read_to_string(path).unwrap()
 }
 
-/// Format 34 (contour heightmap design addendum): every version 33
-/// fixture loads through the step from 33 to what it was, and the step
-/// changes nothing but the version.
+/// `root`, a version 33 file, as the step from 33 makes it (both-ways
+/// and carved-inlay design addendum, "Data model"): the version, and
+/// every Profile's `"alternate_direction": false` after its
+/// `direction`, every V-Carve's `"surface_models": []` after its
+/// `start_plane_cleared_externally`, every Inlay's `"surface": null`
+/// after its `safe_z_mm`.
+fn migrated_to_34(root: serde_json::Value) -> serde_json::Value {
+    edited(root, |root| {
+        root["version"] = json!(34);
+        let Some(ops) = root["operations"].as_array_mut() else {
+            return;
+        };
+        for op in ops {
+            let Some(fields) = op.as_object_mut() else {
+                continue;
+            };
+            let added = match fields.get("kind").and_then(Value::as_str) {
+                Some("profile") => Some(("direction", "alternate_direction", json!(false))),
+                Some("v_carve") => Some((
+                    "start_plane_cleared_externally",
+                    "surface_models",
+                    json!([]),
+                )),
+                Some("inlay") => Some(("safe_z_mm", "surface", Value::Null)),
+                _ => None,
+            };
+            if let Some((after, key, value)) = added {
+                let mut out = serde_json::Map::new();
+                for (k, v) in std::mem::take(fields) {
+                    let here = k == after;
+                    out.insert(k, v);
+                    if here {
+                        out.insert(key.to_owned(), value.clone());
+                    }
+                }
+                *fields = out;
+            }
+        }
+    })
+}
+
+/// Format 34 (both-ways and carved-inlay design addendum, "Data
+/// model"; acceptance 234): every version 33 fixture loads through the
+/// step from 33, which adds `false`, `[]` and `null` where they go and
+/// nothing else, and saves as the version 34 fixture.
 #[test]
-fn v33_to_v34_changes_nothing() {
+fn v33_to_v34_adds_the_v0_7_1_fields() {
     for name in ["sample", "drawing", "relief", "two-sided"] {
         let path = format!(
             "{}/tests/fixtures/dcv/v33/{name}.dcv",
@@ -4169,11 +4289,7 @@ fn v33_to_v34_changes_nothing() {
         let text = std::fs::read_to_string(path).unwrap();
         let root: serde_json::Value = serde_json::from_str(&text).unwrap();
         let migrated = migrate(root.clone(), 33).unwrap();
-        assert_eq!(
-            migrated,
-            edited(root, |root| root["version"] = json!(34)),
-            "{name}"
-        );
+        assert_eq!(migrated, migrated_to_34(root), "{name}");
         let current = format!(
             "{}/tests/fixtures/dcv/v34/{name}.dcv",
             env!("CARGO_MANIFEST_DIR")
@@ -4206,4 +4322,74 @@ fn a_contour_model_is_refused_in_a_v33_file() {
         ),
         "{err:?}"
     );
+}
+
+/// The step from 33 refuses a file that already has a field version 34
+/// adds: it is not a version 33 file.
+#[test]
+fn a_v0_7_1_field_is_refused_in_a_v33_file() {
+    for (kind, key, value) in [
+        ("profile", "alternate_direction", json!(false)),
+        ("v_carve", "surface_models", json!([])),
+        ("inlay", "surface", Value::Null),
+    ] {
+        let after = match kind {
+            "profile" => "direction",
+            "v_carve" => "start_plane_cleared_externally",
+            _ => "safe_z_mm",
+        };
+        let mut op = serde_json::Map::new();
+        op.insert("kind".into(), json!(kind));
+        op.insert(after.into(), json!(0));
+        op.insert(key.into(), value);
+        let root = json!({ "version": 33, "operations": [Value::Object(op)] });
+        let err = migrate(root, 33).unwrap_err();
+        assert!(
+            matches!(
+                &err,
+                LoadError::Migration {
+                    from: 33,
+                    to: 34,
+                    ..
+                }
+            ),
+            "{kind}: {err:?}"
+        );
+    }
+}
+
+/// Acceptance 234: older files with a Profile, a V-Carve and an Inlay
+/// come through every step to 34 and save with `false`, `[]` and `null`
+/// in their places, once an operation.
+#[test]
+fn older_carves_save_with_the_v0_7_1_fields() {
+    for fixture in ["v28/tapered", "v22/inlay"] {
+        let path = format!(
+            "{}/tests/fixtures/dcv/{fixture}.dcv",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let loaded = load(&std::fs::read(path).unwrap()).unwrap().project;
+        let text = save(&loaded).unwrap();
+        let count =
+            |kind: fn(&Operation) -> bool| loaded.operations.iter().filter(|o| kind(o)).count();
+        assert_eq!(
+            text.matches("\"alternate_direction\": false").count(),
+            count(|o| matches!(o, Operation::Profile(_) | Operation::Engrave(_))),
+            "{fixture}"
+        );
+        assert_eq!(
+            text.matches("\"surface_models\": []").count(),
+            count(|o| matches!(o, Operation::VCarve(_))),
+            "{fixture}"
+        );
+        assert_eq!(
+            text.matches("\"surface\": null").count(),
+            count(|o| matches!(o, Operation::Inlay(_))),
+            "{fixture}"
+        );
+        assert!(
+            count(|o| matches!(o, Operation::VCarve(_) | Operation::Inlay(_))) > 0,
+            "{fixture} holds a carve"
+        );
+    }
 }

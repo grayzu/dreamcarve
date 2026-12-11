@@ -204,6 +204,7 @@ pub fn sample_project() -> Project {
             last_pass: None,
             start: StartAt::Auto,
             face: crate::Face::Top,
+            alternate_direction: false,
         })],
         // No placed tabs: the Profile's tab request is placed by `dc-cam`
         // (#105), so the sample is a project as a format 10 file migrates.
@@ -354,6 +355,7 @@ pub fn sample_v_carve() -> VCarveOp {
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
         face: crate::Face::Top,
+        surface_models: Vec::new(),
     }
 }
 
@@ -809,6 +811,7 @@ pub fn sample_inlay() -> InlayOp {
         safe_z_mm: 5.0,
         cut_out: None,
         face: crate::Face::Top,
+        surface: None,
     }
 }
 
@@ -1002,6 +1005,7 @@ pub fn line_art_inlay(side: Board) -> InlayOp {
         safe_z_mm: 10.0,
         cut_out: None,
         face: crate::Face::Top,
+        surface: None,
     }
 }
 
@@ -1507,4 +1511,28 @@ pub fn two_sided_project() -> Project {
         finish("o5", "Finish the bottom", Face::Bottom),
     ];
     project
+}
+
+/// `text`, a project file as this build saves it, without the lines
+/// format 34's carves and Profiles gained (both-ways and carved-inlay
+/// design addendum, "Data model"): each Profile's `"alternate_direction":
+/// false` right after its `direction`, each V-Carve's `"surface_models":
+/// []` and each Inlay's `"surface": null`. What a test compares with a
+/// file written before them; every other byte is kept.
+#[must_use]
+pub fn without_format_34_lines(text: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim();
+        let after_direction = out
+            .last()
+            .is_some_and(|previous| previous.trim_start().starts_with("\"direction\": "));
+        let added = (trimmed == "\"alternate_direction\": false," && after_direction)
+            || trimmed == "\"surface_models\": [],"
+            || trimmed == "\"surface\": null,";
+        if !added {
+            out.push(line);
+        }
+    }
+    out.concat()
 }

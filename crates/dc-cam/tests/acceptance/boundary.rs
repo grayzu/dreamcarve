@@ -198,6 +198,7 @@ fn male(project: &Project, boundary: &[&str], clearing: bool, cut_out: bool) -> 
             through_cut_allowance_mm: 0.2,
         }),
         face: dc_project::Face::Top,
+        surface: None,
     }
 }
 

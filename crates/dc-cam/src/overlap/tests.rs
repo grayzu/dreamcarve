@@ -92,6 +92,7 @@ fn profile_op(project: &Project, side: Side) -> ProfileOp {
         last_pass: None,
         start: dc_project::StartAt::Auto,
         face: dc_project::Face::Top,
+        alternate_direction: false,
     }
 }
 

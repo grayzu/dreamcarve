@@ -59,6 +59,28 @@ fn digest<'a>(parts: impl IntoIterator<Item = &'a str>) -> u64 {
     hash
 }
 
+/// `text`, a project as this build saves it, without the lines format
+/// 34 gave every Profile (`"alternate_direction": false` after its
+/// `direction`), V-Carve (`"surface_models": []`) and Inlay
+/// (`"surface": null`). Written here, not borrowed, so this file still
+/// compiles on the tree the digests were written from.
+fn as_33(text: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim();
+        let after_direction = out
+            .last()
+            .is_some_and(|previous| previous.trim_start().starts_with("\"direction\": "));
+        let added = (trimmed == "\"alternate_direction\": false," && after_direction)
+            || trimmed == "\"surface_models\": [],"
+            || trimmed == "\"surface\": null,";
+        if !added {
+            out.push(line);
+        }
+    }
+    out.concat()
+}
+
 /// Every committed one-sided project: its name and its path.
 fn projects() -> Vec<(String, PathBuf)> {
     let mut all = checked_projects();
@@ -99,15 +121,19 @@ fn lines() -> String {
     for (name, path) in projects() {
         let loaded = load_dcv(&path);
         // Format 34 changed nothing a one-sided project saves but the
-        // version line (contour heightmap design addendum, "Format 34"),
-        // so the digests committed at 33 hold.
-        let saved = dc_project::save(&loaded)
-            .expect("the project saves")
-            .replacen(
-                &format!("\"version\": {},", dc_project::CURRENT_VERSION),
-                "\"version\": 33,",
-                1,
-            );
+        // version line (contour heightmap design addendum, "Format 34")
+        // and the lines it gave Profiles and carves, all at their
+        // defaults (both-ways and carved-inlay design addendum), so the
+        // digests committed at 33 hold.
+        let saved = as_33(
+            &dc_project::save(&loaded)
+                .expect("the project saves")
+                .replacen(
+                    &format!("\"version\": {},", dc_project::CURRENT_VERSION),
+                    "\"version\": 33,",
+                    1,
+                ),
+        );
         let mut said: Vec<String> = Vec::new();
         let mut generated = Vec::new();
         let valid = !dc_job::validation(&loaded).has_errors();

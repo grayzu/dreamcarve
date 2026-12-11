@@ -7778,9 +7778,19 @@ fn cut_in_full_steps(path: &Path) {
     std::fs::write(path, full_steps_first(&text)).expect("dcv written");
 }
 
+/// `text`, a current `.dcv`, without what format 34 added at its
+/// defaults: each Profile's `"alternate_direction": false` (after its
+/// `direction`), V-Carve's `"surface_models": []` and Inlay's
+/// `"surface": null` (both-ways and carved-inlay design addendum).
+fn before_format_34(text: &str) -> String {
+    dc_project::test_support::without_format_34_lines(text)
+}
+
 /// `text`, a current `.dcv`, without what format 33 added: the empty
-/// list of models (phase 7). For a project with no model in it.
+/// list of models (phase 7), and what format 34 added
+/// ([`before_format_34`]). For a project with no model in it.
 fn before_format_33(text: &str) -> String {
+    let text = before_format_34(text);
     let kept: Vec<&str> = text
         .lines()
         .filter(|line| line.trim_start() != "\"models\": [],")
@@ -8770,6 +8780,10 @@ fn finish_compass_inlay(dir: &Path) {
     }
     let pockets: Vec<serde_json::Value> = (1..=8).map(|k| format!("i{k}").into()).collect();
     let mut inlay = tutorial["operations"][0].clone();
+    // The chapter's project is older than format 34: its Inlay is flat.
+    if inlay.get("surface").is_none() {
+        inlay["surface"] = serde_json::Value::Null;
+    }
     inlay["name"] = "compass".into();
     inlay["targets"] = pockets.into();
     inlay["boundary"] = serde_json::json!(["i9"]);
@@ -13474,9 +13488,10 @@ fn init_project_is_unchanged_by_the_checks() {
     assert_eq!(out.status.code(), Some(0), "init: {}", stderr(&out));
     let written = std::fs::read_to_string(dir.join("messy.dcv")).expect("project written");
     let before = std::fs::read_to_string(tests_fixture("prep/messy.dcv")).expect("golden");
-    // Written at format 33; 34 writes the same but the version line.
+    // Written at format 33; 34 writes the same but the version line and
+    // what it gave the Profile ([`before_format_34`]).
     assert_eq!(
-        written,
+        before_format_34(&written),
         before.replacen(
             "\"version\": 33,",
             &format!("\"version\": {},", dc_project::CURRENT_VERSION),

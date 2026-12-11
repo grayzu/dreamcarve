@@ -87,11 +87,13 @@ fn still_to_come(kind: Kind) -> &'static [&'static str] {
         Kind::Profile | Kind::Pocket | Kind::Engrave => &[],
         // Complete in slice 12 (#541).
         Kind::Drill | Kind::Bore => &[],
-        // Complete in slice 13 (#542).
-        Kind::VCarve => &[],
+        // Complete in slice 13 (#542); *On the model's surface* (format
+        // 34) has its row in the carved-inlay addendum's slice 58.
+        Kind::VCarve => &["surface_models"],
         // Complete in slice 14 (#543); its drawn boundary (format 26,
         // #449, #602) has its row since the phase's audit (worklog E6).
-        Kind::Inlay => &[],
+        // *On the model's surface* (format 34): slice 58.
+        Kind::Inlay => &["surface"],
         // Complete in slice 15 (#544).
         Kind::PhotoVCarve => &[],
         // Complete in phase 7's slice 12.

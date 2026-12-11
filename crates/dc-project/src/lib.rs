@@ -54,11 +54,11 @@ pub use model::{
     Bitmap, Board, BoreOp, Boundary, Cleanup, ClearanceStrategy, ClearingPass, CornerRelief,
     CutDirection, DepthPasses, DrillCycle, DrillOp, EngraveOp, Entry, FeatureDefinition,
     FeatureInstance, FinishDirection, FinishStrategy, Group, Heights, InlayCutOut, InlayOp,
-    LastPass, Lead, MODEL_TAB_THICKNESS_MM, MODEL_TAB_WIDTH_MM, MachineOrigin, MachiningOrder,
-    MaleBoard, ModelTab, Operation, OriginXy, OriginZ, ParkXy, PathPoint, PeckRetract,
-    PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project, Side, StartAt, Stock,
-    SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, TabPlacement, TabShape, TabSpec, Tool, ToolKind,
-    Units, VCarveOp, VCarveStrategy, WallPass, through_cut_depth_mm,
+    InlaySurface, LastPass, Lead, MODEL_TAB_THICKNESS_MM, MODEL_TAB_WIDTH_MM, MachineOrigin,
+    MachiningOrder, MaleBoard, ModelTab, Operation, OriginXy, OriginZ, ParkXy, PathPoint,
+    PeckRetract, PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project, Side,
+    StartAt, Stock, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, TabPlacement, TabShape, TabSpec,
+    Tool, ToolKind, Units, VCarveOp, VCarveStrategy, WallPass, through_cut_depth_mm,
 };
 pub use model_data::{
     HeightSamples, HeightmapModel, MAX_GAMMA, MAX_SMOOTHING_PX, MIN_GAMMA, MeshBuffers, MeshCounts,

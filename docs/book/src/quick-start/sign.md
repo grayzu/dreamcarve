@@ -250,6 +250,7 @@ In `sign.dcv`, replace the whole `"operations"` block, from
     "flat_depth_mm": 2.5,
     "start_depth_mm": 0.0,
     "start_plane_cleared_externally": false,
+    "surface_models": [],
     "step_over_fraction": 0.1,
     "machining_order": "full_depth_first",
     "through_cut_allowance_mm": 0.0,
@@ -268,6 +269,7 @@ In `sign.dcv`, replace the whole `"operations"` block, from
     "flat_depth_mm": null,
     "start_depth_mm": 0.0,
     "start_plane_cleared_externally": false,
+    "surface_models": [],
     "step_over_fraction": null,
     "machining_order": "full_depth_first",
     "through_cut_allowance_mm": 0.0,
@@ -302,6 +304,7 @@ In `sign.dcv`, replace the whole `"operations"` block, from
     "step_down_mm": null,
     "depth_passes": "even",
     "direction": "climb",
+    "alternate_direction": false,
     "through_cut_allowance_mm": 0.2,
     "safe_z_mm": 15.0,
     "tabs": {

@@ -6864,3 +6864,41 @@ fn an_engraves_enter_and_leave_are_on_the_path() {
         assert_eq!(problems.len(), 1, "{point:?}: {problems:?}");
     }
 }
+
+/// Capability 203 (both-ways addendum, "Project file"): a Profile with
+/// *Alternate direction* and no open path among its targets is the
+/// warning `alternate_direction_unused`, naming it; with an open path it
+/// is not.
+#[test]
+fn alternate_direction_unused_warns() {
+    let mut p = sample_project();
+    crate::test_support::profile_mut(&mut p).alternate_direction = true;
+    let problems = validate(&p);
+    assert_eq!(
+        problems,
+        vec![Problem::AlternateDirectionUnused {
+            operation: OperationId::new("o1"),
+            name: "Cut out".into(),
+        }]
+    );
+    assert_eq!(problems[0].severity(), Severity::Warning);
+    assert_eq!(problems[0].code(), "alternate_direction_unused");
+    assert!(problems[0].to_string().contains("o1"), "{}", problems[0]);
+    // An open path among the targets, cut On line: used.
+    let def = p
+        .definitions
+        .get_mut(&DefinitionId::new("d1"))
+        .expect("the sample has d1");
+    def.profiles.push(Polyline::new(
+        vec![Vertex::new(0.0, 40.0, 0.0), Vertex::new(50.0, 40.0, 0.0)],
+        false,
+    ));
+    crate::test_support::profile_mut(&mut p).side = crate::Side::OnLine;
+    assert!(
+        !validate(&p)
+            .iter()
+            .any(|q| matches!(q, Problem::AlternateDirectionUnused { .. })),
+        "{:?}",
+        validate(&p)
+    );
+}

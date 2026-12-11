@@ -418,6 +418,7 @@ writes one Profile, and `init` on a picture one Photo V-Carve:
   "step_down_mm": null,
   "depth_passes": "even",
   "direction": "climb",
+  "alternate_direction": false,
   "through_cut_allowance_mm": 0.2,
   "safe_z_mm": 5.0,
   "tabs": {

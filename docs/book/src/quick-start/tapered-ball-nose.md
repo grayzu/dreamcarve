@@ -255,6 +255,7 @@ its closing `],`, with this, and save:
     "machining_order": "full_depth_first",
     "through_cut_allowance_mm": 0.0,
     "safe_z_mm": 10.0,
+    "surface": null,
     "cut_out": { "tool": "t3", "tabs": { "placement": { "kind": "count", "count": 4 }, "width_mm": 6.0, "height_mm": 3.0, "shape": "rect", "on_holes": false, "avoid_corners": true }, "through_cut_allowance_mm": 0.2 }
   }
 ],
@@ -433,6 +434,7 @@ Replace the `"operations"` block with this:
     "flat_depth_mm": 2.0,
     "start_depth_mm": 0.0,
     "start_plane_cleared_externally": false,
+    "surface_models": [],
     "step_over_fraction": 0.1,
     "machining_order": "full_depth_first",
     "through_cut_allowance_mm": 0.0,
@@ -515,6 +517,7 @@ the inlay's female board. Replace the `"operations"` block again:
     "flat_depth_mm": 2.0,
     "start_depth_mm": 0.0,
     "start_plane_cleared_externally": false,
+    "surface_models": [],
     "step_over_fraction": 0.1,
     "machining_order": "full_depth_first",
     "through_cut_allowance_mm": 0.0,
@@ -542,6 +545,7 @@ the inlay's female board. Replace the `"operations"` block again:
     "machining_order": "full_depth_first",
     "through_cut_allowance_mm": 0.0,
     "safe_z_mm": 10.0,
+    "surface": null,
     "cut_out": { "tool": "t4", "tabs": { "placement": { "kind": "count", "count": 4 }, "width_mm": 6.0, "height_mm": 3.0, "shape": "rect", "on_holes": false, "avoid_corners": true }, "through_cut_allowance_mm": 0.2 }
   }
 ],

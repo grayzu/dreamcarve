@@ -120,6 +120,7 @@ fn profile_op(project: &Project, side: Side, start: StartAt) -> ProfileOp {
         last_pass: None,
         start,
         face: dc_project::Face::Top,
+        alternate_direction: false,
     }
 }
 

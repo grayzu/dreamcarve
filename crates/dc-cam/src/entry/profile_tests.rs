@@ -151,6 +151,7 @@ fn op(p: &Project, side: Side, entry: Entry) -> ProfileOp {
         last_pass: None,
         start: dc_project::StartAt::Auto,
         face: dc_project::Face::Top,
+        alternate_direction: false,
     }
 }
 

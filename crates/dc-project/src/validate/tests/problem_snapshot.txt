@@ -148,6 +148,11 @@ severity: Error
 field: operations[o1].entry
 message: operation `Cut out` (`o1`) cuts on the line or beside an open path but asks for a helix entry; a helix sits in material the cut removes, and such a cut removes only its kerf. Use "plunge" or a ramp
 
+code: alternate_direction_unused
+severity: Warning
+field: operations[o1].alternate_direction
+message: operation `Cut out` (`o1`) asks for Alternate direction, but it cuts no open path; its closed outlines are cut one way round
+
 code: canned_cycles_unsupported
 severity: Error
 field: post_processor.use_canned_cycles

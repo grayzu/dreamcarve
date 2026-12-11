@@ -309,6 +309,7 @@ fn tapered_female_equals_a_flat_depth_v_carve() {
                 through_cut_allowance_mm: op.through_cut_allowance_mm,
                 safe_z_mm: op.safe_z_mm,
                 face: dc_project::Face::Top,
+                surface_models: Vec::new(),
             };
             let (female, female_warnings) = inlay_runs(&project, &op);
             let (v_carve, v_carve_warnings) =

@@ -241,6 +241,7 @@ its closing `],`, with this, and save:
     "machining_order": "full_depth_first",
     "through_cut_allowance_mm": 0.0,
     "safe_z_mm": 10.0,
+    "surface": null,
     "cut_out": { "tool": "t2", "tabs": { "placement": { "kind": "count", "count": 4 }, "width_mm": 6.0, "height_mm": 3.0, "shape": "rect", "on_holes": false, "avoid_corners": true }, "through_cut_allowance_mm": 0.2 }
   }
 ],

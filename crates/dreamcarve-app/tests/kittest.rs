@@ -4123,6 +4123,7 @@ fn five_hundred_shapes() -> dc_project::Project {
             through_cut_allowance_mm: 0.0,
             safe_z_mm: 5.0,
             face: dc_project::Face::Top,
+            surface_models: Vec::new(),
         }),
     ];
     project

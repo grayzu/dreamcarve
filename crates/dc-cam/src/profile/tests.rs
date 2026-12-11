@@ -115,6 +115,7 @@ fn profile_op(project: &Project, side: Side, direction: CutDirection) -> Profile
         last_pass: None,
         start: dc_project::StartAt::Auto,
         face: dc_project::Face::Top,
+        alternate_direction: false,
     }
 }
 
@@ -5535,4 +5536,188 @@ fn later_ramp_keeps_to_the_trench_the_pass_above_cut_below_the_top() {
             }
         }
     }
+}
+
+/// The sense each pass of `tp` runs along X, +1 or −1, one per lap,
+/// with its Z: an open path along X cut with no tab is one lap a pass.
+fn lap_senses(tp: &Toolpath) -> Vec<(i32, f64)> {
+    laps(tp)
+        .iter()
+        .map(|lap| {
+            let (first, last) = (lap.points[0], lap.points[lap.points.len() - 1]);
+            (if last.x > first.x { 1 } else { -1 }, lap.z_mm)
+        })
+        .collect()
+}
+
+/// `profile_op` of the line with `alternate`, cut in `passes` passes.
+fn alternating(
+    p: &Project,
+    side: Side,
+    direction: CutDirection,
+    passes: u32,
+    alternate: bool,
+) -> ProfileOp {
+    ProfileOp {
+        step_down_mm: Some(THICKNESS_MM / f64::from(passes)),
+        alternate_direction: alternate,
+        ..profile_op(p, side, direction)
+    }
+}
+
+/// Acceptance 233 (both-ways addendum, capability 203): an open path cut
+/// On line, Left or Right with *Alternate direction*, in 3 and 4 passes,
+/// either Direction: no retract between passes, the passes run back and
+/// forth, the last in the Direction (so with 4 the first runs the other
+/// way), each plunging straight down one step from where the one before
+/// ended; the pass depths, the feeds and the cut length are the ones the
+/// same Profile cuts without it.
+#[test]
+fn alternate_profile_open_passes_alternate_last_in_direction() {
+    let p = line_project();
+    for side in [Side::OnLine, Side::Left, Side::Right] {
+        for direction in [CutDirection::Conventional, CutDirection::Climb] {
+            for passes in [3, 4] {
+                let case = format!("{side:?} {direction:?} {passes} passes");
+                let (off, _) = generate(&p, &alternating(&p, side, direction, passes, false));
+                let (on, warnings) = generate(&p, &alternating(&p, side, direction, passes, true));
+                assert!(warnings.is_empty(), "{case}: {warnings:?}");
+                let (off_senses, on_senses) = (lap_senses(&off), lap_senses(&on));
+                assert_eq!(off_senses.len(), passes as usize, "{case}: {off_senses:?}");
+                assert_eq!(on_senses.len(), off_senses.len(), "{case}: {on_senses:?}");
+                // Without it every pass runs the Direction's way.
+                let way = off_senses[0].0;
+                assert!(
+                    off_senses.iter().all(|(s, _)| *s == way),
+                    "{case}: {off_senses:?}"
+                );
+                for (k, ((sense, z), (_, z_off))) in on_senses.iter().zip(&off_senses).enumerate() {
+                    let from_last = on_senses.len() - 1 - k;
+                    let want = if from_last % 2 == 0 { way } else { -way };
+                    assert_eq!(*sense, want, "{case}: pass {k} of {on_senses:?}");
+                    assert_approx_eq!(*z, *z_off, TOL);
+                }
+                // No rapid from the first cut to the last.
+                let cut_at: Vec<usize> = on
+                    .moves
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, m)| m.is_cut() && m.to.z < THICKNESS_MM - EPS_MM)
+                    .map(|(i, _)| i)
+                    .collect();
+                let (first, last) = (cut_at[0], cut_at[cut_at.len() - 1]);
+                assert!(
+                    on.moves[first..=last].iter().all(|m| !m.is_rapid()),
+                    "{case}: a rapid between passes"
+                );
+                // One straight plunge a pass, each one step down.
+                let plunges = plunges_below_top(&on);
+                assert_eq!(plunges.len(), passes as usize, "{case}: {plunges:?}");
+                for (from, mv) in plunges.iter().skip(1) {
+                    assert_approx_eq!(from.z - mv.to.z, THICKNESS_MM / f64::from(passes), TOL);
+                    assert_eq!(mv.feed_mm_min, Some(PLUNGE_MM_MIN), "{case}: {mv:?}");
+                }
+                // The same feeds and the same length cut.
+                let fed = |tp: &Toolpath| {
+                    let mut feeds: Vec<u64> = tp
+                        .moves
+                        .iter()
+                        .filter(|m| m.is_cut())
+                        .filter_map(|m| m.feed_mm_min.map(f64::to_bits))
+                        .collect();
+                    feeds.sort_unstable();
+                    feeds.dedup();
+                    feeds
+                };
+                assert_eq!(fed(&on), fed(&off), "{case}");
+                let length = |tp: &Toolpath| laps(tp).iter().map(|l| l.x_extent_mm()).sum::<f64>();
+                assert_approx_eq!(length(&on), length(&off), TOL);
+            }
+        }
+    }
+}
+
+/// Acceptance 233: tabs on an alternating open path stand where they do
+/// without it, measured from the path's first vertex as drawn
+/// (`Tabs::layout_open`), whichever way a pass runs.
+#[test]
+fn alternate_profile_tabs_stay_put() {
+    let p = line_project();
+    for direction in [CutDirection::Conventional, CutDirection::Climb] {
+        let held = |alternate: bool| {
+            let mut op = alternating(&p, Side::OnLine, direction, 3, alternate);
+            op.tabs = Some(tab_at(30.0, TabShape::Rect));
+            let (tp, _) = generate(&p, &op);
+            let mut xs: Vec<f64> = held_at_tab_top(&tp)
+                .0
+                .into_iter()
+                .flat_map(|(a, b)| [a.x.min(b.x), a.x.max(b.x)])
+                .collect();
+            xs.sort_by(f64::total_cmp);
+            (xs.first().copied(), xs.last().copied())
+        };
+        let (off, on) = (held(false), held(true));
+        let (Some(a), Some(b)) = (off.0, on.0) else {
+            panic!("{direction:?}: no tab held: {off:?} {on:?}")
+        };
+        assert_approx_eq!(a, b, TOL);
+        assert_approx_eq!(off.1.unwrap(), on.1.unwrap(), TOL);
+    }
+}
+
+/// Acceptance 233: closed outlines are cut exactly as before with the
+/// option on; a lap ends where it starts.
+#[test]
+fn alternate_profile_closed_outlines_unchanged() {
+    let p = rect_project();
+    for side in [Side::Outside, Side::Inside, Side::OnLine] {
+        for direction in [CutDirection::Conventional, CutDirection::Climb] {
+            let off = alternating(&p, side, direction, 3, false);
+            let on = ProfileOp {
+                alternate_direction: true,
+                ..off.clone()
+            };
+            assert_eq!(
+                generate(&p, &on).0,
+                generate(&p, &off).0,
+                "{side:?} {direction:?}"
+            );
+        }
+    }
+}
+
+/// Acceptance 233 with a ramp: each pass of an alternating open path
+/// ramps along its own path, from the end the pass before ended at, and
+/// still runs back and forth with the last in the Direction.
+#[test]
+fn alternate_profile_ramps_along_each_pass() {
+    let p = line_project();
+    let op = ProfileOp {
+        entry: Entry::Ramp { angle_deg: 15.0 },
+        ..alternating(&p, Side::OnLine, CutDirection::Conventional, 3, true)
+    };
+    let (tp, _) = generate(&p, &op);
+    let senses: Vec<i32> = lap_senses(&tp).iter().map(|(s, _)| *s).collect();
+    // A ramp's legs are laps of their own here; the full passes are the
+    // long ones.
+    let long: Vec<i32> = laps(&tp)
+        .iter()
+        .zip(&senses)
+        .filter(|(l, _)| l.x_extent_mm() > 90.0)
+        .map(|(_, s)| *s)
+        .collect();
+    assert_eq!(long, vec![1, -1, 1], "{senses:?}");
+    let cut_at: Vec<usize> = tp
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.is_cut() && m.to.z < THICKNESS_MM - EPS_MM)
+        .map(|(i, _)| i)
+        .collect();
+    assert!(
+        tp.moves[cut_at[0]..=cut_at[cut_at.len() - 1]]
+            .iter()
+            .all(|m| !m.is_rapid()),
+        "a rapid between passes"
+    );
 }

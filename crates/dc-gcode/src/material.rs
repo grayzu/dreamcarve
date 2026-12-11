@@ -1674,6 +1674,7 @@ fn cut_out_profile(
         last_pass: None,
         start: StartAt::Auto,
         face: dc_project::Face::Top,
+        alternate_direction: false,
     })];
     copy
 }

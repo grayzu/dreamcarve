@@ -122,6 +122,7 @@ fn job(
         last_pass: None,
         start: dc_project::StartAt::Auto,
         face: dc_project::Face::Top,
+        alternate_direction: false,
     };
     p.operations = vec![Operation::Profile(op.clone())];
     (p, op)

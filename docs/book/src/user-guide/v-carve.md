@@ -33,6 +33,7 @@ Profile. A complete V-Carve, the sign background of the
   "flat_depth_mm": 2.5,
   "start_depth_mm": 0.0,
   "start_plane_cleared_externally": false,
+  "surface_models": [],
   "step_over_fraction": 0.1,
   "machining_order": "full_depth_first",
   "through_cut_allowance_mm": 0.0,

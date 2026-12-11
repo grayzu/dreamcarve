@@ -156,6 +156,7 @@ fn star_pair(bit: Tool, extras: bool) -> (Project, InlayOp) {
             through_cut_allowance_mm: 0.2,
         }),
         face: dc_project::Face::Top,
+        surface: None,
     };
     p.operations = vec![Operation::Inlay(op.clone())];
     (p, op)

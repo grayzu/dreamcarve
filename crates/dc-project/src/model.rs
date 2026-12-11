@@ -1316,6 +1316,11 @@ pub struct ProfileOp {
     pub depth_passes: DepthPasses,
     /// Climb or conventional milling.
     pub direction: CutDirection,
+    /// Cut an open path's passes back and forth, each starting where the
+    /// one before ended, the last in [`Self::direction`] (format 34;
+    /// both-ways addendum, capability 203). Closed outlines ignore it.
+    /// `init`, *Add* and migration: false, as before.
+    pub alternate_direction: bool,
     /// How far below the stock bottom the cut may go, millimetres. 0 forbids
     /// cutting below the material bottom.
     #[serde(deserialize_with = "units_input::mm")]
@@ -1704,6 +1709,11 @@ pub struct VCarveOp {
     /// the error `start_depth_uncleared`; `true` exports, with the bit's
     /// flank engagement counted from the stock top.
     pub start_plane_cleared_externally: bool,
+    /// *On the model's surface* (format 34; carved-inlay addendum,
+    /// capability 205): the models whose carved surface every depth of
+    /// the carve is measured from. Empty (`init` and migration): a flat
+    /// carve from the start plane, as before.
+    pub surface_models: Vec<InstanceId>,
     /// Step-over of the V-bit's floor passes as a fraction of the cut
     /// width at the flat depth, in (0, 1]; overrides
     /// [`Tool::step_over_fraction`].
@@ -1848,6 +1858,12 @@ pub struct InlayOp {
     /// Retract height above the stock top, millimetres.
     #[serde(deserialize_with = "units_input::mm")]
     pub safe_z_mm: f64,
+    /// *On the model's surface* (format 34; carved-inlay addendum,
+    /// capabilities 205–213): the female follows the carved surface of
+    /// its models and the male's face is that surface turned over.
+    /// `None` (`init` and migration): the flat Inlay, as before.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub surface: Option<InlaySurface>,
     /// The male's (format 23): an end-mill pass that frees the plug
     /// from its board, run last, in the band's flat floor. `None` (`init`
     /// and migration) leaves the plug to be sawn free.
@@ -1874,6 +1890,35 @@ pub struct InlayCutOut {
     /// How far below the stock bottom the cut-out may go, millimetres.
     #[serde(deserialize_with = "units_input::mm")]
     pub through_cut_allowance_mm: f64,
+}
+
+/// An Inlay on the model's surface (format 34; carved-inlay addendum,
+/// capabilities 205–213). Saved as `{ "models": ["i2"], "raise_mm": 6.0,
+/// "margin_mm": null, "clean_up_mm": null, "flush_up": true }`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InlaySurface {
+    /// The models whose carved surface the female follows; not empty.
+    pub models: Vec<InstanceId>,
+    /// The male board left under its deepest floor, millimetres, 0 or
+    /// more (default 6, the phase 3 plug base).
+    #[serde(deserialize_with = "units_input::mm")]
+    pub raise_mm: f64,
+    /// How far past the male's band its face is finished, millimetres,
+    /// above 0; `None` is the male finish cutter's diameter.
+    #[serde(deserialize_with = "units_input::opt_mm")]
+    pub margin_mm: Option<f64>,
+    /// The male's clean-up pass, millimetres below its floor, above 0;
+    /// `None` cuts none.
+    #[serde(deserialize_with = "units_input::opt_mm")]
+    pub clean_up_mm: Option<f64>,
+    /// Cut the flush-up after the glue-up.
+    pub flush_up: bool,
+}
+
+impl InlaySurface {
+    /// The default Raise, millimetres: the phase 3 plug base.
+    pub const RAISE_MM: f64 = 6.0;
 }
 
 impl InlayOp {

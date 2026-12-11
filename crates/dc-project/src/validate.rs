@@ -470,6 +470,18 @@ pub enum Problem {
         /// Its display name.
         name: String,
     },
+    /// A Profile asks for *Alternate direction* but cuts no open path
+    /// (both-ways addendum, capability 203): closed outlines are cut one
+    /// way round whatever it says. A warning.
+    #[error(
+        "operation `{name}` (`{operation}`) asks for Alternate direction, but it cuts no open path; its closed outlines are cut one way round"
+    )]
+    AlternateDirectionUnused {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+    },
     /// Canned cycles are on, but the post-processor definition has none
     /// (functional spec capability 14), so the choice could only be
     /// ignored. An error.
@@ -2437,6 +2449,7 @@ problem_codes! {
     PastEdgeNeedsModelEdge, PastEdgeOutOfRange, ModelTabNotOnModel,
     ModelTabSize, PhotoOnBottomSide, ContourDepthOutOfStock, ContourNoRegions,
     ContourTooManyRegions, ContourRowsMismatch, ContourSettingRange,
+    AlternateDirectionUnused,
 }
 
 impl Problem {
@@ -2449,6 +2462,7 @@ impl Problem {
             Self::OperationDisabled { .. }
                 | Self::UnusedTool { .. }
                 | Self::OpenProfile { .. }
+                | Self::AlternateDirectionUnused { .. }
                 | Self::StepDownAboveDiameter { .. }
                 | Self::SpindleSpeedHigh { .. }
                 | Self::PlungeAboveFeed { .. }
@@ -2572,6 +2586,9 @@ impl Problem {
             }
             Self::HelixNeedsWasteSide { operation, .. } => {
                 Some(format!("operations[{operation}].entry"))
+            }
+            Self::AlternateDirectionUnused { operation, .. } => {
+                Some(format!("operations[{operation}].alternate_direction"))
             }
             Self::CannedCyclesUnsupported { .. } => {
                 Some("post_processor.use_canned_cycles".to_owned())

@@ -926,10 +926,32 @@ fn v32_to_v33(mut root: Map<String, Value>) -> Result<Map<String, Value>, String
 }
 
 /// Version 33 → 34 (`docs/specs/phase-7/contour-heightmap-design.md`,
-/// "Format 34"): contour heightmaps, a model of `kind` `contour`, which
-/// nothing older holds. Changes nothing. Fails if a model is already a
-/// `contour`: that is not a version 33 file.
-fn v33_to_v34(root: Map<String, Value>) -> Result<Map<String, Value>, String> {
+/// "Format 34"; `both-ways-and-carved-inlay-design.md`, "Data model"):
+/// contour heightmaps, a model of `kind` `contour`, which nothing older
+/// holds; every Profile's `"alternate_direction": false` after its
+/// `direction`, every V-Carve's `"surface_models": []` after its
+/// `start_plane_cleared_externally` and every Inlay's `"surface": null`
+/// after its `safe_z_mm`: each cuts as before. Fails if a model is
+/// already a `contour`, or an operation already has the field it gains:
+/// that is not a version 33 file.
+fn v33_to_v34(mut root: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    for (kind, after, key, value) in [
+        (
+            "profile",
+            "direction",
+            "alternate_direction",
+            Value::Bool(false),
+        ),
+        (
+            "v_carve",
+            "start_plane_cleared_externally",
+            "surface_models",
+            Value::Array(Vec::new()),
+        ),
+        ("inlay", "safe_z_mm", "surface", Value::Null),
+    ] {
+        add_operation_field(33, &mut root, kind, after, key, &value)?;
+    }
     if let Some(models) = root.get("models").and_then(Value::as_array) {
         for (i, model) in models.iter().enumerate() {
             let kind = model

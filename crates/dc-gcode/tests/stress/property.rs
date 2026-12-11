@@ -310,6 +310,7 @@ pub fn case(family: &str, seed: u64, design: Design) -> Case {
         safe_z_mm,
         cut_out: None,
         face: dc_project::Face::Top,
+        surface: None,
     };
     let female_clearing = if rng.chance(0.5) {
         vec![pass(&mut rng)]
@@ -368,6 +369,7 @@ pub fn case(family: &str, seed: u64, design: Design) -> Case {
         through_cut_allowance_mm: 0.0,
         safe_z_mm,
         face: dc_project::Face::Top,
+        surface_models: Vec::new(),
     };
     let top_clearing = if rng.chance(0.5) {
         vec![pass(&mut rng)]

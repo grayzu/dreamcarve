@@ -289,6 +289,7 @@ pub fn default_profile(targets: Vec<dc_project::InstanceId>, tool: ToolId) -> Pr
         last_pass: None,
         start: StartAt::Auto,
         face: dc_project::Face::Top,
+        alternate_direction: false,
     }
 }
 

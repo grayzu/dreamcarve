@@ -339,6 +339,7 @@ fn profile_op(side: Side, relief: CornerRelief) -> ProfileOp {
         last_pass: None,
         start: dc_project::StartAt::Auto,
         face: dc_project::Face::Top,
+        alternate_direction: false,
     }
 }
 
