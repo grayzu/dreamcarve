@@ -21,6 +21,7 @@ pub mod build;
 pub mod checks;
 mod error;
 pub mod import;
+pub mod lifting;
 pub mod model;
 pub mod names;
 pub mod picture;

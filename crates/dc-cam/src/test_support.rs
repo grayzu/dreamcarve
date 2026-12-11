@@ -12,6 +12,7 @@
     reason = "a test assertion helper reports failure by panicking"
 )]
 
+pub mod relief;
 pub mod seat;
 
 use crate::entry::{CLEARED_POINT_TOLERANCE_MM, ENTRY_CLEARANCE_MM};
