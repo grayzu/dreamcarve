@@ -109,13 +109,19 @@ spoon's rounded underside up, a dashed flip line across the middle,
 and the chip *Bottom side · turned over left to right*. The list says
 *Nothing is cut from this side yet*.
 
-1. **Add ▸ Surface Rough** and **Add ▸ Surface Finish** again, as on
-   the top side, with the same settings and *Past the edge line* 2 mm.
-   (Or, on the top side, right-click the rough, **Duplicate**, then
-   right-click the copy and **Move to the bottom side**; the same for
-   the finish.)
-2. Name them *Rough the bottom* and *Finish the bottom*, so the
-   programs' comments say which is which.
+1. Press **Top**, right-click the rough and choose **Copy to the other
+   side**; the same for the finish. Each copy is the original's
+   [twin](../user-guide/two-sided.md#twins): it has the same settings,
+   *Past the edge line* 2 mm included, and keeps them equal to the
+   top's, so a step-over changed on either side changes on both. Each
+   top row now has a link glyph and *bottom* after its name. (Before
+   this release the bottom's were made with **Duplicate** and **Move to
+   the bottom side**, which makes plain copies that change apart.)
+2. Press **Bottom**. Name the two *Rough the bottom* and *Finish the
+   bottom*, so the programs' comments say which is which: a twin's
+   name is its own.
+
+<!-- TODO(v0.7.1 pictures): the Operations step on the Top side after Copy to the other side, each row with its link glyph and "bottom" after its name. -->
 
 ![The Operations step on the Bottom side: Rough the bottom and Finish the bottom in the list, the switch on Bottom, and the stock mirrored end for end with the bowl on the right and the four tabs](figures/app/spoon-02-bottom.png)
 
@@ -432,7 +438,10 @@ it followed by the four, all on the top side for now:
 ],
 ```
 
-Move the last two to the bottom side, and give the spoon its four tabs,
+Move the last two to the bottom side (`dreamcarve sides copy
+spoon.dcv op2` would instead make a twin of the top's rough on the
+bottom side, linked to it, as the app's **Copy to the other side**
+does), and give the spoon its four tabs,
 at the tip of the bowl, at each side of it, and at the end of the
 handle. Each stands at the point of the outline nearest the point given,
 in the spoon's own coordinates, 10 mm wide and 6 mm thick unless

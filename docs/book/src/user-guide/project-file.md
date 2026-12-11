@@ -437,6 +437,16 @@ writes one Profile, and `init` on a picture one Photo V-Carve:
 }
 ```
 
+From format version 34 the `depth_mm` of a Profile, a Pocket, a Drill
+(not a countersink), a Bore or an Engrave is a number (or a length
+with its unit, `"12.7 mm"`), `null` while unset, or a depth from the
+stock ([Operations in the
+app](operations.md#depth-a-number-through-leave-or-to-the-middle)):
+`"through"`, `"middle"` (two-sided projects only, and not an Engrave),
+or `{ "leave_mm": 0.5 }`, whose value takes a unit too (`{ "leave_mm":
+"1/32 in" }`). The words are lower case; any other string is refused at
+the field.
+
 Each field is explained in [Profile operation](profile.md). `side` is
 `"outside"`, `"inside"` or `"on_line"`, or, from format version 10,
 `"left"` or `"right"`, which cut beside open paths (see
@@ -595,6 +605,14 @@ Two sides need the stock's `thickness_mm` (`two_sided_needs_thickness`),
 and in a two-sided project a model must lie within the thickness: a top
 above the stock top or a bottom below the stock bottom is an error
 there (`model_outside_stock`), where with one side it is a warning.
+
+**An operation's `twin`**, after its `face`: the id of its
+[twin](two-sided.md#twins) on the other side, `"twin": "op7"`, on each
+of the two; absent when it has none. Twins are two operations of one
+kind on opposite sides that each name the other, and their shared
+settings are equal; a file that breaks any of it is read, and gets
+`twin_broken`, `twin_kind_refused` or `twin_differs` (from format version
+34).
 
 **An operation's `face`**, after its `enabled`: `"bottom"` for an
 operation cut once the stock is turned over. An operation of the top

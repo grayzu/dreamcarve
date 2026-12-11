@@ -803,8 +803,34 @@ _Avoid_: Datum, zero, offset
 
 **Through-cut Allowance**:
 The explicit, per-operation distance a cut may go below the stock bottom, so
-a part can be freed into a spoilboard. Zero unless the user sets it.
+a part can be freed into a spoilboard. Zero unless the user sets it. A depth
+of Through goes to the stock bottom and on by it; To the Middle goes past
+the middle by it.
 _Avoid_: Overcut, extra depth, cut-through
+
+**Through**:
+A depth that is the stock's thickness, so the cut goes on to the
+through-cut allowance below the far face; it follows the thickness.
+_Avoid_: Full depth, cut-through, stock depth
+
+**Leave**:
+A depth that stops a set distance above the far face of the stock, a skin,
+whatever the thickness.
+_Avoid_: Onion skin (the book's word for what it leaves), Stock to Leave (a
+wall's)
+
+**To the Middle**:
+In a two-sided project, a depth to half the stock's thickness and past it by
+the through-cut allowance, so an operation and its twin meet in the middle;
+it follows the thickness.
+_Avoid_: Half depth, mid-point, meet depth
+
+**Twin**:
+One of two operations, one on each side of a two-sided project, whose
+settings are kept equal but for each one's side, name, on/off, place in the
+list and tabs.
+_Avoid_: Linked operation, mirror operation, pair, copy (a copy is not
+linked), Linked Copy (instances of one definition)
 
 **Safe Z**:
 An operation's height above the stock (`safe_z_mm`) at which rapid moves
