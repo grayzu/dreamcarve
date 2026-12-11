@@ -26,7 +26,9 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{copy_fixture, go_to, harness, open_operation, options, run_or_settle, scratch, settle};
+use common::{
+    copy_fixture, go_to, harness, open_operation, options, run_or_settle, scratch, settle,
+};
 use dc_app::Command;
 use dc_project::{Depth, Face, Flip, Operation, OperationId, Sides};
 use dreamcarve_app::Shell;
@@ -106,15 +108,6 @@ fn row_menu(h: &mut H, name: &str) {
     h.run();
 }
 
-/// Clicks the side switch's `side`.
-fn show_side(h: &mut H, side: &str) {
-    h.query_all_by_role(Role::RadioButton)
-        .find(|n| n.accesskit_node().label().as_deref() == Some(side))
-        .unwrap_or_else(|| panic!("no side {side}"))
-        .click();
-    run_or_settle(h);
-}
-
 /// Capabilities 190 and 193, acceptance 229: *Copy to the other side* on
 /// a row's menu makes the twin, one undo step; the row's link glyph
 /// names the twin and, clicked, turns the side switch and opens it; the
@@ -156,10 +149,7 @@ fn copy_the_glyph_and_the_strip() {
     h.get_by_role_and_label(Role::Button, "Go to twin").click();
     run_or_settle(&mut h);
     assert_eq!(h.state().app().face(), Face::Top);
-    assert_eq!(
-        h.state().app().editing(),
-        Some(&OperationId::new("op1"))
-    );
+    assert_eq!(h.state().app().editing(), Some(&OperationId::new("op1")));
     h.get_by_role_and_label(Role::Button, "Unlink").click();
     run_or_settle(&mut h);
     assert_eq!(op(&h, "op1").twin(), None);
@@ -180,8 +170,6 @@ fn link_to_and_delete_both() {
     row_menu(&mut h, "Panel");
     h.get_by_label("Link to…").click();
     h.run();
-    let item = h.get_by_label_contains("Square recess (bottom)");
-    let _ = item;
     assert!(says(&h, "settings change"), "the count of changes");
     h.get_by_label_contains("Square recess (bottom)").click();
     run_or_settle(&mut h);
@@ -246,7 +234,8 @@ fn the_add_twins_note_and_on_both_sides() {
     h.state_mut().app_mut().undo();
     run_or_settle(&mut h);
     assert!(says(&h, "no twin on the bottom side"));
-    h.get_by_role_and_label(Role::Button, "Close the note").click();
+    h.get_by_role_and_label(Role::Button, "Close the note")
+        .click();
     run_or_settle(&mut h);
     assert!(!says(&h, "no twin on the bottom side"), "closed");
 
@@ -280,29 +269,31 @@ fn the_add_twins_note_and_on_both_sides() {
 #[test]
 fn the_depth_menu_and_its_prefix() {
     for two in [false, true] {
-        let dir = scratch(if two { "twins-depth-two" } else { "twins-depth-one" });
+        let dir = scratch(if two {
+            "twins-depth-two"
+        } else {
+            "twins-depth-one"
+        });
         let mut h = window(&dir, plaque(&dir, two));
         open_operation(&mut h, "Cut out");
         settle(&mut h);
         assert!(!says(&h, "Through ·"));
-        h.get_by_role_and_label(Role::Button, "Depth choices").click();
+        h.get_by_role_and_label(Role::Button, "Depth choices")
+            .click();
         h.run();
         for choice in ["Depth", "Through", "Leave at the bottom"] {
-            assert!(
-                h.query_all_by_label(choice).next().is_some(),
-                "{choice}"
-            );
+            assert!(h.query_all_by_label(choice).next().is_some(), "{choice}");
         }
-        assert!(says(&h, "The stock's thickness, and on by the through-cut allowance"));
+        assert!(says(
+            &h,
+            "The stock's thickness, and on by the through-cut allowance"
+        ));
         assert_eq!(
             h.query_all_by_label("To the middle").next().is_some(),
             two,
             "To the middle, two-sided only"
         );
-        h.query_all_by_label("Through")
-            .next()
-            .unwrap()
-            .click();
+        h.query_all_by_label("Through").next().unwrap().click();
         run_or_settle(&mut h);
         settle(&mut h);
         assert_eq!(op(&h, "op4").depth(), Some(Depth::Through));
@@ -345,13 +336,15 @@ fn the_empty_depth_offers_the_middle_first() {
 
 /// Capability 198, acceptance 227: after the thickness is raised on the
 /// Stock step, the list under it names the Profile that went through
-/// and now does not, with **Make it Through**, one undo step.
+/// and now does not, with **Make it Through** for it, one undo step, which takes it off
+/// the list.
 #[test]
 fn the_stock_steps_left_short_list() {
     let dir = scratch("twins-left-short");
     let mut h = window(&dir, plaque(&dir, false));
     go_to(&mut h, "Stock");
-    h.get_by_role_and_label(Role::TextInput, "Thickness").focus();
+    h.get_by_role_and_label(Role::TextInput, "Thickness")
+        .focus();
     h.run();
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     h.run();
@@ -361,13 +354,17 @@ fn the_stock_steps_left_short_list() {
     run_or_settle(&mut h);
     settle(&mut h);
     assert!(
-        says(&h, "`Cut out` went through at 12.00 mm and now leaves 0.70 mm"),
+        says(
+            &h,
+            "`Cut out` went through at 12.00 mm and now leaves 0.70 mm"
+        ),
         "the list"
     );
-    h.get_by_role_and_label(Role::Button, "Make it Through")
+    h.get_by_role_and_label(Role::Button, "Make it Through · Cut out")
         .click();
     run_or_settle(&mut h);
     assert_eq!(op(&h, "op4").depth(), Some(Depth::Through));
-    assert!(!says(&h, "went through at"));
+    assert_eq!(h.state().app().undo_label(), Some("Set depth of “Cut out”"));
+    assert!(!says(&h, "`Cut out` went through at"), "off the list");
     std::fs::remove_dir_all(&dir).unwrap();
 }

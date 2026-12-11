@@ -104,6 +104,9 @@ pub struct App {
     /// no command but a depth's has followed (twins-and-through
     /// capability 198): what the Stock step's list compares with.
     thickness_was_mm: Option<f64>,
+    /// Whether the *Add twins* note was closed (twins-and-through
+    /// capability 190): for the session, never saved.
+    add_twins_dismissed: bool,
     /// What the Viewport draws, rebuilt with the snapshot and the results.
     /// What the session knows of the models' source files (phase 7,
     /// capability 137). Session state: never saved, and empty for a
@@ -169,6 +172,7 @@ impl App {
             source_map: None,
             last_resets: Vec::new(),
             thickness_was_mm: None,
+            add_twins_dismissed: false,
             links: crate::links::Links::default(),
             scene: Scene::default(),
             face: dc_project::Face::Top,
@@ -768,8 +772,16 @@ impl App {
         } else if !new_instances.is_empty() {
             self.selection = Selection::Instances(new_instances);
         } else if let [id] = new_operations.as_slice() {
-            self.selection = Selection::Operation(id.clone());
-            self.editing = Some(id.clone());
+            // A twin made on the other side (twins-and-through capability
+            // 190) leaves the side switch, and the editor, where they
+            // were: the editor shows the side shown.
+            let shown = self.history.current().operations.iter().any(|o| {
+                o.id() == id && (o.face() == self.face || !self.project().stock.sides.is_two())
+            });
+            if shown {
+                self.selection = Selection::Operation(id.clone());
+                self.editing = Some(id.clone());
+            }
         } else if !new_bitmaps.is_empty() {
             self.selection = Selection::Bitmaps(new_bitmaps);
         }
@@ -810,6 +822,18 @@ impl App {
     #[must_use]
     pub fn last_resets(&self) -> &[SettingReset] {
         &self.last_resets
+    }
+
+    /// Whether the Operations step's *Add twins* note was closed this
+    /// session (twins-and-through capability 190).
+    #[must_use]
+    pub const fn add_twins_dismissed(&self) -> bool {
+        self.add_twins_dismissed
+    }
+
+    /// Closes the *Add twins* note for the rest of the session.
+    pub const fn dismiss_add_twins(&mut self) {
+        self.add_twins_dismissed = true;
     }
 
     /// The operations whose plain depth went through at the thickness

@@ -453,6 +453,37 @@ pub enum Command {
     },
     /// Remove an operation; its targets' placed tabs stay.
     DeleteOperation(OperationId),
+    /// *Copy to the other side* (twins-and-through capability 190):
+    /// operation `id`'s twin, or with `linked` false a plain copy, at the
+    /// end of the other side's list ([`dc_job::twins::copy_to_other_side`]).
+    CopyToOtherSide {
+        /// The operation copied.
+        id: OperationId,
+        /// Whether the copy is its twin.
+        linked: bool,
+    },
+    /// *Link to…* (capability 192): `to` takes `from`'s shared settings
+    /// and the two become twins ([`dc_job::twins::link`]).
+    LinkTwins {
+        /// The operation the command is invoked from, whose settings win.
+        from: OperationId,
+        /// The operation of the other side that takes them.
+        to: OperationId,
+    },
+    /// *Unlink* (capability 192): both keep their settings, neither names
+    /// the other; also ends a broken link.
+    Unlink(OperationId),
+    /// *Delete both* (capability 192): an operation and its twin.
+    DeleteBoth(OperationId),
+    /// *Add twins* (capability 190): a twin for each top-side surface
+    /// operation that has none.
+    AddTwins,
+    /// *on both sides* in Add (capability 190): the operation, then its
+    /// twin on the other side, one undo step.
+    AddOnBothSides(Box<Operation>),
+    /// **Take the top's** or **Take the bottom's** (capability 194): the
+    /// twin of this operation takes its shared settings.
+    TakeTwinSettings(OperationId),
     /// Place a Profile's tab request as tabs ([`dc_job::tabs::place_request`]).
     PlaceTabs {
         /// The Profile.
@@ -600,6 +631,15 @@ pub enum Command {
         /// The commands, in order.
         steps: Vec<Command>,
     },
+}
+
+/// A twin command's refusal, in the window's words.
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "the map_err form takes the error by value"
+)]
+fn twin_error(error: dc_job::twins::TwinError) -> CommandError {
+    CommandError::Twin(error.to_string())
 }
 
 impl Command {
@@ -885,6 +925,34 @@ impl Command {
                 // The other of a pair stays, unlinked (capability 192).
                 next = dc_job::twins::delete(project, id)
                     .map_err(|e| CommandError::Twin(e.to_string()))?;
+            }
+            Self::CopyToOtherSide { id, linked } => {
+                next = dc_job::twins::copy_to_other_side(project, id, *linked)
+                    .map_err(twin_error)?
+                    .0;
+            }
+            Self::LinkTwins { from, to } => {
+                next = dc_job::twins::link(project, from, to).map_err(twin_error)?;
+            }
+            Self::Unlink(id) => next = dc_job::twins::unlink(project, id).map_err(twin_error)?,
+            Self::DeleteBoth(id) => {
+                next = dc_job::twins::delete_both(project, id).map_err(twin_error)?;
+            }
+            Self::AddTwins => {
+                let (after, made) = dc_job::twins::add_twins(project).map_err(twin_error)?;
+                if made.is_empty() {
+                    return Err(CommandError::NothingToDo);
+                }
+                next = after;
+            }
+            Self::AddOnBothSides(operation) => {
+                let added = Self::AddOperation(operation.as_ref().clone()).apply(project)?;
+                next = dc_job::twins::copy_to_other_side(&added, operation.id(), true)
+                    .map_err(twin_error)?
+                    .0;
+            }
+            Self::TakeTwinSettings(id) => {
+                next = dc_job::twins::take(project, id).map_err(twin_error)?;
             }
             Self::PlaceTabs { op } => next = dc_job::tabs::place_request(project, op)?.0,
             Self::AddTab(tab) => {
@@ -1244,6 +1312,23 @@ impl Command {
             }
             Self::AddAlignmentHoles { .. } => plain(StrKey::CommandLabelAddAlignmentHoles),
             Self::DeleteOperation(id) => with_subject(StrKey::CommandLabelDelete, &op_subject(id)),
+            Self::CopyToOtherSide { id, .. } => {
+                with_subject(StrKey::CommandLabelCopyToOtherSide, &op_subject(id))
+            }
+            Self::LinkTwins { from, to } => strings.fmt(
+                StrKey::CommandLabelLinkTwins,
+                &[("subject", &op_subject(to)), ("from", &op_subject(from))],
+            ),
+            Self::Unlink(id) => with_subject(StrKey::CommandLabelUnlink, &op_subject(id)),
+            Self::DeleteBoth(id) => with_subject(StrKey::CommandLabelDeleteBoth, &op_subject(id)),
+            Self::AddTwins => plain(StrKey::CommandLabelAddTwins),
+            Self::AddOnBothSides(operation) => with_subject(
+                StrKey::CommandLabelAddOnBothSides,
+                &one(strings, operation.name()),
+            ),
+            Self::TakeTwinSettings(id) => {
+                with_subject(StrKey::CommandLabelTakeTwinSettings, &op_subject(id))
+            }
             Self::PlaceTabs { .. } => {
                 let placed = after.tabs.len().saturating_sub(before.tabs.len());
                 if placed == 1 {

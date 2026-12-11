@@ -24,9 +24,7 @@ use dc_app::editor::depth;
 use dc_app::operations::Kind;
 use dc_app::test_support::Harness;
 use dc_app::{Command, Strings, twins};
-use dc_project::test_support::{
-    profile_mut, sample_project, sample_surface_rough, sample_v_carve,
-};
+use dc_project::test_support::{profile_mut, sample_project, sample_surface_rough, sample_v_carve};
 use dc_project::{Depth, Face, Flip, Operation, OperationId, Project, Sides};
 
 fn id(s: &str) -> OperationId {
@@ -83,8 +81,8 @@ fn pair(depth: Depth) -> (Harness, OperationId) {
 }
 
 /// Capability 190, acceptance 220: *Copy to the other side* makes the
-/// twin at the end of the bottom's list, same name, selects it with the
-/// side switch left on the top, in one undo step.
+/// twin at the end of the bottom's list, same name, with the side switch
+/// left on the top, in one undo step.
 #[test]
 fn copy_to_the_other_side_is_one_step() {
     let mut h = Harness::from_project(sample(true, Some(Depth::Mm(5.0))));
@@ -105,8 +103,10 @@ fn copy_to_the_other_side_is_one_step() {
     assert_eq!(new.name(), get(p, "o1").name());
     assert_eq!(new.twin(), Some(&id("o1")));
     assert_eq!(get(p, "o1").twin(), Some(new.id()));
-    assert_eq!(h.app.editing(), Some(new.id()), "the twin is selected");
+    // The editor shows the side shown: the original stays open, its
+    // strip naming the twin, and the side switch stays.
     assert_eq!(h.app.face(), Face::Top, "the side switch stays");
+    assert_ne!(h.app.editing(), Some(new.id()));
 }
 
 /// Capability 195, acceptance 226: a Through Profile's item reads *…, to
@@ -136,7 +136,10 @@ fn copy_of_a_through_profile_goes_to_the_middle() {
 fn the_menu_offers_and_refuses() {
     let strings = Strings::english();
     let one = sample(false, Some(Depth::Mm(5.0)));
-    assert_eq!(twins::menu(&one, &strings, &id("o1")), twins::TwinMenu::default());
+    assert_eq!(
+        twins::menu(&one, &strings, &id("o1")),
+        twins::TwinMenu::default()
+    );
 
     let mut p = sample(true, Some(Depth::Mm(5.0)));
     let mut carve = sample_v_carve();
@@ -222,7 +225,13 @@ fn link_to_lists_what_changes() {
 fn unlink_delete_both_and_delete() {
     let (mut h, new) = pair(Depth::Mm(5.0));
     one_step(&mut h, Command::Unlink(new.clone()), "Unlink “Cut out”");
-    assert!(h.app.project().operations.iter().all(|o| o.twin().is_none()));
+    assert!(
+        h.app
+            .project()
+            .operations
+            .iter()
+            .all(|o| o.twin().is_none())
+    );
     h.app.undo();
     one_step(
         &mut h,
@@ -308,7 +317,7 @@ fn differing_twins_offer_take_the_tops_and_the_bottoms() {
     )
     .expect("a fix");
     assert!(
-        fix.lines.iter().any(|l| l.contains("depth_mm")),
+        fix.lines.iter().any(|l| l.contains("differ in Depth")),
         "{:?}",
         fix.lines
     );
@@ -357,7 +366,8 @@ fn a_broken_link_offers_unlink() {
 #[test]
 fn the_add_twins_note() {
     let mut p = sample(true, Some(Depth::Mm(5.0)));
-    p.operations.push(Operation::SurfaceRough(sample_surface_rough()));
+    p.operations
+        .push(Operation::SurfaceRough(sample_surface_rough()));
     let strings = Strings::english();
     assert_eq!(
         twins::add_twins_note(&p, &strings).as_deref(),
@@ -384,7 +394,10 @@ fn the_add_twins_note() {
 fn on_both_sides_adds_a_pair() {
     let p = sample(true, Some(Depth::Mm(5.0)));
     assert_eq!(
-        twins::both_sides_kinds(&p, &[Kind::Profile, Kind::SurfaceRough, Kind::SurfaceFinish]),
+        twins::both_sides_kinds(
+            &p,
+            &[Kind::Profile, Kind::SurfaceRough, Kind::SurfaceFinish]
+        ),
         [Kind::SurfaceRough, Kind::SurfaceFinish]
     );
     let mut one = p.clone();

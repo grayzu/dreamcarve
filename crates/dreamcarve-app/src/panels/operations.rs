@@ -79,7 +79,96 @@ pub(crate) fn list(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
         panels::side::empty_sentence(ui, app.strings().get(StrKey::OperationsNoneOnSide));
         return;
     }
+    add_twins_note(ui, state, out);
     rows(ui, state, out);
+}
+
+/// The *Add twins* note above the list (twins-and-through capability
+/// 190): in place, with **Add twins** and a close button, while a
+/// top-side surface operation of a two-sided project has no twin and
+/// the note has not been closed this session.
+fn add_twins_note(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
+    let app = state.app;
+    if app.add_twins_dismissed() {
+        return;
+    }
+    let Some(note) = dc_app::twins::add_twins_note(app.project(), app.strings()) else {
+        return;
+    };
+    let strings = app.strings();
+    let add = crate::widgets::row::StripButton {
+        label: strings.get(StrKey::TwinsAddTwins),
+        help: strings.get(StrKey::TwinsAddTwinsHelp),
+        primary: true,
+    };
+    let close = crate::widgets::row::StripButton {
+        label: strings.get(StrKey::TwinsCloseNote),
+        help: strings.get(StrKey::TwinsCloseNote),
+        primary: false,
+    };
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::symmetric(16, 4))
+        .show(ui, |ui| {
+            match crate::widgets::row::info_strip(ui, &note, &[], &[add, close]) {
+                Some(0) => out.push(Action::run(Command::AddTwins)),
+                Some(_) => out.push(Action::DismissAddTwins),
+                None => {}
+            }
+        });
+}
+
+/// A row menu's twin items (capabilities 190 and 192): *Copy to the
+/// other side*, *Link to…* and its submenu, or *Unlink* and *Delete
+/// both*; each disabled one with its reason under it.
+fn twin_items(ui: &mut Ui, state: &FrameState<'_>, id: &OperationId, out: &mut Vec<Action>) {
+    let strings = state.app.strings();
+    let menu = dc_app::twins::menu(state.app.project(), strings, id);
+    let mut item = |ui: &mut Ui, item: &dc_app::twins::Item| {
+        let response = ui.add_enabled(item.command.is_some(), egui::Button::new(&item.label));
+        let response = match &item.hover {
+            Some(hover) => response.on_hover_text(hover).on_disabled_hover_text(hover),
+            None => response,
+        };
+        if let Some(line) = &item.line {
+            muted(ui, line);
+        } else if let Some(why) = &item.refused {
+            muted(ui, why);
+        }
+        if response.clicked()
+            && let Some(command) = &item.command
+        {
+            out.push(Action::run(command.clone()));
+            ui.close();
+        }
+    };
+    if let Some(copy) = &menu.copy {
+        item(ui, copy);
+    }
+    if let Some(links) = &menu.link {
+        ui.menu_button(strings.get(StrKey::TwinsLink), |ui| {
+            ui.set_min_width(MENU_PX);
+            for link in links {
+                item(ui, link);
+            }
+        });
+    }
+    for shown in [&menu.unlink, &menu.delete_both].into_iter().flatten() {
+        item(ui, shown);
+    }
+}
+
+/// `text` small and muted: a menu item's second line.
+fn muted(ui: &mut Ui, text: &str) {
+    let palette = Palette::current(ui);
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(text)
+                .text_style(TextStyle::Small)
+                .color(palette.text_secondary),
+        )
+        .wrap()
+        .selectable(false),
+    );
 }
 
 /// *Add ▾*, *Duplicate*, *Delete*. Only *Add* has an icon: the three fit
@@ -178,6 +267,21 @@ pub(crate) fn add_menu(
             ui.close();
         }
     }
+    // In a two-sided project, the surface kinds again, on both sides
+    // (twins-and-through capability 190).
+    for kind in dc_app::twins::both_sides_kinds(project, &menu.available) {
+        let label = strings.fmt(
+            StrKey::TwinsBothSides,
+            &[("kind", strings.get(kind.label()))],
+        );
+        if kind_item_named(ui, strings, kind, &label, true, None).clicked() {
+            out.push(Action::AddOnBothSides {
+                kind,
+                targets: selected.to_vec(),
+            });
+            ui.close();
+        }
+    }
     if !menu.available.is_empty() && !menu.unavailable.is_empty() {
         ui.separator();
     }
@@ -195,8 +299,26 @@ fn kind_item(
     enabled: bool,
     reason: Option<&str>,
 ) -> egui::Response {
+    kind_item_named(
+        ui,
+        strings,
+        kind,
+        strings.get(kind.label()),
+        enabled,
+        reason,
+    )
+}
+
+/// [`kind_item`] under the name `name`.
+fn kind_item_named(
+    ui: &mut Ui,
+    _strings: &Strings,
+    kind: Kind,
+    name: &str,
+    enabled: bool,
+    reason: Option<&str>,
+) -> egui::Response {
     let palette = Palette::current(ui);
-    let name = strings.get(kind.label());
     let height = if reason.is_some() { 44.0 } else { 32.0 };
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(MENU_PX, height),
@@ -415,6 +537,8 @@ fn list_row(ui: &mut Ui, state: &FrameState<'_>, row: &ListRow, out: &mut Vec<Ac
                 ui.close();
             }
         }
+        // Twins (twins-and-through capabilities 190 and 192).
+        twin_items(ui, state, &row.id, out);
         // A Profile's tab request, placed as `tabs place` places it (#546).
         let requested = state.app.project().operations.iter().any(|o| {
             o.id() == &row.id && matches!(o, dc_project::Operation::Profile(p) if p.tabs.is_some())
@@ -523,15 +647,54 @@ fn list_row(ui: &mut Ui, state: &FrameState<'_>, row: &ListRow, out: &mut Vec<Ac
     }
     let _ = eye.on_hover_text(eye_name);
 
+    // A twin's link glyph (twins-and-through capability 193): its hover
+    // names the twin, and a click turns the side switch and opens it.
+    let mark = dc_app::twins::mark(state.app.project(), strings, &row.id);
+    let mut left = glyph_rect.right() + 8.0;
+    if let Some(mark) = &mark {
+        let link_rect = cell(left);
+        let link = ui.interact(
+            link_rect.expand(4.0),
+            Id::unique(("dc.operations.twin", row.id.as_str())),
+            Sense::click(),
+        );
+        link.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &mark.hover));
+        let colour = if link.hovered() {
+            palette.text_primary
+        } else {
+            palette.text_secondary
+        };
+        glyph(ui, link_rect, Icon::Link, colour);
+        if link.clicked() {
+            out.push(Action::ShowSide(mark.twin_face));
+            out.push(Action::EditOperation(mark.twin.clone()));
+        }
+        let _ = link.on_hover_text(&mark.hover);
+        left = link_rect.right() + 6.0;
+    }
     // Name over kind and tool; a disabled operation's in text.secondary.
-    let left = glyph_rect.right() + 8.0;
     let width = (eye_rect.left() - 8.0 - left).max(0.0);
     let name_colour = if row.enabled {
         palette.text_primary
     } else {
         palette.text_secondary
     };
-    let name = truncated(ui, &row.name, &TextStyle::Body, name_colour, width);
+    // A twin's other side, muted, after its name.
+    let side = mark.as_ref().map(|mark| {
+        ui.painter().layout_no_wrap(
+            mark.side.clone(),
+            TextStyle::Small.resolve(ui.style()),
+            palette.text_secondary,
+        )
+    });
+    let side_px = side.as_ref().map_or(0.0, |g| g.size().x + 6.0);
+    let name = truncated(
+        ui,
+        &row.name,
+        &TextStyle::Body,
+        name_colour,
+        (width - side_px).max(0.0),
+    );
     // An operation that cuts nothing says so in the warning's colour.
     let detail_colour = if row.cuts_nothing {
         palette.status_warning.text
@@ -542,8 +705,17 @@ fn list_row(ui: &mut Ui, state: &FrameState<'_>, row: &ListRow, out: &mut Vec<Ac
     // Two lines, 2 px apart, centred in the row.
     let top = rect.center().y - (name.size().y + 2.0 + detail.size().y) / 2.0;
     let detail_top = top + name.size().y + 2.0;
+    let name_right = left + name.size().x;
+    let name_bottom = top + name.size().y;
     ui.painter()
         .galley(egui::pos2(left, top), name, name_colour);
+    if let Some(side) = side {
+        ui.painter().galley(
+            egui::pos2(name_right + 6.0, name_bottom - side.size().y),
+            side,
+            palette.text_secondary,
+        );
+    }
     ui.painter()
         .galley(egui::pos2(left, detail_top), detail, detail_colour);
     slot

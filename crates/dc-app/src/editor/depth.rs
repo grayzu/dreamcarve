@@ -88,6 +88,24 @@ fn length(value_mm: f64, project_units: Units) -> String {
     units::format(value_mm, project_units, decimals)
 }
 
+/// The one-click choices the empty depth field of `op` offers beside
+/// its prompt (capability 195): in a two-sided project **To the
+/// middle** first, then **Through**; one-sided, Through alone. Empty
+/// when a depth is set, and for a kind with no choice: a depth is never
+/// defaulted, only offered.
+#[must_use]
+pub fn offers(project: &Project, op: &Operation) -> Vec<Choice> {
+    if set_depth(op) != Some(None) {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(2);
+    if middle_offered(project, op) {
+        out.push(Choice::Middle);
+    }
+    out.push(Choice::Through);
+    out
+}
+
 /// What the depth field of `op` shows beside its number; `None` for an
 /// operation with no depth choice.
 #[must_use]

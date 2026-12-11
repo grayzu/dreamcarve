@@ -374,6 +374,14 @@ pub(crate) enum Action {
         targets: Vec<dc_project::InstanceId>,
         pictures: Vec<dc_project::BitmapId>,
     },
+    /// *Add ▸ kind on both sides* on these shapes (twins-and-through
+    /// capability 190): the operation on the side shown and its twin.
+    AddOnBothSides {
+        kind: dc_app::operations::Kind,
+        targets: Vec<dc_project::InstanceId>,
+    },
+    /// The *Add twins* note's close button: hidden for the session.
+    DismissAddTwins,
     /// An operation row's eye: its toolpath hidden or shown (view state).
     ToggleOperationHidden(dc_project::OperationId),
     /// A Warnings row was clicked: what it names selected, and the step
@@ -2518,6 +2526,23 @@ impl Shell {
                     }
                 }
             }
+            Action::AddOnBothSides { kind, targets } => {
+                let app = &self.app;
+                let added = dc_app::twins::add_on_both_sides(
+                    app.project(),
+                    app.strings(),
+                    kind,
+                    &targets,
+                    app.face(),
+                );
+                if let Some(command) = added
+                    && let Err(e) = self.app.run(command)
+                {
+                    self.message = Some(e.to_string());
+                }
+                self.go_to(Step::Operations);
+            }
+            Action::DismissAddTwins => self.app.dismiss_add_twins(),
             Action::ToggleOperationHidden(id) => self.app.toggle_hidden(&id),
             Action::EditForShape(op) => {
                 if let Some(op) = &op {

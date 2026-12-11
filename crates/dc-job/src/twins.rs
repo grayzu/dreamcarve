@@ -286,6 +286,30 @@ pub fn unlink(project: &Project, id: &OperationId) -> Result<Project, TwinError>
     Ok(next)
 }
 
+/// **Take the top's** and **Take the bottom's**, the fixes of
+/// `twin_differs` (capability 194): the twin of `from` takes `from`'s
+/// shared settings and keeps its own; the link stays.
+///
+/// # Errors
+///
+/// [`TwinError::UnknownOperation`], [`TwinError::NotTwinned`], and what
+/// [`carried`] refuses (another kind, a `rest_of` with no twin).
+pub fn take(project: &Project, from: &OperationId) -> Result<Project, TwinError> {
+    let op = find(project, from)?;
+    let Some(twin) = op.twin() else {
+        return Err(TwinError::NotTwinned {
+            name: op.name().to_owned(),
+        });
+    };
+    let other = find(project, twin)?;
+    let taken = carried(project, op, other)?;
+    let mut next = project.clone();
+    if let Some(slot) = next.operations.iter_mut().find(|o| o.id() == twin) {
+        *slot = taken;
+    }
+    Ok(next)
+}
+
 /// Removes operation `id`; the other of its pair stays, unlinked
 /// (capability 192).
 ///

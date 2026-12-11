@@ -221,6 +221,7 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, op: &Operation, out: &mu
                 }
             });
     }
+    twin_strips(ui, &cx, out);
     let kind = Kind::of(op);
     let opening = opens_now(ui, op, &cx.located);
     crate::widgets::scroll::show(
@@ -275,6 +276,65 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, op: &Operation, out: &mu
                 });
         },
     );
+}
+
+/// A twin's strip under the header (twins-and-through capability 193),
+/// with **Go to twin** and **Unlink**; and a link that is broken, or
+/// twins that differ, with their fixes in place (capability 194).
+fn twin_strips(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
+    let strings = cx.strings;
+    let id = cx.op.id();
+    if let Some(fix) = dc_app::twins::fix(cx.project, strings, cx.findings, cx.op) {
+        let buttons: Vec<row::StripButton<'_>> = fix
+            .actions
+            .iter()
+            .enumerate()
+            .map(|(k, (label, _))| row::StripButton {
+                label,
+                help: label,
+                primary: k == 0,
+            })
+            .collect();
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(16, 4))
+            .show(ui, |ui| {
+                let title = strings.get(StrKey::TwinsFixTitle);
+                if let Some(pressed) = row::error_strip(ui, title, &fix.lines, &buttons)
+                    && let Some((_, command)) = fix.actions.get(pressed)
+                {
+                    out.push(Action::run(command.clone()));
+                }
+            });
+        return;
+    }
+    let (Some(text), Some(mark)) = (
+        dc_app::twins::strip(cx.project, strings, id),
+        dc_app::twins::mark(cx.project, strings, id),
+    ) else {
+        return;
+    };
+    let go = row::StripButton {
+        label: strings.get(StrKey::TwinsGoTo),
+        help: strings.get(StrKey::TwinsGoToHelp),
+        primary: false,
+    };
+    let unlink = row::StripButton {
+        label: strings.get(StrKey::TwinsUnlink),
+        help: strings.get(StrKey::TwinsUnlinkHelp),
+        primary: false,
+    };
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::symmetric(16, 4))
+        .show(ui, |ui| {
+            match row::info_strip(ui, &text, &[], &[go, unlink]) {
+                Some(0) => {
+                    out.push(Action::ShowSide(mark.twin_face));
+                    out.push(Action::EditOperation(mark.twin.clone()));
+                }
+                Some(_) => out.push(Action::run(Command::Unlink(id.clone()))),
+                None => {}
+            }
+        });
 }
 
 /// The groups of `op` to open this frame: those holding a located error
@@ -599,6 +659,10 @@ fn render(
     // plain depth past the stock with *Make it Through* (capabilities
     // 197 and 198): in place, nothing changed until a button is pressed.
     if row.key == editor::depth::KEY {
+        // An unset depth is never defaulted, only offered: To the middle
+        // first in a two-sided project, then Through (twins-and-through
+        // capability 195), one click each.
+        depth_offers(ui, cx, out);
         if let Some(note) = editor::depth::shown(cx.project, cx.strings, cx.op)
             .and_then(|shown| shown.needs_thickness)
         {
@@ -628,6 +692,41 @@ fn render(
         }
         ui.data_mut(|d| d.remove::<(OperationId, String)>(focus_id()));
     }
+}
+
+/// The empty depth field's one-click choices
+/// ([`editor::depth::offers`]), quiet buttons under the field, each
+/// named *Set* and its choice.
+fn depth_offers(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
+    let offers = editor::depth::offers(cx.project, cx.op);
+    if offers.is_empty() {
+        return;
+    }
+    let items = editor::depth::menu(cx.project, cx.strings, cx.op);
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(row::FIELD_COLUMN_PX);
+        for choice in offers {
+            let Some(item) = items.iter().find(|item| item.choice == choice) else {
+                continue;
+            };
+            let name = cx
+                .strings
+                .fmt(StrKey::TwinsOffer, &[("choice", &item.label)]);
+            let spec = ButtonSpec::new(ButtonKind::Secondary, &item.label)
+                .tooltip(&item.line)
+                .named(&name)
+                .height(28.0);
+            if button(ui, spec).clicked() {
+                let taken = editor::depth::choose(cx.project, cx.op, choice);
+                commit(
+                    ui,
+                    control_id(cx.op, editor::depth::KEY).with("refused"),
+                    taken,
+                    out,
+                );
+            }
+        }
+    });
 }
 
 /// Whether a row of `kind` is a typed field, which can show the
