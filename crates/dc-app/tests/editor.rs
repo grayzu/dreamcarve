@@ -4831,3 +4831,56 @@ fn depth_says_when_the_cut_goes_through() {
     set(&mut h, "depth_mm", "6");
     assert!(under_depth(&h).is_empty());
 }
+
+/// Capability 200 (both-ways addendum, slice 52): the Direction help of
+/// a Pocket and a Surface Rough says that raster lines are cut back and
+/// forth whatever the Direction, and that Direction sets the rings; a
+/// Profile's keeps the plain milling-mode help.
+#[test]
+fn raster_direction_help_says_lines_alternate() {
+    use dc_project::test_support::{sample_pocket, sample_surface_rough};
+    let strings = Strings::english();
+    for op in [
+        Operation::Pocket(sample_pocket()),
+        Operation::SurfaceRough(sample_surface_rough()),
+    ] {
+        let help = strings.get(row_of(&op, "direction").help);
+        assert!(help.contains("back and forth"), "{}: {help}", op.name());
+        assert!(help.contains("rings"), "{}: {help}", op.name());
+    }
+    let profile = dc_project::test_support::sample_project().operations[0].clone();
+    assert!(matches!(profile, Operation::Profile(_)));
+    let help = strings.get(row_of(&profile, "direction").help);
+    assert!(!help.contains("back and forth"), "{help}");
+}
+
+/// F3-6 (both-ways addendum, slice 52): a Surface Rough cut in raster
+/// lines shows, under its Direction, that the lines already alternate;
+/// with Offset rings it shows nothing there.
+#[test]
+fn rough_direction_note_is_shown() {
+    use dc_project::test_support::{relief_project, sample_surface_rough};
+    let strings = Strings::english();
+    let project = relief_project();
+    let raster = Operation::SurfaceRough(dc_project::SurfaceRoughOp {
+        clearance: dc_project::ClearanceStrategy::Raster { angle_deg: 0.0 },
+        ..sample_surface_rough()
+    });
+    let (lines, alert) = texts(&editor::notes(
+        &project,
+        &strings,
+        &raster,
+        &editor::Slot::of(row_of(&raster, "direction")),
+    ));
+    assert!(!alert);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("back and forth"), "{lines:?}");
+    let offset = Operation::SurfaceRough(sample_surface_rough());
+    let (lines, _) = texts(&editor::notes(
+        &project,
+        &strings,
+        &offset,
+        &editor::Slot::of(row_of(&offset, "direction")),
+    ));
+    assert!(lines.is_empty(), "{lines:?}");
+}

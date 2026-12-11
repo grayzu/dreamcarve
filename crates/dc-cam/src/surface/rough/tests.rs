@@ -1988,3 +1988,42 @@ fn a_heightmaps_section_holds_every_section_above() {
     }
     assert!(levels >= 8, "{levels}");
 }
+
+/// Acceptance 230 (capability 200): a Surface Rough's raster lines are
+/// cut back and forth whatever the Direction. Under Conventional and
+/// under Climb, the long straight cuts along the raster's angle run in
+/// both senses; Direction sets only the wall rings.
+#[test]
+fn rough_raster_lines_run_both_ways_under_either_direction() {
+    let stood = stood(mesa(), Point::new(50.0, 40.0), 0.0, 18.0);
+    for direction in [CutDirection::Conventional, CutDirection::Climb] {
+        let op = SurfaceRoughOp {
+            boundary: Boundary::WholeStock,
+            clearance: ClearanceStrategy::Raster { angle_deg: 0.0 },
+            direction,
+            ..rough()
+        };
+        let (toolpath, _) = generated(&stood.project, &op);
+        let (mut plus, mut minus) = (0usize, 0usize);
+        let mut at = toolpath
+            .moves
+            .first()
+            .map_or(Point3::new(0.0, 0.0, 0.0), |m| m.to);
+        for mv in &toolpath.moves {
+            let (dx, dy) = (mv.to.x - at.x, mv.to.y - at.y);
+            // A raster line: a level cut along X longer than 5 mm.
+            if mv.is_cut() && dy.abs() < 1e-9 && (mv.to.z - at.z).abs() < 1e-9 && dx.abs() > 5.0 {
+                if dx > 0.0 {
+                    plus += 1;
+                } else {
+                    minus += 1;
+                }
+            }
+            at = mv.to;
+        }
+        assert!(
+            plus > 3 && minus > 3,
+            "{direction:?}: {plus} raster lines toward +X, {minus} toward −X"
+        );
+    }
+}
