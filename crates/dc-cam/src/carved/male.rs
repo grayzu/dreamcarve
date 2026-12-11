@@ -327,6 +327,11 @@ pub fn male_of(project: &Project, op: &InlayOp) -> Result<Male, CamError> {
 /// board as [`male_of`] reads it, so it is the band the male is cut to
 /// wherever the design is on the stock.
 ///
+/// The footprint is plan only: no Z plays a part in it, so it needs no
+/// male board thickness. With none set it is read on a board as thick as
+/// the stock, and the female (and its flush-up) exports alone; the male's
+/// own programs still refuse a board with no thickness.
+///
 /// # Errors
 ///
 /// What the Inlay's values and the geometry refuse, and
@@ -340,7 +345,10 @@ pub fn footprint_of(project: &Project, op: &InlayOp) -> Result<Vec<Region>, CamE
     let back = transform
         .inverse()
         .ok_or_else(|| CamError::internal("the male's transform cannot be undone"))?;
-    let male = project.on_male_board(op);
+    let mut male = project.on_male_board(op);
+    if male.stock.thickness_mm.is_none() {
+        male.stock.thickness_mm = project.stock.thickness_mm;
+    }
     let mut ignored = Vec::new();
     let on_board = crate::inlay::side_on_board(&male, op, Board::Male, &mut ignored)?;
     placed_regions(&on_board.band_edge, back)
