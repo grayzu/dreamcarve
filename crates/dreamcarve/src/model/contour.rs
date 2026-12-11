@@ -10,7 +10,7 @@ use std::path::Path;
 
 use dc_import::contour::read_regions;
 use dc_job::model::{
-    ContourChoice, ContourEdit, ContourFile, ModelEdit, Placed, Span, change_contour,
+    ContourChoice, ContourEdit, ContourFile, ModelEdit, Placed, SourceFile, Span, change_contour,
     contour_model, natural_order, place_contour_model, region_table,
 };
 use dc_project::{ContourModel, Model, ModelShape, Project, Units};
@@ -67,7 +67,7 @@ pub fn place(
     project: &Project,
     args: &ModelAddArgs,
     name: String,
-) -> Result<(Placed, Vec<String>), Failure> {
+) -> Result<(Placed, Vec<String>, SourceFile), Failure> {
     let options = &args.options;
     if args.units.is_some() || options.up.is_some() || options.flip {
         return Err(Failure::usage(
@@ -171,9 +171,13 @@ pub fn place(
             .map_err(refused)?;
         }
     }
-    let source = files.first().and_then(|f| f.source.as_ref());
-    let placed = place_contour_model(project, &name, source, model, span).map_err(refused)?;
-    Ok((placed, noted))
+    let source = files
+        .first()
+        .and_then(|f| f.source.clone())
+        .ok_or_else(|| Failure::usage("name the model's file"))?;
+    let placed =
+        place_contour_model(project, &name, Some(&source), model, span).map_err(refused)?;
+    Ok((placed, noted, source))
 }
 
 /// The file's name, as its region's key and the model's list show it.

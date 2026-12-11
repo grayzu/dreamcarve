@@ -280,32 +280,16 @@ fn add_contour(args: &ModelAddArgs, first: &Path) -> Result<(), Failure> {
     let (project, warnings) = place_requests(&raw).map_err(Failure::error)?;
     crate::tabs::print_warnings(&warnings);
     let name = args.name.clone().unwrap_or_else(|| model_name(first));
-    let (placed, notes) = contour::place(&project, args, name)?;
+    let (placed, notes, first_source) = contour::place(&project, args, name)?;
     for note in notes {
         errln!("warning: {note}");
     }
     let project = add(&project, &placed).map_err(Failure::error)?;
     let text = dc_project::save(&project).map_err(Failure::error)?;
     StagedFile::write(&args.dcv, text.as_bytes())?.commit()?;
-    let rows = model_rows(&project).map_err(Failure::error)?;
-    for model in &placed.models {
-        if let Some(row) = rows.iter().find(|row| row.id == model.id) {
-            outln!(
-                "Added model {} `{}` to {}: {}, from {} {}.",
-                row.id,
-                row.name,
-                args.dcv.display(),
-                describe(row),
-                args.files.len(),
-                if args.files.len() == 1 {
-                    "file"
-                } else {
-                    "files"
-                },
-            )?;
-        }
-    }
-    Ok(())
+    // What `model add` says of any model: its size and Top, from its
+    // first file, and what to do while the stock has no thickness.
+    report_added(&project, &placed.models, None, &args.dcv, &first_source)
 }
 
 /// The models of `file` placed for `project`, as the flags say.
