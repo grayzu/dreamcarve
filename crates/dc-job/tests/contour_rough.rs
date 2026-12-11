@@ -285,3 +285,61 @@ fn going_down_with_the_rest_at_the_top_nothing_round_the_lake_is_cut() {
     }
     assert!(beyond > 1_000, "{beyond}");
 }
+
+/// Capability 175 and acceptance 217: a terrace narrower than the bit
+/// is warned of (`surface_floor_collapsed`) and left, as a mesh's flat
+/// is. A 40 × 30 mm drawing, a slot 3 mm wide across it painted first
+/// and two blocks over it after, going up with the Rest at the Top: the
+/// slot's floor is 120 mm² of flat, four times the bit's disc, and half
+/// as wide as the bit.
+#[test]
+fn a_narrow_terrace_is_warned() {
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="30mm" viewBox="0 0 40 30">
+<rect id="slot" x="0" y="0" width="40" height="30" fill="#2060c0"/>
+<rect id="low" x="0" y="0" width="40" height="13.5" fill="#c04020"/>
+<rect id="high" x="0" y="16.5" width="40" height="13.5" fill="#c04020"/>
+</svg>"##;
+    let (read, _) = read_regions(svg.as_bytes(), 0).unwrap();
+    let mut project = stock();
+    project.stock.width_mm = 100.0;
+    project.stock.height_mm = 80.0;
+    let placed = place_contour(
+        &project,
+        &[ContourFile {
+            name: "slot.svg".into(),
+            read,
+            source: None,
+        }],
+        &ContourChoice {
+            name: "Slot".into(),
+            group_by: None,
+            top_mm: 0.0,
+            depth_mm: 6.0,
+            inverted: false,
+            margin_mm: 0.0,
+            rest: Some(dc_project::RestLevel::Top),
+            width_mm: None,
+        },
+    )
+    .unwrap();
+    let project = with_rough(add(&project, &placed).unwrap(), Boundary::ToModelEdge);
+    // The slot is all there is below the Top, so the rough cuts nothing
+    // at all, and says why: the flat has no room for the bit.
+    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built
+            .findings
+            .warnings
+            .iter()
+            .any(|w| w.code.as_deref() == Some("surface_floor_collapsed")),
+        "{:?}",
+        built.findings.warnings
+    );
+    // Nothing is cut at the slot's floor, 6 mm down.
+    let zs: Vec<f64> = built
+        .programs
+        .iter()
+        .flat_map(|p| cutting_zs(&p.text))
+        .collect();
+    assert!(zs.iter().all(|z| *z > -6.0 + 1e-3), "{zs:?}");
+}
