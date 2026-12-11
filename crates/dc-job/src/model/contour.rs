@@ -13,6 +13,7 @@ pub use edits::{ContourEdit, RegionRow, RegionTable, Span, change_contour, regio
 pub use edits::{invert_contour, model_format_refused, natural_order};
 
 mod edits;
+mod update;
 use crate::error::JobError;
 use dc_geometry::{MAX_COORDINATE_MM, Polyline, Region};
 use dc_import::contour::ReadRegions;
@@ -20,6 +21,7 @@ use dc_project::{
     ContourDrawing, ContourModel, GroupBy, ModelShape, Project, RestLevel, round_length_mm,
 };
 use std::sync::Arc;
+pub use update::{RegionsReport, redrawn, rematch};
 
 /// How far apart two files' pages may be and still register, mm
 /// (capability 173).

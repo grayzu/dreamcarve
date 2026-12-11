@@ -292,7 +292,12 @@ pub fn reread(name: &str, bytes: &[u8]) -> Result<Reread, String> {
              .jpg, .jpeg, .tif, .tiff)"
         )
     })?;
-    if format.is_mesh() {
+    if format == dc_import::model::ModelFormat::Svg {
+        // One file of a contour heightmap: its filled regions.
+        dc_import::contour::read_regions(bytes, 0)
+            .map(|(read, _)| Reread::Contour(read))
+            .map_err(|e| e.to_string())
+    } else if format.is_mesh() {
         dc_import::model::read_mesh(bytes, format)
             .map(Reread::Mesh)
             .map_err(|e| e.to_string())
@@ -402,6 +407,29 @@ pub fn change_text(strings: &Strings, units: Units, change: &ModelChange) -> Str
     }
     if change.outline_changed {
         parts.push(strings.get(StrKey::LinksChangeOutline).to_owned());
+    }
+    // A contour heightmap's regions (capability 179): how many changed,
+    // and the keys added and gone.
+    if let Some(regions) = &change.regions {
+        parts.push(strings.fmt(
+            StrKey::LinksChangeRegions,
+            &[
+                ("changed", &regions.changed.to_string()),
+                ("total", &regions.total.to_string()),
+            ],
+        ));
+        if !regions.added.is_empty() {
+            parts.push(strings.fmt(
+                StrKey::LinksChangeRegionsAdded,
+                &[("keys", &regions.added.join(", "))],
+            ));
+        }
+        if !regions.gone.is_empty() {
+            parts.push(strings.fmt(
+                StrKey::LinksChangeRegionsGone,
+                &[("keys", &regions.gone.join(", "))],
+            ));
+        }
     }
     if parts.is_empty() {
         parts.push(strings.get(StrKey::LinksChangeSurface).to_owned());

@@ -968,6 +968,27 @@ pub struct ModelRow {
     pub instances: Vec<InstanceId>,
 }
 
+/// Every file `model` is made from, in order: its source, then a contour
+/// heightmap's further files (one file a region; contour heightmap
+/// addendum, capability 173).
+#[must_use]
+pub fn sources_of(model: &Model) -> Vec<&ModelSource> {
+    let mut out: Vec<&ModelSource> = model.source.iter().collect();
+    if let ModelShape::Contour(contour) = &model.shape {
+        out.extend(&contour.more_sources);
+    }
+    out
+}
+
+/// [`sources_of`], to change.
+pub fn sources_of_mut(model: &mut Model) -> Vec<&mut ModelSource> {
+    let mut out: Vec<&mut ModelSource> = model.source.iter_mut().collect();
+    if let ModelShape::Contour(contour) = &mut model.shape {
+        out.extend(contour.more_sources.iter_mut());
+    }
+    out
+}
+
 /// The models of `project`, in its order.
 ///
 /// # Errors

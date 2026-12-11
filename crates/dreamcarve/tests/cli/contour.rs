@@ -229,3 +229,62 @@ fn eps_and_dxf_given_as_a_model_are_refused_by_name() {
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     assert_eq!(std::fs::read(&dcv).expect("readable"), untouched);
 }
+
+/// Capability 179 and acceptance 216 on the command line: a layer file
+/// of several changed on disk is `changed` in `model list`; `model
+/// update` takes it, keeps the custom height and says what changed; a
+/// file that gained a region says so.
+#[test]
+fn model_update_keeps_the_settings_and_says_what_changed() {
+    let dir = work_dir("contour_update");
+    let mut names = Vec::new();
+    for k in 1..=6 {
+        let name = format!("pond-stacked-L{k}.svg");
+        copy_fixture(&dir, &format!("contour/{name}"), &name);
+        names.push(name);
+    }
+    pond_project(&dir);
+    let mut argv = vec!["model", "add", "coaster.dcv"];
+    argv.extend(names.iter().map(String::as_str));
+    argv.extend(["--depth", "7.5", "--name", "Pond"]);
+    let out = run(&dir, &argv);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let out = run(
+        &dir,
+        &[
+            "model",
+            "set",
+            "coaster.dcv",
+            "Pond",
+            "--region",
+            "2",
+            "--below-top",
+            "5",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let before = load_file(&dir.join("coaster.dcv")).project;
+    // The third layer moved half a millimetre.
+    let third = dir.join("pond-stacked-L3.svg");
+    let text = std::fs::read_to_string(&third).expect("readable");
+    std::fs::write(
+        &third,
+        text.replacen("<path ", "<path transform=\"translate(0.5 0)\" ", 1),
+    )
+    .expect("written");
+    let listed = stdout(&run(&dir, &["model", "list", "coaster.dcv"]));
+    assert!(listed.contains("changed"), "{listed}");
+    let out = run(&dir, &["model", "update", "coaster.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let said = stdout(&out);
+    assert!(said.contains("regions changed: 1 of 6"), "{said}");
+    let after = load_file(&dir.join("coaster.dcv")).project;
+    let rows = |p: &Project| match &p.models.last().unwrap().shape {
+        ModelShape::Contour(c) => (c.rows.clone(), c.custom),
+        _ => panic!("a contour heightmap"),
+    };
+    assert_eq!(rows(&after), rows(&before));
+    assert_eq!(after.instances, before.instances);
+    let listed = stdout(&run(&dir, &["model", "list", "coaster.dcv"]));
+    assert!(!listed.contains("changed"), "{listed}");
+}

@@ -244,28 +244,39 @@ pub fn probe(project: &Project, project_dir: Option<&Path>) -> Vec<(ModelId, Sou
     let mut files: Vec<(&str, SourceState)> = Vec::new();
     let mut states = Vec::new();
     for model in &project.models {
-        let Some(source) = &model.source else {
+        // A contour heightmap of one file a region has several: the
+        // first that is not the same says how the model stands.
+        let sources = dc_job::model::sources_of(model);
+        if sources.is_empty() {
             continue;
-        };
-        let known = files.iter().position(|(path, _)| *path == source.path);
-        let at = known.unwrap_or_else(|| {
-            // `Changed` stands for "read, with this fingerprint" here;
-            // each model holds it to its own record below.
-            let found = match read_recorded(project_dir, &source.path) {
-                Reread::Read { stamp, .. } => SourceState::Changed(stamp),
-                Reread::Missing => SourceState::Missing,
-                Reread::Unreadable(error) => SourceState::Unreadable(error.to_string()),
-                Reread::NotFollowed(why) => SourceState::NotFollowed(why),
+        }
+        let mut model_state: Option<SourceState> = None;
+        for source in sources {
+            let known = files.iter().position(|(path, _)| *path == source.path);
+            let at = known.unwrap_or_else(|| {
+                // `Changed` stands for "read, with this fingerprint" here;
+                // each model holds it to its own record below.
+                let found = match read_recorded(project_dir, &source.path) {
+                    Reread::Read { stamp, .. } => SourceState::Changed(stamp),
+                    Reread::Missing => SourceState::Missing,
+                    Reread::Unreadable(error) => SourceState::Unreadable(error.to_string()),
+                    Reread::NotFollowed(why) => SourceState::NotFollowed(why),
+                };
+                files.push((&source.path, found));
+                files.len() - 1
+            });
+            let state = match files.get(at).map(|(_, found)| found) {
+                Some(SourceState::Changed(stamp)) => SourceState::of(source, *stamp),
+                Some(other) => other.clone(),
+                None => SourceState::Missing,
             };
-            files.push((&source.path, found));
-            files.len() - 1
-        });
-        let state = match files.get(at).map(|(_, found)| found) {
-            Some(SourceState::Changed(stamp)) => SourceState::of(source, *stamp),
-            Some(other) => other.clone(),
-            None => SourceState::Missing,
-        };
-        states.push((model.id.clone(), state));
+            if model_state.is_none() || model_state == Some(SourceState::Same) {
+                model_state = Some(state);
+            }
+        }
+        if let Some(state) = model_state {
+            states.push((model.id.clone(), state));
+        }
     }
     states
 }

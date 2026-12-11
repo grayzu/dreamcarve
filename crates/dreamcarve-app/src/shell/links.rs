@@ -901,6 +901,15 @@ impl Poller {
                 continue;
             }
             self.followed.insert(path.clone(), stamp);
+            // A contour heightmap whose regions no longer match its rows
+            // by key is offered, never taken unasked (contour heightmap
+            // addendum, capability 179).
+            if let Some(held) = self.held.get(&path)
+                && update(app.project(), &path, &held.file, held.stamp)
+                    .is_ok_and(|found| !found.keys_match())
+            {
+                continue;
+            }
             let said = self.update(app, &path, now_s);
             // Not asked for, so it is said where it is seen (capability
             // 139): the status bar, as well as the line.

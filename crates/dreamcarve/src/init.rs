@@ -241,6 +241,13 @@ fn init_model(args: &InitArgs, post: dc_project::PostProcessorRef) -> Result<Exi
             project_from::heightmap(heights, &choice, Some(&source), post, display_units)
                 .map_err(refused)?
         }
+        // `is_model` keeps an SVG a drawing: `init` never reads one as a
+        // model (contour heightmap addendum, capability 180).
+        ModelFile::Contour(_) => {
+            return Err(Failure::usage(
+                "an SVG given to `init` is a drawing; add it as a model with `dreamcarve model add`",
+            ));
+        }
     };
     let text = dc_project::save(&project).map_err(Failure::error)?;
     write_new(&output, text.as_bytes())?;

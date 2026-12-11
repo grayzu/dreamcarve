@@ -89,6 +89,8 @@ pub enum ModelFile {
     Mesh(MeshFile),
     /// A picture of heights.
     Heights(HeightsFile),
+    /// An SVG's filled regions: one file of a contour heightmap.
+    Contour(dc_import::contour::ReadRegions),
 }
 
 /// Reads `bytes`, the file at `path`, as a model: what it is by its
@@ -104,7 +106,10 @@ pub fn read_model(path: &Path, bytes: &[u8]) -> Result<ModelFile, Failure> {
         ))
     })?;
     let cannot = |e| Failure::error(format!("cannot import {}: {e}", path.display()));
-    let (file, notes) = if format.is_mesh() {
+    let (file, notes) = if format == ModelFormat::Svg {
+        let (read, notes) = dc_import::contour::read_regions(bytes, 0).map_err(cannot)?;
+        (ModelFile::Contour(read), notes)
+    } else if format.is_mesh() {
         let file = read_mesh(bytes, format).map_err(cannot)?;
         let notes = file.notes.clone();
         (ModelFile::Mesh(file), notes)
@@ -319,6 +324,9 @@ fn place(
             let choice = mesh_choice(name, args.units, sized, &args.options)?;
             place_mesh(project, mesh, &choice, Some(source)).map_err(refused)
         }
+        ModelFile::Contour(_) => Err(Failure::usage(
+            "an SVG is added as a contour heightmap: name it with `model add` alone",
+        )),
         ModelFile::Heights(heights) => {
             if args.units.is_some() {
                 return Err(Failure::usage(
@@ -481,9 +489,13 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
     };
     let mut paths: Vec<&str> = Vec::new();
     match named {
-        Some(model) => match &model.source {
-            Some(source) => paths.push(&source.path),
-            None => {
+        Some(model) => match dc_job::model::sources_of(model).as_slice() {
+            [_, ..] => {
+                for source in dc_job::model::sources_of(model) {
+                    paths.push(&source.path);
+                }
+            }
+            [] => {
                 return Err(Failure::usage(format!(
                     "model `{}` has no source file to update from: `dreamcarve model relink` \
                      gives it one",
@@ -492,7 +504,7 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
             }
         },
         None => {
-            for source in start.models.iter().filter_map(|m| m.source.as_ref()) {
+            for source in start.models.iter().flat_map(dc_job::model::sources_of) {
                 if !paths.contains(&source.path.as_str()) {
                     paths.push(&source.path);
                 }
@@ -505,7 +517,11 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
     let mut lines = Vec::new();
     let mut added: Vec<(Placed, SourceFile)> = Vec::new();
     for path in paths {
-        let from_file = |model: &&Model| model.source.as_ref().is_some_and(|s| s.path == path);
+        let from_file = |model: &&Model| {
+            dc_job::model::sources_of(model)
+                .iter()
+                .any(|s| s.path == path)
+        };
         let reread = match &args.from {
             // A file the user names is read wherever it is.
             Some(file) => {
@@ -568,7 +584,11 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
             .models
             .iter()
             .filter(from_file)
-            .filter(|model| !model.source.as_ref().is_some_and(|s| stamp.is_of(s)))
+            .filter(|model| {
+                !dc_job::model::sources_of(model)
+                    .iter()
+                    .any(|s| s.path == path && stamp.is_of(s))
+            })
             .map(|model| model.id.clone())
             .collect();
         // A file that has not changed is not read as a model, unless a
@@ -579,6 +599,7 @@ fn update_models(args: &ModelUpdateArgs) -> Result<(), Failure> {
         let reread = match read_model(&file, &bytes)? {
             ModelFile::Mesh(mesh) => Reread::Mesh(mesh),
             ModelFile::Heights(heights) => Reread::Heights(heights),
+            ModelFile::Contour(read) => Reread::Contour(read),
         };
         // The file as the user knows it: the one named, else the recorded.
         let shown = args

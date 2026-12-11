@@ -41,6 +41,9 @@ pub enum Reread {
     Mesh(MeshFile),
     /// A picture of heights.
     Heights(HeightsFile),
+    /// One SVG of a contour heightmap, its filled regions (contour
+    /// heightmap addendum, capability 179).
+    Contour(dc_import::contour::ReadRegions),
 }
 
 /// One instance of a model that an update changes: its bottom moves so
@@ -79,6 +82,9 @@ pub struct ModelChange {
     pub z_mm: (f64, f64),
     /// Whether the outline is another.
     pub outline_changed: bool,
+    /// For a contour heightmap, how its regions stand against its rows:
+    /// matched by key, or what was added and what is gone.
+    pub regions: Option<super::contour::RegionsReport>,
 }
 
 impl ModelChange {
@@ -92,6 +98,9 @@ impl ModelChange {
         }
         if self.outline_changed {
             parts.push("outline changed".to_owned());
+        }
+        if let Some(regions) = &self.regions {
+            parts.push(regions.line());
         }
         if parts.is_empty() {
             parts.push("surface changed".to_owned());
@@ -143,6 +152,16 @@ impl Update {
     pub fn is_empty(&self) -> bool {
         self.changes.is_empty() && self.same.is_empty()
     }
+
+    /// Whether every contour heightmap it changes still matches its rows
+    /// by key (capability 179): only then may following (capability 139)
+    /// take it unasked; otherwise it is offered.
+    #[must_use]
+    pub fn keys_match(&self) -> bool {
+        self.changes
+            .iter()
+            .all(|change| change.regions.as_ref().is_none_or(|r| r.matched))
+    }
 }
 
 /// What the file recorded as `path`, read again as `file` with the
@@ -161,7 +180,7 @@ pub fn update(
     file: &Reread,
     stamp: SourceStamp,
 ) -> Result<Update, JobError> {
-    let from_file = |model: &&Model| model.source.as_ref().is_some_and(|s| s.path == path);
+    let from_file = |model: &&Model| super::sources_of(model).iter().any(|s| s.path == path);
     let models: Vec<&Model> = project.models.iter().filter(from_file).collect();
     if models.is_empty() {
         return Err(JobError::NoModelFrom {
@@ -174,6 +193,12 @@ pub fn update(
         let (was, now) = match (&model.shape, file) {
             (ModelShape::Mesh(_), Reread::Heights(_)) => ("mesh", "picture of heights"),
             (ModelShape::Heightmap(_), Reread::Mesh(_)) => ("heightmap", "mesh"),
+            (ModelShape::Contour(_), Reread::Mesh(_)) => ("contour heightmap", "mesh"),
+            (ModelShape::Contour(_), Reread::Heights(_)) => {
+                ("contour heightmap", "picture of heights")
+            }
+            (ModelShape::Mesh(_), Reread::Contour(_)) => ("mesh", "drawing"),
+            (ModelShape::Heightmap(_), Reread::Contour(_)) => ("heightmap", "drawing"),
             _ => continue,
         };
         return Err(JobError::ModelKindChanged {
@@ -216,6 +241,23 @@ pub fn update(
                     continue;
                 }
                 new_heightmap(model, heightmap, file)?.map(ModelShape::Heightmap)
+            }
+            (ModelShape::Contour(contour), Reread::Contour(read)) => {
+                let file = super::sources_of(model)
+                    .iter()
+                    .position(|s| s.path == path)
+                    .and_then(|k| u32::try_from(k).ok())
+                    .unwrap_or(0);
+                let drawing = super::contour::redrawn(contour, file, read)?;
+                let (next, report) = super::contour::rematch(contour, drawing);
+                if *next.drawing == *contour.drawing && next.rows == contour.rows {
+                    found.same.push(model.id.clone());
+                    continue;
+                }
+                let mut change = change(project, model, ModelShape::Contour(next))?;
+                change.regions = Some(report);
+                found.changes.push(change);
+                continue;
             }
             // Refused above.
             _ => continue,
@@ -355,6 +397,7 @@ fn change(project: &Project, model: &Model, shape: ModelShape) -> Result<ModelCh
         outline,
         instances,
         z_mm,
+        regions: None,
     })
 }
 
@@ -384,8 +427,12 @@ pub fn apply_update(project: &Project, update: &Update) -> Result<Project, JobEr
             .iter_mut()
             .find(|m| m.id == *id)
             .ok_or_else(|| JobError::UnknownModel { id: id.clone() })?;
-        let Some(source) = model.source.as_mut().filter(|s| s.path == update.path) else {
-            return Err(stale(&model.name));
+        let name = model.name.clone();
+        let Some(source) = super::sources_of_mut(model)
+            .into_iter()
+            .find(|s| s.path == update.path)
+        else {
+            return Err(stale(&name));
         };
         source.bytes = update.stamp.bytes;
         source.fnv1a_64 = update.stamp.hex();
@@ -402,6 +449,14 @@ pub fn apply_update(project: &Project, update: &Update) -> Result<Project, JobEr
                     return Err(stale(&change.name));
                 }
                 model.shape = change.shape.clone();
+                // A contour heightmap's further files are in its shape:
+                // the one read keeps its new fingerprint.
+                for source in super::sources_of_mut(model) {
+                    if source.path == update.path {
+                        source.bytes = update.stamp.bytes;
+                        source.fnv1a_64 = update.stamp.hex();
+                    }
+                }
             }
         }
         for definition in next.definitions.values_mut() {
