@@ -270,3 +270,31 @@ fn the_app_keeps_the_list_after_a_thickness_change() {
     // An undo forgets the old thickness: nothing to compare with.
     assert!(h.app.went_short().is_empty());
 }
+
+/// Capability 198: a plain depth that leaves less than 1 mm offers, in
+/// place, **Make it Through** and **Leave this much**, each one undo
+/// step; a millimetre short or more offers nothing.
+#[test]
+fn short_of_through_offers_through_and_leave_this_much() {
+    let strings = Strings::english();
+    let p = sample(false, Some(Depth::Mm(17.5)));
+    let fix = depth::fix(&p, &strings, profile(&p)).expect("a fix");
+    assert_eq!(
+        fix.text,
+        "17.50 mm leaves 0.50 mm of the 18.00 mm stock above the far face"
+    );
+    let labels: Vec<&str> = fix.actions.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(labels, ["Make it Through", "Leave this much"]);
+    let mut h = Harness::from_project(p.clone());
+    h.run(fix.actions[1].1.clone()).unwrap();
+    assert_eq!(
+        profile(h.app.project()).depth(),
+        Some(Depth::Leave { leave_mm: 0.5 })
+    );
+    h.app.undo();
+    assert_eq!(h.app.project(), &p);
+    h.run(fix.actions[0].1.clone()).unwrap();
+    assert_eq!(profile(h.app.project()).depth(), Some(Depth::Through));
+    let far = sample(false, Some(Depth::Mm(17.0)));
+    assert!(depth::fix(&far, &strings, profile(&far)).is_none());
+}

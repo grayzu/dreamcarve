@@ -13,8 +13,9 @@ use crate::test_support::{profile_mut, sample_drill, sample_engrave, sample_proj
 use std::path::{Path, PathBuf};
 
 /// The codes of every depth Problem.
-const DEPTH_CODES: [&str; 5] = [
+const DEPTH_CODES: [&str; 6] = [
     "depth_past_stock",
+    "depth_short_of_through",
     "depth_leave_past_stock",
     "depth_middle_through",
     "depth_middle_one_sided",
@@ -218,4 +219,54 @@ fn no_committed_fixture_raises_a_depth_problem() {
     for code in DEPTH_CODES {
         assert!(Problem::CODES.contains(&code), "{code}");
     }
+}
+
+/// The `depth_short_of_through` warnings of `p`.
+fn short_of_through(p: &Project) -> Vec<Problem> {
+    validate(p)
+        .into_iter()
+        .filter(|problem| problem.code() == "depth_short_of_through")
+        .collect()
+}
+
+/// Capability 198 (open question 9): a plain depth that leaves less than
+/// 1 mm of stock above the far face is a warning at the depth's field,
+/// naming what it leaves.
+#[test]
+fn depth_short_of_through_is_a_warning_at_the_field() {
+    let p = sample(Some(18.0), false, Depth::Mm(17.5), 0.2);
+    let problems = short_of_through(&p);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(
+        problems[0].field().as_deref(),
+        Some("operations[o1].depth_mm")
+    );
+    assert!(!problems[0].is_error(), "a warning");
+    let text = problems[0].to_string();
+    assert!(text.contains("leaves 0.5 mm"), "{text}");
+    // Two-sided, from either face, the same.
+    let p = sample(Some(18.0), true, Depth::Mm(17.9), 0.0);
+    assert_eq!(short_of_through(&p).len(), 1);
+}
+
+/// A depth a millimetre or more short, one that reaches the far face (a
+/// through cut, with or without the allowance), a choice (Leave keeps a
+/// skin on purpose), and an unset thickness, raise nothing.
+#[test]
+fn depth_short_of_through_only_under_a_millimetre() {
+    for depth_mm in [17.0, 16.0, 6.0, 18.0, 18.2] {
+        let p = sample(Some(18.0), false, Depth::Mm(depth_mm), 0.2);
+        assert!(short_of_through(&p).is_empty(), "{depth_mm}");
+    }
+    for depth in [
+        Depth::Through,
+        Depth::Leave { leave_mm: 0.5 },
+        Depth::Middle,
+    ] {
+        let p = sample(Some(18.0), true, depth, 0.2);
+        assert!(short_of_through(&p).is_empty(), "{depth:?}");
+    }
+    let p = sample(None, false, Depth::Mm(17.5), 0.2);
+    assert!(short_of_through(&p).is_empty());
+    assert!(Problem::CODES.contains(&"depth_short_of_through"));
 }
