@@ -4,6 +4,7 @@
 //! Tests of project validation: the problems [`validate`] reports, with
 //! their codes, severities and field paths, and the projects it accepts.
 
+mod depths;
 mod models;
 mod problem_snapshot;
 mod sides;
@@ -256,7 +257,7 @@ fn missing_thickness_is_an_error() {
 fn missing_depth_is_an_error() {
     let mut p = sample_project();
     let op = profile_mut(&mut p);
-    op.depth_mm = None;
+    op.depth = None;
     let problems = validate(&p);
     assert_eq!(
         problems,
@@ -281,7 +282,7 @@ fn missing_thickness_depth_and_feeds_are_reported_together() {
     p.stock.thickness_mm = None;
     p.tools[0].feed_mm_min = None;
     let op = profile_mut(&mut p);
-    op.depth_mm = None;
+    op.depth = None;
     let problems = validate(&p);
     assert_eq!(problems.len(), 3, "{problems:?}");
     assert!(problems.contains(&Problem::StockThicknessUnset));
@@ -307,7 +308,7 @@ fn unset_values_are_listed_in_file_order_with_fields() {
     p.tools[0].plunge_mm_min = None;
     p.tools[0].rpm = None;
     let op = profile_mut(&mut p);
-    op.depth_mm = None;
+    op.depth = None;
     let problems = validate(&p);
     assert!(problems.iter().all(Problem::is_unset_value), "{problems:?}");
     assert!(problems.iter().all(Problem::is_error), "{problems:?}");
@@ -475,7 +476,7 @@ fn non_positive_tool_diameter_is_error() {
 fn non_positive_depth_is_error() {
     let mut p = sample_project();
     let op = profile_mut(&mut p);
-    op.depth_mm = Some(0.0);
+    op.depth = Some(Depth::Mm(0.0));
     let problems = validate(&p);
     assert!(
         matches!(&problems[..], [Problem::OutOfRange { field, .. }] if field == "operations[o1].depth_mm"),
@@ -1403,7 +1404,7 @@ fn quick_start_values_have_no_sanity_findings() {
     p.stock.thickness_mm = Some(11.8);
     let op = op_mut(&mut p);
     op.step_down_mm = None;
-    op.depth_mm = Some(12.0);
+    op.depth = Some(Depth::Mm(12.0));
     op.through_cut_allowance_mm = 0.2;
     assert_eq!(validate(&p), vec![]);
 }
@@ -1987,7 +1988,7 @@ fn last_pass_thickness_range() {
     }
     // With the depth unset, only the depth is reported.
     let op = profile_mut(&mut p);
-    op.depth_mm = None;
+    op.depth = None;
     op.last_pass = Some(LastPass {
         thickness_mm: Some(6.5),
         ..last_pass(0.5)
@@ -2363,7 +2364,7 @@ fn engrave_deeper_than_v_bit_cone_warns() {
     p.tools.push(v_bit);
     if let Some(Operation::Engrave(engrave)) = p.operations.get_mut(1) {
         engrave.tool = ToolId::new("t2");
-        engrave.depth_mm = Some(6.0);
+        engrave.depth = Some(Depth::Mm(6.0));
     }
     let problems = validate(&p);
     assert_eq!(problems.len(), 1, "{problems:?}");
@@ -2388,7 +2389,7 @@ fn engrave_deeper_than_v_bit_cone_warns() {
         Some("operations[o4].depth_mm")
     );
     if let Some(Operation::Engrave(engrave)) = p.operations.get_mut(1) {
-        engrave.depth_mm = Some(5.0);
+        engrave.depth = Some(Depth::Mm(5.0));
     }
     assert_eq!(validate(&p), vec![]);
 }
@@ -2632,7 +2633,7 @@ fn phase_2_problem_fields_locate_in_the_saved_file() {
     let mut drill = sample_drill();
     drill.dwell_s = -1.0;
     let mut engrave = sample_engrave();
-    engrave.depth_mm = Some(0.0);
+    engrave.depth = Some(Depth::Mm(0.0));
     p.operations.extend([
         Operation::Pocket(pocket),
         Operation::Drill(drill),
@@ -2913,7 +2914,7 @@ fn carve_mut(p: &mut Project) -> &mut crate::model::VCarveOp {
 /// square of [`carve_project`], `depth_mm` deep.
 fn rectangle_pocket(depth_mm: f64) -> Operation {
     Operation::Pocket(PocketOp {
-        depth_mm: Some(depth_mm),
+        depth: Some(Depth::Mm(depth_mm)),
         ..sample_pocket()
     })
 }
@@ -3528,7 +3529,7 @@ fn countersink_project(edit: impl FnOnce(&mut crate::model::DrillOp)) -> Project
     let mut drill = sample_drill();
     drill.targets = vec![InstanceId::new("i3")];
     drill.tool = ToolId::new("t2");
-    drill.depth_mm = None;
+    drill.depth = None;
     drill.cycle = DrillCycle::Countersink {
         diameter_mm: 6.0,
         start_depth_mm: 0.0,
@@ -3756,7 +3757,7 @@ fn countersink_on_a_v_carve_floor_is_not_uncleared() {
 fn countersink_drill_with_v_bit_is_not_unusual() {
     let p = countersink_project(|_| {});
     assert_eq!(validate(&p), vec![]);
-    let p = countersink_project(|drill| drill.depth_mm = Some(3.0));
+    let p = countersink_project(|drill| drill.depth = Some(Depth::Mm(3.0)));
     assert_eq!(validate(&p), vec![]);
 
     for cutter in [ToolKind::Drill, ToolKind::EndMill, ToolKind::BallNose] {

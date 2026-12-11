@@ -12,6 +12,7 @@ use crate::profile::generate_profile;
 use crate::toolpath::{MoveKind, Toolpath};
 use crate::warning::{Warning, WarningCode};
 use dc_geometry::{Point, Polyline, Transform, Vertex};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     CornerRelief, CutDirection, DefinitionId, Entry, FeatureDefinition, FeatureInstance,
@@ -78,7 +79,7 @@ fn profile_op(project: &Project, side: Side) -> ProfileOp {
         targets: project.instances.iter().map(|i| i.id.clone()).collect(),
         tool: ToolId::new("t1"),
         side,
-        depth_mm: Some(THICKNESS_MM),
+        depth: Some(Depth::Mm(THICKNESS_MM)),
         step_down_mm: None,
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Climb,

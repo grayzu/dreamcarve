@@ -24,6 +24,7 @@ use dc_gcode::emit;
 use dc_gcode::parse::MotionKind;
 use dc_gcode::transform::MachineTransform;
 use dc_geometry::{Arc, Point, Point3, Polyline, Vec2};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     CutDirection, Entry, Lead, Operation, Project, Side, Stock, TabPlacement, TabShape, TabSpec,
@@ -73,7 +74,7 @@ fn project(
     let op = dc_project::test_support::profile_mut(&mut project);
     op.side = side;
     op.direction = direction;
-    op.depth_mm = Some(STOCK_MM);
+    op.depth = Some(Depth::Mm(STOCK_MM));
     op.step_down_mm = Some(STEP_MM);
     op.entry = entry.clone();
     op.lead = Some(Lead {

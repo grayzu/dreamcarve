@@ -25,6 +25,7 @@
 //! Geometry is Y-up, Z-up, millimetres (ADR-0001). Stock occupies
 //! `[0, width] × [0, height] × [0, thickness]` in project space.
 
+use crate::depth::{Depth, resolve_depth_mm};
 use crate::ids::{
     BitmapId, DefinitionId, GroupId, InstanceId, ModelId, OperationId, TabId, ToolId,
 };
@@ -779,30 +780,33 @@ impl Operation {
         each_kind!(self, op => op.safe_z_mm)
     }
 
-    /// Final depth below the stock top, millimetres; `None` until set. A
-    /// V-Carve has no depth of its own: with a flat depth it is the start
-    /// depth plus the flat depth, the deepest it cuts; without one, its
-    /// depth follows from the shapes, so `None`, which is not an unset
-    /// value. A countersink Drill's depth follows from its tool's angle, so
-    /// it is `None` too, whatever its `depth_mm` holds (format 21; see
-    /// [`crate::countersink_depth_mm`]). An Inlay's is the deepest it cuts
-    /// below the stock top, its female's `depth_mm` (format 22; the male is
-    /// cut on its own board, [`InlayOp::engagement_mm`]), `None` until set.
-    /// A Photo V-Carve's is its start depth plus its `max_depth_mm`, where
-    /// its darkest pixels are carved (format 27), `None` until that is set.
-    /// A Surface Rough and a Surface Finish have none (format 33): they
-    /// cut to their models, so `None`, which is not an unset value.
-    pub fn depth_mm(&self) -> Option<f64> {
+    /// Final depth as set: for a Profile, Pocket, Drill, Bore or Engrave
+    /// the choice (a number below the face cut from, Through, Leave or To
+    /// the middle; format 34), `None` until set. A V-Carve has no depth
+    /// of its own: with a flat depth it is the start depth plus the flat
+    /// depth, the deepest it cuts; without one, its depth follows from
+    /// the shapes, so `None`, which is not an unset value. A countersink
+    /// Drill's depth follows from its tool's angle, so it is `None` too,
+    /// whatever its `depth_mm` holds (format 21; see
+    /// [`crate::countersink_depth_mm`]). An Inlay's is the deepest it
+    /// cuts below the stock top, its female's `depth_mm` (format 22; the
+    /// male is cut on its own board, [`InlayOp::engagement_mm`]), `None`
+    /// until set. A Photo V-Carve's is its start depth plus its
+    /// `max_depth_mm`, where its darkest pixels are carved (format 27),
+    /// `None` until that is set. A Surface Rough and a Surface Finish
+    /// have none (format 33): they cut to their models, so `None`, which
+    /// is not an unset value. The last five are always numbers.
+    pub fn depth(&self) -> Option<Depth> {
         match self {
-            Self::Profile(op) => op.depth_mm,
-            Self::Pocket(op) => op.depth_mm,
+            Self::Profile(op) => op.depth,
+            Self::Pocket(op) => op.depth,
             Self::Drill(op) if op.cycle.is_countersink() => None,
-            Self::Drill(op) => op.depth_mm,
-            Self::Bore(op) => op.depth_mm,
-            Self::Engrave(op) => op.depth_mm,
-            Self::VCarve(op) => op.flat_depth_mm.map(|f| op.start_depth_mm + f),
-            Self::Inlay(op) => op.engagement_mm(Board::Female),
-            Self::PhotoVCarve(op) => op.max_depth_mm.map(|d| op.start_depth_mm + d),
+            Self::Drill(op) => op.depth,
+            Self::Bore(op) => op.depth,
+            Self::Engrave(op) => op.depth,
+            Self::VCarve(op) => op.flat_depth_mm.map(|f| Depth::Mm(op.start_depth_mm + f)),
+            Self::Inlay(op) => op.engagement_mm(Board::Female).map(Depth::Mm),
+            Self::PhotoVCarve(op) => op.max_depth_mm.map(|d| Depth::Mm(op.start_depth_mm + d)),
             Self::SurfaceRough(_) | Self::SurfaceFinish(_) => None,
         }
     }
@@ -825,28 +829,35 @@ impl Operation {
         }
     }
 
-    /// The depth the operation cuts to in stock `thickness_mm` thick,
-    /// millimetres below the stock top: [`Self::depth_mm`], or for a
-    /// Profile, a Pocket, an Engrave, a Bore or a plain Drill whose depth
-    /// reaches the stock bottom, the through cut's
-    /// ([`through_cut_depth_mm`]). `None` as [`Self::depth_mm`] is.
+    /// The depth the operation cuts to in `stock`, millimetres below the
+    /// face it is cut from: for a Profile, a Pocket, an Engrave, a Bore
+    /// or a plain Drill, its depth resolved from the stock
+    /// ([`resolve_depth_mm`], S32: a plain depth that reaches the far
+    /// face is the through cut's, [`through_cut_depth_mm`]); for the
+    /// others, [`Self::depth`]'s number. `None` where nothing resolves:
+    /// unset, a choice with the thickness unset, To the middle with one
+    /// side. Every reader of a final depth comes through here.
     #[must_use]
-    pub fn cut_depth_mm(&self, thickness_mm: f64) -> Option<f64> {
-        let depth_mm = self.depth_mm()?;
-        Some(match self {
+    pub fn cut_depth_mm(&self, stock: &Stock) -> Option<f64> {
+        let depth = self.depth()?;
+        match self {
             Self::Profile(_)
             | Self::Pocket(_)
             | Self::Drill(_)
             | Self::Bore(_)
-            | Self::Engrave(_) => {
-                through_cut_depth_mm(depth_mm, thickness_mm, self.through_cut_allowance_mm())
-            }
+            | Self::Engrave(_) => resolve_depth_mm(
+                Some(depth),
+                stock.thickness_mm,
+                stock.sides.is_two(),
+                self.through_cut_allowance_mm(),
+            )
+            .ok(),
             Self::VCarve(_)
             | Self::Inlay(_)
             | Self::PhotoVCarve(_)
             | Self::SurfaceRough(_)
-            | Self::SurfaceFinish(_) => depth_mm,
-        })
+            | Self::SurfaceFinish(_) => depth.mm(),
+        }
     }
 
     /// The operation's kind as the file tags it: `profile`, `pocket`,
@@ -1303,10 +1314,12 @@ pub struct ProfileOp {
     pub tool: ToolId,
     /// Which side of the outline the cutter runs on.
     pub side: Side,
-    /// Final depth below the stock top, millimetres. `None` until the user
-    /// sets it; never defaulted, and an error in validation until set.
-    #[serde(deserialize_with = "units_input::opt_mm")]
-    pub depth_mm: Option<f64>,
+    /// Final depth: millimetres below the face cut from, or Through, Leave
+    /// or To the middle, resolved from the stock ([`resolve_depth_mm`];
+    /// format 34). `None` until the user sets it; never defaulted, and an
+    /// error in validation until set.
+    #[serde(rename = "depth_mm", deserialize_with = "crate::depth::opt_depth")]
+    pub depth: Option<Depth>,
     /// Depth per pass, millimetres; overrides [`Tool::step_down_mm`].
     #[serde(deserialize_with = "units_input::opt_mm")]
     pub step_down_mm: Option<f64>,
@@ -1458,9 +1471,11 @@ pub struct PocketOp {
     pub strategy: ClearanceStrategy,
     /// Whether and when the wall pass runs.
     pub wall_pass: WallPass,
-    /// Final depth below the stock top, millimetres. `None` until set.
-    #[serde(deserialize_with = "units_input::opt_mm")]
-    pub depth_mm: Option<f64>,
+    /// Final depth: millimetres below the face cut from, or Through,
+    /// Leave or To the middle ([`resolve_depth_mm`]; format 34). `None`
+    /// until set.
+    #[serde(rename = "depth_mm", deserialize_with = "crate::depth::opt_depth")]
+    pub depth: Option<Depth>,
     /// Depth per pass, millimetres; overrides [`Tool::step_down_mm`].
     #[serde(deserialize_with = "units_input::opt_mm")]
     pub step_down_mm: Option<f64>,
@@ -1586,10 +1601,11 @@ pub struct DrillOp {
     /// Seconds to wait at the bottom of every plunge, 0 or more; 0 is no
     /// dwell. Combinable with any cycle.
     pub dwell_s: f64,
-    /// Final depth below the stock top, millimetres. `None` until set.
-    /// Not used by a countersink, whose depth is derived.
-    #[serde(deserialize_with = "units_input::opt_mm")]
-    pub depth_mm: Option<f64>,
+    /// Final depth: millimetres below the face cut from, or Through,
+    /// Leave or To the middle ([`resolve_depth_mm`]; format 34). `None`
+    /// until set. Not used by a countersink, whose depth is derived.
+    #[serde(rename = "depth_mm", deserialize_with = "crate::depth::opt_depth")]
+    pub depth: Option<Depth>,
     /// Height above the hole top to return to between pecks and between
     /// holes, millimetres, 0 or more. `init` writes 1. A countersink
     /// measures it from the stock top, not from its start plane, so the
@@ -1634,9 +1650,11 @@ pub struct BoreOp {
     pub targets: Vec<InstanceId>,
     /// The tool to bore with: an end mill.
     pub tool: ToolId,
-    /// Final depth below the stock top, millimetres. `None` until set.
-    #[serde(deserialize_with = "units_input::opt_mm")]
-    pub depth_mm: Option<f64>,
+    /// Final depth: millimetres below the face cut from, or Through,
+    /// Leave or To the middle ([`resolve_depth_mm`]; format 34). `None`
+    /// until set.
+    #[serde(rename = "depth_mm", deserialize_with = "crate::depth::opt_depth")]
+    pub depth: Option<Depth>,
     /// How far the helix falls per turn, millimetres, more than 0 and at
     /// most the tool's step-down; `None` is the tool's step-down.
     #[serde(deserialize_with = "units_input::opt_mm")]
@@ -2000,9 +2018,11 @@ pub struct EngraveOp {
     pub targets: Vec<InstanceId>,
     /// The tool to cut with. Any cutter.
     pub tool: ToolId,
-    /// Final depth below the stock top, millimetres. `None` until set.
-    #[serde(deserialize_with = "units_input::opt_mm")]
-    pub depth_mm: Option<f64>,
+    /// Final depth: millimetres below the face cut from, or Through,
+    /// Leave or To the middle ([`resolve_depth_mm`]; format 34). `None`
+    /// until set.
+    #[serde(rename = "depth_mm", deserialize_with = "crate::depth::opt_depth")]
+    pub depth: Option<Depth>,
     /// Depth per pass, millimetres; overrides [`Tool::step_down_mm`].
     #[serde(deserialize_with = "units_input::opt_mm")]
     pub step_down_mm: Option<f64>,

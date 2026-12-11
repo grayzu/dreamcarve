@@ -13,6 +13,7 @@ use dc_gcode::transform::MachineTransform;
 use dc_geometry::{Point, Point3, Transform};
 use dc_job::sides::alignment_holes;
 use dc_job::{Program, ProgramSplit};
+use dc_project::Depth;
 use dc_project::test_support::two_sided_project;
 use dc_project::{Face, Flip, InstanceId, Operation, PostProcessorRef, Project, Sides, Units};
 
@@ -47,7 +48,7 @@ fn drilled(flip: Flip, allowance_mm: f64) -> (Project, Vec<Point>) {
             panic!("o1 is the Drill");
         };
         assert_eq!(drill.face, Face::Top);
-        drill.depth_mm = Some(T);
+        drill.depth = Some(Depth::Mm(T));
         drill.through_cut_allowance_mm = allowance_mm;
     }
     (project, centres)

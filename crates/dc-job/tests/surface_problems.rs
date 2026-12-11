@@ -24,6 +24,7 @@
 
 mod common;
 
+use dc_project::Depth;
 use std::sync::Arc;
 
 use dc_geometry::mesh::shapes;
@@ -148,7 +149,7 @@ fn pocket(id: &str, targets: &[&str], depth_mm: f64) -> Operation {
         id: dc_project::OperationId::new(id),
         name: id.to_owned(),
         targets: targets.iter().map(|t| InstanceId::new(*t)).collect(),
-        depth_mm: Some(depth_mm),
+        depth: Some(Depth::Mm(depth_mm)),
         ..dc_project::test_support::sample_pocket()
     })
 }

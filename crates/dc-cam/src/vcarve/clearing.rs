@@ -39,6 +39,7 @@ use crate::run::{RunLabel, ToolRun};
 use crate::warning::Warning;
 use dc_geometry::profile::BitProfile;
 use dc_geometry::{Contour, Region, nest};
+use dc_project::Depth;
 use dc_project::{
     ClearingPass, CornerRelief, DepthPasses, InlayOp, MachiningOrder, OperationId, PocketOp,
     Project, Tool, VCarveOp, WallPass,
@@ -231,7 +232,7 @@ pub(crate) fn runs(
                 tool: tool.id.clone(),
                 strategy: pass.strategy.clone(),
                 wall_pass: WallPass::Last,
-                depth_mm: Some(passes.start_depth_mm + flat_depth_mm),
+                depth: Some(Depth::Mm(passes.start_depth_mm + flat_depth_mm)),
                 step_down_mm: None,
                 depth_passes: passes.depth_passes,
                 step_over_fraction: None,

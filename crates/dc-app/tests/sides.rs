@@ -28,6 +28,7 @@ use dc_app::viewport::camera::Pos;
 use dc_app::{App, Command, CommandError, KeepsTwoSides, Scene, sides};
 use dc_geometry::{Point, Rect};
 use dc_job::EstimateConfig;
+use dc_project::Depth;
 use dc_project::{
     Face, Flip, InstanceId, ModelTab, Operation, OperationId, OriginXy, PlacedTab, Project, Sides,
     TabId, TabShape, Turn,
@@ -1303,7 +1304,11 @@ fn add_alignment_holes_is_one_undo_step() {
         };
         assert_eq!(drill.face, Face::Top);
         assert!(drill.enabled);
-        assert_eq!(drill.depth_mm, Some(26.0), "through the stock");
+        assert_eq!(
+            drill.depth.and_then(Depth::mm),
+            Some(26.0),
+            "through the stock"
+        );
         assert_eq!(
             drill.targets,
             holes.iter().map(|h| h.id.clone()).collect::<Vec<_>>()

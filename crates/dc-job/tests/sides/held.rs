@@ -27,6 +27,7 @@ use dc_geometry::{Point, Polyline, Transform, Vertex};
 use dc_job::sim::{CellSpec, Grid, Heightfield, Outcome, Solid, build};
 use dc_job::simulate::plan;
 use dc_job::{EmitOp, EstimateConfig, ProgramSplit};
+use dc_project::Depth;
 use dc_project::test_support::two_sided_project;
 use dc_project::{
     Board, Face, Flip, InstanceId, MeshData, MeshModel, ModelShape, ModelTab, Operation,
@@ -921,7 +922,7 @@ fn a_tabbed_profile_through_a_skin_exports_and_an_untabbed_one_does_not() {
             name: "Cut out".into(),
             targets: vec![InstanceId::new("i1")],
             side: Side::Outside,
-            depth_mm: Some(26.0),
+            depth: Some(Depth::Mm(26.0)),
             tabs: None,
             face: Face::Bottom,
             ..sample
@@ -1029,7 +1030,7 @@ fn cut_out(id: &str, face: Face, target: &str) -> Operation {
         name: id.into(),
         targets: vec![InstanceId::new(target)],
         side: dc_project::Side::Outside,
-        depth_mm: Some(26.0),
+        depth: Some(Depth::Mm(26.0)),
         tabs: None,
         face,
         ..sample
@@ -1042,7 +1043,7 @@ fn pocket_through(id: &str, face: Face, target: &str) -> Operation {
         id: OperationId::new(id),
         name: id.into(),
         targets: vec![InstanceId::new(target)],
-        depth_mm: Some(26.0),
+        depth: Some(Depth::Mm(26.0)),
         face,
         ..dc_project::test_support::sample_pocket()
     })
@@ -1132,7 +1133,7 @@ fn cuts_that_name_no_model_are_counted_on_every_path() {
         id: OperationId::new("o6"),
         name: "o6".into(),
         targets: holes,
-        depth_mm: Some(26.0),
+        depth: Some(Depth::Mm(26.0)),
         face: Face::Top,
         allow_tool_wider_than_hole: true,
         ..dc_project::test_support::sample_drill()

@@ -7,6 +7,7 @@
 //! holds).
 
 use super::*;
+use dc_project::Depth;
 
 /// Acceptance 55's second half in `dir`: the coaster with its operations
 /// replaced by a Pocket `o2` of a 40 × 40 mm square, 4 mm deep with the
@@ -77,12 +78,12 @@ fn countersinks_in_a_pocket(dir: &Path, start_depth_mm: f64) -> PathBuf {
     pocket.targets = vec![square];
     pocket.tool = end_mill;
     pocket.step_over_fraction = Some(0.4);
-    pocket.depth_mm = Some(4.0);
+    pocket.depth = Some(Depth::Mm(4.0));
     let mut sink = sample_drill();
     sink.name = "Countersinks".into();
     sink.targets = holes;
     sink.tool = ToolId::new("tv");
-    sink.depth_mm = None;
+    sink.depth = None;
     sink.cycle = DrillCycle::Countersink {
         diameter_mm: 6.0,
         start_depth_mm,

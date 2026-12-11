@@ -13,6 +13,7 @@
 //! words are the window's).
 
 use dc_geometry::{GeometryError, Polyline, Transform};
+use dc_project::Depth;
 use dc_project::{
     DefinitionId, Face, FeatureDefinition, FeatureInstance, Flip, Group, GroupId, InstanceId,
     ModelShape, ModelTab, Operation, OperationId, Project, Shape, Sides, TabId, ToolId, ToolKind,
@@ -725,7 +726,7 @@ pub fn add_alignment_holes(
     }
     let mut drill = drill.clone();
     drill.targets = targets;
-    drill.depth_mm = Some(thickness_mm);
+    drill.depth = Some(Depth::Mm(thickness_mm));
     drill.face = Face::Top;
     drill.enabled = true;
     let at = next

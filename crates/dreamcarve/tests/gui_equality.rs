@@ -38,6 +38,7 @@
 mod app_steps;
 mod design_steps;
 
+use dc_project::Depth;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -185,7 +186,7 @@ fn ready_coaster(dir: &Path) -> PathBuf {
     project.stock.thickness_mm = Some(11.8);
     for op in &mut project.operations {
         if let dc_project::Operation::Profile(p) = op {
-            p.depth_mm = Some(12.0);
+            p.depth = Some(Depth::Mm(12.0));
             p.through_cut_allowance_mm = 0.2;
         }
     }

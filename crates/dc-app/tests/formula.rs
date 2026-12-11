@@ -185,7 +185,10 @@ fn every_kind_of_field_takes_a_formula() {
     .unwrap()
     .unwrap();
     h.run(command).unwrap();
-    assert_eq!(h.app.project().operations[4].depth_mm(), Some(6.0));
+    assert_eq!(
+        h.app.project().operations[4].depth(),
+        Some(dc_project::Depth::Mm(6.0))
+    );
     let pocket = h.app.project().operations[2].clone();
     let command = editor::commit_text(
         h.app.project(),

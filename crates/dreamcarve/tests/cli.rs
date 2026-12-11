@@ -16,6 +16,7 @@
     reason = "test helpers fail the test on a broken setup"
 )]
 
+use dc_project::Depth;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -216,7 +217,7 @@ fn fill_in_with(
     }
     project.stock.thickness_mm = Some(MEASURED_THICKNESS_MM);
     for op in project.operations.iter_mut().map(as_profile_mut) {
-        op.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
+        op.depth = Some(Depth::Mm(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM));
         op.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
         op.depth_passes = passes;
     }
@@ -500,7 +501,11 @@ fn init_project_has_no_thickness_or_depth() {
     let project = load_file(&dcv).project;
     assert!(project.stock.thickness_mm.is_none(), "thickness is unset");
     for op in project.operations.iter().map(as_profile) {
-        assert!(op.depth_mm.is_none(), "{} depth is unset", op.id);
+        assert!(
+            op.depth.and_then(Depth::mm).is_none(),
+            "{} depth is unset",
+            op.id
+        );
     }
 }
 
@@ -1114,7 +1119,7 @@ fn coaster_with_holes(name: &str, post: &str, canned: bool) -> String {
         .clone();
     drill.cycle = DrillCycle::Simple;
     drill.dwell_s = 0.0;
-    drill.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
+    drill.depth = Some(Depth::Mm(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM));
     drill.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
     // The holes are inside the part, so they are cut before it is freed.
     project.operations.insert(0, Operation::Drill(drill));
@@ -1975,7 +1980,7 @@ fn start_depth_coaster(dir: &Path, pocket_depth_mm: f64, pocket_enabled: bool) -
     pocket.targets = vec![InstanceId::new("ip")];
     pocket.tool = end_mill;
     pocket.step_over_fraction = Some(0.4);
-    pocket.depth_mm = Some(pocket_depth_mm);
+    pocket.depth = Some(Depth::Mm(pocket_depth_mm));
     pocket.enabled = pocket_enabled;
     let carve = dc_project::VCarveOp {
         targets: vec![InstanceId::new("iv")],
@@ -2339,7 +2344,7 @@ fn on_line_square_exports_with_arc_fitting_on() {
         for op in project.operations.iter_mut().map(as_profile_mut) {
             op.side = Side::OnLine;
             op.tabs = None;
-            op.depth_mm = Some(1.0);
+            op.depth = Some(Depth::Mm(1.0));
         }
         std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
 
@@ -2820,7 +2825,7 @@ fn drill_exports_and_passes_safety() {
         retract: PeckRetract::Full,
     };
     drill.dwell_s = 0.25;
-    drill.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
+    drill.depth = Some(Depth::Mm(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM));
     drill.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
     // Drilled before the tabbed cut-out, while the stock still holds the
     // coaster: after it, the hole would be cut in a tab-held part (#269).
@@ -2927,7 +2932,7 @@ fn coaster_with_small_hole(dir: &Path) -> PathBuf {
     drill.id = OperationId::new("o2");
     drill.targets = vec![InstanceId::new("small"), InstanceId::new("large")];
     drill.tool = tool;
-    drill.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
+    drill.depth = Some(Depth::Mm(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM));
     drill.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
     project.operations.insert(0, Operation::Drill(drill));
     std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
@@ -3032,7 +3037,7 @@ fn coaster_with_bore_holes(dir: &Path) -> PathBuf {
         InstanceId::new("big"),
     ];
     bore.tool = tool;
-    bore.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
+    bore.depth = Some(Depth::Mm(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM));
     bore.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
     project.operations.insert(0, Operation::Bore(bore));
     std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
@@ -9417,7 +9422,7 @@ fn engrave_exports_and_passes_safety() {
         enabled: true,
         targets: project.instances.iter().map(|i| i.id.clone()).collect(),
         tool: project.tools[0].id.clone(),
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         step_down_mm: Some(0.5),
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         alternate_direction: true,
@@ -9611,7 +9616,7 @@ fn check_reports_order_warnings() {
     again.id = OperationId::new("op3");
     again.name = "Star again".into();
     again.side = Side::OnLine;
-    again.depth_mm = Some(1.0);
+    again.depth = Some(Depth::Mm(1.0));
     project.operations = vec![
         Operation::Profile(star_op),
         Operation::Profile(hole_op),
@@ -11410,7 +11415,7 @@ fn tabs_clear_op_removes_only_the_tabs_it_cuts_round() {
     let mut score = as_profile(&project.operations[0]).clone();
     score.id = OperationId::new("op3");
     score.side = Side::OnLine;
-    score.depth_mm = Some(1.0);
+    score.depth = Some(Depth::Mm(1.0));
     score.through_cut_allowance_mm = 0.0;
     project.operations.push(Operation::Pocket(sample_pocket()));
     project.operations.push(Operation::Profile(score));
@@ -11576,7 +11581,7 @@ fn estimate_project(dir: &Path) -> PathBuf {
             .expect("init writes a tool")
             .id
             .clone(),
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         step_down_mm: Some(1.0),
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         alternate_direction: false,
@@ -12031,7 +12036,7 @@ fn coaster_inch_twins(dir: &Path) -> (PathBuf, PathBuf) {
         tool.step_down_mm = Some(coaster_inch_mm("step_down_mm"));
     }
     for op in project.operations.iter_mut().map(as_profile_mut) {
-        op.depth_mm = Some(coaster_inch_mm("depth_mm"));
+        op.depth = Some(Depth::Mm(coaster_inch_mm("depth_mm")));
         op.through_cut_allowance_mm = coaster_inch_mm("through_cut_allowance_mm");
         op.safe_z_mm = coaster_inch_mm("safe_z_mm");
     }
@@ -13288,7 +13293,7 @@ fn countersink_exports_as_plain_moves_with_canned_cycles() {
     sink.id = OperationId::new("o2");
     sink.targets = targets;
     sink.tool = ToolId::new("tv");
-    sink.depth_mm = None;
+    sink.depth = None;
     sink.cycle = DrillCycle::Countersink {
         diameter_mm: 6.0,
         start_depth_mm: 0.0,

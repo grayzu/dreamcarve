@@ -26,6 +26,7 @@ mod heightfield;
 use dc_cam::generate_bore;
 use dc_gcode::{EmitOp, emit};
 use dc_geometry::{Point, Polyline, Segment, Transform, point_segment_distance_mm};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     BoreOp, CutDirection, DefinitionId, FeatureDefinition, FeatureInstance, InstanceId, Operation,
@@ -99,7 +100,7 @@ fn five_mm_hole() -> (Project, BoreOp) {
         enabled: true,
         targets: vec![InstanceId::new("i1")],
         tool: ToolId::new("t1"),
-        depth_mm: Some(12.0),
+        depth: Some(Depth::Mm(12.0)),
         pitch_mm: None,
         direction: CutDirection::Climb,
         stock_to_leave_mm: 0.0,

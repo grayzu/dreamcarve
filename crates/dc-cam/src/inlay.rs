@@ -62,6 +62,7 @@
 #[cfg(test)]
 mod tests;
 
+use dc_project::Depth;
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -1297,7 +1298,7 @@ pub fn cut_out_profile(
         targets: vec![instance],
         tool: cut_out.tool.clone(),
         side: ProfileSide::OnLine,
-        depth_mm: Some(thickness_mm + cut_out.through_cut_allowance_mm),
+        depth: Some(Depth::Mm(thickness_mm + cut_out.through_cut_allowance_mm)),
         step_down_mm: None,
         depth_passes: op.depth_passes,
         direction: CutDirection::Climb,

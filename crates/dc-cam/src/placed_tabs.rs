@@ -442,8 +442,14 @@ pub fn freed_parts(project: &Project) -> Vec<(OperationId, ShapeRef)> {
         let Operation::Profile(profile) = op else {
             continue;
         };
-        let through = match (project.stock.thickness_mm, profile.depth_mm) {
-            (Some(thickness_mm), Some(depth_mm)) => depth_mm >= thickness_mm - EPS_MM,
+        // Its depth resolved (S32): Through, a Leave of nothing, To the
+        // middle and a number that reaches the far face all go there or
+        // past it.
+        let resolved = project
+            .stock
+            .resolve_depth_mm(profile.depth, profile.through_cut_allowance_mm);
+        let through = match (project.stock.thickness_mm, resolved) {
+            (Some(thickness_mm), Ok(depth_mm)) => depth_mm >= thickness_mm - EPS_MM,
             _ => false,
         };
         if !profile.enabled || !through {

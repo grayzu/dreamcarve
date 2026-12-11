@@ -5,6 +5,7 @@
 //! every older format, and what a step refuses.
 
 use super::*;
+use crate::Depth;
 use crate::test_support::{sample_drill, sample_project};
 use crate::{Operation, OriginXy, Side, SpindleControl, ToolChangeMode, ToolKind, load, save};
 use dc_geometry::FLATTEN_TOLERANCE_DEFAULT_MM;
@@ -676,7 +677,7 @@ fn feature_fixtures_load_holding_what_their_format_added() {
                 let mut project = sample_with_v_bit_and(Operation::Drill(DrillOp {
                     targets: vec![InstanceId::new("i2")],
                     tool: ToolId::new("t2"),
-                    depth_mm: None,
+                    depth: None,
                     cycle: DrillCycle::Countersink {
                         diameter_mm: 6.0,
                         start_depth_mm: 0.0,
@@ -1215,7 +1216,11 @@ fn v3_to_v4_keeps_thickness_and_depth() {
     let migrated = migrate(root, 3).unwrap();
     let project: crate::Project = serde_json::from_value(migrated).unwrap();
     dc_geometry::assert_approx_eq!(project.stock.thickness_mm.unwrap(), 18.3, 0.0);
-    dc_geometry::assert_approx_eq!(project.operations[0].depth_mm().unwrap(), 18.5, 0.0);
+    dc_geometry::assert_approx_eq!(
+        project.operations[0].depth().and_then(Depth::mm).unwrap(),
+        18.5,
+        0.0
+    );
 }
 
 /// A version 3 file had no way to leave thickness unset, so a `null`
@@ -2339,7 +2344,7 @@ fn v21_to_v22_bumps_the_version_only() {
     };
     let countersink = DrillOp {
         tool: ToolId::new("t2"),
-        depth_mm: None,
+        depth: None,
         cycle: DrillCycle::Countersink {
             diameter_mm: 6.0,
             start_depth_mm: 0.0,

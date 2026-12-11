@@ -36,6 +36,7 @@ use crate::test_support::assert_safe;
 use crate::toolpath::{Move, MoveKind, Toolpath};
 use crate::warning::{Warning, WarningCode};
 use dc_geometry::{Contour, EPS_MM, Point3, Region, Transform, Vertex, assert_approx_eq, nest};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     CornerRelief, CutDirection, DefinitionId, Entry, FeatureDefinition, FeatureInstance,
@@ -509,7 +510,7 @@ fn profile(p: &Project, side: Side, lead: Option<Lead>) -> ProfileOp {
         targets: p.instances.iter().map(|i| i.id.clone()).collect(),
         tool: ToolId::new("t1"),
         side,
-        depth_mm: Some(THICKNESS_MM),
+        depth: Some(Depth::Mm(THICKNESS_MM)),
         step_down_mm: None,
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Climb,

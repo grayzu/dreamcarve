@@ -590,7 +590,7 @@ fn clearing_pass_is_cut_by_the_pocket_code() {
             tool: pass.tool.clone(),
             strategy: pass.strategy.clone(),
             wall_pass: WallPass::Last,
-            depth_mm: Some(op.start_depth_mm + F_MM),
+            depth: Some(dc_project::Depth::Mm(op.start_depth_mm + F_MM)),
             step_down_mm: None,
             depth_passes: dc_project::DepthPasses::FullStepsFirst,
             step_over_fraction: None,

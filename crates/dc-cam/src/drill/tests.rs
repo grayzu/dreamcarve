@@ -18,6 +18,7 @@ use crate::test_support::assert_safe;
 use crate::toolpath::{Move, MoveKind};
 use crate::warning::WarningCode;
 use dc_geometry::{EPS_MM, Point3, Polyline, Transform, Vertex, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     DefinitionId, DrillCycle, FeatureDefinition, FeatureInstance, InstanceId, OperationId,
@@ -122,7 +123,7 @@ fn drill_op(project: &Project) -> DrillOp {
         tool: ToolId::new("t1"),
         cycle: DrillCycle::Simple,
         dwell_s: 0.0,
-        depth_mm: Some(THICKNESS_MM),
+        depth: Some(Depth::Mm(THICKNESS_MM)),
         retract_mm: 1.0,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
@@ -940,7 +941,7 @@ fn holes_record_canned_kind() {
 fn depth_beyond_bottom_needs_allowance() {
     let p = circles(&[(50.0, 50.0)]);
     let mut op = drill_op(&p);
-    op.depth_mm = Some(12.2);
+    op.depth = Some(Depth::Mm(12.2));
     let err = generate_drill(&p, &op).unwrap_err();
     assert!(
         matches!(err, CamError::BelowMaterialBottom { .. }),
@@ -960,12 +961,12 @@ fn depth_beyond_bottom_needs_allowance() {
 fn a_hole_as_deep_as_the_stock_goes_the_allowance_further() {
     let p = circles(&[(50.0, 50.0)]);
     let mut op = drill_op(&p);
-    op.depth_mm = Some(12.0);
+    op.depth = Some(Depth::Mm(12.0));
     op.through_cut_allowance_mm = 0.2;
     let (drilled, _) = generate(&p, &op);
     assert_approx_eq!(plunges(&drilled.toolpath)[0].to.z, -0.2, TOL);
     assert_approx_eq!(drilled.holes[0].bottom_z_mm, -0.2, TOL);
-    op.depth_mm = Some(11.0);
+    op.depth = Some(Depth::Mm(11.0));
     let (drilled, _) = generate(&p, &op);
     assert_approx_eq!(drilled.holes[0].bottom_z_mm, 1.0, TOL);
 }
@@ -1087,7 +1088,7 @@ fn countersink_op(project: &Project, mouth_mm: f64) -> DrillOp {
             start_depth_mm: 0.0,
             start_plane_cleared_externally: false,
         },
-        depth_mm: None,
+        depth: None,
         ..drill_op(project)
     }
 }
@@ -1140,7 +1141,7 @@ fn with_pocket(mut project: Project, depth_mm: f64) -> Project {
             id: OperationId::new("p0"),
             targets: vec![InstanceId::new("sq")],
             tool: ToolId::new("t9"),
-            depth_mm: Some(depth_mm),
+            depth: Some(Depth::Mm(depth_mm)),
             ..dc_project::test_support::sample_pocket()
         }),
     );

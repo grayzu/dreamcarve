@@ -110,6 +110,7 @@ use crate::error::CamError;
 use crate::targets::target_profiles;
 use crate::warning::Warning;
 use dc_geometry::{Point, Polyline, Rect, Region, Vec2, area_mm2, intersection, nearest_point};
+use dc_project::Depth;
 use dc_project::{
     Face, FeatureInstance, InstanceId, Operation, OperationId, ProfileOp, Project, SideError,
     TabShape, ToolId, Turn,
@@ -1071,8 +1072,10 @@ impl Cutting {
         thickness_mm: f64,
     ) -> Result<Self, CamError> {
         let id = operation.id();
-        let depth = |set_mm: Option<f64>, allowance_mm: f64| {
-            cut_depth_mm(id, set_mm, thickness_mm, allowance_mm).map(|d_mm| thickness_mm - d_mm)
+        // Each depth resolved as the operation's generator resolves it
+        // (S32), in its side's view, whose stock is the project's.
+        let depth = |set: Option<Depth>, allowance_mm: f64| {
+            cut_depth_mm(id, set, view, allowance_mm).map(|d_mm| thickness_mm - d_mm)
         };
         let diameter = |tool: &ToolId| -> Result<f64, CamError> {
             let tool = tool_of(view, id, tool)?;
@@ -1094,7 +1097,7 @@ impl Cutting {
                     &paths(&op.targets)?,
                     false,
                     diameter(&op.tool)? + lead_mm,
-                    depth(op.depth_mm, op.through_cut_allowance_mm)?,
+                    depth(op.depth, op.through_cut_allowance_mm)?,
                 );
                 swept.tabs = profile_tabs(project, view, face, op, swept.cut_z_mm)?;
                 Cut::Swept(swept)
@@ -1105,7 +1108,7 @@ impl Cutting {
                     &paths(&op.targets)?,
                     true,
                     0.0,
-                    depth(op.depth_mm, op.through_cut_allowance_mm)?,
+                    depth(op.depth, op.through_cut_allowance_mm)?,
                 ))
             }
             Operation::Drill(op) => {
@@ -1124,7 +1127,7 @@ impl Cutting {
                     &discs,
                     true,
                     0.0,
-                    depth(op.depth_mm, op.through_cut_allowance_mm)?,
+                    depth(op.depth, op.through_cut_allowance_mm)?,
                 ))
             }
             Operation::Bore(op) => {
@@ -1133,14 +1136,14 @@ impl Cutting {
                     &paths(&op.targets)?,
                     true,
                     0.0,
-                    depth(op.depth_mm, op.through_cut_allowance_mm)?,
+                    depth(op.depth, op.through_cut_allowance_mm)?,
                 ))
             }
             Operation::Engrave(op) => Cut::Swept(Swept::of(
                 &paths(&op.targets)?,
                 false,
                 diameter(&op.tool)? / 2.0,
-                depth(op.depth_mm, op.through_cut_allowance_mm)?,
+                depth(op.depth, op.through_cut_allowance_mm)?,
             )),
             // How deep a V-bit goes is the carving's: taken through.
             Operation::VCarve(op) => Cut::Swept(Swept::of(

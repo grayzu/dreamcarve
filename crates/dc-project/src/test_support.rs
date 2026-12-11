@@ -4,6 +4,7 @@
 //! Fixture builders for tests in this crate and, with the `test-support`
 //! feature, in crates that depend on it (`docs/rust-guidelines.md`, "Tests").
 
+use crate::Depth;
 use crate::ids::{
     BitmapId, DefinitionId, GroupId, InstanceId, ModelId, OperationId, TabId, ToolId,
 };
@@ -180,7 +181,7 @@ pub fn sample_project() -> Project {
             targets: vec![InstanceId::new("i1")],
             tool: ToolId::new("t1"),
             side: Side::Outside,
-            depth_mm: Some(6.0),
+            depth: Some(Depth::Mm(6.0)),
             step_down_mm: None,
             depth_passes: crate::DepthPasses::FullStepsFirst,
             direction: CutDirection::Climb,
@@ -256,7 +257,7 @@ pub fn sample_pocket() -> PocketOp {
         tool: ToolId::new("t1"),
         strategy: ClearanceStrategy::Offset,
         wall_pass: WallPass::Last,
-        depth_mm: Some(3.0),
+        depth: Some(Depth::Mm(3.0)),
         step_down_mm: None,
         depth_passes: crate::DepthPasses::FullStepsFirst,
         step_over_fraction: None,
@@ -283,7 +284,7 @@ pub fn sample_drill() -> DrillOp {
         tool: ToolId::new("t1"),
         cycle: DrillCycle::Simple,
         dwell_s: 0.0,
-        depth_mm: Some(3.0),
+        depth: Some(Depth::Mm(3.0)),
         retract_mm: 1.0,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
@@ -301,7 +302,7 @@ pub fn sample_bore() -> BoreOp {
         enabled: true,
         targets: vec![InstanceId::new("i1")],
         tool: ToolId::new("t1"),
-        depth_mm: Some(3.0),
+        depth: Some(Depth::Mm(3.0)),
         pitch_mm: None,
         direction: CutDirection::Climb,
         stock_to_leave_mm: 0.0,
@@ -320,7 +321,7 @@ pub fn sample_engrave() -> EngraveOp {
         enabled: true,
         targets: vec![InstanceId::new("i1")],
         tool: ToolId::new("t1"),
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         step_down_mm: None,
         depth_passes: crate::DepthPasses::FullStepsFirst,
         alternate_direction: false,
@@ -1498,7 +1499,7 @@ pub fn two_sided_project() -> Project {
             id: OperationId::new("o1"),
             name: "Alignment holes".into(),
             targets: ["i2", "i3", "i4", "i5"].map(InstanceId::new).to_vec(),
-            depth_mm: Some(26.0),
+            depth: Some(Depth::Mm(26.0)),
             ..sample_drill()
         }),
         rough("o2", "Rough the top", Face::Top),

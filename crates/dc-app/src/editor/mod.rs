@@ -43,6 +43,7 @@ pub mod summary;
 pub mod surface;
 pub mod targets;
 
+use dc_project::Depth;
 use std::borrow::Cow;
 
 use dc_geometry::Point;
@@ -908,13 +909,15 @@ pub fn notes(project: &Project, strings: &Strings, op: &Operation, slot: &Slot<'
             | Operation::Bore(_)
             | Operation::Drill(_),
         ) if slot.key() == "depth_mm" => {
-            let through = project.stock.thickness_mm.zip(op.depth_mm()).and_then(
-                |(thickness_mm, depth_mm)| {
-                    let cut_mm = op.cut_depth_mm(thickness_mm)?;
+            let through = project
+                .stock
+                .thickness_mm
+                .zip(op.depth().and_then(Depth::mm))
+                .and_then(|(thickness_mm, depth_mm)| {
+                    let cut_mm = op.cut_depth_mm(&project.stock)?;
                     (depth_mm >= thickness_mm - dc_geometry::EPS_MM)
                         .then_some(cut_mm - thickness_mm)
-                },
-            );
+                });
             match through {
                 Some(below_mm) if below_mm > dc_geometry::EPS_MM => {
                     vec![Note::hint(strings.fmt(

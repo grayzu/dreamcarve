@@ -39,6 +39,7 @@ mod harness;
 #[path = "golden/photo.rs"]
 mod photo;
 
+use dc_project::Depth;
 use std::f64::consts::FRAC_PI_4;
 
 use dc_geometry::{Point, Polyline, Transform};
@@ -144,7 +145,7 @@ fn project(
     };
     op.targets = targets;
     op.side = side;
-    op.depth_mm = Some(depth_mm);
+    op.depth = Some(Depth::Mm(depth_mm));
     op.step_down_mm = Some(4.0);
     op.direction = CutDirection::Climb;
     op.through_cut_allowance_mm = 0.0;

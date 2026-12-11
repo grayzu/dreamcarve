@@ -18,6 +18,7 @@ use dc_cam::generate_profile;
 use dc_cam::test_support::assert_safe;
 use dc_gcode::{emit, parse_motion};
 use dc_geometry::{Point, Polyline};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{CutDirection, Operation, Project, Side, Stock};
 
@@ -61,7 +62,7 @@ fn island_project() -> Project {
     };
     op.targets = targets;
     op.side = Side::Outside;
-    op.depth_mm = Some(THICKNESS_MM);
+    op.depth = Some(Depth::Mm(THICKNESS_MM));
     op.step_down_mm = None;
     op.direction = CutDirection::Climb;
     op.through_cut_allowance_mm = 0.0;

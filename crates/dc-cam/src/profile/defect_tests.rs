@@ -10,6 +10,7 @@
 use super::waste::{self, WallPath};
 use super::*;
 use dc_geometry::{Point, Polyline};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     CornerRelief, CutDirection, Entry, InstanceId, MachiningOrder, OperationId, StartAt, ToolId,
@@ -146,7 +147,7 @@ fn a_start_at_the_first_vertex_of_a_missing_shape_is_an_internal_defect() {
         targets: Vec::new(),
         tool: ToolId::new("t1"),
         side: Side::Outside,
-        depth_mm: Some(3.0),
+        depth: Some(Depth::Mm(3.0)),
         step_down_mm: None,
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Climb,

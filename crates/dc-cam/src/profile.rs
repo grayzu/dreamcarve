@@ -249,12 +249,7 @@ fn profile_below(
     }
     let step_down_mm = context::step_down_mm(&op.id, op.step_down_mm, tool)?;
     let thickness_mm = context::thickness_mm(project)?;
-    let depth_mm = context::cut_depth_mm(
-        &op.id,
-        op.depth_mm,
-        thickness_mm,
-        op.through_cut_allowance_mm,
-    )?;
+    let depth_mm = context::cut_depth_mm(&op.id, op.depth, project, op.through_cut_allowance_mm)?;
     // A last pass, with its own depth when it sets a thickness.
     let last_pass = op.last_pass.as_ref();
     if let Some(last_pass) = last_pass {
@@ -1251,18 +1246,13 @@ fn plan_tabs(
     // The cut's floor, mm above the stock bottom: a Profile whose cut
     // stops at or above a tab's top crosses nothing of it. Unknown while
     // the thickness or depth is unset, when every tab in reach counts.
-    let floor_z_mm = project
-        .stock
-        .thickness_mm
-        .zip(op.depth_mm)
-        .map(|(thickness_mm, depth_mm)| {
-            thickness_mm
-                - dc_project::through_cut_depth_mm(
-                    depth_mm,
-                    thickness_mm,
-                    op.through_cut_allowance_mm,
-                )
-        });
+    let floor_z_mm = project.stock.thickness_mm.and_then(|thickness_mm| {
+        let depth_mm = project
+            .stock
+            .resolve_depth_mm(op.depth, op.through_cut_allowance_mm)
+            .ok()?;
+        Some(thickness_mm - depth_mm)
+    });
     for tab in project
         .tabs
         .iter()

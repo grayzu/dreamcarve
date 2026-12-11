@@ -25,6 +25,7 @@
 
 use crate::bitmap::{BitmapColour, BitmapError, MAX_BITMAP_SIDE_PX};
 use crate::countersink::{COUNTERSINK_TOLERANCE_MM, countersink_depth_mm};
+use crate::depth::{Depth, resolve_depth_mm};
 use crate::ids::{
     BitmapId, DefinitionId, GroupId, InstanceId, ModelId, OperationId, TabId, ToolId,
 };
@@ -2970,10 +2971,14 @@ const RATE: &str = "a value greater than 0 and at most 20000 mm/min";
 #[derive(Default)]
 struct Validator {
     problems: Vec<Problem>,
+    /// The project's stock, which a depth that follows it is resolved
+    /// from (S32).
+    stock: Option<crate::model::Stock>,
 }
 
 impl Validator {
     fn project(&mut self, p: &Project) {
+        self.stock = Some(p.stock.clone());
         self.positive(FLATTEN_TOLERANCE, p.flatten_tolerance_mm);
         // Format 20: the safety checks' slack scales
         // with the tolerance, so it has a ceiling.
@@ -3306,7 +3311,7 @@ impl Validator {
             // unset, which carves to full depth (format 20). A
             // countersink's depth is derived, so its `depth_mm` is not
             // used (format 21).
-            match op.depth_mm() {
+            match op.depth() {
                 _ if matches!(op, Operation::VCarve(_)) => {}
                 // An Inlay's values are its own (format 22): checked with
                 // the rest of its fields, in file order.
@@ -3317,7 +3322,11 @@ impl Validator {
                 // A surface operation cuts to its models (format 33).
                 _ if matches!(op, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_)) => {}
                 _ if matches!(op, Operation::Drill(drill) if drill.cycle.is_countersink()) => {}
-                Some(depth_mm) => self.positive(&format!("{at}.depth_mm"), depth_mm),
+                Some(Depth::Mm(depth_mm)) => self.positive(&format!("{at}.depth_mm"), depth_mm),
+                Some(Depth::Leave { leave_mm }) => {
+                    self.finite(&format!("{at}.depth_mm.leave_mm"), leave_mm);
+                }
+                Some(Depth::Through | Depth::Middle) => {}
                 None => self.problems.push(Problem::OperationValueUnset {
                     operation: op.id().clone(),
                     name: op.name().to_owned(),
@@ -3732,8 +3741,8 @@ impl Validator {
             && let Some(thickness_mm) = profile.last_pass.as_ref().and_then(|l| l.thickness_mm)
             && thickness_mm.is_finite()
             && thickness_mm > 0.0
-            && profile
-                .depth_mm
+            && self
+                .cut_depth_mm(op)
                 .is_none_or(|depth_mm| thickness_mm <= depth_mm)
             && let Some((step_down_mm, field)) = &step
             && step_down_mm.is_finite()
@@ -3806,10 +3815,9 @@ impl Validator {
                 });
             }
         }
-        if let (Operation::Engrave(engrave), ToolKind::VBit { included_angle_deg }) =
-            (op, &tool.cutter)
+        if let (Operation::Engrave(_), ToolKind::VBit { included_angle_deg }) = (op, &tool.cutter)
             && let included_angle_deg = *included_angle_deg
-            && let Some(depth_mm) = engrave.depth_mm
+            && let Some(depth_mm) = self.cut_depth_mm(op)
             && included_angle_deg > 0.0
             && included_angle_deg < 180.0
             && tool.diameter_mm.is_finite()
@@ -3882,6 +3890,24 @@ impl Validator {
     /// A last pass's values that need no tool: a finite stock to leave
     /// (its range needs the bit, [`Self::enabled_operation`]), a thickness
     /// in (0, depth], and an Inside or Outside side.
+    /// The depth `op` cuts to in the project's stock, mm ([`Operation::cut_depth_mm`]).
+    fn cut_depth_mm(&self, op: &Operation) -> Option<f64> {
+        self.stock.as_ref().and_then(|stock| op.cut_depth_mm(stock))
+    }
+
+    /// A depth set `depth`, with the through-cut allowance `allowance_mm`,
+    /// resolved in the project's stock, mm ([`resolve_depth_mm`]).
+    fn cut_depth_mm_of(&self, depth: Option<Depth>, allowance_mm: f64) -> Option<f64> {
+        let stock = self.stock.as_ref()?;
+        resolve_depth_mm(
+            depth,
+            stock.thickness_mm,
+            stock.sides.is_two(),
+            allowance_mm,
+        )
+        .ok()
+    }
+
     fn last_pass(&mut self, op: &ProfileOp, last_pass: &LastPass, at: &str) {
         self.finite(
             &format!("{at}.last_pass.stock_to_leave_mm"),
@@ -3889,8 +3915,8 @@ impl Validator {
         );
         if let Some(thickness_mm) = last_pass.thickness_mm {
             let field = format!("{at}.last_pass.thickness_mm");
-            let above_depth = op
-                .depth_mm
+            let above_depth = self
+                .cut_depth_mm_of(op.depth, op.through_cut_allowance_mm)
                 .is_some_and(|depth_mm| depth_mm.is_finite() && thickness_mm > depth_mm);
             if self.finite(&field, thickness_mm) && (thickness_mm <= 0.0 || above_depth) {
                 self.out_of_range(field, thickness_mm, LAST_PASS_THICKNESS);

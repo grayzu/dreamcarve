@@ -30,6 +30,7 @@ mod common;
 use dc_import::model::{MeshBody, MeshFile, RawMesh};
 use dc_job::model::{MeshChoice, is_open, placement};
 use dc_job::project_from;
+use dc_project::Depth;
 use dc_project::{MeshUnits, Operation, PostProcessorRef, Project, Units, UpAxis, validate};
 
 use common::{load_dcv, repo_root};
@@ -160,7 +161,7 @@ fn example() -> Project {
     cut_out.id = dc_project::OperationId::new("op1");
     cut_out.tool = tool.id.clone();
     cut_out.targets = vec![project.instances[0].id.clone()];
-    cut_out.depth_mm = project.stock.thickness_mm;
+    cut_out.depth = project.stock.thickness_mm.map(Depth::Mm);
     project.heights = plaque.heights.clone();
     project.tools.push(tool);
     project.operations.push(Operation::Profile(cut_out));

@@ -18,6 +18,7 @@
 
 mod common;
 
+use dc_project::Depth;
 use std::collections::{BTreeMap, BTreeSet};
 
 use dc_app::generation::{self, Work};
@@ -521,7 +522,7 @@ fn editing_one_operation_regenerates_only_dependents() {
     let Operation::Engrave(e) = &mut engrave else {
         panic!("o4 is the Engrave");
     };
-    e.depth_mm = Some(0.75);
+    e.depth = Some(Depth::Mm(0.75));
     harness.run(Command::UpdateOperation(engrave)).unwrap();
     assert_eq!(ops(&harness.app.pending()), ["o4", "o6", "o7"]);
     for id in ["o2", "o8", "o3", "o5", "o1"] {
@@ -658,7 +659,7 @@ fn stop_clears_pending() {
     let Operation::Engrave(e) = &mut engrave else {
         panic!("o4 is the Engrave");
     };
-    e.depth_mm = Some(0.75);
+    e.depth = Some(Depth::Mm(0.75));
     harness.run(Command::UpdateOperation(engrave)).unwrap();
     assert_eq!(ops(&harness.app.pending()), ["o4", "o6", "o7"]);
     harness.generate();

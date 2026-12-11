@@ -138,16 +138,18 @@ pub fn design_on(
         let tool = project.tools.iter().find(|t| &t.id == op.tool());
         match op {
             Operation::Pocket(pocket) => {
-                if let (Some(depth_mm), Some(regions)) =
-                    (pocket.depth_mm, regions_of(project, &pocket.targets))
-                {
+                if let (Some(depth_mm), Some(regions)) = (
+                    op.cut_depth_mm(&project.stock),
+                    regions_of(project, &pocket.targets),
+                ) {
                     design.lower_regions(&regions, top_mm - depth_mm, number);
                 }
             }
             Operation::Bore(bore) => {
-                if let (Some(depth_mm), Some(paths)) =
-                    (bore.depth_mm, placed(project, &bore.targets))
-                {
+                if let (Some(depth_mm), Some(paths)) = (
+                    op.cut_depth_mm(&project.stock),
+                    placed(project, &bore.targets),
+                ) {
                     let holes: Vec<Polyline> = paths
                         .iter()
                         .filter_map(|p| as_circle(p, project.flatten_tolerance_mm))
@@ -159,7 +161,7 @@ pub fn design_on(
                 }
             }
             Operation::Profile(profile) => {
-                let (Some(depth_mm), Some(tool)) = (profile.depth_mm, tool) else {
+                let (Some(depth_mm), Some(tool)) = (op.cut_depth_mm(&project.stock), tool) else {
                     continue;
                 };
                 let z_mm = top_mm - depth_mm;

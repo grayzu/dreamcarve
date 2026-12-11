@@ -29,6 +29,7 @@ use crate::surface::{
 use crate::{CamError, Warning, WarningCode};
 use dc_geometry::mesh::shapes;
 use dc_geometry::{Point, Polyline, Transform, Vec2, Vertex};
+use dc_project::Depth;
 use dc_project::test_support::{sample_drill, sample_pocket, sample_project};
 use dc_project::{
     Boundary, DrillOp, Face, Flip, InstanceId, Operation, OperationId, PlacedTab, PocketOp,
@@ -100,7 +101,7 @@ fn profile(id: &str, face: Face, depth_mm: f64) -> ProfileOp {
         targets: vec![InstanceId::new("s")],
         tool: ToolId::new("t1"),
         side: Side::Outside,
-        depth_mm: Some(depth_mm),
+        depth: Some(Depth::Mm(depth_mm)),
         tabs: None,
         face,
         ..sample
@@ -619,7 +620,7 @@ fn a_pocket_round_the_model_is_counted() {
             Operation::Pocket(PocketOp {
                 id: OperationId::new("pk"),
                 targets: vec![InstanceId::new("frame"), InstanceId::new("s")],
-                depth_mm: Some(depth_mm),
+                depth: Some(Depth::Mm(depth_mm)),
                 ..sample_pocket()
             }),
             Operation::Profile(profile("pb", Face::Bottom, 0.5)),
@@ -957,7 +958,7 @@ fn a_cut_across_a_model_tab_frees_what_it_held() {
             id: OperationId::new("pe"),
             targets: vec![InstanceId::new("east")],
             tool: ToolId::new("t1"),
-            depth_mm: Some(26.0),
+            depth: Some(Depth::Mm(26.0)),
             face: Face::Top,
             ..sample_pocket()
         }));
@@ -1023,7 +1024,7 @@ fn a_drill_through_a_tab_leaves_too_little_to_hold() {
                 id: OperationId::new("dr"),
                 targets: holes,
                 tool: ToolId::new(tool),
-                depth_mm: Some(26.0),
+                depth: Some(Depth::Mm(26.0)),
                 face: Face::Top,
                 allow_tool_wider_than_hole: true,
                 ..sample_drill()
@@ -1053,7 +1054,7 @@ fn an_operation_far_from_the_model_changes_nothing() {
             id: OperationId::new("pk"),
             targets: vec![InstanceId::new("far")],
             tool: ToolId::new("t1"),
-            depth_mm: Some(26.0),
+            depth: Some(Depth::Mm(26.0)),
             face: Face::Bottom,
             ..sample_pocket()
         }));

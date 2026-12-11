@@ -25,6 +25,7 @@ mod heightfield;
 use dc_cam::{CamError, generate_profile};
 use dc_gcode::emit;
 use dc_geometry::{Point, Polyline, Transform, Vertex, nearest_point};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     CutDirection, Entry, LastPass, Lead, Operation, Project, Side, Stock, TabPlacement, TabShape,
@@ -190,7 +191,7 @@ impl Case {
         let op = dc_project::test_support::profile_mut(&mut project);
         op.side = self.side;
         op.direction = self.direction;
-        op.depth_mm = Some(STOCK_MM);
+        op.depth = Some(Depth::Mm(STOCK_MM));
         op.step_down_mm = Some(STEP_DOWN_MM);
         op.entry = self.entering.entry();
         op.lead = self.entering.lead();

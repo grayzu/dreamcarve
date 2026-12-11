@@ -21,6 +21,7 @@
 
 mod common;
 
+use dc_project::Depth;
 use std::sync::Arc;
 
 use dc_app::Command;
@@ -847,7 +848,7 @@ fn gouges_and_uncut_material_are_listed_by_side() {
     under.face = Face::Bottom;
     // The wedge stands from 2 mm above the bed: 3 mm from the bottom
     // face is a millimetre into its flat underside.
-    under.depth_mm = Some(3.0);
+    under.depth = Some(Depth::Mm(3.0));
     project.operations.push(Operation::Pocket(under));
     let mut harness = Harness::from_project(project);
     assert!(

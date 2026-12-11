@@ -586,7 +586,10 @@ fn a_models_and_a_surface_operations_settings_are_checked() {
 
     // No depth is asked of either: they cut to their models.
     let p = relief_project();
-    assert!(p.operations[1].depth_mm().is_none() && p.operations[2].depth_mm().is_none());
+    assert!(
+        p.operations[1].depth().and_then(Depth::mm).is_none()
+            && p.operations[2].depth().and_then(Depth::mm).is_none()
+    );
     assert!(p.operations[1].through_cut_allowance_mm().abs() < f64::EPSILON);
     assert_eq!(p.operations[1].kind(), "surface_rough");
     assert_eq!(p.operations[2].kind(), "surface_finish");

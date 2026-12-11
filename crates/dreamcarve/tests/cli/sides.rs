@@ -8,6 +8,7 @@
 //! project is in `simulate.rs`.
 
 use super::*;
+use dc_project::Depth;
 use dc_project::test_support::{sample_pocket, sample_project};
 use dc_project::{Face, Flip, Sides};
 
@@ -268,7 +269,7 @@ fn a_frame_cut_out_round_the_part_is_not_exported() {
             name: "Cut out".into(),
             targets: vec![dc_project::InstanceId::new("frame")],
             side: dc_project::Side::Outside,
-            depth_mm: Some(26.0),
+            depth: Some(Depth::Mm(26.0)),
             tabs: None,
             face: Face::Top,
             ..sample

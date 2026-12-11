@@ -23,6 +23,7 @@ use dc_app::test_support::Harness;
 use dc_app::viewport::camera::Pos;
 use dc_app::{Command, Selection};
 use dc_geometry::{EPS_MM, Point, Transform, approx_eq};
+use dc_project::Depth;
 
 use common::plaque;
 
@@ -267,7 +268,7 @@ fn svg_dump_equals_preview() {
     coaster.stock.thickness_mm = Some(11.8);
     for op in &mut coaster.operations {
         if let dc_project::Operation::Profile(p) = op {
-            p.depth_mm = Some(12.0);
+            p.depth = Some(Depth::Mm(12.0));
             p.through_cut_allowance_mm = 0.2;
         }
     }
@@ -331,7 +332,7 @@ fn stale_results_are_flagged_until_replaced() {
     let dc_project::Operation::Pocket(p) = &mut op else {
         panic!("op1 is the Panel pocket");
     };
-    p.depth_mm = Some(5.0);
+    p.depth = Some(Depth::Mm(5.0));
     harness.run(Command::UpdateOperation(op)).unwrap();
     let scene = harness.app.scene();
     let edited = scene.operation(&pocket).unwrap();

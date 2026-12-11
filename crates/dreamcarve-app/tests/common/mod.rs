@@ -8,6 +8,7 @@
 
 #![allow(dead_code, reason = "each test binary uses the helpers it needs")]
 
+use dc_project::Depth;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -774,7 +775,7 @@ pub fn spoon_job(dir: &Path, cut_out: bool) -> PathBuf {
         for operation in &mut operations {
             if let dc_project::Operation::Profile(profile) = operation {
                 profile.targets = vec![id.clone()];
-                profile.depth_mm = Some(12.0);
+                profile.depth = Some(Depth::Mm(12.0));
             }
         }
         project.operations = operations;
@@ -871,7 +872,7 @@ pub fn gouged_plaque(dir: &Path) -> PathBuf {
             shallow.id = dc_project::OperationId::new("skim");
             shallow.name = "Skim".to_owned();
             shallow.targets = vec![dc_project::InstanceId::new("skim")];
-            shallow.depth_mm = Some(1.0);
+            shallow.depth = Some(Depth::Mm(1.0));
             skim = Some(shallow);
         }
     }

@@ -166,6 +166,17 @@ pub fn opt_mm_min<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f
     Ok(Option::<Rate>::deserialize(deserializer)?.map(|r| r.0))
 }
 
+/// `text`, a length written with its unit (`"12.7 mm"`, `"1/2 in"`), in
+/// millimetres, as [`mm`] reads a string; for a field that takes other
+/// strings too (a depth's `"through"`, format 34).
+///
+/// # Errors
+///
+/// Why `text` is not a length, in [`mm`]'s words.
+pub fn length_mm(text: &str) -> Result<f64, String> {
+    parse(text, Quantity::Length)
+}
+
 /// A length read by [`mm`], so `Option` and `Vec` can wrap it.
 struct Length(f64);
 
@@ -357,7 +368,7 @@ mod tests {
     fn load_depth(value: Value) -> Result<f64, LoadError> {
         let mut root = sample_json();
         root["operations"][0]["depth_mm"] = value;
-        load_json(&root).map(|p| p.operations[0].depth_mm().unwrap())
+        load_json(&root).map(|p| p.operations[0].depth().and_then(crate::Depth::mm).unwrap())
     }
 
     /// The sample tool with `feed_mm_min` written as `value`.

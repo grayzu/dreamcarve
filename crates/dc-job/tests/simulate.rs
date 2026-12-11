@@ -22,6 +22,7 @@ use dc_job::sim::{
 };
 use dc_job::simulate::{BoardPlan, Plan, design, heightmap_png, is_heightmap, plan, sim_moves};
 use dc_job::{EmitOp, EstimateConfig, Move, ProgramSplit, Toolpath};
+use dc_project::Depth;
 use dc_project::{Board, CornerRelief, Operation, PostProcessorRef, Project, ToolId};
 
 use common::{DATE, load_dcv, repo_root};
@@ -282,7 +283,7 @@ fn a_runs_key_follows_what_the_simulation_reads() {
         .iter_mut()
         .position(|op| match op {
             Operation::Pocket(pocket) => {
-                pocket.depth_mm = pocket.depth_mm.map(|d| d - 0.5);
+                pocket.depth = (pocket.depth.and_then(Depth::mm).map(|d| d - 0.5)).map(Depth::Mm);
                 true
             }
             _ => false,
@@ -1331,7 +1332,7 @@ fn a_rough_with_no_leave_does_not_gouge_a_wedge_and_a_pocket_does() {
         .push(Operation::Pocket(dc_project::PocketOp {
             id: dc_project::OperationId::new("pocket"),
             name: "Across".into(),
-            depth_mm: Some(1.5),
+            depth: Some(Depth::Mm(1.5)),
             ..dc_project::test_support::sample_pocket()
         }));
     let pocketed = Checked::of(&project);
@@ -1649,7 +1650,7 @@ fn a_part_cut_to_its_edge_is_held_until_a_profile_cuts_it_out() {
         .push(Operation::Profile(dc_project::ProfileOp {
             id: dc_project::OperationId::new("cut-out"),
             targets: vec![id],
-            depth_mm: Some(20.0),
+            depth: Some(Depth::Mm(20.0)),
             ..sample
         }));
     let cut_out = Checked::of(&project);

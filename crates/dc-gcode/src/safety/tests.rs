@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::emit::{emit, emit_with};
+use dc_project::Depth;
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use dc_cam::{Move, MoveKind, generate_profile};
@@ -2309,7 +2310,7 @@ fn generated_peck(retract: dc_project::PeckRetract) -> Toolpath {
             peck_depth_mm: Some(2.0),
             retract,
         },
-        depth_mm: Some(3.0),
+        depth: Some(Depth::Mm(3.0)),
         retract_mm: 1.0,
         ..dc_project::test_support::sample_drill()
     };
@@ -2785,7 +2786,7 @@ fn island_pocket(
     }
     project.instances[0].transform = dc_geometry::Transform::translate(20.0, 20.0);
     let op = dc_project::PocketOp {
-        depth_mm: Some(4.0),
+        depth: Some(Depth::Mm(4.0)),
         step_over_fraction: Some(0.4),
         entry,
         stock_to_leave_mm,
@@ -4492,7 +4493,7 @@ fn last_pass_program_passes_s9() {
                     let mut project = base.clone();
                     let op = dc_project::test_support::profile_mut(&mut project);
                     op.side = side;
-                    op.depth_mm = Some(12.0);
+                    op.depth = Some(Depth::Mm(12.0));
                     op.step_down_mm = Some(4.0);
                     op.entry = entry.clone();
                     op.lead = lead.clone();

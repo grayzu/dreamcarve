@@ -1207,7 +1207,7 @@ fn rectangle_in_a_pocket(pocket_depth_mm: f64) -> (Project, PocketOp) {
     ]);
     let pocket = PocketOp {
         targets: vec![InstanceId::new("i2")],
-        depth_mm: Some(pocket_depth_mm),
+        depth: Some(dc_project::Depth::Mm(pocket_depth_mm)),
         ..sample_pocket()
     };
     let mut p = p;

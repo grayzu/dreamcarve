@@ -29,6 +29,7 @@
 
 mod common;
 
+use dc_project::Depth;
 use std::sync::Arc;
 
 use dc_gcode::parse::{MachineMove, MotionKind};
@@ -146,7 +147,7 @@ fn pocket(id: &str, depth_mm: f64, face: Face) -> Operation {
     op.id = OperationId::new(id);
     op.name = format!("Pocket {id}");
     op.targets = vec![InstanceId::new("i3")];
-    op.depth_mm = Some(depth_mm);
+    op.depth = Some(Depth::Mm(depth_mm));
     op.face = face;
     Operation::Pocket(op)
 }
@@ -157,7 +158,7 @@ fn drill(id: &str, depth_mm: f64, face: Face) -> Operation {
     op.id = OperationId::new(id);
     op.name = format!("Drill {id}");
     op.targets = vec![InstanceId::new("i2")];
-    op.depth_mm = Some(depth_mm);
+    op.depth = Some(Depth::Mm(depth_mm));
     op.face = face;
     Operation::Drill(op)
 }
@@ -171,7 +172,7 @@ fn profile(id: &str, face: Face) -> dc_project::ProfileOp {
     op.id = OperationId::new(id);
     op.name = format!("Profile {id}");
     op.targets = vec![InstanceId::new("i1")];
-    op.depth_mm = Some(T);
+    op.depth = Some(Depth::Mm(T));
     op.face = face;
     op
 }

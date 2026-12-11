@@ -164,12 +164,7 @@ fn drill(project: &Project, op: &DrillOp) -> Result<(DrillToolpath, Vec<Warning>
         Some(sink) => (thickness_mm - sink.start_depth_mm, sink.depth_mm),
         None => (
             thickness_mm,
-            context::cut_depth_mm(
-                &op.id,
-                op.depth_mm,
-                thickness_mm,
-                op.through_cut_allowance_mm,
-            )?,
+            context::cut_depth_mm(&op.id, op.depth, project, op.through_cut_allowance_mm)?,
         ),
     };
     // The hole bottom, with the depth checked against the stock bottom

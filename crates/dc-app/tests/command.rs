@@ -16,6 +16,7 @@
 
 mod common;
 
+use dc_project::Depth;
 use std::f64::consts::FRAC_PI_2;
 
 use dc_app::test_support::Harness;
@@ -57,7 +58,7 @@ fn tool<'a>(project: &'a Project, id: &str) -> &'a Tool {
 fn cut_out_at_depth(project: &Project, depth_mm: f64) -> Operation {
     match operation(project, "op4") {
         Operation::Profile(profile) => Operation::Profile(dc_project::ProfileOp {
-            depth_mm: Some(depth_mm),
+            depth: Some(Depth::Mm(depth_mm)),
             ..profile.clone()
         }),
         other => panic!("op4 is a Profile, not {}", other.kind()),

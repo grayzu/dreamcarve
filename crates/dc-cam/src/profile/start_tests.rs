@@ -14,6 +14,7 @@ use crate::test_support::assert_safe;
 use crate::toolpath::{Move, MoveKind};
 use crate::warning::WarningCode;
 use dc_geometry::{EPS_MM, Point, Point3, Polyline, Transform, Vertex, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     CornerRelief, DefinitionId, Entry, FeatureDefinition, FeatureInstance, InstanceId, LastPass,
@@ -106,7 +107,7 @@ fn profile_op(project: &Project, side: Side, start: StartAt) -> ProfileOp {
         targets: project.instances.iter().map(|i| i.id.clone()).collect(),
         tool: ToolId::new("t1"),
         side,
-        depth_mm: Some(THICKNESS_MM),
+        depth: Some(Depth::Mm(THICKNESS_MM)),
         step_down_mm: None,
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Climb,

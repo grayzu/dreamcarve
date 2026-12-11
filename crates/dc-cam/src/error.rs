@@ -601,6 +601,15 @@ pub enum CamError {
         /// The operation.
         op: OperationId,
     },
+    /// The operation's depth is *To the middle* in a project cut from one
+    /// side (twins-and-through functional spec, capability 195).
+    /// Validation reports it first (`depth_middle_one_sided`); the
+    /// operation is not generated.
+    #[error("operation `{op}`: To the middle needs two sides; it is not generated")]
+    DepthNeedsTwoSides {
+        /// The operation.
+        op: OperationId,
+    },
     /// The cut depth is not a positive number.
     #[error("operation `{op}` has depth {depth_mm} mm; it must be more than 0")]
     InvalidDepth {
