@@ -223,7 +223,7 @@ the operation's `depth_mm` (or `twin`) for `SourceMap::locate`:
 | `depth_middle_through` | error | `Middle`, two-sided, `a ≥ T / 2` |
 | `depth_middle_one_sided` | error | `Middle` in a one-sided project |
 | `depth_choice_refused` | error | Through, Leave or Middle on a countersink Drill; Middle on an Engrave |
-| `depth_short_of_through` | warning | `Mm(d)`, `T − 1 mm < d < T − EPS` (slice 50) |
+| `depth_short_of_through` | warning | `Mm(d)`, `T − 1 mm < d < T − EPS` (slice 50; `dc_project::SHORT_OF_THROUGH_MM`), its field offering *Make it Through* and *Leave this much* |
 | `twin_broken` | error | one per sentence of 199 |
 | `twin_kind_refused` | error | a twin on a V-Carve, Engrave, Inlay or Photo V-Carve |
 | `twin_differs` | error | `first_difference` is `Some` |
@@ -344,6 +344,32 @@ this much*, and the Stock step's list).
 - **Design Tree hover**: the operations that cut a shape are listed
   with their side in a two-sided project.
 
+As built (slice 49, 2026-12-10): the pure functions are
+`dc_app::twins` (`menu`, `mark`, `strip`, `fix`, `add_twins_note`,
+`both_sides_kinds`, `add_on_both_sides`, `listed_name`), and the
+commands are `Command::CopyToOtherSide`, `LinkTwins`, `Unlink`,
+`DeleteBoth`, `AddTwins`, `AddOnBothSides(Box<Operation>)` and
+`TakeTwinSettings(id)`, the last the fix of `twin_differs` (*Take the
+top's* is `TakeTwinSettings` of the top twin: its twin takes its shared
+settings, `dc_job::twins::take`). `SetDepths` carries the operations
+whole, as slice 47 built it. Three departures from the text above:
+
+- *Copy to the other side* leaves the side switch and the editor where
+  they were: the editor shows the side shown
+  (`App::keep_to_side`), so the twin is not opened; the original's
+  editor strip names it, and its row's glyph opens it.
+- *Copy to the other side* and *Link to…* are on the row's menu only,
+  not in the editor's header: the header stays as phase 4 made it.
+- A broken link's fixes stand under the editor's header, an error strip
+  with validation's words, *Unlink* and, for `twin_differs`, *Take the
+  top's* and *Take the bottom's*; the Warnings drawer lists the error
+  as before.
+
+The empty depth field's one-click offers (capability 195) are
+`editor::depth::offers`: *To the middle* first in a two-sided project,
+then *Through*, as secondary buttons under the field, each named *Set*
+and its choice for assistive tools.
+
 ## The command line (199)
 
 - `dreamcarve sides copy <dcv> <op> [--unlinked]`: `copy_to_other_side`;
@@ -389,8 +415,8 @@ version line.
 | 46 | `dc-project/src/depth/tests.rs`: `each_form_reads_and_writes`, `inch_leave_reads`, `unknown_word_is_refused`, `through_resolves_to_thickness_plus_allowance`, `leave_resolves_from_the_far_face`, `leave_zero_is_through`, `middle_resolves_to_half_plus_allowance`, `middle_one_sided_is_unresolved`, `no_thickness_is_unresolved`, `number_keeps_the_through_cut_rule`; `dc-project/tests/format_34.rs`: `format_33_fixtures_load_unchanged`, `v33_with_twin_or_word_is_refused`, `v34_fixture_round_trips`, `v35_is_refused`; `validate/tests.rs`: one per depth Problem and none on any committed fixture; `dc-job/tests/depths.rs`: `through_writes_as_typed_thickness` (5 kinds, mm and inch, allowance 0 and 0.2, both faces, six post-processors), `deepest_z_is_bottom_minus_allowance`, `thickness_change_follows_through_and_leave`, `leave_cuts_from_the_far_face`, `middle_from_both_faces_overlaps_by_twice_the_allowance`, `safe_z_and_feeds_unchanged` |
 | 47 | `dc-app/tests/depth_field.rs`: `shown_text`, `menu_choices_one_and_two_sided`, `typed_words`, `stock_plus_refused`, `middle_arithmetic_refused`, `number_replaces_choice_one_undo`, `went_short_list_and_make_through`; `dreamcarve/tests/cli.rs`: `init_says_through` |
 | 48 | `dc-project/src/twin/tests.rs`: `own_keys_stay`, `left_right_swap`, `rest_of_maps`, `every_shared_key_is_carried` (generated from each kind's serialized form); validation: one per `twin_broken` case, `twin_kind_refused`, `twin_differs`; `dc-job/tests/twins.rs`: `copy_each_kind`, `copy_refused_kinds`, `copy_through_makes_middle`, `bottom_twin_matches_hand_mirror` (1e-6 mm), `follow_edits_both`, `own_fields_stay_apart`, `unlink_delete_both_link`, `move_refused`, `twins_write_as_duplicate_and_move` (six post-processors); `dc-job/tests/sides/drawn_parts.rs`: `tabless_two_sided_cut_out_refused_on_every_path`, `tabs_hold_it`, `leave_holds_it`, `pocket_island_is_a_part`, `one_sided_unchanged`, `drawn_parts_are_asked` (sabotage); CLI: `sides_copy`, `sides_link`, `sides_unlink`, `sides_move_refuses_twin` |
-| 49 | `dc-app/tests/twins.rs`: the commands through `App::run`, one undo step each, undo to the byte; `dreamcarve-app/tests/twins.rs` (kittest): the row glyph and menu, the editor strip, the depth ⋯ menu |
-| 50 | `validate/tests.rs`: `depth_short_of_through_*` |
+| 49 | `dc-app/tests/twins.rs`: the commands through `App::run`, one undo step each, undo to the byte; `dreamcarve-app/tests/twins.rs` (kittest): the row glyph and menu, *Link to…*, the editor strip, the *Add twins* note and *on both sides*, the depth ⋯ menu and its prefix, the empty depth's offers, the Stock step's list |
+| 50 | `validate/tests/depths.rs`: `depth_short_of_through_*`; `dc-app/tests/depth_field.rs`: `short_of_through_offers_through_and_leave_this_much`; `dc-job/tests/twin_programs.rs` (six post-processors): `a_drawn_part_is_refused_and_held_on_six_posts`, `a_middle_pair_follows_the_thickness_on_six_posts`, `an_open_paths_twin_writes_as_one_swapped_by_hand` |
 | 51 | `mdbook build`; the book's examples checked by `dreamcarve/tests/book.rs` where one exists |
 
 ## Steps
