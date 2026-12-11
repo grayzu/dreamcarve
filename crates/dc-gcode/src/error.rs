@@ -150,6 +150,17 @@ pub enum ExportError {
         /// The first Inlay of the male board's runs.
         first: OperationId,
     },
+    /// The male board of an Inlay on the model's surface cannot be made
+    /// to check its programs against: its plug's face, area or board
+    /// (carved-inlay addendum, capability 209), as generation would
+    /// refuse it.
+    #[error("operation `{op}`'s male on the model's surface cannot be checked: {reason}")]
+    MaleFace {
+        /// The Inlay.
+        op: OperationId,
+        /// Why, in generation's words.
+        reason: String,
+    },
     /// One program would cut on two boards (#498): the stock and an
     /// Inlay's male board are two setups, each with its own programs.
     #[error(

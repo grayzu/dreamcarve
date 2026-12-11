@@ -384,6 +384,38 @@ pub enum CamError {
         /// The start depth set, mm.
         start_depth_mm: f64,
     },
+    /// The male board of an Inlay on the model's surface is thinner than
+    /// its plug needs (capability 209): `Raise + (D − G) + P` and the
+    /// carved surface's rise over the area.
+    #[error(
+        "operation `{op}` needs a male board at least {needed_mm:.2} mm thick for the plug's face, its walls and the Raise under them, and its board is {board_mm:.2} mm; use a thicker board or a smaller Raise"
+    )]
+    InlayMaleBoardTooThin {
+        /// The Inlay.
+        op: OperationId,
+        /// The thickness needed, mm.
+        needed_mm: f64,
+        /// The board's, mm.
+        board_mm: f64,
+    },
+    /// A set size of the male board of an Inlay on the model's surface is
+    /// smaller than the area its face is carved over needs (capability
+    /// 209).
+    #[error(
+        "operation `{op}` needs a male board at least {needed_x_mm:.0} × {needed_y_mm:.0} mm for the plug's face and room to hold it, and its board is {board_x_mm:.2} × {board_y_mm:.2} mm; leave the board's width and height unset to have them worked out, or set them larger"
+    )]
+    InlayMaleBoardSmall {
+        /// The Inlay.
+        op: OperationId,
+        /// The width needed, mm.
+        needed_x_mm: f64,
+        /// The height needed, mm.
+        needed_y_mm: f64,
+        /// The board's width, mm.
+        board_x_mm: f64,
+        /// The board's height, mm.
+        board_y_mm: f64,
+    },
     /// S35: a run of a carve on the model's surface would put its tool
     /// below the carved surface outside the design, or below the floor
     /// inside it. A defect if a generator makes it; the export safety

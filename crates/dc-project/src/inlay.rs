@@ -27,7 +27,10 @@
 //! wall to the board less the V-bit's radius. The design must still
 //! leave the band's own room there ([`MaleBand::board_room_mm`]).
 
+mod surface;
 mod tapered;
+
+pub use surface::{FACE_CELL_MM, MALE_HOLD_MM, SurfaceMale, relief_finish, surface_male};
 
 pub use tapered::{
     BitRounding, CornerKind, GlueGapBelowBall, PlugDepthBelowBall, RoundedDesign, RoundingChange,
@@ -54,11 +57,34 @@ impl Project {
     /// tolerances apply to the male board as they do to the stock. The
     /// generator cuts the male on it and the safety pass checks the male's
     /// programs against it.
+    ///
+    /// On the model's surface (format 34) the board's unset sizes are
+    /// computed and every instance is moved so that the male's mirror
+    /// puts the area in the board's middle ([`surface_male`]; capability
+    /// 209).
     #[must_use]
     pub fn on_male_board(&self, inlay: &InlayOp) -> Self {
         let mut project = self.clone();
-        project.stock = inlay.male_board.stock(&self.stock);
+        match surface_male(self, inlay) {
+            Some(male) => {
+                project.stock = male.board;
+                let shift = Transform::translate(male.shift_mm.0, male.shift_mm.1);
+                for instance in &mut project.instances {
+                    instance.transform = instance.transform.then(shift);
+                }
+            }
+            None => project.stock = inlay.male_board.stock(&self.stock),
+        }
         project
+    }
+
+    /// The male board of `inlay` as stock: [`MaleBoard::stock`], or on
+    /// the model's surface its computed size ([`surface_male`]).
+    ///
+    /// [`MaleBoard::stock`]: crate::MaleBoard::stock
+    #[must_use]
+    pub fn male_stock(&self, inlay: &InlayOp) -> Stock {
+        surface_male(self, inlay).map_or_else(|| inlay.male_board.stock(&self.stock), |m| m.board)
     }
 
     /// The project's male board: the first enabled Inlay that cuts
@@ -69,7 +95,7 @@ impl Project {
     pub fn male_board(&self) -> Option<(&InlayOp, Stock)> {
         self.operations.iter().find_map(|op| match op {
             Operation::Inlay(inlay) if inlay.enabled && inlay.cuts_male() => {
-                Some((inlay, inlay.male_board.stock(&self.stock)))
+                Some((inlay, self.male_stock(inlay)))
             }
             _ => None,
         })

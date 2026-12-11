@@ -621,31 +621,50 @@ impl Material {
         board: Board,
     ) -> Self {
         // A carve on the model's surface (format 34): its own runs are
-        // held to S35, its bit's and its clearing passes' alike; the male
-        // of an Inlay on a surface is not cut yet.
+        // held to S35, its bit's and its clearing passes' alike, and a
+        // male's clean-up pass, on the male board against the male's own
+        // project, which holds the plug's face; a male's cut-out as a
+        // flat male's.
         let on_surface = match op {
             Operation::VCarve(carve) => !carve.surface_models.is_empty(),
             Operation::Inlay(inlay) => inlay.surface.is_some(),
             _ => false,
         };
-        if on_surface {
+        let cut_out = matches!(label, RunLabel::CutOut(_)) && board == Board::Male;
+        // The emitter gives a male's relief run as the relief operation
+        // itself, the male's project's copy.
+        match (op, label) {
+            (Operation::SurfaceRough(r), RunLabel::Surface(copy))
+                if board == Board::Male && &r.id == copy && r.tool == tool.id =>
+            {
+                return Self::of(project, op);
+            }
+            (Operation::SurfaceFinish(f), RunLabel::Surface(copy))
+                if board == Board::Male && &f.id == copy && f.tool == tool.id =>
+            {
+                return Self::of(project, op);
+            }
+            _ => {}
+        }
+        if on_surface && !cut_out {
             let own = match (op, label) {
                 (Operation::VCarve(carve), RunLabel::Main) => tool.id == carve.tool,
-                (Operation::Inlay(inlay), RunLabel::Main) => {
-                    tool.id == inlay.tool && board == Board::Female
-                }
+                (Operation::Inlay(inlay), RunLabel::Main) => tool.id == inlay.tool,
                 (Operation::VCarve(carve), RunLabel::Clearing(pass)) => {
                     tool.id == *pass && carve.clearing.iter().any(|c| c.tool == *pass)
                 }
                 (Operation::Inlay(inlay), RunLabel::Clearing(pass)) => {
+                    tool.id == *pass && inlay.clearing.iter().any(|c| c.tool == *pass)
+                }
+                (Operation::Inlay(inlay), RunLabel::CleanUp(pass)) => {
                     tool.id == *pass
-                        && board == Board::Female
+                        && board == Board::Male
                         && inlay.clearing.iter().any(|c| c.tool == *pass)
                 }
                 _ => false,
             };
             return if own {
-                surface::Carved::of(project, op, tool)
+                surface::Carved::of(project, op, tool, board)
                     .map_or(Self::Unresolved, |c| Self::Carved(Box::new(c)))
             } else {
                 Self::Unresolved
@@ -670,7 +689,13 @@ impl Material {
                 cut_out_material(project, inlay, tool, board)
             }
             (Operation::VCarve(_) | Operation::Inlay(_), _)
-            | (_, RunLabel::Clearing(_) | RunLabel::CutOut(_)) => Self::Unresolved,
+            | (
+                _,
+                RunLabel::Clearing(_)
+                | RunLabel::CutOut(_)
+                | RunLabel::Surface(_)
+                | RunLabel::CleanUp(_),
+            ) => Self::Unresolved,
             // S18 holds a countersink to its own V-bit's angle and cone.
             (Operation::Drill(drill), RunLabel::Main)
                 if drill.cycle.is_countersink() && tool.id != drill.tool =>

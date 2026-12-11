@@ -2676,6 +2676,8 @@ built = "{count} {count|operation|operations} · {time}"
 main = "{kind} · {tool}"
 clearing = "Clearing · {tool}"
 cut_out = "Cut-out · {tool}"
+plug_face = "Plug face · {tool}"
+clean_up = "Clean-up · {tool}"
 left_out = "{count} {count|operation is|operations are} left out: {count|it has|they have} an error"
 show = "Show"
 

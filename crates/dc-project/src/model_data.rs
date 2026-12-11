@@ -517,6 +517,28 @@ impl PictureData {
         }
     }
 
+    /// A 16-bit grayscale picture `width_px` × `height_px` of `samples`,
+    /// top row first, as a heightmap stores it: what the male of an Inlay
+    /// on the model's surface makes its plug face from (carved-inlay
+    /// addendum, "The plug's face"). `None` when the samples do not fill
+    /// the picture or it cannot be written.
+    #[must_use]
+    pub fn gray16(width_px: u32, height_px: u32, samples: &[u16]) -> Option<Self> {
+        let count = usize::try_from(u64::from(width_px) * u64::from(height_px)).ok()?;
+        if count == 0 || samples.len() != count {
+            return None;
+        }
+        let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_be_bytes()).collect();
+        let mut png = Vec::new();
+        let mut encoder = png::Encoder::new(&mut png, width_px, height_px);
+        encoder.set_color(png::ColorType::Grayscale);
+        encoder.set_depth(png::BitDepth::Sixteen);
+        let mut writer = encoder.write_header().ok()?;
+        writer.write_image_data(&bytes).ok()?;
+        writer.finish().ok()?;
+        Some(Self::new(STANDARD.encode(png)))
+    }
+
     /// The picture, as the file holds it.
     #[must_use]
     pub fn png_base64(&self) -> &str {

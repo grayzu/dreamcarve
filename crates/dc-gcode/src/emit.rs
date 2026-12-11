@@ -661,9 +661,21 @@ fn male_project(project: &Project, on_board: &[&EmitOp]) -> Result<Option<Projec
             });
         }
         match &male {
+            // On the model's surface the male's own project holds its
+            // face, its area and the relief operations copied onto it
+            // (carved-inlay addendum, capability 210).
+            None if inlay.surface.is_some() => {
+                let made = dc_cam::carved::male::male_of(project, inlay).map_err(|e| {
+                    ExportError::MaleFace {
+                        op: inlay.id.clone(),
+                        reason: e.to_string(),
+                    }
+                })?;
+                male = Some((&inlay.id, made.project));
+            }
             None => male = Some((&inlay.id, project.on_male_board(inlay))),
             Some((first, board)) => {
-                if inlay.male_board.stock(&project.stock) != board.stock {
+                if project.male_stock(inlay) != board.stock {
                     return Err(ExportError::MaleBoardsDiffer {
                         op: inlay.id.clone(),
                         first: (*first).clone(),
@@ -910,7 +922,20 @@ fn emit_enabled(
     );
     let mut planned = Vec::with_capacity(enabled.len());
     for &entry in enabled {
-        let (op, tool, toolpath) = (&entry.op, &entry.tool, &entry.toolpath);
+        let (tool, toolpath) = (&entry.tool, &entry.toolpath);
+        // A male's relief rough or finish over the plug's face is that
+        // operation as the male's own project holds it (carved-inlay
+        // addendum, capability 210).
+        let op = match (&entry.label, entry.board) {
+            (RunLabel::Surface(copy), Board::Male) => project
+                .operations
+                .iter()
+                .find(|o| o.id() == copy)
+                .ok_or_else(|| ExportError::NotOnMaleBoard {
+                    op: entry.op.id().clone(),
+                })?,
+            _ => &entry.op,
+        };
         let rates = Rates::of(tool, control)?;
         let number = numbers
             .iter()

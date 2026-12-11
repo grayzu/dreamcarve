@@ -216,7 +216,12 @@ pub fn assert_run_safe(run: &ToolRun, project: &Project, op: &Operation) {
             assert_safe_on(&run.toolpath, project, op, run.board);
             return;
         }
-        RunLabel::Clearing(tool_id) => (tool_id, -op.through_cut_allowance_mm()),
+        RunLabel::Clearing(tool_id) | RunLabel::CleanUp(tool_id) => {
+            (tool_id, -op.through_cut_allowance_mm())
+        }
+        // A male's relief rough or finish over its plug's face: held by
+        // its own surface tests (carved-inlay addendum, slice 56).
+        RunLabel::Surface(_) => return,
         // #443: a male Inlay's cut-out, through to its own allowance.
         RunLabel::CutOut(tool_id) => {
             let Operation::Inlay(InlayOp {

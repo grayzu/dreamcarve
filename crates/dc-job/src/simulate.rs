@@ -309,7 +309,7 @@ pub fn plan(
 /// board of the first run's Inlay. `None` when nothing cuts a male.
 fn male_stock(project: &Project, on_board: &[&EmitOp]) -> Option<Stock> {
     on_board.iter().find_map(|run| match &run.op {
-        Operation::Inlay(inlay) => Some(inlay.male_board.stock(&project.stock)),
+        Operation::Inlay(inlay) => Some(project.male_stock(inlay)),
         _ => None,
     })
 }

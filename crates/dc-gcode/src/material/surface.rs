@@ -166,12 +166,18 @@ pub(crate) struct Carved {
 }
 
 impl Carved {
-    /// The material of the run cut with `tool` of carve `op` on the
-    /// model's surface in `project`; `None` for an operation that is not
-    /// one, and when its surface or the tool's shape cannot be made,
+    /// The material of the run cut with `tool` on `board` of carve `op`
+    /// on the model's surface in `project` (on the male board, the male's
+    /// own project, [`dc_cam::carved::male::Male::project`]); `None` for
+    /// an operation that is not one, and when its surface or the tool's shape cannot be made,
     /// which the caller treats as unresolved.
-    pub(crate) fn of(project: &Project, op: &Operation, tool: &dc_project::Tool) -> Option<Self> {
-        let on = OnSurface::of(project, op).ok()??;
+    pub(crate) fn of(
+        project: &Project,
+        op: &Operation,
+        tool: &dc_project::Tool,
+        board: dc_project::Board,
+    ) -> Option<Self> {
+        let on = OnSurface::on_board(project, op, board).ok()??;
         let limits = Limits::of(&on.rule()).ok()?;
         let tip = Tip::of(tool).ok()?;
         Some(Self { on, limits, tip })

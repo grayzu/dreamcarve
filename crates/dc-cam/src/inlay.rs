@@ -468,6 +468,39 @@ pub(crate) fn side(
     side_of(&on_board(project, op, board), op, values, warnings)
 }
 
+/// [`side`] of `project`, already `board`'s ([`on_board`]): the male
+/// of an Inlay on the model's surface, whose board's project
+/// ([`crate::carved::male::Male::project`]) holds its face.
+///
+/// # Errors
+///
+/// As [`side`].
+pub(crate) fn side_on_board(
+    project: &Project,
+    op: &InlayOp,
+    board: Board,
+    warnings: &mut Vec<Warning>,
+) -> Result<Side, CamError> {
+    check_boundary(project, op, board)?;
+    let values = Values::of(project, op, board)?;
+    side_of(project, op, values, warnings)
+}
+
+/// The depth `D`, glue gap `G` and plug depth `P` of Inlay `op`, checked
+/// as the generator checks them for `board`.
+///
+/// # Errors
+///
+/// As [`Values`]: an unset or out-of-range value.
+pub(crate) fn depths_mm(
+    project: &Project,
+    op: &InlayOp,
+    board: Board,
+) -> Result<(f64, f64, f64), CamError> {
+    let values = Values::of(project, op, board)?;
+    Ok((values.depth_mm, values.glue_gap_mm, values.plug_depth_mm))
+}
+
 fn side_of(
     project: &Project,
     op: &InlayOp,
@@ -923,15 +956,22 @@ pub fn generate_inlay_board(
     // Asked of the project itself: the male board's copy of it has one
     // side whatever the stock has.
     context::from_above(&op.id, op.face)?;
-    // On the model's surface (format 34): the male follows from slice
-    // 56 of the carved-inlay addendum on; until then it is refused, never
-    // cut flat.
+    // On the model's surface (format 34): the male follows the surface
+    // (capabilities 209, 210), on a project of its own.
     if op.surface.is_some() && board == Board::Male && op.cuts_male() {
         return Err(CamError::SurfaceNotBuilt {
             op: op.id.clone(),
             name: op.name.clone(),
             kind: "male of an Inlay on the model's surface",
         });
+    }
+    #[allow(unreachable_code)]
+    if op.surface.is_some() && board == Board::Male && op.cuts_male() {
+        let (mut runs, warnings) = male_on_surface(project, op).map_err(|e| e.for_op(&op.id))?;
+        for run in &mut runs {
+            run.board = board;
+        }
+        return Ok((runs, warnings));
     }
     let on_surface = match board {
         Board::Female => crate::carved::OnSurface::of(project, &Operation::Inlay(op.clone()))
@@ -954,6 +994,93 @@ pub fn generate_inlay_board(
     for run in &mut runs {
         run.board = board;
     }
+    Ok((runs, warnings))
+}
+
+/// The male of Inlay `op` on the model's surface (capabilities 209,
+/// 210): on its own project ([`crate::carved::male::male_of`]), the
+/// relief's roughs and finishes over the plug's face, each a
+/// [`RunLabel::Surface`] run; the flat male's clearing passes and V-bit
+/// re-heighted from the face less `D − G`; with a clean-up pass the
+/// clearing passes again `c` lower ([`RunLabel::CleanUp`]); the cut-out
+/// last, as the flat male's.
+///
+/// # Errors
+///
+/// What [`crate::carved::male::male_of`], the surface generators, the
+/// flat male and [`crate::carved::onto_surface`] refuse.
+fn male_on_surface(
+    project: &Project,
+    op: &InlayOp,
+) -> Result<(Vec<ToolRun>, Vec<Warning>), CamError> {
+    let male = crate::carved::male::male_of(project, op)?;
+    let on_board = &male.project;
+    let mut runs = Vec::new();
+    let mut warnings = Vec::new();
+    for id in &male.copies {
+        let (toolpath, tool, more) = match on_board.operations.iter().find(|o| o.id() == id) {
+            Some(Operation::SurfaceRough(rough)) => {
+                let (toolpath, more) = crate::surface::generate_surface_rough(on_board, rough)?;
+                (toolpath, rough.tool.clone(), more)
+            }
+            Some(Operation::SurfaceFinish(finish)) => {
+                let (toolpath, more) = crate::surface::generate_surface_finish(on_board, finish)?;
+                (toolpath, finish.tool.clone(), more)
+            }
+            _ => return Err(CamError::internal("a copied relief operation is gone")),
+        };
+        warnings.extend(more);
+        runs.push(ToolRun {
+            label: RunLabel::Surface(id.clone()),
+            tool,
+            toolpath,
+            board: Board::Male,
+        });
+    }
+    let inlay = male.inlay(&op.id)?;
+    let (flat, more) = generate_on(on_board, inlay, Board::Male)?;
+    warnings.extend(more);
+    let (cut_out, carve): (Vec<ToolRun>, Vec<ToolRun>) = flat
+        .into_iter()
+        .partition(|run| matches!(run.label, RunLabel::CutOut(_)));
+    let on = crate::carved::OnSurface::on_board(
+        on_board,
+        &Operation::Inlay(inlay.clone()),
+        Board::Male,
+    )?
+    .ok_or_else(|| CamError::internal("the male on the surface is on none"))?;
+    let clearing: Vec<ToolRun> = carve
+        .iter()
+        .filter(|run| matches!(run.label, RunLabel::Clearing(_)))
+        .cloned()
+        .collect();
+    runs.extend(crate::carved::onto_surface(
+        on_board,
+        &on,
+        carve,
+        &mut warnings,
+    )?);
+    if let Some(clean_up_mm) = inlay.surface.as_ref().and_then(|s| s.clean_up_mm) {
+        let again: Vec<ToolRun> = clearing
+            .into_iter()
+            .map(|run| ToolRun {
+                label: match run.label {
+                    RunLabel::Clearing(tool) => RunLabel::CleanUp(tool),
+                    other => other,
+                },
+                ..run
+            })
+            .collect();
+        let mut ignored = Vec::new();
+        runs.extend(crate::carved::onto_surface_lowered(
+            on_board,
+            &on,
+            again,
+            clean_up_mm,
+            &mut ignored,
+        )?);
+    }
+    runs.extend(cut_out);
     Ok((runs, warnings))
 }
 

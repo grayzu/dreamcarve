@@ -393,7 +393,7 @@ fn male_board(project: &Project) -> Option<MaleBoardView> {
         || {
             project.operations.iter().find_map(|op| match op {
                 Operation::Inlay(inlay) if inlay.enabled => {
-                    Some((inlay, inlay.male_board.stock(&project.stock)))
+                    Some((inlay, project.male_stock(inlay)))
                 }
                 _ => None,
             })

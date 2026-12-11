@@ -15,6 +15,8 @@
     reason = "test code reports failure by panicking"
 )]
 
+mod male;
+
 use super::*;
 use crate::inlay::generate_inlay_board;
 use crate::run::{RunLabel, ToolRun};

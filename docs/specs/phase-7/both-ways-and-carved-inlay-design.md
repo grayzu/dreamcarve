@@ -329,13 +329,22 @@ the design.
 
 **Moves.** `reheight` walks the toolpath:
 
-- A rapid whose end is at or above the stock top is kept. A rapid
-  straight down in one column (the sequencer's descent onto an earlier
-  pass) goes to its mapped height: the map at one point is the same for
-  every depth and rises with it, so the mapped end stays above the
-  earlier pass's mapped floor there, as the flat one does. Any other
-  rapid down below the stock top ends at the stock top, and a
-  plunge-rate feed move goes on down to the mapped point.
+- A rapid whose end is at or above the stock top is kept, and so is
+  one the map leaves where it is (a level surface's carve is the flat
+  carve). Any other rapid down below the stock top ends at the stock
+  top, and a plunge-rate feed move goes on down to the mapped point.
+  *As built in slice 56:* the draft let a rapid straight down in one
+  column go to its mapped height; the export safety pass refused it on
+  the male, where the earlier pass the flat rapid stopped above is
+  re-heighted at its own points and need not stand under the column at
+  that height. Since the map never raises a point (`H ≤ T`), a rapid
+  the map leaves where it is stays above every earlier mapped pass.
+- A point above the start plane (the male's surround between its face
+  and its walls' start, `d < 0`) keeps its distance under the surface:
+  `z' = H − below − d`, the width read at `d = 0`. *As built in slice
+  56:* the draft clamped `d` at 0, which put every flat layer above the
+  male's start plane at one height, a cut of `D − G` in one pass; the
+  export safety pass caught it.
 - A straight cut is split into steps of at most `FOLLOW_STEP_MM` in
   plan; each step's end is mapped. A step is then split again at its
   middle while the mapped middle is above the straight line between
@@ -443,6 +452,33 @@ the face model, an area shape instance, and `W` applied):
    `P + c` (their `d` increased by `c` before `Σc`), only where the
    plug stands above the female's surface and is flushed off.
 4. The cut-out, from the floor's highest point along its path.
+
+**As built (slice 56).**
+
+- The male's project is `dc_cam::carved::male::male_of`: the project on
+  the male board (`Project::on_male_board`, which for an Inlay on a
+  surface sizes the board, `dc_project::surface_male`, and moves every
+  instance by `W`'s move before the male's own mirror), without the
+  relief's model instances (the face stands for them, and a model left
+  there would be a neighbour the copies keep clear of), with the face
+  (`plug-face`, a 16-bit heightmap), the area (`plug-area`) and the
+  copies. The generator, the export safety pass (`emit`'s male project)
+  and S35 all read it.
+- The area is made on the male board from the male's own band edge
+  grown by `m`, and taken back through `W⁻¹`: made on the stock, the
+  offset's rounding moved with the design and the copies' passes
+  changed by a move.
+- Every carved surface's grid is on a lattice of `FINE_CELL_MM` from
+  the origin (`dc_project::FACE_CELL_MM`), and `W`'s move is rounded so
+  the lattice falls on itself: the face's pixel middles are the male's
+  cell middles. The female's grid box is taken from `surface_male`'s
+  arithmetic, not from the offset outline.
+- S35 on the male keeps only the plug: below the face less `D − G`
+  the tool may go anywhere round the plug's mirrored outline (the
+  band's edge pass cuts the edge upright), down to the floor `P + c`.
+- The clean-up pass is `RunLabel::CleanUp(tool)`, after the V-bit; the
+  relief's copies are `RunLabel::Surface(op)` and are emitted and
+  checked as those operations, the male project's copies.
 
 ### The fit (237)
 
@@ -609,5 +645,5 @@ the simulated stock `D` below `C` within 0.02 mm + scallop),
 | D-3 | The slope is sampled at the grid's cells; a design edge that just reaches a steep cell is refused. | Keep: the 5° margin is the slack. |
 | D-5 | Acceptance 231's "fewer than a fifth of the passes lift" and "at least 40 % less" were reasoned from whole passes. Measured (slice 53) on `hemisphere(30.0, 48, 12)` standing on a 30 mm stock: the Parallel finish also breaks each pass where it climbs the dome's steep rim and lifts there whatever the direction (`Cut::link`), so Conventional lifts 341 times in 2,217 s and Both ways 254 times in 1,745 s, 21 % less. 201 says the link rule does not change. | Keep the rule; the test holds the measured shape (a quarter fewer lifts, 15 % less time). A link up a steep rim that follows the surface is a later change to `Cut::link`. |
 | D-6 | Clearing passes on a curved floor are end mills in slice 55: the flat machinery's `checked_tools` refuses a ball nose or a tapered ball nose, and loosening it touches the flat Inlay. 207 and acceptance 235 name a tapered ball nose. | Allow both on a surface in a later slice, with the step-over as the scallop; the end mill never gouges (S35 checked) and warns its steps. |
-| D-7 | Until slice 56 the male of an Inlay on a surface is refused (`surface_not_built`) once its board's thickness is set; the female exports alone with `--board female`. | As built; slice 56 lifts it. |
+| D-7 | Until slice 56 the male of an Inlay on a surface was refused (`surface_not_built`) once its board's thickness was set. | Lifted in slice 56. |
 | D-4 | `dc-gcode` reads `dc_cam::carved` for S35, widening the crate-boundary rule by one module. | Accept, recorded in `rust-guidelines.md` in slice 55. |

@@ -233,6 +233,12 @@ fn side_rows(
                         RunLabel::CutOut(_) => {
                             strings.fmt(StrKey::SimRowsCutOut, &[("tool", &tool)])
                         }
+                        RunLabel::Surface(_) => {
+                            strings.fmt(StrKey::SimRowsPlugFace, &[("tool", &tool)])
+                        }
+                        RunLabel::CleanUp(_) => {
+                            strings.fmt(StrKey::SimRowsCleanUp, &[("tool", &tool)])
+                        }
                     };
                     let one = k..k + 1;
                     let (from, to) = span(&one);

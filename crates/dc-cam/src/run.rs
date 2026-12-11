@@ -10,7 +10,7 @@
 //! with its [`Board`].
 
 use crate::toolpath::Toolpath;
-use dc_project::{Board, ToolId};
+use dc_project::{Board, OperationId, ToolId};
 
 /// One tool's toolpath of an operation, in its board's project space (mm,
 /// Y-up; the male board's shares the stock's bottom-left corner and has
@@ -38,6 +38,15 @@ pub enum RunLabel {
     /// A male Inlay's cut-out (format 23, #443), with its end mill: the
     /// operation's last run, after the V-bit's.
     CutOut(ToolId),
+    /// The relief's own Surface Rough or Surface Finish, named by its
+    /// operation, cut again by an Inlay on the model's surface: on the
+    /// male board over the plug's face (carved-inlay addendum,
+    /// capability 210).
+    Surface(OperationId),
+    /// The clean-up pass of a male Inlay on the model's surface, with
+    /// its clearing pass's end mill: the clearing pass again, its floor
+    /// lowered (capability 210).
+    CleanUp(ToolId),
 }
 
 impl RunLabel {
@@ -52,6 +61,8 @@ impl RunLabel {
             Self::Main => name.to_owned(),
             Self::Clearing(tool) => format!("{name} (clearing {tool})"),
             Self::CutOut(tool) => format!("{name} (cut-out {tool})"),
+            Self::Surface(op) => format!("{name} (plug face, {op})"),
+            Self::CleanUp(tool) => format!("{name} (clean-up {tool})"),
         }
     }
 }

@@ -32,6 +32,7 @@
 //! safety pass makes the same surface from the project and runs it on
 //! the written program.
 
+pub mod male;
 #[cfg(test)]
 mod tests;
 
@@ -66,6 +67,10 @@ pub const SLOPE_MARGIN_DEG: f64 = 5.0;
 /// `inlay_surface_steep`: the glue gap across the slope is under
 /// `cos 45° ≈ 0.71` of its height (capability 206).
 pub const STEEP_WARN_DEG: f64 = 45.0;
+
+/// How far past the male's band S35 lets its runs cut, mm: its edge pass
+/// cuts the band's edge upright, and only the plug is kept (S35).
+const MALE_ROOM_MM: f64 = 5.0;
 
 /// How far below the carved surface a cutting point may go outside the
 /// design, or below the floor inside it, mm (S35).
@@ -135,7 +140,17 @@ impl CarvedSurface {
             min: Point::new(bounds.min.x - margin_mm, bounds.min.y - margin_mm),
             max: Point::new(bounds.max.x + margin_mm, bounds.max.y + margin_mm),
         };
-        let grid = surface.heights_over(area, FINE_CELL_MM)?;
+        Self::over(&surface, finish, area)
+    }
+
+    /// The carved surface `surface`, the Surface of `finish`, makes over
+    /// `area`, on the lattice ([`on_lattice`]).
+    pub(crate) fn over(
+        surface: &Surface,
+        finish: &dc_project::SurfaceFinishOp,
+        area: Rect,
+    ) -> Result<Self, CamError> {
+        let grid = surface.heights_over(on_lattice(area), FINE_CELL_MM)?;
         Ok(Self {
             grid,
             leave_mm: finish.leave_mm,
@@ -269,9 +284,21 @@ pub fn slope_limit_deg(profile: &BitProfile) -> f64 {
     90.0 - profile.slope().atan().to_degrees() - SLOPE_MARGIN_DEG
 }
 
+/// `area` grown to the lattice of [`FINE_CELL_MM`] from the origin: its
+/// corners on multiples of the cell, so every carved surface's cells
+/// are the same cells, and the male's mirror and move
+/// ([`dc_project::surface_male`]) put them on the lattice again.
+fn on_lattice(area: Rect) -> Rect {
+    let c = FINE_CELL_MM;
+    Rect {
+        min: Point::new((area.min.x / c).floor() * c, (area.min.y / c).floor() * c),
+        max: Point::new((area.max.x / c).ceil() * c, (area.max.y / c).ceil() * c),
+    }
+}
+
 /// The last enabled Surface Finish before `op`, on its face, whose
 /// targets include every one of `models`.
-fn finish_of<'p>(
+pub(crate) fn finish_of<'p>(
     project: &'p Project,
     op: &OperationId,
     models: &[InstanceId],
@@ -366,11 +393,15 @@ impl Sigma<'_> {
         if z_mm >= self.carved.top_z_mm - EPS_MM {
             return Some(z_mm);
         }
-        let d = (self.start_plane_z_mm - z_mm).max(0.0);
+        // Above the start plane (the male's surround between its face
+        // and its walls' start, `D − G` of it) `d` is below 0: the point
+        // stays that far under the surface it measures from, as the flat
+        // carve's stays under the board's top.
+        let d = self.start_plane_z_mm - z_mm;
         let surface_mm = match self.follow {
-            Follow::Wall { profile } => {
-                self.carved.highest_within_mm(p, profile.half_width_mm(d))?
-            }
+            Follow::Wall { profile } => self
+                .carved
+                .highest_within_mm(p, profile.half_width_mm(d.max(0.0)))?,
             Follow::Drop { tip } => self.carved.drop_mm(&tip, p)?,
         };
         Some(surface_mm - self.below_mm - d)
@@ -426,12 +457,15 @@ pub fn reheight(
                 let z = sigma.z_at(mv.to.xy(), mv.to.z).ok_or_else(off_grid)?;
                 let to = Point3::new(mv.to.x, mv.to.y, z);
                 let down = z < at.z - EPS_MM;
-                // Straight down in one column: the flat rapid stops above
-                // what an earlier pass cut there, and the map, the same
-                // at one point for every depth and rising with it, keeps
-                // it above that pass's mapped floor.
-                let in_column = at.xy().distance_to(to.xy()) <= EPS_MM;
-                if !down || z >= top_mm - EPS_MM || in_column {
+                // Where the map leaves it, as the flat carve has it: a
+                // level surface's carve is the flat carve. Anywhere else a
+                // rapid down below the stock top stops at the top and the
+                // rest is fed at the plunge rate: the earlier pass the flat
+                // rapid stopped above is re-heighted at its own points, and
+                // what it left need not stand under this one's column at
+                // the height the flat rapid assumed.
+                let unmoved = (z - mv.to.z).abs() <= EPS_MM;
+                if !down || z >= top_mm - EPS_MM || unmoved {
                     out.push(Move::rapid(to));
                 } else {
                     // Down below the stock top: rapid to it, then plunge.
@@ -810,12 +844,23 @@ pub struct OnSurface {
     pub op: OperationId,
     /// The surface its depths are measured from.
     pub carved: CarvedSurface,
-    /// What it carves, placed: outside it the tool stays above the
-    /// surface (S35).
+    /// What it carves, placed: on the female, outside it the tool stays
+    /// above the surface (S35).
     pub design: Vec<Region>,
-    /// Its depth below the surface, mm: an Inlay's `depth_mm`, a
-    /// V-Carve's flat depth, or the bit's cutting height without one.
+    /// Where its tool may go below its start surface, down to its floor
+    /// (S35): the design on the female; on the male everything round the
+    /// plug, the plug's mirrored outline the one place it may not.
+    pub allowed: Vec<Region>,
+    /// Its depth below its start surface, mm: an Inlay's `depth_mm`, a
+    /// V-Carve's flat depth, or the bit's cutting height without one; on
+    /// a male, its plug depth `P`.
     pub depth_mm: f64,
+    /// How far below the carved surface its start surface is, mm: 0, and
+    /// `D − G` on a male (capability 210).
+    pub below_mm: f64,
+    /// How far below its start surface it may cut inside the design, mm
+    /// (S35): `depth_mm`, and on a male with a clean-up pass `P + c`.
+    pub floor_mm: f64,
     /// Its bit's profile.
     pub profile: BitProfile,
     /// An Inlay's glue gap, mm, for `inlay_floor_stepped`.
@@ -834,6 +879,32 @@ impl OnSurface {
     /// [`CamError::InlaySurfaceStartDepth`] for a V-Carve with a start
     /// depth.
     pub fn of(project: &Project, op: &Operation) -> Result<Option<Self>, CamError> {
+        Self::on_board(project, op, dc_project::Board::Female)
+    }
+
+    /// [`OnSurface::of`] on `board`: on [`dc_project::Board::Male`],
+    /// `project` is the male's own ([`male::Male::project`], which holds
+    /// the plug's face, the area and the Inlay on the face) and the carve
+    /// is the male's: the plug's surround, from the face less `D − G`,
+    /// `P` deep, and with a clean-up pass `P + c` at most.
+    ///
+    /// # Errors
+    ///
+    /// As [`OnSurface::of`].
+    pub fn on_board(
+        project: &Project,
+        op: &Operation,
+        board: dc_project::Board,
+    ) -> Result<Option<Self>, CamError> {
+        if board == dc_project::Board::Male {
+            let Operation::Inlay(inlay) = op else {
+                return Ok(None);
+            };
+            if inlay.surface.is_none() {
+                return Ok(None);
+            }
+            return Self::male(project, &inlay.id).map(Some);
+        }
         let mut ignored = Vec::new();
         let (id, models, tool, design, depth_mm, glue_gap_mm, clearing) = match op {
             Operation::VCarve(carve) if !carve.surface_models.is_empty() => {
@@ -895,11 +966,70 @@ impl OnSurface {
         Ok(Some(Self {
             op: id.clone(),
             carved,
+            allowed: design.clone(),
             design,
             depth_mm,
+            below_mm: 0.0,
+            floor_mm: depth_mm,
             profile,
             glue_gap_mm,
         }))
+    }
+
+    /// The male carve of Inlay `id` in `project`, the male's own project
+    /// ([`OnSurface::on_board`]).
+    fn male(project: &Project, id: &OperationId) -> Result<Self, CamError> {
+        let inlay = project
+            .operations
+            .iter()
+            .find_map(|o| match o {
+                Operation::Inlay(inlay) if &inlay.id == id => Some(inlay),
+                _ => None,
+            })
+            .ok_or_else(|| CamError::UnknownOperation { op: id.clone() })?;
+        let surface = inlay
+            .surface
+            .as_ref()
+            .ok_or_else(|| CamError::internal("a male on the surface of an Inlay on none"))?;
+        let tool = tool_of(project, id, &inlay.tool)?;
+        let mut ignored = Vec::new();
+        let side =
+            crate::inlay::side_on_board(project, inlay, dc_project::Board::Male, &mut ignored)?;
+        let (depth_mm, glue_gap_mm, plug_depth_mm) =
+            crate::inlay::depths_mm(project, inlay, dc_project::Board::Male)?;
+        let profile = crate::vcarve::checked_bit(id, tool)?.profile;
+        let wall_mm = profile.half_width_mm(plug_depth_mm);
+        let mut radius_mm = tool.diameter_mm / 2.0;
+        for pass in &inlay.clearing {
+            radius_mm = radius_mm.max(tool_of(project, id, &pass.tool)?.diameter_mm / 2.0);
+        }
+        let design = side.targets.regions;
+        // On the male only the plug is kept (S35): its surround, the
+        // band's edge and the board past it may be cut to the floor.
+        let allowed = dc_geometry::difference(
+            &offset_regions(&design, MALE_ROOM_MM)?,
+            &side.design,
+            project.flatten_tolerance_mm,
+        );
+        let carved = CarvedSurface::of_carve(
+            project,
+            id,
+            &surface.models,
+            &design,
+            wall_mm,
+            wall_mm + radius_mm,
+        )?;
+        Ok(Self {
+            op: id.clone(),
+            carved,
+            design,
+            allowed,
+            depth_mm: plug_depth_mm,
+            below_mm: depth_mm - glue_gap_mm,
+            floor_mm: plug_depth_mm + surface.clean_up_mm.unwrap_or(0.0),
+            profile,
+            glue_gap_mm: Some(glue_gap_mm),
+        })
     }
 
     /// The S35 rule of this carve.
@@ -907,9 +1037,9 @@ impl OnSurface {
     pub fn rule(&self) -> InDesign<'_> {
         InDesign {
             carved: &self.carved,
-            design: &self.design,
-            below_mm: 0.0,
-            floor_mm: self.depth_mm,
+            design: &self.allowed,
+            below_mm: self.below_mm,
+            floor_mm: self.floor_mm,
         }
     }
 }
@@ -932,6 +1062,23 @@ pub(crate) fn onto_surface(
     runs: Vec<ToolRun>,
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<ToolRun>, CamError> {
+    onto_surface_lowered(project, on, runs, 0.0, warnings)
+}
+
+/// [`onto_surface`] with every run's start surface `lowered_mm` further
+/// down: the male's clean-up pass, its clearing passes again with their
+/// floor `c` lower (capability 210).
+///
+/// # Errors
+///
+/// As [`onto_surface`].
+pub(crate) fn onto_surface_lowered(
+    project: &Project,
+    on: &OnSurface,
+    runs: Vec<ToolRun>,
+    lowered_mm: f64,
+    warnings: &mut Vec<Warning>,
+) -> Result<Vec<ToolRun>, CamError> {
     let op = &on.op;
     let carved = &on.carved;
     let grown = offset_regions(&on.design, on.profile.half_width_mm(on.depth_mm))?;
@@ -945,16 +1092,18 @@ pub(crate) fn onto_surface(
         let rates = rates_of(tool)?;
         let tip = Tip::of(tool)?;
         let follow = match run.label {
-            RunLabel::Clearing(_) => Follow::Drop { tip },
+            RunLabel::Clearing(_) | RunLabel::CleanUp(_) => Follow::Drop { tip },
             _ => Follow::Wall {
                 profile: on.profile,
             },
         };
+        // The flat carve's start plane is its start surface's on a level
+        // surface: the stock top less `below_mm`.
         let sigma = Sigma {
             carved,
             follow,
-            start_plane_z_mm: carved.top_z_mm(),
-            below_mm: 0.0,
+            start_plane_z_mm: carved.top_z_mm() - on.below_mm,
+            below_mm: on.below_mm + lowered_mm,
         };
         let toolpath = reheight(
             &run.toolpath,
