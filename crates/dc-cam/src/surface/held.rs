@@ -514,6 +514,19 @@ pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
     if !project.stock.sides.is_two() {
         return Ok(Vec::new());
     }
+    // A Profile's tab request holds as the tabs it places do, as every
+    // generator and the safety pass place it (ADR-0005): a part of drawn
+    // shapes is held by them (capability 200).
+    let placed = if project
+        .operations
+        .iter()
+        .any(|o| matches!(o, Operation::Profile(p) if p.enabled && p.tabs.is_some()))
+    {
+        Some(crate::placed_tabs::place_requests(project)?.0)
+    } else {
+        None
+    };
+    let project = placed.as_ref().unwrap_or(project);
     let thickness_mm = thickness_mm(project)?;
     let turn = Turn::of(project).map_err(no_view)?;
     // Cut order: the top's operations in list order, then the bottom's.
@@ -551,8 +564,10 @@ pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
         outlines.push(parts);
         entries.push((instance, Part::Model));
     }
+    // A drawn part's inside is stock the operations may cut, not a
+    // model's solid: it is not marked as the part, so a part inside
+    // another, or a model inside a frame, is asked as before.
     for shape in drawn {
-        every.extend(shape.regions.iter().cloned());
         outlines.push(shape.regions);
         entries.push((
             shape.instance,
@@ -688,7 +703,20 @@ fn drawn_parts(project: &Project) -> Result<Vec<DrawnPart<'_>>, CamError> {
                         continue;
                     }
                     let regions = nested(&op.id, std::slice::from_ref(target))?;
-                    if !regions.is_empty() {
+                    // A cut-out the size of the board, whose cut reaches the
+                    // stock's edge, is held by what holds the board, not by
+                    // stock beside it: it is not asked (the design
+                    // addendum's open question 6).
+                    // As far as the check takes the Profile to cut: its
+                    // tool's width and a lead's arc either side, and a cell.
+                    let lead_mm = op.lead.as_ref().map_or(0.0, |lead| {
+                        2.0 * lead.radius_mm.abs() + lead.overcut_mm.abs()
+                    });
+                    let reach_mm = tool_of(project, &op.id, &op.tool)
+                        .map_or(0.0, |tool| tool.diameter_mm)
+                        + lead_mm
+                        + 2.0 * CELL_MM;
+                    if !regions.is_empty() && inside_stock(project, &regions, reach_mm) {
                         found.push(DrawnPart {
                             instance,
                             regions,
@@ -728,6 +756,20 @@ fn drawn_parts(project: &Project) -> Result<Vec<DrawnPart<'_>>, CamError> {
         }
     }
     Ok(found)
+}
+
+/// Whether every piece of `regions`, grown by `by_mm`, lies on the
+/// stock, seen from above.
+fn inside_stock(project: &Project, regions: &[Region], by_mm: f64) -> bool {
+    let (w, h) = (project.stock.width_mm, project.stock.height_mm);
+    regions.iter().all(|region| {
+        region.outer().polyline().bounds().is_some_and(|b| {
+            b.min.x - by_mm >= 0.0
+                && b.min.y - by_mm >= 0.0
+                && b.max.x + by_mm <= w
+                && b.max.y + by_mm <= h
+        })
+    })
 }
 
 /// True when `instance` is of a model.

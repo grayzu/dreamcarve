@@ -13,7 +13,10 @@ use dc_project::test_support::{sample_pocket, sample_project};
 use dc_project::{Face, Flip, Sides};
 
 /// The sample project as a two-sided file in `dir`: its Profile on the
-/// top, and a Pocket of the same rectangle on the bottom, 3 mm deep.
+/// top, its tabs 4 mm high, and a Pocket of the same rectangle on the
+/// bottom, 3 mm deep: the tabs stand 1 mm above the Pocket, so the part
+/// stays held (twins-and-through S34; the sample's 2 mm tabs would be
+/// cut away from the part).
 pub(super) fn two_sided(dir: &Path) -> PathBuf {
     let mut project = sample_project();
     project.stock.sides = Sides::Two {
@@ -21,6 +24,11 @@ pub(super) fn two_sided(dir: &Path) -> PathBuf {
     };
     let mut pocket = sample_pocket();
     pocket.face = Face::Bottom;
+    if let Some(Operation::Profile(profile)) = project.operations.first_mut()
+        && let Some(tabs) = &mut profile.tabs
+    {
+        tabs.height_mm = 4.0;
+    }
     project.operations.push(Operation::Pocket(pocket));
     let path = dir.join("plaque.dcv");
     std::fs::write(&path, dc_project::save(&project).expect("saves")).expect("written");

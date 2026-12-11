@@ -957,10 +957,13 @@ fn climb_on_the_bottom_has_the_stock_on_the_same_hand() {
             (CutDirection::Climb, true),
             (CutDirection::Conventional, false),
         ] {
+            // 10 mm from the top and 5 from the bottom: a 3 mm web stays
+            // between them, so the part is held with no tab (S34).
             let cut = |id: &str| {
                 let mut op = profile(id, "i1");
                 op.direction = direction;
                 op.tabs = None;
+                op.depth = Some(Depth::Mm(if id == "o1" { 10.0 } else { 5.0 }));
                 op
             };
             let project = with(
@@ -1008,9 +1011,12 @@ fn climb_on_the_bottom_has_the_stock_on_the_same_hand() {
 #[test]
 fn an_arc_on_the_bottom_keeps_its_sense_in_its_program_and_swaps_it_in_project_space() {
     for flip in FLIPS {
+        // 10 mm from the top and 5 from the bottom: a 3 mm web stays
+        // between them, so the disc is held with no tab (S34).
         let cut = |id: &str| {
             let mut op = profile(id, "i6");
             op.tabs = None;
+            op.depth = Some(Depth::Mm(if id == "o1" { 10.0 } else { 5.0 }));
             op
         };
         let project = with(

@@ -99,6 +99,12 @@ fn programs_are_named_by_side() {
         flip: Flip::LeftToRight,
     };
     project.tools.push(tool_v_bit_90());
+    // The Profile cuts inside the rectangle: no part of drawn shapes is
+    // cut out (twins-and-through capability 200), which these names do
+    // not need.
+    if let Some(Operation::Profile(profile)) = project.operations.first_mut() {
+        profile.side = dc_project::Side::Inside;
+    }
     let mut pocket = sample_pocket();
     pocket.face = Face::Bottom;
     project.operations.push(Operation::Pocket(pocket));

@@ -250,11 +250,16 @@ operation concerned.
   part per instance (several regions when it is in pieces), the
   Profile that cuts round it remembered for *Place tabs*: the first
   such Profile, in cut order, whose side frees it, else the first.
-- **How.** The same `Grid`: drawn parts' cells are marked as the part
-  (as a model's are), every enabled operation is cut in, in cut order,
-  at its resolved depth, and each point of the part's outline is
-  asked as a model's is. A Profile's placed tabs already rise over
-  their cells (`ProfileTab`). Nothing else of the check changes.
+- **How.** The same `Grid`: every enabled operation is cut in, in cut
+  order, at its resolved depth, and each point of the part's outline is
+  asked as a model's is. A drawn part's inside is not marked as the
+  part, as a model's solid is: it is stock the operations may cut, and
+  a model or a part inside a drawn frame is asked as before. A
+  Profile's placed tabs rise over their cells (`ProfileTab`), and a
+  tab request is placed first (`placed_tabs::place_requests`), as every
+  generator places it. A Profile whose cut, its tool and a lead's arc
+  and a cell, reaches the stock's edge cuts out the board itself, held
+  by what holds the board: its target is not asked (open question 6).
 - **What it says.** `Holding` gains `part: Part` (`Model` or
   `Shape { profile }`). `Holding::loose` returns
   `CamError::ShapeLoose { op, name, instance, instance_name, profile }`
@@ -411,3 +416,4 @@ largest.
 | 3 | `follow` when both twins changed their shared settings in one command, differently (no command does today). | Leave both; `twin_differs` stands and the user chooses. |
 | 4 | Is a Pocket's island a drawn part when the Pocket does not reach the far face from either side? | It is asked; a skin holds it all round, so nothing is raised. |
 | 5 | The Profile *Place tabs* goes to for a `shape_loose`: the one on the freeing side. | The first Outside/On Profile of the freeing side that targets the shape, else the first of any side. |
+| 6 | A cut-out as large as the board, its cut reaching the stock's edge: the conservative model finds no uncut border to hold it. | Not asked: it is held by the clamps that hold the board. Found when the quick start's plaque was made two-sided. |

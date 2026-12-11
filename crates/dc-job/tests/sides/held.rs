@@ -246,7 +246,12 @@ fn frees(past_edge_mm: f64) -> &'static str {
 /// The one error of a loose part: on `op`, the operation after which
 /// nothing holds it, in the functional spec's words.
 fn assert_loose(findings: &dc_job::Findings, op: &str, case: &str) {
-    let found = errors(findings);
+    // A frame of drawn shapes cut out round the model is a part of its
+    // own (twins-and-through capability 200), which its own error names.
+    let found: Vec<_> = errors(findings)
+        .into_iter()
+        .filter(|(_, message)| !message.contains(" loose: add tabs to "))
+        .collect();
     let [(Some(on), message)] = &found[..] else {
         panic!("{case}: {found:?}");
     };

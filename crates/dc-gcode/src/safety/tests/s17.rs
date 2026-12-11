@@ -827,11 +827,12 @@ fn s17_uses_no_generator() {
         "surface::surface_finish_cell_mm",
         "surface::surface_rough_areas",
     ];
-    const RULES: [&str; 5] = [
+    const RULES: [&str; 6] = [
         "dc_cam::last_pass_step_reach_mm",
         "dc_cam::placed_tabs::place",
         "dc_cam::placed_tabs::place_shared",
         "dc_cam::surface::Held::Loose",
+        "dc_cam::surface::Part::Shape",
         "dc_cam::surface::holding",
     ];
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

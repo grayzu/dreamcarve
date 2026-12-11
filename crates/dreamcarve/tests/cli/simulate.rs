@@ -599,7 +599,8 @@ fn level_at(size: (u32, u32), samples: &[u16], x_mm: f64, y_mm: f64) -> u16 {
 ///
 /// The numbers, by hand: the top's Profile cuts a trench 6.35 mm wide
 /// round the 50 × 30 mm rectangle through the 6 mm stock, less its four
-/// tabs, which stand 2 mm: the thinnest left. The bottom's Pocket is
+/// tabs, which stand 4 mm, above the Pocket (twins-and-through S34), so
+/// the Pocket's floor, 3 mm, is the thinnest left. The bottom's Pocket is
 /// the rectangle 3 mm deep, 4.5 cm³ less its four round corners, which
 /// are its uncut material. The trench is outside the rectangle and the
 /// pocket inside it, so nothing is removed twice and the two sides'
@@ -627,10 +628,10 @@ fn a_two_sided_project_is_reported_and_pictured_a_side() {
         [
             "Simulated the stock, 100.000 mm × 100.000 mm × 6.000 mm, cut from both sides, as 512 × 512 cells of 0.195 mm a face.",
             "Top side, the stock as set up:",
-            "1 operation in 1 tool run, 37 s of moves.",
+            "1 operation in 1 tool run, 43 s of moves.",
             "Deepest cut: 6.000 mm by `Cut out` (o1).",
             "Cut through: 947.5 mm² by `Cut out` (o1).",
-            "Removed: 6.42 cm³.",
+            "Removed: 6.05 cm³.",
             "No uncut material: nowhere is the stock more than 0.300 mm above what the shapes ask for.",
             "Turn the stock over, left to right, and put it back in the same place. Keep X and Y zero; set Z zero again.",
             "Bottom side, the stock turned over left to right:",
@@ -643,8 +644,8 @@ fn a_two_sided_project_is_reported_and_pictured_a_side() {
             "A place narrower than about two cells (0.391 mm) is not found.",
             "Both sides together:",
             "Open through the stock: 947.5 mm².",
-            "Thinnest left between the two sides: 2.000 mm.",
-            "Removed from both sides, counted once: 10.91 cm³.",
+            "Thinnest left between the two sides: 3.000 mm.",
+            "Removed from both sides, counted once: 10.54 cm³.",
             "Wrote heightmap plaque-top.png (512 × 512 px, 16-bit, the top side as the machine sees it: white is the face that is up, black the bed).",
             "Wrote heightmap plaque-bottom.png (512 × 512 px, 16-bit, the bottom side as the machine sees it: white is the face that is up, black the bed).",
         ],
