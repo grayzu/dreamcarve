@@ -1869,6 +1869,82 @@ pub enum Problem {
         /// Its display name.
         name: String,
     },
+    /// A plain depth past the stock and its through-cut allowance
+    /// (twins-and-through functional spec, capability 198, S32):
+    /// generation would refuse it; it is never clamped or turned into
+    /// Through without the user's word.
+    #[error(
+        "operation `{name}` (`{operation}`) is {depth_mm} mm deep, past the {thickness_mm} mm stock and its through-cut allowance of {allowance_mm} mm: make it Through, or set a depth of at most the thickness"
+    )]
+    DepthPastStock {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its depth, mm.
+        depth_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+        /// Its through-cut allowance, mm.
+        allowance_mm: f64,
+    },
+    /// A Leave of the stock's thickness or more (capability 198): it
+    /// would cut nothing.
+    #[error(
+        "operation `{name}` (`{operation}`) leaves {leave_mm} mm at the bottom of {thickness_mm} mm stock, which is all of it: leave less than the thickness"
+    )]
+    DepthLeavePastStock {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// The skin it leaves, mm.
+        leave_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+    },
+    /// To the middle with an allowance of half the thickness or more
+    /// (capability 195): the first side's cut would go through before
+    /// the turn.
+    #[error(
+        "operation `{name}` (`{operation}`): To the middle with an allowance of {allowance_mm} mm goes through {thickness_mm} mm stock from one side: keep the allowance under {half_mm} mm"
+    )]
+    DepthMiddleThrough {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its through-cut allowance, mm.
+        allowance_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+        /// Half the thickness, mm.
+        half_mm: f64,
+    },
+    /// To the middle in a project cut from one side (capability 195):
+    /// the operation is not generated.
+    #[error("operation `{name}` (`{operation}`): To the middle needs two sides; make it Through")]
+    DepthMiddleOneSided {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+    },
+    /// A depth from the stock where none is taken (capability 195; the
+    /// design addendum's open question 1): any of them on a countersink
+    /// Drill, whose depth follows its tool, and To the middle on an
+    /// Engrave.
+    #[error("operation `{name}` (`{operation}`) cannot cut {choice}: {why}")]
+    DepthChoiceRefused {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// The choice, in words: `Through`, `Leave`, `To the middle`.
+        choice: &'static str,
+        /// Why not.
+        why: &'static str,
+    },
 }
 
 /// What a project with one side holds that only a two-sided one can: the
@@ -2358,6 +2434,8 @@ problem_codes! {
     BottomSideInOneSided, TwoSidedNeedsThickness, ModelOutsideStock,
     PastEdgeNeedsModelEdge, PastEdgeOutOfRange, ModelTabNotOnModel,
     ModelTabSize, PhotoOnBottomSide,
+    DepthPastStock, DepthLeavePastStock, DepthMiddleThrough,
+    DepthMiddleOneSided, DepthChoiceRefused,
 }
 
 impl Problem {
@@ -2723,6 +2801,13 @@ impl Problem {
             Self::ModelTabSize { tab, field, .. } => Some(format!("model_tabs[{tab}].{field}")),
             Self::PhotoOnBottomSide { operation, .. } => {
                 Some(format!("operations[{operation}].face"))
+            }
+            Self::DepthPastStock { operation, .. }
+            | Self::DepthLeavePastStock { operation, .. }
+            | Self::DepthMiddleThrough { operation, .. }
+            | Self::DepthMiddleOneSided { operation, .. }
+            | Self::DepthChoiceRefused { operation, .. } => {
+                Some(format!("operations[{operation}].depth_mm"))
             }
             Self::SurfaceTargetNotModel { operation, .. }
             | Self::SurfaceNoTargets { operation, .. } => {
@@ -3333,6 +3418,8 @@ impl Validator {
                     field: "depth_mm",
                 }),
             }
+            // A depth against the stock (capabilities 195 and 198).
+            self.depth_from_stock(p, op);
             // The rest of each kind's fields, in the order the file holds
             // them.
             match op {
@@ -6342,6 +6429,8 @@ impl Validator {
         });
     }
 }
+
+mod depths;
 
 #[cfg(test)]
 mod tests;

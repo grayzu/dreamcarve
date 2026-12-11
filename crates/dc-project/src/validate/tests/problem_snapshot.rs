@@ -1054,6 +1054,36 @@ fn model_samples() -> Vec<Problem> {
             operation: op(),
             name: "Portrait".into(),
         },
+        Problem::DepthPastStock {
+            operation: op(),
+            name: name(),
+            depth_mm: 18.5,
+            thickness_mm: 18.0,
+            allowance_mm: 0.2,
+        },
+        Problem::DepthLeavePastStock {
+            operation: op(),
+            name: name(),
+            leave_mm: 18.0,
+            thickness_mm: 18.0,
+        },
+        Problem::DepthMiddleThrough {
+            operation: op(),
+            name: name(),
+            allowance_mm: 10.0,
+            thickness_mm: 18.0,
+            half_mm: 9.0,
+        },
+        Problem::DepthMiddleOneSided {
+            operation: op(),
+            name: name(),
+        },
+        Problem::DepthChoiceRefused {
+            operation: op(),
+            name: "Countersink".into(),
+            choice: "Through",
+            why: "a countersink's depth follows its tool",
+        },
     ]
 }
 
@@ -1081,7 +1111,11 @@ fn render(problems: &[Problem]) -> String {
 fn every_problem_reads_as_the_snapshot_says() {
     let samples = samples();
     let codes: BTreeSet<&str> = samples.iter().map(Problem::code).collect();
-    assert_eq!(codes.len(), 119, "a variant has no sample: {codes:?}");
+    assert_eq!(
+        codes.len(),
+        Problem::CODES.len(),
+        "a variant has no sample: {codes:?}"
+    );
     let actual = render(&samples);
     if std::env::var_os(UPDATE).is_some() {
         std::fs::write(SNAPSHOT_PATH, &actual).unwrap();

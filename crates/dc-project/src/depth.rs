@@ -19,6 +19,7 @@
 
 use crate::model::{Stock, through_cut_depth_mm};
 use crate::units_input;
+use dc_geometry::EPS_MM;
 use serde::de::{self, Deserializer, MapAccess, Visitor};
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
@@ -120,8 +121,15 @@ pub fn resolve_depth_mm(
             through_cut_depth_mm(depth_mm, t_mm, allowance_mm)
         }));
     }
-    let _ = (two_sided, allowance_mm);
-    Err(Unresolved::Unset)
+    let t_mm = thickness_mm.ok_or(Unresolved::NoThickness)?;
+    Ok(match depth {
+        Depth::Mm(_) | Depth::Through => t_mm + allowance_mm,
+        // Leave 0 is Through: a skin of nothing.
+        Depth::Leave { leave_mm } if leave_mm.abs() <= EPS_MM => t_mm + allowance_mm,
+        Depth::Leave { leave_mm } => t_mm - leave_mm,
+        Depth::Middle if two_sided => t_mm / 2.0 + allowance_mm,
+        Depth::Middle => return Err(Unresolved::MiddleOneSided),
+    })
 }
 
 impl Stock {
