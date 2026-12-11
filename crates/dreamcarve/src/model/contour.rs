@@ -68,10 +68,112 @@ pub fn place(
     args: &ModelAddArgs,
     name: String,
 ) -> Result<(Placed, Vec<String>), Failure> {
-    let _ = (project, args, name);
-    Err(Failure::usage(
-        "an SVG is not read as a model yet: slice 41 builds it",
-    ))
+    let options = &args.options;
+    if args.units.is_some() || options.up.is_some() || options.flip {
+        return Err(Failure::usage(
+            "--units, --up and --flip apply to a mesh only: an SVG is sized by its page and \
+             --width",
+        ));
+    }
+    if options.gamma.is_some() || options.smoothing.is_some() || args.height.is_some() {
+        return Err(Failure::usage(
+            "--gamma, --smoothing and --height apply to a picture of heights only: an SVG keeps \
+             its page's proportions, sized by --width",
+        ));
+    }
+    super::refuse_white_and_black(options.white_at, options.black_at)?;
+    let names: Vec<String> = args.files.iter().map(|p| file_name(p)).collect();
+    let mut files = Vec::with_capacity(args.files.len());
+    let mut noted = Vec::new();
+    for (index, at) in natural_order(&names).into_iter().enumerate() {
+        let (Some(path), Some(name)) = (args.files.get(at), names.get(at)) else {
+            continue;
+        };
+        let (bytes, source) = dreamcarve_shell::model_source::read(&args.dcv, path)?;
+        let file = u32::try_from(index).unwrap_or(u32::MAX);
+        let (read, warnings) = read_regions(&bytes, file)
+            .map_err(|e| Failure::error(format!("cannot import {}: {e}", path.display())))?;
+        for warning in warnings {
+            noted.push(format!("{}: {}: {warning}", warning.code(), path.display()));
+        }
+        files.push(ContourFile {
+            name: name.clone(),
+            read,
+            source: Some(source),
+        });
+    }
+    let contour = &args.contour;
+    let choice = ContourChoice {
+        name: name.clone(),
+        group_by: contour.group.map(Into::into),
+        top_mm: options.top.unwrap_or(0.0),
+        depth_mm: options.depth.unwrap_or_else(|| default_depth_mm(project)),
+        inverted: options.invert,
+        margin_mm: contour.margin.unwrap_or(0.0),
+        rest: contour.rest.map(Into::into),
+        width_mm: args.width,
+    };
+    let refused = |e: dc_job::JobError| Failure::usage(e);
+    let mut model = contour_model(&files, &choice).map_err(refused)?;
+    let mut span = Span {
+        top_mm: choice.top_mm,
+        depth_mm: choice.depth_mm,
+    };
+    if contour.reverse {
+        change_contour(&mut model, &mut span, &ContourEdit::ReverseOrder).map_err(refused)?;
+    }
+    if let Some(text) = &contour.leave_out {
+        let places = list(text, "--leave-out", |s| s.parse::<usize>().ok())?;
+        for place in places {
+            let key = row_key(&model, place)?;
+            change_contour(
+                &mut model,
+                &mut span,
+                &ContourEdit::Include {
+                    key,
+                    include: false,
+                },
+            )
+            .map_err(refused)?;
+        }
+    }
+    if let Some(text) = &contour.below_top {
+        let heights = list(text, "--below-top", |s| {
+            s.parse::<f64>().ok().filter(|v| v.is_finite())
+        })?;
+        let included: Vec<String> = model
+            .rows
+            .iter()
+            .filter(|r| r.include)
+            .map(|r| r.key.clone())
+            .collect();
+        if heights.len() != included.len() + 1 {
+            return Err(Failure::usage(format!(
+                "--below-top takes {} heights: one for each of the {} included regions, bottom \
+                 first, then the Rest's",
+                included.len() + 1,
+                included.len()
+            )));
+        }
+        // Set from the Top down, so the range is the heights' own.
+        let keyed: Vec<(Option<String>, f64)> = included
+            .into_iter()
+            .map(Some)
+            .chain(std::iter::once(None))
+            .zip(heights)
+            .collect();
+        for (key, below_top_mm) in keyed {
+            change_contour(
+                &mut model,
+                &mut span,
+                &ContourEdit::BelowTop { key, below_top_mm },
+            )
+            .map_err(refused)?;
+        }
+    }
+    let source = files.first().and_then(|f| f.source.as_ref());
+    let placed = place_contour_model(project, &name, source, model, span).map_err(refused)?;
+    Ok((placed, noted))
 }
 
 /// The file's name, as its region's key and the model's list show it.

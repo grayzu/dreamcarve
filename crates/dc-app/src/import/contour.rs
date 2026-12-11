@@ -47,8 +47,32 @@ pub type ContourInput = (String, Vec<u8>, Option<SourceFile>);
 /// `inputs` read in natural name order (capability 173), or the first
 /// refusal, named after its file.
 pub(super) fn read(mut inputs: Vec<ContourInput>) -> Result<ContourRead, String> {
-    let _ = inputs;
-    Err("an SVG is not read as a model yet: slice 41 builds it".to_owned())
+    let names: Vec<String> = inputs.iter().map(|(name, _, _)| name.clone()).collect();
+    let order = natural_order(&names);
+    let mut taken: Vec<Option<ContourInput>> = inputs.drain(..).map(Some).collect();
+    let mut files = Vec::with_capacity(taken.len());
+    let mut notes = Vec::new();
+    for (index, at) in order.into_iter().enumerate() {
+        let Some((name, bytes, source)) = taken.get_mut(at).and_then(Option::take) else {
+            continue;
+        };
+        let file = u32::try_from(index).unwrap_or(u32::MAX);
+        let (read, warnings) = read_regions(&bytes, file).map_err(|e| {
+            if names.len() > 1 {
+                format!("{name}: {e}")
+            } else {
+                e.to_string()
+            }
+        })?;
+        notes.extend(warnings.into_iter().map(|w| (name.clone(), w)));
+        files.push(ContourFile { name, read, source });
+    }
+    let draft = contour_model(&files, &default_choice()).map_err(|e| e.to_string())?;
+    Ok(ContourRead {
+        files: Arc::new(files),
+        notes,
+        draft,
+    })
 }
 
 /// The choice a sheet starts from: Group by as capability 172 says, the

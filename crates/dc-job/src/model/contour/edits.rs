@@ -114,18 +114,169 @@ pub fn change_contour(
     span: &mut Span,
     change: &ContourEdit,
 ) -> Result<(), JobError> {
-    let _ = (model, span, change);
-    Err(region_error(
-        "",
-        "cannot be changed yet: slice 41 builds it",
-    ))
+    match change {
+        ContourEdit::GroupBy(group_by) => {
+            let before = std::mem::take(&mut model.rows);
+            model.group_by = *group_by;
+            model.rows = ContourModel::fresh_rows(&model.groups())
+                .into_iter()
+                .map(|fresh| {
+                    before
+                        .iter()
+                        .find(|r| r.key == fresh.key)
+                        .cloned()
+                        .unwrap_or(fresh)
+                })
+                .collect();
+            if !model.rows.iter().any(|r| r.include) {
+                for row in &mut model.rows {
+                    row.include = true;
+                }
+            }
+            model.custom = false;
+        }
+        ContourEdit::Margin(margin_mm) => {
+            if !(margin_mm.is_finite() && *margin_mm >= 0.0) {
+                return Err(super::setting("margin_mm", *margin_mm, "0 or more"));
+            }
+            model.margin_mm = dc_project::round_length_mm(*margin_mm);
+        }
+        ContourEdit::Rest(rest) => {
+            model.rest = Some(*rest);
+            if model.custom {
+                model.rest_place = Some(match rest {
+                    RestLevel::Bottom => 1.0,
+                    RestLevel::Top => 0.0,
+                });
+            }
+        }
+        ContourEdit::Order(keys) => {
+            let mut rows = Vec::with_capacity(model.rows.len());
+            for key in keys {
+                let row = model
+                    .rows
+                    .iter()
+                    .find(|r| r.key == *key)
+                    .ok_or_else(|| region_error(key, "is not a region of this model"))?;
+                if rows.iter().any(|r: &HeightRow| r.key == *key) {
+                    return Err(region_error(key, "is named twice in the order"));
+                }
+                rows.push(row.clone());
+            }
+            if rows.len() != model.rows.len() {
+                return Err(region_error(
+                    &keys.join(", "),
+                    "is not every region of this model, each once",
+                ));
+            }
+            model.rows = rows;
+        }
+        ContourEdit::ReverseOrder => model.rows.reverse(),
+        ContourEdit::Include { key, include } => {
+            let at = model
+                .rows
+                .iter()
+                .position(|r| r.key == *key)
+                .ok_or_else(|| region_error(key, "is not a region of this model"))?;
+            if !include
+                && model
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .all(|(k, r)| k == at || !r.include)
+            {
+                return Err(region_error(
+                    key,
+                    "is the last region included: a model needs one",
+                ));
+            }
+            // A region included under custom heights with no height of
+            // its own comes in at the height of the one beneath it.
+            if *include && model.custom && model.rows.get(at).is_some_and(|r| r.place.is_none()) {
+                let beneath = model
+                    .rows
+                    .get(..at)
+                    .unwrap_or_default()
+                    .iter()
+                    .rev()
+                    .find(|r| r.include)
+                    .and_then(|r| r.place)
+                    .unwrap_or(1.0);
+                if let Some(row) = model.rows.get_mut(at) {
+                    row.place = Some(beneath);
+                }
+            }
+            if let Some(row) = model.rows.get_mut(at) {
+                row.include = *include;
+            }
+        }
+        ContourEdit::BelowTop { key, below_top_mm } => {
+            if !below_top_mm.is_finite() {
+                return Err(super::setting(
+                    "below_top_mm",
+                    *below_top_mm,
+                    "a depth in mm",
+                ));
+            }
+            let at = match key {
+                Some(key) => Some(
+                    model
+                        .rows
+                        .iter()
+                        .position(|r| r.key == *key)
+                        .ok_or_else(|| region_error(key, "is not a region of this model"))?,
+                ),
+                None => None,
+            };
+            if !model.custom {
+                places_from_levels(model)?;
+            }
+            // Each place as a height below the stock top, the new one
+            // with them; then the range round them all.
+            let height = |place: f64| span.top_mm + place * span.depth_mm;
+            let mut heights: Vec<Option<f64>> =
+                model.rows.iter().map(|r| r.place.map(height)).collect();
+            let mut rest = model.rest_place.map(height);
+            match at.and_then(|k| heights.get_mut(k)) {
+                Some(slot) => *slot = Some(*below_top_mm),
+                None => rest = Some(*below_top_mm),
+            }
+            let all = heights.iter().flatten().chain(rest.iter());
+            let (low, high) = all.fold((span.top_mm, span.top_mm + span.depth_mm), |(t, b), h| {
+                (t.min(*h), b.max(*h))
+            });
+            let depth_mm = high - low;
+            if !(depth_mm.is_finite() && depth_mm > 0.0) {
+                return Err(super::setting("depth_mm", depth_mm, "above 0"));
+            }
+            let place = |h: f64| (h - low) / depth_mm;
+            for (row, h) in model.rows.iter_mut().zip(&heights) {
+                row.place = h.map(place);
+            }
+            model.rest_place = rest.map(place);
+            span.top_mm = low;
+            span.depth_mm = depth_mm;
+        }
+        ContourEdit::SpaceEvenly => {
+            model.custom = false;
+            for row in &mut model.rows {
+                row.place = None;
+            }
+            model.rest_place = None;
+        }
+    }
+    Ok(())
 }
 
 /// Invert turned over (capability 174): the order is kept and the
 /// heights turned over, each custom place `p` becoming `1 − p`; a Rest
 /// not set follows.
 pub fn invert_contour(model: &mut ContourModel) {
-    let _ = model;
+    model.inverted = !model.inverted;
+    for row in &mut model.rows {
+        row.place = row.place.map(|p| 1.0 - p);
+    }
+    model.rest_place = model.rest_place.map(|p| 1.0 - p);
 }
 
 /// One row of the regions list (capability 174).
@@ -167,12 +318,47 @@ pub struct RegionTable {
 ///
 /// [`JobError::ModelSetting`] when its sizes cannot be read.
 pub fn region_table(model: &ContourModel, span: Span) -> Result<RegionTable, JobError> {
-    let _ = (model, span);
-    Err(super::setting(
-        "rows",
-        0.0,
-        "a regions list, which slice 41 builds",
-    ))
+    let parts = model
+        .parts()
+        .map_err(|_| super::setting("width_mm", model.width_mm, "a length above 0"))?;
+    let levels = model.levels(&parts);
+    let below =
+        |fraction: f64| dc_project::round_length_mm(span.top_mm + (1.0 - fraction) * span.depth_mm);
+    let groups = model.groups();
+    let paths = model.drawing.paths();
+    let scale = (model.width_mm / model.drawing.page_width_mm())
+        * (model.height_mm / model.drawing.page_height_mm());
+    let rows = model
+        .rows
+        .iter()
+        .zip(&levels.rows)
+        .map(|(row, level)| {
+            let group = groups.iter().find(|g| g.key == row.key);
+            let (loops, area) = group.map_or((0, 0.0), |g| {
+                g.paths
+                    .iter()
+                    .filter_map(|&k| paths.get(k))
+                    .fold((0, 0.0), |(n, a), path| {
+                        let signed: f64 = path.loops.iter().map(signed_area).sum();
+                        (n + path.loops.len(), a + signed.abs())
+                    })
+            });
+            RegionRow {
+                key: row.key.clone(),
+                name: group.map_or_else(|| row.key.clone(), |g| g.name.clone()),
+                colour: group.map_or_else(|| "#000000".to_owned(), |g| g.colour.clone()),
+                loops,
+                area_mm2: area * scale,
+                include: row.include,
+                below_top_mm: level.map(below),
+            }
+        })
+        .collect();
+    Ok(RegionTable {
+        rows,
+        rest_below_top_mm: below(levels.rest),
+        custom: model.custom,
+    })
 }
 
 /// The signed area of a closed polyline's straight chords, mm².
@@ -189,8 +375,24 @@ fn signed_area(polyline: &dc_geometry::Polyline) -> f64 {
 /// name alone (capability 187): `None` for any other name.
 #[must_use]
 pub fn model_format_refused(name: &str) -> Option<JobError> {
-    let _ = name;
-    None
+    let (stem, extension) = name.rsplit_once('.')?;
+    if stem.is_empty() {
+        return None;
+    }
+    let (format, drawing) = match extension.to_ascii_lowercase().as_str() {
+        "eps" => ("an EPS file", ""),
+        "ps" => ("a PostScript file", ""),
+        "dxf" => (
+            "a DXF file",
+            " As a drawing, File ▸ Add Drawing to Project… reads it as shapes.",
+        ),
+        _ => return None,
+    };
+    Some(JobError::ModelFormatRefused {
+        name: name.to_owned(),
+        format,
+        drawing,
+    })
 }
 
 /// `names` in natural order (capability 173): runs of digits compared
@@ -198,5 +400,38 @@ pub fn model_format_refused(name: &str) -> Option<JobError> {
 /// case.
 #[must_use]
 pub fn natural_order(names: &[String]) -> Vec<usize> {
-    (0..names.len()).collect()
+    fn pieces(name: &str) -> Vec<(bool, String)> {
+        let mut out: Vec<(bool, String)> = Vec::new();
+        for c in name.chars() {
+            let digit = c.is_ascii_digit();
+            match out.last_mut() {
+                Some((d, run)) if *d == digit => run.push(c),
+                _ => out.push((digit, c.to_string())),
+            }
+        }
+        out
+    }
+    let split: Vec<Vec<(bool, String)>> = names.iter().map(|n| pieces(n)).collect();
+    let mut order: Vec<usize> = (0..names.len()).collect();
+    order.sort_by(|&a, &b| {
+        let (Some(pa), Some(pb)) = (split.get(a), split.get(b)) else {
+            return a.cmp(&b);
+        };
+        for (x, y) in pa.iter().zip(pb) {
+            let ord = match (x.0, y.0) {
+                (true, true) => {
+                    let (tx, ty) = (x.1.trim_start_matches('0'), y.1.trim_start_matches('0'));
+                    tx.len().cmp(&ty.len()).then_with(|| tx.cmp(ty))
+                }
+                _ => x.1.to_lowercase().cmp(&y.1.to_lowercase()),
+            };
+            if ord != std::cmp::Ordering::Equal {
+                return ord;
+            }
+        }
+        pa.len()
+            .cmp(&pb.len())
+            .then_with(|| names.get(a).cmp(&names.get(b)))
+    });
+    order
 }
