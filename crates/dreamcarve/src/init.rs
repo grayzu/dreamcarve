@@ -387,9 +387,9 @@ fn report(project: &Project, output: &Path, text: &str) -> Result<(), Failure> {
     }
     values_to_set(project, output, text)?;
     outln!(
-        "Next: edit {} and replace each `null` listed above. To cut through, `depth_mm` is \
-         the stock's thickness; the cut goes `through_cut_allowance_mm` below it. Then run \
-         `dreamcarve check {}`.",
+        "Next: edit {} and replace each `null` listed above. To cut through whatever the \
+         stock's thickness, set `depth_mm` to `\"through\"`; the cut goes \
+         `through_cut_allowance_mm` below it. Then run `dreamcarve check {}`.",
         output.display(),
         output.display()
     )

@@ -25,6 +25,7 @@
 
 use crate::bitmap::{BitmapColour, BitmapError, MAX_BITMAP_SIDE_PX};
 use crate::countersink::{COUNTERSINK_TOLERANCE_MM, countersink_depth_mm};
+use crate::depth::{Depth, resolve_depth_mm};
 use crate::ids::{
     BitmapId, DefinitionId, GroupId, InstanceId, ModelId, OperationId, TabId, ToolId,
 };
@@ -1880,6 +1881,140 @@ pub enum Problem {
         /// Its display name.
         name: String,
     },
+    /// A plain depth past the stock and its through-cut allowance
+    /// (twins-and-through functional spec, capability 198, S32):
+    /// generation would refuse it; it is never clamped or turned into
+    /// Through without the user's word.
+    #[error(
+        "operation `{name}` (`{operation}`) is {depth_mm} mm deep, past the {thickness_mm} mm stock and its through-cut allowance of {allowance_mm} mm: make it Through, or set a depth of at most the thickness"
+    )]
+    DepthPastStock {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its depth, mm.
+        depth_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+        /// Its through-cut allowance, mm.
+        allowance_mm: f64,
+    },
+    /// A plain depth that leaves less than 1 mm of stock above the far
+    /// face (twins-and-through capability 198, open question 9): a through
+    /// cut that no longer reaches, or a skin a Leave would keep. A
+    /// warning: it still exports.
+    #[error(
+        "operation `{name}` (`{operation}`) is {depth_mm} mm deep in {thickness_mm} mm stock and leaves {leaves_mm} mm above the far face: make it Through to cut through, or Leave that much to keep a skin"
+    )]
+    DepthShortOfThrough {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its depth, mm.
+        depth_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+        /// What it leaves above the far face, mm.
+        leaves_mm: f64,
+    },
+    /// A Leave of the stock's thickness or more (capability 198): it
+    /// would cut nothing.
+    #[error(
+        "operation `{name}` (`{operation}`) leaves {leave_mm} mm at the bottom of {thickness_mm} mm stock, which is all of it: leave less than the thickness"
+    )]
+    DepthLeavePastStock {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// The skin it leaves, mm.
+        leave_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+    },
+    /// To the middle with an allowance of half the thickness or more
+    /// (capability 195): the first side's cut would go through before
+    /// the turn.
+    #[error(
+        "operation `{name}` (`{operation}`): To the middle with an allowance of {allowance_mm} mm goes through {thickness_mm} mm stock from one side: keep the allowance under {half_mm} mm"
+    )]
+    DepthMiddleThrough {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its through-cut allowance, mm.
+        allowance_mm: f64,
+        /// The stock's thickness, mm.
+        thickness_mm: f64,
+        /// Half the thickness, mm.
+        half_mm: f64,
+    },
+    /// To the middle in a project cut from one side (capability 195):
+    /// the operation is not generated.
+    #[error("operation `{name}` (`{operation}`): To the middle needs two sides; make it Through")]
+    DepthMiddleOneSided {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+    },
+    /// A depth from the stock where none is taken (capability 195; the
+    /// design addendum's open question 1): any of them on a countersink
+    /// Drill, whose depth follows its tool, and To the middle on an
+    /// Engrave.
+    #[error("operation `{name}` (`{operation}`) cannot cut {choice}: {why}")]
+    DepthChoiceRefused {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// The choice, in words: `Through`, `Leave`, `To the middle`.
+        choice: &'static str,
+        /// Why not.
+        why: &'static str,
+    },
+    /// A twin link the file holds that is broken (twins-and-through
+    /// functional spec, capabilities 194 and 199): it stops export, and
+    /// *Unlink* ends it.
+    #[error("operation `{name}` (`{operation}`): {why}; unlink it")]
+    TwinBroken {
+        /// The operation whose `twin` is at fault.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// What is wrong with the link.
+        why: TwinBreak,
+    },
+    /// A twin on a kind that may have none (capability 191).
+    #[error(
+        "operation `{name}` (`{operation}`) is a {kind}, which cannot have a twin: it would carve the drawing's mirror image on the other side; unlink it"
+    )]
+    TwinKindRefused {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its kind, in words.
+        kind: &'static str,
+    },
+    /// Twins whose shared settings differ, as a hand-edited file may
+    /// hold (capability 194): which one is right is the user's to say.
+    #[error(
+        "operation `{name}` (`{operation}`) and its twin `{twin}` differ in `{setting}`: take the top's or the bottom's settings, or unlink them"
+    )]
+    TwinDiffers {
+        /// The top one.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// The twin's name.
+        twin: String,
+        /// The first shared setting that differs, as the file names it.
+        setting: String,
+    },
     /// A contour heightmap's level stands above the stock top or below
     /// its bottom (format 34; contour heightmap addendum, S31). An error,
     /// never clamped: two heights cut as one terrace without a word, and
@@ -1959,6 +2094,101 @@ pub enum Problem {
         /// What it must be.
         expected: &'static str,
     },
+}
+
+/// What is wrong with a twin link ([`Problem::TwinBroken`]), worded as
+/// capability 199 gives each case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TwinBreak {
+    /// The twin names another operation, or none.
+    NotNamedBack {
+        /// The twin's name.
+        twin: String,
+        /// The twin's side.
+        twin_side: &'static str,
+        /// What the twin names instead: a name, or `None`.
+        names: Option<String>,
+    },
+    /// Another operation names the same twin.
+    NamedByTwo {
+        /// The other operation's name.
+        other: String,
+        /// The twin's name.
+        twin: String,
+        /// The twin's side.
+        twin_side: &'static str,
+    },
+    /// The twin is no operation of the project.
+    NoSuchOperation {
+        /// The id named.
+        names: OperationId,
+    },
+    /// Both are on one side.
+    SameSide {
+        /// The twin's name.
+        twin: String,
+        /// The side.
+        side: &'static str,
+    },
+    /// They are of different kinds.
+    DifferentKinds {
+        /// The twin's name.
+        twin: String,
+        /// This one's kind, in words.
+        kind: &'static str,
+        /// The twin's kind, in words.
+        twin_kind: &'static str,
+    },
+    /// A twin in a one-sided project.
+    OneSided,
+}
+
+impl fmt::Display for TwinBreak {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotNamedBack {
+                twin,
+                twin_side,
+                names: Some(names),
+            } => write!(
+                f,
+                "it names `{twin}` ({twin_side}) as its twin, but `{twin}` names `{names}`"
+            ),
+            Self::NotNamedBack {
+                twin,
+                twin_side,
+                names: None,
+            } => write!(
+                f,
+                "it names `{twin}` ({twin_side}) as its twin, but `{twin}` names no twin"
+            ),
+            Self::NamedByTwo {
+                other,
+                twin,
+                twin_side,
+            } => write!(
+                f,
+                "it and `{other}` both name `{twin}` ({twin_side}): an operation has one twin"
+            ),
+            Self::NoSuchOperation { names } => write!(
+                f,
+                "it names `{names}` as its twin, and there is no such operation"
+            ),
+            Self::SameSide { twin, side } => write!(
+                f,
+                "it and `{twin}` are both on the {side} side: twins are on opposite sides"
+            ),
+            Self::DifferentKinds {
+                twin,
+                kind,
+                twin_kind,
+            } => write!(
+                f,
+                "it is a {kind} and `{twin}` a {twin_kind}: twins are of one kind"
+            ),
+            Self::OneSided => f.write_str("it names a twin in a one-sided project"),
+        }
+    }
 }
 
 /// What a project with one side holds that only a two-sided one can: the
@@ -2447,9 +2677,12 @@ problem_codes! {
     HeightmapSmoothingRange, HeightmapGammaRange, ModelSourceNotFollowed,
     BottomSideInOneSided, TwoSidedNeedsThickness, ModelOutsideStock,
     PastEdgeNeedsModelEdge, PastEdgeOutOfRange, ModelTabNotOnModel,
-    ModelTabSize, PhotoOnBottomSide, ContourDepthOutOfStock, ContourNoRegions,
-    ContourTooManyRegions, ContourRowsMismatch, ContourSettingRange,
-    AlternateDirectionUnused,
+    ModelTabSize, PhotoOnBottomSide,
+    DepthPastStock, DepthShortOfThrough, DepthLeavePastStock, DepthMiddleThrough,
+    DepthMiddleOneSided, DepthChoiceRefused, TwinBroken, TwinKindRefused,
+    TwinDiffers,
+    ContourDepthOutOfStock, ContourNoRegions, ContourTooManyRegions, ContourRowsMismatch,
+    ContourSettingRange, AlternateDirectionUnused,
 }
 
 impl Problem {
@@ -2484,6 +2717,7 @@ impl Problem {
                 | Self::ModelAboveStock { .. }
                 | Self::ModelBelowStock { .. }
                 | Self::ModelSourceNotFollowed { .. }
+                | Self::DepthShortOfThrough { .. }
         );
         if warning {
             Severity::Warning
@@ -2820,6 +3054,17 @@ impl Problem {
             Self::PhotoOnBottomSide { operation, .. } => {
                 Some(format!("operations[{operation}].face"))
             }
+            Self::DepthPastStock { operation, .. }
+            | Self::DepthShortOfThrough { operation, .. }
+            | Self::DepthLeavePastStock { operation, .. }
+            | Self::DepthMiddleThrough { operation, .. }
+            | Self::DepthMiddleOneSided { operation, .. }
+            | Self::DepthChoiceRefused { operation, .. } => {
+                Some(format!("operations[{operation}].depth_mm"))
+            }
+            Self::TwinBroken { operation, .. }
+            | Self::TwinKindRefused { operation, .. }
+            | Self::TwinDiffers { operation, .. } => Some(format!("operations[{operation}].twin")),
             Self::ContourDepthOutOfStock { instance, .. } => {
                 Some(format!("instances[{instance}].z_top_mm"))
             }
@@ -3090,10 +3335,14 @@ const RATE: &str = "a value greater than 0 and at most 20000 mm/min";
 #[derive(Default)]
 struct Validator {
     problems: Vec<Problem>,
+    /// The project's stock, which a depth that follows it is resolved
+    /// from (S32).
+    stock: Option<crate::model::Stock>,
 }
 
 impl Validator {
     fn project(&mut self, p: &Project) {
+        self.stock = Some(p.stock.clone());
         self.positive(FLATTEN_TOLERANCE, p.flatten_tolerance_mm);
         // Format 20: the safety checks' slack scales
         // with the tolerance, so it has a ceiling.
@@ -3118,6 +3367,8 @@ impl Validator {
         if let (false, Some(first)) = (two_sided, two_sided_only(p)) {
             self.problems.push(Problem::BottomSideInOneSided { first });
         }
+        // Twins in a file that does not agree (twins-and-through 194).
+        self.twins(p);
         if let OriginXy::Custom { x_mm, y_mm } = p.origin.xy {
             self.finite("origin.xy.custom.x_mm", x_mm);
             self.finite("origin.xy.custom.y_mm", y_mm);
@@ -3426,7 +3677,7 @@ impl Validator {
             // unset, which carves to full depth (format 20). A
             // countersink's depth is derived, so its `depth_mm` is not
             // used (format 21).
-            match op.depth_mm() {
+            match op.depth() {
                 _ if matches!(op, Operation::VCarve(_)) => {}
                 // An Inlay's values are its own (format 22): checked with
                 // the rest of its fields, in file order.
@@ -3437,13 +3688,19 @@ impl Validator {
                 // A surface operation cuts to its models (format 33).
                 _ if matches!(op, Operation::SurfaceRough(_) | Operation::SurfaceFinish(_)) => {}
                 _ if matches!(op, Operation::Drill(drill) if drill.cycle.is_countersink()) => {}
-                Some(depth_mm) => self.positive(&format!("{at}.depth_mm"), depth_mm),
+                Some(Depth::Mm(depth_mm)) => self.positive(&format!("{at}.depth_mm"), depth_mm),
+                Some(Depth::Leave { leave_mm }) => {
+                    self.finite(&format!("{at}.depth_mm.leave_mm"), leave_mm);
+                }
+                Some(Depth::Through | Depth::Middle) => {}
                 None => self.problems.push(Problem::OperationValueUnset {
                     operation: op.id().clone(),
                     name: op.name().to_owned(),
                     field: "depth_mm",
                 }),
             }
+            // A depth against the stock (capabilities 195 and 198).
+            self.depth_from_stock(p, op);
             // The rest of each kind's fields, in the order the file holds
             // them.
             match op {
@@ -3862,8 +4119,8 @@ impl Validator {
             && let Some(thickness_mm) = profile.last_pass.as_ref().and_then(|l| l.thickness_mm)
             && thickness_mm.is_finite()
             && thickness_mm > 0.0
-            && profile
-                .depth_mm
+            && self
+                .cut_depth_mm(op)
                 .is_none_or(|depth_mm| thickness_mm <= depth_mm)
             && let Some((step_down_mm, field)) = &step
             && step_down_mm.is_finite()
@@ -3936,10 +4193,9 @@ impl Validator {
                 });
             }
         }
-        if let (Operation::Engrave(engrave), ToolKind::VBit { included_angle_deg }) =
-            (op, &tool.cutter)
+        if let (Operation::Engrave(_), ToolKind::VBit { included_angle_deg }) = (op, &tool.cutter)
             && let included_angle_deg = *included_angle_deg
-            && let Some(depth_mm) = engrave.depth_mm
+            && let Some(depth_mm) = self.cut_depth_mm(op)
             && included_angle_deg > 0.0
             && included_angle_deg < 180.0
             && tool.diameter_mm.is_finite()
@@ -4012,6 +4268,24 @@ impl Validator {
     /// A last pass's values that need no tool: a finite stock to leave
     /// (its range needs the bit, [`Self::enabled_operation`]), a thickness
     /// in (0, depth], and an Inside or Outside side.
+    /// The depth `op` cuts to in the project's stock, mm ([`Operation::cut_depth_mm`]).
+    fn cut_depth_mm(&self, op: &Operation) -> Option<f64> {
+        self.stock.as_ref().and_then(|stock| op.cut_depth_mm(stock))
+    }
+
+    /// A depth set `depth`, with the through-cut allowance `allowance_mm`,
+    /// resolved in the project's stock, mm ([`resolve_depth_mm`]).
+    fn cut_depth_mm_of(&self, depth: Option<Depth>, allowance_mm: f64) -> Option<f64> {
+        let stock = self.stock.as_ref()?;
+        resolve_depth_mm(
+            depth,
+            stock.thickness_mm,
+            stock.sides.is_two(),
+            allowance_mm,
+        )
+        .ok()
+    }
+
     fn last_pass(&mut self, op: &ProfileOp, last_pass: &LastPass, at: &str) {
         self.finite(
             &format!("{at}.last_pass.stock_to_leave_mm"),
@@ -4019,8 +4293,8 @@ impl Validator {
         );
         if let Some(thickness_mm) = last_pass.thickness_mm {
             let field = format!("{at}.last_pass.thickness_mm");
-            let above_depth = op
-                .depth_mm
+            let above_depth = self
+                .cut_depth_mm_of(op.depth, op.through_cut_allowance_mm)
                 .is_some_and(|depth_mm| depth_mm.is_finite() && thickness_mm > depth_mm);
             if self.finite(&field, thickness_mm) && (thickness_mm <= 0.0 || above_depth) {
                 self.out_of_range(field, thickness_mm, LAST_PASS_THICKNESS);
@@ -6596,6 +6870,9 @@ impl Validator {
         });
     }
 }
+
+mod depths;
+mod twins;
 
 #[cfg(test)]
 mod tests;

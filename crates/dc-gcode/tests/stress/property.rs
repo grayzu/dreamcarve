@@ -282,6 +282,7 @@ pub fn case(family: &str, seed: u64, design: Design) -> Case {
     // stream of its own so the other settings are drawn as before.
     let male_thickness_mm = Rng::new(seed ^ 0xb0a7_0498).range(10.0, 14.0);
     let inlay = |side: Board| InlayOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Inlay".into(),
         enabled: true,
@@ -343,6 +344,7 @@ pub fn case(family: &str, seed: u64, design: Design) -> Case {
     };
     let open_clearing = vec![pass(&mut rng)];
     let carve = |rng: &mut Rng, start_depth_mm: f64, clearing: Vec<ClearingPass>| VCarveOp {
+        twin: None,
         id: OperationId::new("o2"),
         name: "V-Carve".into(),
         enabled: true,

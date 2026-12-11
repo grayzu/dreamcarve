@@ -848,7 +848,22 @@ fn shape_row(
         count_galley,
         palette.text_secondary,
     );
-    let names: Vec<&str> = row.operations.iter().map(|o| o.name.as_str()).collect();
+    // With two sides, each with its side: a twin is listed twice
+    // (twins-and-through capability 193).
+    let names: Vec<String> = row
+        .operations
+        .iter()
+        .map(|o| {
+            project
+                .operations
+                .iter()
+                .find(|op| op.id() == &o.id)
+                .map_or_else(
+                    || o.name.clone(),
+                    |op| dc_app::twins::listed_name(project, strings, op),
+                )
+        })
+        .collect();
     let hover = if names.is_empty() {
         strings.get(StrKey::TreeNotTargeted).to_owned()
     } else {

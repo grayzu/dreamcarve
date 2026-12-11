@@ -265,6 +265,7 @@ fn source_rough(
         .unwrap_or(0.5);
     Ok((
         SurfaceRoughOp {
+            twin: None,
             id: op.id.clone(),
             name: op.name.clone(),
             enabled: true,

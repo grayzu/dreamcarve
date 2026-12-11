@@ -10,6 +10,7 @@
 mod bitmap;
 mod contour;
 mod countersink;
+mod depth;
 mod history;
 mod ids;
 mod inlay;
@@ -25,6 +26,7 @@ mod serialize;
 mod shape;
 mod side;
 mod tool;
+pub mod twin;
 pub mod units_input;
 mod validate;
 
@@ -38,6 +40,7 @@ pub use contour::{
 };
 pub use countersink::{COUNTERSINK_TOLERANCE_MM, countersink_depth_mm};
 pub use dc_geometry::shapes::gear::{GearCrest, GearFlanks, GearProblem, GearRoot};
+pub use depth::{Depth, SHORT_OF_THROUGH_MM, Unresolved, opt_depth, resolve_depth_mm};
 pub use history::{History, MAX_UNDO_STEPS};
 pub use ids::{BitmapId, DefinitionId, GroupId, InstanceId, ModelId, OperationId, TabId, ToolId};
 pub use inlay::{
@@ -89,5 +92,5 @@ pub use units_input::{LENGTH_DECIMALS, RATE_DECIMALS, round_length_mm, round_rat
 pub use validate::{
     FinePasses, INLAY_MIN_PLUG_BASE_MM, MAX_FLATTEN_TOLERANCE_MM, MAX_RATE_MM_MIN, MAX_RPM,
     MAX_TOOL_DIAMETER_MM, MIN_BITMAP_OPACITY, MIN_PASS_SPACING_MM, NotOnModel, Problem, Severity,
-    StartFootprint, TwoSidedOnly, validate,
+    StartFootprint, TwinBreak, TwoSidedOnly, validate,
 };

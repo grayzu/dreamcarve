@@ -16,6 +16,7 @@
     reason = "test helpers fail the test on a broken setup"
 )]
 
+use dc_project::Depth;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -220,7 +221,7 @@ fn fill_in_with(
     }
     project.stock.thickness_mm = Some(MEASURED_THICKNESS_MM);
     for op in project.operations.iter_mut().map(as_profile_mut) {
-        op.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
+        op.depth = Some(Depth::Mm(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM));
         op.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
         op.depth_passes = passes;
     }
@@ -504,7 +505,11 @@ fn init_project_has_no_thickness_or_depth() {
     let project = load_file(&dcv).project;
     assert!(project.stock.thickness_mm.is_none(), "thickness is unset");
     for op in project.operations.iter().map(as_profile) {
-        assert!(op.depth_mm.is_none(), "{} depth is unset", op.id);
+        assert!(
+            op.depth.and_then(Depth::mm).is_none(),
+            "{} depth is unset",
+            op.id
+        );
     }
 }
 
@@ -1118,7 +1123,7 @@ fn coaster_with_holes(name: &str, post: &str, canned: bool) -> String {
         .clone();
     drill.cycle = DrillCycle::Simple;
     drill.dwell_s = 0.0;
-    drill.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
+    drill.depth = Some(Depth::Mm(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM));
     drill.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
     // The holes are inside the part, so they are cut before it is freed.
     project.operations.insert(0, Operation::Drill(drill));
@@ -1979,7 +1984,7 @@ fn start_depth_coaster(dir: &Path, pocket_depth_mm: f64, pocket_enabled: bool) -
     pocket.targets = vec![InstanceId::new("ip")];
     pocket.tool = end_mill;
     pocket.step_over_fraction = Some(0.4);
-    pocket.depth_mm = Some(pocket_depth_mm);
+    pocket.depth = Some(Depth::Mm(pocket_depth_mm));
     pocket.enabled = pocket_enabled;
     let carve = dc_project::VCarveOp {
         targets: vec![InstanceId::new("iv")],
@@ -2343,7 +2348,7 @@ fn on_line_square_exports_with_arc_fitting_on() {
         for op in project.operations.iter_mut().map(as_profile_mut) {
             op.side = Side::OnLine;
             op.tabs = None;
-            op.depth_mm = Some(1.0);
+            op.depth = Some(Depth::Mm(1.0));
         }
         std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
 
@@ -2824,7 +2829,7 @@ fn drill_exports_and_passes_safety() {
         retract: PeckRetract::Full,
     };
     drill.dwell_s = 0.25;
-    drill.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
+    drill.depth = Some(Depth::Mm(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM));
     drill.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
     // Drilled before the tabbed cut-out, while the stock still holds the
     // coaster: after it, the hole would be cut in a tab-held part (#269).
@@ -2931,7 +2936,7 @@ fn coaster_with_small_hole(dir: &Path) -> PathBuf {
     drill.id = OperationId::new("o2");
     drill.targets = vec![InstanceId::new("small"), InstanceId::new("large")];
     drill.tool = tool;
-    drill.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
+    drill.depth = Some(Depth::Mm(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM));
     drill.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
     project.operations.insert(0, Operation::Drill(drill));
     std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
@@ -3036,7 +3041,7 @@ fn coaster_with_bore_holes(dir: &Path) -> PathBuf {
         InstanceId::new("big"),
     ];
     bore.tool = tool;
-    bore.depth_mm = Some(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM);
+    bore.depth = Some(Depth::Mm(MEASURED_THICKNESS_MM + THROUGH_CUT_ALLOWANCE_MM));
     bore.through_cut_allowance_mm = THROUGH_CUT_ALLOWANCE_MM;
     project.operations.insert(0, Operation::Bore(bore));
     std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
@@ -8532,7 +8537,7 @@ fn dc_boundary_fixture_is_the_frame_as_boundary() {
     // addendum, "Format 34").
     let current = format!("\"version\": {},", dc_project::CURRENT_VERSION);
     assert!(
-        text.contains(&current) || text.contains("\"version\": 33,"),
+        dc_project::test_support::at_current_version(&text).contains(&current),
         "the current format: {text}"
     );
     // Exactly the three lines of `dc.dcv` that the boundary replaces.
@@ -9435,12 +9440,13 @@ fn engrave_exports_and_passes_safety() {
         included_angle_deg: 60.0,
     };
     project.operations = vec![Operation::Engrave(EngraveOp {
+        twin: None,
         id: OperationId::new("op1"),
         name: "Engrave".into(),
         enabled: true,
         targets: project.instances.iter().map(|i| i.id.clone()).collect(),
         tool: project.tools[0].id.clone(),
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         step_down_mm: Some(0.5),
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         alternate_direction: true,
@@ -9634,7 +9640,7 @@ fn check_reports_order_warnings() {
     again.id = OperationId::new("op3");
     again.name = "Star again".into();
     again.side = Side::OnLine;
-    again.depth_mm = Some(1.0);
+    again.depth = Some(Depth::Mm(1.0));
     project.operations = vec![
         Operation::Profile(star_op),
         Operation::Profile(hole_op),
@@ -11433,7 +11439,7 @@ fn tabs_clear_op_removes_only_the_tabs_it_cuts_round() {
     let mut score = as_profile(&project.operations[0]).clone();
     score.id = OperationId::new("op3");
     score.side = Side::OnLine;
-    score.depth_mm = Some(1.0);
+    score.depth = Some(Depth::Mm(1.0));
     score.through_cut_allowance_mm = 0.0;
     project.operations.push(Operation::Pocket(sample_pocket()));
     project.operations.push(Operation::Profile(score));
@@ -11589,6 +11595,7 @@ fn estimate_project(dir: &Path) -> PathBuf {
     fill_in(&dcv, 600.0, 600.0, 18000);
     let mut project = load_file(&dcv).project;
     project.operations = vec![Operation::Engrave(EngraveOp {
+        twin: None,
         id: OperationId::new("op1"),
         name: "Engrave".into(),
         enabled: true,
@@ -11599,7 +11606,7 @@ fn estimate_project(dir: &Path) -> PathBuf {
             .expect("init writes a tool")
             .id
             .clone(),
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         step_down_mm: Some(1.0),
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         alternate_direction: false,
@@ -12054,7 +12061,7 @@ fn coaster_inch_twins(dir: &Path) -> (PathBuf, PathBuf) {
         tool.step_down_mm = Some(coaster_inch_mm("step_down_mm"));
     }
     for op in project.operations.iter_mut().map(as_profile_mut) {
-        op.depth_mm = Some(coaster_inch_mm("depth_mm"));
+        op.depth = Some(Depth::Mm(coaster_inch_mm("depth_mm")));
         op.through_cut_allowance_mm = coaster_inch_mm("through_cut_allowance_mm");
         op.safe_z_mm = coaster_inch_mm("safe_z_mm");
     }
@@ -13311,7 +13318,7 @@ fn countersink_exports_as_plain_moves_with_canned_cycles() {
     sink.id = OperationId::new("o2");
     sink.targets = targets;
     sink.tool = ToolId::new("tv");
-    sink.depth_mm = None;
+    sink.depth = None;
     sink.cycle = DrillCycle::Countersink {
         diameter_mm: 6.0,
         start_depth_mm: 0.0,
@@ -13488,15 +13495,10 @@ fn init_project_is_unchanged_by_the_checks() {
     assert_eq!(out.status.code(), Some(0), "init: {}", stderr(&out));
     let written = std::fs::read_to_string(dir.join("messy.dcv")).expect("project written");
     let before = std::fs::read_to_string(tests_fixture("prep/messy.dcv")).expect("golden");
-    // Written at format 33; 34 writes the same but the version line and
-    // what it gave the Profile ([`before_format_34`]).
+    // Format 34 changes only the version line of a file of 33.
     assert_eq!(
-        before_format_34(&written),
-        before.replacen(
-            "\"version\": 33,",
-            &format!("\"version\": {},", dc_project::CURRENT_VERSION),
-            1
-        )
+        written,
+        dc_project::test_support::at_current_version(&before)
     );
 }
 
@@ -13948,4 +13950,32 @@ fn version_30_engrave_points_export_byte_identical_programs() {
             );
         }
     }
+}
+
+/// Twins-and-through capability 199: `init`'s closing line says that a
+/// depth of `"through"` cuts through, whatever the stock's thickness,
+/// and the project it writes reads such a depth (format 34).
+#[test]
+fn init_says_through() {
+    let dir = work_dir("init_says_through");
+    copy_fixture(&dir, "prep/messy.svg", "messy.svg");
+    let out = run(&dir, &["init", "messy.svg"]);
+    assert_eq!(out.status.code(), Some(0), "init: {}", stderr(&out));
+    let said = stdout(&out);
+    assert!(
+        said.contains(
+            "To cut through whatever the stock's thickness, set `depth_mm` to `\"through\"`; the cut goes `through_cut_allowance_mm` below it."
+        ),
+        "{said}"
+    );
+    let path = dir.join("messy.dcv");
+    let text = std::fs::read_to_string(&path).expect("project written");
+    let text = text.replacen("\"depth_mm\": null,", "\"depth_mm\": \"through\",", 1);
+    std::fs::write(&path, text).expect("project edited");
+    let out = run(&dir, &["check", "messy.dcv"]);
+    assert!(
+        !stdout(&out).contains("depth_mm") || !stdout(&out).contains("operation_value_unset"),
+        "{}",
+        stdout(&out)
+    );
 }

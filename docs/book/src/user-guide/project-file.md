@@ -438,6 +438,16 @@ writes one Profile, and `init` on a picture one Photo V-Carve:
 }
 ```
 
+From format version 34 the `depth_mm` of a Profile, a Pocket, a Drill
+(not a countersink), a Bore or an Engrave is a number (or a length
+with its unit, `"12.7 mm"`), `null` while unset, or a depth from the
+stock ([Operations in the
+app](operations.md#depth-a-number-through-leave-or-to-the-middle)):
+`"through"`, `"middle"` (two-sided projects only, and not an Engrave),
+or `{ "leave_mm": 0.5 }`, whose value takes a unit too (`{ "leave_mm":
+"1/32 in" }`). The words are lower case; any other string is refused at
+the field.
+
 Each field is explained in [Profile operation](profile.md). `side` is
 `"outside"`, `"inside"` or `"on_line"`, or, from format version 10,
 `"left"` or `"right"`, which cut beside open paths (see
@@ -596,6 +606,14 @@ Two sides need the stock's `thickness_mm` (`two_sided_needs_thickness`),
 and in a two-sided project a model must lie within the thickness: a top
 above the stock top or a bottom below the stock bottom is an error
 there (`model_outside_stock`), where with one side it is a warning.
+
+**An operation's `twin`**, after its `face`: the id of its
+[twin](two-sided.md#twins) on the other side, `"twin": "op7"`, on each
+of the two; absent when it has none. Twins are two operations of one
+kind on opposite sides that each name the other, and their shared
+settings are equal; a file that breaks any of it is read, and gets
+`twin_broken`, `twin_kind_refused` or `twin_differs` (from format version
+34).
 
 **An operation's `face`**, after its `enabled`: `"bottom"` for an
 operation cut once the stock is turned over. An operation of the top
@@ -906,7 +924,7 @@ that changes the project). A file from a newer DreamCarve is refused.
 | 31 | Replaces an Engrave's `enter_fraction` and `leave_fraction` with `enter` and `leave`, in their place, which also take a distance from either end of the path or a point near which ([Engrave](engrave.md#where-the-bit-enters-and-leaves)). On upgrade `null` becomes `"auto"` and a number `f` becomes `{ "fraction": { "length_fraction": f } }`, so a version 30 file exports the same programs, byte for byte; an older DreamCarve refuses a version 31 file rather than drop where an Engrave enters. A version 30 file that already holds `enter` or `leave` is refused. |
 | 32 | Adds `post_processor.first_tool`, `tool_numbers` and `max_tool_number`, last in the block, set to `"set_current"`, `"as_numbered"` and `null` on upgrade: a program that changes tools starts with `M61 Q<n>` and writes each tool's own number, with no limit, as every older one did, so a version 31 file exports the same programs, byte for byte. `"tool_change"` starts it with a `T<n> M6` stop instead ([The first tool](post-processors.md#the-first-tool)); a new project numbers its tools in cut order, `"in_cut_order"` ([Tool numbers](post-processors.md#tool-numbers)). A version 31 file that already holds any of them is refused. It also adds `depth_passes` to every Profile, Pocket and Engrave, after `step_down_mm`, and to every V-Carve and Inlay, after `clearing`, set to `"full_steps_first"` on upgrade: full step-downs and the remainder last, as every older operation cut, so the programs stay the same; a new operation's is `"even"`. A version 31 file whose operation already holds it is refused. |
 | 33 | Adds `models`, after `bitmaps`, `[]` on upgrade: the meshes and heightmaps a project holds ([`models`](#models)), and with them a definition's `model` and the `"surface_rough"` and `"surface_finish"` operation kinds. An older file holds none of them, so the upgrade adds the empty list and changes nothing else; an older DreamCarve refuses a version 33 file as newer. Version 33 also holds the fields of a two-sided project ([Two sides](#two-sides)), each left out when it says nothing, so a project with one side saves the same file with or without them. |
-| 34 | Adds the `"contour"` model kind, a contour heightmap made from an SVG's filled regions ([`models`](#models)). An older file holds none, so the upgrade changes nothing but the version; a version 33 file that already holds one is refused. |
+| 34 | Lets an operation's `depth_mm` be `"through"`, `"middle"` or `{ "leave_mm": n }` besides a number ([Operations in the app](operations.md)), adds an operation's `twin` on the other side of a two-sided project ([Two-sided machining](two-sided.md)), and adds the `"contour"` model kind, a contour heightmap made from an SVG's filled regions ([`models`](#models)). An older file holds none of them, so the upgrade changes nothing but the version; a version 33 file that already holds any of them is refused, and an older DreamCarve refuses a version 34 file as newer. |
 
 ## What `check` reports
 

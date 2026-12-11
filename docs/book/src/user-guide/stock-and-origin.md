@@ -39,6 +39,15 @@ deeper than the bottom of the stock plus the operation's through-cut
 allowance. A thickness that is wrong makes that check wrong, and a cut
 meant to go through either stops short or goes into the spoilboard.
 
+A depth set to **Through**, **Leave** or **To the middle** follows the
+thickness ([Operations in the
+app](operations.md#depth-a-number-through-leave-or-to-the-middle)). A
+depth typed as a number does not: when you change the thickness, the
+step lists under the field each operation whose number went through at
+the old thickness and does not at the new one, *`Cut out` went through
+at 12.00 mm and now leaves 0.70 mm*, with **Make it Through** for each
+(and **Make all Through** for several), one undo step each.
+
 The stock is where the program expects material, not a limit on your
 board. The board can be bigger; it must not be smaller, and it must sit
 with its corner where the origin says.

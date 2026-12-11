@@ -21,6 +21,7 @@ use super::*;
 use crate::emit::EmitOp;
 use dc_cam::{Move, RunLabel, Toolpath};
 use dc_geometry::{Point, Point3, Polyline, Transform, Vertex};
+use dc_project::Depth;
 use dc_project::test_support::{sample_pocket, tool_tbn_fine, tool_tbn_ultra};
 use dc_project::{
     ClearanceStrategy, ClearingPass, CutDirection, DefinitionId, Entry, FeatureDefinition,
@@ -705,7 +706,7 @@ fn generated_tapered_carves_pass_s17() {
         pocketed.operations = vec![Operation::Pocket(PocketOp {
             id: OperationId::new("o2"),
             targets: vec![InstanceId::new("ip")],
-            depth_mm: Some(2.0),
+            depth: Some(Depth::Mm(2.0)),
             ..sample_pocket()
         })];
         let cleared = carve_of_with(&op, |op| {

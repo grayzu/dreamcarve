@@ -31,6 +31,7 @@
 //! - Failing closed, site by site: `docs/specs/phase-1/design.md`, "The
 //!   safety pass fails closed".
 
+use dc_project::Depth;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -1688,13 +1689,14 @@ fn cut_out_profile(
         z_bottom_mm: None,
     });
     copy.operations = vec![Operation::Profile(ProfileOp {
+        twin: None,
         id: inlay.id.clone(),
         name: inlay.name.clone(),
         enabled: true,
         targets: vec![instance],
         tool: cut_out.tool.clone(),
         side: Side::OnLine,
-        depth_mm: Some(thickness_mm + cut_out.through_cut_allowance_mm),
+        depth: Some(Depth::Mm(thickness_mm + cut_out.through_cut_allowance_mm)),
         step_down_mm: None,
         depth_passes: inlay.depth_passes,
         direction: CutDirection::Climb,
@@ -1759,19 +1761,13 @@ pub(crate) fn tab_spines(project: &Project, op: &Operation) -> Option<Vec<TabSpi
         .iter()
         .find(|t| t.id == profile.tool)
         .map(|t| t.diameter_mm / 2.0)?;
-    let floor_z_mm =
-        project
+    // The cut's floor, its depth resolved as its generator resolves it
+    // (S32).
+    let floor_z_mm = project.stock.thickness_mm?
+        - project
             .stock
-            .thickness_mm
-            .zip(profile.depth_mm)
-            .map(|(thickness_mm, depth_mm)| {
-                thickness_mm
-                    - dc_project::through_cut_depth_mm(
-                        depth_mm,
-                        thickness_mm,
-                        profile.through_cut_allowance_mm,
-                    )
-            })?;
+            .resolve_depth_mm(profile.depth, profile.through_cut_allowance_mm)
+            .ok()?;
     let mut spines = Vec::with_capacity(tabs.len());
     for tab in tabs {
         if let Some(spine) = tab_spine(project, profile, tab, radius_mm, floor_z_mm)? {

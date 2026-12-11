@@ -478,7 +478,11 @@ pub(crate) fn containing_pockets(
             _ => None,
         })
         .filter_map(|pocket| {
-            let depth_mm = pocket.depth_mm.filter(|d| d.is_finite() && *d > 0.0)?;
+            let depth_mm = project
+                .stock
+                .resolve_depth_mm(pocket.depth, pocket.through_cut_allowance_mm)
+                .ok()
+                .filter(|d| d.is_finite() && *d > 0.0)?;
             let contours: Vec<Contour> = target_profiles(project, &pocket.id, &pocket.targets)
                 .filter(|profile| profile.as_ref().map_or(true, |p| p.is_closed()))
                 .map(|profile| profile.and_then(|p| p.contour()))

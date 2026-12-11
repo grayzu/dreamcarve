@@ -461,6 +461,7 @@ fn with_tool(
             Operation::Profile(init)
         }
         Kind::Pocket => Operation::Pocket(PocketOp {
+            twin: None,
             id,
             name,
             enabled: true,
@@ -468,7 +469,7 @@ fn with_tool(
             tool,
             strategy: ClearanceStrategy::Offset,
             wall_pass: WallPass::Last,
-            depth_mm: None,
+            depth: None,
             step_down_mm: None,
             depth_passes,
             step_over_fraction: None,
@@ -486,12 +487,13 @@ fn with_tool(
             Operation::Drill(dc_job::project_from::default_drill(id, name, targets, tool))
         }
         Kind::Bore => Operation::Bore(BoreOp {
+            twin: None,
             id,
             name,
             enabled: true,
             targets,
             tool,
-            depth_mm: None,
+            depth: None,
             pitch_mm: None,
             direction,
             stock_to_leave_mm: 0.0,
@@ -500,12 +502,13 @@ fn with_tool(
             face: dc_project::Face::Top,
         }),
         Kind::Engrave => Operation::Engrave(EngraveOp {
+            twin: None,
             id,
             name,
             enabled: true,
             targets,
             tool,
-            depth_mm: None,
+            depth: None,
             step_down_mm: None,
             depth_passes,
             alternate_direction: false,
@@ -517,6 +520,7 @@ fn with_tool(
             face: dc_project::Face::Top,
         }),
         Kind::VCarve => Operation::VCarve(VCarveOp {
+            twin: None,
             id,
             name,
             enabled: true,
@@ -536,6 +540,7 @@ fn with_tool(
             surface_models: Vec::new(),
         }),
         Kind::Inlay => Operation::Inlay(InlayOp {
+            twin: None,
             id,
             name,
             enabled: true,
@@ -564,6 +569,7 @@ fn with_tool(
         }
         // Capability 143's table.
         Kind::SurfaceRough => Operation::SurfaceRough(SurfaceRoughOp {
+            twin: None,
             id,
             name,
             enabled: true,
@@ -584,6 +590,7 @@ fn with_tool(
         }),
         // Capability 144's table.
         Kind::SurfaceFinish => Operation::SurfaceFinish(SurfaceFinishOp {
+            twin: None,
             id,
             name,
             enabled: true,

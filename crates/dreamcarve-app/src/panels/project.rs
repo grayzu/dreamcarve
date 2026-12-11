@@ -140,6 +140,9 @@ struct Cx<'a> {
     project: &'a Project,
     findings: &'a [Finding],
     sections: &'a std::collections::BTreeMap<String, bool>,
+    /// The operations a change of the thickness left short of the far
+    /// face (twins-and-through capability 198).
+    went_short: Vec<dc_app::editor::depth::WentShort>,
 }
 
 impl Cx<'_> {
@@ -159,6 +162,7 @@ fn cx<'a>(state: &'a FrameState<'_>) -> Cx<'a> {
         project: state.app.project(),
         findings: state.app.warnings(),
         sections: &state.prefs.sections,
+        went_short: state.app.went_short(),
     }
 }
 
@@ -436,8 +440,65 @@ fn stock(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
     for field in [Field::StockWidth, Field::StockHeight, Field::StockThickness] {
         field_row(ui, cx, field, true, None, out);
     }
+    went_short(ui, cx, out);
     sides(ui, cx, out);
     fit_row(ui, cx, out);
+}
+
+/// Under Thickness, after a change of it in the window
+/// (twins-and-through capability 198): each operation whose plain depth
+/// went through at the old thickness and does not at the new one, with
+/// **Make it Through** for it and, for more than one, for all. One undo
+/// step each; in place, no dialog.
+fn went_short(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
+    use dc_app::editor::depth;
+    if cx.went_short.is_empty() {
+        return;
+    }
+    let lines: Vec<String> = cx
+        .went_short
+        .iter()
+        .map(|short| depth::went_short_text(cx.strings, cx.project.display_units, short))
+        .collect();
+    let ids: Vec<dc_project::OperationId> =
+        cx.went_short.iter().map(|short| short.op.clone()).collect();
+    let mut actions: Vec<(String, Vec<dc_project::OperationId>)> = ids
+        .iter()
+        .zip(&cx.went_short)
+        .map(|(id, short)| {
+            (
+                format!(
+                    "{} · {}",
+                    cx.strings.get(StrKey::EditorDepthMakeThrough),
+                    short.name
+                ),
+                vec![id.clone()],
+            )
+        })
+        .collect();
+    if ids.len() > 1 {
+        actions.push((
+            cx.strings.get(StrKey::EditorDepthMakeAllThrough).to_owned(),
+            ids.clone(),
+        ));
+    }
+    let buttons: Vec<row::StripButton<'_>> = actions
+        .iter()
+        .map(|(label, _)| row::StripButton {
+            label,
+            help: label,
+            primary: false,
+        })
+        .collect();
+    let (title, rest) = lines
+        .split_first()
+        .map_or((String::new(), &[][..]), |(t, r)| (t.clone(), r));
+    if let Some(pressed) = row::info_strip(ui, &title, rest, &buttons)
+        && let Some((_, chosen)) = actions.get(pressed)
+        && let Ok(command) = depth::make_through(cx.project, chosen)
+    {
+        out.push(Action::run(command));
+    }
 }
 
 /// **Sides**, under Thickness (two-sided functional spec, capabilities

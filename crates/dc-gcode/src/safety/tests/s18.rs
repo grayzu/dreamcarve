@@ -18,6 +18,7 @@ use crate::emit::{EmitOp, ProgramSplit, emit_programs};
 use crate::parse::{CycleModel, parse_program_with};
 use dc_cam::RunLabel;
 use dc_geometry::{Polyline, Transform};
+use dc_project::Depth;
 use dc_project::test_support::{sample_drill, sample_pocket, sample_v_carve, tool_v_bit_90};
 use dc_project::{
     DefinitionId, DrillCycle, DrillOp, FeatureDefinition, FeatureInstance, InstanceId, PocketOp,
@@ -96,7 +97,7 @@ fn sink(mouth_mm: f64, start_depth_mm: f64, cleared_externally: bool) -> DrillOp
             start_depth_mm,
             start_plane_cleared_externally: cleared_externally,
         },
-        depth_mm: None,
+        depth: None,
         ..sample_drill()
     }
 }
@@ -104,7 +105,7 @@ fn sink(mouth_mm: f64, start_depth_mm: f64, cleared_externally: bool) -> DrillOp
 /// The sample Pocket `o2` of the rectangle, `depth_mm` deep.
 fn pocket(depth_mm: f64) -> PocketOp {
     PocketOp {
-        depth_mm: Some(depth_mm),
+        depth: Some(Depth::Mm(depth_mm)),
         ..sample_pocket()
     }
 }

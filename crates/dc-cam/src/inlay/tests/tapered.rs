@@ -293,6 +293,7 @@ fn tapered_female_equals_a_flat_depth_v_carve() {
                 ..inlay(Board::Female)
             };
             let carve = VCarveOp {
+                twin: None,
                 id: op.id.clone(),
                 name: op.name.clone(),
                 enabled: true,

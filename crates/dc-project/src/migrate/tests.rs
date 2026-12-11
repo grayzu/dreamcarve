@@ -5,6 +5,7 @@
 //! every older format, and what a step refuses.
 
 use super::*;
+use crate::Depth;
 use crate::test_support::{sample_drill, sample_project};
 use crate::{Operation, OriginXy, Side, SpindleControl, ToolChangeMode, ToolKind, load, save};
 use dc_geometry::FLATTEN_TOLERANCE_DEFAULT_MM;
@@ -738,7 +739,7 @@ fn feature_fixtures_load_holding_what_their_format_added() {
                 let mut project = sample_with_v_bit_and(Operation::Drill(DrillOp {
                     targets: vec![InstanceId::new("i2")],
                     tool: ToolId::new("t2"),
-                    depth_mm: None,
+                    depth: None,
                     cycle: DrillCycle::Countersink {
                         diameter_mm: 6.0,
                         start_depth_mm: 0.0,
@@ -1277,7 +1278,11 @@ fn v3_to_v4_keeps_thickness_and_depth() {
     let migrated = migrate(root, 3).unwrap();
     let project: crate::Project = serde_json::from_value(migrated).unwrap();
     dc_geometry::assert_approx_eq!(project.stock.thickness_mm.unwrap(), 18.3, 0.0);
-    dc_geometry::assert_approx_eq!(project.operations[0].depth_mm().unwrap(), 18.5, 0.0);
+    dc_geometry::assert_approx_eq!(
+        project.operations[0].depth().and_then(Depth::mm).unwrap(),
+        18.5,
+        0.0
+    );
 }
 
 /// A version 3 file had no way to leave thickness unset, so a `null`
@@ -2401,7 +2406,7 @@ fn v21_to_v22_bumps_the_version_only() {
     };
     let countersink = DrillOp {
         tool: ToolId::new("t2"),
-        depth_mm: None,
+        depth: None,
         cycle: DrillCycle::Countersink {
             diameter_mm: 6.0,
             start_depth_mm: 0.0,
@@ -3982,6 +3987,7 @@ const V33_RELIEF_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v33/r
 #[test]
 fn v32_to_v33_adds_no_models() {
     use crate::test_support::{drawing_project, photo_project};
+    const { assert!(CURRENT_VERSION >= 33) };
     for project in [sample_project(), photo_project(), drawing_project()] {
         let expected = serde_json::to_value(&project).unwrap();
         let mut root = expected.clone();
@@ -4105,9 +4111,9 @@ fn update_v33_fixtures() {
 fn version_33_fixtures_load() {
     use crate::test_support::drawing_project;
     update_v33_fixtures();
-    for (fixture, project, name) in [
-        (V33_FIXTURE, sample_project(), "sample"),
-        (V33_DRAWING_FIXTURE, drawing_project(), "drawing"),
+    for (fixture, project) in [
+        (V33_FIXTURE, sample_project()),
+        (V33_DRAWING_FIXTURE, drawing_project()),
     ] {
         let text = std::str::from_utf8(fixture).unwrap();
         assert!(text.contains("\"version\": 33,"), "a version 33 file");
@@ -4116,7 +4122,10 @@ fn version_33_fixtures_load() {
         let loaded = load(fixture).unwrap();
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
-        assert_eq!(crate::save(&loaded.project).unwrap(), at_34(name));
+        assert_eq!(
+            crate::save(&loaded.project).unwrap(),
+            crate::test_support::at_current_version(text)
+        );
     }
 }
 
@@ -4135,7 +4144,10 @@ fn relief_v33_loads_and_saves_the_same() {
     assert_eq!(loaded.project, relief_project());
     assert_eq!(loaded.problems, vec![]);
     assert_eq!(loaded.notes, vec![]);
-    assert_eq!(crate::save(&loaded.project).unwrap(), at_34("relief"));
+    assert_eq!(
+        crate::save(&loaded.project).unwrap(),
+        crate::test_support::at_current_version(text)
+    );
 
     // What the file holds, by its keys.
     for key in [
@@ -4216,22 +4228,12 @@ fn every_boundary_round_trips() {
     );
 }
 
-/// A version 32 reader refuses a version 33 file as newer (ADR-0002).
+/// A version 33 reader refuses a version 34 file as newer (ADR-0002).
 #[test]
 fn version_34_is_newer_than_33() {
-    assert_eq!(CURRENT_VERSION, 34);
+    const { assert!(CURRENT_VERSION >= 34) };
     let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
     assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
-}
-
-/// The version 33 fixture `name` as `save` writes it at 34: the version
-/// 34 fixture of the same name, which the step from 33 makes of it.
-fn at_34(name: &str) -> String {
-    let path = format!(
-        "{}/tests/fixtures/dcv/v34/{name}.dcv",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    std::fs::read_to_string(path).unwrap()
 }
 
 /// `root`, a version 33 file, as the step from 33 makes it (both-ways
@@ -4294,10 +4296,14 @@ fn v33_to_v34_adds_the_v0_7_1_fields() {
             "{}/tests/fixtures/dcv/v34/{name}.dcv",
             env!("CARGO_MANIFEST_DIR")
         );
+        let current = std::fs::read_to_string(current).unwrap();
         let loaded = load(text.as_bytes()).unwrap();
+        assert_eq!(crate::save(&loaded.project).unwrap(), current, "{name}");
+        // The text form of the same step, which tests use to compare a
+        // file written at 33 with what this build saves.
         assert_eq!(
-            crate::save(&loaded.project).unwrap(),
-            std::fs::read_to_string(current).unwrap(),
+            crate::test_support::at_current_version(&text),
+            current,
             "{name}"
         );
     }

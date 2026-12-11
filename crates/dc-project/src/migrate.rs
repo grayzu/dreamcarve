@@ -925,16 +925,21 @@ fn v32_to_v33(mut root: Map<String, Value>) -> Result<Map<String, Value>, String
     Ok(root)
 }
 
-/// Version 33 → 34 (`docs/specs/phase-7/contour-heightmap-design.md`,
-/// "Format 34"; `both-ways-and-carved-inlay-design.md`, "Data model"):
-/// contour heightmaps, a model of `kind` `contour`, which nothing older
-/// holds; every Profile's `"alternate_direction": false` after its
+/// Version 33 → 34 (`docs/specs/phase-7/twins-and-through-design.md`,
+/// `contour-heightmap-design.md`, each "Format 34";
+/// `both-ways-and-carved-inlay-design.md`, "Data model"): twins, depths
+/// from the stock and contour heightmaps, which nothing older holds,
+/// and every Profile's `"alternate_direction": false` after its
 /// `direction`, every V-Carve's `"surface_models": []` after its
 /// `start_plane_cleared_externally` and every Inlay's `"surface": null`
-/// after its `safe_z_mm`: each cuts as before. Fails if a model is
-/// already a `contour`, or an operation already has the field it gains:
-/// that is not a version 33 file.
+/// after its `safe_z_mm`: each cuts as before. Fails on a file marked
+/// 33 that holds a twin, a depth from the stock or a contour heightmap
+/// ([`twins_and_through::check_v33`], [`contour_heightmap::check_v33`]),
+/// or an operation that already has the field it gains: that is not a
+/// version 33 file.
 fn v33_to_v34(mut root: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    twins_and_through::check_v33(&root)?;
+    contour_heightmap::check_v33(&root)?;
     for (kind, after, key, value) in [
         (
             "profile",
@@ -951,19 +956,6 @@ fn v33_to_v34(mut root: Map<String, Value>) -> Result<Map<String, Value>, String
         ("inlay", "safe_z_mm", "surface", Value::Null),
     ] {
         add_operation_field(33, &mut root, kind, after, key, &value)?;
-    }
-    if let Some(models) = root.get("models").and_then(Value::as_array) {
-        for (i, model) in models.iter().enumerate() {
-            let kind = model
-                .get("shape")
-                .and_then(|shape| shape.get("kind"))
-                .and_then(Value::as_str);
-            if kind == Some("contour") {
-                return Err(format!(
-                    "`models[{i}]` is a contour heightmap, which a version 33 file cannot hold"
-                ));
-            }
-        }
     }
     Ok(root)
 }
@@ -1232,6 +1224,9 @@ fn untag(value: Value, path: &str) -> Result<Value, String> {
         Ok(Value::Object(keyed))
     }
 }
+
+mod contour_heightmap;
+mod twins_and_through;
 
 #[cfg(test)]
 mod tests;

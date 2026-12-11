@@ -119,6 +119,7 @@ fn star_pair(bit: Tool, extras: bool) -> (Project, InlayOp) {
         },
     ];
     let op = InlayOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Star".into(),
         enabled: true,

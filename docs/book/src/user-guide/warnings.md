@@ -514,6 +514,32 @@ it is ever handed such a job. When an operation cannot be read, whether
 the part is held cannot be worked out, and that is an error too: a part
 not known to be held is not cut.
 
+## Depths and twins
+
+Depths from the stock and twins on the other side
+([Operations in the app](operations.md#depth-a-number-through-leave-or-to-the-middle),
+[Twins](two-sided.md#twins)). Each stands on the operation's
+`depth_mm`, or its `twin`, in the editor and the Warnings drawer. One
+warning:
+
+| Code | Message says | What to do |
+| --- | --- | --- |
+| `depth_short_of_through` | <a id="depth_short_of_through"></a>"operation … is … mm deep in … mm stock and leaves … mm above the far face: make it Through to cut through, or Leave that much to keep a skin" | A plain depth that leaves less than 1 mm (0.04 in) above the far face: a through cut the thickness has outgrown, or a skin. The field offers **Make it Through** and **Leave this much**. |
+
+And errors, which stop export:
+
+| Code | Message says | What to do |
+| --- | --- | --- |
+| `depth_past_stock` | <a id="depth_past_stock"></a>"operation … is … mm deep, past the … mm stock and its through-cut allowance of … mm: make it Through, or set a depth of at most the thickness" | A plain depth deeper than the stock and its allowance. **Make it Through** at the field, or type a smaller depth. |
+| `depth_leave_past_stock` | <a id="depth_leave_past_stock"></a>"operation … leaves … mm at the bottom of … mm stock, which is all of it: leave less than the thickness" | A Leave of the thickness or more cuts nothing. Leave less. |
+| `depth_middle_through` | <a id="depth_middle_through"></a>"operation …: To the middle with an allowance of … mm goes through … mm stock from one side: keep the allowance under … mm" | The first side would free the part before the turn. Lower the through-cut allowance under half the thickness. |
+| `depth_middle_one_sided` | <a id="depth_middle_one_sided"></a>"operation …: To the middle needs two sides; make it Through" | The project has one side. **Make it Through**, or set Sides to Two. |
+| `depth_choice_refused` | <a id="depth_choice_refused"></a>"operation … cannot cut …: …" | Through, Leave or To the middle on a countersink Drill (its depth follows its tool), or To the middle on an Engrave. Type a number. |
+| `twin_broken` | <a id="twin_broken"></a>"operation …: … names … as its twin, but …; unlink it", and the other cases: named by two, no such operation, both on one side, two kinds, a one-sided project | The file's twin link is not a pair of two operations of one kind on opposite sides naming each other. **Unlink**, under the editor's header. |
+| `twin_kind_refused` | <a id="twin_kind_refused"></a>"operation … is a …, which cannot have a twin: it would carve the drawing's mirror image on the other side; unlink it" | A V-Carve, Engrave, Inlay or Photo V-Carve names a twin. **Unlink**. |
+| `twin_differs` | <a id="twin_differs"></a>"operation … and its twin … differ in `…`: take the top's or the bottom's settings, or unlink them" | Twins whose shared settings differ, as a file edited by hand may have them. **Take the top's**, **Take the bottom's** or **Unlink**, under the editor's header. Nothing is put right without your click. |
+| `shape_loose` | <a id="shape_loose"></a>"operation …: this cut would leave `…` loose: add tabs to `…`, or leave a skin" | A part of drawn shapes that both sides cut round is held by nothing ([What holds the part](two-sided.md#what-holds-the-part)). Give its Profile tabs (**Place tabs** opens it), or leave a skin. `export` says *operation … would leave the shape of instance … loose …; nothing is exported* if it is ever handed such a job. |
+
 ## Import
 
 `init` prints what it found in the drawing before it writes the project, as

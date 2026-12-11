@@ -564,12 +564,17 @@ in the app's words, and saves the project.
 | `sides set <dcv> two [--flip left-to-right\|front-to-back]` | Cut the stock from two sides, turned over as `--flip` says: by default as it is already, or left to right. The Stock step's **Sides** and **Turned over**. |
 | `sides set <dcv> one` | Back to one side. Refused, naming it, while anything needs two: an operation or a Profile's tab on the bottom side, a model tab, or a *Past the edge line* that is not 0. |
 | `sides move <dcv> <op> top\|bottom` | Move an operation to a side, every setting kept; a Profile takes the tabs only it cuts round. An operation row's *Move to the bottom side* (or *top*). |
+| `sides copy <dcv> <op> [--unlinked]` | Make `<op>`'s [twin](two-sided.md#twins) at the end of the other side's list, with the same name and a new id; a Through Profile or Pocket and its twin both become To the middle. With `--unlinked`, a plain copy on the other side that is not its twin. Prints, for example, *Made `op7` (Rough) on the bottom side of job.dcv, the twin of `op2`.* Refused for a one-sided project, a V-Carve, an Engrave, an Inlay or a Photo V-Carve, an operation that already has a twin, and a rest Pocket whose Pocket has none. An operation row's *Copy to the other side*. |
+| `sides link <dcv> <op> <other>` | Make two operations on opposite sides, of one kind and with no twin, twins: `<other>` takes `<op>`'s settings and keeps its own name, on/off, place and tabs. Prints what changed. *Link to…* on `<op>`'s row. |
+| `sides unlink <dcv> <op>` | End `<op>`'s twin link; both keep their settings. Also ends a link the file has broken. *Unlink*. |
 | `sides holes <dcv> [--diameter <MM>] [--tool <ID>] [--allowance <MM>]` | Add pairs of [alignment holes](two-sided.md#alignment-holes), each hole and its mirror image across the flip line, clear of every model and shape, in a group *Alignment holes*, and one Drill on the top side through the stock for them, after the top side's last operation. `--diameter` is your dowels' (default: the Drill's tool's diameter, else 6.35 mm); `--tool` the Drill's tool (default: the project's first end mill or drill), `--allowance` its through-cut allowance (default 0). The Stock step's **Add alignment holes**. |
 
 A command that would change nothing (`sides set two` on a two-sided
 project with the same flip, `sides move` to the side the operation is
 on) says `nothing to change` and exits 1, writing nothing. So does one
-that names an operation or a tool the project has not.
+that names an operation or a tool the project has not. `sides move`
+refuses a twin: *it is linked to `<name>` on the bottom side: unlink it
+first*.
 
 ### `dreamcarve config path`
 

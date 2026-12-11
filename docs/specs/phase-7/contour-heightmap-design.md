@@ -259,7 +259,10 @@ version's are `tests/fixtures/dcv/v34/{sample, drawing, relief,
 two-sided}.dcv`, the same bytes but the version line, which the tests
 that read "the current fixture" now read. A test that compared a saved
 v33 file with its own bytes compares it with those bytes at 34
-(`at_current`, `at_34`). The pond's model is saved and loaded by
+(`at_current`, `at_34`; since the merge with twins and through, both
+are `dc_project::test_support::at_current_version`, and `v33_to_v34`
+runs twins and through's check and this one, each in its own module
+under `migrate/`). The pond's model is saved and loaded by
 `dc_job` `tests/contour.rs` (`the_pond_model_saves_and_loads_as_itself`)
 rather than committed as a `.dcv`. Another v0.7.1
 addendum may add its fields to 34 before `v0.7.1` is tagged; its step

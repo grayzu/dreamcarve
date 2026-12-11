@@ -111,6 +111,36 @@ pub enum SidesCommand {
         #[arg(value_enum)]
         side: SideArg,
     },
+    /// Make an operation's twin on the other side of a two-sided project,
+    /// at the end of that side's list, every shared setting its own, and
+    /// save the project (twins-and-through capability 190). A Through
+    /// Profile or Pocket and its twin are both made To the middle.
+    Copy {
+        /// The project.
+        dcv: PathBuf,
+        /// The operation's id.
+        op: String,
+        /// Make a plain copy on the other side, not a twin.
+        #[arg(long)]
+        unlinked: bool,
+    },
+    /// Make two operations of one kind on opposite sides twins: `other`
+    /// takes `op`'s shared settings and keeps its own (capability 192).
+    Link {
+        /// The project.
+        dcv: PathBuf,
+        /// The operation whose settings are taken.
+        op: String,
+        /// The operation on the other side that takes them.
+        other: String,
+    },
+    /// End an operation's twin link; both keep their settings.
+    Unlink {
+        /// The project.
+        dcv: PathBuf,
+        /// The operation's id.
+        op: String,
+    },
     /// Add pairs of alignment holes, each hole and its mirror image across
     /// the flip line, clear of every model and shape, and one Drill on the
     /// top side through the stock for them, and save the project.

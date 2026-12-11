@@ -47,6 +47,7 @@ use crate::test_support::assert_safe;
 use crate::{FeedField, WarningCode};
 use dc_geometry::mesh::shapes::{self, ExactShape};
 use dc_geometry::{Point3, Polyline, Rect, Transform, TriMesh, Vertex, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::{relief_project, sample_pocket, sample_surface_rough, sample_tab};
 use dc_project::{
     Board, Boundary, CutDirection, Entry, Operation, OperationId, PocketOp, Side, ToolId,
@@ -1028,7 +1029,7 @@ fn nothing_is_cut_below_the_floor() {
     recessed.operations.push(Operation::Pocket(PocketOp {
         id: OperationId::new("o1"),
         targets: vec![InstanceId::new("recess")],
-        depth_mm: Some(8.0),
+        depth: Some(Depth::Mm(8.0)),
         ..sample_pocket()
     }));
     for leave_mm in [0.0, 0.5] {
@@ -1485,7 +1486,7 @@ fn in_a_recess_the_ring_follows_the_model_at_the_floor() {
     project.operations.push(Operation::Pocket(PocketOp {
         id: OperationId::new("o1"),
         targets: vec![InstanceId::new("recess")],
-        depth_mm: Some(8.0),
+        depth: Some(Depth::Mm(8.0)),
         ..sample_pocket()
     }));
     let (toolpath, warnings) = generated(&project, &rough());
@@ -1549,7 +1550,7 @@ fn the_areas_are_what_a_rough_cuts() {
         project.operations.push(Operation::Pocket(PocketOp {
             id: OperationId::new("o1"),
             targets: vec![InstanceId::new("recess")],
-            depth_mm: Some(12.0),
+            depth: Some(Depth::Mm(12.0)),
             ..sample_pocket()
         }));
         project

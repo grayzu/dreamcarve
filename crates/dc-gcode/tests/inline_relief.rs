@@ -25,6 +25,7 @@ use dc_cam::{Toolpath, generate_pocket, generate_profile};
 use dc_gcode::emit;
 use dc_gcode::parse::MotionKind;
 use dc_geometry::{Point, Polyline, Vec2};
+use dc_project::Depth;
 use dc_project::test_support::{sample_pocket, sample_project};
 use dc_project::{CornerRelief, Operation, PocketOp, Project, Side};
 
@@ -86,7 +87,7 @@ fn project(pocket: bool, relief: CornerRelief) -> Project {
     let mut project = sample_project();
     let op = if pocket {
         Operation::Pocket(PocketOp {
-            depth_mm: Some(4.0),
+            depth: Some(Depth::Mm(4.0)),
             corner_relief: relief,
             ..sample_pocket()
         })
@@ -96,7 +97,7 @@ fn project(pocket: bool, relief: CornerRelief) -> Project {
         };
         Operation::Profile(dc_project::ProfileOp {
             side: Side::Inside,
-            depth_mm: Some(4.0),
+            depth: Some(Depth::Mm(4.0)),
             tabs: None,
             corner_relief: relief,
             ..op

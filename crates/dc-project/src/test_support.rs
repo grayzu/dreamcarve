@@ -4,6 +4,7 @@
 //! Fixture builders for tests in this crate and, with the `test-support`
 //! feature, in crates that depend on it (`docs/rust-guidelines.md`, "Tests").
 
+use crate::Depth;
 use crate::ids::{
     BitmapId, DefinitionId, GroupId, InstanceId, ModelId, OperationId, TabId, ToolId,
 };
@@ -174,13 +175,14 @@ pub fn sample_project() -> Project {
         models: Vec::new(),
         tools: vec![tool_6_35_upcut()],
         operations: vec![Operation::Profile(ProfileOp {
+            twin: None,
             id: OperationId::new("o1"),
             name: "Cut out".into(),
             enabled: true,
             targets: vec![InstanceId::new("i1")],
             tool: ToolId::new("t1"),
             side: Side::Outside,
-            depth_mm: Some(6.0),
+            depth: Some(Depth::Mm(6.0)),
             step_down_mm: None,
             depth_passes: crate::DepthPasses::FullStepsFirst,
             direction: CutDirection::Climb,
@@ -213,6 +215,66 @@ pub fn sample_project() -> Project {
         post_processor: grbl_post_processor(),
         model_tabs: Vec::new(),
     }
+}
+
+/// `text`, a file `save` wrote at format 33, as `save` writes it now:
+/// what the step from 33 to 34 makes of it, as text. Its version line
+/// changes; twins, depths from the stock and contour heightmaps add
+/// nothing a file of 33 holds (`docs/specs/phase-7/twins-and-through-design.md`
+/// and `contour-heightmap-design.md`, "Format 34"); and each Profile
+/// gains `"alternate_direction": false` after its `direction`, each
+/// V-Carve `"surface_models": []` after its
+/// `start_plane_cleared_externally`, and each Inlay `"surface": null`
+/// after its `safe_z_mm` (both-ways and carved-inlay design addendum,
+/// "Data model"), at the operation's own indent. A file of any other
+/// version is returned as it is.
+#[must_use]
+pub fn at_current_version(text: &str) -> String {
+    if !text.contains("\"version\": 33,") {
+        return text.to_owned();
+    }
+    let text = text.replacen(
+        "\"version\": 33,",
+        &format!("\"version\": {CURRENT_VERSION},"),
+        1,
+    );
+    // The `kind` last seen at each indent: an operation's tag is its
+    // first key, so it names the object the following keys at that
+    // indent belong to.
+    let mut kinds: BTreeMap<usize, String> = BTreeMap::new();
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches('\n');
+        let trimmed = body.trim_start();
+        let indent = body.len() - trimmed.len();
+        if let Some(kind) = trimmed.strip_prefix("\"kind\": \"") {
+            if let Some(end) = kind.find('"') {
+                kinds.insert(indent, kind[..end].to_owned());
+            }
+        }
+        let added = match kinds.get(&indent).map(String::as_str) {
+            Some("profile") if trimmed.starts_with("\"direction\": ") => {
+                Some("\"alternate_direction\": false")
+            }
+            Some("v_carve") if trimmed.starts_with("\"start_plane_cleared_externally\": ") => {
+                Some("\"surface_models\": []")
+            }
+            Some("inlay") if trimmed.starts_with("\"safe_z_mm\": ") => Some("\"surface\": null"),
+            _ => None,
+        };
+        let Some(added) = added else {
+            out.push_str(line);
+            continue;
+        };
+        let pad = &body[..indent];
+        let newline = if line.ends_with('\n') { "\n" } else { "" };
+        if let Some(anchor) = body.strip_suffix(',') {
+            out.push_str(&format!("{anchor},\n{pad}{added},{newline}"));
+        } else {
+            out.push_str(&format!("{body},\n{pad}{added}{newline}"));
+        }
+    }
+    out
 }
 
 /// A 6 × 2 mm rect tab `id` on the sample rectangle's outline, its centre
@@ -250,6 +312,7 @@ pub fn profile_mut(project: &mut Project) -> &mut ProfileOp {
 /// tool, id `o2`, every phase 2 field at its `init` value.
 pub fn sample_pocket() -> PocketOp {
     PocketOp {
+        twin: None,
         id: OperationId::new("o2"),
         name: "Pocket".into(),
         enabled: true,
@@ -257,7 +320,7 @@ pub fn sample_pocket() -> PocketOp {
         tool: ToolId::new("t1"),
         strategy: ClearanceStrategy::Offset,
         wall_pass: WallPass::Last,
-        depth_mm: Some(3.0),
+        depth: Some(Depth::Mm(3.0)),
         step_down_mm: None,
         depth_passes: crate::DepthPasses::FullStepsFirst,
         step_over_fraction: None,
@@ -277,6 +340,7 @@ pub fn sample_pocket() -> PocketOp {
 /// `o3`, 3 mm deep, retracting 1 mm above the hole.
 pub fn sample_drill() -> DrillOp {
     DrillOp {
+        twin: None,
         id: OperationId::new("o3"),
         name: "Drill".into(),
         enabled: true,
@@ -284,7 +348,7 @@ pub fn sample_drill() -> DrillOp {
         tool: ToolId::new("t1"),
         cycle: DrillCycle::Simple,
         dwell_s: 0.0,
-        depth_mm: Some(3.0),
+        depth: Some(Depth::Mm(3.0)),
         retract_mm: 1.0,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 5.0,
@@ -297,12 +361,13 @@ pub fn sample_drill() -> DrillOp {
 /// 3 mm deep, climb, at the tool's step-down per turn (format 18).
 pub fn sample_bore() -> BoreOp {
     BoreOp {
+        twin: None,
         id: OperationId::new("o5"),
         name: "Bore".into(),
         enabled: true,
         targets: vec![InstanceId::new("i1")],
         tool: ToolId::new("t1"),
-        depth_mm: Some(3.0),
+        depth: Some(Depth::Mm(3.0)),
         pitch_mm: None,
         direction: CutDirection::Climb,
         stock_to_leave_mm: 0.0,
@@ -316,12 +381,13 @@ pub fn sample_bore() -> BoreOp {
 /// id `o4`.
 pub fn sample_engrave() -> EngraveOp {
     EngraveOp {
+        twin: None,
         id: OperationId::new("o4"),
         name: "Engrave".into(),
         enabled: true,
         targets: vec![InstanceId::new("i1")],
         tool: ToolId::new("t1"),
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         step_down_mm: None,
         depth_passes: crate::DepthPasses::FullStepsFirst,
         alternate_direction: false,
@@ -339,6 +405,7 @@ pub fn sample_engrave() -> EngraveOp {
 /// `o6`: no flat depth, no clearing, from the stock top (format 20).
 pub fn sample_v_carve() -> VCarveOp {
     VCarveOp {
+        twin: None,
         id: OperationId::new("o6"),
         name: "V-Carve".into(),
         enabled: true,
@@ -479,6 +546,7 @@ pub fn gradient_bitmap(x_mm: f64, y_mm: f64, width_mm: f64) -> Bitmap {
 /// (22.5° lines 1.1 groove widths apart, sampled every 0.25 mm).
 pub fn sample_photo_v_carve() -> PhotoVCarveOp {
     PhotoVCarveOp {
+        twin: None,
         id: OperationId::new("o8"),
         name: "Photo V-Carve".into(),
         enabled: true,
@@ -791,6 +859,7 @@ pub fn drawing_project() -> Project {
 /// engages it 3.75 mm (security review H4).
 pub fn sample_inlay() -> InlayOp {
     InlayOp {
+        twin: None,
         id: OperationId::new("o7"),
         name: "Inlay".into(),
         enabled: true,
@@ -973,6 +1042,7 @@ pub fn line_art_project() -> Project {
 /// the female is cut.
 pub fn line_art_inlay(side: Board) -> InlayOp {
     InlayOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Line art".into(),
         enabled: true,
@@ -1208,6 +1278,7 @@ pub const RELIEF_PICTURE_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEEAA
 /// mill, id `o2`: offset clearing by area, 0.5 mm left for the finish.
 pub fn sample_surface_rough() -> SurfaceRoughOp {
     SurfaceRoughOp {
+        twin: None,
         id: OperationId::new("o2"),
         name: "Rough".into(),
         enabled: true,
@@ -1233,6 +1304,7 @@ pub fn sample_surface_rough() -> SurfaceRoughOp {
 /// stepover.
 pub fn sample_surface_finish() -> SurfaceFinishOp {
     SurfaceFinishOp {
+        twin: None,
         id: OperationId::new("o3"),
         name: "Finish".into(),
         enabled: true,
@@ -1502,7 +1574,7 @@ pub fn two_sided_project() -> Project {
             id: OperationId::new("o1"),
             name: "Alignment holes".into(),
             targets: ["i2", "i3", "i4", "i5"].map(InstanceId::new).to_vec(),
-            depth_mm: Some(26.0),
+            depth: Some(Depth::Mm(26.0)),
             ..sample_drill()
         }),
         rough("o2", "Rough the top", Face::Top),
@@ -1514,11 +1586,12 @@ pub fn two_sided_project() -> Project {
 }
 
 /// `text`, a project file as this build saves it, without the lines
-/// format 34's carves and Profiles gained (both-ways and carved-inlay
-/// design addendum, "Data model"): each Profile's `"alternate_direction":
-/// false` right after its `direction`, each V-Carve's `"surface_models":
-/// []` and each Inlay's `"surface": null`. What a test compares with a
-/// file written before them; every other byte is kept.
+/// format 34's carves and Profiles gained at their defaults (both-ways
+/// and carved-inlay design addendum, "Data model"): each Profile's
+/// `"alternate_direction": false` right after its `direction`, each
+/// V-Carve's `"surface_models": []` and each Inlay's `"surface": null`.
+/// The other way from [`at_current_version`], for a test that writes a
+/// file as an older format wrote it; every other byte is kept.
 #[must_use]
 pub fn without_format_34_lines(text: &str) -> String {
     let mut out: Vec<&str> = Vec::new();

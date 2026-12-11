@@ -15,6 +15,7 @@ use crate::test_support::assert_safe;
 use crate::toolpath::{Move, MoveKind};
 use crate::warning::WarningCode;
 use dc_geometry::{EPS_MM, Point, Polyline, Transform, Vertex, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     DefinitionId, FeatureDefinition, FeatureInstance, InstanceId, MachiningOrder, Operation,
@@ -98,12 +99,13 @@ fn rect_project() -> Project {
 /// steps, full depth first, no alternation.
 fn engrave_op(project: &Project, step_down_mm: f64) -> EngraveOp {
     EngraveOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Engrave".into(),
         enabled: true,
         targets: project.instances.iter().map(|i| i.id.clone()).collect(),
         tool: ToolId::new("t1"),
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         step_down_mm: Some(step_down_mm),
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         alternate_direction: false,
@@ -440,7 +442,7 @@ fn degenerate_path_warns() {
 fn depth_obeys_material_bottom() {
     let p = l_project();
     let mut op = engrave_op(&p, 2.0);
-    op.depth_mm = Some(THICKNESS_MM + 0.5);
+    op.depth = Some(Depth::Mm(THICKNESS_MM + 0.5));
     let err = generate_engrave(&p, &op).unwrap_err();
     assert!(
         matches!(err, CamError::BelowMaterialBottom { .. }),
@@ -463,7 +465,7 @@ fn depth_obeys_material_bottom() {
 fn an_engrave_as_deep_as_the_stock_goes_the_allowance_further() {
     let p = l_project();
     let mut op = engrave_op(&p, 2.0);
-    op.depth_mm = Some(THICKNESS_MM);
+    op.depth = Some(Depth::Mm(THICKNESS_MM));
     op.through_cut_allowance_mm = 0.3;
     let (tp, _) = generate(&p, &op);
     let lowest = cuts(&tp)

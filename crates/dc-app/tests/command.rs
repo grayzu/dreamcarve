@@ -16,6 +16,7 @@
 
 mod common;
 
+use dc_project::Depth;
 use std::f64::consts::FRAC_PI_2;
 
 use dc_app::test_support::Harness;
@@ -57,7 +58,7 @@ fn tool<'a>(project: &'a Project, id: &str) -> &'a Tool {
 fn cut_out_at_depth(project: &Project, depth_mm: f64) -> Operation {
     match operation(project, "op4") {
         Operation::Profile(profile) => Operation::Profile(dc_project::ProfileOp {
-            depth_mm: Some(depth_mm),
+            depth: Some(Depth::Mm(depth_mm)),
             ..profile.clone()
         }),
         other => panic!("op4 is a Profile, not {}", other.kind()),
@@ -116,6 +117,17 @@ fn two_sided(project: &Project) -> Project {
     .expect("a stock is given two sides")
 }
 
+/// `project` two-sided, its *Panel* Pocket (`op1`) twinned on the
+/// bottom side.
+fn twinned(project: &Project) -> Project {
+    Command::CopyToOtherSide {
+        id: op("op1"),
+        linked: true,
+    }
+    .apply(&two_sided(project))
+    .expect("a twin")
+}
+
 /// The name of a `Command` variant, exhaustively: a variant added without
 /// a case in [`every_command`] fails to compile here.
 fn kind(command: &Command) -> &'static str {
@@ -151,6 +163,7 @@ fn kind(command: &Command) -> &'static str {
         Command::DeleteInstances(_) => "DeleteInstances",
         Command::AddOperation(_) => "AddOperation",
         Command::UpdateOperation(_) => "UpdateOperation",
+        Command::SetDepths(_) => "SetDepths",
         Command::ReorderOperation { .. } => "ReorderOperation",
         Command::SetOperationEnabled { .. } => "SetOperationEnabled",
         Command::DuplicateOperation(_) => "DuplicateOperation",
@@ -158,6 +171,13 @@ fn kind(command: &Command) -> &'static str {
         Command::MoveOperationToSide { .. } => "MoveOperationToSide",
         Command::AddAlignmentHoles { .. } => "AddAlignmentHoles",
         Command::DeleteOperation(_) => "DeleteOperation",
+        Command::CopyToOtherSide { .. } => "CopyToOtherSide",
+        Command::LinkTwins { .. } => "LinkTwins",
+        Command::Unlink(_) => "Unlink",
+        Command::DeleteBoth(_) => "DeleteBoth",
+        Command::AddTwins => "AddTwins",
+        Command::AddOnBothSides(_) => "AddOnBothSides",
+        Command::TakeTwinSettings(_) => "TakeTwinSettings",
         Command::PlaceTabs { .. } => "PlaceTabs",
         Command::AddTab(_) => "AddTab",
         Command::MoveTab { .. } => "MoveTab",
@@ -486,6 +506,10 @@ fn every_command() -> Vec<(Project, Command)> {
         ),
         (
             plaque.clone(),
+            Command::SetDepths(vec![cut_out_at_depth(&plaque, 10.0)]),
+        ),
+        (
+            plaque.clone(),
             Command::ReorderOperation {
                 id: op("op4"),
                 to: 0,
@@ -523,6 +547,50 @@ fn every_command() -> Vec<(Project, Command)> {
             (ball, holes)
         },
         (plaque.clone(), Command::DeleteOperation(op("op3"))),
+        // Twins (twins-and-through capabilities 190, 192 and 194).
+        (
+            two_sided(&plaque),
+            Command::CopyToOtherSide {
+                id: op("op1"),
+                linked: true,
+            },
+        ),
+        (
+            Command::MoveOperationToSide {
+                id: op("op2"),
+                side: dc_project::Face::Bottom,
+            }
+            .apply(&two_sided(&plaque))
+            .expect("moved"),
+            Command::LinkTwins {
+                from: op("op1"),
+                to: op("op2"),
+            },
+        ),
+        (twinned(&plaque), Command::Unlink(op("op1"))),
+        (twinned(&plaque), Command::DeleteBoth(op("op1"))),
+        {
+            let mut ball = dc_project::test_support::two_sided_project();
+            ball.operations
+                .retain(|o| o.face() == dc_project::Face::Top);
+            (ball, Command::AddTwins)
+        },
+        {
+            let mut rough = dc_project::test_support::sample_surface_rough();
+            rough.id = op("op9");
+            (
+                two_sided(&plaque),
+                Command::AddOnBothSides(Box::new(dc_project::Operation::SurfaceRough(rough))),
+            )
+        },
+        {
+            // Twins whose depths differ, as a hand-edited file has them.
+            let mut differing = twinned(&plaque);
+            if let Some(dc_project::Operation::Pocket(o)) = differing.operations.last_mut() {
+                o.depth = Some(dc_project::Depth::Mm(1.0));
+            }
+            (differing, Command::TakeTwinSettings(op("op1")))
+        },
         (plaque.clone(), Command::PlaceTabs { op: op("op4") }),
         (plaque.clone(), Command::AddTab(new_tab())),
         (

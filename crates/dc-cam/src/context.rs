@@ -28,7 +28,7 @@ use crate::stock::{stock_overhang, swept_bounds};
 use crate::tabs::LapRates;
 use crate::toolpath::Toolpath;
 use dc_geometry::Rect;
-use dc_project::{Face, OperationId, Project, Tool, ToolId};
+use dc_project::{Depth, Face, OperationId, Project, Tool, ToolId, Unresolved};
 
 /// Refuses operation `op` when it is on the bottom `face`: the first
 /// thing every generator asks. A generator cuts from above, and a
@@ -169,35 +169,33 @@ pub(crate) fn thickness_mm(project: &Project) -> Result<f64, CamError> {
     project.stock.thickness_mm.ok_or(CamError::MissingThickness)
 }
 
-/// The depth of operation `op` below the stock top, mm, from its setting
-/// `set_mm`.
+/// The depth operation `op` cuts to below the face it is cut from, mm:
+/// its setting `depth` resolved in `project`'s stock with the
+/// through-cut allowance `allowance_mm` ([`dc_project::resolve_depth_mm`],
+/// S32): a number, or for one that reaches the far face the through
+/// cut's, `allowance_mm` past it; Through, Leave or To the middle from
+/// the thickness.
 ///
 /// # Errors
 ///
-/// [`CamError::MissingDepth`] while it is unset.
-pub(crate) fn depth_mm(op: &OperationId, set_mm: Option<f64>) -> Result<f64, CamError> {
-    set_mm.ok_or_else(|| CamError::MissingDepth { op: op.clone() })
-}
-
-/// The depth operation `op` cuts to below the stock top, mm: its setting
-/// `set_mm`, or, when that reaches the bottom of stock `thickness_mm`
-/// thick, the through cut's, `allowance_mm` below the bottom
-/// ([`dc_project::through_cut_depth_mm`]).
-///
-/// # Errors
-///
-/// [`CamError::MissingDepth`] while it is unset.
+/// [`CamError::MissingDepth`] while it is unset,
+/// [`CamError::MissingThickness`] for a choice that needs the thickness
+/// while it is unset, and [`CamError::DepthNeedsTwoSides`] for To the
+/// middle in a project cut from one side.
 pub(crate) fn cut_depth_mm(
     op: &OperationId,
-    set_mm: Option<f64>,
-    thickness_mm: f64,
+    depth: Option<Depth>,
+    project: &Project,
     allowance_mm: f64,
 ) -> Result<f64, CamError> {
-    Ok(dc_project::through_cut_depth_mm(
-        depth_mm(op, set_mm)?,
-        thickness_mm,
-        allowance_mm,
-    ))
+    project
+        .stock
+        .resolve_depth_mm(depth, allowance_mm)
+        .map_err(|why| match why {
+            Unresolved::Unset => CamError::MissingDepth { op: op.clone() },
+            Unresolved::NoThickness => CamError::MissingThickness,
+            Unresolved::MiddleOneSided => CamError::DepthNeedsTwoSides { op: op.clone() },
+        })
 }
 
 /// An operation whose checks have passed, as sequencing and the on-stock

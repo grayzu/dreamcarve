@@ -59,6 +59,7 @@ use crate::test_support::assert_safe;
 use crate::warning::WarningCode;
 use dc_geometry::mesh::shapes;
 use dc_geometry::{Polyline, Transform, TriMesh, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::{
     gray16_png_base64, heightmap_model, sample_pocket, sample_project, sample_tab, tool_6_35_upcut,
 };
@@ -200,7 +201,7 @@ pub(in crate::surface) fn pocket(id: &str, targets: &[&str], depth_mm: f64) -> O
     Operation::Pocket(PocketOp {
         id: OperationId::new(id),
         targets: targets.iter().map(|t| InstanceId::new(*t)).collect(),
-        depth_mm: Some(depth_mm),
+        depth: Some(Depth::Mm(depth_mm)),
         ..sample_pocket()
     })
 }

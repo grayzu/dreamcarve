@@ -26,6 +26,7 @@ use dc_geometry::{
     Arc, EPS_MM, FLATTEN_TOLERANCE_DEFAULT_MM, Point3, Segment, Transform, Vertex,
     assert_approx_eq, difference, nest, point_segment_distance_mm,
 };
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     ClearanceStrategy, CutDirection, DefinitionId, Entry, FeatureDefinition, FeatureInstance,
@@ -293,6 +294,7 @@ fn one_tool(profiles: Vec<Polyline>) -> Project {
 /// An offset Pocket of the instance, 2 mm deep, with `relief`.
 fn pocket_op(relief: CornerRelief) -> PocketOp {
     PocketOp {
+        twin: None,
         id: op_id(),
         name: "Pocket".into(),
         enabled: true,
@@ -300,7 +302,7 @@ fn pocket_op(relief: CornerRelief) -> PocketOp {
         tool: ToolId::new("t1"),
         strategy: ClearanceStrategy::Offset,
         wall_pass: WallPass::Last,
-        depth_mm: Some(2.0),
+        depth: Some(Depth::Mm(2.0)),
         step_down_mm: None,
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         step_over_fraction: Some(0.4),
@@ -319,13 +321,14 @@ fn pocket_op(relief: CornerRelief) -> PocketOp {
 /// A Profile of the instance on `side`, 2 mm deep, with `relief`.
 fn profile_op(side: Side, relief: CornerRelief) -> ProfileOp {
     ProfileOp {
+        twin: None,
         id: op_id(),
         name: "Profile".into(),
         enabled: true,
         targets: vec![InstanceId::new("i1")],
         tool: ToolId::new("t1"),
         side,
-        depth_mm: Some(2.0),
+        depth: Some(Depth::Mm(2.0)),
         step_down_mm: None,
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Climb,
@@ -1015,7 +1018,7 @@ fn arcs_and_fillets_produce_no_relief() {
 fn steps_down_at_tool_step_down() {
     let p = project(vec![rect(40.0, 40.0)], vec![tool("t1", 4.0, Some(1.5))]);
     let op = PocketOp {
-        depth_mm: Some(6.0),
+        depth: Some(Depth::Mm(6.0)),
         step_down_mm: Some(6.0),
         ..pocket_op(CornerRelief::Dogbone)
     };
@@ -1044,7 +1047,7 @@ fn relief_levels_follow_the_operations_depth_passes() {
         ),
     ] {
         let op = PocketOp {
-            depth_mm: Some(5.0),
+            depth: Some(Depth::Mm(5.0)),
             step_down_mm: Some(5.0),
             depth_passes: passes,
             ..pocket_op(CornerRelief::Dogbone)
@@ -1146,14 +1149,14 @@ fn rough_with_stock_to_leave_then_rest_with_relief_clears_corner() {
     let rough = PocketOp {
         id: OperationId::new("rough"),
         tool: ToolId::new("rough"),
-        depth_mm: Some(4.0),
+        depth: Some(Depth::Mm(4.0)),
         stock_to_leave_mm: 0.4,
         ..pocket_op(CornerRelief::None)
     };
     let finish = PocketOp {
         id: OperationId::new("finish"),
         tool: ToolId::new("finish"),
-        depth_mm: Some(4.0),
+        depth: Some(Depth::Mm(4.0)),
         rest_of: Some(rough.id.clone()),
         ..pocket_op(CornerRelief::Dogbone)
     };
@@ -1359,7 +1362,7 @@ fn profile_notches_precede_the_freeing_pass() {
         let p = one_tool(profiles);
         for order in [MachiningOrder::FullDepthFirst, MachiningOrder::PassFirst] {
             let op = ProfileOp {
-                depth_mm: Some(THICKNESS_MM),
+                depth: Some(Depth::Mm(THICKNESS_MM)),
                 machining_order: order,
                 ..profile_op(side, CornerRelief::Dogbone)
             };
@@ -1454,7 +1457,7 @@ fn bottom_level_notches_do_not_plunge() {
     for (step_down_mm, lead) in [(None, None), (Some(3.0), Some(lead))] {
         for order in [MachiningOrder::FullDepthFirst, MachiningOrder::PassFirst] {
             let op = ProfileOp {
-                depth_mm: Some(THICKNESS_MM),
+                depth: Some(Depth::Mm(THICKNESS_MM)),
                 step_down_mm,
                 machining_order: order,
                 entry: Entry::Ramp { angle_deg: 5.0 },
@@ -1553,7 +1556,7 @@ fn notch_at_the_lap_start_does_not_lift() {
     for depth_mm in [2.0, 4.0] {
         for order in [MachiningOrder::FullDepthFirst, MachiningOrder::PassFirst] {
             let op = ProfileOp {
-                depth_mm: Some(depth_mm),
+                depth: Some(Depth::Mm(depth_mm)),
                 machining_order: order,
                 ..profile_op(Side::Inside, CornerRelief::Dogbone)
             };
@@ -1841,7 +1844,7 @@ fn assert_inline(with: &Toolpath, without: &Toolpath, ends: &[Point], passes: &[
 /// A 40 × 30 mm Pocket cut 4 mm deep in two 2 mm passes, with `wall`.
 fn two_pass_pocket(wall_pass: WallPass) -> PocketOp {
     PocketOp {
-        depth_mm: Some(4.0),
+        depth: Some(Depth::Mm(4.0)),
         wall_pass,
         ..pocket_op(CornerRelief::Dogbone)
     }
@@ -1893,7 +1896,7 @@ fn pocket_wall_first_cuts_notches_inline() {
 fn profile_notches_are_cut_inline_on_every_lap() {
     let p = one_tool(vec![rect(40.0, 30.0)]);
     let op = ProfileOp {
-        depth_mm: Some(4.0),
+        depth: Some(Depth::Mm(4.0)),
         ..profile_op(Side::Inside, CornerRelief::Dogbone)
     };
     let (with, warnings, _) = profile_run(&p, &op);
@@ -1918,7 +1921,7 @@ fn profile_notches_are_cut_inline_on_every_lap() {
 fn inline_notch_steps_down_at_the_tool_step() {
     let p = project(vec![rect(40.0, 30.0)], vec![tool("t1", 4.0, Some(1.0))]);
     let op = PocketOp {
-        depth_mm: Some(4.0),
+        depth: Some(Depth::Mm(4.0)),
         step_down_mm: Some(4.0),
         ..pocket_op(CornerRelief::Dogbone)
     };
@@ -2099,7 +2102,7 @@ fn rest_pocket_without_a_wall_ring_falls_back_per_corner() {
 fn profile_last_pass_stock_paths_have_no_notches() {
     let p = one_tool(vec![rect(40.0, 30.0)]);
     let op = ProfileOp {
-        depth_mm: Some(4.0),
+        depth: Some(Depth::Mm(4.0)),
         last_pass: Some(dc_project::LastPass {
             stock_to_leave_mm: 0.5,
             thickness_mm: None,
@@ -2139,7 +2142,7 @@ fn profile_last_pass_stock_paths_have_no_notches() {
 fn corner_under_a_tab_stays_skipped_inline() {
     let p = one_tool(vec![poly(&L_PART)]);
     let plain = ProfileOp {
-        depth_mm: Some(4.0),
+        depth: Some(Depth::Mm(4.0)),
         ..profile_op(Side::Outside, CornerRelief::Dogbone)
     };
     let (untabbed, _) = generate_profile(&p, &plain).unwrap();

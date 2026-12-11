@@ -2110,6 +2110,37 @@ spec it belongs to.
   (4) The rough's chapter described the old edge-line rule
   (`a04353a7`). **The gate on the joined tree:** clean; 5,095 pass, 0
   fail, 59 ignored.
+- **v0.7.1, built 2026-12-10/11** (specs accepted by the maintainer;
+  each has its design addendum beside it in `docs/specs/phase-7/`).
+  *Twins and Through* (slices 46–51): `depth: Option<Depth>` (a
+  number, Through, Leave, To the middle; file key `depth_mm`), one
+  resolver, operation twins (Copy to the other side, Link to…, Unlink,
+  Delete both), the never-loose check for drawn parts in two-sided
+  projects (`shape_loose`; capability 223, S36), the depth field's ⋯
+  menu and typed words; alone 5,190 pass. The maintainer decided: To
+  the middle overlaps by twice the through-cut allowance; a cut-out
+  reaching the stock's edge is exempt from the drawn-part check; a
+  Profile's tab request counts as tabs. *Contour Heightmap* (slices
+  37, 38, 40–43): a model from an SVG's filled regions kept as
+  vectors (`dc_geometry::terrace`), Top, Depth and Invert, even
+  spacing with a folded per-region table, Band margin and Rest, S31,
+  the rough's levels on the terraces, the sheet, Properties and CLI,
+  Update from file, the generated pond and its quick start; alone
+  5,184 pass. Slices 44 (Slopes) and 45 (release) are not built.
+  *Joined* in `b4b92e07` (+ `49ef3b4b`, `ca87f1fd`): one format 34
+  whose 33→34 step runs both features' checks and changes nothing;
+  format-33 files are compared through `test_support::at_current_version`;
+  no committed `.dcv`, program or golden changed. **The gate on the
+  joined tree:** clean; 5,281 pass, 0 fail, 59 ignored.
+  **Open:** the never-loose check says loose for a contour heightmap
+  roughed with *The whole stock* on both sides, and for one whose
+  land region fills the page (false "loose", cautious); `CHANGELOG.md`
+  has no v0.7.1 entries yet; nothing of either feature has been seen
+  in the window by eye; `simulate::quality_colour_and_layers_are_preferences`
+  flakes about one gate run in four. *Both ways and the carved inlay*
+  (accepted 2026-12-11) is being built on the contour line in the
+  second worktree; *Rough leave and air cuts* is a draft awaiting the
+  maintainer's nine answers.
 
 ## Where it stands
 

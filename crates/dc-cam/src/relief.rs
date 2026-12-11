@@ -1247,13 +1247,16 @@ pub(crate) fn profile_notches(
         warnings.push(skipped(&op.id, op.corner_relief, reason));
         return Ok(Vec::new());
     }
-    let (Some(thickness_mm), Some(depth_mm)) = (project.stock.thickness_mm, op.depth_mm) else {
+    // The notches go as deep as the cut does, a through cut's allowance
+    // and all (S32).
+    let (Some(thickness_mm), Ok(depth_mm)) = (
+        project.stock.thickness_mm,
+        project
+            .stock
+            .resolve_depth_mm(op.depth, op.through_cut_allowance_mm),
+    ) else {
         return Ok(Vec::new());
     };
-    // The notches go as deep as the cut does, a through cut's allowance
-    // and all.
-    let depth_mm =
-        dc_project::through_cut_depth_mm(depth_mm, thickness_mm, op.through_cut_allowance_mm);
     let setup = Setup {
         op: &op.id,
         relief: op.corner_relief,

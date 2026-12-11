@@ -210,15 +210,22 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, op: &Operation, out: &mu
             help: &help,
             primary: true,
         };
-        let lines = [strings.get(StrKey::OperationsLooseLine).to_owned()];
+        let lines = [loose.line.clone()];
         egui::Frame::NONE
             .inner_margin(egui::Margin::symmetric(16, 4))
             .show(ui, |ui| {
                 if row::error_strip(ui, &loose.message, &lines, &[place]) == Some(0) {
-                    out.push(Action::PlaceModelTabs(loose.instance.clone()));
+                    // A part of drawn shapes is held by its Profile's tabs
+                    // (twins-and-through capability 223); a model by its
+                    // own.
+                    out.push(match &loose.profile {
+                        Some(profile) => Action::EditOperation(profile.clone()),
+                        None => Action::PlaceModelTabs(loose.instance.clone()),
+                    });
                 }
             });
     }
+    twin_strips(ui, &cx, out);
     let kind = Kind::of(op);
     let opening = opens_now(ui, op, &cx.located);
     crate::widgets::scroll::show(
@@ -273,6 +280,65 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, op: &Operation, out: &mu
                 });
         },
     );
+}
+
+/// A twin's strip under the header (twins-and-through capability 193),
+/// with **Go to twin** and **Unlink**; and a link that is broken, or
+/// twins that differ, with their fixes in place (capability 194).
+fn twin_strips(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
+    let strings = cx.strings;
+    let id = cx.op.id();
+    if let Some(fix) = dc_app::twins::fix(cx.project, strings, cx.findings, cx.op) {
+        let buttons: Vec<row::StripButton<'_>> = fix
+            .actions
+            .iter()
+            .enumerate()
+            .map(|(k, (label, _))| row::StripButton {
+                label,
+                help: label,
+                primary: k == 0,
+            })
+            .collect();
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(16, 4))
+            .show(ui, |ui| {
+                let title = strings.get(StrKey::TwinsFixTitle);
+                if let Some(pressed) = row::error_strip(ui, title, &fix.lines, &buttons)
+                    && let Some((_, command)) = fix.actions.get(pressed)
+                {
+                    out.push(Action::run(command.clone()));
+                }
+            });
+        return;
+    }
+    let (Some(text), Some(mark)) = (
+        dc_app::twins::strip(cx.project, strings, id),
+        dc_app::twins::mark(cx.project, strings, id),
+    ) else {
+        return;
+    };
+    let go = row::StripButton {
+        label: strings.get(StrKey::TwinsGoTo),
+        help: strings.get(StrKey::TwinsGoToHelp),
+        primary: false,
+    };
+    let unlink = row::StripButton {
+        label: strings.get(StrKey::TwinsUnlink),
+        help: strings.get(StrKey::TwinsUnlinkHelp),
+        primary: false,
+    };
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::symmetric(16, 4))
+        .show(ui, |ui| {
+            match row::info_strip(ui, &text, &[], &[go, unlink]) {
+                Some(0) => {
+                    out.push(Action::ShowSide(mark.twin_face));
+                    out.push(Action::EditOperation(mark.twin.clone()));
+                }
+                Some(_) => out.push(Action::run(Command::Unlink(id.clone()))),
+                None => {}
+            }
+        });
 }
 
 /// The groups of `op` to open this frame: those holding a located error
@@ -600,12 +666,78 @@ fn render(
             out.push(Action::run(offer.command));
         }
     }
+    // A depth from the stock with no thickness to resolve from, and a
+    // plain depth past the stock with *Make it Through* (capabilities
+    // 197 and 198): in place, nothing changed until a button is pressed.
+    if row.key == editor::depth::KEY {
+        // An unset depth is never defaulted, only offered: To the middle
+        // first in a two-sided project, then Through (twins-and-through
+        // capability 195), one click each.
+        depth_offers(ui, cx, out);
+        if let Some(note) = editor::depth::shown(cx.project, cx.strings, cx.op)
+            .and_then(|shown| shown.needs_thickness)
+        {
+            row::hint(ui, &note);
+        }
+        if let Some(fix) = editor::depth::fix(cx.project, cx.strings, cx.op) {
+            let buttons: Vec<row::StripButton<'_>> = fix
+                .actions
+                .iter()
+                .enumerate()
+                .map(|(k, (label, _))| row::StripButton {
+                    label,
+                    help: label,
+                    primary: k == 0,
+                })
+                .collect();
+            if let Some(pressed) = row::info_strip(ui, &fix.text, &[], &buttons)
+                && let Some((_, command)) = fix.actions.get(pressed)
+            {
+                out.push(Action::run(command.clone()));
+            }
+        }
+    }
     if focused {
         if let Some(response) = &response {
             response.scroll_to_me(Some(egui::Align::Center));
         }
         ui.data_mut(|d| d.remove::<(OperationId, String)>(focus_id()));
     }
+}
+
+/// The empty depth field's one-click choices
+/// ([`editor::depth::offers`]), quiet buttons under the field, each
+/// named *Set* and its choice.
+fn depth_offers(ui: &mut Ui, cx: &Cx<'_>, out: &mut Vec<Action>) {
+    let offers = editor::depth::offers(cx.project, cx.op);
+    if offers.is_empty() {
+        return;
+    }
+    let items = editor::depth::menu(cx.project, cx.strings, cx.op);
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(row::FIELD_COLUMN_PX);
+        for choice in offers {
+            let Some(item) = items.iter().find(|item| item.choice == choice) else {
+                continue;
+            };
+            let name = cx
+                .strings
+                .fmt(StrKey::TwinsOffer, &[("choice", &item.label)]);
+            let spec = ButtonSpec::new(ButtonKind::Secondary, &item.label)
+                .tooltip(&item.line)
+                .named(&name)
+                .height(28.0);
+            if button(ui, spec).clicked() {
+                let taken = editor::depth::choose(cx.project, cx.op, choice);
+                commit(
+                    ui,
+                    control_id(cx.op, editor::depth::KEY).with("refused"),
+                    taken,
+                    out,
+                );
+            }
+        }
+    });
 }
 
 /// Whether a row of `kind` is a typed field, which can show the
@@ -669,6 +801,15 @@ pub(super) fn control(
         return Some(set_by_scallop(ui, cx, slot, id, &why, problems));
     }
     let name = cx.strings.get(slot.row.label);
+    // A depth that takes a choice: the field, the choice in front of it,
+    // and its ⋯ menu (twins-and-through capability 196).
+    if slot.key() == editor::depth::KEY
+        && matches!(slot.row.kind, FieldKind::Length)
+        && editor::depth::shown(cx.project, cx.strings, cx.op).is_some()
+    {
+        label(ui, cx, slot);
+        return depth_field(ui, cx, slot, id, problems, required, focused, out);
+    }
     match slot.row.kind {
         FieldKind::Length
         | FieldKind::Rate
@@ -739,6 +880,82 @@ pub(super) fn control(
             ))
         }
     }
+}
+
+/// The depth's field (twins-and-through capability 196): the choice in
+/// muted text in front of the resolved depth (*Through ·*), the plain
+/// length field, and at the row's end one quiet ⋯ button, the Targets
+/// row's form, whose menu ticks the chosen *Depth*, *Through*, *Leave at
+/// the bottom* or, two-sided, *To the middle*, each with its one-line
+/// meaning. *Leave at the bottom* puts the keyboard in the field.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one renderer's inputs, each read by some kind of row"
+)]
+fn depth_field(
+    ui: &mut Ui,
+    cx: &Cx<'_>,
+    slot: &Slot<'_>,
+    id: Id,
+    problems: &Problems,
+    required: bool,
+    focused: bool,
+    out: &mut Vec<Action>,
+) -> Option<egui::Response> {
+    let palette = Palette::current(ui);
+    if let Some(prefix) =
+        editor::depth::shown(cx.project, cx.strings, cx.op).and_then(|shown| shown.prefix)
+    {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(prefix)
+                    .text_style(TextStyle::Small)
+                    .color(palette.text_secondary),
+            )
+            .selectable(false),
+        );
+    }
+    let items = editor::depth::menu(cx.project, cx.strings, cx.op);
+    let room = (ui.available_width() - HEIGHT_PX - BUTTON_GAP_PX).max(0.0);
+    let response = ui
+        .allocate_ui(egui::vec2(room, HEIGHT_PX), |ui| {
+            typed(ui, cx, slot, id, problems, required, focused, out)
+        })
+        .inner;
+    if items.is_empty() {
+        return response;
+    }
+    let more = button(
+        ui,
+        ButtonSpec::new(ButtonKind::Quiet, "")
+            .icon(Icon::Ellipsis, theme::ICON_SMALL_PX)
+            .tooltip(cx.strings.get(StrKey::EditorDepthMenu))
+            .width(HEIGHT_PX),
+    );
+    egui::Popup::menu(&more).show(|ui| {
+        for item in &items {
+            let clicked = crate::shell::menu::option_item(ui, &item.label, item.ticked)
+                .on_hover_text(&item.line)
+                .clicked();
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&item.line)
+                        .text_style(TextStyle::Small)
+                        .color(palette.text_secondary),
+                )
+                .selectable(false),
+            );
+            if clicked {
+                let taken = editor::depth::choose(cx.project, cx.op, item.choice);
+                commit(ui, id.with("refused"), taken, out);
+                if item.choice == editor::depth::Choice::Leave {
+                    ui.memory_mut(|m| m.request_focus(id));
+                }
+                ui.close();
+            }
+        }
+    });
+    response
 }
 
 /// The label with its help and the `.dcv` field name (a clearing pass's

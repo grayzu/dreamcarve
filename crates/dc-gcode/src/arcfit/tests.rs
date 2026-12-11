@@ -13,6 +13,7 @@
 //! are from `arcFitting.test.ts`.
 
 use super::*;
+use dc_project::Depth;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 use dc_cam::{Move, MoveKind, generate_profile};
@@ -405,7 +406,7 @@ fn rotated_raster_pocket_with_island_exports_with_arc_fitting() {
             angle_deg: 51.035_950_808_994_54,
         },
         step_over_fraction: Some(0.992_635_621_218_441_3),
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         ..dc_project::test_support::sample_pocket()
     };
     project.operations = vec![Operation::Pocket(pocket.clone())];
@@ -1139,7 +1140,7 @@ fn coaster_project() -> Project {
     tool.plunge_mm_min = Some(500.0);
     tool.step_down_mm = Some(4.0);
     let op = profile_mut(&mut project);
-    op.depth_mm = Some(12.0);
+    op.depth = Some(Depth::Mm(12.0));
     op.through_cut_allowance_mm = 0.2;
     op.tabs = Some(TabSpec {
         placement: TabPlacement::Count { count: 4 },

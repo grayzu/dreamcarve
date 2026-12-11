@@ -8,7 +8,7 @@
 //! "Crate boundaries"); `dc-cam` calls them.
 
 use crate::ids::InstanceId;
-use crate::model::{Bitmap, Operation, Project, VCarveOp};
+use crate::model::{Bitmap, Operation, Project, Stock, VCarveOp};
 use crate::validate::MAX_FLATTEN_TOLERANCE_MM;
 use dc_geometry::{
     Contour, EPS_MM, FLATTEN_TOLERANCE_DEFAULT_MM, Point, Polyline, Region, area_mm2, as_circle,
@@ -22,15 +22,17 @@ pub struct ClearedPlane<'p> {
     /// The operation whose cut left the plane: an enabled Pocket, or an
     /// enabled V-Carve with a flat depth (its floor).
     pub by: &'p Operation,
+    /// The stock it is cut in, which its depth is resolved from (S32).
+    pub stock: &'p Stock,
 }
 
 impl ClearedPlane<'_> {
     /// How far below the stock top the plane is, mm: the Pocket's depth
     /// (`None` when it has none set), or the V-Carve's start depth plus
-    /// its flat depth ([`Operation::depth_mm`]).
+    /// its flat depth ([`Operation::cut_depth_mm`]).
     #[must_use]
     pub fn depth_mm(&self) -> Option<f64> {
-        self.by.depth_mm()
+        self.by.cut_depth_mm(self.stock)
     }
 
     /// Whether the plane is `start_depth_mm` below the stock top, within
@@ -128,9 +130,10 @@ pub fn cleared_start_plane<'p>(project: &'p Project, op: &Operation) -> Option<C
                 }
                 _ => return None,
             };
-            footprint
-                .held_by(&regions)
-                .then_some(ClearedPlane { by: earlier })
+            footprint.held_by(&regions).then_some(ClearedPlane {
+                by: earlier,
+                stock: &project.stock,
+            })
         })
 }
 

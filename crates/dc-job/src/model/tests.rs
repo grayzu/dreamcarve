@@ -21,6 +21,7 @@ mod tabs;
 mod update;
 mod view;
 
+use dc_project::Depth;
 use std::path::Path;
 
 use dc_geometry::mesh::shapes;
@@ -864,7 +865,7 @@ fn a_profile_cuts_round_a_models_outline_with_tabs() {
     {
         let profile = profile_mut(&mut project);
         profile.targets = vec![id];
-        profile.depth_mm = Some(12.0);
+        profile.depth = Some(Depth::Mm(12.0));
         // Between two of the 2 mm passes, so that only a tab puts the
         // tool there.
         profile.tabs.as_mut().expect("a tab request").height_mm = TAB_TOP_MM;

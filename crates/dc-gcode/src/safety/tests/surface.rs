@@ -30,6 +30,7 @@ use dc_cam::RunLabel;
 use dc_cam::surface::{Surface, surface_finish_cell_mm};
 use dc_geometry::mesh::shapes;
 use dc_geometry::{Polyline, Transform, TriMesh};
+use dc_project::Depth;
 use dc_project::test_support::{
     relief_project, sample_pocket, sample_project, sample_surface_finish, sample_surface_rough,
     tool_6_35_upcut, tool_ball_3_175,
@@ -218,7 +219,7 @@ fn recessed_project() -> Project {
         Operation::Pocket(PocketOp {
             id: OperationId::new("recess"),
             targets: vec![InstanceId::new("recess")],
-            depth_mm: Some(6.0),
+            depth: Some(Depth::Mm(6.0)),
             ..sample_pocket()
         }),
     );

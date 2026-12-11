@@ -19,6 +19,7 @@ use super::*;
 use crate::test_support::assert_safe;
 use crate::toolpath::MoveKind;
 use dc_geometry::{EPS_MM, Point3, Polyline, Transform};
+use dc_project::Depth;
 use dc_project::test_support::{
     gradient_bytes, gray_png_base64, sample_photo_v_carve, sample_project,
 };
@@ -660,7 +661,7 @@ fn with_pocket(mut project: Project, depth_mm: f64) -> Project {
         0,
         Operation::Pocket(PocketOp {
             targets: vec![InstanceId::new("i9")],
-            depth_mm: Some(depth_mm),
+            depth: Some(Depth::Mm(depth_mm)),
             ..dc_project::test_support::sample_pocket()
         }),
     );

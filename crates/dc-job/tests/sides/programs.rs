@@ -22,6 +22,7 @@ use dc_gcode::parse::{MachineMove, MotionKind};
 use dc_gcode::transform::MachineTransform;
 use dc_geometry::{Point, Point3, Polyline, Transform, Vertex};
 use dc_job::{EmitOp, MoveKind, Program, ProgramSplit, Toolpath};
+use dc_project::Depth;
 use dc_project::test_support::{
     sample_bore, sample_drill, sample_engrave, sample_inlay, sample_pocket, sample_project,
     sample_tab, sample_v_carve, tool_v_bit_90,
@@ -155,7 +156,7 @@ fn profile(id: &str, target: &str) -> dc_project::ProfileOp {
     };
     op.id = OperationId::new(id);
     op.targets = vec![InstanceId::new(target)];
-    op.depth_mm = Some(T);
+    op.depth = Some(Depth::Mm(T));
     op
 }
 
@@ -173,7 +174,7 @@ fn pocket(id: &str) -> dc_project::PocketOp {
     targeting(sample_pocket(), id, "i3", |op, id, targets| {
         op.id = id;
         op.targets = targets;
-        op.depth_mm = Some(5.0);
+        op.depth = Some(Depth::Mm(5.0));
     })
 }
 
@@ -181,7 +182,7 @@ fn drill(id: &str) -> dc_project::DrillOp {
     targeting(sample_drill(), id, "i2", |op, id, targets| {
         op.id = id;
         op.targets = targets;
-        op.depth_mm = Some(7.0);
+        op.depth = Some(Depth::Mm(7.0));
     })
 }
 
@@ -189,7 +190,7 @@ fn bore(id: &str) -> dc_project::BoreOp {
     targeting(sample_bore(), id, "i2", |op, id, targets| {
         op.id = id;
         op.targets = targets;
-        op.depth_mm = Some(7.0);
+        op.depth = Some(Depth::Mm(7.0));
     })
 }
 
@@ -394,7 +395,7 @@ fn every_kind() -> Vec<(&'static str, Operation, Vec<PlacedTab>)> {
         op.direction = direction;
         op.entry = entry;
         op.tabs = None;
-        op.depth_mm = Some(6.0);
+        op.depth = Some(Depth::Mm(6.0));
         cases.push((name, Operation::Profile(op), Vec::new()));
     }
     for (name, side, direction) in [
@@ -418,7 +419,7 @@ fn every_kind() -> Vec<(&'static str, Operation, Vec<PlacedTab>)> {
         op.side = side;
         op.direction = direction;
         op.tabs = None;
-        op.depth_mm = Some(4.0);
+        op.depth = Some(Depth::Mm(4.0));
         cases.push((name, Operation::Profile(op), Vec::new()));
     }
     // A round part: arcs all the way round.
@@ -956,10 +957,13 @@ fn climb_on_the_bottom_has_the_stock_on_the_same_hand() {
             (CutDirection::Climb, true),
             (CutDirection::Conventional, false),
         ] {
+            // 10 mm from the top and 5 from the bottom: a 3 mm web stays
+            // between them, so the part is held with no tab (S36).
             let cut = |id: &str| {
                 let mut op = profile(id, "i1");
                 op.direction = direction;
                 op.tabs = None;
+                op.depth = Some(Depth::Mm(if id == "o1" { 10.0 } else { 5.0 }));
                 op
             };
             let project = with(
@@ -1007,9 +1011,12 @@ fn climb_on_the_bottom_has_the_stock_on_the_same_hand() {
 #[test]
 fn an_arc_on_the_bottom_keeps_its_sense_in_its_program_and_swaps_it_in_project_space() {
     for flip in FLIPS {
+        // 10 mm from the top and 5 from the bottom: a 3 mm web stays
+        // between them, so the disc is held with no tab (S36).
         let cut = |id: &str| {
             let mut op = profile(id, "i6");
             op.tabs = None;
+            op.depth = Some(Depth::Mm(if id == "o1" { 10.0 } else { 5.0 }));
             op
         };
         let project = with(

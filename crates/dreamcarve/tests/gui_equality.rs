@@ -38,6 +38,7 @@
 mod app_steps;
 mod design_steps;
 
+use dc_project::Depth;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -185,7 +186,7 @@ fn ready_coaster(dir: &Path) -> PathBuf {
     project.stock.thickness_mm = Some(11.8);
     for op in &mut project.operations {
         if let dc_project::Operation::Profile(p) = op {
-            p.depth_mm = Some(12.0);
+            p.depth = Some(Depth::Mm(12.0));
             p.through_cut_allowance_mm = 0.2;
         }
     }
@@ -829,14 +830,9 @@ fn the_coaster_example_is_the_quick_starts_coaster() {
         std::fs::write(&path, &built).expect("the fixture is written");
     }
     let committed = std::fs::read_to_string(&path).expect("tests/fixtures/coaster.dcv");
-    // Committed at format 33; 34 writes the same but the version line
-    // and the lines it gave Profiles and carves.
+    // Format 34 changes only the version line of a file of 33.
     assert!(
-        committed.replacen(
-            "\"version\": 33,",
-            &format!("\"version\": {},", dc_project::CURRENT_VERSION),
-            1
-        ) == dc_project::test_support::without_format_34_lines(&built),
+        dc_project::test_support::at_current_version(&committed) == built,
         "tests/fixtures/coaster.dcv is not the quick start's coaster; run with DC_BLESS=1"
     );
     assert!(

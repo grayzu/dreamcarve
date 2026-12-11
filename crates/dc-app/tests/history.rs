@@ -14,6 +14,7 @@
 
 mod common;
 
+use dc_project::Depth;
 use std::f64::consts::FRAC_PI_2;
 
 use dc_app::Command;
@@ -43,7 +44,7 @@ fn twenty_edits(project: &Project) -> Vec<Command> {
         .expect("the plaque has op4");
     let deeper = match cut_out {
         Operation::Profile(profile) => Operation::Profile(dc_project::ProfileOp {
-            depth_mm: Some(10.0),
+            depth: Some(Depth::Mm(10.0)),
             ..profile.clone()
         }),
         other => panic!("op4 is a Profile, not {}", other.kind()),

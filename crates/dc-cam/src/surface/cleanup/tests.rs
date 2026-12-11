@@ -47,6 +47,7 @@ use crate::test_support::assert_safe;
 use crate::{WarningCode, generate_surface_finish};
 use dc_geometry::mesh::shapes::{self, ExactShape};
 use dc_geometry::{Transform, TriMesh};
+use dc_project::Depth;
 use dc_project::test_support::sample_pocket;
 use dc_project::{Boundary, FinishStrategy, InstanceId, OperationId, PocketOp, ToolId};
 
@@ -717,7 +718,7 @@ fn a_recess_floor_is_the_lowest_cut() {
     project.operations.push(Operation::Pocket(PocketOp {
         id: OperationId::new("o1"),
         targets: vec![InstanceId::new("recess")],
-        depth_mm: Some(3.0),
+        depth: Some(Depth::Mm(3.0)),
         tool: ToolId::new("t5"),
         ..sample_pocket()
     }));

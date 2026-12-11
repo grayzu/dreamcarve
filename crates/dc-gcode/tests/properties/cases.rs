@@ -16,6 +16,7 @@ use dc_gcode::emit;
 use dc_gcode::parse::{MotionKind, parse_motion};
 use dc_gcode::transform::MachineTransform;
 use dc_geometry::{Point, Point3, Polyline, Transform, Vertex};
+use dc_project::Depth;
 use dc_project::test_support::{sample_pocket, sample_project};
 use dc_project::{
     ClearanceStrategy, CornerRelief, CutDirection, DefinitionId, Entry, FeatureDefinition,
@@ -77,7 +78,7 @@ fn outside_profile(relief: CornerRelief, depth_mm: f64) -> Operation {
         side: Side::Outside,
         corner_relief: relief,
         tabs: None,
-        depth_mm: Some(depth_mm),
+        depth: Some(Depth::Mm(depth_mm)),
         ..op
     })
 }
@@ -202,7 +203,7 @@ fn outside_t_bone_in_a_hole_just_wider_than_the_bit_exports() {
         unreachable!("the case is a Profile");
     };
     let thickness_mm = project.stock.thickness_mm.expect("the stock is sized");
-    let final_z_mm = thickness_mm - profile.depth_mm.expect("the depth is set");
+    let final_z_mm = thickness_mm - profile.depth.and_then(Depth::mm).expect("the depth is set");
     let tool = &project.tools[0];
     let rates = [
         tool.feed_mm_min.expect("a feed"),
@@ -370,7 +371,7 @@ fn raster_link_round_an_island_corner_exports() {
         strategy: ClearanceStrategy::Raster {
             angle_deg: 24.628_005_484_201_154,
         },
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         wall_pass: WallPass::Last,
         ..sample_pocket()
     };
@@ -401,7 +402,7 @@ fn ramp_with_a_sliver_of_a_last_leg_exports() {
             angle_deg: 100.487_777_934_518_29,
         },
         wall_pass: WallPass::None,
-        depth_mm: Some(5.211_308_473_146_035),
+        depth: Some(Depth::Mm(5.211_308_473_146_035)),
         step_down_mm: Some(0.786_675_376_765_386_9),
         entry: Entry::Ramp {
             angle_deg: 10.960_619_033_582_459,
@@ -447,7 +448,7 @@ fn offset_pocket_with_a_sub_tolerance_last_ring_exports() {
     ];
     let op = PocketOp {
         wall_pass: WallPass::None,
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         step_over_fraction: Some(0.174_767_951_923_974_57),
         stock_to_leave_mm: 0.549_697_563_087_318_1,
         ..sample_pocket()
@@ -566,7 +567,7 @@ fn helix_handoff_in_a_ring_pocket_exports() {
             angle_deg: 150.923_010_870_125_7,
         },
         wall_pass: WallPass::None,
-        depth_mm: Some(thickness_mm),
+        depth: Some(Depth::Mm(thickness_mm)),
         step_down_mm: Some(4.140_381_675_746_728),
         step_over_fraction: Some(0.518_261_200_233_289_6),
         entry: Entry::Helix {
@@ -731,7 +732,7 @@ fn on_line_steep_ramp_on_circles_exports() {
         unreachable!("the case is a Profile");
     };
     let thickness_mm = project.stock.thickness_mm.expect("the stock is sized");
-    let final_z_mm = thickness_mm - profile.depth_mm.expect("the depth is set");
+    let final_z_mm = thickness_mm - profile.depth.and_then(Depth::mm).expect("the depth is set");
     let feed = format!("{:.3}", project.tools[0].feed_mm_min.expect("a feed"));
     let (program, _) = emit(&project, &[op], DATE).expect("exports");
     let word = |line: &str, letter: char| {
@@ -974,7 +975,7 @@ fn pocket_round_a_circle_island() -> Project {
     let op = PocketOp {
         strategy: ClearanceStrategy::Offset,
         wall_pass: WallPass::None,
-        depth_mm: Some(thickness_mm),
+        depth: Some(Depth::Mm(thickness_mm)),
         step_over_fraction: Some(0.888_442_811_577_295_3),
         direction: dc_project::CutDirection::Conventional,
         stock_to_leave_mm: 1.705_889_174_804_463_3,
@@ -1061,7 +1062,7 @@ fn t_bone_pocket_round_a_rect_island() -> Project {
     let op = PocketOp {
         strategy: ClearanceStrategy::Offset,
         wall_pass: WallPass::Last,
-        depth_mm: Some(19.076_362_317_223_907),
+        depth: Some(Depth::Mm(19.076_362_317_223_907)),
         step_down_mm: Some(0.767_061_048_153_407_7),
         step_over_fraction: Some(0.892_292_758_843_146_3),
         direction: dc_project::CutDirection::Conventional,
@@ -1310,7 +1311,7 @@ fn inside_last_pass_ramp_lead_exports() {
         unreachable!("the case is a Profile");
     };
     let top_mm = project.stock.thickness_mm.expect("the stock is sized");
-    let final_z_mm = top_mm - profile.depth_mm.expect("the depth is set");
+    let final_z_mm = top_mm - profile.depth.and_then(Depth::mm).expect("the depth is set");
     let step_down_mm = profile.step_down_mm.expect("the step-down is set");
     let radius_mm = project.tools[0].diameter_mm / 2.0;
     let to_local = project.instances[0]
@@ -1565,7 +1566,7 @@ fn last_pass_profile(
     };
     ProfileOp {
         side,
-        depth_mm: Some(depth_mm),
+        depth: Some(Depth::Mm(depth_mm)),
         step_down_mm: None,
         through_cut_allowance_mm: 0.0,
         safe_z_mm: 1.0,
@@ -1909,7 +1910,7 @@ fn hole_lap_round_an_island_tab() -> Project {
     };
     let op = ProfileOp {
         side: Side::Outside,
-        depth_mm: Some(thickness_mm),
+        depth: Some(Depth::Mm(thickness_mm)),
         step_down_mm: None,
         direction: CutDirection::Conventional,
         through_cut_allowance_mm: 0.0,
@@ -1980,7 +1981,7 @@ fn dogbone_pocket_round_a_rotated_rect_island_exports() {
     let Operation::Pocket(pocket) = &project.operations[0] else {
         unreachable!("the case is a Pocket");
     };
-    let floor_mm = top_mm - pocket.depth_mm.expect("a depth");
+    let floor_mm = top_mm - pocket.depth.and_then(Depth::mm).expect("a depth");
     let step_mm = 0.05;
     let cuts = heightfield::cuts(&project, &program.text, step_mm);
     let mut heights = heightfield::Heights::round(&cuts, radius_mm, step_mm, top_mm);
@@ -2029,7 +2030,7 @@ fn dogbone_pocket_round_a_rotated_rect_island() -> Project {
     let op = PocketOp {
         strategy: ClearanceStrategy::Offset,
         wall_pass: WallPass::First,
-        depth_mm: Some(15.835_786_552_770_474),
+        depth: Some(Depth::Mm(15.835_786_552_770_474)),
         step_down_mm: Some(1.087_466_566_135_988_1),
         step_over_fraction: Some(0.966_991_767_091_759_3),
         direction: CutDirection::Climb,
@@ -2079,7 +2080,7 @@ fn open_line_smooth_tab_at_its_first_vertex(side: Side, entry: Entry) -> Project
     let thickness_mm = 22.532_649_936_269_03;
     let op = ProfileOp {
         side,
-        depth_mm: Some(thickness_mm),
+        depth: Some(Depth::Mm(thickness_mm)),
         step_down_mm: None,
         direction: CutDirection::Conventional,
         through_cut_allowance_mm: 0.0,
@@ -2168,7 +2169,7 @@ fn helix_beside_a_dogbone_corner(side: Side) -> Project {
     };
     let op = ProfileOp {
         side,
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         step_down_mm: None,
         tabs: None,
         entry: Entry::Helix {

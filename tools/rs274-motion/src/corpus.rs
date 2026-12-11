@@ -203,6 +203,7 @@ fn variants(plaque: &Project, id: &str) -> Result<Vec<(&'static str, Project)>, 
             for op in &mut p.operations {
                 if let Operation::Bore(bore) = op {
                     *op = Operation::Drill(DrillOp {
+                        twin: None,
                         id: bore.id.clone(),
                         name: bore.name.clone(),
                         enabled: bore.enabled,
@@ -210,7 +211,7 @@ fn variants(plaque: &Project, id: &str) -> Result<Vec<(&'static str, Project)>, 
                         tool: ToolId::new("t2"),
                         cycle: DrillCycle::Simple,
                         dwell_s,
-                        depth_mm: bore.depth_mm,
+                        depth: bore.depth,
                         retract_mm: 1.0,
                         through_cut_allowance_mm: bore.through_cut_allowance_mm,
                         safe_z_mm: bore.safe_z_mm,

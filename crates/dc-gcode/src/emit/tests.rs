@@ -14,6 +14,7 @@ use crate::parse::{MotionKind, parse_motion, parse_program};
 use crate::safety::MAX_LINE_CHARS;
 use dc_cam::{FeedField, Move, MoveKind, generate_profile};
 use dc_geometry::{Point, Point3, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::{sample_project, tool_6_35_upcut};
 use dc_project::{
     FirstToolMode, Operation, OperationId, OriginZ, PostProcessorRef, ProfileOp, SpindleControl,
@@ -3017,7 +3018,7 @@ fn drill_project(
         targets,
         cycle,
         dwell_s,
-        depth_mm: Some(5.0),
+        depth: Some(Depth::Mm(5.0)),
         retract_mm,
         ..dc_project::test_support::sample_drill()
     };
@@ -3131,7 +3132,7 @@ fn countersink_is_written_as_moves_without_a_warning() {
             start_depth_mm: 0.0,
             start_plane_cleared_externally: false,
         },
-        depth_mm: None,
+        depth: None,
         ..op
     };
     project.operations = vec![Operation::Drill(op.clone())];
@@ -4523,6 +4524,7 @@ fn plaque_drill_on_linuxcnc(dwell_s: f64) -> (Project, Vec<EmitOp>) {
     for op in &mut project.operations {
         if let Operation::Bore(bore) = op {
             *op = Operation::Drill(dc_project::DrillOp {
+                twin: None,
                 id: bore.id.clone(),
                 name: bore.name.clone(),
                 enabled: true,
@@ -4530,7 +4532,7 @@ fn plaque_drill_on_linuxcnc(dwell_s: f64) -> (Project, Vec<EmitOp>) {
                 tool: dc_project::ToolId::new("t2"),
                 cycle: dc_project::DrillCycle::Simple,
                 dwell_s,
-                depth_mm: bore.depth_mm,
+                depth: (bore.depth.and_then(Depth::mm)).map(Depth::Mm),
                 retract_mm: 1.0,
                 through_cut_allowance_mm: bore.through_cut_allowance_mm,
                 safe_z_mm: bore.safe_z_mm,

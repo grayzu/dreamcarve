@@ -798,7 +798,8 @@ pub fn written_runs<'a>(on_board: &[&'a EmitOp]) -> Vec<&'a EmitOp> {
 ///
 /// # Errors
 ///
-/// [`ExportError::PartLoose`] for the first model nothing holds, and
+/// [`ExportError::PartLoose`] for the first model nothing holds,
+/// [`ExportError::ShapeLoose`] for a part of drawn shapes, and
 /// [`ExportError::HoldUnknown`] when it cannot be worked out.
 fn held(project: &Project) -> Result<(), ExportError> {
     if !project.stock.sides.is_two() {
@@ -814,6 +815,13 @@ fn held(project: &Project) -> Result<(), ExportError> {
         return Ok(());
     };
     Err(match &loose.freed_by {
+        // A part of drawn shapes (twins-and-through S36).
+        Some(op) if matches!(loose.part, dc_cam::surface::Part::Shape { .. }) => {
+            ExportError::ShapeLoose {
+                op: op.clone(),
+                instance: loose.instance.clone(),
+            }
+        }
         Some(op) => ExportError::PartLoose {
             op: op.clone(),
             instance: loose.instance.clone(),

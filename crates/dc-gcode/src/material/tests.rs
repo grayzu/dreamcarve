@@ -283,7 +283,7 @@ fn tab_spines_fails_closed_on_a_missing_tool_or_floor() {
     profile_mut(&mut no_tool).tool = ToolId::new("gone");
     assert!(spines(&no_tool).is_none());
     let mut no_depth = project.clone();
-    profile_mut(&mut no_depth).depth_mm = None;
+    profile_mut(&mut no_depth).depth = None;
     assert!(spines(&no_depth).is_none());
     let mut no_thickness = project.clone();
     no_thickness.stock.thickness_mm = None;

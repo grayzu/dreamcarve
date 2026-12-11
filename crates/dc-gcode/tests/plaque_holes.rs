@@ -22,6 +22,7 @@ mod heightfield;
 use dc_cam::generate_bore;
 use dc_cam::test_support::assert_safe;
 use dc_gcode::{EmitOp, emit};
+use dc_project::Depth;
 use dc_project::{BoreOp, Operation, Project};
 use heightfield::Heights;
 
@@ -99,7 +100,10 @@ fn plaque_screw_holes_are_round_and_through_on_the_heightfield() {
         .stock
         .thickness_mm
         .expect("the plaque's thickness is set");
-    let depth_mm = op.depth_mm.expect("the Bore's depth is set");
+    let depth_mm = op
+        .depth
+        .and_then(Depth::mm)
+        .expect("the Bore's depth is set");
     let floor_mm = top_mm - depth_mm;
     assert!(
         floor_mm < 0.0 && -floor_mm <= op.through_cut_allowance_mm + 1e-9,

@@ -65,6 +65,7 @@
 
 mod common;
 
+use dc_project::Depth;
 use std::collections::BTreeSet;
 
 use dc_app::editor::{self, FieldKind, Group, clearing};
@@ -1913,7 +1914,11 @@ fn drill_cycle_fields_follow_the_cycle() {
             retract: PeckRetract::Full
         }
     );
-    assert_eq!(drill(&h).depth_mm, None, "no depth of the app's own (S20)");
+    assert_eq!(
+        drill(&h).depth.and_then(Depth::mm),
+        None,
+        "no depth of the app's own (S20)"
+    );
     let peck = op_of(&h, &id);
     assert_eq!(
         keys(&peck),
@@ -2019,7 +2024,11 @@ fn drill_cycle_fields_follow_the_cycle() {
             start_plane_cleared_externally: false
         }
     );
-    assert_eq!(drill(&h).depth_mm, None, "no depth of the app's own (S20)");
+    assert_eq!(
+        drill(&h).depth.and_then(Depth::mm),
+        None,
+        "no depth of the app's own (S20)"
+    );
     let sink = op_of(&h, &id);
     assert_eq!(
         keys(&sink),
@@ -2080,7 +2089,7 @@ fn drill_cycle_fields_follow_the_cycle() {
     assert_eq!(keys(&op_of(&h, &id)), simple_keys);
     let saved = saved_drill(&h, &id);
     assert_eq!(saved.cycle, DrillCycle::Simple);
-    assert_eq!(saved.depth_mm, None);
+    assert_eq!(saved.depth.and_then(Depth::mm), None);
 
     // The Bore's line.
     let command = operations::add(h.app.project(), &strings, Kind::Bore, &hole, &[])
@@ -2146,7 +2155,7 @@ fn countersink_depth_is_derived_and_read_only() {
         panic!("op5 is a Drill");
     };
     assert!(drill.cycle.is_countersink());
-    assert_eq!(drill.depth_mm, None);
+    assert_eq!(drill.depth.and_then(Depth::mm), None);
     assert!(
         keys(&sink).iter().all(|k| *k != "depth_mm"),
         "the typed depth is not offered"
@@ -2237,7 +2246,7 @@ fn countersink_depth_is_derived_and_read_only() {
         Some(Ok("derived: 2".to_owned()))
     );
     assert_eq!(
-        saved_drill(&h, "op5").depth_mm,
+        saved_drill(&h, "op5").depth.and_then(Depth::mm),
         None,
         "the derived depth is shown, never stored"
     );
@@ -2269,7 +2278,7 @@ fn countersink_depth_is_derived_and_read_only() {
         editor::derived(h.app.project(), &strings, &[], &off, derived),
         Some(Err(strings.get(StrKey::EditorDerivedNeedsVBit).to_owned()))
     );
-    assert_eq!(saved_drill(&h, "op5").depth_mm, None);
+    assert_eq!(saved_drill(&h, "op5").depth.and_then(Depth::mm), None);
 }
 
 /// Capability 67 and the issue: the generator's warnings about a target
@@ -2293,7 +2302,7 @@ fn drill_and_bore_target_warnings_land_under_targets() {
         panic!("a new Drill");
     };
     drill.tool = dc_project::ToolId::new("t2");
-    drill.depth_mm = Some(6.0);
+    drill.depth = Some(Depth::Mm(6.0));
     let drill_id = drill.id.as_str().to_owned();
     plaque.operations.push(Operation::Drill(drill));
     for op in &mut plaque.operations {

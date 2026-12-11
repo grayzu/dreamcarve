@@ -331,7 +331,10 @@ fn freed_by(project: &Project, op: &Operation, toolpath: &Toolpath) -> Freed {
 /// the stock thickness; false when either is unset, which validation
 /// reports.
 fn cuts_deep(project: &Project, op: &Operation) -> bool {
-    match (op.depth_mm(), project.stock.thickness_mm) {
+    match (
+        op.depth().and_then(dc_project::Depth::mm),
+        project.stock.thickness_mm,
+    ) {
         (Some(depth_mm), Some(thickness_mm)) => depth_mm > thickness_mm / 2.0 + EPS_MM,
         _ => false,
     }
@@ -649,7 +652,7 @@ mod tests {
             name: id.to_uppercase(),
             targets: vec![InstanceId::new(target)],
             side,
-            depth_mm: Some(depth_mm),
+            depth: Some(dc_project::Depth::Mm(depth_mm)),
             tabs: None,
             ..template.clone()
         }
@@ -1151,7 +1154,7 @@ mod tests {
         let mut outline = profile("o1", "i1", Side::Outside, 6.0);
         outline.tabs = Some(four_tabs());
         let mut through = pocket("o2", "i2");
-        through.depth_mm = Some(6.0);
+        through.depth = Some(dc_project::Depth::Mm(6.0));
         project.operations = vec![
             Operation::Profile(outline.clone()),
             Operation::Pocket(through),
@@ -1164,7 +1167,7 @@ mod tests {
             "{warnings:?}"
         );
 
-        outline.depth_mm = Some(3.0);
+        outline.depth = Some(dc_project::Depth::Mm(3.0));
         project.operations[0] = Operation::Profile(outline);
         let warnings = check_all(&project);
         assert!(held_cuts(&warnings).is_empty(), "not through: {warnings:?}");
@@ -1181,7 +1184,7 @@ mod tests {
         let mut outline = profile("o1", "i1", Side::Outside, 6.0);
         outline.tabs = Some(four_tabs());
         let mut half = pocket("o3", "i2");
-        half.depth_mm = Some(3.0);
+        half.depth = Some(dc_project::Depth::Mm(3.0));
         project.operations = vec![
             Operation::Profile(outline),
             Operation::Engrave(engrave("o2", "i3", 1.0)),
@@ -1247,7 +1250,7 @@ mod tests {
         let mut project = slug_cut_after(true, 12.0);
         // Deeper than half the stock, so heavy enough to warn.
         if let Some(Operation::Engrave(dot)) = project.operations.get_mut(1) {
-            dot.depth_mm = Some(4.0);
+            dot.depth = Some(dc_project::Depth::Mm(4.0));
         }
         let warnings = check_all(&project);
         assert_eq!(
@@ -1395,12 +1398,13 @@ mod tests {
     /// An Engrave `id` on `target`, `depth_mm` deep, cutting with `t1`.
     fn engrave(id: &str, target: &str, depth_mm: f64) -> EngraveOp {
         EngraveOp {
+            twin: None,
             id: OperationId::new(id),
             name: id.to_uppercase(),
             enabled: true,
             targets: vec![InstanceId::new(target)],
             tool: ToolId::new("t1"),
-            depth_mm: Some(depth_mm),
+            depth: Some(dc_project::Depth::Mm(depth_mm)),
             step_down_mm: None,
             depth_passes: dc_project::DepthPasses::FullStepsFirst,
             alternate_direction: false,
@@ -1650,7 +1654,7 @@ mod tests {
         project.operations.clear();
         match pocket_depth_mm {
             Some(depth_mm) => project.operations.push(Operation::Pocket(PocketOp {
-                depth_mm: Some(depth_mm),
+                depth: Some(dc_project::Depth::Mm(depth_mm)),
                 ..sample_pocket()
             })),
             // No operation uses the end mill.
@@ -1967,7 +1971,7 @@ mod tests {
             1,
             Operation::Pocket(PocketOp {
                 id: OperationId::new("o3"),
-                depth_mm: Some(2.0),
+                depth: Some(dc_project::Depth::Mm(2.0)),
                 ..sample_pocket()
             }),
         );
@@ -2069,7 +2073,7 @@ mod tests {
             .push(Operation::Drill(dc_project::DrillOp {
                 targets: vec![InstanceId::new("i3")],
                 tool: ToolId::new("t2"),
-                depth_mm: None,
+                depth: None,
                 cycle: dc_project::DrillCycle::Countersink {
                     diameter_mm: 6.0,
                     start_depth_mm,
@@ -2168,7 +2172,7 @@ mod tests {
         let mut simple = countersink_in_pocket(Some(2.0), 2.0, 35.0);
         if let Some(Operation::Drill(drill)) = simple.operations.last_mut() {
             drill.cycle = dc_project::DrillCycle::Simple;
-            drill.depth_mm = Some(1.0);
+            drill.depth = Some(dc_project::Depth::Mm(1.0));
         }
         assert_eq!(kind(&simple), None);
     }

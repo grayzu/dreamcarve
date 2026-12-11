@@ -18,6 +18,7 @@ use crate::profile::generate_profile;
 use crate::test_support::assert_safe;
 use crate::toolpath::{Move, Toolpath};
 use dc_geometry::{EPS_MM, Point3};
+use dc_project::Depth;
 use dc_project::test_support::{profile_mut, sample_project};
 use dc_project::{
     ClearanceStrategy, CornerRelief, CutDirection, Entry, MachiningOrder, Operation, OperationId,
@@ -34,6 +35,7 @@ const CLEARANCE_MM: f64 = 1.0;
 /// (Z 4 and 2), with `entry`.
 fn pocket(project: &Project, entry: Entry) -> Operation {
     Operation::Pocket(PocketOp {
+        twin: None,
         id: OperationId::new("o2"),
         name: "Pocket".into(),
         enabled: true,
@@ -41,7 +43,7 @@ fn pocket(project: &Project, entry: Entry) -> Operation {
         tool: ToolId::new("t1"),
         strategy: ClearanceStrategy::Offset,
         wall_pass: WallPass::Last,
-        depth_mm: Some(4.0),
+        depth: Some(Depth::Mm(4.0)),
         step_down_mm: None,
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         step_over_fraction: None,

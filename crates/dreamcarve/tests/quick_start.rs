@@ -916,23 +916,12 @@ fn tokens(line: &str) -> Vec<&str> {
 /// maths libraries (a DXF spline, an SVG arc), so the text cannot be
 /// compared byte for byte.
 fn assert_same_project(built: &str, committed: &str, fixture: &str, built_path: &Path) {
-    // A fixture committed at format 33 is what 34 writes but its version
-    // line (contour heightmap design addendum, "Format 34") and the
-    // lines 34 gave Profiles and carves.
-    // A chapter that edits a copy of such a fixture by hand keeps its
-    // line too, so both are read at the current version.
-    let current = format!("\"version\": {},", dc_project::CURRENT_VERSION);
-    let committed = committed.replacen("\"version\": 33,", &current, 1);
-    // Format 34's lines at their defaults (both-ways and carved-inlay
-    // design addendum) are left out of both: a chapter's snippet has
-    // them, a fixture committed at 33 does not.
-    let committed = dc_project::test_support::without_format_34_lines(&committed);
-    let built = dc_project::test_support::without_format_34_lines(&built.replacen(
-        "\"version\": 33,",
-        &current,
-        1,
-    ));
-    let built = built.as_str();
+    // A file of format 33 is what this build writes but for its version
+    // line (format 34 adds nothing it holds).
+    let (built, committed) = (
+        dc_project::test_support::at_current_version(built),
+        dc_project::test_support::at_current_version(committed),
+    );
     let (a, b): (Vec<&str>, Vec<&str>) = (built.lines().collect(), committed.lines().collect());
     let hint = format!(
         "if the chapter changed on purpose, copy {} over {fixture}",

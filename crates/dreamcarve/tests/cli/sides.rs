@@ -8,11 +8,15 @@
 //! project is in `simulate.rs`.
 
 use super::*;
+use dc_project::Depth;
 use dc_project::test_support::{sample_pocket, sample_project};
 use dc_project::{Face, Flip, Sides};
 
 /// The sample project as a two-sided file in `dir`: its Profile on the
-/// top, and a Pocket of the same rectangle on the bottom, 3 mm deep.
+/// top, its tabs 4 mm high, and a Pocket of the same rectangle on the
+/// bottom, 3 mm deep: the tabs stand 1 mm above the Pocket, so the part
+/// stays held (twins-and-through S36; the sample's 2 mm tabs would be
+/// cut away from the part).
 pub(super) fn two_sided(dir: &Path) -> PathBuf {
     let mut project = sample_project();
     project.stock.sides = Sides::Two {
@@ -20,6 +24,11 @@ pub(super) fn two_sided(dir: &Path) -> PathBuf {
     };
     let mut pocket = sample_pocket();
     pocket.face = Face::Bottom;
+    if let Some(Operation::Profile(profile)) = project.operations.first_mut()
+        && let Some(tabs) = &mut profile.tabs
+    {
+        tabs.height_mm = 4.0;
+    }
     project.operations.push(Operation::Pocket(pocket));
     let path = dir.join("plaque.dcv");
     std::fs::write(&path, dc_project::save(&project).expect("saves")).expect("written");
@@ -268,7 +277,7 @@ fn a_frame_cut_out_round_the_part_is_not_exported() {
             name: "Cut out".into(),
             targets: vec![dc_project::InstanceId::new("frame")],
             side: dc_project::Side::Outside,
-            depth_mm: Some(26.0),
+            depth: Some(Depth::Mm(26.0)),
             tabs: None,
             face: Face::Top,
             ..sample
@@ -946,4 +955,67 @@ fn a_two_sided_lens_from_init_to_programs_and_a_simulation() {
             && report.contains("Both sides together:"),
         "{report}"
     );
+}
+
+/// Twins-and-through capability 199, acceptance 229: `sides copy`,
+/// `--unlinked`, `sides link` and `sides unlink` save what
+/// `dc_job::twins`, the window's functions, make, and `sides move`
+/// refuses a twin with the window's words.
+#[test]
+fn sides_copy_link_and_unlink_save_what_the_window_saves() {
+    let dir = work_dir("sides_cli_twins");
+    let mut project = placed_sample();
+    project.stock.sides = Sides::Two {
+        flip: Flip::LeftToRight,
+    };
+    project.stock.thickness_mm = Some(18.0);
+    let profile = project.operations[0].id().clone();
+    // Copy, linked.
+    let path = write_project(&dir, "p.dcv", &project);
+    let out = run(&dir, &["sides", "copy", "p.dcv", profile.as_str()]);
+    assert_eq!(out.status.code(), Some(0), "copy: {}", stderr(&out));
+    let (window, new) = dc_job::twins::copy_to_other_side(&project, &profile, true).unwrap();
+    assert_eq!(saved(&path), as_saved(&window));
+    assert!(stdout(&out).contains(new.as_str()), "{}", stdout(&out));
+    // Copied again: one twin each, refused, exit 1, the file unchanged.
+    let out = run(&dir, &["sides", "copy", "p.dcv", profile.as_str()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains("unlink it first"), "{}", stderr(&out));
+    // Move refused.
+    let out = run(
+        &dir,
+        &["sides", "move", "p.dcv", profile.as_str(), "bottom"],
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains("unlink it first"), "{}", stderr(&out));
+    // Unlink.
+    let out = run(&dir, &["sides", "unlink", "p.dcv", profile.as_str()]);
+    assert_eq!(out.status.code(), Some(0), "unlink: {}", stderr(&out));
+    let apart = dc_job::twins::unlink(&window, &profile).unwrap();
+    assert_eq!(saved(&path), as_saved(&apart));
+    // Link again.
+    let out = run(
+        &dir,
+        &["sides", "link", "p.dcv", profile.as_str(), new.as_str()],
+    );
+    assert_eq!(out.status.code(), Some(0), "link: {}", stderr(&out));
+    let linked = dc_job::twins::link(&apart, &profile, &new).unwrap();
+    assert_eq!(saved(&path), as_saved(&linked));
+    // Unlinked copy.
+    let path = write_project(&dir, "q.dcv", &project);
+    let out = run(
+        &dir,
+        &["sides", "copy", "q.dcv", profile.as_str(), "--unlinked"],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "copy --unlinked: {}",
+        stderr(&out)
+    );
+    let (plain, _) = dc_job::twins::copy_to_other_side(&project, &profile, false).unwrap();
+    assert_eq!(saved(&path), as_saved(&plain));
+    // Usage error: exit 2.
+    let out = run(&dir, &["sides", "link", "q.dcv", profile.as_str()]);
+    assert_eq!(out.status.code(), Some(2));
 }

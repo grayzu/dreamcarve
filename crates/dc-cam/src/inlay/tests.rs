@@ -165,6 +165,7 @@ fn star_project(thickness_mm: f64) -> Project {
 /// says; [`fit_of`] and the tests of both boards cut both.
 fn inlay(side: Board) -> InlayOp {
     InlayOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Star".into(),
         enabled: true,
@@ -449,6 +450,7 @@ fn female_equals_a_flat_depth_v_carve() {
             ..inlay(Board::Female)
         };
         let carve = VCarveOp {
+            twin: None,
             id: op.id.clone(),
             name: op.name.clone(),
             enabled: true,

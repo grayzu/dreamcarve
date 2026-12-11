@@ -5,6 +5,7 @@
 //! earlier operation leaves cleared.
 
 use super::*;
+use crate::Depth;
 use crate::ids::{DefinitionId, InstanceId, OperationId};
 use crate::model::{FeatureDefinition, FeatureInstance, PocketOp};
 use crate::test_support::{sample_pocket, sample_project, sample_v_carve, tool_v_bit_90};
@@ -41,7 +42,7 @@ fn place_rect(project: &mut Project, id: &str, x: f64, y: f64, w: f64, h: f64) {
 fn pocket(id: &str, targets: &[&str]) -> Operation {
     Operation::Pocket(PocketOp {
         id: OperationId::new(id),
-        depth_mm: Some(2.0),
+        depth: Some(Depth::Mm(2.0)),
         targets: targets.iter().map(|t| InstanceId::new(*t)).collect(),
         ..sample_pocket()
     })
@@ -175,7 +176,7 @@ fn countersink(targets: &[&str]) -> Operation {
         id: OperationId::new("o3"),
         targets: targets.iter().map(|t| InstanceId::new(*t)).collect(),
         tool: tool_v_bit_90().id,
-        depth_mm: None,
+        depth: None,
         cycle: crate::model::DrillCycle::Countersink {
             diameter_mm: 6.0,
             start_depth_mm: 2.0,

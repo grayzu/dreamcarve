@@ -28,6 +28,7 @@ use dc_app::viewport::camera::Pos;
 use dc_app::{App, Command, CommandError, KeepsTwoSides, Scene, sides};
 use dc_geometry::{Point, Rect};
 use dc_job::EstimateConfig;
+use dc_project::Depth;
 use dc_project::{
     Face, Flip, InstanceId, ModelTab, Operation, OperationId, OriginXy, PlacedTab, Project, Sides,
     TabId, TabShape, Turn,
@@ -1303,7 +1304,11 @@ fn add_alignment_holes_is_one_undo_step() {
         };
         assert_eq!(drill.face, Face::Top);
         assert!(drill.enabled);
-        assert_eq!(drill.depth_mm, Some(26.0), "through the stock");
+        assert_eq!(
+            drill.depth.and_then(Depth::mm),
+            Some(26.0),
+            "through the stock"
+        );
         assert_eq!(
             drill.targets,
             holes.iter().map(|h| h.id.clone()).collect::<Vec<_>>()
@@ -1534,4 +1539,34 @@ fn a_copy_carries_its_tabs_and_both_sides() {
     .apply(&project)
     .unwrap();
     assert_eq!(pasted.model_tabs.len(), project.model_tabs.len() + 4);
+}
+
+/// Twins-and-through capability 223, acceptance 248: a part of drawn
+/// shapes cut round from both faces with no tab is the loose part's
+/// error on the operation that frees it, and its *Place tabs* goes to
+/// the Profile that cuts round it, whose tabs hold it.
+#[test]
+fn a_loose_drawn_part_places_its_profiles_tabs() {
+    let mut project = dc_project::test_support::sample_project();
+    project.stock.thickness_mm = Some(18.0);
+    project.stock.sides = dc_project::Sides::Two {
+        flip: dc_project::Flip::LeftToRight,
+    };
+    if let dc_project::Operation::Profile(p) = &mut project.operations[0] {
+        p.depth = Some(Depth::Middle);
+        p.tabs = None;
+    }
+    let (project, twin) =
+        dc_job::twins::copy_to_other_side(&project, &dc_project::OperationId::new("o1"), true)
+            .unwrap();
+    let mut h = Harness::from_project(project.clone());
+    h.generate();
+    let part = sides::loose_part(&h.app, &twin).expect("the bottom twin frees the rectangle");
+    assert_eq!(part.instance.as_str(), "i1");
+    assert_eq!(
+        part.profile.as_ref().map(dc_project::OperationId::as_str),
+        Some(twin.as_str())
+    );
+    assert!(part.message.contains("add tabs to"), "{}", part.message);
+    assert!(sides::loose_part(&h.app, &dc_project::OperationId::new("o1")).is_none());
 }

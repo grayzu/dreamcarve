@@ -18,6 +18,7 @@
 mod common;
 
 use dc_job::{Built, EstimateConfig, Finding, ProgramSplit, Tier, program_names};
+use dc_project::Depth;
 use dc_project::test_support::{profile_mut, relief_project, sample_project};
 use dc_project::{Operation, OperationId, ToolId};
 
@@ -180,7 +181,7 @@ fn findings_carry_tier_op_and_shape() {
 
     // An error has no code, and one about an operation's value names both.
     let mut project = sample_project();
-    profile_mut(&mut project).depth_mm = None;
+    profile_mut(&mut project).depth = None;
     let Built { findings, .. } = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
     let error: &Finding = findings
         .errors
@@ -750,7 +751,7 @@ fn a_finish_in_a_tight_pocket_is_warned() {
                 id: OperationId::new("p1"),
                 name: "Recess".into(),
                 targets: vec![dc_project::InstanceId::new("recess")],
-                depth_mm: Some(depth_mm),
+                depth: Some(Depth::Mm(depth_mm)),
                 ..dc_project::test_support::sample_pocket()
             }),
         );

@@ -541,6 +541,20 @@ program does what the project says. They are not a substitute for the
 steps under [Before every cut](#before-every-cut): an air cut, clamps
 outside the extents, and staying at the machine.
 
+## Depths from the stock
+
+A depth of **Through**, **Leave** or **To the middle**
+([Operations in the app](operations.md#depth-a-number-through-leave-or-to-the-middle))
+is worked out from the thickness you set, by one function that the
+toolpaths, the preview, the simulation, the checks and the export all
+use (S32). Through goes to the thickness plus the through-cut
+allowance and never further, so it meets the depth limit exactly. So
+**measure the stock**: a thickness set too large leaves a skin, and one
+set too small cuts into the spoilboard by the difference, never past
+the allowance on top of what you typed. A plain depth past the stock
+is an error at its field (`depth_past_stock`), never turned into
+Through without your click.
+
 ## Turning the stock over
 
 A project cut from [two sides](two-sided.md) has the top side's
@@ -563,7 +577,12 @@ programs and the bottom side's. What DreamCarve checks for them:
 - **The part stays held** (S29), worked out from the project before
   anything is written: a model that both sides cut round, with no tab
   and no skin, stops the export for both sides
-  ([What holds the part](two-sided.md#what-holds-the-part)).
+  ([What holds the part](two-sided.md#what-holds-the-part)). So does a
+  part of drawn shapes that both sides cut round (`shape_loose`, S36).
+- **A twin is two operations** (S33). Twins share settings, never
+  toolpaths or programs: each is generated, checked and written as an
+  operation of its own side, and twins whose settings differ in the
+  file stop the export (`twin_differs`).
 
 What it does not check, so you must:
 
@@ -579,9 +598,11 @@ What it does not check, so you must:
 - **Finish each side before you turn.** Rough and finish the top side,
   then turn. After the bottom side's rough the part is held only by its
   tabs.
-- **Parts made only of 2D shapes.** The check that a part stays held is
-  for models. A part cut out by Profiles from both sides is not checked:
-  give the Profiles tabs, or leave an onion skin.
+- **A cut-out as large as the board.** A part of drawn shapes is
+  checked as a model is (S36), but one whose cut reaches the stock's
+  edge has no uncut border round it: it is held by what holds the
+  board, and the check does not ask of it. Make sure your clamps or
+  screws hold it once the second side is cut.
 - **Whether a tab is strong enough.** A tab counts when it leaves 0.2 mm
   of stock over 2 mm of outline; whether it holds against your bit in
   your wood is yours to judge.

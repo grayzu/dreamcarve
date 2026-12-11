@@ -32,6 +32,7 @@
 
 mod common;
 
+use dc_project::Depth;
 use std::path::{Path, PathBuf};
 
 use common::{
@@ -697,7 +698,7 @@ fn program_details_says_what_is_left_out() {
     too_small.id = OperationId::new("op9");
     too_small.name = "Too small".into();
     too_small.targets = vec![InstanceId::new("i5")];
-    too_small.depth_mm = Some(2.0);
+    too_small.depth = Some(Depth::Mm(2.0));
     // First in the list, a tool run of its own before the Engrave's.
     project
         .operations
@@ -1177,7 +1178,7 @@ fn a_frame_shows_an_opening_and_the_tabs() {
         if let dc_project::Operation::Pocket(pocket) = op
             && pocket.id.as_str() == "op2"
         {
-            pocket.depth_mm = through;
+            pocket.depth = through.map(Depth::Mm);
         }
     }
     std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();

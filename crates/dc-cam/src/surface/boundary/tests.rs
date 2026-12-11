@@ -20,6 +20,7 @@ use crate::surface::tests::{
 use crate::surface::{Surface, drop_tip_mm};
 use crate::{CamError, WarningCode};
 use dc_geometry::{Point, Point3, Polyline, Transform, Vertex, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::{sample_pocket, sample_project, sample_tab};
 use dc_project::{
     Boundary, InstanceId, Operation, OperationId, PocketOp, ProfileOp, Project, Side,
@@ -35,7 +36,7 @@ fn pocket(id: &str, targets: &[&str], depth_mm: f64) -> Operation {
     Operation::Pocket(PocketOp {
         id: OperationId::new(id),
         targets: targets.iter().map(|t| InstanceId::new(*t)).collect(),
-        depth_mm: Some(depth_mm),
+        depth: Some(Depth::Mm(depth_mm)),
         ..sample_pocket()
     })
 }
@@ -434,7 +435,7 @@ fn a_pocket_under_part_of_it_does_not() {
     let Operation::Pocket(no_depth) = &mut project.operations[0] else {
         panic!("a Pocket");
     };
-    no_depth.depth_mm = None;
+    no_depth.depth = None;
     assert_approx_eq!(
         Surface::of_finish(&project, &finish).unwrap().floor_z_mm(),
         5.0,

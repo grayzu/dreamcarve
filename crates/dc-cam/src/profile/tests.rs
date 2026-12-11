@@ -15,6 +15,7 @@ use crate::test_support::assert_safe;
 use crate::toolpath::{Move, MoveKind};
 use crate::warning::WarningCode;
 use dc_geometry::{EPS_MM, Point, Polyline, Transform, Vertex, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     CornerRelief, DefinitionId, Entry, FeatureDefinition, FeatureInstance, InstanceId, LastPass,
@@ -95,13 +96,14 @@ fn ring_project(hole_radius_mm: f64) -> Project {
 /// steps (the tool's step-down), no tabs.
 fn profile_op(project: &Project, side: Side, direction: CutDirection) -> ProfileOp {
     ProfileOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Profile".into(),
         enabled: true,
         targets: project.instances.iter().map(|i| i.id.clone()).collect(),
         tool: ToolId::new("t1"),
         side,
-        depth_mm: Some(THICKNESS_MM),
+        depth: Some(Depth::Mm(THICKNESS_MM)),
         step_down_mm: None,
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction,
@@ -1119,7 +1121,7 @@ fn operation_step_down_overrides_tool() {
 fn through_cut_goes_exactly_to_the_allowance() {
     let p = rect_project();
     let mut op = profile_op(&p, Side::Outside, CutDirection::Climb);
-    op.depth_mm = Some(THICKNESS_MM + 0.5);
+    op.depth = Some(Depth::Mm(THICKNESS_MM + 0.5));
     op.through_cut_allowance_mm = 0.5;
     let (tp, _) = generate(&p, &op);
     let lowest = tp.moves.iter().map(|m| m.to.z).fold(f64::MAX, f64::min);
@@ -1145,7 +1147,7 @@ fn a_cut_as_deep_as_the_stock_goes_the_allowance_further() {
         let (tp, _) = generate(&p, op);
         tp.moves.iter().map(|m| m.to.z).fold(f64::MAX, f64::min)
     };
-    op.depth_mm = Some(THICKNESS_MM);
+    op.depth = Some(Depth::Mm(THICKNESS_MM));
     op.through_cut_allowance_mm = 0.3;
     assert_approx_eq!(lowest(&op), -0.3, TOL);
     // The passes step down to it: the last is the through cut's floor.
@@ -1159,13 +1161,13 @@ fn a_cut_as_deep_as_the_stock_goes_the_allowance_further() {
     assert_eq!(z.len(), laps(&bottomed).len());
     op.through_cut_allowance_mm = 0.3;
     // A depth between the bottom and the allowance is a through cut too.
-    op.depth_mm = Some(THICKNESS_MM + 0.1);
+    op.depth = Some(Depth::Mm(THICKNESS_MM + 0.1));
     assert_approx_eq!(lowest(&op), -0.3, TOL);
     // Short of the bottom, it is as deep as it says.
-    op.depth_mm = Some(THICKNESS_MM - 0.5);
+    op.depth = Some(Depth::Mm(THICKNESS_MM - 0.5));
     assert_approx_eq!(lowest(&op), 0.5, TOL);
     // No allowance: to the bottom and no further.
-    op.depth_mm = Some(THICKNESS_MM);
+    op.depth = Some(Depth::Mm(THICKNESS_MM));
     op.through_cut_allowance_mm = 0.0;
     assert_approx_eq!(lowest(&op), 0.0, TOL);
 }
@@ -1185,7 +1187,7 @@ fn missing_thickness_or_depth_is_an_error() {
 
     let p = rect_project();
     let mut op = profile_op(&p, Side::Outside, CutDirection::Climb);
-    op.depth_mm = None;
+    op.depth = None;
     assert_eq!(
         generate_profile(&p, &op).unwrap_err(),
         CamError::MissingDepth {
@@ -1477,7 +1479,7 @@ fn star_and_its_hole_cut_in_one_operation() {
     let p = star_with_hole_project();
     let op = ProfileOp {
         targets: vec![InstanceId::new("i1"), InstanceId::new("i2")],
-        depth_mm: Some(12.0),
+        depth: Some(Depth::Mm(12.0)),
         step_down_mm: Some(4.0),
         through_cut_allowance_mm: 0.01,
         tabs: Some(TabSpec {
@@ -1564,7 +1566,7 @@ fn star_with_tabs_placed_only_on_the_star_lifts_only_on_the_star() {
     let mut p = star_with_hole_project();
     let op = ProfileOp {
         targets: vec![InstanceId::new("i1"), InstanceId::new("i2")],
-        depth_mm: Some(12.0),
+        depth: Some(Depth::Mm(12.0)),
         step_down_mm: Some(4.0),
         through_cut_allowance_mm: 0.01,
         tabs: None,
@@ -3202,7 +3204,7 @@ fn stock_to_leave(stock_to_leave_mm: f64) -> LastPass {
 /// 0.5 mm last pass stock to leave.
 fn last_pass_op(p: &Project, side: Side) -> ProfileOp {
     ProfileOp {
-        depth_mm: Some(LAST_STOCK_MM),
+        depth: Some(Depth::Mm(LAST_STOCK_MM)),
         step_down_mm: Some(4.0),
         last_pass: Some(stock_to_leave(STOCK_TO_LEAVE_MM)),
         ..profile_op(p, side, CutDirection::Climb)
@@ -4333,7 +4335,7 @@ fn last_pass_flattened_hole_edge_feed() {
 fn last_pass_on_a_one_pass_cut_warns_unused() {
     let p = rect_project();
     let op = ProfileOp {
-        depth_mm: Some(2.0),
+        depth: Some(Depth::Mm(2.0)),
         ..profile_op(&p, Side::Outside, CutDirection::Climb)
     };
     let (plain, plain_warnings) = generate(&p, &op);
@@ -4604,7 +4606,7 @@ fn no_last_pass_is_byte_identical() {
     }
     // One pass in all: the last pass is the cut, as without one.
     let deep = ProfileOp {
-        depth_mm: Some(2.0),
+        depth: Some(Depth::Mm(2.0)),
         ..op.clone()
     };
     let (one, _) = generate(&p, &deep);
@@ -5494,7 +5496,7 @@ fn later_ramp_keeps_to_the_trench_the_pass_above_cut_below_the_top() {
     tool.plunge_mm_min = Some(2_633.305_020_598_756_5);
     tool.step_down_mm = Some(0.415_478_759_066_539_8);
     let op = ProfileOp {
-        depth_mm: Some(1.009_782_134_478_237_6),
+        depth: Some(Depth::Mm(1.009_782_134_478_237_6)),
         safe_z_mm: 1.0,
         entry: Entry::Ramp {
             angle_deg: 1.334_494_957_255_164,

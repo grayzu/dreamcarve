@@ -9,6 +9,7 @@ use super::*;
 use crate::test_support::assert_safe;
 use crate::warning::WarningCode;
 use dc_geometry::{Polyline, Transform, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     CutDirection, DefinitionId, FeatureDefinition, FeatureInstance, InstanceId, Operation,
@@ -109,12 +110,13 @@ fn circles(diameter_mm: f64, centres: &[(f64, f64)]) -> Project {
 /// through-cut allowance, climb, pitch from the tool.
 fn bore_op(project: &Project) -> BoreOp {
     BoreOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Screw holes".into(),
         enabled: true,
         targets: project.instances.iter().map(|i| i.id.clone()).collect(),
         tool: ToolId::new("t1"),
-        depth_mm: Some(12.0),
+        depth: Some(Depth::Mm(12.0)),
         pitch_mm: None,
         direction: CutDirection::Climb,
         stock_to_leave_mm: 0.0,
@@ -587,7 +589,7 @@ fn depth_beyond_bottom_needs_allowance() {
         matches!(err, CamError::BelowMaterialBottom { .. }),
         "{err:?}"
     );
-    op.depth_mm = Some(THICKNESS_MM);
+    op.depth = Some(Depth::Mm(THICKNESS_MM));
     let (toolpath, _) = generate(&p, &op);
     let lowest = toolpath
         .moves

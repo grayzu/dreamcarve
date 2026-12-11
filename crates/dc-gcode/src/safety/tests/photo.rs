@@ -17,6 +17,7 @@ use crate::emit::{EmitOp, ProgramSplit, emit_programs};
 use crate::parse::{CycleModel, parse_program_with};
 use dc_cam::RunLabel;
 use dc_geometry::{Polyline, Transform};
+use dc_project::Depth;
 use dc_project::test_support::{
     gradient_bitmap, photo_project, sample_photo_v_carve, sample_pocket, tool_v_bit_90,
 };
@@ -221,7 +222,7 @@ fn with_pocket(mut project: Project, depth_mm: f64) -> Project {
         0,
         Operation::Pocket(PocketOp {
             targets: vec![InstanceId::new("i9")],
-            depth_mm: Some(depth_mm),
+            depth: Some(Depth::Mm(depth_mm)),
             ..sample_pocket()
         }),
     );

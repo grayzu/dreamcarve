@@ -22,6 +22,7 @@ use dc_geometry::{
     Contour, EPS_MM, FLATTEN_TOLERANCE_DEFAULT_MM, Point, Point3, Polyline, Rect, Region,
     Transform, area_mm2, assert_approx_eq, difference, intersection, nest, offset,
 };
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     ClearanceStrategy, CornerRelief, DefinitionId, Entry, FeatureDefinition, FeatureInstance,
@@ -127,6 +128,7 @@ fn island_project() -> Project {
 /// tool's 2 mm steps, 40 % step-over, wall pass last, plunging.
 fn pocket_op(project: &Project, direction: CutDirection) -> PocketOp {
     PocketOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Pocket".into(),
         enabled: true,
@@ -134,7 +136,7 @@ fn pocket_op(project: &Project, direction: CutDirection) -> PocketOp {
         tool: ToolId::new("t1"),
         strategy: ClearanceStrategy::Offset,
         wall_pass: WallPass::Last,
-        depth_mm: Some(DEPTH_MM),
+        depth: Some(Depth::Mm(DEPTH_MM)),
         step_down_mm: None,
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         step_over_fraction: Some(0.4),
@@ -462,7 +464,7 @@ fn pocket_even_passes_cut_rings_and_wall_at_equal_depths() {
             && (r.bounds.max.y - tool_centre.max.y).abs() <= RING_TOL
     };
     let mut op = pocket_op(&p, CutDirection::Climb);
-    op.depth_mm = Some(5.0);
+    op.depth = Some(Depth::Mm(5.0));
     op.step_down_mm = Some(2.0);
     for (passes, expected) in [
         (
@@ -1256,7 +1258,7 @@ fn step_down_from_tool_when_operation_unset() {
 fn depth_below_bottom_is_error() {
     let p = rect_project();
     let mut op = pocket_op(&p, CutDirection::Climb);
-    op.depth_mm = Some(THICKNESS_MM + 0.5);
+    op.depth = Some(Depth::Mm(THICKNESS_MM + 0.5));
     assert!(matches!(
         generate_pocket(&p, &op).unwrap_err(),
         CamError::BelowMaterialBottom { .. }
@@ -1274,12 +1276,12 @@ fn depth_below_bottom_is_error() {
 fn a_pocket_as_deep_as_the_stock_goes_the_allowance_further() {
     let p = rect_project();
     let mut op = pocket_op(&p, CutDirection::Climb);
-    op.depth_mm = Some(THICKNESS_MM);
+    op.depth = Some(Depth::Mm(THICKNESS_MM));
     op.through_cut_allowance_mm = 0.3;
     let (tp, _) = generate(&p, &op);
     let lowest = tp.moves.iter().map(|m| m.to.z).fold(f64::MAX, f64::min);
     assert_approx_eq!(lowest, -0.3, TOL);
-    op.depth_mm = Some(THICKNESS_MM - 1.0);
+    op.depth = Some(Depth::Mm(THICKNESS_MM - 1.0));
     let (tp, _) = generate(&p, &op);
     let lowest = tp.moves.iter().map(|m| m.to.z).fold(f64::MAX, f64::min);
     assert_approx_eq!(lowest, 1.0, TOL);
@@ -3631,7 +3633,7 @@ fn raster_link_never_cuts_an_island_corner() {
     let diameter_mm = 1.644_546_628_706_222_7;
     p.tools[0].diameter_mm = diameter_mm;
     let op = PocketOp {
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         step_over_fraction: Some(0.135_681_152_562_577_37),
         ..raster_op(
             &p,
@@ -3735,7 +3737,7 @@ fn ring_vertex_count_stays_bounded() {
     let mut p = project(blob_islands(), &[("i1", at_20_20())]);
     p.tools[0].diameter_mm = 2.0 * BLOB_RADIUS_MM;
     let op = PocketOp {
-        depth_mm: Some(1.0),
+        depth: Some(Depth::Mm(1.0)),
         ..pocket_op(&p, CutDirection::Climb)
     };
     let (tp, _) = generate(&p, &op);

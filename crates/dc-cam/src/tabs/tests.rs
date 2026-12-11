@@ -14,6 +14,7 @@ use crate::test_support::assert_safe;
 use crate::toolpath::{MoveKind, Toolpath};
 use crate::warning::WarningCode;
 use dc_geometry::{EPS_MM, Point, Point3, Transform, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     CornerRelief, CutDirection, DefinitionId, Entry, FeatureDefinition, FeatureInstance,
@@ -102,13 +103,14 @@ fn job(
         z_bottom_mm: Some(0.0),
     }];
     let op = ProfileOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Cut out".into(),
         enabled: true,
         targets: vec![InstanceId::new("i1")],
         tool: ToolId::new("t1"),
         side,
-        depth_mm: Some(THICKNESS_MM),
+        depth: Some(Depth::Mm(THICKNESS_MM)),
         step_down_mm: Some(4.0),
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Climb,
@@ -1276,7 +1278,7 @@ fn smooth_tab_down_slope_is_plunge_limited() {
 fn tabs_above_cut_depth_warn() {
     // The cut stops at Z 6, above a 3 mm tab: the tabs never apply.
     let (p, mut op) = coaster(Some(four_rect_tabs()));
-    op.depth_mm = Some(6.0);
+    op.depth = Some(Depth::Mm(6.0));
     let (tp, warnings) = generate(&p, &op);
     assert_eq!(codes(&warnings), vec![WarningCode::TabsOutsideCutRange]);
     assert_eq!(warnings[0].op().map(OperationId::as_str), Some("o1"));

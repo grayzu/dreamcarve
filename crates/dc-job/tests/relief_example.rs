@@ -30,6 +30,7 @@ mod common;
 use dc_import::model::{MeshBody, MeshFile, RawMesh};
 use dc_job::model::{MeshChoice, is_open, placement};
 use dc_job::project_from;
+use dc_project::Depth;
 use dc_project::{MeshUnits, Operation, PostProcessorRef, Project, Units, UpAxis, validate};
 
 use common::{load_dcv, repo_root};
@@ -160,7 +161,7 @@ fn example() -> Project {
     cut_out.id = dc_project::OperationId::new("op1");
     cut_out.tool = tool.id.clone();
     cut_out.targets = vec![project.instances[0].id.clone()];
-    cut_out.depth_mm = project.stock.thickness_mm;
+    cut_out.depth = project.stock.thickness_mm.map(Depth::Mm);
     project.heights = plaque.heights.clone();
     project.tools.push(tool);
     project.operations.push(Operation::Profile(cut_out));
@@ -184,14 +185,9 @@ fn the_relief_example_is_built_from_code() {
         std::fs::write(&path, &text).expect("written");
     }
     let committed = std::fs::read_to_string(&path).expect("the committed example");
-    // Committed at format 33, which 34 reads unchanged: the version
-    // line differs, and the lines 34 gave Profiles and carves.
+    // Format 34 changes only the version line of a file of 33.
     assert!(
-        committed.replacen(
-            "\"version\": 33,",
-            &format!("\"version\": {},", dc_project::CURRENT_VERSION),
-            1
-        ) == dc_project::test_support::without_format_34_lines(&text),
+        dc_project::test_support::at_current_version(&committed) == text,
         "tests/fixtures/relief.dcv is not what this test builds; run it with DC_BLESS=1"
     );
 

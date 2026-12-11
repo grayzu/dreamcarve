@@ -301,7 +301,10 @@ fn two_sided_v33_loads_and_saves_the_same() {
     assert_eq!(loaded.project, two_sided_project());
     assert_eq!(loaded.problems, vec![]);
     assert_eq!(loaded.notes, vec![]);
-    assert_eq!(save(&loaded.project).unwrap(), at_current(&text));
+    assert_eq!(
+        save(&loaded.project).unwrap(),
+        crate::test_support::at_current_version(&text)
+    );
     assert_eq!(
         new_keys_in(&text),
         vec![
@@ -368,26 +371,10 @@ fn relief_v33_is_still_what_it_was() {
             .all(|op| op.past_edge_mm().unwrap_or(0.0).abs() <= 0.0)
     );
     assert_eq!(validate(project), vec![]);
-    assert_eq!(saved_as_33(&save(project).unwrap()), at_current(&text));
-}
-
-/// `saved`, as `save` writes a project now, without the lines format 34
-/// gave its Profiles and carves (both-ways and carved-inlay design
-/// addendum, "Data model"), to compare with a file written before.
-fn saved_as_33(saved: &str) -> String {
-    crate::test_support::without_format_34_lines(saved)
-}
-
-/// `text`, a file written at format 33, as `save` writes it now but for
-/// the lines [`saved_as_33`] takes out: the step from 33 to 34 changes
-/// the version line, and adds those (contour heightmap design addendum,
-/// "Format 34"). Any other file as it is.
-fn at_current(text: &str) -> String {
-    text.replacen(
-        "\"version\": 33,",
-        &format!("\"version\": {},", crate::CURRENT_VERSION),
-        1,
-    )
+    assert_eq!(
+        save(project).unwrap(),
+        crate::test_support::at_current_version(&text)
+    );
 }
 
 /// Capability 169 over every project file the repository commits: the
@@ -422,8 +409,8 @@ fn every_committed_project_file_saves_what_it_saved() {
         if path.ends_with("book/spoon.dcv") {
             assert!(loaded.project.stock.sides.is_two());
             assert_eq!(
-                saved_as_33(&saved),
-                saved_as_33(&at_current(&String::from_utf8_lossy(&bytes))),
+                saved,
+                crate::test_support::at_current_version(&String::from_utf8_lossy(&bytes)),
                 "{}",
                 path.display()
             );
@@ -438,16 +425,19 @@ fn every_committed_project_file_saves_what_it_saved() {
         );
         let again = load(saved.as_bytes()).unwrap();
         assert_eq!(save(&again.project).unwrap(), saved, "{}", path.display());
-        let text = at_current(&String::from_utf8_lossy(&bytes));
+        let text = crate::test_support::at_current_version(&String::from_utf8_lossy(&bytes));
+        // A file of format 33 or 34 that uses none of 34's features: 34
+        // changes only its version line (twins and through, and contour
+        // heightmap, design addenda, "Format 34").
         if text.contains(&format!("\"version\": {},", crate::CURRENT_VERSION)) {
             // A file of the current version is one `save` wrote: it is
-            // its own bytes.
+            // its own bytes but for the version line.
             current += 1;
             // A file `save` wrote is its own bytes. Thirteen of the
             // golden corpus's and the CLI's are laid out by hand or by
             // another writer (a list on one line, a vertex on four) and
             // are not; those are held to the rest of this test.
-            if saved_as_33(&saved) == saved_as_33(&text) {
+            if saved == text {
                 same_bytes += 1;
             }
         }
@@ -462,8 +452,8 @@ fn every_committed_project_file_saves_what_it_saved() {
         let text = std::fs::read_to_string(v33(name)).unwrap();
         let loaded = load(text.as_bytes()).unwrap();
         assert_eq!(
-            saved_as_33(&save(&loaded.project).unwrap()),
-            at_current(&text),
+            save(&loaded.project).unwrap(),
+            crate::test_support::at_current_version(&text),
             "{name}"
         );
     }

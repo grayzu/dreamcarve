@@ -17,6 +17,7 @@ use crate::emit::{EmitOp, ProgramSplit, emit_programs};
 use crate::parse::{CycleModel, parse_program_with};
 use dc_cam::RunLabel;
 use dc_geometry::{Polyline, Transform, Vertex};
+use dc_project::Depth;
 use dc_project::test_support::{sample_pocket, sample_v_carve, tool_6_35_upcut, tool_v_bit_90};
 use dc_project::{
     ClearanceStrategy, ClearingPass, CutDirection, DefinitionId, Entry, FeatureDefinition,
@@ -222,7 +223,7 @@ fn tip_below_the_cone_height_fails_s17() {
 fn cleared_at_2mm() -> (Project, VCarveOp) {
     let op = carve_with(|op| op.start_depth_mm = 2.0);
     let pocket = PocketOp {
-        depth_mm: Some(2.0),
+        depth: Some(Depth::Mm(2.0)),
         ..sample_pocket()
     };
     let project = sample_with(vec![
@@ -422,7 +423,7 @@ fn shank_engagement_from_the_stock_top_fails_s17() {
 fn shank_engagement_from_a_cleared_start_plane_passes() {
     let op = deep_start(false);
     let pocket = PocketOp {
-        depth_mm: Some(4.0),
+        depth: Some(Depth::Mm(4.0)),
         ..sample_pocket()
     };
     let project = thick_with(vec![
@@ -769,7 +770,7 @@ fn generated_v_carves_pass_s17() {
     pocketed.operations = vec![Operation::Pocket(PocketOp {
         id: OperationId::new("o2"),
         targets: vec![InstanceId::new("ip")],
-        depth_mm: Some(2.0),
+        depth: Some(Depth::Mm(2.0)),
         ..sample_pocket()
     })];
     let mut cleared = carve_of(&small, "t2", |op| op.start_depth_mm = 2.0);
@@ -832,11 +833,12 @@ fn s17_uses_no_generator() {
         "carved::Limits",
         "carved::OnSurface",
     ];
-    const RULES: [&str; 5] = [
+    const RULES: [&str; 6] = [
         "dc_cam::last_pass_step_reach_mm",
         "dc_cam::placed_tabs::place",
         "dc_cam::placed_tabs::place_shared",
         "dc_cam::surface::Held::Loose",
+        "dc_cam::surface::Part::Shape",
         "dc_cam::surface::holding",
     ];
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

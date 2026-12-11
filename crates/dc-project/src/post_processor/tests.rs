@@ -467,7 +467,10 @@ fn project_post_processor_round_trips() {
     let loaded = crate::load(CURRENT_FIXTURE.as_bytes()).unwrap();
     let block = serde_json::to_string_pretty(&loaded.project.post_processor).unwrap();
     assert_eq!(block, REFERENCE_BLOCK);
-    assert_eq!(crate::save(&loaded.project).unwrap(), CURRENT_FIXTURE);
+    assert_eq!(
+        crate::save(&loaded.project).unwrap(),
+        crate::test_support::at_current_version(CURRENT_FIXTURE)
+    );
 }
 
 /// `CURRENT_FIXTURE` with `from` replaced by `to`, loaded.

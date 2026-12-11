@@ -40,7 +40,7 @@ fn round_trip_keeps_unset_options() {
     p.stock.thickness_mm = None;
     let op = profile_mut(&mut p);
     op.tabs = None;
-    op.depth_mm = None;
+    op.depth = None;
     let loaded = load(save(&p).unwrap().as_bytes()).unwrap();
     assert_eq!(loaded.project, p);
 }
@@ -127,7 +127,7 @@ fn option_fields_serialize_as_null() {
     p.stock.thickness_mm = None;
     let op = profile_mut(&mut p);
     op.tabs = None;
-    op.depth_mm = None;
+    op.depth = None;
     let text = save(&p).unwrap();
     assert!(text.contains("\"thickness_mm\": null"), "{text}");
     assert!(text.contains("\"depth_mm\": null"), "{text}");
@@ -2009,7 +2009,7 @@ fn countersink_cycle_round_trips() {
     p.tools.push(tool_v_bit_90());
     let mut drill = sample_drill();
     drill.tool = ToolId::new("t2");
-    drill.depth_mm = None;
+    drill.depth = None;
     drill.cycle = DrillCycle::Countersink {
         diameter_mm: 6.0,
         start_depth_mm: 4.0,

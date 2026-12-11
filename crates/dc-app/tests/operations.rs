@@ -24,6 +24,7 @@ use dc_app::editor::fields;
 use dc_app::operations::{self, Kind, Status};
 use dc_app::test_support::Harness;
 use dc_app::{Command, Selection, StrKey, Strings};
+use dc_project::Depth;
 use dc_project::{InstanceId, Operation, OperationId, Project, Tool, ToolId, ToolKind, Units};
 use serde_json::Value;
 
@@ -139,7 +140,11 @@ fn add_targets_the_selection_with_cli_defaults() {
         added, expected,
         "init's Profile, the selection, the end mill"
     );
-    assert_eq!(added.depth_mm, None, "no depth of the app's own (S20)");
+    assert_eq!(
+        added.depth.and_then(Depth::mm),
+        None,
+        "no depth of the app's own (S20)"
+    );
     assert_eq!(
         harness.app.editing(),
         Some(&added.id),
@@ -235,7 +240,7 @@ fn add_targets_the_selection_with_cli_defaults() {
                 assert_eq!(value, &Value::Null, "{kind:?}'s {depth} is the user's");
             }
         }
-        assert_eq!(new.depth_mm(), None, "{kind:?} has no depth of its own");
+        assert_eq!(new.depth(), None, "{kind:?} has no depth of its own");
     }
 }
 
@@ -971,7 +976,7 @@ fn a_crossing_outline_is_located_where_it_crosses() {
     .expect("a Profile");
     let mut profile = profile;
     if let Operation::Profile(p) = &mut profile {
-        p.depth_mm = Some(3.0);
+        p.depth = Some(Depth::Mm(3.0));
         // The plaque's 1/4 end mill: its `Set me` would stop the job.
         p.tool = ToolId::new("t2");
     }

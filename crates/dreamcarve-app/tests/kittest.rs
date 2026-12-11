@@ -24,6 +24,7 @@ use common::{
     saved_form, scratch, shift_command_key, wgpu_adapter_available, window_commands,
 };
 use dc_app::Command;
+use dc_project::Depth;
 use dreamcarve_app::theme;
 use dreamcarve_shell::{GuiPrefs, Paths, gui_prefs};
 use eframe::egui;
@@ -4085,6 +4086,7 @@ fn five_hundred_shapes() -> dc_project::Project {
     let targets: Vec<InstanceId> = project.instances.iter().map(|i| i.id.clone()).collect();
     project.operations = vec![
         Operation::Pocket(PocketOp {
+            twin: None,
             id: OperationId::new("o1"),
             name: "Pocket".into(),
             enabled: true,
@@ -4092,7 +4094,7 @@ fn five_hundred_shapes() -> dc_project::Project {
             tool: ToolId::new("t1"),
             strategy: ClearanceStrategy::Offset,
             wall_pass: WallPass::Last,
-            depth_mm: Some(3.0),
+            depth: Some(Depth::Mm(3.0)),
             step_down_mm: None,
             depth_passes: dc_project::DepthPasses::FullStepsFirst,
             step_over_fraction: None,
@@ -4107,6 +4109,7 @@ fn five_hundred_shapes() -> dc_project::Project {
             face: dc_project::Face::Top,
         }),
         Operation::VCarve(VCarveOp {
+            twin: None,
             id: OperationId::new("o2"),
             name: "V-Carve".into(),
             enabled: true,
@@ -4389,7 +4392,11 @@ fn field_commits_on_blur_not_per_keystroke() {
     let dc_project::Operation::Profile(after) = operation_of(&h, "op4") else {
         panic!("still a Profile");
     };
-    assert_eq!(after.depth_mm, Some(9.5), "leaving the field writes it");
+    assert_eq!(
+        after.depth.and_then(Depth::mm),
+        Some(9.5),
+        "leaving the field writes it"
+    );
     assert_eq!(undo_steps(&h), steps + 1, "as one step");
     assert_eq!(h.state().app().undo_label(), Some("Set depth of “Cut out”"));
 
@@ -4406,7 +4413,11 @@ fn field_commits_on_blur_not_per_keystroke() {
     let dc_project::Operation::Profile(after) = operation_of(&h, "op4") else {
         panic!("still a Profile");
     };
-    assert_eq!(after.depth_mm, Some(9.5), "Escape writes nothing");
+    assert_eq!(
+        after.depth.and_then(Depth::mm),
+        Some(9.5),
+        "Escape writes nothing"
+    );
     assert_eq!(undo_steps(&h), steps + 1);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -4765,7 +4776,7 @@ fn warnings_row_focuses_its_field() {
     let dc_project::Operation::Profile(mut cut_out) = operation_of(&h, "op4") else {
         panic!("the plaque's Cut out is a Profile");
     };
-    cut_out.depth_mm = None;
+    cut_out.depth = None;
     h.state_mut()
         .app_mut()
         .run(dc_app::Command::UpdateOperation(
@@ -4803,7 +4814,11 @@ fn warnings_row_focuses_its_field() {
     let dc_project::Operation::Profile(after) = operation_of(&h, "op4") else {
         panic!("still a Profile");
     };
-    assert_eq!(after.depth_mm, Some(7.0), "the depth field had the focus");
+    assert_eq!(
+        after.depth.and_then(Depth::mm),
+        Some(7.0),
+        "the depth field had the focus"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

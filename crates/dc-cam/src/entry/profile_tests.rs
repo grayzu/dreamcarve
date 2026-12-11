@@ -25,6 +25,7 @@ use crate::toolpath::{MoveKind, Toolpath};
 use crate::warning::{Warning, WarningCode};
 use crate::{CamError, Move};
 use dc_geometry::{EPS_MM, Point, Point3, Polyline, Transform, Vertex, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::sample_project;
 use dc_project::{
     CornerRelief, DefinitionId, FeatureDefinition, FeatureInstance, InstanceId, MachiningOrder,
@@ -131,13 +132,14 @@ fn hole_project() -> Project {
 /// steps through the stock, no tabs.
 fn op(p: &Project, side: Side, entry: Entry) -> ProfileOp {
     ProfileOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Profile".into(),
         enabled: true,
         targets: p.instances.iter().map(|i| i.id.clone()).collect(),
         tool: ToolId::new("t1"),
         side,
-        depth_mm: Some(THICKNESS_MM),
+        depth: Some(Depth::Mm(THICKNESS_MM)),
         step_down_mm: None,
         depth_passes: dc_project::DepthPasses::FullStepsFirst,
         direction: CutDirection::Conventional,

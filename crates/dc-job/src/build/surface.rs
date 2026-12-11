@@ -322,7 +322,11 @@ fn pocket_cleared(
     floor_z_mm: f64,
     thickness_mm: f64,
 ) -> Vec<Region> {
-    let depth_mm = pocket.depth_mm.filter(|d| d.is_finite() && *d > 0.0);
+    let depth_mm = project
+        .stock
+        .resolve_depth_mm(pocket.depth, pocket.through_cut_allowance_mm)
+        .ok()
+        .filter(|d| d.is_finite() && *d > 0.0);
     let Some(depth_mm) = depth_mm else {
         return Vec::new();
     };

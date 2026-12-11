@@ -1,8 +1,9 @@
 # Phase 7 addendum: Twins and depths from the stock — Functional Spec
 
-**Status:** draft, amended 2026-12-10 with the maintainer's review
-comments: relinking twins, *To the middle*, the depth's choices kept
-out of the way, one twin each. Written 2026-12-09 at their request,
+**Status:** accepted 2026-12-10. Amended that day with the
+maintainer's review comments (relinking twins, *To the middle*, the
+depth's choices kept out of the way, one twin each, drawn parts never
+left loose) and their answers to every open question. Written 2026-12-09 at their request,
 from two notes of their end-to-end testing:
 
 1. *"Should be able to duplicate / sync top and bottom operations so
@@ -15,8 +16,10 @@ from two notes of their end-to-end testing:
 **Augments:** `two-sided.md` (capabilities 155–170, acceptance
 195–207, S28–S30), phase 1 acceptance 5 and S1 (the through cut), and
 `contour-heightmap.md` (171–187, 208–219, S31, slices 37–45), which
-ships in the same release. Numbering continues: capabilities 188–199,
-acceptance tests 220–229, safety rules S32–S33, slices 46–51.
+ships in the same release. Numbering: capabilities 188–199 and 223, acceptance tests 220–229
+and 248, safety rules S32, S33 and S36, slices 46–51 (200–214,
+230–239 and S34–S35 are `both-ways-and-carved-inlay.md`'s, 215–222
+and 240–247 `rough-leave-and-air-cuts.md`'s; renumbered 2026-12-10).
 **Decision records:** ADR-0002 (project format): one format bump,
 shared with the contour heightmap if both land in `v0.7.1` (199).
 ADR-0001 and ADR-0003 unchanged.
@@ -285,9 +288,9 @@ the bottom*: 0.5 mm. It stays 0.5 mm whatever the thickness.
      the cut, so a model a Profile or Pocket pair cuts round must be
      held by tabs, or the error stands on the bottom twin, which
      frees it. Each twin's tabs are its own (189); the check counts
-     each at the height it leaves. A Profile of drawn shapes is held
-     by its tabs as a through Profile on one side is (open question
-     16).
+     each at the height it leaves. A part of drawn shapes is asked
+     the same (223, the maintainer's decision of 2026-12-10, open
+     question 16).
      - An allowance of half the thickness or more would take the first
      side's cut through the stock before the turn, freeing the part
      with nothing cut from the other face. It is an error at the
@@ -417,6 +420,49 @@ the bottom*: 0.5 mm. It stays 0.5 mm whatever the thickness.
      refuses a twin with the window's words. `check` reports every
      Problem above. Refusals exit 1, usage errors 2, as `sides` does.
 
+### Drawn parts cut from both sides
+
+223. **A part of drawn shapes is never left loose.** In a two-sided
+     project with enabled operations on both sides, the never-loose
+     check (164, S29) asks of drawn parts as it asks of models (the
+     maintainer's decision of 2026-12-10, open question 16). A
+     **drawn part** is a closed drawn outline, not a model's, that an
+     enabled operation of either side cuts round from outside: the
+     target of a Profile set *Outside* or *On the line*, or an island
+     of a Pocket's target (a closed outline inside it that the Pocket
+     clears round). Twin Profiles, *To the middle*, Through from
+     either face and Pockets all cut round one; which side cut it
+     first does not matter.
+     - It is asked by the same check, with the same cells and the
+     same rule (`dc_cam::surface::holding`; S29's and the two-sided
+     design addendum's "The part is never left loose"): every enabled
+     operation of both sides is cut into the stock's cells in cut
+     order, each to its resolved depth (S32), and the part is held
+     only where the stock beside its outline is joined, through at
+     least 0.2 mm of web, to the stock's uncut border. A Profile's
+     placed tabs count where they stand, on their own side and at
+     their own height, as they do round a model; a skin left under
+     the cut (Leave, a plain depth short of the far face) holds it
+     all round.
+     - A drawn part nothing holds is an error on the operation that
+     frees it, **`shape_loose`**: *`Profile 2` would leave `Panel`
+     loose: add tabs to `Profile 2`, or leave a skin*. It stops
+     every export path, as `PartLoose` does: the Export dialog, the
+     window's Program Details, `dreamcarve export`, `build`, and the
+     emitter itself, which asks again whatever its caller checked.
+     Its **Place tabs** goes to the tabs of the Profile that cuts round
+     the part (the first such Profile of the side that frees it, else
+     of the other side), not to a model's tabs. A drawn part held in
+     one short place gets `part_on_one_tab`, as a model does.
+     - It is a new id, not `PartLoose`, because its fix is another
+     operation's: a model's tabs are the model's (163), a drawn part's
+     are its Profile's (155), and the words name a shape and a
+     Profile, not a model. `PartLoose` and its words are unchanged.
+     - A one-sided project, and a two-sided one whose enabled
+     operations are all on one side, are asked nothing new: a through
+     cut on one side is held by its tabs as before (phase 1), and
+     nothing changes in what they write.
+
 ## What is refused
 
 - A twin of a V-Carve, Engrave, Inlay or Photo V-Carve; a twin in a
@@ -428,7 +474,7 @@ allowance of half the thickness or more; `middle ±` anything typed.
 - Through or Leave on a countersink Drill, a V-Carve, an Inlay, a
 Photo V-Carve, or anything but an operation's final depth.
 - `stock + …` in a depth field; any other name or formula.
-- Exporting with any error above.
+- Exporting with any error above, `shape_loose` (223) included.
 
 ## Out of scope
 
@@ -512,6 +558,20 @@ stock's (195).
  Stock step's list. `sides copy`, `--unlinked`, `link`, `unlink`
  and the refused `move` give the window's project files and messages.
  Pictures of every state are in `docs/specs/phase-7/review/`.
+248. **A drawn part is never loose** (223, S36). Two-sided, 18 mm
+ stock, a drawn rectangle with an *Outside* Profile on the top and
+ its twin on the bottom, both *To the middle*: with no tabs,
+ `shape_loose` stands on the bottom twin and every export path
+ refuses (the Export dialog's build, `dreamcarve export`, the
+ emitter called directly); with two tabs on either twin it exports,
+ and the deepest Z of each program is the resolved depth. The same
+ with one Through Profile on the top and a surface operation on the
+ bottom (the error on the top Profile), and with a Pocket that
+ clears round an island. A Leave of 0.5 mm on either twin holds it.
+ *Place tabs* on the error opens the Profile's tabs. One-sided, the
+ same through Profile with no tabs exports as before. No committed
+ fixture raises it. A test that removes drawn parts from the check
+ (sabotage) fails by name.
 
 ## Safety requirements
 
@@ -539,6 +599,14 @@ written as an operation of its own side, by the code that does so
 today, so no program holds moves of both sides (S28). Twins whose
 shared settings differ stop export (`twin_differs`) rather than cut
 what the window shows as linked differently on each side.
+- **S36 A drawn part cut from both sides is never left loose.** In a
+two-sided project, S29's check asks of every drawn part (223) as of a
+model, from the same cells, the same resolved depths (S32) and the
+same 0.2 mm of web joined to the stock's uncut border; a Profile's
+tabs count where they stand. A drawn part nothing holds is
+`shape_loose`, which stops every export path, the emitter included,
+and is never cleared by a setting other than a tab, a skin or a
+depth.
 
 The Safety chapter gains a paragraph: Through follows the thickness
 you set, so measure the stock; a thickness set too large leaves a
@@ -585,11 +653,10 @@ Proposed entries:
 
 ## Exit criteria
 
-- [ ] Acceptance tests 220–229 green on macOS, then on all three
+- [ ] Acceptance tests 220–229 and 248 green on macOS, then on all three
 
   platforms in CI.
-- [ ] S32 and S33 have tests on written programs for all six
-
+- [ ] S32, S33 and S36 have tests on written programs for all six
   post-processors.
 - [ ] Every committed program and golden byte-equal (neither feature
 
@@ -608,35 +675,38 @@ failing.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | 46  | **Depths from the stock in the model**: format 34 and its step (shared with slice 40 if it lands first), the depth's four forms, the resolver (S32), `cut_depth_mm` and every depth reader through it, the Problems of 198 and of To the middle (195) | —           |
 | 47  | **Depths in the window and the CLI**: the field's resolved text, ⋯ menu and words; the unset note; the Stock step's list; `init`'s line                                                                                       | 46          |
-| 48  | **Twins in the model**: the `twin` field, `twin_*` Problems, `dc_job::sides` copy, link, unlink, delete and the shared-edit function (S33), `sides copy`, `sides link`, `sides unlink`, `move` refused                                          | 46 (format) |
+| 48  | **Twins in the model**: the `twin` field, `twin_*` Problems, `dc_job::sides` copy, link, unlink, delete and the shared-edit function (S33), `sides copy`, `sides link`, `sides unlink`, `move` refused; the drawn-part never-loose check (223, S36)                                        | 46 (format) |
 | 49  | **Twins in the window**: *Copy to the other side*, *Link to…*, *on both sides*, *Add twins*, the row glyph, the editor strip, edits to both, Delete both, the Design Tree hover                                                         | 48          |
-| 50  | **`depth_short_of_through`** (198), if the maintainer takes it (open question 9)                                                                                                                                            | 46          |
+| 50  | **`depth_short_of_through`** (198), which the maintainer took (open question 9)                                                                                                                                            | 46          |
 | 51  | **Book and review**: the sections, the spoon quick start redone with twins, review pictures; folded into slice 45's release audit                                                                                           | 47, 49      |
 
 
 ## Open questions
 
-Open unless marked. Recommendations are the author's; rows marked
-**Decided 2026-12-10** record the maintainer's review comments of that
-day, and the **Proposed** parts of them are this amendment's, for
-their confirmation.
+Every question is decided: the maintainer answered 1–16 on
+2026-12-10, and 17–19, raised while slices 46–48 were built, on
+2026-12-11. Where a row's answer has a **Proposed** part, the
+maintainer accepted it with the row.
 
 
-| #   | Question                                               | Options                                                                                                                                                  | Recommended                                                                                                                                                                                                                                                                                                  |
-| --- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | How does the bottom get the top's operations?          | (a) *Copy to the other side*, a one-shot copy that then drifts; (b) **twins** (188); (c) an operation with Face *Both*, one entry writing a run per side | **(b)**, which includes (a) by *Unlink* or `--unlinked`. (c) breaks "every operation belongs to one side" (155), which generation, the never-loose error's place, each side's order, S28 and the CLI's ids all rest on; (b) leaves every check and program as it is (S33).                                   |
-| 2   | Which kinds may have a twin?                           | all; surface only; 191's list                                                                                                                            | **191's list**: surface, Profile, Pocket, Drill, Bore. V-Carve, Engrave and Inlay would carve a mirror image.                                                                                                                                                                                                |
-| 3   | Own settings.                                          | 189's table; also share name and on/off                                                                                                                  | **189's table.**                                                                                                                                                                                                                                                                                             |
-| 4   | Both sides' surface operations in one step?            | no; *on both sides* in Add; also the *Add twins* note on turning to Two                                                                                  | **Both** (190), in place, no dialog.                                                                                                                                                                                                                                                                         |
-| 5   | Twins that disagree in a file.                         | error; re-sync from the top; warning                                                                                                                     | **Decided 2026-12-10** by the maintainer: **error** with the fixes in place (194), and **one twin each**: a pair is two operations of one kind on opposite sides naming each other. The window and CLI cannot make anything else; a file that does gets `twin_broken` naming the operations (199). |
-| 6   | How does a depth follow the stock?                     | (a) **Through**; (b) names and formulas kept in the file (`stock − 2`); (c) a fraction of the thickness; (d) measured from the bottom, as PureCutCNC     | **(a) with Leave**, which is (d) for the one case it is used for, and covers `stock − 2` as typed words. (b) reverses the 2026-11-25 decision that no formula is kept, needs a parser, units and errors in `dc-project`, and PureCutCNC's own formula field is never evaluated. (c) is rarely what is meant. |
-| 7   | Leave in `v0.7.1`, or Through only?                    | both; Through only                                                                                                                                       | **Both**: one resolver, and the onion skin is the other common case.                                                                                                                                                                                                                                         |
-| 8   | Typing a number into a Through field.                  | replaces it; asks first; keeps the link and refuses                                                                                                      | **Replaces it**, undo brings it back (the modern-UI rule; no question asked).                                                                                                                                                                                                                                |
-| 9   | Warn of a plain depth just short of the far face?      | no; under 1 mm; under a tenth of the thickness                                                                                                           | **Yes, under 1 mm (0.04 in)**, a warning. It catches the raised thickness of "Where this comes from". It adds a warning to old projects that leave a thin skin on purpose, which a Leave then silences.                                                                                                      |
-| 10  | A plain depth past the stock: a Problem in validation? | stays a generation error; error at the field                                                                                                             | **Error at the field** (`depth_past_stock`), with *Make it Through*.                                                                                                                                                                                                                                         |
-| 11  | *To the middle* for twins cut to meet?                 | no; a depth choice of half plus an overlap                                                                                                               | **Decided 2026-12-10** by the maintainer: **yes**, *To the middle*, a two-sided project's only, half the thickness plus the through-cut allowance (195). Proposed: the stock's middle, not a model's edge line (one depth all round; it is the edge line on upright walls); **not a silent default**, a depth being never defaulted, but offered first in the empty field and taken by *Copy to the other side* of a Through Profile or Pocket, as a Through from the top frees the part before the turn. |
-| 12  | The file's shape.                                      | depth as `"through"` / `{ "leave_mm" }` in `depth_mm`, or a separate key; `twin` absent or `null`                                                        | **In `depth_mm`** (with `"middle"`), one key so a depth cannot disagree with itself; **`twin` absent when none**, as `face`. The design addendum's to confirm. |
-| 13  | Relinking after Unlink without undo?                   | undo only; *Link to…*                                                                                                                                    | **Decided 2026-12-10** by the maintainer: **yes**, *Link to…* (192). Proposed: the invoked operation's settings win, the item counting what changes, one undo step, no dialog.                                                                                                                              |
-| 14  | How are the depth's choices offered?                   | radio buttons; a segmented control; an *Advanced* group; a ⋯ menu on the field                                                                           | **Decided 2026-12-10** by the maintainer: **not in the user's face.** One plain field showing the choice, its ⋯ menu as the Targets row's (196).                                                                                                                                                            |
-| 15  | Typed words in the depth field.                        | none; `through`, `stock`, `stock − n`                                                                                                                    | **Agreed 2026-12-10** by the maintainer (196), with `middle` and `mid` in a two-sided project. No arithmetic on `middle`: the overlap is the allowance.                                                                                                                                                       |
-| 16  | Should the never-loose check ask of drawn shapes cut to the middle? | no, tabs as on one side; yes                                                                                                                | Open. Proposed **no** for `v0.7.1`: the check asks of models (S29), and a Profile of drawn shapes is held by its tabs as a through Profile is on one side. A twin pair with no tabs frees such a part on the bottom pass.                                                                                    |
+| # | Question | Options | Answer |
+| --- | --- | --- | --- |
+| 1 | How does the bottom get the top's operations? | (a) *Copy to the other side*, a one-shot copy that then drifts; (b) **twins** (188); (c) an operation with Face *Both*, one entry writing a run per side | **Agreed 2026-12-10** by the maintainer: **(b)**, which includes (a) by *Unlink* or `--unlinked`. (c) breaks "every operation belongs to one side" (155), which generation, the never-loose error's place, each side's order, S28 and the CLI's ids all rest on; (b) leaves every check and program as it is (S33). |
+| 2 | Which kinds may have a twin? | all; surface only; 191's list | **Agreed 2026-12-10** by the maintainer: **191's list**: surface, Profile, Pocket, Drill, Bore. V-Carve, Engrave and Inlay would carve a mirror image. |
+| 3 | Own settings. | 189's table; also share name and on/off | **Agreed 2026-12-10** by the maintainer: **189's table.** |
+| 4 | Both sides' surface operations in one step? | no; *on both sides* in Add; also the *Add twins* note on turning to Two | **Agreed 2026-12-10** by the maintainer: **both** (190), in place, no dialog. |
+| 5 | Twins that disagree in a file. | error; re-sync from the top; warning | **Decided 2026-12-10** by the maintainer: **error** with the fixes in place (194), and **one twin each**: a pair is two operations of one kind on opposite sides naming each other. The window and CLI cannot make anything else; a file that does gets `twin_broken` naming the operations (199). |
+| 6 | How does a depth follow the stock? | (a) **Through**; (b) names and formulas kept in the file (`stock − 2`); (c) a fraction of the thickness; (d) measured from the bottom, as PureCutCNC | **Agreed 2026-12-10** by the maintainer: **(a) with Leave**, which is (d) for the one case it is used for, and covers `stock − 2` as typed words. (b) reverses the 2026-11-25 decision that no formula is kept, needs a parser, units and errors in `dc-project`, and PureCutCNC's own formula field is never evaluated. (c) is rarely what is meant. |
+| 7 | Leave in `v0.7.1`, or Through only? | both; Through only | **Agreed 2026-12-10** by the maintainer: **both**: one resolver, and the onion skin is the other common case. |
+| 8 | Typing a number into a Through field. | replaces it; asks first; keeps the link and refuses | **Agreed 2026-12-10** by the maintainer: **replaces it**, undo brings it back (the modern-UI rule; no question asked). |
+| 9 | Warn of a plain depth just short of the far face? | no; under 1 mm; under a tenth of the thickness | **Agreed 2026-12-10** by the maintainer: **yes, under 1 mm (0.04 in)**, a warning. It catches the raised thickness of "Where this comes from". It adds a warning to old projects that leave a thin skin on purpose, which a Leave then silences. |
+| 10 | A plain depth past the stock: a Problem in validation? | stays a generation error; error at the field | **Agreed 2026-12-10** by the maintainer: **error at the field** (`depth_past_stock`), with *Make it Through*. |
+| 11 | *To the middle* for twins cut to meet? | no; a depth choice of half plus an overlap | **Decided 2026-12-10** by the maintainer: **yes**, *To the middle*, a two-sided project's only, half the thickness plus the through-cut allowance (195). With it: the stock's middle, not a model's edge line (one depth all round; it is the edge line on upright walls); **not a silent default**, a depth being never defaulted, but offered first in the empty field and taken by *Copy to the other side* of a Through Profile or Pocket, as a Through from the top frees the part before the turn. |
+| 12 | The file's shape. | depth as `"through"` / `{ "leave_mm" }` in `depth_mm`, or a separate key; `twin` absent or `null` | **Agreed 2026-12-10** by the maintainer: **in `depth_mm`** (with `"middle"`), one key so a depth cannot disagree with itself; **`twin` absent when none**, as `face`. The design addendum confirms it. |
+| 13 | Relinking after Unlink without undo? | undo only; *Link to…* | **Decided 2026-12-10** by the maintainer: **yes**, *Link to…* (192). With it: the invoked operation's settings win, the item counting what changes, one undo step, no dialog. |
+| 14 | How are the depth's choices offered? | radio buttons; a segmented control; an *Advanced* group; a ⋯ menu on the field | **Decided 2026-12-10** by the maintainer: **not in the user's face.** One plain field showing the choice, its ⋯ menu as the Targets row's (196). |
+| 15 | Typed words in the depth field. | none; `through`, `stock`, `stock − n` | **Agreed 2026-12-10** by the maintainer (196), with `middle` and `mid` in a two-sided project. No arithmetic on `middle`: the overlap is the allowance. |
+| 16 | Should the never-loose check ask of drawn shapes cut from both faces? | no, tabs as on one side; yes | **Decided 2026-12-10** by the maintainer: **yes**. In a two-sided project a drawn part (a closed drawn outline an operation cuts round from outside) is asked as a model is, by S29's check, held only through 0.2 mm of web joined to the stock's uncut border, a Profile's tabs counting where they stand; a drawn part nothing holds is `shape_loose` on every export path, its *Place tabs* going to the Profile's tabs (223, S36). One-sided projects are unchanged. |
+| 17 | *To the middle* from both faces: how far past the middle does each side cut? | each by the through-cut allowance, overlapping by twice it; the two sides sharing one allowance | **Decided 2026-12-11** by the maintainer: *"yes, cut past middle extends into each hemisphere of the model by the through cut threshold"*: **each side** cuts past the middle by its through-cut allowance, so a pair overlaps by **twice** the allowance (195), as built. |
+| 18 | A drawn part whose cut reaches the stock's edge (a cut-out as large as the board): is it asked by the drawn-part check (223)? | asked, and found loose; not asked, held by what holds the board | **Agreed 2026-12-11** by the maintainer (*"sounds fair"*): **not asked**; the book states it as a limit of the check. Design open question 6. |
+| 19 | Does a Profile's tab request count as tabs for the drawn-part check (223)? | only placed tabs; the request too, placed as every generator places it | **Agreed 2026-12-11** by the maintainer: **the request counts**, placed first as generation places it. |

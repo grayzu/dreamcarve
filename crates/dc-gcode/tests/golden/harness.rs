@@ -50,6 +50,7 @@
 //! a unified diff of the two programs, normalised as
 //! `docs/rust-guidelines.md` requires.
 
+use dc_project::Depth;
 use std::f64::consts::{PI, TAU};
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -2219,7 +2220,10 @@ fn rest_pocket(project: &Project) -> Result<(Point, Point, f64), String> {
         points.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max),
         points.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max),
     );
-    let depth = rest.depth_mm.ok_or("the rest pocket has a depth")?;
+    let depth = rest
+        .depth
+        .and_then(Depth::mm)
+        .ok_or("the rest pocket has a depth")?;
     Ok((min, max, -depth))
 }
 

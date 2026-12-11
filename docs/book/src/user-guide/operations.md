@@ -76,6 +76,11 @@ top-side operation is cut before any bottom-side one, whatever their
 places in the file; drag rows to order a side. A Photo V-Carve is cut
 from the top side only. A project with one side has no switch.
 
+An operation may have a **twin** on the other side, kept equal to it:
+**Copy to the other side** on a row's menu makes one, and a twin's row
+has a link glyph and the other side's name in grey
+([Twins](two-sided.md#twins)).
+
 ## Adding an operation
 
 1. Select the shapes the operation is to cut: on the Viewport, or from
@@ -213,6 +218,77 @@ this operation its own; a small arrow then appears in the field, **Use
 the tool's value**, which empties it again.
 
 ![The Panel pocket with a step-down of 8 typed: the Step-down field outlined in amber, with the arrow that goes back to the tool's value and a warning triangle inside it; the pointer rests on the triangle, and its tooltip reads "warning", then "operation `Panel` (`op3`) cuts 8 mm per pass, deeper than the 6.35 mm diameter of tool `1/4 end mill`; passes that deep can break the bit, so use a step-down of at most 6.35 mm", then the code step_down_above_diameter; a warning mark in the editor's header](figures/app/operations-field-warning.png)
+
+## Depth: a number, Through, Leave or To the middle
+
+The **Depth** of a Profile, a Pocket, an Engrave, a Bore or a plain
+Drill is one of four things. It stays one field: you see the depth in
+millimetres (or inches), with the choice in front of it in grey.
+
+| Choice | The field reads | It cuts |
+| --- | --- | --- |
+| A number | `12` | that far below the face it is cut from, as typed |
+| **Through** | *Through ·* `18.2` | the stock's thickness, and on by the **Through-cut allowance** (Depth group) |
+| **Leave at the bottom** | *Leave 0.50 mm ·* `17.5` | to that far above the far face of the stock, a skin |
+| **To the middle** | *To the middle ·* `9.2` | half the thickness and past it by the through-cut allowance; two-sided projects only |
+
+Through, Leave and To the middle are worked out from the **Thickness**
+on the Stock step each time they are read, so they follow it: measure
+the board again, type its thickness, and every such depth moves with
+it. A number does not.
+
+The choices are behind the **⋯** button at the right end of the Depth
+row. Its menu lists **Depth** (a number), **Through**, **Leave at the
+bottom** and, in a two-sided project, **To the middle**, each with what
+it means, the one chosen ticked. **Leave at the bottom** starts at
+0.5 mm (1/32 in in an inch project) and puts the cursor in the field
+to change it. Typing a number into the field makes the depth that
+number again; **Undo** brings the choice back.
+
+<!-- TODO(v0.7.1 pictures): a Profile's Depth row reading "Through · 18.2" with its ⋯ menu open: Depth, Through (ticked), Leave at the bottom and To the middle, each with its line. -->
+
+The field also takes words:
+
+| Type | It sets |
+| --- | --- |
+| `through` or `stock` | Through |
+| `stock - 0.5`, `stock − 1/32 in` | Leave 0.5 mm, Leave 1/32 in |
+| `middle` or `mid` | To the middle (two-sided projects only) |
+
+`stock + 1` is refused: how far past the stock a cut goes is the
+through-cut allowance's to say. So is `middle + 1`. No other name or
+formula is read, and the file keeps the choice, not the words.
+
+A depth is never filled in for you. A new operation's depth is empty
+and says **Required**; under it, one click sets **Through** or, in a
+two-sided project, **To the middle**, offered first.
+
+A countersink Drill's depth follows its tool and takes none of the
+choices. A V-Carve's, an Inlay's and a Photo V-Carve's depths are
+carving depths and take none either; nor does an Engrave take To the
+middle.
+
+**With no thickness** a Through, Leave or To the middle depth cannot
+be worked out. The field says *needs the stock's thickness*, nothing
+is drawn for the operation, and the one error is the unset thickness.
+
+**What is checked at the field.** A number deeper than the stock and
+its allowance is an error, `depth_past_stock`, with **Make it Through**.
+A Leave of the whole thickness is an error, `depth_leave_past_stock`. A
+number that leaves less than 1 mm (0.04 in) above the far face is a
+warning, `depth_short_of_through`, with **Make it Through** and **Leave
+this much**: it is either a through cut that no longer reaches, or a
+skin a Leave would keep. To the middle with an allowance of half the
+thickness or more would cut through from one side; it is an error,
+`depth_middle_through`.
+
+When you change the **Thickness** on the Stock step, the step lists
+under the field each operation whose plain depth went through at the
+old thickness and does not at the new one, *`Cut out` went through at
+12.00 mm and now leaves 0.70 mm*, with **Make it Through** for each
+and, for several, **Make all Through**. Each is one undo step.
+
+<!-- TODO(v0.7.1 pictures): the Stock step after the thickness is raised from 11.8 to 12.7 mm, the list under the field with Make it Through · Cut out. -->
 
 ## Problems at a field
 

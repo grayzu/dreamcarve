@@ -10,6 +10,7 @@ use crate::test_support::assert_safe;
 use crate::toolpath::{Move, MoveKind};
 use crate::warning::WarningCode;
 use dc_geometry::{Point3, Transform, assert_approx_eq};
+use dc_project::Depth;
 use dc_project::test_support::{profile_mut, sample_pocket, sample_project, sample_tab};
 use dc_project::{
     CutDirection, DefinitionId, Entry, FeatureDefinition, InstanceId, Lead, Side, StartAt,
@@ -773,7 +774,7 @@ fn a_profile_above_a_tab_does_not_cross_it() {
     let mut score = profile_mut(&mut p).clone();
     score.id = OperationId::new("o2");
     score.side = Side::OnLine;
-    score.depth_mm = Some(1.0);
+    score.depth = Some(Depth::Mm(1.0));
     let full = profile_mut(&mut p).clone();
     p.operations.push(Operation::Profile(score.clone()));
     assert!(crossed_by(&p, &score).unwrap().is_empty());

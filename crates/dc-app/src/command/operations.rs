@@ -95,7 +95,8 @@ pub(super) fn duplicate(project: &Project, id: &OperationId) -> Result<Project, 
     };
     let taken_ids: Vec<&str> = project.operations.iter().map(|o| o.id().as_str()).collect();
     let taken_names: Vec<&str> = project.operations.iter().map(Operation::name).collect();
-    let mut copy = original.clone();
+    // A copy is a plain operation, not a twin (capability 192).
+    let mut copy = original.clone().with_twin(None);
     rename(
         &mut copy,
         OperationId::new(super::instances::next_free_id(&taken_ids, "op")),

@@ -29,6 +29,7 @@ use crate::surface::{
 use crate::{CamError, Warning, WarningCode};
 use dc_geometry::mesh::shapes;
 use dc_geometry::{Point, Polyline, Transform, Vec2, Vertex};
+use dc_project::Depth;
 use dc_project::test_support::{sample_drill, sample_pocket, sample_project};
 use dc_project::{
     Boundary, DrillOp, Face, Flip, InstanceId, Operation, OperationId, PlacedTab, PocketOp,
@@ -65,9 +66,15 @@ fn job(project: &Project, past_top_mm: f64, past_bottom_mm: f64) -> Project {
     project
 }
 
-/// How the one model of `project` is held.
+/// How the one model of `project` is held. A part of drawn shapes some
+/// tests cut round it is asked too (twins-and-through capability 223),
+/// and is left out here.
 fn held(project: &Project) -> Holding {
-    let all = holding(project).unwrap();
+    let all: Vec<Holding> = holding(project)
+        .unwrap()
+        .into_iter()
+        .filter(|h| h.part == super::super::Part::Model)
+        .collect();
     let [one] = &all[..] else {
         panic!("one model is asked: {all:?}");
     };
@@ -100,7 +107,7 @@ fn profile(id: &str, face: Face, depth_mm: f64) -> ProfileOp {
         targets: vec![InstanceId::new("s")],
         tool: ToolId::new("t1"),
         side: Side::Outside,
-        depth_mm: Some(depth_mm),
+        depth: Some(Depth::Mm(depth_mm)),
         tabs: None,
         face,
         ..sample
@@ -619,7 +626,7 @@ fn a_pocket_round_the_model_is_counted() {
             Operation::Pocket(PocketOp {
                 id: OperationId::new("pk"),
                 targets: vec![InstanceId::new("frame"), InstanceId::new("s")],
-                depth_mm: Some(depth_mm),
+                depth: Some(Depth::Mm(depth_mm)),
                 ..sample_pocket()
             }),
             Operation::Profile(profile("pb", Face::Bottom, 0.5)),
@@ -925,8 +932,14 @@ fn a_drawn_outline_profiled_through_frees_the_model_inside_it() {
             assert_eq!(found.verdict, Held::Loose, "{case}: {found:?}");
             assert_eq!(freed_by(&found), Some("pf"), "{case}");
             let errors = loose_parts(&project).unwrap();
+            // The model, and the frame itself, a part of drawn shapes
+            // (twins-and-through capability 223), each freed by the frame's
+            // Profile.
             assert!(
-                matches!(&errors[..], [CamError::PartLoose { op, .. }] if op.as_str() == "pf"),
+                matches!(&errors[..], [
+                    CamError::PartLoose { op, .. },
+                    CamError::ShapeLoose { op: frame, .. },
+                ] if op.as_str() == "pf" && frame.as_str() == "pf"),
                 "{case}: {errors:?}"
             );
 
@@ -957,7 +970,7 @@ fn a_cut_across_a_model_tab_frees_what_it_held() {
             id: OperationId::new("pe"),
             targets: vec![InstanceId::new("east")],
             tool: ToolId::new("t1"),
-            depth_mm: Some(26.0),
+            depth: Some(Depth::Mm(26.0)),
             face: Face::Top,
             ..sample_pocket()
         }));
@@ -1023,7 +1036,7 @@ fn a_drill_through_a_tab_leaves_too_little_to_hold() {
                 id: OperationId::new("dr"),
                 targets: holes,
                 tool: ToolId::new(tool),
-                depth_mm: Some(26.0),
+                depth: Some(Depth::Mm(26.0)),
                 face: Face::Top,
                 allow_tool_wider_than_hole: true,
                 ..sample_drill()
@@ -1053,7 +1066,7 @@ fn an_operation_far_from_the_model_changes_nothing() {
             id: OperationId::new("pk"),
             targets: vec![InstanceId::new("far")],
             tool: ToolId::new("t1"),
-            depth_mm: Some(26.0),
+            depth: Some(Depth::Mm(26.0)),
             face: Face::Bottom,
             ..sample_pocket()
         }));

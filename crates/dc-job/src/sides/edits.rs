@@ -13,6 +13,7 @@
 //! words are the window's).
 
 use dc_geometry::{GeometryError, Polyline, Transform};
+use dc_project::Depth;
 use dc_project::{
     DefinitionId, Face, FeatureDefinition, FeatureInstance, Flip, Group, GroupId, InstanceId,
     ModelShape, ModelTab, Operation, OperationId, Project, Shape, Sides, TabId, ToolId, ToolKind,
@@ -48,6 +49,15 @@ pub enum SideEditError {
     UnknownOperation {
         /// The id that was named.
         id: OperationId,
+    },
+    /// An operation with a twin cannot move to the other side: both would
+    /// be on one side (twins-and-through capability 192).
+    #[error("it is linked to `{twin}` on the {side} side: unlink it first")]
+    Twinned {
+        /// Its twin's name.
+        twin: String,
+        /// Its twin's side.
+        side: &'static str,
     },
     /// The project has no instance with this id.
     #[error("the project has no shape `{id}`")]
@@ -299,6 +309,14 @@ pub fn move_to_side(
     let from = operation.face();
     if from == face {
         return Err(SideEditError::NothingToDo);
+    }
+    // A twin moved would put both on one side (twins-and-through 192).
+    if let Some(twin) = operation.twin() {
+        let other = project.operations.iter().find(|o| o.id() == twin);
+        return Err(SideEditError::Twinned {
+            twin: other.map_or_else(|| twin.as_str().to_owned(), |o| o.name().to_owned()),
+            side: other.map_or(face, Operation::face).as_str(),
+        });
     }
     let mut next = project.clone();
     if matches!(operation, Operation::Profile(_)) {
@@ -723,7 +741,7 @@ pub fn add_alignment_holes(
     }
     let mut drill = drill.clone();
     drill.targets = targets;
-    drill.depth_mm = Some(thickness_mm);
+    drill.depth = Some(Depth::Mm(thickness_mm));
     drill.face = Face::Top;
     drill.enabled = true;
     let at = next

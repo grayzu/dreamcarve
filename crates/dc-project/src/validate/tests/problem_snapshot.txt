@@ -1033,6 +1033,81 @@ severity: Error
 field: operations[o1].face
 message: operation `Portrait` (`o1`) is a Photo V-Carve on the bottom side, and a picture is carved from the top side only; move it to the top side
 
+code: depth_past_stock
+severity: Error
+field: operations[o1].depth_mm
+message: operation `Finish` (`o1`) is 18.5 mm deep, past the 18 mm stock and its through-cut allowance of 0.2 mm: make it Through, or set a depth of at most the thickness
+
+code: depth_short_of_through
+severity: Warning
+field: operations[o1].depth_mm
+message: operation `Finish` (`o1`) is 17.5 mm deep in 18 mm stock and leaves 0.5 mm above the far face: make it Through to cut through, or Leave that much to keep a skin
+
+code: depth_leave_past_stock
+severity: Error
+field: operations[o1].depth_mm
+message: operation `Finish` (`o1`) leaves 18 mm at the bottom of 18 mm stock, which is all of it: leave less than the thickness
+
+code: depth_middle_through
+severity: Error
+field: operations[o1].depth_mm
+message: operation `Finish` (`o1`): To the middle with an allowance of 10 mm goes through 18 mm stock from one side: keep the allowance under 9 mm
+
+code: depth_middle_one_sided
+severity: Error
+field: operations[o1].depth_mm
+message: operation `Finish` (`o1`): To the middle needs two sides; make it Through
+
+code: depth_choice_refused
+severity: Error
+field: operations[o1].depth_mm
+message: operation `Countersink` (`o1`) cannot cut Through: a countersink's depth follows its tool
+
+code: twin_broken
+severity: Error
+field: operations[o1].twin
+message: operation `Profile 1` (`o1`): it names `Profile 2` (bottom) as its twin, but `Profile 2` names `Profile 3`; unlink it
+
+code: twin_broken
+severity: Error
+field: operations[o1].twin
+message: operation `Profile 1` (`o1`): it names `Profile 2` (bottom) as its twin, but `Profile 2` names no twin; unlink it
+
+code: twin_broken
+severity: Error
+field: operations[o1].twin
+message: operation `Profile 1` (`o1`): it and `Profile 3` both name `Profile 2` (bottom): an operation has one twin; unlink it
+
+code: twin_broken
+severity: Error
+field: operations[o1].twin
+message: operation `Profile 1` (`o1`): it names `op9` as its twin, and there is no such operation; unlink it
+
+code: twin_broken
+severity: Error
+field: operations[o1].twin
+message: operation `Profile 1` (`o1`): it and `Profile 2` are both on the top side: twins are on opposite sides; unlink it
+
+code: twin_broken
+severity: Error
+field: operations[o1].twin
+message: operation `Profile 1` (`o1`): it is a Profile and `Pocket 2` a Pocket: twins are of one kind; unlink it
+
+code: twin_broken
+severity: Error
+field: operations[o1].twin
+message: operation `Profile 1` (`o1`): it names a twin in a one-sided project; unlink it
+
+code: twin_kind_refused
+severity: Error
+field: operations[o1].twin
+message: operation `Lettering` (`o1`) is a V-Carve, which cannot have a twin: it would carve the drawing's mirror image on the other side; unlink it
+
+code: twin_differs
+severity: Error
+field: operations[o1].twin
+message: operation `Profile 1` (`o1`) and its twin `Profile 2` differ in `safe_z_mm`: take the top's or the bottom's settings, or unlink them
+
 code: contour_depth_out_of_stock
 severity: Error
 field: instances[i1].z_top_mm

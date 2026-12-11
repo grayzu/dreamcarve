@@ -101,7 +101,9 @@ A **heightmap** in a two-sided project is a picture of a surface with
 nothing under it: seen from below it is its own flat base. A surface
 operation on the bottom side cuts it as a plane. Centre in thickness
 centres it as it does a mesh. It has no edge line, so it cannot carry
-tabs of its own.
+tabs of its own. A [contour heightmap](models.md#contour-heightmaps)
+is the same: the twin of its Surface Rough cuts its flat base, and a
+Profile round it from both faces holds it with the Profile's tabs.
 
 ## Alignment holes
 
@@ -229,6 +231,95 @@ face: a pocket on the back of a part profiled from the top lands under
 the part. A hole drilled from both sides meets itself. A climb cut is
 a climb cut on either side. A Pocket cleared on one side does not
 count as a cleared floor for a V-Carve on the other side.
+
+### Twins
+
+A two-sided job usually needs the same strategy on both faces: a
+Surface Rough and a Surface Finish from the top, and the same from the
+bottom. Make the bottom's as **twins** of the top's, and set them up
+once.
+
+A twin is an operation of the same kind on the other side whose
+settings are kept equal to its own. Change the step-over of either
+and the other changes too, in the same undo step; so does a tool
+replaced or a target added or removed. Each twin is still an
+operation of its own side: it has its own place in that side's list,
+is generated, checked, simulated and written to that side's programs
+as any operation is, and no program holds moves of both sides.
+
+**What each twin keeps as its own:** its side, its name, its on/off
+box, its place in the list, and a Profile's tabs and tab request.
+Everything else is shared: tool, targets, depth, step-down, step-over,
+strategy, direction, leaves, boundary, *Past the edge line*, entry,
+leads, corners, last pass, start point, through-cut allowance and
+safe Z. Two settings are copied with a change, because the bottom is
+a mirror of the top: **Left** and **Right** of an open path swap, so
+both cut the same side of the line in the wood; and a rest Pocket's
+*rest of* names the twin of the Pocket it rests on. Climb stays climb.
+
+**Which kinds.** Surface Rough, Surface Finish, Profile, Pocket, Drill
+and Bore may have a twin. A V-Carve, an Engrave or an Inlay may not:
+its twin would carve the drawing's mirror image on the back. Nor may a
+Photo V-Carve, which is cut from the top side only. An operation has
+at most one twin.
+
+**Making twins.** A row's right-click menu has **Copy to the other
+side**: the twin goes to the end of the other side's list with the same
+name, in one undo step, and the side switch stays where it was. In a
+two-sided project the Operations step's **Add** also lists **Surface
+Rough on both sides** and **Surface Finish on both sides**, which add
+the operation and its twin together. When the top side has surface
+operations with no twin, a note above the list says *2 surface
+operations have no twin on the bottom side*, with **Add twins**, one
+undo step, and a button that closes it for the session.
+
+**Seeing them.** A twin's row has a link glyph before its name and the
+other side, in grey, after it; resting the pointer on the glyph names
+the twin, and clicking it turns the side switch and opens the twin.
+Under a twin's editor header a line says *Twin of “Surface Rough 1” on
+the bottom side. Changes here change both, except the name, on/off,
+list place and tabs.*, with **Go to twin** and **Unlink**. The Design
+Tree's hover lists the operations that cut a shape with their side,
+*Surface Rough 1 (top), Surface Rough 1 (bottom)*.
+
+<!-- TODO(v0.7.1 pictures): the Operations step on the Top side with a twin's row (link glyph, "bottom" after its name) and its editor's strip with Go to twin and Unlink; and a row's menu with Link to… open, each item's line saying what it changes. -->
+
+**Ending and making a link.**
+
+- **Unlink**, on the row's menu or the editor's line, keeps both
+  operations with their settings; from then on they change apart.
+- **Delete** removes that twin only; the other stays, unlinked.
+  **Delete both**, on the row's menu, removes the pair.
+- **Duplicate**, Copy and Paste make a plain operation, not a twin.
+- **Move to the other side** is refused for a twin: *it is linked to
+  `<name>` on the bottom side: unlink it first*.
+- **Link to…**, on the row's menu of an operation with no twin, lists
+  the other side's operations of the same kind. Under each, in grey, it
+  says what linking changes on it (*Changes 3 settings: tool, depth,
+  step-over*, or *Nothing changes*). The operation whose menu you
+  opened wins: the one you choose takes its settings and keeps its own
+  name, on/off, place and tabs. One undo step. An operation that
+  already has a twin is listed greyed out with the reason.
+
+**A file that does not agree.** A twin link that names no operation,
+is not named back, is named by two operations, joins two operations on
+one side or of two kinds, or is in a one-sided project, is the error
+`twin_broken`; a twin of a V-Carve, Engrave, Inlay or Photo V-Carve is
+`twin_kind_refused`; twins whose shared settings differ (a file edited
+by hand) are `twin_differs`, naming the first setting. Each stops
+export. The operation's editor shows the error under its header with
+**Unlink**, and for `twin_differs` **Take the top's** and **Take the
+bottom's**. Nothing is put right without your click.
+
+**To the middle.** A Profile or a Pocket cut from both faces to meet
+uses the depth **To the middle** ([Operations in the
+app](operations.md#depth-a-number-through-leave-or-to-the-middle)):
+half the thickness, and past it by the through-cut allowance from each
+side, so a twin pair overlaps by twice the allowance and leaves no
+ridge; with an allowance of 0 they meet exactly. *Copy to the other
+side* of a Through Profile or Pocket reads *Copy to the other side, to
+the middle* and makes both To the middle: a Through cut from the top
+would free the part before the turn.
 
 ### Surface operations from both faces
 
@@ -473,6 +564,25 @@ What follows from that:
   names the model.
 - **A Profile round a drawn outline** that encloses the model cuts the
   whole island free unless that Profile has tabs.
+
+**Parts made of drawn shapes** are asked the same, in a project with
+operations on both sides. A drawn part is a closed drawn outline that
+an operation cuts round from outside: the target of a Profile set
+*Outside* or *On the line*, or an island inside a Pocket's outline that
+the Pocket clears round. Twin Profiles To the middle, a Through Profile
+from either face and Pockets all cut round one. It is held only where
+the stock beside its outline is joined, through 0.2 mm of web, to the
+stock's uncut border. A Profile's tabs count where they stand, on their
+own side and at their own height, and so does a tab request, placed as
+the Profile places it; a skin left under the cut (Leave, or a depth
+short of the far face) holds it all round. A drawn part nothing holds is
+an error on the operation that frees it, `shape_loose`: *`Profile 2`
+would leave `Panel` loose: add tabs to `Profile 2`, or leave a skin*.
+Nothing is exported for either side until it is held. Its **Place
+tabs** opens the Profile that cuts round the part, its tabs to set,
+not a model's. A project with one side, or with every operation on one
+side, is asked nothing new: a through Profile there is held by its tabs
+as always.
 - **Facing the whole stock** leaves no uncut border, so nothing holds
   the part and it is refused.
 - A model with a hole is held by its outer edge; a tab on the hole's
@@ -491,10 +601,11 @@ What it does not check, so you must:
 - **How strong a tab is.** 0.2 mm and 2 mm are the least that counts;
   whether your tabs hold the part against your bit in your wood is
   yours to judge. Keep them thick and wide.
-- **Parts made only of 2D shapes.** The check is for models. A part
-  cut out by a Profile from the top part-way and another from the
-  bottom the rest of the way is not checked for coming loose: give
-  those Profiles tabs, or leave an onion skin.
+- **A cut-out as large as the board.** A drawn part whose cut reaches
+  the stock's edge (a Profile round an outline the size of the stock)
+  leaves no uncut border round it, so it is held by what holds the
+  board, your clamps or screws, and the check does not ask of it.
+  Make sure they hold it after the second side.
 - **What it takes as removed.** A cut is taken where its bit may be,
   grown by half a cell, so it errs towards saying loose; a V-bit is
   taken through. The simulation shows what is really left.
@@ -621,6 +732,9 @@ same words ([Overview](overview.md#dreamcarve-sides)):
 | **Centre in thickness** in the model's Properties | `dreamcarve model set <dcv> <model> --centre` |
 | **Add alignment holes** | `dreamcarve sides holes <dcv> [--diameter <MM>] [--tool <ID>] [--allowance <MM>]` |
 | *Move to the bottom side* (or *top*) | `dreamcarve sides move <dcv> <op> top\|bottom` |
+| *Copy to the other side* | `dreamcarve sides copy <dcv> <op>`; with `--unlinked`, a plain copy, not a twin |
+| *Link to…* | `dreamcarve sides link <dcv> <op> <other>`: `<other>` takes `<op>`'s settings |
+| *Unlink* | `dreamcarve sides unlink <dcv> <op>` |
 | The Tab tool on a model | `dreamcarve tabs add <dcv> <shape> --at <X,Y> [--width <MM>] [--thickness <MM>]` |
 | A model tab's Delete | `dreamcarve tabs clear <dcv> --tab <id>`; `tabs list <dcv>` lists them |
 

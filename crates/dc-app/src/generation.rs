@@ -967,7 +967,7 @@ mod tests {
             "the project's name is no generator input"
         );
         let mut deeper = project.clone();
-        dc_project::test_support::profile_mut(&mut deeper).depth_mm = Some(5.0);
+        dc_project::test_support::profile_mut(&mut deeper).depth = Some(dc_project::Depth::Mm(5.0));
         assert_ne!(digest(&project, &op), digest(&deeper, &op));
         assert_ne!(
             digest(&project, &op),

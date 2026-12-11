@@ -104,6 +104,7 @@ pub(super) fn two_shapes() -> Project {
 /// stock top), `plug_depth_mm` `plug`, `margin_mm` `margin`.
 pub(super) fn inlay(side: Board, tool: &str, plug_mm: f64, margin_mm: f64) -> InlayOp {
     InlayOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Inlay".into(),
         enabled: true,

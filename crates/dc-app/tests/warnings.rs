@@ -217,7 +217,7 @@ fn located_rows_name_the_field() {
     let Some(Operation::Profile(profile)) = project.operations.first_mut() else {
         panic!("the sample starts with its Profile");
     };
-    profile.depth_mm = None;
+    profile.depth = None;
     let text = dc_project::save(&project).unwrap();
     let harness = generated("sample.dcv", text.as_bytes());
     let o1 = OperationId::new("o1");

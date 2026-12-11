@@ -16,6 +16,7 @@
 use super::*;
 use crate::emit::{EmitOp, ProgramSplit, emit_programs, side_lines};
 use dc_cam::{generate_pocket, generate_profile};
+use dc_project::Depth;
 use dc_project::test_support::{photo_project, sample_pocket};
 use dc_project::{Face, Flip, PostProcessorRef, SideError, Sides};
 
@@ -29,11 +30,11 @@ fn two_sided(flip: Flip) -> Project {
     let mut project = sample_project();
     project.stock.sides = Sides::Two { flip };
     if let Some(Operation::Profile(op)) = project.operations.first_mut() {
-        op.depth_mm = Some(3.0);
+        op.depth = Some(Depth::Mm(3.0));
         op.tabs = None;
     }
     let mut pocket = sample_pocket();
-    pocket.depth_mm = Some(2.0);
+    pocket.depth = Some(Depth::Mm(2.0));
     pocket.face = Face::Bottom;
     project.operations.push(Operation::Pocket(pocket));
     project

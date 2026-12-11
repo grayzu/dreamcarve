@@ -37,12 +37,14 @@
 //! ([`set_boundary`]).
 
 pub mod clearing;
+pub mod depth;
 pub mod fields;
 mod set;
 pub mod summary;
 pub mod surface;
 pub mod targets;
 
+use dc_project::Depth;
 use std::borrow::Cow;
 
 use dc_geometry::Point;
@@ -236,6 +238,15 @@ impl<'r> Slot<'r> {
                 .map(|v| number_text(self.row, v, project.display_units))
                 .unwrap_or_default()
         };
+        // A depth from the stock shows what it resolves to (S32): the
+        // choice itself is the muted prefix the panel draws.
+        if self.key == depth::KEY
+            && matches!(self.value(op), Some(Value::String(_) | Value::Object(_)))
+        {
+            return depth::shown_mm(project, op)
+                .map(|value_mm| number_text(self.row, value_mm, project.display_units))
+                .unwrap_or_default();
+        }
         match self.value(op) {
             Some(value @ Value::Number(_)) => number(&value),
             Some(Value::String(text)) => text,
@@ -292,7 +303,16 @@ impl<'r> Slot<'r> {
         op: &Operation,
         text: &str,
     ) -> Result<Option<Command>, CommandError> {
-        let value = parse(project, self.row, &self.key, text)?;
+        // The depth's words, read before the sums (capability 196).
+        let worded = if self.key == depth::KEY && matches!(self.row.kind, FieldKind::Length) {
+            depth::typed_value(project, op, text)?
+        } else {
+            None
+        };
+        let value = match worded {
+            Some(value) => value,
+            None => parse(project, self.row, &self.key, text)?,
+        };
         let empty = value.is_null();
         self.update(op, value).map_err(|e| {
             if empty {
@@ -908,13 +928,15 @@ pub fn notes(project: &Project, strings: &Strings, op: &Operation, slot: &Slot<'
             | Operation::Bore(_)
             | Operation::Drill(_),
         ) if slot.key() == "depth_mm" => {
-            let through = project.stock.thickness_mm.zip(op.depth_mm()).and_then(
-                |(thickness_mm, depth_mm)| {
-                    let cut_mm = op.cut_depth_mm(thickness_mm)?;
+            let through = project
+                .stock
+                .thickness_mm
+                .zip(op.depth().and_then(Depth::mm))
+                .and_then(|(thickness_mm, depth_mm)| {
+                    let cut_mm = op.cut_depth_mm(&project.stock)?;
                     (depth_mm >= thickness_mm - dc_geometry::EPS_MM)
                         .then_some(cut_mm - thickness_mm)
-                },
-            );
+                });
             match through {
                 Some(below_mm) if below_mm > dc_geometry::EPS_MM => {
                     vec![Note::hint(strings.fmt(
