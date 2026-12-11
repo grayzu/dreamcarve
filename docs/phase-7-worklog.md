@@ -2141,6 +2141,35 @@ spec it belongs to.
   (accepted 2026-12-11) is being built on the contour line in the
   second worktree; *Rough leave and air cuts* is a draft awaiting the
   maintainer's nine answers.
+- **v0.7.1's third feature, joined 2026-12-12.** *Both ways and an
+  inlay in a carved surface* (slices 52–58; spec accepted 2026-12-11,
+  design `both-ways-and-carved-inlay-design.md`): the Direction notes
+  and the lifting hint on a Parallel finish (measured: about 21 % on
+  the dome, not the 40 % first estimated); *Alternate direction* on
+  open-path Profiles; V-Carve and the Inlay's female *On the model's
+  surface* (depths from the carved surface, S35); the male board's
+  face as the turned-over surface (within 0.031 mm above it, never
+  below; the plug seats on its walls: wall gap ≤ 0.003 mm, floor gap
+  about 0.71 mm); the glue-up stop, the plug solid to the stock top
+  after it (S34, `RapidIntoPlug`), and the flush-up (the plug within
+  0.004 mm of the relief's own finish); the window, the book, a quick
+  start (*Inlay a star into a lens*) and CHANGELOG entries for all
+  three v0.7.1 features. It was built on the contour line, took the
+  phase branch in (`f2de764a`: one format 34, format-33 files compared
+  through `at_current_version`) and the phase branch was fast-forwarded
+  to it (`a676fdd7`). `cells_inside` was made fast (row fill, exact
+  only within 2 µm of an edge), which took the carved tests from about
+  48 min to about 4 and speeds the app's own carved generation.
+  **Departures awaiting the maintainer:** the male centred on its
+  board; the hint shows the measured lifting cost; curved floors
+  cleared with end mills only; `dc-gcode` reads `dc_cam::carved`
+  (`male_of`, `flush_of`), recorded in `rust-guidelines.md`; the
+  flush-up's rough bounded by the finish's area grown by the rough
+  cutter's diameter; *Add flush-up* is a tick box; no scrubber marker
+  at the glue-up; no seat-lift read-out. Nothing seen in the window by
+  eye. **The gate on the phase branch**, the first on the build volume
+  (`~/.cargo/config.toml` `build-dir`, `/Volumes/RustBuilds`): clean;
+  5,355 pass, 0 fail, 59 ignored.
 
 ## Where it stands
 
