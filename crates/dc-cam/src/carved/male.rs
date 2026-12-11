@@ -110,12 +110,213 @@ impl Male {
 /// smaller than the area needs; [`CamError::InlayMaleBoardTooThin`];
 /// and what the surface and the geometry refuse.
 pub fn male_of(project: &Project, op: &InlayOp) -> Result<Male, CamError> {
-    // Slice 56, red: not built; refused, never cut flat.
-    let _ = project;
-    Err(CamError::SurfaceNotBuilt {
-        op: op.id.clone(),
-        name: op.name.clone(),
-        kind: "male of an Inlay on the model's surface",
+    let surface = op
+        .surface
+        .as_ref()
+        .ok_or_else(|| CamError::internal("a male on the surface of an Inlay that is on none"))?;
+    let finish = finish_of(project, &op.id, &surface.models)?;
+    let (depth_mm, glue_gap_mm, plug_depth_mm) = crate::inlay::depths_mm(project, op, Board::Male)?;
+    let board = dc_project::surface_male(project, op).ok_or_else(|| {
+        CamError::internal("the male's board on the surface cannot be worked out")
+    })?;
+    let small = |set: Option<f64>, needed: f64| set.is_some_and(|s| s + EPS_MM < needed);
+    if small(op.male_board.width_mm, board.needed_width_mm)
+        || small(op.male_board.height_mm, board.needed_height_mm)
+    {
+        return Err(CamError::InlayMaleBoardSmall {
+            op: op.id.clone(),
+            needed_x_mm: board.needed_width_mm,
+            needed_y_mm: board.needed_height_mm,
+            board_x_mm: board.board.width_mm,
+            board_y_mm: board.board.height_mm,
+        });
+    }
+    let thickness_mm = board.board.thickness_mm.ok_or(CamError::MissingThickness)?;
+    // The male board's project, without the relief's models: the face
+    // stands for them there, and nothing else on the board is a model
+    // the copies would keep clear of.
+    let mut male = project.on_male_board(op);
+    let modelled: Vec<InstanceId> = male
+        .instances
+        .iter()
+        .filter(|i| {
+            male.definitions
+                .get(&i.definition)
+                .is_some_and(|d| d.model.is_some())
+        })
+        .map(|i| i.id.clone())
+        .collect();
+    male.instances.retain(|i| !modelled.contains(&i.id));
+    // The area: the male's band, as its own carve has it, grown by the
+    // Surface margin, on the male board; and through `W⁻¹` on the stock.
+    // Made on the board, where the design stands in the same place
+    // wherever it is on the stock (capability 209).
+    let transform = Transform::mirror_x_about(board.axis_x_mm)
+        .then(Transform::translate(board.shift_mm.0, board.shift_mm.1));
+    let mut ignored = Vec::new();
+    let on_board = crate::inlay::side_on_board(&male, op, Board::Male, &mut ignored)?;
+    let area_on_board = crate::vcarve::grown(&on_board.band_edge, board.surface_margin_mm)?;
+    let back = transform
+        .inverse()
+        .ok_or_else(|| CamError::internal("the male's transform cannot be undone"))?;
+    let area = placed_regions(&area_on_board, back)?;
+    // The grid's box from the board's own arithmetic, not the offset
+    // outlines', so that moving the design and the models together moves
+    // it by whole cells (capability 209).
+    let reach = Rect {
+        min: Point::new(
+            board.area_box.min.x - 2.0 * FINE_CELL_MM,
+            board.area_box.min.y - 2.0 * FINE_CELL_MM,
+        ),
+        max: Point::new(
+            board.area_box.max.x + 2.0 * FINE_CELL_MM,
+            board.area_box.max.y + 2.0 * FINE_CELL_MM,
+        ),
+    };
+    let carved = CarvedSurface::over(&Surface::of_finish(project, finish)?, finish, reach)?;
+    let grid = carved.grid();
+    let (nx, ny) = (grid.nx(), grid.ny());
+    let mut range = (f64::INFINITY, f64::NEG_INFINITY);
+    for j in 0..ny {
+        for i in 0..nx {
+            let cell = grid.cell_rect(i, j);
+            let middle = Point::new(
+                (cell.min.x + cell.max.x) / 2.0,
+                (cell.min.y + cell.max.y) / 2.0,
+            );
+            if !area.iter().any(|r| r.contains_point(middle)) {
+                continue;
+            }
+            if let Some(z) = grid.z_mm(i, j) {
+                let z = z + carved.leave_mm();
+                range = (range.0.min(z), range.1.max(z));
+            }
+        }
+    }
+    if !(range.0.is_finite() && range.1.is_finite()) {
+        return Err(CamError::internal(
+            "the carved surface has no height over the area",
+        ));
+    }
+    let rise_mm = range.1 - range.0;
+    let needed_thickness_mm = surface.raise_mm + (depth_mm - glue_gap_mm) + plug_depth_mm + rise_mm;
+    if thickness_mm + EPS_MM < needed_thickness_mm {
+        return Err(CamError::InlayMaleBoardTooThin {
+            op: op.id.clone(),
+            needed_mm: needed_thickness_mm,
+            board_mm: thickness_mm,
+        });
+    }
+    let k_mm = thickness_mm + range.0;
+    let span_mm = rise_mm.max(LEAST_SPAN_MM);
+    // The face's pixels, the male's columns left to right: the
+    // female's right to left. Top row first.
+    let mut samples = Vec::with_capacity(nx as usize * ny as usize);
+    for row in 0..ny {
+        let j = ny - 1 - row;
+        for column in 0..nx {
+            let i = nx - 1 - column;
+            let c = grid.z_mm(i, j).map_or(range.1, |z| z + carved.leave_mm());
+            let fraction = (1.0 - (c - range.0) / span_mm).clamp(0.0, 1.0);
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "held to 0..=65535 by the clamp"
+            )]
+            let sample = (fraction * 65535.0).round() as u16;
+            samples.push(sample);
+        }
+    }
+    let picture = PictureData::gray16(nx, ny, &samples)
+        .ok_or_else(|| CamError::internal("the plug's face cannot be written as a picture"))?;
+    let origin = grid.origin();
+    let width_mm = f64::from(nx) * grid.cell_mm();
+    let height_mm = f64::from(ny) * grid.cell_mm();
+    // The grid's right edge, mirrored, is the face's left.
+    let face_min = board.w(Point::new(origin.x + width_mm, origin.y));
+    let face = InstanceId::new(FACE_ID);
+    let model = ModelId::new(FACE_ID);
+    male.models.push(Model {
+        id: model.clone(),
+        name: "Plug face".into(),
+        source: None,
+        shape: ModelShape::Heightmap(HeightmapModel {
+            width_mm,
+            height_mm,
+            white_is_high: true,
+            gamma: 1.0,
+            smoothing_px: 0.0,
+            value_range: None,
+            picture: Arc::new(picture),
+        }),
+        seen_from: dc_project::Face::Top,
+    });
+    add_shape(
+        &mut male,
+        FACE_ID,
+        Some(model),
+        vec![Polyline::rect(Point::new(0.0, 0.0), width_mm, height_mm)],
+        Transform::translate(face_min.x, face_min.y),
+        Some((thickness_mm - span_mm, thickness_mm)),
+    );
+    let outlines: Vec<Polyline> = area_on_board
+        .iter()
+        .map(|r| r.outer().polyline().clone())
+        .collect();
+    add_shape(
+        &mut male,
+        AREA_ID,
+        None,
+        outlines,
+        Transform::IDENTITY,
+        None,
+    );
+    let index = male
+        .operations
+        .iter()
+        .position(|o| o.id() == &op.id)
+        .ok_or_else(|| CamError::UnknownOperation { op: op.id.clone() })?;
+    let names_a_model = |targets: &[InstanceId]| targets.iter().any(|t| surface.models.contains(t));
+    let within = Boundary::Shapes {
+        within: vec![InstanceId::new(AREA_ID)],
+        keep_out: Vec::new(),
+    };
+    let mut copies = Vec::new();
+    for (k, o) in male.operations.iter_mut().enumerate() {
+        match o {
+            Operation::SurfaceRough(r)
+                if k < index && r.enabled && r.face == op.face && names_a_model(&r.targets) =>
+            {
+                r.targets = vec![face.clone()];
+                r.boundary = within.clone();
+                copies.push(r.id.clone());
+            }
+            Operation::SurfaceFinish(f)
+                if k < index && f.enabled && f.face == op.face && names_a_model(&f.targets) =>
+            {
+                f.targets = vec![face.clone()];
+                f.boundary = within.clone();
+                copies.push(f.id.clone());
+            }
+            Operation::Inlay(inlay) if inlay.id == op.id => {
+                if let Some(s) = inlay.surface.as_mut() {
+                    s.models = vec![face.clone()];
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(Male {
+        project: male,
+        board,
+        transform,
+        carved,
+        area,
+        face,
+        k_mm,
+        c_range_mm: range,
+        needed_thickness_mm,
+        copies,
     })
 }
 

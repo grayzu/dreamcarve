@@ -959,14 +959,6 @@ pub fn generate_inlay_board(
     // On the model's surface (format 34): the male follows the surface
     // (capabilities 209, 210), on a project of its own.
     if op.surface.is_some() && board == Board::Male && op.cuts_male() {
-        return Err(CamError::SurfaceNotBuilt {
-            op: op.id.clone(),
-            name: op.name.clone(),
-            kind: "male of an Inlay on the model's surface",
-        });
-    }
-    #[allow(unreachable_code)]
-    if op.surface.is_some() && board == Board::Male && op.cuts_male() {
         let (mut runs, warnings) = male_on_surface(project, op).map_err(|e| e.for_op(&op.id))?;
         for run in &mut runs {
             run.board = board;
