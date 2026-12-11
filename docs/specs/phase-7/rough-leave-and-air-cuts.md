@@ -1,13 +1,10 @@
 # Phase 7 addendum: What a rough leaves, and air cuts — Functional Spec
 
-**Status:** draft for the maintainer's review, 2026-12-11; not accepted.
-**Augments:** `functional.md` (143 Surface Rough, 144 Surface Finish,
-148 the surface warnings, 151–152 checking against the model) and the
-phase 6 Simulate step (`docs/specs/phase-6/functional.md`, 116–124).
-The other v0.7.1 addenda hold 171–214, 208–239, S31–S35 and slices
-37–58. Numbering here: capabilities 215–222, acceptance tests 240–247,
-slices 59–61. **No new safety rule**: everything here is advice.
-**Delivered as:** part of sub-phase 7.8, released as `v0.7.1`.
+**Status:** shelved 2026-12-12 by the maintainer, not accepted and not to
+be built for now: the air cutting that prompted it came from running
+the wrong program at the machine, not from the rough's leaves. Kept
+as a draft in case it is wanted later; its numbers (capabilities
+215–222, acceptance 240–247, slices 59–61) stay reserved.
 
 ## Where this comes from
 
