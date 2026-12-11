@@ -13929,3 +13929,31 @@ fn version_30_engrave_points_export_byte_identical_programs() {
         }
     }
 }
+
+/// Twins-and-through capability 199: `init`'s closing line says that a
+/// depth of `"through"` cuts through, whatever the stock's thickness,
+/// and the project it writes reads such a depth (format 34).
+#[test]
+fn init_says_through() {
+    let dir = work_dir("init_says_through");
+    copy_fixture(&dir, "prep/messy.svg", "messy.svg");
+    let out = run(&dir, &["init", "messy.svg"]);
+    assert_eq!(out.status.code(), Some(0), "init: {}", stderr(&out));
+    let said = stdout(&out);
+    assert!(
+        said.contains(
+            "To cut through whatever the stock's thickness, set `depth_mm` to `\"through\"`; the cut goes `through_cut_allowance_mm` below it."
+        ),
+        "{said}"
+    );
+    let path = dir.join("messy.dcv");
+    let text = std::fs::read_to_string(&path).expect("project written");
+    let text = text.replacen("\"depth_mm\": null,", "\"depth_mm\": \"through\",", 1);
+    std::fs::write(&path, text).expect("project edited");
+    let out = run(&dir, &["check", "messy.dcv"]);
+    assert!(
+        !stdout(&out).contains("depth_mm") || !stdout(&out).contains("operation_value_unset"),
+        "{}",
+        stdout(&out)
+    );
+}

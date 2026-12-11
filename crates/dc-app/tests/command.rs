@@ -152,6 +152,7 @@ fn kind(command: &Command) -> &'static str {
         Command::DeleteInstances(_) => "DeleteInstances",
         Command::AddOperation(_) => "AddOperation",
         Command::UpdateOperation(_) => "UpdateOperation",
+        Command::SetDepths(_) => "SetDepths",
         Command::ReorderOperation { .. } => "ReorderOperation",
         Command::SetOperationEnabled { .. } => "SetOperationEnabled",
         Command::DuplicateOperation(_) => "DuplicateOperation",
@@ -484,6 +485,10 @@ fn every_command() -> Vec<(Project, Command)> {
         (
             plaque.clone(),
             Command::UpdateOperation(cut_out_at_depth(&plaque, 10.0)),
+        ),
+        (
+            plaque.clone(),
+            Command::SetDepths(vec![cut_out_at_depth(&plaque, 10.0)]),
         ),
         (
             plaque.clone(),

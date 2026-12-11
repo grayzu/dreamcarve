@@ -37,6 +37,7 @@
 //! ([`set_boundary`]).
 
 pub mod clearing;
+pub mod depth;
 pub mod fields;
 mod set;
 pub mod summary;

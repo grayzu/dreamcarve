@@ -394,6 +394,11 @@ pub enum Command {
     AddOperation(Operation),
     /// Replace the operation with the same id.
     UpdateOperation(Operation),
+    /// Replace each operation with the same id, one undo step: the
+    /// depths *Make it Through* and the Stock step's list set
+    /// (twins-and-through functional spec, capability 198;
+    /// [`crate::editor::depth::set_depths`]).
+    SetDepths(Vec<Operation>),
     /// Move an operation to position `to` in the list.
     ReorderOperation {
         /// The operation.
@@ -844,6 +849,17 @@ impl Command {
                     *slot = operation.clone();
                 }
             }
+            Self::SetDepths(changed) => {
+                if changed.is_empty() {
+                    return Err(CommandError::NothingToDo);
+                }
+                for operation in changed {
+                    let at = operations::index_of(project, operation.id())?;
+                    if let Some(slot) = next.operations.get_mut(at) {
+                        *slot = operation.clone();
+                    }
+                }
+            }
             Self::ReorderOperation { id, to } => operations::reorder(&mut next, id, *to)?,
             Self::SetOperationEnabled { id, enabled } => {
                 let at = operations::index_of(project, id)?;
@@ -1170,6 +1186,13 @@ impl Command {
                 StrKey::CommandLabelAddOperation,
                 &one(strings, operation.name()),
             ),
+            Self::SetDepths(changed) => {
+                let names: Vec<&str> = changed.iter().map(Operation::name).collect();
+                with_subject(
+                    StrKey::CommandLabelSetDepths,
+                    &one(strings, &names.join(", ")),
+                )
+            }
             Self::UpdateOperation(operation) => {
                 let subject = op_subject(operation.id());
                 match operations::changed_field(before, operation) {
