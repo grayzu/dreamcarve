@@ -170,7 +170,7 @@ fn link_to_and_delete_both() {
     row_menu(&mut h, "Panel");
     h.get_by_label("Link to…").click();
     h.run();
-    assert!(says(&h, "settings change"), "the count of changes");
+    assert!(says(&h, "Changes "), "the count of changes");
     h.get_by_label_contains("Square recess (bottom)").click();
     run_or_settle(&mut h);
     let recess = op(&h, "op2");

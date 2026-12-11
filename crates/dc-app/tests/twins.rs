@@ -187,7 +187,7 @@ fn link_to_lists_what_changes() {
         .unwrap();
     assert_eq!(items.len(), 1, "{items:?}");
     assert_eq!(items[0].label, "Back cut (bottom)");
-    assert_eq!(items[0].line.as_deref(), Some("1 setting changes: depth"));
+    assert_eq!(items[0].line.as_deref(), Some("Changes 1 setting: depth"));
     assert!(items[0].refused.is_none());
     one_step(
         &mut h,
@@ -236,7 +236,7 @@ fn unlink_delete_both_and_delete() {
     one_step(
         &mut h,
         Command::DeleteBoth(id("o1")),
-        "Delete “Cut out” and its twin",
+        "Delete “Cut out” and the other twin",
     );
     assert!(h.app.project().operations.is_empty());
     h.app.undo();
