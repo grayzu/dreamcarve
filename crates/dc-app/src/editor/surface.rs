@@ -156,6 +156,41 @@ pub fn help_of(op: &Operation, row: &Row) -> StrKey {
     }
 }
 
+/// The line under a Parallel Surface Finish's Direction when it lifts
+/// between passes (both-ways addendum, capability 202): how long its
+/// lifts take of its whole time, in whole minutes, from the toolpath it
+/// already has ([`dc_job::lifting::lifting_hint`]); `None` when the hint
+/// is not shown or the operation has no current toolpath.
+#[must_use]
+pub fn lifting_note(
+    app: &crate::App,
+    strings: &Strings,
+    op: &Operation,
+    settings: &dc_job::EstimateConfig,
+) -> Option<String> {
+    let result = app.generation().result(op.id())?;
+    let toolpaths: Vec<&dc_job::Toolpath> = result.runs.iter().map(|r| &r.toolpath).collect();
+    let lifts = dc_job::lifting::lifting_hint(op, &toolpaths, settings)?;
+    Some(lifting_text(
+        strings,
+        lifts.lifting_s(settings),
+        lifts.total_s(settings),
+    ))
+}
+
+/// [`lifting_note`]'s line for lifts of `lifting_s` in `total_s`.
+#[must_use]
+pub fn lifting_text(strings: &Strings, lifting_s: f64, total_s: f64) -> String {
+    let minutes = |s: f64| format!("{:.0}", (s / 60.0).round());
+    strings.fmt(
+        StrKey::EditorLiftingHint,
+        &[
+            ("lifting", &minutes(lifting_s)),
+            ("total", &minutes(total_s)),
+        ],
+    )
+}
+
 /// One line saying what `strategy` does, under its card.
 #[must_use]
 pub const fn strategy_caption(strategy: FinishStrategy) -> StrKey {

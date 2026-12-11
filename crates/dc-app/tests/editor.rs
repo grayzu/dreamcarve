@@ -4884,3 +4884,14 @@ fn rough_direction_note_is_shown() {
     ));
     assert!(lines.is_empty(), "{lines:?}");
 }
+
+/// Capability 202 (both-ways addendum, slice 53): the lifting hint's
+/// words, as the functional spec writes them, in whole minutes.
+#[test]
+fn lifting_hint_reads_as_the_spec_writes_it() {
+    let strings = Strings::english();
+    assert_eq!(
+        editor::surface::lifting_text(&strings, 18.0 * 60.0 + 10.0, 29.0 * 60.0 - 5.0),
+        "Lifting between passes: about 18 min of 29. Both ways links most passes."
+    );
+}

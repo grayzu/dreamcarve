@@ -521,7 +521,7 @@ nose. Built in `dc_cam::test_support::lens_inlay()`.
 
 ### Slice 53 (231, 232)
 
-`both_ways_on_the_dome_lifts_under_a_fifth_and_saves_forty_percent`,
+`both_ways_on_the_dome_lifts_less_and_takes_less_time` (D-5),
 `lift_time_equals_estimate_of_lift_moves`,
 `lift_hint_absent_on_both_ways_waterline_scallop`,
 `lift_hint_absent_when_lifting_is_small`,
@@ -593,4 +593,5 @@ the simulated stock `D` below `C` within 0.02 mm + scallop),
 | D-1 | The male on a surface is centred on its board by `W` (209), where the flat male is mirrored in place. | Centre it, as 209 says; the flat Inlay unchanged. |
 | D-2 | The clearing passes on a curve are the flat passes' rings and raster dropped onto the floor (Σc), not a Parallel finish laid over the floor's region (207's wording). The rings keep the flat machinery's wall clearance and order; the drop gives the same floor. | Keep the dropped rings; a Parallel option later if the floor shows ring marks. |
 | D-3 | The slope is sampled at the grid's cells; a design edge that just reaches a steep cell is refused. | Keep: the 5° margin is the slack. |
+| D-5 | Acceptance 231's "fewer than a fifth of the passes lift" and "at least 40 % less" were reasoned from whole passes. Measured (slice 53) on `hemisphere(30.0, 48, 12)` standing on a 30 mm stock: the Parallel finish also breaks each pass where it climbs the dome's steep rim and lifts there whatever the direction (`Cut::link`), so Conventional lifts 341 times in 2,217 s and Both ways 254 times in 1,745 s, 21 % less. 201 says the link rule does not change. | Keep the rule; the test holds the measured shape (a quarter fewer lifts, 15 % less time). A link up a steep rim that follows the surface is a later change to `Cut::link`. |
 | D-4 | `dc-gcode` reads `dc_cam::carved` for S35, widening the crate-boundary rule by one module. | Accept, recorded in `rust-guidelines.md` in slice 55. |

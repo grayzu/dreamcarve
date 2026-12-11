@@ -26,6 +26,9 @@ use std::f64::consts::TAU;
 
 use dc_project::{DwellUnits, PostProcessor};
 
+use dc_cam::{Move, MoveKind};
+use dc_geometry::Point3;
+
 use crate::emit::Program;
 use crate::error::ExportError;
 use crate::parse::{CycleModel, MachineMove, MotionKind, parse_program_with};
@@ -113,6 +116,64 @@ pub fn estimate(program: &Program, post: &PostProcessor) -> Result<Estimate, Exp
         out.feed_mm += length * mm;
     }
     Ok(out)
+}
+
+/// The estimate of `moves`, a toolpath before any post-processor has
+/// written it, by the arithmetic [`estimate`] times a program with:
+/// feed moves by their length over their feed (an arc by its arc, with
+/// its Z change as a helix), dwells by their seconds, rapids measured
+/// and not timed. The first move starts where the machine was left,
+/// which the toolpath does not say, so it has no length. Used where a
+/// toolpath's time is wanted without writing it (the lifting hint,
+/// `docs/specs/phase-7/both-ways-and-carved-inlay-design.md`); a move
+/// with no feed is not timed.
+#[must_use]
+pub fn estimate_moves(moves: &[Move]) -> Estimate {
+    let mut out = Estimate::default();
+    let mut at: Option<Point3> = None;
+    for mv in moves {
+        let Some(from) = at.replace(mv.to) else {
+            if let MoveKind::Dwell { seconds } = mv.kind {
+                out.dwell_s += seconds;
+            }
+            continue;
+        };
+        let straight = || {
+            let (dx, dy, dz) = (mv.to.x - from.x, mv.to.y - from.y, mv.to.z - from.z);
+            (dx * dx + dy * dy + dz * dz).sqrt()
+        };
+        let length = match mv.kind {
+            MoveKind::Dwell { seconds } => {
+                out.dwell_s += seconds;
+                continue;
+            }
+            MoveKind::Rapid => {
+                out.rapid_mm += straight();
+                continue;
+            }
+            MoveKind::Linear => straight(),
+            MoveKind::ArcCw { centre } | MoveKind::ArcCcw { centre } => {
+                let radius = from.xy().distance_to(centre);
+                let start = (from.y - centre.y).atan2(from.x - centre.x);
+                let end = (mv.to.y - centre.y).atan2(mv.to.x - centre.x);
+                let turn = if matches!(mv.kind, MoveKind::ArcCcw { .. }) {
+                    end - start
+                } else {
+                    start - end
+                };
+                let mut sweep = turn.rem_euclid(TAU);
+                if sweep <= FULL_CIRCLE_TOLERANCE_RAD {
+                    sweep = TAU;
+                }
+                (radius * sweep).hypot(mv.to.z - from.z)
+            }
+        };
+        if let Some(feed) = mv.feed_mm_min.filter(|f| f.is_finite() && *f > 0.0) {
+            out.feed_s += length / feed * SECONDS_PER_MINUTE;
+            out.feed_mm += length;
+        }
+    }
+    out
 }
 
 /// The M codes the program waits for the user at: `M0` and `M1` pauses

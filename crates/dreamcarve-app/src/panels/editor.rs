@@ -151,6 +151,9 @@ pub(super) struct Cx<'a> {
     pub(super) op: &'a Operation,
     /// The row a Warnings click asked to focus, by key path.
     focus: Option<&'static str>,
+    /// The estimates' settings, for the lifting hint under a Parallel
+    /// finish's Direction.
+    estimate: &'a dc_job::EstimateConfig,
 }
 
 /// Draws the editor of `op`.
@@ -172,6 +175,7 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, op: &Operation, out: &mu
         selected: app.selection().instances(),
         op,
         focus,
+        estimate: state.estimate,
     };
     // The operation's one colour, its row's.
     let colour = dc_app::operations::colour(project, op.id()).unwrap_or(0);
@@ -568,6 +572,13 @@ fn render(
         } else {
             row::derived(ui, note.alert, &note.text);
         }
+    }
+    // What lifting between passes costs, under a Parallel finish's
+    // Direction (both-ways addendum, capability 202).
+    if row.key == "direction"
+        && let Some(line) = editor::surface::lifting_note(cx.app, cx.strings, cx.op, cx.estimate)
+    {
+        row::hint(ui, &line);
     }
     if matches!(row.kind, FieldKind::PointPick)
         && point_pick(ui.ctx()).is_some_and(|(op, key)| op == *cx.op.id() && key == row.key)

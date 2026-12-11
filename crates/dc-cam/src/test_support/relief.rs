@@ -136,11 +136,11 @@ pub fn relief(thickness_mm: f64, height_mm: f64) -> Project {
     project
 }
 
-/// The dome of "Time saved": 60 mm across, 30 mm high, its top at the
-/// top of a 35 mm stock.
+/// The dome of "Time saved": 60 mm across, 30 mm high, standing on the
+/// bottom of a 30 mm stock, so its top is at the stock top.
 #[must_use]
 pub fn dome() -> Project {
-    relief(35.0, RADIUS_MM)
+    relief(RADIUS_MM, RADIUS_MM)
 }
 
 /// The lens: the dome 8 mm high, its top at the top of a 100 × 100 ×

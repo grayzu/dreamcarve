@@ -30,6 +30,6 @@ pub use emit::{
     emit_programs, machine_lift_limits_note, scaling_note, written_by_setup, written_runs,
 };
 pub use error::ExportError;
-pub use estimate::{Estimate, estimate};
+pub use estimate::{Estimate, estimate, estimate_moves};
 pub use parse::{CycleModel, MachineMove, parse_motion, parse_motion_with};
 pub use safety::{AxisRange, Extents, MAX_LINE_CHARS};
