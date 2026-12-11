@@ -3912,7 +3912,7 @@ const V33_RELIEF_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v33/r
 #[test]
 fn v32_to_v33_adds_no_models() {
     use crate::test_support::{drawing_project, photo_project};
-    assert!(CURRENT_VERSION >= 33);
+    const { assert!(CURRENT_VERSION >= 33) };
     for project in [sample_project(), photo_project(), drawing_project()] {
         let expected = serde_json::to_value(&project).unwrap();
         let mut root = expected.clone();
@@ -4155,7 +4155,7 @@ fn every_boundary_round_trips() {
 /// A version 32 reader refuses a version 33 file as newer (ADR-0002).
 #[test]
 fn version_33_is_newer_than_32() {
-    assert!(CURRENT_VERSION >= 33);
+    const { assert!(CURRENT_VERSION >= 33) };
     let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
     assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
 }

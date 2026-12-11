@@ -185,8 +185,9 @@ fn the_relief_example_is_built_from_code() {
         std::fs::write(&path, &text).expect("written");
     }
     let committed = std::fs::read_to_string(&path).expect("the committed example");
+    // Format 34 changes only the version line of a file of 33.
     assert!(
-        committed == text,
+        dc_project::test_support::at_current_version(&committed) == text,
         "tests/fixtures/relief.dcv is not what this test builds; run it with DC_BLESS=1"
     );
 

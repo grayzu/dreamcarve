@@ -830,8 +830,9 @@ fn the_coaster_example_is_the_quick_starts_coaster() {
         std::fs::write(&path, &built).expect("the fixture is written");
     }
     let committed = std::fs::read_to_string(&path).expect("tests/fixtures/coaster.dcv");
+    // Format 34 changes only the version line of a file of 33.
     assert!(
-        committed == built,
+        dc_project::test_support::at_current_version(&committed) == built,
         "tests/fixtures/coaster.dcv is not the quick start's coaster; run with DC_BLESS=1"
     );
     assert!(

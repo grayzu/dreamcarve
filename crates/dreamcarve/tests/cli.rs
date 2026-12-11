@@ -8520,7 +8520,10 @@ fn dc_boundary_fixture_is_the_frame_as_boundary() {
     let text = std::fs::read_to_string(tests_fixture("dc-boundary.dcv")).expect("fixture readable");
     // The boundary is format 26's; the file is kept at the current format.
     let current = format!("\"version\": {},", dc_project::CURRENT_VERSION);
-    assert!(text.contains(&current), "the current format: {text}");
+    assert!(
+        dc_project::test_support::at_current_version(&text).contains(&current),
+        "the current format: {text}"
+    );
     // Exactly the three lines of `dc.dcv` that the boundary replaces.
     let plain = std::fs::read_to_string(tests_fixture("dc.dcv")).expect("fixture readable");
     let mut derived = plain;
@@ -13470,7 +13473,11 @@ fn init_project_is_unchanged_by_the_checks() {
     assert_eq!(out.status.code(), Some(0), "init: {}", stderr(&out));
     let written = std::fs::read_to_string(dir.join("messy.dcv")).expect("project written");
     let before = std::fs::read_to_string(tests_fixture("prep/messy.dcv")).expect("golden");
-    assert_eq!(written, before);
+    // Format 34 changes only the version line of a file of 33.
+    assert_eq!(
+        written,
+        dc_project::test_support::at_current_version(&before)
+    );
 }
 
 /// `check` repeats the two findings a project can still make, from its

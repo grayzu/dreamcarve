@@ -916,6 +916,12 @@ fn tokens(line: &str) -> Vec<&str> {
 /// maths libraries (a DXF spline, an SVG arc), so the text cannot be
 /// compared byte for byte.
 fn assert_same_project(built: &str, committed: &str, fixture: &str, built_path: &Path) {
+    // A file of format 33 is what this build writes but for its version
+    // line (format 34 adds nothing it holds).
+    let (built, committed) = (
+        dc_project::test_support::at_current_version(built),
+        dc_project::test_support::at_current_version(committed),
+    );
     let (a, b): (Vec<&str>, Vec<&str>) = (built.lines().collect(), committed.lines().collect());
     let hint = format!(
         "if the chapter changed on purpose, copy {} over {fixture}",

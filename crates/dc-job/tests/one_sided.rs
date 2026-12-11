@@ -98,7 +98,16 @@ fn lines() -> String {
     let estimate = dc_job::EstimateConfig::default();
     for (name, path) in projects() {
         let loaded = load_dcv(&path);
-        let saved = dc_project::save(&loaded).expect("the project saves");
+        // As format 33 wrote it: format 34 changes only the version line
+        // of a project that uses neither of its features, and the
+        // digests were taken at 33.
+        let saved = dc_project::save(&loaded)
+            .expect("the project saves")
+            .replacen(
+                &format!("\"version\": {},", dc_project::CURRENT_VERSION),
+                "\"version\": 33,",
+                1,
+            );
         let mut said: Vec<String> = Vec::new();
         let mut generated = Vec::new();
         let valid = !dc_job::validation(&loaded).has_errors();

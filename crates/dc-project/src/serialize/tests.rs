@@ -284,7 +284,7 @@ fn saving_nan_fails() {
 #[test]
 fn missing_version_is_rejected() {
     let line = "  \"version\": 33,\n";
-    let text = CURRENT_FIXTURE.replacen(&line, "", 1);
+    let text = CURRENT_FIXTURE.replacen(line, "", 1);
     assert_ne!(text, CURRENT_FIXTURE, "fixture layout changed");
     assert_eq!(load(text.as_bytes()), Err(LoadError::MissingVersion));
 }
