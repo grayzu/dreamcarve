@@ -86,6 +86,10 @@ pub(crate) enum Placed {
     },
     /// A heightmap.
     Picture(Picture),
+    /// A contour heightmap: its terraces in project space, heights in
+    /// mm above the stock bottom (contour heightmap design addendum,
+    /// "dc-cam").
+    Contour(dc_geometry::terrace::Terraces),
 }
 
 /// Target `instance_id` of operation `op`, placed: its model's own
@@ -173,6 +177,18 @@ pub(crate) fn target_of(
             Placed::Picture(
                 Picture::new(samples, instance.transform, z_bottom_mm, z_top_mm)
                     .ok_or_else(|| refused(SurfaceTargetProblem::NotPlaceable))?,
+            )
+        }
+        ModelShape::Contour(_) => {
+            let local = model
+                .local_terraces()
+                .map_err(unreadable)?
+                .ok_or_else(|| CamError::internal("a contour heightmap has no terraces"))?;
+            let span_mm = z_top_mm - z_bottom_mm;
+            Placed::Contour(
+                local
+                    .placed(instance.transform, |f| z_bottom_mm + f * span_mm)
+                    .map_err(|_| refused(SurfaceTargetProblem::NotPlaceable))?,
             )
         }
     };

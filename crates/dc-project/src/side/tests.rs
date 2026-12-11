@@ -289,7 +289,10 @@ const UPDATE: &str = "DC_PROJECT_UPDATE_V33_FIXTURES";
 fn two_sided_v33_loads_and_saves_the_same() {
     let path = v33("two-sided.dcv");
     if std::env::var_os(UPDATE).is_some() {
-        std::fs::write(&path, save(&two_sided_project()).unwrap()).unwrap();
+        // The current version's; version 33's is kept as it was written.
+        let current =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/dcv/v34/two-sided.dcv");
+        std::fs::write(&current, save(&two_sided_project()).unwrap()).unwrap();
         panic!("{UPDATE} is set: the fixture was rewritten, not checked");
     }
     let text = std::fs::read_to_string(&path).unwrap();
@@ -298,7 +301,7 @@ fn two_sided_v33_loads_and_saves_the_same() {
     assert_eq!(loaded.project, two_sided_project());
     assert_eq!(loaded.problems, vec![]);
     assert_eq!(loaded.notes, vec![]);
-    assert_eq!(save(&loaded.project).unwrap(), text);
+    assert_eq!(save(&loaded.project).unwrap(), at_current(&text));
     assert_eq!(
         new_keys_in(&text),
         vec![
@@ -365,7 +368,18 @@ fn relief_v33_is_still_what_it_was() {
             .all(|op| op.past_edge_mm().unwrap_or(0.0).abs() <= 0.0)
     );
     assert_eq!(validate(project), vec![]);
-    assert_eq!(save(project).unwrap(), text);
+    assert_eq!(save(project).unwrap(), at_current(&text));
+}
+
+/// `text`, a file written at format 33, as `save` writes it now: the
+/// step from 33 to 34 changes nothing but the version line (contour
+/// heightmap design addendum, "Format 34"). Any other file as it is.
+fn at_current(text: &str) -> String {
+    text.replacen(
+        "\"version\": 33,",
+        &format!("\"version\": {},", crate::CURRENT_VERSION),
+        1,
+    )
 }
 
 /// Capability 169 over every project file the repository commits: the
@@ -391,7 +405,7 @@ fn every_committed_project_file_saves_what_it_saved() {
         };
         loaded_count += 1;
         let saved = save(&loaded.project).unwrap();
-        if path.ends_with("v33/two-sided.dcv") {
+        if path.ends_with("v33/two-sided.dcv") || path.ends_with("v34/two-sided.dcv") {
             assert!(loaded.project.stock.sides.is_two());
             continue;
         }
@@ -399,7 +413,12 @@ fn every_committed_project_file_saves_what_it_saved() {
         // written by `save`, so its own bytes.
         if path.ends_with("book/spoon.dcv") {
             assert!(loaded.project.stock.sides.is_two());
-            assert_eq!(saved, String::from_utf8_lossy(&bytes), "{}", path.display());
+            assert_eq!(
+                saved,
+                at_current(&String::from_utf8_lossy(&bytes)),
+                "{}",
+                path.display()
+            );
             continue;
         }
         assert_eq!(loaded.project.stock.sides, Sides::One, "{}", path.display());
@@ -411,7 +430,7 @@ fn every_committed_project_file_saves_what_it_saved() {
         );
         let again = load(saved.as_bytes()).unwrap();
         assert_eq!(save(&again.project).unwrap(), saved, "{}", path.display());
-        let text = String::from_utf8_lossy(&bytes);
+        let text = at_current(&String::from_utf8_lossy(&bytes));
         if text.contains(&format!("\"version\": {},", crate::CURRENT_VERSION)) {
             // A file of the current version is one `save` wrote: it is
             // its own bytes.
@@ -434,6 +453,6 @@ fn every_committed_project_file_saves_what_it_saved() {
     for name in ["sample.dcv", "drawing.dcv", "relief.dcv"] {
         let text = std::fs::read_to_string(v33(name)).unwrap();
         let loaded = load(text.as_bytes()).unwrap();
-        assert_eq!(save(&loaded.project).unwrap(), text, "{name}");
+        assert_eq!(save(&loaded.project).unwrap(), at_current(&text), "{name}");
     }
 }

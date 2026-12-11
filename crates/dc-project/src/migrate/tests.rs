@@ -3907,7 +3907,6 @@ const V33_RELIEF_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/dcv/v33/r
 #[test]
 fn v32_to_v33_adds_no_models() {
     use crate::test_support::{drawing_project, photo_project};
-    assert_eq!(CURRENT_VERSION, 33);
     for project in [sample_project(), photo_project(), drawing_project()] {
         let expected = serde_json::to_value(&project).unwrap();
         let mut root = expected.clone();
@@ -3931,7 +3930,7 @@ fn v32_to_v33_adds_no_models() {
         // apart from the migration.
         assert_eq!(
             migrated,
-            with_format_33(&edited(root, |root| root["version"] = json!(33)))
+            with_format_33(&edited(root, |root| root["version"] = json!(CURRENT_VERSION)))
         );
         let keys: Vec<&String> = migrated.as_object().unwrap().keys().collect();
         let at = keys.iter().position(|key| *key == "models").unwrap();
@@ -4009,7 +4008,8 @@ fn update_v33_fixtures() {
     if std::env::var_os(UPDATE_V33).is_none() {
         return;
     }
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dcv/v33");
+    // The current version's: version 33's are kept as they were written.
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dcv/v34");
     for (name, project) in [
         ("sample", sample_project()),
         ("drawing", drawing_project()),
@@ -4041,7 +4041,7 @@ fn version_33_fixtures_load() {
         let loaded = load(fixture).unwrap();
         assert_same_but_for_rounding(&loaded.project, &project);
         assert_eq!(loaded.problems, vec![]);
-        assert_eq!(crate::save(&loaded.project).unwrap(), text);
+        assert_eq!(crate::save(&loaded.project).unwrap(), at_34(text));
     }
 }
 
@@ -4060,7 +4060,7 @@ fn relief_v33_loads_and_saves_the_same() {
     assert_eq!(loaded.project, relief_project());
     assert_eq!(loaded.problems, vec![]);
     assert_eq!(loaded.notes, vec![]);
-    assert_eq!(crate::save(&loaded.project).unwrap(), text);
+    assert_eq!(crate::save(&loaded.project).unwrap(), at_34(text));
 
     // What the file holds, by its keys.
     for key in [
@@ -4143,8 +4143,67 @@ fn every_boundary_round_trips() {
 
 /// A version 32 reader refuses a version 33 file as newer (ADR-0002).
 #[test]
-fn version_33_is_newer_than_32() {
-    assert_eq!(CURRENT_VERSION, 33);
+fn version_34_is_newer_than_33() {
+    assert_eq!(CURRENT_VERSION, 34);
     let err = migrate(sample_root_at(CURRENT_VERSION), CURRENT_VERSION + 1).unwrap_err();
     assert!(matches!(err, LoadError::NewerVersion { .. }), "{err:?}");
+}
+
+/// `text`, a file `save` wrote at format 33, as `save` writes it at 34:
+/// the step from 33 changes nothing but the version line.
+fn at_34(text: &str) -> String {
+    assert_eq!(text.matches("\"version\": 33,").count(), 1);
+    text.replacen("\"version\": 33,", "\"version\": 34,", 1)
+}
+
+/// Format 34 (contour heightmap design addendum): every version 33
+/// fixture loads through the step from 33 to what it was, and the step
+/// changes nothing but the version.
+#[test]
+fn v33_to_v34_changes_nothing() {
+    for name in ["sample", "drawing", "relief", "two-sided"] {
+        let path = format!(
+            "{}/tests/fixtures/dcv/v33/{name}.dcv",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = std::fs::read_to_string(path).unwrap();
+        let root: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let migrated = migrate(root.clone(), 33).unwrap();
+        assert_eq!(
+            migrated,
+            edited(root, |root| root["version"] = json!(34)),
+            "{name}"
+        );
+        let current = format!(
+            "{}/tests/fixtures/dcv/v34/{name}.dcv",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let loaded = load(text.as_bytes()).unwrap();
+        assert_eq!(
+            crate::save(&loaded.project).unwrap(),
+            std::fs::read_to_string(current).unwrap(),
+            "{name}"
+        );
+    }
+}
+
+/// A contour heightmap cannot be in a version 33 file.
+#[test]
+fn a_contour_model_is_refused_in_a_v33_file() {
+    let root = json!({
+        "version": 33,
+        "models": [{ "id": "m1", "shape": { "kind": "contour" } }],
+    });
+    let err = migrate(root, 33).unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            LoadError::Migration {
+                from: 33,
+                to: 34,
+                ..
+            }
+        ),
+        "{err:?}"
+    );
 }

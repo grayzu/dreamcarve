@@ -304,7 +304,7 @@ fn keep_models(project: &Project, board: &BoardPlan, design: &mut Design) {
         // *To the model's edge* (the decision of 2026-12-06), and is
         // kept by the same rule.
         let beside = match project.models.get(usize::from(owner)).map(|m| &m.shape) {
-            Some(dc_project::ModelShape::Heightmap(_)) => {
+            Some(dc_project::ModelShape::Heightmap(_) | dc_project::ModelShape::Contour(_)) => {
                 finished_beside(project, &instance.id, area, cell_mm)
             }
             Some(dc_project::ModelShape::Mesh(_)) => {

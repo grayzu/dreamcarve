@@ -1054,6 +1054,37 @@ fn model_samples() -> Vec<Problem> {
             operation: op(),
             name: "Portrait".into(),
         },
+        Problem::ContourDepthOutOfStock {
+            instance: instance(),
+            name: "Pond".into(),
+            level: "the rest".into(),
+            z_mm: -1.5,
+            thickness_mm: 18.0,
+        },
+        Problem::ContourNoRegions {
+            model: ModelId::new("m1"),
+            name: "Pond".into(),
+        },
+        Problem::ContourTooManyRegions {
+            model: ModelId::new("m1"),
+            name: "Pond".into(),
+            what: "height regions",
+            count: 300,
+            limit: 256,
+        },
+        Problem::ContourRowsMismatch {
+            model: ModelId::new("m1"),
+            name: "Pond".into(),
+            key: "#1f5f8f".into(),
+            problem: "that no path of its drawing has",
+        },
+        Problem::ContourSettingRange {
+            model: ModelId::new("m1"),
+            name: "Pond".into(),
+            field: "margin_mm".into(),
+            value: -1.0,
+            expected: "0 or more",
+        },
     ]
 }
 
@@ -1081,7 +1112,7 @@ fn render(problems: &[Problem]) -> String {
 fn every_problem_reads_as_the_snapshot_says() {
     let samples = samples();
     let codes: BTreeSet<&str> = samples.iter().map(Problem::code).collect();
-    assert_eq!(codes.len(), 119, "a variant has no sample: {codes:?}");
+    assert_eq!(codes.len(), 124, "a variant has no sample: {codes:?}");
     let actual = render(&samples);
     if std::env::var_os(UPDATE).is_some() {
         std::fs::write(SNAPSHOT_PATH, &actual).unwrap();

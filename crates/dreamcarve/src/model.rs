@@ -756,7 +756,7 @@ fn model_edits(args: &ModelSetArgs, shape: &ModelShape) -> Vec<ModelEdit> {
     if args.turn_x.is_some() || args.turn_y.is_some() {
         let (now_x, now_y) = match shape {
             ModelShape::Mesh(mesh) => (mesh.turn_x_deg, mesh.turn_y_deg),
-            ModelShape::Heightmap(_) => (0.0, 0.0),
+            ModelShape::Heightmap(_) | ModelShape::Contour(_) => (0.0, 0.0),
         };
         edits.push(ModelEdit::Turn {
             x_deg: args.turn_x.unwrap_or(now_x),

@@ -37,6 +37,10 @@ pub const CONTOUR_FIT_TOLERANCE_MM: f64 = 0.005;
 /// flattening tolerance.
 pub const CONTOUR_JOIN_TOLERANCE_MM: f64 = 0.01;
 
+/// How far past the page a path may reach before part of it is noted
+/// as off it, mm.
+const OFF_PAGE_TOLERANCE_MM: f64 = 0.001;
+
 /// What [`read_regions`] read: the page and every filled path in paint
 /// order, millimetres, Y-up, origin at the page's bottom-left corner.
 #[derive(Debug, Clone, PartialEq)]
@@ -308,11 +312,13 @@ impl Walker {
             return Ok(());
         }
         let (width, height) = self.page;
+        // Within a micrometre: a page in inches is read through `f32`.
+        let slack = OFF_PAGE_TOLERANCE_MM;
         let off = loops.iter().filter_map(Polyline::bounds).any(|b| {
-            b.min.x < -EPS_MM
-                || b.min.y < -EPS_MM
-                || b.max.x > width + EPS_MM
-                || b.max.y > height + EPS_MM
+            b.min.x < -slack
+                || b.min.y < -slack
+                || b.max.x > width + slack
+                || b.max.y > height + slack
         });
         if off {
             self.warnings

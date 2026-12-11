@@ -39,6 +39,7 @@ mod region;
 mod self_band;
 pub mod shapes;
 pub mod simplify;
+pub mod terrace;
 mod transform;
 mod trim;
 pub mod width;

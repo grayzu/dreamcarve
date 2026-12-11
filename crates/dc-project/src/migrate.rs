@@ -22,7 +22,7 @@ use dc_geometry::FLATTEN_TOLERANCE_DEFAULT_MM;
 use serde_json::{Map, Value};
 
 /// The `.dcv` schema version this build writes.
-pub const CURRENT_VERSION: u32 = 33;
+pub const CURRENT_VERSION: u32 = 34;
 
 /// Something a migration changed that the user should hear about, though
 /// the file loads.
@@ -62,6 +62,7 @@ const STEPS: [Step; CURRENT_VERSION as usize] = [
     v9_to_v10, v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15, v15_to_v16, v16_to_v17,
     v17_to_v18, v18_to_v19, v19_to_v20, v20_to_v21, v21_to_v22, v22_to_v23, v23_to_v24, v24_to_v25,
     v25_to_v26, v26_to_v27, v27_to_v28, v28_to_v29, v29_to_v30, v30_to_v31, v31_to_v32, v32_to_v33,
+    v33_to_v34,
 ];
 
 const FLATTEN_TOLERANCE_KEY: &str = "flatten_tolerance_mm";
@@ -921,6 +922,27 @@ fn v32_to_v33(mut root: Map<String, Value>) -> Result<Map<String, Value>, String
             "`operations[{i}]` is a {kind}, which a version 32 file cannot hold"
         ))
     })?;
+    Ok(root)
+}
+
+/// Version 33 → 34 (`docs/specs/phase-7/contour-heightmap-design.md`,
+/// "Format 34"): contour heightmaps, a model of `kind` `contour`, which
+/// nothing older holds. Changes nothing. Fails if a model is already a
+/// `contour`: that is not a version 33 file.
+fn v33_to_v34(root: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    if let Some(models) = root.get("models").and_then(Value::as_array) {
+        for (i, model) in models.iter().enumerate() {
+            let kind = model
+                .get("shape")
+                .and_then(|shape| shape.get("kind"))
+                .and_then(Value::as_str);
+            if kind == Some("contour") {
+                return Err(format!(
+                    "`models[{i}]` is a contour heightmap, which a version 33 file cannot hold"
+                ));
+            }
+        }
+    }
     Ok(root)
 }
 

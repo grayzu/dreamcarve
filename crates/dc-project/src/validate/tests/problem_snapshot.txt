@@ -1028,3 +1028,28 @@ severity: Error
 field: operations[o1].face
 message: operation `Portrait` (`o1`) is a Photo V-Carve on the bottom side, and a picture is carved from the top side only; move it to the top side
 
+code: contour_depth_out_of_stock
+severity: Error
+field: instances[i1].z_top_mm
+message: `Pond` (`i1`) puts the rest at -1.5 mm, outside the stock (0 to 18 mm); change its Top, Depth or custom height so every level is in the stock
+
+code: contour_no_regions
+severity: Error
+field: models[m1].shape.rows
+message: `Pond` (`m1`) has no filled region to stand on: include a region, or add the model again from a drawing with filled shapes
+
+code: contour_too_many_regions
+severity: Error
+field: models[m1].shape.rows
+message: `Pond` (`m1`) has 300 height regions, more than the 256 a contour heightmap may have; merge layers in the program that made it
+
+code: contour_rows_mismatch
+severity: Error
+field: models[m1].shape.rows
+message: `Pond` (`m1`) lists region `#1f5f8f` that no path of its drawing has; update the model from its file, or edit its rows
+
+code: contour_setting_range
+severity: Error
+field: models[m1].shape.margin_mm
+message: `Pond` (`m1`) has margin_mm -1, and it must be 0 or more
+

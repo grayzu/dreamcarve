@@ -430,8 +430,8 @@ pub fn large_map() -> LargeMap {
             "<path id=\"r{region}\" fill=\"#{colour:06x}\" fill-rule=\"nonzero\" d=\""
         );
         for _ in 0..LOOPS {
-            let cx = 20.0 + next_unit(&mut state) * (width - 40.0);
-            let cy = 20.0 + next_unit(&mut state) * (height - 40.0);
+            let cx = 30.0 + next_unit(&mut state) * (width - 60.0);
+            let cy = 30.0 + next_unit(&mut state) * (height - 60.0);
             let rho = 5.0 + next_unit(&mut state) * 15.0;
             let phase = next_unit(&mut state) * TAU;
             for v in 0..VERTICES {

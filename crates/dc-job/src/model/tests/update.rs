@@ -102,7 +102,7 @@ fn mesh_of<'a>(project: &'a Project, id: &str) -> &'a dc_project::MeshModel {
         .expect("the model");
     match &model.shape {
         ModelShape::Mesh(mesh) => mesh,
-        ModelShape::Heightmap(_) => panic!("{id} is a heightmap"),
+        ModelShape::Heightmap(_) | ModelShape::Contour(_) => panic!("{id} is no mesh"),
     }
 }
 
@@ -408,7 +408,7 @@ fn a_heightmap_keeps_its_depths() {
     before = edit(&before, &model, &ModelEdit::Invert).expect("inverted");
     let shape_of = |project: &Project| match &project.models[0].shape {
         ModelShape::Heightmap(heightmap) => heightmap.clone(),
-        ModelShape::Mesh(_) => panic!("a heightmap"),
+        ModelShape::Mesh(_) | ModelShape::Contour(_) => panic!("a heightmap"),
     };
 
     let large: Vec<u16> = (0..16_u16).map(|k| k * 4000).collect();

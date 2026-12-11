@@ -1709,7 +1709,7 @@ fn placed_triangles(project: &Project, op: &SurfaceRoughOp) -> Vec<[Point3; 3]> 
         .iter()
         .flat_map(|target| match &target.placed {
             Placed::Mesh { mesh, .. } => mesh.corners().collect::<Vec<_>>(),
-            Placed::Picture(_) => Vec::new(),
+            Placed::Picture(_) | Placed::Contour(_) => Vec::new(),
         })
         .collect()
 }

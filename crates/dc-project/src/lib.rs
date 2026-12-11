@@ -32,7 +32,10 @@ mod validate;
 pub mod test_support;
 
 pub use bitmap::{BitmapColour, BitmapError, BitmapHeader, Grayscale, MAX_BITMAP_SIDE_PX};
-pub use contour::{ContourPath, GroupBy, NO_LAYER_NAME, PathFillRule, RegionGroup, group_paths};
+pub use contour::{
+    ContourDrawing, ContourModel, ContourPath, GroupBy, HeightRow, Levels, MAX_CONTOUR_LOOPS,
+    MAX_CONTOUR_REGIONS, NO_LAYER_NAME, PathFillRule, RegionGroup, RestLevel, group_paths,
+};
 pub use countersink::{COUNTERSINK_TOLERANCE_MM, countersink_depth_mm};
 pub use dc_geometry::shapes::gear::{GearCrest, GearFlanks, GearProblem, GearRoot};
 pub use history::{History, MAX_UNDO_STEPS};

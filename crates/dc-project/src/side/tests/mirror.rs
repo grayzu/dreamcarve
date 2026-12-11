@@ -743,8 +743,8 @@ fn every_committed_one_sided_project_is_its_own_top_view() {
     }
     assert!(one_sided > 150, "only {one_sided} one-sided files load");
     assert_eq!(
-        two_sided, 2,
-        "the fixture two-sided.dcv and the spoon quick start's spoon.dcv"
+        two_sided, 3,
+        "the fixture two-sided.dcv at format 33 and 34, and the spoon quick start's spoon.dcv"
     );
 }
 

@@ -409,6 +409,9 @@ pub fn section(app: &App, id: &InstanceId) -> Option<ModelSection> {
         },
     );
     let (mesh, heightmap) = match &scene.model.shape {
+        // Its rows come with the model flow (contour heightmap addendum,
+        // slice 41).
+        ModelShape::Contour(_) => (None, None),
         ModelShape::Mesh(mesh) => (
             Some(MeshRows {
                 turn: [

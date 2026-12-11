@@ -342,7 +342,7 @@ fn heightmap_mut<'a>(
     let model = model_mut(project, id)?;
     match &mut model.shape {
         ModelShape::Heightmap(heightmap) => Ok(heightmap),
-        ModelShape::Mesh(_) => Err(JobError::ModelKind {
+        ModelShape::Mesh(_) | ModelShape::Contour(_) => Err(JobError::ModelKind {
             name: model.name.clone(),
             wanted: "heightmap",
         }),

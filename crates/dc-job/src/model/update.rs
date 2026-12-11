@@ -311,6 +311,7 @@ fn change(project: &Project, model: &Model, shape: ModelShape) -> Result<ModelCh
             heightmap.width_mm,
             heightmap.height_mm,
         )]),
+        ModelShape::Contour(contour) => super::footprint_outline(contour).ok(),
     };
     let natural = |model: &Model| model.natural_height_mm();
     let after = Model {

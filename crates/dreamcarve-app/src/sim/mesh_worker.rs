@@ -35,7 +35,7 @@ pub(super) type Landing = Receiver<Option<MeshVertices>>;
 pub(super) fn triangles(model: &Model) -> usize {
     match &model.shape {
         ModelShape::Mesh(mesh) => mesh.data.counts().map_or(0, |counts| counts.triangles),
-        ModelShape::Heightmap(_) => 0,
+        ModelShape::Heightmap(_) | ModelShape::Contour(_) => 0,
     }
 }
 

@@ -958,7 +958,7 @@ fn level_areas(
     let has_picture = surface
         .targets
         .iter()
-        .any(|t| matches!(t.placed, Placed::Picture(_)));
+        .any(|t| matches!(t.placed, Placed::Picture(_) | Placed::Contour(_)));
 
     // Each tab's material, made once: a level reads it, and there may be
     // thousands of levels. In a stock cut from both sides, with several
