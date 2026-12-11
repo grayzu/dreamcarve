@@ -1084,6 +1084,73 @@ fn model_samples() -> Vec<Problem> {
             choice: "Through",
             why: "a countersink's depth follows its tool",
         },
+        Problem::TwinBroken {
+            operation: op(),
+            name: "Profile 1".into(),
+            why: TwinBreak::NotNamedBack {
+                twin: "Profile 2".into(),
+                twin_side: "bottom",
+                names: Some("Profile 3".into()),
+            },
+        },
+        Problem::TwinBroken {
+            operation: op(),
+            name: "Profile 1".into(),
+            why: TwinBreak::NotNamedBack {
+                twin: "Profile 2".into(),
+                twin_side: "bottom",
+                names: None,
+            },
+        },
+        Problem::TwinBroken {
+            operation: op(),
+            name: "Profile 1".into(),
+            why: TwinBreak::NamedByTwo {
+                other: "Profile 3".into(),
+                twin: "Profile 2".into(),
+                twin_side: "bottom",
+            },
+        },
+        Problem::TwinBroken {
+            operation: op(),
+            name: "Profile 1".into(),
+            why: TwinBreak::NoSuchOperation {
+                names: OperationId::new("op9"),
+            },
+        },
+        Problem::TwinBroken {
+            operation: op(),
+            name: "Profile 1".into(),
+            why: TwinBreak::SameSide {
+                twin: "Profile 2".into(),
+                side: "top",
+            },
+        },
+        Problem::TwinBroken {
+            operation: op(),
+            name: "Profile 1".into(),
+            why: TwinBreak::DifferentKinds {
+                twin: "Pocket 2".into(),
+                kind: "Profile",
+                twin_kind: "Pocket",
+            },
+        },
+        Problem::TwinBroken {
+            operation: op(),
+            name: "Profile 1".into(),
+            why: TwinBreak::OneSided,
+        },
+        Problem::TwinKindRefused {
+            operation: op(),
+            name: "Lettering".into(),
+            kind: "V-Carve",
+        },
+        Problem::TwinDiffers {
+            operation: op(),
+            name: "Profile 1".into(),
+            twin: "Profile 2".into(),
+            setting: "safe_z_mm".into(),
+        },
     ]
 }
 

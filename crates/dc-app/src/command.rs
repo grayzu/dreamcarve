@@ -841,7 +841,9 @@ impl Command {
                         id: operation.id().as_str().to_owned(),
                     });
                 }
-                next.operations.push(operation.clone());
+                // An operation added, pasted among them, is no twin
+                // (capability 192).
+                next.operations.push(operation.clone().with_twin(None));
             }
             Self::UpdateOperation(operation) => {
                 let at = operations::index_of(project, operation.id())?;
@@ -879,8 +881,10 @@ impl Command {
                 drill,
             } => next = holes::add(project, *diameter_mm, group, hole, drill)?,
             Self::DeleteOperation(id) => {
-                let at = operations::index_of(project, id)?;
-                next.operations.remove(at);
+                operations::index_of(project, id)?;
+                // The other of a pair stays, unlinked (capability 192).
+                next = dc_job::twins::delete(project, id)
+                    .map_err(|e| CommandError::Twin(e.to_string()))?;
             }
             Self::PlaceTabs { op } => next = dc_job::tabs::place_request(project, op)?.0,
             Self::AddTab(tab) => {
@@ -1015,6 +1019,9 @@ impl Command {
         // What one linked copy was given, they all are (phase 6,
         // capability 127a).
         linked::share(project, &mut next);
+        // What one twin was given, the other is (twins-and-through
+        // capability 192, S33), in the same undo step.
+        dc_job::twins::follow(project, &mut next);
         // A copy is filed beside its group's other rows, and a group
         // whose shapes are gone goes with them.
         groups::settle(project, &mut next);

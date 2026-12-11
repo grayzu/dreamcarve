@@ -43,6 +43,9 @@ pub fn run(command: &SidesCommand) -> Result<ExitCode, Failure> {
     match command {
         SidesCommand::Set { dcv, sides, flip } => set(dcv, *sides, *flip),
         SidesCommand::Move { dcv, op, side } => move_op(dcv, op, (*side).into()),
+        SidesCommand::Copy { dcv, op, unlinked } => copy(dcv, op, !*unlinked),
+        SidesCommand::Link { dcv, op, other } => link(dcv, op, other),
+        SidesCommand::Unlink { dcv, op } => unlink(dcv, op),
         SidesCommand::Holes {
             dcv,
             diameter,
@@ -121,6 +124,70 @@ fn move_op(dcv: &Path, op: &str, face: Face) -> Result<(), Failure> {
     outln!(
         "Moved `{op}` ({name}) to the {} side of {}.",
         face.as_str(),
+        dcv.display()
+    )?;
+    Ok(())
+}
+
+/// The name of `id` in `project`, or the id.
+fn name_of<'p>(project: &'p Project, id: &'p OperationId) -> &'p str {
+    project
+        .operations
+        .iter()
+        .find(|o| o.id() == id)
+        .map_or(id.as_str(), Operation::name)
+}
+
+/// `sides copy`: the window's *Copy to the other side*
+/// (`dc_job::twins::copy_to_other_side`).
+fn copy(dcv: &Path, op: &str, linked: bool) -> Result<(), Failure> {
+    let project = load_placed(dcv)?;
+    let id = OperationId::new(op);
+    let (next, new) =
+        dc_job::twins::copy_to_other_side(&project, &id, linked).map_err(Failure::error)?;
+    save(dcv, &next)?;
+    let face = next
+        .operations
+        .iter()
+        .find(|o| o.id() == &new)
+        .map_or(Face::Bottom, Operation::face);
+    let what = if linked { "the twin of" } else { "a copy of" };
+    outln!(
+        "Made `{new}` ({}) on the {} side of {}, {what} `{op}`.",
+        name_of(&next, &new),
+        face.as_str(),
+        dcv.display()
+    )?;
+    Ok(())
+}
+
+/// `sides link`: the window's *Link to…* (`dc_job::twins::link`).
+fn link(dcv: &Path, op: &str, other: &str) -> Result<(), Failure> {
+    let project = load_placed(dcv)?;
+    let (from, to) = (OperationId::new(op), OperationId::new(other));
+    let changed = dc_job::twins::changes_on_link(&project, &from, &to).map_err(Failure::error)?;
+    let next = dc_job::twins::link(&project, &from, &to).map_err(Failure::error)?;
+    save(dcv, &next)?;
+    let what = if changed.is_empty() {
+        "nothing changed".to_owned()
+    } else {
+        format!("{} took `{op}`'s {}", other, changed.join(", "))
+    };
+    outln!(
+        "Linked `{op}` and `{other}` as twins in {}: {what}.",
+        dcv.display()
+    )?;
+    Ok(())
+}
+
+/// `sides unlink` (`dc_job::twins::unlink`).
+fn unlink(dcv: &Path, op: &str) -> Result<(), Failure> {
+    let project = load_placed(dcv)?;
+    let id = OperationId::new(op);
+    let next = dc_job::twins::unlink(&project, &id).map_err(Failure::error)?;
+    save(dcv, &next)?;
+    outln!(
+        "Unlinked `{op}` in {}; both keep their settings.",
         dcv.display()
     )?;
     Ok(())

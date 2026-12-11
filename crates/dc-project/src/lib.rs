@@ -87,5 +87,5 @@ pub use units_input::{LENGTH_DECIMALS, RATE_DECIMALS, round_length_mm, round_rat
 pub use validate::{
     FinePasses, INLAY_MIN_PLUG_BASE_MM, MAX_FLATTEN_TOLERANCE_MM, MAX_RATE_MM_MIN, MAX_RPM,
     MAX_TOOL_DIAMETER_MM, MIN_BITMAP_OPACITY, MIN_PASS_SPACING_MM, NotOnModel, Problem, Severity,
-    StartFootprint, TwoSidedOnly, validate,
+    StartFootprint, TwinBreak, TwoSidedOnly, validate,
 };

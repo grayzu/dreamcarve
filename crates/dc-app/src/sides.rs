@@ -354,6 +354,12 @@ pub struct LoosePart {
     /// What the editor's strip says: *This cut would leave “Ball 1”
     /// loose: add tabs round it, or leave a skin.*
     pub message: String,
+    /// For a part of drawn shapes (twins-and-through capability 200),
+    /// the Profile whose tabs hold it, which *Place tabs* opens; `None`
+    /// for a model, whose own tabs do.
+    pub profile: Option<OperationId>,
+    /// The strip's second line.
+    pub line: String,
 }
 
 /// Whether a finding is the loose part's error: an error on an operation,
@@ -363,7 +369,32 @@ fn is_loose(finding: &Finding) -> bool {
     finding.tier == Tier::Error
         && finding.op.is_some()
         && finding.shape.is_some()
-        && finding.message.contains(" loose: add tabs round it")
+        && (finding.message.contains(" loose: add tabs round it")
+            || finding.message.contains(" loose: add tabs to "))
+}
+
+/// The Profile whose tabs hold drawn part `instance` freed by `op`
+/// (capability 200): the first enabled one set Outside or On the line
+/// that targets it, on `op`'s side first.
+fn holding_profile(
+    project: &Project,
+    op: &OperationId,
+    instance: &InstanceId,
+) -> Option<OperationId> {
+    let face = project.operations.iter().find(|o| o.id() == op)?.face();
+    let round = |o: &&dc_project::Operation| {
+        matches!(o, dc_project::Operation::Profile(p)
+            if p.enabled
+                && matches!(p.side, dc_project::Side::Outside | dc_project::Side::OnLine)
+                && p.targets.contains(instance))
+    };
+    project
+        .operations
+        .iter()
+        .filter(round)
+        .find(|o| o.face() == face)
+        .or_else(|| project.operations.iter().find(round))
+        .map(|o| o.id().clone())
 }
 
 /// The loose part's error on operation `op`, the first operation in cut
@@ -386,12 +417,40 @@ pub fn loose_part(app: &App, op: &OperationId) -> Option<LoosePart> {
         .iter()
         .find(|i| i.id == shape.instance)
         .map_or_else(|| shape.instance_name.clone(), |i| i.name.clone());
+    let model = project
+        .instances
+        .iter()
+        .find(|i| i.id == shape.instance)
+        .and_then(|i| project.definitions.get(&i.definition))
+        .is_some_and(|d| d.model.is_some());
+    if model {
+        return Some(LoosePart {
+            instance: shape.instance.clone(),
+            message: app
+                .strings()
+                .fmt(StrKey::OperationsLooseTitle, &[("name", &name)]),
+            name,
+            profile: None,
+            line: app.strings().get(StrKey::OperationsLooseLine).to_owned(),
+        });
+    }
+    let profile = holding_profile(project, op, &shape.instance);
+    let profile_name = profile
+        .as_ref()
+        .and_then(|p| project.operations.iter().find(|o| o.id() == p))
+        .map_or_else(String::new, |o| o.name().to_owned());
     Some(LoosePart {
         instance: shape.instance.clone(),
-        message: app
-            .strings()
-            .fmt(StrKey::OperationsLooseTitle, &[("name", &name)]),
+        message: app.strings().fmt(
+            StrKey::OperationsLooseShapeTitle,
+            &[("name", &name), ("profile", &profile_name)],
+        ),
         name,
+        profile,
+        line: app
+            .strings()
+            .get(StrKey::OperationsLooseShapeLine)
+            .to_owned(),
     })
 }
 

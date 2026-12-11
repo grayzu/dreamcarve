@@ -442,11 +442,12 @@ fn add_twins_twins_the_surfaces() {
 /// with the bottom one made by Duplicate and Move.
 #[test]
 fn twins_write_as_duplicate_and_move() {
-    let mut top = profile("o1", "i1", Depth::Mm(18.0));
+    // 10 mm from each face: they overlap by 2 mm, and the bottom's tabs,
+    // 12 mm high, stand 2 mm into the top's cut.
+    let mut top = profile("o1", "i1", Depth::Mm(10.0));
     top.side = Side::Outside;
     let mut base = with(plaque(), vec![Operation::Profile(top)]);
-    base.tabs = tabs(Face::Top);
-    base.tabs.extend(tabs(Face::Bottom));
+    base.tabs = tabs(Face::Bottom, 12.0);
     let (twinned, new) = copy_to_other_side(&base, &op("o1"), true).unwrap();
     // By hand: a copy under the same id, moved, no twin.
     let mut by_hand = base.clone();
@@ -473,7 +474,10 @@ fn twins_write_as_duplicate_and_move() {
     }
 }
 
-fn tabs(face: Face) -> Vec<PlacedTab> {
+/// Four 6 mm tabs `height_mm` high on the part's outline, on `face`.
+/// A tab on the second side holds only where it stands above the
+/// first side's cut, so it is as high as that cut is deep.
+fn tabs(face: Face, height_mm: f64) -> Vec<PlacedTab> {
     [(25.0, 0.0), (25.0, 30.0), (0.0, 15.0), (50.0, 15.0)]
         .iter()
         .enumerate()
@@ -484,7 +488,7 @@ fn tabs(face: Face) -> Vec<PlacedTab> {
             x_mm: *x_mm,
             y_mm: *y_mm,
             width_mm: 6.0,
-            height_mm: 3.0,
+            height_mm,
             shape: TabShape::Rect,
             holds_slug: Some(false),
             face,
@@ -545,17 +549,26 @@ fn tabless_two_sided_cut_out_refused_on_every_path() {
     );
     // With tabs on the bottom twin, it is held.
     let mut held = pair.clone();
-    held.tabs = tabs(Face::Bottom);
+    held.tabs = tabs(Face::Bottom, 12.0);
     assert_eq!(build_errors(&held), Vec::<String>::new());
 }
 
+/// A skin left by one side holds it all round; the same Leave from both
+/// faces cuts it through, which the check sees.
 #[test]
 fn leave_holds_it() {
-    let mut top = profile("o1", "i1", Depth::Leave { leave_mm: 0.5 });
-    top.side = Side::Outside;
-    let base = with(plaque(), vec![Operation::Profile(top)]);
-    let (pair, _) = copy_to_other_side(&base, &op("o1"), false).unwrap();
-    assert_eq!(build_errors(&pair), Vec::<String>::new());
+    let top = profile("o1", "i1", Depth::Leave { leave_mm: 0.5 });
+    let mut pocket = sample_pocket();
+    pocket.targets = vec![InstanceId::new("i3")];
+    pocket.face = Face::Bottom;
+    let project = with(
+        plaque(),
+        vec![Operation::Profile(top), Operation::Pocket(pocket)],
+    );
+    assert_eq!(build_errors(&project), Vec::<String>::new());
+    let (both, _) = copy_to_other_side(&project, &op("o1"), false).unwrap();
+    let errors = build_errors(&both);
+    assert!(errors.iter().any(|e| e.contains("loose")), "{errors:?}");
 }
 
 /// A Through Profile on the top and a Pocket on the bottom: the top

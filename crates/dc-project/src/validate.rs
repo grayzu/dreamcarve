@@ -1945,6 +1945,140 @@ pub enum Problem {
         /// Why not.
         why: &'static str,
     },
+    /// A twin link the file holds that is broken (twins-and-through
+    /// functional spec, capabilities 194 and 199): it stops export, and
+    /// *Unlink* ends it.
+    #[error("operation `{name}` (`{operation}`): {why}; unlink it")]
+    TwinBroken {
+        /// The operation whose `twin` is at fault.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// What is wrong with the link.
+        why: TwinBreak,
+    },
+    /// A twin on a kind that may have none (capability 191).
+    #[error(
+        "operation `{name}` (`{operation}`) is a {kind}, which cannot have a twin: it would carve the drawing's mirror image on the other side; unlink it"
+    )]
+    TwinKindRefused {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// Its kind, in words.
+        kind: &'static str,
+    },
+    /// Twins whose shared settings differ, as a hand-edited file may
+    /// hold (capability 194): which one is right is the user's to say.
+    #[error(
+        "operation `{name}` (`{operation}`) and its twin `{twin}` differ in `{setting}`: take the top's or the bottom's settings, or unlink them"
+    )]
+    TwinDiffers {
+        /// The top one.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// The twin's name.
+        twin: String,
+        /// The first shared setting that differs, as the file names it.
+        setting: String,
+    },
+}
+
+/// What is wrong with a twin link ([`Problem::TwinBroken`]), worded as
+/// capability 199 gives each case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TwinBreak {
+    /// The twin names another operation, or none.
+    NotNamedBack {
+        /// The twin's name.
+        twin: String,
+        /// The twin's side.
+        twin_side: &'static str,
+        /// What the twin names instead: a name, or `None`.
+        names: Option<String>,
+    },
+    /// Another operation names the same twin.
+    NamedByTwo {
+        /// The other operation's name.
+        other: String,
+        /// The twin's name.
+        twin: String,
+        /// The twin's side.
+        twin_side: &'static str,
+    },
+    /// The twin is no operation of the project.
+    NoSuchOperation {
+        /// The id named.
+        names: OperationId,
+    },
+    /// Both are on one side.
+    SameSide {
+        /// The twin's name.
+        twin: String,
+        /// The side.
+        side: &'static str,
+    },
+    /// They are of different kinds.
+    DifferentKinds {
+        /// The twin's name.
+        twin: String,
+        /// This one's kind, in words.
+        kind: &'static str,
+        /// The twin's kind, in words.
+        twin_kind: &'static str,
+    },
+    /// A twin in a one-sided project.
+    OneSided,
+}
+
+impl fmt::Display for TwinBreak {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotNamedBack {
+                twin,
+                twin_side,
+                names: Some(names),
+            } => write!(
+                f,
+                "it names `{twin}` ({twin_side}) as its twin, but `{twin}` names `{names}`"
+            ),
+            Self::NotNamedBack {
+                twin,
+                twin_side,
+                names: None,
+            } => write!(
+                f,
+                "it names `{twin}` ({twin_side}) as its twin, but `{twin}` names no twin"
+            ),
+            Self::NamedByTwo {
+                other,
+                twin,
+                twin_side,
+            } => write!(
+                f,
+                "it and `{other}` both name `{twin}` ({twin_side}): an operation has one twin"
+            ),
+            Self::NoSuchOperation { names } => write!(
+                f,
+                "it names `{names}` as its twin, and there is no such operation"
+            ),
+            Self::SameSide { twin, side } => write!(
+                f,
+                "it and `{twin}` are both on the {side} side: twins are on opposite sides"
+            ),
+            Self::DifferentKinds {
+                twin,
+                kind,
+                twin_kind,
+            } => write!(
+                f,
+                "it is a {kind} and `{twin}` a {twin_kind}: twins are of one kind"
+            ),
+            Self::OneSided => f.write_str("it names a twin in a one-sided project"),
+        }
+    }
 }
 
 /// What a project with one side holds that only a two-sided one can: the
@@ -2435,7 +2569,8 @@ problem_codes! {
     PastEdgeNeedsModelEdge, PastEdgeOutOfRange, ModelTabNotOnModel,
     ModelTabSize, PhotoOnBottomSide,
     DepthPastStock, DepthLeavePastStock, DepthMiddleThrough,
-    DepthMiddleOneSided, DepthChoiceRefused,
+    DepthMiddleOneSided, DepthChoiceRefused, TwinBroken, TwinKindRefused,
+    TwinDiffers,
 }
 
 impl Problem {
@@ -2809,6 +2944,9 @@ impl Problem {
             | Self::DepthChoiceRefused { operation, .. } => {
                 Some(format!("operations[{operation}].depth_mm"))
             }
+            Self::TwinBroken { operation, .. }
+            | Self::TwinKindRefused { operation, .. }
+            | Self::TwinDiffers { operation, .. } => Some(format!("operations[{operation}].twin")),
             Self::SurfaceTargetNotModel { operation, .. }
             | Self::SurfaceNoTargets { operation, .. } => {
                 Some(format!("operations[{operation}].targets"))
@@ -3088,6 +3226,8 @@ impl Validator {
         if let (false, Some(first)) = (two_sided, two_sided_only(p)) {
             self.problems.push(Problem::BottomSideInOneSided { first });
         }
+        // Twins in a file that does not agree (twins-and-through 194).
+        self.twins(p);
         if let OriginXy::Custom { x_mm, y_mm } = p.origin.xy {
             self.finite("origin.xy.custom.x_mm", x_mm);
             self.finite("origin.xy.custom.y_mm", y_mm);
@@ -6431,6 +6571,7 @@ impl Validator {
 }
 
 mod depths;
+mod twins;
 
 #[cfg(test)]
 mod tests;

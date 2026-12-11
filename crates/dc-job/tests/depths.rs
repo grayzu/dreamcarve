@@ -364,9 +364,10 @@ fn leave_cuts_from_the_far_face() {
     }
 }
 
-/// Four 6 mm tabs, 3 mm high, on the part's outline, on `face`: so a
-/// Profile round the part from both faces leaves it held.
-fn part_tabs(face: Face) -> Vec<PlacedTab> {
+/// Four 6 mm tabs `height_mm` high on the part's outline, on `face`: on
+/// the bottom, 12 mm high, they stand above the top's cut to the middle,
+/// so a Profile round the part from both faces leaves it held (S34).
+fn part_tabs(face: Face, height_mm: f64) -> Vec<PlacedTab> {
     [(25.0, 0.0), (25.0, 30.0), (0.0, 15.0), (50.0, 15.0)]
         .iter()
         .enumerate()
@@ -377,7 +378,7 @@ fn part_tabs(face: Face) -> Vec<PlacedTab> {
             x_mm: *x_mm,
             y_mm: *y_mm,
             width_mm: 6.0,
-            height_mm: 3.0,
+            height_mm,
             shape: TabShape::Rect,
             holds_slug: Some(false),
             face,
@@ -412,8 +413,7 @@ fn middle_from_both_faces_overlaps_by_the_allowance() {
                     _ => {}
                 }
                 let mut project = with(plaque(18.0, true), vec![top, bottom]);
-                project.tabs = part_tabs(Face::Top);
-                project.tabs.extend(part_tabs(Face::Bottom));
+                project.tabs = part_tabs(Face::Bottom, 12.0);
                 project
             };
             let middle = pair(Depth::Middle);

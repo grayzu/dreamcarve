@@ -109,10 +109,12 @@ use crate::context::{check_diameter, cut_depth_mm, thickness_mm, tool_of};
 use crate::error::CamError;
 use crate::targets::target_profiles;
 use crate::warning::Warning;
-use dc_geometry::{Point, Polyline, Rect, Region, Vec2, area_mm2, intersection, nearest_point};
+use dc_geometry::{
+    Contour, Point, Polyline, Rect, Region, Vec2, area_mm2, intersection, nearest_point, nest,
+};
 use dc_project::Depth;
 use dc_project::{
-    Face, FeatureInstance, InstanceId, Operation, OperationId, ProfileOp, Project, SideError,
+    Face, FeatureInstance, InstanceId, Operation, OperationId, ProfileOp, Project, Side, SideError,
     TabShape, ToolId, Turn,
 };
 
@@ -467,6 +469,14 @@ impl Holding {
             .find(|o| o.id() == &op)
             .map(|o| o.name().to_owned())
             .unwrap_or_default();
+        if let Part::Shape { profile } = &self.part {
+            return Some(CamError::ShapeLoose {
+                op,
+                instance: self.instance.clone(),
+                instance_name: self.name.clone(),
+                profile: profile.clone(),
+            });
+        }
         Some(CamError::PartLoose {
             op,
             name,
@@ -526,15 +536,30 @@ pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
     let Some(first) = cuts.first() else {
         return Ok(Vec::new());
     };
-    if !both || models.is_empty() {
+    // The parts of drawn shapes (capability 200, S34), asked as models
+    // are.
+    let drawn = drawn_parts(project)?;
+    if !both || (models.is_empty() && drawn.is_empty()) {
         return Ok(Vec::new());
     }
-    let mut outlines = Vec::with_capacity(models.len());
+    let mut entries: Vec<(&FeatureInstance, Part)> = Vec::new();
+    let mut outlines = Vec::with_capacity(models.len() + drawn.len());
     let mut every = Vec::new();
     for instance in &models {
         let parts = boundary::model_outline(project, &first.op, &instance.id)?;
         every.extend(parts.iter().cloned());
         outlines.push(parts);
+        entries.push((instance, Part::Model));
+    }
+    for shape in drawn {
+        every.extend(shape.regions.iter().cloned());
+        outlines.push(shape.regions);
+        entries.push((
+            shape.instance,
+            Part::Shape {
+                profile: shape.profile,
+            },
+        ));
     }
     let mut stock = Grid::of(
         project.stock.width_mm,
@@ -572,12 +597,12 @@ pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
             }
         }
     }
-    let mut all = Vec::with_capacity(models.len());
-    for (instance, parts) in models.iter().zip(&asks) {
+    let mut all = Vec::with_capacity(entries.len());
+    for ((instance, kind), parts) in entries.iter().zip(&asks) {
         // The piece of the outline held least says how the model is held.
         let mut worst: Option<Holding> = None;
         for part in parts {
-            let found = held_part(instance, part, &cuts);
+            let found = held_part(instance, kind, part, &cuts);
             if worst.as_ref().is_none_or(|w| rank(&found) < rank(w)) {
                 worst = Some(found);
             }
@@ -590,7 +615,7 @@ pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
             held: Vec::new(),
             verdict: Held::Loose,
             freed_by: Some(first.op.clone()),
-            part: Part::Model,
+            part: kind.clone(),
         }));
     }
     Ok(all)
@@ -608,6 +633,101 @@ pub fn loose_parts(project: &Project) -> Result<Vec<CamError>, CamError> {
         .iter()
         .filter_map(|held| held.loose(project))
         .collect())
+}
+
+/// A part of drawn shapes [`holding`] asks of (capability 200).
+struct DrawnPart<'p> {
+    /// Its instance.
+    instance: &'p FeatureInstance,
+    /// Its outline, placed in project space, in pieces.
+    regions: Vec<Region>,
+    /// The Profile that cuts round it, whose tabs hold it.
+    profile: Option<OperationId>,
+}
+
+/// The parts of drawn shapes of `project` (capability 200, S34): each
+/// closed drawn outline, not a model's, that an enabled operation of
+/// either side cuts round from outside: the targets of a Profile set
+/// *Outside* or *On the line*, and the islands of a Pocket's targets
+/// (a hole of their nested outlines, which the Pocket clears round).
+/// One entry per instance, in the operations' order, with the first
+/// Profile that cuts round it.
+///
+/// # Errors
+///
+/// What stops a target from being placed.
+fn drawn_parts(project: &Project) -> Result<Vec<DrawnPart<'_>>, CamError> {
+    let mut found: Vec<DrawnPart<'_>> = Vec::new();
+    let drawn = |id: &InstanceId| {
+        project
+            .instances
+            .iter()
+            .find(|i| &i.id == id)
+            .filter(|i| !is_model(project, i))
+    };
+    // The closed outlines of `targets` placed, nested.
+    let nested = |op: &OperationId, targets: &[InstanceId]| -> Result<Vec<Region>, CamError> {
+        let contours: Vec<Contour> = placed_paths(project, op, targets)?
+            .into_iter()
+            .filter(Polyline::is_closed)
+            .filter_map(|path| Contour::new(path).ok())
+            .collect();
+        Ok(nest(contours)
+            .map(|(regions, _)| regions)
+            .unwrap_or_default())
+    };
+    for operation in project.operations.iter().filter(|o| o.enabled()) {
+        match operation {
+            Operation::Profile(op) if matches!(op.side, Side::Outside | Side::OnLine) => {
+                for target in &op.targets {
+                    let Some(instance) = drawn(target) else {
+                        continue;
+                    };
+                    if let Some(known) = found.iter_mut().find(|d| d.instance.id == *target) {
+                        known.profile.get_or_insert_with(|| op.id.clone());
+                        continue;
+                    }
+                    let regions = nested(&op.id, std::slice::from_ref(target))?;
+                    if !regions.is_empty() {
+                        found.push(DrawnPart {
+                            instance,
+                            regions,
+                            profile: Some(op.id.clone()),
+                        });
+                    }
+                }
+            }
+            Operation::Pocket(op) => {
+                for target in &op.targets {
+                    let Some(instance) = drawn(target) else {
+                        continue;
+                    };
+                    if found.iter().any(|d| d.instance.id == *target) {
+                        continue;
+                    }
+                    let islands: Vec<Contour> = nested(&op.id, std::slice::from_ref(target))?
+                        .iter()
+                        .flat_map(|region| region.holes().iter().cloned())
+                        .filter_map(|hole| {
+                            // A hole runs clockwise: as an outline of its own,
+                            // the other way round.
+                            Contour::new(hole.polyline().reversed()).ok()
+                        })
+                        .collect();
+                    let regions = nest(islands).map(|(r, _)| r).unwrap_or_default();
+                    if !regions.is_empty() {
+                        found.push(DrawnPart {
+                            instance,
+                            regions,
+                            profile: None,
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(found)
 }
 
 /// True when `instance` is of a model.
@@ -655,7 +775,12 @@ struct PartAsked {
 
 /// How one piece of `instance`'s outline is held, from when each of
 /// its points is first not held.
-fn held_part(instance: &FeatureInstance, part: &PartAsked, cuts: &[Cutting]) -> Holding {
+fn held_part(
+    instance: &FeatureInstance,
+    kind: &Part,
+    part: &PartAsked,
+    cuts: &[Cutting],
+) -> Holding {
     let count = cuts.len();
     let perimeter_mm: f64 = part.asked.iter().map(|at| at.piece_mm).sum();
     let stretches = |after: usize| {
@@ -682,7 +807,7 @@ fn held_part(instance: &FeatureInstance, part: &PartAsked, cuts: &[Cutting]) -> 
         held,
         verdict,
         freed_by,
-        part: Part::Model,
+        part: kind.clone(),
     }
 }
 

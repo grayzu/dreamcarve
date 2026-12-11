@@ -310,6 +310,14 @@ pub fn move_to_side(
     if from == face {
         return Err(SideEditError::NothingToDo);
     }
+    // A twin moved would put both on one side (twins-and-through 192).
+    if let Some(twin) = operation.twin() {
+        let other = project.operations.iter().find(|o| o.id() == twin);
+        return Err(SideEditError::Twinned {
+            twin: other.map_or_else(|| twin.as_str().to_owned(), |o| o.name().to_owned()),
+            side: other.map_or(face, Operation::face).as_str(),
+        });
+    }
     let mut next = project.clone();
     if matches!(operation, Operation::Profile(_)) {
         let shared = |instance: &InstanceId| {
