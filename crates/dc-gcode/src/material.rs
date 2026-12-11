@@ -146,6 +146,9 @@ pub(crate) enum Material {
     /// A Surface Rough or a Surface Finish (format 33): S23 to S25
     /// ([`surface`]).
     Surface(surface::Held),
+    /// A run of a carve on the model's surface (format 34): S35
+    /// ([`surface::Carved`]), in place of S17 and the floor rule.
+    Carved(Box<surface::Carved>),
     /// A clearing run of a V-Carve or an Inlay side: the end mill's
     /// centre stays inside the carve's floor regions, at least its radius
     /// from their outlines, and no lower than the floor.
@@ -616,6 +619,37 @@ impl Material {
         tool: &Tool,
         board: Board,
     ) -> Self {
+        // A carve on the model's surface (format 34): its own runs are
+        // held to S35, its bit's and its clearing passes' alike; the male
+        // of an Inlay on a surface is not cut yet.
+        let on_surface = match op {
+            Operation::VCarve(carve) => !carve.surface_models.is_empty(),
+            Operation::Inlay(inlay) => inlay.surface.is_some(),
+            _ => false,
+        };
+        if on_surface {
+            let own = match (op, label) {
+                (Operation::VCarve(carve), RunLabel::Main) => tool.id == carve.tool,
+                (Operation::Inlay(inlay), RunLabel::Main) => {
+                    tool.id == inlay.tool && board == Board::Female
+                }
+                (Operation::VCarve(carve), RunLabel::Clearing(pass)) => {
+                    tool.id == *pass && carve.clearing.iter().any(|c| c.tool == *pass)
+                }
+                (Operation::Inlay(inlay), RunLabel::Clearing(pass)) => {
+                    tool.id == *pass
+                        && board == Board::Female
+                        && inlay.clearing.iter().any(|c| c.tool == *pass)
+                }
+                _ => false,
+            };
+            return if own {
+                surface::Carved::of(project, op, tool)
+                    .map_or(Self::Unresolved, |c| Self::Carved(Box::new(c)))
+            } else {
+                Self::Unresolved
+            };
+        }
         match (op, label) {
             (Operation::VCarve(carve), RunLabel::Main) if tool.id == carve.tool => {
                 v_bit_material(project, carve)
@@ -2388,6 +2422,10 @@ pub(crate) fn check(
     if let Material::Photo(picture) = span.material {
         return picture.check(blocks, post, transform, tolerances, span);
     }
+    // S35: a carve on the model's surface, block by block.
+    if let Material::Carved(carved) = span.material {
+        return carved.check(blocks, post, transform, tolerances, span);
+    }
     // S23 to S25: a surface operation's cuts, block by block.
     if let Material::Surface(held) = span.material {
         return held.check(blocks, post, transform, tolerances, span);
@@ -2553,7 +2591,10 @@ pub(crate) fn check(
             // Its Z or XY is not known: S17 cannot hold it.
             Material::VBit(_) => false,
             // Checked above, line by line.
-            Material::Countersink(_) | Material::Photo(_) | Material::Surface(_) => false,
+            Material::Countersink(_)
+            | Material::Photo(_)
+            | Material::Surface(_)
+            | Material::Carved(_) => false,
             Material::Floor {
                 areas,
                 floor_z_mm,

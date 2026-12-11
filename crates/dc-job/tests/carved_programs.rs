@@ -148,11 +148,16 @@ fn s35_refuses_a_written_move_outside_the_star() {
         "{:?}",
         generated.findings.errors
     );
-    let mut runs = generated.runs.clone();
-    let main = runs
-        .iter_mut()
-        .find(|r| r.label == dc_job::RunLabel::Main)
-        .expect("the V-bit's run");
+    // The V-bit's run alone: one tool, one program.
+    let sound_runs: Vec<dc_job::EmitOp> = generated
+        .runs
+        .iter()
+        .filter(|r| r.label == dc_job::RunLabel::Main)
+        .cloned()
+        .collect();
+    assert_eq!(sound_runs.len(), 1);
+    let mut runs = sound_runs.clone();
+    let main = &mut runs[0];
     // The lens's surface 17 mm up from the middle, outside the star.
     let p = Point::new(MIDDLE.x, MIDDLE.y + 17.0);
     let carve = project.operations.last().unwrap().clone();
@@ -170,7 +175,7 @@ fn s35_refuses_a_written_move_outside_the_star() {
         Move::rapid(Point3::new(p.x, p.y, LENS_STOCK_MM + 5.0)),
     ]);
     main.toolpath.moves.extend(tail);
-    let sound = dc_gcode_emit(&project, &generated.runs);
+    let sound = dc_gcode_emit(&project, &sound_runs);
     assert!(sound.is_ok(), "{sound:?}");
     let err = dc_gcode_emit(&project, &runs).unwrap_err();
     assert!(

@@ -565,6 +565,14 @@ its Direction, as an Engrave's does. A Surface Rough's and a Pocket's
 raster lines go both ways whatever their Direction.
 _Avoid_: zigzag, bidirectional
 
+**Carved Surface**:
+The surface a carve *on the model's surface* (a V-Carve's
+`surface_models`, an Inlay's `surface`) measures its depths from: its
+models' surface as the last Surface Finish before it that names them
+cut it, raised by that finish's stock to leave. Depths are measured
+straight down from it.
+_Avoid_: relief top, model top
+
 **Waterline**:
 The Surface Finish strategy that cuts closed rings at levels a
 step-down apart (`step_down_mm`, or from the scallop height for a ball

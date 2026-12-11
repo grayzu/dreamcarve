@@ -378,8 +378,10 @@ impl Sigma<'_> {
 }
 
 /// `toolpath`, cut flat from the start plane, re-heighted by `sigma`
-/// (design addendum, "Moves"): a rapid down below the stock top stops
-/// at it and the rest is a plunge; a straight cut is cut into steps of
+/// (design addendum, "Moves"): a rapid straight down keeps its column
+/// and goes to its mapped height, above what an earlier pass cut there;
+/// one that moves across and down below the stock top stops at the top
+/// and the rest is a plunge; a straight cut is cut into steps of
 /// at most [`CARVE_STEP_MM`] in plan, halved where the line would sag
 /// below the map by more than [`CARVE_SAG_MM`], each fed as it was but
 /// slowed on a descent to `plunge_mm_min` (S10, S26); an arc stays an
@@ -424,7 +426,12 @@ pub fn reheight(
                 let z = sigma.z_at(mv.to.xy(), mv.to.z).ok_or_else(off_grid)?;
                 let to = Point3::new(mv.to.x, mv.to.y, z);
                 let down = z < at.z - EPS_MM;
-                if !down || z >= top_mm - EPS_MM {
+                // Straight down in one column: the flat rapid stops above
+                // what an earlier pass cut there, and the map, the same
+                // at one point for every depth and rising with it, keeps
+                // it above that pass's mapped floor.
+                let in_column = at.xy().distance_to(to.xy()) <= EPS_MM;
+                if !down || z >= top_mm - EPS_MM || in_column {
                     out.push(Move::rapid(to));
                 } else {
                     // Down below the stock top: rapid to it, then plunge.
@@ -617,92 +624,141 @@ pub fn check_in_design(
     rule: &InDesign<'_>,
     tolerance_mm: f64,
 ) -> Result<Option<OutOfDesign>, CamError> {
-    let grid = rule.carved.grid();
-    let c = grid.cell_mm();
-    let grown = offset_regions(rule.design, c * std::f64::consts::FRAC_1_SQRT_2)?;
-    let (nx, ny) = (grid.nx(), grid.ny());
-    // Each cell: the height it may not be cut below, mm.
-    let mut least = vec![f64::NAN; nx as usize * ny as usize];
-    let mut highest = f64::NEG_INFINITY;
-    for j in 0..ny {
-        for i in 0..nx {
-            let Some(z) = grid.z_mm(i, j) else { continue };
-            let z = z + rule.carved.leave_mm();
-            let cell = grid.cell_rect(i, j);
-            let middle = Point::new(
-                (cell.min.x + cell.max.x) / 2.0,
-                (cell.min.y + cell.max.y) / 2.0,
-            );
-            let outside = !grown.iter().any(|r| r.contains_point(middle));
-            let limit = if outside {
-                z - rule.below_mm
-            } else {
-                z - rule.below_mm - rule.floor_mm
-            };
-            if let Some(slot) = least.get_mut(j as usize * nx as usize + i as usize) {
-                *slot = limit;
+    Ok(Limits::of(rule)?.check(toolpath, tip, rule.carved.grid(), tolerance_mm))
+}
+
+/// S35's limits over a carved surface's cells, worked out once
+/// ([`Limits::of`]) and asked of any number of moves
+/// ([`Limits::check`]): the export safety pass holds every block of a
+/// run to one.
+#[derive(Debug, Clone)]
+pub struct Limits {
+    /// Each cell: the height it may not be cut below, mm; NaN where the
+    /// grid has none.
+    least: Vec<f64>,
+    /// The highest of them, mm.
+    highest: f64,
+}
+
+impl Limits {
+    /// The limits of `rule`: over a cell whose middle is outside the
+    /// design grown by half a cell's diagonal, the carved surface (less
+    /// `below_mm`); over any other, its floor.
+    ///
+    /// # Errors
+    ///
+    /// [`CamError::Geometry`] when the design cannot be grown.
+    pub fn of(rule: &InDesign<'_>) -> Result<Self, CamError> {
+        let grid = rule.carved.grid();
+        let c = grid.cell_mm();
+        let grown = offset_regions(rule.design, c * std::f64::consts::FRAC_1_SQRT_2)?;
+        let bounds = bounds_of(&grown);
+        let (nx, ny) = (grid.nx(), grid.ny());
+        let mut least = vec![f64::NAN; nx as usize * ny as usize];
+        let mut highest = f64::NEG_INFINITY;
+        for j in 0..ny {
+            for i in 0..nx {
+                let Some(z) = grid.z_mm(i, j) else { continue };
+                let z = z + rule.carved.leave_mm();
+                let cell = grid.cell_rect(i, j);
+                let middle = Point::new(
+                    (cell.min.x + cell.max.x) / 2.0,
+                    (cell.min.y + cell.max.y) / 2.0,
+                );
+                let near = bounds.is_some_and(|b| {
+                    middle.x >= b.min.x
+                        && middle.x <= b.max.x
+                        && middle.y >= b.min.y
+                        && middle.y <= b.max.y
+                });
+                let outside = !near || !grown.iter().any(|r| r.contains_point(middle));
+                let limit = if outside {
+                    z - rule.below_mm
+                } else {
+                    z - rule.below_mm - rule.floor_mm
+                };
+                if let Some(slot) = least.get_mut(j as usize * nx as usize + i as usize) {
+                    *slot = limit;
+                }
+                highest = highest.max(limit);
             }
-            highest = highest.max(limit);
         }
+        Ok(Self { least, highest })
     }
-    let step_mm = 5.0 * CARVE_MIN_STEP_MM;
-    let radius_mm = tip.radius_mm();
-    let mut from: Option<Point3> = None;
-    for mv in &toolpath.moves {
-        let start = from.replace(mv.to);
-        if !mv.is_cut() {
-            continue;
-        }
-        let Some(start) = start else { continue };
-        let samples = flattened(start, mv, tolerance_mm);
-        let mut a = start;
-        let mut points = vec![start];
-        for b in samples {
-            let n = pieces(a.xy().distance_to(b.xy()) / step_mm);
-            for k in 1..=n {
-                let t = f64::from(k) / f64::from(n);
-                points.push(Point3::new(
-                    a.x + (b.x - a.x) * t,
-                    a.y + (b.y - a.y) * t,
-                    a.z + (b.z - a.z) * t,
-                ));
-            }
-            a = b;
-        }
-        for p in points {
-            if p.z >= highest {
+
+    /// The first point of `toolpath`'s cutting moves, cut with `tip`,
+    /// that puts the tool below these limits over `grid`'s cells by more
+    /// than [`IN_DESIGN_TOLERANCE_MM`] and `tolerance_mm`; `None` when
+    /// none does ([`check_in_design`]).
+    #[must_use]
+    pub fn check(
+        &self,
+        toolpath: &Toolpath,
+        tip: &Tip,
+        grid: &HeightGrid,
+        tolerance_mm: f64,
+    ) -> Option<OutOfDesign> {
+        let nx = grid.nx();
+        let step_mm = 5.0 * CARVE_MIN_STEP_MM;
+        let radius_mm = tip.radius_mm();
+        let mut from: Option<Point3> = None;
+        for mv in &toolpath.moves {
+            let start = from.replace(mv.to);
+            if !mv.is_cut() {
                 continue;
             }
-            // Only as far out as the tool is below the highest limit.
-            let reach_mm = reach_below(tip, highest - p.z).min(radius_mm);
-            let (i0, j0) = cell_index(grid, Point::new(p.x - reach_mm, p.y - reach_mm));
-            let (i1, j1) = cell_index(grid, Point::new(p.x + reach_mm, p.y + reach_mm));
-            for j in j0..=j1 {
-                for i in i0..=i1 {
-                    let Some(limit) = least
-                        .get(j as usize * nx as usize + i as usize)
-                        .copied()
-                        .filter(|l| !l.is_nan())
-                    else {
-                        continue;
-                    };
-                    let cell = grid.cell_rect(i, j);
-                    let near = Point::new(
-                        p.x.clamp(cell.min.x, cell.max.x),
-                        p.y.clamp(cell.min.y, cell.max.y),
-                    );
-                    let Some(h) = tip.height_mm(p.xy().distance_to(near)) else {
-                        continue;
-                    };
-                    let below_mm = limit - (p.z + h);
-                    if below_mm > IN_DESIGN_TOLERANCE_MM + tolerance_mm {
-                        return Ok(Some(OutOfDesign { at: p, below_mm }));
+            let Some(start) = start else { continue };
+            let samples = flattened(start, mv, tolerance_mm);
+            let mut a = start;
+            let mut points = vec![start];
+            for b in samples {
+                let n = pieces(a.xy().distance_to(b.xy()) / step_mm);
+                for k in 1..=n {
+                    let t = f64::from(k) / f64::from(n);
+                    points.push(Point3::new(
+                        a.x + (b.x - a.x) * t,
+                        a.y + (b.y - a.y) * t,
+                        a.z + (b.z - a.z) * t,
+                    ));
+                }
+                a = b;
+            }
+            for p in points {
+                if p.z >= self.highest {
+                    continue;
+                }
+                // Only as far out as the tool is below the highest limit.
+                let reach_mm = reach_below(tip, self.highest - p.z).min(radius_mm);
+                let (i0, j0) = cell_index(grid, Point::new(p.x - reach_mm, p.y - reach_mm));
+                let (i1, j1) = cell_index(grid, Point::new(p.x + reach_mm, p.y + reach_mm));
+                for j in j0..=j1 {
+                    for i in i0..=i1 {
+                        let Some(limit) = self
+                            .least
+                            .get(j as usize * nx as usize + i as usize)
+                            .copied()
+                            .filter(|l| !l.is_nan())
+                        else {
+                            continue;
+                        };
+                        let cell = grid.cell_rect(i, j);
+                        let near = Point::new(
+                            p.x.clamp(cell.min.x, cell.max.x),
+                            p.y.clamp(cell.min.y, cell.max.y),
+                        );
+                        let Some(h) = tip.height_mm(p.xy().distance_to(near)) else {
+                            continue;
+                        };
+                        let below_mm = limit - (p.z + h);
+                        if below_mm > IN_DESIGN_TOLERANCE_MM + tolerance_mm {
+                            return Some(OutOfDesign { at: p, below_mm });
+                        }
                     }
                 }
             }
         }
+        None
     }
-    Ok(None)
 }
 
 /// The cell of `grid` nearest `p`, clamped to the grid.

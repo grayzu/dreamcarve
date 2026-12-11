@@ -53,7 +53,10 @@ dc-project → dc-sim ⇢ dc-cam   (tests and `test-support` only)
 one thing more since phase 7: `dc_cam::surface`, what a surface operation
 may cut, which its safety pass makes again from the project (phase 7
 design, "The safety pass"). It is a description made from the project, not
-a generator, and only `material/surface.rs` reads it. `dc-sim` (phase 6) is the material-removal simulation: it
+a generator, and only `material/surface.rs` reads it; it reads
+`dc_cam::carved` too, for a carve on the model's surface (S35), the
+same kind of description (both-ways and carved-inlay design addendum,
+D-4). `dc-sim` (phase 6) is the material-removal simulation: it
 sits below `dc-cam`, reads its own plain moves, and is a reader, so no
 generator or post-processor depends on it (phase 6 functional spec, S22);
 `dc-cam` names it for its tests alone, which `dc-sim`'s `tests/manifest.rs`
@@ -72,7 +75,8 @@ file); it is not a `dc-*` crate.
   tools or stock; `dc-cam` knows nothing about G-code text; `dc-gcode` uses
   only `dc-cam`'s toolpath data types and, for a surface operation's
   material, `dc_cam::surface`; never its generators, and it knows nothing
-  about how a toolpath was generated.
+  about how a toolpath was generated. `dc_cam::carved`'s surface and
+  limits are such a description, read by `material/surface.rs` alone.
 - The GUI crates (`dc-app`, `dreamcarve-app`) depend on `dc-cam` and
   `dc-gcode` only through `dc-job`, which Cargo enforces: neither appears
   in their manifests, and the types they need (`Toolpath`, `Move`,

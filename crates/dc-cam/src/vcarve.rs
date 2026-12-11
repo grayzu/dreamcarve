@@ -808,15 +808,10 @@ pub fn generate_vcarve(
 /// [`generate_vcarve`], before a defect it finds ([`CamError::Internal`])
 /// names `op`.
 fn v_carve(project: &Project, op: &VCarveOp) -> Result<(Vec<ToolRun>, Vec<Warning>), CamError> {
-    // On the model's surface (format 34) is cut from slice 55 of the
-    // carved-inlay addendum on; until then it is refused, never cut flat.
-    if !op.surface_models.is_empty() {
-        return Err(CamError::SurfaceNotBuilt {
-            op: op.id.clone(),
-            name: op.name.clone(),
-            kind: "V-Carve on the model's surface",
-        });
-    }
+    // On the model's surface (format 34; carved-inlay addendum, 205):
+    // the surface and the design made first, so a carve that cannot be
+    // cut there is refused before any flat carve is made.
+    let on_surface = crate::carved::OnSurface::of(project, &Operation::VCarve(op.clone()))?;
     let tool = tool_of(project, &op.id, &op.tool)?;
     let bit = checked_bit(&op.id, tool)?;
     rates_of(tool)?;
@@ -890,6 +885,10 @@ fn v_carve(project: &Project, op: &VCarveOp) -> Result<(Vec<ToolRun>, Vec<Warnin
         toolpath,
         board: dc_project::Board::Female,
     });
+    // The flat carve re-heighted onto the carved surface (205–207).
+    if let Some(on) = on_surface {
+        runs = crate::carved::onto_surface(project, &on, runs, &mut warnings)?;
+    }
     Ok((runs, warnings))
 }
 

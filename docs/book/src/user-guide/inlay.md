@@ -157,6 +157,7 @@ shows it.
 | `machining_order` | `"full_depth_first"` or `"pass_first"`. An Inlay is cut in one pass, so both give the same program. |
 | `through_cut_allowance_mm` | As every operation has. 0 for an inlay. |
 | `safe_z_mm` | The height above each board's top the bit travels at between cuts. |
+| `surface` | `null` for a flat inlay, as every Inlay before format 34; or `{ "models": [...], "raise_mm": 6.0, "margin_mm": null, "clean_up_mm": null, "flush_up": true }` for an inlay in a carved surface. See [An inlay in a carved surface](#an-inlay-in-a-carved-surface). |
 | `cut_out` | The male's: `null`, or an end-mill pass that frees the plug from the male board, run last: `{ "tool": …, "tabs": …, "through_cut_allowance_mm": … }`. See [Cutting the plug free](#cutting-the-plug-free). The female ignores it. |
 
 The depth, glue gap and plug depth are always needed, and the margin
@@ -1018,6 +1019,64 @@ top where they read a V-bit's cone.
 3. Saw off the backing through the gap between the male's band and the
    female's surface, `plug_depth_mm` wide.
 4. Plane or sand the board flat, down to the female's surface.
+
+## An inlay in a carved surface
+
+An inlay can go into a relief you have already carved: a star into a
+lens, a name into a curved panel. The relief is carved first, and the
+pocket is cut into the carved surface, in the same setup. Set the
+Inlay's `surface` (format 34):
+
+```json
+"surface": {
+  "models": ["i2"],
+  "raise_mm": 6.0,
+  "margin_mm": null,
+  "clean_up_mm": null,
+  "flush_up": true
+}
+```
+
+`models` are the models under the design. The **female** is then the
+[V-Carve on the model's surface](v-carve.md#on-the-models-surface) of
+the design, `depth_mm` deep: every depth is measured straight down from
+the carved surface (the models' surface as the last Surface Finish
+before the Inlay that names them cut it), so the pocket's walls start at
+the surface and its floor is the surface lowered by `depth_mm`. Its
+walls stay on or inside the design's outline on a slope; the clearing
+passes are dropped onto the curved floor, and none goes below it.
+
+The order of the work:
+
+1. **Rough and finish the relief.** The Inlay must come after an
+   enabled Surface Finish that names its models and covers the design;
+   otherwise it is refused (`its V-bit would meet uncut stock`).
+2. **Cut the female**, in the same setup, so the pocket follows the
+   surface as the machine cut it.
+3. The male, the glue-up and the flush-up follow; in this build the
+   male of an inlay in a carved surface is not cut yet: with its board's
+   thickness set, the Inlay is refused with a message that says so.
+   Export the female alone (`export --board female`).
+
+**Keep the design off steep parts.** The bit follows the surface while
+it is less steep than its flank, so a design over a slope steeper than
+`90° − α/2 − 5°` is refused, naming the point and its slope: 70° for a
+30° V-bit, 40° for a 90° one. Over 45° it warns `inlay_surface_steep`:
+the depths are measured straight down, so the gap between plug and
+pocket across a slope is the glue gap times the slope's cosine. A
+narrower bit follows a steeper surface.
+
+**Which bits.** A narrow V-bit keeps the walls true on a slope. The
+curved floor is cleared by the clearing passes, dropped onto it: an end
+mill never cuts below it but leaves flat steps, its step-over times the
+floor's slope high, and warns `inlay_floor_stepped` when they are over
+half the glue gap. A smaller step-over leaves smaller steps.
+
+The export safety pass holds every move of the female's programs to the
+carved surface it makes again from the project (S35).
+
+<!-- TODO(v0.7.1 pictures): the star inlaid into the lens: the female's
+pocket in Preview over the finished relief. -->
 
 ## Safety
 

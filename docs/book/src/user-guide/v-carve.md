@@ -114,6 +114,7 @@ Warnings drawer.
 | `flat_depth_mm` | `null` to carve every part of the shape to its full depth, or the depth of a flat floor below the start plane, more than 0. See [Flat depth](#flat-depth). |
 | `start_depth_mm` | How far below the stock top the carve starts, 0 or more. 0 carves the stock top. See [Start depth](#start-depth). |
 | `start_plane_cleared_externally` | `true` says another program cleared the start plane, when no Pocket or V-Carve floor in this project does. `false` otherwise. See [Start depth](#start-depth). |
+| `surface_models` | `[]` for a carve from the flat stock top, as every V-Carve before format 34; or the ids of models, such as `["i2"]`, whose carved surface every depth is measured from. See [On the model's surface](#on-the-models-surface). |
 | `step_over_fraction` | How far apart the V-bit's rings on the flat floor are, as a fraction of the bit's cut width at the flat depth, more than 0 and at most 1. `null` uses the tool's `step_over_fraction`. Needed only with a flat depth. See [The V-bit floor](#the-v-bit-floor). |
 | `machining_order` | `"full_depth_first"` or `"pass_first"`, as for a Pocket. A V-Carve is cut in one pass, so both give the same program. |
 | `through_cut_allowance_mm` | How far below the stock bottom the cut may go, as every operation has. 0 for a carve. |
@@ -400,6 +401,43 @@ narrow, and its tip is a ball, so near the tip it cuts as a ball nose:
 Clearing passes and the offset strategy work as for a V-bit, on the
 bit's width at each depth. [Tapered ball nose: carving with
 it](tapered-ball-nose.md#carving-with-it) gives the details.
+
+## On the model's surface
+
+A V-Carve can follow a relief you have already carved: a name carved
+into a curved panel, a design into a dome. Set `surface_models` to the
+models under the design (format 34). Every depth of the carve is then
+measured straight down from the **carved surface**: those models'
+surface as the last Surface Finish before the V-Carve that names them
+cut it, raised by that finish's `leave_mm`. The start depth must be 0.
+
+The carve is the flat carve laid onto the surface point by point: each
+point of the V-bit at depth `d` below the stock top goes to the highest
+carved surface over the circle the bit cuts at that depth, less `d`. On
+a level surface that is the flat carve itself, move for move. On a
+slope the cut's edge stays on or inside the drawn outline: the bit
+never cuts the relief outside the design. The flat floor becomes the
+surface lowered by the flat depth, and the clearing passes are dropped
+onto it, so no part of an end mill goes below it.
+
+That holds while the surface is less steep than the bit's flank, so a
+design on a slope steeper than `90° − α/2 − 5°` is refused, naming the
+point and its slope (70° for a 30° bit, 40° for a 90° bit). Over 45°
+the carve warns: a narrower bit follows a steeper surface.
+
+It must come after the finish: a V-Carve on the surface with no
+enabled Surface Finish before it that names its models and cuts the
+design's area is refused, since its bit would meet uncut stock. Cut it
+in the same setup as the relief, so the carve follows the surface as
+the machine cut it.
+
+The export safety pass makes the same surface from the project and
+holds every move of the carve's programs to it (S35): no part of the
+bit below the carved surface outside the design by more than 0.01 mm,
+nor below the floor inside it.
+
+<!-- TODO(v0.7.1 pictures): a name carved on the model's surface of a
+curved panel, in Preview, with the relief and the carve. -->
 
 ## Safety
 

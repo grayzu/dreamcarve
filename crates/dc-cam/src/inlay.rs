@@ -922,23 +922,34 @@ pub fn generate_inlay_board(
     // Asked of the project itself: the male board's copy of it has one
     // side whatever the stock has.
     context::from_above(&op.id, op.face)?;
-    // On the model's surface (format 34) is cut from slice 55 of the
-    // carved-inlay addendum on; until then it is refused, never cut flat.
-    if op.surface.is_some() {
+    // On the model's surface (format 34): the male follows from slice
+    // 56 of the carved-inlay addendum on; until then it is refused, never
+    // cut flat.
+    if op.surface.is_some() && board == Board::Male && op.cuts_male() {
         return Err(CamError::SurfaceNotBuilt {
             op: op.id.clone(),
             name: op.name.clone(),
-            kind: "Inlay on the model's surface",
+            kind: "male of an Inlay on the model's surface",
         });
     }
+    let on_surface = match board {
+        Board::Female => crate::carved::OnSurface::of(project, &Operation::Inlay(op.clone()))
+            .map_err(|e| e.for_op(&op.id))?,
+        Board::Male => None,
+    };
     if board == Board::Male && !op.cuts_male() {
         return Ok((
             Vec::new(),
             vec![Warning::InlayMaleBoardUnset { op: op.id.clone() }],
         ));
     }
-    let (mut runs, warnings) =
+    let (mut runs, mut warnings) =
         generate_on(&on_board(project, op, board), op, board).map_err(|e| e.for_op(&op.id))?;
+    // The female re-heighted onto the carved surface (205–207).
+    if let Some(on) = on_surface {
+        runs = crate::carved::onto_surface(project, &on, runs, &mut warnings)
+            .map_err(|e| e.for_op(&op.id))?;
+    }
     for run in &mut runs {
         run.board = board;
     }

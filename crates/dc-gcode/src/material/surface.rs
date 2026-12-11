@@ -85,9 +85,12 @@
 //! not known, a point off the surface's area, and a program longer than
 //! a generator can make are all refusals.
 
+use dc_cam::carved::{Limits, OnSurface};
 use dc_cam::surface::{
-    FINISH_STEP_MM, Kept, Refined, RoughArea, Surface, surface_finish_cell_mm, surface_rough_areas,
+    FINISH_STEP_MM, Kept, Refined, RoughArea, Surface, Tip, surface_finish_cell_mm,
+    surface_rough_areas,
 };
+use dc_cam::{Move, MoveKind, Toolpath};
 use dc_geometry::{EPS_MM, Point, Point3, Segment};
 use dc_project::{Operation, PostProcessor, Project, SurfaceFinishOp, SurfaceRoughOp};
 
@@ -149,6 +152,114 @@ pub(crate) struct Rough {
     levels: Vec<Level>,
     /// The cutter's radius and what is left beside the models, mm.
     clear_mm: f64,
+}
+
+/// A carve on the model's surface (carved-inlay addendum, S35): made
+/// from the project by `dc-cam`'s own [`OnSurface`], as its generator
+/// makes it, and the run's tool.
+#[derive(Debug, Clone)]
+pub(crate) struct Carved {
+    on: OnSurface,
+    /// S35's limits over the surface's cells, worked out once.
+    limits: Limits,
+    tip: Tip,
+}
+
+impl Carved {
+    /// The material of the run cut with `tool` of carve `op` on the
+    /// model's surface in `project`; `None` for an operation that is not
+    /// one, and when its surface or the tool's shape cannot be made,
+    /// which the caller treats as unresolved.
+    pub(crate) fn of(project: &Project, op: &Operation, tool: &dc_project::Tool) -> Option<Self> {
+        let on = OnSurface::of(project, op).ok()??;
+        let limits = Limits::of(&on.rule()).ok()?;
+        let tip = Tip::of(tool).ok()?;
+        Some(Self { on, limits, tip })
+    }
+
+    /// S35 on the cutting blocks of `span`: the true tool shape swept
+    /// along each against the carved surface ([`Limits::check`], as
+    /// `dc_cam::carved::check_in_design` does), within half a unit of the
+    /// last written place, the flatten tolerance and, with arc fitting,
+    /// its tolerance.
+    ///
+    /// # Errors
+    ///
+    /// [`ExportError::OutsideCarve`] at the first block that breaks it;
+    /// [`ExportError::OffMaterial`] for a block of another operation, or
+    /// whose position is not known.
+    pub(crate) fn check(
+        &self,
+        blocks: &[Block],
+        post: &PostProcessor,
+        transform: &MachineTransform,
+        tolerances: Tolerances,
+        span: &OpSpan<'_>,
+    ) -> Result<(), ExportError> {
+        for mv in blocks
+            .iter()
+            .filter(|b| span.lines.contains(&b.line))
+            .filter_map(|b| b.motion.as_ref())
+            .filter(|mv| mv.kind.is_cut())
+        {
+            let off = || ExportError::OffMaterial {
+                op: span.op.id().clone(),
+                line: mv.line,
+            };
+            if span.op.id() != &self.on.op {
+                return Err(off());
+            }
+            let (Some(from), Some(to)) = (end(mv, true, transform), end(mv, false, transform))
+            else {
+                return Err(off());
+            };
+            let kind = match mv.kind {
+                MotionKind::ArcCw | MotionKind::ArcCcw => {
+                    let centre = mv.arc_centre().ok_or_else(off)?;
+                    let centre = transform
+                        .to_project(Point3::new(centre.x, centre.y, to.z), mv.units)
+                        .xy();
+                    // The project's Y is the machine's turned as the
+                    // transform turns it: a mirror flips the sense.
+                    let ccw = matches!(mv.kind, MotionKind::ArcCcw) != transform.mirrors_xy();
+                    if ccw {
+                        MoveKind::ArcCcw { centre }
+                    } else {
+                        MoveKind::ArcCw { centre }
+                    }
+                }
+                _ => MoveKind::Linear,
+            };
+            let toolpath = Toolpath {
+                moves: vec![
+                    Move::rapid(from),
+                    Move {
+                        kind,
+                        to,
+                        feed_mm_min: Some(1.0),
+                    },
+                ],
+            };
+            let slack_mm = quantum_mm(post, mv.units) / 2.0
+                + tolerances.flatten_mm
+                + tolerances.arc_fit_mm.unwrap_or(0.0)
+                + EPS_MM;
+            let found = self
+                .limits
+                .check(&toolpath, &self.tip, self.on.carved.grid(), slack_mm);
+            if let Some(found) = found {
+                return Err(ExportError::OutsideCarve {
+                    op: span.op.id().clone(),
+                    line: mv.line,
+                    x_mm: found.at.x,
+                    y_mm: found.at.y,
+                    z_mm: found.at.z,
+                    below_mm: found.below_mm,
+                });
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Held {

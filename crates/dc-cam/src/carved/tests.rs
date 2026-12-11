@@ -206,11 +206,12 @@ fn lens_female_floor_is_depth_below_surface() {
     let (runs, _) = runs_of(&project, &op);
     let carved = surface_of(&project, &op);
     let design = design_of(&project, &op);
-    // Inside the floor: the V-bit's half width at D in from the outline,
-    // and a little more, where the clearing pass and the V-bit's floor
-    // rings both reach.
+    // Inside the floor the clearing pass reaches: the V-bit's half width
+    // at D in from the outline, the end mill's radius and a little more.
+    // Nearer the walls the V-bit's own floor rings leave the ridges the
+    // flat carve leaves, as on a flat floor.
     let w_mm = D_MM * (15.0_f64).to_radians().tan();
-    let points = sample_points(&design, w_mm + 0.3, 0.7);
+    let points = sample_points(&design, w_mm + 3.175 / 2.0 + 0.3, 0.3);
     assert!(points.len() >= 200, "{} floor points", points.len());
     let step_mm = 3.175 * 0.4;
     for q in points.iter().take(400) {
@@ -325,6 +326,9 @@ fn flat_surface_carve_is_the_flat_carve_byte_for_byte() {
     let (plain, _) = runs_of(&project, &flat);
     assert_eq!(on_surface.len(), plain.len());
     for (a, b) in on_surface.iter().zip(&plain) {
+        for (k, (x, y)) in a.toolpath.moves.iter().zip(&b.toolpath.moves).enumerate() {
+            assert_eq!(x, y, "{:?} move {k}", a.label);
+        }
         assert_eq!(a.toolpath, b.toolpath, "{:?}", a.label);
     }
 }
@@ -366,13 +370,15 @@ fn tall_lens_is_too_steep_by_name() {
     let at_deg = (r / (RADIUS_MM * RADIUS_MM - r * r).sqrt())
         .atan()
         .to_degrees();
+    // The dome is 12 bands from rim to pole: a band's face is up to
+    // 3.75° off the sphere, and the grid reads the faces.
     assert!(
-        (at_deg - slope_deg).abs() < 3.0,
+        (at_deg - slope_deg).abs() < 5.0,
         "{r} mm out: {at_deg}° against {slope_deg}°"
     );
-    // The 30° bit's limit is 70°: the same carve is cut, warning that
-    // the surface is steeper than 45° under it.
-    let (project, op) = carved(dome(), MIDDLE, 40.0, "t3");
+    // The 30° bit's limit is 70°: a 44 mm star is cut, warning that the
+    // surface is steeper than 45° under it (about 46° 22 mm out).
+    let (project, op) = carved(dome(), MIDDLE, 44.0, "t3");
     let (_, warnings) = generate_vcarve(&project, &op).unwrap();
     assert!(
         warnings

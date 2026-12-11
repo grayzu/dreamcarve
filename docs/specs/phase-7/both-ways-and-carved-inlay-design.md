@@ -111,7 +111,8 @@ pub struct VCarveOp {
 }
 
 pub struct InlayOp {
-    // … after `cut_out`, its last field:
+    // … after `safe_z_mm`, before `cut_out` (so a line of it can be
+    // left out of a file without touching another's comma):
     /// On the model's surface (format 34; capabilities 205–213).
     /// `None` (init and migration): the flat Inlay.
     #[serde(deserialize_with = "Option::deserialize")]
@@ -328,10 +329,13 @@ the design.
 
 **Moves.** `reheight` walks the toolpath:
 
-- A rapid whose end is at or above the stock top is kept; a rapid down
-  to below the stock top (an in-column descent onto an earlier cut)
-  ends at the stock top instead, and a plunge-rate feed move goes on
-  down to the mapped point. Nothing rapids into a curved pocket.
+- A rapid whose end is at or above the stock top is kept. A rapid
+  straight down in one column (the sequencer's descent onto an earlier
+  pass) goes to its mapped height: the map at one point is the same for
+  every depth and rises with it, so the mapped end stays above the
+  earlier pass's mapped floor there, as the flat one does. Any other
+  rapid down below the stock top ends at the stock top, and a
+  plunge-rate feed move goes on down to the mapped point.
 - A straight cut is split into steps of at most `FOLLOW_STEP_MM` in
   plan; each step's end is mapped. A step is then split again at its
   middle while the mapped middle is above the straight line between
@@ -346,11 +350,18 @@ the design.
 - A move above the stock top is kept.
 
 **Clearing passes on a curve (207).** The flat clearing runs are
-mapped by `Σc` with their own tip. A clearing tool may be an end mill,
-a ball nose or a tapered ball nose (the flat Inlay keeps "flat end
-mill only"; on a surface the check accepts the three). An end mill
-warns `inlay_floor_stepped` with the step height `h = s · tan θ_max`
-(its step-over `s`, the steepest floor slope under it) when `h > G/2`.
+mapped by `Σc` with their own tip. In this build a clearing pass is an
+end mill on a surface too (D-6). It warns `inlay_floor_stepped` with
+the step height `h = s · tan θ_max` (its step-over `s`, the steepest
+floor slope under the design) when `h > G/2`; a V-Carve has no glue gap
+and gives no such warning.
+
+**Why the V-bit needs no floor term.** Under the slope rule the drop of
+the V-bit onto `C − D` never binds: a cell `q` at `s > w(d)` from `p`
+is at most `tan θ · (s − w)` above the circle's highest cell, and the
+flank rises `1 / tan(α/2) > tan θ` per millimetre, so `wall` is never
+below `floor`. So `Σ` is the wall term alone, and S35 on the output
+(below) is the check.
 
 **Carved first (208).** Step 1 of `C`: no finish, or a finish that
 does not cover `A`, is `inlay_surface_not_carved`.
@@ -362,8 +373,9 @@ binds), `start_depth_mm` is 0.
 
 ### S35 on the written program (slice 55)
 
-`Material::CarvedSurface { grid, design, floor_offset_mm, tips }` made
-from the project through `dc_cam::carved` (the same `C`, the design's
+`Material::Carved` (`surface::Carved`: `dc_cam::carved::OnSurface`, its
+`Limits` worked out once, the run's tip) made from the project through
+`dc_cam::carved` (the same `C`, the design's
 regions; on the male the plug's mirrored outline and its face). Every
 cutting move of the carve's runs, sampled at `FOLLOW_STEP_MM` and its
 ends, with the run's tool shape: for each grid cell within the tip's
@@ -372,7 +384,9 @@ outside the design and `≥ C(cell) − D − 0.01` inside (male: inside the
 plug's outline, `F − (D − G)`, and above its floor). A cell under the
 tool's flank is outside the design when its centre is; the outline
 tolerance is half a cell. A fault is
-`ExportError::CarveOffSurface { op, x_mm, y_mm, z_mm, below_mm }`.
+`ExportError::OutsideCarve { op, line, x_mm, y_mm, z_mm, below_mm }`;
+the generator holds its own runs to the same check and a fault there is
+`CamError::CarveOffSurface`, a defect.
 For a carve on a surface this replaces S17's cone check (which reads
 a flat start plane) and S9's clearing-run rule; every other rule
 (S1–S8, S10) is unchanged.
@@ -594,4 +608,6 @@ the simulated stock `D` below `C` within 0.02 mm + scallop),
 | D-2 | The clearing passes on a curve are the flat passes' rings and raster dropped onto the floor (Σc), not a Parallel finish laid over the floor's region (207's wording). The rings keep the flat machinery's wall clearance and order; the drop gives the same floor. | Keep the dropped rings; a Parallel option later if the floor shows ring marks. |
 | D-3 | The slope is sampled at the grid's cells; a design edge that just reaches a steep cell is refused. | Keep: the 5° margin is the slack. |
 | D-5 | Acceptance 231's "fewer than a fifth of the passes lift" and "at least 40 % less" were reasoned from whole passes. Measured (slice 53) on `hemisphere(30.0, 48, 12)` standing on a 30 mm stock: the Parallel finish also breaks each pass where it climbs the dome's steep rim and lifts there whatever the direction (`Cut::link`), so Conventional lifts 341 times in 2,217 s and Both ways 254 times in 1,745 s, 21 % less. 201 says the link rule does not change. | Keep the rule; the test holds the measured shape (a quarter fewer lifts, 15 % less time). A link up a steep rim that follows the surface is a later change to `Cut::link`. |
+| D-6 | Clearing passes on a curved floor are end mills in slice 55: the flat machinery's `checked_tools` refuses a ball nose or a tapered ball nose, and loosening it touches the flat Inlay. 207 and acceptance 235 name a tapered ball nose. | Allow both on a surface in a later slice, with the step-over as the scallop; the end mill never gouges (S35 checked) and warns its steps. |
+| D-7 | Until slice 56 the male of an Inlay on a surface is refused (`surface_not_built`) once its board's thickness is set; the female exports alone with `--board female`. | As built; slice 56 lifts it. |
 | D-4 | `dc-gcode` reads `dc_cam::carved` for S35, widening the crate-boundary rule by one module. | Accept, recorded in `rust-guidelines.md` in slice 55. |
