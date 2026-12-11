@@ -70,11 +70,54 @@ pub fn redrawn(
     file: u32,
     read: &ReadRegions,
 ) -> Result<ContourDrawing, JobError> {
-    let _ = (model, file, read);
-    Err(JobError::ContourRegion {
-        key: String::new(),
-        problem: "cannot be read again yet: slice 42 builds it",
-    })
+    let drawing = &model.drawing;
+    let name = |k: u32| {
+        usize::try_from(k)
+            .ok()
+            .and_then(|k| drawing.files().get(k))
+            .cloned()
+            .unwrap_or_default()
+    };
+    if (read.page_width_mm - drawing.page_width_mm()).abs() > PAGE_TOLERANCE_MM
+        || (read.page_height_mm - drawing.page_height_mm()).abs() > PAGE_TOLERANCE_MM
+    {
+        return Err(JobError::ContourPagesDiffer {
+            first: name(0),
+            first_w_mm: drawing.page_width_mm(),
+            first_h_mm: drawing.page_height_mm(),
+            other: name(file),
+            other_w_mm: read.page_width_mm,
+            other_h_mm: read.page_height_mm,
+        });
+    }
+    // The file's paths take the place its old ones had in paint order.
+    let mut paths: Vec<ContourPath> = Vec::with_capacity(drawing.paths().len());
+    let mut placed = false;
+    let fresh = || {
+        read.paths.iter().cloned().map(|mut path| {
+            path.file = file;
+            path
+        })
+    };
+    for path in drawing.paths() {
+        if path.file == file {
+            if !placed {
+                paths.extend(fresh());
+                placed = true;
+            }
+        } else {
+            paths.push(path.clone());
+        }
+    }
+    if !placed {
+        paths.extend(fresh());
+    }
+    Ok(ContourDrawing::new(
+        drawing.page_width_mm(),
+        drawing.page_height_mm(),
+        drawing.files().to_vec(),
+        paths,
+    ))
 }
 
 /// `model` with the drawing `drawing`, its rows matched by key
