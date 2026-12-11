@@ -669,7 +669,7 @@ const INSIDE_FLATTEN_MM: f64 = 1e-3;
 /// Whether the middle of each of `grid`'s cells (row by row, `j · nx +
 /// i`) is inside one of `regions`, exactly as [`Region::contains_point`]
 /// says, without asking it of every cell: each row is filled between
-/// the crossings of the outlines flattened within [`INSIDE_FLATTEN_MM`]
+/// the crossings of the outlines flattened within 1 µm (`INSIDE_FLATTEN_MM`)
 /// (even-odd, region by region), and only the cells whose middle lies
 /// within twice that of a flattened edge, where the flattening could
 /// sort them otherwise, are asked of the regions themselves.
