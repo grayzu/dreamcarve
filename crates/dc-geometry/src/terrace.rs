@@ -852,5 +852,7 @@ impl Index {
     }
 }
 
+mod solid;
+
 #[cfg(test)]
 mod tests;

@@ -197,6 +197,9 @@ fn is_model(args: &InitArgs) -> bool {
         || args.model.white_at.is_some()
         || args.model.black_at.is_some();
     model::format_by_name(&args.drawing)
+        // An SVG given to `init` is a drawing, whatever is asked: the
+        // entry point decides (contour heightmap addendum, capability 180).
+        .filter(|format| *format != ModelFormat::Svg)
         .is_some_and(|format| format.is_mesh() || format == ModelFormat::Tiff || heights_asked)
 }
 

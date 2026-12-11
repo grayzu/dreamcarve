@@ -597,7 +597,13 @@ fn a_dropped_picture_is_still_a_picture() {
     // Chosen from Add model, a picture is a picture of heights.
     assert_eq!(FileKind::as_model("photo.png"), Some(ModelFormat::Png));
     assert_eq!(FileKind::as_model("leaf.stl"), Some(ModelFormat::Stl));
-    assert_eq!(FileKind::as_model("plaque.svg"), None);
+    // Chosen from Add model, an SVG is a layered map (contour heightmap
+    // addendum, capability 180); dropped, it is a drawing, as before.
+    assert_eq!(FileKind::as_model("plaque.svg"), Some(ModelFormat::Svg));
+    assert_eq!(
+        FileKind::of("plaque.svg"),
+        Some(FileKind::Drawing(dc_app::import::DrawingFormat::Svg))
+    );
 }
 
 /// Capability 133, acceptance 167: a model is in the Scene with the

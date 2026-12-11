@@ -35,6 +35,10 @@ use dreamcarve_shell::clock;
 /// (`docs/specs/phase-3/audit.md`).
 #[path = "cli/acceptance_3.rs"]
 mod acceptance_3;
+/// Contour heightmaps: `model add`, `list` and `set` on SVGs (v0.7.1,
+/// slice 41).
+#[path = "cli/contour.rs"]
+mod contour;
 /// Models: `model add`, `model list`, `model set`, `init` on a model
 /// (phase 7, slice 6).
 #[path = "cli/model.rs"]

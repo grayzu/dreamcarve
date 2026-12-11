@@ -133,6 +133,9 @@ pub(crate) enum Request {
     Confirm,
     /// Close the sheet, importing nothing.
     Close,
+    /// *Add as a model instead…* on an SVG (contour heightmap addendum,
+    /// capability 180): the model sheet takes the file.
+    AsModel,
 }
 
 impl Sheet {
@@ -166,6 +169,11 @@ impl Sheet {
     /// The model, for the shell to import from.
     pub(crate) fn model(&self) -> &DrawingImport {
         &self.model
+    }
+
+    /// Where the file is.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 }
 
@@ -800,6 +808,19 @@ fn footer(ui: &mut Ui, strings: &Strings, model: &DrawingImport, out: &mut Vec<A
             }
             if button(ui, spec).clicked() {
                 out.push(Action::ImportSheet(Request::Confirm));
+            }
+            // An SVG is a drawing unless the user says it is a layered
+            // map: said here, at the left, as a picture's.
+            if model.format() == DrawingFormat::Svg {
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let as_model =
+                        ButtonSpec::new(Kind::Quiet, strings.get(StrKey::AppModelAsModel))
+                            .height(FOOTER_PX)
+                            .tooltip(strings.get(StrKey::AppModelAsContourHelp));
+                    if button(ui, as_model).clicked() {
+                        out.push(Action::ImportSheet(Request::AsModel));
+                    }
+                });
             }
         },
     );

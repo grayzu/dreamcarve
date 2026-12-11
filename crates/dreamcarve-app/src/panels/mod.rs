@@ -13,6 +13,7 @@
 
 pub(crate) mod arrange;
 pub(crate) mod clearing;
+pub(crate) mod contour;
 pub(crate) mod editor;
 pub(crate) mod empty;
 pub(crate) mod export;

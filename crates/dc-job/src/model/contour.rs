@@ -9,6 +9,10 @@
 
 use super::{Piece, SourceFile, bottom_under, check_heights, model_source, placed, setting};
 use super::{Placed, stock_top_mm};
+pub use edits::{ContourEdit, RegionRow, RegionTable, Span, change_contour, region_table};
+pub use edits::{invert_contour, model_format_refused, natural_order};
+
+mod edits;
 use crate::error::JobError;
 use dc_geometry::{MAX_COORDINATE_MM, Polyline, Region};
 use dc_import::contour::ReadRegions;
@@ -44,7 +48,7 @@ pub struct ContourChoice {
 }
 
 /// One file of a contour heightmap, as read.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ContourFile {
     /// Its name, for the File key.
     pub name: String,
@@ -62,25 +66,73 @@ pub struct ContourFile {
 ///
 /// # Errors
 ///
-/// [`JobError::ModelSetting`] for no file, no filled region, pages that
-/// differ by more than [`PAGE_TOLERANCE_MM`], a Depth not above 0, a
-/// margin below 0 or a width that is no length;
-/// [`JobError::ModelOutOfRange`] for heights that cannot be stored.
+/// [`JobError::ModelSetting`] for no file, no filled region, a Depth not
+/// above 0, a margin below 0 or a width that is no length;
+/// [`JobError::ContourPagesDiffer`] for pages that differ by more than
+/// [`PAGE_TOLERANCE_MM`]; [`JobError::ModelOutOfRange`] for heights that
+/// cannot be stored.
 pub fn place_contour(
     project: &Project,
     files: &[ContourFile],
     choice: &ContourChoice,
 ) -> Result<Placed, JobError> {
-    let piece = contour_piece(files, choice, stock_top_mm(project))?;
-    Ok(placed(project, &choice.name, vec![piece]))
+    let model = contour_model(files, choice)?;
+    let source = files.first().and_then(|f| f.source.as_ref());
+    place_contour_model(
+        project,
+        &choice.name,
+        source,
+        model,
+        Span {
+            top_mm: choice.top_mm,
+            depth_mm: choice.depth_mm,
+        },
+    )
 }
 
-/// The model `files` make, as a piece, the stock top at `top_mm`.
-fn contour_piece(
+/// `model`, made already ([`contour_model`]) and perhaps changed
+/// ([`change_contour`]), placed for `project` as `name` with its file
+/// `source`, its Top and Depth `span`.
+///
+/// # Errors
+///
+/// As [`place_contour`].
+pub fn place_contour_model(
+    project: &Project,
+    name: &str,
+    source: Option<&SourceFile>,
+    model: ContourModel,
+    span: Span,
+) -> Result<Placed, JobError> {
+    let outline = footprint_outline(&model)?;
+    if !span.top_mm.is_finite() {
+        return Err(setting("top_mm", span.top_mm, "a depth in mm"));
+    }
+    let z_top_mm = round_length_mm(stock_top_mm(project) - span.top_mm);
+    let z_bottom_mm = bottom_under(z_top_mm, span.depth_mm)?;
+    check_heights(name, z_top_mm, z_bottom_mm)?;
+    let piece = Piece {
+        name: name.to_owned(),
+        source: source.map(|s| model_source(s, 0)),
+        shape: ModelShape::Contour(model),
+        outline,
+        z_top_mm,
+        z_bottom_mm,
+    };
+    Ok(placed(project, name, vec![piece]))
+}
+
+/// The model `files` make as `choice` says, every region included and
+/// spaced evenly, not yet placed: what the model sheet changes before
+/// it is added.
+///
+/// # Errors
+///
+/// As [`place_contour`], but the heights.
+pub fn contour_model(
     files: &[ContourFile],
     choice: &ContourChoice,
-    top_mm: f64,
-) -> Result<Piece, JobError> {
+) -> Result<ContourModel, JobError> {
     let first = files
         .first()
         .ok_or_else(|| setting("files", 0.0, "at least one SVG"))?;
@@ -90,11 +142,14 @@ fn contour_piece(
         if (file.read.page_width_mm - page_w).abs() > PAGE_TOLERANCE_MM
             || (file.read.page_height_mm - page_h).abs() > PAGE_TOLERANCE_MM
         {
-            return Err(setting(
-                "page",
-                file.read.page_width_mm,
-                "every file on the same page",
-            ));
+            return Err(JobError::ContourPagesDiffer {
+                first: first.name.clone(),
+                first_w_mm: page_w,
+                first_h_mm: page_h,
+                other: file.name.clone(),
+                other_w_mm: file.read.page_width_mm,
+                other_h_mm: file.read.page_height_mm,
+            });
         }
         let file_index = u32::try_from(index).unwrap_or(u32::MAX);
         paths.extend(file.read.paths.iter().cloned().map(|mut path| {
@@ -140,21 +195,8 @@ fn contour_piece(
         drawing,
     };
     model.rows = ContourModel::fresh_rows(&model.groups());
-    let outline = footprint_outline(&model)?;
-    if !choice.top_mm.is_finite() {
-        return Err(setting("top_mm", choice.top_mm, "a depth in mm"));
-    }
-    let z_top_mm = round_length_mm(top_mm - choice.top_mm);
-    let z_bottom_mm = bottom_under(z_top_mm, choice.depth_mm)?;
-    check_heights(&choice.name, z_top_mm, z_bottom_mm)?;
-    Ok(Piece {
-        name: choice.name.clone(),
-        source: first.source.as_ref().map(|s| model_source(s, 0)),
-        shape: ModelShape::Contour(model),
-        outline,
-        z_top_mm,
-        z_bottom_mm,
-    })
+    footprint_outline(&model)?;
+    Ok(model)
 }
 
 /// A contour heightmap's outline: its footprint's outer edges.

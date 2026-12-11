@@ -381,7 +381,9 @@ fn add_list_set() {
                 "--units",
                 "mm",
             ][..],
-            "not a model",
+            // An SVG is a contour heightmap to `model add` (contour
+            // heightmap addendum, capability 180), sized by its page.
+            "apply to a mesh only",
         ),
     ] {
         let out = run(&dir, args);

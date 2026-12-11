@@ -53,7 +53,9 @@ use crate::error::JobError;
 use crate::import::next_free;
 
 pub use contour::{
-    ContourChoice, ContourFile, PAGE_TOLERANCE_MM, footprint_outline, place_contour,
+    ContourChoice, ContourEdit, ContourFile, PAGE_TOLERANCE_MM, RegionRow, RegionTable, Span,
+    change_contour, contour_model, footprint_outline, invert_contour, model_format_refused,
+    natural_order, place_contour, place_contour_model, region_table,
 };
 pub use edit::{ModelEdit, SizeAxis, SizeLock, edit, keep_tops, scale_height};
 pub use source::{

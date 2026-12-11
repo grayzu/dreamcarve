@@ -201,58 +201,9 @@ pub fn model_surface(model: &Model) -> Option<TriMesh> {
         ModelShape::Heightmap(_) => {
             heights_mesh(&model.local_heights().ok()??, HEIGHTMAP_MESH_CELLS)
         }
-        ModelShape::Contour(contour) => {
-            let terraces = model.local_terraces().ok()??;
-            heights_mesh(
-                &contour_samples(
-                    &terraces,
-                    contour.width_mm,
-                    contour.height_mm,
-                    HEIGHTMAP_MESH_CELLS,
-                ),
-                HEIGHTMAP_MESH_CELLS,
-            )
-        }
-    }
-}
-
-/// A contour heightmap's terraces asked at the middles of at most
-/// `most_cells` cells a side of its page, top row first: what
-/// [`heights_mesh`] draws until the exact solid of slice 41.
-fn contour_samples(
-    terraces: &dc_geometry::terrace::Terraces,
-    width_mm: f64,
-    height_mm: f64,
-    most_cells: u32,
-) -> HeightSamples {
-    let longest_mm = width_mm.max(height_mm).max(f64::MIN_POSITIVE);
-    let side = |mm: f64| -> u32 {
-        // At most `most_cells` before the cast.
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped to 1..=most_cells first"
-        )]
-        let n = (mm / longest_mm * f64::from(most_cells))
-            .ceil()
-            .clamp(1.0, f64::from(most_cells.max(1))) as u32;
-        n
-    };
-    let (nx, ny) = (side(width_mm), side(height_mm));
-    let mut height_fractions = Vec::with_capacity(nx as usize * ny as usize);
-    for row in 0..ny {
-        let y = height_mm - (f64::from(row) + 0.5) * height_mm / f64::from(ny);
-        for column in 0..nx {
-            let x = (f64::from(column) + 0.5) * width_mm / f64::from(nx);
-            height_fractions.push(terraces.height_at(Point::new(x, y)));
-        }
-    }
-    HeightSamples {
-        width_px: nx,
-        height_px: ny,
-        width_mm,
-        height_mm,
-        height_fractions,
+        // The exact solid from its regions (capability 180): tops at
+        // their heights, walls on the drawn lines, a flat underside.
+        ModelShape::Contour(_) => model.local_terraces().ok()??.solid(0.0),
     }
 }
 

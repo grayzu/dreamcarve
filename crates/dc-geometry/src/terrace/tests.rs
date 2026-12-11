@@ -306,3 +306,107 @@ fn a_flat_terrace_is_one_height_everywhere() {
     assert_eq!(flat.height_at(Point::new(50.0, 50.0)), 1.0);
     assert_eq!(flat.height_at(Point::new(-50.0, 50.0)), 1.0);
 }
+
+/// The signed volume a closed mesh encloses, faces counter-clockwise
+/// from outside: the divergence theorem over its triangles.
+fn enclosed(mesh: &crate::TriMesh) -> f64 {
+    let p = mesh.positions();
+    mesh.triangles()
+        .iter()
+        .map(|[a, b, c]| {
+            let (a, b, c) = (p[*a as usize], p[*b as usize], p[*c as usize]);
+            (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x)
+                + a.z * (b.x * c.y - b.y * c.x))
+                / 6.0
+        })
+        .sum()
+}
+
+/// Capability 180 (slice 41): the drawn solid of three nested squares
+/// with a holed band round them. Every top is level at its part's
+/// height and over that part; every wall stands on a drawn edge; the
+/// underside is at the bottom; the solid is closed and outward, its
+/// volume each part's area times its height; nothing reaches past the
+/// footprint.
+#[test]
+fn the_solid_is_the_terraces_tops_walls_and_base() {
+    let (parts, terraces) = terraces_of(&nested(), 2.0, 0.0);
+    let solid = terraces.solid(0.0).expect("a solid");
+    let p = solid.positions();
+    let foot = parts
+        .footprint
+        .iter()
+        .map(|r| r.outer().polyline().bounds().unwrap())
+        .reduce(|a, b| a.including(b.min).including(b.max))
+        .unwrap();
+    let mut tops = 0;
+    for [a, b, c] in solid.triangles() {
+        let (a, b, c) = (p[*a as usize], p[*b as usize], p[*c as usize]);
+        for v in [a, b, c] {
+            assert!(
+                v.x >= foot.min.x - 1e-9
+                    && v.x <= foot.max.x + 1e-9
+                    && v.y >= foot.min.y - 1e-9
+                    && v.y <= foot.max.y + 1e-9,
+                "{v:?} past the footprint {foot:?}"
+            );
+        }
+        let level = (a.z - b.z).abs() < 1e-12 && (a.z - c.z).abs() < 1e-12;
+        if level && a.z > 0.0 {
+            // A top: over its own part, at its height.
+            let middle = Point::new((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0);
+            assert!(
+                (terraces.height_at(middle) - a.z).abs() < 1e-12,
+                "a top at {} over {middle:?}",
+                a.z
+            );
+            tops += 1;
+        } else if !level {
+            // A wall: upright, on a drawn edge.
+            for v in [a, b, c] {
+                let d = distance_to_edges(Point::new(v.x, v.y))
+                    .min(band_distance(&parts, Point::new(v.x, v.y)));
+                assert!(d < 1e-6, "a wall's corner {v:?} is {d} mm off every edge");
+            }
+        }
+    }
+    assert!(tops >= 8, "{tops}");
+    // Volume: each part's area times its height (band 0.5, then 1, 2, 3).
+    let area = |regions: &[Region]| regions.iter().map(Region::area_mm2).sum::<f64>();
+    let want = area(&parts.band) * 0.5
+        + parts
+            .visible
+            .iter()
+            .enumerate()
+            .map(|(k, v)| area(v) * (k + 1) as f64)
+            .sum::<f64>();
+    let got = enclosed(&solid);
+    assert!((got - want).abs() < 1e-6 * want, "{got} for {want}");
+}
+
+/// How far `p` is from the band's and the footprint's edges, mm.
+fn band_distance(parts: &Parts, p: Point) -> f64 {
+    parts
+        .band
+        .iter()
+        .chain(&parts.footprint)
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+        .flat_map(|c| {
+            let v: Vec<Point> = c
+                .polyline()
+                .with_arcs_flattened(TERRACE_TOLERANCE_MM)
+                .vertices()
+                .iter()
+                .map(|v| v.point())
+                .collect();
+            let n = v.len();
+            (0..n).map(move |k| {
+                let (a, b) = (v[k], v[(k + 1) % n]);
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy).max(1e-300))
+                    .clamp(0.0, 1.0);
+                (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+            })
+        })
+        .fold(f64::INFINITY, f64::min)
+}

@@ -95,6 +95,10 @@ pub enum ModelFormat {
     Jpeg,
     /// A TIFF picture of heights.
     Tiff,
+    /// An SVG's filled regions, read as a contour heightmap by
+    /// [`crate::contour::read_regions`] (contour heightmap addendum,
+    /// capability 180): known by its name only.
+    Svg,
 }
 
 impl ModelFormat {
@@ -108,6 +112,7 @@ impl ModelFormat {
             Self::Png => "PNG",
             Self::Jpeg => "JPEG",
             Self::Tiff => "TIFF",
+            Self::Svg => "SVG",
         }
     }
 
@@ -154,6 +159,7 @@ pub fn sniff(name: &str, head: &[u8]) -> Option<ModelFormat> {
         "png" => Some(ModelFormat::Png),
         "jpg" | "jpeg" => Some(ModelFormat::Jpeg),
         "tif" | "tiff" => Some(ModelFormat::Tiff),
+        "svg" => Some(ModelFormat::Svg),
         _ => None,
     }
 }
@@ -291,7 +297,7 @@ pub fn read_mesh(bytes: &[u8], format: ModelFormat) -> Result<MeshFile, ImportEr
         ModelFormat::Stl => stl::read(bytes)?,
         ModelFormat::Obj => obj::read(bytes, &mut notes)?,
         ModelFormat::ThreeMf => return threemf::read(bytes),
-        ModelFormat::Png | ModelFormat::Jpeg | ModelFormat::Tiff => {
+        ModelFormat::Png | ModelFormat::Jpeg | ModelFormat::Tiff | ModelFormat::Svg => {
             return Err(ImportError::NotAMesh { format });
         }
     };

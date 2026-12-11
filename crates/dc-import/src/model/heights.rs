@@ -139,7 +139,7 @@ pub fn read_heights(bytes: &[u8], format: ModelFormat) -> Result<HeightsFile, Im
         ModelFormat::Png => &[b"\x89PNG\r\n\x1a\n"],
         ModelFormat::Jpeg => &[b"\xff\xd8\xff"],
         ModelFormat::Tiff => &[b"II*\0", b"MM\0*", b"II+\0", b"MM\0+"],
-        ModelFormat::Stl | ModelFormat::Obj | ModelFormat::ThreeMf => {
+        ModelFormat::Stl | ModelFormat::Obj | ModelFormat::ThreeMf | ModelFormat::Svg => {
             return Err(ImportError::NotAPicture { format });
         }
     };

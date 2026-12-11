@@ -12,7 +12,7 @@
 //! instance is not sized or moved, capability 58) and the undo step's
 //! name.
 
-use dc_job::model::{ModelEdit, Placed, Update, add, apply_update, edit, relink};
+use dc_job::model::{ContourEdit, ModelEdit, Placed, Update, add, apply_update, edit, relink};
 use dc_project::{InstanceId, ModelId, ModelSource, Problem, Project};
 
 use super::Edit;
@@ -41,9 +41,14 @@ pub(super) fn set_model(
         ModelEdit::Size { instance, .. }
         | ModelEdit::Top { instance, .. }
         | ModelEdit::Depth { instance, .. }
-        | ModelEdit::CentreInThickness { instance } => {
+        | ModelEdit::CentreInThickness { instance }
+        | ModelEdit::Contour {
+            instance,
+            change: ContourEdit::BelowTop { .. },
+        } => {
             require_unlocked(project, std::slice::from_ref(instance))?;
         }
+        ModelEdit::Contour { .. } => {}
         ModelEdit::Rename { .. }
         | ModelEdit::Units(_)
         | ModelEdit::Up(_)
@@ -171,6 +176,16 @@ pub(super) fn set_label(
         ModelEdit::Smoothing { .. } => StrKey::CommandLabelModelSmoothing,
         ModelEdit::Follow(_) => StrKey::CommandLabelModelFollow,
         ModelEdit::CentreInThickness { .. } => StrKey::CommandLabelCentreInThickness,
+        ModelEdit::Contour { change, .. } => match change {
+            ContourEdit::GroupBy(_) => StrKey::CommandLabelModelGroupBy,
+            ContourEdit::Margin(_) => StrKey::CommandLabelModelMargin,
+            ContourEdit::Rest(_) => StrKey::CommandLabelModelRest,
+            ContourEdit::Order(_) | ContourEdit::ReverseOrder => StrKey::CommandLabelModelOrder,
+            ContourEdit::Include { include: true, .. } => StrKey::CommandLabelModelInclude,
+            ContourEdit::Include { .. } => StrKey::CommandLabelModelExclude,
+            ContourEdit::BelowTop { .. } => StrKey::CommandLabelModelHeight,
+            ContourEdit::SpaceEvenly => StrKey::CommandLabelModelSpaceEvenly,
+        },
     };
     strings.fmt(key, &[("subject", &one(strings, name))])
 }

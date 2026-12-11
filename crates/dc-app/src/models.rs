@@ -34,6 +34,8 @@ use crate::problems::Problems;
 use crate::strings::{StrKey, Strings};
 use crate::units;
 
+pub mod contour;
+
 /// A field of a model's Properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModelField {
@@ -59,6 +61,8 @@ pub enum ModelField {
     Curve,
     /// A heightmap's smoothing, pixels.
     Smoothing,
+    /// A contour heightmap's Band margin.
+    Margin,
 }
 
 impl ModelField {
@@ -77,6 +81,7 @@ impl ModelField {
             Self::Depth => "depth",
             Self::Curve => "curve",
             Self::Smoothing => "smoothing",
+            Self::Margin => "margin",
         }
     }
 
@@ -93,6 +98,7 @@ impl ModelField {
             Self::Depth => StrKey::ModelDepth,
             Self::Curve => StrKey::ModelCurve,
             Self::Smoothing => StrKey::ModelSmoothing,
+            Self::Margin => StrKey::ModelContourMargin,
         }
     }
 
@@ -109,6 +115,7 @@ impl ModelField {
             Self::Depth => StrKey::ModelDepthHelp,
             Self::Curve => StrKey::ModelCurveHelp,
             Self::Smoothing => StrKey::ModelSmoothingHelp,
+            Self::Margin => StrKey::ModelContourMarginHelp,
         }
     }
 
@@ -173,6 +180,19 @@ pub struct HeightmapRows {
     pub values: Option<String>,
 }
 
+/// What a contour heightmap's Properties add (contour heightmap
+/// addendum, capability 180): its Depth, its Band margin, and the rows
+/// the sheet shows too.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContourRows {
+    /// Its Depth.
+    pub depth: Row,
+    /// Its Band margin.
+    pub margin: Row,
+    /// Group by, Invert, Rest and the regions.
+    pub shown: contour::ContourShown,
+}
+
 /// Properties of the one selected instance of a model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelSection {
@@ -197,6 +217,8 @@ pub struct ModelSection {
     pub mesh: Option<MeshRows>,
     /// A heightmap's rows.
     pub heightmap: Option<HeightmapRows>,
+    /// A contour heightmap's rows.
+    pub contour: Option<ContourRows>,
     /// Whether the instance is locked: its placing is read-only.
     pub locked: bool,
     /// The model's file (capabilities 136, 137 and 139).
@@ -408,10 +430,51 @@ pub fn section(app: &App, id: &InstanceId) -> Option<ModelSection> {
             )
         },
     );
+    let mut contour_rows = None;
     let (mesh, heightmap) = match &scene.model.shape {
-        // Its rows come with the model flow (contour heightmap addendum,
-        // slice 41).
-        ModelShape::Contour(_) => (None, None),
+        ModelShape::Contour(model) => {
+            let depth_mm = depth(project, id).ok().flatten();
+            let span = dc_job::model::Span {
+                top_mm: placement.top_mm.unwrap_or(0.0),
+                depth_mm: depth_mm.unwrap_or(1.0),
+            };
+            // Validation's findings, as the Warnings drawer has them:
+            // S31 at the instance's Top, the rest at the model's rows.
+            let rows_at = format!("models[{}].shape", scene.model.id);
+            let top_at = format!("instances[{id}].z_top_mm");
+            let problems: Vec<contour::Said> = app
+                .warnings()
+                .iter()
+                .filter_map(|finding| {
+                    let field = finding.field.as_deref()?;
+                    let code = finding.code.as_deref().unwrap_or("");
+                    let out_of_stock = code == "contour_depth_out_of_stock" && field == top_at;
+                    (out_of_stock || (code.starts_with("contour_") && field.starts_with(&rows_at)))
+                        .then(|| contour::Said {
+                            message: finding.message.clone(),
+                            error: finding.tier == dc_job::Tier::Error,
+                            out_of_stock,
+                        })
+                })
+                .collect();
+            let mut depth_row = row(
+                ModelField::Depth,
+                depth_mm.map_or_else(String::new, |mm| units::field_text(mm, display)),
+                unit,
+            );
+            depth_row.help = strings.get(StrKey::ModelContourDepthHelp).to_owned();
+            contour_rows =
+                contour::shown(strings, model, span, display, &problems).map(|shown| ContourRows {
+                    depth: depth_row,
+                    margin: row(
+                        ModelField::Margin,
+                        units::field_text(model.margin_mm, display),
+                        unit,
+                    ),
+                    shown,
+                });
+            (None, None)
+        }
         ModelShape::Mesh(mesh) => (
             Some(MeshRows {
                 turn: [
@@ -459,10 +522,10 @@ pub fn section(app: &App, id: &InstanceId) -> Option<ModelSection> {
         instance: id.clone(),
         model: scene.model.id.clone(),
         title: strings
-            .get(if is_mesh {
-                StrKey::ModelTitleMesh
-            } else {
-                StrKey::ModelTitleHeightmap
+            .get(match scene.model.shape {
+                ModelShape::Mesh(_) => StrKey::ModelTitleMesh,
+                ModelShape::Heightmap(_) => StrKey::ModelTitleHeightmap,
+                ModelShape::Contour(_) => StrKey::ModelTitleContour,
             })
             .to_owned(),
         sizes,
@@ -472,6 +535,7 @@ pub fn section(app: &App, id: &InstanceId) -> Option<ModelSection> {
         bottom_problems: found(format!("instances[{id}].z_bottom_mm")),
         mesh,
         heightmap,
+        contour: contour_rows,
         locked: scene.locked,
         source: source_rows(app, &scene.model),
         centre: centre_row(app, id, scene.locked),
@@ -616,6 +680,25 @@ pub fn typed(
                 }
             }
         }
+        ModelField::Width | ModelField::Height
+            if matches!(scene.model.shape, ModelShape::Contour(_)) =>
+        {
+            // A contour heightmap keeps its drawing's proportions.
+            let mm = units::parse_length_mm(typed, display)?;
+            let [scale_x, scale_y, _] = scene.placement.scale;
+            let own = |mm: f64, scale: f64| if scale > 0.0 { mm / scale } else { mm };
+            if field == ModelField::Width {
+                ModelEdit::Footprint {
+                    width_mm: Some(own(mm, scale_x)),
+                    height_mm: None,
+                }
+            } else {
+                ModelEdit::Footprint {
+                    width_mm: None,
+                    height_mm: Some(own(mm, scale_y)),
+                }
+            }
+        }
         ModelField::Width | ModelField::Height => {
             let ModelShape::Heightmap(heightmap) = &scene.model.shape else {
                 return Err(CommandError::NothingToDo);
@@ -644,8 +727,15 @@ pub fn typed(
                 },
             }
         }
+        ModelField::Margin => ModelEdit::Contour {
+            instance,
+            change: contour::margin(typed, display)?,
+        },
         ModelField::Depth => {
-            if !matches!(scene.model.shape, ModelShape::Heightmap(_)) {
+            if !matches!(
+                scene.model.shape,
+                ModelShape::Heightmap(_) | ModelShape::Contour(_)
+            ) {
                 return Err(CommandError::NothingToDo);
             }
             ModelEdit::Depth {
@@ -662,6 +752,19 @@ pub fn typed(
         id: section.model.clone(),
         edit,
     })
+}
+
+/// A change of `section`'s contour heightmap (Group by, Rest, the order,
+/// Include, a custom height, Space evenly): one [`Command::SetModel`].
+#[must_use]
+pub fn contour_change(section: &ModelSection, change: dc_job::model::ContourEdit) -> Command {
+    set(
+        section,
+        ModelEdit::Contour {
+            instance: section.instance.clone(),
+            change,
+        },
+    )
 }
 
 /// A quarter turn more or less about X or about Y (the ±90° buttons):
