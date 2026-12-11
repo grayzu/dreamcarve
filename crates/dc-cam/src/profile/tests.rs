@@ -96,6 +96,7 @@ fn ring_project(hole_radius_mm: f64) -> Project {
 /// steps (the tool's step-down), no tabs.
 fn profile_op(project: &Project, side: Side, direction: CutDirection) -> ProfileOp {
     ProfileOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Profile".into(),
         enabled: true,

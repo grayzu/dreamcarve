@@ -363,6 +363,28 @@ pub enum CamError {
         /// The instance's name.
         instance_name: String,
     },
+    /// A part of drawn shapes that operations of both sides of a
+    /// two-sided project cut round is joined to the standing stock by
+    /// nothing once operation `op` is cut: no tab and no skin
+    /// (twins-and-through functional spec, capability 200; S34). An
+    /// error on the operation that frees it, which stops every export.
+    /// From [`crate::surface::holding`].
+    #[error(
+        "operation `{op}`: `{name}` would leave `{instance_name}` loose: add tabs to {}, or leave a skin (nothing would join the shape of instance `{instance}` to the stock once both sides are cut)",
+        profile.as_ref().map_or_else(|| "the Profile round it".to_owned(), |p| format!("`{p}`"))
+    )]
+    ShapeLoose {
+        /// The operation after which nothing holds the part.
+        op: OperationId,
+        /// The operation's name.
+        name: String,
+        /// The shape's instance.
+        instance: InstanceId,
+        /// The instance's name.
+        instance_name: String,
+        /// The Profile whose tabs would hold it.
+        profile: Option<OperationId>,
+    },
     /// A surface operation's *Past the edge line* is not a number, where
     /// it is read: with the boundary *To the model's edge* in a project
     /// cut from two sides. Validation reports it first (`non_finite`).

@@ -99,6 +99,7 @@ fn rect_project() -> Project {
 /// steps, full depth first, no alternation.
 fn engrave_op(project: &Project, step_down_mm: f64) -> EngraveOp {
     EngraveOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Engrave".into(),
         enabled: true,

@@ -684,6 +684,27 @@ impl Operation {
         self
     }
 
+    /// The operation this one is the twin of, if any (capability 188).
+    #[must_use]
+    pub fn twin(&self) -> Option<&OperationId> {
+        each_kind!(self, op => op.twin.as_ref())
+    }
+
+    /// The operation naming `twin` as its twin, every other setting as it
+    /// was.
+    #[must_use]
+    pub fn with_twin(mut self, twin: Option<OperationId>) -> Self {
+        each_kind!(&mut self, op => op.twin = twin);
+        self
+    }
+
+    /// The operation under the id `id`, every other setting as it was.
+    #[must_use]
+    pub fn with_id(mut self, id: OperationId) -> Self {
+        each_kind!(&mut self, op => op.id = id);
+        self
+    }
+
     /// *Past the edge line* of a surface operation, millimetres
     /// ([`SurfaceRoughOp::past_edge_mm`]); `None` for every other kind,
     /// which has no such setting.
@@ -901,6 +922,12 @@ pub struct SurfaceRoughOp {
     /// side.
     #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
+    /// The operation on the other side whose shared settings are this
+    /// one's (twins-and-through functional spec, capability 188; format
+    /// 34). Absent from the file when there is none, as [`Self::face`]
+    /// is on the top side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<OperationId>,
     /// Instances of models, cut as one surface.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with: an end mill is usual, a ball nose accepted.
@@ -966,6 +993,12 @@ pub struct SurfaceFinishOp {
     /// side.
     #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
+    /// The operation on the other side whose shared settings are this
+    /// one's (twins-and-through functional spec, capability 188; format
+    /// 34). Absent from the file when there is none, as [`Self::face`]
+    /// is on the top side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<OperationId>,
     /// Instances of models, cut as one surface.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with: a ball nose, a tapered ball nose, an end
@@ -1154,6 +1187,12 @@ pub struct PhotoVCarveOp {
     /// side.
     #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
+    /// The operation on the other side whose shared settings are this
+    /// one's (twins-and-through functional spec, capability 188; format
+    /// 34). Absent from the file when there is none, as [`Self::face`]
+    /// is on the top side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<OperationId>,
     /// The bitmap to carve, by its id (`"b1"`).
     pub image: BitmapId,
     /// The tool to carve with: a V-bit.
@@ -1308,6 +1347,12 @@ pub struct ProfileOp {
     /// side.
     #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
+    /// The operation on the other side whose shared settings are this
+    /// one's (twins-and-through functional spec, capability 188; format
+    /// 34). Absent from the file when there is none, as [`Self::face`]
+    /// is on the top side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<OperationId>,
     /// Instances whose outlines are cut.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with.
@@ -1462,6 +1507,12 @@ pub struct PocketOp {
     /// side.
     #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
+    /// The operation on the other side whose shared settings are this
+    /// one's (twins-and-through functional spec, capability 188; format
+    /// 34). Absent from the file when there is none, as [`Self::face`]
+    /// is on the top side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<OperationId>,
     /// Instances whose insides are cleared.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with. Offsets by half its diameter, so it must be
@@ -1590,6 +1641,12 @@ pub struct DrillOp {
     /// side.
     #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
+    /// The operation on the other side whose shared settings are this
+    /// one's (twins-and-through functional spec, capability 188; format
+    /// 34). Absent from the file when there is none, as [`Self::face`]
+    /// is on the top side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<OperationId>,
     /// Instances to drill at the centre of. A target that is not a circle
     /// is skipped with a warning at export.
     pub targets: Vec<InstanceId>,
@@ -1645,6 +1702,12 @@ pub struct BoreOp {
     /// side.
     #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
+    /// The operation on the other side whose shared settings are this
+    /// one's (twins-and-through functional spec, capability 188; format
+    /// 34). Absent from the file when there is none, as [`Self::face`]
+    /// is on the top side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<OperationId>,
     /// Instances to bore. A target that is not a circle is skipped with a
     /// warning at export.
     pub targets: Vec<InstanceId>,
@@ -1693,6 +1756,12 @@ pub struct VCarveOp {
     /// side.
     #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
+    /// The operation on the other side whose shared settings are this
+    /// one's (twins-and-through functional spec, capability 188; format
+    /// 34). Absent from the file when there is none, as [`Self::face`]
+    /// is on the top side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<OperationId>,
     /// Instances whose closed outlines are carved. An open path is skipped
     /// with a warning at export.
     pub targets: Vec<InstanceId>,
@@ -1795,6 +1864,12 @@ pub struct InlayOp {
     /// side.
     #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
+    /// The operation on the other side whose shared settings are this
+    /// one's (twins-and-through functional spec, capability 188; format
+    /// 34). Absent from the file when there is none, as [`Self::face`]
+    /// is on the top side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<OperationId>,
     /// Instances whose closed outlines are the design, nested even-odd as
     /// a V-Carve's.
     pub targets: Vec<InstanceId>,
@@ -2014,6 +2089,12 @@ pub struct EngraveOp {
     /// side.
     #[serde(default, skip_serializing_if = "Face::is_top")]
     pub face: Face,
+    /// The operation on the other side whose shared settings are this
+    /// one's (twins-and-through functional spec, capability 188; format
+    /// 34). Absent from the file when there is none, as [`Self::face`]
+    /// is on the top side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<OperationId>,
     /// Instances whose paths are traced.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with. Any cutter.

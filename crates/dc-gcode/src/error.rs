@@ -114,6 +114,21 @@ pub enum ExportError {
         /// The model's instance.
         instance: InstanceId,
     },
+    /// A part of drawn shapes that operations of both sides of a
+    /// two-sided project cut round would be joined to the standing stock
+    /// by nothing once operation `op` is cut (twins-and-through S34,
+    /// [`dc_cam::surface::holding`]). The emitter asks the project
+    /// itself, whatever its caller checked, and writes no program of
+    /// either side.
+    #[error(
+        "operation `{op}` would leave the shape of instance `{instance}` loose, joined to the stock by nothing once it is cut: add tabs to the Profile round it, or leave a skin; nothing is exported"
+    )]
+    ShapeLoose {
+        /// The operation after which nothing holds the part.
+        op: OperationId,
+        /// The shape's instance.
+        instance: InstanceId,
+    },
     /// Whether the parts of a two-sided project stay held cannot be
     /// worked out, because an operation that cuts round a model cannot
     /// be read (S29): a part not known to be held is not cut.

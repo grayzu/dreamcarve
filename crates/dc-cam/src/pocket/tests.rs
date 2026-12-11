@@ -128,6 +128,7 @@ fn island_project() -> Project {
 /// tool's 2 mm steps, 40 % step-over, wall pass last, plunging.
 fn pocket_op(project: &Project, direction: CutDirection) -> PocketOp {
     PocketOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Pocket".into(),
         enabled: true,

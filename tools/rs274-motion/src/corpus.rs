@@ -203,6 +203,7 @@ fn variants(plaque: &Project, id: &str) -> Result<Vec<(&'static str, Project)>, 
             for op in &mut p.operations {
                 if let Operation::Bore(bore) = op {
                     *op = Operation::Drill(DrillOp {
+                        twin: None,
                         id: bore.id.clone(),
                         name: bore.name.clone(),
                         enabled: bore.enabled,

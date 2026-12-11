@@ -116,6 +116,7 @@ fn circles(centres: &[(f64, f64)]) -> Project {
 /// 1 mm, safe Z 5 mm.
 fn drill_op(project: &Project) -> DrillOp {
     DrillOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Drill".into(),
         enabled: true,

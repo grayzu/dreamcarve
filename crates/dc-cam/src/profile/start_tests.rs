@@ -101,6 +101,7 @@ fn rect_project() -> Project {
 /// steps, plunging, no tabs, starting at `start`.
 fn profile_op(project: &Project, side: Side, start: StartAt) -> ProfileOp {
     ProfileOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Profile".into(),
         enabled: true,

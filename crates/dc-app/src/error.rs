@@ -85,6 +85,11 @@ pub enum CommandError {
     /// An operation was to move to a side of a project that has one.
     #[error("the project has one side: set Sides to Two on the Stock step first")]
     OneSided,
+    /// A twin could not be made, linked, unlinked, deleted or moved
+    /// (twins-and-through capabilities 190 and 192), in
+    /// `dc_job::twins`'s words.
+    #[error("{0}")]
+    Twin(String),
     /// The project has no instance with this id.
     #[error("the project has no shape `{id}`")]
     UnknownInstance {
@@ -286,6 +291,7 @@ impl From<SideEditError> for CommandError {
             SideEditError::NothingToDo => Self::NothingToDo,
             SideEditError::KeepsTwoSides(kept) => Self::KeepsTwoSides(kept),
             SideEditError::OneSided => Self::OneSided,
+            error @ SideEditError::Twinned { .. } => Self::Twin(error.to_string()),
             SideEditError::UnknownOperation { id } => Self::UnknownOperation { id },
             SideEditError::UnknownInstance { id } => Self::UnknownInstance { id },
             SideEditError::UnknownDefinition {

@@ -294,6 +294,7 @@ fn one_tool(profiles: Vec<Polyline>) -> Project {
 /// An offset Pocket of the instance, 2 mm deep, with `relief`.
 fn pocket_op(relief: CornerRelief) -> PocketOp {
     PocketOp {
+        twin: None,
         id: op_id(),
         name: "Pocket".into(),
         enabled: true,
@@ -320,6 +321,7 @@ fn pocket_op(relief: CornerRelief) -> PocketOp {
 /// A Profile of the instance on `side`, 2 mm deep, with `relief`.
 fn profile_op(side: Side, relief: CornerRelief) -> ProfileOp {
     ProfileOp {
+        twin: None,
         id: op_id(),
         name: "Profile".into(),
         enabled: true,

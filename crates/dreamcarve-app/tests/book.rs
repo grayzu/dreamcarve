@@ -3381,6 +3381,7 @@ fn relief_with_surface_operations() -> dc_project::Project {
     project.tools.push(ball);
     let targets = vec![project.instances[0].id.clone()];
     let rough = SurfaceRoughOp {
+        twin: None,
         id: OperationId::new("rough"),
         name: "Rough".to_owned(),
         enabled: true,
@@ -3400,6 +3401,7 @@ fn relief_with_surface_operations() -> dc_project::Project {
         past_edge_mm: 0.0,
     };
     let finish = SurfaceFinishOp {
+        twin: None,
         id: OperationId::new("finish"),
         name: "Finish".to_owned(),
         enabled: true,
@@ -3487,6 +3489,7 @@ fn tray_cleaned_up(file: &Path) -> dc_project::Project {
     project.tools = relief_with_surface_operations().tools;
     let targets = vec![project.instances[0].id.clone()];
     let rough = SurfaceRoughOp {
+        twin: None,
         id: OperationId::new("rough"),
         name: "Rough".to_owned(),
         enabled: true,
@@ -3506,6 +3509,7 @@ fn tray_cleaned_up(file: &Path) -> dc_project::Project {
         past_edge_mm: 0.0,
     };
     let finish = SurfaceFinishOp {
+        twin: None,
         id: OperationId::new("finish"),
         name: "Finish".to_owned(),
         enabled: true,

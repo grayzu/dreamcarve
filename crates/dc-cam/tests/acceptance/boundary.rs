@@ -149,6 +149,7 @@ fn star_project(width_mm: f64, centres: &[(f64, f64)]) -> Project {
 /// and 3 mm tall, 0.2 mm through.
 fn male(project: &Project, boundary: &[&str], clearing: bool, cut_out: bool) -> InlayOp {
     InlayOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Star".into(),
         enabled: true,

@@ -583,6 +583,7 @@ fn clearing_pass_is_cut_by_the_pocket_code() {
             z_bottom_mm: Some(0.0),
         });
         let pocket_of = |id: &str, pass: &ClearingPass, rest_of: Option<OperationId>| PocketOp {
+            twin: None,
             id: OperationId::new(id),
             name: "Floor pocket".into(),
             enabled: true,

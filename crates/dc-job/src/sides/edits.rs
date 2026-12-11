@@ -50,6 +50,15 @@ pub enum SideEditError {
         /// The id that was named.
         id: OperationId,
     },
+    /// An operation with a twin cannot move to the other side: both would
+    /// be on one side (twins-and-through capability 192).
+    #[error("it is linked to `{twin}` on the {side} side: unlink it first")]
+    Twinned {
+        /// Its twin's name.
+        twin: String,
+        /// Its twin's side.
+        side: &'static str,
+    },
     /// The project has no instance with this id.
     #[error("the project has no shape `{id}`")]
     UnknownInstance {

@@ -9420,6 +9420,7 @@ fn engrave_exports_and_passes_safety() {
         included_angle_deg: 60.0,
     };
     project.operations = vec![Operation::Engrave(EngraveOp {
+        twin: None,
         id: OperationId::new("op1"),
         name: "Engrave".into(),
         enabled: true,
@@ -11574,6 +11575,7 @@ fn estimate_project(dir: &Path) -> PathBuf {
     fill_in(&dcv, 600.0, 600.0, 18000);
     let mut project = load_file(&dcv).project;
     project.operations = vec![Operation::Engrave(EngraveOp {
+        twin: None,
         id: OperationId::new("op1"),
         name: "Engrave".into(),
         enabled: true,

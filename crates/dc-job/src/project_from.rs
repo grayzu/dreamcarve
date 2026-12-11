@@ -258,6 +258,7 @@ pub fn placeholder_tool(id: ToolId, name: impl Into<String>) -> Tool {
 #[must_use]
 pub fn default_profile(targets: Vec<dc_project::InstanceId>, tool: ToolId) -> ProfileOp {
     ProfileOp {
+        twin: None,
         id: OperationId::new(OPERATION_ID),
         name: "Profile".into(),
         enabled: true,
@@ -309,6 +310,7 @@ pub fn default_drill(
 ) -> dc_project::DrillOp {
     let shared = default_profile(targets.clone(), tool.clone());
     dc_project::DrillOp {
+        twin: None,
         id,
         name,
         enabled: true,
@@ -623,6 +625,7 @@ pub fn photo_v_bit() -> Tool {
 #[must_use]
 pub fn default_photo_v_carve(image: BitmapId, tool: ToolId) -> PhotoVCarveOp {
     PhotoVCarveOp {
+        twin: None,
         id: OperationId::new(OPERATION_ID),
         name: "Photo V-Carve".into(),
         enabled: true,

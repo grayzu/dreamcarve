@@ -411,6 +411,22 @@ pub enum Held {
     Loose,
 }
 
+/// What a part [`holding`] asks of is: a model, or a closed drawn
+/// outline an operation cuts round from outside (twins-and-through
+/// functional spec, capability 200, S34).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Part {
+    /// A model.
+    Model,
+    /// A part of drawn shapes, with the Profile that cuts round it,
+    /// whose tabs hold it; `None` for an island only a Pocket clears
+    /// round.
+    Shape {
+        /// The Profile whose tabs *Place tabs* goes to.
+        profile: Option<OperationId>,
+    },
+}
+
 /// How one model that operations of both sides cut round is held
 /// ([`holding`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -432,6 +448,8 @@ pub struct Holding {
     /// The first operation, in cut order, after which nothing holds it;
     /// `None` when something always does.
     pub freed_by: Option<OperationId>,
+    /// Whether it is a model or a part of drawn shapes.
+    pub part: Part,
 }
 
 impl Holding {
@@ -572,6 +590,7 @@ pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
             held: Vec::new(),
             verdict: Held::Loose,
             freed_by: Some(first.op.clone()),
+            part: Part::Model,
         }));
     }
     Ok(all)
@@ -663,6 +682,7 @@ fn held_part(instance: &FeatureInstance, part: &PartAsked, cuts: &[Cutting]) -> 
         held,
         verdict,
         freed_by,
+        part: Part::Model,
     }
 }
 

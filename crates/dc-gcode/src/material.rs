@@ -1655,6 +1655,7 @@ fn cut_out_profile(
         z_bottom_mm: None,
     });
     copy.operations = vec![Operation::Profile(ProfileOp {
+        twin: None,
         id: inlay.id.clone(),
         name: inlay.name.clone(),
         enabled: true,

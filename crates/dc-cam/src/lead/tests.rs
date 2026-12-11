@@ -504,6 +504,7 @@ fn project_of(shapes: &[(&str, Vec<Polyline>)]) -> Project {
 /// the stock, plunge entry, no tabs, with `lead`.
 fn profile(p: &Project, side: Side, lead: Option<Lead>) -> ProfileOp {
     ProfileOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Profile".into(),
         enabled: true,

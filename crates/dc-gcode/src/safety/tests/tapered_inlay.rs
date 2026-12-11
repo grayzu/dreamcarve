@@ -83,6 +83,7 @@ fn tapered_inlay_regions_are_the_rounded_design() {
     let female = inlay(Board::Female, "t2", 1.0, 6.0);
     export_inlay(&project, &female).expect("the rounded female passes");
     let unrounded = VCarveOp {
+        twin: None,
         id: female.id.clone(),
         name: female.name.clone(),
         enabled: true,

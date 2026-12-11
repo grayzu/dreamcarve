@@ -527,6 +527,7 @@ fn profile_project_of(
                 project(setup, |s, targets| {
                     let depth_mm = depth.depth_mm(s.thickness_mm);
                     Operation::Profile(ProfileOp {
+                        twin: None,
                         id: OperationId::new("o1"),
                         name: "Profile".into(),
                         enabled: true,
@@ -612,6 +613,7 @@ pub fn pocket_project() -> impl Strategy<Value = Project> {
             )| {
                 project(setup, |s, targets| {
                     Operation::Pocket(PocketOp {
+                        twin: None,
                         id: OperationId::new("o1"),
                         name: "Pocket".into(),
                         enabled: true,
@@ -667,6 +669,7 @@ pub fn drill_project() -> impl Strategy<Value = Project> {
             |(setup, cycle, dwell_s, depth, retract_mm, safe_z_mm, allow_wider)| {
                 project(setup, |s, targets| {
                     Operation::Drill(DrillOp {
+                        twin: None,
                         id: OperationId::new("o1"),
                         name: "Drill".into(),
                         enabled: true,
@@ -733,6 +736,7 @@ pub fn bore_project() -> impl Strategy<Value = Project> {
                 let pitch_mm = pitch.map(|f| (f * step_down_mm).max(0.2).min(step_down_mm));
                 project(setup, |s, targets| {
                     Operation::Bore(BoreOp {
+                        twin: None,
                         id: OperationId::new("o1"),
                         name: "Bore".into(),
                         enabled: true,
@@ -765,6 +769,7 @@ pub fn engrave_project() -> impl Strategy<Value = Project> {
             |(setup, depth, step_down_mm, alternate_direction, order, safe_z_mm)| {
                 project(setup, |s, targets| {
                     Operation::Engrave(EngraveOp {
+                        twin: None,
                         id: OperationId::new("o1"),
                         name: "Engrave".into(),
                         enabled: true,

@@ -103,6 +103,7 @@ fn job(
         z_bottom_mm: Some(0.0),
     }];
     let op = ProfileOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Cut out".into(),
         enabled: true,

@@ -1292,6 +1292,7 @@ pub fn cut_out_profile(
         z_bottom_mm: None,
     });
     let profile = ProfileOp {
+        twin: None,
         id: op.id.clone(),
         name: op.name.clone(),
         enabled: true,

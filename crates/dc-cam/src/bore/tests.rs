@@ -110,6 +110,7 @@ fn circles(diameter_mm: f64, centres: &[(f64, f64)]) -> Project {
 /// through-cut allowance, climb, pitch from the tool.
 fn bore_op(project: &Project) -> BoreOp {
     BoreOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Screw holes".into(),
         enabled: true,

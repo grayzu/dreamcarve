@@ -175,6 +175,7 @@ pub fn sample_project() -> Project {
         models: Vec::new(),
         tools: vec![tool_6_35_upcut()],
         operations: vec![Operation::Profile(ProfileOp {
+            twin: None,
             id: OperationId::new("o1"),
             name: "Cut out".into(),
             enabled: true,
@@ -264,6 +265,7 @@ pub fn profile_mut(project: &mut Project) -> &mut ProfileOp {
 /// tool, id `o2`, every phase 2 field at its `init` value.
 pub fn sample_pocket() -> PocketOp {
     PocketOp {
+        twin: None,
         id: OperationId::new("o2"),
         name: "Pocket".into(),
         enabled: true,
@@ -291,6 +293,7 @@ pub fn sample_pocket() -> PocketOp {
 /// `o3`, 3 mm deep, retracting 1 mm above the hole.
 pub fn sample_drill() -> DrillOp {
     DrillOp {
+        twin: None,
         id: OperationId::new("o3"),
         name: "Drill".into(),
         enabled: true,
@@ -311,6 +314,7 @@ pub fn sample_drill() -> DrillOp {
 /// 3 mm deep, climb, at the tool's step-down per turn (format 18).
 pub fn sample_bore() -> BoreOp {
     BoreOp {
+        twin: None,
         id: OperationId::new("o5"),
         name: "Bore".into(),
         enabled: true,
@@ -330,6 +334,7 @@ pub fn sample_bore() -> BoreOp {
 /// id `o4`.
 pub fn sample_engrave() -> EngraveOp {
     EngraveOp {
+        twin: None,
         id: OperationId::new("o4"),
         name: "Engrave".into(),
         enabled: true,
@@ -353,6 +358,7 @@ pub fn sample_engrave() -> EngraveOp {
 /// `o6`: no flat depth, no clearing, from the stock top (format 20).
 pub fn sample_v_carve() -> VCarveOp {
     VCarveOp {
+        twin: None,
         id: OperationId::new("o6"),
         name: "V-Carve".into(),
         enabled: true,
@@ -492,6 +498,7 @@ pub fn gradient_bitmap(x_mm: f64, y_mm: f64, width_mm: f64) -> Bitmap {
 /// (22.5° lines 1.1 groove widths apart, sampled every 0.25 mm).
 pub fn sample_photo_v_carve() -> PhotoVCarveOp {
     PhotoVCarveOp {
+        twin: None,
         id: OperationId::new("o8"),
         name: "Photo V-Carve".into(),
         enabled: true,
@@ -804,6 +811,7 @@ pub fn drawing_project() -> Project {
 /// engages it 3.75 mm (security review H4).
 pub fn sample_inlay() -> InlayOp {
     InlayOp {
+        twin: None,
         id: OperationId::new("o7"),
         name: "Inlay".into(),
         enabled: true,
@@ -985,6 +993,7 @@ pub fn line_art_project() -> Project {
 /// the female is cut.
 pub fn line_art_inlay(side: Board) -> InlayOp {
     InlayOp {
+        twin: None,
         id: OperationId::new("o1"),
         name: "Line art".into(),
         enabled: true,
@@ -1219,6 +1228,7 @@ pub const RELIEF_PICTURE_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEEAA
 /// mill, id `o2`: offset clearing by area, 0.5 mm left for the finish.
 pub fn sample_surface_rough() -> SurfaceRoughOp {
     SurfaceRoughOp {
+        twin: None,
         id: OperationId::new("o2"),
         name: "Rough".into(),
         enabled: true,
@@ -1244,6 +1254,7 @@ pub fn sample_surface_rough() -> SurfaceRoughOp {
 /// stepover.
 pub fn sample_surface_finish() -> SurfaceFinishOp {
     SurfaceFinishOp {
+        twin: None,
         id: OperationId::new("o3"),
         name: "Finish".into(),
         enabled: true,

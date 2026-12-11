@@ -1398,6 +1398,7 @@ mod tests {
     /// An Engrave `id` on `target`, `depth_mm` deep, cutting with `t1`.
     fn engrave(id: &str, target: &str, depth_mm: f64) -> EngraveOp {
         EngraveOp {
+            twin: None,
             id: OperationId::new(id),
             name: id.to_uppercase(),
             enabled: true,

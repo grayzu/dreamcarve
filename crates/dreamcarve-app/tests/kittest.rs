@@ -4086,6 +4086,7 @@ fn five_hundred_shapes() -> dc_project::Project {
     let targets: Vec<InstanceId> = project.instances.iter().map(|i| i.id.clone()).collect();
     project.operations = vec![
         Operation::Pocket(PocketOp {
+            twin: None,
             id: OperationId::new("o1"),
             name: "Pocket".into(),
             enabled: true,
@@ -4108,6 +4109,7 @@ fn five_hundred_shapes() -> dc_project::Project {
             face: dc_project::Face::Top,
         }),
         Operation::VCarve(VCarveOp {
+            twin: None,
             id: OperationId::new("o2"),
             name: "V-Carve".into(),
             enabled: true,
