@@ -116,7 +116,7 @@ pub enum ExportError {
     },
     /// A part of drawn shapes that operations of both sides of a
     /// two-sided project cut round would be joined to the standing stock
-    /// by nothing once operation `op` is cut (twins-and-through S34,
+    /// by nothing once operation `op` is cut (twins-and-through S36,
     /// [`dc_cam::surface::holding`]). The emitter asks the project
     /// itself, whatever its caller checked, and writes no program of
     /// either side.

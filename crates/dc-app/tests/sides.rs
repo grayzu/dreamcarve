@@ -1541,7 +1541,7 @@ fn a_copy_carries_its_tabs_and_both_sides() {
     assert_eq!(pasted.model_tabs.len(), project.model_tabs.len() + 4);
 }
 
-/// Twins-and-through capability 200, acceptance 230: a part of drawn
+/// Twins-and-through capability 223, acceptance 248: a part of drawn
 /// shapes cut round from both faces with no tab is the loose part's
 /// error on the operation that frees it, and its *Place tabs* goes to
 /// the Profile that cuts round it, whose tabs hold it.

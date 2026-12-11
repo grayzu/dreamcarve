@@ -354,7 +354,7 @@ pub struct LoosePart {
     /// What the editor's strip says: *This cut would leave “Ball 1”
     /// loose: add tabs round it, or leave a skin.*
     pub message: String,
-    /// For a part of drawn shapes (twins-and-through capability 200),
+    /// For a part of drawn shapes (twins-and-through capability 223),
     /// the Profile whose tabs hold it, which *Place tabs* opens; `None`
     /// for a model, whose own tabs do.
     pub profile: Option<OperationId>,
@@ -374,7 +374,7 @@ fn is_loose(finding: &Finding) -> bool {
 }
 
 /// The Profile whose tabs hold drawn part `instance` freed by `op`
-/// (capability 200): the first enabled one set Outside or On the line
+/// (capability 223): the first enabled one set Outside or On the line
 /// that targets it, on `op`'s side first.
 fn holding_profile(
     project: &Project,

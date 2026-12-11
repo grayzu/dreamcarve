@@ -67,7 +67,7 @@ fn job(project: &Project, past_top_mm: f64, past_bottom_mm: f64) -> Project {
 }
 
 /// How the one model of `project` is held. A part of drawn shapes some
-/// tests cut round it is asked too (twins-and-through capability 200),
+/// tests cut round it is asked too (twins-and-through capability 223),
 /// and is left out here.
 fn held(project: &Project) -> Holding {
     let all: Vec<Holding> = holding(project)
@@ -933,7 +933,7 @@ fn a_drawn_outline_profiled_through_frees_the_model_inside_it() {
             assert_eq!(freed_by(&found), Some("pf"), "{case}");
             let errors = loose_parts(&project).unwrap();
             // The model, and the frame itself, a part of drawn shapes
-            // (twins-and-through capability 200), each freed by the frame's
+            // (twins-and-through capability 223), each freed by the frame's
             // Profile.
             assert!(
                 matches!(&errors[..], [

@@ -366,7 +366,7 @@ pub enum CamError {
     /// A part of drawn shapes that operations of both sides of a
     /// two-sided project cut round is joined to the standing stock by
     /// nothing once operation `op` is cut: no tab and no skin
-    /// (twins-and-through functional spec, capability 200; S34). An
+    /// (twins-and-through functional spec, capability 223; S36). An
     /// error on the operation that frees it, which stops every export.
     /// From [`crate::surface::holding`].
     #[error(

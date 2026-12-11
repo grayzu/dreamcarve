@@ -599,7 +599,7 @@ fn level_at(size: (u32, u32), samples: &[u16], x_mm: f64, y_mm: f64) -> u16 {
 ///
 /// The numbers, by hand: the top's Profile cuts a trench 6.35 mm wide
 /// round the 50 × 30 mm rectangle through the 6 mm stock, less its four
-/// tabs, which stand 4 mm, above the Pocket (twins-and-through S34), so
+/// tabs, which stand 4 mm, above the Pocket (twins-and-through S36), so
 /// the Pocket's floor, 3 mm, is the thinnest left. The bottom's Pocket is
 /// the rectangle 3 mm deep, 4.5 cm³ less its four round corners, which
 /// are its uncut material. The trench is outside the rectangle and the

@@ -415,7 +415,7 @@ pub enum Held {
 
 /// What a part [`holding`] asks of is: a model, or a closed drawn
 /// outline an operation cuts round from outside (twins-and-through
-/// functional spec, capability 200, S34).
+/// functional spec, capability 223, S36).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Part {
     /// A model.
@@ -516,7 +516,7 @@ pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
     }
     // A Profile's tab request holds as the tabs it places do, as every
     // generator and the safety pass place it (ADR-0005): a part of drawn
-    // shapes is held by them (capability 200).
+    // shapes is held by them (capability 223).
     let placed = if project
         .operations
         .iter()
@@ -549,7 +549,7 @@ pub fn holding(project: &Project) -> Result<Vec<Holding>, CamError> {
     let Some(first) = cuts.first() else {
         return Ok(Vec::new());
     };
-    // The parts of drawn shapes (capability 200, S34), asked as models
+    // The parts of drawn shapes (capability 223, S36), asked as models
     // are.
     let drawn = drawn_parts(project)?;
     if !both || (models.is_empty() && drawn.is_empty()) {
@@ -650,7 +650,7 @@ pub fn loose_parts(project: &Project) -> Result<Vec<CamError>, CamError> {
         .collect())
 }
 
-/// A part of drawn shapes [`holding`] asks of (capability 200).
+/// A part of drawn shapes [`holding`] asks of (capability 223).
 struct DrawnPart<'p> {
     /// Its instance.
     instance: &'p FeatureInstance,
@@ -660,7 +660,7 @@ struct DrawnPart<'p> {
     profile: Option<OperationId>,
 }
 
-/// The parts of drawn shapes of `project` (capability 200, S34): each
+/// The parts of drawn shapes of `project` (capability 223, S36): each
 /// closed drawn outline, not a model's, that an enabled operation of
 /// either side cuts round from outside: the targets of a Profile set
 /// *Outside* or *On the line*, and the islands of a Pocket's targets

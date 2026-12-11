@@ -815,7 +815,7 @@ fn held(project: &Project) -> Result<(), ExportError> {
         return Ok(());
     };
     Err(match &loose.freed_by {
-        // A part of drawn shapes (twins-and-through S34).
+        // A part of drawn shapes (twins-and-through S36).
         Some(op) if matches!(loose.part, dc_cam::surface::Part::Shape { .. }) => {
             ExportError::ShapeLoose {
                 op: op.clone(),

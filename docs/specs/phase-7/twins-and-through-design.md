@@ -4,8 +4,8 @@
 `632ef739` (format 33, unreleased), the day the functional spec was
 accepted. A slice amends it in the commit that changes what it
 describes.
-**Functional spec:** `twins-and-through.md` (capabilities 188–200,
-acceptance 220–230, S32–S34), accepted 2026-12-10.
+**Functional spec:** `twins-and-through.md` (capabilities 188–199 and 223,
+acceptance 220–229 and 248, S32, S33 and S36; renumbered 2026-12-10), accepted 2026-12-10.
 **Augments:** `two-sided-design.md` (its "Handedness", "The part is
 never left loose (S29)" and "The command line"), and `design.md`.
 Slice numbers are the functional spec's, 46 to 51.
@@ -38,7 +38,7 @@ Two features that share a format bump and nothing else.
   commands and the CLI, the app's command pipe for "an edit of either
   is made to both", and validation for `twin_differs`.
 - **The never-loose check asks of drawn parts** in two-sided projects
-  (200, S34): the same cells, the same depths, a new list of parts.
+  (223, S36): the same cells, the same depths, a new list of parts.
 
 Neither feature changes a project that does not use it: a file
 without `twin` and with numeric depths saves to the same bytes but the
@@ -238,7 +238,7 @@ Through, Leave and Middle raise nothing of their own:
 `SameSide`, `DifferentKinds`, `OneSided`. It is raised once per
 operation concerned.
 
-### The drawn-part never-loose check (200, S34)
+### The drawn-part never-loose check (223, S36)
 
 `dc_cam::surface::holding` asks of models today. It gains drawn parts:
 

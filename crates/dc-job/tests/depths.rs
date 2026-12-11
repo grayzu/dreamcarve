@@ -366,7 +366,7 @@ fn leave_cuts_from_the_far_face() {
 
 /// Four 6 mm tabs `height_mm` high on the part's outline, on `face`: on
 /// the bottom, 12 mm high, they stand above the top's cut to the middle,
-/// so a Profile round the part from both faces leaves it held (S34).
+/// so a Profile round the part from both faces leaves it held (S36).
 fn part_tabs(face: Face, height_mm: f64) -> Vec<PlacedTab> {
     [(25.0, 0.0), (25.0, 30.0), (0.0, 15.0), (50.0, 15.0)]
         .iter()

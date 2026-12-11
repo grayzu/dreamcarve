@@ -3,7 +3,7 @@
 
 //! Twins in the model and through the pipeline
 //! (`docs/specs/phase-7/twins-and-through.md`, capabilities 188–194,
-//! 199 and 200, acceptance 220–224 and 230, S33, S34; design addendum,
+//! 199 and 223, acceptance 220–224 and 248, S33, S36; design addendum,
 //! "Test plan", slice 48): copying each kind, the refused kinds, a
 //! Through cut copied to the middle, the bottom twin against the top
 //! mirrored by hand, edits followed, own fields kept apart, unlink,
@@ -519,7 +519,7 @@ fn build_errors(project: &Project) -> Vec<String> {
         .collect()
 }
 
-/// Capability 200, S34, acceptance 230: a two-sided cut-out of a drawn
+/// Capability 223, S36, acceptance 248: a two-sided cut-out of a drawn
 /// rectangle, an Outside Profile and its twin both To the middle, with
 /// no tab, is refused on every export path; with tabs on either twin it
 /// exports, its deepest Z the resolved depth.
@@ -643,7 +643,7 @@ fn one_sided_unchanged() {
     assert_eq!(build_errors(&project), Vec::<String>::new());
 }
 
-/// The named sabotage test of capability 200: drawn parts are asked by
+/// The named sabotage test of capability 223: drawn parts are asked by
 /// `holding`. A change that leaves them out of the check, or asks only
 /// models, fails here by name.
 #[test]

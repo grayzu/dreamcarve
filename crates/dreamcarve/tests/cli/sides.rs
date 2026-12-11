@@ -15,7 +15,7 @@ use dc_project::{Face, Flip, Sides};
 /// The sample project as a two-sided file in `dir`: its Profile on the
 /// top, its tabs 4 mm high, and a Pocket of the same rectangle on the
 /// bottom, 3 mm deep: the tabs stand 1 mm above the Pocket, so the part
-/// stays held (twins-and-through S34; the sample's 2 mm tabs would be
+/// stays held (twins-and-through S36; the sample's 2 mm tabs would be
 /// cut away from the part).
 pub(super) fn two_sided(dir: &Path) -> PathBuf {
     let mut project = sample_project();

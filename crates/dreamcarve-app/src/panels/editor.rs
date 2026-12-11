@@ -212,7 +212,7 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, op: &Operation, out: &mu
             .show(ui, |ui| {
                 if row::error_strip(ui, &loose.message, &lines, &[place]) == Some(0) {
                     // A part of drawn shapes is held by its Profile's tabs
-                    // (twins-and-through capability 200); a model by its
+                    // (twins-and-through capability 223); a model by its
                     // own.
                     out.push(match &loose.profile {
                         Some(profile) => Action::EditOperation(profile.clone()),

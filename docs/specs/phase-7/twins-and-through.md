@@ -16,8 +16,10 @@ from two notes of their end-to-end testing:
 **Augments:** `two-sided.md` (capabilities 155–170, acceptance
 195–207, S28–S30), phase 1 acceptance 5 and S1 (the through cut), and
 `contour-heightmap.md` (171–187, 208–219, S31, slices 37–45), which
-ships in the same release. Numbering continues: capabilities 188–200,
-acceptance tests 220–230, safety rules S32–S34, slices 46–51.
+ships in the same release. Numbering: capabilities 188–199 and 223, acceptance tests 220–229
+and 248, safety rules S32, S33 and S36, slices 46–51 (200–214,
+230–239 and S34–S35 are `both-ways-and-carved-inlay.md`'s, 215–222
+and 240–247 `rough-leave-and-air-cuts.md`'s; renumbered 2026-12-10).
 **Decision records:** ADR-0002 (project format): one format bump,
 shared with the contour heightmap if both land in `v0.7.1` (199).
 ADR-0001 and ADR-0003 unchanged.
@@ -287,7 +289,7 @@ the bottom*: 0.5 mm. It stays 0.5 mm whatever the thickness.
      held by tabs, or the error stands on the bottom twin, which
      frees it. Each twin's tabs are its own (189); the check counts
      each at the height it leaves. A part of drawn shapes is asked
-     the same (200, the maintainer's decision of 2026-12-10, open
+     the same (223, the maintainer's decision of 2026-12-10, open
      question 16).
      - An allowance of half the thickness or more would take the first
      side's cut through the stock before the turn, freeing the part
@@ -420,7 +422,7 @@ the bottom*: 0.5 mm. It stays 0.5 mm whatever the thickness.
 
 ### Drawn parts cut from both sides
 
-200. **A part of drawn shapes is never left loose.** In a two-sided
+223. **A part of drawn shapes is never left loose.** In a two-sided
      project with enabled operations on both sides, the never-loose
      check (164, S29) asks of drawn parts as it asks of models (the
      maintainer's decision of 2026-12-10, open question 16). A
@@ -472,7 +474,7 @@ allowance of half the thickness or more; `middle ±` anything typed.
 - Through or Leave on a countersink Drill, a V-Carve, an Inlay, a
 Photo V-Carve, or anything but an operation's final depth.
 - `stock + …` in a depth field; any other name or formula.
-- Exporting with any error above, `shape_loose` (200) included.
+- Exporting with any error above, `shape_loose` (223) included.
 
 ## Out of scope
 
@@ -556,7 +558,7 @@ stock's (195).
  Stock step's list. `sides copy`, `--unlinked`, `link`, `unlink`
  and the refused `move` give the window's project files and messages.
  Pictures of every state are in `docs/specs/phase-7/review/`.
-230. **A drawn part is never loose** (200, S34). Two-sided, 18 mm
+248. **A drawn part is never loose** (223, S36). Two-sided, 18 mm
  stock, a drawn rectangle with an *Outside* Profile on the top and
  its twin on the bottom, both *To the middle*: with no tabs,
  `shape_loose` stands on the bottom twin and every export path
@@ -597,8 +599,8 @@ written as an operation of its own side, by the code that does so
 today, so no program holds moves of both sides (S28). Twins whose
 shared settings differ stop export (`twin_differs`) rather than cut
 what the window shows as linked differently on each side.
-- **S34 A drawn part cut from both sides is never left loose.** In a
-two-sided project, S29's check asks of every drawn part (200) as of a
+- **S36 A drawn part cut from both sides is never left loose.** In a
+two-sided project, S29's check asks of every drawn part (223) as of a
 model, from the same cells, the same resolved depths (S32) and the
 same 0.2 mm of web joined to the stock's uncut border; a Profile's
 tabs count where they stand. A drawn part nothing holds is
@@ -651,10 +653,10 @@ Proposed entries:
 
 ## Exit criteria
 
-- [ ] Acceptance tests 220–229 green on macOS, then on all three
+- [ ] Acceptance tests 220–229 and 248 green on macOS, then on all three
 
   platforms in CI.
-- [ ] S32, S33 and S34 have tests on written programs for all six
+- [ ] S32, S33 and S36 have tests on written programs for all six
   post-processors.
 - [ ] Every committed program and golden byte-equal (neither feature
 
@@ -673,7 +675,7 @@ failing.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | 46  | **Depths from the stock in the model**: format 34 and its step (shared with slice 40 if it lands first), the depth's four forms, the resolver (S32), `cut_depth_mm` and every depth reader through it, the Problems of 198 and of To the middle (195) | —           |
 | 47  | **Depths in the window and the CLI**: the field's resolved text, ⋯ menu and words; the unset note; the Stock step's list; `init`'s line                                                                                       | 46          |
-| 48  | **Twins in the model**: the `twin` field, `twin_*` Problems, `dc_job::sides` copy, link, unlink, delete and the shared-edit function (S33), `sides copy`, `sides link`, `sides unlink`, `move` refused; the drawn-part never-loose check (200, S34)                                        | 46 (format) |
+| 48  | **Twins in the model**: the `twin` field, `twin_*` Problems, `dc_job::sides` copy, link, unlink, delete and the shared-edit function (S33), `sides copy`, `sides link`, `sides unlink`, `move` refused; the drawn-part never-loose check (223, S36)                                        | 46 (format) |
 | 49  | **Twins in the window**: *Copy to the other side*, *Link to…*, *on both sides*, *Add twins*, the row glyph, the editor strip, edits to both, Delete both, the Design Tree hover                                                         | 48          |
 | 50  | **`depth_short_of_through`** (198), which the maintainer took (open question 9)                                                                                                                                            | 46          |
 | 51  | **Book and review**: the sections, the spoon quick start redone with twins, review pictures; folded into slice 45's release audit                                                                                           | 47, 49      |
@@ -703,4 +705,4 @@ maintainer accepted it with the row.
 | 13 | Relinking after Unlink without undo? | undo only; *Link to…* | **Decided 2026-12-10** by the maintainer: **yes**, *Link to…* (192). With it: the invoked operation's settings win, the item counting what changes, one undo step, no dialog. |
 | 14 | How are the depth's choices offered? | radio buttons; a segmented control; an *Advanced* group; a ⋯ menu on the field | **Decided 2026-12-10** by the maintainer: **not in the user's face.** One plain field showing the choice, its ⋯ menu as the Targets row's (196). |
 | 15 | Typed words in the depth field. | none; `through`, `stock`, `stock − n` | **Agreed 2026-12-10** by the maintainer (196), with `middle` and `mid` in a two-sided project. No arithmetic on `middle`: the overlap is the allowance. |
-| 16 | Should the never-loose check ask of drawn shapes cut from both faces? | no, tabs as on one side; yes | **Decided 2026-12-10** by the maintainer: **yes**. In a two-sided project a drawn part (a closed drawn outline an operation cuts round from outside) is asked as a model is, by S29's check, held only through 0.2 mm of web joined to the stock's uncut border, a Profile's tabs counting where they stand; a drawn part nothing holds is `shape_loose` on every export path, its *Place tabs* going to the Profile's tabs (200, S34). One-sided projects are unchanged. |
+| 16 | Should the never-loose check ask of drawn shapes cut from both faces? | no, tabs as on one side; yes | **Decided 2026-12-10** by the maintainer: **yes**. In a two-sided project a drawn part (a closed drawn outline an operation cuts round from outside) is asked as a model is, by S29's check, held only through 0.2 mm of web joined to the stock's uncut border, a Profile's tabs counting where they stand; a drawn part nothing holds is `shape_loose` on every export path, its *Place tabs* going to the Profile's tabs (223, S36). One-sided projects are unchanged. |
