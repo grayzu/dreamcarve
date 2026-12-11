@@ -247,10 +247,10 @@ pub fn at_current_version(text: &str) -> String {
         let body = line.trim_end_matches('\n');
         let trimmed = body.trim_start();
         let indent = body.len() - trimmed.len();
-        if let Some(kind) = trimmed.strip_prefix("\"kind\": \"") {
-            if let Some(end) = kind.find('"') {
-                kinds.insert(indent, kind[..end].to_owned());
-            }
+        if let Some(kind) = trimmed.strip_prefix("\"kind\": \"")
+            && let Some(end) = kind.find('"')
+        {
+            kinds.insert(indent, kind[..end].to_owned());
         }
         let added = match kinds.get(&indent).map(String::as_str) {
             Some("profile") if trimmed.starts_with("\"direction\": ") => {
