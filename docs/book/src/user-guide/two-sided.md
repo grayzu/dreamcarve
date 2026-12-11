@@ -101,7 +101,9 @@ A **heightmap** in a two-sided project is a picture of a surface with
 nothing under it: seen from below it is its own flat base. A surface
 operation on the bottom side cuts it as a plane. Centre in thickness
 centres it as it does a mesh. It has no edge line, so it cannot carry
-tabs of its own.
+tabs of its own. A [contour heightmap](models.md#contour-heightmaps)
+is the same: the twin of its Surface Rough cuts its flat base, and a
+Profile round it from both faces holds it with the Profile's tabs.
 
 ## Alignment holes
 
