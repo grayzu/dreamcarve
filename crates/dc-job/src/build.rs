@@ -639,6 +639,53 @@ fn inlay_boards(
             female_warnings = warnings;
         }
         out.runs.extend(runs);
+        // On the model's surface, the flush-up after the glue-up, on the
+        // stock after the female (carved-inlay addendum, capability 211).
+        if board == Board::Female {
+            flush_up(project, operation, op, &female_warnings, out);
+        }
+    }
+}
+
+/// The flush-up of Inlay `op` (the enabled `operation`) on the model's
+/// surface, appended to `out`: the relief's roughs and finishes again
+/// over the plug, after the glue-up
+/// ([`dc_cam::carved::flush::flush_up_runs`]); nothing with Flush up off
+/// or on no surface. A warning the female gave is not said again; the
+/// rest name the flush-up.
+fn flush_up(
+    project: &Project,
+    operation: &Operation,
+    op: &dc_project::InlayOp,
+    female_warnings: &[Warning],
+    out: &mut Generated,
+) {
+    let id = operation.id();
+    let generated = dc_cam::carved::flush::flush_up_runs(project, op).and_then(|(runs, w)| {
+        runs.into_iter()
+            .map(|run| run_op(project, operation, run))
+            .collect::<Result<Vec<_>, _>>()
+            .map(|runs| (runs, w))
+    });
+    match generated {
+        Ok((runs, warnings)) => {
+            for w in warnings
+                .iter()
+                .filter(|w| !female_warnings.contains(w) && !reported_by_validation(w))
+            {
+                out.findings.push(
+                    Finding::warning(
+                        w.code().as_str(),
+                        format!("operation `{id}` (flush-up): {w}"),
+                    )
+                    .for_op(Some(id.clone())),
+                );
+            }
+            out.runs.extend(runs);
+        }
+        Err(e) => out
+            .findings
+            .push(Finding::error(format!("{e} (the flush-up)")).for_op(Some(id.clone()))),
     }
 }
 
@@ -740,7 +787,47 @@ pub fn project_checks(project: &Project, ops: &[EmitOp]) -> Findings {
         }
     }
     held(project, &mut findings);
+    glue_up_checks(project, &mut findings);
     findings
+}
+
+/// The code of the warning that a glue-up has nothing after it
+/// (carved-inlay addendum, capability 214).
+pub const GLUE_UP_NOTHING_AFTER_CODE: &str = "glue_up_nothing_after";
+
+/// `glue_up_nothing_after` (capability 214): an enabled Inlay on the
+/// model's surface with Flush up off and no enabled operation after it
+/// on its side leaves the plug's back standing at the stock top, uncut.
+fn glue_up_checks(project: &Project, findings: &mut Findings) {
+    for (k, operation) in project.operations.iter().enumerate() {
+        let Operation::Inlay(inlay) = operation else {
+            continue;
+        };
+        let Some(surface) = inlay.surface.as_ref() else {
+            continue;
+        };
+        if !inlay.enabled || surface.flush_up {
+            continue;
+        }
+        let after = project
+            .operations
+            .iter()
+            .skip(k + 1)
+            .any(|o| o.enabled() && o.face() == inlay.face);
+        if !after {
+            findings.push(
+                Finding::warning(
+                    GLUE_UP_NOTHING_AFTER_CODE,
+                    format!(
+                        "operation `{}`: nothing is cut after the glue-up: Flush up is off and no operation follows, so the plug's back is left as sawn, standing at the stock top",
+                        inlay.id
+                    ),
+                )
+                .at_field(Some(format!("operations[{}].surface.flush_up", inlay.id)))
+                .for_op(Some(inlay.id.clone())),
+            );
+        }
+    }
 }
 
 /// What only both sides of a two-sided project can say, read from the
@@ -987,8 +1074,8 @@ pub fn summarize(
         .map(|(k, program)| {
             // #498, S28: each board, and each side, is its own setup, its
             // programs counted afresh.
-            if board != Some((program.board, program.face)) {
-                board = Some((program.board, program.face));
+            if board != Some(program.setup_key()) {
+                board = Some(program.setup_key());
                 k_in_board = 0;
             }
             let radius_mm = if single {
@@ -1158,6 +1245,7 @@ fn shares(
             machine_lift: program.machine_lift.clone(),
             board: program.board,
             face: program.face,
+            glued: program.glued,
         };
         let upto = dc_gcode::estimate(&read, &post).ok()?;
         out.push(Some(gained(&upto, &before)));

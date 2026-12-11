@@ -134,6 +134,11 @@ pub struct Program {
     /// stock turned over for the bottom. `None` for a project with one
     /// side, and for a male board's program, which has no side.
     pub face: Option<Face>,
+    /// Whether the program is cut after the glue-up of an Inlay on the
+    /// model's surface (carved-inlay addendum, S34): its header says
+    /// so, and it is checked against the stock solid to its top over
+    /// the plug's footprint.
+    pub glued: bool,
 }
 
 /// The tool a program starts with.
@@ -354,37 +359,45 @@ pub struct EmitOp {
     pub face: Face,
 }
 
-/// One way the work lies on the machine: a side of a board. Each setup
-/// has programs of its own, and no program holds moves of two (S28,
-/// #498).
+/// One way the work lies on the machine: a side of a board, and for
+/// the stock, whether the plug of an Inlay on the model's surface is
+/// glued in yet. Each setup has programs of its own, and no program
+/// holds moves of two (S28, S34, #498).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Setup {
     /// The side that is up.
     pub face: Face,
     /// The board.
     pub board: Board,
+    /// Whether it is the stock after the glue-up on `face` (S34).
+    pub glued: bool,
 }
 
 impl Setup {
-    /// The setups in the order they are cut: the stock from the top,
-    /// the stock turned over, then the male board, for the Inlays of
-    /// each side in turn.
+    /// The setups in the order they are cut with no glue-up: the stock
+    /// from the top, the stock turned over, then the male board, for the
+    /// Inlays of each side in turn. A glue-up puts its side's male board
+    /// and the stock after it between ([`written_by_setup`]).
     pub const IN_ORDER: [Self; 4] = [
         Self {
             face: Face::Top,
             board: Board::Female,
+            glued: false,
         },
         Self {
             face: Face::Bottom,
             board: Board::Female,
+            glued: false,
         },
         Self {
             face: Face::Top,
             board: Board::Male,
+            glued: false,
         },
         Self {
             face: Face::Bottom,
             board: Board::Male,
+            glued: false,
         },
     ];
 
@@ -400,16 +413,17 @@ impl Setup {
     }
 }
 
-impl EmitOp {
-    /// The setup the run is cut in.
+impl Program {
+    /// The setup the program is cut in, as the shells tell setups
+    /// apart: its board, its side and whether it is after a glue-up
+    /// (S28, S34, #498).
     #[must_use]
-    pub const fn setup(&self) -> Setup {
-        Setup {
-            face: self.face,
-            board: self.board,
-        }
+    pub const fn setup_key(&self) -> (Board, Option<Face>, bool) {
+        (self.board, self.face, self.glued)
     }
+}
 
+impl EmitOp {
     /// Whether the entry cuts nothing: no move of its toolpath has a
     /// feed, so it has no move at all or only rapids. A tool run of
     /// such entries alone is left out of what is written
@@ -549,13 +563,14 @@ pub fn emit_programs(
     post.tool_change.mode = mode;
     held(project)?;
     let (_, mut warnings) = enabled_ops(ops)?;
+    check_glue_up(ops)?;
     let mut programs = Vec::new();
     // Each setup has its own run of programs: the stock's from the top
     // (every operation's runs but an Inlay male's), the stock's turned
     // over, then the male board's, each in the order given. A tool run
     // that cuts nothing has no program and no tool change.
     for (setup, in_setup) in written_by_setup(ops) {
-        let setup_project = setup_project(project, setup, &in_setup)?;
+        let (setup_project, solid) = setup_project(project, setup, &in_setup)?;
         let face = setup.program_face(project.stock.sides.is_two());
         let runs: Vec<&[&EmitOp]> = match mode {
             ToolChangeMode::M6 => vec![in_setup.as_slice()],
@@ -564,7 +579,8 @@ pub fn emit_programs(
             }
         };
         for run in runs {
-            let (program, run_warnings) = emit_enabled(&setup_project, &post, run, date, face)?;
+            let (program, run_warnings) =
+                emit_enabled(&setup_project, &post, run, date, face, solid.as_ref())?;
             // Every program of the export has the same units: say so once.
             for warning in run_warnings {
                 let about_units = matches!(warning, ExportWarning::UnitsSetByController { .. });
@@ -597,15 +613,21 @@ pub fn emit_programs(
 /// edge line each side stops at and the model's tabs, whose tops no
 /// cutting point of either side may be under (S23, S29).
 ///
+/// The stock after a glue-up (S34) is the flush-up's project
+/// ([`dc_cam::carved::flush::flush_of`] of the side's Inlay on the
+/// model's surface), with the plug's footprint the safety pass holds
+/// solid to the stock top ([`Solid`]).
+///
 /// # Errors
 ///
 /// [`ExportError::SideView`], [`ExportError::NotOnSide`],
-/// [`ExportError::PhotoOnBottom`], and as [`male_project`].
+/// [`ExportError::PhotoOnBottom`], [`ExportError::GlueUpFootprint`], and
+/// as [`male_project`].
 fn setup_project<'p>(
     project: &'p Project,
     setup: Setup,
     in_setup: &[&EmitOp],
-) -> Result<std::borrow::Cow<'p, Project>, ExportError> {
+) -> Result<(std::borrow::Cow<'p, Project>, Option<Solid>), ExportError> {
     use std::borrow::Cow;
     let no_view = |reason| ExportError::SideView {
         face: setup.face,
@@ -631,10 +653,72 @@ fn setup_project<'p>(
     } else {
         Cow::Borrowed(project)
     };
-    match setup.board {
-        Board::Female => Ok(view),
-        Board::Male => Ok(male_project(&view, in_setup)?.map_or(view, Cow::Owned)),
+    match (setup.board, setup.glued) {
+        (Board::Female, false) => Ok((view, None)),
+        (Board::Female, true) => {
+            let (after, solid) = glued_project(&view)?;
+            Ok((Cow::Owned(after), Some(solid)))
+        }
+        (Board::Male, _) => Ok((
+            male_project(&view, in_setup)?.map_or(view, Cow::Owned),
+            None,
+        )),
     }
+}
+
+/// The stock after a glue-up (S34; carved-inlay addendum, capability
+/// 212): over the plug's footprint it is solid to its top whatever the
+/// programs before the glue-up cut.
+#[derive(Debug, Clone)]
+pub(crate) struct Solid {
+    /// The plug's footprint, in the setup's project space.
+    pub footprint: Vec<dc_geometry::Region>,
+    /// The stock top, mm above its bottom.
+    pub top_mm: f64,
+}
+
+/// The project after the glue-up in `view` (the view of the side it is
+/// on) and the stock solid over the plug's footprint: the flush-up's
+/// project ([`dc_cam::carved::flush::flush_of`]) of the one enabled
+/// Inlay on the model's surface the view has. Made from the project,
+/// never taken from the entries.
+///
+/// # Errors
+///
+/// [`ExportError::GlueUpFootprint`] when there is no such Inlay, more
+/// than one, or its footprint cannot be made.
+fn glued_project(view: &Project) -> Result<(Project, Solid), ExportError> {
+    let mut inlays = view.operations.iter().filter_map(|o| match o {
+        Operation::Inlay(inlay) if inlay.enabled && inlay.surface.is_some() => Some(inlay),
+        _ => None,
+    });
+    let (Some(inlay), None) = (inlays.next(), inlays.next()) else {
+        return Err(ExportError::GlueUpFootprint {
+            op: OperationId::new(""),
+            reason:
+                "the side after a glue-up has not exactly one enabled Inlay on the model's surface"
+                    .to_owned(),
+        });
+    };
+    let flush =
+        dc_cam::carved::flush::flush_of(view, inlay).map_err(|e| ExportError::GlueUpFootprint {
+            op: inlay.id.clone(),
+            reason: e.to_string(),
+        })?;
+    let top_mm = view
+        .stock
+        .thickness_mm
+        .ok_or_else(|| ExportError::GlueUpFootprint {
+            op: inlay.id.clone(),
+            reason: "the stock has no thickness".to_owned(),
+        })?;
+    Ok((
+        flush.project,
+        Solid {
+            footprint: flush.footprint,
+            top_mm,
+        },
+    ))
 }
 
 /// The project the male board entries `on_board` are cut in: `project`
@@ -741,38 +825,153 @@ pub(crate) fn emit_with(
             other: other.op.id().clone(),
         });
     }
-    let setup = first.setup();
+    // S34: one program is cut on one side of a glue-up.
+    check_glue_up(ops)?;
+    let glued = glued_flags(ops);
+    let glued: Vec<bool> = ops
+        .iter()
+        .zip(glued)
+        .filter(|(entry, _)| entry.op.enabled())
+        .map(|(_, glued)| glued)
+        .collect();
+    let first_glued = glued.first().copied().unwrap_or(false);
+    if let Some((other, _)) = enabled.iter().zip(&glued).find(|&(_, &g)| g != first_glued) {
+        return Err(ExportError::GlueUpMixed {
+            op: other.op.id().clone(),
+        });
+    }
+    let setup = Setup {
+        face: first.face,
+        board: first.board,
+        glued: first_glued,
+    };
     let enabled = written_runs(&enabled);
     if enabled.is_empty() {
         return Err(ExportError::NothingCut);
     }
-    let setup_project = setup_project(project, setup, &enabled)?;
+    let (setup_project, solid) = setup_project(project, setup, &enabled)?;
     let face = setup.program_face(project.stock.sides.is_two());
-    let (program, emitted) = emit_enabled(&setup_project, post, &enabled, date, face)?;
+    let (program, emitted) =
+        emit_enabled(&setup_project, post, &enabled, date, face, solid.as_ref())?;
     warnings.extend(emitted);
     Ok((program, warnings))
 }
 
 /// The enabled entries of `ops` that are written, setup by setup in the
-/// order the setups are cut ([`Setup::IN_ORDER`]), each setup's entries
+/// order the setups are cut (a glue-up between, below), each setup's entries
 /// in the order given and without those of a tool run in which nothing
 /// is cut ([`written_runs`]); a setup with nothing written is left out.
 /// What [`emit_programs`] divides into programs, so the summary, the
 /// estimates and the simulation's plan read the same runs through it
 /// (S22).
+///
+/// A glue-up (S34; carved-inlay addendum, capability 211) divides its
+/// side's stock into two setups ([`glued_flags`]): the stock before it,
+/// then that side's male board, then the stock after it; the other
+/// side's and the other male board are where they are without one.
 #[must_use]
 pub fn written_by_setup(ops: &[EmitOp]) -> Vec<(Setup, Vec<&EmitOp>)> {
-    Setup::IN_ORDER
+    let glued = glued_flags(ops);
+    let glue_up_on = |face: Face| {
+        ops.iter()
+            .any(|e| e.op.enabled() && e.face == face && e.board == Board::Female && is_glue_up(e))
+    };
+    let setup = |face, board, glued| Setup { face, board, glued };
+    let mut order = Vec::new();
+    for face in [Face::Top, Face::Bottom] {
+        order.push(setup(face, Board::Female, false));
+        if glue_up_on(face) {
+            order.push(setup(face, Board::Male, false));
+            order.push(setup(face, Board::Female, true));
+        }
+    }
+    for face in [Face::Top, Face::Bottom] {
+        if !glue_up_on(face) {
+            order.push(setup(face, Board::Male, false));
+        }
+    }
+    order
         .into_iter()
         .filter_map(|setup| {
             let in_setup: Vec<&EmitOp> = ops
                 .iter()
-                .filter(|e| e.op.enabled() && e.setup() == setup)
+                .zip(&glued)
+                .filter(|&(e, &g)| {
+                    e.op.enabled()
+                        && e.face == setup.face
+                        && e.board == setup.board
+                        && g == setup.glued
+                })
+                .map(|(e, _)| e)
                 .collect();
             let written = written_runs(&in_setup);
             (!written.is_empty()).then_some((setup, written))
         })
         .collect()
+}
+
+/// Whether `entry` is a run of the glue-up's own Inlay before it: a run
+/// of an Inlay on the model's surface that is not its flush-up.
+fn is_glue_up(entry: &EmitOp) -> bool {
+    matches!(&entry.op, Operation::Inlay(inlay) if inlay.surface.is_some())
+        && !matches!(entry.label, RunLabel::FlushUp(_))
+}
+
+/// Whether each entry of `ops` is cut after a glue-up (S34; carved-inlay
+/// addendum, capability 211): on the stock, on a side with an enabled
+/// Inlay on the model's surface, after that side's last run of it that
+/// is not its flush-up. Read from the entries' order and their
+/// operations alone, whatever a caller says of them, so no program is
+/// written with moves from both sides of a glue-up.
+#[must_use]
+pub fn glued_flags(ops: &[EmitOp]) -> Vec<bool> {
+    let mut glued = vec![false; ops.len()];
+    for face in [Face::Top, Face::Bottom] {
+        let on_stock = |e: &EmitOp| e.op.enabled() && e.face == face && e.board == Board::Female;
+        let Some(last) = ops.iter().rposition(|e| on_stock(e) && is_glue_up(e)) else {
+            continue;
+        };
+        for (k, entry) in ops.iter().enumerate().skip(last + 1) {
+            if on_stock(entry)
+                && let Some(flag) = glued.get_mut(k)
+            {
+                *flag = true;
+            }
+        }
+    }
+    glued
+}
+
+/// S34 on the entries given: a flush-up run is cut after its glue-up,
+/// never before it or with none.
+///
+/// # Errors
+///
+/// [`ExportError::FlushUpBeforeGlueUp`].
+fn check_glue_up(ops: &[EmitOp]) -> Result<(), ExportError> {
+    for (entry, glued) in ops.iter().zip(glued_flags(ops)) {
+        if entry.op.enabled() && matches!(entry.label, RunLabel::FlushUp(_)) && !glued {
+            return Err(ExportError::FlushUpBeforeGlueUp {
+                op: entry.op.id().clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The comment line that says a program is cut after the glue-up
+/// (S34, capability 211), as `post` writes a comment: `( Plug glued in,
+/// back sawn to the stock top )`. The emitter writes it and the safety
+/// pass looks for it, both through this.
+pub(crate) fn glue_up_line(post: &PostProcessor) -> String {
+    format!(
+        "{} {} {}",
+        post.program.comment_prefix,
+        comment_text("Plug glued in, back sawn to the stock top"),
+        post.program.comment_suffix
+    )
+    .trim_end()
+    .to_owned()
 }
 
 /// The entries of `on_board`, the enabled entries of one setup in cut
@@ -898,13 +1097,15 @@ pub(crate) fn side_lines(post: &PostProcessor, face: Face, flip: Flip) -> [Strin
 /// [`emit`] for operations already known to be enabled, all of one
 /// setup, with `project` that setup's project ([`setup_project`]) and
 /// `face` the side its programs name, when they name one
-/// ([`Setup::program_face`]).
+/// ([`Setup::program_face`]); `solid` the stock solid over the plug's
+/// footprint for a setup after a glue-up (S34).
 fn emit_enabled(
     project: &Project,
     post: &PostProcessor,
     enabled: &[&EmitOp],
     date: &str,
     face: Option<Face>,
+    solid: Option<&Solid>,
 ) -> Result<(Program, Vec<ExportWarning>), ExportError> {
     let control = post.feed_speed.spindle_control;
     let manual = control == SpindleControl::Manual;
@@ -927,13 +1128,17 @@ fn emit_enabled(
         // operation as the male's own project holds it (carved-inlay
         // addendum, capability 210).
         let op = match (&entry.label, entry.board) {
-            (RunLabel::Surface(copy), Board::Male) => project
-                .operations
-                .iter()
-                .find(|o| o.id() == copy)
-                .ok_or_else(|| ExportError::NotOnMaleBoard {
-                    op: entry.op.id().clone(),
-                })?,
+            // The flush-up's, after the glue-up, is the copy the
+            // stock's project after it holds (capability 211).
+            (RunLabel::Surface(copy), Board::Male) | (RunLabel::FlushUp(copy), Board::Female) => {
+                project
+                    .operations
+                    .iter()
+                    .find(|o| o.id() == copy)
+                    .ok_or_else(|| ExportError::NotOnMaleBoard {
+                        op: entry.op.id().clone(),
+                    })?
+            }
             _ => &entry.op,
         };
         let rates = Rates::of(tool, control)?;
@@ -1067,9 +1272,14 @@ fn emit_enabled(
     // how the stock lies for it, after the header's last comment line
     // (after the header, if it has none). The lines are the emitter's,
     // not the definition's, and a one-sided program has none.
-    let side = face
+    // S34: a program after a glue-up says so on the line after.
+    let side: Vec<String> = face
         .zip(project.stock.sides.flip())
-        .map(|(face, flip)| side_lines(post, face, flip));
+        .map(|(face, flip)| side_lines(post, face, flip))
+        .into_iter()
+        .flatten()
+        .chain(solid.map(|_| glue_up_line(post)))
+        .collect();
     let prefix = post.program.comment_prefix.trim();
     let last_comment = post
         .program
@@ -1079,13 +1289,13 @@ fn emit_enabled(
     for (k, line) in post.program.header.iter().enumerate() {
         w.template(line, &common);
         if last_comment == Some(k) {
-            for line in side.iter().flatten() {
+            for line in &side {
                 w.line(line);
             }
         }
     }
     if last_comment.is_none() {
-        for line in side.iter().flatten() {
+        for line in &side {
             w.line(line);
         }
     }
@@ -1419,6 +1629,7 @@ fn emit_enabled(
             clearance_z_mm: heights.clearance_z_mm,
         },
         face,
+        solid,
         &spans,
     )?;
     let pauses = pauses(&text, &blocks);
@@ -1433,6 +1644,7 @@ fn emit_enabled(
             machine_lift,
             board: enabled.first().map_or(Board::Female, |e| e.board),
             face,
+            glued: solid.is_some(),
         },
         warnings,
     ))

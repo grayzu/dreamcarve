@@ -132,8 +132,8 @@ pub fn run(args: &ExportArgs) -> Result<ExitCode, Failure> {
         check_preview_path(preview, &args.dcv)?;
     }
     let Built {
-        programs,
-        findings,
+        mut programs,
+        mut findings,
         generated,
     } = dc_job::build_setup(
         &project,
@@ -142,6 +142,27 @@ pub fn run(args: &ExportArgs) -> Result<ExitCode, Failure> {
         args.board.map(Board::from),
         args.side.map(Face::from),
     );
+    // `--glue-up`: one part of the stock's programs, the rest built and
+    // checked all the same (capability 213).
+    if let Some(part) = args.glue_up
+        && !findings.has_errors()
+    {
+        let after = part == crate::cli::GlueUpArg::After;
+        if dc_job::summary::glue_up_instruction(&project).is_none() {
+            findings.push(dc_job::Finding::error(
+                "the project has no glue-up: no enabled Inlay is on the model's surface; leave --glue-up out",
+            ));
+            programs.clear();
+        } else {
+            programs.retain(|p| p.board == Board::Female && p.glued == after);
+            if programs.is_empty() {
+                findings.push(dc_job::Finding::error(format!(
+                    "nothing is cut on the stock {} the glue-up",
+                    if after { "after" } else { "before" }
+                )));
+            }
+        }
+    }
     for note in &file.notes {
         errln!("{}: note: {note}", file.path.display());
     }

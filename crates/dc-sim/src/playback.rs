@@ -27,6 +27,7 @@ use dc_geometry::Point3;
 
 use crate::build::SimRun;
 use crate::checkpoints::Checkpoints;
+use crate::cut::Motion;
 use crate::field::{Heightfield, UNCUT};
 use crate::grid::CellRect;
 use crate::timeline::{Cursor, Timeline};
@@ -216,6 +217,13 @@ impl Playback {
             };
             let on_target = (self.at.run, self.at.mv) == (target.run, target.mv);
             let to = if on_target { target.fraction } else { 1.0 };
+            // A glue-up fills its outline as the cursor enters it.
+            if self.at.mv == 0 && self.at.fraction <= 0.0 && mv.motion == Motion::Fill {
+                let owner = u16::try_from(self.at.run).unwrap_or(UNCUT - 1);
+                if let Some(changed) = self.live.fill(&run.fill_edges(), owner) {
+                    self.dirty = Some(self.dirty.map_or(changed, |d| d.union(changed)));
+                }
+            }
             if mv.cuts() && to > self.at.fraction {
                 let owner = u16::try_from(self.at.run).unwrap_or(UNCUT - 1);
                 let stamp = self

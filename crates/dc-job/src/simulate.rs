@@ -225,38 +225,48 @@ pub fn plan(
     estimate: &EstimateConfig,
 ) -> Result<Plan, SimError> {
     let two_sided = project.stock.sides.is_two();
+    let setups = dc_gcode::written_by_setup(generated);
     let mut boards = Vec::new();
     for board in [Board::Female, Board::Male] {
-        // A project with one side has one setup a board, whatever its
-        // runs say of their face.
-        let faces: &[Option<Face>] = if two_sided {
-            &[Some(Face::Top), Some(Face::Bottom)]
-        } else {
-            &[None]
-        };
-        let mut on_board: Vec<&EmitOp> = Vec::new();
+        // The board's setups in the order they are cut, as the emitter
+        // divides them: the stock's top, its glue-up, its bottom and the
+        // bottom's glue-up; each male board's. A project with one side
+        // has its runs all from the top, whatever they say of their
+        // face.
+        let mut on_board: Vec<Planned<'_>> = Vec::new();
         let mut turn = None;
-        for &face in faces {
-            if face == Some(Face::Bottom) && board == Board::Female {
+        for (setup, in_setup) in &setups {
+            if setup.board != board {
+                continue;
+            }
+            if two_sided && board == Board::Female && setup.face == Face::Bottom && turn.is_none() {
                 turn = Some(on_board.len());
             }
-            let in_setup: Vec<&EmitOp> = generated
-                .iter()
-                .filter(|run| run.op.enabled() && run.board == board)
-                .filter(|run| face.is_none_or(|face| run.face == face))
-                .collect();
-            on_board.extend(dc_gcode::written_runs(&in_setup));
+            if setup.glued {
+                on_board.push(Planned::GlueUp(glue_up(project, setup.face)?));
+            }
+            on_board.extend(in_setup.iter().map(|&run| Planned::Run(run)));
         }
+        if two_sided && board == Board::Female && turn.is_none() {
+            turn = Some(on_board.len());
+        }
+        let runs_of: Vec<&EmitOp> = on_board
+            .iter()
+            .filter_map(|p| match p {
+                Planned::Run(run) => Some(*run),
+                Planned::GlueUp(_) => None,
+            })
+            .collect();
         let stock = match board {
             Board::Female => project.stock.clone(),
-            Board::Male => match male_stock(project, &on_board) {
+            Board::Male => match male_stock(project, &runs_of) {
                 Some(stock) => stock,
                 None => continue,
             },
         };
         let thickness_mm = stock.thickness_mm.ok_or(SimError::NoThickness)?;
         let mut runs = Vec::with_capacity(on_board.len());
-        for (place, run) in on_board.into_iter().enumerate() {
+        for (place, planned) in on_board.into_iter().enumerate() {
             // The side whose frame the moves are in. A male board is
             // never turned over: its runs are all cut from its top.
             let face = if turn.is_some_and(|turn| place >= turn) {
@@ -264,9 +274,17 @@ pub fn plan(
             } else {
                 Face::Top
             };
-            let sim = SimRun {
-                cutter: CutterShape::of(&run.tool)?,
-                moves: sim_moves(&run.toolpath, estimate),
+            let (id, label, tool, sim) = match planned {
+                Planned::Run(run) => (
+                    run.op.id().clone(),
+                    run.label.clone(),
+                    run.tool.id.clone(),
+                    SimRun {
+                        cutter: CutterShape::of(&run.tool)?,
+                        moves: sim_moves(&run.toolpath, estimate),
+                    },
+                ),
+                Planned::GlueUp(glue) => (glue.op, RunLabel::GlueUp, glue.tool, glue.sim),
             };
             let mut key = Digest::new();
             key.u64(sim.key());
@@ -278,16 +296,15 @@ pub fn plan(
             if face == Face::Bottom {
                 key.u64(1);
             }
-            let id = run.op.id();
             runs.push(PlannedRun {
-                op: id.clone(),
                 op_index: project
                     .operations
                     .iter()
-                    .position(|op| op.id() == id)
+                    .position(|op| op.id() == &id)
                     .unwrap_or(usize::MAX),
-                label: run.label.clone(),
-                tool: run.tool.id.clone(),
+                op: id,
+                label,
+                tool,
                 face,
                 sim,
                 key: key.finish(),
@@ -303,6 +320,83 @@ pub fn plan(
         });
     }
     Ok(Plan { boards })
+}
+
+/// One place in a board's plan: a written run, or a glue-up.
+enum Planned<'a> {
+    Run(&'a EmitOp),
+    GlueUp(GlueUp),
+}
+
+/// A glue-up as the plan holds it: the Inlay's, a run of fill moves
+/// round the plug's footprint ([`dc_sim::Motion::Fill`]) with the
+/// Inlay's own tool, which never cuts.
+struct GlueUp {
+    op: OperationId,
+    tool: ToolId,
+    sim: SimRun,
+}
+
+/// The glue-up on `face` of `project`: the plug's footprint of the one
+/// enabled Inlay on the model's surface on that side, made in the side's
+/// view ([`crate::sides::view`]) as its runs are, the stock solid to its
+/// top over it after (S34, capability 212).
+///
+/// # Errors
+///
+/// [`SimError::GlueUp`] when the footprint cannot be made: the programs
+/// after it are never played over a pocket taken for air.
+fn glue_up(project: &Project, face: Face) -> Result<GlueUp, SimError> {
+    let refused = |op: &str, reason: String| SimError::GlueUp {
+        op: op.to_owned(),
+        reason,
+    };
+    let view = crate::sides::view(project, face).map_err(|e| refused("", e.to_string()))?;
+    let inlay = view
+        .operations
+        .iter()
+        .find_map(|o| match o {
+            Operation::Inlay(inlay) if inlay.enabled && inlay.surface.is_some() => Some(inlay),
+            _ => None,
+        })
+        .ok_or_else(|| refused("", "no Inlay on the model's surface on its side".to_owned()))?;
+    let footprint = dc_cam::carved::male::footprint_of(&view, inlay)
+        .map_err(|e| refused(inlay.id.as_str(), e.to_string()))?;
+    let tool = project
+        .tools
+        .iter()
+        .find(|t| t.id == inlay.tool)
+        .ok_or_else(|| {
+            refused(
+                inlay.id.as_str(),
+                "its tool is not in the project".to_owned(),
+            )
+        })?;
+    let top = view.stock.thickness_mm.ok_or(SimError::NoThickness)?;
+    let mut moves = Vec::new();
+    for contour in footprint
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+    {
+        let flat = contour
+            .polyline()
+            .with_arcs_flattened(dc_geometry::FLATTEN_TOLERANCE_DEFAULT_MM);
+        let points: Vec<Point> = flat.vertices().iter().map(|v| v.point()).collect();
+        for (a, b) in points.iter().zip(points.iter().cycle().skip(1)) {
+            moves.push(SimMove {
+                motion: dc_sim::Motion::Fill,
+                ..SimMove::travel(Point3::new(a.x, a.y, top), Point3::new(b.x, b.y, top), 0.0)
+            });
+        }
+    }
+    Ok(GlueUp {
+        op: inlay.id.clone(),
+        tool: tool.id.clone(),
+        sim: SimRun {
+            cutter: CutterShape::of(tool)?,
+            moves,
+        },
+    })
 }
 
 /// The male board the runs `on_board` cut, as the emitter finds it: the
@@ -346,7 +440,7 @@ fn sim_move(from: Option<Point3>, mv: &Move, estimate: &EstimateConfig) -> SimMo
         (_, Motion::Cut) => mv
             .feed_mm_min
             .map_or(0.0, |feed| length_mm / feed * SECONDS_PER_MINUTE),
-        (_, Motion::Travel) => 0.0,
+        (_, Motion::Travel | Motion::Fill) => 0.0,
     };
     let seconds = seconds * estimate.scale_factor;
     SimMove {

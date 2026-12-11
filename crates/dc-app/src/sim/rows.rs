@@ -239,6 +239,10 @@ fn side_rows(
                         RunLabel::CleanUp(_) => {
                             strings.fmt(StrKey::SimRowsCleanUp, &[("tool", &tool)])
                         }
+                        RunLabel::FlushUp(_) => {
+                            strings.fmt(StrKey::SimRowsFlushUp, &[("tool", &tool)])
+                        }
+                        RunLabel::GlueUp => strings.fmt(StrKey::SimRowsGlueUp, &[]),
                     };
                     let one = k..k + 1;
                     let (from, to) = span(&one);

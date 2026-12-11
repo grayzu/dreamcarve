@@ -15,8 +15,24 @@
     reason = "every index comes from `Grid::index` or a range the grid's own counts bound"
 )]
 
+use dc_geometry::Point;
+
 use crate::SimError;
-use crate::grid::Grid;
+use crate::grid::{CellRect, Grid};
+
+/// Whether `p` is inside the closed outline `edges` trace, even-odd.
+fn inside(edges: &[(Point, Point)], p: Point) -> bool {
+    let mut odd = false;
+    for &(a, b) in edges {
+        if (a.y > p.y) != (b.y > p.y) {
+            let x = a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x);
+            if p.x < x {
+                odd = !odd;
+            }
+        }
+    }
+    odd
+}
 
 /// The owner of a cell no run has cut, in [`Heightfield::owners`].
 pub const UNCUT: u16 = u16::MAX;
@@ -143,6 +159,39 @@ impl Heightfield {
     #[must_use]
     pub fn bytes(&self) -> usize {
         self.z_mm.len() * size_of::<f64>() + self.cut_by.len() * size_of::<u16>()
+    }
+
+    /// Raises every cell whose middle is inside the closed outline
+    /// `edges` trace (even-odd: an outline inside another is a hole) to
+    /// the board's top, for run `owner`: a glue-up's plug, glued in and
+    /// sawn flush with the top (carved-inlay addendum, capability 212).
+    /// The only thing that raises a cell. Returns the cells changed.
+    pub fn fill(&mut self, edges: &[(Point, Point)], owner: u16) -> Option<CellRect> {
+        let mut changed: Option<CellRect> = None;
+        let (nx, ny) = (self.grid.nx(), self.grid.ny());
+        for j in 0..ny {
+            for i in 0..nx {
+                let p = self.grid.centre(i, j);
+                if !inside(edges, p) {
+                    continue;
+                }
+                let Some(k) = self.grid.index(i, j) else {
+                    continue;
+                };
+                if self.z_mm[k] < self.top_z_mm || self.cut_by[k] != owner {
+                    self.z_mm[k] = self.top_z_mm;
+                    self.cut_by[k] = owner;
+                    let cell = CellRect {
+                        i0: i,
+                        i1: i + 1,
+                        j0: j,
+                        j1: j + 1,
+                    };
+                    changed = Some(changed.map_or(cell, |c| c.union(cell)));
+                }
+            }
+        }
+        changed
     }
 
     /// Lowers the cell at `index` to `z_mm` for run `owner`, if that is

@@ -37,6 +37,20 @@ pub struct SimRun {
     pub moves: Vec<SimMove>,
 }
 
+impl SimRun {
+    /// The edges of the outline its fill moves trace
+    /// ([`crate::Motion::Fill`]), in plan: what a glue-up fills. Empty
+    /// for a run that cuts.
+    #[must_use]
+    pub fn fill_edges(&self) -> Vec<(dc_geometry::Point, dc_geometry::Point)> {
+        self.moves
+            .iter()
+            .filter(|mv| mv.motion == crate::Motion::Fill)
+            .map(|mv| (mv.from.xy(), mv.to.xy()))
+            .collect()
+    }
+}
+
 /// How far a build has got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Progress {
@@ -105,6 +119,11 @@ pub fn build(
         let run_index = from + k;
         // Checked above: under `UNCUT`.
         let owner = u16::try_from(run_index).unwrap_or(UNCUT - 1);
+        // A glue-up's fill comes before anything of its run.
+        let fill = run.fill_edges();
+        if !fill.is_empty() {
+            field.fill(&fill, owner);
+        }
         for mv in &run.moves {
             since_asked += field.cut(mv, (0.0, 1.0), &run.cutter.cutter, owner).tested;
             moves_done += 1;

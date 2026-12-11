@@ -522,6 +522,48 @@ widest circle; over half `D − G` warns `inlay_seat_lift`.
 - **Two-sided (F4-6).** The Inlay's face's programs are split; the
   glue-up falls inside that face's programs.
 
+**As built (slice 57).**
+
+- **The split is the emitter's.** `dc_gcode::glued_flags` reads it from
+  the entries alone: on a side's stock, every entry after the last run
+  of an enabled Inlay on the surface that is not its flush-up is after
+  the glue-up. `Setup` gains `glued`; `written_by_setup` orders a side
+  with a glue-up as before, that side's male board, after. A program
+  never holds entries of both (`GlueUpMixed`), and a flush-up entry
+  before its glue-up is refused (`FlushUpBeforeGlueUp`). `Program`
+  gains `glued` and `setup_key()`, which every shell's setup heading
+  and count read.
+- **The stock after it** is `dc_cam::carved::flush::flush_of`: the
+  project with the flush-up's areas as shapes and the relief's copies
+  bounded by them, and the footprint (`male::footprint_of`: the male's
+  band edge through `W⁻¹`). The emitter checks the after programs
+  against it (D-4 widened again, recorded in `rust-guidelines.md`).
+- **S34 on the text** (`safety::check_solid`, run before S2 so the
+  refusal names it, `RapidIntoPlug`): no rapid passes over the
+  footprint, the cutter's radius about its path, below the stock top
+  and its entry clearance, but one S2 allows straight down onto a cut
+  of its own operation in the program; a retract straight up is not
+  one. A Drill's rapids are S15's; descents are S10's. The header line
+  is checked as the side lines are (`GlueUpHeader`).
+- **The flush-up's rough** is bounded by the finish's area grown by the
+  widest rough cutter's diameter (`flush-rough-area`): bounded by the
+  finish's area alone, the lens's 1/4 in rough had no room at any level
+  and the 1/8 in ball would have cut the plug's whole back. Outside the
+  footprint the rough cuts air above the finished relief (its axial
+  leave). A rough with no room still writes nothing, as everywhere.
+- **The finish's lines** are kept by `surface_finish_lines` and
+  `generate_surface_finish_on`: the original finish's range across its
+  passes, laid over the copy's smaller domain.
+- **Simulation.** The plan holds the glue-up as a run (`RunLabel::GlueUp`)
+  of `Motion::Fill` moves round the footprint, with the Inlay's own tool,
+  which never cuts; `Heightfield::fill` raises the cells inside to the
+  top, in `build` and in playback as the cursor enters the run. A
+  footprint that cannot be made is `SimError::GlueUp`.
+- **Measured on the lens** (`flush_up_surface_is_the_lens_within_bound`,
+  0.1 mm cells): after the flush-up the plug's footprint is the lens as
+  its own finish leaves it to 0.0038 mm (star, 84 344 cells) and
+  0.0039 mm (circle, 88 540 cells), above and below.
+
 ## The window and the CLI (slice 58)
 
 - Profile: *Alternate direction* checkbox in Strategy after Direction,

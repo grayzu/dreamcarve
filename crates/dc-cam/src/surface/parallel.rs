@@ -183,11 +183,57 @@ const FLATTEN_MM: f64 = 1e-4;
 
 /// The toolpath of Surface Finish `op` on `project`; see
 /// [`super::generate_surface_finish`].
+#[cfg(test)]
 pub(super) fn generate(
     project: &Project,
     op: &SurfaceFinishOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
-    finish(project, op).map_err(|e| e.for_op(&op.id))
+    generate_on_lines(project, op, None)
+}
+
+/// [`generate`], its passes laid on `lines` when they are given.
+pub(super) fn generate_on_lines(
+    project: &Project,
+    op: &SurfaceFinishOp,
+    lines: Option<&PassLines>,
+) -> Result<(Toolpath, Vec<Warning>), CamError> {
+    finish(project, op, lines).map_err(|e| e.for_op(&op.id))
+}
+
+/// Where a Parallel finish lays its passes: the range across them, in
+/// its own frame, of the domain they are laid over (carved-inlay
+/// addendum, capability 211). A finish given another's lines cuts the
+/// passes that one cuts, clipped to its own domain, so a flush-up's
+/// passes lie on the original finish's lines and leave no seam.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PassLines {
+    angle_deg: f64,
+    v_min: f64,
+    v_max: f64,
+}
+
+/// The lines Parallel Surface Finish `op` of `project` lays its passes
+/// on; `None` for a finish of another strategy, which has no lines.
+///
+/// # Errors
+///
+/// What making its surface refuses, and a domain with no edge.
+pub(super) fn pass_lines(
+    project: &Project,
+    op: &SurfaceFinishOp,
+) -> Result<Option<PassLines>, CamError> {
+    if op.strategy != FinishStrategy::Parallel {
+        return Ok(None);
+    }
+    let surface = Surface::of_finish(project, op)?;
+    let frame = Frame::of(op.angle_deg);
+    let (_, v_min, v_max) = Sweep::of(surface.domain(), frame)
+        .ok_or_else(|| CamError::SurfaceEmptyBoundary { op: op.id.clone() })?;
+    Ok(Some(PassLines {
+        angle_deg: op.angle_deg,
+        v_min,
+        v_max,
+    }))
 }
 
 /// The cell Surface Finish `op` asks its surface for, mm: what its
@@ -1150,7 +1196,11 @@ fn pick(chunks: &[Vec<Sample>], direction: FinishDirection, at: Option<Point3>) 
 }
 
 /// [`generate`], before a defect it finds names `op`.
-fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warning>), CamError> {
+fn finish(
+    project: &Project,
+    op: &SurfaceFinishOp,
+    lines: Option<&PassLines>,
+) -> Result<(Toolpath, Vec<Warning>), CamError> {
     refuse_unbuilt(op)?;
     let setup = Setup::of(project, op)?;
     let range = SlopeRange::of(&op.id, op.slope_min_deg, op.slope_max_deg)?;
@@ -1206,7 +1256,19 @@ fn finish(project: &Project, op: &SurfaceFinishOp) -> Result<(Toolpath, Vec<Warn
     // The passes are laid out over the domain, whatever of it is on the
     // stock: where the cutter would be off the stock a pass has no
     // stretch, and the rest are where they would be on a larger stock.
-    let (v_min, v_max) = (domain_low, domain_high);
+    // Given another domain's lines at the same angle, over that one's:
+    // the passes outside this domain have no stretch.
+    let (v_min, v_max) = match lines {
+        Some(lines) if lines.angle_deg.to_bits() == op.angle_deg.to_bits() => {
+            (lines.v_min, lines.v_max)
+        }
+        Some(_) => {
+            return Err(CamError::internal(
+                "a finish was given the lines of a finish at another angle",
+            ));
+        }
+        None => (domain_low, domain_high),
+    };
     if v_max.is_nan() || v_min.is_nan() || v_max <= v_min {
         return Err(nowhere());
     }

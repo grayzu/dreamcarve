@@ -549,14 +549,12 @@ fn programs(page: &mut Page<'_>, sheet: &Sheet<'_>) {
     let mut k_in_board = 0;
     for (summary, name) in sheet.programs.iter().zip(sheet.names) {
         let program = &summary.program;
-        if boards && board != Some((program.board, program.face)) {
-            board = Some((program.board, program.face));
+        if boards && board != Some(program.setup_key()) {
+            board = Some(program.setup_key());
             k_in_board = 0;
             // The CLI's lines: the turn before the bottom side (S28),
             // then the setup's heading, a board or a side, and its size.
-            if program.face == Some(dc_project::Face::Bottom)
-                && let Some(turn) = crate::summary::turn_instruction(project)
-            {
+            if let Some(turn) = crate::summary::between_setups(project, program) {
                 page.push(&format!("<p>{}</p>\n", escape(&turn)));
             }
             let heading = escape(&setup_heading(project, program));

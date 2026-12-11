@@ -2678,6 +2678,8 @@ clearing = "Clearing · {tool}"
 cut_out = "Cut-out · {tool}"
 plug_face = "Plug face · {tool}"
 clean_up = "Clean-up · {tool}"
+flush_up = "Flush-up · {tool}"
+glue_up = "Glue-up: plug glued in"
 left_out = "{count} {count|operation is|operations are} left out: {count|it has|they have} an error"
 show = "Show"
 

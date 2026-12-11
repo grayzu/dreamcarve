@@ -644,6 +644,18 @@ impl Material {
             {
                 return Self::of(project, op);
             }
+            // And the flush-up's after the glue-up, the stock's project
+            // after it's copy (capability 211).
+            (Operation::SurfaceRough(r), RunLabel::FlushUp(copy))
+                if board == Board::Female && &r.id == copy && r.tool == tool.id =>
+            {
+                return Self::of(project, op);
+            }
+            (Operation::SurfaceFinish(f), RunLabel::FlushUp(copy))
+                if board == Board::Female && &f.id == copy && f.tool == tool.id =>
+            {
+                return Self::of(project, op);
+            }
             _ => {}
         }
         if on_surface && !cut_out {
@@ -694,7 +706,9 @@ impl Material {
                 RunLabel::Clearing(_)
                 | RunLabel::CutOut(_)
                 | RunLabel::Surface(_)
-                | RunLabel::CleanUp(_),
+                | RunLabel::CleanUp(_)
+                | RunLabel::FlushUp(_)
+                | RunLabel::GlueUp,
             ) => Self::Unresolved,
             // S18 holds a countersink to its own V-bit's angle and cone.
             (Operation::Drill(drill), RunLabel::Main)

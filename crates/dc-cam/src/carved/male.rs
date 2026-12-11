@@ -320,9 +320,38 @@ pub fn male_of(project: &Project, op: &InlayOp) -> Result<Male, CamError> {
     })
 }
 
+/// The plug's footprint on the stock of Inlay `op` on the model's
+/// surface in `project` (capabilities 211, 212): the male's band edge,
+/// where its cut-out frees it, taken back through `W⁻¹`. After the
+/// glue-up the stock is solid to its top over it (S34). Read on the male
+/// board as [`male_of`] reads it, so it is the band the male is cut to
+/// wherever the design is on the stock.
+///
+/// # Errors
+///
+/// What the Inlay's values and the geometry refuse, and
+/// [`CamError::Internal`] when the male's board cannot be worked out.
+pub fn footprint_of(project: &Project, op: &InlayOp) -> Result<Vec<Region>, CamError> {
+    let board = dc_project::surface_male(project, op).ok_or_else(|| {
+        CamError::internal("the male's board on the surface cannot be worked out")
+    })?;
+    let transform = Transform::mirror_x_about(board.axis_x_mm)
+        .then(Transform::translate(board.shift_mm.0, board.shift_mm.1));
+    let back = transform
+        .inverse()
+        .ok_or_else(|| CamError::internal("the male's transform cannot be undone"))?;
+    let male = project.on_male_board(op);
+    let mut ignored = Vec::new();
+    let on_board = crate::inlay::side_on_board(&male, op, Board::Male, &mut ignored)?;
+    placed_regions(&on_board.band_edge, back)
+}
+
 /// `regions` placed by `transform`, nested again (a mirror reverses
 /// their winding).
-fn placed_regions(regions: &[Region], transform: Transform) -> Result<Vec<Region>, CamError> {
+pub(super) fn placed_regions(
+    regions: &[Region],
+    transform: Transform,
+) -> Result<Vec<Region>, CamError> {
     let contours = regions
         .iter()
         .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
@@ -337,7 +366,7 @@ fn placed_regions(regions: &[Region], transform: Transform) -> Result<Vec<Region
 /// Adds to `project` a definition `d-<id>` of `profiles` and an instance
 /// `id` of it placed by `transform`, of `model` when one is named, from
 /// `z.0` to `z.1`.
-fn add_shape(
+pub(super) fn add_shape(
     project: &mut Project,
     id: &str,
     model: Option<ModelId>,

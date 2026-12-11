@@ -70,6 +70,7 @@ pub use drop::{
 pub use feed::descent_feed_mm_min;
 pub use held::{Beside, HOLD_LEAST_MM, Held, Holding, ONE_PLACE_SHARE, Part, holding, loose_parts};
 pub use kept::{KEPT_CONTACT_TOLERANCE_MM, Kept, KeptRun};
+pub use parallel::PassLines;
 pub use refined::{FINE_CELL_MM, MAX_TILES_HELD, Refined};
 pub use rough::{RoughArea, surface_rough_areas};
 pub use section::{
@@ -195,6 +196,35 @@ pub fn generate_surface_finish(
     project: &Project,
     op: &SurfaceFinishOp,
 ) -> Result<(Toolpath, Vec<Warning>), CamError> {
+    generate_surface_finish_on(project, op, None)
+}
+
+/// The lines Parallel Surface Finish `op` of `project` lays its passes
+/// on, for [`generate_surface_finish_on`]; `None` for another strategy.
+///
+/// # Errors
+///
+/// What making its surface refuses.
+pub fn surface_finish_lines(
+    project: &Project,
+    op: &SurfaceFinishOp,
+) -> Result<Option<PassLines>, CamError> {
+    parallel::pass_lines(project, op).map_err(|e| e.for_op(&op.id))
+}
+
+/// [`generate_surface_finish`], a Parallel finish's passes laid on
+/// `lines` when they are given ([`surface_finish_lines`] of another
+/// finish at the same angle): the flush-up's finish keeps the original
+/// finish's lines (carved-inlay addendum, capability 211).
+///
+/// # Errors
+///
+/// As [`generate_surface_finish`].
+pub fn generate_surface_finish_on(
+    project: &Project,
+    op: &SurfaceFinishOp,
+    lines: Option<&PassLines>,
+) -> Result<(Toolpath, Vec<Warning>), CamError> {
     crate::context::from_above(&op.id, op.face)?;
     let (passes, mut warnings) = match op.strategy {
         // A Waterline's surface is the same with or without the cleanup
@@ -203,7 +233,7 @@ pub fn generate_surface_finish(
             waterline::generate(project, &cleanup::without(op))
         }
         dc_project::FinishStrategy::ConstantScallop => constant_scallop::generate(project, op),
-        dc_project::FinishStrategy::Parallel => parallel::generate(project, op),
+        dc_project::FinishStrategy::Parallel => parallel::generate_on_lines(project, op, lines),
     }?;
     if cleanup::asked(op).is_none() {
         return Ok((passes, warnings));

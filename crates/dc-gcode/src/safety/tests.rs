@@ -195,6 +195,7 @@ fn check(
         tolerances,
         heights,
         None,
+        None,
         spans,
     )
     .map(|(extents, _)| extents)

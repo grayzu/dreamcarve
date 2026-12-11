@@ -17,9 +17,9 @@ use dc_project::{Board, Face, Project};
 
 use crate::build::ProgramSummary;
 use crate::summary::{
-    Estimates, before_you_start, by_setup, describe_carves, describe_extents, describe_operations,
-    largest_tool_radius_mm, one_program, runs_change_tools, setup_heading, tool_radius_mm,
-    turn_instruction,
+    Estimates, before_you_start, between_setups, by_setup, describe_carves, describe_extents,
+    describe_operations, largest_tool_radius_mm, one_program, runs_change_tools, setup_heading,
+    tool_radius_mm,
 };
 
 /// The post-processors whose programs leave the tool length offset
@@ -273,12 +273,10 @@ fn report_runs(project: &Project, written: &Written<'_>, estimates: &Estimates) 
         // #498, S28: each board, and each side, is its own setup, its
         // programs counted afresh. The stock is turned over before the
         // bottom side's first program, and the list says so there.
-        if boards && board != Some((program.board, program.face)) {
-            board = Some((program.board, program.face));
+        if boards && board != Some(program.setup_key()) {
+            board = Some(program.setup_key());
             k = 0;
-            if program.face == Some(Face::Bottom) {
-                lines.extend(Part::Turn, turn_instruction(project));
-            }
+            lines.extend(Part::Turn, between_setups(project, program));
             lines.push(Part::Board, setup_heading(project, program));
         }
         // The first program sets work zero; a later one keeps X and Y and
@@ -303,11 +301,11 @@ fn report_runs(project: &Project, written: &Written<'_>, estimates: &Estimates) 
     let mut board = None;
     for (k, (program, output)) in programs.iter().zip(outputs).enumerate() {
         // #498: each board's programs together, with the board's total.
-        if boards && board != Some((program.board, program.face)) {
+        if boards && board != Some(program.setup_key()) {
             if let Some(done) = board {
                 board_total(&mut lines, programs, estimates, done);
             }
-            board = Some((program.board, program.face));
+            board = Some(program.setup_key());
             lines.push(Part::Board, setup_heading(project, program));
         }
         lines.push(
@@ -338,17 +336,19 @@ fn board_total(
     lines: &mut Lines,
     programs: &[Program],
     estimates: &Estimates,
-    setup: (Board, Option<Face>),
+    setup: (Board, Option<Face>, bool),
 ) {
     let ks: Vec<usize> = programs
         .iter()
         .enumerate()
-        .filter(|(_, p)| (p.board, p.face) == setup)
+        .filter(|(_, p)| p.setup_key() == setup)
         .map(|(k, _)| k)
         .collect();
     let label = match setup {
-        (_, Some(face)) => format!("Estimated {} side time", face.as_str()),
-        (board, None) => format!("Estimated {} board time", board.as_str()),
+        (_, Some(face), true) => format!("Estimated {} side time after the glue-up", face.as_str()),
+        (_, Some(face), false) => format!("Estimated {} side time", face.as_str()),
+        (_, None, true) => "Estimated time after the glue-up".to_owned(),
+        (board, None, false) => format!("Estimated {} board time", board.as_str()),
     };
     if ks.len() > 1
         && ks.len() < programs.len()

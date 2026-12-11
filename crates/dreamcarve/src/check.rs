@@ -20,7 +20,7 @@ use std::process::ExitCode;
 
 use dc_job::summary::{
     by_setup, describe_carves, describe_extents, largest_tool_radius_mm, setup_heading,
-    tool_radius_mm, turn_instruction,
+    tool_radius_mm,
 };
 use dc_job::{Built, Estimates, ProgramSplit, preview};
 use dreamcarve_shell::StagedFile;
@@ -119,11 +119,9 @@ pub fn run(args: &CheckArgs) -> Result<ExitCode, Failure> {
             // its heading, named as `export` names them, the turn said
             // before the bottom side's.
             if boards {
-                if board != Some((program.board, program.face)) {
-                    board = Some((program.board, program.face));
-                    if program.face == Some(dc_project::Face::Bottom)
-                        && let Some(turn) = turn_instruction(&project)
-                    {
+                if board != Some(program.setup_key()) {
+                    board = Some(program.setup_key());
+                    if let Some(turn) = dc_job::summary::between_setups(&project, program) {
                         outln!("{turn}")?;
                     }
                     outln!("{}", setup_heading(&project, program))?;

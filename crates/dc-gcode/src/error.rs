@@ -161,6 +161,64 @@ pub enum ExportError {
         /// Why, in generation's words.
         reason: String,
     },
+    /// The stock after the glue-up of an Inlay on the model's surface
+    /// cannot be made to check its programs against (S34): the plug's
+    /// footprint or the flush-up's project, as generation would refuse
+    /// it.
+    #[error("operation `{op}`'s glue-up cannot be checked: {reason}")]
+    GlueUpFootprint {
+        /// The Inlay.
+        op: OperationId,
+        /// Why, in generation's words.
+        reason: String,
+    },
+    /// S34: one program would hold moves from both sides of a glue-up;
+    /// the stock's programs before it and after it are setups of their
+    /// own.
+    #[error(
+        "operation `{op}` is cut on the other side of the glue-up from the program's first run; the programs before and after a glue-up are separate"
+    )]
+    GlueUpMixed {
+        /// The first operation on the other side of the glue-up.
+        op: OperationId,
+    },
+    /// S34: a flush-up run is cut before its glue-up, where the plug it
+    /// flushes is not yet in the stock, or with no glue-up at all.
+    #[error(
+        "operation `{op}`'s flush-up is not after its glue-up; it is cut only once the plug is glued in"
+    )]
+    FlushUpBeforeGlueUp {
+        /// The Inlay.
+        op: OperationId,
+    },
+    /// S34: a program after a glue-up does not name it in its header,
+    /// once, or a program before one does.
+    #[error(
+        "{}",
+        if *.glued {
+            "the program is cut after the glue-up and its header does not say so, once; nothing is exported"
+        } else {
+            "the program's header names a glue-up it is not cut after; nothing is exported"
+        }
+    )]
+    GlueUpHeader {
+        /// Whether the program is cut after the glue-up.
+        glued: bool,
+    },
+    /// S34: after a glue-up, a rapid passes over the plug's footprint
+    /// below the stock top (and its entry clearance), where the plug
+    /// stands solid to the top whatever was cut before.
+    #[error(
+        "emitted line {line} is a rapid at {z_mm:.4} mm above stock bottom over the glued-in plug, which stands solid to the stock top ({top_mm:.4} mm); nothing is exported"
+    )]
+    RapidIntoPlug {
+        /// 1-based line number in the program.
+        line: usize,
+        /// The rapid's lowest height above stock bottom, mm.
+        z_mm: f64,
+        /// The stock top, mm above stock bottom.
+        top_mm: f64,
+    },
     /// One program would cut on two boards (#498): the stock and an
     /// Inlay's male board are two setups, each with its own programs.
     #[error(

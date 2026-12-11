@@ -38,6 +38,7 @@ fn feed_move(digest: &mut Digest, mv: &SimMove) {
     digest.u64(match mv.motion {
         Motion::Cut => 1,
         Motion::Travel => 0,
+        Motion::Fill => 2,
     });
     digest.f64(mv.seconds);
 }

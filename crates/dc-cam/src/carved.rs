@@ -32,6 +32,7 @@
 //! safety pass makes the same surface from the project and runs it on
 //! the written program.
 
+pub mod flush;
 pub mod male;
 #[cfg(test)]
 mod tests;

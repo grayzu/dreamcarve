@@ -17,6 +17,11 @@
 //! says which way up the stock lies for the file. With an Inlay too they
 //! are `-top-female-`, `-bottom-female-` and `-male-`; a male board has
 //! no side.
+//!
+//! The stock's programs after the glue-up of an Inlay on the model's
+//! surface (carved-inlay addendum, capability 211; S34) are a setup of
+//! their own, `<stem>-glued-<k>-T<n>.<ext>` (`-top-glued-` in a
+//! two-sided project), `<k>` from 1.
 
 use dc_gcode::Program;
 use dc_project::Project;
@@ -40,10 +45,16 @@ pub fn program_suffixes(project: &Project, programs: &[Program]) -> Vec<String> 
         .enumerate()
         .map(|(k, program)| {
             // The setup's name: its side, its board, or both.
+            // The stock after a glue-up is named for it (S34).
+            let board = if program.glued {
+                "glued"
+            } else {
+                program.board.as_str()
+            };
             let setup = match (program.face, boards) {
-                (Some(face), true) => format!("{}-{}-", face.as_str(), program.board.as_str()),
+                (Some(face), true) => format!("{}-{board}-", face.as_str()),
                 (Some(face), false) => format!("{}-", face.as_str()),
-                (None, true) => format!("{}-", program.board.as_str()),
+                (None, true) => format!("{board}-"),
                 (None, false) => String::new(),
             };
             let k = if setup.is_empty() {
@@ -52,7 +63,9 @@ pub fn program_suffixes(project: &Project, programs: &[Program]) -> Vec<String> 
                 programs
                     .iter()
                     .take(k)
-                    .filter(|p| (p.board, p.face) == (program.board, program.face))
+                    .filter(|p| {
+                        (p.board, p.face, p.glued) == (program.board, program.face, program.glued)
+                    })
                     .count()
             };
             format!("-{setup}{}-T{}", k + 1, program.first_tool.number)

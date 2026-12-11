@@ -921,6 +921,12 @@ pub struct ExportArgs {
     /// checked. Not saved to the project.
     #[arg(long, value_name = "SIDE")]
     pub side: Option<SideArg>,
+    /// Write the stock's programs of one part of a project with an Inlay
+    /// on the model's surface only: `before` the glue-up, or `after` it
+    /// (the flush-up and what follows). Everything is still built and
+    /// checked. Not saved to the project.
+    #[arg(long, value_name = "PART")]
+    pub glue_up: Option<GlueUpArg>,
     /// The date written in the program header instead of today's (UTC).
     /// For reproducible output in tests.
     #[arg(long, hide = true, value_name = "YYYY-MM-DD")]
@@ -1022,6 +1028,16 @@ impl From<BoardArg> for dc_project::Board {
             BoardArg::Male => Self::Male,
         }
     }
+}
+
+/// `--glue-up` values: the stock's programs before or after the glue-up
+/// of an Inlay on the model's surface (carved-inlay addendum, 213).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum GlueUpArg {
+    /// The stock's programs up to and including the Inlay's female.
+    Before,
+    /// The stock's programs after the plug is glued in.
+    After,
 }
 
 /// `--side` values: a side of a two-sided project.

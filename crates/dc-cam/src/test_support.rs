@@ -222,6 +222,9 @@ pub fn assert_run_safe(run: &ToolRun, project: &Project, op: &Operation) {
         // A male's relief rough or finish over its plug's face: held by
         // its own surface tests (carved-inlay addendum, slice 56).
         RunLabel::Surface(_) => return,
+        // The flush-up's copies after a glue-up: held by their own
+        // surface tests (slice 57); a glue-up cuts nothing.
+        RunLabel::FlushUp(_) | RunLabel::GlueUp => return,
         // #443: a male Inlay's cut-out, through to its own allowance.
         RunLabel::CutOut(tool_id) => {
             let Operation::Inlay(InlayOp {

@@ -81,7 +81,11 @@ file); it is not a `dc-*` crate.
   Inlay on the model's surface (its plug's face, its area, the relief's
   operations copied onto it), which the emitter checks the male's
   programs against, as it checks a flat male's against
-  `Project::on_male_board` (D-4, widened in slice 56).
+  `Project::on_male_board` (D-4, widened in slice 56); and
+  `dc_cam::carved::flush::flush_of`, the stock's project after the
+  glue-up (the relief's operations copied over the plug) and the plug's
+  footprint, which the programs after the glue-up are checked against,
+  the stock solid to its top over it (S34; D-4, widened in slice 57).
 - The GUI crates (`dc-app`, `dreamcarve-app`) depend on `dc-cam` and
   `dc-gcode` only through `dc-job`, which Cargo enforces: neither appears
   in their manifests, and the types they need (`Toolpath`, `Move`,

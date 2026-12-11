@@ -123,4 +123,14 @@ pub enum SimError {
         /// The tool's name.
         tool: String,
     },
+    /// The plug's footprint a glue-up fills cannot be worked out
+    /// (carved-inlay addendum, capability 212): the simulation never
+    /// plays the programs after a glue-up over a pocket taken for air.
+    #[error("the glue-up of operation `{op}` cannot be simulated: {reason}")]
+    GlueUp {
+        /// The Inlay.
+        op: String,
+        /// Why, in generation's words.
+        reason: String,
+    },
 }

@@ -327,6 +327,7 @@ fn a_program_with_its_side_line_removed_is_refused() {
             tolerances,
             ProgramHeights::default(),
             face,
+            None,
             &[],
         )
         .unwrap_err()

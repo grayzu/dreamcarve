@@ -33,8 +33,8 @@ use std::path::Path;
 use dc_job::report::{Line, Part, Written, export_report, export_report_lines};
 use dc_job::setup_sheet::{self, Label};
 use dc_job::summary::{
-    by_board, by_setup, describe_estimated_time, describe_share_times, setup_heading,
-    turn_instruction,
+    between_setups, by_board, by_setup, describe_estimated_time, describe_share_times,
+    setup_heading,
 };
 use dc_job::{Built, EmitOp, EstimateConfig, Estimates, Findings, ProgramSplit, ProgramSummary};
 use dc_project::{Board, Project};
@@ -267,15 +267,15 @@ impl Ready {
             .iter()
             .map(|summary| {
                 let program = &summary.program;
-                let first = self.by_setup && setup != Some((program.board, program.face));
+                let first = self.by_setup && setup != Some(program.setup_key());
                 if first {
-                    setup = Some((program.board, program.face));
+                    setup = Some(program.setup_key());
                     number = 0;
                 }
                 number += 1;
                 InSetup {
-                    turn: (first && program.face == Some(dc_project::Face::Bottom))
-                        .then(|| turn_instruction(&self.project))
+                    turn: first
+                        .then(|| between_setups(&self.project, program))
                         .flatten(),
                     heading: first.then(|| setup_heading(&self.project, program)),
                     number,

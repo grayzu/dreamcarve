@@ -37,10 +37,10 @@ pub mod tabs;
 pub mod twins;
 
 pub use build::{
-    Built, FINISH_OUTSIDE_ROUGH_CODE, Finding, Findings, FinishOutsideRough, Finished, Generated,
-    ProgramSummary, REACH_TOLERANCE_MM, RunSummary, Tier, build, build_board, build_setup, finish,
-    finish_outside_rough, generate_operation, project_checks, scallop_spacing_mm,
-    scallop_step_down_mm, summarize, validation,
+    Built, FINISH_OUTSIDE_ROUGH_CODE, Finding, Findings, FinishOutsideRough, Finished,
+    GLUE_UP_NOTHING_AFTER_CODE, Generated, ProgramSummary, REACH_TOLERANCE_MM, RunSummary, Tier,
+    build, build_board, build_setup, finish, finish_outside_rough, generate_operation,
+    project_checks, scallop_spacing_mm, scallop_step_down_mm, summarize, validation,
 };
 pub use checks::Check;
 pub use error::JobError;

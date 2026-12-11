@@ -85,7 +85,9 @@ use dc_project::{
 
 use crate::ExportError;
 use crate::arcfit::{MIN_RUN_CHORDS, arc_chord_deviation_mm, shallow_arc_midpoint};
-use crate::emit::{changes_tools_in_program, code_words, controller_sets_units, side_lines};
+use crate::emit::{
+    Solid, changes_tools_in_program, code_words, controller_sets_units, glue_up_line, side_lines,
+};
 use crate::material::{self, Material, TabSpine};
 use crate::parse::{
     Block, CycleModel, MachineMove, MachinePosition, MotionKind, Word, is_code, parse_program_with,
@@ -244,7 +246,8 @@ fn without_line_number(line: &str) -> &str {
 /// project's clearance height and tool-change machine Z (S2, S16).
 /// `stock` is the stock as it lies for the program, and `face` the side
 /// of a two-sided project the program was written for (S28,
-/// [`check_side`]).
+/// [`check_side`]); `solid`, for a program after a glue-up, the stock
+/// solid to its top over the plug's footprint (S34, [`check_solid`]).
 ///
 /// # Errors
 ///
@@ -262,9 +265,29 @@ pub(crate) fn check_parsed(
     tolerances: Tolerances,
     heights: ProgramHeights,
     face: Option<Face>,
+    solid: Option<&Solid>,
     spans: &[OpSpan<'_>],
 ) -> Result<(Extents, Vec<Block>), ExportError> {
     check_side(text, post, stock, face, spans)?;
+    check_glue_up_header(text, post, solid.is_some())?;
+    // S34 first, so a rapid into the plug is refused as what it is,
+    // before S2 refuses it as one below safe Z.
+    if let Some(solid) = solid {
+        let model = CycleModel {
+            units: transform.output_units(),
+            ..CycleModel::of(post)
+        };
+        let blocks = parse_program_with(text, &model)?;
+        check_solid(
+            &blocks,
+            post,
+            transform,
+            stock_thickness_mm,
+            tolerances,
+            spans,
+            solid,
+        )?;
+    }
     let blocks = check_but_material(
         text,
         post,
@@ -281,6 +304,135 @@ pub(crate) fn check_parsed(
         material::check(&blocks, post, transform, tolerances, span)?;
     }
     Ok((extents(&blocks, transform.output_units()), blocks))
+}
+
+/// S34 on the written text: a program cut after a glue-up names it in
+/// its header once, with the line the emitter writes
+/// ([`crate::emit::glue_up_line`]); one cut before none does.
+///
+/// # Errors
+///
+/// [`ExportError::GlueUpHeader`].
+fn check_glue_up_header(text: &str, post: &PostProcessor, glued: bool) -> Result<(), ExportError> {
+    let expected = glue_up_line(post);
+    let found = text
+        .lines()
+        .map(without_line_number)
+        .filter(|line| *line == expected)
+        .count();
+    if found == usize::from(glued) {
+        Ok(())
+    } else {
+        Err(ExportError::GlueUpHeader { glued })
+    }
+}
+
+/// S34 (carved-inlay addendum, capability 212): after a glue-up the
+/// plug stands solid to the stock top over its footprint, whatever the
+/// programs before it cut. No rapid of the program passes over the
+/// footprint, the cutter's radius about its path, below the stock top
+/// and its entry clearance, but one S2 allows straight down onto a cut
+/// its own operation made in this program ([`Floors`]): the plug's
+/// pocket is never taken for air. A Drill's rapids are S15's, which
+/// holds them to the cuts made at their hole. A descent into the plug
+/// faster than the plunge rate is S10's, which holds every descent.
+///
+/// A rapid whose height or place is not known is left to S2, which
+/// refuses it below safe Z.
+///
+/// # Errors
+///
+/// [`ExportError::RapidIntoPlug`] at the first such rapid.
+fn check_solid(
+    blocks: &[Block],
+    post: &PostProcessor,
+    transform: &MachineTransform,
+    stock_thickness_mm: f64,
+    tolerances: Tolerances,
+    spans: &[OpSpan<'_>],
+    solid: &Solid,
+) -> Result<(), ExportError> {
+    let outlines: Vec<dc_geometry::Polyline> = solid
+        .footprint
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+        .map(|c| c.polyline().clone())
+        .collect();
+    let mut floors = Floors::new(stock_thickness_mm, tolerances);
+    for block in blocks {
+        let Some(mv) = &block.motion else {
+            continue;
+        };
+        let line = block.line;
+        let span = spans.iter().position(|s| s.lines.contains(&line));
+        floors.enter(span);
+        let tolerance_mm = quantum_mm(post, mv.units);
+        let z = |z: Option<f64>| z.map(|z| (transform.project_z(z, mv.units), tolerance_mm));
+        let (from_z, to_z) = (z(mv.from.z), z(mv.to.z));
+        if mv.kind.is_cut() {
+            floors.cut(mv, transform, from_z, to_z);
+            continue;
+        }
+        let limits = Limits::for_line(line, spans, stock_thickness_mm);
+        if matches!(limits.op, Some(Operation::Drill(_))) {
+            continue;
+        }
+        let (Some((from_mm, _)), Some((to_mm, _))) = (from_z, to_z) else {
+            continue;
+        };
+        // A retract straight up leaves the plug by the way its own cut
+        // came in.
+        let moves_xy = differs(mv.from.x, mv.to.x) || differs(mv.from.y, mv.to.y);
+        if !moves_xy && to_mm >= from_mm {
+            continue;
+        }
+        let low_mm = if moves_xy { from_mm.min(to_mm) } else { to_mm };
+        if low_mm >= solid.top_mm + ENTRY_CLEARANCE_MM - tolerance_mm {
+            continue;
+        }
+        let Some(path) = material::project_path(mv, transform) else {
+            continue;
+        };
+        let reach_mm = limits.tool.map_or(0.0, |t| t.diameter_mm / 2.0) + 2.0 * tolerance_mm;
+        if !over_footprint(&solid.footprint, &outlines, path, reach_mm) {
+            continue;
+        }
+        if floors.allow_approach(mv, transform, from_z, to_z, limits.safe_z_mm) {
+            continue;
+        }
+        return Err(ExportError::RapidIntoPlug {
+            line,
+            z_mm: low_mm,
+            top_mm: solid.top_mm,
+        });
+    }
+    Ok(())
+}
+
+/// Whether the cutter, `reach_mm` about `path`, is anywhere over
+/// `footprint`, whose contours are `outlines`.
+fn over_footprint(
+    footprint: &[dc_geometry::Region],
+    outlines: &[dc_geometry::Polyline],
+    path: Segment,
+    reach_mm: f64,
+) -> bool {
+    if footprint
+        .iter()
+        .any(|r| r.contains_point(path.start) || r.contains_point(path.end))
+    {
+        return true;
+    }
+    let along = dc_geometry::Polyline::new(
+        vec![
+            dc_geometry::Vertex::new(path.start.x, path.start.y, path.bulge),
+            dc_geometry::Vertex::line(path.end.x, path.end.y),
+        ],
+        false,
+    );
+    outlines
+        .iter()
+        .any(|outline| dc_geometry::distance_mm(&along, outline) <= reach_mm)
 }
 
 /// Every rule of [`check_parsed`] but those that hold a cut to its

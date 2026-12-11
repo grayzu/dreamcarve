@@ -1247,8 +1247,28 @@ pub fn by_setup(project: &Project) -> bool {
 /// project has an Inlay too.
 #[must_use]
 pub fn setup_heading(project: &Project, program: &Program) -> String {
+    let stock = &project.stock;
+    let size = || {
+        format!(
+            "{} × {} × {}",
+            describe_length(project, stock.width_mm),
+            describe_length(project, stock.height_mm),
+            stock
+                .thickness_mm
+                .map_or_else(|| "?".to_owned(), |t| describe_length(project, t)),
+        )
+    };
     let Some(face) = program.face else {
+        // S34: the stock after the glue-up is a setup of its own.
+        if program.glued {
+            return format!("Female board, the stock after the glue-up, {}:", size());
+        }
         return board_heading(project, program.board);
+    };
+    let after = if program.glued {
+        " after the glue-up"
+    } else {
+        ""
     };
     let board = if by_board(project) {
         "female board, "
@@ -1260,18 +1280,13 @@ pub fn setup_heading(project: &Project, program: &Program) -> String {
         (Face::Bottom, None) => "the stock turned over".to_owned(),
         (Face::Top, _) => "the stock as set up".to_owned(),
     };
-    let stock = &project.stock;
     format!(
-        "{} side, {board}{lies}, {} × {} × {}:",
+        "{} side, {board}{lies}{after}, {}:",
         match face {
             Face::Top => "Top",
             Face::Bottom => "Bottom",
         },
-        describe_length(project, stock.width_mm),
-        describe_length(project, stock.height_mm),
-        stock
-            .thickness_mm
-            .map_or_else(|| "?".to_owned(), |t| describe_length(project, t)),
+        size(),
     )
 }
 
@@ -1286,6 +1301,37 @@ pub fn turn_instruction(project: &Project) -> Option<String> {
         "Turn the stock over, {}, and put it back in the same place. Keep X and Y zero; set Z zero again.",
         flip.describe()
     ))
+}
+
+/// What the operator does at the glue-up of an Inlay on the model's
+/// surface (carved-inlay addendum, capability 211; S34): glue the plug
+/// in, saw its back to the stock top, and put the stock back. `None`
+/// for a project with no enabled Inlay on the model's surface.
+#[must_use]
+pub fn glue_up_instruction(project: &Project) -> Option<String> {
+    project
+        .operations
+        .iter()
+        .any(|op| matches!(op, Operation::Inlay(inlay) if inlay.enabled && inlay.surface.is_some()))
+        .then(|| {
+            "Glue the plug in and let it cure. Leave the stock clamped if you can. Saw the plug's back down to the stock top or below. If the stock came off, put it back against the same stops and set Z zero on its uncut top.".to_owned()
+        })
+}
+
+/// What the operator does before the first program of `program`'s setup
+/// (S28, S34): the glue-up's step before the stock's programs after a
+/// glue-up ([`glue_up_instruction`]); the turn before the bottom side's
+/// first ([`turn_instruction`]); nothing otherwise. A shell asks it at
+/// each setup's first program.
+#[must_use]
+pub fn between_setups(project: &Project, program: &Program) -> Option<String> {
+    if program.glued {
+        glue_up_instruction(project)
+    } else if program.face == Some(Face::Bottom) {
+        turn_instruction(project)
+    } else {
+        None
+    }
 }
 
 /// The heading of `board`'s programs (#498): `Female board, the stock,

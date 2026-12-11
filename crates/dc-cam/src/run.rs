@@ -47,6 +47,17 @@ pub enum RunLabel {
     /// its clearing pass's end mill: the clearing pass again, its floor
     /// lowered (capability 210).
     CleanUp(ToolId),
+    /// The relief's own Surface Rough or Surface Finish, named by its
+    /// operation, cut again on the stock after the glue-up of an Inlay
+    /// on the model's surface, over the plug's footprint: the flush-up
+    /// (capability 211).
+    FlushUp(OperationId),
+    /// The glue-up of an Inlay on the model's surface (capabilities 211,
+    /// 212): no tool run, but the stop between the stock's programs
+    /// before it and after it, where the plug is glued in and sawn to
+    /// the stock top. Only the simulation's plan holds it, as the place
+    /// the plug's footprint is filled to the stock top.
+    GlueUp,
 }
 
 impl RunLabel {
@@ -63,6 +74,8 @@ impl RunLabel {
             Self::CutOut(tool) => format!("{name} (cut-out {tool})"),
             Self::Surface(op) => format!("{name} (plug face, {op})"),
             Self::CleanUp(tool) => format!("{name} (clean-up {tool})"),
+            Self::FlushUp(op) => format!("{name} (flush-up, {op})"),
+            Self::GlueUp => format!("{name} (glue-up)"),
         }
     }
 }

@@ -55,6 +55,12 @@ pub enum Motion {
     Cut,
     /// A rapid or a dwell: the tool moves, or waits, and nothing is cut.
     Travel,
+    /// An edge of the outline a glue-up fills (carved-inlay addendum,
+    /// capability 212): no tool moves. Every cell whose middle is inside
+    /// the closed outline the run's fill moves trace (even-odd) is
+    /// raised to the board's top, the plug glued in and sawn flush
+    /// ([`crate::Heightfield::fill`]). It takes no time.
+    Fill,
 }
 
 /// Which way an arc turns, seen from +Z with Y up.

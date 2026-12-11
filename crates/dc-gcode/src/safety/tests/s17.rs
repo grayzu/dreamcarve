@@ -833,7 +833,12 @@ fn s17_uses_no_generator() {
         "carved::Limits",
         "carved::OnSurface",
     ];
-    const RULES: [&str; 7] = [
+    const RULES: [&str; 8] = [
+        // The stock's project after the glue-up of an Inlay on the
+        // model's surface and its plug's footprint, which the programs
+        // after it are checked against (carved-inlay addendum, S34; D-4
+        // as widened in slice 57).
+        "dc_cam::carved::flush::flush_of",
         // The male board's project of an Inlay on the model's surface,
         // which the male's programs are checked against (carved-inlay
         // addendum, D-4 as widened in slice 56).
