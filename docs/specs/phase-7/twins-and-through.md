@@ -683,8 +683,9 @@ failing.
 
 ## Open questions
 
-Every question is decided: the maintainer answered each on
-2026-12-10. Where a row's answer has a **Proposed** part, the
+Every question is decided: the maintainer answered 1–16 on
+2026-12-10, and 17–19, raised while slices 46–48 were built, on
+2026-12-11. Where a row's answer has a **Proposed** part, the
 maintainer accepted it with the row.
 
 
@@ -706,3 +707,6 @@ maintainer accepted it with the row.
 | 14 | How are the depth's choices offered? | radio buttons; a segmented control; an *Advanced* group; a ⋯ menu on the field | **Decided 2026-12-10** by the maintainer: **not in the user's face.** One plain field showing the choice, its ⋯ menu as the Targets row's (196). |
 | 15 | Typed words in the depth field. | none; `through`, `stock`, `stock − n` | **Agreed 2026-12-10** by the maintainer (196), with `middle` and `mid` in a two-sided project. No arithmetic on `middle`: the overlap is the allowance. |
 | 16 | Should the never-loose check ask of drawn shapes cut from both faces? | no, tabs as on one side; yes | **Decided 2026-12-10** by the maintainer: **yes**. In a two-sided project a drawn part (a closed drawn outline an operation cuts round from outside) is asked as a model is, by S29's check, held only through 0.2 mm of web joined to the stock's uncut border, a Profile's tabs counting where they stand; a drawn part nothing holds is `shape_loose` on every export path, its *Place tabs* going to the Profile's tabs (223, S36). One-sided projects are unchanged. |
+| 17 | *To the middle* from both faces: how far past the middle does each side cut? | each by the through-cut allowance, overlapping by twice it; the two sides sharing one allowance | **Decided 2026-12-11** by the maintainer: *"yes, cut past middle extends into each hemisphere of the model by the through cut threshold"*: **each side** cuts past the middle by its through-cut allowance, so a pair overlaps by **twice** the allowance (195), as built. |
+| 18 | A drawn part whose cut reaches the stock's edge (a cut-out as large as the board): is it asked by the drawn-part check (223)? | asked, and found loose; not asked, held by what holds the board | **Agreed 2026-12-11** by the maintainer (*"sounds fair"*): **not asked**; the book states it as a limit of the check. Design open question 6. |
+| 19 | Does a Profile's tab request count as tabs for the drawn-part check (223)? | only placed tabs; the request too, placed as every generator places it | **Agreed 2026-12-11** by the maintainer: **the request counts**, placed first as generation places it. |

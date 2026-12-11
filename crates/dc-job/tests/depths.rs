@@ -393,7 +393,7 @@ fn part_tabs(face: Face, height_mm: f64) -> Vec<PlacedTab> {
 /// two cuts overlap by twice it, and each writes what 9.2 typed writes,
 /// its safe Z and feeds unchanged, on three post-processors.
 #[test]
-fn middle_from_both_faces_overlaps_by_the_allowance() {
+fn middle_from_both_faces_overlaps_by_twice_the_allowance() {
     for allowance_mm in [0.0, 0.2] {
         for kind in ["profile", "pocket", "bore", "drill"] {
             let pair = |depth: Depth| {
