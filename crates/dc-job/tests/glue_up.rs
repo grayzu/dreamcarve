@@ -24,6 +24,8 @@
     reason = "test code reports failure by panicking"
 )]
 
+mod common;
+
 use dc_cam::carved::flush::flush_of;
 use dc_cam::carved::male::footprint_of;
 use dc_cam::test_support::relief::{LENS_STOCK_MM, MIDDLE, lens, place, star};
@@ -35,7 +37,7 @@ use dc_job::{EmitOp, EstimateConfig, Move, MoveKind, ProgramSplit, RunLabel};
 use dc_project::test_support::{sample_engrave, sample_inlay};
 use dc_project::{
     Board, ClearanceStrategy, ClearingPass, CutDirection, Depth, Entry, Face, Flip, InlayOp,
-    InlaySurface, InstanceId, Operation, OperationId, PostProcessorRef, Project, Sides, ToolId,
+    InlaySurface, InstanceId, Operation, OperationId, Project, Sides, ToolId,
 };
 
 const DATE: &str = "2026-12-11";
@@ -138,17 +140,23 @@ fn star_design() -> Polyline {
     star(MIDDLE, 30.0)
 }
 
-/// `project` on `post`, built whole: every board, every setup.
-fn built(project: &Project, post: &str) -> dc_job::Built {
-    let mut project = project.clone();
-    project.post_processor = PostProcessorRef::latest(post).unwrap();
-    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
-    assert!(
-        built.findings.errors.is_empty(),
-        "{post}: {:?}",
-        built.findings.errors
-    );
-    built
+/// A project of this file and its name in [`common::built_once`]'s
+/// cache.
+type Lens = (String, Project);
+
+/// [`lens_inlay`] of the star (or the circle), named.
+fn fixture(star: bool, flush: bool, after: bool) -> Lens {
+    let design = if star { star_design() } else { circle(MIDDLE) };
+    (
+        format!("lens star {star} flush {flush} after {after}"),
+        lens_inlay(design, flush, after),
+    )
+}
+
+/// `lens` on `post`, built whole: every board, every setup; its
+/// toolpaths generated once for the file ([`common::built_once`]).
+fn built(lens: &Lens, post: &str) -> dc_job::Built {
+    common::built_once(&lens.0, &lens.1, post, None, DATE)
 }
 
 /// How many lines of `text` say the program is after the glue-up.
@@ -163,9 +171,8 @@ fn glued_lines(text: &str) -> usize {
 /// circle.
 #[test]
 fn glue_up_splits_three_setups_in_order() {
-    for (star, design) in [(true, star_design()), (false, circle(MIDDLE))] {
-        let project = lens_inlay(design, true, true);
-        let built = built(&project, "grbl");
+    for star in [true, false] {
+        let built = built(&fixture(star, true, true), "grbl");
         let keys: Vec<(Board, Option<Face>, bool)> = built
             .programs
             .iter()
@@ -207,9 +214,9 @@ fn glue_up_splits_three_setups_in_order() {
 /// counted from 1, and no other program is.
 #[test]
 fn after_programs_named_glued() {
-    let project = lens_inlay(star_design(), true, true);
-    let built = built(&project, "grbl");
-    let names = dc_job::program_names(&project, "lens", &built.programs);
+    let lens = fixture(true, true, true);
+    let built = built(&lens, "grbl");
+    let names = dc_job::program_names(&lens.1, "lens", &built.programs);
     let glued: Vec<&String> = names.iter().filter(|n| n.contains("-glued-")).collect();
     assert!(glued.len() >= 2, "{names:?}");
     assert!(glued[0].starts_with("lens-glued-1-T"), "{names:?}");
@@ -223,9 +230,9 @@ fn after_programs_named_glued() {
 /// the safety pass (S34 on every written file).
 #[test]
 fn header_line_only_on_after_programs_six_posts() {
-    let project = lens_inlay(star_design(), true, true);
+    let lens = fixture(true, true, true);
     for post in POSTS {
-        let built = built(&project, post);
+        let built = built(&lens, post);
         assert!(built.programs.iter().any(|p| p.glued), "{post}");
         for program in &built.programs {
             assert_eq!(
@@ -244,18 +251,19 @@ fn header_line_only_on_after_programs_six_posts() {
 /// on the setup sheet, once.
 #[test]
 fn operator_step_in_details_and_setup_sheet() {
-    let project = lens_inlay(star_design(), true, true);
-    let built = built(&project, "grbl");
+    let lens = fixture(true, true, true);
+    let project = &lens.1;
+    let built = built(&lens, "grbl");
     let generated = built.generated.clone().unwrap();
-    let step = dc_job::summary::glue_up_instruction(&project).unwrap();
+    let step = dc_job::summary::glue_up_instruction(project).unwrap();
     assert!(
         step.contains("Saw the plug's back down to the stock top"),
         "{step}"
     );
-    let names = dc_job::program_names(&project, "lens", &built.programs);
-    let estimates = dc_job::Estimates::new(&project, &built.programs, EstimateConfig::default());
+    let names = dc_job::program_names(project, "lens", &built.programs);
+    let estimates = dc_job::Estimates::new(project, &built.programs, EstimateConfig::default());
     let report = dc_job::report::export_report(
-        &project,
+        project,
         &dc_job::report::Written {
             programs: &built.programs,
             outputs: &names,
@@ -280,7 +288,7 @@ fn operator_step_in_details_and_setup_sheet() {
     );
 
     let (programs, _) = dc_job::summarize(
-        &project,
+        project,
         &generated,
         built.programs.clone(),
         ProgramSplit::ProjectDefault,
@@ -288,7 +296,7 @@ fn operator_step_in_details_and_setup_sheet() {
     );
     let html = dc_job::setup_sheet::render(
         &dc_job::setup_sheet::Sheet {
-            project: &project,
+            project,
             programs: &programs,
             names: &names,
             warnings: &built.findings.warnings,
@@ -304,9 +312,9 @@ fn operator_step_in_details_and_setup_sheet() {
     assert!(html.find(&escaped).unwrap() < html.find("the stock after the glue-up").unwrap());
 }
 
-/// The after runs of `project`, generated whole, and every run.
-fn runs_of(project: &Project) -> Vec<EmitOp> {
-    built(project, "grbl").generated.unwrap()
+/// Every run of `lens`, generated whole (once for the file).
+fn runs_of(lens: &Lens) -> Vec<EmitOp> {
+    built(lens, "grbl").generated.unwrap()
 }
 
 /// S34 sabotaged (acceptance 238): the flush-up's rough given a rapid
@@ -317,8 +325,9 @@ fn runs_of(project: &Project) -> Vec<EmitOp> {
 /// same runs export.
 #[test]
 fn s34_refuses_rapid_under_top_over_footprint() {
-    let project = lens_inlay(star_design(), true, true);
-    let sound = runs_of(&project);
+    let lens = fixture(true, true, true);
+    let project = lens.1.clone();
+    let sound = runs_of(&lens);
     assert!(dc_gcode::emit_programs(&project, &sound, ProgramSplit::ProjectDefault, DATE).is_ok());
     let inlay = project
         .operations
@@ -361,8 +370,9 @@ fn s34_refuses_rapid_under_top_over_footprint() {
 /// the Inlay's female after it) is refused by name.
 #[test]
 fn a_flush_up_before_its_glue_up_is_refused() {
-    let project = lens_inlay(star_design(), true, false);
-    let mut runs = runs_of(&project);
+    let lens = fixture(true, true, false);
+    let project = lens.1.clone();
+    let mut runs = runs_of(&lens);
     let k = runs
         .iter()
         .position(|r| matches!(r.label, RunLabel::FlushUp(_)))
@@ -389,8 +399,9 @@ fn v_of(p: Point3, angle_deg: f64) -> f64 {
 /// cuts along, to a micrometre.
 #[test]
 fn flush_up_lies_on_original_finish_lines() {
-    let project = lens_inlay(star_design(), true, false);
-    let runs = runs_of(&project);
+    let lens = fixture(true, true, false);
+    let project = lens.1.clone();
+    let runs = runs_of(&lens);
     let angle = project
         .operations
         .iter()
@@ -440,8 +451,7 @@ fn flush_up_lies_on_original_finish_lines() {
 /// divides the stock's programs, the Engrave after it.
 #[test]
 fn flush_up_off_writes_none() {
-    let project = lens_inlay(star_design(), false, true);
-    let built = built(&project, "grbl");
+    let built = built(&fixture(true, false, true), "grbl");
     let generated = built.generated.unwrap();
     assert!(
         !generated
@@ -467,8 +477,7 @@ fn flush_up_off_writes_none() {
 #[test]
 fn glue_up_with_nothing_after_warns() {
     for (flush, warned) in [(false, true), (true, false)] {
-        let project = lens_inlay(star_design(), flush, false);
-        let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+        let built = built(&fixture(true, flush, false), "grbl");
         let found = built
             .findings
             .warnings
@@ -501,9 +510,9 @@ fn well_inside(regions: &[Region], p: Point, by_mm: f64) -> bool {
 
 /// The stock's simulated heights, cells of `cell_mm`: before the
 /// glue-up, just after it, and at the end.
-fn simulated(project: &Project, cell_mm: f64) -> (Grid, [Heightfield; 3]) {
-    let generated = runs_of(project);
-    let planned = plan(project, &generated, &EstimateConfig::default()).unwrap();
+fn simulated(lens: &Lens, cell_mm: f64) -> (Grid, [Heightfield; 3]) {
+    let generated = runs_of(lens);
+    let planned = plan(&lens.1, &generated, &EstimateConfig::default()).unwrap();
     let board = planned.board(Board::Female).unwrap();
     let at = board
         .runs
@@ -526,10 +535,10 @@ fn simulated(project: &Project, cell_mm: f64) -> (Grid, [Heightfield; 3]) {
     (grid, [before, glued, last])
 }
 
-/// The stock as `project`'s runs leave it, on `grid`.
-fn finished_stock(project: &Project, grid: Grid) -> Heightfield {
-    let generated = runs_of(project);
-    let planned = plan(project, &generated, &EstimateConfig::default()).unwrap();
+/// The stock as `lens`'s runs leave it, on `grid`.
+fn finished_stock(lens: &Lens, grid: Grid) -> Heightfield {
+    let generated = runs_of(lens);
+    let planned = plan(&lens.1, &generated, &EstimateConfig::default()).unwrap();
     let board = planned.board(Board::Female).unwrap();
     let stock = Heightfield::uncut(grid, board.thickness_mm).unwrap();
     match build(stock, &board.sim_runs(), 0, &mut |_, _| {}, &mut |_| true).unwrap() {
@@ -544,13 +553,14 @@ fn finished_stock(project: &Project, grid: Grid) -> Heightfield {
 /// flush-up has cut it down again.
 #[test]
 fn simulation_plug_solid_after_stop() {
-    let project = lens_inlay(star_design(), true, false);
+    let lens = fixture(true, true, false);
+    let project = lens.1.clone();
     let inlay = match project.operations.last().unwrap() {
         Operation::Inlay(inlay) => inlay.clone(),
         _ => unreachable!(),
     };
     let footprint = footprint_of(&project, &inlay).unwrap();
-    let (grid, [before, glued, last]) = simulated(&project, 0.25);
+    let (grid, [before, glued, last]) = simulated(&lens, 0.25);
     let c = dc_cam::carved::OnSurface::of(&project, &Operation::Inlay(inlay))
         .unwrap()
         .unwrap()
@@ -605,18 +615,20 @@ fn simulation_plug_solid_after_stop() {
 /// and never below it by more than 0.01 mm: the plug ends flush.
 #[test]
 fn flush_up_surface_is_the_lens_within_bound() {
-    for design in [star_design(), circle(MIDDLE)] {
-        let project = lens_inlay(design, true, false);
+    for star in [true, false] {
+        let lens = fixture(star, true, false);
+        let project = &lens.1;
         let inlay = match project.operations.last().unwrap() {
             Operation::Inlay(inlay) => inlay.clone(),
             _ => unreachable!(),
         };
-        let footprint = footprint_of(&project, &inlay).unwrap();
-        let (grid, [_, _, last]) = simulated(&project, 0.1);
-        // The lens as its own rough and finish leave it, with no inlay.
+        let footprint = footprint_of(project, &inlay).unwrap();
+        let (grid, [_, _, last]) = simulated(&lens, 0.1);
+        // The lens as its own rough and finish leave it, with no inlay:
+        // the same project for either design.
         let mut relief = project.clone();
         relief.operations.pop();
-        let finished = finished_stock(&relief, grid);
+        let finished = finished_stock(&("lens relief".to_owned(), relief), grid);
         let (mut cells, mut above, mut below) = (0, 0.0_f64, 0.0_f64);
         for j in 0..grid.ny() {
             for i in 0..grid.nx() {
@@ -708,8 +720,10 @@ fn two_sided_inlay_on_each_face() {
         flip: Flip::LeftToRight,
     };
     for (project, face) in [(lens_from_below(true), Face::Bottom), (on_top, Face::Top)] {
+        let lens = (format!("two-sided {face:?}"), project);
+        let project = &lens.1;
         for post in POSTS {
-            let built = built(&project, post);
+            let built = built(&lens, post);
             let mut order: Vec<(Board, Option<Face>, bool)> = built
                 .programs
                 .iter()
@@ -733,7 +747,7 @@ fn two_sided_inlay_on_each_face() {
                 assert_eq!(glued_lines(&program.text), 1, "{post}");
                 assert!(program.text.contains(side), "{post}");
             }
-            let names = dc_job::program_names(&project, "lens", &built.programs);
+            let names = dc_job::program_names(project, "lens", &built.programs);
             assert!(
                 names
                     .iter()
@@ -750,24 +764,33 @@ fn two_sided_inlay_on_each_face() {
 /// safety pass against the project as drawn, as S35, by name.
 #[test]
 fn s35_refuses_a_male_carved_on_another_face() {
-    let project = lens_inlay(star_design(), true, false);
+    let lens = fixture(true, true, false);
+    let project = lens.1.clone();
     let mut moved = project.clone();
     for instance in &mut moved.instances {
         if instance.id.as_str() == "relief" {
             instance.transform = instance.transform.then(Transform::translate(1.0, 0.0));
         }
     }
-    let male_v_bit = |p: &Project| -> Vec<EmitOp> {
-        dc_job::generate_operation(p, &OperationId::new("inlay"))
-            .runs
-            .into_iter()
+    let male_v_bit = |runs: Vec<EmitOp>| -> Vec<EmitOp> {
+        runs.into_iter()
             .filter(|r| r.board == Board::Male && r.label == RunLabel::Main)
             .collect()
     };
-    let sound = male_v_bit(&project);
+    let sound = male_v_bit(runs_of(&lens));
     assert_eq!(sound.len(), 1);
     assert!(dc_gcode::emit(&project, &sound, DATE).is_ok());
-    let sabotaged = male_v_bit(&moved);
+    // The moved project's male board alone.
+    let sabotaged = male_v_bit(
+        dc_job::build_board(
+            &moved,
+            ProgramSplit::ProjectDefault,
+            DATE,
+            Some(Board::Male),
+        )
+        .generated
+        .unwrap(),
+    );
     assert_eq!(sabotaged.len(), 1);
     let err = dc_gcode::emit(&project, &sabotaged, DATE).unwrap_err();
     assert!(

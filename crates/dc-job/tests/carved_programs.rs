@@ -16,14 +16,16 @@
     reason = "test code reports failure by panicking"
 )]
 
+mod common;
+
 use dc_cam::test_support::relief::{LENS_HEIGHT_MM, LENS_STOCK_MM, MIDDLE, lens, place, star};
 use dc_gcode::ExportError;
 use dc_geometry::{Point, Point3, Transform};
-use dc_job::{Move, ProgramSplit};
+use dc_job::Move;
 use dc_project::test_support::{sample_inlay, sample_v_carve};
 use dc_project::{
     ClearanceStrategy, ClearingPass, CutDirection, Entry, InlayOp, InlaySurface, InstanceId,
-    Operation, OperationId, PostProcessorRef, Project, ToolId, VCarveOp,
+    Operation, OperationId, Project, ToolId, VCarveOp,
 };
 
 const DATE: &str = "2026-12-10";
@@ -106,24 +108,11 @@ fn z_words(text: &str) -> Vec<f64> {
 #[test]
 fn lens_female_emitted_on_six_posts() {
     for inlay in [false, true] {
+        let project = lens_star(inlay);
+        let board = inlay.then_some(dc_project::Board::Female);
         for post in POSTS {
-            let mut project = lens_star(inlay);
-            project.post_processor = PostProcessorRef::latest(post).unwrap();
-            let built = if inlay {
-                dc_job::build_board(
-                    &project,
-                    ProgramSplit::ProjectDefault,
-                    DATE,
-                    Some(dc_project::Board::Female),
-                )
-            } else {
-                dc_job::build(&project, ProgramSplit::ProjectDefault, DATE)
-            };
-            assert!(
-                built.findings.errors.is_empty(),
-                "{post} inlay {inlay}: {:?}",
-                built.findings.errors
-            );
+            // Generated once for the file, written on each post.
+            let built = common::built_once(&format!("inlay {inlay}"), &project, post, board, DATE);
             assert!(!built.programs.is_empty(), "{post}");
             for program in &built.programs {
                 let lowest = z_words(&program.text)

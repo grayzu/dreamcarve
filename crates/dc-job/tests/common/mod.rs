@@ -259,3 +259,68 @@ pub fn spoon_in_block(flip: Flip, past_edge_mm: f64) -> Project {
         past_edge_mm,
     )
 }
+
+/// The toolpaths of each project a test binary builds, generated once
+/// ([`built_once`]): keyed by the project's name in the binary, the
+/// board and the number format.
+type BuiltCells =
+    std::collections::HashMap<String, std::sync::Arc<std::sync::OnceLock<dc_job::Built>>>;
+
+/// `project` (called `key` in the test binary; the caller keeps one key
+/// to one project) on post-processor `post`, built as
+/// [`dc_job::build_board`] builds `board` (every board when `None`),
+/// with its toolpaths generated once per binary for each key, board and
+/// number format. Generation reads a post-processor only for its number
+/// format (the written unit a carve and a ramp are snapped to), so the
+/// programs of every post-processor with the same one are written from
+/// the same runs ([`dc_gcode::emit_programs`], through the safety pass)
+/// as `build_board` would write them. The findings are the first
+/// build's, which a test of one post-processor reads.
+///
+/// # Panics
+///
+/// When the first build has an error or the programs on `post` cannot be
+/// written.
+pub fn built_once(
+    key: &str,
+    project: &Project,
+    post: &str,
+    board: Option<dc_project::Board>,
+    date: &str,
+) -> dc_job::Built {
+    static CELLS: std::sync::OnceLock<std::sync::Mutex<BuiltCells>> = std::sync::OnceLock::new();
+    let mut project = project.clone();
+    project.post_processor = dc_project::PostProcessorRef::latest(post).unwrap();
+    let cell_key = format!(
+        "{key} {board:?} {:?} {:?}",
+        project.post_processor.decimal_places, project.display_units
+    );
+    let cell = CELLS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap()
+        .entry(cell_key)
+        .or_default()
+        .clone();
+    let first = cell.get_or_init(|| {
+        dc_job::build_board(&project, dc_job::ProgramSplit::ProjectDefault, date, board)
+    });
+    assert!(
+        first.findings.errors.is_empty(),
+        "{key} on {post}: {:?}",
+        first.findings.errors
+    );
+    let generated = first.generated.clone().expect("every operation generated");
+    let (programs, _) = dc_gcode::emit_programs(
+        &project,
+        &generated,
+        dc_job::ProgramSplit::ProjectDefault,
+        date,
+    )
+    .unwrap_or_else(|e| panic!("{key} on {post}: {e}"));
+    dc_job::Built {
+        programs,
+        findings: first.findings.clone(),
+        generated: Some(generated),
+    }
+}

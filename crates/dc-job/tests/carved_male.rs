@@ -17,6 +17,8 @@
     reason = "test code reports failure by panicking"
 )]
 
+mod common;
+
 use dc_cam::carved::male::male_of;
 use dc_cam::test_support::relief::{MIDDLE, lens, place, star};
 use dc_geometry::{Point, Transform};
@@ -26,7 +28,7 @@ use dc_job::{EstimateConfig, ProgramSplit};
 use dc_project::test_support::sample_inlay;
 use dc_project::{
     Board, ClearanceStrategy, ClearingPass, CutDirection, Entry, InlayOp, InlaySurface, InstanceId,
-    Operation, OperationId, PostProcessorRef, Project, ToolId,
+    Operation, OperationId, Project, ToolId,
 };
 
 const DATE: &str = "2026-12-11";
@@ -78,22 +80,11 @@ fn lens_inlay() -> (Project, InlayOp) {
     (project, inlay)
 }
 
-/// The male board's programs of `project` on `post`, through the safety
-/// pass, with no error.
-fn male_programs(project: &Project, post: &str) -> Vec<dc_job::Program> {
-    let mut project = project.clone();
-    project.post_processor = PostProcessorRef::latest(post).unwrap();
-    let built = dc_job::build_board(
-        &project,
-        ProgramSplit::ProjectDefault,
-        DATE,
-        Some(Board::Male),
-    );
-    assert!(
-        built.findings.errors.is_empty(),
-        "{post}: {:?}",
-        built.findings.errors
-    );
+/// The male board's programs of `project` (called `key` here) on
+/// `post`, through the safety pass, with no error; its toolpaths
+/// generated once for the file ([`common::built_once`]).
+fn male_programs(key: &str, project: &Project, post: &str) -> Vec<dc_job::Program> {
+    let built = common::built_once(key, project, post, Some(Board::Male), DATE);
     assert!(!built.programs.is_empty(), "{post}");
     built.programs
 }
@@ -120,7 +111,7 @@ fn male_emitted_on_six_posts() {
     let male = male_of(&project, &inlay).unwrap();
     let deepest = (male.c_range_mm.1 - male.c_range_mm.0) + 2.5 + 3.0 + 0.5;
     for post in POSTS {
-        let programs = male_programs(&project, post);
+        let programs = male_programs("lens", &project, post);
         for program in &programs {
             let inches = program.text.contains("G20");
             let scale = if inches { 25.4 } else { 1.0 };
@@ -146,8 +137,8 @@ fn moving_star_and_lens_together_changes_no_male_program() {
         instance.transform = instance.transform.then(Transform::translate(17.0, -9.0));
     }
     for post in ["grbl", "linuxcnc"] {
-        let here = male_programs(&project, post);
-        let there = male_programs(&moved, post);
+        let here = male_programs("lens", &project, post);
+        let there = male_programs("moved", &moved, post);
         assert_eq!(here.len(), there.len(), "{post}");
         for (a, b) in here.iter().zip(&there) {
             assert!(a.text == b.text, "{post}: a program differs");
@@ -157,14 +148,9 @@ fn moving_star_and_lens_together_changes_no_male_program() {
 
 /// The male board after its programs, simulated in cells of `cell_mm`.
 fn simulated_male(project: &Project, cell_mm: f64) -> (Grid, Heightfield) {
-    let built = dc_job::build_board(
-        project,
-        ProgramSplit::ProjectDefault,
-        DATE,
-        Some(Board::Male),
-    );
-    assert!(built.findings.errors.is_empty(), "{:?}", built.findings);
-    let generated = built.generated.unwrap();
+    let generated = common::built_once("lens", project, "grbl", Some(Board::Male), DATE)
+        .generated
+        .unwrap();
     let planned = plan(project, &generated, &EstimateConfig::default()).unwrap();
     let board = planned.board(Board::Male).expect("the male board");
     let grid = Grid::of(board.width_mm, board.height_mm, CellSpec::CellMm(cell_mm)).unwrap();
