@@ -1046,6 +1046,16 @@ const PROFILE: &[Row] = &[
     DEPTH_PASSES,
     THROUGH_CUT_ALLOWANCE,
     DIRECTION,
+    // Both ways on open paths (both-ways addendum, capability 203):
+    // offered where the Profile can cut one.
+    ruled(
+        Group::Strategy,
+        "alternate_direction",
+        FieldKind::Checkbox,
+        StrKey::EditorFieldAlternateDirection,
+        StrKey::EditorFieldProfileAlternateDirectionHelp,
+        cuts_open_paths,
+    ),
     row(
         Group::Strategy,
         "start",
@@ -1251,6 +1261,11 @@ const POCKET: &[Row] = &[
 /// Capability 68's Engrave line, every field (slice 11, #540).
 /// Whether an Engrave runs each path from one end to the other: it says
 /// neither where the bit enters nor where it leaves.
+/// A Profile cut On line, Left or Right, the sides that cut open paths.
+fn cuts_open_paths(record: &Value) -> bool {
+    matches!(record["side"].as_str(), Some("on_line" | "left" | "right"))
+}
+
 fn runs_end_to_end(record: &Value) -> bool {
     record["enter"] == "auto" && record["leave"] == "auto"
 }

@@ -2881,6 +2881,18 @@ fn unset_unit(field: &str) -> &'static str {
     }
 }
 
+/// Whether Profile `op` of `p` cuts an open path: its side cuts them and
+/// one of its targets' definitions has one (capability 203).
+fn cuts_an_open_path(p: &Project, op: &ProfileOp) -> bool {
+    op.side.cuts_open_paths()
+        && op
+            .targets
+            .iter()
+            .filter_map(|id| p.instances.iter().find(|i| &i.id == id))
+            .filter_map(|i| p.definitions.get(&i.definition))
+            .any(|d| d.profiles.iter().any(|profile| !profile.is_closed()))
+}
+
 /// How [`Problem::CutterNotFlat`] names the cut and says why it needs a
 /// flat end mill: a male Inlay's cut-out, or else an offset Profile or a
 /// Pocket.
@@ -3435,7 +3447,16 @@ impl Validator {
             // The rest of each kind's fields, in the order the file holds
             // them.
             match op {
-                Operation::Profile(op) => self.profile(op, &at),
+                Operation::Profile(op) => {
+                    self.profile(op, &at);
+                    if op.alternate_direction && !op.targets.is_empty() && !cuts_an_open_path(p, op)
+                    {
+                        self.problems.push(Problem::AlternateDirectionUnused {
+                            operation: op.id.clone(),
+                            name: op.name.clone(),
+                        });
+                    }
+                }
                 Operation::Pocket(op) => self.pocket(op, index, &p.operations, &at),
                 Operation::Drill(drill) => {
                     self.drill(drill, &at);

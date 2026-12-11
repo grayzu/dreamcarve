@@ -66,6 +66,7 @@ or that choice is made.
 | | **Depth passes**: Even, Full steps first | `depth_passes` ([Depth and passes](#depth-and-passes)) |
 | | **Through-cut allowance** | `through_cut_allowance_mm` ([Cutting through](#cutting-through)) |
 | **Strategy** | **Direction**: Climb, Conventional | `direction` ([Direction](#direction)) |
+| | **Alternate direction**, a tick box, shown On line, Left and Right | `alternate_direction` ([Alternate direction](#alternate-direction)) |
 | | **Start point**: Auto, First vertex, Near a point | `start` ([Start point](#start-point)) |
 | | **Start on the view**, **Start X**, **Start Y** | `start.near`: click **Pick on the view** and then the Viewport, or type the point |
 | | **Last pass**, a switch | `last_pass`; off is `null` ([Last pass](#last-pass)) |
@@ -96,6 +97,7 @@ tick box on its row in the list.
 | `step_down_mm` | The most to cut in one pass. `null`, as `init` writes it, uses the tool's `step_down_mm`; if both are `null`, `check` reports the tool's as not set and export refuses. More than the tool's diameter is a warning. |
 | `depth_passes` | `"even"`, as `init` writes it: every pass the same depth, no deeper than the step-down. `"full_steps_first"`: full step-downs, the remainder last, as a project from before format 32 keeps ([Depth and passes](#depth-and-passes)). |
 | `direction` | `"climb"` or `"conventional"`. See [Direction](#direction). |
+| `alternate_direction` | `true` cuts an open path's passes back and forth, the last in `direction`; `false`, as `init` writes it, starts every pass at the same end. Closed outlines ignore it. See [Alternate direction](#alternate-direction). |
 | `through_cut_allowance_mm` | How far below the stock bottom a through cut goes, and the most any cut may. 0 by default. See [Cutting through](#cutting-through). |
 | `safe_z_mm` | The height above the stock top for moves between cuts. Must be more than 0. |
 | `tabs` | A tab request: tabs to place on every outline this Profile cuts, or `null` for none. The project's placed tabs, in its own `tabs` list, hold the part whatever this says: every enabled Profile that cuts a tab's outline rises over it. See [Tabs](tabs.md). |
@@ -238,6 +240,41 @@ there is no climb or conventional. There the direction only picks the
 end the cut starts at, as VCarve does:
 "Conventional starts cutting at the Start point" and "Climb cutting
 starts cutting at the end point".
+
+### Alternate direction
+
+Every pass of an open path normally starts at the same end: at the end
+of a pass the bit lifts to safe Z, travels back along the path and
+plunges for the next. With **Alternate direction** on
+(`"alternate_direction": true`), each pass starts where the one before
+ended and cuts back the other way, so the lift, the travel back and
+the descent from safe Z are saved on every pass but the first. The bit
+plunges straight down one pass deeper from where it is, or ramps along
+the path when the Profile's [Entry](#entry) is a ramp.
+
+The passes are arranged so the **last pass runs in the Direction**:
+with an odd number of passes the first does too; with an even number
+the first runs the other way.
+
+- **On line**, a slot: both sides of the bit cut, so nothing changes in
+  the cut but the end each pass starts at.
+- **Left and Right**: the earlier passes alternate climb and
+  conventional against the wall you keep. The wall's final surface is
+  the last pass's, in the Direction you chose.
+- **Tabs** on the path stay where they are, measured from its first
+  vertex as drawn, whichever way a pass runs.
+- **Closed outlines** in the same Profile are cut as before: a lap ends
+  where it starts, so there is nothing to alternate. A Profile with
+  Alternate direction and no open path is the warning
+  `alternate_direction_unused`.
+- On the **bottom side** of a two-sided project the rule is applied as
+  seen from the face that is up, as Direction is.
+
+In the app the tick box is under **Strategy**, below Direction, for a
+Profile cut On line, Left or Right. It is off for a new Profile.
+
+<!-- TODO(v0.7.1 pictures): the Preview of a slot along a curve cut in
+four passes, with Alternate direction off (four lifts) and on (none). -->
 
 ## Machining order
 
@@ -954,6 +991,7 @@ These still give a safe program. `check` and `export` print each one as
 | "... is an open path" | An Inside or Outside target is not a closed outline; it is not cut. See [Open paths](#open-paths). |
 | "... is a closed outline, and Left and Right are sides of an open path ..." | A `"left"` or `"right"` target is a closed outline; it is not cut. See [Left and right](#left-and-right). |
 | "tool ... does not fit ..." | The bit does not fit inside the shape; that shape is not cut. |
+| "... asks for Alternate direction, but it cuts no open path ..." | `alternate_direction_unused`: the Profile cuts closed outlines only, which are cut one way round. See [Alternate direction](#alternate-direction). |
 | "... is the same outline in the same place as ..." | Two shapes are the same outline, or the same open path in either direction, in the same place; the second is not cut. |
 | "tabs on ...", "the tab top is ...", "tab ... is on ..." | See [Tabs](tabs.md#warnings). |
 | "there is no room for a `helix` entry ...", "the helix entry in ... is ... smaller than ..." | See [Entry](#entry), "When it does not fit". |

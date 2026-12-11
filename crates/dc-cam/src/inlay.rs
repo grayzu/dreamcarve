@@ -922,6 +922,15 @@ pub fn generate_inlay_board(
     // Asked of the project itself: the male board's copy of it has one
     // side whatever the stock has.
     context::from_above(&op.id, op.face)?;
+    // On the model's surface (format 34) is cut from slice 55 of the
+    // carved-inlay addendum on; until then it is refused, never cut flat.
+    if op.surface.is_some() {
+        return Err(CamError::SurfaceNotBuilt {
+            op: op.id.clone(),
+            name: op.name.clone(),
+            kind: "Inlay on the model's surface",
+        });
+    }
     if board == Board::Male && !op.cuts_male() {
         return Ok((
             Vec::new(),

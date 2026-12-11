@@ -555,6 +555,16 @@ _Avoid_: 3D finish, raster finish (Parallel is the strategy), profile (a
 2D operation)
 _PureCutCNC_: surface finishing
 
+**Both Ways**:
+Cutting alternate passes in opposite senses, each starting where the
+one before ended, so the tool stays down instead of lifting back to the
+start. A Parallel Surface Finish's Direction *Both ways* (`"both_ways"`)
+links its passes nearest end first; a Profile's *Alternate direction*
+(`alternate_direction`) does it for its open paths, the last pass in
+its Direction, as an Engrave's does. A Surface Rough's and a Pocket's
+raster lines go both ways whatever their Direction.
+_Avoid_: zigzag, bidirectional
+
 **Waterline**:
 The Surface Finish strategy that cuts closed rings at levels a
 step-down apart (`step_down_mm`, or from the scallop height for a ball

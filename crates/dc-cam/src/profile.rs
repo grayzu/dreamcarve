@@ -113,6 +113,17 @@ fn open_runs_reversed(side: Side, direction: CutDirection) -> bool {
     }
 }
 
+/// An open path as the passes of an alternating Profile that run back
+/// cut it (capability 203).
+struct Back {
+    /// The path, last vertex first.
+    path: Polyline,
+    /// Its tabs, measured from the same first vertex as drawn.
+    layout: PathLayout,
+    /// Its entry: a ramp along it, or a plunge.
+    entry: Option<PathEntry>,
+}
+
 /// A contour's place in its region.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Role {
@@ -639,6 +650,34 @@ fn profile_below(
         })
         .collect::<Result<_, CamError>>()?;
     let entries = path_entries(&setup, &domains, &targets)?;
+    // Capability 203: with Alternate direction, each open path's passes
+    // run back and forth, the last in the Direction. The path reversed,
+    // its tabs laid on it from the same first vertex as drawn, and its
+    // entry, for the passes that run back.
+    let backs: Vec<Option<Back>> = if op.alternate_direction {
+        paths
+            .iter()
+            .zip(&layouts)
+            .zip(&entries)
+            .map(|(((path, _), layout), entry)| {
+                (!path.is_closed()).then(|| {
+                    let layout: PathLayout = layout
+                        .as_ref()
+                        .map(|(l, overlapped)| (l.reversed_open(), *overlapped));
+                    let entry = entry
+                        .as_ref()
+                        .and_then(|e| e.reversed(&layout, tool.diameter_mm));
+                    Back {
+                        path: path.reversed(),
+                        layout,
+                        entry,
+                    }
+                })
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut entry_warnings = EntryWarnings::default();
     let mut blocks = Vec::with_capacity(n * pass_z.len());
     // The part's path each block cuts, for naming contours in cut order.
@@ -722,7 +761,22 @@ fn profile_below(
                 }
                 // Every pass but the last cuts the stock to leave twin.
                 _ => {
-                    let p = path_at(twin.unwrap_or(i))?;
+                    let k = twin.unwrap_or(i);
+                    // An alternating open path's passes an odd number from
+                    // the last run back (capability 203).
+                    let back = backs
+                        .get(k)
+                        .and_then(Option::as_ref)
+                        .filter(|_| (last_index - pass) % 2 == 1);
+                    let p = match back {
+                        Some(back) => PassPath {
+                            path: &back.path,
+                            layout: &back.layout,
+                            entry: back.entry.as_ref(),
+                            ..path_at(k)?
+                        },
+                        None => path_at(k)?,
+                    };
                     pass_block(&ctx, &p, pass, z_mm, &mut previous, &mut entry_warnings)?
                         .map(|(block, _)| block)
                 }

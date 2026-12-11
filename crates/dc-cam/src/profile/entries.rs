@@ -493,6 +493,27 @@ pub(super) fn wall_domains(setup: &EntrySetup<'_, '_>) -> Result<Vec<PathDomain>
 }
 
 impl PathEntry {
+    /// The entry of this entry's path cut the other way, with `layout`
+    /// its tabs laid on the reversed path (both-ways addendum,
+    /// capability 203): a ramp along it stops short of the first tab in
+    /// the sense it runs, as [`path_entries`] stops a forward one.
+    /// `None` for an entry placed against a wall, which no open path has.
+    pub(super) fn reversed(
+        &self,
+        layout: &Option<(PathTabs, bool)>,
+        diameter_mm: f64,
+    ) -> Option<Self> {
+        match self {
+            Self::Along { angle_deg, .. } => Some(Self::Along {
+                angle_deg: *angle_deg,
+                clear_mm: layout.as_ref().map_or(f64::INFINITY, |(l, _)| {
+                    l.clear_from_start_mm() - boundary_safety_mm(diameter_mm)
+                }),
+            }),
+            Self::Wall { .. } => None,
+        }
+    }
+
     /// The descent of one pass that starts at `from_z_mm` (the entry
     /// clearance above the stock top on the first pass, #214; the previous
     /// pass Z after), and the Z it starts at. `previous` is which plan
