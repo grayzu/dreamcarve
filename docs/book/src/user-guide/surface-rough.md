@@ -81,6 +81,17 @@ area is large enough but where the bit fits nowhere, a ledge narrower
 than the bit, is warned of (`surface_floor_collapsed`) and left for the
 finish.
 
+A [contour heightmap](models.md#contour-heightmaps)'s flats are its
+terraces: each height its regions stand at, where the visible parts of
+them together have room for the bit. So a rough alone levels at every
+terrace, clears each floor flat at its own height and leaves each wall
+upright where it is drawn, with inside corners as round as the bit. A
+stepped contour heightmap roughed with an end mill and no skin is done;
+finish it only for slopes or a rounded look. Its Rest, when it is
+cleared to the bottom, is the rough's floor, and the boundary *The
+whole stock* clears the rest of the stock to it, to the stock's edges
+(the bit's round end leaves the stock's corners).
+
 Between two levels the skin is a step, up to a step-down high where
 the surface slopes. That is what a finish is for. A smaller step-down
 leaves smaller steps and takes longer.

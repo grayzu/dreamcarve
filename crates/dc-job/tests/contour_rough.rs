@@ -222,7 +222,10 @@ fn the_whole_stock_clears_the_rest_to_the_rest() {
             let (r, theta) = (dx.hypot(dy), dy.atan2(dx));
             let edge = pond::curve_radius_mm(0, theta);
             let got = field.z_mm(i, j).unwrap();
-            if r > edge + 3.0 + BIT_RADIUS_MM + 0.5 {
+            // Where the bit reaches: a round bit kept on the stock leaves
+            // its corners.
+            let reached = p.x.min(200.0 - p.x).min(p.y).min(140.0 - p.y) >= BIT_RADIUS_MM;
+            if r > edge + 3.0 + BIT_RADIUS_MM + 0.5 && reached {
                 assert!((got - 13.0).abs() <= 1e-3, "{p:?} beyond: {got}");
                 beyond += 1;
             } else if r > edge + 0.5 * BIT_RADIUS_MM + 0.3 && r < edge + 3.0 - 0.3 {
@@ -235,4 +238,50 @@ fn the_whole_stock_clears_the_rest_to_the_rest() {
         }
     }
     assert!(beyond > 1_000 && band > 10, "{beyond} {band}");
+}
+
+/// Acceptance 217, going down with the default Rest, *Left at the Top*:
+/// the lake (the pond's page left out) roughed with *The whole stock*
+/// cuts nothing beyond its footprint, and its land is the board.
+#[test]
+fn going_down_with_the_rest_at_the_top_nothing_round_the_lake_is_cut() {
+    let project = stock();
+    let mut placed = place_contour(
+        &project,
+        &[pond_file(Habit::Nested)],
+        &ContourChoice {
+            name: "Lake".into(),
+            group_by: None,
+            top_mm: 0.0,
+            depth_mm: 5.0,
+            inverted: true,
+            margin_mm: 0.0,
+            rest: None,
+            width_mm: None,
+        },
+    )
+    .unwrap();
+    let ModelShape::Contour(contour) = &mut placed.models[0].shape else {
+        panic!("not a contour heightmap");
+    };
+    contour.rows[0].include = false;
+    placed.definitions[0].profiles = footprint_outline(contour).unwrap();
+    let project = with_rough(add(&project, &placed).unwrap(), Boundary::WholeStock);
+    let (grid, field) = simulated(&project);
+    let mut beyond = 0;
+    for j in (0..560).step_by(4) {
+        for i in (0..800).step_by(4) {
+            let p = grid.centre(i, j);
+            let (dx, dy) = (p.x - CENTRE_MM.x, p.y - CENTRE_MM.y);
+            let (r, theta) = (dx.hypot(dy), dy.atan2(dx));
+            if r > pond::curve_radius_mm(0, theta) + 0.05 {
+                assert!(
+                    (field.z_mm(i, j).unwrap() - THICKNESS_MM).abs() <= 1e-9,
+                    "{p:?}"
+                );
+                beyond += 1;
+            }
+        }
+    }
+    assert!(beyond > 1_000, "{beyond}");
 }

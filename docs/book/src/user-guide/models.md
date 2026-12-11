@@ -176,6 +176,28 @@ signed TIFF stored white-is-zero is refused.
 A colour picture is converted to gray by luminance, and the sheet says
 so.
 
+## Contour heightmaps
+
+A **contour heightmap** is a heightmap made from an SVG's filled
+regions, a layered map drawn as stacked filled shapes, one height a
+layer. DreamCarve keeps the regions as vectors and works out the height
+at every point from them, so each floor is exactly its height and each
+wall stands where the drawn line is, within 0.01 mm.
+
+Regions are told apart by their fill colour, their top-level group,
+each path, or each file (**Group by**). They are spaced evenly over the
+**Depth** below the **Top**, going up (each region painted over another
+stands higher) or, with **Invert**, going down. Round the drawing a
+**Band margin** lets the outermost layer reach past its contour, with
+round corners, and beyond that the **Rest** stands at the model's bottom
+or at its Top. A level that would stand above the stock top or below its
+bottom is an error that stops export (`contour_depth_out_of_stock`); it
+is never moved into the stock.
+
+<!-- TODO(slice 41): Adding one from the model sheet and `model add`, the
+regions list, custom heights, one file a layer, and updating; with
+pictures of the sheet and the drawn solid. -->
+
 ## Limits
 
 DreamCarve refuses, with the reason, rather than read a file too large

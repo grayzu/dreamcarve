@@ -445,6 +445,15 @@ a second. The benchmark (`dc_import` `contour::tests::bench`) asserts the
 answers and prints the times; it runs in the gate at the pond's size,
 and on the large map only with `DREAMCARVE_BENCH=1` (open question 10).
 
+**Measured** (slice 40, this machine, the test profile): the pond's
+grid of 2,800,000 cells of 0.1 mm, 0.065 s. The large map: read in
+0.10 s; visible parts 1.28 s; a coarse grid of 4,075,200 cells 0.30 s;
+19,305 fine tiles of 64 × 64 cells of 0.04 mm, the whole A3 page,
+7.6 s. The large map's regions overlap so much that its visible parts
+have 40,578 edges, not the 300,000 the spec's figures assume; and the
+fine tiles are about ten times the "under a second" estimated, a
+finding to fix (open question 11), not a failing test.
+
 Memory: an edge is two points and a part index, 40 bytes; 300,000 are
 12 MB with the buckets' indices (8 bytes an entry, an edge in about 2
 buckets).
@@ -659,3 +668,4 @@ slice here (40, 40, 40, 41, 41).
 | 8 | Does `Terraces` belong in `dc-geometry`? | Yes: it is geometry with heights and nothing of a project, and the readers are in three crates. |
 | 9 | The row memo is state inside a shared value. | A `Mutex` inside the `Terraces`, not global; a poisoned or busy lock is read as no memo (a `try_lock`), so readers on several threads stay correct and only lose the reuse. |
 | 10 | Benchmark in the gate? | The large map runs only with `DREAMCARVE_BENCH=1`, as a timing on a busy runner is no test (functional spec, "What it costs"). The gate runs the same code on the pond. |
+| 11 | The fine tiles of a whole A3 page take 7.6 s, ten times the estimate. | Open. Each fine cell pays a `try_lock` and walks its bucket's edges with a clipping test; per tile, a list of the edges that reach the tile, made once, would cut most of it. A finish rarely reaches every tile, so it is a finding for slice 45's audit, not a blocker. The generator's large map should also be redrawn so its visible edges are the 300,000 the spec names. |
