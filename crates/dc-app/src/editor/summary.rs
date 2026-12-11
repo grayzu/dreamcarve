@@ -169,6 +169,14 @@ impl Cx<'_> {
                 self.label(row)
             }),
             FieldKind::SwitchedLength if value.is_null() => Some(self.off(row)),
+            // On the model's surface: on or off, as a switch; its models
+            // are under the design and go without saying.
+            FieldKind::SurfaceSwitch => Some(if super::carved::models(self.op, row).is_empty() {
+                self.off(row)
+            } else {
+                self.label(row)
+            }),
+            FieldKind::ModelList => None,
             // A boundary's shapes by name, or by how many; none says
             // nothing.
             FieldKind::ShapeList => {

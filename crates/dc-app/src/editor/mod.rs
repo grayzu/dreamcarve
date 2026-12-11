@@ -36,6 +36,7 @@
 //! file lists ([`boundary_text`]) and writes the choice
 //! ([`set_boundary`]).
 
+pub mod carved;
 pub mod clearing;
 pub mod depth;
 pub mod fields;
@@ -401,6 +402,10 @@ impl<'r> Slot<'r> {
     /// [`switched`].
     #[must_use]
     pub fn switched(&self, op: &Operation) -> bool {
+        // A V-Carve's surface is on while it names a model.
+        if matches!(self.row.kind, FieldKind::SurfaceSwitch) {
+            return !carved::models(op, self.row).is_empty();
+        }
         self.value(op).is_some_and(|v| !v.is_null())
     }
 
@@ -419,11 +424,34 @@ impl<'r> Slot<'r> {
             // On writes nothing until a length is typed (S20).
             (FieldKind::SwitchedLength, _) if on => return Ok(None),
             (FieldKind::SwitchedLength, _) => Value::Null,
+            // On the model's surface (carved-inlay addendum, capability
+            // 205): the models under the design, or none.
+            (FieldKind::SurfaceSwitch, _) => {
+                if self.switched(op) == on {
+                    return Ok(None);
+                }
+                let models = if on {
+                    carved::models_under(project, op)
+                } else {
+                    Vec::new()
+                };
+                Value::Array(models.iter().map(|m| Value::from(m.as_str())).collect())
+            }
             (_, Some(template)) => {
                 if self.switched(op) == on {
                     return Ok(None);
                 }
-                if on { template(project) } else { Value::Null }
+                let mut value = if on { template(project) } else { Value::Null };
+                // An Inlay's surface names the models under its design.
+                if let Some(models) = value.get_mut("models").filter(|_| self.key == "surface") {
+                    *models = Value::Array(
+                        carved::models_under(project, op)
+                            .iter()
+                            .map(|m| Value::from(m.as_str()))
+                            .collect(),
+                    );
+                }
+                value
             }
             (_, None) => {
                 return Err(CommandError::FieldRefused {

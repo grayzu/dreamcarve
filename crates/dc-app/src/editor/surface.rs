@@ -317,10 +317,16 @@ pub fn with_a_cleanup_its_tool_cuts(tools: &[Tool], op: Operation) -> Operation 
 ///
 /// - *Past the edge line*, of both surface kinds, where it is not read
 ///   and is 0.
+/// - A carve's models on the surface, with one model in the project.
 ///
 /// `false` for every other row, and for every other kind.
 #[must_use]
 pub fn absent(project: &Project, op: &Operation, row: &Row) -> bool {
+    // A carve's models, with one model to name, are implied
+    // (carved-inlay addendum, capability 213).
+    if matches!(row.kind, FieldKind::ModelList) {
+        return !super::carved::picks_models(project);
+    }
     if row.key == "past_edge_mm" {
         return !past_edge_shown(project, op);
     }

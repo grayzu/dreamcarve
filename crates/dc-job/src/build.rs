@@ -530,7 +530,7 @@ fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -
                 // (`engrave_point_past_end`) is located at it.
                 out.findings.push(
                     Finding::warning(w.code().as_str(), format!("operation `{id}`: {w}"))
-                        .at_field(w.field())
+                        .at_field(w.field().or_else(|| surface_warning_field(operation, w)))
                         .for_op(Some(id.clone()))
                         .on_shape(w.shape().cloned()),
                 );
@@ -540,6 +540,7 @@ fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -
         Err(e) => {
             out.findings.push(
                 Finding::error(e.to_string())
+                    .at_field(surface_field(operation, &e))
                     .for_op(Some(id.clone()))
                     .on_shape(e.shape().cloned())
                     .at_point(e.point()),
@@ -547,6 +548,45 @@ fn generate_on(project: &Project, operation: &Operation, board: Option<Board>) -
         }
     }
     out
+}
+
+/// The field of `operation` a carve on the model's surface is refused
+/// at (carved-inlay addendum, capability 214), so the window shows the
+/// refusal under its row: its surface (an Inlay's `surface`, a V-Carve's
+/// `surface_models`) for a carve off the model, too steep or before the
+/// finish; its start depth; its male board's thickness or size. `None`
+/// for every other error.
+fn surface_field(operation: &Operation, error: &CamError) -> Option<String> {
+    let key = match error {
+        CamError::InlaySurfaceNotCarved { .. }
+        | CamError::InlaySurfaceOffModel { .. }
+        | CamError::InlaySurfaceTooSteep { .. } => match operation {
+            Operation::Inlay(_) => "surface",
+            _ => "surface_models",
+        },
+        CamError::InlaySurfaceStartDepth { .. } => "start_depth_mm",
+        CamError::InlayMaleBoardTooThin { .. } => "male_board.thickness_mm",
+        CamError::InlayMaleBoardSmall { .. } => "male_board.width_mm",
+        _ => return None,
+    };
+    Some(format!("operations[{}].{key}", operation.id()))
+}
+
+/// The field of `operation` a warning about its carved surface stands
+/// at: `inlay_surface_steep` and `inlay_floor_stepped` under its
+/// surface, as [`surface_field`] places its refusals.
+fn surface_warning_field(operation: &Operation, warning: &Warning) -> Option<String> {
+    matches!(
+        warning,
+        Warning::InlaySurfaceSteep { .. } | Warning::InlayFloorStepped { .. }
+    )
+    .then(|| {
+        let key = match operation {
+            Operation::Inlay(_) => "surface",
+            _ => "surface_models",
+        };
+        format!("operations[{}].{key}", operation.id())
+    })
 }
 
 /// Whether validation already reports `warning`, so generation does not
@@ -606,8 +646,11 @@ fn inlay_boards(
                     Board::Female => e.to_string(),
                     Board::Male => format!("{e} (on the male board)"),
                 };
-                out.findings
-                    .push(Finding::error(message).for_op(Some(id.clone())));
+                out.findings.push(
+                    Finding::error(message)
+                        .at_field(surface_field(operation, &e))
+                        .for_op(Some(id.clone())),
+                );
                 continue;
             }
         };
@@ -630,7 +673,7 @@ fn inlay_boards(
             };
             out.findings.push(
                 Finding::warning(w.code().as_str(), format!("operation `{id}`{on}: {w}"))
-                    .at_field(w.field())
+                    .at_field(w.field().or_else(|| surface_warning_field(operation, w)))
                     .for_op(Some(id.clone()))
                     .on_shape(w.shape().cloned()),
             );

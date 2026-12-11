@@ -237,6 +237,11 @@ pub(crate) struct SimFrame {
     pub turn_s: Option<f64>,
     /// Whether the playback stands on the turn.
     pub at_turn: bool,
+    /// When the plug of an Inlay on the model's surface is glued in,
+    /// seconds into the job.
+    pub glue_up_s: Option<f64>,
+    /// Whether the playback stands on the glue-up, where it stopped.
+    pub at_glue_up: bool,
 }
 
 /// What an uncut stock is made of, to know when to make it again.
@@ -339,6 +344,8 @@ impl SimView {
                 finished: transport.is_finished(),
                 turn_s: transport.turn_s(),
                 at_turn: transport.at_turn(),
+                glue_up_s: transport.stop_s(),
+                at_glue_up: transport.at_stop(),
             }
         })
     }

@@ -1005,6 +1005,9 @@ side_bottom = "Bottom"
 move_to_top = "Move to the top side"
 move_to_bottom = "Move to the bottom side"
 none_on_side = "Nothing is cut from this side yet. Add an operation here, or move one over from the other side."
+# The divider after an Inlay on the model's surface (carved-inlay
+# addendum, capability 213): what is below it is cut after the glue-up.
+glue_up = "Glue-up: the plug is glued in and its back sawn to the stock top. What follows is cut after it."
 add_hint = "Add an operation to the selected shapes"
 duplicate = "Duplicate"
 delete = "Delete"
@@ -1154,6 +1157,13 @@ inlay_engagement = "flank engagement {engagement} of the {angle}° bit's {cone} 
 inlay_engagement_no_cone = "flank engagement {engagement}; pick a V-bit to compare it with its cone"
 inlay_planes_unset = "set the inlay depth, glue gap and plug depth to see the male's planes"
 inlay_base = "base under the band {base} (at least {least})"
+# Under an Inlay's *On the model's surface* (carved-inlay addendum,
+# capability 213), from what generating it found.
+surface_floor = "pocket floor {from} to {to} below the stock top"
+surface_slope = "steepest slope under the design {slope}° (the bit follows up to {limit}°)"
+surface_male_board = "male board at least {width} × {height} × {thickness}"
+surface_plug_back = "the plug's back stands {above} above the stock top once seated"
+surface_not_model = "`{name}` is not a model"
 # Under Depth, for a cut that reaches the stock bottom (the maintainer's
 # decision, 2026-11-24).
 through_cut = "Through cut: to {below} below the stock, into the spoilboard"
@@ -1223,6 +1233,7 @@ summary_scallop = "scallop {value}"
 [editor.group]
 setup = "Setup"
 depth = "Depth"
+surface = "On the model's surface"
 male_board = "Male board"
 strategy = "Strategy"
 entry_and_leads = "Entry and leads"
@@ -1420,6 +1431,21 @@ male_thickness_help = "The male board's own measured thickness, in the project's
 inlay_clearing_help = "End mills that clear the flat floor before the V-bit on both boards, largest first; on the male, the first that fits the band's floor also cuts its outer edge upright."
 cut_out = "Cut-out"
 cut_out_help = "Off leaves the plug to be sawn free; on, a flat end mill frees it from the male board, run last."
+# An Inlay's and a V-Carve's *On the model's surface* (carved-inlay
+# addendum, capability 213).
+on_surface = "On the model's surface"
+on_surface_help = "Carve into the relief its Surface Finish cut: every depth is measured down from that surface. On an Inlay the male carves the surface turned over, and the stock's programs stop at a glue-up."
+vcarve_on_surface_help = "Carve into the relief its Surface Finish cut: every depth is measured down from that surface, and the walls stay inside the design on a slope."
+surface_models = "Models"
+surface_models_help = "The models whose surface the carve follows: those under the design."
+raise = "Raise"
+raise_help = "How much of the male board is left under the plug's deepest floor."
+surface_margin = "Surface margin"
+surface_margin_help = "How far past the band the plug's face is finished. Off: the relief finish cutter's diameter."
+clean_up = "Clean-up pass"
+clean_up_help = "Run the male's clearing passes again this much lower, to take off the ridge at the foot of its walls so the plug seats."
+flush_up = "Flush up"
+flush_up_help = "After the glue-up, run the relief's rough and finish again over the plug, so it ends flush with the surface."
 cut_out_tool = "Cut-out tool"
 cut_out_tool_help = "A flat end mill long enough to go through the male board; each pass goes one step-down deeper."
 cut_out_tabs = "Holding tabs"

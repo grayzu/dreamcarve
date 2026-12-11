@@ -162,10 +162,33 @@ impl Built {
     /// sides, the bottom's after it.
     #[must_use]
     pub fn transport(&self, speed: Speed) -> Transport {
-        match &self.bottom {
+        let transport = match &self.bottom {
             Some(bottom) => Transport::of_two(self.playback(), bottom.playback(), speed),
             None => Transport::new(self.playback(), speed),
-        }
+        };
+        transport.with_stop(self.glue_up_s())
+    }
+
+    /// When the plug is glued in, seconds into the job: the start of the
+    /// glue-up's run (carved-inlay addendum, capability 212), on the top
+    /// side's clock or after the turn on the bottom's. `None` with no
+    /// glue-up.
+    #[must_use]
+    pub fn glue_up_s(&self) -> Option<f64> {
+        let at = |plan: &BoardPlan, runs: &[SimRun]| {
+            let k = plan
+                .runs
+                .iter()
+                .position(|r| r.label == dc_job::RunLabel::GlueUp)?;
+            dc_job::sim::Timeline::of(runs)
+                .run_span_s(k)
+                .map(|span| span.0)
+        };
+        at(&self.plan, &self.runs).or_else(|| {
+            let bottom = self.bottom.as_ref()?;
+            let turn_s = dc_job::sim::Timeline::of(&self.runs).total_s();
+            at(&bottom.plan, &bottom.runs).map(|s| turn_s + s)
+        })
     }
 
     /// Where the stock is turned over, as a run's place in the whole

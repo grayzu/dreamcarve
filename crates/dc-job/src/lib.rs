@@ -18,6 +18,7 @@
 //! date, writes the programs and prints.
 
 pub mod build;
+pub mod carved;
 pub mod checks;
 mod error;
 pub mod import;
@@ -42,6 +43,7 @@ pub use build::{
     build, build_board, build_setup, finish, finish_outside_rough, generate_operation,
     project_checks, scallop_spacing_mm, scallop_step_down_mm, summarize, validation,
 };
+pub use carved::{MaleFacts, SurfaceFacts, surface_facts};
 pub use checks::Check;
 pub use error::JobError;
 pub use import::{Drawing, drawing_into};

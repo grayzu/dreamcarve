@@ -944,6 +944,20 @@ impl Shell {
         self.sim.frame_info().at_turn
     }
 
+    /// When the Simulate step's job glues the plug of an Inlay on the
+    /// model's surface in, seconds into it; `None` without one.
+    #[must_use]
+    pub fn sim_glue_up_s(&self) -> Option<f64> {
+        self.sim.frame_info().glue_up_s
+    }
+
+    /// Whether the Simulate step's playback stands on the glue-up, where
+    /// it stopped with the instruction shown.
+    #[must_use]
+    pub fn sim_at_glue_up(&self) -> bool {
+        self.sim.frame_info().at_glue_up
+    }
+
     /// The speed the Simulate step plays at, when it has a job.
     #[must_use]
     pub fn sim_speed(&self) -> Option<dc_app::sim::Speed> {

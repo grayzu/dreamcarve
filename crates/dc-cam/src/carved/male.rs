@@ -26,8 +26,8 @@
 use dc_geometry::{EPS_MM, Point, Polyline, Rect, Region, Transform};
 use dc_project::{
     Board, Boundary, DefinitionId, FeatureDefinition, FeatureInstance, HeightmapModel, InlayOp,
-    InstanceId, Model, ModelId, ModelShape, Operation, OperationId, PictureData, Project,
-    SurfaceMale,
+    InlaySurface, InstanceId, Model, ModelId, ModelShape, Operation, OperationId, PictureData,
+    Project, SurfaceMale,
 };
 use std::sync::Arc;
 
@@ -110,96 +110,19 @@ impl Male {
 /// smaller than the area needs; [`CamError::InlayMaleBoardTooThin`];
 /// and what the surface and the geometry refuse.
 pub fn male_of(project: &Project, op: &InlayOp) -> Result<Male, CamError> {
-    let surface = op
-        .surface
-        .as_ref()
-        .ok_or_else(|| CamError::internal("a male on the surface of an Inlay that is on none"))?;
-    let finish = finish_of(project, &op.id, &surface.models)?;
-    let (depth_mm, glue_gap_mm, plug_depth_mm) = crate::inlay::depths_mm(project, op, Board::Male)?;
-    let board = dc_project::surface_male(project, op).ok_or_else(|| {
-        CamError::internal("the male's board on the surface cannot be worked out")
-    })?;
-    let small = |set: Option<f64>, needed: f64| set.is_some_and(|s| s + EPS_MM < needed);
-    if small(op.male_board.width_mm, board.needed_width_mm)
-        || small(op.male_board.height_mm, board.needed_height_mm)
-    {
-        return Err(CamError::InlayMaleBoardSmall {
-            op: op.id.clone(),
-            needed_x_mm: board.needed_width_mm,
-            needed_y_mm: board.needed_height_mm,
-            board_x_mm: board.board.width_mm,
-            board_y_mm: board.board.height_mm,
-        });
-    }
+    let Planned {
+        surface,
+        board,
+        mut male,
+        transform,
+        area_on_board,
+        area,
+        carved,
+        range,
+        needed_thickness_mm,
+    } = planned(project, op)?;
     let thickness_mm = board.board.thickness_mm.ok_or(CamError::MissingThickness)?;
-    // The male board's project, without the relief's models: the face
-    // stands for them there, and nothing else on the board is a model
-    // the copies would keep clear of.
-    let mut male = project.on_male_board(op);
-    let modelled: Vec<InstanceId> = male
-        .instances
-        .iter()
-        .filter(|i| {
-            male.definitions
-                .get(&i.definition)
-                .is_some_and(|d| d.model.is_some())
-        })
-        .map(|i| i.id.clone())
-        .collect();
-    male.instances.retain(|i| !modelled.contains(&i.id));
-    // The area: the male's band, as its own carve has it, grown by the
-    // Surface margin, on the male board; and through `W⁻¹` on the stock.
-    // Made on the board, where the design stands in the same place
-    // wherever it is on the stock (capability 209).
-    let transform = Transform::mirror_x_about(board.axis_x_mm)
-        .then(Transform::translate(board.shift_mm.0, board.shift_mm.1));
-    let mut ignored = Vec::new();
-    let on_board = crate::inlay::side_on_board(&male, op, Board::Male, &mut ignored)?;
-    let area_on_board = crate::vcarve::grown(&on_board.band_edge, board.surface_margin_mm)?;
-    let back = transform
-        .inverse()
-        .ok_or_else(|| CamError::internal("the male's transform cannot be undone"))?;
-    let area = placed_regions(&area_on_board, back)?;
-    // The grid's box from the board's own arithmetic, not the offset
-    // outlines', so that moving the design and the models together moves
-    // it by whole cells (capability 209).
-    let reach = Rect {
-        min: Point::new(
-            board.area_box.min.x - 2.0 * FINE_CELL_MM,
-            board.area_box.min.y - 2.0 * FINE_CELL_MM,
-        ),
-        max: Point::new(
-            board.area_box.max.x + 2.0 * FINE_CELL_MM,
-            board.area_box.max.y + 2.0 * FINE_CELL_MM,
-        ),
-    };
-    let carved = CarvedSurface::over(&Surface::of_finish(project, finish)?, finish, reach)?;
-    let grid = carved.grid();
-    let (nx, ny) = (grid.nx(), grid.ny());
-    let mut range = (f64::INFINITY, f64::NEG_INFINITY);
-    let in_area = super::cells_inside(grid, &area);
-    for j in 0..ny {
-        for i in 0..nx {
-            if !in_area
-                .get(j as usize * nx as usize + i as usize)
-                .copied()
-                .unwrap_or(false)
-            {
-                continue;
-            }
-            if let Some(z) = grid.z_mm(i, j) {
-                let z = z + carved.leave_mm();
-                range = (range.0.min(z), range.1.max(z));
-            }
-        }
-    }
-    if !(range.0.is_finite() && range.1.is_finite()) {
-        return Err(CamError::internal(
-            "the carved surface has no height over the area",
-        ));
-    }
     let rise_mm = range.1 - range.0;
-    let needed_thickness_mm = surface.raise_mm + (depth_mm - glue_gap_mm) + plug_depth_mm + rise_mm;
     if thickness_mm + EPS_MM < needed_thickness_mm {
         return Err(CamError::InlayMaleBoardTooThin {
             op: op.id.clone(),
@@ -207,6 +130,8 @@ pub fn male_of(project: &Project, op: &InlayOp) -> Result<Male, CamError> {
             board_mm: thickness_mm,
         });
     }
+    let grid = carved.grid();
+    let (nx, ny) = (grid.nx(), grid.ny());
     let k_mm = thickness_mm + range.0;
     let span_mm = rise_mm.max(LEAST_SPAN_MM);
     // The face's pixels, the male's columns left to right: the
@@ -317,6 +242,158 @@ pub fn male_of(project: &Project, op: &InlayOp) -> Result<Male, CamError> {
         c_range_mm: range,
         needed_thickness_mm,
         copies,
+    })
+}
+
+/// What the male of an Inlay on the model's surface needs, worked out
+/// without its board's thickness ([`needs_of`]).
+#[derive(Debug, Clone)]
+pub struct MaleNeeds {
+    /// The male board, its size worked out where unset.
+    pub board: SurfaceMale,
+    /// The lowest and highest of the carved surface over the male's
+    /// area, mm.
+    pub c_range_mm: (f64, f64),
+    /// The least thickness of the male board, mm: `Raise + (D − G) + P`
+    /// and the carved surface's rise over the area.
+    pub needed_thickness_mm: f64,
+}
+
+/// What the male of Inlay `op` on the model's surface in `project`
+/// needs (capability 209), whether or not its board's thickness is set:
+/// what the window says under the Inlay's surface group.
+///
+/// # Errors
+///
+/// As [`male_of`], but for the board's thickness.
+pub fn needs_of(project: &Project, op: &InlayOp) -> Result<MaleNeeds, CamError> {
+    let planned = planned(project, op)?;
+    Ok(MaleNeeds {
+        board: planned.board,
+        c_range_mm: planned.range,
+        needed_thickness_mm: planned.needed_thickness_mm,
+    })
+}
+
+/// The male of an Inlay on the surface up to its face: [`male_of`]'s
+/// first half, which no thickness of its board plays a part in.
+struct Planned<'p> {
+    surface: &'p InlaySurface,
+    board: SurfaceMale,
+    male: Project,
+    transform: Transform,
+    area_on_board: Vec<Region>,
+    area: Vec<Region>,
+    carved: CarvedSurface,
+    range: (f64, f64),
+    needed_thickness_mm: f64,
+}
+
+/// [`Planned`] of Inlay `op` in `project`. With no male thickness set,
+/// the male's plan is read on a board as thick as the stock.
+fn planned<'p>(project: &Project, op: &'p InlayOp) -> Result<Planned<'p>, CamError> {
+    let surface = op
+        .surface
+        .as_ref()
+        .ok_or_else(|| CamError::internal("a male on the surface of an Inlay that is on none"))?;
+    let finish = finish_of(project, &op.id, &surface.models)?;
+    let (depth_mm, glue_gap_mm, plug_depth_mm) = crate::inlay::depths_mm(project, op, Board::Male)?;
+    let board = dc_project::surface_male(project, op).ok_or_else(|| {
+        CamError::internal("the male's board on the surface cannot be worked out")
+    })?;
+    let small = |set: Option<f64>, needed: f64| set.is_some_and(|s| s + EPS_MM < needed);
+    if small(op.male_board.width_mm, board.needed_width_mm)
+        || small(op.male_board.height_mm, board.needed_height_mm)
+    {
+        return Err(CamError::InlayMaleBoardSmall {
+            op: op.id.clone(),
+            needed_x_mm: board.needed_width_mm,
+            needed_y_mm: board.needed_height_mm,
+            board_x_mm: board.board.width_mm,
+            board_y_mm: board.board.height_mm,
+        });
+    }
+    // The male board's project, without the relief's models: the face
+    // stands for them there, and nothing else on the board is a model
+    // the copies would keep clear of.
+    let mut male = project.on_male_board(op);
+    if male.stock.thickness_mm.is_none() {
+        male.stock.thickness_mm = project.stock.thickness_mm;
+    }
+    let modelled: Vec<InstanceId> = male
+        .instances
+        .iter()
+        .filter(|i| {
+            male.definitions
+                .get(&i.definition)
+                .is_some_and(|d| d.model.is_some())
+        })
+        .map(|i| i.id.clone())
+        .collect();
+    male.instances.retain(|i| !modelled.contains(&i.id));
+    // The area: the male's band, as its own carve has it, grown by the
+    // Surface margin, on the male board; and through `W⁻¹` on the stock.
+    // Made on the board, where the design stands in the same place
+    // wherever it is on the stock (capability 209).
+    let transform = Transform::mirror_x_about(board.axis_x_mm)
+        .then(Transform::translate(board.shift_mm.0, board.shift_mm.1));
+    let mut ignored = Vec::new();
+    let on_board = crate::inlay::side_on_board(&male, op, Board::Male, &mut ignored)?;
+    let area_on_board = crate::vcarve::grown(&on_board.band_edge, board.surface_margin_mm)?;
+    let back = transform
+        .inverse()
+        .ok_or_else(|| CamError::internal("the male's transform cannot be undone"))?;
+    let area = placed_regions(&area_on_board, back)?;
+    // The grid's box from the board's own arithmetic, not the offset
+    // outlines', so that moving the design and the models together moves
+    // it by whole cells (capability 209).
+    let reach = Rect {
+        min: Point::new(
+            board.area_box.min.x - 2.0 * FINE_CELL_MM,
+            board.area_box.min.y - 2.0 * FINE_CELL_MM,
+        ),
+        max: Point::new(
+            board.area_box.max.x + 2.0 * FINE_CELL_MM,
+            board.area_box.max.y + 2.0 * FINE_CELL_MM,
+        ),
+    };
+    let carved = CarvedSurface::over(&Surface::of_finish(project, finish)?, finish, reach)?;
+    let grid = carved.grid();
+    let (nx, ny) = (grid.nx(), grid.ny());
+    let mut range = (f64::INFINITY, f64::NEG_INFINITY);
+    let in_area = super::cells_inside(grid, &area);
+    for j in 0..ny {
+        for i in 0..nx {
+            if !in_area
+                .get(j as usize * nx as usize + i as usize)
+                .copied()
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            if let Some(z) = grid.z_mm(i, j) {
+                let z = z + carved.leave_mm();
+                range = (range.0.min(z), range.1.max(z));
+            }
+        }
+    }
+    if !(range.0.is_finite() && range.1.is_finite()) {
+        return Err(CamError::internal(
+            "the carved surface has no height over the area",
+        ));
+    }
+    let rise_mm = range.1 - range.0;
+    let needed_thickness_mm = surface.raise_mm + (depth_mm - glue_gap_mm) + plug_depth_mm + rise_mm;
+    Ok(Planned {
+        surface,
+        board,
+        male,
+        transform,
+        area_on_board,
+        area,
+        carved,
+        range,
+        needed_thickness_mm,
     })
 }
 

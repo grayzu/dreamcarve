@@ -107,6 +107,9 @@ pub enum JobResult {
         /// ([`dc_job::carve_facts`]), found on the worker: empty but for
         /// a V-Carve or an Inlay (slice 13, #542; slice 28, #620).
         carves: Vec<dc_job::CarveFacts>,
+        /// An Inlay on the model's surface's facts
+        /// ([`dc_job::surface_facts`]): what its surface group says.
+        surface: Option<dc_job::SurfaceFacts>,
     },
     /// The project-level pass ([`dc_job::finish`]) over every operation's
     /// runs.
@@ -135,11 +138,19 @@ pub fn execute(project: &Project, work: Work, date: &str, estimate: &EstimateCon
             // Only this operation has runs here, so only its lines are
             // described: `check`'s, from the same runs.
             let carves = dc_job::carve_facts(project, &generated.runs);
+            // What its surface group says, only for an Inlay on the
+            // surface that generated.
+            let surface = if generated.findings.errors.is_empty() {
+                dc_job::surface_facts(project, &job.op)
+            } else {
+                None
+            };
             JobResult::Operation {
                 job,
                 generated,
                 marks,
                 carves,
+                surface,
             }
         }
         Work::Finish(FinishJob {
@@ -394,6 +405,9 @@ pub struct OperationResult {
     /// drawer's carve note and the status bar's message
     /// ([`crate::warnings::carve_note`]).
     pub carves: Vec<dc_job::CarveFacts>,
+    /// An Inlay on the model's surface's facts, found on the worker
+    /// ([`dc_job::surface_facts`]); `None` for any other operation.
+    pub surface: Option<dc_job::SurfaceFacts>,
 }
 
 /// How far the current round of generation has got, for the status bar's
@@ -651,6 +665,7 @@ impl Generation {
                 generated,
                 marks,
                 carves,
+                surface,
             } => {
                 if self.in_flight.get(&job.op) != Some(&job) {
                     return false;
@@ -666,6 +681,7 @@ impl Generation {
                         findings: generated.findings,
                         marks,
                         carves,
+                        surface,
                     },
                 );
                 if self.in_flight.is_empty() && self.pending().is_empty() {
@@ -855,6 +871,7 @@ mod tests {
                 generated: Generated::default(),
                 marks: Vec::new(),
                 carves: Vec::new(),
+                surface: None,
             }));
         }
     }
@@ -872,6 +889,7 @@ mod tests {
                 generated: Generated::default(),
                 marks: Vec::new(),
                 carves: Vec::new(),
+                surface: None,
             }));
         }
         assert!(generation.needs_finish());
@@ -906,6 +924,7 @@ mod tests {
                 generated: Generated::default(),
                 marks: Vec::new(),
                 carves: Vec::new(),
+                surface: None,
             }));
         }
         assert!(generation.needs_finish());
@@ -923,6 +942,7 @@ mod tests {
                 generated: Generated::default(),
                 marks: Vec::new(),
                 carves: Vec::new(),
+                surface: None,
             }));
         }
         assert!(!generation.needs_finish());
@@ -942,6 +962,7 @@ mod tests {
                 generated: Generated::default(),
                 marks: Vec::new(),
                 carves: Vec::new(),
+                surface: None,
             }));
         }
     }

@@ -639,6 +639,34 @@ fn render(
             row::derived(ui, note.alert, &note.text);
         }
     }
+    // A V-Carve on the model's surface: its models under the switch,
+    // when there is a choice (carved-inlay addendum, capability 213).
+    if matches!(row.kind, FieldKind::SurfaceSwitch)
+        && slot.switched(cx.op)
+        && editor::carved::picks_models(cx.project)
+    {
+        let id = control_id(cx.op, slot.key()).with("models");
+        ui.horizontal(|ui| {
+            nest(ui, true);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(cx.strings.get(StrKey::EditorFieldSurfaceModels))
+                        .text_style(TextStyle::Body)
+                        .color(Palette::current(ui).text_secondary),
+                )
+                .selectable(false),
+            );
+            model_list(ui, cx, row, id, &Problems::default(), out);
+        });
+    }
+    // Under an Inlay's *On the model's surface*: the pocket's floor, the
+    // slope, the male board and the plug's back, from what generating
+    // it found.
+    if row.key == "surface" {
+        for note in editor::carved::surface_lines(cx.app, cx.strings, cx.op) {
+            row::line(ui, note.alert, &note.text);
+        }
+    }
     // What lifting between passes costs, under a Parallel finish's
     // Direction (both-ways addendum, capability 202).
     if row.key == "direction"
@@ -826,7 +854,11 @@ pub(super) fn control(
         FieldKind::Strategy(options) => Some(strategy_chosen(ui, cx, slot, options, problems)),
         FieldKind::ShapeList => Some(shape_list(ui, cx, slot.row, id, problems, out)),
         FieldKind::Checkbox => checkbox(ui, cx, slot, problems, out),
-        FieldKind::Toggle(_) => switch(ui, cx, slot, problems, out),
+        FieldKind::Toggle(_) | FieldKind::SurfaceSwitch => switch(ui, cx, slot, problems, out),
+        FieldKind::ModelList => {
+            label(ui, cx, slot);
+            Some(model_list(ui, cx, slot.row, id, problems, out))
+        }
         FieldKind::ToolPicker => tool_picker(ui, cx, slot, id, offered, problems, out),
         FieldKind::PicturePicker => picture_picker(ui, cx, slot.row, id, problems, out),
         FieldKind::BoundaryPicker => boundary_picker(ui, cx, slot.row, id, problems, out),
@@ -2287,6 +2319,48 @@ fn strategy_cards(
 /// *Clear*. A selection with an open shape or a model in it is refused
 /// whole, and the row is marked with the reason, as a typed value that
 /// is refused is.
+/// The models a carve on the model's surface follows (carved-inlay
+/// addendum, capability 213): a dropdown of the project's models, each
+/// ticked in or out, one undo step a tick.
+fn model_list(
+    ui: &mut Ui,
+    cx: &Cx<'_>,
+    row: &Row,
+    id: Id,
+    problems: &Problems,
+    out: &mut Vec<Action>,
+) -> egui::Response {
+    let strings = cx.strings;
+    let models_label = strings.get(StrKey::EditorFieldSurfaceModels);
+    let selected = editor::carved::models_text(cx.project, strings, cx.op, row);
+    let current = editor::carved::models(cx.op, row);
+    let refused_id = id.with("refused");
+    let mut change: Option<Result<Option<Command>, dc_app::CommandError>> = None;
+    let width = ui.available_width();
+    let response = egui::ComboBox::from_id_salt(id)
+        .icon(crate::widgets::icon::combo_chevron)
+        .truncate()
+        .selected_text(problem::dropdown_text(ui, &selected, width, problems))
+        .width(width)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show_ui(ui, |ui| {
+            for (model, name) in editor::carved::offered_models(cx.project) {
+                let mut on = current.contains(&model);
+                if check_box(ui, ("model", model.as_str()), &mut on, &name).changed() {
+                    change = Some(editor::carved::toggle_model(
+                        cx.project, strings, cx.op, row, &model,
+                    ));
+                }
+            }
+        })
+        .response
+        .accessible_name(models_label);
+    if let Some(result) = change {
+        commit(ui, refused_id, result, out);
+    }
+    dropdown_mark(ui, response, (models_label, &selected), problems)
+}
+
 fn shape_list(
     ui: &mut Ui,
     cx: &Cx<'_>,

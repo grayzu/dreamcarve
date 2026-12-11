@@ -21,6 +21,11 @@
 //! turn, on the marker *Turn the stock over*, and Play goes on. A step
 //! stops at the turn too: it moves within the side the clock is in.
 //!
+//! **The glue-up** (carved-inlay addendum, capability 212): a job with
+//! an Inlay on the model's surface stops once where the plug is glued
+//! in ([`Transport::with_stop`]), as it stops at the turn, and Play goes
+//! on from there with the flush-up.
+//!
 //! **The side and the clock.** The clock says which side it is in
 //! ([`Transport::side`]): the top before the turn, the bottom after it,
 //! and neither at the turn and at the job's end, which are both sides'
@@ -150,6 +155,9 @@ pub struct Transport {
     speed: Speed,
     /// A place asked for and not yet reached, seconds into the job.
     wanted_s: Option<f64>,
+    /// Where playing stops once on its way past, seconds into the job:
+    /// the glue-up.
+    stop_s: Option<f64>,
 }
 
 impl Transport {
@@ -162,6 +170,7 @@ impl Transport {
             playing: false,
             speed,
             wanted_s: None,
+            stop_s: None,
         }
     }
 
@@ -176,7 +185,32 @@ impl Transport {
             playing: false,
             speed,
             wanted_s: None,
+            stop_s: None,
         }
+    }
+
+    /// The transport with a stop at `stop_s` seconds into the job (the
+    /// glue-up), where playing stops once on its way past.
+    #[must_use]
+    pub const fn with_stop(mut self, stop_s: Option<f64>) -> Self {
+        self.stop_s = stop_s;
+        self
+    }
+
+    /// The stop, seconds into the job.
+    #[must_use]
+    pub const fn stop_s(&self) -> Option<f64> {
+        self.stop_s
+    }
+
+    /// Whether the clock stands on the stop, with no other place asked
+    /// for: the glue-up shown, its instruction with it.
+    #[must_use]
+    pub fn at_stop(&self) -> bool {
+        self.wanted_s.is_none()
+            && self
+                .stop_s
+                .is_some_and(|stop_s| (self.time_s() - stop_s).abs() <= SAME_S)
     }
 
     /// Whether it is playing.
@@ -501,7 +535,15 @@ impl Transport {
                 self.wanted_s = None;
             }
         } else if self.playing {
-            let target = self.time_s() + dt_s * self.speed.factor();
+            let now_s = self.time_s();
+            let mut target = now_s + dt_s * self.speed.factor();
+            // Playing stops once at the glue-up, on its way past.
+            let stop = self
+                .stop_s
+                .filter(|&stop_s| now_s < stop_s - SAME_S && target >= stop_s);
+            if let Some(stop_s) = stop {
+                target = stop_s;
+            }
             match self.turn_s() {
                 // The top side plays up to the turn and stops there,
                 // once, on the marker: Play goes on with the bottom.
@@ -517,6 +559,11 @@ impl Transport {
                         self.playing = false;
                     }
                 }
+            }
+            if let Some(stop_s) = stop
+                && (self.time_s() - stop_s).abs() <= SAME_S
+            {
+                self.playing = false;
             }
         }
         self.playing || self.wanted_s.is_some()
@@ -638,6 +685,40 @@ mod tests {
         assert!(transport.frame(0.0));
         assert_approx_eq!(transport.time_s(), 0.0, 1e-12);
         assert!(transport.playing());
+    }
+
+    /// Carved-inlay addendum, capability 212: playing stops once at the
+    /// glue-up, the clock on it and the stop said; Play goes on from
+    /// there to the end, and a seek past it does not stop.
+    #[test]
+    fn play_stops_once_at_the_glue_up() {
+        let (transport, finished) = transport();
+        let mut transport = transport.with_stop(Some(20.0));
+        assert_eq!(transport.stop_s(), Some(20.0));
+        transport.play();
+        transport.set_speed(Speed::X100);
+        let mut frames = 0;
+        while transport.frame(0.1) {
+            frames += 1;
+            assert!(frames < 100);
+        }
+        assert!(!transport.playing(), "stopped at the glue-up");
+        assert_approx_eq!(transport.time_s(), 20.0, 1e-9);
+        assert!(transport.at_stop());
+        transport.play();
+        while transport.frame(0.1) {
+            frames += 1;
+            assert!(frames < 200);
+        }
+        assert!(transport.is_finished());
+        assert!(!transport.at_stop());
+        assert_eq!(transport.field(), &*finished);
+        // A seek across it goes straight there.
+        transport.scrub(5.0);
+        while transport.frame(0.1) {}
+        transport.scrub(25.0);
+        while transport.frame(0.1) {}
+        assert_approx_eq!(transport.time_s(), 25.0, 1e-9);
     }
 
     /// A drag of the scrubber shows the stock at that moment, backwards

@@ -304,6 +304,16 @@ fn rows(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
     );
     if let Some(built) = app.sim_built().filter(|_| !refused) {
         let rows = sim::rows(app.project(), strings, built, state.sim.time_s);
+        // Stopped at the glue-up of an Inlay on the model's surface
+        // (carved-inlay addendum, capability 212): what to do now, on
+        // the information tone, as the turn's row says it.
+        if state.sim.at_glue_up
+            && let Some(step) = dc_job::summary::glue_up_instruction(app.project())
+        {
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::symmetric(16, 4))
+                .show(ui, |ui| crate::panels::export::turn_row(ui, &step));
+        }
         ui.spacing_mut().item_spacing.y = 0.0;
         // The turn of a two-sided job, a row of its own between the
         // sides, as Program Details has it.

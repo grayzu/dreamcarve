@@ -899,3 +899,13 @@ pub fn rows(app: &App) -> Vec<ListRow> {
         })
         .collect()
 }
+
+/// Whether a *Glue-up* divider follows operation `id` in the list
+/// (carved-inlay addendum, capability 213): it is an enabled Inlay on
+/// the model's surface, whose glue-up divides the stock's programs.
+#[must_use]
+pub fn glue_up_after(project: &Project, id: &OperationId) -> bool {
+    project.operations.iter().any(|op| {
+        matches!(op, Operation::Inlay(inlay) if inlay.id == *id && inlay.enabled && inlay.surface.is_some())
+    })
+}

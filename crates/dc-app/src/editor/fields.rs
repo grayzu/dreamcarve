@@ -75,6 +75,10 @@ pub enum Group {
     Setup,
     /// Depths, step-downs, allowances.
     Depth,
+    /// An Inlay's *On the model's surface* (carved-inlay addendum,
+    /// capability 213): the models, Raise, Surface margin, Clean-up pass
+    /// and Flush up.
+    Surface,
     /// An Inlay's male board (capability 68a; slice 14, #543).
     MaleBoard,
     /// How the cut covers its shapes.
@@ -97,9 +101,10 @@ impl Group {
     /// The groups in capability 66's order, the only order they render in,
     /// with an Inlay's Male board after Depth and its Cut-out before Order
     /// (capability 68's Inlay line, mock-up 06).
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Setup,
         Self::Depth,
+        Self::Surface,
         Self::MaleBoard,
         Self::Strategy,
         Self::Boundary,
@@ -116,6 +121,7 @@ impl Group {
         match self {
             Self::Setup => StrKey::EditorGroupSetup,
             Self::Depth => StrKey::EditorGroupDepth,
+            Self::Surface => StrKey::EditorGroupSurface,
             Self::MaleBoard => StrKey::EditorGroupMaleBoard,
             Self::Strategy => StrKey::EditorGroupStrategy,
             Self::Boundary => StrKey::EditorGroupBoundary,
@@ -136,6 +142,7 @@ impl Group {
         let group = match self {
             Self::Setup => "setup",
             Self::Depth => "depth",
+            Self::Surface => "surface",
             Self::MaleBoard => "male_board",
             Self::Strategy => "strategy",
             Self::Boundary => "boundary",
@@ -337,6 +344,16 @@ pub enum FieldKind {
     PicturePicker,
     /// Instances, by id: the Targets group.
     InstanceList,
+    /// The models a carve on the model's surface follows, by instance id
+    /// (an Inlay's `surface.models`; carved-inlay addendum, capability
+    /// 213): a dropdown ticked from [`super::carved::offered_models`],
+    /// shown only when the project has more than one model.
+    ModelList,
+    /// A V-Carve's *On the model's surface* (`surface_models`): a switch,
+    /// on while the list names a model; on, it names the models under
+    /// the design ([`super::carved::models_under`]), off, none; and the
+    /// models' dropdown under it when there is a choice.
+    SurfaceSwitch,
     /// The closed shapes that draw an Inlay's male band edge, by instance
     /// id (`boundary`, format 26; capability 68): a dropdown of
     /// [`super::offered_boundaries`] under *None*, which leaves the band
@@ -1568,6 +1585,15 @@ const V_CARVE: &[Row] = &[
         StrKey::EditorFieldStartPlaneCleared,
         StrKey::EditorFieldStartPlaneClearedHelp,
     ),
+    // On the model's surface (carved-inlay addendum, capability 213):
+    // the switch, and the models under it when there is a choice.
+    row(
+        Group::Surface,
+        "surface_models",
+        FieldKind::SurfaceSwitch,
+        StrKey::EditorFieldOnSurface,
+        StrKey::EditorFieldVcarveOnSurfaceHelp,
+    ),
     THROUGH_CUT_ALLOWANCE,
     // Its clearing passes' depth passes: a carve without one has none.
     Row {
@@ -1672,6 +1698,20 @@ pub const CLEARING_PASS: &[Row] = &[
     ),
 ];
 
+/// What turning on an Inlay's *On the model's surface* writes
+/// (capability 205): Raise 6 mm, the margin and the clean-up unset, Flush
+/// up on, and the models under the design, which the switch fills in
+/// from the operation ([`super::carved::models_under`]).
+fn surface_template(_project: &Project) -> Value {
+    json!({
+        "models": [],
+        "raise_mm": dc_project::InlaySurface::RAISE_MM,
+        "margin_mm": null,
+        "clean_up_mm": null,
+        "flush_up": true,
+    })
+}
+
 /// An Inlay's cut-out as it is switched on (the Inlay chapter's "Cutting
 /// the plug free"): the project's smallest flat end mill (the first
 /// listed of equals; `""` with none, which validation names), no tabs,
@@ -1751,6 +1791,52 @@ const INLAY: &[Row] = &[
         applies: Some(has_clearing_or_cut_out),
         ..DEPTH_PASSES
     },
+    // On the model's surface (carved-inlay addendum, capability 213):
+    // off at `null`; on, the pocket follows the carved relief and the
+    // male its surface turned over.
+    row(
+        Group::Surface,
+        "surface",
+        FieldKind::Toggle(surface_template),
+        StrKey::EditorFieldOnSurface,
+        StrKey::EditorFieldOnSurfaceHelp,
+    ),
+    // Shown only when there is a choice ([`super::carved::picks_models`]).
+    row(
+        Group::Surface,
+        "surface.models",
+        FieldKind::ModelList,
+        StrKey::EditorFieldSurfaceModels,
+        StrKey::EditorFieldSurfaceModelsHelp,
+    ),
+    row(
+        Group::Surface,
+        "surface.raise_mm",
+        FieldKind::Length,
+        StrKey::EditorFieldRaise,
+        StrKey::EditorFieldRaiseHelp,
+    ),
+    row(
+        Group::Surface,
+        "surface.margin_mm",
+        FieldKind::SwitchedLength,
+        StrKey::EditorFieldSurfaceMargin,
+        StrKey::EditorFieldSurfaceMarginHelp,
+    ),
+    row(
+        Group::Surface,
+        "surface.clean_up_mm",
+        FieldKind::SwitchedLength,
+        StrKey::EditorFieldCleanUp,
+        StrKey::EditorFieldCleanUpHelp,
+    ),
+    row(
+        Group::Surface,
+        "surface.flush_up",
+        FieldKind::Checkbox,
+        StrKey::EditorFieldFlushUp,
+        StrKey::EditorFieldFlushUpHelp,
+    ),
     row(
         Group::Depth,
         "male_board",
