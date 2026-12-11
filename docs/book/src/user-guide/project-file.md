@@ -765,7 +765,7 @@ its `z_top_mm` and `z_bottom_mm` in height.
 | `id` | `"m1"`, `"m2"`, …, unique among the models (`duplicate_model_id`). A definition's `model` names it. |
 | `name` | Your name for it. |
 | `source` | Where the model came from, or `null`: the file's `path` (relative to the project file, with `/`, when the file is beside or below it; absolute otherwise), its length in `bytes`, the FNV-1a hash of its contents as 16 hex digits (`fnv1a_64`), which `body` of the file the model is, and `follow`, whether the model is updated without asking when the file changes. Nothing that is cut reads it. A `path` on a network (`\\host\…`, `//host/…`), a device path, or a relative one that leaves the project's folder is never opened unless you name the file: the warning `model_source_not_followed`. |
-| `shape` | What the model is: `kind` is `"mesh"` or `"heightmap"`, with the fields below. |
+| `shape` | What the model is: `kind` is `"mesh"`, `"heightmap"` or `"contour"` (from format 34), with the fields below. |
 
 A mesh's fields:
 
@@ -791,6 +791,25 @@ A heightmap's fields:
 | `smoothing_px` | The radius, in pixels, the picture is smoothed by before it is read (the standard deviation of a Gaussian), from 0 to 50 (`heightmap_smoothing_range` otherwise). `0.0` is none. |
 | `value_range` | `null`, or `[lowest, highest]`: the values black and white stood for in a source of measured heights. For you to read; it changes no height. |
 | `picture` | `png_base64`: an 8- or 16-bit grayscale PNG (`heightmap_not_grayscale` otherwise), base64-encoded with padding, on one line. At most 8192 pixels a side (`model_unreadable`). Smoothing and the curve are applied when it is read; the stored picture is never changed. |
+
+A contour heightmap's fields (format 34; [Models](models.md#contour-heightmaps)):
+
+| Field | Meaning |
+| --- | --- |
+| `width_mm`, `height_mm` | The drawing's page as placed, in millimetres, each above 0. |
+| `group_by` | `"colour"`, `"layer"`, `"path"` or `"file"`: how the drawing's paths are told apart into regions. |
+| `inverted` | `true`: each region painted over another stands deeper (*Regions go down*). |
+| `margin_mm` | The Band margin, 0 or more. |
+| `rest` | `"bottom"`, `"top"`, or `null`, which follows `inverted`: the bottom going up, the Top going down. |
+| `custom` | `true`: each row's `place` is its height; `false`: the levels are spaced evenly. |
+| `rows` | The regions in stacking order, bottom first: each a `key` (the colour, group, path id or file name), `include`, and `place`, its custom height from 0 at the Top to 1 at the bottom, kept while it is left out. |
+| `rest_place` | The Rest's place under custom heights, as a row's. |
+| `more_sources` | The files after the first, for a model of one file a layer, each as `source`. |
+| `drawing` | The paths as read, in paint order, each with its file, id, fill colour, group and fill rule, and its closed loops in millimetres. Never rewritten by an edit. |
+
+The instance's `z_top_mm` and `z_bottom_mm` are its Top and Depth, as a
+heightmap's are. A level they put above the stock top or below its
+bottom is the error `contour_depth_out_of_stock`.
 
 ## `groups`
 

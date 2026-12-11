@@ -421,6 +421,17 @@ file is beside or below it.
   `--invert` (white is the lowest point, not the highest), `--gamma
   <G>` and `--smoothing <PX>`. The old `--white-at` and `--black-at`
   are refused with a message naming these. `--name <NAME>` names the model.
+  An SVG, or several, is a [contour
+  heightmap](models.md#contour-heightmaps): several make one model, one
+  region a file, in natural name order. It takes `--top`, `--depth`
+  (6 mm, 1/4 in in an inch project, or half the stock's thickness if
+  less, unless given), `--invert` (regions go down), `--width`, and
+  `--group colour|layer|path|file`, `--margin <MM>` (the Band margin),
+  `--rest bottom|top`, `--leave-out n,…` (regions to leave out by their
+  place in the stack, 1 the bottom), `--reverse` (the stack turned over)
+  and `--below-top d1,d2,…` (custom heights below the stock top, one
+  for each included region bottom first, then the Rest's). An `.eps`,
+  `.ps` or `.dxf` is refused by its name before it is read.
 - `model list <dcv>` shows each model's id, name, kind, size as placed,
   depth of its top below the stock top, source file, and the state of
   that file: `same` when it holds what the model was made from,
@@ -428,7 +439,10 @@ file is beside or below it.
   A missing file is not a problem: the project has its own copy. A
   path DreamCarve will not open by itself reads `network path, not
   followed`, `device path, not followed` or `outside the project's
-  folder, not followed` (see below).
+  folder, not followed` (see below). Under the table, each contour
+  heightmap's regions: `N KEY NAME INCLUDE BELOW_TOP_MM`, bottom of the
+  stack first, then `rest`, under a line that says how they are grouped
+  and whether they are spaced evenly or custom.
 - `model set <dcv> <model> …` changes one, named by its id or its name:
   `--size-x`, `--size-y` and `--size-z <MM>` scale the whole model, and
   with `--unlock` `--size-z` changes the height alone, which is how a
@@ -442,7 +456,12 @@ file is beside or below it.
   app's *Centre in thickness*: each instance of the model moves up or
   down, keeping its height, so that as much stock is left above it as
   below it. It cannot go with `--top`, and is refused, by name, for a
-  model taller than the stock and in a project with one side.
+  model taller than the stock and in a project with one side. A contour
+  heightmap also takes `--group`, `--margin`, `--rest`, `--reverse`,
+  `--space-evenly`, `--depth` and `--invert true|false`, and `--region
+  <N|rest>` with `--below-top <MM>` (a custom height), `--include` or
+  `--exclude`. Each is the app's edit of the same name, and a value that
+  cannot be used is refused with nothing written.
 - `model update <dcv> [model]` reads again every model file that has
   changed and replaces the models made from it. What you did to a model
   stays: where it is, its top, its turns, units and up axis, and every
@@ -457,7 +476,10 @@ file is beside or below it.
   model's file is read. When nothing has changed it says so and writes
   nothing; a file that is not found is noted and skipped; a file that no
   longer reads, or that is now a picture where it was a mesh, fails the
-  command with nothing written.
+  command with nothing written. A contour heightmap is read again from
+  each of its files that changed; the line says `regions changed: 1 of
+  6`, and the keys added and gone
+  ([Linked models](linked-models.md#contour-heightmaps)).
 - `model relink <dcv> <model> <file>` points a model at another file,
   for one that was moved or renamed; `--none` instead of a file forgets
   it. The model is not changed. It still remembers what it was made

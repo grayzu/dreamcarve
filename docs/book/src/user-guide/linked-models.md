@@ -103,6 +103,29 @@ place in the file.
   lid is left as it is*. Its model stays; delete it yourself if you no
   longer want it.
 
+## Contour heightmaps
+
+A [contour heightmap](models.md#contour-heightmaps) is read again from
+its SVG. One made of one file a layer is read again by `dreamcarve
+model update` from whichever of its files changed, each file keeping
+its own fingerprint; the app watches its first file. Its regions are matched to
+its rows by key: the colour, group, shape or file that names each.
+
+- **The keys match**, the same keys in the same stacking order: every
+  setting stays (Group by, the order, Include, Top, Depth, Invert, Band
+  margin, Rest and every custom height), only the shapes are new, and
+  the line says how many regions changed, *regions changed: 1 of 6*.
+- **A region is new**: it goes where the file puts it in the stack.
+  With even spacing the levels are spaced again; with custom heights it
+  stands at the height of the region beneath it, and the line names it,
+  *added: #ff0000*, so you can set its height.
+- **A region is gone**: it is listed, *gone: #8cc0dc*, and a custom
+  height it had is named with it, *(its custom height)*: nothing is
+  dropped without a word.
+
+**Update automatically** takes an update only when the keys match;
+one that adds or loses a region is offered, for you to look at first.
+
 ## Updating automatically
 
 Turn on **Update automatically** under a model's Source, and a change

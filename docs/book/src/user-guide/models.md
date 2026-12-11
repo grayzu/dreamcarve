@@ -2,8 +2,10 @@
 
 A **model** is a 3D shape in the project: the part you mean to carve,
 seen from above. It is either a **mesh**, the triangles of an STL, OBJ
-or 3MF file from a modelling program, or a **heightmap**, a grayscale
-picture whose brightness is height. A Surface Rough and a Surface
+or 3MF file from a modelling program, a **heightmap**, a grayscale
+picture whose brightness is height, or a [contour
+heightmap](#contour-heightmaps), an SVG's stacked filled regions each at
+one height. A Surface Rough and a Surface
 Finish cut models ([Surface Rough](surface-rough.md), [Surface
 Finish](surface-finish.md)); a Profile can cut round a model's outline
 as round any shape, with tabs.
@@ -13,8 +15,9 @@ and cuts on a computer that has never seen the file the model came
 from. It also remembers that file, so a model can follow its file when
 you change the design ([Linked models](linked-models.md)).
 
-[Carve a relief](../quick-start/relief.md) and [Carve a lake from a
-picture](../quick-start/lake.md) take a model from file to programs.
+[Carve a relief](../quick-start/relief.md), [Carve a lake from a
+picture](../quick-start/lake.md) and [Carve a layered
+map](../quick-start/layered-map.md) take a model from file to programs.
 
 ## Adding a model
 
@@ -30,6 +33,8 @@ The file's extension says what it is:
 | --- | --- |
 | `.stl` (binary or text), `.obj`, `.3mf` | A mesh |
 | `.tif`, `.tiff` | A heightmap: 8- or 16-bit gray, or 32-bit floating-point or signed heights |
+| `.svg` | A [contour heightmap](#contour-heightmaps). Dropped on the window, or given to the drawing entry points, an SVG is a drawing |
+| `.eps`, `.ps`, `.dxf` | Refused by name: save a layered map as SVG ([below](#eps-postscript-and-dxf)) |
 | `.png`, `.jpg`, `.jpeg` | A picture: a backdrop or a Photo V-Carve ([Images](images.md)). As a model only when you ask: **Add as a model instead…** at the foot of the picture sheet, **New from model…**, or on the command line `--depth` |
 
 Both kinds open the **model sheet**: the file, a line of facts (*STL ·
@@ -179,24 +184,144 @@ so.
 ## Contour heightmaps
 
 A **contour heightmap** is a heightmap made from an SVG's filled
-regions, a layered map drawn as stacked filled shapes, one height a
-layer. DreamCarve keeps the regions as vectors and works out the height
-at every point from them, so each floor is exactly its height and each
-wall stands where the drawn line is, within 0.01 mm.
+regions: a layered map drawn as stacked filled shapes, one height a
+layer, such as a lake chart or a mountain. DreamCarve keeps the regions
+as vectors and works out the height at every point from them, so each
+floor is exactly its height and each wall stands where the drawn line
+is, within 0.01 mm. [Carve a layered map](../quick-start/layered-map.md)
+takes one from file to program.
 
-Regions are told apart by their fill colour, their top-level group,
-each path, or each file (**Group by**). They are spaced evenly over the
-**Depth** below the **Top**, going up (each region painted over another
-stands higher) or, with **Invert**, going down. Round the drawing a
-**Band margin** lets the outermost layer reach past its contour, with
-round corners, and beyond that the **Rest** stands at the model's bottom
-or at its Top. A level that would stand above the stock top or below its
-bottom is an error that stops export (`contour_depth_out_of_stock`); it
-is never moved into the stock.
+### Adding one
 
-<!-- TODO(slice 41): Adding one from the model sheet and `model add`, the
-regions list, custom heights, one file a layer, and updating; with
-pictures of the sheet and the drawn solid. -->
+The model entry points read an SVG as a contour heightmap: **Add model**
+on the Design step, **File ▸ Add Model to Project…**, **New from
+model…**, and `dreamcarve model add`. The drawing entry points keep
+reading it as shapes: **File ▸ Add Drawing to Project…**, **New from
+drawing…**, `dreamcarve init`, and an SVG dropped on the window. A
+dropped SVG's sheet has **Add as a model instead…** at its foot, which
+opens the model sheet on the same file.
+
+The model sheet shows the model in 3D as it will stand, drawn from its
+regions, and a line of facts: how many files, the page's size, and how
+many regions, loops and vertices the drawing has. A file with no physical size (`px` or none)
+is read at 96 per inch, and the facts line says so. Shapes with no fill,
+text and pictures are listed in a note and left out.
+
+<!-- TODO(v0.7.1 pictures): the model sheet on the generated pond, going
+up, with Regions and heights folded. -->
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **Width** | the page's | The page's width on the stock; the height follows the drawing's proportions. |
+| **Top** | 0 | How far the highest level is below the stock top, as a picture heightmap's. |
+| **Depth** | 6 mm | From the highest level to the lowest. The levels are spaced evenly over it. |
+| **Invert** | off | Off, *Regions go up*: each region painted over another stands higher. On, *Regions go down*: each stands deeper. |
+| **Group by** | see below | How the filled shapes are told apart into regions. |
+| **Band margin** | 0 | How far the outermost layer reaches past the drawing's outer edge, with round corners. |
+| **Rest** | going up *Cleared to the bottom*, going down *Left at the Top* | What stands beyond the model's outline. |
+
+**Why up by default.** The file does not say whether a region painted
+on top is higher or deeper, so the sheet guesses up and shows it at
+once: a lake drawn as stacked sheets, lowest first, and a mountain
+drawn either way read right. A lake drawn as nested shapes, largest
+first, comes out as a hill: turn **Invert** on.
+
+**Group by.** *Colour* makes one region of each fill colour (after CSS
+classes and styles), *Layer* one of each top-level group (an Inkscape
+layer; shapes outside any group are *No layer*), *Shape* one of each
+shape, and *File* one of each file. The sheet starts at *File* for
+several files; for one, *Colour* when the drawing has more than one
+fill colour, else *Layer* when it has more than one group, else
+*Shape*.
+
+**Band margin and the Rest.** With a margin over 0 the outermost layer
+reaches that far past the drawing, its corners round, as an Inlay's
+band does. Beyond that the surface stands at the **Rest**: cleared to
+the model's bottom, or left at its Top. With the defaults the outermost
+contour is always a step: going up the Rest is one level below the
+lowest layer, and going down the land round the drawing is one level
+above the outermost layer. A Surface Rough's boundary decides how much
+of it is cut: *To the model's edge* cuts a ring one pass wide round
+the outline down to the Rest, and **The whole stock** clears all of the
+rest of the board to it ([Surface Rough](surface-rough.md)).
+
+*Going up.* An 18 mm board, Top 0, Depth 5, five nested layers, Band
+margin 3 mm, Rest cleared, roughed with *The whole stock*: six levels
+1 mm apart, the summit at the stock top, the lowest layer 4 mm down
+reaching 3 mm past its contour, and the rest of the board cleared to
+5 mm down.
+
+*Going down.* The same with Invert on and Rest *Cleared to the bottom*:
+a band 3 mm wide round the shoreline at the stock top, the layers 1 to
+5 mm down, and the rest cleared to 5 mm down: a dish with a rim. With
+the default Rest, *Left at the Top*, nothing round the lake is cut.
+
+### Regions and heights
+
+Under the settings, a line says how many regions there are and whether
+they are spaced evenly. **Regions and heights**, folded until you open
+it, lists each region in stacking order, bottom first: its swatch, its
+name, how many loops and how large it is, **Include**, and its height
+**Below top**. The arrows move a region up or down the stack; **Reverse
+order** turns the stack over, for files listed top first. Order says
+which region covers which; Invert keeps the order and turns the heights
+over. A region left out is as if it were not drawn: what is beneath it
+shows, and the levels are spaced again. The last region cannot be left
+out.
+
+Typing a height in **Below top** turns **custom heights** on: every
+region keeps the height it had, and the one typed moves. The Rest has a
+row of its own, *Rest of the stock*. A height typed past the Top or the
+bottom extends the range, Top or Depth reading back the new end, and
+the others keep their heights. **Space evenly** turns custom heights
+off again.
+
+A custom height belongs to its region, not to its place: it follows
+the region through a reorder, and a region left out and included again
+comes back at its own height. It is kept as a place in the range, from
+0 at the Top to 1 at the bottom, so a new **Top** moves every height by
+the same amount, a new **Depth** scales them about the Top, and
+**Invert** turns them over. Changing **Group by** spaces the levels
+evenly again.
+
+### After it is added
+
+Every setting is in the model's Properties under the same names, each
+change one undo step that the toolpaths follow. **Regions and heights**
+is folded there too. A level that would stand above the stock top or
+below its bottom is an error that stops export
+(`contour_depth_out_of_stock`), named at the field or the region's row;
+it is never moved into the stock. The Viewport and Simulate draw the
+model as the solid its regions make: each terrace flat at its height,
+each wall upright on its drawn line, the outline's sides down to a flat
+base.
+
+<!-- TODO(v0.7.1 pictures): Properties of the pond with Regions and
+heights open, a custom height typed; the pond in Simulate. -->
+
+A contour heightmap is a heightmap in every other way: it is placed and
+linked to its file as any model is, cut by a Surface Rough and a Surface
+Finish, and in a [two-sided](two-sided.md) project it is its flat base
+from below and carries no model tabs.
+
+### One file a layer
+
+A map that comes as one file a layer is one model: choose every file at
+once with `dreamcarve model add <dcv> L1.svg L2.svg …`. The files are
+taken in natural name order (`L2` before `L10`), one region a file,
+Group by *File*; reorder them in **Regions and heights**. Every file
+must be on the same page, within 0.01 mm, or it is refused naming the
+two pages (`contour_files_page_differs`). Each file is a source of the
+model.
+
+### EPS, PostScript and DXF
+
+DreamCarve reads layered maps as SVG only. An `.eps`, `.ps` or `.dxf`
+given to a model entry point is refused by its name, before it is
+read. Most layered maps also come as SVG. If yours does not, open it in
+a free vector program you run, such as Inkscape (**File ▸ Open**, then
+**File ▸ Save As… ▸ Plain SVG**), and add the SVG. A DXF given to **Add
+Drawing** is read as shapes, as always.
 
 ## Limits
 

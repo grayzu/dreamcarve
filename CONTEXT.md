@@ -155,6 +155,24 @@ stood for. Not a mesh, and not a bitmap.
 _Avoid_: Depth map, grayscale relief, bump map, height field (that is the
 simulation's internal grid), bitmap (a picture a Photo V-Carve carves)
 
+**Contour Heightmap**:
+A heightmap made from an SVG's closed, filled regions, grouped into
+height regions, each at one height; the surface at a point is the height
+of the topmost region over it, the band (Band margin wide, as an Inlay's)
+round the drawing at the outermost layer's level, and the Rest beyond;
+worked out from the regions themselves, never from a picture. Set by Top,
+Depth and Invert as a picture heightmap is, Invert saying whether a
+region painted on top stands lower; spaced evenly unless custom heights
+are set. Added and linked like any model.
+_Avoid_: Layered relief, vector heightmap, layer (a DXF's, or the
+Viewport's display toggles), level (a Surface Rough's), band (an Inlay's)
+
+**Height Region**:
+One row of a contour heightmap's table: the regions that share a key (a
+fill colour, a group, a path, a file), their place in the stacking order,
+whether they are included, and their height below the stock top.
+_Avoid_: Layer, tier, step
+
 **Outline**:
 A model's outline: what it covers seen from straight above, worked out
 from the model and stored as its definition's profiles. What the Viewport

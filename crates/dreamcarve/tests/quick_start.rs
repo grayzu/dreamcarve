@@ -2833,3 +2833,48 @@ fn spoon_quick_start_runs() {
         );
     }
 }
+
+const LAYERED_MAP: &str = "docs/book/src/quick-start/layered-map.md";
+
+/// The contour heightmap addendum's quick start, *Carve a layered map*:
+/// the generated pond added as a model going down, roughed with an end
+/// mill and Leave 0; the program's floors are the layers' heights and
+/// its step-downs, never below the deepest layer, and the simulated
+/// stock is clean.
+#[test]
+fn layered_map_quick_start_runs() {
+    let text = chapter_text(LAYERED_MAP);
+    for (needle, what) in [
+        ("--invert", "says which way the regions go"),
+        ("--depth 7.5", "says how deep the relief is"),
+        ("TODO(v0.7.1 pictures)", "marks the pictures to take"),
+    ] {
+        assert!(text.contains(needle), "{LAYERED_MAP} {what}");
+    }
+    let dir = run_chapter(
+        "layered_map_quick_start_runs",
+        &Run {
+            chapter: LAYERED_MAP,
+            drawing: ("tests/fixtures/contour/pond-nested-mm.svg", "pond.svg"),
+            swap: None,
+        },
+    );
+    assert_eq!(programs_in(&dir), ["pond.nc"]);
+    let program = std::fs::read_to_string(dir.join("pond.nc")).expect("program readable");
+    assert_surface_program("pond.nc", &program, 7.5, 1500.0, 500.0);
+    let moves = dc_gcode::parse_motion(&program).expect("program parses");
+    let mut floors: Vec<f64> = moves
+        .iter()
+        .filter(|m| m.kind.is_cut())
+        .filter_map(|m| m.to.z)
+        .map(|z| (z * 1000.0).round() / 1000.0)
+        .collect();
+    floors.sort_by(f64::total_cmp);
+    floors.dedup();
+    for layer in [-7.5, -6.0, -4.5, -3.0, -1.5] {
+        assert!(floors.contains(&layer), "no floor at {layer}: {floors:?}");
+    }
+    let (code, report) = dreamcarve(&dir, &["simulate", "pond.dcv", "--quality", "draft"]);
+    assert_eq!(code, Some(0), "{report}");
+    assert!(report.contains("No gouges"), "{report}");
+}
