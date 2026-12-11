@@ -662,6 +662,132 @@ pub fn check_in_design(
     Ok(Limits::of(rule)?.check(toolpath, tip, rule.carved.grid(), tolerance_mm))
 }
 
+/// How far a flattened outline may stand from its arcs when
+/// [`cells_inside`] sorts the cells by it, mm.
+const INSIDE_FLATTEN_MM: f64 = 1e-3;
+
+/// Whether the middle of each of `grid`'s cells (row by row, `j · nx +
+/// i`) is inside one of `regions`, exactly as [`Region::contains_point`]
+/// says, without asking it of every cell: each row is filled between
+/// the crossings of the outlines flattened within [`INSIDE_FLATTEN_MM`]
+/// (even-odd, region by region), and only the cells whose middle lies
+/// within twice that of a flattened edge, where the flattening could
+/// sort them otherwise, are asked of the regions themselves.
+#[must_use]
+pub fn cells_inside(grid: &HeightGrid, regions: &[Region]) -> Vec<bool> {
+    let (nx, ny) = (grid.nx() as usize, grid.ny() as usize);
+    let mut inside = vec![false; nx * ny];
+    if nx == 0 || ny == 0 {
+        return inside;
+    }
+    let c = grid.cell_mm();
+    let origin = grid.origin();
+    let middle = |i: usize, j: usize| {
+        #[allow(clippy::cast_possible_truncation, reason = "a grid's index fits u32")]
+        let cell = grid.cell_rect(i as u32, j as u32);
+        Point::new(
+            (cell.min.x + cell.max.x) / 2.0,
+            (cell.min.y + cell.max.y) / 2.0,
+        )
+    };
+    let band_mm = 2.0 * INSIDE_FLATTEN_MM;
+    let mut doubtful = vec![false; nx * ny];
+    // The index range of cells whose middle may lie within `lo..=hi`
+    // along one axis, middles at `start + (k + ½)·c`.
+    let span = |lo: f64, hi: f64, start: f64, n: usize| -> Option<(usize, usize)> {
+        let first = ((lo - start) / c - 0.5).floor().max(0.0);
+        let last = ((hi - start) / c - 0.5).ceil();
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            clippy::cast_precision_loss,
+            reason = "held within the grid by the comparisons"
+        )]
+        {
+            if last < 0.0 || first > (n - 1) as f64 {
+                return None;
+            }
+            Some((first as usize, (last as usize).min(n - 1)))
+        }
+    };
+    for region in regions {
+        let rings: Vec<Vec<Point>> = std::iter::once(region.outer())
+            .chain(region.holes())
+            .map(|contour| {
+                contour
+                    .polyline()
+                    .with_arcs_flattened(INSIDE_FLATTEN_MM)
+                    .vertices()
+                    .iter()
+                    .map(|v| v.point())
+                    .collect()
+            })
+            .collect();
+        let edges = || {
+            rings.iter().flat_map(|ring| {
+                (0..ring.len())
+                    .filter_map(move |k| Some((*ring.get(k)?, *ring.get((k + 1) % ring.len())?)))
+            })
+        };
+        for (j, row) in inside.chunks_mut(nx).enumerate() {
+            let y = middle(0, j).y;
+            let mut crossings: Vec<f64> = edges()
+                .filter(|(a, b)| (a.y > y) != (b.y > y))
+                .map(|(a, b)| a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x))
+                .collect();
+            crossings.sort_by(f64::total_cmp);
+            for &[from, to] in crossings.as_chunks::<2>().0 {
+                let Some((i0, i1)) = span(from, to, origin.x, nx) else {
+                    continue;
+                };
+                for (i, cell) in row.iter_mut().enumerate().take(i1 + 1).skip(i0) {
+                    let x = middle(i, j).x;
+                    if x > from && x < to {
+                        *cell = true;
+                    }
+                }
+            }
+        }
+        for (a, b) in edges() {
+            let (Some((i0, i1)), Some((j0, j1))) = (
+                span(a.x.min(b.x) - band_mm, a.x.max(b.x) + band_mm, origin.x, nx),
+                span(a.y.min(b.y) - band_mm, a.y.max(b.y) + band_mm, origin.y, ny),
+            ) else {
+                continue;
+            };
+            for j in j0..=j1 {
+                for i in i0..=i1 {
+                    let p = middle(i, j);
+                    let (dx, dy) = (b.x - a.x, b.y - a.y);
+                    let l2 = dx * dx + dy * dy;
+                    let t = if l2 > 0.0 {
+                        (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    if p.distance_to(Point::new(a.x + dx * t, a.y + dy * t)) <= band_mm
+                        && let Some(slot) = doubtful.get_mut(j * nx + i)
+                    {
+                        *slot = true;
+                    }
+                }
+            }
+        }
+    }
+    for j in 0..ny {
+        for i in 0..nx {
+            let k = j * nx + i;
+            if doubtful.get(k).copied().unwrap_or(false)
+                && let Some(slot) = inside.get_mut(k)
+            {
+                let p = middle(i, j);
+                *slot = regions.iter().any(|r| r.contains_point(p));
+            }
+        }
+    }
+    inside
+}
+
 /// S35's limits over a carved surface's cells, worked out once
 /// ([`Limits::of`]) and asked of any number of moves
 /// ([`Limits::check`]): the export safety pass holds every block of a
@@ -687,7 +813,7 @@ impl Limits {
         let grid = rule.carved.grid();
         let c = grid.cell_mm();
         let grown = offset_regions(rule.design, c * std::f64::consts::FRAC_1_SQRT_2)?;
-        let bounds = bounds_of(&grown);
+        let inside = cells_inside(grid, &grown);
         let (nx, ny) = (grid.nx(), grid.ny());
         let mut least = vec![f64::NAN; nx as usize * ny as usize];
         let mut highest = f64::NEG_INFINITY;
@@ -695,18 +821,10 @@ impl Limits {
             for i in 0..nx {
                 let Some(z) = grid.z_mm(i, j) else { continue };
                 let z = z + rule.carved.leave_mm();
-                let cell = grid.cell_rect(i, j);
-                let middle = Point::new(
-                    (cell.min.x + cell.max.x) / 2.0,
-                    (cell.min.y + cell.max.y) / 2.0,
-                );
-                let near = bounds.is_some_and(|b| {
-                    middle.x >= b.min.x
-                        && middle.x <= b.max.x
-                        && middle.y >= b.min.y
-                        && middle.y <= b.max.y
-                });
-                let outside = !near || !grown.iter().any(|r| r.contains_point(middle));
+                let outside = !inside
+                    .get(j as usize * nx as usize + i as usize)
+                    .copied()
+                    .unwrap_or(false);
                 let limit = if outside {
                     z - rule.below_mm
                 } else {

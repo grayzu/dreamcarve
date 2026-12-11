@@ -499,3 +499,39 @@ fn sigma_is_the_identity_on_a_level_surface() {
     }
     let _ = RunLabel::Main;
 }
+
+/// [`cells_inside`] sorts every cell as [`Region::contains_point`]
+/// does: a star with a square hole, grown by 1.3 mm (its corners
+/// arcs), and a second star beside it, on a grid of 0.04 mm cells.
+#[test]
+fn cells_inside_agrees_with_contains_point() {
+    let contours = vec![
+        dc_geometry::Contour::new(star(Point::new(10.0, 10.0), 16.0)).unwrap(),
+        dc_geometry::Contour::new(dc_geometry::Polyline::rect(Point::new(8.5, 8.5), 3.0, 3.0))
+            .unwrap(),
+        dc_geometry::Contour::new(star(Point::new(24.0, 9.0), 8.0)).unwrap(),
+    ];
+    let regions = dc_geometry::nest(contours).unwrap().0;
+    let grown = offset_regions(&regions, 1.3).unwrap();
+    let area = Rect {
+        min: Point::new(-1.0, -1.5),
+        max: Point::new(31.0, 21.0),
+    };
+    let grid = HeightGrid::from_fn(area, 0.04, |_| Some(0.0)).unwrap();
+    let inside = cells_inside(&grid, &grown);
+    let mut count = 0;
+    for j in 0..grid.ny() {
+        for i in 0..grid.nx() {
+            let cell = grid.cell_rect(i, j);
+            let p = Point::new(
+                (cell.min.x + cell.max.x) / 2.0,
+                (cell.min.y + cell.max.y) / 2.0,
+            );
+            let want = grown.iter().any(|r| r.contains_point(p));
+            let got = inside[j as usize * grid.nx() as usize + i as usize];
+            assert_eq!(got, want, "{p:?}");
+            count += usize::from(want);
+        }
+    }
+    assert!(count > 50_000, "{count}");
+}

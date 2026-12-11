@@ -177,14 +177,14 @@ pub fn male_of(project: &Project, op: &InlayOp) -> Result<Male, CamError> {
     let grid = carved.grid();
     let (nx, ny) = (grid.nx(), grid.ny());
     let mut range = (f64::INFINITY, f64::NEG_INFINITY);
+    let in_area = super::cells_inside(grid, &area);
     for j in 0..ny {
         for i in 0..nx {
-            let cell = grid.cell_rect(i, j);
-            let middle = Point::new(
-                (cell.min.x + cell.max.x) / 2.0,
-                (cell.min.y + cell.max.y) / 2.0,
-            );
-            if !area.iter().any(|r| r.contains_point(middle)) {
+            if !in_area
+                .get(j as usize * nx as usize + i as usize)
+                .copied()
+                .unwrap_or(false)
+            {
                 continue;
             }
             if let Some(z) = grid.z_mm(i, j) {
