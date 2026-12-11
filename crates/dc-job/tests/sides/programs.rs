@@ -1899,3 +1899,170 @@ fn a_bottom_inlays_carve_facts_are_the_mirrored_drawings() {
         assert_eq!(got, want, "{}", flip.describe());
     }
 }
+
+/// The passes of `toolpath`, an open path's Profile with no tab and no
+/// lead: each pass is one run of cutting moves at one Z with some
+/// travel in plan, and is given by where it starts in plan and its Z.
+fn passes_of(toolpath: &Toolpath) -> Vec<(Point, f64)> {
+    let mut passes: Vec<(Point, f64)> = Vec::new();
+    let mut in_pass = false;
+    for pair in toolpath.moves.windows(2) {
+        let (from, mv) = (pair[0].to, pair[1]);
+        let level = mv.feed_mm_min.is_some()
+            && (mv.to.z - from.z).abs() <= 1e-9
+            && from.xy().distance_to(mv.to.xy()) > 1e-9;
+        if level && !in_pass {
+            passes.push((from.xy(), from.z));
+        }
+        in_pass = level;
+    }
+    passes
+}
+
+/// Holds `on`, the passes of an open path cut with *Alternate
+/// direction*, to `off`, the same Profile's without: as many, at the
+/// same depths, each starting at the end the one before ended (so at
+/// alternate ends), the last where every pass of `off` starts: in the
+/// Direction.
+fn assert_alternates(on: &[(Point, f64)], off: &[(Point, f64)], what: &str) {
+    assert_eq!(on.len(), off.len(), "{what}: {on:?} {off:?}");
+    assert!(on.len() >= 2, "{what}: {on:?}");
+    let way = off[0].0;
+    assert!(
+        off.iter().all(|(p, _)| p.distance_to(way) <= 1e-6),
+        "{what}: without it every pass starts at one end: {off:?}"
+    );
+    for (k, ((p, z), (_, z_off))) in on.iter().zip(off).enumerate() {
+        assert!((z - z_off).abs() <= 1e-9, "{what}: pass {k} at {z}");
+        let from_last = on.len() - 1 - k;
+        let at_way = p.distance_to(way) <= 1e-6;
+        assert_eq!(at_way, from_last % 2 == 0, "{what}: pass {k} of {on:?}");
+    }
+}
+
+/// An open-path Profile `k` of `i4` cut `side`, Climb, `depth` with a
+/// through-cut allowance of 0.5 mm, 4 mm a pass, *Alternate direction*
+/// as `alternate`, no tab.
+fn alternating(side: Side, depth: Depth, alternate: bool) -> dc_project::ProfileOp {
+    let mut op = profile("k", "i4");
+    op.side = side;
+    op.direction = CutDirection::Climb;
+    op.tabs = None;
+    op.depth = Some(depth);
+    op.step_down_mm = Some(4.0);
+    op.through_cut_allowance_mm = 0.5;
+    op.alternate_direction = alternate;
+    op
+}
+
+/// Acceptance 233 from the bottom (both-ways addendum, capability 203,
+/// S30): an open path's Profile with *Alternate direction*, Left, Right
+/// and On line, in three passes, cut on the bottom side is the top-side
+/// Profile of the drawing mirrored by hand, move for move, for both
+/// flips; and that Profile's passes alternate, the last in Direction.
+#[test]
+fn alternate_bottom_side_mirrors_top() {
+    for flip in FLIPS {
+        for side in [Side::Left, Side::Right, Side::OnLine] {
+            let what = format!("{side:?}, {}", flip.describe());
+            let mut op = alternating(side, Depth::Mm(6.0), true);
+            op.step_down_mm = Some(2.0);
+            let bottom = with(
+                plaque(flip),
+                vec![Operation::Profile(op.clone()).with_face(Face::Bottom)],
+            );
+            let by_hand = mirrored_by_hand(&bottom);
+            let (got, want) = (toolpath_of(&bottom, "k"), toolpath_of(&by_hand, "k"));
+            assert_same_moves(&got, &want, 1e-6, &what);
+            let off = with(
+                by_hand.clone(),
+                vec![Operation::Profile(dc_project::ProfileOp {
+                    alternate_direction: false,
+                    ..op
+                })],
+            );
+            let (on, off) = (passes_of(&want), passes_of(&toolpath_of(&off, "k")));
+            assert_eq!(on.len(), 3, "{what}");
+            assert_alternates(&on, &off, &what);
+        }
+    }
+}
+
+/// The joined v0.7.1 (twins and through with both ways): an alternating
+/// open path cut Through, Leave 6 mm and To the middle, from either
+/// face, makes as many passes as the resolved depth asks at its step
+/// down, the deepest at the resolved depth, back and forth with the
+/// last in the Direction.
+#[test]
+fn alternate_follows_a_depth_from_the_stock() {
+    let flip = Flip::LeftToRight;
+    for depth in [
+        Depth::Through,
+        Depth::Leave { leave_mm: 6.0 },
+        Depth::Middle,
+    ] {
+        for face in [Face::Top, Face::Bottom] {
+            let what = format!("{depth:?} from the {face:?}");
+            let project = plaque(flip);
+            let resolved_mm = project
+                .stock
+                .resolve_depth_mm(Some(depth), 0.5)
+                .expect("resolves");
+            let on = with(
+                project.clone(),
+                vec![Operation::Profile(alternating(Side::Left, depth, true)).with_face(face)],
+            );
+            let off = with(
+                project,
+                vec![Operation::Profile(alternating(Side::Left, depth, false)).with_face(face)],
+            );
+            let (on, off) = (
+                passes_of(&toolpath_of(&on, "k")),
+                passes_of(&toolpath_of(&off, "k")),
+            );
+            let want = (resolved_mm / 4.0 - 1e-9).ceil();
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let want = want as usize;
+            assert_eq!(on.len(), want, "{what}: {on:?}");
+            let deepest = on.iter().map(|(_, z)| *z).fold(f64::INFINITY, f64::min);
+            assert!(
+                (deepest - (T - resolved_mm)).abs() <= 1e-9,
+                "{what}: the deepest pass at {deepest}"
+            );
+            assert_alternates(&on, &off, &what);
+        }
+    }
+}
+
+/// The joined v0.7.1: *Alternate direction* is a shared setting of a
+/// Profile's twin (twins design addendum, "Twins: shared and own"), so
+/// the twin made by *Copy to the other side* alternates too, its side
+/// Left made Right; from below its passes run back and forth with the
+/// last in the Direction, as the side's view sees it.
+#[test]
+fn a_twin_of_an_alternating_profile_alternates_from_below() {
+    let mut op = alternating(Side::Left, Depth::Mm(6.0), true);
+    op.step_down_mm = Some(2.0);
+    let project = with(plaque(Flip::LeftToRight), vec![Operation::Profile(op)]);
+    let (twinned, twin) =
+        dc_job::twins::copy_to_other_side(&project, &OperationId::new("k"), true).unwrap();
+    let Some(Operation::Profile(made)) = twinned.operations.iter().find(|o| o.id() == &twin) else {
+        panic!("the twin is a Profile");
+    };
+    assert_eq!(made.face, Face::Bottom);
+    assert!(made.alternate_direction, "shared, so copied");
+    assert_eq!(made.side, Side::Right, "an open path's side swaps");
+    let off = {
+        let mut project = twinned.clone();
+        for o in &mut project.operations {
+            if let Operation::Profile(p) = o {
+                p.alternate_direction = false;
+            }
+        }
+        project
+    };
+    let on = passes_of(&toolpath_of(&twinned, twin.as_str()));
+    let off = passes_of(&toolpath_of(&off, twin.as_str()));
+    assert_eq!(on.len(), 3);
+    assert_alternates(&on, &off, "the twin");
+}
