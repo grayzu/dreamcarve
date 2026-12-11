@@ -1033,6 +1033,11 @@ severity: Error
 field: operations[o1].depth_mm
 message: operation `Finish` (`o1`) is 18.5 mm deep, past the 18 mm stock and its through-cut allowance of 0.2 mm: make it Through, or set a depth of at most the thickness
 
+code: depth_short_of_through
+severity: Warning
+field: operations[o1].depth_mm
+message: operation `Finish` (`o1`) is 17.5 mm deep in 18 mm stock and leaves 0.5 mm above the far face: make it Through to cut through, or Leave that much to keep a skin
+
 code: depth_leave_past_stock
 severity: Error
 field: operations[o1].depth_mm

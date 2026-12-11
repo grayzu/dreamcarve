@@ -1061,6 +1061,13 @@ fn model_samples() -> Vec<Problem> {
             thickness_mm: 18.0,
             allowance_mm: 0.2,
         },
+        Problem::DepthShortOfThrough {
+            operation: op(),
+            name: name(),
+            depth_mm: 17.5,
+            thickness_mm: 18.0,
+            leaves_mm: 0.5,
+        },
         Problem::DepthLeavePastStock {
             operation: op(),
             name: name(),

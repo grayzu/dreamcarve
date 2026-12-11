@@ -2799,7 +2799,7 @@ went_short = "`{name}` went through at {depth} and now leaves {leaves}"
 make_through = "Make it Through"
 make_all_through = "Make all Through"
 past_stock = "{depth} is past the {thickness} stock and its through-cut allowance"
-short_of_through = "{depth} leaves {leaves} of the {thickness} stock above the far face"
+short_of_through = "{depth} deep, with {leaves} left above the far face of the {thickness} stock"
 leave_this_much = "Leave this much"
 
 # Twins in the window (twins-and-through capabilities 190 and 192–195):

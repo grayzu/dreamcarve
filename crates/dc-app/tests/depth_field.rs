@@ -281,7 +281,7 @@ fn short_of_through_offers_through_and_leave_this_much() {
     let fix = depth::fix(&p, &strings, profile(&p)).expect("a fix");
     assert_eq!(
         fix.text,
-        "17.50 mm leaves 0.50 mm of the 18.00 mm stock above the far face"
+        "17.50 mm deep, with 0.50 mm left above the far face of the 18.00 mm stock"
     );
     let labels: Vec<&str> = fix.actions.iter().map(|(l, _)| l.as_str()).collect();
     assert_eq!(labels, ["Make it Through", "Leave this much"]);
