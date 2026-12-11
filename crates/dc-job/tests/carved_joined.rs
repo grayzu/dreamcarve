@@ -260,6 +260,7 @@ fn heights_near(
     radius_mm: f64,
 ) -> (f64, f64) {
     let mut range = (f64::INFINITY, f64::NEG_INFINITY);
+    #[allow(clippy::cast_possible_truncation, reason = "a few dozen steps")]
     let steps = (2.0 * radius_mm / 0.5).ceil() as i32;
     for i in 0..=steps {
         for j in 0..=steps {

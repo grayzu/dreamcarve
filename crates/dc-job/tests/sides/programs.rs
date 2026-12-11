@@ -1936,7 +1936,7 @@ fn assert_alternates(on: &[(Point, f64)], off: &[(Point, f64)], what: &str) {
         assert!((z - z_off).abs() <= 1e-9, "{what}: pass {k} at {z}");
         let from_last = on.len() - 1 - k;
         let at_way = p.distance_to(way) <= 1e-6;
-        assert_eq!(at_way, from_last % 2 == 0, "{what}: pass {k} of {on:?}");
+        assert_eq!(at_way, from_last.is_multiple_of(2), "{what}: pass {k} of {on:?}");
     }
 }
 
