@@ -866,7 +866,7 @@ pub(crate) fn emit_with(
 /// (S22).
 ///
 /// A glue-up (S34; carved-inlay addendum, capability 211) divides its
-/// side's stock into two setups ([`glued_flags`]): the stock before it,
+/// side's stock into two setups (`glued_flags`): the stock before it,
 /// then that side's male board, then the stock after it; the other
 /// side's and the other male board are where they are without one.
 #[must_use]
