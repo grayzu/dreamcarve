@@ -1197,7 +1197,7 @@ fn softened_corners(
 /// [`CamError::Internal`] when a region's grown loops do not nest: an
 /// outer grown and its holes shrunk cannot cross. The region was once
 /// left out, and the corners it softens not warned of.
-fn grown(regions: &[Region], distance_mm: f64) -> Result<Vec<Region>, CamError> {
+pub(crate) fn grown(regions: &[Region], distance_mm: f64) -> Result<Vec<Region>, CamError> {
     let mut out = Vec::new();
     for region in regions {
         let mut loops = offset(region.outer(), distance_mm);

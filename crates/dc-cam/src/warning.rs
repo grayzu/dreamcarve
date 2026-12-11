@@ -316,6 +316,14 @@ pub enum WarningCode {
     /// not the one cut, since the top side is always cut first
     /// (two-sided functional spec, capability 165).
     SideOrder,
+    /// The carved surface under a carve on the model's surface is
+    /// steeper than 45° (carved-inlay addendum, capability 206), within
+    /// what its bit can follow: the glue gap across it is under 0.71 of
+    /// its height.
+    InlaySurfaceSteep,
+    /// An end mill clears a carve's curved floor (capability 207,
+    /// F4-4) and leaves steps over half the glue gap high.
+    InlayFloorStepped,
 }
 
 impl WarningCode {
@@ -399,6 +407,8 @@ impl WarningCode {
             Self::SurfaceFreesModel => "surface_frees_model",
             Self::PartOnOneTab => "part_on_one_tab",
             Self::SideOrder => "side_order",
+            Self::InlaySurfaceSteep => "inlay_surface_steep",
+            Self::InlayFloorStepped => "inlay_floor_stepped",
         }
     }
 }
@@ -1346,6 +1356,27 @@ pub enum Warning {
         /// The model both cut.
         instance: InstanceId,
     },
+    /// [`WarningCode::InlaySurfaceSteep`].
+    InlaySurfaceSteep {
+        /// The carve.
+        op: OperationId,
+        /// Where it is steepest, mm.
+        x_mm: f64,
+        /// Where it is steepest, mm.
+        y_mm: f64,
+        /// How steep, degrees.
+        slope_deg: f64,
+    },
+    /// [`WarningCode::InlayFloorStepped`].
+    InlayFloorStepped {
+        /// The carve.
+        op: OperationId,
+        /// The clearing pass's end mill.
+        tool: ToolId,
+        /// How high its steps are, mm: its step-over times the floor's
+        /// steepest slope under it.
+        step_mm: f64,
+    },
 }
 
 impl Warning {
@@ -1458,6 +1489,8 @@ impl Warning {
             Self::SurfaceFreesModel { .. } => WarningCode::SurfaceFreesModel,
             Self::PartOnOneTab { .. } => WarningCode::PartOnOneTab,
             Self::SideOrder { .. } => WarningCode::SideOrder,
+            Self::InlaySurfaceSteep { .. } => WarningCode::InlaySurfaceSteep,
+            Self::InlayFloorStepped { .. } => WarningCode::InlayFloorStepped,
         }
     }
 
@@ -1531,6 +1564,8 @@ impl Warning {
             | Self::SurfaceNoRoom { op, .. }
             | Self::SurfaceFreesModel { op, .. }
             | Self::SideOrder { rough: op, .. }
+            | Self::InlaySurfaceSteep { op, .. }
+            | Self::InlayFloorStepped { op, .. }
             | Self::InlayMaleBoardUnset { op } => Some(op),
             Self::OpenPathSkipped { .. }
             | Self::SideNeedsOpenPath { .. }
@@ -1624,6 +1659,8 @@ impl Warning {
             | Self::SurfaceFreesModel { .. }
             | Self::PartOnOneTab { .. }
             | Self::SideOrder { .. }
+            | Self::InlaySurfaceSteep { .. }
+            | Self::InlayFloorStepped { .. }
             | Self::InlayMaleBoardUnset { .. } => None,
         }
     }
@@ -2639,6 +2676,23 @@ impl fmt::Display for Warning {
             } => write!(
                 f,
                 "it roughs the bottom side of the model of instance `{instance}` and is listed before operation `{finish}`, the top side's finish of it; the top side is always cut first, with one turn of the stock, so the list shows an order that is not the one cut. Move it after the top side's operations"
+            ),
+            Self::InlaySurfaceSteep {
+                x_mm,
+                y_mm,
+                slope_deg,
+                ..
+            } => write!(
+                f,
+                "the carved surface under it is {}° steep at ({}, {}) mm: the bit follows it, but the glue gap across a slope that steep is under 0.71 of its height; a flatter place fits better",
+                rounded(*slope_deg, 1),
+                rounded(*x_mm, 2),
+                rounded(*y_mm, 2)
+            ),
+            Self::InlayFloorStepped { tool, step_mm, .. } => write!(
+                f,
+                "its clearing pass with end mill `{tool}` leaves steps up to {} mm high on the curved floor, more than half the glue gap; a ball nose or a smaller step-over leaves a smoother floor",
+                rounded(*step_mm, 2)
             ),
             Self::InlayMarginIgnored { field, .. } => write!(
                 f,

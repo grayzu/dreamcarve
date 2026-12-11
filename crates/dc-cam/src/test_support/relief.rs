@@ -68,14 +68,54 @@ pub fn relief(thickness_mm: f64, height_mm: f64) -> Project {
             ..tool_v_bit_90()
         },
         renamed(tool_tbn_fine(), "t4"),
+        Tool {
+            id: ToolId::new("t5"),
+            name: "3.175 mm end mill".into(),
+            diameter_mm: 3.175,
+            step_down_mm: Some(1.0),
+            step_over_fraction: Some(0.4),
+            ..tool_6_35_upcut()
+        },
+        renamed(tool_v_bit_90(), "t6"),
     ];
     let dome = shapes::hemisphere(RADIUS_MM, 48, 12);
+    with_model(
+        project,
+        dome.mesh(),
+        circle(RADIUS_MM),
+        thickness_mm,
+        height_mm,
+    )
+}
+
+/// A circle of `radius_mm` about the origin as a 48-sided outline.
+fn circle(radius_mm: f64) -> Polyline {
+    Polyline::new(
+        (0..48)
+            .map(|k| {
+                let a = 2.0 * PI * f64::from(k) / 48.0;
+                Vertex::line(radius_mm * a.cos(), radius_mm * a.sin())
+            })
+            .collect(),
+        true,
+    )
+}
+
+/// `project` with `mesh` as model `m1`, instance `relief` of `outline`,
+/// centred on [`MIDDLE`] with its top at the stock top and `height_mm`
+/// high, and the rough and the finish naming it.
+fn with_model(
+    mut project: Project,
+    mesh: &dc_geometry::TriMesh,
+    outline: Polyline,
+    thickness_mm: f64,
+    height_mm: f64,
+) -> Project {
     #[allow(
         clippy::cast_possible_truncation,
         reason = "a file holds single precision"
     )]
-    let positions: Vec<[f32; 3]> = dome
-        .mesh()
+    let positions: Vec<[f32; 3]> = mesh
         .positions()
         .iter()
         .map(|p| [p.x as f32, p.y as f32, p.z as f32])
@@ -90,19 +130,10 @@ pub fn relief(thickness_mm: f64, height_mm: f64) -> Project {
             flipped: false,
             turn_x_deg: 0.0,
             turn_y_deg: 0.0,
-            data: Arc::new(MeshData::from_buffers(&positions, dome.mesh().triangles())),
+            data: Arc::new(MeshData::from_buffers(&positions, mesh.triangles())),
         }),
         seen_from: dc_project::Face::Top,
     });
-    let outline = Polyline::new(
-        (0..48)
-            .map(|k| {
-                let a = 2.0 * PI * f64::from(k) / 48.0;
-                Vertex::line(RADIUS_MM * a.cos(), RADIUS_MM * a.sin())
-            })
-            .collect(),
-        true,
-    );
     place(
         &mut project,
         "relief",
@@ -141,6 +172,29 @@ pub fn relief(thickness_mm: f64, height_mm: f64) -> Project {
 #[must_use]
 pub fn dome() -> Project {
     relief(RADIUS_MM, RADIUS_MM)
+}
+
+/// A level block 60 mm square and 8 mm high, its top the stock top of a
+/// 100 × 100 × 19 mm stock, with the rough and the finish: a carved
+/// surface that is level everywhere.
+#[must_use]
+pub fn flat_top() -> Project {
+    let lens = relief(LENS_STOCK_MM, LENS_HEIGHT_MM);
+    let mut project = lens.clone();
+    project.models.clear();
+    project.instances.clear();
+    project.definitions.clear();
+    project.operations.clear();
+    let block = shapes::block(
+        dc_geometry::Point3::new(-RADIUS_MM, -RADIUS_MM, 0.0),
+        dc_geometry::Point3::new(RADIUS_MM, RADIUS_MM, LENS_HEIGHT_MM),
+    );
+    let outline = Polyline::rect(
+        Point::new(-RADIUS_MM, -RADIUS_MM),
+        2.0 * RADIUS_MM,
+        2.0 * RADIUS_MM,
+    );
+    with_model(project, &block, outline, LENS_STOCK_MM, LENS_HEIGHT_MM)
 }
 
 /// The lens: the dome 8 mm high, its top at the top of a 100 × 100 ×

@@ -1013,6 +1013,17 @@ impl Surface {
         })?)
     }
 
+    /// [`Surface::grid`] over `area` alone in cells of `cell_mm`: what a
+    /// carve on the model's surface measures its depths from
+    /// ([`crate::carved::CarvedSurface`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Surface::model_grid`].
+    pub(crate) fn heights_over(&self, area: Rect, cell_mm: f64) -> Result<HeightGrid, CamError> {
+        self.seen_over(area, cell_mm, self.mesh.as_ref())
+    }
+
     /// [`Surface::grid`] over `area` alone in cells of `cell_mm`, with
     /// `mesh` standing for the mesh targets: the triangles that reach
     /// `area`, or `None` when none does. What [`Refined`] makes a tile

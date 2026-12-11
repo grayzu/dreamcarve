@@ -1043,6 +1043,23 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
             },
             "it roughs the bottom side of the model of instance `i2` and is listed before operation `op3`, the top side's finish of it; the top side is always cut first, with one turn of the stock, so the list shows an order that is not the one cut. Move it after the top side's operations",
         ),
+        (
+            Warning::InlaySurfaceSteep {
+                op: op(),
+                x_mm: 62.5,
+                y_mm: 50.0,
+                slope_deg: 48.04,
+            },
+            "the carved surface under it is 48° steep at (62.5, 50) mm: the bit follows it, but the glue gap across a slope that steep is under 0.71 of its height; a flatter place fits better",
+        ),
+        (
+            Warning::InlayFloorStepped {
+                op: op(),
+                tool: ToolId::new("t5"),
+                step_mm: 0.412,
+            },
+            "its clearing pass with end mill `t5` leaves steps up to 0.41 mm high on the curved floor, more than half the glue gap; a ball nose or a smaller step-over leaves a smoother floor",
+        ),
     ]
 }
 
@@ -1133,7 +1150,9 @@ const fn next_code(code: WarningCode) -> Option<WarningCode> {
         C::SurfaceNoRoom => C::SurfaceFreesModel,
         C::SurfaceFreesModel => C::PartOnOneTab,
         C::PartOnOneTab => C::SideOrder,
-        C::SideOrder => return None,
+        C::SideOrder => C::InlaySurfaceSteep,
+        C::InlaySurfaceSteep => C::InlayFloorStepped,
+        C::InlayFloorStepped => return None,
     })
 }
 
@@ -1171,7 +1190,7 @@ fn every_warning_code_has_a_variant() {
         count += 1;
         code = next_code(c);
     }
-    assert_eq!(count, 76);
+    assert_eq!(count, 78);
 }
 
 #[test]

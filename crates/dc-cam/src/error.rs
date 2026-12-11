@@ -324,6 +324,85 @@ pub enum CamError {
         /// The kind in words: `Surface Rough` or `Surface Finish`.
         kind: &'static str,
     },
+    /// A carve on the model's surface (carved-inlay addendum, capability
+    /// 208) comes after no enabled Surface Finish on its face that names
+    /// its models and cuts the design's area, so its V-bit would meet
+    /// uncut stock. `finish` is the finish that names them but does not
+    /// reach every point of the area, when there is one.
+    #[error(
+        "operation `{op}` carves on the model's surface, but {}; carve the surface first: put it after a Surface Finish of those models that covers the design",
+        match finish {
+            Some(f) => format!("Surface Finish `{f}` does not cut all of the design's area"),
+            None => "no enabled Surface Finish before it names its models".to_owned(),
+        }
+    )]
+    InlaySurfaceNotCarved {
+        /// The carve.
+        op: OperationId,
+        /// The finish that names the models but falls short, if any.
+        finish: Option<OperationId>,
+    },
+    /// A carve on the model's surface reaches off the models it names
+    /// (capability 214): the design grown by the widest cut is not
+    /// wholly over them.
+    #[error(
+        "operation `{op}` carves on the model's surface, but its design, with the width the bit cuts, reaches off the models at ({x_mm:.2}, {y_mm:.2}) mm; move the design onto the models or name the model under it"
+    )]
+    InlaySurfaceOffModel {
+        /// The carve.
+        op: OperationId,
+        /// Where, mm.
+        x_mm: f64,
+        /// Where, mm.
+        y_mm: f64,
+    },
+    /// The carved surface under a carve is steeper than its bit's flank
+    /// can follow (capability 206): past `90° − α/2 − 5°`.
+    #[error(
+        "operation `{op}` carves on the model's surface, which is {slope_deg:.1}° steep at ({x_mm:.2}, {y_mm:.2}) mm, past the {limit_deg:.1}° its bit can follow without cutting outside the design; move the design to a flatter part, or use a narrower bit"
+    )]
+    InlaySurfaceTooSteep {
+        /// The carve.
+        op: OperationId,
+        /// Where, mm.
+        x_mm: f64,
+        /// Where, mm.
+        y_mm: f64,
+        /// The slope there, degrees.
+        slope_deg: f64,
+        /// The steepest the bit allows, degrees.
+        limit_deg: f64,
+    },
+    /// A V-Carve on the model's surface has a start depth: its depths
+    /// are measured from the carved surface, so it has none.
+    #[error(
+        "operation `{op}` carves on the model's surface, which its depths are measured from, so its start depth must be 0, not {start_depth_mm} mm"
+    )]
+    InlaySurfaceStartDepth {
+        /// The carve.
+        op: OperationId,
+        /// The start depth set, mm.
+        start_depth_mm: f64,
+    },
+    /// S35: a run of a carve on the model's surface would put its tool
+    /// below the carved surface outside the design, or below the floor
+    /// inside it. A defect if a generator makes it; the export safety
+    /// pass gives its own.
+    #[error(
+        "operation `{op}` would cut {below_mm:.3} mm below the carved surface or its floor at ({x_mm:.2}, {y_mm:.2}, {z_mm:.2}) mm, outside what it carves (S35); nothing was produced"
+    )]
+    CarveOffSurface {
+        /// The carve.
+        op: OperationId,
+        /// Where, mm.
+        x_mm: f64,
+        /// Where, mm.
+        y_mm: f64,
+        /// Where, mm.
+        z_mm: f64,
+        /// How far below, mm.
+        below_mm: f64,
+    },
     /// A surface operation of a project cut from two sides cuts round a
     /// model with a tab ([`dc_project::ModelTab`]) it cannot leave
     /// standing (two-sided functional spec, capability 163 and S29). An

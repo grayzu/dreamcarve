@@ -696,6 +696,28 @@ pub enum ExportError {
         /// for a rough, whose cutter is beside the model at its level.
         by_mm: Option<f64>,
     },
+    /// S35: a cutting move of a carve on the model's surface (a V-Carve
+    /// or an Inlay with *On the model's surface*) puts its bit below the
+    /// carved surface outside the design, or below the floor inside it,
+    /// by more than 0.01 mm. The point is the tool's tip, project space,
+    /// mm.
+    #[error(
+        "emitted line {line} takes operation `{op}`'s bit {below_mm:.3} mm below the carved surface outside its design, or below its floor, with its tip at X {x_mm:.3} Y {y_mm:.3} Z {z_mm:.3} (project space, mm); a carve on the surface stays in its design (S35)"
+    )]
+    OutsideCarve {
+        /// The carve.
+        op: OperationId,
+        /// 1-based line number in the program.
+        line: usize,
+        /// Where the tip is, project X, mm.
+        x_mm: f64,
+        /// Where the tip is, project Y, mm.
+        y_mm: f64,
+        /// Where the tip is, project Z, mm.
+        z_mm: f64,
+        /// How far below, mm.
+        below_mm: f64,
+    },
     /// S25: a cutting move of a surface operation puts the cutter in
     /// material the operation must keep: outside its boundary, in a shape
     /// it keeps out of, over a model it does not name, or in the wall of

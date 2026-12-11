@@ -25,6 +25,7 @@
 
 mod block;
 mod bore;
+pub mod carved;
 mod context;
 mod drill;
 mod engrave;
