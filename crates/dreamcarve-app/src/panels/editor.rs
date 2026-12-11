@@ -589,6 +589,33 @@ fn render(
             out.push(Action::run(offer.command));
         }
     }
+    // A depth from the stock with no thickness to resolve from, and a
+    // plain depth past the stock with *Make it Through* (capabilities
+    // 197 and 198): in place, nothing changed until a button is pressed.
+    if row.key == editor::depth::KEY {
+        if let Some(note) = editor::depth::shown(cx.project, cx.strings, cx.op)
+            .and_then(|shown| shown.needs_thickness)
+        {
+            row::hint(ui, &note);
+        }
+        if let Some(fix) = editor::depth::fix(cx.project, cx.strings, cx.op) {
+            let buttons: Vec<row::StripButton<'_>> = fix
+                .actions
+                .iter()
+                .enumerate()
+                .map(|(k, (label, _))| row::StripButton {
+                    label,
+                    help: label,
+                    primary: k == 0,
+                })
+                .collect();
+            if let Some(pressed) = row::info_strip(ui, &fix.text, &[], &buttons)
+                && let Some((_, command)) = fix.actions.get(pressed)
+            {
+                out.push(Action::run(command.clone()));
+            }
+        }
+    }
     if focused {
         if let Some(response) = &response {
             response.scroll_to_me(Some(egui::Align::Center));
@@ -658,6 +685,15 @@ pub(super) fn control(
         return Some(set_by_scallop(ui, cx, slot, id, &why, problems));
     }
     let name = cx.strings.get(slot.row.label);
+    // A depth that takes a choice: the field, the choice in front of it,
+    // and its ⋯ menu (twins-and-through capability 196).
+    if slot.key() == editor::depth::KEY
+        && matches!(slot.row.kind, FieldKind::Length)
+        && editor::depth::shown(cx.project, cx.strings, cx.op).is_some()
+    {
+        label(ui, cx, slot);
+        return depth_field(ui, cx, slot, id, problems, required, focused, out);
+    }
     match slot.row.kind {
         FieldKind::Length
         | FieldKind::Rate
@@ -728,6 +764,82 @@ pub(super) fn control(
             ))
         }
     }
+}
+
+/// The depth's field (twins-and-through capability 196): the choice in
+/// muted text in front of the resolved depth (*Through ·*), the plain
+/// length field, and at the row's end one quiet ⋯ button, the Targets
+/// row's form, whose menu ticks the chosen *Depth*, *Through*, *Leave at
+/// the bottom* or, two-sided, *To the middle*, each with its one-line
+/// meaning. *Leave at the bottom* puts the keyboard in the field.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one renderer's inputs, each read by some kind of row"
+)]
+fn depth_field(
+    ui: &mut Ui,
+    cx: &Cx<'_>,
+    slot: &Slot<'_>,
+    id: Id,
+    problems: &Problems,
+    required: bool,
+    focused: bool,
+    out: &mut Vec<Action>,
+) -> Option<egui::Response> {
+    let palette = Palette::current(ui);
+    if let Some(prefix) =
+        editor::depth::shown(cx.project, cx.strings, cx.op).and_then(|shown| shown.prefix)
+    {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(prefix)
+                    .text_style(TextStyle::Small)
+                    .color(palette.text_secondary),
+            )
+            .selectable(false),
+        );
+    }
+    let items = editor::depth::menu(cx.project, cx.strings, cx.op);
+    let room = (ui.available_width() - HEIGHT_PX - BUTTON_GAP_PX).max(0.0);
+    let response = ui
+        .allocate_ui(egui::vec2(room, HEIGHT_PX), |ui| {
+            typed(ui, cx, slot, id, problems, required, focused, out)
+        })
+        .inner;
+    if items.is_empty() {
+        return response;
+    }
+    let more = button(
+        ui,
+        ButtonSpec::new(ButtonKind::Quiet, "")
+            .icon(Icon::Ellipsis, theme::ICON_SMALL_PX)
+            .tooltip(cx.strings.get(StrKey::EditorDepthMenu))
+            .width(HEIGHT_PX),
+    );
+    egui::Popup::menu(&more).show(|ui| {
+        for item in &items {
+            let clicked = crate::shell::menu::option_item(ui, &item.label, item.ticked)
+                .on_hover_text(&item.line)
+                .clicked();
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&item.line)
+                        .text_style(TextStyle::Small)
+                        .color(palette.text_secondary),
+                )
+                .selectable(false),
+            );
+            if clicked {
+                let taken = editor::depth::choose(cx.project, cx.op, item.choice);
+                commit(ui, id.with("refused"), taken, out);
+                if item.choice == editor::depth::Choice::Leave {
+                    ui.memory_mut(|m| m.request_focus(id));
+                }
+                ui.close();
+            }
+        }
+    });
+    response
 }
 
 /// The label with its help and the `.dcv` field name (a clearing pass's

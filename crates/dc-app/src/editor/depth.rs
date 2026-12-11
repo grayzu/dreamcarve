@@ -78,13 +78,14 @@ fn middle_offered(project: &Project, op: &Operation) -> bool {
     project.stock.sides.is_two() && !matches!(op, Operation::Engrave(_))
 }
 
-/// A length in `units` with its suffix: `0.50 mm`.
+/// A length in `units` with its suffix, as the depth's words show it:
+/// `0.50 mm`, `0.020 in`.
 fn length(value_mm: f64, project_units: Units) -> String {
-    format!(
-        "{} {}",
-        units::summary_text(value_mm, project_units),
-        units::suffix(project_units)
-    )
+    let decimals = match project_units {
+        Units::Mm => 2,
+        Units::Inch => 3,
+    };
+    units::format(value_mm, project_units, decimals)
 }
 
 /// What the depth field of `op` shows beside its number; `None` for an
@@ -430,4 +431,49 @@ pub fn set_depths(
         changed.push(with_depth(op, Some(*depth))?);
     }
     Ok(Command::SetDepths(changed))
+}
+
+/// What the depth field offers to fix in place, and the commands of its
+/// buttons (capability 198): a plain depth past the stock and its
+/// allowance, *Make it Through*.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fix {
+    /// What is wrong, in a sentence.
+    pub text: String,
+    /// Each button's label and its command, one undo step each.
+    pub actions: Vec<(String, Command)>,
+}
+
+/// The fix the depth field of `op` offers in `project`, if any.
+#[must_use]
+pub fn fix(project: &Project, strings: &Strings, op: &Operation) -> Option<Fix> {
+    let Some(Depth::Mm(depth_mm)) = set_depth(op)? else {
+        return None;
+    };
+    let thickness_mm = project.stock.thickness_mm?;
+    let allowance_mm = op.through_cut_allowance_mm();
+    let units = project.display_units;
+    let through = || {
+        make_through(project, std::slice::from_ref(op.id()))
+            .ok()
+            .map(|command| {
+                (
+                    strings.get(StrKey::EditorDepthMakeThrough).to_owned(),
+                    command,
+                )
+            })
+    };
+    if depth_mm > thickness_mm + allowance_mm + EPS_MM {
+        return Some(Fix {
+            text: strings.fmt(
+                StrKey::EditorDepthPastStock,
+                &[
+                    ("depth", &length(depth_mm, units)),
+                    ("thickness", &length(thickness_mm, units)),
+                ],
+            ),
+            actions: through().into_iter().collect(),
+        });
+    }
+    None
 }

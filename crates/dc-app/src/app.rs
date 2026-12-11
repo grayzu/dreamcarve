@@ -100,6 +100,10 @@ pub struct App {
     /// The settings the last command reset, when it switched the
     /// post-processor (functional spec, capability 62).
     last_resets: Vec<SettingReset>,
+    /// The thickness before the last change of it in the window, while
+    /// no command but a depth's has followed (twins-and-through
+    /// capability 198): what the Stock step's list compares with.
+    thickness_was_mm: Option<f64>,
     /// What the Viewport draws, rebuilt with the snapshot and the results.
     /// What the session knows of the models' source files (phase 7,
     /// capability 137). Session state: never saved, and empty for a
@@ -164,6 +168,7 @@ impl App {
             hints: Vec::new(),
             source_map: None,
             last_resets: Vec::new(),
+            thickness_was_mm: None,
             links: crate::links::Links::default(),
             scene: Scene::default(),
             face: dc_project::Face::Top,
@@ -275,6 +280,7 @@ impl App {
         self.notes.clear();
         self.source_map = None;
         self.last_resets.clear();
+        self.thickness_was_mm = None;
         self.replaced += 1;
         // Another project is looked at from its top.
         self.face = dc_project::Face::Top;
@@ -723,6 +729,15 @@ impl App {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
+        // The thickness a change in the window started from, kept while
+        // the Stock step's *Make it Through* buttons are pressed.
+        self.thickness_was_mm = match &command {
+            Command::SetStock(stock) if stock.thickness_mm != before.stock.thickness_mm => {
+                self.thickness_was_mm.or(before.stock.thickness_mm)
+            }
+            Command::SetStock(_) | Command::SetDepths(_) => self.thickness_was_mm,
+            _ => None,
+        };
         let new_instances: Vec<InstanceId> = after
             .instances
             .iter()
@@ -770,6 +785,7 @@ impl App {
         }
         let label = self.history.undo()?;
         self.last_resets.clear();
+        self.thickness_was_mm = None;
         self.snapshot_changed();
         Some(label)
     }
@@ -782,6 +798,7 @@ impl App {
         }
         let label = self.history.redo()?;
         self.last_resets.clear();
+        self.thickness_was_mm = None;
         self.snapshot_changed();
         Some(label)
     }
@@ -793,6 +810,22 @@ impl App {
     #[must_use]
     pub fn last_resets(&self) -> &[SettingReset] {
         &self.last_resets
+    }
+
+    /// The operations whose plain depth went through at the thickness
+    /// before the last change of it in the window and does not now, for
+    /// the Stock step's list (twins-and-through capability 198). Empty
+    /// after any other command, an undo, a redo or an open: a project read
+    /// from a file has no old thickness to compare with.
+    #[must_use]
+    pub fn went_short(&self) -> Vec<crate::editor::depth::WentShort> {
+        let Some(was_mm) = self.thickness_was_mm else {
+            return Vec::new();
+        };
+        let now = self.history.current();
+        let mut before = now.clone();
+        before.stock.thickness_mm = Some(was_mm);
+        crate::editor::depth::went_short(&before, now)
     }
 
     /// The label undo would report, for the Edit menu.

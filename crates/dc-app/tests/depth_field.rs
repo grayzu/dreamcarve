@@ -249,3 +249,24 @@ fn went_short_list_and_make_through() {
     h.app.undo();
     assert_eq!(h.app.project(), &after);
 }
+
+/// The Stock step's list lives in the app: after the thickness is
+/// changed in the window, until another command; *Make it Through*
+/// takes its operation off it and keeps the rest.
+#[test]
+fn the_app_keeps_the_list_after_a_thickness_change() {
+    let mut before = sample(false, Some(Depth::Mm(12.0)));
+    before.stock.thickness_mm = Some(12.0);
+    let mut h = Harness::from_project(before.clone());
+    assert!(h.app.went_short().is_empty());
+    let mut stock = before.stock.clone();
+    stock.thickness_mm = Some(12.7);
+    h.run(Command::SetStock(stock)).unwrap();
+    assert_eq!(h.app.went_short().len(), 1);
+    let command = depth::make_through(h.app.project(), &[OperationId::new("o1")]).unwrap();
+    h.run(command).unwrap();
+    assert!(h.app.went_short().is_empty());
+    h.app.undo();
+    // An undo forgets the old thickness: nothing to compare with.
+    assert!(h.app.went_short().is_empty());
+}

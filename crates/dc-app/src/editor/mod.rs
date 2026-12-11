@@ -238,6 +238,15 @@ impl<'r> Slot<'r> {
                 .map(|v| number_text(self.row, v, project.display_units))
                 .unwrap_or_default()
         };
+        // A depth from the stock shows what it resolves to (S32): the
+        // choice itself is the muted prefix the panel draws.
+        if self.key == depth::KEY
+            && matches!(self.value(op), Some(Value::String(_) | Value::Object(_)))
+        {
+            return depth::shown_mm(project, op)
+                .map(|value_mm| number_text(self.row, value_mm, project.display_units))
+                .unwrap_or_default();
+        }
         match self.value(op) {
             Some(value @ Value::Number(_)) => number(&value),
             Some(Value::String(text)) => text,
@@ -294,7 +303,16 @@ impl<'r> Slot<'r> {
         op: &Operation,
         text: &str,
     ) -> Result<Option<Command>, CommandError> {
-        let value = parse(project, self.row, &self.key, text)?;
+        // The depth's words, read before the sums (capability 196).
+        let worded = if self.key == depth::KEY && matches!(self.row.kind, FieldKind::Length) {
+            depth::typed_value(project, op, text)?
+        } else {
+            None
+        };
+        let value = match worded {
+            Some(value) => value,
+            None => parse(project, self.row, &self.key, text)?,
+        };
         let empty = value.is_null();
         self.update(op, value).map_err(|e| {
             if empty {
