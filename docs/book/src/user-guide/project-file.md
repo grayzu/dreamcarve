@@ -132,7 +132,7 @@ The fields, in the order DreamCarve writes them:
 
 | Field | Meaning |
 | --- | --- |
-| `version` | Format version. This build writes `33`. |
+| `version` | Format version. This build writes `34`. |
 | `name` | The project name, written at the top of the program. `init` uses the drawing's file name. |
 | `display_units` | `"mm"` or `"inch"`: the units of the G-code (`G21` or `G20`), and of the depths `export` prints. A bare number in this file stays in millimetres either way; write `"0.5 in"` to give a value in inches ([Values with units](#values-with-units)). |
 | `flatten_tolerance_mm` | How far, at most, short straight moves may stray from a curve: more than 0 and at most 0.1. Default 0.01. `init` uses it when it imports the drawing; export uses it for the ramps of smooth tabs on curves. |
@@ -886,6 +886,7 @@ that changes the project). A file from a newer DreamCarve is refused.
 | 31 | Replaces an Engrave's `enter_fraction` and `leave_fraction` with `enter` and `leave`, in their place, which also take a distance from either end of the path or a point near which ([Engrave](engrave.md#where-the-bit-enters-and-leaves)). On upgrade `null` becomes `"auto"` and a number `f` becomes `{ "fraction": { "length_fraction": f } }`, so a version 30 file exports the same programs, byte for byte; an older DreamCarve refuses a version 31 file rather than drop where an Engrave enters. A version 30 file that already holds `enter` or `leave` is refused. |
 | 32 | Adds `post_processor.first_tool`, `tool_numbers` and `max_tool_number`, last in the block, set to `"set_current"`, `"as_numbered"` and `null` on upgrade: a program that changes tools starts with `M61 Q<n>` and writes each tool's own number, with no limit, as every older one did, so a version 31 file exports the same programs, byte for byte. `"tool_change"` starts it with a `T<n> M6` stop instead ([The first tool](post-processors.md#the-first-tool)); a new project numbers its tools in cut order, `"in_cut_order"` ([Tool numbers](post-processors.md#tool-numbers)). A version 31 file that already holds any of them is refused. It also adds `depth_passes` to every Profile, Pocket and Engrave, after `step_down_mm`, and to every V-Carve and Inlay, after `clearing`, set to `"full_steps_first"` on upgrade: full step-downs and the remainder last, as every older operation cut, so the programs stay the same; a new operation's is `"even"`. A version 31 file whose operation already holds it is refused. |
 | 33 | Adds `models`, after `bitmaps`, `[]` on upgrade: the meshes and heightmaps a project holds ([`models`](#models)), and with them a definition's `model` and the `"surface_rough"` and `"surface_finish"` operation kinds. An older file holds none of them, so the upgrade adds the empty list and changes nothing else; an older DreamCarve refuses a version 33 file as newer. Version 33 also holds the fields of a two-sided project ([Two sides](#two-sides)), each left out when it says nothing, so a project with one side saves the same file with or without them. |
+| 34 | Adds the `"contour"` model kind, a contour heightmap made from an SVG's filled regions ([`models`](#models)). An older file holds none, so the upgrade changes nothing but the version; a version 33 file that already holds one is refused. |
 
 ## What `check` reports
 

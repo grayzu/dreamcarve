@@ -5938,9 +5938,6 @@ impl Validator {
     /// once the model's own settings are sound, so the levels can be
     /// worked out.
     fn contour_levels(&mut self, p: &Project, inst: &FeatureInstance) {
-        if true {
-            return;
-        }
         let (Some(z_top_mm), Some(z_bottom_mm), Some(thickness_mm)) = (
             inst.z_top_mm,
             inst.z_bottom_mm,

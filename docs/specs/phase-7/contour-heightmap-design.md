@@ -251,22 +251,29 @@ each included row, the band's and the Rest's, by 174:
 
 **Format 34.** `CURRENT_VERSION` 34; `v33_to_v34` checks that no model
 is a `contour` (a version 33 file cannot hold one) and changes nothing
-else. A fixture `tests/fixtures/dcv/v33/contour-free.dcv` is not
-needed: the four v33 fixtures already committed are what the step is
-tested with, and they stay byte-identical on disk. A v34 fixture
-holding the generated pond's model, `tests/fixtures/dcv/v34/pond.dcv`,
-is written by `save` and loaded by the round-trip tests. Another v0.7.1
+else. As built (slice 40), following ADR-0002's rule that the format
+before the current one keeps its fixtures: the four v33 fixtures stay
+byte-identical on disk and are what the step is tested with
+(`migrate::tests::v33_to_v34_changes_nothing`), and the current
+version's are `tests/fixtures/dcv/v34/{sample, drawing, relief,
+two-sided}.dcv`, the same bytes but the version line, which the tests
+that read "the current fixture" now read. A test that compared a saved
+v33 file with its own bytes compares it with those bytes at 34
+(`at_current`, `at_34`). The pond's model is saved and loaded by
+`dc_job` `tests/contour.rs` (`the_pond_model_saves_and_loads_as_itself`)
+rather than committed as a `.dcv`. Another v0.7.1
 addendum may add its fields to 34 before `v0.7.1` is tagged; its step
 then joins this one, which changes nothing, so the two do not collide.
 
 **Validation** (new `Problem`s, each in `problem_snapshot.txt`):
-`ContourRegionsEmpty` (`contour_no_regions`: no row included, or no
-path), `ContourTooManyRegions` (`contour_too_many_regions`: over 256 rows,
-200,000 loops or 5,000,000 vertices), `ContourRowsMismatch` (a row
-whose key no path has, or a key with no row: a hand-edited file),
-`ContourPlaceRange` (a place that is not a finite number, or custom on
-with an included row or the Rest without one), `ContourMarginRange`
-(below 0, or not finite), and **S31** `ContourDepthOutOfStock`
+`ContourNoRegions` (`contour_no_regions`: no row included, or no
+path), `ContourTooManyRegions` (`contour_too_many_regions`: over 256
+regions or 200,000 loops; the vertex limit is the reader's),
+`ContourRowsMismatch` (a row whose key no path has, or a key with no
+row: a hand-edited file), `ContourSettingRange` (a place that is not
+a finite number, custom on with an included row or the Rest without
+one, or a margin below 0; one Problem for the three, as built), and
+**S31** `ContourDepthOutOfStock`
 (`contour_depth_out_of_stock`): for each instance, each included row's
 level, the band's and the Rest's, `z_bottom + f (z_top − z_bottom)`,
 above the stock top or below its bottom by more than `EPS_MM`; it names
@@ -389,8 +396,11 @@ Each place that matches on `Placed` takes it:
 4. With a margin over 0, `band = surround(F0, margin, 0, tol)` (round
    corners, as the Inlay's) united with `enclosed`; else `enclosed`.
    `footprint` = the outers of `F0 ∪ band`.
-5. `page_uncovered` = the page less the footprint has an area over
-   10⁻⁶ mm²; `band_shows` = the band has one.
+5. `page_uncovered` = the page less the footprint has a piece whose
+   mean width (twice its area over its perimeter) is at least 0.01 mm;
+   `band_shows` = the band has one. As built: an area test (10⁻⁶ mm²)
+   counted the sliver a page read through `f32` leaves along its edge,
+   and gave stacked sheets a seventh level.
 
 All at `BOUNDARY_TOLERANCE_MM` (0.001 mm) for straight edges; arcs are
 flattened at the import's 0.01 mm. Cost: 2 booleans a region, measured

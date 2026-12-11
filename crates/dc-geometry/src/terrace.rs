@@ -144,15 +144,6 @@ fn has_body(regions: &[Region]) -> bool {
 /// [`TERRACE_TOLERANCE_MM`].
 #[must_use]
 pub fn visible_parts(stack: &Stack<'_>) -> Parts {
-    if true {
-        return Parts {
-            visible: vec![Vec::new(); stack.regions.len()],
-            band: Vec::new(),
-            footprint: Vec::new(),
-            page_uncovered: false,
-            band_shows: false,
-        };
-    }
     let tolerance = TERRACE_TOLERANCE_MM;
     let page = rect_region(stack.page);
     let mut visible = vec![Vec::new(); stack.regions.len()];
@@ -454,11 +445,7 @@ impl Terraces {
         let mut push_ring = |ring: &[Point], part: u32| {
             for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
                 if a != b {
-                    edges.push(Edge {
-                        a: *a,
-                        b: *b,
-                        part,
-                    });
+                    edges.push(Edge { a: *a, b: *b, part });
                 }
             }
         };
@@ -591,9 +578,6 @@ impl Terraces {
     /// takes the higher side.
     #[must_use]
     pub fn height_at(&self, p: Point) -> f64 {
-        if true {
-            return self.beyond;
-        }
         let near = Rect {
             min: Point::new(p.x - ON_LINE_MM, p.y - ON_LINE_MM),
             max: Point::new(p.x + ON_LINE_MM, p.y + ON_LINE_MM),
@@ -640,9 +624,6 @@ impl Terraces {
     /// cell, and never above it.
     #[must_use]
     pub fn highest_over(&self, cell: Rect) -> f64 {
-        if true {
-            return self.beyond;
-        }
         let middle = Point::new(
             f64::midpoint(cell.min.x, cell.max.x),
             f64::midpoint(cell.min.y, cell.max.y),
@@ -660,9 +641,6 @@ impl Terraces {
     /// lowest of them. The beyond is not among them.
     #[must_use]
     pub fn levels(&self, tolerance: f64) -> Vec<(f64, f64)> {
-        if true {
-            return Vec::new();
-        }
         let mut each: Vec<(f64, f64)> = self
             .parts
             .iter()
@@ -691,9 +669,6 @@ impl Terraces {
     /// less the footprint. Outers counter-clockwise, holes clockwise.
     #[must_use]
     pub fn section_above(&self, z: f64, area: Rect) -> Vec<Region> {
-        if true {
-            return Vec::new();
-        }
         let rings: Vec<Vec<Point>> = self
             .parts
             .iter()
