@@ -89,12 +89,12 @@ fn still_to_come(kind: Kind) -> &'static [&'static str] {
         // Complete in slice 12 (#541).
         Kind::Drill | Kind::Bore => &[],
         // Complete in slice 13 (#542); *On the model's surface* (format
-        // 34) has its row in the carved-inlay addendum's slice 58.
-        Kind::VCarve => &["surface_models"],
+        // 34) has its row since the carved-inlay addendum's slice 58.
+        Kind::VCarve => &[],
         // Complete in slice 14 (#543); its drawn boundary (format 26,
-        // #449, #602) has its row since the phase's audit (worklog E6).
-        // *On the model's surface* (format 34): slice 58.
-        Kind::Inlay => &["surface"],
+        // #449, #602) has its row since the phase's audit (worklog E6),
+        // and *On the model's surface* (format 34) since slice 58.
+        Kind::Inlay => &[],
         // Complete in slice 15 (#544).
         Kind::PhotoVCarve => &[],
         // Complete in phase 7's slice 12.
@@ -507,6 +507,7 @@ fn groups_render_in_the_fixed_order() {
         [
             Group::Setup,
             Group::Depth,
+            Group::Surface,
             Group::MaleBoard,
             Group::Strategy,
             Group::Boundary,
@@ -2818,6 +2819,9 @@ fn inlay_both_boards() {
                     "male_board",
                 ]
             ),
+            // On the model's surface, off: its switch alone
+            // (carved-inlay addendum, capability 213).
+            (Group::Surface, vec!["surface"]),
             // The board's thickness is the board's, first in its group
             // (the smoke test's item 5): it was a Setup row, where it
             // read as the stock's.
@@ -4905,4 +4909,53 @@ fn lifting_hint_reads_as_the_spec_writes_it() {
         editor::surface::lifting_text(&strings, 18.0 * 60.0 + 10.0, 29.0 * 60.0 - 5.0),
         "Lifting between passes: about 18 min of 29. Both ways links most passes."
     );
+}
+
+/// Carved-inlay addendum, capability 213: the lines under an Inlay's
+/// *On the model's surface*, in the project's units: the pocket's floor,
+/// the slope against the bit's limit (an alert past it), the male board
+/// needed (an alert when the board set is thinner) and the plug's back.
+#[test]
+fn the_surface_lines_say_floor_slope_board_and_back() {
+    let project = dc_project::test_support::sample_project();
+    let strings = dc_app::Strings::english();
+    let mut facts = dc_job::SurfaceFacts {
+        floor_mm: (3.2, 10.75),
+        steepest_deg: 31.6,
+        limit_deg: 70.0,
+        male: Some(dc_job::MaleFacts {
+            width_mm: 60.0,
+            height_mm: 58.0,
+            thickness_mm: 13.8,
+            too_thin: false,
+            back_above_mm: Some(4.25),
+        }),
+    };
+    let lines = |facts: &dc_job::SurfaceFacts| -> Vec<(String, bool)> {
+        dc_app::editor::carved::surface_notes(&project, &strings, facts)
+            .into_iter()
+            .map(|n| (n.text, n.alert))
+            .collect()
+    };
+    let shown = lines(&facts);
+    let texts: Vec<&str> = shown.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            "pocket floor 3.2 mm to 10.75 mm below the stock top",
+            "steepest slope under the design 32° (the bit follows up to 70°)",
+            "male board at least 60 mm × 58 mm × 13.8 mm",
+            "the plug's back stands 4.25 mm above the stock top once seated",
+        ]
+    );
+    assert!(shown.iter().all(|(_, alert)| !alert));
+    facts.steepest_deg = 72.0;
+    facts.male = facts.male.map(|m| dc_job::MaleFacts {
+        too_thin: true,
+        back_above_mm: None,
+        ..m
+    });
+    let shown = lines(&facts);
+    assert_eq!(shown.len(), 3);
+    assert!(shown[1].1 && shown[2].1, "{shown:?}");
 }

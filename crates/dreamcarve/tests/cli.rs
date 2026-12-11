@@ -9061,6 +9061,96 @@ mod export {
         assert!(programs_in(&dir).is_empty());
     }
 
+    /// Carved-inlay addendum, capability 213 (acceptance 239):
+    /// `--glue-up before` writes the stock's programs before the glue-up
+    /// of an Inlay on the model's surface, `--glue-up after` those after
+    /// it (the flush-up, named `-glued-`), each alone; a project with no
+    /// glue-up is refused and nothing is written.
+    #[test]
+    fn glue_up_flag_exports_one_part() {
+        use dc_cam::test_support::relief::{MIDDLE, lens, place, star};
+        let mut project = lens();
+        place(
+            &mut project,
+            "star",
+            None,
+            vec![star(Point::new(0.0, 0.0), 30.0)],
+            Transform::translate(MIDDLE.x, MIDDLE.y),
+            None,
+        );
+        let mut inlay = dc_project::InlayOp {
+            id: dc_project::OperationId::new("inlay"),
+            targets: vec![dc_project::InstanceId::new("star")],
+            tool: dc_project::ToolId::new("t3"),
+            depth_mm: Some(3.0),
+            glue_gap_mm: Some(0.5),
+            plug_depth_mm: Some(3.0),
+            margin_mm: Some(5.0),
+            clearing: vec![dc_project::ClearingPass {
+                tool: dc_project::ToolId::new("t5"),
+                strategy: dc_project::ClearanceStrategy::Offset,
+                direction: dc_project::CutDirection::Climb,
+                entry: dc_project::Entry::Plunge,
+            }],
+            step_over_fraction: Some(0.4),
+            safe_z_mm: 5.0,
+            surface: Some(dc_project::InlaySurface {
+                models: vec![dc_project::InstanceId::new("relief")],
+                raise_mm: dc_project::InlaySurface::RAISE_MM,
+                margin_mm: None,
+                clean_up_mm: None,
+                flush_up: true,
+            }),
+            ..dc_project::test_support::sample_inlay()
+        };
+        inlay.male_board.thickness_mm = Some(19.0);
+        project.operations.push(dc_project::Operation::Inlay(inlay));
+        let write = |name: &str| {
+            let dir = work_dir(name);
+            std::fs::write(dir.join("lens.dcv"), dc_project::save(&project).unwrap())
+                .expect("project written");
+            dir
+        };
+        for (part, glued) in [("before", false), ("after", true)] {
+            let dir = write(&format!("export_glue_up_flag_{part}"));
+            let out = run(
+                &dir,
+                &[
+                    "export",
+                    "lens.dcv",
+                    "--glue-up",
+                    part,
+                    "--date",
+                    FIXED_DATE,
+                ],
+            );
+            assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+            let programs = programs_in(&dir);
+            assert!(!programs.is_empty(), "{part}");
+            for name in &programs {
+                assert_eq!(name.contains("-glued-"), glued, "{part}: {programs:?}");
+                assert!(!name.contains("-male-"), "{part}: {programs:?}");
+            }
+        }
+
+        let dir = work_dir("export_glue_up_flag_none");
+        two_tool_coaster(&dir);
+        let out = run(
+            &dir,
+            &[
+                "export",
+                "coaster.dcv",
+                "--glue-up",
+                "after",
+                "--date",
+                FIXED_DATE,
+            ],
+        );
+        assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+        assert!(stderr(&out).contains("no glue-up"), "{}", stderr(&out));
+        assert!(programs_in(&dir).is_empty());
+    }
+
     /// #498: every male run of every Inlay in a project is on the one male
     /// board, in operation order, after the female board's programs. The
     /// tutorial project with a copy of its Inlay, `op2`, cuts four female
