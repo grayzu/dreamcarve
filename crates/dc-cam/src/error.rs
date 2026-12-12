@@ -722,6 +722,19 @@ pub enum CamError {
         /// The operation it names.
         rest_of: OperationId,
     },
+    /// A rest rough's `rest_of`, or that of a rough it rests on, is not
+    /// an earlier enabled Surface Rough with the same targets on the same
+    /// side (rest-rough spec, capability 224). Validation reports it too;
+    /// the generator refuses it rather than guess what was left.
+    #[error(
+        "operation `{op}` rests on `{rest_of}`, which is not an earlier enabled Surface Rough with the same targets on the same side; no toolpath was produced"
+    )]
+    SurfaceRestOfInvalid {
+        /// The rest rough.
+        op: OperationId,
+        /// The operation it names.
+        rest_of: OperationId,
+    },
     /// A Pocket's cuts would leave its region or enter an island (S9): the
     /// tool's footprint along the toolpath covers `area_mm2` of material
     /// the operation must not touch. A defect in the generator, never in

@@ -2101,3 +2101,37 @@ fn countersink_cycle_round_trips() {
         assert!(load(broken.as_bytes()).is_err(), "{broken}");
     }
 }
+
+/// Rest roughing (rest-rough spec, capability 224, acceptance 256): a
+/// Surface Rough's `rest_of` is saved after its other fields and read
+/// back; unset, the key is absent and the saved text is as before
+/// (`migrate::rest_rough` refuses one in a file marked 33).
+#[test]
+fn a_rest_roughs_rest_of_round_trips_and_is_absent_when_unset() {
+    let mut p = crate::test_support::relief_project();
+    let plain = save(&p).unwrap();
+    assert!(!plain.contains("\"rest_of\": \"o2\""), "{plain}");
+    let Some(Operation::SurfaceRough(rough)) = p
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "o2")
+        .cloned()
+    else {
+        panic!("the relief has its rough o2");
+    };
+    p.operations
+        .push(Operation::SurfaceRough(crate::SurfaceRoughOp {
+            id: crate::OperationId::new("o9"),
+            name: "Rough rest".into(),
+            rest_of: Some(crate::OperationId::new("o2")),
+            ..rough
+        }));
+    let text = save(&p).unwrap();
+    assert!(text.contains("\"rest_of\": \"o2\""), "{text}");
+    assert_eq!(text.matches("\"rest_of\": \"o2\"").count(), 1);
+    let loaded = load(text.as_bytes()).unwrap();
+    assert_eq!(loaded.project, p);
+    // Unset again: the text is the plain one's, byte for byte.
+    p.operations.pop();
+    assert_eq!(save(&p).unwrap(), plain);
+}

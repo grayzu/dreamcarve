@@ -1301,6 +1301,7 @@ pub fn sample_surface_rough() -> SurfaceRoughOp {
         safe_z_mm: 5.0,
         face: crate::Face::Top,
         past_edge_mm: 0.0,
+        rest_of: None,
     }
 }
 

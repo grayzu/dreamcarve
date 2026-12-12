@@ -38,6 +38,14 @@ pub fn record(op: &Operation) -> Result<Value, CommandError> {
             .entry("past_edge_mm")
             .or_insert_with(|| Value::from(0.0));
     }
+    // A Surface Rough's *Rest of* is left out of the file when unset
+    // (format 34, rest-rough functional spec, capability 224); its row
+    // reads and writes it as `null` all the same.
+    if matches!(op, Operation::SurfaceRough(_))
+        && let Some(object) = record.as_object_mut()
+    {
+        object.entry("rest_of").or_insert(Value::Null);
+    }
     Ok(record)
 }
 

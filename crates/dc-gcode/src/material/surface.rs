@@ -81,17 +81,28 @@
 //!   an arc may be written as chords within it. The arc-fit tolerance is
 //!   not in it: no arc is fitted.
 //!
+//! # S37: a rest rough
+//!
+//! A rough with `rest_of` is held to its own areas for where it moves,
+//! from the project alone ([`surface_rest_centres`]): each level's tool
+//! centers, grown by [`S37_MARGIN_MM`]. Over every motion block of the
+//! span, rapids too, any part of which is below the stock top: a rapid
+//! moves only straight up or down; a feed that does not go down lies in
+//! the centers of its level (the highest at or below its lowest point);
+//! a feed that goes down lies in the centers of some level at or below
+//! its lowest point. Otherwise [`ExportError::RestOutsideItsAreas`].
+//!
 //! **Fail closed.** A surface that cannot be made, a position that is
 //! not known, a point off the surface's area, and a program longer than
 //! a generator can make are all refusals.
 
 use dc_cam::carved::{Limits, OnSurface};
 use dc_cam::surface::{
-    FINISH_STEP_MM, Kept, Refined, RoughArea, Surface, Tip, surface_finish_cell_mm,
-    surface_rough_areas,
+    FINISH_STEP_MM, Kept, Refined, RestCentres, RoughArea, Surface, Tip, surface_finish_cell_mm,
+    surface_rest_centres, surface_rough_areas,
 };
 use dc_cam::{Move, MoveKind, Toolpath};
-use dc_geometry::{EPS_MM, Point, Point3, Segment};
+use dc_geometry::{EPS_MM, Point, Point3, Region, Segment, nest, offset};
 use dc_project::{Operation, PostProcessor, Project, SurfaceFinishOp, SurfaceRoughOp};
 
 use super::{Area, areas_of, in_regions, project_path};
@@ -110,6 +121,17 @@ const MOST_HEIGHT_SLACK_MM: f64 = 0.01;
 /// outside it (`dc-cam`'s own limit) and the 0.001 mm of the booleans
 /// and chords the domain's edge was made with.
 const DOMAIN_SLACK_MM: f64 = 0.006;
+
+/// How far past a rest rough's tool centers a move may run, mm (S37):
+/// the rounding of the written place, the chords of its rings and of the
+/// centers' booleans, several times over. A move through stock another
+/// rough cleared is millimeters outside.
+const S37_MARGIN_MM: f64 = 0.05;
+
+/// How far inside a rest rough's grown centers a move stays, mm: a move
+/// that crosses their edge comes nearer it than this. What is left of
+/// [`S37_MARGIN_MM`] past the centers themselves.
+const S37_WALL_MM: f64 = 0.01;
 
 /// Most points one operation's blocks are read at: twice the heights a
 /// finish's generator may read (`dc-cam`'s 40 million). A program that
@@ -152,6 +174,10 @@ pub(crate) struct Rough {
     levels: Vec<Level>,
     /// The cutter's radius and what is left beside the models, mm.
     clear_mm: f64,
+    /// A rest rough's tool centers at each of its levels, grown by
+    /// [`S37_MARGIN_MM`], highest first; `None` for a rough that rests
+    /// on none.
+    rest: Option<Vec<Level>>,
 }
 
 /// A carve on the model's surface (carved-inlay addendum, S35): made
@@ -306,11 +332,30 @@ impl Held {
             .collect();
         levels.sort_by(|a, b| b.z_mm.total_cmp(&a.z_mm));
         let clear_mm = surface.tip().radius_mm() + op.leave_radial_mm;
+        let rest = surface_rest_centres(project, op).ok()?.map(|levels| {
+            let mut rest: Vec<Level> = levels
+                .into_iter()
+                .map(|RestCentres { z_mm, centres }| {
+                    let grown: Vec<Region> = centres
+                        .iter()
+                        .flat_map(|r| grown_by(r, S37_MARGIN_MM))
+                        .collect();
+                    Level {
+                        z_mm,
+                        areas: areas_of(grown, true),
+                        bounds: Vec::new(),
+                    }
+                })
+                .collect();
+            rest.sort_by(|a, b| b.z_mm.total_cmp(&a.z_mm));
+            rest
+        });
         (clear_mm.is_finite() && clear_mm > 0.0).then(|| {
             Self::Rough(Box::new(Rough {
                 surface,
                 levels,
                 clear_mm,
+                rest,
             }))
         })
     }
@@ -339,6 +384,12 @@ impl Held {
             (Self::Rough(held), Operation::SurfaceRough(op)) => held.surface.op() == &op.id,
             _ => false,
         };
+        // S37 reads every motion of a rest rough, rapids too.
+        if let (Self::Rough(held), true) = (self, own)
+            && let Some(rest) = &held.rest
+        {
+            held.check_rest(rest, blocks, post, transform, tolerances, span)?;
+        }
         let moves = blocks
             .iter()
             .filter(|b| span.lines.contains(&b.line))
@@ -402,6 +453,19 @@ impl Held {
         }
         Ok(())
     }
+}
+
+/// `region` grown by `by_mm`: its outline offset out and its holes in,
+/// nested again. Nothing when they cannot be nested, so S37 then holds
+/// no move (fail closed).
+fn grown_by(region: &Region, by_mm: f64) -> Vec<Region> {
+    let mut contours = offset(region.outer(), by_mm);
+    for hole in region.holes() {
+        contours.extend(offset(hole, -by_mm));
+    }
+    nest(contours)
+        .map(|(regions, _)| regions)
+        .unwrap_or_default()
 }
 
 /// What a block may differ from its toolpath move by, mm.
@@ -572,6 +636,88 @@ impl Finish {
 }
 
 impl Rough {
+    /// S37 on the motion blocks of `span`, a rest rough's (module docs):
+    /// below the stock top no rapid moves across, and every feed lies in
+    /// the rest's centers, `rest`, at its height.
+    ///
+    /// # Errors
+    ///
+    /// [`ExportError::RestOutsideItsAreas`] at the first block that
+    /// breaks it; [`ExportError::OffMaterial`] for a cut whose position
+    /// is not known.
+    fn check_rest(
+        &self,
+        rest: &[Level],
+        blocks: &[Block],
+        post: &PostProcessor,
+        transform: &MachineTransform,
+        tolerances: Tolerances,
+        span: &OpSpan<'_>,
+    ) -> Result<(), ExportError> {
+        let top_mm = self.surface.stock_top_z_mm();
+        for mv in blocks
+            .iter()
+            .filter(|b| span.lines.contains(&b.line))
+            .filter_map(|b| b.motion.as_ref())
+        {
+            let quantum_mm = quantum_mm(post, mv.units);
+            let height_mm = quantum_mm / 2.0 + EPS_MM;
+            let plan_mm = quantum_mm + tolerances.flatten_mm + EPS_MM;
+            let (Some(from), Some(to)) = (end(mv, true, transform), end(mv, false, transform))
+            else {
+                // A rapid whose ends are not known is before the program
+                // has a height (the first moves): S2 holds those. A cut
+                // that is not known is refused, as S23 to S25 refuse it.
+                if mv.kind.is_cut() {
+                    return Err(ExportError::OffMaterial {
+                        op: span.op.id().clone(),
+                        line: mv.line,
+                    });
+                }
+                continue;
+            };
+            let lowest_mm = from.z.min(to.z);
+            if lowest_mm >= top_mm - height_mm {
+                continue;
+            }
+            let outside = || ExportError::RestOutsideItsAreas {
+                op: span.op.id().clone(),
+                line: mv.line,
+                x_mm: to.x,
+                y_mm: to.y,
+                z_mm: to.z,
+            };
+            if !mv.kind.is_cut() {
+                if from.xy().distance_to(to.xy()) > plan_mm {
+                    return Err(outside());
+                }
+                continue;
+            }
+            let path = project_path(mv, transform).ok_or_else(outside)?;
+            let at_or_below = rest
+                .iter()
+                .filter(|level| level.z_mm <= lowest_mm + height_mm);
+            let held = if to.z < from.z - height_mm {
+                // A descent: into some level at or below it.
+                at_or_below
+                    .into_iter()
+                    .any(|level| in_regions(&level.areas, path, S37_WALL_MM, None, &mut None))
+            } else {
+                // At a level: in that level's own centers (the highest
+                // at or below it, and any other at that height).
+                let mut at_or_below = at_or_below.peekable();
+                let level_mm = at_or_below.peek().map(|level| level.z_mm);
+                at_or_below
+                    .take_while(|level| level_mm.is_some_and(|z| level.z_mm >= z - height_mm))
+                    .any(|level| in_regions(&level.areas, path, S37_WALL_MM, None, &mut None))
+            };
+            if !held {
+                return Err(outside());
+            }
+        }
+        Ok(())
+    }
+
     /// S23 to S25 on one block of a rough, straight or an arc, whose
     /// path in plan is `path`.
     fn check(

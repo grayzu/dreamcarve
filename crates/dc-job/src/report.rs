@@ -151,7 +151,8 @@ pub fn export_report_lines(
 /// The controller notes `export` prints for `programs`, the rows of one
 /// export with `split`, in its order: the `G53` lift (#283), the tool
 /// length offset (capability 29), scaling (#320) and, for one program
-/// with `M6`, that the sender must stop at `M6` (#95). The setup sheet
+/// with `M6`, that the sender must stop at `M6` (#95), and what each
+/// rest rough assumes (rest-rough spec, capability 228). The setup sheet
 /// repeats them (capability 77b).
 #[must_use]
 pub fn notes(project: &Project, programs: &[ProgramSummary], split: ProgramSplit) -> Vec<String> {
@@ -167,6 +168,7 @@ pub fn notes(project: &Project, programs: &[ProgramSummary], split: ProgramSplit
     if single {
         notes.extend(m6_note(project, split, changes_tools));
     }
+    notes.extend(crate::summary::rest_assumptions(project));
     notes
 }
 
@@ -208,6 +210,8 @@ fn report(
     lines.extend(Part::Note, machine_lift_note(project, &[program], true));
     lines.extend(Part::Note, tool_length_offset(project));
     lines.extend(Part::Note, scaling(project));
+    // A rest rough relies on the rough before it (rest-rough spec, 228).
+    lines.extend(Part::Note, crate::summary::rest_assumptions(project));
     pauses(&mut lines, 0, program, "");
     lines.extend(
         Part::Note,
@@ -293,6 +297,8 @@ fn report_runs(project: &Project, written: &Written<'_>, estimates: &Estimates) 
     lines.extend(Part::Note, machine_lift_note(project, &all, false));
     lines.extend(Part::Note, tool_length_offset(project));
     lines.extend(Part::Note, scaling(project));
+    // A rest rough relies on the rough before it (rest-rough spec, 228).
+    lines.extend(Part::Note, crate::summary::rest_assumptions(project));
     lines.push(
         Part::Status,
         format!("Post-processor {}.", project.post_processor.id),

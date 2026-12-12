@@ -1,13 +1,16 @@
 # Phase 7 addendum: Rest roughing for Surface Rough — Functional Spec
 
-**Status:** draft for the maintainer's review, 2026-12-13; not accepted.
+**Status:** accepted 2026-12-13. The maintainer agreed the four open
+questions' recommendations, changing the fourth: a cleanup after
+roughing, on a Waterline too, treats the walls a rest rough opens as
+roughed (232).
 **Augments:** `functional.md` (143 Surface Rough, 145 boundary, 147 kept
 material, 148 warnings, S23–S27), `contour-heightmap.md` (175: the
 rough's levels at the terraces), `two-sided.md` (sides),
 `twins-and-through.md` (188–199: twins) and the phase 2 Pocket's rest
 machining (`phase-2/functional.md` 13, S14; `phase-2/design.md`,
-"Algorithms → Pocket", step 3). Numbering: capabilities 224–231,
-acceptance tests 249–256, safety rule S37, slices 62–64.
+"Algorithms → Pocket", step 3). Numbering: capabilities 224–232,
+acceptance tests 249–257, safety rule S37, slices 62–64.
 **Delivered as:** part of `v0.7.1`.
 
 ## Where this comes from
@@ -142,7 +145,8 @@ again when an earlier one changes (`dc-app/src/generation.rs:225`).
      has a comment line, ``o3 `Rough rest` assumes o1 `Rough` was cut
      first``, and the Export step's *Program Details* shows the same
      line. When the two are in different programs (one per tool), the
-     line names the earlier one's program (open question 1).
+     line still names the earlier operation, in its earlier program
+     (decided, open question 1).
 
 229. **Problems and warnings.** Errors: Rest of that is not an earlier
      enabled Surface Rough of the same side and targets (224). That
@@ -180,12 +184,48 @@ again when an earlier one changes (`dc-app/src/generation.rs:225`).
        twin it cannot be copied across, as for a Pocket (190).
      - *Simulation.* **Uncut material** asks nothing of a rough (151)
        and is unchanged; `surface_finish_outside_rough` counts the rest
-       rough's cuts as cleared, so a finish after it meets less stock.
+       rough's cuts as cleared, so a finish after it meets less stock
+       (232).
 
 231. **Time.** A rest rough cuts what was left plus a band at most its
      diameter wide round each inlet, and travels between inlets at safe
      Z: on the map above, a small part of the 7 hours a full 1/8 in
      rough takes (target in 252; slice 62 measures it for the book).
+
+232. **Roughed before, with a rest rough** (decided 2026-12-13, open
+     question 4). Where a finish asks what was roughed before it, an
+     area at a level counts as roughed when a rough of the chain it
+     reads reached it there, a rest rough included. Two places ask:
+     - *The cleanup after roughing* (Surface Finish ▸ After roughing ▸
+       Walls and Floors, 146; on a Waterline too). It reads the
+       terraces of the nearest enabled Surface Rough before the finish
+       that shares a target with it (`dc-cam/src/surface/cleanup.rs`,
+       `source_rough`, `rough::terraces`), and a pass runs at a level
+       only within what that rough reached there: its tool centers'
+       area grown by the difference of its clearance and the finish's
+       (`Plan::level`). When that rough is a rest rough, its chain is
+       read: the terraces are those of the chain's first rough (its
+       levels, areas, walls and floors, as with no rest), and what was
+       reached at a level is the union of what each rough of the chain
+       reached there: the first rough's tool centers, and each rest
+       rough's own cut centers at that level (226: the centers within
+       its radius of what was left), each grown by the difference of
+       its clearance and the finish's. So the walls and floors of every
+       inlet a rest rough opened are cleaned, at their deepest level as
+       a reached wall's are, and an inlet no rough of the chain reached
+       stays out, as today. A rough before the nearest one that is not
+       in its chain is not read, as today, so a project with no
+       `rest_of` cleans exactly as before.
+     - *`surface_finish_outside_rough`* (148,
+       `dc-job/src/build/surface.rs`). It counts as cleared everything
+       inside a rough's bounds, the models not a bound, so an inlet the
+       first rough could not enter is cleared there already. A rest
+       rough cuts only inside its reference's level areas (226), which
+       lie inside those bounds, so it adds nothing and is not read: its
+       own bounds would count stock its boundary covers that it never
+       cuts.
+
+     A Waterline's own rings read no rough and are unchanged.
 
 ## Safety
 
@@ -251,14 +291,22 @@ exactly the two bits' diameters, where a test rests on rounding) and
      A twin rests on the twin.
 256. **Nothing else changes.** Every committed program, golden and
      fixture is byte-identical where `rest_of` is unset. A format 34 file
-     without the field round-trips unchanged.
+     without the field round-trips unchanged, and a file marked 33 that
+     holds the field is refused.
+257. **The cleanup follows the rest** (232). On the shore map, a
+     Waterline (3.175 mm end mill, Leave 0) with *After roughing ▸
+     Walls* after the rough and its rest: the cleanup has wall passes
+     inside the 0.9× inlets and none inside the 0.4× inlets; with the
+     rest disabled it has none inside the 0.9× inlets either. Every
+     cleanup pass at a level lies within what the rough or the rest
+     reached there.
 
 ## Slices
 
 | # | Slice (test first: its acceptance tests fail first) | Needs |
 | --- | --- | --- |
 | 62 | `rest_of` on `SurfaceRoughOp` (format 34, no step), validation and `RestOfInvalid`; `rest::left_by` per level and the rest levels and centers in `surface/rough.rs`; S37's links and descents; `reads_earlier`; 249–252, 254, 256; the 7 h figure measured | — |
-| 63 | Problems, Hint, program comment and *Program Details* line, sides and twins, CLI `check`; 253, 255 | 62 |
+| 63 | Problems, Hint, program comment and *Program Details* line, sides and twins, CLI `check`; S37 in the export safety pass; the cleanup's chain (232); 253, 255, 257 | 62 |
 | 64 | The panel's Rest of choice and *Add rest rough*; the book | 62, 63 |
 
 ## Documentation
@@ -270,11 +318,11 @@ time; `warnings.md`, `project-file.md`, `safety.md` (run the rough
 first) and `two-sided.md` a line each; `CONTEXT.md`'s **Rest
 Machining** says a Surface Rough may rest too.
 
-## Open questions (the maintainer's)
+## Open questions (decided by the maintainer, 2026-12-13)
 
-| # | Question | Options | Recommendation |
+| # | Question | Options | Decision |
 | --- | --- | --- | --- |
-| 1 | How safe without the earlier rough? | (a) S37: never moves where it would not on roughed stock, relies on the rough for load, and says so in the program; (b) safe on any stock: each inlet cut from the stock top down with everything above it, which is a full second rough over every inlet's column; (c) no rule, the header only | (a). (b) gives up most of the time saved. (c) leaves a dragging link possible. |
-| 2 | Chains of rests | Allowed, each on its predecessor (the union, 230); or one level of rest only | Allow: no extra code, and a 1/16 in pass after a 1/8 in one is a real use. |
-| 3 | *Add rest rough* as one step | One step that asks only for the tool (225); or only the Rest of field | One step, plus the field. The field alone means copying ten settings by hand. |
-| 4 | Wall clean-up after a rest rough | Leave 146 as it is; or let *After roughing ▸ Walls* also follow the rest rough's walls | Leave it for now: the finish meets the inlet walls anyway. Revisit after the maintainer's test cut. |
+| 1 | How safe without the earlier rough? | (a) S37: never moves where it would not on roughed stock, relies on the rough for load, and says so in the program; (b) safe on any stock: each inlet cut from the stock top down with everything above it, which is a full second rough over every inlet's column; (c) no rule, the header only | **(a)**, S37 as written: every move below the stock top is a feed inside the rest rough's own areas, it goes to safe Z between inlets, and the program and the setup sheet name the rough that must run first (228). (b) gives up most of the time saved; (c) leaves a dragging link possible. |
+| 2 | Chains of rests | Allowed, each on its predecessor (the union, 230); or one level of rest only | **Allowed** (1/4 → 1/8 → 1/16 in), each resting on everything the earlier ones in its chain reached (230). |
+| 3 | *Add rest rough* as one step | One step that asks only for the tool (225); or only the Rest of field | **One step** that asks only for the tool, alongside the Rest of choice (225). |
+| 4 | Wall clean-up after a rest rough | Leave 146 as it is; or let *After roughing ▸ Walls* also follow the rest rough's walls | **Changed** from the draft's "leave it for now": the cleanup after roughing, on a Waterline too, treats the walls a rest rough opens as roughed (232, 257). |

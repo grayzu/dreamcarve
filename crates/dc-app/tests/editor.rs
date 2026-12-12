@@ -162,6 +162,18 @@ fn seeds() -> Vec<Operation> {
     {
         seeds.extend(common::load_dcv(&path).operations);
     }
+    // A rest rough (rest-rough functional spec, capability 225), whose
+    // Rest of row no committed project reaches.
+    if let Some(Operation::SurfaceRough(rough)) = seeds
+        .iter()
+        .find(|s| matches!(s, Operation::SurfaceRough(_)))
+        .cloned()
+    {
+        seeds.push(Operation::SurfaceRough(dc_project::SurfaceRoughOp {
+            rest_of: Some(rough.id.clone()),
+            ..rough
+        }));
+    }
     seeds
 }
 
@@ -393,9 +405,11 @@ fn round_trip_every_row(project: &Project, op: &Operation) {
         let text = dc_project::save(&saved).expect("the project saves");
         let loaded = dc_project::load(text.as_bytes()).expect("and loads");
         let reread = fields::record(&loaded.project.operations[0]).unwrap();
-        assert_eq!(
-            fields::get(&reread, row.key),
-            Some(&other),
+        // A key the file leaves out when unset (a Surface Rough's
+        // `rest_of`) reads back absent, which is its null.
+        let absent_null = other.is_null() && fields::get(&reread, row.key).is_none();
+        assert!(
+            absent_null || fields::get(&reread, row.key) == Some(&other),
             "{}: `{}` set to {other} reads back from the file",
             op.name(),
             row.key
@@ -4958,4 +4972,55 @@ fn the_surface_lines_say_floor_slope_board_and_back() {
     let shown = lines(&facts);
     assert_eq!(shown.len(), 3);
     assert!(shown[1].1 && shown[2].1, "{shown:?}");
+}
+
+/// Rest roughing (`docs/specs/phase-7/rest-rough.md`, capability 225):
+/// a Surface Rough's panel has *Rest of*, offering the enabled Surface
+/// Roughs before it on its side, in list order, and none for the first.
+/// Choosing *None* makes a rest rough a plain rough, one step.
+#[test]
+fn a_rest_roughs_rest_of_offers_earlier_roughs_on_its_side() {
+    let mut relief = dc_project::test_support::relief_project();
+    let Some(Operation::SurfaceRough(rough)) = relief
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "o2")
+        .cloned()
+    else {
+        panic!("the relief has its rough o2");
+    };
+    let off = dc_project::SurfaceRoughOp {
+        id: dc_project::OperationId::new("o7"),
+        name: "Off".into(),
+        enabled: false,
+        ..rough.clone()
+    };
+    let rest = dc_project::SurfaceRoughOp {
+        id: dc_project::OperationId::new("o8"),
+        name: "Rough rest".into(),
+        tool: dc_project::ToolId::new("t2"),
+        rest_of: Some(rough.id.clone()),
+        ..rough
+    };
+    relief.operations.push(Operation::SurfaceRough(off));
+    relief.operations.push(Operation::SurfaceRough(rest));
+    let mut h = dc_app::test_support::Harness::from_project(relief);
+    let offered = |h: &dc_app::test_support::Harness, id: &str| -> Vec<String> {
+        editor::earlier_pockets(h.app.project(), &op_of(h, id))
+            .into_iter()
+            .map(|(id, name)| format!("{id} {name}"))
+            .collect()
+    };
+    assert_eq!(offered(&h, "o8"), ["o2 Rough"], "not the disabled one");
+    assert!(offered(&h, "o2").is_empty(), "the first rough has none");
+    let rest = op_of(&h, "o8");
+    let row = row_of(&rest, "rest_of");
+    assert!(matches!(row.kind, FieldKind::EarlierPocket));
+    assert_eq!(row.group, Group::Strategy);
+    let label = run_edit(&mut h, editor::set_earlier_pocket(&rest, row, None));
+    assert!(label.ends_with("of “Rough rest”"), "{label}");
+    let Operation::SurfaceRough(plain) = op_of(&h, "o8") else {
+        panic!("still a Surface Rough");
+    };
+    assert_eq!(plain.rest_of, None);
 }

@@ -822,6 +822,28 @@ pub enum ExportError {
         /// Where the tip is, project Z, mm.
         z_mm: f64,
     },
+    /// S37: a move of a rest rough below the stock top leaves the areas
+    /// it cuts (rest-rough functional spec): a rapid that moves across,
+    /// a feed at a level outside what the rest cuts at that level, or a
+    /// descent outside every level's at or below it. The rest relies on
+    /// the rough before it for how much it cuts, never for where it
+    /// moves: such a move would cross stock that rough may not have
+    /// cut. The point is where the move ends, project space, mm.
+    #[error(
+        "emitted line {line} moves operation `{op}`, a rest rough, outside what it cuts at that height, to X {x_mm:.3} Y {y_mm:.3} Z {z_mm:.3} (project space, mm): it would cross stock the rough before it may not have cut"
+    )]
+    RestOutsideItsAreas {
+        /// The rest rough.
+        op: OperationId,
+        /// 1-based line number in the program.
+        line: usize,
+        /// Where the move ends, project X, mm.
+        x_mm: f64,
+        /// Where the move ends, project Y, mm.
+        y_mm: f64,
+        /// Where the move ends, project Z, mm.
+        z_mm: f64,
+    },
     /// S6: reading the program back does not reproduce the toolpath: a
     /// move is missing, ends elsewhere, is the wrong kind, turns the wrong
     /// way, has the wrong centre, or has moves the toolpath does not.

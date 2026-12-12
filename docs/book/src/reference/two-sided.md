@@ -188,7 +188,8 @@ Every kind of operation may be on either side, with two exceptions:
   `photo_on_bottom_side`; move it to the top side.
 - **A rest Pocket** (one that rests on another Pocket) cannot rest on
   a Pocket of the other side: what that Pocket left is on the other
-  face. It is an error on the rest Pocket.
+  face. It is an error on the rest Pocket. A rest rough, likewise,
+  rests only on a Surface Rough of its own side.
 
 A 2.5D operation on the bottom side cuts its shapes where they lie
 once the stock is turned over, with its depth measured from the bottom
@@ -220,7 +221,10 @@ leads, corners, last pass, start point, through-cut allowance and
 safe Z. Two settings are copied with a change, because the bottom is
 a mirror of the top: **Left** and **Right** of an open path swap, so
 both cut the same side of the line in the wood; and a rest Pocket's
-*rest of* names the twin of the Pocket it rests on. Climb stays climb.
+*rest of* names the twin of the Pocket it rests on, and a rest
+rough's the twin of the Surface Rough it rests on ([Rest
+roughing](../user-guide/surface-rough.md#rest-roughing)): copy the rough
+across before its rest. Climb stays climb.
 
 **Which kinds.** Surface Rough, Surface Finish, Profile, Pocket, Drill
 and Bore may have a twin. A V-Carve, an Engrave or an Inlay may not:

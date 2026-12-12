@@ -974,6 +974,35 @@ pub(crate) fn glue_up_line(post: &PostProcessor) -> String {
     .to_owned()
 }
 
+/// The comment line that says a rest rough relies on the rough before it
+/// being cut (rest-rough spec, capability 228 and S37), as `post` writes
+/// a comment: `( o3 Rough rest assumes o1 Rough was cut first )`; `None`
+/// for any other operation.
+fn rest_line(post: &PostProcessor, project: &Project, op: &Operation) -> Option<String> {
+    let Operation::SurfaceRough(rest) = op else {
+        return None;
+    };
+    let rest_of = rest.rest_of.as_ref()?;
+    let rough = project.operations.iter().find(|o| o.id() == rest_of)?;
+    let text = format!(
+        "{} {} assumes {} {} was cut first",
+        rest.id,
+        comment_text(&rest.name),
+        rough.id(),
+        comment_text(rough.name())
+    );
+    Some(
+        format!(
+            "{} {} {}",
+            post.program.comment_prefix,
+            sanitize_comment(&text, 3 * MAX_PLACEHOLDER_CHARS),
+            post.program.comment_suffix
+        )
+        .trim_end()
+        .to_owned(),
+    )
+}
+
 /// The entries of `on_board`, the enabled entries of one setup in cut
 /// order, that are written (decided 2026-12-06): all but those of a
 /// tool run in which nothing is cut. A tool run is the consecutive
@@ -1279,6 +1308,17 @@ fn emit_enabled(
         .into_iter()
         .flatten()
         .chain(solid.map(|_| glue_up_line(post)))
+        .chain(
+            planned
+                .iter()
+                .filter_map(|p| rest_line(post, project, p.0))
+                .fold(Vec::new(), |mut lines: Vec<String>, line| {
+                    if !lines.contains(&line) {
+                        lines.push(line);
+                    }
+                    lines
+                }),
+        )
         .collect();
     let prefix = post.program.comment_prefix.trim();
     let last_comment = post

@@ -543,6 +543,15 @@ carved surface, and a two-sided job need.
     the through-cut allowance and never further, so it meets rule 1
     exactly. A plain depth past the stock is an error at its field
     (`depth_past_stock`), never turned into Through without your click.
+26. **A rest rough moves only where it cuts.** A rest rough relies on
+    the rough before it for how much it cuts, never for where it moves.
+    Its areas at each height are worked out again from the project, and
+    every move of it is checked against them, rapids too: below the
+    stock top every move is a feed inside those areas, it rises to safe
+    Z between inlets, and a later level of an inlet is entered from the
+    level above, inside what it cut. Each of its programs names the
+    rough to run first in its header
+    ([Surface Rough: Rest roughing](../user-guide/surface-rough.md#rest-roughing)).
 
 ## Old labels
 
@@ -575,6 +584,7 @@ numbers so:
 | S29, S36 | 23 |
 | S33 | 24 |
 | S32 | 25 |
+| S37 | 26 |
 
 Rules 5 and 6 have no old label in the book. S22 (the simulation only
 reads the programs) is not a check on a program: see

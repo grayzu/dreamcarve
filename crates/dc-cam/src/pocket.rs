@@ -316,6 +316,7 @@ impl<'p> Setup<'p> {
             stock_to_leave_mm: op.stock_to_leave_mm,
             tolerance_mm: self.tolerance_mm,
             references: &self.references,
+            left: None,
             relief_sites: self.relief.is_some(),
         }
     }

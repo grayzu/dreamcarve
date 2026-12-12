@@ -592,6 +592,7 @@ fn with_tool(
             safe_z_mm,
             face: dc_project::Face::Top,
             past_edge_mm: 0.0,
+            rest_of: None,
         }),
         // Capability 144's table.
         Kind::SurfaceFinish => Operation::SurfaceFinish(SurfaceFinishOp {
@@ -666,6 +667,39 @@ pub fn add_on(
         new_operation(project, strings, kind, &cuttable(project, selected))?
     };
     Some(Command::AddOperation(operation.with_face(face)))
+}
+
+/// The tools *Add rest rough* offers for Surface Rough `of` (rest-rough
+/// functional spec, capability 225), by id and name: every end mill and
+/// ball nose of the project, those smaller than the rough's first, each
+/// part smallest first, in list order where they are the same size.
+/// Empty for any other operation.
+#[must_use]
+pub fn rest_rough_tools(project: &Project, of: &OperationId) -> Vec<(ToolId, String)> {
+    let Some(Operation::SurfaceRough(rough)) = project.operations.iter().find(|o| o.id() == of)
+    else {
+        return Vec::new();
+    };
+    let rough_mm = project
+        .tools
+        .iter()
+        .find(|t| t.id == rough.tool)
+        .map_or(f64::INFINITY, |t| t.diameter_mm);
+    let mut tools: Vec<&dc_project::Tool> = project
+        .tools
+        .iter()
+        .filter(|t| matches!(t.cutter, ToolKind::EndMill | ToolKind::BallNose))
+        .collect();
+    tools.sort_by(|a, b| {
+        let smaller = |t: &dc_project::Tool| t.diameter_mm >= rough_mm;
+        smaller(a)
+            .cmp(&smaller(b))
+            .then(a.diameter_mm.total_cmp(&b.diameter_mm))
+    });
+    tools
+        .into_iter()
+        .map(|t| (t.id.clone(), t.name.clone()))
+        .collect()
 }
 
 /// Moving operation `id` to position `to`, or `None` when it is there.

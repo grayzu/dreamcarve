@@ -167,6 +167,7 @@ fn kind(command: &Command) -> &'static str {
         Command::ReorderOperation { .. } => "ReorderOperation",
         Command::SetOperationEnabled { .. } => "SetOperationEnabled",
         Command::DuplicateOperation(_) => "DuplicateOperation",
+        Command::AddRestRough { .. } => "AddRestRough",
         Command::SetSides(_) => "SetSides",
         Command::MoveOperationToSide { .. } => "MoveOperationToSide",
         Command::AddAlignmentHoles { .. } => "AddAlignmentHoles",
@@ -523,6 +524,13 @@ fn every_command() -> Vec<(Project, Command)> {
             },
         ),
         (plaque.clone(), Command::DuplicateOperation(op("op1"))),
+        (
+            relief.clone(),
+            Command::AddRestRough {
+                of: op("o2"),
+                tool: ToolId::new("t2"),
+            },
+        ),
         (
             plaque.clone(),
             Command::SetSides(dc_project::Sides::Two {

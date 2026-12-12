@@ -256,6 +256,11 @@ Z zero on the stock top.
 
 ## Next steps
 
+- A map whose inlets are narrower than the 1/4 in bit keeps material in
+  them. Right-click the rough and choose **Add rest rough** with a 1/8
+  in end mill: it cuts only what the 1/4 in bit could not reach, a few
+  minutes where a whole second rough would take hours ([Surface Rough:
+  Rest roughing](../user-guide/surface-rough.md#rest-roughing)).
 - [Models](../user-guide/models.md#contour-heightmaps) has every setting
   of a contour heightmap: Group by, Band margin, the Rest, custom
   heights, and one file a layer.

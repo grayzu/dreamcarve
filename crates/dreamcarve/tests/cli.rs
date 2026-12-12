@@ -14112,3 +14112,100 @@ fn init_says_through() {
         stdout(&out)
     );
 }
+
+/// Rest roughing (`docs/specs/phase-7/rest-rough.md`, capability 229):
+/// `check` names a rest rough whose `rest_of` is not an earlier Surface
+/// Rough as an error, at its place in the file, and exits with failure.
+#[test]
+fn check_names_a_rest_rough_that_rests_on_no_earlier_rough() {
+    let dir = work_dir("check_names_a_rest_rough_that_rests_on_no_earlier_rough");
+    let mut project = dc_project::test_support::relief_project();
+    let Some(Operation::SurfaceRough(rough)) = project
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "o2")
+        .cloned()
+    else {
+        panic!("the relief has its rough o2");
+    };
+    // Before the rough it names, not after it.
+    project.operations.insert(
+        0,
+        Operation::SurfaceRough(dc_project::SurfaceRoughOp {
+            id: OperationId::new("o9"),
+            name: "Rough rest".into(),
+            rest_of: Some(rough.id.clone()),
+            ..rough
+        }),
+    );
+    std::fs::write(
+        dir.join("relief.dcv"),
+        save(&project).expect("project saves"),
+    )
+    .expect("dcv written");
+    let out = run(&dir, &["check", "relief.dcv"]);
+    let report = format!("{}{}", stdout(&out), stderr(&out));
+    assert_ne!(out.status.code(), Some(0), "{report}");
+    assert!(report.contains("1 error(s)"), "{report}");
+    assert!(
+        report.contains("error: operation `Rough rest` (`o9`) rests on `o2`"),
+        "{report}"
+    );
+    assert!(
+        report.contains(
+            "not an earlier enabled Surface Rough with the same targets on the same side"
+        ),
+        "{report}"
+    );
+}
+
+/// Rest roughing (`docs/specs/phase-7/rest-rough.md`, capability 228):
+/// `export` of a project with a rest rough says which rough must be cut
+/// first, and the rest's program says it in its header.
+#[test]
+fn export_says_which_rough_a_rest_rough_assumes() {
+    let dir = work_dir("export_says_which_rough_a_rest_rough_assumes");
+    let mut project = dc_project::test_support::relief_project();
+    let at = project
+        .operations
+        .iter()
+        .position(|o| o.id().as_str() == "o2")
+        .expect("the relief has its rough o2");
+    let Operation::SurfaceRough(rough) = project.operations[at].clone() else {
+        panic!("o2 is a Surface Rough");
+    };
+    project.operations.insert(
+        at + 1,
+        Operation::SurfaceRough(dc_project::SurfaceRoughOp {
+            id: OperationId::new("o9"),
+            name: "Rough rest".into(),
+            tool: ToolId::new("t2"),
+            rest_of: Some(rough.id.clone()),
+            ..rough
+        }),
+    );
+    std::fs::write(
+        dir.join("relief.dcv"),
+        save(&project).expect("project saves"),
+    )
+    .expect("dcv written");
+    let out = run(&dir, &["export", "relief.dcv", "--date", FIXED_DATE]);
+    let report = format!("{}{}", stdout(&out), stderr(&out));
+    assert_eq!(out.status.code(), Some(0), "{report}");
+    assert!(
+        report.contains("o9 `Rough rest` assumes o2 `Rough` was cut first"),
+        "{report}"
+    );
+    let programs: Vec<String> = std::fs::read_dir(&dir)
+        .expect("the folder reads")
+        .map(|e| e.expect("an entry").path())
+        .filter(|p| p.extension().is_some_and(|x| x == "nc"))
+        .map(|p| std::fs::read_to_string(p).expect("a program reads"))
+        .collect();
+    assert!(
+        programs
+            .iter()
+            .any(|text| text.contains("o9 Rough rest assumes o2 Rough was cut first")),
+        "{programs:?}"
+    );
+}

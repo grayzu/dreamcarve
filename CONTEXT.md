@@ -319,7 +319,11 @@ _PureCutCNC_: cornerRelief
 A Pocket that names an earlier Pocket of the same shapes in `rest_of` and
 clears only what that Pocket's tool could not reach (corners and slots
 narrower than it, and its Stock to Leave), worked out from that Pocket's
-tool and stock to leave, never from its toolpath.
+tool and stock to leave, never from its toolpath. A Surface Rough may
+rest too (a **rest rough**): it names an earlier Surface Rough of the
+same models on the same side and cuts, level by level, only what that
+rough's tool could not reach, relying on it for how much it cuts and
+never for where it moves (S37).
 _Avoid_: Rest pocket, cleanup pass, finishing pass, rest milling
 _PureCutCNC_: rest regions (Pocket Finish after Pocket Rough)
 

@@ -21,7 +21,9 @@
 //! them ([`rough::terraces`]): its step-down, its flats, its leaves, its
 //! sections and what it protects under an overhang. With no such rough
 //! they are the levels a rough with the finish's own tool, step-down
-//! and leave would have.
+//! and leave would have. When that rough is a rest rough, they are its
+//! chain's first rough's, and what each rest of the chain reached at a
+//! level counts as cleared there too (rest-rough spec, capability 232).
 //!
 //! **Where a pass may be, at a level.** What the rough protects at the
 //! level (the models' section lowered by its axial leave, everything
@@ -284,6 +286,7 @@ fn source_rough(
             // The terraces are those of the finish's own side.
             face: op.face,
             past_edge_mm: op.past_edge_mm,
+            rest_of: None,
         },
         false,
     ))
@@ -465,11 +468,20 @@ impl Plan<'_> {
         if let Some(rough_clear_mm) = self.rough_clear_mm {
             let centres = boundary::inset(&terrace.clearable, rough_clear_mm);
             let by_mm = rough_clear_mm - self.clear_mm + REACH_SLACK_MM;
-            let reach = if by_mm >= 0.0 {
-                boundary::grown(&centres, by_mm)
-            } else {
-                boundary::inset(&centres, -by_mm)
+            let reached = |centres: &[Region], by_mm: f64| {
+                if by_mm >= 0.0 {
+                    boundary::grown(centres, by_mm)
+                } else {
+                    boundary::inset(centres, -by_mm)
+                }
             };
+            let mut reach = reached(&centres, by_mm);
+            // And what each rest rough of the chain reached there, its
+            // own centers grown alike (capability 232).
+            for (rest_centres, rest_clear_mm) in &terrace.reached {
+                let more = reached(rest_centres, rest_clear_mm - self.clear_mm + REACH_SLACK_MM);
+                reach = boundary::united(&[reach, more].concat());
+            }
             allowed = if reach.is_empty() || allowed.is_empty() {
                 Vec::new()
             } else {
@@ -881,8 +893,11 @@ fn clean(
     if !surface.warnings().is_empty() {
         return Ok((Toolpath::default(), Vec::new()));
     }
-    let (rough_op, after_a_rough) = source_rough(project, op)?;
-    let (parts, rough_radius_mm) = rough::terraces(project, &rough_op)?;
+    let (nearest_rough, after_a_rough) = source_rough(project, op)?;
+    let (parts, rough_radius_mm) = rough::terraces(project, &nearest_rough)?;
+    // A rest rough's terraces are its chain's first rough's, and so are
+    // the leaves and the radius they were made with.
+    let rough_op = rough::root_of(project, &nearest_rough)?;
     let mut warnings: Vec<Warning> = Vec::new();
     if !after_a_rough {
         // The rough's own warnings are its; these are the finish's.

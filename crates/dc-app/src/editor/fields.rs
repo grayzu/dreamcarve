@@ -361,8 +361,9 @@ pub enum FieldKind {
     /// chosen ([`super::boundary_text`]), a choice written by
     /// [`super::set_boundary`].
     BoundaryPicker,
-    /// A Pocket's `rest_of`: none, or one of the earlier enabled Pockets
-    /// ([`super::earlier_pockets`]), by id.
+    /// A Pocket's or a Surface Rough's `rest_of`: none, or one of the
+    /// earlier enabled operations of its kind ([`super::earlier_pockets`]),
+    /// by id.
     EarlierPocket,
     /// A point clicked on the Viewport: the row's value is `{ "x_mm",
     /// "y_mm" }`, typed in the rows under it ([`super::pick_point`]).
@@ -2205,6 +2206,16 @@ const SURFACE_ROUGH: &[Row] = &[
         StrKey::EditorFieldStepOver,
         StrKey::EditorFieldSurfaceRoughStepOverHelp,
         ToolDefault::StepOver,
+    ),
+    // Rest roughing (rest-rough functional spec, capability 225): None,
+    // or an earlier enabled Surface Rough on the same side, as a
+    // Pocket's Rest of; *Add rest rough* on the row's menu makes one.
+    row(
+        Group::Strategy,
+        "rest_of",
+        FieldKind::EarlierPocket,
+        StrKey::EditorFieldRestOf,
+        StrKey::EditorFieldRestRoughOfHelp,
     ),
     BOUNDARY,
     PAST_EDGE,

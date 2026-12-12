@@ -334,6 +334,14 @@ impl Ready {
         dc_job::summary::left_out(&self.project, &self.generated)
     }
 
+    /// What each enabled rest rough assumes (``o3 `Rough rest` assumes
+    /// o1 `Rough` was cut first``): what *Program Details* lists under
+    /// the programs (rest-rough spec, capability 228).
+    #[must_use]
+    pub fn rest_assumptions(&self) -> Vec<String> {
+        dc_job::summary::rest_assumptions(&self.project)
+    }
+
     /// The report `export` prints once these programs are written to
     /// `outputs` (and, from the CLI, the preview to `preview`), line for
     /// line: the result sheet's text.

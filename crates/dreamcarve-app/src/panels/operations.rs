@@ -540,6 +540,22 @@ fn list_row(ui: &mut Ui, state: &FrameState<'_>, row: &ListRow, out: &mut Vec<Ac
             out.push(Action::run(Command::DeleteOperation(row.id.clone())));
             ui.close();
         }
+        // A Surface Rough's rest rough, its bit chosen in place, the
+        // smaller ones first (rest-rough functional spec, capability 225).
+        let tools = dc_app::operations::rest_rough_tools(state.app.project(), &row.id);
+        if !tools.is_empty() {
+            ui.menu_button(strings.get(StrKey::OperationsAddRestRough), |ui| {
+                for (tool, name) in tools {
+                    if ui.button(name).clicked() {
+                        out.push(Action::run(Command::AddRestRough {
+                            of: row.id.clone(),
+                            tool,
+                        }));
+                        ui.close();
+                    }
+                }
+            });
+        }
         // In a two-sided project, to the other side with its settings
         // (two-sided functional spec, capability 160).
         if let Some((command, side)) = dc_app::sides::move_over(state.app.project(), &row.id) {

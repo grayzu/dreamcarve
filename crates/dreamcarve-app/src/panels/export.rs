@@ -994,6 +994,11 @@ fn programs(ui: &mut Ui, app: &App, ready: &Ready, stem: &str) {
     for line in ready.left_out() {
         wrapped(ui, &line, TextStyle::Small, palette.text_secondary);
     }
+    // A rest rough relies on the rough before it being cut first: say
+    // which (rest-rough spec, capability 228).
+    for line in ready.rest_assumptions() {
+        wrapped(ui, &line, TextStyle::Small, palette.text_secondary);
+    }
 }
 
 /// What is done between the sides of a two-sided project, as a row of

@@ -6,7 +6,9 @@
 //! operation kind shares, which tool an operation uses, and the field an
 //! edit changed, for its label.
 
-use dc_project::{InstanceId, Operation, OperationId, Project, ToolId};
+use dc_project::{
+    InstanceId, Operation, OperationId, Project, SurfaceOrder, SurfaceRoughOp, ToolId,
+};
 
 use crate::error::CommandError;
 use crate::strings::{StrKey, Strings};
@@ -103,6 +105,48 @@ pub(super) fn duplicate(project: &Project, id: &OperationId) -> Result<Project, 
         super::instances::copy_name(&taken_names, original.name()),
     );
     next.operations.insert(at + 1, copy);
+    Ok(next)
+}
+
+/// `AddRestRough` (rest-rough functional spec, capability 225): a rest
+/// rough of Surface Rough `of` cut with `tool`, right after it, under the
+/// next free `op<n>`: every setting copied, named `<name> rest` (or the
+/// next free suffix), resting on `of`, by area, no twin.
+pub(super) fn add_rest_rough(
+    project: &Project,
+    of: &OperationId,
+    tool: &ToolId,
+) -> Result<Project, CommandError> {
+    let at = index_of(project, of)?;
+    let Some(Operation::SurfaceRough(rough)) = project.operations.get(at) else {
+        return Err(CommandError::FieldRefused {
+            field: "rest_of".to_owned(),
+            reason: "only a Surface Rough has a rest rough".to_owned(),
+        });
+    };
+    if !project.tools.iter().any(|t| t.id == *tool) {
+        return Err(CommandError::UnknownTool { id: tool.clone() });
+    }
+    let taken_ids: Vec<&str> = project.operations.iter().map(|o| o.id().as_str()).collect();
+    let taken_names: Vec<&str> = project.operations.iter().map(Operation::name).collect();
+    let name = format!("{} rest", rough.name);
+    let name = if taken_names.contains(&name.as_str()) {
+        super::instances::copy_name(&taken_names, &name)
+    } else {
+        name
+    };
+    let rest = SurfaceRoughOp {
+        id: OperationId::new(super::instances::next_free_id(&taken_ids, "op")),
+        name,
+        tool: tool.clone(),
+        rest_of: Some(rough.id.clone()),
+        order: SurfaceOrder::ByArea,
+        twin: None,
+        ..rough.clone()
+    };
+    let mut next = project.clone();
+    next.operations
+        .insert(at + 1, Operation::SurfaceRough(rest));
     Ok(next)
 }
 
