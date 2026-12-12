@@ -99,7 +99,7 @@ kind is grayed, and the menu says *Select shapes to add an operation*.
 | **Profile** | Any shape. An open path is cut on the line, or to its left or right | [Profile](profile.md#add-one) |
 | **Pocket** | Closed shapes | [Pocket](pocket.md#add-one) |
 | **Drill** | Circles | [Drill](drill.md#add-one) |
-| **Bore** | Circles | [Bore](bore.md#in-the-app) |
+| **Bore** | Circles | [Bore](bore.md#add-one) |
 | **Engrave** | Any shape | [Engrave](engrave.md#in-the-app) |
 | **V-Carve** | Closed shapes | [V-Carve](v-carve.md#in-the-app) |
 | **Inlay** | Closed shapes | [Inlay](inlay.md#in-the-app) |
