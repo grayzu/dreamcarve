@@ -115,7 +115,7 @@ The tool's move from the end of one cut to the start of the next is a
 **link**. Between shapes, it is:
 
 - a lift to safe Z, a rapid across at safe Z, and the operation's
-  [entry](profile.md#entry) down (a ramp, a helix or a plunge); or
+  [entry](../reference/operations/profile.md#entry) down (a ramp, a helix or a plunge); or
 - a straight cut at the feed rate that stays down, only where the whole
   move lies in material this operation has already cut at that depth and
   is no longer than the tool's diameter plus its stepover. Pocket rings

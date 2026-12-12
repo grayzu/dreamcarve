@@ -150,7 +150,7 @@ Placed `tab4` on `coaster` (instance `i1`, profile 0) 247.4 mm along it: 8 mm wi
 unless `--on-holes`, and fewer tabs on an outline too short for them, but
 at least one on a part ([Outlines too short for the
 tabs](#outlines-too-short-for-the-tabs)). The spacing starts from where
-the Profile's cut starts, its [start point](profile.md#start-point) when
+the Profile's cut starts, its [start point](../reference/operations/profile.md#start-point) when
 it sets one.
 The tabs are placed for that Profile's bit and side: each one is on the
 tool path, the bit's radius off the outline for an Inside or Outside cut.
@@ -388,7 +388,7 @@ place it by name with `tabs place <dcv> <op>`. `check`, `export`,
 
 `at_distances` measures along the bit's path, not the outline, from where
 the path starts: a start DreamCarve chooses, or the Profile's [start
-point](profile.md#start-point) when it sets one, so that a distance lands
+point](../reference/operations/profile.md#start-point) when it sets one, so that a distance lands
 where you expect. A ramp, helix or lead that moves an `"auto"` start
 leaves the tabs where they were. To see where that start is and where the
 tabs land, draw the toolpath with `dreamcarve check part.dcv --preview
@@ -396,7 +396,7 @@ part-preview.svg` ([Toolpath preview](overview.md#toolpath-preview)):
 each pass starts at a circle the size of the bit, its tick pointing the
 way the cut goes, and each tab shows as a heavy mark on every pass that
 rises over it. On an open
-path cut `on_line` ([Profile: open paths](profile.md#open-paths)) it
+path cut `on_line` ([Profile: open paths](../reference/operations/profile.md#open-paths)) it
 measures from the path's first vertex as drawn, whichever end the cut
 starts at. To put tabs at known places, use `tabs place --at`, which
 measures along the outline from its first vertex.
@@ -462,11 +462,11 @@ that cuts only other shapes does not rise when it passes over the spot.
 Within a Profile that cuts the tab's outline, though, the cut round any
 of its other shapes rises where its bit would reach into the tab, so
 the tab is not cut away by the shape next to it: see
-[Profile: tabs on nested outlines](profile.md#tabs-on-nested-outlines).
+[Profile: tabs on nested outlines](../reference/operations/profile.md#tabs-on-nested-outlines).
 
-Tabs are cut where they are. A [lead](profile.md#leads) arrives away from
+Tabs are cut where they are. A [lead](../reference/operations/profile.md#leads) arrives away from
 corners, and a ramp or helix that has no room beside a tab moves the start
-of the cut to a stretch between tabs ([Profile: entry](profile.md#entry)).
+of the cut to a stretch between tabs ([Profile: entry](../reference/operations/profile.md#entry)).
 Neither moves a tab. Changing the Profile's bit or side does not move a
 placed tab either.
 

@@ -27,7 +27,7 @@ guide page keeps its own copy until it is rewritten. Change both. -->
 | `entry` | How the bit gets down to each pass: `"plunge"`, `{ "ramp": { "angle_deg": 15.0 } }` or `{ "helix": { "diameter_fraction": 0.8, "angle_deg": 5.0 } }`. See [Entry](../../user-guide/pocket.md#entry). |
 | `corner_relief` | `"none"`, `"dogbone"` or `"t_bone"`: a notch in each corner the round bit cannot reach. See [Corner relief](../../user-guide/pocket.md#corner-relief). |
 | `machining_order` | `"full_depth_first"` or `"pass_first"`. See [Machining order](../../user-guide/machining-order.md#machining-order). |
-| `through_cut_allowance_mm` | How far below the stock bottom a pocket as deep as the stock goes, as for [Profile](../../user-guide/profile.md#cutting-through). |
+| `through_cut_allowance_mm` | How far below the stock bottom a pocket as deep as the stock goes, as for [Profile](profile.md#cutting-through). |
 | `safe_z_mm` | The height above the stock top for moves between cuts. |
 
 ### In the project file

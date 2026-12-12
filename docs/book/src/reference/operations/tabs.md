@@ -86,7 +86,7 @@ place it by name with `tabs place <dcv> <op>`. `check`, `export`,
 
 `at_distances` measures along the bit's path, not the outline, from where
 the path starts: a start DreamCarve chooses, or the Profile's [start
-point](../../user-guide/profile.md#start-point) when it sets one, so that a distance lands
+point](profile.md#start-point) when it sets one, so that a distance lands
 where you expect. A ramp, helix or lead that moves an `"auto"` start
 leaves the tabs where they were. To see where that start is and where the
 tabs land, draw the toolpath with `dreamcarve check part.dcv --preview
@@ -94,7 +94,7 @@ part-preview.svg` ([Toolpath preview](overview.md#toolpath-preview)):
 each pass starts at a circle the size of the bit, its tick pointing the
 way the cut goes, and each tab shows as a heavy mark on every pass that
 rises over it. On an open
-path cut `on_line` ([Profile: open paths](../../user-guide/profile.md#open-paths)) it
+path cut `on_line` ([Profile: open paths](profile.md#open-paths)) it
 measures from the path's first vertex as drawn, whichever end the cut
 starts at. To put tabs at known places, use `tabs place --at`, which
 measures along the outline from its first vertex.

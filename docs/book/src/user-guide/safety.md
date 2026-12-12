@@ -29,7 +29,7 @@ never cuts on both boards.
    bottom, minus the operation's `through_cut_allowance_mm` (0 unless you
    set it). A depth deeper than that is refused before any toolpath is made.
    A cut as deep as the stock is thick goes exactly that far below it
-   ([Cutting through](profile.md#cutting-through)).
+   ([Cutting through](../reference/operations/profile.md#cutting-through)).
    So is a stock without `thickness_mm` or an operation without
    `depth_mm`: DreamCarve has no defaults for them.
 2. **Rapids only at safe Z.** Every rapid (`G0`) move is at or above safe Z.
@@ -56,7 +56,7 @@ never cuts on both boards.
    down while it moves sideways, a ramp or helix [entry](pocket.md#entry)
    or a smooth [tab](tabs.md)'s ramp down: its feed rate is lowered just
    enough that it goes down no faster than the plunge rate (rule 11). A
-   Profile's [last pass](profile.md#last-pass) runs its inside arcs slower
+   Profile's [last pass](../reference/operations/profile.md#last-pass) runs its inside arcs slower
    than the feed rate, so that its cutting edge moves at the feed rate; the
    check lets a level move of such a Profile go as slow as the feed rate
    times the stock to leave over the stock to leave plus the bit's radius, and no
@@ -185,7 +185,7 @@ never cuts on both boards.
       narrow neck stops the export, and so does any cut round a part
       narrower than the bit everywhere, which the cut would remove whole,
       as DreamCarve's own check (see
-      [Bands narrower than the bit](profile.md#bands-narrower-than-the-bit)). Laps, tab rises,
+      [Bands narrower than the bit](../reference/operations/profile.md#bands-narrower-than-the-bit)). Laps, tab rises,
       entry ramps and helixes, lead arcs and corner relief notches all
       count, so a ramp or lead arc that swings into a part, its own or a
       neighbor's, stops the export. A lap that runs along one outline at
@@ -194,12 +194,12 @@ never cuts on both boards.
       warning. It never passes closer than the radius to another line of
       its own shape, such as an island in a band narrower than the bit;
       DreamCarve refuses that cut before export (see
-      [Bands narrower than the bit](profile.md#bands-narrower-than-the-bit)).
+      [Bands narrower than the bit](../reference/operations/profile.md#bands-narrower-than-the-bit)).
       A Profile also leaves its [tabs](tabs.md) standing: a straight plunge
       on the bit's path, below a tab's top, within the stretch a pass rises
       over for that tab (its width plus the bit's diameter, along the path;
       under a smooth tab's slope, below the slope), stops the export. With
-      a [last pass](profile.md#last-pass), the passes before it run beside
+      a [last pass](../reference/operations/profile.md#last-pass), the passes before it run beside
       the tab, not over it: there a plunge below the tab's top stops the
       export when the bit would cut into the tab the last pass leaves
       standing, wherever along the path that is. The tabs are the
@@ -207,7 +207,7 @@ never cuts on both boards.
       An Inside or Outside Profile cuts only a trench, so below the stock
       top a ramp leg or helix move must run where the operation already
       cut: on the bit's path round the part (widened by a
-      [last pass](profile.md#last-pass)'s stock to leave), or along an earlier
+      [last pass](../reference/operations/profile.md#last-pass)'s stock to leave), or along an earlier
       cut where that cut ran below the stock top. A ramp that leaves them,
       into stock that stands full height,
       stops the export. A ramp or helix that starts at or above the stock

@@ -68,12 +68,12 @@ The editor's rows, and the field of the project file each one sets:
 | `tool` | The id of the tool to cut with. Any cutter: a V-bit, an engraving bit, a ball nose or an end mill. |
 | `depth_mm` | How deep to cut, measured down from the stock top. **Required.** |
 | `step_down_mm` | The most to cut in one pass. `null` uses the tool's `step_down_mm`; if both are `null`, `check` reports it and export refuses. |
-| `depth_passes` | `"even"`, a new Engrave's: every pass the same depth, no deeper than the step-down. `"full_steps_first"`: full step-downs, the remainder last, as a project from before format 32 keeps. As for [Profile](profile.md#depth-and-passes). |
+| `depth_passes` | `"even"`, a new Engrave's: every pass the same depth, no deeper than the step-down. `"full_steps_first"`: full step-downs, the remainder last, as a project from before format 32 keeps. As for [Profile](../reference/operations/profile.md#depth-and-passes). |
 | `alternate_direction` | `true` cuts the passes of an open path back and forth. See [Alternating direction](#alternating-direction). Default `false`. |
 | `enter` | Where the bit goes into each path: `"auto"`, the path's own end; `{ "fraction": { "length_fraction": 0.25 } }`, a fraction of its length from its first point, 0 to 1; `{ "from_start": { "distance_mm": 10 } }` or `{ "from_end": { "distance_mm": 10 } }`, a distance from its first or back from its last point, 0 or more; or `{ "near": { "x_mm": 40, "y_mm": 20 } }`, its point nearest that one. See [Where the bit enters and leaves](#where-the-bit-enters-and-leaves). From format version 31 (version 30 had `enter_fraction`). |
 | `leave` | Where the bit comes out of each path, the same way. `"auto"` is where the cut ends of itself. |
 | `machining_order` | `"full_depth_first"` or `"pass_first"`. See [Machining order](machining-order.md#machining-order). |
-| `through_cut_allowance_mm` | How far below the stock bottom a cut as deep as the stock goes, as for [Profile](profile.md#cutting-through). Engraving rarely needs it; leave it at 0. |
+| `through_cut_allowance_mm` | How far below the stock bottom a cut as deep as the stock goes, as for [Profile](../reference/operations/profile.md#cutting-through). Engraving rarely needs it; leave it at 0. |
 | `safe_z_mm` | The height above the stock top for moves between cuts. Must be more than 0. |
 
 ## What the program does
@@ -89,7 +89,7 @@ For each path, nearest first from the first one drawn:
    had this one.
 5. Rapid back up to safe Z.
 
-The passes step down as [Profile's](profile.md#depth-and-passes) do:
+The passes step down as [Profile's](../reference/operations/profile.md#depth-and-passes) do:
 each at most `step_down_mm` deeper, all the same depth with **Even**, or
 full steps and the last one shallower with **Full steps first**. 1 mm
 deep in 0.5 mm steps on 12 mm stock cuts at Z 11.5 and 11 above the
@@ -211,7 +211,7 @@ lettering does, is a [V-Carve](v-carve.md), not an Engrave.
 | `engrave_deeper_than_cone` | The V-bit's cone is shorter than `depth_mm`. Use a shallower depth or a wider bit. |
 
 An open path targeted by an Engrave is not reported as `open_profile`:
-Engrave cuts it. An `on_line` [Profile](profile.md#open-paths) cuts open
+Engrave cuts it. An `on_line` [Profile](../reference/operations/profile.md#open-paths) cuts open
 paths too, with a ramp entry and tabs; Engrave plunges and has no tabs,
 but can cut successive passes back and forth (`alternate_direction`).
 

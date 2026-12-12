@@ -96,13 +96,13 @@ The **Strategy** row in Setup chooses how the pocket is cleared; the
 | `entry` | How the bit gets down to each pass: `"plunge"`, `{ "ramp": { "angle_deg": 15.0 } }` or `{ "helix": { "diameter_fraction": 0.8, "angle_deg": 5.0 } }`. See [Entry](#entry). |
 | `corner_relief` | `"none"`, `"dogbone"` or `"t_bone"`: a notch in each corner the round bit cannot reach. See [Corner relief](#corner-relief). |
 | `machining_order` | `"full_depth_first"` or `"pass_first"`. See [Machining order](machining-order.md#machining-order). |
-| `through_cut_allowance_mm` | How far below the stock bottom a pocket as deep as the stock goes, as for [Profile](profile.md#cutting-through). |
+| `through_cut_allowance_mm` | How far below the stock bottom a pocket as deep as the stock goes, as for [Profile](../reference/operations/profile.md#cutting-through). |
 | `safe_z_mm` | The height above the stock top for moves between cuts. |
 
 ## Depth passes
 
 The pocket is cleared in passes, each at most the step-down deeper than
-the last, as a [Profile's](profile.md#depth-and-passes) are, and
+the last, as a [Profile's](../reference/operations/profile.md#depth-and-passes) are, and
 **Depth passes** says how they share the depth: **Even** (`"even"`, a
 new Pocket's) cuts every pass the same depth, so a 10 mm pocket at
 4 mm per pass is three passes of 3.33 mm; **Full steps first**
