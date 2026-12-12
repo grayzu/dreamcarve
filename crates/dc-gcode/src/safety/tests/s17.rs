@@ -821,14 +821,17 @@ fn s17_uses_no_generator() {
     // `material/surface.rs` alone reads what a surface operation, and a
     // carve on the model's surface (S35, carved-inlay design addendum
     // D-4), may cut: descriptions made from the project, no generator.
-    const SURFACE: [&str; 10] = [
+    // A rest rough's tool centers (S37) are such a description too.
+    const SURFACE: [&str; 12] = [
         "surface::FINISH_STEP_MM",
         "surface::Kept",
         "surface::Refined",
+        "surface::RestCentres",
         "surface::RoughArea",
         "surface::Surface",
         "surface::Tip",
         "surface::surface_finish_cell_mm",
+        "surface::surface_rest_centres",
         "surface::surface_rough_areas",
         "carved::Limits",
         "carved::OnSurface",

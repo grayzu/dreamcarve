@@ -97,13 +97,12 @@
 //! a generator can make are all refusals.
 
 use dc_cam::carved::{Limits, OnSurface};
-use dc_cam::pocket::rest::grow_region;
 use dc_cam::surface::{
     FINISH_STEP_MM, Kept, Refined, RestCentres, RoughArea, Surface, Tip, surface_finish_cell_mm,
     surface_rest_centres, surface_rough_areas,
 };
 use dc_cam::{Move, MoveKind, Toolpath};
-use dc_geometry::{EPS_MM, Point, Point3, Segment};
+use dc_geometry::{EPS_MM, Point, Point3, Region, Segment, nest, offset};
 use dc_project::{Operation, PostProcessor, Project, SurfaceFinishOp, SurfaceRoughOp};
 
 use super::{Area, areas_of, in_regions, project_path};
@@ -337,9 +336,9 @@ impl Held {
             let mut rest: Vec<Level> = levels
                 .into_iter()
                 .map(|RestCentres { z_mm, centres }| {
-                    let grown: Vec<_> = centres
+                    let grown: Vec<Region> = centres
                         .iter()
-                        .flat_map(|r| grow_region(r, S37_MARGIN_MM, S37_MARGIN_MM / 50.0))
+                        .flat_map(|r| grown_by(r, S37_MARGIN_MM))
                         .collect();
                     Level {
                         z_mm,
@@ -454,6 +453,19 @@ impl Held {
         }
         Ok(())
     }
+}
+
+/// `region` grown by `by_mm`: its outline offset out and its holes in,
+/// nested again. Nothing when they cannot be nested, so S37 then holds
+/// no move (fail closed).
+fn grown_by(region: &Region, by_mm: f64) -> Vec<Region> {
+    let mut contours = offset(region.outer(), by_mm);
+    for hole in region.holes() {
+        contours.extend(offset(hole, -by_mm));
+    }
+    nest(contours)
+        .map(|(regions, _)| regions)
+        .unwrap_or_default()
 }
 
 /// What a block may differ from its toolpath move by, mm.
