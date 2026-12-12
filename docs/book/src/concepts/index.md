@@ -16,6 +16,8 @@ kind of job you have not done.
   outline is the part.
 - [Operations and their order](operations-and-order.md): what an
   operation is, and the order the cuts are made in.
+- [Depths](depths.md): a typed depth, and the three choices that follow
+  the stock's thickness: Through, Leave at the bottom and To the middle.
 
 ## Models and two sides
 

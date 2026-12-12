@@ -78,20 +78,9 @@ at the end.
 
 An operation's depth is measured down from the face it is cut from:
 the stock top, or for the bottom side of a two-sided job, the bottom
-face. A depth can be a number, or one of three choices that follow the
-thickness:
-
-- **Through**: the whole thickness, and on by the through-cut allowance.
-- **Leave at the bottom**: stop a set distance above the far face,
-  leaving a skin.
-- **To the middle**: half the thickness and past it by the allowance,
-  so a cut from each side of a two-sided job meets in the middle.
-
-These three are worked out from the thickness each time they are read.
-Measure the board again, type the new thickness, and every such depth
-moves with it. A typed number does not; when you change the thickness,
-the Stock step lists each typed depth that no longer goes through, and
-offers to make it Through.
+face. A depth can be a number, or **Through**, **Leave at the bottom**
+or **To the middle**, which are worked out from the thickness each time
+they are read. [Depths](depths.md) explains the choices.
 
 Models have heights of their own: where their top sits below the stock
 top. [Models and heightmaps](models-and-heightmaps.md) explains them.
