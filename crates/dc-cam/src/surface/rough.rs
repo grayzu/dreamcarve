@@ -86,7 +86,7 @@ const CLEANUP_MM: f64 = 0.001;
 
 /// A section over this part of the models' outline is the whole of it:
 /// the outline is then what stays protected below (upstream's solid
-/// floor).
+/// floor). Not for heightmaps alone, whose sections are all there is.
 const SOLID_FLOOR_FRACTION: f64 = 0.95;
 
 /// How long a link that stays down may be, in step-overs (upstream's
@@ -966,6 +966,12 @@ fn level_areas(
         .targets
         .iter()
         .any(|t| matches!(t.placed, Placed::Picture(_) | Placed::Contour(_)));
+    // A heightmap is a height over every point: its section at a level
+    // holds every section above, and nothing of it is under anything.
+    let all_heightmaps = surface
+        .targets
+        .iter()
+        .all(|t| matches!(t.placed, Placed::Picture(_) | Placed::Contour(_)));
 
     // Each tab's material, made once: a level reads it, and there may be
     // thousands of levels. In a stock cut from both sides, with several
@@ -1142,7 +1148,14 @@ fn level_areas(
                 }
             });
             // (In a recess the sections themselves are the footprint.)
-            let shadow = if !in_recess && standing_mm2 > SOLID_FLOOR_FRACTION * outline_mm2 {
+            // Heightmaps alone have no solid floor: their sections are
+            // all there is, and the rule only sealed a pit under a
+            // twentieth of the outline below a step level above its
+            // floor, which was then never cut (2026-12-11).
+            let shadow = if !in_recess
+                && !all_heightmaps
+                && standing_mm2 > SOLID_FLOOR_FRACTION * outline_mm2
+            {
                 joined(&section.regions, &surface.outline)
             } else {
                 section.regions
