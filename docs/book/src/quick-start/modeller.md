@@ -1,30 +1,30 @@
-# Design in a 3D modeller
+# Design in a 3D modeler
 
-You can design a part in a 3D modelling program, export it as a mesh
+You can design a part in a 3D modeling program, export it as a mesh
 file beside your project, and carve it in DreamCarve. When you change the
 design, export again over the same file: DreamCarve notices, and one
 **Update** takes the new shape while keeping where the model stands and
 the operations that cut it. This chapter takes a tray through that round
 trip.
 
-DreamCarve does not talk to the modelling program. The file is the only
+DreamCarve does not talk to the modeling program. The file is the only
 link between them, so any program that writes STL, OBJ or 3MF works.
 [Linked models](../user-guide/linked-models.md) has the details.
 
 Every command here is run by DreamCarve's test suite exactly as written,
-with two exports of the tray that the tests make in place of a modelling
+with two exports of the tray that the tests make in place of a modeling
 program's.
 
 ## The design
 
 A tray: a block 60 × 40 mm and 12 mm tall, with a pocket 40 × 20 mm in
 the middle of its top, 6 mm deep. Later the pocket becomes 9 mm deep.
-Make it in your modeller, in millimetres, with Z up and a corner at the
+Make it in your modeler, in millimeters, with Z up and a corner at the
 origin; the [recipes](#recipes) below say how for five programs.
 
 Export it as `tray.stl` into an empty folder, and run every command
 below from that folder. If you would rather follow along without a
-modeller, download the two exports DreamCarve's tests use,
+modeler, download the two exports DreamCarve's tests use,
 [`tray-1.stl`](https://raw.githubusercontent.com/grayzu/dreamcarve/main/tests/fixtures/book/tray-1.stl)
 (save it as `tray.stl`) and
 [`tray-2.stl`](https://raw.githubusercontent.com/grayzu/dreamcarve/main/tests/fixtures/book/tray-2.stl),
@@ -152,7 +152,7 @@ dreamcarve check tray.dcv
 ```
 
 ```text
-Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..53.175, Z -12.200..15.000
+Extents (machine coordinates, mm, tool center): X 3.825..73.175, Y 6.825..53.175, Z -12.200..15.000
   The cutter's edge reaches X 0.650..76.350, Y 3.650..56.350; keep clamps outside that.
 Estimated time: 1 min 36 s (cutting 1 min 33 s, dwells 3 s); 543 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 tray.dcv: 0 error(s), 0 warning(s)
@@ -170,7 +170,7 @@ Simulate step shows where.
 
 ## 2. Change the design and export again
 
-You test the cut, and the pocket is too shallow. In the modeller, make
+You test the cut, and the pocket is too shallow. In the modeler, make
 it 9 mm deep and export over the same file, `tray.stl`. (Following
 along with the downloads: copy `tray-2.stl` over `tray.stl`.)
 
@@ -204,7 +204,7 @@ dreamcarve check tray.dcv
 
 ```text
 warning: model_source_changed: tray.stl has changed since `tray` was read from it. The program is made from the model in the project, not from the file: run `dreamcarve model update` to take the file's.
-Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..53.175, Z -12.200..15.000
+Extents (machine coordinates, mm, tool center): X 3.825..73.175, Y 6.825..53.175, Z -12.200..15.000
   The cutter's edge reaches X 0.650..76.350, Y 3.650..56.350; keep clamps outside that.
 Estimated time: 1 min 36 s (cutting 1 min 33 s, dwells 3 s); 543 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 tray.dcv: 0 error(s), 1 warning(s)
@@ -259,7 +259,7 @@ dreamcarve export tray.dcv
 Do the same in the window and the change comes to you.
 
 1. **New from model…** on the start screen, or **Add model** on the
-   Design step, and choose `tray.stl`; choose **Millimetres**. Add the
+   Design step, and choose `tray.stl`; choose **Millimeters**. Add the
    operations as above.
 2. Leave the app open, change the design and export over `tray.stl`.
    When the window next has the focus, the Design step's panel says
@@ -290,7 +290,7 @@ How to export the tray from five programs. **None of these recipes has
 been run with the program yet**: the machine they were written on had
 none of them installed. Each is written from the program's own
 documentation, and is marked until someone runs it; if a step is wrong,
-please say so. For every program the design is the one above: millimetres,
+please say so. For every program the design is the one above: millimeters,
 Z up, a corner at the origin, the pocket 6 mm deep and then 9 mm.
 
 ### OpenSCAD (3MF, STL)
@@ -330,9 +330,9 @@ and export again over the same file.
 
 *Not yet verified with Blender.*
 
-Blender's unit is the metre unless you set **Scene Properties ▸ Units**
-to millimetres, and it writes no unit in an STL or an OBJ. Model the
-tray with one Blender unit a millimetre, then **File ▸ Export ▸ STL**
+Blender's unit is the meter unless you set **Scene Properties ▸ Units**
+to millimeters, and it writes no unit in an STL or an OBJ. Model the
+tray with one Blender unit a millimeter, then **File ▸ Export ▸ STL**
 with *Up* set to Z and *Forward* to Y, over `tray.stl`. Add it with
 `--units mm`. A file that comes in lying on its side was exported with Y
 up: choose **Up: Y** in the model sheet, or export again with Z up.
@@ -341,8 +341,8 @@ up: choose **Up: Y** in the model sheet, or export again with Z up.
 
 *Not yet verified with SolidCraft.*
 
-A new design in millimetres; a rectangle 60 × 40 on the ground plane
-from the origin, extruded 12; a rectangle 40 × 20 centred on its top
+A new design in millimeters; a rectangle 60 × 40 on the ground plane
+from the origin, extruded 12; a rectangle 40 × 20 centered on its top
 face, cut 6 deep. Export the body as 3MF, `tray.3mf`. To change it,
 edit the cut to 9 and export over the same file.
 
@@ -350,10 +350,10 @@ edit the cut to 9 and export over the same file.
 
 *Not yet verified with Fusion.*
 
-A new design in millimetres: sketch a 60 × 40 rectangle on the XY plane
-from the origin and extrude it 12; sketch a 40 × 20 rectangle centred on
+A new design in millimeters: sketch a 60 × 40 rectangle on the XY plane
+from the origin and extrude it 12; sketch a 40 × 20 rectangle centered on
 the top face and extrude it −6, cutting. Right-click the body, **Save As
-Mesh**: STL (binary) in millimetres, or 3MF if your licence offers it,
+Mesh**: STL (binary) in millimeters, or 3MF if your license offers it,
 as `tray.stl` or `tray.3mf`. Edit the cut to −9 and save over the same
 file.
 

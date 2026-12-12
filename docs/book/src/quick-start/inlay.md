@@ -75,7 +75,7 @@ converted to outlines, 40 mm tall (the C's curves reach a little above and
 below), 3 mm apart and 73.4 mm across together; and a 90 × 60 mm
 rectangle round them, the **frame**. Nothing cuts the frame. It is there
 because `init` makes the stock the drawing plus 10 mm all round: with the
-frame, the stock is 110 × 80 mm with the letters at its centre, and the
+frame, the stock is 110 × 80 mm with the letters at its center, and the
 male's band, which reaches 8 mm beyond the letters, keeps more than 10 mm
 of board at every edge.
 
@@ -269,7 +269,7 @@ The **cut-out** is the male's last pass: the end mill (`t2`) cuts the
 plug free of its board, so you need not saw it out. It runs along the
 outer edge of the band's flat floor, its cutter's edge on the band's
 upright outer edge, so it cuts nothing the carve left standing: its
-centre runs 1.588 mm (its radius) inside that edge, at least 6.412 mm
+center runs 1.588 mm (its radius) inside that edge, at least 6.412 mm
 out from the mirrored letters and rounded as the band is, from the
 floor 5 mm down through the male board and 0.2 mm into the spoilboard
 (`through_cut_allowance_mm`). Four **tabs**, 6 mm long and 3 mm tall
@@ -302,11 +302,11 @@ dc.dcv:80:76: warning: inlay_male_board_unset: operation `op1` (male board): its
 Inlay op1 `DC` (female board): deepest cut 4.000 mm below the stock top, a flat floor at depth_mm 4.000 mm; V-bit floor ridges 0.400 mm where no clearing pass reaches.
 Female board, the stock, 110.000 mm × 80.000 mm × 12.000 mm:
 Program dc-female-1-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 27.149..87.772, Y 23.897..56.103, Z -4.000..10.000
+  Extents (machine coordinates, mm, tool center): X 27.149..87.772, Y 23.897..56.103, Z -4.000..10.000
     The cutter's edge reaches X 25.562..89.360, Y 22.309..57.691; keep clamps outside that.
   Estimated time: 30 s (cutting 27 s, dwells 3 s); 362 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program dc-female-2-T1.nc (T1):
-  Extents (machine coordinates, mm, tool centre): X 18.319..91.093, Y 20.001..60.000, Z -4.000..10.000
+  Extents (machine coordinates, mm, tool center): X 18.319..91.093, Y 20.001..60.000, Z -4.000..10.000
     The cutter's edge reaches X 15.144..94.268, Y 16.826..63.175; keep clamps outside that.
   Estimated time: 1 min 16 s (cutting 1 min 13 s, dwells 3 s); 1.1 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 1 min 46 s (cutting 1 min 40 s, dwells 6 s); 1.4 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -351,27 +351,27 @@ warning: entry_fallback: operation `op1`: there is no room for a `ramp` entry in
 warning: inlay_male_mirrored: operation `op1` (male board): it is a male inlay, so its design is cut mirrored about X = 55 mm, the middle of its targets, to seat face down in the female
 warning: tool_change_avoidable: tool `t2` (`1/8 end mill`) is used by operations `op1`, which do not run one after another, so it is fitted more than once; put those operations next to each other to save a tool change (operations always run in the order listed)
 Inlay op1 `DC` (female board): deepest cut 4.000 mm below the stock top, a flat floor at depth_mm 4.000 mm; V-bit floor ridges 0.400 mm where no clearing pass reaches.
-Inlay op1 `DC` (male board): deepest cut 5.000 mm below the male board's top, the plug's start plane 3.000 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm below that; V-bit floor ridges 0.200 mm where no clearing pass reaches; clearing pass `t2` cuts the band's outer edge upright, its inward curves rounded to 10.000 mm; the cut-out frees the plug along the floor's outer edge, its centre 1.587 mm inside the band's edge and at least 6.412 mm out from the design, through the board to 0.200 mm below it.
+Inlay op1 `DC` (male board): deepest cut 5.000 mm below the male board's top, the plug's start plane 3.000 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm below that; V-bit floor ridges 0.200 mm where no clearing pass reaches; clearing pass `t2` cuts the band's outer edge upright, its inward curves rounded to 10.000 mm; the cut-out frees the plug along the floor's outer edge, its center 1.587 mm inside the band's edge and at least 6.412 mm out from the design, through the board to 0.200 mm below it.
 Female board, the stock, 110.000 mm × 80.000 mm × 12.000 mm:
 Program dc-female-1-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 27.149..87.772, Y 23.897..56.103, Z -4.000..10.000
+  Extents (machine coordinates, mm, tool center): X 27.149..87.772, Y 23.897..56.103, Z -4.000..10.000
     The cutter's edge reaches X 25.562..89.360, Y 22.309..57.691; keep clamps outside that.
   Estimated time: 30 s (cutting 27 s, dwells 3 s); 362 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program dc-female-2-T1.nc (T1):
-  Extents (machine coordinates, mm, tool centre): X 18.319..91.093, Y 20.001..60.000, Z -4.000..10.000
+  Extents (machine coordinates, mm, tool center): X 18.319..91.093, Y 20.001..60.000, Z -4.000..10.000
     The cutter's edge reaches X 15.144..94.268, Y 16.826..63.175; keep clamps outside that.
   Estimated time: 1 min 16 s (cutting 1 min 13 s, dwells 3 s); 1.1 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Male board, 110.000 mm × 80.000 mm × 12.000 mm:
 Program dc-male-1-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 11.915..98.095, Y 13.019..66.974, Z -5.000..10.000
+  Extents (machine coordinates, mm, tool center): X 11.915..98.095, Y 13.019..66.974, Z -5.000..10.000
     The cutter's edge reaches X 10.328..99.682, Y 11.432..68.562; keep clamps outside that.
   Estimated time: 5 min 26 s (cutting 5 min 23 s, dwells 3 s); 864 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program dc-male-2-T1.nc (T1):
-  Extents (machine coordinates, mm, tool centre): X 17.160..92.836, Y 18.278..61.723, Z -5.000..10.000
+  Extents (machine coordinates, mm, tool center): X 17.160..92.836, Y 18.278..61.723, Z -5.000..10.000
     The cutter's edge reaches X 13.985..96.011, Y 15.103..64.898; keep clamps outside that.
   Estimated time: 56 s (cutting 53 s, dwells 3 s); 605 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program dc-male-3-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 11.911..98.095, Y 13.018..66.979, Z -12.200..10.000
+  Extents (machine coordinates, mm, tool center): X 11.911..98.095, Y 13.018..66.979, Z -12.200..10.000
     The cutter's edge reaches X 10.324..99.682, Y 11.431..68.567; keep clamps outside that.
   Estimated time: 1 min 19 s (cutting 1 min 16 s, dwells 3 s); 31 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 9 min 26 s (cutting 9 min 11 s, dwells 15 s); 3.0 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -442,31 +442,31 @@ Post-processor grblhal.
   op1 (cut-out t2) `DC`: tool `t2` (1/8 end mill), 2 target(s), 12.200 mm deep on the male board
 Female board, the stock, 110.000 mm × 80.000 mm × 12.000 mm:
 dc-female-1-T2.nc (137 lines):
-  Extents (machine coordinates, mm, tool centre): X 27.149..87.772, Y 23.897..56.103, Z -4.000..10.000
+  Extents (machine coordinates, mm, tool center): X 27.149..87.772, Y 23.897..56.103, Z -4.000..10.000
     The cutter's edge reaches X 25.562..89.360, Y 22.309..57.691; keep clamps outside that.
   Estimated time: 30 s (cutting 27 s, dwells 3 s); 362 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 dc-female-2-T1.nc (1384 lines):
-  Extents (machine coordinates, mm, tool centre): X 18.319..91.093, Y 20.000..60.000, Z -4.000..10.000
+  Extents (machine coordinates, mm, tool center): X 18.319..91.093, Y 20.000..60.000, Z -4.000..10.000
     The cutter's edge reaches X 15.144..94.268, Y 16.825..63.175; keep clamps outside that.
   Estimated time: 1 min 8 s (cutting 1 min 5 s, dwells 3 s); 780 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated female board time: 1 min 38 s (cutting 1 min 32 s, dwells 6 s); 1.1 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Male board, 110.000 mm × 80.000 mm × 12.000 mm:
 dc-male-1-T2.nc (3578 lines):
-  Extents (machine coordinates, mm, tool centre): X 11.915..98.095, Y 13.019..66.974, Z -5.000..10.000
+  Extents (machine coordinates, mm, tool center): X 11.915..98.095, Y 13.019..66.974, Z -5.000..10.000
     The cutter's edge reaches X 10.328..99.682, Y 11.432..68.562; keep clamps outside that.
   Estimated time: 5 min 26 s (cutting 5 min 23 s, dwells 3 s); 865 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 dc-male-2-T1.nc (649 lines):
-  Extents (machine coordinates, mm, tool centre): X 17.160..92.836, Y 18.278..61.723, Z -5.000..10.000
+  Extents (machine coordinates, mm, tool center): X 17.160..92.836, Y 18.278..61.723, Z -5.000..10.000
     The cutter's edge reaches X 13.985..96.011, Y 15.103..64.898; keep clamps outside that.
   Estimated time: 48 s (cutting 45 s, dwells 3 s); 417 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 dc-male-3-T2.nc (218 lines):
-  Extents (machine coordinates, mm, tool centre): X 11.911..98.095, Y 13.018..66.979, Z -12.200..10.000
+  Extents (machine coordinates, mm, tool center): X 11.911..98.095, Y 13.018..66.979, Z -12.200..10.000
     The cutter's edge reaches X 10.324..99.682, Y 11.431..68.567; keep clamps outside that.
   Estimated time: 1 min 19 s (cutting 1 min 16 s, dwells 3 s); 31 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated male board time: 7 min 33 s (cutting 7 min 24 s, dwells 9 s); 1.3 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 9 min 11 s (cutting 8 min 56 s, dwells 15 s); 2.5 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Inlay op1 `DC` (female board): deepest cut 4.000 mm below the stock top, a flat floor at depth_mm 4.000 mm; V-bit floor ridges 0.400 mm where no clearing pass reaches.
-Inlay op1 `DC` (male board): deepest cut 5.000 mm below the male board's top, the plug's start plane 3.000 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm below that; V-bit floor ridges 0.200 mm where no clearing pass reaches; clearing pass `t2` cuts the band's outer edge upright, its inward curves rounded to 10.000 mm; the cut-out frees the plug along the floor's outer edge, its centre 1.587 mm inside the band's edge and at least 6.412 mm out from the design, through the board to 0.200 mm below it.
+Inlay op1 `DC` (male board): deepest cut 5.000 mm below the male board's top, the plug's start plane 3.000 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm below that; V-bit floor ridges 0.200 mm where no clearing pass reaches; clearing pass `t2` cuts the band's outer edge upright, its inward curves rounded to 10.000 mm; the cut-out frees the plug along the floor's outer edge, its center 1.587 mm inside the band's edge and at least 6.412 mm out from the design, through the board to 0.200 mm below it.
 ```
 
 The programs are listed by board, each board a setup of its own: you
@@ -727,13 +727,13 @@ are Inkscape's) so that DreamCarve sees the outlines you mean:
   Path, then ungroup it, so that each letter is a path of its own.
   DreamCarve does not read fonts.
 - **Strokes converted to outlines**: Path → Stroke to Path. DreamCarve
-  ignores stroke width and cuts the centre line of a stroke, so a line
+  ignores stroke width and cuts the center line of a stroke, so a line
   drawn 3 mm wide is cut as a hairline unless you convert it.
 - **No overlapping or touching shapes.** Where letters or shapes touch or
   overlap, select them and Path → Union, so that they are one outline.
   A shape inside another is a hole in it (the D's counter), not a second
   inlay.
-- **Millimetres, and a size that fits.** Set the document's units to mm,
+- **Millimeters, and a size that fits.** Set the document's units to mm,
   and scale the design to fit the board with room round it for the
   male's band: `margin_mm` plus about 2 mm beyond the design on every
   side, plus clamping room. The frame trick here (a rectangle round the

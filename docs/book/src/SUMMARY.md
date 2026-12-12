@@ -20,7 +20,7 @@
 - [Carve a relief](quick-start/relief.md)
 - [Carve a lake from a picture](quick-start/lake.md)
 - [Carve a layered map](quick-start/layered-map.md)
-- [Design in a 3D modeller](quick-start/modeller.md)
+- [Design in a 3D modeler](quick-start/modeller.md)
 - [Carve a spoon from both sides](quick-start/spoon.md)
 - [Inlay a star into a lens](quick-start/carved-inlay.md)
 

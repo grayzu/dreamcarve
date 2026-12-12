@@ -48,7 +48,7 @@ Run every command below from that folder.
 ## 2. Create the project
 
 An STL file holds triangles and nothing else: it does not say whether
-its numbers are millimetres, inches or something else. DreamCarve does not guess a size,
+its numbers are millimeters, inches or something else. DreamCarve does not guess a size,
 so a first try is refused:
 
 <!-- doc-test: run, exit 2 -->
@@ -61,7 +61,7 @@ dreamcarve init relief.stl
 error: relief.stl does not say what its units are, and DreamCarve does not guess a size: pass `--units` with `mm`, `cm`, `m`, `inch` or `ft`
 ```
 
-This model was made in millimetres. Say so:
+This model was made in millimeters. Say so:
 
 <!-- doc-test: run -->
 ```sh
@@ -291,15 +291,15 @@ dreamcarve check relief.dcv
 ```text
 warning: tool_change_avoidable: tool `t1` (`1/4 end mill`) is used by operations `op1`, `op3`, which do not run one after another, so it is fitted more than once; put those operations next to each other to save a tool change (operations always run in the order listed)
 Program 1 (T1):
-  Extents (machine coordinates, mm, tool centre): X 6.505..73.495, Y 6.505..73.495, Z -4.000..15.000
+  Extents (machine coordinates, mm, tool center): X 6.505..73.495, Y 6.505..73.495, Z -4.000..15.000
     The cutter's edge reaches X 3.330..76.670, Y 3.330..76.670; keep clamps outside that.
   Estimated time: 1 min 52 s (cutting 1 min 49 s, dwells 3 s); 906 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 2 (T2):
-  Extents (machine coordinates, mm, tool centre): X 8.413..71.587, Y 8.664..71.463, Z -6.000..15.000
+  Extents (machine coordinates, mm, tool center): X 8.413..71.587, Y 8.664..71.463, Z -6.000..15.000
     The cutter's edge reaches X 6.825..73.175, Y 7.076..73.050; keep clamps outside that.
   Estimated time: 8 min 31 s (cutting 8 min 28 s, dwells 3 s); 106 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 3 (T1):
-  Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..73.175, Z -8.200..15.000
+  Extents (machine coordinates, mm, tool center): X 3.825..73.175, Y 6.825..73.175, Z -8.200..15.000
     The cutter's edge reaches X 0.650..76.350, Y 3.650..76.350; keep clamps outside that.
   Estimated time: 53 s (cutting 50 s, dwells 3 s); 169 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 11 min 16 s (cutting 11 min 7 s, dwells 9 s); 1.2 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -368,15 +368,15 @@ Post-processor grblhal.
   op2 `Finish`: tool `t2` (1/8 ball nose), 1 target(s), cut 6.000 mm deep at most
   op3 `Cut out`: tool `t1` (1/4 end mill), 1 target(s), 8.200 mm deep
 relief-1-T1.nc (2289 lines):
-  Extents (machine coordinates, mm, tool centre): X 6.505..73.495, Y 6.505..73.495, Z -4.000..15.000
+  Extents (machine coordinates, mm, tool center): X 6.505..73.495, Y 6.505..73.495, Z -4.000..15.000
     The cutter's edge reaches X 3.330..76.670, Y 3.330..76.670; keep clamps outside that.
   Estimated time: 1 min 52 s (cutting 1 min 49 s, dwells 3 s); 906 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 relief-2-T2.nc (9930 lines):
-  Extents (machine coordinates, mm, tool centre): X 8.413..71.587, Y 8.664..71.463, Z -6.000..15.000
+  Extents (machine coordinates, mm, tool center): X 8.413..71.587, Y 8.664..71.463, Z -6.000..15.000
     The cutter's edge reaches X 6.825..73.175, Y 7.076..73.050; keep clamps outside that.
   Estimated time: 8 min 31 s (cutting 8 min 28 s, dwells 3 s); 106 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 relief-3-T1.nc (121 lines):
-  Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..73.175, Z -8.200..15.000
+  Extents (machine coordinates, mm, tool center): X 3.825..73.175, Y 6.825..73.175, Z -8.200..15.000
     The cutter's edge reaches X 0.650..76.350, Y 3.650..76.350; keep clamps outside that.
   Estimated time: 53 s (cutting 50 s, dwells 3 s); 169 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 11 min 16 s (cutting 11 min 7 s, dwells 9 s); 1.2 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -558,7 +558,7 @@ finish or the other, so nothing is left between them and nothing is
 cut twice. In the app, the Waterline's editor shows its own rows. With a
 ball nose and a scallop height it is the scallop height that sets the
 step-down, so Step-down cannot be typed in and reads *scallop's:
-0.3552 mm* in grey, the step-down the rings are cut at.
+0.3552 mm* in gray, the step-down the rings are cut at.
 
 ![The Surface Finish's editor on "Steep sides": Waterline chosen, Step-down showing scallop's: 0.3552 mm, Scallop height 0.02 mm, Direction Climb, Adaptive on, Slope from 45 and Slope to 90; beside it the toolpaths, the Waterline's rings in red round the tile's edge and the Parallel's passes in green over its top](figures/app/relief-05-steep-sides.png)
 
@@ -581,15 +581,15 @@ dreamcarve check relief.dcv
 ```text
 warning: tool_change_avoidable: tool `t1` (`1/4 end mill`) is used by operations `op1`, `op4`, which do not run one after another, so it is fitted more than once; put those operations next to each other to save a tool change (operations always run in the order listed)
 Program 1 (T1):
-  Extents (machine coordinates, mm, tool centre): X 6.505..73.495, Y 6.505..73.495, Z -4.000..15.000
+  Extents (machine coordinates, mm, tool center): X 6.505..73.495, Y 6.505..73.495, Z -4.000..15.000
     The cutter's edge reaches X 3.330..76.670, Y 3.330..76.670; keep clamps outside that.
   Estimated time: 1 min 52 s (cutting 1 min 49 s, dwells 3 s); 906 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 2 (T2):
-  Extents (machine coordinates, mm, tool centre): X 8.413..71.587, Y 8.611..71.463, Z -6.000..15.000
+  Extents (machine coordinates, mm, tool center): X 8.413..71.587, Y 8.611..71.463, Z -6.000..15.000
     The cutter's edge reaches X 6.825..73.175, Y 7.024..73.050; keep clamps outside that.
   Estimated time: 14 min 39 s (cutting 14 min 36 s, dwells 3 s); 3.6 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 3 (T1):
-  Extents (machine coordinates, mm, tool centre): X 3.825..73.175, Y 6.825..73.175, Z -8.200..15.000
+  Extents (machine coordinates, mm, tool center): X 3.825..73.175, Y 6.825..73.175, Z -8.200..15.000
     The cutter's edge reaches X 0.650..76.350, Y 3.650..76.350; keep clamps outside that.
   Estimated time: 53 s (cutting 50 s, dwells 3 s); 169 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 17 min 24 s (cutting 17 min 15 s, dwells 9 s); 4.7 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -656,10 +656,10 @@ Everything above can be done in the window, `dreamcarve-app`:
 1. On the start screen, click **New from model…** and choose
    `relief.stl`. The model sheet shows the model turning, with a line of
    facts: *STL · 2 432 triangles · 1 body · 60 × 60 × 8, no units*.
-   **Units** is outlined until you choose **Millimetres**; then
+   **Units** is outlined until you choose **Millimeters**; then
    **Create project**.
 
-   ![The model sheet on relief.stl: the file's facts, the tile shaded in 3D, Units set to Millimetres, Up Z, and the Create project button](figures/app/relief-01-sheet.png)
+   ![The model sheet on relief.stl: the file's facts, the tile shaded in 3D, Units set to Millimeters, Up Z, and the Create project button](figures/app/relief-01-sheet.png)
 
 2. On the Design step, click the model. Its Properties show its size
    with the lock, **Top**, the turns and how it stands. The Relief
@@ -692,7 +692,7 @@ Everything above can be done in the window, `dreamcarve-app`:
 - **Your own model.** [Models](../user-guide/models.md): units and up,
   several bodies, size and depth, what a model cannot be.
 - **A model you are still designing.** [Design in a 3D
-  modeller](modeller.md) keeps the project in step with the file.
+  modeler](modeller.md) keeps the project in step with the file.
 - **A finer finish, or a faster one.** [Surface
   Finish](../user-guide/surface-finish.md#scallop-height-and-stepover)
   has the table of scallop heights and spacings.

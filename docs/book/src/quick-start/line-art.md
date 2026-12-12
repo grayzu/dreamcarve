@@ -9,7 +9,7 @@ that needed preparing first.
 
 Line art is the case [Preparing
 artwork](../user-guide/preparing-artwork.md) calls **regions mode**. A
-stroke is a line with a width, and `init` imports only the line's centre,
+stroke is a line with a width, and `init` imports only the line's center,
 which no inlay can cut. `image-prep` turns each stroke into the area it
 covers, and with `--regions` it then makes the spaces **between** the lines
 the shapes to inlay: here, the eight pockets between the spokes and inside
@@ -50,7 +50,7 @@ cd compass
 Run every command below from that folder.
 
 The drawing has two paths, both stroked 2.5 mm wide with no fill: the
-`ring`, a circle, and the `spokes`, eight lines from its centre to the
+`ring`, a circle, and the `spokes`, eight lines from its center to the
 ring. It has no oval yet.
 
 ## 2. Prepare it
@@ -91,7 +91,7 @@ into areas, which is what you asked for. Read the report:
   ridge is hard to cut and to glue, and the report says at what height your
   art would reach it.
 - **Dropped: smoothed**: the pockets' edges are within a few hundredths of
-  a millimetre of the drawn ones. No piece or hole was dropped.
+  a millimeter of the drawn ones. No piece or hole was dropped.
 
 [Preparing artwork](../user-guide/preparing-artwork.md#the-report) reads
 every line of the report.
@@ -105,7 +105,7 @@ that thin as a hairline, so you do not draw it in the drawing you prepare.
 You draw it into the **prepared** drawing, after `image-prep`.
 
 In a drawing program such as Inkscape, open `compass-art-inlay.svg`, draw an
-ellipse 96 mm wide and 84 mm tall with its centre on the compass's centre,
+ellipse 96 mm wide and 84 mm tall with its center on the compass's center,
 no fill and a thin stroke, set its id to `oval` in the XML editor (Edit →
 XML Editor), and save. Or add the same ellipse to the file as text, on a new
 line before the last line, `</svg>`:
@@ -115,9 +115,9 @@ line before the last line, `</svg>`:
   <ellipse id="oval" cx="48" cy="42" rx="48" ry="42" fill="none" stroke="#000000" stroke-width="0.2"/>
 ```
 
-The page is 96 × 84 mm and the compass's centre is at (48, 42), so this oval
+The page is 96 × 84 mm and the compass's center is at (48, 42), so this oval
 reaches the page's edges and stands 9.5 mm clear of the pockets (42 mm from
-the centre, less the pockets' 32.5 mm reach). Any closed shape round the art
+the center, less the pockets' 32.5 mm reach). Any closed shape round the art
 does; an oval is a good choice because it has no corner to round.
 
 ## 4. Create the project
@@ -321,24 +321,24 @@ Inlay op1 `compass` (female board): deepest cut 4.000 mm below the stock top, a 
 Inlay op1 `compass` (male board): deepest cut 5.000 mm below the male board's top, the plug's start plane 3.000 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm …
 Female board, the stock, 116.000 mm × 104.000 mm × 12.000 mm:
 Program compass-female-1-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 29.866..86.134, Y 23.866..80.134, Z -4.000..10.000
+  Extents (machine coordinates, mm, tool center): X 29.866..86.134, Y 23.866..80.134, Z -4.000..10.000
     The cutter's edge reaches X 28.279..87.722, Y 22.279..81.722; keep clamps outside that.
   Estimated time: 1 min 57 s (cutting 1 min 54 s, dwells 3 s); 541 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program compass-female-2-T1.nc (T1):
-  Extents (machine coordinates, mm, tool centre): X 25.524..90.476, Y 19.524..84.476, Z -4.000..10.000
+  Extents (machine coordinates, mm, tool center): X 25.524..90.476, Y 19.524..84.476, Z -4.000..10.000
     The cutter's edge reaches X 22.349..93.651, Y 16.349..87.651; keep clamps outside that.
   Estimated time: 2 min 0 s (cutting 1 min 57 s, dwells 3 s); 1.9 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Male board, 116.000 mm × 104.000 mm × 12.000 mm:
 Program compass-male-1-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 11.588..104.412, Y 11.584..92.417, Z -5.000..10.000
+  Extents (machine coordinates, mm, tool center): X 11.588..104.412, Y 11.584..92.417, Z -5.000..10.000
     The cutter's edge reaches X 10.000..106.000, Y 9.997..94.004; keep clamps outside that.
   Estimated time: 6 min 1 s (cutting 5 min 58 s, dwells 3 s); 920 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program compass-male-2-T1.nc (T1):
-  Extents (machine coordinates, mm, tool centre): X 24.369..91.631, Y 18.369..85.631, Z -5.000..10.000
+  Extents (machine coordinates, mm, tool center): X 24.369..91.631, Y 18.369..85.631, Z -5.000..10.000
     The cutter's edge reaches X 21.194..94.806, Y 15.194..88.806; keep clamps outside that.
   Estimated time: 1 min 49 s (cutting 1 min 46 s, dwells 3 s); 1.3 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program compass-male-3-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 11.586..104.414, Y 11.587..92.417, Z -12.200..10.000
+  Extents (machine coordinates, mm, tool center): X 11.586..104.414, Y 11.587..92.417, Z -12.200..10.000
     The cutter's edge reaches X 9.998..106.002, Y 9.999..94.004; keep clamps outside that.
   Estimated time: 1 min 20 s (cutting 1 min 17 s, dwells 3 s); 31 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 13 min 7 s (cutting 12 min 52 s, dwells 15 s); 4.7 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.

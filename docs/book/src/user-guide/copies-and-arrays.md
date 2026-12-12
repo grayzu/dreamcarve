@@ -116,7 +116,7 @@ list, with Cut, Copy, Paste, Duplicate and Delete in it.
 
 **Array** makes copies in a pattern. Select what to copy, then click
 **Array** in the tool strip at the Viewport's left (the copy tools
-button, with **Mirror** in its list; it is greyed until something is
+button, with **Mirror** in its list; it is grayed until something is
 selected), or choose **Arrange ▸ Array…**, or **Array…**
 in the menu a right-click on a shape opens. Set the values in the tool
 bar, and click **Done**.
@@ -132,14 +132,14 @@ A **Grid** is rows and columns:
 | **Spacing** | **Gap**: from one copy's side to the next copy's near side. **Pitch**: from one copy to the same point of the next. |
 | **Spacing X**, **Spacing Y** | The spacing across and up. A negative spacing goes left or down. |
 
-A **Circular** array is copies round a centre:
+A **Circular** array is copies round a center:
 
 | Setting | What it is |
 | --- | --- |
 | **Count** | How many, the selection among them |
-| The centre | Click it on the Viewport, where it snaps, or type its **X** and **Y** |
-| **Angle** | The angle the copies are spread over; 360 is all the way round, anticlockwise |
-| **Copies** | **Turn** each copy to face the centre as the selection does, or **Keep upright** |
+| The center | Click it on the Viewport, where it snaps, or type its **X** and **Y** |
+| **Angle** | The angle the copies are spread over; 360 is all the way round, counterclockwise |
+| **Copies** | **Turn** each copy to face the center as the selection does, or **Keep upright** |
 
 The selection is the first of the array and stays where it is. The
 copies are cut as it is, with its tabs, and filed with it in a
@@ -160,10 +160,10 @@ the placement fields. **Arrange ▸ Align** has the same commands.
 
 | Command | Moves each shape so that |
 | --- | --- |
-| **Left**, **Centre**, **Right** | Its left side, middle or right side meets the selection's |
+| **Left**, **Center**, **Right** | Its left side, middle or right side meets the selection's |
 | **Top**, **Middle**, **Bottom** | Its top, middle or bottom meets the selection's |
 
-- With **one** shape selected, it aligns to the **stock**. **Centre**
+- With **one** shape selected, it aligns to the **stock**. **Center**
   and then **Middle** put a shape in the middle of the board.
 - With several selected, turn **To stock** on to align them to the
   stock and not to each other.
@@ -173,4 +173,4 @@ the placement fields. **Arrange ▸ Align** has the same commands.
 
 With three shapes or more selected, **Distribute** spaces them evenly
 between the two outermost, **Horizontally** or **Vertically**, by equal
-gaps or by equal distances between centres.
+gaps or by equal distances between centers.

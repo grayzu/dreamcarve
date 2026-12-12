@@ -11,7 +11,7 @@ Click **Measure** in the tool strip, or press **K**.
 ## A distance
 
 Click two points. Each [snaps](snapping.md) as any point does, so a
-click near a hole lands on its centre and a click near a corner lands on
+click near a hole lands on its center and a click near a corner lands on
 the corner.
 
 The tool bar reads, and the Viewport shows beside a dashed line:
@@ -21,7 +21,7 @@ The tool bar reads, and the Viewport shows beside a dashed line:
 | **Distance** | How far apart the two points are |
 | **ΔX** | How far the second is from the first along X; negative to the left |
 | **ΔY** | How far the second is from the first along Y; negative downwards |
-| **Angle** | The direction from the first to the second, anticlockwise from the X axis: 0 to the right, 90 straight up |
+| **Angle** | The direction from the first to the second, counterclockwise from the X axis: 0 to the right, 90 straight up |
 
 After the first click the line follows the pointer, so you can read a
 distance without clicking the second point.

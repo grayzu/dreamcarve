@@ -40,7 +40,7 @@ of the versioned address.
 
 ### Downloading an archive by hand
 
-Each archive on the releases page holds the one program, the licence
+Each archive on the releases page holds the one program, the license
 files and this project's changelog, and has a `.sha256` file to check the
 download against. Unpack it and run the program from a terminal, or move
 it to a folder on your `PATH`.

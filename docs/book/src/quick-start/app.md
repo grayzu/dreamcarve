@@ -79,7 +79,7 @@ drawing:
 | Work zero | X and Y at the stock's bottom-left corner, Z at the stock top |
 | Tools | None |
 | Operations | None |
-| Post-processor | grblHAL, millimetres |
+| Post-processor | grblHAL, millimeters |
 
 The **stock** is the block of material you cut from. The
 **post-processor** is the definition of the G-code dialect your
@@ -151,13 +151,13 @@ first.
 What the fields mean:
 
 - **Feed** is the **feed rate**: how fast the bit moves along the outline
-  while cutting, in millimetres per minute.
+  while cutting, in millimeters per minute.
 - **Plunge** is the **plunge rate**: how fast it moves straight down into
-  the material, in millimetres per minute. The profile ramps into each
+  the material, in millimeters per minute. The profile ramps into each
   pass rather than plunging, but never descends faster than this.
 - **RPM** is the spindle speed, in revolutions per minute.
 - **Step-down** is the **depth per pass**: the most the bit cuts deeper
-  on each trip around the outline, in millimetres. The 11.8 mm of
+  on each trip around the outline, in millimeters. The 11.8 mm of
   plywood takes three passes, as few as 4 mm allows, each 3.933 mm deep.
   Keep it at most the bit's diameter, 6.35 mm here;
   DreamCarve warns about a deeper one, which can break the bit.
@@ -190,7 +190,7 @@ A **Profile** cuts along a shape's outline. To add one:
    handles round it: it is selected.
 2. Click **Add** and choose **Profile**.
 
-![The Operations step with the circle selected and the Add menu open: Profile, Pocket, Drill, Bore, Engrave, V-Carve, Inlay, and Photo V-Carve greyed out because it needs a picture](figures/app/08-add-menu.png)
+![The Operations step with the circle selected and the Add menu open: Profile, Pocket, Drill, Bore, Engrave, V-Carve, Inlay, and Photo V-Carve grayed out because it needs a picture](figures/app/08-add-menu.png)
 
 The new operation, `Profile 1`, opens in the Inspector. It has the tool
 already, since the project has only one, and the same defaults the
@@ -212,7 +212,7 @@ deep to cut.
 
 - **Depth** is how deep the Profile cuts, measured down from the top of
   the plywood: the thickness plus 0.2 mm. Plywood cut exactly to its
-  bottom often keeps a thin skin of fibres; going 0.2 mm into the
+  bottom often keeps a thin skin of fibers; going 0.2 mm into the
   spoilboard (the board under the plywood) cuts the part free.
 - **Through-cut allowance** allows that 0.2 mm. DreamCarve refuses any
   cut that goes further below the bottom of the stock than this. Set it
@@ -255,7 +255,7 @@ toolpaths:
 
 ![The Layers popover over the Viewport: the key, Profile 1 in blue, then ticks for Cuts, Rapids, Plunges, Direction arrows, Start points, Tab marks, Only the selected operation and Program extents](figures/app/11-layers.png)
 
-- The solid blue line is the cut: the centre of the bit, half a bit
+- The solid blue line is the cut: the center of the bit, half a bit
   outside the circle.
 - The small circle on the right, as wide as the bit, is where the cut
   starts. The line running from it is the **ramp**: the bit enters the
@@ -266,15 +266,15 @@ toolpaths:
 Tick **Program extents**, close the popover with Escape, and click **By
 depth**:
 
-![The Viewport coloured by depth: the cut shades from pale to dark blue, a legend at the right runs from +5 safe Z through 0 stock top to −12 Profile 1, and two boxes round the cut with the caption "Program extents (bit edge, dashed) X 3.65..107.164 Y 3.65..106.35"](figures/app/12-by-depth.png)
+![The Viewport colored by depth: the cut shades from pale to dark blue, a legend at the right runs from +5 safe Z through 0 stock top to −12 Profile 1, and two boxes round the cut with the caption "Program extents (bit edge, dashed) X 3.65..107.164 Y 3.65..106.35"](figures/app/12-by-depth.png)
 
-**By depth** colours each cut from pale at the top of the stock to dark
+**By depth** colors each cut from pale at the top of the stock to dark
 at the deepest pass, and the legend names the heights: the bit travels at
 +5 (safe Z), the stock top is 0, and the Profile reaches −12.
 
 The **program extents** are where the program takes the bit, in the
 coordinates your controller shows once work zero is set. The inner box is
-the bit's centre; the dashed box outside it is the bit's edge: X 3.65 to
+the bit's center; the dashed box outside it is the bit's edge: X 3.65 to
 107.16 mm and Y 3.65 to 106.35 mm. You place clamps from these numbers
 before you cut.
 
@@ -518,7 +518,7 @@ two that use the 3.175 mm bit need their **Tool** changed. The `Cut out`
 keeps its tab request, as the command line's does; press **Place tabs**
 if you want to move the tabs yourself.
 
-With all five, each operation has its own colour, on the Viewport and in
+With all five, each operation has its own color, on the Viewport and in
 the **Layers** key:
 
 ![The plaque with its five operations in the list and the Panel pocket in the Inspector: Strategy Raster, a helix entry, Safe Z 15 mm; the Viewport shows the raster lines, the square's rings, the engraved border and the cut-out with its tab marks](figures/app/17-plaque-operations.png)

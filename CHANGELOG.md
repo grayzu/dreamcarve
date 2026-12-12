@@ -41,9 +41,9 @@ before that; its changes are those under Unreleased.
   operation that would free a part says so at the head of its editor,
   with **Place tabs**. **Add alignment holes** puts pairs of
   holes, mirror images across the flip line, and a top-side Drill for
-  them; **Centre in thickness** leaves as much stock above a model as
+  them; **Center in thickness** leaves as much stock above a model as
   below it. `dreamcarve sides set`, `sides move` and `sides holes`,
-  `model set --centre`, and `tabs add`, `tabs list` and `tabs clear
+  `model set --center`, and `tabs add`, `tabs list` and `tabs clear
   --tab` for a model's tabs do the same from the command line (no
   command adds an operation: that is still an edit to the file). The
   Simulate step cuts both faces, stops at *Turn the
@@ -59,7 +59,7 @@ before that; its changes are those under Unreleased.
   both sides*, on `spoon.stl`, DreamCarve's own generated spoon (250 ×
   60 × 22 mm, in `tests/fixtures/book/`), whose command-line steps run
   as a test and whose project is the sub-phase's test part. Not yet
-  checked: parts made only of 2D shapes, and a model whose neighbour in
+  checked: parts made only of 2D shapes, and a model whose neighbor in
   the same operation has a tab pointing at it
   ([Two-sided machining](docs/book/src/user-guide/two-sided.md),
   [ADR-0003](docs/adr/0003-heightfield-only-3d.md)).
@@ -152,9 +152,9 @@ before that; its changes are those under Unreleased.
   warning and not a gate on export
   ([Simulation](docs/book/src/user-guide/simulation.md#gouges)).
 - **The book for phase 7.** Three quick starts, *Carve a relief*, *Carve
-  a lake from a picture* and *Design in a 3D modeller*, each run by the
+  a lake from a picture* and *Design in a 3D modeler*, each run by the
   test suite as written; new chapters Models, Linked models, Surface
-  Rough and Surface Finish; a 3D section in Safety. The modeller recipes
+  Rough and Surface Finish; a 3D section in Safety. The modeler recipes
   have not yet been run with the programs they name.
 
 - **Models in the app.** **New from model…** on the start screen,
@@ -162,7 +162,7 @@ before that; its changes are those under Unreleased.
   a dropped STL, OBJ, 3MF or TIFF open the **model sheet**: the file's
   facts, the model in 3D as it will stand (drag to turn it), and what
   the file does not say: units for an STL or OBJ (never guessed:
-  millimetres, centimetres, metres, inches or feet, `--units
+  millimeters, centimeters, meters, inches or feet, `--units
   mm|cm|m|inch|ft`, with the size the choice comes to and a hint when
   it is under 1 mm or over 3 m), which
   axis is up and a flip, and for a picture of heights its width, Top,
@@ -193,7 +193,7 @@ before that; its changes are those under Unreleased.
   file the app has read.
 - **`dreamcarve model update` and `model relink`: a model follows its
   file.** A model remembers the file it was read from. Export it again
-  from the modelling program and `dreamcarve model update <project>`
+  from the modeling program and `dreamcarve model update <project>`
   replaces the model and keeps what you did to it: its place on the
   stock, its top, its turns, its scale (a tray made 4 mm deeper is 4 mm
   deeper on the stock) and the operations that cut it. It prints what
@@ -266,7 +266,7 @@ before that; its changes are those under Unreleased.
   name. The Inlay's male carves the relief's surface turned over into
   its board with the relief's own rough and finish (Raise, Surface
   margin, an optional clean-up pass, the board's size worked out), and
-  is centred on its board. The stock's programs stop at a **glue-up**
+  is centered on its board. The stock's programs stop at a **glue-up**
   (glue the plug in, saw its back to the stock top): the programs after
   it are named `-glued-`, say so in their header, and are checked
   against the plug standing solid to the stock top (S34); the
@@ -283,6 +283,21 @@ before that; its changes are those under Unreleased.
   refusal under its row, and the Operations list a *Glue-up* divider
   after the Inlay
   ([Inlay: an inlay in a carved surface](docs/book/src/user-guide/inlay.md#an-inlay-in-a-carved-surface)).
+
+### Changed
+
+- **US spelling.** The window, the command line's help and messages,
+  the setup sheet and this book are in US spelling: **Color**,
+  **Center in thickness**, gray, counterclockwise, millimeters. What a
+  file or the command line takes is spelled the US way too, and the
+  British spelling still reads: a project writes work zero at the
+  stock's center as `"center"` and a text's alignment as `"center"`
+  (`"centre"`, which version 33 and earlier wrote, reads the same); a
+  contour heightmap writes `group_by` `"color"` and each path's `color`;
+  `gui.toml` writes `color` and the `center` alignment and snap kind,
+  and reads a file an earlier build wrote; `model set` takes `--center`
+  and `--group color`, and `--centre` and `--group colour` still work.
+  The warning `image_colour_converted` is now `image_color_converted`.
 
 ### Fixed
 

@@ -62,7 +62,7 @@ them again.
 Click a tab's mark on the Viewport, or its row on the Design step. A
 click on a mark selects the tab, not the shape under it.
 
-![The Design step of the plaque with a tab selected: under Tabs, "outline · 4 tabs" and the four tabs with where they are, tab1 selected; on the Viewport tab1's mark at the top of the cut-out in the accent colour and the other three in white; in the Inspector "Properties · tab1", Width 8 mm, Height 3 mm, Shape Rect, Position 82.85, 113.17, "Crossed by: Cut out." and a Delete button](figures/app/tabs-selected.png)
+![The Design step of the plaque with a tab selected: under Tabs, "outline · 4 tabs" and the four tabs with where they are, tab1 selected; on the Viewport tab1's mark at the top of the cut-out in the accent color and the other three in white; in the Inspector "Properties · tab1", Width 8 mm, Height 3 mm, Shape Rect, Position 82.85, 113.17, "Crossed by: Cut out." and a Delete button](figures/app/tabs-selected.png)
 
 | Row | What it is | In the project file |
 | --- | --- | --- |
@@ -170,7 +170,7 @@ dreamcarve tabs place coaster.dcv op1 --count 3 --replace
 dreamcarve tabs place coaster.dcv op1 --at 0,70.686 --replace
 ```
 
-This puts one tab at each distance, in millimetres, along every outline
+This puts one tab at each distance, in millimeters, along every outline
 the operation cuts, measured from the outline's first vertex as you drew
 it. The distance is measured on the shape as drawn, before any scale in
 its instance's transform. A distance longer than a closed outline wraps
@@ -338,7 +338,7 @@ Note: operation `op1` now cuts `coaster` (instance `i1`, profile 0) through the 
 | `holds_slug` | `true` when the tab is meant to hold the slug of the hole it is on, so `check` and `export` do not warn `tab_on_hole` for it; `false` otherwise; `null` in a project from version 14. It changes no cut. See [Parts with holes](#parts-with-holes). |
 
 You can edit a tab in the file: change its size or shape, or move its
-point. The point need not be exactly on the outline. A Profile centres the
+point. The point need not be exactly on the outline. A Profile centers the
 tab at the point of its tool path nearest it. `tabs place --at` writes
 points on the outline; `--count` and requests write points on the tool
 path. A tab on an instance or outline that does not exist is an error.
@@ -381,7 +381,7 @@ place it by name with `tabs place <dcv> <op>`. `check`, `export`,
 
 | Field | Meaning |
 | --- | --- |
-| `placement` | `{ "kind": "count", "count": 4 }` spaces that many tabs evenly along each tool path (1 to 255), as `--count` does. `{ "kind": "at_distances", "distances_mm": [10.0, 60.0] }` puts a tab centred at each distance along the bit's path from where the path starts; a distance longer than the path wraps around. |
+| `placement` | `{ "kind": "count", "count": 4 }` spaces that many tabs evenly along each tool path (1 to 255), as `--count` does. `{ "kind": "at_distances", "distances_mm": [10.0, 60.0] }` puts a tab centered at each distance along the bit's path from where the path starts; a distance longer than the path wraps around. |
 | `width_mm`, `height_mm`, `shape` | As for a placed tab. |
 | `on_holes` | `false`: holes get no tabs, so each hole's slug comes loose. `true`: holes get the tabs too. `init` writes `false`. |
 | `avoid_corners` | `true`: each tab on a corner of the bit's path slides off it ([Tabs off corners](#tabs-off-corners)). `false`: tabs stay where the placement puts them. `init` writes `true`; a project from before format version 14 opens with `false`, so its tabs stay where they were. |
@@ -431,7 +431,7 @@ on a straight side, its width and height unchanged.
 
 A tab that has nowhere to go stays where it is, and `check`, `export` and
 `tabs place` warn `tab_on_corner` with how far along the bit's path it
-is: its neighbours, another tab or an open path's end are in the way, or
+is: its neighbors, another tab or an open path's end are in the way, or
 the outline is so small for the bit that it is a corner everywhere, which
 the warning says. No tab is dropped for being on a corner: a part keeps
 the tabs the [rules for short outlines](#outlines-too-short-for-the-tabs)
@@ -475,7 +475,7 @@ placed tab either.
 
 The bit must clear the tab with its whole width, so the stretch of path that
 rises over one tab is the tab width plus the bit diameter: 8 + 6.35 =
-14.35 mm for the coaster. It is centred on the point of the path nearest
+14.35 mm for the coaster. It is centered on the point of the path nearest
 the tab.
 
 - **Rect.** At the start of the stretch the bit moves straight up to the tab
@@ -564,7 +564,7 @@ allowed: the rule is more than half.
 A hole's slug is waste, so a Profile cuts its holes free, and `tabs place`
 puts tabs only on the part unless you give `--on-holes`. One operation then
 cuts a part and all its holes, holes first: a star with a small hole in
-its centre takes one operation, with four tabs on the star and none in the
+its center takes one operation, with four tabs on the star and none in the
 hole.
 
 1. Draw the star and its hole, as one path or two; `init` targets both.

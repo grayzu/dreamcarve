@@ -78,7 +78,7 @@ reads). `init` fills it with these defaults:
 | Tool `t1`, named "Set me" | 6.35 mm end mill, 2 flutes, **no feed, plunge rate, spindle speed or depth per pass** |
 | Operation `op1` | A Profile of every closed shape: outside the line, climb, **no depth**, passes as deep as the tool's depth per pass, a 15° ramp into each pass, safe Z 5 mm |
 | Tabs | 4 tabs on each part's outline, 8 mm wide and 3 mm tall, square, asked for in the Profile's `tabs`; `dreamcarve tabs` places and lists them ([Tabs](../user-guide/tabs.md)) |
-| Post-processor | grblHAL, millimetres |
+| Post-processor | grblHAL, millimeters |
 
 A **Profile** cuts along a shape's outline. "Outside" puts the cutter outside
 the line, so the part comes out at the size you drew. The
@@ -173,10 +173,10 @@ Change those three lines to:
 "through_cut_allowance_mm": 0.2,
 ```
 
-- `thickness_mm` is your measurement, in millimetres.
+- `thickness_mm` is your measurement, in millimeters.
 - `depth_mm` is how deep the Profile cuts, measured down from the top of
   the plywood: the thickness plus 0.2 mm. Plywood cut exactly to its bottom
-  often keeps a thin skin of fibres; going 0.2 mm into the spoilboard (the
+  often keeps a thin skin of fibers; going 0.2 mm into the spoilboard (the
   board under the plywood) cuts the part free.
 - `through_cut_allowance_mm` allows that 0.2 mm. DreamCarve refuses any cut
   that goes further below the bottom of the stock than this. It is also
@@ -211,13 +211,13 @@ Change those four lines to:
 Save the file.
 
 - `feed_mm_min` is the **feed rate**: how fast the bit moves along the
-  outline while cutting, in millimetres per minute.
+  outline while cutting, in millimeters per minute.
 - `plunge_mm_min` is the **plunge rate**: how fast it moves straight down
-  into the material, in millimetres per minute. The profile ramps into
+  into the material, in millimeters per minute. The profile ramps into
   each pass rather than plunging, but never descends faster than this.
 - `rpm` is the spindle speed, in revolutions per minute.
 - `step_down_mm` is the **depth per pass**: the most the bit cuts deeper
-  on each trip around the outline, in millimetres. The 11.8 mm of plywood
+  on each trip around the outline, in millimeters. The 11.8 mm of plywood
   takes three passes, as few as 4 mm allows, and the Profile's
   `"depth_passes": "even"` makes them the same depth: 3.933 mm each, the
   last going on 0.2 mm into the spoilboard. Keep it at most the bit's diameter, 6.35 mm here;
@@ -244,7 +244,7 @@ dreamcarve check coaster.dcv
 it found:
 
 ```text
-Extents (machine coordinates, mm, tool centre): X 6.825..103.989, Y 6.825..103.175, Z -12.000..5.000
+Extents (machine coordinates, mm, tool center): X 6.825..103.989, Y 6.825..103.175, Z -12.000..5.000
   The cutter's edge reaches X 3.650..107.164, Y 3.650..106.350; keep clamps outside that.
 Estimated time: 46 s (cutting 43 s, dwells 3 s); 21 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 coaster.dcv: 0 error(s), 0 warning(s)
@@ -265,7 +265,7 @@ dreamcarve export coaster.dcv
 ```text
 Wrote coaster.nc (48 lines, post-processor grblhal).
   op1 `Profile`: tool `t1` (Set me), 1 target(s), 12.000 mm deep
-Extents (machine coordinates, mm, tool centre): X 6.825..103.989, Y 6.825..103.175, Z -12.000..5.000
+Extents (machine coordinates, mm, tool center): X 6.825..103.989, Y 6.825..103.175, Z -12.000..5.000
   The cutter's edge reaches X 3.650..107.164, Y 3.650..106.350; keep clamps outside that.
 Estimated time: 46 s (cutting 43 s, dwells 3 s); 21 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Before you start: fit T1 Set me and set work zero with it.
@@ -275,7 +275,7 @@ If you used G51 on this controller, soft-reset it and check that $G shows G50 be
 
 `coaster.nc` is the G-code program. The **extents** are where it takes the
 bit, in the coordinates your controller shows once work zero is set: the
-centre of the bit stays between X 6.825 and 103.989 mm, and its edge, half
+center of the bit stays between X 6.825 and 103.989 mm, and its edge, half
 the 6.35 mm diameter further out, between X 3.65 and 107.16 mm (Y between
 3.65 and 106.35 mm: the ramp into each pass, step 7, reaches a little past
 the circle on the right). Z runs from −12, the deepest cut, up to 5, safe Z. You place
@@ -328,17 +328,17 @@ G2 X6.825 Y55.000 I-48.175 J0.000
 
 | Lines | What they do |
 | --- | --- |
-| `G90 G17 G94 G80 G40 G50 G21 G54` | Set the controller's state: absolute coordinates, the XY plane, feed in units per minute, no drilling cycle, no cutter compensation, no scaling, millimetres, and the first work coordinate system. A controller left in another state by an earlier job is corrected. |
+| `G90 G17 G94 G80 G40 G50 G21 G54` | Set the controller's state: absolute coordinates, the XY plane, feed in units per minute, no drilling cycle, no cutter compensation, no scaling, millimeters, and the first work coordinate system. A controller left in another state by an earlier job is corrected. |
 | `G0 Z5.000` | Rapid up to **safe Z**, 5 mm above the stock top. Rapids (fast, non-cutting moves) that go sideways happen only at or above this height. |
 | `M3 S18000`, `G4 P3.000` | Start the spindle at 18000 RPM, then wait 3 seconds for it to reach speed. |
 | `X103.175 Y55.000` | Rapid to the start of the cut, still at safe Z. |
 | `Z1.000` | Rapid straight down to 1 mm above the stock top, where the ramp starts, so the bit does not ramp through the air. `G0` is still in effect from `G0 Z5.000`. |
 | `G1 X103.978 Y73.394 Z-3.933 F1500.000` | **Ramp** down to the first pass, 3.933 mm deep: one straight move at 15° in the waste outside the coaster, at the feed rate. The bit enters the wood on a slope instead of drilling straight down, which is easier on the bit and leaves no plunge mark. `G1` stays in effect, so the next lines are cuts too. |
 | `X103.175 Y55.000` | Back to the start of the cut, at the pass depth. |
-| `G2 X6.825 Y55.000 I-48.175 J0.000` | Cut along the outline at the feed rate, as a clockwise arc (`G2`) whose centre is `I`, `J` from the start: half the circle, 48.175 mm from the centre, the circle's 45 mm radius plus half the bit. |
+| `G2 X6.825 Y55.000 I-48.175 J0.000` | Cut along the outline at the feed rate, as a clockwise arc (`G2`) whose center is `I`, `J` from the start: half the circle, 48.175 mm from the center, the circle's 45 mm radius plus half the bit. |
 
 The drawing's `<circle>` is imported as the circle it is, two half-circle
-arcs, so each lap is two `G2` moves on the exact circle the bit's centre
+arcs, so each lap is two `G2` moves on the exact circle the bit's center
 follows. Curves that are not circles, such as ellipses and most Bézier
 curves, are imported as arcs too, a few dozen that meet smoothly, each
 within 0.01 mm of the curve; `export` turns runs of short straight lines,

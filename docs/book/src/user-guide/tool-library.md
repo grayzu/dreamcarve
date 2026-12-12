@@ -152,7 +152,7 @@ The app remembers both.
   type of cutter only.
 - The **mm** / **in** switch in the header sets the units the sheet shows
   and takes. In inches the 6.35 mm bit reads 0.25. It does not change the
-  project's units, and the library file always stores millimetres. The
+  project's units, and the library file always stores millimeters. The
   app remembers it.
 
 ### Editing a library tool
@@ -339,9 +339,9 @@ when not set):
 You can edit the file by hand. As with a project, a length or feed may be
 written with its unit (`"diameter_mm": "1/4 in"`, `"feed_mm_min": "60
 in/min"`; see [Values with units](project-file.md#values-with-units)), and
-the library is saved with millimetre numbers the next time a command
+the library is saved with millimeter numbers the next time a command
 changes it. Inch values are rounded to the exact decimal (6 places for a
-length, 3 for a feed), as Fusion import rounds them; a value in millimetres
+length, 3 for a feed), as Fusion import rounds them; a value in millimeters
 is kept as you wrote it. A field DreamCarve does
 not know, or a missing one, is an error naming where it is, never silently
 ignored. Each tool must also follow these rules, which come from
@@ -489,10 +489,10 @@ new ones beside them.
 | preset `stepdown` | `step_down_mm`, unless the preset's **use stepdown** is off |
 | preset `stepover` | `step_over_fraction`, the stepover divided by the diameter (at most 1, noted when Fusion's is wider), unless **use stepover** is off |
 
-Lengths and feeds in an inch library are converted to millimetres and
+Lengths and feeds in an inch library are converted to millimeters and
 mm/min, then rounded to 6 decimal places for a length and 3 for a feed, so
 3/16" is 4.7625 mm and 60 in/min is 1524 mm/min exactly; spindle speed has
-no unit. The stepover fraction is rounded to 6 places too. A millimetre
+no unit. The stepover fraction is rounded to 6 places too. A millimeter
 library's values are kept as written. Values Fusion keeps that DreamCarve does
 not use (holder, lengths, coolant, materials, cutting speed, feed
 per tooth) are ignored, and so is the shaft diameter of every tool but a
@@ -615,7 +615,7 @@ A library without vendors imports with the names it always had.
 
 Tools imported by an earlier build keep the names and values they were
 saved with: DreamCarve does not round a library or project when it opens
-it, since it cannot tell a value you typed in millimetres from one
+it, since it cannot tell a value you typed in millimeters from one
 converted from inches. Import the Fusion library again with `--replace`
 to bring them up to date: each tool is overwritten in place, keeping its
 library id, with the vendor name and rounded values. Without `--replace`,
@@ -641,7 +641,7 @@ ball tip ([Tapered mills](#tapered-mills)); taps and boring bars; turning
 tools; plasma, laser and waterjet cutters; additive (depositing) tools;
 probes; and holders. A tool whose type Fusion's schema does not name is
 skipped as `unknown tool type`. A tool without a cutting diameter, or with
-a unit other than millimetres or inches, is skipped too, rather than
+a unit other than millimeters or inches, is skipped too, rather than
 guessed at.
 
 A file that is not a Fusion library at all, a damaged `.tools` archive, or

@@ -35,7 +35,7 @@ Every figure on this page is generated from the real code: `nest` runs on
 the shapes shown, and the picture draws what it returned. A test fails if a
 figure no longer matches the code, so the pictures can't drift from it.
 
-- **Shading** is the material of a region. Each region has its own colour,
+- **Shading** is the material of a region. Each region has its own color,
   matching the `R1`, `R2`, … rows of the legend under the figure.
 - **Solid blue** outlines are parts. **Dashed red** outlines are holes.
 - The **arrowhead** shows which way the outline runs once nesting is done,
@@ -44,7 +44,7 @@ figure no longer matches the code, so the pictures can't drift from it.
   (climb or conventional) is worked out from this.
 - **`#n`** is the shape's position in the drawing, starting at `#0`. Two
   labels side by side, like `#0, #1`, are two shapes in the same place.
-- **Grey dotted** outlines are shapes that aren't cut: a dropped duplicate,
+- **Gray dotted** outlines are shapes that aren't cut: a dropped duplicate,
   or every shape when nesting stopped with an error. Warnings and errors
   are listed under the figure, marked **!**. A **red ring** marks where a
   shape crosses itself.
@@ -166,7 +166,7 @@ crossing.
 An outline that crosses itself, like a bowtie or a figure 8, has no clear
 inside: its loops wind in opposite directions, so DreamCarve can't tell
 which side of each edge is material. It stops with an error that names the
-shape and gives the point, in the project's millimetre coordinates, where
+shape and gives the point, in the project's millimeter coordinates, where
 the outline first crosses, and cuts nothing. `dreamcarve check` lists it as
 an error.
 
@@ -178,7 +178,7 @@ really several shapes joined into one path, select it in Inkscape and use
 **Path → Break Apart**, then check the pieces against rule 10.
 
 The test is on the true curves, so an arc that loops over another edge is
-caught too. An outline may still touch itself where two neighbouring edges
+caught too. An outline may still touch itself where two neighboring edges
 meet at their shared corner, which is every corner of every shape. Touching
 anywhere else counts as crossing, even at a single point, as does an edge
 that doubles back over the one before it. A point repeated twice in a row
@@ -201,7 +201,7 @@ you do.
 | 2. Even part, odd hole | `ring`, `island`, `four-levels` | `circle_in_circle_becomes_hole`, `island_in_hole_becomes_its_own_region`, `four_levels_alternate_outer_and_hole` |
 | 3. Smallest enclosing part | `four-levels`, `two-parts-two-holes` | `four_levels_alternate_outer_and_hole`, `several_parts_each_get_their_own_hole` |
 | 4. Curves by their real shape | `inside-arc-bulge`, `outside-arc-bulge` | `circle_inside_arc_bulge_is_hole`, `circle_outside_arc_bulge_is_separate`, `winding_counts_arc_bulge_not_chord`, `winding_of_rect_is_one_inside_zero_outside` |
-| 5. Direction normalised | `clockwise-input` | `clockwise_input_is_normalised` |
+| 5. Direction normalized | `clockwise-input` | `clockwise_input_is_normalised` |
 | 6. Drawing order | `several-holes`, `region-order` | `several_holes_in_one_outer_keep_input_order`, `regions_follow_input_order_of_outers` |
 | 7. Order-independent | `order-independent` | `containment_does_not_depend_on_input_order` |
 | 8. Touching edge | `touching-edge` | `hole_touching_outer_edge_is_still_a_hole`, `shapes_touching_from_outside_do_not_cross` |

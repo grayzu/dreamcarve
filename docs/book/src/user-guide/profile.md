@@ -3,7 +3,7 @@
 A **Profile** cuts along the outline of closed shapes: to cut a part out of
 the stock, or to cut a hole through it. An `on_line` Profile also cuts
 along open paths ([Open paths](#open-paths)). To follow a line with the
-bit's centre on it without an entry or tabs, use [Engrave](engrave.md).
+bit's center on it without an entry or tabs, use [Engrave](engrave.md).
 
 ```json
 {
@@ -110,15 +110,15 @@ tick box on its row in the list.
 
 ## Side
 
-The bit has a width, so its centre cannot follow the line you drew. The
+The bit has a width, so its center cannot follow the line you drew. The
 side says where the bit's edge runs:
 
 - `"outside"`: the bit runs outside the outline, offset by half its
   diameter. The part keeps the size you drew. Use it to cut a part out.
 - `"inside"`: the bit runs inside the outline. The hole has the size you
   drew. Use it to cut a hole or an opening.
-- `"on_line"`: the bit's centre follows the line. The cut is one bit wide,
-  centred on the line.
+- `"on_line"`: the bit's center follows the line. The cut is one bit wide,
+  centered on the line.
 - `"left"` and `"right"`: for an open path only. The bit runs beside the
   path, on its left or its right looking from its first vertex to its
   last. See [Left and right](#left-and-right).
@@ -135,7 +135,7 @@ operation of its own is a part to that operation, so cut it `"inside"`.
 operation can cut a part and its holes: see [Tabs](tabs.md#parts-with-holes).
 
 A 100 × 50 mm rectangle cut outside with a 6.35 mm bit gives a tool path
-106.35 × 56.35 mm across its centre line; cut inside, 93.65 × 43.65 mm.
+106.35 × 56.35 mm across its center line; cut inside, 93.65 × 43.65 mm.
 
 Offsetting a corner outward rounds it, so an outside path has a small arc at
 each corner of the outline. A circle or circular arc in the drawing stays
@@ -180,7 +180,7 @@ down the same way.
 
 A **Depth** as great as the stock is thick is a **through cut**. With
 **Through-cut allowance** at 0 it stops exactly at the stock bottom, and
-plywood often leaves a thin skin of fibres there. Set the allowance, and
+plywood often leaves a thin skin of fibers there. Set the allowance, and
 a through cut goes that much further, into the spoilboard (the
 sacrificial board under the stock):
 
@@ -298,7 +298,7 @@ cuts exactly as before.
 
 - `"plunge"`: straight down at the tool's plunge rate, from 1 mm above the
   stock or the floor already cut there (the bit rapids that far). A bit that does
-  not cut well at its centre, as most do not, takes this hard, and it
+  not cut well at its center, as most do not, takes this hard, and it
   leaves a mark on the wall where it went in.
 - `{ "ramp": { "angle_deg": 15.0 } }`: a zigzag, going down `angle_deg`
   from the horizontal until it reaches the pass depth.
@@ -313,7 +313,7 @@ than 0 and at most 1.
 **Where it goes.** The ramp or helix is in material the operation cuts
 away anyway, never in the part:
 
-- **Inside:** in the hole, inside the tool-centre path.
+- **Inside:** in the hole, inside the tool-center path.
 - **Outside:** in the waste around the part, kept on the stock, out of
   every other part this operation cuts and out of the path the bit takes
   round it. A hole in an Outside part is entered inside the hole.
@@ -405,7 +405,7 @@ until its `entry` is `"plunge"`.
 An open path (a line, an arc, a polyline that does not return to its
 start) has no inside or outside, so an Inside or Outside Profile skips it
 with `open_path_skipped`. An `on_line` Profile cuts it, as VCarve's
-Profile "On" cuts an open vector: a slot one bit wide centred on the
+Profile "On" cuts an open vector: a slot one bit wide centered on the
 line.
 
 - Each pass runs the whole path at the pass depth, from its first vertex
@@ -459,7 +459,7 @@ outline, such as a cut across the stock that trims it, or one edge of a
 part.
 
 A 100 mm line drawn from (20, 20) to (120, 20) and cut `"left"` with a
-6.35 mm bit: the bit's centre runs at Y 23.175, from X 20 to X 120 under
+6.35 mm bit: the bit's center runs at Y 23.175, from X 20 to X 120 under
 climb, and the material below the line is kept. Cut `"right"`, it runs
 at Y 16.825, from X 120 to X 20 under climb, and the material above is
 kept.
@@ -469,7 +469,7 @@ kept.
   that corner keeps the bit's radius. A curve tighter than the bit's
   radius on the cut side leaves no room: that stretch is not cut, and a
   path with nothing left warns `tool_too_large`.
-- **Ends.** The cut ends square: the bit's centre stops on the line
+- **Ends.** The cut ends square: the bit's center stops on the line
   square to the path through its end vertex. Its edge touches the end
   vertex and reaches one radius past it on the cut side only, so the
   part side is never touched past the end. VCarve's manual does not say
@@ -499,7 +499,7 @@ kept.
 - **Last pass.** A [last pass](#last-pass-beside-an-open-path) works
   here too.
 - **Ramps and tabs** are as for `on_line` above, along the path the
-  bit's centre follows: a ramp runs back and forth from the start; tabs
+  bit's center follows: a ramp runs back and forth from the start; tabs
   are measured from the end beside the first vertex, whichever end the
   cut starts at. A `helix` entry is an error: the cut removes only its
   own width. There is no lead (`lead_dropped`) and no corner relief
@@ -646,7 +646,7 @@ bit rises in the slot it has just cut to the first of that pass's notch
 levels, cuts the notch out and back, steps down in the same slot to the
 next level, and carries on along the lap. It never plunges into uncut
 material, so a ramp or helix [entry](#entry) or a [lead](#leads) is
-honoured: the notch is cut on the lap itself, after the entry. The rest
+honored: the notch is cut on the lap itself, after the entry. The rest
 of the lap still holds the piece while each notch is cut, so tabs are
 not needed for the notches. Tabs still hold the part through the last
 pass itself, as without relief.
@@ -685,7 +685,7 @@ finishing pass.)
 All three keys are needed. An outside Profile of a 60 × 40 mm rectangle,
 12 mm deep in 4 mm passes with a 6.35 mm bit and a 0.5 mm stock to leave, cuts
 its first two passes 0.5 mm farther out (a 67.35 × 47.35 mm path across
-its centre line) and the third on the 66.35 × 46.35 mm path it cuts with
+its center line) and the third on the 66.35 × 46.35 mm path it cuts with
 no last pass. With `thickness_mm` 1 the passes are 4, 8, 11 and 12 mm
 deep, and only the 12 mm pass is on the part's path. Cut inside, the
 earlier passes run 0.5 mm farther into the hole instead.
@@ -756,9 +756,9 @@ an earlier pass does not reach it, so a notch after it would plunge into
 the skin.
 
 **Round holes and inside curves.** Cutting inside a curve, the bit's
-centre runs a smaller circle than the wall it cuts, so its cutting edge
-moves faster than its centre: in an 8 mm hole with a 6.35 mm bit the
-centre runs a circle of 0.825 mm round a wall of 4 mm, and the edge
+center runs a smaller circle than the wall it cuts, so its cutting edge
+moves faster than its center: in an 8 mm hole with a 6.35 mm bit the
+center runs a circle of 0.825 mm round a wall of 4 mm, and the edge
 moves 4.8 times as fast. The earlier passes cut a full slot there, as
 any Profile does, but the last pass is meant to take a thin skin, and at
 the feed it would take nearly five times the skin a straight wall's last
@@ -1015,7 +1015,7 @@ for you.
 | "... is ... mm in diameter, larger than the 50 mm ..." | Warning | The tool's `diameter_mm` is above 50 mm. Check it for a typo. |
 | "... has a stepover of ... % of its ... mm diameter: ... mm between passes, too fine to cut ..." | Warning | A `step_over_fraction` leaves less than 0.02 mm between passes. A percentage typed as a fraction is the usual cause: 0.0008 is 0.08 %, where 8 % is 0.08. It is `step_over_too_fine` under [Warnings: project values](warnings.md#project-values). |
 | "feed_mm_min is ..., expected a value greater than 0 and at most 20000 mm/min" (or `plunge_mm_min`) | Error | No hobby machine moves faster than 20 000 mm/min, so the value is almost surely a typo. Export fails. |
-| "... cuts with tool ..., a V-bit; an Inside, Outside, Left or Right Profile and a Pocket offset the path by half the diameter ..." | Error | With `side` `"outside"`, `"inside"`, `"left"` or `"right"`, Profile needs a flat end mill (`"cutter": "end_mill"`): it offsets the path by half the diameter, so with a V-bit, ball-nose or engraving bit the part comes out the wrong size. Export fails. With `"on_line"` the bit's centre follows the line, so any cutter is allowed. |
+| "... cuts with tool ..., a V-bit; an Inside, Outside, Left or Right Profile and a Pocket offset the path by half the diameter ..." | Error | With `side` `"outside"`, `"inside"`, `"left"` or `"right"`, Profile needs a flat end mill (`"cutter": "end_mill"`): it offsets the path by half the diameter, so with a V-bit, ball-nose or engraving bit the part comes out the wrong size. Export fails. With `"on_line"` the bit's center follows the line, so any cutter is allowed. |
 | "... is enabled but has no targets ..." | Error | The operation would cut nothing. Add targets or set `enabled` to `false`. |
 
 ### Shapes too close together
@@ -1081,7 +1081,7 @@ island in such a shape is still an error, since its lap would run
 outside the outline.
 
 Cut **on line**, the band between a part's outline and its hole (or
-between two of its holes) is the part itself. The bit's centre follows
+between two of its holes) is the part itself. The bit's center follows
 each line and cuts half a bit into the band beside it, so when the band
 is narrower than the bit the two cuts together cut right through it,
 and the part falls apart there. That is the same error: a 4.5 mm ring

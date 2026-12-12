@@ -14,12 +14,12 @@ shape to profile, pocket or inlay, trace it into a drawing first:
 The commands below are run by the test suite as written, on the
 synthetic pictures in `tests/fixtures/photo/`: `gradient.png`, a 64 × 32
 pixel black-to-white ramp, and `colour.jpg`, a 16 × 16 pixel picture of
-four flat colours.
+four flat colors.
 
 ## Choosing a picture
 
 A Photo V-Carve shows a picture as grooves of different depths, in one
-colour of wood. What carves well:
+color of wood. What carves well:
 
 - **Strong contrast.** The darkest parts are carved `max_depth_mm` deep
   and the lightest not at all, so a picture that uses the whole range,
@@ -28,12 +28,12 @@ colour of wood. What carves well:
 - **A simple background.** A plain sky or wall carves as an even field of
   grooves and lets the subject stand out; a busy background competes with
   it. Crop close round the subject.
-- **Large shapes over fine detail.** The grooves are a millimetre or two
+- **Large shapes over fine detail.** The grooves are a millimeter or two
   apart, so anything smaller than a groove spacing is lost: a face 100 mm
   wide carves well; a crowd does not.
 - **Enough pixels, not more.** The carve reads the picture every
   `sample_mm` along each groove (0.25 mm by default), so 4 to 8 pixels
-  per millimetre of footprint is plenty: 400 to 800 pixels across for a
+  per millimeter of footprint is plenty: 400 to 800 pixels across for a
   picture carved 100 mm wide. More only makes the project file bigger.
 
 Before you add it, in any image editor:
@@ -41,11 +41,11 @@ Before you add it, in any image editor:
 1. **Crop** it to what you want carved, at the proportions you want on
    the board.
 2. **Make it grayscale**, and look at it that way: that is what is
-   carved. (DreamCarve converts a colour picture itself, but a colour that
+   carved. (DreamCarve converts a color picture itself, but a color that
    looks strong can be a dull gray.)
 3. **Raise the contrast**, with Levels or Curves, until the darkest part
    is near black and the lightest near white.
-4. **Scale it down** to 4 to 8 pixels per millimetre of the size you will
+4. **Scale it down** to 4 to 8 pixels per millimeter of the size you will
    carve it, and save it as PNG or JPEG.
 
 ## In the app
@@ -64,26 +64,26 @@ it is in the project.
 
 Either way the app shows the picture and asks how big it is to be:
 
-![The Add picture to project sheet on landscape.png: "PNG · 480 × 320 px", a preview of the picture in grey, Width 60 mm and Height 40 mm joined by a link, the note "the picture is in colour; it was converted to grayscale by luminance", and the button Add picture](figures/app/picture-add-sheet.png)
+![The Add picture to project sheet on landscape.png: "PNG · 480 × 320 px", a preview of the picture in gray, Width 60 mm and Height 40 mm joined by a link, the note "the picture is in color; it was converted to grayscale by luminance", and the button Add picture](figures/app/picture-add-sheet.png)
 
 Type the **Width** or the **Height**, in the project's units. The other
 side follows the picture's pixels: 40 high makes this 480 × 320 pixel
 picture 60 wide. A picture is never stretched. The button, **Add
 picture** or **Create project**, is off until one side is typed.
 
-The **Preview** is the picture as it will be carved, in shades of grey.
+The **Preview** is the picture as it will be carved, in shades of gray.
 
 ### The grayscale note
 
-A picture in colour is converted to grey as it is read, and the sheet
+A picture in color is converted to gray as it is read, and the sheet
 says so under the size. After the import the same sentence is in the
 Warnings drawer, with its code:
 
-![The plaque after the picture was added: "landscape" under Pictures in the list, the picture at the stock's bottom-left corner with a handle at each corner, its Properties in the Inspector, and the Warnings drawer open at "Warnings · 1 note": "landscape.png: image_colour_converted: the picture is in colour; it was converted to grayscale by luminance (0.299 R + 0.587 G + 0.114 B)"](figures/app/picture-added.png)
+![The plaque after the picture was added: "landscape" under Pictures in the list, the picture at the stock's bottom-left corner with a handle at each corner, its Properties in the Inspector, and the Warnings drawer open at "Warnings · 1 note": "landscape.png: image_color_converted: the picture is in color; it was converted to grayscale by luminance (0.299 R + 0.587 G + 0.114 B)"](figures/app/picture-added.png)
 
 It is a **note**, not a warning: it is not counted in the status bar,
 which still says *No problems*, and it stops nothing. It is there
-because a colour that looks strong can turn into a dull grey. Look at
+because a color that looks strong can turn into a dull gray. Look at
 the preview, and raise the contrast in an image editor if the picture
 comes out flat ([Choosing a picture](#choosing-a-picture)).
 
@@ -118,14 +118,14 @@ pictures it touches together: they then move together
 - **Move** it by dragging it, by typing **X** or **Y**, or with the arrow
   keys: 1 mm, 10 mm with Shift, 0.1 mm with Alt (⌥ on macOS).
 - **Resize** it by typing **W** or **H**, or by dragging a corner handle.
-  It keeps its proportions and its centre stays where it is: typing 90
+  It keeps its proportions and its center stays where it is: typing 90
   into W makes the 60 × 40 mm picture 90 × 60 mm, 15 mm wider to the
   left and to the right and 10 mm taller at the top and at the bottom.
 
 A picture has no rotate handle and no Arrange buttons: it cannot be
 turned or flipped. Turn it in an image editor before you add it. With
 shapes selected beside it the Arrange group's rotate and flips are
-greyed out, and W and H cannot be typed.
+grayed out, and W and H cannot be typed.
 
 A locked picture is a backdrop to draw over
 ([Tracing a picture](tracing.md)): a click or a drag on it on the
@@ -169,7 +169,7 @@ Next: edit gradient.dcv and replace each `null` listed above; the tool is a 60°
 ```
 
 Give the picture's size on the stock with exactly one of `--width` or
-`--height`, in millimetres; the other side follows the picture's
+`--height`, in millimeters; the other side follows the picture's
 proportions, so `--height 50` gives the same 100 × 50 mm here. Both, or
 neither, is a usage error, and nothing is written:
 
@@ -236,7 +236,7 @@ dreamcarve image list coaster.dcv
 
 ```text
 Added picture b1 `gradient` to coaster.dcv: 64 × 32 px on 60.000 × 30.000 mm at (25.000, 40.000).
-warning: image_colour_converted: the picture is in colour; it was converted to grayscale by luminance (0.299 R + 0.587 G + 0.114 B)
+warning: image_color_converted: the picture is in color; it was converted to grayscale by luminance (0.299 R + 0.587 G + 0.114 B)
 Added picture b2 `swatch` to coaster.dcv: 16 × 16 px on 16.000 × 16.000 mm at (47.000, 20.000).
 ID  NAME      PX     FOOTPRINT_MM   AT_MM          USED_BY
 b1  gradient  64x32  60.000x30.000  25.000,40.000  -
@@ -263,7 +263,7 @@ request the project's Profiles have before it saves.
 
 PNG and JPEG are read, told apart by the file's extension (`.png`,
 `.jpg`, `.jpeg`); a file whose contents are the other format is refused.
-Every PNG colour type and bit depth is read, and baseline and progressive
+Every PNG color type and bit depth is read, and baseline and progressive
 JPEG.
 
 A picture is stored as 8-bit grayscale, 0 black to 255 white:
@@ -271,7 +271,7 @@ A picture is stored as 8-bit grayscale, 0 black to 255 white:
 | What the file has | What is stored | Warning |
 | --- | --- | --- |
 | Gray pixels | Each pixel as it is. | none |
-| Colour | Its luminance, `0.299 R + 0.587 G + 0.114 B`, as a black-and-white photo shows it. A file in a colour format whose pixels are all gray says nothing. | `image_colour_converted` |
+| Color | Its luminance, `0.299 R + 0.587 G + 0.114 B`, as a black-and-white photo shows it. A file in a color format whose pixels are all gray says nothing. | `image_color_converted` |
 | Transparency | Each pixel laid on white first, so a transparent background carves as white: not carved. | `image_alpha_flattened` |
 | 16 bits per sample | Each sample's high byte. Nothing a carve can show is lost. | `image_16_bit` |
 

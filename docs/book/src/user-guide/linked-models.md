@@ -1,15 +1,15 @@
 # Linked models
 
 A model remembers the file it was read from, its **source**. When you
-change the design in your modelling program and export again over the
+change the design in your modeling program and export again over the
 same file, DreamCarve notices, and an **update** takes the new shape
 while keeping everything you did to the model: where it stands, its top,
 its turns, its scale and the operations that cut it.
 
-The file is the only link. DreamCarve does not talk to the modelling
+The file is the only link. DreamCarve does not talk to the modeling
 program, convert its design files or need it installed, so any program
 that writes STL, OBJ or 3MF works. [Design in a 3D
-modeller](../quick-start/modeller.md) takes a tray round the trip, with
+modeler](../quick-start/modeller.md) takes a tray round the trip, with
 a recipe for exporting from each of five programs.
 
 ## The source
@@ -74,7 +74,7 @@ An update replaces the model's geometry and nothing else:
 - its place on the stock, its **Top** and its **Turn X** and **Turn Y**;
 - its units, Up and Flip over;
 - its **scale**: a model you set to half size stays at half the new
-  size, and a tray made 4 mm deeper in the modeller is 4 mm deeper on
+  size, and a tray made 4 mm deeper in the modeler is 4 mm deeper on
   the stock, grown down from its top;
 - for a heightmap, its width, Depth, Invert, curve and smoothing;
 - every operation that cuts it, on either side of a two-sided project,
@@ -109,7 +109,7 @@ A [contour heightmap](models.md#contour-heightmaps) is read again from
 its SVG. One made of one file a layer is read again by `dreamcarve
 model update` from whichever of its files changed, each file keeping
 its own fingerprint; the app watches its first file. Its regions are matched to
-its rows by key: the colour, group, shape or file that names each.
+its rows by key: the color, group, shape or file that names each.
 
 - **The keys match**, the same keys in the same stacking order: every
   setting stays (Group by, the order, Include, Top, Depth, Invert, Band

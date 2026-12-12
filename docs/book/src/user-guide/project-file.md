@@ -23,7 +23,7 @@ layout.
   ([Two sides](#two-sides)), which are left out when they say nothing,
   so that a project with one side is the file it always was.
 - A number in a length or a feed is in the unit in the field's name:
-  millimetres for `depth_mm`, millimetres per minute for `feed_mm_min`,
+  millimeters for `depth_mm`, millimeters per minute for `feed_mm_min`,
   even in an inch project. To use another unit, write the value as a
   string with its unit; see [Values with units](#values-with-units).
 - JSON has no comments, and no comma after the last item in a list or
@@ -54,7 +54,7 @@ as a string with its unit, whatever the project's `display_units`:
 - A bare number is still in the field's unit: `"depth_mm": 12.7` and
   `"depth_mm": "12.7 mm"` are the same. A string without a unit is an
   error.
-- Inches are converted to millimetres when the file is read (`× 25.4`),
+- Inches are converted to millimeters when the file is read (`× 25.4`),
   then rounded to 6 decimal places for a length and 3 for a feed, so the
   value is the exact decimal: `"0.5 in"` is 12.7 mm, `"3/16 in"` 4.7625 mm
   (not 4.762499999999999), `"1/64 in"` 0.396875 mm, and `"60 in/min"` 1524
@@ -65,7 +65,7 @@ as a string with its unit, whatever the project's `display_units`:
 - A tool library file takes units in its tools' fields too.
 
 A command that saves the project, `export --post` or `tools add`, writes the
-millimetre numbers back: `"0.5 in"` becomes `12.7`. Keep a copy if you want
+millimeter numbers back: `"0.5 in"` becomes `12.7`. Keep a copy if you want
 your inch values.
 
 An older DreamCarve does not read a value with a unit: it stops at that
@@ -134,7 +134,7 @@ The fields, in the order DreamCarve writes them:
 | --- | --- |
 | `version` | Format version. This build writes `34`. |
 | `name` | The project name, written at the top of the program. `init` uses the drawing's file name. |
-| `display_units` | `"mm"` or `"inch"`: the units of the G-code (`G21` or `G20`), and of the depths `export` prints. A bare number in this file stays in millimetres either way; write `"0.5 in"` to give a value in inches ([Values with units](#values-with-units)). |
+| `display_units` | `"mm"` or `"inch"`: the units of the G-code (`G21` or `G20`), and of the depths `export` prints. A bare number in this file stays in millimeters either way; write `"0.5 in"` to give a value in inches ([Values with units](#values-with-units)). |
 | `flatten_tolerance_mm` | How far, at most, short straight moves may stray from a curve: more than 0 and at most 0.1. Default 0.01. `init` uses it when it imports the drawing; export uses it for the ramps of smooth tabs on curves. |
 | `arc_fit_tolerance_mm` | How far, at most, an arc written in place of a run of short straight moves may stray from their corners. `init` writes 0.01; `null` turns arc fitting off. See [Arc fitting](#arc-fitting). |
 | `stock` | The block of material. |
@@ -177,8 +177,8 @@ left as they are, and the post-processor must write arcs
 A fitted arc is checked twice. Before it is written, DreamCarve rounds its
 numbers as the post-processor will and runs the controller's own arc test
 on them (GRBL and grblHAL reject an arc whose start and end are not the
-same distance from its centre, beyond 0.005 mm). To pass that test,
-DreamCarve may move the centre it writes by a unit or two in the last
+same distance from its center, beyond 0.005 mm). To pass that test,
+DreamCarve may move the center it writes by a unit or two in the last
 place, so it then checks the arc as written against the straight moves
 again, allowing the tolerance plus one unit in the last place, and checks
 that the arc still stands for at least three straight moves the program
@@ -237,7 +237,7 @@ Work zero: the point you set as X0 Y0 Z0 on the machine.
 | `bottom_right` | Front right. |
 | `top_left` | Back left. |
 | `top_right` | Back right. |
-| `centre` | The centre of the stock. |
+| `center` | The center of the stock. A file that says `centre`, as version 33 and earlier wrote it, reads the same. |
 | `custom` | Any point, written as an object: `{ "custom": { "x_mm": 20.0, "y_mm": 5.0 } }`. |
 
 `z` is `"stock_top"` (the default) or `"stock_bottom"`. With
@@ -259,8 +259,8 @@ as it did before format version 12.
 
 | Field | Meaning |
 | --- | --- |
-| `clearance_mm` | Millimetres above the stock top. Moves between parts and between operations, a tool change, and the end rise to it; moves between the passes of one part stay at the operation's `safe_z_mm`. At least every enabled operation's `safe_z_mm`, or `check` reports `clearance_below_safe_z`. `null`: each operation's `safe_z_mm`, as before. |
-| `tool_change_machine_z_mm` | Millimetres, machine coordinates. Before each tool-change stop and at the end of each program, the program lifts to it with `G53 G0 Z…`. Below 0 (`machine_z_not_below_home`), and only on a post-processor that documents `G53`: grblHAL, GRBL and LinuxCNC (`machine_z_needs_g53` on Mach3, UCCNC and generic). Needs a homed machine. |
+| `clearance_mm` | Millimeters above the stock top. Moves between parts and between operations, a tool change, and the end rise to it; moves between the passes of one part stay at the operation's `safe_z_mm`. At least every enabled operation's `safe_z_mm`, or `check` reports `clearance_below_safe_z`. `null`: each operation's `safe_z_mm`, as before. |
+| `tool_change_machine_z_mm` | Millimeters, machine coordinates. Before each tool-change stop and at the end of each program, the program lifts to it with `G53 G0 Z…`. Below 0 (`machine_z_not_below_home`), and only on a post-processor that documents `G53`: grblHAL, GRBL and LinuxCNC (`machine_z_needs_g53` on Mach3, UCCNC and generic). Needs a homed machine. |
 | `park` | `{ "x_mm": …, "y_mm": … }`, project coordinates. Where the program ends, at the clearance height (or the highest safe Z), before the lift. `null`: the program ends over the last cut. |
 
 See [Post-processors](post-processors.md#heights-clearance-tool-change-and-park)
@@ -291,7 +291,7 @@ corner.
 ```
 
 (Numbers shortened here; the file holds them in full, with the few
-millionths of a millimetre the SVG reader's rounding leaves. The coaster's
+millionths of a millimeter the SVG reader's rounding leaves. The coaster's
 circle is two half-circle arcs, clockwise.)
 
 DreamCarve writes each vertex on one line, as above, to keep a drawing
@@ -299,7 +299,7 @@ short; the numbers keep their full precision. A vertex spread over several
 lines, as other JSON tools write it, reads the same.
 
 A definition's `profiles` are its outlines. Each vertex has `x` and `y` in
-millimetres and a `bulge`: 0 for a straight line to the next vertex, or the
+millimeters and a `bulge`: 0 for a straight line to the next vertex, or the
 tangent of a quarter of the arc's sweep angle, positive for
 counter-clockwise. `closed` says whether the outline returns to its start;
 Pocket and an Inside or Outside Profile cut only closed outlines, an On
@@ -317,9 +317,9 @@ by those sizes (from format version 29):
 | `"circle"` | `diameter_mm`. |
 | `"ellipse"` | `width_mm`, `height_mm`: its full extent along X and Y. |
 | `"polygon"` | `sides`, 3 to 50; `radius_mm`; and `measured`, `"corners"` or `"flats"`, saying what the radius reaches. |
-| `"slot"` | `length_mm`, from one end's centre to the other's, and `width_mm`. |
+| `"slot"` | `length_mm`, from one end's center to the other's, and `width_mm`. |
 | `"gear"` | `teeth`, 6 to 200; `outside_diameter_mm`; `pressure_angle_deg`, 10 to 35; `flanks`, `"involute"` or `"straight"`; `whole_depth_mm`; `root`, `"rounded"`, `"flat"` or `"sharp"`, and `root_fillet_mm`; `crest`, `"flat"` or `"rounded"`, and `crest_radius_mm`; `bore_diameter_mm`, or `null` for no bore. |
-| `"text"` | `text`; `font`, its `family` and `style`; `height_mm`, a capital letter's height; `letter_spacing_fraction` and `line_spacing_fraction`; `align`, `"left"`, `"centre"` or `"right"`. |
+| `"text"` | `text`; `font`, its `family` and `style`; `height_mm`, a capital letter's height; `letter_spacing_fraction` and `line_spacing_fraction`; `align`, `"left"`, `"center"` or `"right"` (`"centre"`, from an earlier file, reads as `"center"`). |
 | `"path"` | `paths`: one list of `nodes` per outline, for an outline with curves. Each node has `x`, `y`, a `span` to the next node (`"line"`, `{ "arc": { "bulge": … } }` or `{ "cubic": { "handle_out": …, "handle_in": … } }`) and `smooth`. |
 
 **What is cut is always `profiles`.** No operation, check or program reads
@@ -565,7 +565,7 @@ point, and every enabled Profile that cuts that outline rises over it:
 | `id` | The tab's id, used by `tabs clear --tab`. Two tabs may not share one. |
 | `instance` | The id of the instance whose outline holds the tab. It must exist. |
 | `profile` | Which of that instance's definition's `profiles`, counted from 0. It must exist. |
-| `x_mm`, `y_mm` | The tab's point, in the definition's coordinates, before the instance's `transform`: the tab moves with the instance. A Profile centres the tab at the point of its tool path nearest this point. |
+| `x_mm`, `y_mm` | The tab's point, in the definition's coordinates, before the instance's `transform`: the tab moves with the instance. A Profile centers the tab at the point of its tool path nearest this point. |
 | `width_mm` | Length of the tab along the outline. More than 0. |
 | `height_mm` | Height of the tab top above the stock bottom. More than 0. |
 | `shape` | `"rect"` (square shoulders) or `"smooth"` (a triangle). |
@@ -599,7 +599,7 @@ programs a side ([Programs by side](post-processors.md#programs-by-side)).
 ```
 
 `flip` is how the stock is turned over between the sides:
-`"left_to_right"`, about its centre line that runs front to back, or
+`"left_to_right"`, about its center line that runs front to back, or
 `"front_to_back"`, about the one that runs left to right. A stock with
 one side has no `sides`; `"sides": "one"` is read, and saved as nothing.
 Two sides need the stock's `thickness_mm` (`two_sided_needs_thickness`),
@@ -714,7 +714,7 @@ picture's pixels are in the file, so the project stays one file:
 | `id` | `"b1"`, `"b2"`, …, unique among the bitmaps (`duplicate_bitmap_id`). A Photo V-Carve's `image` names it (`photo_unknown_bitmap` when none has it). |
 | `name` | Your name for it. `init` and `image add` use the file's name. |
 | `width_px`, `height_px` | Its size in pixels: at least 1 (`bitmap_empty`) and at most 8192 (`bitmap_too_large`), and the PNG's own size (`bitmap_pixels_mismatch`). |
-| `x_mm`, `y_mm` | Its bottom-left corner on the stock, in project millimetres. Its top row of pixels is at `y_mm + height_mm`, the highest Y. |
+| `x_mm`, `y_mm` | Its bottom-left corner on the stock, in project millimeters. Its top row of pixels is at `y_mm + height_mm`, the highest Y. |
 | `width_mm`, `height_mm` | Its size on the stock: greater than 0 (`bitmap_footprint_positive`), and in the picture's proportions, `width_mm / height_mm` equal to `width_px / height_px` (`bitmap_footprint_aspect`, which gives the size that fits). Like every coordinate, within 6000 mm. |
 | `visible`, `locked` | For the GUI: whether it is drawn, and whether it can be moved. Neither changes a cut. |
 | `opacity_fraction` | How strongly the app shows the picture, from 0.1 to 1 (from format version 29): fade a picture to draw over it. It changes nothing that is carved. |
@@ -804,7 +804,7 @@ A heightmap's fields:
 
 | Field | Meaning |
 | --- | --- |
-| `width_mm`, `height_mm` | The picture's size in millimetres, each above 0. Its top row of pixels is at the highest Y. |
+| `width_mm`, `height_mm` | The picture's size in millimeters, each above 0. Its top row of pixels is at the highest Y. |
 | `white_is_high` | `true`: white is the model's top and black its bottom. `false`: the reverse. The instance's `z_top_mm` and `z_bottom_mm` say where top and bottom are. |
 | `gamma` | The curve: a pixel's brightness, from 0 to 1, raised to this power. From 0.1 to 10 (`heightmap_gamma_range` otherwise); `1.0` is linear. |
 | `smoothing_px` | The radius, in pixels, the picture is smoothed by before it is read (the standard deviation of a Gaussian), from 0 to 50 (`heightmap_smoothing_range` otherwise). `0.0` is none. |
@@ -815,16 +815,16 @@ A contour heightmap's fields (format 34; [Models](models.md#contour-heightmaps))
 
 | Field | Meaning |
 | --- | --- |
-| `width_mm`, `height_mm` | The drawing's page as placed, in millimetres, each above 0. |
-| `group_by` | `"colour"`, `"layer"`, `"path"` or `"file"`: how the drawing's paths are told apart into regions. |
+| `width_mm`, `height_mm` | The drawing's page as placed, in millimeters, each above 0. |
+| `group_by` | `"color"`, `"layer"`, `"path"` or `"file"`: how the drawing's paths are told apart into regions (`"colour"` reads as `"color"`). |
 | `inverted` | `true`: each region painted over another stands deeper (*Regions go down*). |
 | `margin_mm` | The Band margin, 0 or more. |
 | `rest` | `"bottom"`, `"top"`, or `null`, which follows `inverted`: the bottom going up, the Top going down. |
 | `custom` | `true`: each row's `place` is its height; `false`: the levels are spaced evenly. |
-| `rows` | The regions in stacking order, bottom first: each a `key` (the colour, group, path id or file name), `include`, and `place`, its custom height from 0 at the Top to 1 at the bottom, kept while it is left out. |
+| `rows` | The regions in stacking order, bottom first: each a `key` (the color, group, path id or file name), `include`, and `place`, its custom height from 0 at the Top to 1 at the bottom, kept while it is left out. |
 | `rest_place` | The Rest's place under custom heights, as a row's. |
 | `more_sources` | The files after the first, for a model of one file a layer, each as `source`. |
-| `drawing` | The paths as read, in paint order, each with its file, id, fill colour, group and fill rule, and its closed loops in millimetres. Never rewritten by an edit. |
+| `drawing` | The paths as read, in paint order, each with its file, id, fill color, group and fill rule, and its closed loops in millimeters. Never rewritten by an edit. |
 
 The instance's `z_top_mm` and `z_bottom_mm` are its Top and Depth, as a
 heightmap's are. A level they put above the stock top or below its

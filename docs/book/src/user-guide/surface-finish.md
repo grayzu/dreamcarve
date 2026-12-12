@@ -174,7 +174,7 @@ Its settings:
 - **Scallop height** and **Stepover.** The spacing of the rings
   *Adaptive* adds, as of a Parallel's passes.
 - **Direction.** *Conventional* or *Climb*. A ring goes one way round
-  the model: Climb is clockwise round a rise and anticlockwise inside
+  the model: Climb is clockwise round a rise and counterclockwise inside
   a hollow, Conventional the other way. *Both ways* is not offered: a
   closed ring has no there and back, so a Waterline set to
   `"both_ways"` in the file is refused, *is a Waterline set to cut both
@@ -245,7 +245,7 @@ Its settings are a Parallel's without Angle, and with two directions:
   as of a Parallel's passes ([Scallop height and
   stepover](#scallop-height-and-stepover)).
 - **Direction.** *Conventional* or *Climb*: each pass is one curve cut
-  one way. Climb goes anticlockwise round a dome's middle, Conventional
+  one way. Climb goes counterclockwise round a dome's middle, Conventional
   clockwise. A pass that does not close is cut from the same end it
   starts at, so it keeps the direction too. *Both ways* is not offered:
   a Constant scallop set to `"both_ways"` in the file is refused, *is a
@@ -418,7 +418,7 @@ included. Every strategy takes them.
   *Slope from* empty everything up to 30°.
 - **What is measured** is the slope of the bit's path over the
   surface, not of the bare model: a ball rolls over an edge, so the
-  slope its centre follows there is rounded off, and a wall it cannot
+  slope its center follows there is rounded off, and a wall it cannot
   stand against is never quite 90°. It is measured on a grid of cells
   about a sixteenth of the bit's diameter across (0.2 mm for a 1/8 in
   ball), and a cell is in the range or out as a whole.

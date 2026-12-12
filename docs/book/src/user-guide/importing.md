@@ -45,7 +45,7 @@ An SVG has no options. A DXF has three:
 ![The Add drawing to project sheet on plaque.dxf: "DXF · 9 closed, 1 open, 7 layers · units from the file: mm", the Units and Join tolerance options, a list of ticked layers with their counts, a preview, and the button Add 10 shapes](figures/app/import-dxf-sheet.png)
 
 - **Units**: taken from the file when it says what they are. A DXF that
-  does not say cannot be imported until you choose millimetres or inches:
+  does not say cannot be imported until you choose millimeters or inches:
   **Units** is outlined in red until you do, and the mark inside it says
   why. DreamCarve will not guess, since a wrong guess is a part 25 times too
   big or too small.
@@ -134,13 +134,13 @@ operation cuts it the app warns that nothing does (`open_profile`).
 A picture has pixels, not a size, so the sheet asks how big it is to be
 on the stock:
 
-![The New project from picture sheet on a 480 × 320 pixel PNG: a preview, Width 120 mm and Height 80 mm joined by a link, and a note that the picture is in colour and was converted to grayscale](figures/app/import-picture-sheet.png)
+![The New project from picture sheet on a 480 × 320 pixel PNG: a preview, Width 120 mm and Height 80 mm joined by a link, and a note that the picture is in color and was converted to grayscale](figures/app/import-picture-sheet.png)
 
 Type the **Width** or the **Height**. The other follows the picture's
 proportions: a picture is never stretched. The sheet's button is off
 until one of them is typed.
 
-A colour picture is converted to shades of grey as it is read, and the
+A color picture is converted to shades of gray as it is read, and the
 sheet says so. The note is listed in the Warnings drawer afterwards.
 [Images](images.md#choosing-a-picture) says which pictures carve well and
 how a picture is read.
@@ -180,7 +180,7 @@ shapes, and has a row under **Pictures** on the Design step:
 - **Move** it by dragging it, with the arrow keys, or by typing **X** and
   **Y**, the bottom-left corner of its footprint.
 - **Resize** it by dragging a corner handle, or by typing **W** or **H**.
-  It keeps its proportions and resizes about its centre.
+  It keeps its proportions and resizes about its center.
 - **Rename**, **hide**, **lock** and **delete** it as you would a shape.
   A locked picture cannot be moved or resized.
 

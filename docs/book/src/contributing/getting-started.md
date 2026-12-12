@@ -70,13 +70,13 @@ and Linux for every pull request, and also builds the API docs
 `crates/dreamcarve/tests/quick_start.rs`, which runs every quick start
 chapter, and the user guide chapters with commands in them, as written,
 and checks every program excerpt they show; if you change a command's
-behaviour or output file, update those chapters in the same pull
+behavior or output file, update those chapters in the same pull
 request. It also checks that every internal link of this book resolves,
 and that `CONTEXT.md` defines each of the terms it lists.
 
 ## Picking up work
 
-Work is tracked in GitHub Issues. An issue labelled `ready-for-agent` has a
+Work is tracked in GitHub Issues. An issue labeled `ready-for-agent` has a
 **Tests** section naming the tests to write and the crate they belong in.
 Start there: the first commit of your pull request adds those tests, failing.
 See [How work flows](how-work-flows.md).

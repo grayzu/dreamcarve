@@ -144,7 +144,7 @@ Inspector.
   that is not locked.
 - **Escape** clears the selection.
 
-A selected shape is drawn in the accent colour with handles: drag it to
+A selected shape is drawn in the accent color with handles: drag it to
 move it, drag a corner to resize it, drag the handle above it to rotate
 it. The Inspector's **Properties** say what it is (**Rectangle**,
 **Line**, **Path**, …) and show its **X**, **Y**, **W** and **H**, and
@@ -194,7 +194,7 @@ A value DreamCarve will not guess (the stock's thickness, a cut depth, a
 tool's feed, plunge rate and spindle speed) shows **Required** in a red
 outline until you type it. The app never fills one in.
 
-A field with a problem is outlined in the problem's colour (red for an
+A field with a problem is outlined in the problem's color (red for an
 error, amber for a warning, blue for a hint) and has a small mark
 inside it at the right. The message is not written under the field.
 Rest the pointer on the mark to read it, or put the keyboard in the
@@ -202,9 +202,9 @@ field and read it on the line at the foot of the panel; click the mark
 to open the [Warnings drawer](warnings.md#in-the-app) at that
 message.
 
-Lengths and feeds are shown in the project's units, millimetres or
+Lengths and feeds are shown in the project's units, millimeters or
 inches, set on the Stock step or from the status bar. A field also takes
-a value with its own unit, such as `1/4 in` in a millimetre project,
+a value with its own unit, such as `1/4 in` in a millimeter project,
 and a sum, such as `1.5 + .375 / 2`, which it works out
 ([Formulas](keyboard.md#formulas)).
 [Keyboard shortcuts](keyboard.md#typing-values) has the details, and
@@ -280,7 +280,7 @@ system), **Light** and **Dark**. The choice is remembered.
 
 ![The app in the light appearance, on the Operations step with the Panel pocket in the Inspector](figures/app/app-light.png)
 
-The toolpath colours differ a little between the two so that each reads
+The toolpath colors differ a little between the two so that each reads
 on its background. The pictures in this book are of the dark appearance.
 
 ## Words the app uses

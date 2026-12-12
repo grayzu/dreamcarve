@@ -4,7 +4,7 @@ A **Photo V-Carve** carves a picture with a V-bit, as rows of straight,
 parallel grooves whose depth follows the picture's brightness: deep where
 it is dark, not cut at all where it is white. A deep groove is wide and
 casts a dark shadow; a shallow one is narrow and leaves the wood's own
-colour, so from a step back the grooves read as the picture. It is
+color, so from a step back the grooves read as the picture. It is
 VCarve's "Photo V-Carve Toolpath", and what RasterCarve does.
 
 It carves one picture in the project, a **bitmap**: [Images](images.md)
@@ -48,7 +48,7 @@ To carve a picture, in a project made from it or one you added it to:
 3. On the **Operations** step, click **Add** and choose **Photo
    V-Carve**.
 
-The menu greys **Photo V-Carve** out with *A Photo V-Carve needs a
+The menu grays **Photo V-Carve** out with *A Photo V-Carve needs a
 picture* while the project has none. With several pictures and not
 exactly one of them selected, it says *Select the picture to carve*.
 
@@ -103,7 +103,7 @@ grooves over it:
 
 To see the depths, click **By depth** at the Viewport's top right:
 
-![The grooves coloured by depth with the Inspector closed: pale over the sky and the sun, dark blue over the hills, and a legend from +5 safe Z through 0 stock top to −1.27 Photo V-Carve](figures/app/photo-by-depth.png)
+![The grooves colored by depth with the Inspector closed: pale over the sky and the sun, dark blue over the hills, and a legend from +5 safe Z through 0 stock top to −1.27 Photo V-Carve](figures/app/photo-by-depth.png)
 
 Each groove is now pale where it is shallow and dark where it is deep,
 so the picture shows again in the grooves: dark where the picture is
@@ -318,7 +318,7 @@ dreamcarve check gradient.dcv
 
 ```text
 Photo V-Carve op1 `Photo V-Carve`: picture `gradient` (b1), 100.000 mm by 50.000 mm at (10.000 mm, 10.000 mm), 45 grooves 1.732 mm wide at the full depth of 1.500 mm.
-Extents (machine coordinates, mm, tool centre): X 10.000..110.000, Y 10.000..60.000, Z -1.500..5.000
+Extents (machine coordinates, mm, tool center): X 10.000..110.000, Y 10.000..60.000, Z -1.500..5.000
   The cutter's edge reaches X 6.825..113.175, Y 6.825..63.175; keep clamps outside that.
 Estimated time: 3 min 12 s (cutting 3 min 9 s, dwells 3 s); 9 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 gradient.dcv: 0 error(s), 0 warning(s)
@@ -333,7 +333,7 @@ The first line is the Photo V-Carve's, and `export` prints it too:
 - the **full-depth groove width**, `W`, and the full depth,
   `max_depth_mm`. The grooves are `line_spacing_fraction × W` apart.
 
-Then, as for every project, the extents (the tool centre stays on the
+Then, as for every project, the extents (the tool center stays on the
 picture; the cutter's edge reaches the bit's radius beyond it) and the
 time.
 
@@ -369,7 +369,7 @@ next, so they lie on no arc: the program is straight `G1` moves only.
 
 ## The picture's edge and the stock
 
-A groove at the edge of the picture is centred on the edge, so at full
+A groove at the edge of the picture is centered on the edge, so at full
 depth it reaches **half its width** past the picture, `W / 2`. The rest
 of the bit's cone, above the cut, reaches up to the bit's radius past
 it. That is why `init` puts the picture 10 mm in from the stock's edge.
@@ -430,7 +430,7 @@ gradient.dcv:51:25: error: operation `Photo V-Carve` (`op1`) starts 1 mm below t
 gradient.dcv: 1 error(s), 0 warning(s)
 ```
 
-The project has nothing that removes the top millimetre over the
+The project has nothing that removes the top millimeter over the
 picture, so the bit would be plunged and moved across in wood the
 project cannot see (`start_depth_uncleared`). Add a Pocket 1 mm deep over
 the picture before the Photo V-Carve; or, if you cleared it some other
@@ -448,7 +448,7 @@ dreamcarve check gradient.dcv
 
 ```text
 Photo V-Carve op1 `Photo V-Carve`: picture `gradient` (b1), 100.000 mm by 50.000 mm at (10.000 mm, 10.000 mm), 45 grooves 1.732 mm wide at the full depth of 1.500 mm.
-Extents (machine coordinates, mm, tool centre): X 10.000..110.000, Y 10.000..60.000, Z -2.500..5.000
+Extents (machine coordinates, mm, tool center): X 10.000..110.000, Y 10.000..60.000, Z -2.500..5.000
   The cutter's edge reaches X 6.825..113.175, Y 6.825..63.175; keep clamps outside that.
 Estimated time: 3 min 23 s (cutting 3 min 20 s, dwells 3 s); 10 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 gradient.dcv: 0 error(s), 0 warning(s)
@@ -532,7 +532,7 @@ dreamcarve check gradient.dcv
 ```text
 gradient.dcv:54:32: warning: photo_lines_overlap: operation `Photo V-Carve` (`op1`) has line_spacing_fraction 0.9, less than 1, so its grooves overlap where the picture is darkest and no ridge is left between them; use 1 or more to keep the ridges
 Photo V-Carve op1 `Photo V-Carve`: picture `gradient` (b1), 100.000 mm by 50.000 mm at (10.000 mm, 10.000 mm), 55 grooves 1.732 mm wide at the full depth of 1.500 mm.
-Extents (machine coordinates, mm, tool centre): X 10.000..110.000, Y 10.000..60.000, Z -1.500..5.000
+Extents (machine coordinates, mm, tool center): X 10.000..110.000, Y 10.000..60.000, Z -1.500..5.000
   The cutter's edge reaches X 6.825..113.175, Y 6.825..63.175; keep clamps outside that.
 Estimated time: 3 min 52 s (cutting 3 min 49 s, dwells 3 s); 9 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 gradient.dcv: 0 error(s), 1 warning(s)

@@ -22,7 +22,7 @@ It uses three bits: two tapered ball noses 6.35 mm (1/4 in) across with
 6.7° per side and 19.05 mm of flute, one with a 2.286 mm tip and one with
 a 0.762 mm tip, and a 3.175 mm (1/8 in) end mill. Those numbers are an
 example, a common pair of 1/4 in bits. Tapered ball noses differ a lot,
-and the bit you hold may not match its catalogue, so enter your own bit's
+and the bit you hold may not match its catalog, so enter your own bit's
 numbers: [Tapered ball nose](../user-guide/tapered-ball-nose.md) says
 what each one is and how to measure it.
 
@@ -64,7 +64,7 @@ Run every command below from that folder.
 3 mm corners, and a 40 × 40 mm rectangle round it, the frame, which
 nothing cuts. As in [An inlay pair](inlay.md), the frame is there so that
 `init` makes a stock with room round the design: 60 × 60 mm, the coupon
-at its centre. `dc-inlay.svg` is the inlay pair's drawing, the letters D
+at its center. `dc-inlay.svg` is the inlay pair's drawing, the letters D
 and C, 40 mm tall, in a 90 × 60 mm frame.
 
 ## 2. Enter your bits
@@ -145,7 +145,7 @@ from its maker's table or measured:
 | `tip_diameter_mm` | 2.286 and 0.762 | The ball's **diameter**: twice the tip radius. A bit sold as "0.015 in radius" has a 0.762 mm tip diameter. |
 | `taper_angle_deg` | 6.7 | The taper **per side**, from the bit's axis to its flank: half the included angle. A V-bit's angle is the included angle, so do not double this one, or halve a V-bit's. |
 | `flute_length_mm` | 19.05 | How far up from the tip the bit cuts. Above it the shank would rub. |
-| `diameter_mm` | 6.35 | The **cutting diameter**, the widest the bit cuts (the catalogue's "cut diameter"): where the taper reaches it, the bit is a plain cylinder. |
+| `diameter_mm` | 6.35 | The **cutting diameter**, the widest the bit cuts (the catalog's "cut diameter"): where the taper reaches it, the bit is a plain cylinder. |
 
 The feeds are this example's too; use what your bit's maker gives for
 your wood. DreamCarve never invents one. A tapered ball nose carves in
@@ -181,7 +181,7 @@ unset, which `check` then lists until you set it.
 
 ## Part 1: the coupon
 
-Your bit's real tip and taper are rarely exactly its catalogue's, and a
+Your bit's real tip and taper are rarely exactly its catalog's, and a
 tapered ball nose's steep sides turn a small difference into a large
 one in height: a tip 0.05 mm off moves where the plug seats by about
 0.76 mm. The coupon pair finds the glue gap that seats with your bit,
@@ -295,28 +295,28 @@ warning: inlay_male_mirrored: operation `op1` (male board): it is a male inlay, 
 warning: tool_change_avoidable: tool `t3` (`1/8 end mill`) is used by operations `op1`, which do not run one after another, so it is fitted more than once; put those operations next to each other to save a tool change (operations always run in the order listed)
 t2 0.762 mm tip tapered ball nose: tapered ball nose, 6.350 mm cut, tip 0.762 mm (radius 0.381 mm), 6.7° per side, 19.050 mm flutes
 Inlay op1 `Coupon` (female board): deepest cut 6.000 mm below the stock top, a flat floor at depth_mm 6.000 mm; V-bit floor ridges 0.015 mm where no clearing pass reaches.
-Inlay op1 `Coupon` (male board): deepest cut 7.150 mm below the male board's top, the plug's start plane 5.150 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm below that; V-bit floor ridges 0.004 mm where no clearing pass reaches; clearing pass `t3` cuts the band's outer edge upright, its inward curves rounded to 1.587 mm; the cut-out frees the plug along the floor's outer edge, its centre 1.587 mm inside the band's edge and at least 6.412 mm out from the design, through the board to 0.200 mm below it.
+Inlay op1 `Coupon` (male board): deepest cut 7.150 mm below the male board's top, the plug's start plane 5.150 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm below that; V-bit floor ridges 0.004 mm where no clearing pass reaches; clearing pass `t3` cuts the band's outer edge upright, its inward curves rounded to 1.587 mm; the cut-out frees the plug along the floor's outer edge, its center 1.587 mm inside the band's edge and at least 6.412 mm out from the design, through the board to 0.200 mm below it.
 op1 `Coupon` seat: moves 0.55 mm per 0.5° of taper, 0.76 mm per 0.05 mm of tip radius; test-fit before gluing
 Female board, the stock, 60.000 mm × 60.000 mm × 12.000 mm:
 Program tbn-coupon-female-1-T3.nc (T3):
-  Extents (machine coordinates, mm, tool centre): X 22.631..37.369, Y 22.631..37.369, Z -6.000..10.000
+  Extents (machine coordinates, mm, tool center): X 22.631..37.369, Y 22.631..37.369, Z -6.000..10.000
     The cutter's edge reaches X 21.044..38.956, Y 21.044..38.956; keep clamps outside that.
   Estimated time: 44 s (cutting 41 s, dwells 3 s); 97 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program tbn-coupon-female-2-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 20.039..39.961, Y 20.039..39.961, Z -6.000..10.000
+  Extents (machine coordinates, mm, tool center): X 20.039..39.961, Y 20.039..39.961, Z -6.000..10.000
     The cutter's edge reaches X 16.864..43.136, Y 16.864..43.136; keep clamps outside that.
   Estimated time: 26 s (cutting 23 s, dwells 3 s); 426 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Male board, 60.000 mm × 60.000 mm × 19.000 mm:
 Program tbn-coupon-male-1-T3.nc (T3):
-  Extents (machine coordinates, mm, tool centre): X 13.587..46.413, Y 13.587..46.413, Z -7.150..10.000
+  Extents (machine coordinates, mm, tool center): X 13.587..46.413, Y 13.587..46.413, Z -7.150..10.000
     The cutter's edge reaches X 11.999..48.001, Y 11.999..48.001; keep clamps outside that.
   Estimated time: 1 min 48 s (cutting 1 min 45 s, dwells 3 s); 109 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program tbn-coupon-male-2-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 19.426..40.574, Y 19.426..40.574, Z -7.150..10.000
+  Extents (machine coordinates, mm, tool center): X 19.426..40.574, Y 19.426..40.574, Z -7.150..10.000
     The cutter's edge reaches X 16.251..43.749, Y 16.251..43.749; keep clamps outside that.
   Estimated time: 7 s (cutting 4 s, dwells 3 s); 26 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program tbn-coupon-male-3-T3.nc (T3):
-  Extents (machine coordinates, mm, tool centre): X 13.587..46.413, Y 13.587..46.413, Z -19.200..10.000
+  Extents (machine coordinates, mm, tool center): X 13.587..46.413, Y 13.587..46.413, Z -19.200..10.000
     The cutter's edge reaches X 11.999..48.001, Y 11.999..48.001; keep clamps outside that.
   Estimated time: 1 min 7 s (cutting 1 min 4 s, dwells 3 s); 38 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 4 min 12 s (cutting 3 min 57 s, dwells 15 s); 697 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -462,7 +462,7 @@ warning: tapered_corners_softened: operation `op1`: its tapered ball nose cannot
 t2 2.286 mm tip tapered ball nose: tapered ball nose, 6.350 mm cut, tip 2.286 mm (radius 1.143 mm), 6.7° per side, 19.050 mm flutes
 t3 0.762 mm tip tapered ball nose: tapered ball nose, 6.350 mm cut, tip 0.762 mm (radius 0.381 mm), 6.7° per side, 19.050 mm flutes
 V-Carve op1 `DC carve`: deepest cut 2.000 mm below the stock top, clamped at a flat depth of 2.000 mm; V-bit floor ridges 0.007 mm; a clearing pass or a smaller step_over_fraction flattens them.
-Extents (machine coordinates, mm, tool centre): X 18.320..91.585, Y 20.001..59.999, Z -2.000..10.000
+Extents (machine coordinates, mm, tool center): X 18.320..91.585, Y 20.001..59.999, Z -2.000..10.000
   The cutter's edge reaches X 15.145..94.760, Y 16.826..63.174; keep clamps outside that.
 Estimated time: 2 min 49 s (cutting 2 min 46 s, dwells 3 s); 482 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 dc-tbn.dcv: 0 error(s), 4 warning(s)
@@ -573,28 +573,28 @@ warning: tool_change_avoidable: tool `t4` (`1/8 end mill`) is used by operations
 t2 2.286 mm tip tapered ball nose: tapered ball nose, 6.350 mm cut, tip 2.286 mm (radius 1.143 mm), 6.7° per side, 19.050 mm flutes
 t3 0.762 mm tip tapered ball nose: tapered ball nose, 6.350 mm cut, tip 0.762 mm (radius 0.381 mm), 6.7° per side, 19.050 mm flutes
 Inlay op2 `DC inlay` (female board): deepest cut 6.000 mm below the stock top, a flat floor at depth_mm 6.000 mm; V-bit floor ridges 0.015 mm where no clearing pass reaches.
-Inlay op2 `DC inlay` (male board): deepest cut 7.150 mm below the male board's top, the plug's start plane 5.150 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm below that; V-bit floor ridges 0.004 mm where no clearing pass reaches; clearing pass `t4` cuts the band's outer edge upright, its inward curves rounded to 10.000 mm; the cut-out frees the plug along the floor's outer edge, its centre 1.587 mm inside the band's edge and at least 6.412 mm out from the design, through the board to 0.200 mm below it.
+Inlay op2 `DC inlay` (male board): deepest cut 7.150 mm below the male board's top, the plug's start plane 5.150 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm below that; V-bit floor ridges 0.004 mm where no clearing pass reaches; clearing pass `t4` cuts the band's outer edge upright, its inward curves rounded to 10.000 mm; the cut-out frees the plug along the floor's outer edge, its center 1.587 mm inside the band's edge and at least 6.412 mm out from the design, through the board to 0.200 mm below it.
 op2 `DC inlay` seat: moves 0.55 mm per 0.5° of taper, 0.76 mm per 0.05 mm of tip radius; test-fit before gluing
 Female board, the stock, 110.000 mm × 80.000 mm × 12.000 mm:
 Program dc-tbn-female-1-T3.nc (T3):
-  Extents (machine coordinates, mm, tool centre): X 25.277..89.053, Y 22.631..57.389, Z -6.000..10.000
+  Extents (machine coordinates, mm, tool center): X 25.277..89.053, Y 22.631..57.389, Z -6.000..10.000
     The cutter's edge reaches X 23.690..90.640, Y 21.044..58.977; keep clamps outside that.
   Estimated time: 1 min 31 s (cutting 1 min 28 s, dwells 3 s); 617 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program dc-tbn-female-2-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 18.320..91.455, Y 20.001..59.999, Z -6.000..10.000
+  Extents (machine coordinates, mm, tool center): X 18.320..91.455, Y 20.001..59.999, Z -6.000..10.000
     The cutter's edge reaches X 15.145..94.630, Y 16.826..63.174; keep clamps outside that.
   Estimated time: 1 min 22 s (cutting 1 min 19 s, dwells 3 s); 2.0 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Male board, 110.000 mm × 80.000 mm × 19.000 mm:
 Program dc-tbn-male-1-T3.nc (T3):
-  Extents (machine coordinates, mm, tool centre): X 11.915..98.094, Y 13.019..66.974, Z -7.150..10.000
+  Extents (machine coordinates, mm, tool center): X 11.915..98.094, Y 13.019..66.974, Z -7.150..10.000
     The cutter's edge reaches X 10.328..99.682, Y 11.432..68.562; keep clamps outside that.
   Estimated time: 7 min 46 s (cutting 7 min 43 s, dwells 3 s); 1.5 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program dc-tbn-male-2-T2.nc (T2):
-  Extents (machine coordinates, mm, tool centre): X 17.746..92.255, Y 18.861..61.139, Z -7.150..10.000
+  Extents (machine coordinates, mm, tool center): X 17.746..92.255, Y 18.861..61.139, Z -7.150..10.000
     The cutter's edge reaches X 14.571..95.430, Y 15.686..64.314; keep clamps outside that.
   Estimated time: 45 s (cutting 42 s, dwells 3 s); 705 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program dc-tbn-male-3-T3.nc (T3):
-  Extents (machine coordinates, mm, tool centre): X 11.910..98.099, Y 13.019..66.982, Z -19.200..10.000
+  Extents (machine coordinates, mm, tool center): X 11.910..98.099, Y 13.019..66.982, Z -19.200..10.000
     The cutter's edge reaches X 10.322..99.686, Y 11.432..68.570; keep clamps outside that.
   Estimated time: 2 min 12 s (cutting 2 min 9 s, dwells 3 s); 38 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 13 min 36 s (cutting 13 min 21 s, dwells 15 s); 4.8 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.

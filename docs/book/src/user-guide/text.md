@@ -28,7 +28,7 @@ The shape is named `Text 1`.
 | **Height** | The height of a capital letter, in the project's units |
 | **Letter spacing** | Extra space between letters, as a percentage of the height; 0 is the font's own spacing |
 | **Line spacing** | The distance from one line to the next, as a percentage of the font's own; 100 is the font's own |
-| **Lines** | **Left**, **Centre** or **Right**: how several lines sit under each other |
+| **Lines** | **Left**, **Center** or **Right**: how several lines sit under each other |
 
 **Height** is the height of a capital *H*, so lettering set to 12 mm is
 12 mm tall on the board in any font. A round letter such as *O* reaches

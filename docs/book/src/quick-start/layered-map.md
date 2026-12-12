@@ -117,7 +117,7 @@ dreamcarve model list pond.dcv
 ID  NAME  KIND               SIZE_MM                TOP_MM  SOURCE    STATE
 m1  pond  contour heightmap  200.000x140.000x7.500  0.000   pond.svg  same
 
-Regions of m1 `pond` (by colour, spaced evenly):
+Regions of m1 `pond` (by color, spaced evenly):
 N     KEY      NAME               INCLUDE  BELOW_TOP_MM
 1     #e8dcc0  #e8dcc0            yes      0.000
 2     #b8d8e8  #b8d8e8            yes      1.500
@@ -128,7 +128,7 @@ N     KEY      NAME               INCLUDE  BELOW_TOP_MM
 rest  -        Rest of the stock  -        0.000
 ```
 
-The drawing tells its regions apart by fill colour. The first is the
+The drawing tells its regions apart by fill color. The first is the
 page, the land round the pond, at the stock top; the deepest ring is
 7.5 mm down.
 

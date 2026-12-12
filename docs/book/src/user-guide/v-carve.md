@@ -140,8 +140,8 @@ deep with a 60° bit. So:
   the bit rises to the surface there: a serif ends in a point, and so do
   a narrow notch, the V between a raised letter's arms, and a wide
   corner such as an octagon's;
-- a round end is cut deepest at its centre, where the bit comes down;
-- a circle is one plunge at its centre.
+- a round end is cut deepest at its center, where the bit comes down;
+- a circle is one plunge at its center.
 
 Outlines nested inside a target are **islands**, left standing, and an
 outline inside an island is carved again, as a Pocket nests shapes: the
@@ -392,7 +392,7 @@ narrow, and its tip is a ball, so near the tip it cuts as a ball nose:
   half-width at the flat depth, and every floor meets its wall in a
   fillet of the tip's radius. The step-over is a fraction of the bit's
   width at the floor, and the ridge between rings is the ball's scallop,
-  a few thousandths of a millimetre at 0.1. `check` prints it.
+  a few thousandths of a millimeter at 0.1. `check` prints it.
 - **Corners.** At the surface every corner is cut as drawn; below it the
   ball cannot follow a convex corner sharper than about its own radius,
   and the walls meet in a round valley. `tapered_corners_softened` warns
@@ -495,7 +495,7 @@ an offset carve's `step_over_mm` is unusable.
 - A V-bit is an ideal point. A real V-bit's tip has a small flat, so the
   finest corners come out a little rounded and the carve a little deeper
   than its width needs; nothing models the flat yet. A tapered ball
-  nose's round tip is modelled ([With a tapered ball
+  nose's round tip is modeled ([With a tapered ball
   nose](#with-a-tapered-ball-nose)); a tapered bit with a flat tip is not.
 - Open paths are not carved: cut a line at a fixed depth with an
   [Engrave](engrave.md).

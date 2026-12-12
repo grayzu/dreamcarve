@@ -112,13 +112,13 @@ cuts its wall ring at its own depth, so the wall pass and any
 
 ## How the pocket is cleared
 
-The bit's centre can come no nearer the wall than half its diameter, so
+The bit's center can come no nearer the wall than half its diameter, so
 DreamCarve first shrinks the pocket by the tool radius and grows each
-island by it. What is left is where the bit's centre may go: the
-**tool-centre area**. If nothing is left, the bit is wider than the pocket;
+island by it. What is left is where the bit's center may go: the
+**tool-center area**. If nothing is left, the bit is wider than the pocket;
 that shape is skipped with `pocket_no_room`.
 
-The tool-centre area's own outline is the **wall ring**: the bit runs
+The tool-center area's own outline is the **wall ring**: the bit runs
 along it with its edge on the wall, and round each island with its edge
 on the island. Inside, rings step in by the stepover until nothing is
 left. Each pass cuts the innermost ring first and works outward, so every
@@ -126,7 +126,7 @@ ring cuts into material the ring inside it has opened up, and the wall is
 cut last, with the least load on the bit (PureCutCNC's "inner first").
 
 Between two rings of one pass the bit stays down and cuts straight across
-when the move stays inside the tool-centre area; otherwise it lifts to
+when the move stays inside the tool-center area; otherwise it lifts to
 safe Z. Each ring starts at its point nearest where the previous one
 ended: a corner, or on a curve the nearest point of the curve, so those
 links are short. Between passes, and between separate
@@ -134,13 +134,13 @@ pockets, the bit lifts to safe Z and comes back down by the operation's
 [entry](#entry): a plunge at the plunge rate, a ramp or a helix.
 
 A 100 × 50 mm rectangle with a 6.35 mm bit at 40 % stepover gives a wall
-ring 93.65 × 43.65 mm across its centre line and eight more rings inside
+ring 93.65 × 43.65 mm across its center line and eight more rings inside
 it, each 2.54 mm in from the one outside it.
 
 ### Islands
 
 An island grown by the tool radius may reach the pocket wall, or another
-island. Then the tool-centre area splits into separate pieces, each with
+island. Then the tool-center area splits into separate pieces, each with
 its own rings, and the bit lifts to safe Z to go from one to the other:
 it never cuts across an island. The material in the gap is narrower than
 the bit and stays; `pocket_island_too_close` names the island and the
@@ -152,7 +152,7 @@ around the island.
 
 ## Raster
 
-`{ "raster": { "angle_deg": A } }` clears each tool-centre area with
+`{ "raster": { "angle_deg": A } }` clears each tool-center area with
 straight lines one stepover apart, then cuts the wall ring (see
 [Wall pass](#wall-pass)).
 
@@ -164,7 +164,7 @@ and to the left. 0 to 180 covers every direction a line can have, so
 `strategy.raster.angle_deg`). PureCutCNC draws Y downwards, so its 45° is
 DreamCarve's 135°.
 
-**The lines** start half a stepover in from the edge of the tool-centre
+**The lines** start half a stepover in from the edge of the tool-center
 area and step across it by the stepover. At 0° the first line is half a
 stepover below the top edge, as in PureCutCNC. Where the area is
 narrower than one stepover, there is one line down its middle. If the
@@ -175,7 +175,7 @@ island cuts a line into pieces, one on each side of it.
 
 **Between lines** the bit stays down and cuts straight across to the
 start of the next line when that move is shorter than the bit's diameter
-plus the stepover and stays inside the tool-centre area, through
+plus the stepover and stays inside the tool-center area, through
 material the two lines have just cut. Otherwise, as across an island, it
 lifts to safe Z and plunges again. A rectangle at 0° is cut in one
 zigzag per pass with no lift.
@@ -272,12 +272,12 @@ depth, so it has no entry.
 
 - `"plunge"`: straight down at the tool's plunge rate, from 1 mm above the
   stock or the floor already cut there (the bit rapids that far). A bit that does
-  not cut well at its centre, as most do not, takes this hard.
+  not cut well at its center, as most do not, takes this hard.
 - `{ "ramp": { "angle_deg": 15.0 } }`: a zigzag. The bit runs back and
   forth along a short straight line through the point where the ring or
   raster line starts, going down `angle_deg` from the horizontal, until it reaches
   the pass depth, then moves to that start. The line is the longest
-  one through that point that fits in the tool-centre area, kept a tenth
+  one through that point that fits in the tool-center area, kept a tenth
   of the bit's diameter in from its edge so the ramp does not mark the
   wall, and at most three diameters long. When the depth is a hair over
   a whole number of legs, the last two legs share what is left, so no
@@ -321,7 +321,7 @@ one and a half of it sideways, as a 5 % helix of a 0.5 mm bit does. A
 shape that can only be plunged warns on every export until its `entry`
 is `"plunge"`.
 
-The ramp or helix is inside the tool-centre area of the pass, and out of
+The ramp or helix is inside the tool-center area of the pass, and out of
 every island grown by the bit's radius, so the whole bit stays in the
 material the pocket removes: the [safety](#safety) check covers it.
 
@@ -330,14 +330,14 @@ material the pocket removes: the [safety](#safety) check covers it.
 `stock_to_leave_mm` leaves that much material on every wall and round every
 island, for a finishing Pocket to take off later (VCarve's "Pocket
 Allowance", Fusion's "Stock to Leave"; the sign is VCarve's: a positive value leaves material). The
-bit's centre stays its radius plus the stock to leave from the wall, so the
+bit's center stays its radius plus the stock to leave from the wall, so the
 wall ring, the clearing rings or raster lines, and the ramp or helix all
 move in by the stock to leave, and the floor is cut as usual. A negative
 stock to leave, which would cut past the drawn wall, is refused.
 
 A 100 × 50 mm rectangle with a 6.35 mm bit leaving 0.5 mm of stock is
 cleared to 99 × 49 mm, with the wall ring 92.65 × 42.65 mm across its
-centre line.
+center line.
 
 The usual use is roughing: clear the pocket quickly with a large bit,
 leaving stock, then finish it with a smaller bit, either a full Pocket at
@@ -459,7 +459,7 @@ sweeps the bit along every cutting move and checks that the swept area
 stays inside the pocket, the stock to leave off its walls, and out of every
 island (safety rule S9), and that
 it stays on the stock. Ramp and helix moves are checked on the bit's
-centre, which must stay in the tool-centre area: the same rule, measured
+center, which must stay in the tool-center area: the same rule, measured
 the cheap way. A corner relief notch cuts past the walls on purpose, so
 each may also cut within its own corner's notch: the bit at most touches
 the corner, and bites at most its radius past one of the corner's two

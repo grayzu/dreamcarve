@@ -3,7 +3,7 @@
 Some parts have shape on both faces: a spoon, a spatula, a handle, a
 bowl with a foot, a plaque with a pocket on its back. DreamCarve cuts
 them from one piece of stock in two goes. You cut the **top side**,
-turn the stock over about one of its centre lines, put it back in the
+turn the stock over about one of its center lines, put it back in the
 same place, and cut the **bottom side**. Tabs you place hold the part
 in the stock until you cut it free by hand.
 
@@ -14,12 +14,12 @@ holds the part, the simulation, and the programs. [Carve a spoon from
 both sides](../quick-start/spoon.md) walks through a whole job.
 
 What it does not do: more than two sides, a rotary axis, turning the
-stock about any line but its two centre lines, a different stock or
+stock about any line but its two center lines, a different stock or
 work zero for each side, and anything neither face can see (a hollow
 under an overhang on both faces is left as walls). Nothing DreamCarve
 writes cuts the tabs or the part free.
 
-![The Stock step of the two-sided spoon: Thickness 25, Sides Two (off, with the reason under it), Turned over Left to right with its diagram beside Front to back, the two lines on what stays put for work zero at the centre, Hole diameter 6.35 mm with Add alignment holes, and on the Viewport the four holes near the corners](figures/app/two-sided-stock.png)
+![The Stock step of the two-sided spoon: Thickness 25, Sides Two (off, with the reason under it), Turned over Left to right with its diagram beside Front to back, the two lines on what stays put for work zero at the center, Hole diameter 6.35 mm with Add alignment holes, and on the Viewport the four holes near the corners](figures/app/two-sided-stock.png)
 
 ## Sides and the turn
 
@@ -29,7 +29,7 @@ the **Stock** step, under Thickness:
 | Row | Choices | Means |
 | --- | --- | --- |
 | **Sides** | **One** (the default), **Two** | Whether the stock is cut from its top face alone, or turned over once and cut from both faces |
-| **Turned over** | **Left to right** (the default), **Front to back** | Shown with Two. How the stock is turned over between the sides: left to right turns it about its centre line that runs front to back; front to back, about the one that runs left to right. Each choice has a small drawing of the stock and its line |
+| **Turned over** | **Left to right** (the default), **Front to back** | Shown with Two. How the stock is turned over between the sides: left to right turns it about its center line that runs front to back; front to back, about the one that runs left to right. Each choice has a small drawing of the stock and its line |
 
 The line the stock is turned over about is the **flip line**. A point
 on it is where it was after the turn; every other point goes to its
@@ -60,13 +60,13 @@ says what must stay put for the origin you chose:
 
 | XY zero | The Stock step says |
 | --- | --- |
-| **Centre** | *Work zero is on the flip line. Put the stock back on the same holes; do not touch X and Y zero.* |
+| **Center** | *Work zero is on the flip line. Put the stock back on the same holes; do not touch X and Y zero.* |
 | A corner | *Work zero stays at the table's bottom-left corner. The stock must go back in the same place: use the alignment holes. Do not touch X and Y zero.* (with the corner you chose) |
 | **Custom** | *Work zero stays at the same point of the table. The stock must go back in the same place: use the alignment holes. Do not touch X and Y zero.* |
 
 and always *Set Z zero again after turning.*
 
-With zero at the centre the turn leaves it where it was, so it is the
+With zero at the center the turn leaves it where it was, so it is the
 easiest to keep. With zero at a corner, the corner is the machine's:
 bottom-left stays bottom-left, which is a different corner of the
 wood once it is turned over, and it is the same point of the table
@@ -84,13 +84,13 @@ says where it is in the stock's thickness. In a two-sided project the
 model must lie wholly inside the stock: a top above the stock top or a
 bottom below the stock bottom is the error `model_outside_stock`
 (with one side these are warnings), since both faces are cut. Leave a
-little stock above and below the model, a millimetre or two, so each
+little stock above and below the model, a millimeter or two, so each
 side has something to finish into.
 
 In a two-sided project the model's Properties have, under the bottom's
-depth, **Centre in thickness** and a line that reads back the stock
+depth, **Center in thickness** and a line that reads back the stock
 above the model and below it (*… of stock above the model, … below
-it*). **Centre in thickness** moves the model up or down, keeping its
+it*). **Center in thickness** moves the model up or down, keeping its
 height, so that as much stock is left above it as below it: a spoon
 22 mm tall in 25 mm stock gets 1.5 mm above and 1.5 mm below. It works
 whenever the model is no taller than the stock; one taller is refused,
@@ -99,8 +99,8 @@ make the stock thicker, or the model smaller*.
 
 A **heightmap** in a two-sided project is a picture of a surface with
 nothing under it: seen from below it is its own flat base. A surface
-operation on the bottom side cuts it as a plane. Centre in thickness
-centres it as it does a mesh. It has no edge line, so it cannot carry
+operation on the bottom side cuts it as a plane. Center in thickness
+centers it as it does a mesh. It has no edge line, so it cannot carry
 tabs of its own. A [contour heightmap](models.md#contour-heightmaps)
 is the same: the twin of its Surface Rough cuts its flat base, and a
 Profile round it from both faces holds it with the Profile's tabs.
@@ -274,7 +274,7 @@ operations have no twin on the bottom side*, with **Add twins**, one
 undo step, and a button that closes it for the session.
 
 **Seeing them.** A twin's row has a link glyph before its name and the
-other side, in grey, after it; resting the pointer on the glyph names
+other side, in gray, after it; resting the pointer on the glyph names
 the twin, and clicking it turns the side switch and opens the twin.
 Under a twin's editor header a line says *Twin of “Surface Rough 1” on
 the bottom side. Changes here change both, except the name, on/off,
@@ -294,12 +294,12 @@ Tree's hover lists the operations that cut a shape with their side,
 - **Move to the other side** is refused for a twin: *it is linked to
   `<name>` on the bottom side: unlink it first*.
 - **Link to…**, on the row's menu of an operation with no twin, lists
-  the other side's operations of the same kind. Under each, in grey, it
+  the other side's operations of the same kind. Under each, in gray, it
   says what linking changes on it (*Changes 3 settings: tool, depth,
   step-over*, or *Nothing changes*). The operation whose menu you
   opened wins: the one you choose takes its settings and keeps its own
   name, on/off, place and tabs. One undo step. An operation that
-  already has a twin is listed greyed out with the reason.
+  already has a twin is listed grayed out with the reason.
 
 **A file that does not agree.** A twin link that names no operation,
 is not named back, is named by two operations, joins two operations on
@@ -403,7 +403,7 @@ value when you want the edge clean off the machine and your bit is
 long enough.
 
 A **Parallel** finish reaches the foot of an upright wall only where a
-pass's centre happens to be a radius out from it, and leaves up to
+pass's center happens to be a radius out from it, and leaves up to
 1.5 mm there whatever *Past the edge line* says. A Waterline finish, or
 the cleanup of *After roughing*, follows the wall and finishes it, as
 with one side ([Surface Finish](surface-finish.md#strategy)).
@@ -590,11 +590,11 @@ as always.
 - **A tab aimed at another model.** A tab's bar runs out from its
   model and ends where it first meets another model. What stands
   between the two holds neither: a tab holds the model it belongs to,
-  never a neighbour, and never the stock beyond a neighbour. Every
+  never a neighbor, and never the stock beyond a neighbor. Every
   surface operation that names the tab's model leaves the bar standing,
   a Surface Rough that cuts several models one area at a time included,
   and the export checks every written move against it. A model whose
-  only hold would be a neighbour's tab is loose, an error.
+  only hold would be a neighbor's tab is loose, an error.
 
 What it does not check, so you must:
 
@@ -609,8 +609,8 @@ What it does not check, so you must:
 - **What it takes as removed.** A cut is taken where its bit may be,
   grown by half a cell, so it errs towards saying loose; a V-bit is
   taken through. The simulation shows what is really left.
-- **Stock a neighbour leaves.** A part joined to the stock only
-  through another model, or only by stock a neighbour's tab leaves
+- **Stock a neighbor leaves.** A part joined to the stock only
+  through another model, or only by stock a neighbor's tab leaves
   beside it, is loose to the check, though the simulation may show it
   hanging on. Give every model tabs of its own.
 
@@ -707,7 +707,7 @@ nothing: that operation cuts it away. The operation's editor says the
 error at its head, with **Place tabs**, which selects the model and
 takes you to the Design step with the Tab tool.
 
-**Centre in thickness is refused.** The model is taller than the stock
+**Center in thickness is refused.** The model is taller than the stock
 is thick, so it cannot be inside it however it is placed. Use thicker
 stock, or make the model smaller.
 
@@ -729,7 +729,7 @@ same words ([Overview](overview.md#dreamcarve-sides)):
 | In the app | On the command line |
 | --- | --- |
 | **Sides** and **Turned over** on the Stock step | `dreamcarve sides set <dcv> one\|two [--flip left-to-right\|front-to-back]` |
-| **Centre in thickness** in the model's Properties | `dreamcarve model set <dcv> <model> --centre` |
+| **Center in thickness** in the model's Properties | `dreamcarve model set <dcv> <model> --center` |
 | **Add alignment holes** | `dreamcarve sides holes <dcv> [--diameter <MM>] [--tool <ID>] [--allowance <MM>]` |
 | *Move to the bottom side* (or *top*) | `dreamcarve sides move <dcv> <op> top\|bottom` |
 | *Copy to the other side* | `dreamcarve sides copy <dcv> <op>`; with `--unlinked`, a plain copy, not a twin |

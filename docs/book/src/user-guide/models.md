@@ -2,7 +2,7 @@
 
 A **model** is a 3D shape in the project: the part you mean to carve,
 seen from above. It is either a **mesh**, the triangles of an STL, OBJ
-or 3MF file from a modelling program, a **heightmap**, a grayscale
+or 3MF file from a modeling program, a **heightmap**, a grayscale
 picture whose brightness is height, or a [contour
 heightmap](#contour-heightmaps), an SVG's stacked filled regions each at
 one height. A Surface Rough and a Surface
@@ -46,7 +46,7 @@ button says what it adds: *Add 1 model*, *Add 2 models*, or *Create
 project*. It is off, with the reason as its tooltip, until everything
 it needs is set.
 
-![The model sheet on the relief's STL: the file, the line of facts, the shaded tile, and How it stands with Units Millimetres, Up Z and Flip over](../quick-start/figures/app/relief-01-sheet.png)
+![The model sheet on the relief's STL: the file, the line of facts, the shaded tile, and How it stands with Units Millimeters, Up Z and Flip over](../quick-start/figures/app/relief-01-sheet.png)
 
 A new model lands with the file's origin at the stock's bottom-left
 corner and its highest point at the stock top. You can add it before
@@ -62,26 +62,26 @@ and make it as thick as the model is tall.
 
 An STL and an OBJ hold numbers with no unit. DreamCarve does not guess
 a size: **Units** is outlined in the sheet until you choose one of
-**Millimetres**, **Centimetres**, **Metres**, **Inches** and **Feet**,
+**Millimeters**, **Centimeters**, **Meters**, **Inches** and **Feet**,
 and `model add` and `init` refuse such a file without `--units`:
 
 | Units | `--units` | Each number of the file is |
 | --- | --- | --- |
-| Millimetres | `mm` | 1 mm |
-| Centimetres | `cm` | 10 mm |
-| Metres | `m` | 1000 mm |
+| Millimeters | `mm` | 1 mm |
+| Centimeters | `cm` | 10 mm |
+| Meters | `m` | 1000 mm |
 | Inches | `inch` | 25.4 mm |
 | Feet | `ft` | 304.8 mm |
 
 A 3MF states its unit, and the sheet shows *From the file*. Look at
 the facts line, which gives the size the unit you chose comes to: a
-part 3.2 units wide is likely inches, one 80 units wide millimetres,
-and one 0.32 units long, from a program that models in metres, is
+part 3.2 units wide is likely inches, one 80 units wide millimeters,
+and one 0.32 units long, from a program that models in meters, is
 320 mm. When the size comes to less than 1 mm or more than 3 m on its
 longest side the sheet says so under Units; it is a hint that the unit
 is wrong, and the model can still be added. A project `init` makes
 round a mesh in inches or feet is shown in inches, and round the
-others in millimetres.
+others in millimeters.
 
 **Up** is which of the file's axes points out of the stock: Z, as
 DreamCarve's is, or Y or X for a file that comes in lying on its side.
@@ -125,7 +125,7 @@ below the stock bottom, so that part of the model is not made.
 In a project cut from [two sides](two-sided.md) both are errors
 (`model_outside_stock`), since both faces of the model are cut: the
 model must lie inside the stock. Its Properties then add, under the
-bottom's depth, **Centre in thickness**, which moves the model up or
+bottom's depth, **Center in thickness**, which moves the model up or
 down so that as much stock is left above it as below it, and a line that
 reads back the stock above the model and below it
 ([Placing a model in the thickness](two-sided.md#placing-a-model-in-the-thickness)).
@@ -178,7 +178,7 @@ cell marked as having no data (the file's no-data value, or not a
 number) is taken as the lowest, and the sheet counts them. A float or
 signed TIFF stored white-is-zero is refused.
 
-A colour picture is converted to gray by luminance, and the sheet says
+A color picture is converted to gray by luminance, and the sheet says
 so.
 
 ## Contour heightmaps
@@ -226,12 +226,12 @@ once: a lake drawn as stacked sheets, lowest first, and a mountain
 drawn either way read right. A lake drawn as nested shapes, largest
 first, comes out as a hill: turn **Invert** on.
 
-**Group by.** *Colour* makes one region of each fill colour (after CSS
+**Group by.** *Color* makes one region of each fill color (after CSS
 classes and styles), *Layer* one of each top-level group (an Inkscape
 layer; shapes outside any group are *No layer*), *Shape* one of each
 shape, and *File* one of each file. The sheet starts at *File* for
-several files; for one, *Colour* when the drawing has more than one
-fill colour, else *Layer* when it has more than one group, else
+several files; for one, *Color* when the drawing has more than one
+fill color, else *Layer* when it has more than one group, else
 *Shape*.
 
 **Band margin and the Rest.** With a margin over 0 the outermost layer
@@ -336,7 +336,7 @@ to handle:
 
 A 3MF that uses extensions DreamCarve does not read, and does not
 require them, is read as meshes, and the sheet lists what was left out
-(colours, materials, the extensions by name). A 3MF that *requires* an
+(colors, materials, the extensions by name). A 3MF that *requires* an
 extension DreamCarve does not read is refused, as the 3MF specification
 says, since such a file cannot be read correctly without it:
 DreamCarve reads the core specification only, none of the extensions
@@ -367,7 +367,7 @@ its overhangs as they are, so you can see what the cut will not reach.
   from above, and where a level's outline does not close the whole
   outline is kept, so nothing is cut into the model; more is left than
   on a sound mesh. The sheet says *This mesh has holes in its skin*, and
-  the operation warns `surface_open_mesh`. Repair it in the modelling
+  the operation warns `surface_open_mesh`. Repair it in the modeling
   program and update.
 - **A model is not a shape.** Its outline is made from the model, so it
   cannot be node-edited, joined, offset, filleted or used in a boolean;

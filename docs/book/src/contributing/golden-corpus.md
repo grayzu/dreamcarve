@@ -28,7 +28,7 @@ needed only to capture a case. Running the comparison needs Rust alone.
 
 | Case | Covers |
 | --- | --- |
-| `profile-outside-rect` | Outside Profile of a 100 × 50 mm rectangle, off-centre, so a lost Y flip moves every point. |
+| `profile-outside-rect` | Outside Profile of a 100 × 50 mm rectangle, off-center, so a lost Y flip moves every point. |
 | `profile-inside-circle` | Inside Profile of a 60 mm circle, 10 mm deep in 4 mm passes: the last pass is shallower. |
 | `profile-ring` | A circle in a circle: the inner one cut as a hole. PureCutCNC needs two operations for what DreamCarve does in one. |
 | `profile-tabs-circle` | The coaster: a 90 mm circle with four rect tabs. |
@@ -131,7 +131,7 @@ The `.camj` cases turn off PureCutCNC's export arc fitting
 through its corners.
 
 On failure, the message names the check and prints a unified diff of the
-two programs, with the dated header line normalised.
+two programs, with the dated header line normalized.
 
 ## Photo V-Carve cases
 
@@ -153,15 +153,15 @@ Apache-2.0, so the boundary is strict:
   captured, because the only way would be to drive RasterCarve's engine
   from a script, which would make a combined work; hatch is covered by
   DreamCarve's unit tests alone.
-- **No code is ported.** RasterCarve is a behaviour reference: the
-  generator was written from its documented behaviour and VCarve's, and
+- **No code is ported.** RasterCarve is a behavior reference: the
+  generator was written from its documented behavior and VCarve's, and
   never from its source. Never read its code to fix a difference; read
   its documentation and the golden's numbers.
 
 | Case | Picture | What it covers |
 | --- | --- | --- |
 | `photo-raster-inch` | `ramp.png`, 64 × 32, black left to white right | RasterCarve's defaults, 0.1 in wide, in inches; the harness scales the golden by 25.4. |
-| `photo-raster-metric` | `radial.png`, 64 × 64, white centre to black edge | Metric settings: 100 mm wide, 30°, 2 mm deep, 22.5°, 110 %, 0.25 mm samples. |
+| `photo-raster-metric` | `radial.png`, 64 × 64, white center to black edge | Metric settings: 100 mm wide, 30°, 2 mm deep, 22.5°, 110 %, 0.25 mm samples. |
 
 RasterCarve's origin is the picture's top-left corner with Y up, so the
 picture lies at negative Y. The harness scales its program by 25.4 (it

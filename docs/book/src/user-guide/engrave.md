@@ -1,9 +1,9 @@
 # Engrave operation
 
-An **Engrave** follows lines with the centre of the bit on the line: a
+An **Engrave** follows lines with the center of the bit on the line: a
 border, a signature, a guide line, the outline of a letter. It cuts open
 paths as well as closed ones, and it never offsets the path, so the groove
-is centred on the line you drew. VCarve calls this "Quick Engraving" with
+is centered on the line you drew. VCarve calls this "Quick Engraving" with
 the Outline strategy; Fusion calls it "2D Trace".
 
 Add it to the project's `operations` list by hand; `init` writes only a
@@ -113,7 +113,7 @@ they lie in.
 With `"alternate_direction": true`, the second pass of an open path runs
 from its far end back to its start, the third forwards again, and so on.
 The tool plunges straight down where the last pass ended instead of lifting
-and travelling back: one retract and one rapid saved per pass. The groove
+and traveling back: one retract and one rapid saved per pass. The groove
 is the same; only the direction of cut changes, which on most engraving is
 not visible. Closed paths are unaffected: they already end where they
 start, so every pass runs the same way.
@@ -179,7 +179,7 @@ To pick the point on the view, choose **Near a point**, press *Pick on
 the view* beside **Enter on the view** (or **Leave on the view**) and
 click on the Viewport: the point under the click is written to X and Y,
 one undo step, and the toolpath preview shows the new plunge. Choosing
-**Near a point** first puts the point at the stock's centre.
+**Near a point** first puts the point at the stock's center.
 
 A percentage or a distance field takes a sum, so `100/4` is a quarter
 ([Formulas](keyboard.md#formulas)). Choosing **Percentage along** starts
@@ -188,7 +188,7 @@ path's own ends, until you type another.
 
 ## V-bits
 
-The bit's centre follows the line, so the groove is centred on it. With a
+The bit's center follows the line, so the groove is centered on it. With a
 V-bit the groove's width depends on the depth: it is
 `2 × depth × tan(angle ÷ 2)` wide at the top. A 60° V-bit 1 mm deep cuts a
 groove 1.15 mm wide; a 90° V-bit, 2 mm wide.

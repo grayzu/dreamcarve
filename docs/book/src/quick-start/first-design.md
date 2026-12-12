@@ -8,7 +8,7 @@ wall to hang tools from.
 It has one of each thing the drawing tools make: a rounded rectangle,
 two slots, four screw holes, a hexagonal pocket for a nut, and a word.
 On the way you use a construction line, make copies in a row and in a
-grid, and centre a shape on the board.
+grid, and center a shape on the board.
 
 Every value in this chapter is read from it by DreamCarve's test suite.
 The tests draw the part with those values, once through the window's own
@@ -86,7 +86,7 @@ stock in the Viewport.
 ## 3. Draw the plate
 
 The plate is a rectangle 160 × 80 mm with rounded corners of 8 mm. It
-sits 10 mm in from the stock's bottom-left corner, which centres it on
+sits 10 mm in from the stock's bottom-left corner, which centers it on
 the board.
 
 Every shape in this chapter is drawn the same way, with the keyboard:
@@ -144,7 +144,7 @@ can retype any of them.
 A **construction line** is a line you draw to draw by. It is shown thin
 and dashed, the pointer snaps to it, and it is never cut: no operation
 offers it, and `check` does not ask why nothing cuts it. This one marks
-the plate's centre, top to bottom.
+the plate's center, top to bottom.
 
 Second row of the table: choose **Line** (**P**), click **On** beside
 **Construction**, then Tab, `90`, Tab, `10`, Enter for the start. The
@@ -161,21 +161,21 @@ it off, which the next row does first.
 
 ## 5. A slot
 
-A **slot** is a rounded-end slot, given by the two centres of its ends
+A **slot** is a rounded-end slot, given by the two centers of its ends
 and its width. Third row: choose **Slot** (**O**), click **Off** beside
 **Construction**, and type the start, `40` and `35`, as before. Then
 its three sizes: **Length** `30`, **Angle** `0` (along X) and **Width**
 `6.5`, with Tab between them.
 
-![The Slot tool with Length 30, Angle 0 and Width 6.5 typed: a slot previewed left of the centre line](figures/app/design-08-slot.png)
+![The Slot tool with Length 30, Angle 0 and Width 6.5 typed: a slot previewed left of the center line](figures/app/design-08-slot.png)
 
-Press **Enter**. The length is between the centres of the two round
+Press **Enter**. The length is between the centers of the two round
 ends, so the slot is 36.5 mm long over all.
 
 ## 6. A screw hole
 
-Fourth row: **Circle** (**C**), centre `18`, `18`, **Diameter** `5`.
-The centre is the centre of the plate's corner arc: 10 mm for the
+Fourth row: **Circle** (**C**), center `18`, `18`, **Diameter** `5`.
+The center is the center of the plate's corner arc: 10 mm for the
 plate's corner plus the 8 mm corner size.
 
 ![The Circle tool with Diameter 5 typed: a small circle previewed at the plate's bottom-left corner](figures/app/design-09-hole.png)
@@ -186,10 +186,10 @@ Fifth row: **Polygon** (**G**). Set **Sides** to `6`, and click
 **Circumscribed** beside **Measure**: the hexagon is drawn round a
 circle of the radius, which reaches the middle of each side, so a
 radius of 6.5 makes a hexagon 13 mm across the flats, which is an M8
-nut. Its centre is on the construction line: `90`,
+nut. Its center is on the construction line: `90`,
 `35`.
 
-![The Polygon tool with Sides 6, Measure Circumscribed and Radius 6.5: a hexagon previewed on the centre line, between where the two slots will be](figures/app/design-10-hexagon.png)
+![The Polygon tool with Sides 6, Measure Circumscribed and Radius 6.5: a hexagon previewed on the center line, between where the two slots will be](figures/app/design-10-hexagon.png)
 
 ## 8. The lettering
 
@@ -197,7 +197,7 @@ Last row: **Text** (**Shift+T**). Choose **Inter Bold** in **Font**, and
 type `10` in **Height**: the height of a capital letter. The Text tool
 starts with a click, not typed numbers: click on the plate above the
 slot, near X 40, Y 58. Exactly where does not matter, because
-[step 10](#10-centre-the-lettering) puts it in place. A **Words** field
+[step 10](#10-center-the-lettering) puts it in place. A **Words** field
 appears with the keyboard in it. Type `DREAMCARVE`:
 
 ![The Text tool with DREAMCARVE typed in Words, Font Inter Bold and Height 10: the word previewed as outlines on the plate](figures/app/design-11-text.png)
@@ -220,7 +220,7 @@ list.
 | --- | --- | --- |
 | `Slot 1` | **Arrange ▸ Array…** | **Columns** 2; **Rows** 1; **Spacing** Pitch; **Spacing X** 70 |
 | `Circle 1` | **Arrange ▸ Array…** | **Columns** 2; **Rows** 2; **Spacing** Pitch; **Spacing X** 144; **Spacing Y** 64 |
-| `Text 1` | **Arrange ▸ Align ▸ Centre** | **Origin** Bottom; **Y** 58 |
+| `Text 1` | **Arrange ▸ Align ▸ Center** | **Origin** Bottom; **Y** 58 |
 
 For the slot: click `Slot 1` in the list, then choose **Arrange ▸
 Array…** from the menu bar, or click **Array** in the tool strip (the
@@ -228,14 +228,14 @@ copy tools button). The tool bar takes the array's values. Type
 **Columns** `2` and **Rows** `1`, click **Pitch** beside **Spacing**,
 and type **Spacing X** `70`. A **pitch** is measured from one copy to
 the same point of the next, so the second slot starts 70 mm to the right
-of the first, as far from the centre line on its side as the first is on
+of the first, as far from the center line on its side as the first is on
 its own:
 
-![Arrange ▸ Array… for the slot: Kind Grid, Columns 2, Rows 1, Spacing Pitch, Spacing X 70, and the second slot previewed on the right of the centre line](figures/app/design-12-array-slots.png)
+![Arrange ▸ Array… for the slot: Kind Grid, Columns 2, Rows 1, Spacing Pitch, Spacing X 70, and the second slot previewed on the right of the center line](figures/app/design-12-array-slots.png)
 
 Click **Done**. Do the same for `Circle 1` with the second row's
 values: two columns 144 mm apart and two rows 64 mm apart, one hole at
-the centre of each corner.
+the center of each corner.
 
 ![Arrange ▸ Array… for the hole: Columns 2, Rows 2, Spacing X 144, Spacing Y 64, and three more holes previewed at the plate's other corners](figures/app/design-13-array-holes.png)
 
@@ -246,22 +246,22 @@ changed on one changes them all
 its own in the Shapes list, `Slot 1 array`, and a click on any of its
 shapes on the Viewport selects them all.
 
-## 10. Centre the lettering
+## 10. Center the lettering
 
 Third row: click `Text 1` in the list and choose **Arrange ▸ Align ▸
-Centre**. One shape on its own aligns to the stock, so the word is now
-centred across the board, and across the plate, which is centred too.
+Center**. One shape on its own aligns to the stock, so the word is now
+centered across the board, and across the plate, which is centered too.
 Then, in the **Properties** panel at the right, click the middle dot of
 the bottom row of **Origin**: X and Y are now the middle of the bottom
 of the lettering's box. Type `58` into **Y** and press Enter: the bottom
 of the letters is 58 mm up.
 
-![The lettering centred on the plate, above the slots and the hexagon, selected, with its Properties at the right](figures/app/design-14-text-centred.png)
+![The lettering centered on the plate, above the slots and the hexagon, selected, with its Properties at the right](figures/app/design-14-text-centred.png)
 
 Click an empty part of the Viewport to select nothing. The drawing is
 done:
 
-![The finished drawing: the plate with four holes, two slots, the hexagon and DREAMCARVE, the dashed centre line, and the Shapes list with Rectangle 1, Line 1, the Slot 1 array and Circle 1 array groups, Hexagon 1 and Text 1](figures/app/design-15-drawn.png)
+![The finished drawing: the plate with four holes, two slots, the hexagon and DREAMCARVE, the dashed center line, and the Shapes list with Rectangle 1, Line 1, the Slot 1 array and Circle 1 array groups, Hexagon 1 and Text 1](figures/app/design-15-drawn.png)
 
 Save it now, with **File ▸ Save** (Ctrl+S, ⌘S on a Mac), as
 `hook-plate.dcv` in a folder of its own. The programs are named after
@@ -352,7 +352,7 @@ drawn. Suppose the slots should be 8 mm wide:
 
 ![Slot 1 selected, with its Properties: the Slot section with Length 30 and Width 6.5, then X, Y, W and H](figures/app/design-16-slot-properties.png)
 
-Both slots widen, each about its own centre line, because the second is
+Both slots widen, each about its own center line, because the second is
 a linked copy of the first. The `Slots` pocket is marked as out of date
 and cut again from the new outline; **Export** waits until it has been.
 
