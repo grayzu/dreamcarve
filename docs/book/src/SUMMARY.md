@@ -82,6 +82,18 @@
 # Reference
 
 - [Reference](reference/index.md)
+  - [Operation settings](reference/operations/index.md)
+    - [Profile](reference/operations/profile.md)
+    - [Tabs](reference/operations/tabs.md)
+    - [Pocket](reference/operations/pocket.md)
+    - [Engrave](reference/operations/engrave.md)
+    - [Drill](reference/operations/drill.md)
+    - [Bore](reference/operations/bore.md)
+    - [V-Carve](reference/operations/v-carve.md)
+    - [Inlay](reference/operations/inlay.md)
+    - [Tapered ball nose](reference/operations/tapered-ball-nose.md)
+    - [Photo V-Carve](reference/operations/photo-v-carve.md)
+  - [Two-sided machining](reference/two-sided.md)
   - [The project file](user-guide/project-file.md)
   - [Messages](user-guide/warnings.md)
   - [Keyboard shortcuts](user-guide/keyboard.md)

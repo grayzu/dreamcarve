@@ -5,6 +5,13 @@ These pages list; they do not teach. How to do a task is in the
 [Guide](../user-guide/index.md), and why it works that way is in
 [Concepts](../concepts/index.md).
 
+## Operations
+
+- [Operation settings](operations/index.md): every setting of each
+  operation, with an example and its messages.
+- [Two-sided machining](two-sided.md): sides, twins, model tabs, the
+  hold check and the commands.
+
 ## The project
 
 - [The project file](../user-guide/project-file.md): every field of a
