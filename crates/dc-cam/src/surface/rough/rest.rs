@@ -534,10 +534,46 @@ fn line_inside(regions: &[Region], from: Point, to: Point, tolerance_mm: f64) ->
     })
 }
 
-/// Whether the straight line from `from` to `to` lies in `regions`, as
-/// a link that stays down must: read at points, within `tolerance_mm`.
+/// Whether the straight line from `from` to `to` lies in `regions`
+/// exactly, as a link that stays down must (S24, S37): it crosses no
+/// edge of theirs (an edge it runs along or touches is no crossing), and
+/// every point of it at both ends and every [`LINK_STEP_MM`] between is
+/// in one or on its edge. Arcs are read as chords `tolerance_mm` from
+/// them, inside the region where it is convex: a line that only grazes
+/// past a chord's arc is refused, never let through.
 fn line_within(regions: &[Region], from: Point, to: Point, tolerance_mm: f64) -> bool {
-    line_inside(regions, from, to, tolerance_mm)
+    if !line_inside(regions, from, to, 1e-6) {
+        return false;
+    }
+    let cross = |o: f64| {
+        if o > 1e-12 {
+            1
+        } else if o < -1e-12 {
+            -1
+        } else {
+            0
+        }
+    };
+    let side =
+        |a: Point, b: Point, p: Point| cross((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    regions
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+        .all(|contour| {
+            let flat = contour.polyline().with_arcs_flattened(tolerance_mm / 4.0);
+            let points: Vec<Point> = flat.vertices().iter().map(|v| v.point()).collect();
+            let n = points.len();
+            (0..n).all(|i| {
+                let (Some(&a), Some(&b)) = (points.get(i), points.get((i + 1) % n)) else {
+                    return true;
+                };
+                // A proper crossing: each segment's ends strictly on
+                // either side of the other's line.
+                let (s1, s2) = (side(from, to, a), side(from, to, b));
+                let (s3, s4) = (side(a, b, from), side(a, b, to));
+                !(s1 * s2 < 0 && s3 * s4 < 0)
+            })
+        })
 }
 
 /// The index of the inlet of `inlets` that holds `p`, or the nearest.
