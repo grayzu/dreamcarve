@@ -49,15 +49,25 @@ pub(crate) type CavPolyline = cavalier_contours::polyline::Polyline<f64>;
 ///   at the point, nearer the hole than the offset distance. The same
 ///   contour run the other way round slices differently and closes.
 ///
+/// - A contour heightmap's level areas (2026-12-11): the outline of a
+///   traced shore, thousands of short sides each turning at its corner,
+///   came back as open pieces at every tolerance and from every retry,
+///   grown by the radial leave or by a tool's radius. Closed by a
+///   straight line, the pieces enclosed a wrong area, and a Surface
+///   Rough laid its rings in one inset and held them to another (S9).
+///   The offset is then made by i_overlay's outline instead
+///   (`outlined`), which is polygonal and does not fail so.
+///
 /// The retries, in order: both tolerances at 1e-6, 1e-7, then 1e-8 mm
 /// (`RETRY_EPS_MM`); the position tolerance alone at 1e-8 mm
 /// (`FINE_POS_EQUAL_EPS_MM`); the contour rid of its redundant vertices;
 /// the contour moved by at most 0.1, then 1 µm (`DECIMATE_MM`,
 /// `decimated`); then the contour reversed, at the default tolerances and
 /// each of the first four, its pieces reversed back (#555). The first
-/// result that is closed and plausible is kept, else the first closed
-/// one, else the first. A closed, plausible first result, the usual case,
-/// is returned as it was.
+/// result that is closed and plausible is kept; when none is,
+/// i_overlay's outline if it is plausible; else the first closed result,
+/// else the first. A closed, plausible first result, the usual case, is
+/// returned as it was.
 ///
 /// Every piece loses its spikes first (`without_spikes`; #513): shrunk
 /// past a short side, `cavalier_contours` can trim the side's offset away
@@ -123,10 +133,81 @@ pub fn offset(contour: &Contour, delta_mm: f64) -> Vec<Contour> {
             closed = Some(out.contours);
         }
     }
+    if let Some(out) = outlined(contour, delta_mm)
+        && plausible(contour, delta_mm, &out)
+    {
+        return out.contours;
+    }
     match closed {
         Some(contours) if !first.closed => contours,
         _ => first.contours,
     }
+}
+
+/// How far, mm, [`outlined`] lets its polygons stand off the true
+/// offset: its flattening of the contour's arcs, and the sagitta of the
+/// chords it draws a round join with. A tenth of a micrometre, below the
+/// 1 µm [`offset`]'s retries already move a contour (`DECIMATE_MM`).
+const OUTLINE_DEVIATION_MM: f64 = 1e-4;
+
+/// `contour` offset by `delta_mm` with i_overlay's outline, as
+/// [`offset`] gives it: every loop the contour's way round, a loop
+/// inside a grown outline (round a bay it closes) told apart by
+/// containment. `None` when there is nothing to offset.
+///
+/// The area the contour encloses is grown (or shrunk, for a negative
+/// `delta_mm`) as a polygon on i_overlay's integer grid (i64, scaled to
+/// the contour), with round joins of chords whose sagitta is
+/// [`OUTLINE_DEVIATION_MM`] and no bevel for a slight turn. Arcs are
+/// flattened within that first. The chords lie inside the true offset,
+/// so a grown loop falls short of it and a shrunk one comes inside it by
+/// no more than about that, and the grid's rounding (measured on a traced
+/// shore of 11,000 sides grown by 3.5 mm: every vertex within 0.4 µm of
+/// the offset distance). Slower than `cavalier_contours`, and arcs come
+/// back as chords: kept for when it has failed.
+fn outlined(contour: &Contour, delta_mm: f64) -> Option<Offset> {
+    use i_overlay::mesh::float::outline::offset::OutlineOffset;
+    use i_overlay::mesh::float::style::{LineJoin, OutlineStyle};
+    if !(delta_mm.is_finite() && delta_mm != 0.0) {
+        return None;
+    }
+    let ccw = contour.is_ccw();
+    let flat = contour.polyline().with_arcs_flattened(OUTLINE_DEVIATION_MM);
+    // i_overlay grows the area a counter-clockwise ring encloses.
+    let mut ring: Vec<[f64; 2]> = flat.vertices().iter().map(|v| [v.x, v.y]).collect();
+    if !ccw {
+        ring.reverse();
+    }
+    if ring.len() < 3 {
+        return None;
+    }
+    // A chord of angle θ on radius R stands R·θ²/8 off its arc.
+    let step = (8.0 * OUTLINE_DEVIATION_MM / delta_mm.abs())
+        .sqrt()
+        .min(0.5);
+    let style = OutlineStyle::new(delta_mm)
+        .line_join(LineJoin::Round(step))
+        .miter_min_turn(0.0);
+    let shapes = ring.outline_as::<i64>(&style);
+    let mut contours = Vec::new();
+    let mut net_mm2 = 0.0;
+    for shape in shapes {
+        // Each shape is its outline (counter-clockwise), then its holes.
+        for (k, path) in shape.iter().enumerate() {
+            let vertices = without_spikes(path.iter().map(|p| Vertex::line(p[0], p[1])));
+            let Ok(loop_) = Contour::oriented(Polyline::new(vertices, true)) else {
+                continue;
+            };
+            let area_mm2 = loop_.signed_area_mm2().abs();
+            net_mm2 += if k == 0 { area_mm2 } else { -area_mm2 };
+            contours.push(if ccw { loop_ } else { loop_.reversed() });
+        }
+    }
+    Some(Offset {
+        contours,
+        closed: true,
+        net_mm2,
+    })
 }
 
 /// The position and distance tolerances, mm, [`offset`] retries an offset
@@ -452,6 +533,101 @@ mod tests {
 
     fn rect_100x50() -> Contour {
         Contour::new(Polyline::rect(Point::new(0.0, 0.0), 100.0, 50.0)).unwrap()
+    }
+
+    /// The least and the most distance from `contour` of any vertex of
+    /// `loops`, mm.
+    fn vertex_reach_mm(contour: &Contour, loops: &[Contour]) -> (f64, f64) {
+        loops
+            .iter()
+            .flat_map(|c| c.polyline().vertices())
+            .map(|v| {
+                crate::distance::nearest_point(contour.polyline(), v.point())
+                    .unwrap()
+                    .gap_mm
+            })
+            .fold((f64::INFINITY, 0.0_f64), |(lo, hi), d| {
+                (lo.min(d), hi.max(d))
+            })
+    }
+
+    /// `outlined`, the offset's last resort (2026-12-11), is the offset:
+    /// a rectangle either way round, grown and shrunk by a leave and by a
+    /// tool's radius, keeps its winding, encloses the exact area within
+    /// its chords' allowance, and every vertex is the distance off it.
+    #[test]
+    fn the_outline_is_the_offset_of_a_rectangle() {
+        let rect = rect_100x50();
+        for contour in [rect.clone(), rect.reversed()] {
+            for delta_mm in [0.32, TOOL_RADIUS_MM, -0.32, -TOOL_RADIUS_MM] {
+                let out = outlined(&contour, delta_mm).unwrap();
+                assert!(plausible(&contour, delta_mm, &out), "{delta_mm}");
+                assert_eq!(out.contours.len(), 1, "{delta_mm}");
+                assert_eq!(out.contours[0].is_ccw(), contour.is_ccw());
+                let t = delta_mm.abs();
+                let want_mm2 = if delta_mm > 0.0 {
+                    5000.0 + 300.0 * t + PI * t * t
+                } else {
+                    (100.0 - 2.0 * t) * (50.0 - 2.0 * t)
+                };
+                assert!(
+                    (out.net_mm2 - want_mm2).abs() <= 300.0 * OUTLINE_DEVIATION_MM,
+                    "{delta_mm}: {} for {want_mm2}",
+                    out.net_mm2
+                );
+                let (lo, hi) = vertex_reach_mm(&contour, &out.contours);
+                assert!(
+                    lo >= t - 1e-3 && hi <= t + 1e-6,
+                    "{delta_mm}: vertices {lo}..{hi} off"
+                );
+            }
+        }
+    }
+
+    /// A C whose mouth is narrower than twice the distance, grown, closes
+    /// round its bay: `outlined` gives the outline and the loop round
+    /// the bay, both the C's way round, as `cavalier_contours` does.
+    #[test]
+    fn the_outline_of_a_grown_c_keeps_its_bay() {
+        // A 20 mm square with a 10 mm cavity open by a 1 mm slot.
+        let c = Contour::new(Polyline::new(
+            [
+                (0.0, 0.0),
+                (20.0, 0.0),
+                (20.0, 20.0),
+                (10.5, 20.0),
+                (10.5, 15.0),
+                (15.0, 15.0),
+                (15.0, 5.0),
+                (5.0, 5.0),
+                (5.0, 15.0),
+                (9.5, 15.0),
+                (9.5, 20.0),
+                (0.0, 20.0),
+            ]
+            .iter()
+            .map(|&(x, y)| Vertex::line(x, y))
+            .collect(),
+            true,
+        ))
+        .unwrap();
+        let out = outlined(&c, 1.0).unwrap();
+        let exact = offset(&c, 1.0);
+        assert_eq!(out.contours.len(), 2);
+        assert_eq!(exact.len(), 2);
+        assert!(out.contours.iter().all(|l| l.is_ccw() == c.is_ccw()));
+        assert!(plausible(&c, 1.0, &out));
+        let areas = |loops: &[Contour]| {
+            let mut a: Vec<f64> = loops.iter().map(|l| l.signed_area_mm2().abs()).collect();
+            a.sort_by(f64::total_cmp);
+            a
+        };
+        for (got, want) in areas(&out.contours).iter().zip(areas(&exact)) {
+            assert!(
+                (got - want).abs() <= 100.0 * OUTLINE_DEVIATION_MM,
+                "{got} {want}"
+            );
+        }
     }
 
     #[test]
