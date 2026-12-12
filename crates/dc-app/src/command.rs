@@ -415,6 +415,14 @@ pub enum Command {
     },
     /// A copy of an operation under a fresh id, after the original.
     DuplicateOperation(OperationId),
+    /// *Add rest rough* (rest-rough functional spec, capability 225): a
+    /// rest rough of Surface Rough `of`, cut with `tool`, right after it.
+    AddRestRough {
+        /// The Surface Rough it rests on.
+        of: OperationId,
+        /// Its bit.
+        tool: ToolId,
+    },
     /// How many sides the stock is cut from, and how it is turned over
     /// between them (two-sided functional spec, capability 155). Back to
     /// one side is refused, with the reason
@@ -910,6 +918,9 @@ impl Command {
                 }
             }
             Self::DuplicateOperation(id) => next = operations::duplicate(project, id)?,
+            Self::AddRestRough { of, tool } => {
+                next = operations::add_rest_rough(project, of, tool)?
+            }
             Self::SetSides(sides) => next = dc_job::sides::set_sides(project, *sides)?,
             Self::MoveOperationToSide { id, side } => {
                 next = dc_job::sides::move_to_side(project, id, *side)?;
@@ -1294,6 +1305,9 @@ impl Command {
             }
             Self::DuplicateOperation(id) => {
                 with_subject(StrKey::CommandLabelDuplicate, &op_subject(id))
+            }
+            Self::AddRestRough { of, .. } => {
+                with_subject(StrKey::CommandLabelAddRestRough, &op_subject(of))
             }
             Self::SetSides(sides) => match (before.stock.sides, sides) {
                 (_, Sides::One) => plain(StrKey::CommandLabelSetSidesOne),

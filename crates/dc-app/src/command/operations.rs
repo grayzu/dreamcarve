@@ -106,6 +106,15 @@ pub(super) fn duplicate(project: &Project, id: &OperationId) -> Result<Project, 
     Ok(next)
 }
 
+/// `AddRestRough`: not built yet, so refused.
+pub(super) fn add_rest_rough(
+    _project: &Project,
+    _of: &OperationId,
+    _tool: &ToolId,
+) -> Result<Project, CommandError> {
+    Err(CommandError::NothingToDo)
+}
+
 /// `DeleteTool`: refused, naming the operations, while any uses the tool
 /// in a run (its own, a clearing pass's, a cut-out's).
 pub(super) fn delete_tool(project: &mut Project, id: &ToolId) -> Result<(), CommandError> {

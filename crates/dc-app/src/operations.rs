@@ -664,6 +664,13 @@ pub fn add_on(
     Some(Command::AddOperation(operation.with_face(face)))
 }
 
+/// The tools *Add rest rough* offers for Surface Rough `of`; not built
+/// yet, so none.
+#[must_use]
+pub fn rest_rough_tools(_project: &Project, _of: &OperationId) -> Vec<(ToolId, String)> {
+    Vec::new()
+}
+
 /// Moving operation `id` to position `to`, or `None` when it is there.
 #[must_use]
 pub fn reorder(project: &Project, id: &OperationId, to: usize) -> Option<Command> {

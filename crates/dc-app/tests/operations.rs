@@ -1052,3 +1052,66 @@ fn the_boundary_offers_four_choices_the_models_edge_first() {
         assert_eq!(serde_json::to_value(&boundary).unwrap(), Value::from(tag));
     }
 }
+
+/// Rest roughing (`docs/specs/phase-7/rest-rough.md`, capability 225):
+/// *Add rest rough* offers the end mills and ball noses, those smaller
+/// than the rough's first, and makes the rest rough in one step: right
+/// after the rough, named after it, every setting copied, resting on it,
+/// by area, with the tool chosen. Undo removes it.
+#[test]
+fn add_rest_rough_is_one_step_after_the_rough() {
+    let relief = dc_project::test_support::relief_project();
+    let Some(Operation::SurfaceRough(rough)) = relief
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "o2")
+        .cloned()
+    else {
+        panic!("the relief has its rough o2");
+    };
+    // The relief's 6.35 mm end mill roughs; its 3.175 mm ball nose is
+    // smaller, and listed first.
+    let offered: Vec<String> = operations::rest_rough_tools(&relief, &rough.id)
+        .into_iter()
+        .map(|(id, _)| id.as_str().to_owned())
+        .collect();
+    assert_eq!(offered, ["t2", "t1"]);
+    assert!(operations::rest_rough_tools(&relief, &OperationId::new("o1")).is_empty());
+    let mut h = Harness::from_project(relief.clone());
+    h.run(Command::AddRestRough {
+        of: rough.id.clone(),
+        tool: ToolId::new("t2"),
+    })
+    .unwrap();
+    assert_eq!(h.app.undo_label(), Some("Add rest rough of “Rough”"));
+    let project = h.app.project();
+    let at = project
+        .operations
+        .iter()
+        .position(|o| o.id() == &rough.id)
+        .unwrap();
+    let Some(Operation::SurfaceRough(rest)) = project.operations.get(at + 1) else {
+        panic!("the rest rough is right after the rough");
+    };
+    assert_eq!(rest.name, "Rough rest");
+    assert_eq!(rest.rest_of, Some(rough.id.clone()));
+    assert_eq!(rest.tool, ToolId::new("t2"));
+    assert_eq!(rest.order, dc_project::SurfaceOrder::ByArea);
+    assert_eq!(rest.twin, None);
+    assert_ne!(rest.id, rough.id);
+    assert_eq!(
+        dc_project::SurfaceRoughOp {
+            id: rough.id.clone(),
+            name: rough.name.clone(),
+            tool: rough.tool.clone(),
+            rest_of: None,
+            order: rough.order,
+            ..rest.clone()
+        },
+        rough,
+        "every other setting copied"
+    );
+    assert_eq!(project.operations.len(), relief.operations.len() + 1);
+    h.app.undo();
+    assert_eq!(h.app.project(), &relief, "one step");
+}

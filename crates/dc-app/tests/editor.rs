@@ -4959,3 +4959,60 @@ fn the_surface_lines_say_floor_slope_board_and_back() {
     assert_eq!(shown.len(), 3);
     assert!(shown[1].1 && shown[2].1, "{shown:?}");
 }
+
+/// Rest roughing (`docs/specs/phase-7/rest-rough.md`, capability 225):
+/// a rest rough's panel has *Rest of*, offering the enabled Surface
+/// Roughs before it on its side, in list order; a plain rough's panel
+/// has no such row. Choosing *None* makes it a plain rough, one step.
+#[test]
+fn a_rest_roughs_rest_of_offers_earlier_roughs_on_its_side() {
+    let mut relief = dc_project::test_support::relief_project();
+    let Some(Operation::SurfaceRough(rough)) = relief
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "o2")
+        .cloned()
+    else {
+        panic!("the relief has its rough o2");
+    };
+    let off = dc_project::SurfaceRoughOp {
+        id: dc_project::OperationId::new("o7"),
+        name: "Off".into(),
+        enabled: false,
+        ..rough.clone()
+    };
+    let rest = dc_project::SurfaceRoughOp {
+        id: dc_project::OperationId::new("o8"),
+        name: "Rough rest".into(),
+        tool: dc_project::ToolId::new("t2"),
+        rest_of: Some(rough.id.clone()),
+        ..rough
+    };
+    relief.operations.push(Operation::SurfaceRough(off));
+    relief.operations.push(Operation::SurfaceRough(rest));
+    let mut h = dc_app::test_support::Harness::from_project(relief);
+    let offered = |h: &dc_app::test_support::Harness, id: &str| -> Vec<String> {
+        editor::earlier_pockets(h.app.project(), &op_of(h, id))
+            .into_iter()
+            .map(|(id, name)| format!("{id} {name}"))
+            .collect()
+    };
+    assert_eq!(offered(&h, "o8"), ["o2 Rough"], "not the disabled one");
+    assert!(offered(&h, "o2").is_empty(), "the first rough has none");
+    assert!(
+        fields::rows(&op_of(&h, "o2"))
+            .iter()
+            .all(|r| r.key != "rest_of"),
+        "a plain rough's panel has no Rest of"
+    );
+    let rest = op_of(&h, "o8");
+    let row = row_of(&rest, "rest_of");
+    assert!(matches!(row.kind, FieldKind::EarlierPocket));
+    assert_eq!(row.group, Group::Strategy);
+    let label = run_edit(&mut h, editor::set_earlier_pocket(&rest, row, None));
+    assert!(label.ends_with("of “Rough rest”"), "{label}");
+    let Operation::SurfaceRough(plain) = op_of(&h, "o8") else {
+        panic!("still a Surface Rough");
+    };
+    assert_eq!(plain.rest_of, None);
+}
