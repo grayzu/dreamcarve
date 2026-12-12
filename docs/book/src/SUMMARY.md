@@ -98,6 +98,7 @@
   - [The project file](user-guide/project-file.md)
   - [Messages](user-guide/warnings.md)
   - [Keyboard shortcuts](user-guide/keyboard.md)
+  - [Controllers and post-processors](reference/post-processors.md)
   - [Safety rules](reference/safety-rules.md)
 
 # Project

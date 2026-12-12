@@ -22,6 +22,11 @@ These pages list; they do not teach. How to do a task is in the
 - [Messages](../user-guide/warnings.md): every error, warning and hint,
   with what it means and what to do.
 
+## Controllers
+
+- [Controllers and post-processors](post-processors.md): each
+  controller's settings, how they differ, and what a program holds.
+
 ## Safety
 
 - [Safety rules](safety-rules.md): every rule the export check applies,
