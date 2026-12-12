@@ -234,7 +234,7 @@ fn quality_colour_and_layers_are_preferences() {
     for line in [
         "[simulation]",
         "quality = \"draft\"",
-        "colour = \"depth\"",
+        "color = \"depth\"",
         "rapids = true",
         "bed = false",
     ] {

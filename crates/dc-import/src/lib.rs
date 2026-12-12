@@ -666,7 +666,7 @@ pub enum ImportWarning {
     ImageAlphaFlattened,
     /// Some of the picture's pixels are in colour; the picture was
     /// converted to grayscale by Rec. 601 luminance (capability 48,
-    /// `image_colour_converted`).
+    /// `image_color_converted`).
     ImageColourConverted,
     /// `count` faces of an OBJ were left out: each has fewer than three
     /// corners or names a vertex that is not there (acceptance 160,
@@ -798,7 +798,7 @@ impl ImportWarning {
             Self::FeatureBelowSize { .. } => "feature_below_size",
             Self::Image16Bit => "image_16_bit",
             Self::ImageAlphaFlattened => "image_alpha_flattened",
-            Self::ImageColourConverted => "image_colour_converted",
+            Self::ImageColourConverted => "image_color_converted",
             Self::MeshFacesSkipped { .. } => "mesh_faces_skipped",
             Self::MeshTooManyBodies { .. } => "mesh_too_many_bodies",
             Self::MeshExtensionIgnored { .. } => "mesh_extension_ignored",
@@ -937,7 +937,7 @@ impl std::fmt::Display for ImportWarning {
                 width_mm,
             } => write!(
                 f,
-                "{count} path(s) have a stroke and no fill; the first is `{first}`, stroked {width_mm:.3} mm wide. Only its centreline is imported, an open path no Inlay or V-Carve can cut; turn strokes into shapes{IMAGE_PREP_FIXES}"
+                "{count} path(s) have a stroke and no fill; the first is `{first}`, stroked {width_mm:.3} mm wide. Only its centerline is imported, an open path no Inlay or V-Carve can cut; turn strokes into shapes{IMAGE_PREP_FIXES}"
             ),
             // usvg drops a `display:none` subtree: nothing of it is in
             // the project, and `image-prep` has nothing to fix.
@@ -1042,7 +1042,7 @@ impl std::fmt::Display for ImportWarning {
                 "the picture has transparent pixels; they were laid on white, so they carve as white",
             ),
             Self::ImageColourConverted => f.write_str(
-                "the picture is in colour; it was converted to grayscale by luminance (0.299 R + 0.587 G + 0.114 B)",
+                "the picture is in color; it was converted to grayscale by luminance (0.299 R + 0.587 G + 0.114 B)",
             ),
             Self::MeshFacesSkipped { count, first_line } => write!(
                 f,
@@ -1058,7 +1058,7 @@ impl std::fmt::Display for ImportWarning {
                 model::extension_name(namespace)
             ),
             Self::MeshMaterialsIgnored => {
-                f.write_str("the 3MF has materials or colours, which are not read")
+                f.write_str("the 3MF has materials or colors, which are not read")
             }
             Self::MeshBuildItemEmpty { item } => write!(
                 f,
@@ -1223,10 +1223,7 @@ mod warning {
             ),
             (ImportWarning::Image16Bit, "image_16_bit"),
             (ImportWarning::ImageAlphaFlattened, "image_alpha_flattened"),
-            (
-                ImportWarning::ImageColourConverted,
-                "image_colour_converted",
-            ),
+            (ImportWarning::ImageColourConverted, "image_color_converted"),
         ];
         for (warning, code) in cases {
             assert_eq!(warning.code(), code, "{warning}");

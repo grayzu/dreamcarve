@@ -229,7 +229,10 @@ pub enum OriginXy {
     TopLeft,
     /// The stock corner at (width, height).
     TopRight,
-    /// The centre of the stock footprint.
+    /// The centre of the stock footprint. Saved as `"center"`; a file
+    /// that says `"centre"` (format 33 and earlier wrote it) reads the
+    /// same.
+    #[serde(rename = "center", alias = "centre")]
     Centre,
     /// An arbitrary point in project space.
     Custom {

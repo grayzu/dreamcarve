@@ -667,7 +667,7 @@ impl PictureImport {
 
     /// [`PictureImport::warnings`] as the notes the Warnings panel lists
     /// after the import, each under the file's name with its code, as
-    /// `image add` prints it: `photo.jpg: image_colour_converted: the
+    /// `image add` prints it: `photo.jpg: image_color_converted: the
     /// picture is in colour; …`. The sheet shows them before the import.
     #[must_use]
     pub fn notes(&self, strings: &Strings) -> Vec<String> {

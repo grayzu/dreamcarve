@@ -560,7 +560,7 @@ fn sides_holes_saves_what_the_windows_add_alignment_holes_saves() {
     assert_eq!(saved(&path), as_saved(&project));
 }
 
-/// `model set --centre` saves what *Centre in thickness* in the model's
+/// `model set --center` saves what *Center in thickness* in the model's
 /// Properties saves (`Command::SetModel` with `ModelEdit::
 /// CentreInThickness`), for every instance of the model: as much stock
 /// above it as below. It cannot go with `--top`.
@@ -571,7 +571,7 @@ fn model_set_centre_saves_what_the_windows_centre_saves() {
     project.instances[0].z_top_mm = Some(25.0);
     project.instances[0].z_bottom_mm = Some(5.0);
     let path = write_project(&dir, "ball.dcv", &project);
-    let out = run(&dir, &["model", "set", "ball.dcv", "m1", "--centre"]);
+    let out = run(&dir, &["model", "set", "ball.dcv", "m1", "--center"]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let window = dc_app::Command::SetModel {
         id: dc_project::ModelId::new("m1"),
@@ -590,9 +590,26 @@ fn model_set_centre_saves_what_the_windows_centre_saves() {
     );
     let out = run(
         &dir,
-        &["model", "set", "ball.dcv", "m1", "--centre", "--top", "1"],
+        &["model", "set", "ball.dcv", "m1", "--center", "--top", "1"],
     );
     assert_eq!(out.status.code(), Some(2));
+}
+
+/// US spelling (2026-12-12): `--centre`, the flag's name before, still
+/// does what `--center` does, and the help names only `--center`.
+#[test]
+fn model_set_centre_is_still_read_as_center() {
+    let dir = work_dir("sides_cli_centre_alias");
+    let mut project = ball_without_holes();
+    project.instances[0].z_top_mm = Some(25.0);
+    project.instances[0].z_bottom_mm = Some(5.0);
+    let path = write_project(&dir, "ball.dcv", &project);
+    let out = run(&dir, &["model", "set", "ball.dcv", "m1", "--centre"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(saved(&path).instances[0].z_bottom_mm, Some(3.0));
+    let help = stdout(&run(&dir, &["model", "set", "--help"]));
+    assert!(help.contains("--center"), "{help}");
+    assert!(!help.contains("--centre"), "{help}");
 }
 
 /// A model's tabs from the command line: `tabs add` saves what the Tab
@@ -786,7 +803,7 @@ fn the_two_sided_commands_refuse_a_one_sided_project() {
             said_holes,
         ),
         (
-            &["model", "set", "one.dcv", "m1", "--centre"][..],
+            &["model", "set", "one.dcv", "m1", "--center"][..],
             said_centre,
         ),
         (
@@ -891,7 +908,7 @@ fn a_two_sided_lens_from_init_to_programs_and_a_simulation() {
     step(&["tools", "add", "lens.dcv", "lt1"]);
     step(&["tools", "add", "lens.dcv", "lt2"]);
     step(&["sides", "set", "lens.dcv", "two"]);
-    step(&["model", "set", "lens.dcv", "m1", "--centre"]);
+    step(&["model", "set", "lens.dcv", "m1", "--center"]);
     step(&["sides", "holes", "lens.dcv", "--diameter", "6"]);
     step(&["sides", "move", "lens.dcv", "op3", "bottom"]);
     step(&["sides", "move", "lens.dcv", "op4", "bottom"]);

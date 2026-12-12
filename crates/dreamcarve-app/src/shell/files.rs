@@ -258,7 +258,8 @@ pub fn prefs_from_file(file: &GuiPrefs) -> Prefs {
                 .filter(|spacing| spacing.is_finite() && *spacing > 0.0)
                 .unwrap_or(1.0),
             align: match file.text.align.as_str() {
-                "centre" => dc_project::Align::Centre,
+                // `centre` is what builds before the US spelling wrote.
+                "center" | "centre" => dc_project::Align::Centre,
                 "right" => dc_project::Align::Right,
                 _ => dc_project::Align::Left,
             },
@@ -413,7 +414,7 @@ pub fn prefs_to_file(prefs: &Prefs) -> GuiPrefs {
             line_spacing: prefs.text.line_spacing_fraction,
             align: match prefs.text.align {
                 dc_project::Align::Left => "left",
-                dc_project::Align::Centre => "centre",
+                dc_project::Align::Centre => "center",
                 dc_project::Align::Right => "right",
             }
             .to_owned(),
@@ -556,6 +557,25 @@ mod tests {
         };
         assert_eq!(prefs_from_file(&prefs_to_file(&prefs)), prefs);
         assert_eq!(prefs_from_file(&GuiPrefs::default()), Prefs::default());
+    }
+
+    /// US spelling (2026-12-12): `centre`, which earlier builds wrote as
+    /// the text's alignment and as a snap kind, reads as Center; Center
+    /// is written `center`.
+    #[test]
+    fn centre_from_an_earlier_file_reads_and_is_written_center() {
+        let mut file = GuiPrefs::default();
+        file.text.align = "centre".to_owned();
+        file.snap.kinds = vec!["centre".to_owned()];
+        let prefs = prefs_from_file(&file);
+        assert_eq!(prefs.text.align, dc_project::Align::Centre);
+        assert!(prefs.snap.kinds.contains(&dc_app::SnapKind::Centre));
+        let written = prefs_to_file(&prefs);
+        assert_eq!(written.text.align, "center");
+        assert_eq!(written.snap.kinds, vec!["center".to_owned()]);
+        file.text.align = "center".to_owned();
+        file.snap.kinds = vec!["center".to_owned()];
+        assert_eq!(prefs_from_file(&file), prefs);
     }
 
     /// Phase 6, capability 124: a quality, a colour or a speed this

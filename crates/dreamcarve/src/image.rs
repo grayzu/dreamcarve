@@ -10,7 +10,7 @@
 //!   [`dc_job::picture::picture_into`], and saves the project, staged,
 //!   after placing every enabled Profile's tab request, as every saving
 //!   command does. It prints the bitmap's id, pixel size and footprint,
-//!   and the import's warnings (`image_colour_converted` and the like).
+//!   and the import's warnings (`image_color_converted` and the like).
 //! - `image list <dcv>` prints a table of the bitmaps, read from each
 //!   PNG's header, never its pixels.
 //!

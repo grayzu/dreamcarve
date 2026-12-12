@@ -300,7 +300,7 @@ fn image_add_places_a_picture_and_image_list_shows_it() {
     assert_eq!(load_file(&dcv).project.bitmaps.len(), 2);
 }
 
-/// Acceptance 58: a colour JPEG adds with `image_colour_converted`
+/// Acceptance 58: a colour JPEG adds with `image_color_converted`
 /// printed. A picture whose extension lies, or a format DreamCarve does
 /// not read, adds nothing.
 #[test]
@@ -315,7 +315,7 @@ fn image_add_converts_colour_and_says_so() {
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let warnings = stderr(&out);
     assert!(
-        warnings.contains("warning: image_colour_converted: "),
+        warnings.contains("warning: image_color_converted: "),
         "{warnings}"
     );
     let project = load_file(&dcv).project;
