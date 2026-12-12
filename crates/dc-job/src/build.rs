@@ -800,7 +800,7 @@ pub fn project_checks(project: &Project, ops: &[EmitOp]) -> Findings {
         return findings;
     };
     // A drawn shape's two-sided tab is in every view (twins-and-through
-    // capability 233): it is crossed when a Profile of either side
+    // capability 234): it is crossed when a Profile of either side
     // crosses it, and said once.
     let shared: Vec<&dc_project::TabId> = project
         .model_tabs

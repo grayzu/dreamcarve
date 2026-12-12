@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Tabs on drawn shapes as the number of sides has them
-//! (`docs/specs/phase-7/twins-and-through.md`, capabilities 232 and 235;
+//! (`docs/specs/phase-7/twins-and-through.md`, capabilities 233 and 236;
 //! the maintainer's decision of 2026-12-13): with one side a drawn
 //! shape's tab is a Profile's ([`PlacedTab`]), a height above the bed;
 //! with two it is the shape's ([`ModelTab`]), a thickness about the
@@ -35,7 +35,7 @@ impl Project {
     /// shape's two-sided tab ([`ModelTab::from_placed`]), its height its
     /// thickness, after the model tabs it has; and how many it made.
     /// What a two-sided file of format 33 or 34 written before capability
-    /// 232 holds is read so, and so is a project turned to two sides.
+    /// 233 holds is read so, and so is a project turned to two sides.
     #[must_use]
     pub fn tabs_made_two_sided(&self) -> (Project, usize) {
         let mut next = self.clone();

@@ -240,7 +240,7 @@ fn one_is_refused_while_something_needs_two_sides() {
     }
     // A drawn shape's two-sided tab does not keep it two-sided: back to
     // One it is a top Profile tab as high as it was thick
-    // (twins-and-through capability 235).
+    // (twins-and-through capability 236).
     let mut drawn_tab = base.clone();
     drawn_tab.model_tabs.push(ModelTab {
         id: TabId::new("mt1"),

@@ -1468,7 +1468,7 @@ fn placed_paths(
 /// project space, which is the same place of the stock from either side.
 /// They are the view's: the Profile tabs of that side, and every drawn
 /// shape's two-sided tab at its top face as that side sees it
-/// (`Project::on_side`; twins-and-through capability 233), so a drawn
+/// (`Project::on_side`; twins-and-through capability 234), so a drawn
 /// shape's tab is counted for both sides.
 fn profile_tabs(
     project: &Project,

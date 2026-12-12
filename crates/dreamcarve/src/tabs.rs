@@ -16,7 +16,7 @@
 //! - `tabs clear <dcv> [<op> | --tab <id>…]` removes tabs.
 //! - `tabs add <dcv> <shape> --at x,y` adds a model's tab in a two-sided
 //!   project (capability 163), or a drawn shape's (twins-and-through
-//!   capability 236): `Command::AddModelTab` of the window, made by the
+//!   capability 237): `Command::AddModelTab` of the window, made by the
 //!   same function (`dc_job::sides::add_model_tab`), refused in its
 //!   words. `list` lists them after the Profiles' tabs, a drawn shape's
 //!   with the bridge it leaves, and `clear` removes them too.
@@ -68,7 +68,7 @@ pub fn run(command: &TabsCommand) -> Result<ExitCode, Failure> {
 /// printing what placing found, with how many requests it placed and the
 /// ids of the tabs the file already had. In a two-sided project the
 /// tabs a request places are its shapes' (twins-and-through capability
-/// 236), each as thick as the request's height.
+/// 237), each as thick as the request's height.
 fn load_placed(dcv: &Path) -> Result<(Project, usize, Vec<TabId>), Failure> {
     let (project, _) = load_project(dcv)?;
     let requests = requests_of(&project);
@@ -250,7 +250,7 @@ fn place_command(args: &TabsPlaceArgs) -> Result<(), Failure> {
 }
 
 /// `tabs place` in a two-sided project (twins-and-through capability
-/// 236): the tabs are the shapes', on the outlines the Profile cuts,
+/// 237): the tabs are the shapes', on the outlines the Profile cuts,
 /// each `--thickness` thick about the middle of the stock (by default
 /// [`dc_project::shape_tab_thickness_mm`]), laid as `--count` or `--at`
 /// lay a Profile's tabs and put on the outline
@@ -632,7 +632,7 @@ fn print_table<const N: usize>(header: [String; N], rows: &[[String; N]]) -> Res
 /// The model tabs of a two-sided project, as the file holds them: each
 /// on an instance's outline `profile`, at a point in the model's own
 /// coordinates, with its width and thickness. With a drawn shape's among
-/// them (twins-and-through capability 236), each also with its shape and
+/// them (twins-and-through capability 237), each also with its shape and
 /// the bridge it leaves once both sides are cut ([`dc_job::tabs::bridge`]).
 fn list_model_tabs(project: &Project) -> Result<(), Failure> {
     if project
@@ -711,7 +711,7 @@ fn list_two_sided_tabs(project: &Project) -> Result<(), Failure> {
 
 /// `tabs add`: a model's tab, as the Tab tool on a model places it, or
 /// a drawn shape's in a two-sided project (twins-and-through capability
-/// 236), 8 mm wide and [`dc_project::shape_tab_thickness_mm`] thick
+/// 237), 8 mm wide and [`dc_project::shape_tab_thickness_mm`] thick
 /// unless told.
 fn add_model_tab(args: &TabsAddArgs) -> Result<(), Failure> {
     let (project, _, _) = load_placed(&args.dcv)?;
@@ -802,7 +802,7 @@ fn clear(dcv: &Path, op: Option<&str>, ids: &[String]) -> Result<(), Failure> {
         let crossed = crossed_by(&project, &profile).map_err(Failure::error)?;
         project.tabs.retain(|t| !crossed.contains(&t.id));
         // A drawn shape's two-sided tabs, which every Profile that cuts
-        // its outline leaves (twins-and-through capability 233).
+        // its outline leaves (twins-and-through capability 234).
         if project.stock.sides.is_two() {
             let drawn: Vec<bool> = project
                 .model_tabs

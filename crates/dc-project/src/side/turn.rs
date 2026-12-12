@@ -413,8 +413,8 @@ impl Project {
     /// are in both views. The stock keeps its sides, which the edge line
     /// reads. A view is never saved.
     ///
-    /// A model tab on a drawn shape (twins-and-through capabilities 232
-    /// and 233) is also in each view as a Profile tab of the view's top
+    /// A model tab on a drawn shape (twins-and-through capabilities 233
+    /// and 234) is also in each view as a Profile tab of the view's top
     /// side ([`crate::ModelTab::as_placed`]), its top the tab's top face
     /// as that side sees it: so every Profile of either side rises over
     /// it, and every reader of a side (generation, the safety pass, the

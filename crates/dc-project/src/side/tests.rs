@@ -233,7 +233,7 @@ fn a_top_operation_and_tab_save_no_side() {
     );
     assert_eq!(bottom.matches("\"face\"").count(), 2);
     // Read again, a drawn shape's Profile tab is the shape's two-sided
-    // tab (twins-and-through capability 235); the operation is as saved.
+    // tab (twins-and-through capability 236); the operation is as saved.
     let loaded = load(bottom.as_bytes()).unwrap().project;
     assert_eq!(loaded.operations, project.operations);
     assert!(loaded.tabs.is_empty());

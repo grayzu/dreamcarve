@@ -81,7 +81,7 @@ pub struct Project {
     pub tabs: Vec<PlacedTab>,
     /// Tabs on the outlines of models and drawn shapes, in a two-sided
     /// project (two-sided functional spec, capability 163;
-    /// twins-and-through, capability 232): bridges both sides leave, a
+    /// twins-and-through, capability 233): bridges both sides leave, a
     /// model's by its surface operations, a drawn shape's by its
     /// Profiles. Absent from the file when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2351,7 +2351,7 @@ pub struct PlacedTab {
 
 /// A tab on an outline in a two-sided project: a model's (two-sided
 /// functional spec, capability 163) or a drawn shape's (twins-and-through
-/// functional spec, capability 232). A bridge of stock `thickness_mm`
+/// functional spec, capability 233). A bridge of stock `thickness_mm`
 /// thick, from the part to the stock standing round it. It belongs to
 /// the part, not to a side, and it is cut off by hand.
 ///
@@ -2400,7 +2400,7 @@ pub struct ModelTab {
 
 impl ModelTab {
     /// `tab`, a Profile's tab on a drawn shape, as that shape's
-    /// two-sided tab (twins-and-through functional spec, capability 235):
+    /// two-sided tab (twins-and-through functional spec, capability 236):
     /// the same id, place, width and shape, `thickness_mm` thick.
     #[must_use]
     pub fn from_placed(tab: &PlacedTab, thickness_mm: f64) -> Self {
@@ -2417,7 +2417,7 @@ impl ModelTab {
     }
 
     /// This tab, on a drawn shape in stock `stock_thickness_mm` thick, as
-    /// a Profile of either side leaves it (capability 233): a Profile tab
+    /// a Profile of either side leaves it (capability 234): a Profile tab
     /// of the view's top side whose top is the tab's top face seen from
     /// that side, `T/2 + t/2` above its bed. The same from either face,
     /// since the tab is centred in the thickness. It holds a slug when it
@@ -2449,15 +2449,15 @@ pub const MODEL_TAB_THICKNESS_MM: f64 = 6.0;
 
 /// The width of a new tab on a drawn shape in a two-sided project when
 /// none is given, millimetres: a Profile tab's, `init`'s
-/// (twins-and-through functional spec, capability 232).
+/// (twins-and-through functional spec, capability 233).
 pub const SHAPE_TAB_WIDTH_MM: f64 = 8.0;
 
 /// The most a new tab on a drawn shape in a two-sided project is thick,
-/// millimetres: a Profile tab's default height (capability 232).
+/// millimetres: a Profile tab's default height (capability 233).
 pub const SHAPE_TAB_THICKNESS_MM: f64 = 3.0;
 
 /// How thick a new tab on a drawn shape of a two-sided project is,
-/// millimetres (capability 232): [`SHAPE_TAB_THICKNESS_MM`], or a third of
+/// millimetres (capability 233): [`SHAPE_TAB_THICKNESS_MM`], or a third of
 /// a thinner stock, so each side has as much to cut as the tab keeps;
 /// [`SHAPE_TAB_THICKNESS_MM`] while the thickness is not set.
 #[must_use]

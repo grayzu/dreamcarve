@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Tabs on drawn shapes in a two-sided project
-//! (`docs/specs/phase-7/twins-and-through.md`, capabilities 232–235;
+//! (`docs/specs/phase-7/twins-and-through.md`, capabilities 233–236;
 //! slice 65): a model tab on a drawn shape, how each side's view holds
 //! it, its default thickness, and how Profile tabs become such tabs and
 //! back when a file is read or the project is turned over.
@@ -36,7 +36,7 @@ fn drawn_two_sided() -> Project {
     project
 }
 
-/// Capabilities 232 and 233: each side's view holds a drawn shape's tab
+/// Capabilities 233 and 234: each side's view holds a drawn shape's tab
 /// as a Profile tab of that side whose top is the tab's top face seen
 /// from it, half the stock and half the tab above its own bed; its
 /// place, width and shape are the tab's.
@@ -72,7 +72,7 @@ fn a_models_tab_is_not_a_profiles_in_either_view() {
     }
 }
 
-/// Capability 232: a new tab is 3 mm thick, or a third of thinner stock;
+/// Capability 233: a new tab is 3 mm thick, or a third of thinner stock;
 /// 3 mm with no thickness set.
 #[test]
 fn a_new_tab_is_three_mm_or_a_third_of_thin_stock() {
@@ -87,7 +87,7 @@ fn a_new_tab_is_three_mm_or_a_third_of_thin_stock() {
     assert_eq!(shape_tab_thickness_mm(&stock), SHAPE_TAB_THICKNESS_MM);
 }
 
-/// Capability 235: Profile tabs on drawn shapes become the shapes' tabs,
+/// Capability 236: Profile tabs on drawn shapes become the shapes' tabs,
 /// Height becoming Thickness, and back; a Profile tab on a model and a
 /// model's tab are left as they are; two → one → two is exact.
 #[test]
@@ -143,7 +143,7 @@ fn profile_tabs_become_the_shapes_and_back() {
     assert_eq!(model.tabs_made_one_sided(), (model.clone(), 0));
 }
 
-/// Capability 235: a two-sided file whose drawn shape has Profile tabs
+/// Capability 236: a two-sided file whose drawn shape has Profile tabs
 /// (a Height and a side, as formats 33 and 34 wrote them before this
 /// change) is read with them the shape's tabs, and the load says how
 /// many; the same tabs in a one-sided file are read as they are.
@@ -188,7 +188,7 @@ fn a_two_sided_file_reads_its_drawn_shapes_profile_tabs_as_its_tabs() {
     assert!(loaded.notes.is_empty());
 }
 
-/// Capability 232: a model tab writes its shape only when it is not
+/// Capability 233: a model tab writes its shape only when it is not
 /// Rect, so a file of model tabs written before reads and writes the
 /// same bytes.
 #[test]
@@ -206,7 +206,7 @@ fn a_model_tab_writes_its_shape_only_when_smooth() {
     assert_eq!(load(text.as_bytes()).unwrap().project, smooth);
 }
 
-/// Capability 232: in a two-sided project a model tab on a drawn shape,
+/// Capability 233: in a two-sided project a model tab on a drawn shape,
 /// on its outline or a hole's, is no problem; one thicker than the stock
 /// is `model_tab_size` at its thickness.
 #[test]
@@ -223,7 +223,7 @@ fn validation_takes_a_drawn_shapes_tab_and_refuses_one_too_thick() {
     );
 }
 
-/// Capability 234: a Profile's tab request in a two-sided project is a
+/// Capability 235: a Profile's tab request in a two-sided project is a
 /// warning at the request, `tab_request_two_sided`; in a one-sided
 /// project it is what it always was.
 #[test]

@@ -709,7 +709,7 @@ fn tabs_add_list_and_clear_a_model_tab_as_the_window_does() {
         },
     );
     let path = write_project(&dir, "ball.dcv", &with_shape);
-    // A drawn shape takes one now (twins-and-through capability 232), on
+    // A drawn shape takes one now (twins-and-through capability 233), on
     // an outline it has: see `tabs_on_a_drawn_shape_in_a_two_sided_project`.
     for (args, tab) in [
         (
@@ -1071,7 +1071,7 @@ fn drawn_twins() -> Project {
         .0
 }
 
-/// Twins-and-through capabilities 232 and 236, acceptance 259 and 262:
+/// Twins-and-through capabilities 233 and 237, acceptance 260 and 263:
 /// in a two-sided project `tabs add` puts a tab on a drawn shape as on a
 /// model, 8 mm wide and as thick as the stock's default by default, with
 /// a shape; `tabs place --count` places the shape's tabs on the outlines

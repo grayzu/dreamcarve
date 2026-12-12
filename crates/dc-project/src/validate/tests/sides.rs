@@ -358,7 +358,7 @@ fn a_model_tab_must_be_on_a_models_outline() {
     );
 
     // A drawn shape takes a tab of its own in a two-sided project
-    // (twins-and-through capability 232, the maintainer's decision of
+    // (twins-and-through capability 233, the maintainer's decision of
     // 2026-12-13): no problem.
     let mut on_shape = two_sided_project();
     ball_tab(&mut on_shape).instance = InstanceId::new("i2");

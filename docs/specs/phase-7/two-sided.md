@@ -117,7 +117,7 @@ the part loose.
      the bottom side, a tab on a model, or a *Past the edge line*
      (162) that is not 0: none of them means anything with one side,
      and none is deleted silently. *Amended 2026-12-13*
-     (`twins-and-through.md`, 232–235): a tab on a drawn shape belongs
+     (`twins-and-through.md`, 233–236): a tab on a drawn shape belongs
      to the shape, as a model's does, and turning back to One makes it
      a Profile tab again.
 
@@ -207,7 +207,7 @@ the part loose.
      are cut off by hand; nothing DreamCarve writes cuts them. *Amended
      2026-12-13:* the same tab stands on a drawn shape's outline, centred
      in the stock's thickness, and every Profile of either side that cuts
-     that outline leaves it (`twins-and-through.md`, 232–236).
+     that outline leaves it (`twins-and-through.md`, 233–237).
 
 164. **The part is never left loose.** After the bottom side's cuts, a
      model that both sides cut round must still be joined to the

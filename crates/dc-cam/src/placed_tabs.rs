@@ -619,7 +619,7 @@ pub fn along_outline_mm(project: &Project, tab: &PlacedTab) -> Option<(f64, f64)
 }
 
 /// What a drawn shape's two-sided tab is left as once both sides are
-/// cut (twins-and-through functional spec, capability 233): the stock
+/// cut (twins-and-through functional spec, capability 234): the stock
 /// standing across it, mm above the bed in project space, and the
 /// enabled Profiles that leave it, each with its side, in cut order.
 #[derive(Debug, Clone, PartialEq)]
@@ -641,7 +641,7 @@ impl Bridge {
 }
 
 /// The bridge model tab `tab` of a drawn shape leaves in a two-sided
-/// project (capability 233). Each side's view holds the tab at its top
+/// project (capability 234). Each side's view holds the tab at its top
 /// face as that side sees it (`Project::on_side`), and each enabled
 /// Profile of the side whose path passes it rises over it there, so a
 /// side cuts the tab's stretch down to that face, or to its own floor

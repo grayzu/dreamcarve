@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Tabs on drawn shapes in a two-sided project, on written programs
-//! (`docs/specs/phase-7/twins-and-through.md`, capabilities 232–236,
-//! acceptance 257–261; slice 65): a tab on a drawn shape is a model tab
+//! (`docs/specs/phase-7/twins-and-through.md`, capabilities 233–237,
+//! acceptance 258–262; slice 65): a tab on a drawn shape is a model tab
 //! of the shape, centred in the stock's thickness, and every Profile of
 //! either side that cuts the outline leaves it, each up to the tab's
 //! face as seen from its own side.
@@ -130,7 +130,7 @@ fn edge_middles(profile: usize, w: f64, h: f64) -> Vec<TabAt> {
     ]
 }
 
-/// The three parts of acceptance 257: a 60 × 40 rectangle with 6 mm
+/// The three parts of acceptance 258: a 60 × 40 rectangle with 6 mm
 /// round corners, a 60 × 40 rectangle with a 30 × 16 hole (a tab on the
 /// hole's edge too, holding the slug), and a 16 × 12 rectangle whose
 /// outline is short (two tabs).
@@ -505,7 +505,7 @@ fn assert_tabs_left(project: &Project, written: &[Program], left: Left, what: &s
     assert!(missed.is_empty(), "{what}: {missed:#?}");
 }
 
-// ── Acceptance 257 ──
+// ── Acceptance 258 ──
 
 /// Twin Profiles *To the middle* with four default tabs on each large
 /// part and two on the small one: held, written on all six
@@ -529,7 +529,7 @@ fn twins_to_the_middle_leave_each_tab_on_six_posts() {
     }
 }
 
-// ── Acceptance 258 ──
+// ── Acceptance 259 ──
 
 /// Two Profiles that are not twins, cutting the other way round with
 /// another step-down, leave the tabs as twins do.
@@ -639,7 +639,7 @@ fn to_the_middle_and_through_leave_the_thickness() {
     }
 }
 
-/// The bridge each tab leaves (capability 233), as the window's tab
+/// The bridge each tab leaves (capability 234), as the window's tab
 /// panel and `tabs list` say it: the Thickness, and the Profiles of
 /// each side that leave it.
 #[test]
@@ -669,7 +669,7 @@ fn the_bridge_is_the_thickness_and_names_what_leaves_it() {
     assert_eq!(dc_job::tabs::bridge(&one, &TabId::new("tab1")), None);
 }
 
-// ── Acceptance 260 ──
+// ── Acceptance 261 ──
 
 /// A Thickness over the stock's is refused at its field, and nothing is
 /// written: never a thinner tab than asked.
@@ -774,7 +774,7 @@ fn a_bottom_side_that_ignores_the_tabs_is_caught() {
     }
 }
 
-// ── Acceptance 259 ──
+// ── Acceptance 260 ──
 
 /// *Add evenly* on a drawn shape lays its tabs as a count request lays
 /// them on the Profile that cuts it, each on the outline, at the size
@@ -835,7 +835,7 @@ fn a_drawn_shape_takes_a_tab_on_its_outline_and_its_hole() {
     assert!(dc_job::sides::check_model_tab(&one, &project.model_tabs[0]).is_err());
 }
 
-// ── Acceptance 261 ──
+// ── Acceptance 262 ──
 
 /// Two → one → two gives the same tabs back: turned to one side each
 /// drawn shape's tab is a top Profile tab whose Height is its Thickness,

@@ -1,7 +1,7 @@
 # Phase 7 addendum: Twins and depths from the stock — Functional Spec
 
 **Status:** accepted 2026-12-10; amended 2026-12-13 by the
-maintainer's decision on tabs in a two-sided project (232–236).
+maintainer's decision on tabs in a two-sided project (233–237).
 Amended on 2026-12-10 with the
 maintainer's review comments (relinking twins, *To the middle*, the
 depth's choices kept out of the way, one twin each, drawn parts never
@@ -19,7 +19,7 @@ from two notes of their end-to-end testing:
 195–207, S28–S30), phase 1 acceptance 5 and S1 (the through cut), and
 `contour-heightmap.md` (171–187, 208–219, S31, slices 37–45), which
 ships in the same release. Numbering: capabilities 188–199, 223 and
-232–236, acceptance tests 220–229, 248 and 257–262, safety rules S32,
+233–237, acceptance tests 220–229, 248 and 258–263, safety rules S32,
 S33 and S36, slices 46–51, 65 and 66 (200–214,
 230–239 and S34–S35 are `both-ways-and-carved-inlay.md`'s, 215–222
 and 240–247 `rough-leave-and-air-cuts.md`'s; renumbered 2026-12-10).
@@ -126,9 +126,9 @@ the bottom*: 0.5 mm. It stays 0.5 mm whatever the thickness.
      | Name                                    | renaming one does not rename the other  |
      | On/off (`enabled`)                      | to cut or test one side alone           |
      | Place in the list                       | each side's order is its own (160, 165) |
-     | A Profile's tab request                 | a two-sided project holds none (234)    |
+     | A Profile's tab request                 | a two-sided project holds none (235)    |
 
-      *Amended 2026-12-13 (232):* a two-sided project's tabs on a drawn
+      *Amended 2026-12-13 (233):* a two-sided project's tabs on a drawn
       shape belong to the shape, so twins have no tabs of their own.
      
 
@@ -484,7 +484,7 @@ here and 155 and 163 of `two-sided.md`. It is here, not in
 and the drawn-part check (223) meet at a tab. One-sided projects keep
 their tabs, Height and all, byte for byte.
 
-232. **A two-sided tab on a drawn shape** is a **model tab** (163) on a
+233. **A two-sided tab on a drawn shape** is a **model tab** (163) on a
      drawn shape's outline. It belongs to the shape, not to a side or a
      Profile. It has a **Width** along the outline, a **Thickness** and a
      **Shape** (Rect or Smooth, ramped as today), and no Height and no
@@ -495,7 +495,7 @@ their tabs, Height and all, byte for byte.
      holes* does. A new tab is `min(3 mm, T/3)` thick (3 mm with no
      thickness set). The Thickness is above 0 and at most the stock's
      (`model_tab_size`, at the field).
-233. **Every Profile that cuts the outline leaves it**, on either side,
+234. **Every Profile that cuts the outline leaves it**, on either side,
      twins or not. Each rises over the tab as over a placed tab today,
      to the tab's top face **as seen from its own side**: `T/2 + t/2`
      above its own bed. So each side keeps the tab's stretch from its
@@ -518,13 +518,13 @@ their tabs, Height and all, byte for byte.
       uncut there. S36 counts the tab for both sides, from each side's
       view; under 0.2 mm thick or 2 mm long it holds nothing, as today.
       With no tab, `shape_loose` stands on every export path, unchanged.
-234. **Placing and editing, in the window.**
+235. **Placing and editing, in the window.**
      - The **Tab tool** on a drawn shape of a two-sided project places
      one from either view: the clicked point is taken into the shape's
      own coordinates through the view's placement (the bottom's is the
      project's turned by `Turn`), so a tab placed from the Bottom stands
      at the same place of the stock. Width and Shape are the tool's last
-     used; Thickness the default (232).
+     used; Thickness the default (233).
      - A drawn shape's Properties gain the model's **Tabs** group (163):
      how many, **Place tabs**, **Count** and **Add evenly**, **Clear
      tabs**. Add evenly lays them as a count request lays them on the
@@ -540,11 +540,11 @@ their tabs, Height and all, byte for byte.
      group reads *In a two-sided project, tabs belong to the shape* with
      **Place tabs**. A request in a two-sided file is a warning at the
      field, `tab_request_two_sided`, with **Place them** (Height becomes
-     Thickness, 235); until then it is cut as before, each side laying
+     Thickness, 236); until then it is cut as before, each side laying
      it from its own bed, and S36 checks it.
      - Twins have no tabs of their own (189, amended). Moving a Profile
      to the other side moves no tab.
-235. **Files and turning over.** No format bump: format 34 is
+236. **Files and turning over.** No format bump: format 34 is
      unreleased, and a model tab gains `shape`, absent when Rect.
      - **A Profile tab on a drawn shape in a two-sided file** (format 33
      or 34, written before this change) is read as a two-sided tab:
@@ -559,7 +559,7 @@ their tabs, Height and all, byte for byte.
      tab back into a top Profile tab, its Height its Thickness, so two →
      one → two gives the same tabs. A model's tabs still refuse the switch (155). A Profile
      tab on a model is not changed.
-236. **The command line.** `tabs add <dcv> <shape> --at X,Y [--profile
+237. **The command line.** `tabs add <dcv> <shape> --at X,Y [--profile
      N] [--width W] [--thickness T] [--shape rect|smooth]` adds one to
      a drawn shape of a two-sided project as to a model. In a two-sided
      project `tabs place <dcv> <op> --count N | --at …` places these on
@@ -591,7 +591,7 @@ Photo V-Carve, or anything but an operation's final depth.
 - `stock + …` in a depth field; any other name or formula.
 - Exporting with any error above, `shape_loose` (223) included.
 - In a two-sided project: `--height` for a drawn shape's tab, and a
-tab Thickness above the stock's (`model_tab_size`; 232, 236).
+tab Thickness above the stock's (`model_tab_size`; 233, 237).
 
 ## Out of scope
 
@@ -689,7 +689,7 @@ stock's (195).
  same through Profile with no tabs exports as before. No committed
  fixture raises it. A test that removes drawn parts from the check
  (sabotage) fails by name.
-257. **Two-sided tabs on written programs** (232, 233). On generated
+258. **Two-sided tabs on written programs** (233, 234). On generated
  shapes (a rounded rectangle, a shape with a hole and a tab on it, a
  small shape whose outline is short), under both flips: twin
  Profiles *To the middle* with four default tabs are held, export on
@@ -698,23 +698,23 @@ stock's (195).
  Width along the tool path by the Thickness about mid-stock left
  standing, at most 0.01 mm thicker, and the stock above and below
  it cut.
-258. **Other pairs** (233). The same with two unlinked Profiles; with
+259. **Other pairs** (234). The same with two unlinked Profiles; with
  a top Through and no bottom Profile (the tab from the far face to
  `T/2 + t/2`); with To the middle on one side and Through on the
  other.
-259. **Placing** (234, 236). A tab placed from the Bottom view stands
+260. **Placing** (235, 237). A tab placed from the Bottom view stands
  where one placed from the top at the mirrored point stands, the
  point mapped through `Turn` alone. Add evenly, `tabs place --count`
- and `tabs add` make the tabs 232 describes.
-260. **Refused and checked** (232, 233, S36). A Thickness over the
+ and `tabs add` make the tabs 233 describes.
+261. **Refused and checked** (233, 234, S36). A Thickness over the
  stock's is `model_tab_size` at the field, not a thinner tab. No tab:
  `shape_loose` on every export path. A bottom side that ignores the
  tabs is caught by a named test (sabotage).
-261. **Files and turning over** (235). Every committed `.dcv`, program
+262. **Files and turning over** (236). Every committed `.dcv`, program
  and golden, and the one-sided digests, unchanged. A two-sided file
- with top Height tabs loads as 235 says, with its note. Two → one →
+ with top Height tabs loads as 236 says, with its note. Two → one →
  two gives the same tabs.
-262. **The window and the CLI** (234, 236). Through the accessibility
+263. **The window and the CLI** (235, 237). Through the accessibility
  tree: the tab's Width, Shape, Thickness and bridge line and no
  Height; the shape's Tabs group; the Profile editor's line; the
  tree. `tabs add`, `place`, `list` in a two-sided project. The
@@ -751,8 +751,8 @@ what the window shows as linked differently on each side.
 two-sided project, S29's check asks of every drawn part (223) as of a
 model, from the same cells, the same resolved depths (S32) and the
 same 0.2 mm of web joined to the stock's uncut border; a Profile's
-tabs count where they stand, and a drawn shape's two-sided tab (232)
-counts for each side as that side's view leaves it (233; amended
+tabs count where they stand, and a drawn shape's two-sided tab (233)
+counts for each side as that side's view leaves it (234; amended
 2026-12-13). A drawn part nothing holds is
 `shape_loose`, which stops every export path, the emitter included,
 and is never cleared by a setting other than a tab, a skin or a
@@ -829,8 +829,8 @@ failing.
 | 49  | **Twins in the window**: *Copy to the other side*, *Link to…*, *on both sides*, *Add twins*, the row glyph, the editor strip, edits to both, Delete both, the Design Tree hover                                                         | 48          |
 | 50  | **`depth_short_of_through`** (198), which the maintainer took (open question 9)                                                                                                                                            | 46          |
 | 51  | **Book and review**: the sections, the spoon quick start redone with twins, review pictures; folded into slice 45's release audit                                                                                           | 47, 49      |
-| 65  | **Two-sided tabs in the model**: `ModelTab` on drawn shapes and its `shape`, each side's view leaving it (233), S36, `tab_request_two_sided`, reading old files and turning over (235), the CLI (236); acceptance 257–261 | 48 |
-| 66  | **Two-sided tabs in the window and the book**: the Tab tool, the shape's Tabs group, the tab's Properties and bridge line, the Profile editor's line, the tree; the Tabs and Two-sided pages and their references; acceptance 262 | 65 |
+| 65  | **Two-sided tabs in the model**: `ModelTab` on drawn shapes and its `shape`, each side's view leaving it (234), S36, `tab_request_two_sided`, reading old files and turning over (236), the CLI (237); acceptance 258–262 | 48 |
+| 66  | **Two-sided tabs in the window and the book**: the Tab tool, the shape's Tabs group, the tab's Properties and bridge line, the Profile editor's line, the tree; the Tabs and Two-sided pages and their references; acceptance 263 | 65 |
 
 
 ## Open questions

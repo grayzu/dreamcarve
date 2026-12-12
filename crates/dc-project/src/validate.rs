@@ -1882,7 +1882,7 @@ pub enum Problem {
         name: String,
     },
     /// A Profile's tab request in a two-sided project (twins-and-through
-    /// functional spec, capability 234): each side would lay it from its
+    /// functional spec, capability 235): each side would lay it from its
     /// own bed and start, so its tabs would not stand at one place both
     /// sides leave. Its tabs are placed once, as the shape's. Until then
     /// it is cut as before, and the never-loose check reads it so.
@@ -3659,7 +3659,7 @@ impl Validator {
                 });
             }
             // A two-sided project's tabs are placed once, on the shape
-            // (twins-and-through capability 234).
+            // (twins-and-through capability 235).
             if let (true, Operation::Profile(profile)) = (two_sided, op)
                 && profile.tabs.is_some()
             {
@@ -6671,7 +6671,7 @@ impl Validator {
     }
 
     /// A model's tab (two-sided functional spec, capability 163) or a
-    /// drawn shape's (twins-and-through, capability 232): its point a
+    /// drawn shape's (twins-and-through, capability 233): its point a
     /// coordinate within the limit and its sizes numbers; and, in a
     /// two-sided project, on a profile of its instance (a model's outer
     /// edge, any outline of a drawn shape), with a width and a thickness
@@ -6689,7 +6689,7 @@ impl Validator {
                 }),
                 // A missing definition is reported for the instance.
                 (Some(_), None) => None,
-                // A drawn shape's tab (twins-and-through capability 232)
+                // A drawn shape's tab (twins-and-through capability 233)
                 // may stand on any of its outlines, a hole's too, where it
                 // holds the slug.
                 (Some(instance), Some(definition)) if definition.model.is_none() => definition

@@ -39,9 +39,9 @@ pub enum MigrationNote {
     },
     /// A two-sided file's Profile tabs on drawn shapes, each a height
     /// above one side's bed (formats 33 and 34 before twins-and-through
-    /// capability 232), are read as the shapes' two-sided tabs: each as
+    /// capability 233), are read as the shapes' two-sided tabs: each as
     /// thick as its height was, centred in the stock's thickness, which
-    /// every Profile of either side leaves (capability 235). [`crate::load`]
+    /// every Profile of either side leaves (capability 236). [`crate::load`]
     /// makes this note; no migration step does.
     TabsMadeTwoSided {
         /// How many tabs.

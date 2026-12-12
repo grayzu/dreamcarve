@@ -251,7 +251,7 @@ pub fn keeps_two_sides(project: &Project) -> Option<KeepsTwoSides> {
         })
         .or_else(|| {
             // A drawn shape's tab turns back into a Profile's
-            // (twins-and-through capability 235); a model's has no
+            // (twins-and-through capability 236); a model's has no
             // meaning with one side.
             project
                 .model_tabs
@@ -264,7 +264,7 @@ pub fn keeps_two_sides(project: &Project) -> Option<KeepsTwoSides> {
 /// `project` cut from `sides` (capability 155): one side, or two and how
 /// the stock is turned over.
 ///
-/// The tabs of drawn shapes follow (twins-and-through capability 235,
+/// The tabs of drawn shapes follow (twins-and-through capability 236,
 /// the maintainer's decision of 2026-12-13). Turned to two sides, each
 /// Profile tab on a drawn shape becomes the shape's two-sided tab, as
 /// thick as its height ([`Project::tabs_made_two_sided`]); a Profile's
@@ -385,7 +385,7 @@ pub fn next_tab_id(project: &Project) -> TabId {
 /// Whether `tab` can be stored in `project`: its numbers finite, the
 /// project cut from two sides, and the tab on the outer edge of an
 /// instance of a model, or on any outline of a drawn shape, a hole's
-/// edge too (twins-and-through capability 232). Its sizes are checked as
+/// edge too (twins-and-through capability 233). Its sizes are checked as
 /// numbers only: a width or a thickness that is no size, or a thickness
 /// above the stock's, is stored and said by validation's
 /// `model_tab_size`.
@@ -483,7 +483,7 @@ fn fits(count: u32, width_mm: f64, outline_mm: f64) -> bool {
 /// tab `project` has. No tab is moved off a corner: a model's outline is
 /// its silhouette, and a model tab is no bit's path.
 ///
-/// On a drawn shape (twins-and-through capability 234) the tabs are laid
+/// On a drawn shape (twins-and-through capability 235) the tabs are laid
 /// as the first enabled Profile that cuts it lays a count request, along
 /// its tool path and off corners, each at the outline's point nearest;
 /// with no such Profile they are spaced equally as on a model. All are
@@ -558,7 +558,7 @@ pub fn model_tabs_evenly(
         .unwrap_or(1);
     // A drawn shape's tabs are laid where the Profile that cuts it would
     // lay a count request: along its tool path, off corners
-    // (twins-and-through capability 234).
+    // (twins-and-through capability 235).
     if definition.model.is_none()
         && let Some(laid) =
             laid_by_profile(project, instance, &outer, count, (width_mm, thickness_mm))?
@@ -745,7 +745,7 @@ pub fn set_model_tabs(
 
 /// Profile tabs `placed` (as `dc_cam::placed_tabs::place` lays them,
 /// on a Profile's tool path) as the two-sided tabs of their drawn shapes
-/// (twins-and-through capability 236): each with its id, width and
+/// (twins-and-through capability 237): each with its id, width and
 /// shape, `thickness_mm` thick, at the point of its outline nearest
 /// it. `tabs place` in a two-sided project is this.
 #[must_use]

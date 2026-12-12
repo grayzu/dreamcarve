@@ -208,7 +208,7 @@ fn a_model_tab_on_a_holes_edge_or_off_a_model_is_refused() {
     Harness::from_project(holed.clone())
         .run(Command::AddModelTab(tab("i1", 0)))
         .unwrap();
-    // A drawn circle takes one too (twins-and-through capability 232).
+    // A drawn circle takes one too (twins-and-through capability 233).
     Harness::from_project(project.clone())
         .run(Command::AddModelTab(tab("i2", 0)))
         .unwrap();

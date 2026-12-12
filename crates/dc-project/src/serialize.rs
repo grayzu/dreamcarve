@@ -203,7 +203,7 @@ pub fn load(bytes: &[u8]) -> Result<Loaded, LoadError> {
         migrate_with_notes(root, version).map_err(|err| locate_migration(err, bytes))?;
     let mut project = deserialize_project(&root, bytes)?;
     // A two-sided project's tabs on drawn shapes are the shapes' (the
-    // twins-and-through addendum, capability 235): a Profile tab there,
+    // twins-and-through addendum, capability 236): a Profile tab there,
     // which formats 33 and 34 wrote before it, is read as one.
     if project.stock.sides.is_two() {
         let (made, count) = project.tabs_made_two_sided();
