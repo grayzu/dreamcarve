@@ -536,9 +536,11 @@ fn line_inside(regions: &[Region], from: Point, to: Point, tolerance_mm: f64) ->
 
 /// Whether the straight line from `from` to `to` lies in `regions`
 /// exactly, as a link that stays down must (S24, S37): it crosses no
-/// edge of theirs (an edge it runs along or touches is no crossing), and
+/// edge of theirs (an edge it runs along or touches is no crossing),
 /// every point of it at both ends and every [`LINK_STEP_MM`] between is
-/// in one or on its edge. Arcs are read as chords `tolerance_mm` from
+/// in one or on its edge, and so is the middle of every stretch between
+/// two corners of an edge it touches (a chord across a bay touches the
+/// edge only at its ends). Arcs are read as chords `tolerance_mm` from
 /// them, inside the region where it is convex: a line that only grazes
 /// past a chord's arc is refused, never let through.
 fn line_within(regions: &[Region], from: Point, to: Point, tolerance_mm: f64) -> bool {
@@ -556,24 +558,42 @@ fn line_within(regions: &[Region], from: Point, to: Point, tolerance_mm: f64) ->
     };
     let side =
         |a: Point, b: Point, p: Point| cross((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
-    regions
+    let link = Point::new(to.x - from.x, to.y - from.y);
+    let length_sq = link.x * link.x + link.y * link.y;
+    let at = |t: f64| Point::new(from.x + link.x * t, from.y + link.y * t);
+    // Where along the line, 0 to 1, it touches an edge's corner: between
+    // two of them it is wholly inside or wholly outside.
+    let mut touches = vec![0.0, 1.0];
+    for contour in regions
         .iter()
         .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
-        .all(|contour| {
-            let flat = contour.polyline().with_arcs_flattened(tolerance_mm / 4.0);
-            let points: Vec<Point> = flat.vertices().iter().map(|v| v.point()).collect();
-            let n = points.len();
-            (0..n).all(|i| {
-                let (Some(&a), Some(&b)) = (points.get(i), points.get((i + 1) % n)) else {
-                    return true;
-                };
-                // A proper crossing: each segment's ends strictly on
-                // either side of the other's line.
-                let (s1, s2) = (side(from, to, a), side(from, to, b));
-                let (s3, s4) = (side(a, b, from), side(a, b, to));
-                !(s1 * s2 < 0 && s3 * s4 < 0)
-            })
-        })
+    {
+        let flat = contour.polyline().with_arcs_flattened(tolerance_mm / 4.0);
+        let points: Vec<Point> = flat.vertices().iter().map(|v| v.point()).collect();
+        let n = points.len();
+        for i in 0..n {
+            let (Some(&a), Some(&b)) = (points.get(i), points.get((i + 1) % n)) else {
+                continue;
+            };
+            // A proper crossing: each segment's ends strictly on either
+            // side of the other's line.
+            let (s1, s2) = (side(from, to, a), side(from, to, b));
+            let (s3, s4) = (side(a, b, from), side(a, b, to));
+            if s1 * s2 < 0 && s3 * s4 < 0 {
+                return false;
+            }
+            if length_sq > EPS_MM * EPS_MM {
+                let t = ((a.x - from.x) * link.x + (a.y - from.y) * link.y) / length_sq;
+                if t > 0.0 && t < 1.0 && at(t).distance_to(a) <= 1e-6 {
+                    touches.push(t);
+                }
+            }
+        }
+    }
+    touches.sort_by(f64::total_cmp);
+    touches
+        .windows(2)
+        .all(|w| matches!(w, [t0, t1] if near_regions(regions, at((t0 + t1) / 2.0), 1e-6)))
 }
 
 /// The index of the inlet of `inlets` that holds `p`, or the nearest.
