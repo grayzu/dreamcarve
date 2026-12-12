@@ -1208,7 +1208,8 @@ mesh's cumulative section is where its top surface is at or above `z`,
 which is what the grid's contour is.
 
 Budgets, per level, counted after decimation: 50 000 vertices for
-rough and cleanup, 12 000 for waterline. Over budget a mesh is
+rough and cleanup, 12 000 for waterline (raised to 50 000 on
+2026-12-11, below). Over budget a mesh is
 `CamError::SurfaceTooDense`, as upstream. A heightmap instead takes its
 contour from a grid of twice the cell, and twice again, with
 `surface_sampling_reduced`: functional 149 promises a large picture
@@ -1238,6 +1239,29 @@ As built in slice 8:
   Douglas-Peucker from the first point and the point farthest from it),
   not `dc_geometry::simplify`, because a reader must have the deviation
   it cost: the thinned ring grown by it holds the ring.
+- **A dense contour heightmap and the Waterline's limit (2026-12-11).**
+  A Waterline on the maintainer's layered map was refused at Z 9: its
+  outline there had 18 248 corners, most of them chords of the
+  drawing's fitted curves a few hundredths of a millimetre long, and a
+  contour heightmap's section was never thinned. The budget is now two
+  numbers (`SectionBudget`): up to `exact` a level is as before, a
+  contour heightmap's section its regions exactly; over it each contour
+  target's outlines are thinned within the reader's tolerance as a
+  mesh's slice is (the Waterline's 0.005 mm, which its rings' stand-off
+  already allows for, and the section's deviation says it), and a
+  picture's grid coarsened; over `most` after that the level is
+  refused. The rough's are both 50 000, as before; the Waterline's are
+  12 000 and 50 000, so no Waterline that was cut moves. The limit
+  guards work, not correctness: measured on generated traced shores in
+  one 120 × 90 mm map, a Waterline took 1.8 s and 113 MB at 2 300
+  corners a level, 3.1 s and 117 MB at 34 000, 5.7 s and 357 MB at
+  68 000 and 22 s and 869 MB at 134 000, nearly all of it offsetting
+  the levels, whose crossings grow faster than the corners; a larger
+  map costs more by its area, as a rough does. The refusal names what
+  to do for the kind of model with the most of the corners
+  (`DenseModel`): reduce a mesh, smooth a picture or use fewer pixels,
+  simplify a drawing's curves or carve a smaller part with *Inside
+  shapes*.
 
 ### The boundary, the floor and kept material
 
@@ -1906,7 +1930,8 @@ As built for Waterline in slice 16 (`dc_cam::surface::waterline`):
   area innermost first and then its own ring; links are Parallel's.
 - **Limits**: 10 000 levels (`SurfaceTooManyLevels`), 2 000 rings a
   level and 40 million heights along the levels' rings
-  (`SurfaceTooFine`), 12 000 corners a level (`SurfaceTooDense`); the
+  (`SurfaceTooFine`), 50 000 corners a level after thinning
+  (`SurfaceTooDense`; 12 000 before 2026-12-11, "Sections"); the
   added rings are spaced wider to fit the heights the levels leave
   (`surface_refinement_coarsened`) and stop at 20 000
   (`surface_refinement_truncated`).

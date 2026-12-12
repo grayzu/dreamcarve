@@ -21,9 +21,11 @@
 //!
 //! Added: a heightmap's section, from the contour of its grid a hair
 //! above the level, thinned the same way; and what happens over the
-//! per-level budget of corners, where a mesh is refused as upstream
-//! refuses it and a heightmap is read from a grid of twice the cell,
-//! and twice again, with a warning.
+//! per-level budget of corners ([`SectionBudget`]), where a mesh is
+//! refused as upstream refuses it, a heightmap is read from a grid of
+//! twice the cell, and twice again, with a warning, and a contour
+//! heightmap's section, exact within the budget, is thinned like a
+//! mesh's.
 //!
 //! Strategies use sections from the top down and keep what they have
 //! passed, so what is under an overhang stays protected and a mesh and
@@ -40,21 +42,54 @@
 use super::boundary::{BOUNDARY_TOLERANCE_MM, Placed, Target};
 use super::shadow::Undersides;
 use super::slice::SliceIndex;
-use crate::error::CamError;
+use crate::error::{CamError, DenseModel};
 use crate::warning::Warning;
 use dc_geometry::{
     FillRule, GeometryError, HeightGrid, Point, Polyline, Rect, Region, Vertex, resolve_fill, union,
 };
 use dc_project::OperationId;
 
-/// The most corners the section of one level may have for a Surface
-/// Rough or a cleanup, counted after thinning; upstream's
-/// `DEFAULT_SURFACE_3D_SLICE_VERTEX_BUDGET`.
-pub const ROUGH_SECTION_BUDGET: usize = 50_000;
+/// How many corners the section of one level may have for a reader,
+/// counted after thinning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SectionBudget {
+    /// Up to this many, a contour heightmap's section is its regions
+    /// exactly and a heightmap's grid is not made coarser; over it the
+    /// first is thinned within the reader's tolerance and the second
+    /// coarsened, to come within it.
+    pub exact: usize,
+    /// Over this many after that, the level is refused
+    /// ([`CamError::SurfaceTooDense`]): a resource limit.
+    pub most: usize,
+}
 
-/// The most for a Waterline's level; upstream's
-/// `DEFAULT_WATERLINE_SLICE_VERTEX_BUDGET`.
-pub const WATERLINE_SECTION_BUDGET: usize = 12_000;
+impl SectionBudget {
+    /// One number for both.
+    #[must_use]
+    pub const fn at_most(corners: usize) -> Self {
+        Self {
+            exact: corners,
+            most: corners,
+        }
+    }
+}
+
+/// For a Surface Rough or a cleanup; upstream's
+/// `DEFAULT_SURFACE_3D_SLICE_VERTEX_BUDGET`.
+pub const ROUGH_SECTION_BUDGET: SectionBudget = SectionBudget::at_most(50_000);
+
+/// For a Waterline's level. Exact up to upstream's
+/// `DEFAULT_WATERLINE_SLICE_VERTEX_BUDGET`, 12,000, so a level that was
+/// cut before is cut the same; refused over the rough's 50,000. Measured
+/// on generated traced shores within one 120 × 90 mm map (2026-12-11):
+/// a Waterline's work grows with its levels' corners mostly in offsetting
+/// them, from 1.8 s and 113 MB at 2,300 corners a level to 3.1 s and
+/// 117 MB at 34,000, 5.7 s and 357 MB at 68,000 and 22 s and 869 MB at
+/// 134,000, the offsets' crossings growing faster than the corners.
+pub const WATERLINE_SECTION_BUDGET: SectionBudget = SectionBudget {
+    exact: 12_000,
+    most: 50_000,
+};
 
 /// How many times a heightmap's grid is made twice as coarse to bring a
 /// level within its budget before the level is refused.
@@ -119,21 +154,31 @@ fn hair_mm(min_z_mm: f64, max_z_mm: f64) -> f64 {
 
 impl Sections<'_> {
     /// Where the models are above `z_mm`, their outlines thinned within
-    /// `tolerance_mm`, for a reader that can work with `budget` corners
+    /// `tolerance_mm`, for a reader that can work with `budget`'s corners
     /// a level ([`ROUGH_SECTION_BUDGET`], [`WATERLINE_SECTION_BUDGET`]).
     ///
     /// A mesh is cut a hair above the level, so a flat of the model at
     /// the level itself is not in its section: a cutter at that level
     /// touches the flat and does not cut it. A heightmap's section is
-    /// the contour of its grid a hair above the level too.
+    /// the contour of its grid a hair above the level too. A contour
+    /// heightmap's is its regions above the hair, exactly while the
+    /// level's corners are within `budget.exact`; over it they are
+    /// thinned within `tolerance_mm` as a mesh's are, and the section's
+    /// deviation says by how much (2026-12-11: a traced map's fitted
+    /// curves are chords a few hundredths of a millimetre long).
     ///
     /// # Errors
     ///
     /// [`CamError::SurfaceTooDense`] when the outlines have more corners
-    /// than `budget` and making the heightmaps' grid coarser does not
-    /// bring them within it; a mesh's own corners can only be reduced
-    /// in the program that made it.
-    pub fn at(&self, z_mm: f64, tolerance_mm: f64, budget: usize) -> Result<Section, CamError> {
+    /// than `budget.most` after thinning, or than `budget.exact` and
+    /// `budget.most` after the heightmaps' grid is made as coarse as it
+    /// may be, naming the kind of model that has the most of them.
+    pub fn at(
+        &self,
+        z_mm: f64,
+        tolerance_mm: f64,
+        budget: SectionBudget,
+    ) -> Result<Section, CamError> {
         let mut section = Section {
             regions: Vec::new(),
             deviation_mm: 0.0,
@@ -141,7 +186,10 @@ impl Sections<'_> {
             open_chains: 0,
             warnings: Vec::new(),
         };
-        let mut corners = 0_usize;
+        // Each target's area in order, joined once the level is known to
+        // be within the budget; and whether it is a contour heightmap's.
+        let mut areas: Vec<(Vec<Region>, bool)> = Vec::with_capacity(self.targets.len());
+        let (mut mesh_corners, mut contour_corners) = (0_usize, 0_usize);
         let (mut low_mm, mut high_mm) = (f64::INFINITY, f64::NEG_INFINITY);
         for target in self.targets {
             if let Placed::Contour(terraces) = &target.placed {
@@ -149,17 +197,8 @@ impl Sections<'_> {
                 // parts higher than a hair above the level, united.
                 let hair = hair_mm(target.z_bottom_mm, target.z_top_mm);
                 let above = terraces.section_above(z_mm + hair, self.area);
-                corners += above
-                    .iter()
-                    .map(|r| {
-                        r.outer().polyline().vertices().len()
-                            + r.holes()
-                                .iter()
-                                .map(|h| h.polyline().vertices().len())
-                                .sum::<usize>()
-                    })
-                    .sum::<usize>();
-                section.regions = joined(section.regions, above);
+                contour_corners += region_corners(&above);
+                areas.push((above, true));
                 continue;
             }
             let Placed::Mesh { index, .. } = &target.placed else {
@@ -186,13 +225,33 @@ impl Sections<'_> {
                 }
                 target.outline.clone()
             } else {
-                corners += rings.corners();
+                mesh_corners += rings.corners();
                 filled(&rings.rings)
             };
-            section.regions = joined(section.regions, area);
+            areas.push((area, false));
         }
-        if corners > budget {
-            return Err(self.too_dense(z_mm, corners, budget));
+        if mesh_corners + contour_corners > budget.exact && contour_corners > 0 {
+            // Thinned as a mesh's slice is, each contour target's area on
+            // its own, so its deviation is the reader's tolerance at most.
+            contour_corners = 0;
+            for (area, _) in areas.iter_mut().filter(|(_, contour)| *contour) {
+                let (thinned, deviation_mm) = thinned_area(area, tolerance_mm);
+                section.deviation_mm = section.deviation_mm.max(deviation_mm);
+                contour_corners += region_corners(&thinned);
+                *area = thinned;
+            }
+        }
+        let corners = mesh_corners + contour_corners;
+        if corners > budget.most {
+            let model = if contour_corners > mesh_corners {
+                DenseModel::Contour
+            } else {
+                DenseModel::Mesh
+            };
+            return Err(self.too_dense(z_mm, corners, budget.most, model));
+        }
+        for (area, _) in areas {
+            section.regions = joined(section.regions, area);
         }
         if let Some(grid) = &self.grid {
             if self.rim {
@@ -203,11 +262,19 @@ impl Sections<'_> {
             let mut tries = 0;
             let rings = loop {
                 let rings = grid_rings(coarser.as_ref().unwrap_or(grid), level_mm, tolerance_mm)?;
-                if corners + rings.corners() <= budget {
+                let all = corners + rings.corners();
+                if all <= budget.exact || (tries == MAX_COARSENINGS && all <= budget.most) {
                     break rings;
                 }
                 if tries == MAX_COARSENINGS {
-                    return Err(self.too_dense(z_mm, corners + rings.corners(), budget));
+                    let model = if rings.corners() >= mesh_corners.max(contour_corners) {
+                        DenseModel::Picture
+                    } else if contour_corners > mesh_corners {
+                        DenseModel::Contour
+                    } else {
+                        DenseModel::Mesh
+                    };
+                    return Err(self.too_dense(z_mm, all, budget.most, model));
                 }
                 tries += 1;
                 coarser = Some(coarsened(coarser.as_ref().unwrap_or(grid))?);
@@ -251,14 +318,87 @@ impl Sections<'_> {
         self.grid.as_ref().map(HeightGrid::cell_mm)
     }
 
-    fn too_dense(&self, z_mm: f64, vertices: usize, budget: usize) -> CamError {
+    /// The kind of model a level of these sections that is too dense
+    /// is said to be, when what has its corners is not known (a reader's
+    /// own count of what it has protected): the kind of the most
+    /// targets, a mesh before a contour heightmap before a picture.
+    #[must_use]
+    pub fn dense_model(&self) -> DenseModel {
+        let count = |kind: DenseModel| {
+            self.targets
+                .iter()
+                .filter(|t| {
+                    kind == match t.placed {
+                        Placed::Mesh { .. } => DenseModel::Mesh,
+                        Placed::Picture(_) => DenseModel::Picture,
+                        Placed::Contour(_) => DenseModel::Contour,
+                    }
+                })
+                .count()
+        };
+        [DenseModel::Mesh, DenseModel::Contour, DenseModel::Picture]
+            .into_iter()
+            .rev()
+            .max_by_key(|&kind| count(kind))
+            .unwrap_or(DenseModel::Mesh)
+    }
+
+    fn too_dense(&self, z_mm: f64, vertices: usize, budget: usize, model: DenseModel) -> CamError {
         CamError::SurfaceTooDense {
             op: self.op.clone(),
             z_mm,
             vertices,
             budget,
+            model,
         }
     }
+}
+
+/// How many corners `regions`' outlines have.
+fn region_corners(regions: &[Region]) -> usize {
+    regions
+        .iter()
+        .map(|r| {
+            r.outer().polyline().vertices().len()
+                + r.holes()
+                    .iter()
+                    .map(|h| h.polyline().vertices().len())
+                    .sum::<usize>()
+        })
+        .sum()
+}
+
+/// `area`'s outlines each thinned within `tolerance_mm`
+/// ([`simplify_closed_ring`]) and filled again by the even-odd rule, as
+/// a mesh's slice is, and the farthest any moved, mm. An outline with an
+/// arc is left as it is: a contour heightmap's have none.
+fn thinned_area(area: &[Region], tolerance_mm: f64) -> (Vec<Region>, f64) {
+    let mut deviation_mm = 0.0_f64;
+    let mut rings: Vec<Vec<Point>> = Vec::new();
+    let mut curved: Vec<Polyline> = Vec::new();
+    for contour in area
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+    {
+        let polyline = contour.polyline();
+        if polyline.vertices().iter().any(|v| v.bulge.abs() > 1e-12) {
+            curved.push(polyline.clone());
+            continue;
+        }
+        let points: Vec<Point> = polyline.vertices().iter().map(|v| v.point()).collect();
+        let (thinned, moved_mm) = simplify_closed_ring(&points, tolerance_mm);
+        deviation_mm = deviation_mm.max(moved_mm);
+        rings.push(thinned);
+    }
+    let mut outlines: Vec<Polyline> = rings
+        .iter()
+        .map(|ring| Polyline::new(ring.iter().map(|p| Vertex::line(p.x, p.y)).collect(), true))
+        .collect();
+    outlines.extend(curved);
+    (
+        resolve_fill(&outlines, FillRule::EvenOdd, BOUNDARY_TOLERANCE_MM),
+        deviation_mm,
+    )
 }
 
 /// Two areas as one.

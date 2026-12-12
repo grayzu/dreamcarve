@@ -860,8 +860,8 @@ fn too_dense_a_level_is_refused() {
         panic!("{dense:?}");
     };
     assert_eq!(op.as_str(), "o2");
-    assert_eq!(*budget, ROUGH_SECTION_BUDGET);
-    assert!(*vertices > ROUGH_SECTION_BUDGET, "{vertices}");
+    assert_eq!(*budget, ROUGH_SECTION_BUDGET.most);
+    assert!(*vertices > ROUGH_SECTION_BUDGET.most, "{vertices}");
     let (toolpath, _) = generate(&tube(false), &rough()).unwrap();
     assert!(levels_cut(&toolpath).len() >= 2);
 }

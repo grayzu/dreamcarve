@@ -1538,12 +1538,14 @@ fn a_tapered_ball_nose_steps_down_by_its_tip_radius() {
 }
 
 /// Port of `test_the_budget_refuses_a_mesh_it_cannot_bound`: a tube
-/// with 13 000 teeth round it has more corners at a level than a
-/// Waterline may work with, 12 000, and thinning cannot take a tooth
-/// off. It is refused with the level and the count, never cut short.
+/// with 52 000 teeth round it has more corners at a level than a
+/// Waterline may work with, and thinning cannot take a tooth off. It is
+/// refused with the level, the count and what to do about a mesh, never
+/// cut short. Upstream's tube has 13 000 teeth against its 12 000; the
+/// limit is 50 000 here since 2026-12-11 (`WATERLINE_SECTION_BUDGET`).
 #[test]
 fn a_mesh_too_dense_at_a_level_is_refused() {
-    let count = 13_000_u32;
+    let count = 52_000_u32;
     let mut positions = Vec::new();
     for z in [0.0, 4.0] {
         for k in 0..count {
@@ -1578,10 +1580,11 @@ fn a_mesh_too_dense_at_a_level_is_refused() {
         matches!(
             refused,
             CamError::SurfaceTooDense {
-                vertices: 13_000,
-                budget: 12_000,
+                vertices,
+                budget: 50_000,
+                model: crate::error::DenseModel::Mesh,
                 ..
-            }
+            } if vertices > 50_000
         ),
         "{refused:?}"
     );

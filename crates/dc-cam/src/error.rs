@@ -280,6 +280,35 @@ impl fmt::Display for ModelTabProblem {
     }
 }
 
+/// The kind of model whose outline at a level has too many corners
+/// ([`CamError::SurfaceTooDense`]): what the user can do about it
+/// depends on what made the corners.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DenseModel {
+    /// A mesh: its triangles are cut where they are.
+    Mesh,
+    /// A heightmap from a picture, already read from a grid made as
+    /// coarse as it may be.
+    Picture,
+    /// A contour heightmap: its drawing's curves, already thinned.
+    Contour,
+}
+
+impl fmt::Display for DenseModel {
+    /// What to do, as the message's last clause.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Mesh => "reduce the mesh in the program that made it, or cut a smaller part of it",
+            Self::Picture => {
+                "smooth the picture or use one with fewer pixels, or cut a smaller part of it"
+            }
+            Self::Contour => {
+                "simplify the drawing's curves in the program that drew it, or carve a smaller part of it with the boundary Inside shapes"
+            }
+        })
+    }
+}
+
 /// One end of a slope range as [`CamError::SurfaceSlopeInvalid`] says
 /// it.
 fn slope_end(slope_deg: Option<f64>) -> String {
@@ -1523,9 +1552,11 @@ pub enum CamError {
     },
     /// A model's section at one level has more corners than can be
     /// worked with (capability 148): the mesh is too finely divided to
-    /// cut at that level. Upstream's `surface3dMeshTooDense`.
+    /// cut at that level, or a heightmap's outline is after it was made
+    /// as coarse or as thin as it may be. Upstream's
+    /// `surface3dMeshTooDense`.
     #[error(
-        "operation `{op}` cannot cut at Z {z_mm:.3} mm: its model's outline there has {vertices} corners, over the limit of {budget}; reduce the mesh in the program that made it, or cut a smaller part of it"
+        "operation `{op}` cannot cut at Z {z_mm:.3} mm: its model's outline there has {vertices} corners, over the limit of {budget}; {model}"
     )]
     SurfaceTooDense {
         /// The operation.
@@ -1536,6 +1567,8 @@ pub enum CamError {
         vertices: usize,
         /// The most allowed.
         budget: usize,
+        /// The kind of model with the most of those corners.
+        model: DenseModel,
     },
     /// A Surface Rough would cut at more levels than one operation may
     /// have: its step-down is tiny for the depth, or its model has that
