@@ -1605,6 +1605,9 @@ fn preparing_artwork_chapter_runs() {
 /// The Photo V-Carve chapter of the user guide (sub-phase 3.5, #648).
 const PHOTO_GUIDE: &str = "docs/book/src/user-guide/photo-v-carve.md";
 
+/// The Photo V-Carve settings reference: its fields, codes and rules.
+const PHOTO_REFERENCE: &str = "docs/book/src/reference/operations/photo-v-carve.md";
+
 /// The Images chapter of the user guide (sub-phase 3.5, #648).
 const IMAGES: &str = "docs/book/src/user-guide/images.md";
 
@@ -1798,9 +1801,11 @@ fn photo_quick_start_runs() {
 /// teaches, made and undone by hand edits (a step too fine for the move
 /// cap, an uncleared start plane and vouching for it, a picture moved off
 /// the stock, a depth past the cone, grooves that overlap). Every command
-/// exits as the chapter says. The chapter shows the operation `init`
-/// writes, names every field of it and every code a Photo can be refused
-/// or warned with, and says what does not apply (arc fitting).
+/// exits as the chapter says. The steps are in the guide's command-line
+/// block, which shows the operation `init` writes; the Photo V-Carve
+/// settings reference names every field of it and every code a Photo can
+/// be refused or warned with, and says what does not apply (arc
+/// fitting). Neither page names another product.
 #[test]
 fn photo_v_carve_chapter_runs() {
     let text = chapter_text(PHOTO_GUIDE);
@@ -1814,6 +1819,11 @@ fn photo_v_carve_chapter_runs() {
     ] {
         assert!(has, "{PHOTO_GUIDE} has no `{what}` step");
     }
+    assert!(
+        text.contains("reference/operations/photo-v-carve.md"),
+        "{PHOTO_GUIDE} points to its reference page"
+    );
+    let reference = chapter_text(PHOTO_REFERENCE);
     let dcv = picture_project("photo_v_carve_chapter_fields").join("gradient.dcv");
     let fields = keys_of(&dcv, "operations");
     assert!(
@@ -1822,8 +1832,8 @@ fn photo_v_carve_chapter_runs() {
     );
     for field in &fields {
         assert!(
-            text.contains(&format!("`{field}`")),
-            "{PHOTO_GUIDE} names the field `{field}`"
+            reference.contains(&format!("`{field}`")),
+            "{PHOTO_REFERENCE} names the field `{field}`"
         );
     }
     for code in [
@@ -1837,15 +1847,17 @@ fn photo_v_carve_chapter_runs() {
         "start_depth_mismatch",
         "v_bit_cone_exceeded",
     ] {
-        assert!(text.contains(code), "{PHOTO_GUIDE} names `{code}`");
+        assert!(reference.contains(code), "{PHOTO_REFERENCE} names `{code}`");
     }
     // The book names no other product (the maintainer's decision of
     // 2026-12-12): the chapter once gave each field another product's name.
     for product in ["VCarve", "RasterCarve", "Max Carving Depth"] {
-        assert!(
-            !text.contains(product),
-            "{PHOTO_GUIDE} names another product: `{product}`"
-        );
+        for (page, words) in [(PHOTO_GUIDE, &text), (PHOTO_REFERENCE, &reference)] {
+            assert!(
+                !words.contains(product),
+                "{page} names another product: `{product}`"
+            );
+        }
     }
     for (needle, what) in [
         (
@@ -1865,7 +1877,7 @@ fn photo_v_carve_chapter_runs() {
         ("images.md", "points to the Images chapter"),
         ("../quick-start/photo.md", "points to the quick start"),
     ] {
-        assert!(text.contains(needle), "{PHOTO_GUIDE} {what}");
+        assert!(reference.contains(needle), "{PHOTO_REFERENCE} {what}");
     }
     run_chapter(
         "photo_v_carve_chapter_runs",

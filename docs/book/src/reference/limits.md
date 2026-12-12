@@ -104,7 +104,7 @@ gives one, are on its reference page:
 
 - [V-Carve](operations/v-carve.md#rules-and-limits)
 - [Inlay](operations/inlay.md#rules-and-limits)
-- [Photo V-Carve](operations/photo-v-carve.md#limits)
+- [Photo V-Carve](operations/photo-v-carve.md#rules-and-limits)
 - [Tapered ball nose](operations/tapered-ball-nose.md#limits)
 - [Two-sided machining](two-sided.md#measured-results), the fin at the
   edge line and what model tabs leave

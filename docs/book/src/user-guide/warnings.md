@@ -332,7 +332,7 @@ A Photo V-Carve also gives `start_depth_mismatch` (above, "Operation
 order"), "… the Pocket before it whose area contains its picture's
 footprint …": an earlier Pocket or V-Carve floor holds the whole picture,
 but at another depth than `start_depth_mm`. Set `start_depth_mm` to the
-floor's depth ([Photo V-Carve: start depth](photo-v-carve.md#start-depth)).
+floor's depth ([Photo V-Carve: start depth](../reference/operations/photo-v-carve.md#start-depth)).
 
 ### Errors
 
@@ -371,7 +371,7 @@ more than the 2000000 a Photo V-Carve may make". Raise `sample_mm` or
 groove, widened to its width at the stock top, runs off the stock
 ("operation … cuts off the stock: … mm past the … edge"): move the
 picture in or make the stock bigger ([Photo V-Carve: the picture's edge
-and the stock](photo-v-carve.md#the-pictures-edge-and-the-stock)).
+and the stock](../reference/operations/photo-v-carve.md#the-pictures-edge-and-the-stock)).
 
 The safety pass adds two errors of its own for a Photo V-Carve's
 program, rule 16: "emitted line … takes operation …'s V-bit to (…, …) mm,

@@ -103,7 +103,7 @@ kind is grayed, and the menu says *Select shapes to add an operation*.
 | **Engrave** | Any shape | [Engrave](engrave.md#add-one) |
 | **V-Carve** | Closed shapes | [V-Carve](v-carve.md#add-one) |
 | **Inlay** | Closed shapes | [Inlay](inlay.md#add-one) |
-| **Photo V-Carve** | A picture, not shapes | [Photo V-Carve](photo-v-carve.md#in-the-app) |
+| **Photo V-Carve** | A picture, not shapes | [Photo V-Carve](photo-v-carve.md#add-one) |
 | **Surface Rough** | A model, not shapes | [Surface Rough](surface-rough.md#in-the-app) |
 | **Surface Finish** | A model, not shapes | [Surface Finish](surface-finish.md#in-the-app) |
 
@@ -186,7 +186,7 @@ An operation takes any shape you give it. A shape its kind cannot cut,
 such as an open path in a Pocket or a square in a Drill, is skipped when
 the toolpath is worked out, with a warning that names it.
 
-A [Photo V-Carve](photo-v-carve.md#in-the-app) has a **Picture** row in
+A [Photo V-Carve](photo-v-carve.md#add-one) has a **Picture** row in
 place of Targets.
 
 ## The tool

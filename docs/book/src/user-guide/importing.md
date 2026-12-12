@@ -191,5 +191,5 @@ it. A Photo V-Carve reads the picture's footprint, so its grooves are
 worked out again whenever the picture moves or changes size. Deleting a
 picture leaves its Photo V-Carve without one, and the app says so.
 
-To carve the picture, see [Photo V-Carve](photo-v-carve.md#in-the-app): add a
+To carve the picture, see [Photo V-Carve](photo-v-carve.md#add-one): add a
 V-bit, then **Add ▸ Photo V-Carve** with the picture selected.

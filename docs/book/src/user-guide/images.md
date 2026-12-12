@@ -56,7 +56,7 @@ it is in the project.
 
 | To | Use | What you get |
 | --- | --- | --- |
-| Start a project round a picture | **New from picture…** on the start screen, or **File ▸ New Project from Picture…** | A stock 10 mm bigger than the picture on every side, with the picture on it. Add a V-bit and a [Photo V-Carve](photo-v-carve.md#in-the-app) to carve it |
+| Start a project round a picture | **New from picture…** on the start screen, or **File ▸ New Project from Picture…** | A stock 10 mm bigger than the picture on every side, with the picture on it. Add a V-bit and a [Photo V-Carve](photo-v-carve.md#add-one) to carve it |
 | Put a picture in the open project | **Add picture** on the Design step, **File ▸ Add Picture to Project…**, or drop the file on the window | The picture at the stock's bottom-left corner, selected. The stock, the tools and the operations are left alone |
 
 ### The sheet
@@ -253,7 +253,7 @@ b2  swatch    16x16  16.000x16.000  47.000,20.000  -
 The new bitmap gets the next free id, `b1`, `b2`, and so on. `image add`
 changes nothing else: the stock is not resized, and no operation is
 added. To carve it, add a Photo V-Carve to `operations` by hand, as
-[Photo V-Carve](photo-v-carve.md#adding-one-by-hand) shows, and make sure
+[Photo V-Carve settings](../reference/operations/photo-v-carve.md#in-the-project-file) shows, and make sure
 the picture and the groove half-width round it are on the stock, or
 `check` refuses it. Like the `tabs` commands, `image add` places any tab
 request the project's Profiles have before it saves.
