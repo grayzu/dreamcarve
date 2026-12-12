@@ -11,8 +11,7 @@ To cut the outline of a picture instead, a logo or a silhouette as a
 shape to profile, pocket or inlay, trace it into a drawing first:
 [Preparing artwork](preparing-artwork.md#tracing-a-picture-in-inkscape).
 
-The commands below are run by the test suite as written, on the
-synthetic pictures in `tests/fixtures/photo/`: `gradient.png`, a 64 × 32
+The examples below use the synthetic pictures in `tests/fixtures/photo/`: `gradient.png`, a 64 × 32
 pixel black-to-white ramp, and `colour.jpg`, a 16 × 16 pixel picture of
 four flat colors.
 

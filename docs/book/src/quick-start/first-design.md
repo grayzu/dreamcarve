@@ -10,14 +10,6 @@ two slots, four screw holes, a hexagonal pocket for a nut, and a word.
 On the way you use a construction line, make copies in a row and in a
 grid, and center a shape on the board.
 
-Every value in this chapter is read from it by DreamCarve's test suite.
-The tests draw the part with those values, once through the window's own
-controls and once without a window, check that both give the same
-shapes, and compare the programs the app writes with the ones
-`dreamcarve export` writes for the saved file, on every post-processor.
-Every picture is taken from the app by the same tests, doing what the
-step says. If a step does not work for you, that is a bug.
-
 If you have not used the app before, read
 [From SVG to G-code in the app](app.md) first. It explains the window,
 the six steps and the Tool Library, which this chapter uses without

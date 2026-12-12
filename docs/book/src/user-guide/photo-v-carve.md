@@ -11,8 +11,7 @@ says how to choose and prepare a picture and put it in a project.
 [Carving a photo](../quick-start/photo.md) goes through it once, end to
 end.
 
-The commands in this chapter are run by the test suite as written, on
-the synthetic picture `tests/fixtures/photo/gradient.png`: black at its
+The examples in this chapter use the synthetic picture `tests/fixtures/photo/gradient.png`: black at its
 left edge to white at its right, with a white 8 × 8 pixel block in its
 dark half and a black one in its light half.
 

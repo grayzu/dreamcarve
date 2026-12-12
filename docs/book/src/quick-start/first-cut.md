@@ -4,9 +4,7 @@ This chapter takes a drawing of a coaster from SVG to G-code, and then to a
 cut part. The coaster is a 90 mm circle cut out of plywood sold as 12 mm. Four small
 **tabs** (bridges of uncut material) hold it to the board until you are done.
 
-You will run four commands and edit one file by hand. Every command here is
-run by DreamCarve's test suite exactly as written, so if it does not work for
-you, that is a bug.
+You will run four commands and edit one file by hand.
 
 Every step here has its equivalent in the app, where nothing is typed
 into a file: `init` is **New from drawing…** on the start screen, the

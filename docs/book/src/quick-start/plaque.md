@@ -18,10 +18,6 @@ anything with DreamCarve yet, do [Your first cut from an SVG](first-cut.md)
 first: this chapter assumes you know what `init`, `check` and `export` do
 and how to read a `check` message.
 
-Every command here is run by DreamCarve's test suite exactly as written,
-and the excerpts are checked against the programs it writes, so if it does
-not work for you, that is a bug.
-
 Every step here has its equivalent in the app: the tools come from the
 **Tool Library** on the **Tools** step, each pasted operation is one
 added with **Add** on the **Operations** step and set in its editor, and

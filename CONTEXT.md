@@ -857,7 +857,13 @@ _PureCutCNC_: MachineDefinition
 **Machine Origin**:
 The explicit transform from project coordinates to the controller's
 coordinates, including where XY zero and Z zero sit on the stock.
-_Avoid_: Datum, zero, offset
+_Avoid_: Datum, zero (alone), offset
+
+**Work Zero**:
+The point on the stock where you set X, Y and Z zero on the machine, as the
+Machine Origin places it: the user's word for it, in the app and the book
+(allowed by the maintainer, 2026-12-13).
+_Avoid_: Datum, home (a machine position)
 
 **Through-cut Allowance**:
 The explicit, per-operation distance a cut may go below the stock bottom, so

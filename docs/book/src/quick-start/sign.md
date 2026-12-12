@@ -20,10 +20,6 @@ and a 90° 6.35 mm V-bit. If you have not done [A pocketed plaque from
 DXF](plaque.md), do it first: this chapter assumes you know the tool
 library, pasting operations and running programs one bit at a time.
 
-Every command here is run by DreamCarve's test suite exactly as written,
-and the excerpts are checked against the programs it writes, so if it does
-not work for you, that is a bug.
-
 Every step here has its equivalent in the app: the V-bit is made in the
 **Tool Library**, and each V-Carve's flat depth and clearing passes are
 in its editor's **Setup** on the **Operations** step.

@@ -15,9 +15,6 @@ real chart](#a-real-chart) is at the end.
 You use the same two bits as in [Carve a relief](relief.md), as
 examples: a 1/4 in (6.35 mm) end mill and a 1/8 in (3.175 mm) ball nose.
 
-Every command here is run by DreamCarve's test suite exactly as
-written, and the lines marked below are compared with what it prints.
-
 ## What you need
 
 - DreamCarve installed and on your `PATH`. See

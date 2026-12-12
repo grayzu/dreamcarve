@@ -1,0 +1,20 @@
+# Reference
+
+Every setting, file field, command, message and rule, for looking up.
+These pages list; they do not teach. How to do a task is in the
+[Guide](../user-guide/index.md), and why it works that way is in
+[Concepts](../concepts/index.md).
+
+## The project
+
+- [The project file](../user-guide/project-file.md): every field of a
+  `.dcv` file, and its versions.
+
+## Messages
+
+- [Messages](../user-guide/warnings.md): every error, warning and hint,
+  with what it means and what to do.
+
+## The app
+
+- [Keyboard shortcuts](../user-guide/keyboard.md)

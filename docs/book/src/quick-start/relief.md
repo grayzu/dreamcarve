@@ -18,10 +18,6 @@ does.
 You use two bits, as examples: a 1/4 in (6.35 mm) end mill and a 1/8 in
 (3.175 mm) ball nose. Use your own; the chapter says what to change.
 
-Every command here is run by DreamCarve's test suite exactly as
-written, and the lines marked below are compared with what it prints,
-so if it does not work for you, that is a bug.
-
 ## What you need
 
 - DreamCarve installed and on your `PATH`. See

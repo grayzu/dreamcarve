@@ -9,8 +9,7 @@ each floor flat at its height. This chapter carves a pond.
 It uses a drawing DreamCarve's tests make, `pond.svg`: a page of
 200 × 140 mm with five nested rings round a pond, drawn largest first,
 and an island. It is nobody's survey, so every number below is one you
-can check. Every command is run by DreamCarve's test suite exactly as
-written, and the lines marked below are compared with what it prints.
+can check.
 
 ## What you need
 

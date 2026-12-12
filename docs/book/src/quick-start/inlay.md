@@ -31,10 +31,6 @@ mill. If you have not done [A V-carved sign from SVG
 outlines](sign.md), do it first: this chapter assumes you know the tool
 library, pasting operations, V-bits and clearing passes.
 
-Every command here is run by DreamCarve's test suite exactly as written,
-and the excerpts are checked against the programs it writes, so if it does
-not work for you, that is a bug.
-
 Every step here has its equivalent in the app: the Inlay's numbers and
 the male board's thickness are in its editor on the **Operations** step,
 the male board is drawn beside the stock, and the **Export** step has a

@@ -20,10 +20,6 @@ If you have not done [An inlay pair](inlay.md), do it first: this chapter
 assumes you know the tool library, pasting operations and what the Inlay's
 values do.
 
-Every command here is run by DreamCarve's test suite exactly as written,
-and the oval is drawn into the file by the same step, so if it does not work
-for you, that is a bug.
-
 ## What you need
 
 - DreamCarve installed and on your `PATH`. See [Installing](installing.md).

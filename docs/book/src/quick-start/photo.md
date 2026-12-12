@@ -13,10 +13,6 @@ is one you can check. Once it works, do the same with your own picture:
 You use one bit: a 60° V-bit, 6.35 mm (1/4") across. Any V-bit works; the
 chapter says what to change for yours.
 
-Every command here is run by DreamCarve's test suite exactly as written,
-and the excerpts are checked against the files it writes, so if it does
-not work for you, that is a bug.
-
 ## What you need
 
 - DreamCarve installed and on your `PATH`. See

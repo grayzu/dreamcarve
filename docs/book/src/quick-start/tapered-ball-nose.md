@@ -29,9 +29,6 @@ what each one is and how to measure it.
 If you have not done [An inlay pair](inlay.md), do it first: this chapter
 assumes you know how an Inlay cuts its two boards, fits and is glued.
 
-Every command here is run by DreamCarve's test suite exactly as written,
-so if it does not work for you, that is a bug.
-
 ## What you need
 
 - DreamCarve installed and on your `PATH`. See [Installing](installing.md).

@@ -11,10 +11,6 @@ DreamCarve does not talk to the modeling program. The file is the only
 link between them, so any program that writes STL, OBJ or 3MF works.
 [Linked models](../user-guide/linked-models.md) has the details.
 
-Every command here is run by DreamCarve's test suite exactly as written,
-with two exports of the tray that the tests make in place of a modeling
-program's.
-
 ## The design
 
 A tray: a block 60 × 40 mm and 12 mm tall, with a pocket 40 × 20 mm in

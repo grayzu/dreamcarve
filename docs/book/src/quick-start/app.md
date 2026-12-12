@@ -12,12 +12,6 @@ operation and press **Export G-code**. After the coaster, three short
 sections add what the later quick starts teach: a second tool, a V-Carve
 and an inlay pair.
 
-Every value in this chapter is read from it by DreamCarve's test suite,
-which builds the four parts with those values and compares the programs
-with the ones the command-line quick starts write. Every picture is taken
-from the app by the same test suite, doing what the step says. If a step
-does not work for you, that is a bug.
-
 ## What you need
 
 - The DreamCarve app, `dreamcarve-app`. See

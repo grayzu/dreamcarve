@@ -53,6 +53,10 @@ under Reference.
 4. **No pasted output** in guidance, except a line the reader must
    compare with their own.
 
+The book uses no mdBook preprocessor for tabs (the maintainer's
+decision, 2026-12-13): the window is the page's main text, and the
+command-line route is one self-contained block at the end.
+
 ## Formatting
 
 - **Controls**: bold, exactly as on screen: **Export G-code**, **Max
