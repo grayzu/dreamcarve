@@ -573,3 +573,57 @@ fn rest_rough_slots_is_a_hint() {
         dc_job::Tier::Hint
     );
 }
+
+/// Capability 230 and acceptance 255 on the map: a chain of three, the
+/// 1/16 in end mill resting on the 1/8 in rest, exports through the
+/// safety pass (S23 to S27 and S37) and cuts something, and after all
+/// three the 0.4× coves (2.54 mm, wider than the 1/16 in bit and its
+/// leave) are cut to their floors.
+#[test]
+fn a_chain_of_three_exports_and_reaches_the_narrowest_coves() {
+    let mut project = map_project(true, SurfaceOrder::ByArea, ClearanceStrategy::Offset);
+    let smaller = Tool {
+        id: ToolId::new("t10"),
+        name: "1/16 end mill".into(),
+        diameter_mm: SMALL_MM / 2.0,
+        step_down_mm: Some(1.0),
+        ..small_tool(&project)
+    };
+    project.tools.push(smaller);
+    let Operation::SurfaceRough(rest) = project.operations[1].clone() else {
+        panic!("o2 is the rest");
+    };
+    project
+        .operations
+        .push(Operation::SurfaceRough(SurfaceRoughOp {
+            id: OperationId::new("o3"),
+            name: "Rough rest 2".into(),
+            tool: ToolId::new("t10"),
+            step_down_mm: Some(1.0),
+            rest_of: Some(OperationId::new("o2")),
+            ..rest
+        }));
+    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
+    let generated = built.generated.expect("no error, so generated");
+    let (last_mm, _) = cutting(toolpath_of(&generated, "o3"));
+    assert!(last_mm > 0.0, "the 1/16 in rest cuts nothing");
+    let all = cells(&cut(&project, &generated, 3));
+    for cove in coves().into_iter().filter(|c| c.width_mm < 0.5 * BIG_MM) {
+        let (x0, y0, x1, y1) = cove.rect();
+        let middle = Point::new(
+            (x0 + x1) / 2.0,
+            if cove.upper { y1 - 2.0 } else { y0 + 2.0 },
+        );
+        let (_, z) = all
+            .iter()
+            .min_by(|a, b| a.0.distance_to(middle).total_cmp(&b.0.distance_to(middle)))
+            .unwrap();
+        let floor_mm = THICKNESS_MM - cove.depth_mm + LEAVE_MM;
+        assert!(*z <= floor_mm + 0.05, "{cove:?}: {z}");
+    }
+}
