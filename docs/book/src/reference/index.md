@@ -39,6 +39,11 @@ These pages list; they do not teach. How to do a task is in the
 - [Command line](command-line.md): every `dreamcarve` command, option
   and exit code.
 
+## Limits
+
+- [Accuracy and limits](limits.md): file sizes, what is read, and how
+  close the results come.
+
 ## The app
 
 - [Keyboard shortcuts](../user-guide/keyboard.md)

@@ -101,6 +101,7 @@
   - [Keyboard shortcuts](user-guide/keyboard.md)
   - [Controllers and post-processors](reference/post-processors.md)
   - [Safety rules](reference/safety-rules.md)
+  - [Accuracy and limits](reference/limits.md)
 
 # Project
 
