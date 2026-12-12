@@ -300,6 +300,14 @@ walls, a tray or raised lettering, where a rough leaves its skin on
 every wall and floor and a finish's passes over them leave steps
 along the walls.
 
+After a rest rough ([Surface Rough: Rest
+roughing](surface-rough.md#rest-roughing)) the passes follow the
+walls and floors the rest rough opened as well as the rough's: the
+terraces are the first rough's, and an inlet counts as roughed where
+the rough or any rest rough after it reached it. An inlet no rough
+reached is still left alone. A Waterline's own rings read no rough,
+so they are the same with or without one.
+
 ![A Surface Finish of the tray with After roughing on, Walls and Floors ticked, in the Strategy group under Slope from and Slope to; beside it the toolpaths: a ring round the tray's outside, rings round the pocket's walls and over its floor, and the Parallel passes](figures/app/surface-finish-cleanup.png)
 
 **Which tool.** The cleanup is cut with the finish's own tool, and

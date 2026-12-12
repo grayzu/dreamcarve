@@ -258,6 +258,22 @@ before that; its changes are those under Unreleased.
   Rough's and Pocket's Direction now say that raster lines go back and
   forth whatever it is ([Profile](docs/book/src/user-guide/profile.md),
   [Surface Finish](docs/book/src/user-guide/surface-finish.md)).
+- **Rest roughing (0.7.1, project format 34).** A Surface Rough can
+  rest on an earlier one: with **Rest of** set (`rest_of` in the file,
+  left out when unset) it cuts, level by level, only what the earlier
+  rough's bit could not reach, with its own smaller bit: inlets
+  narrower than that bit and the corners its round leaves, each inlet
+  from the top of its material down, by area nearest first. Right-click
+  a Surface Rough and choose **Add rest rough** to make one in one step,
+  choosing only its bit. Chains work (1/4 in, then 1/8 in, then 1/16
+  in). It relies on the earlier rough for how much it cuts, never for
+  where it moves: below the stock top every move is a feed inside its
+  own areas, which the export safety pass checks (S37), and its
+  programs, the export, the setup sheet and Program Details say which
+  rough must be cut first. A finish's *After roughing* passes follow the
+  walls a rest rough opened. New: the error `surface_rest_of_invalid`
+  and the hint `rest_rough_slots` ([Surface
+  Rough](docs/book/src/user-guide/surface-rough.md#rest-roughing)).
 - **An inlay in a carved surface (0.7.1).** A V-Carve and an Inlay can
   be cut *on the model's surface*: every depth is measured straight
   down from the relief as its last Surface Finish cut it, the walls stay

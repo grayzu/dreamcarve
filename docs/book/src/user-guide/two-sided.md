@@ -255,7 +255,10 @@ leads, corners, last pass, start point, through-cut allowance and
 safe Z. Two settings are copied with a change, because the bottom is
 a mirror of the top: **Left** and **Right** of an open path swap, so
 both cut the same side of the line in the wood; and a rest Pocket's
-*rest of* names the twin of the Pocket it rests on. Climb stays climb.
+*rest of* names the twin of the Pocket it rests on, and a rest
+rough's the twin of the Surface Rough it rests on ([Rest
+roughing](surface-rough.md#rest-roughing)): copy the rough across
+before its rest. Climb stays climb.
 
 **Which kinds.** Surface Rough, Surface Finish, Profile, Pocket, Drill
 and Bore may have a twin. A V-Carve, an Engrave or an Inlay may not:

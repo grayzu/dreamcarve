@@ -58,6 +58,7 @@ and ball noses, and says so.
 | **Strategy** | **Clearance** | Offset | `clearance` | How each level is cleared: rings stepping in from the edge (`"offset"`), or parallel lines at an angle (`{ "raster": { "angle_deg": 45.0 } }`), as a [Pocket's](pocket.md#how-the-pocket-is-cleared) |
 | | **Direction** | Conventional | `direction` | `"conventional"` or `"climb"`: the sense of the rings along the walls. Raster lines are cut back and forth whatever it is, which the panel says under the field |
 | | **Stepover** | the tool's | `step_over_fraction` | Between the passes of a level, as a fraction of the bit's diameter; the distance is shown under the field |
+| | **Rest of** | None | `rest_of` | An earlier Surface Rough of the same models on the same side whose leftovers this one cuts with a smaller bit ([Rest roughing](#rest-roughing)). Absent from the file when None |
 | **Boundary** | **Boundary** | To the model's edge | `boundary` | Where it cuts ([below](#boundary)) |
 | | **Past the edge line** | 0 | `past_edge_mm` | In a two-sided project, with *To the model's edge*: how far below the model's edge line the cut goes round the model, to overlap the other side; less than 0 stops short ([Two-sided machining](two-sided.md#past-the-edge-line)). The row is under **Boundary** there, and anywhere else only while it is not 0, so a value that does nothing can be seen and cleared |
 | **Entry and leads** | **Entry** | Plunge | `entry` | How each level is reached: plunge, ramp or helix, as a Pocket's |
@@ -230,14 +231,16 @@ cuts only what the rough before it could not reach.
 inlets it left marked, and after the 1/8 in rest rough. -->
 
 **Making one.** Right-click a Surface Rough in the list and choose
-**Add rest rough**, then the smaller bit; the bits smaller than the
-rough's are listed first. The rest rough goes straight after the rough,
-named after it with "rest", with every setting copied, *Rest of* set to
-the rough and *Order* set to *By area*. Undo removes it in one step.
-Its panel shows **Rest of**: the Surface Rough it rests on, any enabled
-Surface Rough before it on the same side with the same models, or
-*None* to make it a plain rough again. In a project file it is
-`rest_of`, the rough's id ([Project file](project-file.md)).
+**Add rest rough**, then a bit from the list that opens beside it: the
+end mills and ball noses, those smaller than the rough's first. The
+rest rough goes straight after the rough, named after it with "rest",
+with every setting copied, *Rest of* set to the rough and *Order* set
+to *By area*. Undo removes it in one step. **Rest of**, in the Strategy
+group, names the rough it rests on: *None*, or any enabled Surface Rough
+before it on the same side; choose *None* to make it a plain rough
+again, or set it on any Surface Rough by hand. In a project file it is
+`rest_of`, the rough's id, left out when it is not set ([Project
+file](project-file.md)).
 
 **What it cuts.** At each level of the earlier rough it works out what
 that rough's bit, with its *Leave across*, could reach, and cuts what is
@@ -247,6 +250,13 @@ each inlet is cut from the top of its material down. It does not take
 off the skin the earlier rough left on walls it reached (that is the
 finish's), and the stair over a flat too small for the earlier bit is
 the finish's too.
+
+**Time.** On a traced map about 300 × 200 mm with eight terraces, a
+1/4 in rough took 47 minutes by the estimate; its 1/8 in rest rough
+took 6 minutes more, where a full Surface Rough with the 1/8 in bit
+would take almost 6 hours. A rest rough does not reach where its own
+bit does not fit: what a Surface Finish with the same bit leaves, it
+leaves too, and only a smaller bit, a rest of the rest, reaches it.
 
 **Order and moves.** *By area* cuts one inlet at a time, all of its
 levels top down, then goes to the nearest next inlet. *By level* cuts

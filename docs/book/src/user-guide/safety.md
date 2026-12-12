@@ -505,6 +505,17 @@ programs are long. What the checks above promise for them, in short:
 - **Descents are fed as plunges** (S26, rule 11). A move that follows
   the surface down is slowed so the bit never goes down faster than the
   plunge rate.
+- **A rest rough moves only where it cuts** (S37). A rest rough
+  relies on the rough before it for how much it cuts, never for where
+  it moves: below the stock top every move is a feed inside its own
+  areas, it rises to safe Z between inlets, and a later level of an
+  inlet is entered from the level above, inside what it cut. The
+  safety pass checks every move of it, rapids too, against the areas it
+  cuts at each height, worked out again from the project. Run the rough
+  it names first: each of its programs says so in its header, and the
+  export, the setup sheet and *Program Details* say so too. Run alone
+  on uncut stock it still cuts nothing of the model, but its bit takes
+  the whole depth of stock at once.
 - **An update is never silent in a program** (S27). A program is always
   made from the model the project holds. If the model's file has changed
   and you have not taken it, `check`, `export`, the Export step and the
