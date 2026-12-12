@@ -200,6 +200,24 @@ mod tests {
         );
     }
 
+    /// US spelling (2026-12-12): no entry of the table has a word on
+    /// `test_support::BRITISH_SPELLINGS`.
+    #[test]
+    fn no_entry_is_in_british_spelling() {
+        let wrong: Vec<String> = StrKey::ALL
+            .iter()
+            .filter_map(|key| {
+                let found = crate::test_support::british_spellings(key.english());
+                (!found.is_empty()).then(|| format!("{}: {found:?}", key.key()))
+            })
+            .collect();
+        assert!(
+            wrong.is_empty(),
+            "these entries are in British spelling:\n{}",
+            wrong.join("\n")
+        );
+    }
+
     #[test]
     fn keys_and_variants_agree() {
         for &key in StrKey::ALL {
