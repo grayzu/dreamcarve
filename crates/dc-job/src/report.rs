@@ -151,7 +151,8 @@ pub fn export_report_lines(
 /// The controller notes `export` prints for `programs`, the rows of one
 /// export with `split`, in its order: the `G53` lift (#283), the tool
 /// length offset (capability 29), scaling (#320) and, for one program
-/// with `M6`, that the sender must stop at `M6` (#95). The setup sheet
+/// with `M6`, that the sender must stop at `M6` (#95), and what each
+/// rest rough assumes (rest-rough spec, capability 228). The setup sheet
 /// repeats them (capability 77b).
 #[must_use]
 pub fn notes(project: &Project, programs: &[ProgramSummary], split: ProgramSplit) -> Vec<String> {
@@ -167,6 +168,7 @@ pub fn notes(project: &Project, programs: &[ProgramSummary], split: ProgramSplit
     if single {
         notes.extend(m6_note(project, split, changes_tools));
     }
+    notes.extend(crate::summary::rest_assumptions(project));
     notes
 }
 

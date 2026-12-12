@@ -121,6 +121,22 @@ pub(super) fn chain_of(
     Ok(chain)
 }
 
+/// The first rough of `op`'s chain, or `op` when it rests on none: what
+/// a cleanup after it reads the levels and leaves of (capability 232).
+///
+/// # Errors
+///
+/// As [`chain_of`].
+pub(in crate::surface) fn root_of(
+    project: &Project,
+    op: &SurfaceRoughOp,
+) -> Result<SurfaceRoughOp, CamError> {
+    Ok(chain_of(project, op)?
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| op.clone()))
+}
+
 /// The levels of a rest rough (capability 226), highest first, each with
 /// its band, the index in `root` of the level at or below it: every one
 /// of `root`, the first rough's levels, and between each and the one

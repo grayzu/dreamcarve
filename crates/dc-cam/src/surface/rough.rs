@@ -1325,6 +1325,7 @@ fn check_level(setup: &Setup<'_>, op: &SurfaceRoughOp, level: &CutLevel) -> Resu
 }
 
 mod rest;
+pub(super) use rest::root_of;
 pub use rest::{RestCentres, surface_rest_centres};
 
 #[cfg(test)]

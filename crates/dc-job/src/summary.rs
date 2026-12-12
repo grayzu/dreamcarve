@@ -959,11 +959,31 @@ fn written(generated: &[EmitOp]) -> Vec<&EmitOp> {
         .collect()
 }
 
-/// What each enabled rest rough of `project` assumes (rest-rough spec,
-/// capability 228): not said yet.
+/// What each enabled rest rough of `project` assumes, in list order
+/// (rest-rough spec, capability 228 and S37): ``o3 `Rough rest` assumes
+/// o1 `Rough` was cut first``. *Program Details* lists these under the
+/// programs; `export` prints them and the setup sheet repeats them as
+/// notes ([`crate::report::notes`]).
 #[must_use]
-pub fn rest_assumptions(_project: &Project) -> Vec<String> {
-    Vec::new()
+pub fn rest_assumptions(project: &Project) -> Vec<String> {
+    project
+        .operations
+        .iter()
+        .filter_map(|op| match op {
+            Operation::SurfaceRough(rest) if rest.enabled => {
+                let rest_of = rest.rest_of.as_ref()?;
+                let rough = project.operations.iter().find(|o| o.id() == rest_of)?;
+                Some(format!(
+                    "{} `{}` assumes {} `{}` was cut first",
+                    rest.id,
+                    rest.name,
+                    rough.id(),
+                    rough.name()
+                ))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The operations of `project` that are left out of every program

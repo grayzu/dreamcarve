@@ -504,8 +504,13 @@ pub fn finish_outside_rough(project: &Project) -> Vec<FinishOutsideRough> {
         let mut cleared = Vec::new();
         for earlier in project.operations.iter().take(index) {
             match earlier {
+                // A rest rough cuts only inside what its rough's level
+                // areas hold, which that rough's bounds count already;
+                // its own bounds would count stock it never cuts
+                // (rest-rough spec, capability 232).
                 Operation::SurfaceRough(rough)
                     if rough.enabled
+                        && rough.rest_of.is_none()
                         && rough.targets.iter().any(|t| finish.targets.contains(t)) =>
                 {
                     roughs.push(rough.id.clone());

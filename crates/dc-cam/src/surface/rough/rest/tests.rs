@@ -609,9 +609,18 @@ fn the_cleanup_after_a_rest_follows_the_walls_it_opened() {
             .push(Operation::SurfaceFinish(finish.clone()));
         let cell_mm = crate::surface::surface_finish_cell_mm(&project, &finish).unwrap();
         let (toolpath, _) = crate::surface::cleanup::generate(&project, &finish, cell_mm).unwrap();
-        cut_points(&toolpath)
-            .into_iter()
-            .filter(|p| (20.0..=24.0).contains(&p.x) && (11.0..=39.0).contains(&p.y))
+        // The cutting moves that run in the slot, between its walls and
+        // past its ends' corners.
+        toolpath
+            .moves
+            .windows(2)
+            .filter(|w| w[1].is_cut())
+            .map(|w| (w[0].to, w[1].to))
+            .filter(|(a, b)| {
+                [a, b].iter().all(|p| (20.0..=24.0).contains(&p.x))
+                    && a.y.max(b.y) > 15.0
+                    && a.y.min(b.y) < 35.0
+            })
             .collect::<Vec<_>>()
     };
     let with_rest = cleaned(true);
@@ -619,10 +628,10 @@ fn the_cleanup_after_a_rest_follows_the_walls_it_opened() {
     // Its center 1.65 mm off a wall: within the rest's reach (its
     // centers, 21.8875 to 22.1125, grown by the difference of the two
     // clearances, and the slack).
-    for p in &with_rest {
+    for (a, b) in &with_rest {
         assert!(
-            (p.x - 22.0).abs() <= 0.36,
-            "a cleanup pass at {p:?} is past what the rest reached"
+            (a.x - 22.0).abs() <= 0.36 && (b.x - 22.0).abs() <= 0.36,
+            "a cleanup pass from {a:?} to {b:?} is past what the rest reached"
         );
     }
     assert_eq!(cleaned(false), [], "no rough entered the slot");
