@@ -19,6 +19,7 @@ use crate::{load, save, validate};
 use std::path::{Path, PathBuf};
 
 mod mirror;
+mod tabs;
 
 /// The keys this sub-phase adds to a file, each as a file writes it. A
 /// polygon's `"sides": 6` is a shape's and is not one of them.
@@ -231,7 +232,12 @@ fn a_top_operation_and_tab_save_no_side() {
         "{bottom}"
     );
     assert_eq!(bottom.matches("\"face\"").count(), 2);
-    assert_eq!(load(bottom.as_bytes()).unwrap().project, project);
+    // Read again, a drawn shape's Profile tab is the shape's two-sided
+    // tab (twins-and-through capability 235); the operation is as saved.
+    let loaded = load(bottom.as_bytes()).unwrap().project;
+    assert_eq!(loaded.operations, project.operations);
+    assert!(loaded.tabs.is_empty());
+    assert_eq!(loaded.model_tabs.len(), 1);
 }
 
 /// `each_kind!`: every kind of operation has a side, which

@@ -634,6 +634,7 @@ fn tabs_add_list_and_clear_a_model_tab_as_the_window_does() {
         y_mm: 0.0,
         width_mm: dc_project::MODEL_TAB_WIDTH_MM,
         thickness_mm: dc_project::MODEL_TAB_THICKNESS_MM,
+        shape: dc_project::TabShape::Rect,
     };
     let added = dc_app::Command::AddModelTab(tab.clone())
         .apply(&project)
@@ -708,15 +709,9 @@ fn tabs_add_list_and_clear_a_model_tab_as_the_window_does() {
         },
     );
     let path = write_project(&dir, "ball.dcv", &with_shape);
+    // A drawn shape takes one now (twins-and-through capability 232): see
+    // `tabs_on_a_drawn_shape_in_a_two_sided_project`.
     for (args, tab) in [
-        (
-            &["tabs", "add", "ball.dcv", "frame", "--at", "0,0"][..],
-            dc_project::ModelTab {
-                instance: InstanceId::new("frame"),
-                x_mm: 0.0,
-                ..tab.clone()
-            },
-        ),
         (
             &[
                 "tabs",
@@ -1035,4 +1030,125 @@ fn sides_copy_link_and_unlink_save_what_the_window_saves() {
     // Usage error: exit 2.
     let out = run(&dir, &["sides", "link", "q.dcv", profile.as_str()]);
     assert_eq!(out.status.code(), Some(2));
+}
+
+/// The project of the maintainer's test of 2026-12-13 made from a
+/// generated shape: the sample's rectangle in 12 mm stock cut from two
+/// sides, cut out by twin Profiles *To the middle* (allowance 0.15 mm),
+/// no tab.
+fn drawn_twins() -> Project {
+    let mut project = sample_project();
+    project.stock.thickness_mm = Some(12.0);
+    project.stock.sides = Sides::Two {
+        flip: Flip::FrontToBack,
+    };
+    if let Some(Operation::Profile(p)) = project.operations.first_mut() {
+        p.tabs = None;
+        p.depth = Some(Depth::Middle);
+        p.through_cut_allowance_mm = 0.15;
+    }
+    dc_job::twins::copy_to_other_side(&project, &OperationId::new("o1"), true)
+        .expect("a twin")
+        .0
+}
+
+/// Twins-and-through capabilities 232 and 236, acceptance 259 and 262:
+/// in a two-sided project `tabs add` puts a tab on a drawn shape as on a
+/// model, 8 mm wide and as thick as the stock's default by default, with
+/// a shape; `tabs place --count` places the shape's tabs on the outlines
+/// the Profile cuts, as *Add evenly* does, and refuses `--height`; `tabs
+/// list` says the bridge each leaves; and `check` then finds the part
+/// held, with no tab that nothing crosses.
+#[test]
+fn tabs_on_a_drawn_shape_in_a_two_sided_project() {
+    let dir = work_dir("sides_cli_drawn_tabs");
+    let project = drawn_twins();
+    let path = write_project(&dir, "plate.dcv", &project);
+    let out = run(&dir, &["tabs", "add", "plate.dcv", "i1", "--at", "25,0"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let tab = dc_project::ModelTab {
+        id: dc_project::TabId::new("tab1"),
+        instance: InstanceId::new("i1"),
+        profile: 0,
+        x_mm: 25.0,
+        y_mm: 0.0,
+        width_mm: dc_project::SHAPE_TAB_WIDTH_MM,
+        thickness_mm: 3.0,
+        shape: dc_project::TabShape::Rect,
+    };
+    let added = dc_job::sides::add_model_tab(&project, &tab).unwrap();
+    assert_eq!(saved(&path), as_saved(&added));
+
+    let out = run(
+        &dir,
+        &[
+            "tabs",
+            "add",
+            "plate.dcv",
+            "Rectangle 1",
+            "--at",
+            "25,30",
+            "--width",
+            "6",
+            "--thickness",
+            "2",
+            "--shape",
+            "smooth",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let more = dc_job::sides::add_model_tab(
+        &added,
+        &dc_project::ModelTab {
+            id: dc_project::TabId::new("tab2"),
+            y_mm: 30.0,
+            width_mm: 6.0,
+            thickness_mm: 2.0,
+            shape: dc_project::TabShape::Smooth,
+            ..tab.clone()
+        },
+    )
+    .unwrap();
+    assert_eq!(saved(&path), as_saved(&more));
+
+    // `--height` is a one-sided tab's; here it is refused.
+    let out = run(
+        &dir,
+        &["tabs", "place", "plate.dcv", "o1", "--count", "2", "--height", "3"],
+    );
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert!(stderr(&out).contains("--thickness"), "{}", stderr(&out));
+    assert_eq!(saved(&path), as_saved(&more), "nothing is written");
+
+    let path = write_project(&dir, "plate.dcv", &project);
+    let out = run(&dir, &["tabs", "place", "plate.dcv", "o1", "--count", "4"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let placed = saved(&path);
+    assert!(placed.tabs.is_empty(), "{:?}", placed.tabs);
+    let evenly = dc_job::sides::model_tabs_evenly(
+        &project,
+        &InstanceId::new("i1"),
+        4,
+        dc_project::SHAPE_TAB_WIDTH_MM,
+        3.0,
+    )
+    .unwrap();
+    assert_eq!(placed.model_tabs, evenly, "as Add evenly places them");
+
+    let out = run(&dir, &["tabs", "list", "plate.dcv"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let listed = stdout(&out);
+    assert!(listed.contains("BRIDGE_MM"), "{listed}");
+    let row = listed
+        .lines()
+        .find(|line| line.starts_with(&format!("{} ", evenly[0].id)))
+        .unwrap_or_else(|| panic!("{listed}"));
+    assert!(row.split_whitespace().any(|cell| cell == "3"), "{row}");
+
+    let out = run(&dir, &["check", "plate.dcv"]);
+    let said = stderr(&out);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    for code in ["shape_loose", "tab_not_crossed", "would leave"] {
+        assert!(!said.contains(code), "{code}: {said}");
+    }
 }
