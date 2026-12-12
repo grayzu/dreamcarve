@@ -171,7 +171,7 @@ fn the_sheet_waits_for_units() {
     );
     assert!(
         sheet
-            .query_by_label_contains("does not say whether its numbers are millimetres")
+            .query_by_label_contains("does not say whether its numbers are millimeters")
             .is_some(),
         "the reason is written under Units"
     );
@@ -208,13 +208,13 @@ fn the_sheet_waits_for_units() {
     // The five units, in a dropdown: an STL may be modelled in any.
     h.get_by_role_and_label(Role::ComboBox, "Units").click();
     h.run();
-    for units in ["Millimetres", "Centimetres", "Metres", "Inches", "Feet"] {
+    for units in ["Millimeters", "Centimeters", "Meters", "Inches", "Feet"] {
         assert!(
             h.query_by_role_and_label(Role::Button, units).is_some(),
             "{units} is offered"
         );
     }
-    h.get_by_role_and_label(Role::Button, "Millimetres").click();
+    h.get_by_role_and_label(Role::Button, "Millimeters").click();
     h.run();
     let sheet = h.get_by_role(Role::Dialog);
     assert!(
@@ -470,7 +470,7 @@ fn properties_show_size_top_turn_and_source() {
     // How it stands can be chosen again: inches, another axis, the flip.
     assert_eq!(
         h.get_by_role_and_label(Role::ComboBox, "Units").value(),
-        Some("Millimetres".to_owned())
+        Some("Millimeters".to_owned())
     );
     h.get_by_role_and_label(Role::Switch, "Flip over").click();
     h.run();

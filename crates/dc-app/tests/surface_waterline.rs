@@ -198,5 +198,8 @@ fn the_direction_help_is_each_strategys_own() {
         assert!(!said.contains("halves the travel"), "{said}");
     }
     assert!(waterline.contains("clockwise round a boss"), "{waterline}");
-    assert!(scallop.contains("anticlockwise round a dome"), "{scallop}");
+    assert!(
+        scallop.contains("counterclockwise round a dome"),
+        "{scallop}"
+    );
 }

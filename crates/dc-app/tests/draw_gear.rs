@@ -145,7 +145,7 @@ fn names(names: &[&str]) -> Vec<String> {
 fn gear_previews_and_commits() {
     let mut app = armed();
     let armed_bar = bar(&app);
-    assert_eq!(armed_bar.prompt, "Click the centre");
+    assert_eq!(armed_bar.prompt, "Click the center");
     let mut expected_fields = vec![SizeField::X, SizeField::Y];
     expected_fields.extend(OPTIONS);
     assert_eq!(fields(&app), expected_fields, "a flat crest has no radius");
@@ -264,7 +264,7 @@ fn gear_options_are_set_before_placing() {
     assert!(!row_of(&app, SizeField::Teeth).pinned);
     assert_eq!(text_of(&app, SizeField::Bore), "6");
     // None of it took a point.
-    assert_eq!(bar(&app).prompt, "Click the centre");
+    assert_eq!(bar(&app).prompt, "Click the center");
     assert!(app.project().instances.is_empty());
 
     click(&mut app, pt(60.0, 60.0));

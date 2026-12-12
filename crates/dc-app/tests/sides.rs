@@ -1379,7 +1379,7 @@ fn centre_in_thickness_is_one_undo_step() {
         "1.00 mm of stock above the model, 5.00 mm below it"
     );
     let label = harness.run(dc_app::models::centre(&section)).unwrap();
-    assert_eq!(label, "Centre “Ball” in the thickness");
+    assert_eq!(label, "Center “Ball” in the thickness");
     let placed = &harness.app.project().instances[0];
     // The six-cornered ball is widest half way up: 3 mm each way.
     assert_eq!(placed.z_top_mm, Some(23.0));
@@ -1395,7 +1395,7 @@ fn centre_in_thickness_is_one_undo_step() {
     ));
     assert_eq!(
         harness.app.undo().as_deref(),
-        Some("Centre “Ball” in the thickness")
+        Some("Center “Ball” in the thickness")
     );
     assert_eq!(*harness.app.project(), project);
     harness.app.redo().unwrap();

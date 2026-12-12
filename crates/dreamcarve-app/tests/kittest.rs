@@ -1133,7 +1133,7 @@ fn floating_controls_never_cover_the_stock_at_fit() {
         "Z (mm)",
         "stock top",
         "Screw holes, Cut out",
-        "Grey: rapids",
+        "Gray: rapids",
     ]
     .iter()
     .flat_map(|label| text_rects(&h, label))
@@ -6229,7 +6229,7 @@ fn keyboard_shortcuts_reach_their_commands() {
         (
             egui::Modifiers::SHIFT,
             egui::Key::R,
-            "Rotate “square” 90° anticlockwise",
+            "Rotate “square” 90° counterclockwise",
             Key::RotateAnticlockwise,
         ),
         (

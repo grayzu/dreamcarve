@@ -67,7 +67,7 @@ fn centre_on_stock() {
     assert_eq!(after.stock, before.stock, "the stock stays");
     assert_eq!(
         harness.app.undo_label(),
-        Some("Centre 2 shapes on stock"),
+        Some("Center 2 shapes on stock"),
         "one undo step"
     );
     harness.app.undo();

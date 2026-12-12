@@ -1418,12 +1418,12 @@ fn centre_in_thickness_is_in_a_models_properties() {
         says(&h, "2.00 mm of stock above the model"),
         "the read-back"
     );
-    h.get_by_role_and_label(Role::Button, "Centre in thickness")
+    h.get_by_role_and_label(Role::Button, "Center in thickness")
         .click();
     run_or_settle(&mut h);
     assert_eq!(
         h.state().app().undo_label(),
-        Some("Centre “Ball” in the thickness")
+        Some("Center “Ball” in the thickness")
     );
     assert!(says(
         &h,

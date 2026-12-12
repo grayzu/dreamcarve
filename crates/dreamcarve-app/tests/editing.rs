@@ -1110,7 +1110,7 @@ fn align_and_distribute_from_properties_and_the_menu() {
 
     // Distribute, with three or more; and the Arrange menu's rows.
     assert!(
-        h.query_by_role_and_label(Role::Button, "Distribute vertically by centres")
+        h.query_by_role_and_label(Role::Button, "Distribute vertically by centers")
             .is_some()
     );
     h.get_by_role_and_label(Role::Button, "Arrange").click();
@@ -1118,7 +1118,7 @@ fn align_and_distribute_from_properties_and_the_menu() {
     h.get_by_role_and_label(Role::Button, "Distribute").click();
     h.run_steps(8);
     assert!(
-        h.query_by_role_and_label(Role::Button, "Vertically by Centres")
+        h.query_by_role_and_label(Role::Button, "Vertically by Centers")
             .is_some()
     );
     h.key_press(egui::Key::Escape);
@@ -1950,7 +1950,7 @@ fn the_origin_is_chosen_and_changes_are_about_it() {
     h.run_steps(8);
     let before = box_of(&h, "i4");
     assert_eq!(h.state().app().prefs().origin, Origin::Centre);
-    let centre = h.get_by_role_and_label(Role::RadioButton, "Origin: Centre");
+    let centre = h.get_by_role_and_label(Role::RadioButton, "Origin: Center");
     assert_eq!(
         centre.accesskit_node().toggled(),
         Some(eframe::egui::accesskit::Toggled::True)
@@ -1980,7 +1980,7 @@ fn the_origin_is_chosen_and_changes_are_about_it() {
         .find(|node| {
             node.accesskit_node()
                 .label()
-                .is_some_and(|label| label.starts_with("Rotate 90° Anticlockwise"))
+                .is_some_and(|label| label.starts_with("Rotate 90° Counterclockwise"))
         })
         .expect("Arrange has the turn")
         .click();

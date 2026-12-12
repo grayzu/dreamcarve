@@ -555,7 +555,7 @@ fn escape_takes_back_the_first_point() {
     let reply = click(&mut app, 40.0, 50.0);
     assert_eq!(
         reply.refused.as_deref(),
-        Some("Select shapes to rotate, flip or centre them")
+        Some("Select shapes to rotate, flip or center them")
     );
     assert_eq!(app.project().instances.len(), 1);
 }
