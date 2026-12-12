@@ -11,7 +11,7 @@ rules, with a picture of each one.
 The rules apply to the outlines of one operation's targets. A shape cut by
 an operation of its own has nothing around it there, so it is a part.
 Holes get no tabs by default, so a part and its holes are best cut in
-one operation; see [Parts with holes](tabs.md#parts-with-holes).
+one operation; see [Parts with holes](../reference/operations/tabs.md#parts-with-holes).
 
 ## Checks when `init` reads an SVG
 

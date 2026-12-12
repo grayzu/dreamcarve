@@ -158,7 +158,7 @@ dreamcarve check coaster.dcv --preview coaster-preview.svg
   tabs has them: a Profile, and an Inlay's cut-out.
 - Each pass starts at a circle the size of the bit, with a tick one bit
   diameter long pointing the way the cut goes. This is where `at_distances`
-  tabs are measured from ([Tabs: at distances along the outline](../user-guide/tabs.md#at-distances-along-the-outline)).
+  tabs are measured from ([Tabs: at distances along the outline](operations/tabs.md#at-distances-along-the-outline)).
   A V-Carve, an Inlay's carve and a Photo V-Carve change depth all along
   their cut, so they have a circle where the bit comes down into the
   work and none where the cut only goes deeper: a Photo V-Carve has one

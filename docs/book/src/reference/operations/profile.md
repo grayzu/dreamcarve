@@ -105,7 +105,7 @@ edges of the ring keep the size you drew.
 This is decided among one operation's targets only. A hole cut by an
 operation of its own is a part to that operation, so cut it `"inside"`.
 `tabs place` puts no tabs on holes unless you ask for them, so one
-operation can cut a part and its holes: see [Tabs](../../user-guide/tabs.md#parts-with-holes).
+operation can cut a part and its holes: see [Tabs](tabs.md#parts-with-holes).
 
 A 100 × 50 mm rectangle cut outside with a 6.35 mm bit gives a tool path
 106.35 × 56.35 mm across its center line; cut inside, 93.65 × 43.65 mm.
@@ -871,7 +871,7 @@ conveniences `"auto"` allows:
 
 - A tab request's `at_distances` count from the start, and `count` spaces
   its tabs from it: the first of four is an eighth of the way round
-  ([Tabs: tab requests](../../user-guide/tabs.md#tab-requests)). Tabs already placed stay
+  ([Tabs: tab requests](tabs.md#tab-requests)). Tabs already placed stay
   where they are.
 - A [lead](#leads) arrives at the start, at the largest size that fits
   there, or is left off with `lead_dropped` (reason `no_room`); it is not
@@ -950,7 +950,7 @@ These still give a safe program. `check` and `export` print each one as
 | "tool ... does not fit ..." | The bit does not fit inside the shape; that shape is not cut. |
 | "... asks for Alternate direction, but it cuts no open path ..." | `alternate_direction_unused`: the Profile cuts closed outlines only, which are cut one way round. See [Alternate direction](#alternate-direction). |
 | "... is the same outline in the same place as ..." | Two shapes are the same outline, or the same open path in either direction, in the same place; the second is not cut. |
-| "tabs on ...", "the tab top is ...", "tab ... is on ..." | See [Tabs](../../user-guide/tabs.md#warnings). |
+| "tabs on ...", "the tab top is ...", "tab ... is on ..." | See [Tabs](tabs.md#warnings). |
 | "there is no room for a `helix` entry ...", "the helix entry in ... is ... smaller than ..." | See [Entry](#entry), "When it does not fit". |
 | "the lead arc on ... is ... smaller than ...", "there is no room for a lead-in arc ..." | See [Leads](#leads). |
 | "the tool paths of ... and ... cut into each other" | Two shapes are closer than the bit needs to cut between them, so cutting one gouges the other. See below. |

@@ -153,7 +153,7 @@ warn when it is probably wrong; `check` and `export` print them.
   both operations, the shape and the innermost tabbed outline round it.
   Move the later operation before the Profile, or, for a hole, cut it in
   the same operation as its part, which cuts holes first ([Tabs: parts
-  with holes](tabs.md#parts-with-holes)). A shape inside an outline the
+  with holes](../reference/operations/tabs.md#parts-with-holes)). A shape inside an outline the
   tabbed Profile cuts free with no tab, such as a hole's slug, warns
   `cut_inside_freed_part` instead.
 - **`tool_change_avoidable`.** When one tool's operations are separated by
