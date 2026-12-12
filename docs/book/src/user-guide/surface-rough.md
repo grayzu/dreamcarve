@@ -218,6 +218,71 @@ surface operation keeps:
 This is outlines and heights, worked out again by the safety pass
 before every export (S25, [Safety](safety.md) rule 17).
 
+## Rest roughing
+
+A big bit roughs fast but cannot enter an inlet narrower than itself,
+or the corner its round leaves. A second Surface Rough with a smaller
+bit over the whole model cuts those too, but it clears everything
+again, level by level, and takes many times longer. A **rest rough**
+cuts only what the rough before it could not reach.
+
+<!-- TODO(v0.7.1 pictures): a layered map after the 1/4 in rough, the
+inlets it left marked, and after the 1/8 in rest rough. -->
+
+**Making one.** Right-click a Surface Rough in the list and choose
+**Add rest rough**, then the smaller bit; the bits smaller than the
+rough's are listed first. The rest rough goes straight after the rough,
+named after it with "rest", with every setting copied, *Rest of* set to
+the rough and *Order* set to *By area*. Undo removes it in one step.
+Its panel shows **Rest of**: the Surface Rough it rests on, any enabled
+Surface Rough before it on the same side with the same models, or
+*None* to make it a plain rough again. In a project file it is
+`rest_of`, the rough's id ([Project file](project-file.md)).
+
+**What it cuts.** At each level of the earlier rough it works out what
+that rough's bit, with its *Leave across*, could reach, and cuts what is
+left, with its own bit, inside its own area at that level. Between two
+of the earlier rough's levels it adds levels of its own step-down, so
+each inlet is cut from the top of its material down. It does not take
+off the skin the earlier rough left on walls it reached (that is the
+finish's), and the stair over a flat too small for the earlier bit is
+the finish's too.
+
+**Order and moves.** *By area* cuts one inlet at a time, all of its
+levels top down, then goes to the nearest next inlet. *By level* cuts
+every inlet at a level before going down. Between inlets the bit goes
+to safe Z and moves there. An inlet's first level is entered from safe
+Z with the *Entry* setting; each later level of it is plunged one step
+at the plunge rate from the level above, inside what that level cut.
+
+**Run the rough first.** A rest rough relies on the rough before it for
+how much it cuts, never for where it moves: every move below the stock
+top is a feed inside its own areas, so run alone on uncut stock it
+would still cut nothing of the model, but its bit would be overloaded.
+Each program that holds it, the export's notes, the setup sheet and
+*Program Details* say so: ``o2 `Rough rest` assumes o1 `Rough` was cut
+first``. The safety pass checks every move of it (rule S37, [Safety](safety.md)).
+
+**Slots.** Where an inlet is barely wider than the bit (less than 1.1
+times its diameter), the bit cuts with its whole width. The hint
+`rest_rough_slots` says how many inlets and how deep; the tool's own
+feed and step-down are used, so check they suit a full-width cut.
+
+**Chains.** A rest rough may rest on a rest rough: a 1/4 in rough, a
+1/8 in rest of it, then a 1/16 in rest of that. Each cuts only what
+none before it in the chain reached.
+
+**After it.** A Surface Finish's *After roughing* passes ([Surface
+Finish](surface-finish.md)) clean the walls and floors the rest rough
+opened, as they clean the rough's. With two sides, a rest rough's twin
+rests on its rough's twin; copy the rough to the other side first.
+
+Its problems: *Rest of* that is not an earlier enabled Surface Rough of
+the same models on the same side is an error
+(`surface_rest_of_invalid`); a bit no smaller than the earlier rough's
+reaches nothing left (`rest_of_clears_nothing`, a warning; it cuts
+nothing).
+
 ## What it will not do
 
 - **Cut under an overhang.** It cuts from above. What is under an
