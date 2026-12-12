@@ -374,7 +374,7 @@ picture in or make the stock bigger ([Photo V-Carve: the picture's edge
 and the stock](photo-v-carve.md#the-pictures-edge-and-the-stock)).
 
 The safety pass adds two errors of its own for a Photo V-Carve's
-program, S19: "emitted line … takes operation …'s V-bit to (…, …) mm,
+program, rule 16: "emitted line … takes operation …'s V-bit to (…, …) mm,
 outside its picture or deeper than its max_depth_mm; …" and "emitted line
 … moves operation …'s V-bit between two grooves as a rapid or away from
 its link height; …". DreamCarve's own programs never fail them; a

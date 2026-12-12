@@ -374,7 +374,7 @@ that band, where its bit would only touch air the earlier Pocket cleared.
 
 **Safety.** A rest machining Pocket is checked exactly as any Pocket: its cut
 stays inside its own shape, the stock to leave off the walls and out of every
-island (safety rule S14). If the earlier Pocket's settings were wrong,
+island (safety rule 12). If the earlier Pocket's settings were wrong,
 the rest machining Pocket cuts more air or leaves material; it never cuts outside
 the shape.
 
@@ -453,7 +453,7 @@ block fits; with `"t_bone"` each notch runs along a 40 mm edge instead.
 Before a Pocket's toolpath is handed to the post-processor, DreamCarve
 sweeps the bit along every cutting move and checks that the swept area
 stays inside the pocket, the stock to leave off its walls, and out of every
-island (safety rule S9), and that
+island (safety rule 12), and that
 it stays on the stock. Ramp and helix moves are checked on the bit's
 center, which must stay in the tool-center area: the same rule, measured
 the cheap way. A corner relief notch cuts past the walls on purpose, so

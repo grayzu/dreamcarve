@@ -372,7 +372,7 @@ depth it reaches **half its width** past the picture, `W / 2`. The rest
 of the bit's cone, above the cut, reaches up to the bit's radius past
 it. That is why `init` puts the picture 10 mm in from the stock's edge.
 
-The rule that keeps every cut on the stock (S7, [Safety](safety.md),
+The rule that keeps every cut on the stock ([Safety](safety.md),
 rule 9) holds each groove to the stock at the width it is cut at the
 stock top. A picture placed so close to the edge that a dark groove would
 run off it is refused, naming the edge and how far past it the groove
@@ -480,7 +480,7 @@ gradient.dcv: 1 error(s), 0 warning(s)
 
 The picture itself is on the stock, but its left edge is black, carved
 1.5 mm deep, and a groove there is 1.732 mm wide: half of it, 0.866 mm,
-is past the edge (S7). Move the picture in, or make the stock bigger. Put
+is past the edge (safety rule 9). Move the picture in, or make the stock bigger. Put
 it back:
 
 <!-- doc-test: edit gradient.dcv -->
@@ -544,7 +544,7 @@ the darkest grooves:
 "line_spacing_fraction": 1.1,
 ```
 
-**A groove off the picture, or a rapid between grooves (S19).** The
+**A groove off the picture, or a rapid between grooves (rule 16).** The
 last check is on the written program, and DreamCarve's own programs
 always pass it: every groove stays inside the picture, between the start
 plane and `max_depth_mm` below it, and every move between two grooves is
@@ -559,16 +559,16 @@ is a bug in DreamCarve: report it, with the project.
 Every Photo V-Carve program passes the [safety](safety.md) rules. Those
 that matter most here:
 
-- **S19, the grooves stay in the picture** ([Safety](safety.md), rule
-  16): every cut stays inside the picture's footprint and between the
+- **Rule 16, the grooves stay in the picture** ([Safety
+  rules](../reference/safety-rules.md)): every cut stays inside the picture's footprint and between the
   start plane and `max_depth_mm` below it, and every move between grooves
   is a feed move at `stepover_retract_mm` above the start plane.
-- **S17, the shank stays out** (rule 14): the bit's flank is engaged no
+- **Rule 14, the shank stays out**: the bit's flank is engaged no
   deeper than its cone, counted from the start plane when an earlier
   Pocket or V-Carve floor clears it, and from the stock top otherwise.
   The picture's edge is not a wall: the groove may run past it by half
-  its width, which S7 keeps on the stock.
-- **S7, the cut stays on the stock** (rule 9): each groove, widened to its
+  its width, which rule 9 keeps on the stock.
+- **Rule 9, the cut stays on the stock**: each groove, widened to its
   width at the stock top.
 
 ## Errors

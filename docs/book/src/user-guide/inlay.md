@@ -1065,7 +1065,7 @@ floor's slope high, and warns `inlay_floor_stepped` when they are over
 half the glue gap. A smaller step-over leaves smaller steps.
 
 The export safety pass holds every move of the female's programs to the
-carved surface it makes again from the project (S35).
+carved surface it makes again from the project (safety rule 18).
 
 <!-- TODO(v0.7.1 pictures): the star inlaid into the lens: the female's
 pocket in Preview over the finished relief. -->
@@ -1159,7 +1159,7 @@ After the glue-up the plug is solid to the stock top over its
 **footprint** (the male's band edge, where the cut-out freed it).
 Every program after it is checked against that: a rapid that would pass
 through the plug below the stock top is refused, whatever was cut there
-before (S34). `export --glue-up before` or `--glue-up after` writes one
+before (safety rule 19). `export --glue-up before` or `--glue-up after` writes one
 part of the stock's programs; everything is still built and checked.
 
 ### The flush-up
@@ -1202,7 +1202,7 @@ its own board: the female's against the stock, the male's against the
 male board, its thickness, its size and its origin. So a male program
 may go no lower than the male board's bottom (the cut-out's own
 allowance below it) and stays on the male board's rectangle. Rule 14
-(S17) holds the V-bit's cone to its board's own material: the
+holds the V-bit's cone to its board's own material: the
 design for the female, its near parts merged as the generator merges
 them; the surround (the band and the design's holes) for the male, with the start plane `depth_mm − glue_gap_mm` below the male board's top and
 the flank engaged from that top. When a clearing pass cuts the male's

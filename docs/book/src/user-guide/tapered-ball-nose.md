@@ -427,8 +427,8 @@ field:
 | `v_carve_needs_v_bit` | A Photo V-Carve with a tapered ball nose: its depth follows a V-bit's angle. | Use a V-bit. |
 | `countersink_needs_v_bit` | A countersink with a tapered ball nose: its seat is a cone by purpose. | Use a V-bit. |
 | `cutter_not_flat`, `clearing_needs_end_mill` | A tapered ball nose as the tool of an Outside, Inside, Left or Right Profile, a Pocket or an Inlay's cut-out (`cutter_not_flat`), or of a clearing pass (`clearing_needs_end_mill`). | Use a flat end mill there. |
-| Safety rule 14 (S17) | A program, edited or wrong, takes the bit's profile through a wall or its flank past the cutting height. DreamCarve's own programs never fail it. | Export again; report it if it persists. |
-| Safety rule 9 (S7) | A cut would take the bit's widest cut past the stock's edge. | Move the design in from the edge. |
+| Safety rule 14 | A program, edited or wrong, takes the bit's profile through a wall or its flank past the cutting height. DreamCarve's own programs never fail it. | Export again; report it if it persists. |
+| Safety rule 9 | A cut would take the bit's widest cut past the stock's edge. | Move the design in from the edge. |
 
 The warnings it adds, `tapered_corners_softened`, `inlay_rounded_for_bit`,
 `inlay_glue_gap_below_ball` and `inlay_plug_depth_below_ball`, are above

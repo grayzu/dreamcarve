@@ -402,7 +402,7 @@ never cuts on both boards.
     or a cycle, or it is a rapid below the retract height. DreamCarve's
     own countersinks never fail it; a failure is a bug to report.
 16. **A photo's grooves stay in its picture, and the moves between them
-    are fed (S19).** A [Photo V-Carve](photo-v-carve.md)'s limits are
+    are fed.** A [Photo V-Carve](photo-v-carve.md)'s limits are
     worked out again from the project, never from the toolpath: the
     picture's footprint, the start plane `start_depth_mm` below the stock
     top, `max_depth_mm` below that, and the **link height**, the height
@@ -435,7 +435,7 @@ never cuts on both boards.
     height; …``. DreamCarve's own Photo V-Carves never fail it; a failure
     is a bug to report.
 17. **A surface operation stays above its floor, out of its model and
-    out of what it must keep (S23 to S25).** A Surface Rough's and a
+    out of what it must keep.** A Surface Rough's and a
     Surface Finish's limits are worked out again from the project, never
     from the toolpath: the model as it stands on the stock, the
     operation's floor, where its boundary lets the bit go, and what it
@@ -485,27 +485,30 @@ It also checks that:
   (an arc that would not be is written as short straight moves, with a
   warning).
 
+Rules 18 to 25, for carving on a surface, glue-ups and two sides, are
+in [Safety rules](../reference/safety-rules.md#rules-for-3d-work-glue-ups-and-two-sides),
+which lists every rule by its number.
+
 ## 3D work
 
 A Surface Rough and a Surface Finish carve a model's whole top, and the
 programs are long. What the checks above promise for them, in short:
 
-- **Never below the stock bottom or the floor** (S23, rule 1 and rule
-  17). A model that reaches below the stock is cut only to the stock's
+- **Never below the stock bottom or the floor** (rules 1 and 17). A model that reaches below the stock is cut only to the stock's
   bottom, with a warning; in a recess, no lower than the Pocket's floor;
   over a tab, no lower than the tab's top; beside a heightmap, no lower
   than its edge's height.
-- **The bit stays out of the model** (S24, rule 17). Every line of a
+- **The bit stays out of the model** (rule 17). Every line of a
   finish is read again against the model with the bit's own shape,
   every 0.03 mm, and a rough's lines against the area each level may
   clear. The only slack is the rounding of the program's last decimal
   place.
-- **Kept material is kept** (S25, rule 17): shapes named to keep out
+- **Kept material is kept** (rule 17): shapes named to keep out
   of, other models, a recess's walls, everything outside the boundary.
-- **Descents are fed as plunges** (S26, rule 11). A move that follows
+- **Descents are fed as plunges** (rule 11). A move that follows
   the surface down is slowed so the bit never goes down faster than the
   plunge rate.
-- **An update is never silent in a program** (S27). A program is always
+- **An update is never silent in a program** (rule 20). A program is always
   made from the model the project holds. If the model's file has changed
   and you have not taken it, `check`, `export`, the Export step and the
   Warnings drawer say so (`model_source_changed`); with *Update
@@ -547,7 +550,7 @@ A depth of **Through**, **Leave** or **To the middle**
 ([Operations in the app](operations.md#depth-a-number-through-leave-or-to-the-middle))
 is worked out from the thickness you set, by one function that the
 toolpaths, the preview, the simulation, the checks and the export all
-use (S32). Through goes to the thickness plus the through-cut
+use (rule 25). Through goes to the thickness plus the through-cut
 allowance and never further, so it meets the depth limit exactly. So
 **measure the stock**: a thickness set too large leaves a skin, and one
 set too small cuts into the spoilboard by the difference, never past
@@ -564,22 +567,22 @@ programs and the bottom side's. What DreamCarve checks for them:
   is up: a bottom-side program never goes below the bed the stock then
   lies on (by more than an operation's through-cut allowance), and its
   cutter stays out of the model as the model lies turned over.
-- **A program belongs to one side** (S28). No program holds moves of
+- **A program belongs to one side** (rule 21). No program holds moves of
   both sides; each says its side, and for the bottom side how the stock
   is turned, in two comment lines after its header. The safety pass
   reads those lines back from every written file.
-- **The bottom side is the mirror, exactly** (S30). One function turns
+- **The bottom side is the mirror, exactly** (rule 22). One function turns
   the project over, and the programs, the preview, the simulation and
   the safety pass all use it. A hole drilled from both sides meets
   itself.
 - **Model tabs stand.** No written move of any surface operation, on
   either side, goes into a model's tab.
-- **The part stays held** (S29), worked out from the project before
+- **The part stays held** (rule 23), worked out from the project before
   anything is written: a model that both sides cut round, with no tab
   and no skin, stops the export for both sides
   ([What holds the part](two-sided.md#what-holds-the-part)). So does a
-  part of drawn shapes that both sides cut round (`shape_loose`, S36).
-- **A twin is two operations** (S33). Twins share settings, never
+  part of drawn shapes that both sides cut round (`shape_loose`, rule 23).
+- **A twin is two operations** (rule 24). Twins share settings, never
   toolpaths or programs: each is generated, checked and written as an
   operation of its own side, and twins whose settings differ in the
   file stop the export (`twin_differs`).
@@ -599,7 +602,7 @@ What it does not check, so you must:
   then turn. After the bottom side's rough the part is held only by its
   tabs.
 - **A cut-out as large as the board.** A part of drawn shapes is
-  checked as a model is (S36), but one whose cut reaches the stock's
+  checked as a model is (rule 23), but one whose cut reaches the stock's
   edge has no uncut border round it: it is held by what holds the
   board, and the check does not ask of it. Make sure your clamps or
   screws hold it once the second side is cut.

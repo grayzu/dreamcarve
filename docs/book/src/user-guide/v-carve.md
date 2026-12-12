@@ -437,7 +437,7 @@ in the same setup as the relief, so the carve follows the surface as
 the machine cut it.
 
 The export safety pass makes the same surface from the project and
-holds every move of the carve's programs to it (S35): no part of the
+holds every move of the carve's programs to it (safety rule 18): no part of the
 bit below the carved surface outside the design by more than 0.01 mm,
 nor below the floor inside it.
 
@@ -447,7 +447,7 @@ curved panel, in Preview, with the relief and the carve. -->
 ## Safety
 
 Every V-Carve program passes the [safety](safety.md) rules, and one more,
-S17, which holds the V-bit's cone, not just its tip, to the carve: the
+rule 14, which holds the V-bit's cone, not just its tip, to the carve: the
 cone never passes through a wall of the shape below the start plane, the
 tip never goes below the flat depth, the flank is never engaged deeper
 than the cone height, and the only cut above the start plane is a

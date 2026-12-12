@@ -1832,8 +1832,8 @@ fn photo_v_carve_chapter_runs() {
         ),
         ("cone height", "bounds the depth by the cone"),
         ("Arc fitting", "says arc fitting does not apply"),
-        ("S19", "explains S19"),
-        ("S7", "explains S7 at the picture's edge"),
+        ("rule 16", "explains safety rule 16"),
+        ("rule 9", "explains safety rule 9 at the picture's edge"),
         ("2 000 000", "gives the move cap"),
         (
             "half its width",
