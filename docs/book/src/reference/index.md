@@ -21,6 +21,8 @@ These pages list; they do not teach. How to do a task is in the
 
 - [Messages](../user-guide/warnings.md): every error, warning and hint,
   with what it means and what to do.
+- [Project checks](project-checks.md): every check a project file is
+  held to, in the words `check` prints.
 
 ## Controllers
 

@@ -97,6 +97,7 @@
   - [Command line](reference/command-line.md)
   - [The project file](user-guide/project-file.md)
   - [Messages](user-guide/warnings.md)
+  - [Project checks](reference/project-checks.md)
   - [Keyboard shortcuts](user-guide/keyboard.md)
   - [Controllers and post-processors](reference/post-processors.md)
   - [Safety rules](reference/safety-rules.md)

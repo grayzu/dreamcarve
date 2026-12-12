@@ -745,7 +745,7 @@ fn samples() -> Vec<Problem> {
             operation: op(),
             name: name(),
             instance: instance(),
-            instance_name: "Centre line".into(),
+            instance_name: "Center line".into(),
             boundary,
         });
     }
@@ -1258,4 +1258,68 @@ fn every_variant_has_a_sample_in_the_snapshot() {
     for code in Problem::CODES {
         assert!(sampled.contains(code), "no sample of `{code}`");
     }
+}
+
+/// The book's page of project checks, from this crate.
+const BOOK_PAGE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/book/src/reference/project-checks.md"
+);
+
+/// The marker lines the page's generated table sits between.
+const BOOK_BEGIN: &str = "<!-- problems:begin (generated from crates/dc-project/src/validate/tests/problem_snapshot.rs) -->";
+const BOOK_END: &str = "<!-- problems:end -->";
+
+/// One table cell of `text`: a bar would end the cell, and an angle
+/// bracket would start HTML.
+fn cell(text: &str) -> String {
+    text.replace('|', "\\|").replace('<', "&lt;")
+}
+
+/// The book's table of `problems`: one row a sample, in the snapshot's
+/// order, with the code, its kind, the field it is at and the message as
+/// `check` prints it.
+fn book_table(problems: &[Problem]) -> String {
+    let mut table = String::from("| Code | Kind | At | Message |\n| --- | --- | --- | --- |\n");
+    for problem in problems {
+        let field = problem
+            .field()
+            .map_or_else(|| "—".to_owned(), |f| format!("`{}`", cell(&f)));
+        table.push_str(&format!(
+            "| `{}` | {:?} | {field} | {} |\n",
+            problem.code(),
+            problem.severity(),
+            cell(&problem.to_string()),
+        ));
+    }
+    table
+}
+
+/// The messages reference lists every check a project file is held to,
+/// in the words `check` prints: its table is [`book_table`] of the
+/// samples exactly, so the page cannot fall behind a message or a new
+/// variant. With [`UPDATE`] set the page's table is rewritten instead.
+#[test]
+fn book_lists_every_problem_as_check_prints_it() {
+    let page = std::fs::read_to_string(BOOK_PAGE)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    let expected = book_table(&samples());
+    let parts = page.split_once(BOOK_BEGIN).and_then(|(head, rest)| {
+        rest.split_once(BOOK_END)
+            .map(|(table, tail)| (head, table, tail))
+    });
+    if std::env::var_os(UPDATE).is_some() {
+        if let Some((head, _, tail)) = parts {
+            let text = format!("{head}{BOOK_BEGIN}\n{expected}{BOOK_END}{tail}");
+            std::fs::write(BOOK_PAGE, text).unwrap();
+        }
+        return;
+    }
+    assert_eq!(
+        parts.map(|(_, table, _)| table.trim()),
+        Some(expected.trim()),
+        "{BOOK_PAGE} carries the problem table between its markers; run the \
+         tests with {UPDATE} set to rewrite it"
+    );
 }

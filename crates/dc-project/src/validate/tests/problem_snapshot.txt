@@ -766,12 +766,12 @@ message: operation `Portrait` (`o1`) has a line spacing of 0.5 % of the 3 mm a g
 code: construction_targeted
 severity: Error
 field: operations[o1].targets
-message: operation `Cut out` (`o1`) targets `Centre line` (`i1`), which is construction geometry and is never cut; take it out of the operation, or turn Construction off for the shape
+message: operation `Cut out` (`o1`) targets `Center line` (`i1`), which is construction geometry and is never cut; take it out of the operation, or turn Construction off for the shape
 
 code: construction_targeted
 severity: Error
 field: operations[o1].boundary
-message: operation `Cut out` (`o1`) lists as its boundary `Centre line` (`i1`), which is construction geometry and is never cut; take it out of the operation, or turn Construction off for the shape
+message: operation `Cut out` (`o1`) lists as its boundary `Center line` (`i1`), which is construction geometry and is never cut; take it out of the operation, or turn Construction off for the shape
 
 code: shape_outline_differs
 severity: Warning
