@@ -256,7 +256,9 @@ the finish's too.
 took 6 minutes more, where a full Surface Rough with the 1/8 in bit
 would take almost 6 hours. A rest rough does not reach where its own
 bit does not fit: what a Surface Finish with the same bit leaves, it
-leaves too, and only a smaller bit, a rest of the rest, reaches it.
+leaves too, and only a smaller bit, a rest of the rest, reaches it. On
+that map a 1/16 in rest of the 1/8 in rest took 6 minutes more and
+left less than half the material a 1/8 in Waterline finish had left.
 
 **Order and moves.** *By area* cuts one inlet at a time, all of its
 levels top down, then goes to the nearest next inlet. *By level* cuts
