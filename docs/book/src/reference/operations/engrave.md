@@ -28,7 +28,7 @@ holds it. "Default" is what **Add ▸ Engrave** writes.
 | Strategy: **Distance** | `enter.from_start.distance_mm` or `enter.from_end.distance_mm`, `leave.…` | | |
 | Strategy: **Enter on the view**, **Leave on the view**: *Pick on the view* | `enter.near`, `leave.near` | | The next click on the Viewport. |
 | Strategy: **Enter X**, **Enter Y**, **Leave X**, **Leave Y** | `enter.near.x_mm`, `enter.near.y_mm`, `leave.near.x_mm`, `leave.near.y_mm` | | |
-| Order: **Machining order**: Full depth first, Pass first | `machining_order` | `"full_depth_first"` | See [Machining order](../../user-guide/machining-order.md#machining-order). |
+| Order: **Machining order**: Full depth first, Pass first | `machining_order` | `"full_depth_first"` | See [Machining order](../cut-order.md#machining-order). |
 | Heights: **Safe Z** | `safe_z_mm` | 5 mm | The height above the stock top for moves between cuts. More than 0. |
 
 ## In the project file

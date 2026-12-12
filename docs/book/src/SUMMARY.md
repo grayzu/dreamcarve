@@ -96,6 +96,7 @@
     - [Tapered ball nose](reference/operations/tapered-ball-nose.md)
     - [Photo V-Carve](reference/operations/photo-v-carve.md)
   - [Two-sided machining](reference/two-sided.md)
+  - [Cut order rules](reference/cut-order.md)
   - [Command line](reference/command-line.md)
   - [The project file](user-guide/project-file.md)
   - [Messages](user-guide/warnings.md)

@@ -33,7 +33,7 @@ choice. "Default" is what **Add ▸ Pocket** writes.
 | Entry and leads: **Entry**: Plunge, Ramp, Helix | `entry` | a 15° ramp | `"plunge"`, `{ "ramp": { "angle_deg": 15.0 } }` or `{ "helix": { "diameter_fraction": 0.8, "angle_deg": 5.0 } }`. See [Entry](#entry). |
 | Entry and leads: **Ramp angle**; or **Helix diameter**, a percentage of the bit's, and **Helix angle** | `entry.ramp.angle_deg`; `entry.helix.diameter_fraction`, `angle_deg` | 15° | Angles above 0 and at most 45°; the fraction above 0 and at most 1 (100 % in the app). |
 | Corners and tabs: **Corner relief**: None, Dogbone, T-bone | `corner_relief` | `"none"` | `"none"`, `"dogbone"` or `"t_bone"`: a notch in each corner the round bit cannot reach. See [Corner relief](#corner-relief). |
-| Order: **Machining order**: Full depth first, Pass first | `machining_order` | `"full_depth_first"` | `"full_depth_first"` or `"pass_first"`. See [Machining order](../../user-guide/machining-order.md#machining-order). |
+| Order: **Machining order**: Full depth first, Pass first | `machining_order` | `"full_depth_first"` | `"full_depth_first"` or `"pass_first"`. See [Machining order](../cut-order.md#machining-order). |
 | Heights: **Safe Z** | `safe_z_mm` | 5 mm | The height above the stock top for moves between cuts. |
 
 ## In the project file

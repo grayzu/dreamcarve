@@ -904,7 +904,7 @@ left held only by its tabs,
 and hints
 `tool_change_avoidable` when one tool's operations are split by another's.
 The program is still written as listed. See [Machining order and
-operation order](../../user-guide/machining-order.md#checks-on-the-operation-order).
+operation order](../cut-order.md#checks-on-the-operation-order).
 
 ### What the program does
 

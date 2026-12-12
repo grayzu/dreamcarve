@@ -11,6 +11,8 @@ These pages list; they do not teach. How to do a task is in the
   operation, with an example and its messages.
 - [Two-sided machining](two-sided.md): sides, twins, model tabs, the
   hold check and the commands.
+- [Cut order rules](cut-order.md): the order operations, shapes and
+  passes are cut in, and the checks on it.
 
 ## The project
 

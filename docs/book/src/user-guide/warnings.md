@@ -102,7 +102,7 @@ not a problem. It is not counted and marks nothing.
 
 Operations always run in the order the project lists them, never
 regrouped by tool or reordered ([Machining order and operation
-order](machining-order.md#operations-run-in-list-order)). These warnings
+order](../reference/cut-order.md#operations-run-in-list-order)). These warnings
 say when that order is likely a mistake.
 
 | Code | Message says | What to do |
