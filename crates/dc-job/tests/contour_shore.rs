@@ -334,3 +334,317 @@ fn a_pit_under_a_twentieth_of_the_map_is_roughed_to_its_floor() {
         -DEPTH_MM
     );
 }
+
+// The sweep: seeded layered maps, every way of roughing them.
+
+/// A rectangle from `(x0, y0)` to `(x1, y1)` traced by hand: points
+/// about 0.8 mm apart round it, counter-clockwise, each moved out or in
+/// by a walk that strays up to `wander_mm` from the true side.
+fn traced_rect(
+    (x0, y0): (f64, f64),
+    (x1, y1): (f64, f64),
+    seed: u64,
+    wander_mm: f64,
+) -> Vec<(f64, f64)> {
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut off = 0.0_f64;
+    let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+    let mut points = Vec::new();
+    for k in 0..4 {
+        let (a, b) = (corners[k], corners[(k + 1) % 4]);
+        let length = (b.0 - a.0).hypot(b.1 - a.1);
+        // The outward normal of a counter-clockwise side.
+        let normal = ((b.1 - a.1) / length, -(b.0 - a.0) / length);
+        let n = (length / 0.8).ceil() as usize;
+        for i in 0..n {
+            let t = i as f64 / n as f64;
+            off = (off + (next_unit(&mut state) - 0.5) * 0.3 * wander_mm)
+                .clamp(-wander_mm, wander_mm);
+            points.push((
+                a.0 + t * (b.0 - a.0) + off * normal.0,
+                a.1 + t * (b.1 - a.1) + off * normal.1,
+            ));
+        }
+    }
+    points
+}
+
+/// The channels' widths, in cutter diameters.
+const CHANNELS: [f64; 4] = [0.5, 1.0, 1.5, 2.5];
+
+/// Map B, side by side: on a page 70 mm high, five traced strips
+/// across it, two regions in turn, the channels between them
+/// [`CHANNELS`] times `diameter_mm` wide at the page's level; the
+/// middle strip holds a traced island.
+fn channel_map(seed: u64, diameter_mm: f64) -> (String, (f64, f64)) {
+    let strip_mm = 12.0;
+    let height = 70.0;
+    let mut x = 6.0;
+    let mut strips = Vec::new();
+    for (k, gap) in std::iter::once(0.0).chain(CHANNELS).enumerate() {
+        x += gap * diameter_mm;
+        strips.push(traced_rect(
+            (x, 8.0),
+            (x + strip_mm, height - 8.0),
+            seed * 11 + k as u64,
+            0.4,
+        ));
+        x += strip_mm;
+    }
+    let size = (x + 6.0, height);
+    let path_of = |ks: &[usize]| {
+        ks.iter()
+            .map(|&k| curve_path(&strips[k], size.1))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let mut middle = path_of(&[2]);
+    let island_at = (
+        strips[2].iter().map(|p| p.0).sum::<f64>() / strips[2].len() as f64,
+        height / 2.0,
+    );
+    middle.push(' ');
+    middle.push_str(&curve_path(
+        &shore(30, island_at, 2.0, seed + 300, 0.1),
+        size.1,
+    ));
+    (
+        page_svg(
+            size,
+            &[
+                (path_of(&[0, 4]), "nonzero"),
+                (middle, "evenodd"),
+                (path_of(&[1, 3]), "nonzero"),
+            ],
+        ),
+        size,
+    )
+}
+
+/// One instance's terraces, placed, and its page in the stock, mm.
+struct Placed {
+    terraces: dc_geometry::terrace::Terraces,
+    page: (dc_geometry::Point, dc_geometry::Point),
+}
+
+fn placed(project: &Project, size_mm: (f64, f64)) -> Vec<Placed> {
+    project
+        .instances
+        .iter()
+        .zip(&project.models)
+        .map(|(inst, model)| {
+            let (top, bottom) = (inst.z_top_mm.unwrap(), inst.z_bottom_mm.unwrap());
+            let terraces = model
+                .local_terraces()
+                .unwrap()
+                .unwrap()
+                .placed(inst.transform, |f| bottom + f * (top - bottom))
+                .unwrap();
+            let a = inst.transform.apply(dc_geometry::Point::new(0.0, 0.0));
+            let b = inst
+                .transform
+                .apply(dc_geometry::Point::new(size_mm.0, size_mm.1));
+            Placed {
+                terraces,
+                page: (
+                    dc_geometry::Point::new(a.x.min(b.x), a.y.min(b.y)),
+                    dc_geometry::Point::new(a.x.max(b.x), a.y.max(b.y)),
+                ),
+            }
+        })
+        .collect()
+}
+
+/// Whether `p` is on a model's page, at least `inside_mm` in from its
+/// edge.
+fn on_page(models: &[Placed], p: dc_geometry::Point, inside_mm: f64) -> Option<&Placed> {
+    models.iter().find(|m| {
+        p.x >= m.page.0.x + inside_mm
+            && p.x <= m.page.1.x - inside_mm
+            && p.y >= m.page.0.y + inside_mm
+            && p.y <= m.page.1.y - inside_mm
+    })
+}
+
+/// The models' surface at `p`, mm above the stock's bottom: the
+/// terraces of the page it is on, else the lowest of what each model
+/// continues at beyond its edge (*To the model's edge* cuts that far
+/// down beside a map going up).
+fn surface_mm(models: &[Placed], p: dc_geometry::Point) -> f64 {
+    match on_page(models, p, 0.0) {
+        Some(m) => m.terraces.height_at(p),
+        None => models
+            .iter()
+            .map(|m| m.terraces.height_at(p))
+            .fold(f64::INFINITY, f64::min),
+    }
+}
+
+/// What failed of one rough, or `None`.
+fn sweep_one(svg: &str, size: (f64, f64), at_mm: &[(f64, f64)], rough: &Rough) -> Option<String> {
+    let mut project = roughed(svg, size, at_mm, rough);
+    project.post_processor = dc_project::PostProcessorRef::latest("grbl").unwrap();
+    // S23–S27: the export safety pass is part of the build.
+    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    if !built.findings.errors.is_empty() {
+        let first = &built.findings.errors[0].message;
+        return Some(format!("{} error(s): {first}", built.findings.errors.len()));
+    }
+    let models = placed(&project, size);
+    let radius_mm = rough.diameter_mm / 2.0;
+    // No cutter tip below the surface and the axial leave.
+    let mut cutting = 0;
+    for [x, y, z] in built.programs.iter().flat_map(|p| cutting_ends(&p.text)) {
+        if z >= -WRITTEN_MM {
+            continue;
+        }
+        cutting += 1;
+        let p = dc_geometry::Point::new(x, y);
+        let floor = surface_mm(&models, p) - THICKNESS_MM + rough.leave_mm;
+        if z < floor - WRITTEN_MM {
+            return Some(format!("a cut at {x}, {y}, {z} is below {floor}"));
+        }
+    }
+    if cutting < 100 {
+        return Some(format!("{cutting} cutting moves"));
+    }
+    // The terraces are flat where the bit reaches: a point whose
+    // surface is one height over a disc a little wider than the cutter
+    // and its radial leave is cut to that height and the axial leave.
+    let generated = built.generated.unwrap();
+    let planned =
+        dc_job::simulate::plan(&project, &generated, &dc_job::EstimateConfig::default()).unwrap();
+    let board = &planned.boards[0];
+    let grid = dc_job::sim::Grid::of(
+        board.width_mm,
+        board.height_mm,
+        dc_job::sim::CellSpec::CellMm(0.25),
+    )
+    .unwrap();
+    let stock = dc_job::sim::Heightfield::uncut(grid, board.thickness_mm).unwrap();
+    let field = match dc_job::sim::build(stock, &board.sim_runs(), 0, &mut |_, _| {}, &mut |_| true)
+        .unwrap()
+    {
+        dc_job::sim::Outcome::Finished(field) => field,
+        dc_job::sim::Outcome::Stopped => panic!("not told to stop"),
+    };
+    let reach_mm = radius_mm + rough.leave_mm + 0.3;
+    let mut flat = 0;
+    let mut y = 1.0;
+    while y < project.stock.height_mm {
+        let mut x = 1.0;
+        while x < project.stock.width_mm {
+            let p = dc_geometry::Point::new(x, y);
+            x += 1.0;
+            let h = surface_mm(&models, p);
+            let same = (1..=8).all(|ring| {
+                let r = reach_mm * f64::from(ring) / 8.0;
+                let n = (TAU * r / 0.4).ceil() as usize;
+                (0..n).all(|k| {
+                    let a = TAU * k as f64 / n as f64;
+                    let q = dc_geometry::Point::new(p.x + r * a.cos(), p.y + r * a.sin());
+                    (surface_mm(&models, q) - h).abs() < 1e-9
+                })
+            });
+            // On a page: beside it a rough to the model's edge cuts a
+            // ring, not the whole stock.
+            let on_stock = on_page(&models, p, reach_mm).is_some();
+            if !(same && on_stock) {
+                continue;
+            }
+            let want = (h + rough.leave_mm).min(THICKNESS_MM);
+            let (i, j) = grid.cell_at(p).unwrap();
+            let got = field.z_mm(i, j).unwrap();
+            if (got - want).abs() > WRITTEN_MM {
+                return Some(format!("at {x}, {y} the terrace is at {got}, not {want}"));
+            }
+            flat += 1;
+        }
+        y += 1.0;
+    }
+    (flat < 100).then(|| format!("only {flat} points checked flat"))
+}
+
+/// Every way of roughing `map` (made for a cutter of the diameter it
+/// is given) with that cutter, each model at one of `at_mm`; the
+/// failures, named.
+fn sweep(
+    name: &str,
+    map: impl Fn(f64) -> (String, (f64, f64)),
+    at_mm: &[(f64, f64)],
+    diameter_mm: f64,
+) -> Vec<String> {
+    let (svg, size) = map(diameter_mm);
+    let mut failed = Vec::new();
+    for inverted in [true, false] {
+        for clearance in [
+            ClearanceStrategy::Offset,
+            ClearanceStrategy::Raster { angle_deg: 0.0 },
+        ] {
+            for order in [SurfaceOrder::ByArea, SurfaceOrder::ByLevel] {
+                for leave_mm in [0.0, 0.32] {
+                    let rough = Rough {
+                        inverted,
+                        clearance: clearance.clone(),
+                        order,
+                        leave_mm,
+                        diameter_mm,
+                    };
+                    if let Some(why) = sweep_one(&svg, size, at_mm, &rough) {
+                        failed.push(format!("{name}, {rough:?}: {why}"));
+                    }
+                }
+            }
+        }
+    }
+    failed
+}
+
+/// Map A, seed 5: nested shores and islands, both ways up, offset and
+/// raster, by area and by level (one model: the two orders are one
+/// surface, and are swept so a change to either is), leaves 0 and
+/// 0.32, the 1/4 in and the 1/8 in end mills. Every rough generates,
+/// passes the export safety pass on GRBL, never cuts below the surface
+/// and its leave, and leaves the terraces flat where the bit reaches.
+/// Before 2026-12-11, 10 of the sweep's 64 roughs failed: the 1/8 in
+/// going up on Map B, offset with no leave, either order, with
+/// `off_material`; and the 1/8 in going down on Map A, any clearance,
+/// order or leave, left its pit 2.475 mm above its floor.
+#[test]
+fn every_rough_of_nested_shores_is_safe_and_flat() {
+    let mut failed = Vec::new();
+    for diameter_mm in [6.35, 3.175] {
+        failed.extend(sweep(
+            "nested shores",
+            |_| nested_map(5),
+            &[(0.0, 0.0)],
+            diameter_mm,
+        ));
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// Map B with the 1/4 in end mill: channels half, one, one and a half
+/// and two and a half cutters wide, an island; as above.
+#[test]
+fn every_rough_of_channels_a_quarter_inch_wide_is_safe_and_flat() {
+    let failed = sweep(
+        "channels, 1/4 in",
+        |d| channel_map(7, d),
+        &[(0.0, 0.0)],
+        6.35,
+    );
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// Map B with the 1/8 in end mill; as above.
+#[test]
+fn every_rough_of_channels_an_eighth_inch_wide_is_safe_and_flat() {
+    let failed = sweep(
+        "channels, 1/8 in",
+        |d| channel_map(7, d),
+        &[(0.0, 0.0)],
+        3.175,
+    );
+    assert!(failed.is_empty(), "{failed:#?}");
+}
