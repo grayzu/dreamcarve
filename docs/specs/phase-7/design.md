@@ -1463,7 +1463,10 @@ As built in slice 8:
    - *Upstream's solid floor* (a section over 95 % of the outline is
      taken as the outline below) had hidden the flaw whenever the
      level above the widest part was within 0.2236 of the radius of
-     it; it stays, and is no longer what S24 rests on.
+     it; it stays, and is no longer what S24 rests on. Not for a rough
+     of heightmaps alone (2026-12-11): it only sealed a pit under 5 %
+     of the outline below a step level above the pit's floor, which was
+     then never cut.
    - *Bound*: with nothing left, no part of the cutter is inside the
      ball's own triangles along any cutting move (swept every
      0.05 mm, arcs along their curves; 0.4805 mm before), counting
