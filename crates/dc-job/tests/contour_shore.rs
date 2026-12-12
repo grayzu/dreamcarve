@@ -10,8 +10,9 @@
 //! open pieces, which were closed into a wrong area, so the rough laid
 //! its rings by one inset and held them to another, and failed S9
 //! (`off_material`, a defect) on every such map, whatever the tool,
-//! the clearance or the order (2026-12-11). The drawings are generated
-//! here, from a seed.
+//! the clearance or the order (2026-12-11). And a pit under a twentieth
+//! of such a map, below a step level, was never cut to its floor. The
+//! drawings are generated here, from a seed.
 
 #![allow(
     clippy::panic,
@@ -19,6 +20,8 @@
     clippy::unwrap_used,
     clippy::indexing_slicing,
     clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
     reason = "test code reports failure by panicking"
 )]
 
@@ -230,4 +233,104 @@ fn a_traced_shore_going_down_is_roughed_inside_its_material() {
         built.findings.errors
     );
     assert!(!built.programs.is_empty());
+}
+
+// Map A and what a program cuts.
+
+/// Map A, nested shores: on a 100 × 80 mm page, three traced shores
+/// one inside another (seeded), the outer one holding two traced
+/// islands as `evenodd` holes, so they stand at the page's level.
+fn nested_map(seed: u64) -> (String, (f64, f64)) {
+    let size = (100.0, 80.0);
+    let centre = (50.0, 40.0);
+    let mut outer = curve_path(&shore(240, centre, 32.0, seed, 1.0), size.1);
+    for (k, at) in [(24.0, 40.0), (76.0, 40.0)].iter().enumerate() {
+        outer.push(' ');
+        outer.push_str(&curve_path(
+            &shore(40, *at, 3.0, seed * 7 + k as u64, 0.2),
+            size.1,
+        ));
+    }
+    let middle = curve_path(&shore(180, centre, 20.0, seed + 100, 0.8), size.1);
+    let inner = curve_path(&shore(120, centre, 9.0, seed + 200, 0.5), size.1);
+    (
+        page_svg(
+            size,
+            &[(outer, "evenodd"), (middle, "nonzero"), (inner, "nonzero")],
+        ),
+        size,
+    )
+}
+
+/// How near a written move is to where it was meant: the programs are
+/// written to three decimals in millimetres.
+const WRITTEN_MM: f64 = 1e-3;
+
+/// Every cutting move's end in `text` (G1, G2, G3; modal), work
+/// coordinates: X, Y and Z in mm.
+fn cutting_ends(text: &str) -> Vec<[f64; 3]> {
+    let mut out = Vec::new();
+    let mut at = [0.0_f64; 3];
+    let mut motion = 0_u8;
+    for line in text.lines() {
+        let line = line.split(';').next().unwrap_or("");
+        if line.trim_start().starts_with('(') {
+            continue;
+        }
+        let mut moved = false;
+        for word in line.split_whitespace() {
+            let (letter, number) = word.split_at(1);
+            let Ok(value) = number.parse::<f64>() else {
+                continue;
+            };
+            match letter {
+                "G" if [0.0, 1.0, 2.0, 3.0].contains(&value) => motion = value as u8,
+                "X" => (at[0], moved) = (value, true),
+                "Y" => (at[1], moved) = (value, true),
+                "Z" => (at[2], moved) = (value, true),
+                _ => {}
+            }
+        }
+        if moved && motion != 0 {
+            out.push(at);
+        }
+    }
+    out
+}
+
+/// A pit under a twentieth of its map, roughed with a step under its
+/// depth, is cut to its floor. Map A going down with the 1/8 in end
+/// mill: the inner shore's pit (221 mm² of the 8,000 mm² page) has a
+/// step level 2.475 mm above its floor, where everything else of the
+/// map stands, and upstream's solid floor took that level's section,
+/// over 95 % of the outline, as the whole outline below it: the pit
+/// kept 2.475 mm, and the maintainer's map its two deepest terraces
+/// (2026-12-11). A heightmap's section at a level holds every section
+/// above it, so nothing is under anything and the rule only seals.
+#[test]
+fn a_pit_under_a_twentieth_of_the_map_is_roughed_to_its_floor() {
+    let (svg, size) = nested_map(5);
+    let rough = Rough {
+        diameter_mm: 3.175,
+        leave_mm: 0.0,
+        ..Rough::reported()
+    };
+    let project = roughed(&svg, size, &[(0.0, 0.0)], &rough);
+    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
+    let lowest = built
+        .programs
+        .iter()
+        .flat_map(|p| cutting_ends(&p.text))
+        .map(|[_, _, z]| z)
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        (lowest + DEPTH_MM).abs() <= WRITTEN_MM,
+        "the pit is cut to {lowest}, not {}",
+        -DEPTH_MM
+    );
 }
