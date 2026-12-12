@@ -6492,7 +6492,7 @@ impl Validator {
     }
 
     /// A Surface Rough's own fields, in file order (format 33).
-    fn surface_rough(&mut self, p: &Project, op: &SurfaceRoughOp, _index: usize, at: &str) {
+    fn surface_rough(&mut self, p: &Project, op: &SurfaceRoughOp, index: usize, at: &str) {
         if let Some(step) = op.step_down_mm {
             self.positive(&format!("{at}.step_down_mm"), step);
         }
@@ -6523,6 +6523,27 @@ impl Validator {
             at,
         );
         self.positive(&format!("{at}.safe_z_mm"), op.safe_z_mm);
+        // Rest roughing cuts what an earlier rough of the same models,
+        // on the same side, left (rest-rough spec, capability 224).
+        if let Some(rest_of) = &op.rest_of {
+            let earlier = p
+                .operations
+                .iter()
+                .take(index)
+                .find(|other| other.id() == rest_of);
+            let valid = matches!(
+                earlier,
+                Some(Operation::SurfaceRough(rough))
+                    if rough.enabled && rough.targets == op.targets && rough.face == op.face
+            );
+            if !valid {
+                self.problems.push(Problem::SurfaceRestOfInvalid {
+                    operation: op.id.clone(),
+                    name: op.name.clone(),
+                    rest_of: rest_of.clone(),
+                });
+            }
+        }
     }
 
     /// A Surface Finish's own fields, in file order (format 33), with

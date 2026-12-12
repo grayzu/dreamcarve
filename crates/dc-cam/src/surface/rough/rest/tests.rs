@@ -496,7 +496,7 @@ fn rest_of_must_name_an_earlier_enabled_rough_of_the_same_targets_and_side() {
     };
     refused(&with_ops(base.clone(), &[below, rest.clone()]), &rest);
     // Not a Surface Rough.
-    let mut pocket_first = with_ops(base, &[rest.clone()]);
+    let mut pocket_first = with_ops(base, std::slice::from_ref(&rest));
     pocket_first.operations.insert(
         0,
         Operation::Pocket(PocketOp {

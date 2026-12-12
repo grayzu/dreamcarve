@@ -886,6 +886,7 @@ fn cut_part(
         stock_to_leave_mm: part.leave_radial_mm,
         tolerance_mm: setup.tolerance_mm,
         references: &[],
+        left: None,
         relief_sites: false,
     };
     let mut cut = Vec::new();

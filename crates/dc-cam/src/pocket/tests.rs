@@ -3927,6 +3927,7 @@ fn cut_level_stands_alone_on_its_own_regions() {
             stock_to_leave_mm: 0.0,
             tolerance_mm: FLAT_TOL,
             references: &[],
+            left: None,
             relief_sites: false,
         };
         let mut anchor = None;

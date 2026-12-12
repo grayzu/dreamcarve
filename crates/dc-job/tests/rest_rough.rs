@@ -169,7 +169,10 @@ fn map_svg() -> String {
         } else {
             String::new()
         };
-        for cove in coves().into_iter().filter(|c| c.depth_mm == depth_mm) {
+        for cove in coves()
+            .into_iter()
+            .filter(|c| (c.depth_mm - depth_mm).abs() < 1e-9)
+        {
             d.push(' ');
             d.push_str(&rect_path(cove.rect()));
         }

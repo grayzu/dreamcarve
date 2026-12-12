@@ -64,6 +64,12 @@ pub(crate) struct LevelSettings<'a> {
     pub tolerance_mm: f64,
     /// What rest machining rests on; empty to clear the regions whole.
     pub references: &'a [rest::Reference],
+    /// A leftover the caller worked out, for every region alike (a rest
+    /// rough's at its level, `surface::rough::rest`): rest machining
+    /// keeps the tool centers within the radius of it, as with
+    /// `references`, which are then not read. `None` for every other
+    /// operation.
+    pub left: Option<&'a [Region]>,
     /// Whether [`LevelPlan::sites`] is wanted (corner relief).
     pub relief_sites: bool,
 }
@@ -154,6 +160,7 @@ pub(crate) fn plan_level(
         stock_to_leave_mm,
         tolerance_mm,
         references,
+        left: given_left,
         relief_sites,
     } = *settings;
     let invalid_step_over = || CamError::InvalidStepOver {
@@ -180,7 +187,15 @@ pub(crate) fn plan_level(
         }
         // Design step 3: a rest operation keeps only the tool centres that
         // touch what its references left.
-        let (tool_centre, left) = if references.is_empty() {
+        let (tool_centre, left) = if let Some(given) = given_left {
+            plan.rest_had_room = true;
+            let (centre, near) = rest_centres(region, &tool_centre, given, radius_mm, tolerance_mm);
+            if centre.is_empty() {
+                continue;
+            }
+            plan.rest_found = true;
+            (centre, Some(near))
+        } else if references.is_empty() {
             (tool_centre, None)
         } else {
             plan.rest_had_room = true;
@@ -270,6 +285,41 @@ pub(crate) fn plan_level(
         }
     }
     Ok(plan)
+}
+
+/// The tool centers of `region`, whose own tool-center region is
+/// `tool_centre`, that touch `left`, a leftover worked out for many
+/// regions at once: the points within `radius_mm` of the pieces of
+/// `left` whose box comes within `radius_mm` of the region's
+/// ([`rest::rest_centre`]), and those pieces. Both empty when no piece
+/// is near.
+pub(crate) fn rest_centres(
+    region: &Region,
+    tool_centre: &[Region],
+    left: &[Region],
+    radius_mm: f64,
+    tolerance_mm: f64,
+) -> (Vec<Region>, Vec<Region>) {
+    let Some(bounds) = region.outer().polyline().bounds() else {
+        return (Vec::new(), Vec::new());
+    };
+    let near: Vec<Region> = left
+        .iter()
+        .filter(|piece| {
+            piece.outer().polyline().bounds().is_some_and(|b| {
+                b.min.x <= bounds.max.x + radius_mm
+                    && b.max.x >= bounds.min.x - radius_mm
+                    && b.min.y <= bounds.max.y + radius_mm
+                    && b.max.y >= bounds.min.y - radius_mm
+            })
+        })
+        .cloned()
+        .collect();
+    if near.is_empty() {
+        return (Vec::new(), near);
+    }
+    let centre = rest::rest_centre(tool_centre, &near, radius_mm, tolerance_mm);
+    (centre, near)
 }
 
 /// The blocks of `plan` cut at `level`, in cut order: each ring or raster
