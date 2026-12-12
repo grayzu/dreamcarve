@@ -72,6 +72,12 @@
 # Concepts
 
 - [Concepts](concepts/index.md)
+  - [Stock, work zero and heights](concepts/stock-origin-heights.md)
+  - [Shapes, holes and islands](concepts/shapes-holes-islands.md)
+  - [Operations and their order](concepts/operations-and-order.md)
+  - [Models and heightmaps](concepts/models-and-heightmaps.md)
+  - [Two-sided machining](concepts/two-sided.md)
+  - [The safety checks](concepts/safety-checks.md)
 
 # Reference
 
@@ -79,6 +85,7 @@
   - [The project file](user-guide/project-file.md)
   - [Messages](user-guide/warnings.md)
   - [Keyboard shortcuts](user-guide/keyboard.md)
+  - [Safety rules](reference/safety-rules.md)
 
 # Project
 
