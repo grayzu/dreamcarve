@@ -19,6 +19,8 @@ about is the **flip line**.
 
 ![The Stock step of the two-sided spoon: Thickness 25, Sides Two (off, with the reason under it), Turned over Left to right with its diagram beside Front to back, the two lines on what stays put for work zero at the center, Hole diameter 6.35 mm with Add alignment holes, and on the Viewport the four holes near the corners](figures/app/two-sided-stock.png)
 
+<!-- TODO(v0.7.1 pictures): retake two-sided-stock.png: it shows XY zero "Centre", which the app now spells "Center". -->
+
 Under **Turned over**, the step says what must stay put for your work
 zero. Work zero at the **Center** is the easiest to keep: the turn
 leaves it where it was. Whatever you choose, set X and Y zero once and

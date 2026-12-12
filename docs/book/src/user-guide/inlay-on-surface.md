@@ -100,6 +100,10 @@ at the glue-up with the step to do there, the plug filling its footprint
 to the stock top, and **Play** goes on with the flush-up. After it the
 surface is whole again.
 
+<!-- TODO(v0.7.1 pictures): Simulate paused at the glue-up, the plug in
+the male board's wood color filling the star to the stock top; and the
+lens after the flush-up, the star's outline showing on the surface. -->
+
 The messages you are most likely to see:
 
 - The design is over a slope too steep for the bit: move it, or use a

@@ -990,9 +990,6 @@ half the glue gap. A smaller step-over leaves smaller steps.
 The export safety pass holds every move of the female's programs to the
 carved surface it makes again from the project (safety rule 18).
 
-<!-- TODO(v0.7.1 pictures): the star inlaid into the lens: the female's
-pocket in Preview over the finished relief. -->
-
 #### The male board and Raise
 
 The male's board is carved first by the relief's own enabled Surface
@@ -1081,10 +1078,6 @@ face's scallops (`inlay_glue_gap_small`); a narrow V-bit keeps the
 seat lift small (`inlay_seat_lift`). If the stock was unclamped for the
 glue-up, any error in putting it back shows as a step at the plug's
 edge after the flush-up.
-
-<!-- TODO(v0.7.1 pictures): Simulate paused at the glue-up, the plug in
-the male board's wood color filling the star to the stock top; and the
-lens after the flush-up, the star's outline showing on the surface. -->
 
 ## Rules and limits
 
