@@ -100,7 +100,7 @@ kind is grayed, and the menu says *Select shapes to add an operation*.
 | **Pocket** | Closed shapes | [Pocket](pocket.md#add-one) |
 | **Drill** | Circles | [Drill](drill.md#add-one) |
 | **Bore** | Circles | [Bore](bore.md#add-one) |
-| **Engrave** | Any shape | [Engrave](engrave.md#in-the-app) |
+| **Engrave** | Any shape | [Engrave](engrave.md#add-one) |
 | **V-Carve** | Closed shapes | [V-Carve](v-carve.md#in-the-app) |
 | **Inlay** | Closed shapes | [Inlay](inlay.md#in-the-app) |
 | **Photo V-Carve** | A picture, not shapes | [Photo V-Carve](photo-v-carve.md#in-the-app) |
