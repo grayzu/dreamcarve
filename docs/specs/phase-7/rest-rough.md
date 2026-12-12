@@ -1,0 +1,280 @@
+# Phase 7 addendum: Rest roughing for Surface Rough — Functional Spec
+
+**Status:** draft for the maintainer's review, 2026-12-13; not accepted.
+**Augments:** `functional.md` (143 Surface Rough, 145 boundary, 147 kept
+material, 148 warnings, S23–S27), `contour-heightmap.md` (175: the
+rough's levels at the terraces), `two-sided.md` (sides),
+`twins-and-through.md` (188–199: twins) and the phase 2 Pocket's rest
+machining (`phase-2/functional.md` 13, S14; `phase-2/design.md`,
+"Algorithms → Pocket", step 3). Numbering: capabilities 224–231,
+acceptance tests 249–256, safety rule S37, slices 62–64.
+**Delivered as:** part of `v0.7.1`.
+
+## Where this comes from
+
+A layered depth map, 309 × 206 mm with eight terraces, roughed with a
+1/4 in end mill takes 47 minutes, floors finished (Leave down 0).
+Inlets narrower than the bit are never entered: 309 places, about
+750 mm² (1 % of the map), some the full 12 mm deep. Today there are
+two ways to reach them. A second Surface Rough with a 1/8 in end mill
+clears the whole map again from the top, about 7 hours. Or the user
+draws a shape round every inlet for *Inside shapes*. A wall clean-up
+(Surface Finish ▸ After roughing ▸ Walls, 146) follows only walls the
+rough opened, so it never enters an inlet. The maintainer asked for
+"the best approach to quickly clear and then follow with a more
+detailed pass … to reach some of the smaller spaces that a larger
+clearing bit cannot reach", and approved rest roughing on 2026-12-13.
+
+**PureCutCNC** (read at its current checkout) has rest machining for
+2D work only. `camPlan/reconcileRest.ts` offers a rest operation for a
+rough Pocket or an inside or outside edge route (`supportsRestOperation`),
+and suggests a tool at most half the rough's diameter
+(`toolPlanning.ts`, `CAM_PLAN_FINISH_REST_TOOL_FRACTION`).
+`toolpaths/restRegions.ts` works out the leftover with the rough's
+leaves set to 0 (`restAnalysisOperation`), as the region minus what the
+rough's tool reaches, then turns it into drawn regions that a later
+Pocket clears. **It has no rest roughing for its surface roughing.**
+The leftover is ported already; its use level by level is new here.
+
+**DreamCarve today.** A Pocket's `rest_of` names an earlier enabled
+Pocket with the same targets (`dc-project/src/validate.rs:449, :4453`;
+`CamError::RestOfInvalid`, `dc-cam/src/error.rs:690`). The generator
+reads only the rough's tool radius and stock to leave, never its
+toolpath (S14; `dc-cam/src/pocket.rs:472`). `dc-cam/src/pocket/rest.rs`
+gives the reach (`reachable`, `:99`), the
+leftover (`left_by`, `:116`, several references at once), the rest
+tool-center region (`rest_centre`, `:189`) and rings in air (`in_air`,
+`:219`). Nothing left warns `RestOfClearsNothing`. A rest Pocket
+cannot rest on the other side's Pocket (`dc-job/src/build.rs:405`), and
+a twin's `rest_of` names the twin of the reference
+(`twins-and-through.md`, 190). The Surface Rough gives each level's
+area through `level_areas` (`dc-cam/src/surface/rough.rs:924`) and
+cuts it with `pocket::level`. Every surface operation is generated
+again when an earlier one changes (`dc-app/src/generation.rs:225`).
+
+## Capabilities
+
+224. **Rest of, for a Surface Rough.** A Surface Rough may name an
+     earlier enabled Surface Rough in **Rest of**. It then cuts only
+     what that rough's tool could not reach, level by level, with its
+     own (smaller) tool. The named rough must be earlier in the list,
+     enabled, on the same side, with the same targets. Otherwise the
+     rest rough is a validation error, by name, as a Pocket's is (the
+     message says "an earlier enabled Surface Rough with the same
+     targets"), and the generator refuses it with `RestOfInvalid`. The
+     boundary may differ: the rest rough cuts only within its own (226).
+     In the file: `rest_of`, absent when unset. Format 34 is unreleased
+     (`dc-project/src/migrate.rs:25`), so the field joins it with no
+     migration step; a file without it reads and writes as before.
+
+225. **How it is asked for.** In the Surface Rough's panel, a **Rest
+     of** choice: *None*, or each Surface Rough that 224 allows, by
+     name ("Rest of: Surface Rough 1"). On a Surface Rough's row,
+     **Add rest rough** makes a rest rough in one step. It goes straight
+     after the rough in the list, named "<name> rest", with every
+     setting copied, Rest of set to the rough, and Leave across and down
+     equal to the rough's. Its tool is the one thing asked: the tool
+     picker opens in place, with tools smaller than the rough's listed
+     first; Undo removes it in one step. CLI: set `rest_of` in the
+     project file (no command makes an operation).
+
+226. **What it cuts.** Let the earlier rough have tool radius `R`,
+     Leave across `A`, levels `z_1 > … > z_n` (step-downs, flats and
+     terrace heights, as it computes them), and level areas `L_k`
+     (`level_areas`, before the Pocket code's inset). At level `k` it
+     reached `Reach_k = open(L_k, R + A)`: the area inset by `R + A`
+     and grown back by `R + A`. Its skin counts as reached. What it
+     left is `Left_k = L_k − Reach_k`, without noise (`rest::left_by`
+     with one reference of radius `R + A` and stock to leave 0). The
+     rest rough, tool radius `r`, Leave across `a`:
+     - **Its levels** are the earlier rough's levels `z_k`. Between
+       `z_{k−1}` (the stock top for `k = 1`) and `z_k` it adds levels
+       evenly spaced, so that no step is taller than its own step-down.
+       It adds no flats of its own: a contour heightmap's terraces and a
+       mesh's flats are already among `z_k` wherever the earlier tool
+       fitted.
+     - **At each level** `z` in `[z_k, z_{k−1})`, its tool centers are
+       the points of its own level area at `z` (as any Surface Rough
+       works it out, with its own tool, leaves, boundary and shadow)
+       inset by `r + a`, and within `r` of `Left_k`
+       (`rest::rest_centre`). Rings wholly in air are dropped
+       (`rest::in_air`). So each unreached inlet is cut from the top of
+       its material down, in the rest rough's own step-downs: at
+       `[z_k, z_{k−1})` nothing above `z_{k−1}` was removed there. Its
+       cutter overlaps the reached area by at most its diameter.
+     - **What it does not cut:** anything in `Reach_k`, including the
+       skin of `A` the earlier rough left on walls it reached (that is
+       the finish's or the wall clean-up's). A rest rough with a
+       smaller Leave across does not take that skin off. This is where
+       it differs from a rest Pocket, which clears its reference's
+       stock to leave (phase 2, 13). Nor does it cut the stair over a
+       flat too small for the earlier tool: that is between two of its
+       levels, not unreached. The reach is a flat cutter's: after a
+       ball nose rough, a reached wall's fillet stays for the finish.
+
+227. **Order, entry and links.** *By area* cuts one inlet at a time,
+     all of its levels top down, then goes to the nearest next one from
+     where it ended. *By level* cuts every inlet at a level before
+     going to the next level. By area is the default for *Add rest
+     rough* whatever the rough's Order, because by level adds one trip
+     to safe Z per inlet per level. Between inlets the cutter goes to
+     safe Z and moves there by rapid. An inlet's first level is entered
+     from safe Z with the Entry setting (plunge, ramp or helix, fed as
+     S26). A ramp or helix with no room falls back to a plunge with
+     today's warning. Each later level of the same inlet is entered
+     from the level above it, inside what it has just cut (S37).
+     Where an inlet's tool-center area at a level is thinner than a
+     tenth of the tool's diameter (an inlet narrower than 1.1 × the
+     bit), the bit cuts a full-width slot: a **Hint**,
+     `rest_rough_slots`, once, with the number of places and the
+     deepest, saying the tool's own feed and step-down are used. Not a
+     warning: a slot is the normal way into an inlet, and nothing is
+     invented.
+
+228. **What it relies on.** A rest rough assumes the earlier rough was
+     cut first. **It relies on that rough for how much it cuts, never
+     for where it moves** (S37). If the earlier rough is not cut, every
+     move is still a fed cut inside the rest rough's own level areas,
+     clear of the model by its leaves (S23–S25), with no rapid and no
+     link through material. The bit is then overloaded: an inlet's
+     first level may be entered under uncut stock, and its overlap
+     band cuts at full height. So each program that holds a rest rough
+     has a comment line, ``o3 `Rough rest` assumes o1 `Rough` was cut
+     first``, and the Export step's *Program Details* shows the same
+     line. When the two are in different programs (one per tool), the
+     line names the earlier one's program (open question 1).
+
+229. **Problems and warnings.** Errors: Rest of that is not an earlier
+     enabled Surface Rough of the same side and targets (224). That
+     covers the earlier rough disabled, deleted or moved after it, as
+     for a Pocket: the rest stays an error until Rest of is changed.
+     Warnings: `rest_of_clears_nothing` when nothing left is within
+     reach of its tool at any level. That is always the case when
+     `r + a ≥ R + A`, and the message then says the tool is not
+     smaller than the earlier one's. Hint: `rest_rough_slots` (227).
+     Today's surface warnings apply unchanged (`surface_no_room` when
+     its tool fits at no level, `surface_frees_model`, and so on).
+
+230. **Edge cases.**
+     - *The earlier rough changed.* The rest reads its settings, never
+       its toolpath, and is generated again with it: it cannot be stale.
+     - *A chain* (1/4 in, then 1/8 in resting on it, then 1/16 in
+       resting on the 1/8 in) is allowed and needs nothing special, as
+       for a Pocket. The 1/8 in reaches `open(L_k, r₁ + a₁)`, which holds
+       the 1/4 in's reach, so naming the immediate predecessor is the
+       same as resting on the union of all earlier ones. Every rest in a
+       chain takes the first rough's levels as its `z_k`.
+     - *Boundary.* The leftover comes from the earlier rough's level
+       areas and is cut only within the rest rough's own. So a rest
+       rough *Inside shapes* clears the inlets of one area of the map.
+       Targets must match (224): a different set of models changes
+       what "unreached" means.
+     - *By area with several targets*: each target on its own part.
+     - *Meshes, picture heightmaps and contour heightmaps* work the same
+       way: the unreached part of each level area. On a contour
+       heightmap the levels are its terraces (175), so every inlet is
+       cut to its own terrace.
+     - *Two-sided.* One side for both (`dc-job/src/build.rs:405`); the
+       never-loose checks (S29, S36) see its cuts as any operation's.
+     - *Twins.* Its twin rests on its reference's twin; with no such
+       twin it cannot be copied across, as for a Pocket (190).
+     - *Simulation.* **Uncut material** asks nothing of a rough (151)
+       and is unchanged; `surface_finish_outside_rough` counts the rest
+       rough's cuts as cleared, so a finish after it meets less stock.
+
+231. **Time.** A rest rough cuts what was left plus a band at most its
+     diameter wide round each inlet, and travels between inlets at safe
+     Z: on the map above, a small part of the 7 hours a full 1/8 in
+     rough takes (target in 252; slice 62 measures it for the book).
+
+## Safety
+
+- **S37 A rest rough relies on the earlier rough only for how much it
+  cuts.** Every move of a rest rough below the stock top is fed. It
+  lies within that rest rough's own level area at its height. Every
+  move at a level, other than the descent into it, lies within what the
+  rest rough itself cuts at that level: a link that would leave that
+  area goes up to safe Z. Every descent into an inlet's first level
+  starts at safe Z. So a rest rough run on uncut stock moves nowhere
+  it would not move on roughed stock, and cuts nothing of the model.
+  The rough's link rule (stay down in the level's area eroded by `R`)
+  is not used: the earlier rough, not this one, cleared that area.
+
+S23–S27 apply as to any Surface Rough, checked by the export safety
+pass on its emitted moves; S14 holds.
+
+## Acceptance tests
+
+Fixtures are generated maps in the form of
+`dc-job/tests/contour_shore.rs` (`channel_map`, the nested shores):
+18 mm stock, a 12 mm deep map, a 6.35 mm end mill, then a 3.175 mm rest
+rough, Leave across 0.3 mm on both. Each map has inlets 0.4×, 0.9×,
+1.5× and 2.5× the big bit's diameter wide (not 0.5× and 1×: those are
+exactly the two bits' diameters, where a test rests on rounding) and
+4, 8 and 12 mm deep, and one map has about 1 % of its area unreached.
+
+249. **Nothing reached is recut** (226). For every cutting move of the
+     rest rough, the tool center is within `r + 0.01` mm of `Left_k`
+     at its level. In a simulation of rough then rest, no cell farther
+     than `2r` from every `Left_k` is lowered by more than 0.01 mm by
+     the rest. The 1.5× and 2.5× inlets (reached) take rest cuts only
+     within `2r` of their corners.
+250. **After both, stock stands only where the small bit cannot go.**
+     The simulated stock after rough and rest is compared with the
+     surface plus leaves: every cell more than 0.05 mm above it lies
+     where the small tool's center region is empty (within one cell).
+     The 0.9× inlets are cut to their floors. The 0.4× inlets (2.5 mm,
+     narrower than the 1/8 in bit) keep their stock.
+251. **Levels** (226). The rest rough's levels include every one of the
+     earlier rough's. No step is taller than its step-down. In every
+     inlet, each level is cut only after every level above it at that
+     place.
+252. **A small fraction of a second rough** (231). On the 1 % map, the
+     rest rough's cutting length is at most 10 % of a full Surface
+     Rough with the same tool and settings, and its estimated time at
+     most 15 %.
+253. **Safe on every post-processor** (S23–S27). The rough and rest
+     programs pass the export safety pass and S24's sweep against the
+     map, on three post-processors (GRBL, LinuxCNC and Mach3), by area
+     and by level, Offset and Raster.
+254. **Safe on uncut stock** (S37). The rest rough alone, simulated on
+     uncut stock: no rapid ends below the stock top except at safe Z.
+     Every move below the stock top is a feed and lies inside its own
+     level area at that height. Every move at a level, other than a
+     descent, lies inside the footprint it cuts at that level. No cell
+     is lowered below the surface plus leaves.
+255. **Problems** (224, 229). Disabled, deleted, later, other side,
+     other targets, or not a Surface Rough: an error by name. A tool no
+     smaller gives `rest_of_clears_nothing` and no moves. An inlet 1.05×
+     the small bit wide gives `rest_rough_slots`. A chain of three cuts what the
+     last tool can reach and nothing more (250 with the 1/16 in bit).
+     A twin rests on the twin.
+256. **Nothing else changes.** Every committed program, golden and
+     fixture is byte-identical where `rest_of` is unset. A format 34 file
+     without the field round-trips unchanged.
+
+## Slices
+
+| # | Slice (test first: its acceptance tests fail first) | Needs |
+| --- | --- | --- |
+| 62 | `rest_of` on `SurfaceRoughOp` (format 34, no step), validation and `RestOfInvalid`; `rest::left_by` per level and the rest levels and centers in `surface/rough.rs`; S37's links and descents; `reads_earlier`; 249–252, 254, 256; the 7 h figure measured | — |
+| 63 | Problems, Hint, program comment and *Program Details* line, sides and twins, CLI `check`; 253, 255 | 62 |
+| 64 | The panel's Rest of choice and *Add rest rough*; the book | 62, 63 |
+
+## Documentation
+
+`user-guide/surface-rough.md` gains *Rest roughing* (what it cuts and
+leaves, order, slots, the assumption, chains) and its Problems;
+`quick-start/layered-map.md` an optional 1/8 in rest step with its
+time; `warnings.md`, `project-file.md`, `safety.md` (run the rough
+first) and `two-sided.md` a line each; `CONTEXT.md`'s **Rest
+Machining** says a Surface Rough may rest too.
+
+## Open questions (the maintainer's)
+
+| # | Question | Options | Recommendation |
+| --- | --- | --- | --- |
+| 1 | How safe without the earlier rough? | (a) S37: never moves where it would not on roughed stock, relies on the rough for load, and says so in the program; (b) safe on any stock: each inlet cut from the stock top down with everything above it, which is a full second rough over every inlet's column; (c) no rule, the header only | (a). (b) gives up most of the time saved. (c) leaves a dragging link possible. |
+| 2 | Chains of rests | Allowed, each on its predecessor (the union, 230); or one level of rest only | Allow: no extra code, and a 1/16 in pass after a 1/8 in one is a real use. |
+| 3 | *Add rest rough* as one step | One step that asks only for the tool (225); or only the Rest of field | One step, plus the field. The field alone means copying ten settings by hand. |
+| 4 | Wall clean-up after a rest rough | Leave 146 as it is; or let *After roughing ▸ Walls* also follow the rest rough's walls | Leave it for now: the finish meets the inlet walls anyway. Revisit after the maintainer's test cut. |
