@@ -210,6 +210,8 @@ fn report(
     lines.extend(Part::Note, machine_lift_note(project, &[program], true));
     lines.extend(Part::Note, tool_length_offset(project));
     lines.extend(Part::Note, scaling(project));
+    // A rest rough relies on the rough before it (rest-rough spec, 228).
+    lines.extend(Part::Note, crate::summary::rest_assumptions(project));
     pauses(&mut lines, 0, program, "");
     lines.extend(
         Part::Note,
@@ -295,6 +297,8 @@ fn report_runs(project: &Project, written: &Written<'_>, estimates: &Estimates) 
     lines.extend(Part::Note, machine_lift_note(project, &all, false));
     lines.extend(Part::Note, tool_length_offset(project));
     lines.extend(Part::Note, scaling(project));
+    // A rest rough relies on the rough before it (rest-rough spec, 228).
+    lines.extend(Part::Note, crate::summary::rest_assumptions(project));
     lines.push(
         Part::Status,
         format!("Post-processor {}.", project.post_processor.id),

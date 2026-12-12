@@ -1231,22 +1231,28 @@ pub fn rename(op: &Operation, typed: &str) -> Result<Option<Command>, CommandErr
     fields::set(op, "name", Value::from(name)).map(|next| Some(Command::UpdateOperation(next)))
 }
 
-/// The Pockets `op` can rest on (functional spec, capability 13): the
-/// enabled Pockets before it in the list, in list order, by id and name.
-/// Never `op` itself or a Pocket after it, which validation refuses
-/// (`rest_of_invalid`); empty for any other kind. One whose targets differ
-/// is offered, and validation says so at the row, as a hand-edited file
-/// is told.
+/// The operations `op` can rest on (functional spec, capability 13; for
+/// a Surface Rough, rest-rough functional spec, capability 225): a
+/// Pocket's, the enabled Pockets before it in the list; a Surface
+/// Rough's, the enabled Surface Roughs before it on its side; in list
+/// order, by id and name. Never `op` itself or one after it, which
+/// validation refuses (`rest_of_invalid`, `surface_rest_of_invalid`);
+/// empty for any other kind. One whose targets differ is offered, and
+/// validation says so at the row, as a hand-edited file is told.
 #[must_use]
 pub fn earlier_pockets(project: &Project, op: &Operation) -> Vec<(OperationId, String)> {
-    if !matches!(op, Operation::Pocket(_)) {
-        return Vec::new();
-    }
+    let offered = |other: &Operation| match (op, other) {
+        (Operation::Pocket(_), Operation::Pocket(p)) => p.enabled,
+        (Operation::SurfaceRough(rest), Operation::SurfaceRough(r)) => {
+            r.enabled && r.face == rest.face
+        }
+        _ => false,
+    };
     project
         .operations
         .iter()
         .take_while(|other| other.id() != op.id())
-        .filter(|other| matches!(other, Operation::Pocket(p) if p.enabled))
+        .filter(|other| offered(other))
         .map(|other| (other.id().clone(), other.name().to_owned()))
         .collect()
 }

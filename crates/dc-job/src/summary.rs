@@ -962,8 +962,9 @@ fn written(generated: &[EmitOp]) -> Vec<&EmitOp> {
 /// What each enabled rest rough of `project` assumes, in list order
 /// (rest-rough spec, capability 228 and S37): ``o3 `Rough rest` assumes
 /// o1 `Rough` was cut first``. *Program Details* lists these under the
-/// programs; `export` prints them and the setup sheet repeats them as
-/// notes ([`crate::report::notes`]).
+/// programs; `export` prints them with the controller notes, the
+/// Export step's result shows them so, and the setup sheet repeats
+/// them ([`crate::report::notes`]).
 #[must_use]
 pub fn rest_assumptions(project: &Project) -> Vec<String> {
     project

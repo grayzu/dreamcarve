@@ -162,6 +162,18 @@ fn seeds() -> Vec<Operation> {
     {
         seeds.extend(common::load_dcv(&path).operations);
     }
+    // A rest rough (rest-rough functional spec, capability 225), whose
+    // Rest of row no committed project reaches.
+    if let Some(Operation::SurfaceRough(rough)) = seeds
+        .iter()
+        .find(|s| matches!(s, Operation::SurfaceRough(_)))
+        .cloned()
+    {
+        seeds.push(Operation::SurfaceRough(dc_project::SurfaceRoughOp {
+            rest_of: Some(rough.id.clone()),
+            ..rough
+        }));
+    }
     seeds
 }
 
@@ -393,9 +405,11 @@ fn round_trip_every_row(project: &Project, op: &Operation) {
         let text = dc_project::save(&saved).expect("the project saves");
         let loaded = dc_project::load(text.as_bytes()).expect("and loads");
         let reread = fields::record(&loaded.project.operations[0]).unwrap();
-        assert_eq!(
-            fields::get(&reread, row.key),
-            Some(&other),
+        // A key the file leaves out when unset (a Surface Rough's
+        // `rest_of`) reads back absent, which is its null.
+        let absent_null = other.is_null() && fields::get(&reread, row.key).is_none();
+        assert!(
+            absent_null || fields::get(&reread, row.key) == Some(&other),
             "{}: `{}` set to {other} reads back from the file",
             op.name(),
             row.key
@@ -4961,9 +4975,9 @@ fn the_surface_lines_say_floor_slope_board_and_back() {
 }
 
 /// Rest roughing (`docs/specs/phase-7/rest-rough.md`, capability 225):
-/// a rest rough's panel has *Rest of*, offering the enabled Surface
-/// Roughs before it on its side, in list order; a plain rough's panel
-/// has no such row. Choosing *None* makes it a plain rough, one step.
+/// a Surface Rough's panel has *Rest of*, offering the enabled Surface
+/// Roughs before it on its side, in list order, and none for the first.
+/// Choosing *None* makes a rest rough a plain rough, one step.
 #[test]
 fn a_rest_roughs_rest_of_offers_earlier_roughs_on_its_side() {
     let mut relief = dc_project::test_support::relief_project();
@@ -4999,12 +5013,6 @@ fn a_rest_roughs_rest_of_offers_earlier_roughs_on_its_side() {
     };
     assert_eq!(offered(&h, "o8"), ["o2 Rough"], "not the disabled one");
     assert!(offered(&h, "o2").is_empty(), "the first rough has none");
-    assert!(
-        fields::rows(&op_of(&h, "o2"))
-            .iter()
-            .all(|r| r.key != "rest_of"),
-        "a plain rough's panel has no Rest of"
-    );
     let rest = op_of(&h, "o8");
     let row = row_of(&rest, "rest_of");
     assert!(matches!(row.kind, FieldKind::EarlierPocket));
