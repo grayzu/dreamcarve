@@ -161,7 +161,7 @@ V-bit is a 60° bit, T1. Its **cone height**, the depth at which its sides
 reach their full 6.35 mm, is 5.5 mm, and the deepest either board of
 this inlay is cut is 5 mm, on the male board (see [Choosing the bit](../user-guide/inlay.md#choosing-the-bit)).
 Use a 60° or 90° bit for inlays: narrower bits fit less closely, as
-[Choosing a V-bit for an inlay](../user-guide/inlay.md#choosing-a-v-bit-for-an-inlay)
+[Choosing a V-bit for an inlay](../reference/operations/inlay.md#choosing-a-v-bit-for-an-inlay)
 explains.
 
 Add the file's tools to your library, list it, and copy both tools into
@@ -279,7 +279,7 @@ thickness plus the through-cut allowance plus 2 mm long: 12 + 0.2 + 2 =
 flute. If yours is shorter, use one with longer flutes for the cut-out;
 or a 6.35 mm end mill, which the 8 mm band still holds (it needs
 `margin_mm` at least 7.505 while the 3.175 mm end mill clears the floor:
-see [Cutting the plug free](../user-guide/inlay.md#cutting-the-plug-free));
+see [Cutting the plug free](../reference/operations/inlay.md#cutting-the-plug-free));
 or set `"cut_out": null` and saw the plug free.
 
 See [Inlay](../user-guide/inlay.md) for every setting.
@@ -761,4 +761,4 @@ with an oval drawn round it as the male's edge.
   cone), and a male board thick enough to keep 6 mm under its band. A
   30° 6.35 mm bit (an 11.8 mm cone) reaches too, but fits less closely.
   See [Choosing the bit](../user-guide/inlay.md#choosing-the-bit) and
-  [Choosing a V-bit for an inlay](../user-guide/inlay.md#choosing-a-v-bit-for-an-inlay).
+  [Choosing a V-bit for an inlay](../reference/operations/inlay.md#choosing-a-v-bit-for-an-inlay).

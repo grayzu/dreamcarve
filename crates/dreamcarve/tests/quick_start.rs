@@ -1357,6 +1357,10 @@ fn inlay_pair_chapter_runs() {
 /// The Inlay chapter of the user guide (sub-phase 3.4, #605).
 const INLAY_GUIDE: &str = "docs/book/src/user-guide/inlay.md";
 
+/// The Inlay settings reference, which holds what the guide's boundary
+/// steps rely on: how a drawn boundary is cut and its messages.
+const INLAY_REFERENCE: &str = "docs/book/src/reference/operations/inlay.md";
+
 /// #605 (slice 21l): the Inlay chapter's boundary section, run as written
 /// like a quick start. It starts from the inlay pair's project, the
 /// committed `tests/fixtures/dc.dcv` the quick start builds, and
@@ -1364,7 +1368,10 @@ const INLAY_GUIDE: &str = "docs/book/src/user-guide/inlay.md";
 /// frame `i3` as the `boundary`); `check` and `export` exit 0, and the
 /// project is the committed `tests/fixtures/dc-boundary.dcv`. `export`
 /// holds every program to S1 to S19. The chapter's other commands and
-/// the quick start (`inlay_pair_chapter_runs`) are untouched.
+/// the quick start (`inlay_pair_chapter_runs`) are untouched. The steps
+/// are in the guide's command-line block; what they rely on (the
+/// boundary replaces the margin, is mirrored, insets the plug, and its
+/// messages) is in the Inlay settings reference.
 #[test]
 fn inlay_boundary_chapter_runs() {
     let run = Run {
@@ -1384,12 +1391,27 @@ fn inlay_boundary_chapter_runs() {
         ("\"boundary\": [ \"i3\" ],", "sets the boundary"),
         ("replaces", "says the boundary replaces the margin"),
         ("mirrored", "says the boundary is mirrored with the design"),
+        ("narrowest band", "names the narrowest band"),
+        (
+            "inlay.md#the-boundary",
+            "points to the boundary's reference",
+        ),
+    ] {
+        assert!(text.contains(needle), "{INLAY_GUIDE} {what}");
+    }
+    // The detail the steps rely on lives in the reference page.
+    let reference =
+        std::fs::read_to_string(repo_root().join(INLAY_REFERENCE)).expect("reference readable");
+    for (needle, what) in [
+        ("\"boundary\": [ \"i3\" ],", "shows the boundary edit"),
+        ("replaces", "says the boundary replaces the margin"),
+        ("mirrored", "says the boundary is mirrored with the design"),
         ("3.175 mm", "gives the cut-out's inset"),
         ("narrowest band", "names the narrowest band"),
         ("inlay_boundary_crosses_design", "names the crossing error"),
         ("inlay_band_clipped", "says the boundary is clipped"),
     ] {
-        assert!(text.contains(needle), "{INLAY_GUIDE} {what}");
+        assert!(reference.contains(needle), "{INLAY_REFERENCE} {what}");
     }
     let dir = run_chapter("inlay_boundary_chapter_runs", &run);
 

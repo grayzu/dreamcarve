@@ -56,6 +56,7 @@
   - [Bore](user-guide/bore.md)
   - [V-Carve](user-guide/v-carve.md)
   - [Inlay](user-guide/inlay.md)
+  - [Inlay into a carved relief](user-guide/inlay-on-surface.md)
   - [Tapered ball nose](user-guide/tapered-ball-nose.md)
   - [Photo V-Carve](user-guide/photo-v-carve.md)
   - [Surface Rough](user-guide/surface-rough.md)

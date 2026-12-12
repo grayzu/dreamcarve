@@ -420,7 +420,7 @@ programs from before or after the glue-up.
 
 ## Next steps
 
-- [Inlay: an inlay in a carved surface](../user-guide/inlay.md#an-inlay-in-a-carved-surface)
+- [Inlay: an inlay in a carved surface](../reference/operations/inlay.md#an-inlay-in-a-carved-surface)
   has every setting: Raise, the Surface margin, the clean-up pass, the
   glue-up and the flush-up, and what the fit depends on.
 - [V-Carve: on the model's surface](../reference/operations/v-carve.md#on-the-models-surface)

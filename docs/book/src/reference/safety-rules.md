@@ -18,7 +18,7 @@ and nothing is written.
 
 Each program is checked against the board it cuts. Every program is cut
 on the project's stock except an [Inlay](../user-guide/inlay.md)'s male's, which are
-cut on the Inlay's [male board](../user-guide/inlay.md#the-male-board). A male board's
+cut on the Inlay's [male board](operations/inlay.md#the-male-board). A male board's
 programs are checked with the male board in the stock's place, so where
 a rule below says "the stock" it means the male board for them: rule 1
 holds them to the male board's bottom (the cut-out's own
@@ -107,7 +107,7 @@ never cuts on both boards.
    them.
 8. **No mirroring, and nothing else.** The program's coordinates are the
    project's, moved to your work zero. Nothing is flipped: a male
-   [Inlay](../user-guide/inlay.md#the-mirror-and-which-way-to-flip-the-plug) cuts its
+   [Inlay](operations/inlay.md#the-mirror-and-which-way-to-flip-the-plug) cuts its
    design mirrored, and says so, but that mirror is in its toolpath,
    which the program then writes as it is. Read back, each
    operation's moves are its toolpath, move for move: every straight move
@@ -232,7 +232,7 @@ never cuts on both boards.
       [`boundary`](../user-guide/inlay.md#the-boundary), from the boundary instances as
       they are now, so a program exported before a boundary shape was moved
       fails rule 14 and rule 12 and has to be exported again. A clearing pass is held as a V-Carve's is, as a Pocket of the
-      board's floor. A male's [cut-out](../user-guide/inlay.md#cutting-the-plug-free) is
+      board's floor. A male's [cut-out](operations/inlay.md#cutting-the-plug-free) is
       held to the band's flat floor ring round the mirrored design (the
       surround's floor, out to the band's edge when a clearing pass cuts
       it, less the floors of the design's holes): the whole
@@ -291,7 +291,7 @@ never cuts on both boards.
       is never cleared, so the shank check counts the flank from the
       male board's top: `depth_mm − glue_gap_mm + plug_depth_mm` must fit the
       cone. When a clearing pass cuts the band's outer edge upright
-      ([Inlay: the band's outer edge](../user-guide/inlay.md#the-bands-outer-edge)),
+      ([Inlay: the band's outer edge](operations/inlay.md#the-bands-outer-edge)),
       the board beyond that edge stands to the male board's top, so the
       cone is also held inside the band right up to that top: no part of
       it may cross the edge below the top.
@@ -502,13 +502,13 @@ carved surface, and a two-sided job need.
     goes below the carved surface outside the design by more than
     0.01 mm, nor below the floor inside it
     ([V-Carve](operations/v-carve.md#on-the-models-surface),
-    [Inlay](../user-guide/inlay.md#an-inlay-in-a-carved-surface)).
+    [Inlay](operations/inlay.md#an-inlay-in-a-carved-surface)).
 19. **After a glue-up, the plug is solid.** The glue-up is a stop
     between the stock's programs. Every program after it is checked as
     if the plug fills its footprint to the stock top: a rapid that
     would pass through the plug below the stock top is refused,
     whatever was cut there before
-    ([Inlay: the glue-up](../user-guide/inlay.md#the-glue-up)).
+    ([Inlay: the glue-up](operations/inlay.md#the-glue-up)).
 20. **An update is never silent in a program.** A program is always
     made from the model the project holds. If the model's file has
     changed and you have not taken the change, `check`, `export`, the

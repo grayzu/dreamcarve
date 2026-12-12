@@ -103,7 +103,7 @@ Each operation's own limits, and its measured accuracy where the guide
 gives one, are on its reference page:
 
 - [V-Carve](operations/v-carve.md#rules-and-limits)
-- [Inlay](operations/inlay.md#limits)
+- [Inlay](operations/inlay.md#rules-and-limits)
 - [Photo V-Carve](operations/photo-v-carve.md#limits)
 - [Tapered ball nose](operations/tapered-ball-nose.md#limits)
 - [Two-sided machining](two-sided.md#measured-results), the fin at the

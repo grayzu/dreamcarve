@@ -14,7 +14,7 @@ written. There are no safety warnings, only errors.
 
 Each program is checked against the board it cuts. Every program is cut
 on the project's stock except an [Inlay](inlay.md)'s male's, which are
-cut on the Inlay's [male board](inlay.md#the-male-board). A male board's
+cut on the Inlay's [male board](../reference/operations/inlay.md#the-male-board). A male board's
 programs are checked with the male board in the stock's place, so where
 a rule below says "the stock" it means the male board for them: rule 1
 holds them to the male board's bottom (the cut-out's own
@@ -103,7 +103,7 @@ never cuts on both boards.
    them.
 8. **No mirroring, and nothing else.** The program's coordinates are the
    project's, moved to your work zero. Nothing is flipped: a male
-   [Inlay](inlay.md#the-mirror-and-which-way-to-flip-the-plug) cuts its
+   [Inlay](../reference/operations/inlay.md#the-mirror-and-which-way-to-flip-the-plug) cuts its
    design mirrored, and says so, but that mirror is in its toolpath,
    which the program then writes as it is. Read back, each
    operation's moves are its toolpath, move for move: every straight move
@@ -228,7 +228,7 @@ never cuts on both boards.
       [`boundary`](inlay.md#the-boundary), from the boundary instances as
       they are now, so a program exported before a boundary shape was moved
       fails rule 14 and rule 12 and has to be exported again. A clearing pass is held as a V-Carve's is, as a Pocket of the
-      board's floor. A male's [cut-out](inlay.md#cutting-the-plug-free) is
+      board's floor. A male's [cut-out](../reference/operations/inlay.md#cutting-the-plug-free) is
       held to the band's flat floor ring round the mirrored design (the
       surround's floor, out to the band's edge when a clearing pass cuts
       it, less the floors of the design's holes): the whole
@@ -287,7 +287,7 @@ never cuts on both boards.
       is never cleared, so the shank check counts the flank from the
       male board's top: `depth_mm − glue_gap_mm + plug_depth_mm` must fit the
       cone. When a clearing pass cuts the band's outer edge upright
-      ([Inlay: the band's outer edge](inlay.md#the-bands-outer-edge)),
+      ([Inlay: the band's outer edge](../reference/operations/inlay.md#the-bands-outer-edge)),
       the board beyond that edge stands to the male board's top, so the
       cone is also held inside the band right up to that top: no part of
       it may cross the edge below the top.
@@ -653,7 +653,7 @@ What it does not check, so you must:
   male come from one operation, so they always share the drawing, the
   four values and the bit; a project from before format 25 that cut one
   side may now cut both (see [Inlay: projects from before format
-  25](inlay.md#projects-from-before-format-25)).
+  25](../reference/operations/inlay.md#projects-from-before-format-25)).
 - **Ridges on a V-Carve floor.** A V-Carve's flat floor counts as cleared
   for a carve or countersink started on it, and is treated as flat. Where
   the V-bit alone cut it, it has ridges `step_over_fraction` times the

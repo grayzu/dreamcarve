@@ -102,7 +102,7 @@ kind is grayed, and the menu says *Select shapes to add an operation*.
 | **Bore** | Circles | [Bore](bore.md#add-one) |
 | **Engrave** | Any shape | [Engrave](engrave.md#add-one) |
 | **V-Carve** | Closed shapes | [V-Carve](v-carve.md#add-one) |
-| **Inlay** | Closed shapes | [Inlay](inlay.md#in-the-app) |
+| **Inlay** | Closed shapes | [Inlay](inlay.md#add-one) |
 | **Photo V-Carve** | A picture, not shapes | [Photo V-Carve](photo-v-carve.md#in-the-app) |
 | **Surface Rough** | A model, not shapes | [Surface Rough](surface-rough.md#in-the-app) |
 | **Surface Finish** | A model, not shapes | [Surface Finish](surface-finish.md#in-the-app) |

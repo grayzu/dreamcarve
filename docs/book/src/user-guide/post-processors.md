@@ -366,7 +366,7 @@ or the name given with `-o`: `-o out/job.nc` writes `out/job-1-T1.nc`,
 before (`coaster.nc`).
 
 **Programs by board.** A project with an enabled
-[Inlay](inlay.md#programs) cuts on two boards, the stock (the female
+[Inlay](../reference/operations/inlay.md#programs) cuts on two boards, the stock (the female
 board) and the Inlay's male board, so its programs are split by board
 first, the stock's before the male board's, and each is named after its
 board: `<stem>-female-<k>-T<n>.<ext>` and `<stem>-male-<k>-T<n>.<ext>`,
