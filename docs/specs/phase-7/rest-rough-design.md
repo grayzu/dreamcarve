@@ -53,9 +53,15 @@ taken with the part's targets, `whole` over all of theirs):
 1. `z_k`: the root's levels (`levels_for` with the root's setup).
 2. `L_k`: the reference's areas at the `z_k` (`level_areas_at` with the
    reference's setup), nested.
-3. `Left_k`: for each region of `L_k`, `pocket::rest::left_by(region,
-   0, [Reference { radius_mm: R + A, stock_to_leave_mm: 0 }])`, so the
-   reach is `open(L_k, R + A)` and its skin counts as reached (226).
+3. `Left_k`: `L_k` less its opening by `R + A`, taken
+   `REACH_SHORT_MM` (0.01 mm) short, then opened by `OPENING_MM`
+   (0.02 mm) (`rest::left_of`), so the reach is `open(L_k, R + A)` and
+   its skin counts as reached (226). The ring round a model is exactly
+   as wide as that rough's cutter and leave, so an inset by the whole
+   of it leaves nothing; the short reach's skin along reached walls is
+   what the second opening takes away. (Built so instead of
+   `pocket::rest::left_by`, whose noise rule keeps a hairline skin
+   joined to a cusp whole.)
 4. The rest's levels: each `z_k`, and between `z_{k−1}` (the stock top
    for `k = 1`) and `z_k` the fewest evenly spaced levels so that no
    step exceeds the rest's own step-down; each tagged with its band `k`.
@@ -91,7 +97,10 @@ checked per level as today (`check_level`). Then:
   next level is entered from the level above when the straight line at
   that level's height from where the tool ended to the block's entry
   lies inside what the inlet's blocks cleared there (their `cleared`
-  areas, sampled as the sequencer's stay-down rule does): its descent
+  areas) exactly: it crosses no edge of theirs and its points read
+  every 0.5 mm are in them (`rest::line_within`). Reading it at points
+  only let a link through a notch narrower than the step, which the
+  safety pass refused on a real map; a test holds it. Its descent
   becomes a feed along that line and a straight plunge of one step at
   the plunge rate (S26), starting where the tool is, so the sequencer
   writes no link (`Link::None`). Otherwise it keeps its descent from
@@ -112,9 +121,10 @@ checked per level as today (`check_level`). Then:
   raised for a rest (a flat the rest does not cut is normal).
 - **`rest_rough_slots`** (new `Warning::RestRoughSlots { op, places,
   deepest_mm }`, a Hint in `dc-job`'s tiers): a rest-center region at a
-  level that holds no disc of radius `d/20` (an inlet narrower than
-  `1.1 d`) is a slot. Once per operation, with the number of inlets that
-  have one and the deepest such level below the stock top.
+  level that loses at least `d/20 · d` of its area when opened by `d/20`
+  holds a part narrower than `d/10` over a tool's length: a slot (an
+  inlet narrower than `1.1 d`). Once per operation, with the number of
+  inlets that have one and the deepest such level below the stock top.
 
 ## Generation dependency
 
@@ -136,7 +146,10 @@ setup sheet and the window's *Program Details* repeat it.
 RestCenters { z_mm, centers }>>` (`None` for a rough with no `rest_of`).
 `dc-gcode`'s `Held::Rough` gains them, each level's centers grown by
 `S37_MARGIN_MM` (0.05 mm: the rounding, the chords and the booleans) as
-areas. Over every motion block of the span, rapids included, with its
+areas, and a move must stay `S37_WALL_MM` (0.01 mm) inside them, so a
+move that crosses their edge is caught. The centers are grown with
+`dc_geometry::offset` in `dc-gcode`, not a generator's helper (the
+S17 guard). Over every motion block of the span, rapids included, with its
 ends in project space:
 
 1. A rapid any part of which is below the stock top must not move in
@@ -172,16 +185,17 @@ empty and nothing changes. `dc-job`'s `rough_cleared` skips a rest rough
 - **Rest of** row in the Surface Rough's Strategy group, after
   Step-over, as a Pocket's (`FieldKind::EarlierPocket`;
   `editor::earlier_pockets` offers, for a Surface Rough, the enabled
-  Surface Roughs before it on its side). Shown only when the rough
-  rests or another Surface Rough comes before it, so a first rough's
-  panel is as uncluttered as today.
+  Surface Roughs before it on its side). *None* by default, as a
+  Pocket's; the editor's record holds the key as `null` when the file
+  leaves it out, as it holds *Past the edge line* at 0.
 - **Add rest rough** on a Surface Rough's row menu:
   `operations::add_rest_rough(project, id, tool)` gives one
   `Command::AddOperation` at the index after the rough: every setting
   copied, a new id, name "<name> rest", `rest_of` the rough, `order` By
-  area, no twin. The menu opens the tool picker in place, tools smaller
-  than the rough's first; choosing one applies the command (one undo
-  step).
+  area, no twin (`Command::AddRestRough`). The menu item opens a list of
+  the end mills and ball noses beside it, those smaller than the
+  rough's first (`operations::rest_rough_tools`); choosing one applies
+  the command (one undo step).
 - CLI: `rest_of` in the file; `check` shows the problem and warnings.
 
 ## Slices
