@@ -2248,8 +2248,8 @@ fn book_links_resolve() {
 /// repository root.
 const TAPERED: &str = "docs/book/src/quick-start/tapered-ball-nose.md";
 
-/// The tapered ball nose chapter of the user guide (#683).
-const TAPERED_GUIDE: &str = "docs/book/src/user-guide/tapered-ball-nose.md";
+/// The tapered ball nose settings reference, which names its codes.
+const TAPERED_REFERENCE: &str = "docs/book/src/reference/operations/tapered-ball-nose.md";
 
 /// #683 (slice 27g): "Carving and inlaying with a tapered ball nose", run
 /// as written, like `photo_quick_start_runs`. It starts from the coupon,
@@ -2393,11 +2393,12 @@ fn tapered_ball_nose_chapter_runs() {
 /// #683: the Warnings chapter lists every code sub-phase 3.6 added
 /// (functional spec, capability 49l), and says what `v_bit_cone_exceeded`,
 /// `v_carve_needs_v_bit` and `countersink_needs_v_bit` mean for a tapered
-/// ball nose; the tapered ball nose chapter names each new code too.
+/// ball nose; the tapered ball nose settings reference names each new
+/// code too.
 #[test]
 fn warnings_chapter_lists_the_tapered_codes() {
     let text = chapter_text(WARNINGS);
-    let guide = chapter_text(TAPERED_GUIDE);
+    let reference = chapter_text(TAPERED_REFERENCE);
     for code in [
         "tapered_ball_nose_range",
         "inlay_too_narrow_for_bit",
@@ -2412,8 +2413,8 @@ fn warnings_chapter_lists_the_tapered_codes() {
             "{WARNINGS} lists `{code}`"
         );
         assert!(
-            guide.contains(&format!("`{code}`")),
-            "{TAPERED_GUIDE} names `{code}`"
+            reference.contains(&format!("`{code}`")),
+            "{TAPERED_REFERENCE} names `{code}`"
         );
     }
     for (code, needles) in [
