@@ -121,7 +121,7 @@ pub enum ExportError {
     /// itself, whatever its caller checked, and writes no program of
     /// either side.
     #[error(
-        "operation `{op}` would leave the shape of instance `{instance}` loose, joined to the stock by nothing once it is cut: add tabs to the Profile round it, or leave a skin; nothing is exported"
+        "operation `{op}` would leave the shape of instance `{instance}` loose, joined to the stock by nothing once it is cut: add tabs to it, which both sides leave, or leave a skin; nothing is exported"
     )]
     ShapeLoose {
         /// The operation after which nothing holds the part.

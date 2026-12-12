@@ -82,7 +82,7 @@ Properties, to remove them. Deleting a shape deletes the tabs on it.
 The **Tab tool** adds one tab at a time, where you click. It is
 **Shape ▸ Tab Tool**, and the T key. In a one-sided project it has no
 button on the Viewport, since **Place tabs** places most tabs for you;
-in a two-sided project it is in the tool strip, for a model's own tabs.
+in a two-sided project it is in the tool strip, for the parts' own tabs.
 
 1. Choose **Shape ▸ Tab Tool**, or press T.
 2. Click an outline where you want a tab. Each click adds one, *Undo Add
@@ -103,9 +103,29 @@ The Tab tool and a drag put a tab's **Position** on the outline you
 drew; **Place tabs** puts it on the bit's path, half a bit outside the
 outline. Both are cut the same way.
 
-In a [two-sided](two-sided.md) project, a model has tabs of its own,
-which both sides leave standing: see [Hold the part with
-tabs](two-sided.md#tabs-on-a-model).
+## Tabs in a two-sided project
+
+In a [two-sided](two-sided.md) project a tab belongs to the shape, not
+to a side. It sits in the middle of the stock's thickness, and every
+Profile of either side that cuts the outline leaves it. You set its
+**Thickness**, not a Height.
+
+1. Select the shape on the **Design** step.
+2. Under **Tabs** in its Properties, set **Count** and click **Add
+   evenly**. Or click **Place tabs** and click the outline where each
+   tab goes, from the Top or the Bottom view.
+3. Click a tab to set its **Width**, **Shape** and **Thickness**. The
+   panel says the bridge both sides leave: *Leaves a bridge of 3.00 mm:
+   Cut out (top), Cut out (bottom)*.
+
+A new tab is 3 mm thick, or a third of thinner stock. With both
+Profiles cut *To the middle*, the bridge is exactly that thick. A
+Through cut from one side alone leaves the tab from the far face up to
+its top, since a bit from above cannot pass under it.
+
+A Profile in a two-sided project has no **Tab request**: its Setup says
+that tabs belong to the shape, with **Place tabs**. A model has tabs of
+its own too: see [Tabs on a model](two-sided.md#tabs-on-a-model).
 
 ## Check it
 
@@ -137,6 +157,8 @@ numerous. A model's tabs are thick: cut them with a hand saw.
 | **Place tabs** at **Distances** | `dreamcarve tabs place <dcv> <op> --at <d1,d2,…>` |
 | The list under **Tabs** | `dreamcarve tabs list <dcv>` |
 | **Delete** | `dreamcarve tabs clear <dcv> --tab <id>` |
+| **Place tabs** on a shape, two-sided | `dreamcarve tabs add <dcv> <shape> --at <X,Y> --thickness 3` |
+| **Add evenly**, two-sided | `dreamcarve tabs place <dcv> <op> --count 4` |
 
 Every field, option, rule and message is in the [Tabs
 settings](../reference/operations/tabs.md) reference.

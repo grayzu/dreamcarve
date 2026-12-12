@@ -779,8 +779,13 @@ outline and `thickness_mm` thick, centred on the model's edge line. It
 belongs to the model, not to a side: the surface operations of both
 sides leave it standing, and it is cut off by hand. A placed tab is a
 Profile's and has a height and a side; a model tab has a thickness and
-neither.
-_Avoid_: Placed tab (for a model's), model bridge, sprue
+neither. In a two-sided project a drawn shape's tabs are model tabs too
+(twins-and-through capability 233, decided 2026-12-13): centered in the
+stock's thickness, with a shape, and left by every Profile of either
+side that cuts the outline, each up to the tab's top face as seen from
+its side. The user's word for either is simply **Tab**.
+_Avoid_: Placed tab (for a model's or a two-sided shape's), model
+bridge, sprue
 
 **Edge Line**:
 Where the two sides of a two-sided project meet round a model

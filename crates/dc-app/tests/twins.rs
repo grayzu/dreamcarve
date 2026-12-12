@@ -285,7 +285,7 @@ fn the_mark_and_the_strip() {
     assert_eq!(
         twins::strip(p, &strings, &new).unwrap(),
         "Twin of “Cut out” on the top side. Changes here change both, \
-         except the name, on/off, list place and tabs."
+         except the name, on/off and list place."
     );
     let one = sample(true, Some(Depth::Mm(5.0)));
     assert!(twins::mark(&one, &strings, &id("o1")).is_none());

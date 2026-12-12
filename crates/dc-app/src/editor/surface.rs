@@ -319,9 +319,20 @@ pub fn with_a_cleanup_its_tool_cuts(tools: &[Tool], op: Operation) -> Operation 
 ///   and is 0.
 /// - A carve's models on the surface, with one model in the project.
 ///
+/// - A Profile's tab request's rows in a two-sided project that has none
+///   to show: its tabs are the shapes', placed once (twins-and-through
+///   capability 235). The request's own row stays, to say so.
+///
 /// `false` for every other row, and for every other kind.
 #[must_use]
 pub fn absent(project: &Project, op: &Operation, row: &Row) -> bool {
+    if let Operation::Profile(profile) = op
+        && project.stock.sides.is_two()
+        && profile.tabs.is_none()
+        && row.key.starts_with("tabs.")
+    {
+        return true;
+    }
     // A carve's models, with one model to name, are implied
     // (carved-inlay addendum, capability 213).
     if matches!(row.kind, FieldKind::ModelList) {

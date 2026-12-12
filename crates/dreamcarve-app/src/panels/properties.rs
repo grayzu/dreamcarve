@@ -1018,6 +1018,11 @@ pub(crate) fn show(ui: &mut Ui, state: &FrameState<'_>, ids: &[InstanceId], out:
             if let [id] = ids {
                 shape_section(ui, state, id, out);
                 crate::panels::model_properties::show(ui, state, id, out);
+                // A drawn shape's tabs in a two-sided project
+                // (twins-and-through capability 235).
+                if project.is_drawn_shape(id) {
+                    crate::panels::model_tabs::show(ui, state, id, out);
+                }
             }
             let mut middles = [0.0; 4];
             for (field, middle) in properties::fields(&placement).iter().zip(&mut middles) {
@@ -1271,33 +1276,7 @@ pub(crate) fn tabs(ui: &mut Ui, state: &FrameState<'_>, ids: &[TabId], out: &mut
                 TabEdit::Height,
                 out,
             );
-            let shapes = [
-                (TabShape::Rect, strings.get(StrKey::EditorChoiceRect)),
-                (TabShape::Smooth, strings.get(StrKey::EditorChoiceSmooth)),
-            ];
-            let labels: Vec<&str> = shapes.iter().map(|(_, l)| *l).collect();
-            let current = values
-                .shape
-                .and_then(|s| shapes.iter().position(|(shape, _)| *shape == s))
-                .unwrap_or(labels.len());
-            let shape_label = strings.get(StrKey::PlacementTabShape);
-            let shape_help = strings.get(StrKey::PlacementTabShapeHelp);
-            let (_, picked) = row(ui, shape_label, shape_help, |ui| {
-                let shown = ui.scope(|ui| {
-                    segmented(
-                        ui,
-                        Id::unique("tab_field_shape"),
-                        &labels,
-                        current,
-                        ui.available_width(),
-                    )
-                });
-                let _ = crate::widgets::help::control(ui, shown.response, shape_label);
-                shown.inner
-            });
-            if let Some((shape, _)) = picked.and_then(|i| shapes.get(i)) {
-                push_tab_edit(state, ids, TabEdit::Shape(*shape), out);
-            }
+            tab_shape_row(ui, state, ids, values.shape, out);
 
             let units = project.display_units;
             let one = match ids {
@@ -1373,6 +1352,44 @@ pub(crate) fn tabs(ui: &mut Ui, state: &FrameState<'_>, ids: &[TabId], out: &mut
         });
 }
 
+/// The Shape row of tabs `ids`, Rect or Smooth, `shape` when they share
+/// one: one undo step over every selected tab.
+fn tab_shape_row(
+    ui: &mut Ui,
+    state: &FrameState<'_>,
+    ids: &[TabId],
+    shape: Option<TabShape>,
+    out: &mut Vec<Action>,
+) {
+    let strings = state.app.strings();
+    let shapes = [
+        (TabShape::Rect, strings.get(StrKey::EditorChoiceRect)),
+        (TabShape::Smooth, strings.get(StrKey::EditorChoiceSmooth)),
+    ];
+    let labels: Vec<&str> = shapes.iter().map(|(_, l)| *l).collect();
+    let current = shape
+        .and_then(|s| shapes.iter().position(|(shape, _)| *shape == s))
+        .unwrap_or(labels.len());
+    let shape_label = strings.get(StrKey::PlacementTabShape);
+    let shape_help = strings.get(StrKey::PlacementTabShapeHelp);
+    let (_, picked) = row(ui, shape_label, shape_help, |ui| {
+        let shown = ui.scope(|ui| {
+            segmented(
+                ui,
+                Id::unique("tab_field_shape"),
+                &labels,
+                current,
+                ui.available_width(),
+            )
+        });
+        let _ = crate::widgets::help::control(ui, shown.response, shape_label);
+        shown.inner
+    });
+    if let Some((shape, _)) = picked.and_then(|i| shapes.get(i)) {
+        push_tab_edit(state, ids, TabEdit::Shape(*shape), out);
+    }
+}
+
 /// Draws the properties of a model's tabs `ids` (two-sided functional
 /// spec, capability 163; slice 34): Width and Thickness, each one undo
 /// step over every selected tab, with what validation finds at it in
@@ -1398,6 +1415,25 @@ fn model_tabs(ui: &mut Ui, state: &FrameState<'_>, ids: &[TabId], out: &mut Vec<
         )
     };
     let (width, thickness) = (at("width_mm"), at("thickness_mm"));
+    // A drawn shape's two-sided tabs (twins-and-through capability 235)
+    // have a Shape, and say the bridge both sides leave.
+    let drawn = ids.iter().all(|id| {
+        project
+            .model_tabs
+            .iter()
+            .any(|t| t.id == *id && project.is_drawn_shape(&t.instance))
+    });
+    let (width_help, thickness_help) = if drawn {
+        (
+            StrKey::PlacementTabShapeWidthHelp,
+            StrKey::PlacementTabShapeThicknessHelp,
+        )
+    } else {
+        (
+            StrKey::PlacementTabModelWidthHelp,
+            StrKey::PlacementTabThicknessHelp,
+        )
+    };
     egui::Frame::NONE
         .inner_margin(INSPECTOR_MARGIN)
         .show(ui, |ui| {
@@ -1405,24 +1441,19 @@ fn model_tabs(ui: &mut Ui, state: &FrameState<'_>, ids: &[TabId], out: &mut Vec<
                 ui,
                 state,
                 ids,
-                (
-                    StrKey::PlacementTabWidth,
-                    StrKey::PlacementTabModelWidthHelp,
-                    "width",
-                ),
+                (StrKey::PlacementTabWidth, width_help, "width"),
                 (values.width_mm, Some(&width)),
                 TabEdit::Width,
                 out,
             );
+            if drawn {
+                tab_shape_row(ui, state, ids, values.shape, out);
+            }
             tab_length_row(
                 ui,
                 state,
                 ids,
-                (
-                    StrKey::PlacementTabThickness,
-                    StrKey::PlacementTabThicknessHelp,
-                    "thickness",
-                ),
+                (StrKey::PlacementTabThickness, thickness_help, "thickness"),
                 (values.thickness_mm, Some(&thickness)),
                 TabEdit::Thickness,
                 out,
@@ -1475,7 +1506,10 @@ fn model_tabs(ui: &mut Ui, state: &FrameState<'_>, ids: &[TabId], out: &mut Vec<
                             .map(dc_project::Operation::name)
                     })
                     .collect();
-                let sentence = if names.is_empty() {
+                let bridge = dc_app::viewport::tabs::bridge_line(project, strings, &tab.id);
+                let sentence = if let Some(bridge) = bridge {
+                    bridge
+                } else if names.is_empty() {
                     strings.get(StrKey::PlacementTabNotCutRound).to_owned()
                 } else {
                     strings.fmt(

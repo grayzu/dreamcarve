@@ -660,11 +660,17 @@ the surface operations of both sides leave, so it has no `face`.
 | Field | Meaning |
 | --- | --- |
 | `id` | The tab's id. No two tabs share one, of `tabs` and `model_tabs` together. |
-| `instance` | The id of an instance of a model (`model_tab_not_on_model` for one that does not exist or is a shape). |
+| `instance` | The id of an instance of a model, or of a drawn shape (`model_tab_not_on_model` for one that does not exist). |
 | `profile` | Which of that instance's definition's `profiles`, counted from 0. It must exist. |
 | `x_mm`, `y_mm` | The tab's point, in the definition's coordinates, as a placed tab's: the tab stands at the point of the outline nearest it, and moves with the instance. |
 | `width_mm` | The tab's width along the outline. More than 0 (`model_tab_size`). |
-| `thickness_mm` | How thick the bridge is, half above the edge line and half below. More than 0 and at most the stock's thickness. |
+| `thickness_mm` | How thick the bridge is, half above the edge line and half below (a drawn shape's: the middle of the stock's thickness). More than 0 and at most the stock's thickness. |
+| `shape` | A drawn shape's tab only, as a placed tab's: `"smooth"`, or absent for `"rect"`. |
+
+A tab on a drawn shape is one of these in a two-sided project, never a
+`tabs` entry: one in `tabs` that a file written before 2026-12-13
+holds is read as one, as thick as its `height_mm` was, and the load
+says so ([Tabs settings: two sides](../reference/operations/tabs.md#two-sides)).
 
 A surface operation of either side leaves each tab of its models
 standing as a straight bar: `width_mm` wide, square to the line between

@@ -481,9 +481,15 @@ position, and stop export:
 | `model_outside_stock` | <a id="model_outside_stock"></a>"`<model>` (`<instance>`) reaches from … mm to … mm, outside the stock, which is … mm thick, and both of its faces are cut …" | A model reaches above the stock top or below its bottom. With one side these are the warnings `model_above_stock` and `model_below_stock`. Set its **Top**, make the model shallower, or the stock thicker. |
 | `past_edge_needs_model_edge` | <a id="past_edge_needs_model_edge"></a>"operation … has Past the edge line set to … mm, which only the boundary To the model's edge reads …" | Set `past_edge_mm` to 0, or the boundary to *To the model's edge*. |
 | `past_edge_out_of_range` | <a id="past_edge_out_of_range"></a>"operation … has Past the edge line set to … mm; it must be from … to … mm, …" | *Past the edge line* goes no further than the tool's flute length where the tool records one, or the stock's thickness, nor further back than the thickness. |
-| `model_tab_not_on_model` | <a id="model_tab_not_on_model"></a>"model tab `<id>` is on …" | The tab names an instance that does not exist or is a shape, or an outline its model does not have. Delete the tab, or place it again. |
-| `model_tab_size` | <a id="model_tab_size"></a>"model tab `<id>` has … mm; it must be greater than 0 …" | A model tab's width and thickness must be above 0, and its thickness no more than the stock's. |
+| `model_tab_not_on_model` | <a id="model_tab_not_on_model"></a>"model tab `<id>` is on …" | The tab names an instance that does not exist, an outline its shape does not have, a hole's edge in a model, or a heightmap. Delete the tab, or place it again. |
+| `model_tab_size` | <a id="model_tab_size"></a>"model tab `<id>` has … mm; it must be greater than 0 …" | A two-sided tab's width and thickness must be above 0, and its thickness no more than the stock's. A model's or a drawn shape's alike. |
 | `photo_on_bottom_side` | <a id="photo_on_bottom_side"></a>"operation … is a Photo V-Carve on the bottom side, and a picture is carved from the top side only; move it to the top side" | A picture has no mirrored form. Move the Photo V-Carve to the top side. |
+
+One warning, which does not stop export:
+
+| Code | Message says | What to do |
+| --- | --- | --- |
+| `tab_request_two_sided` | <a id="tab_request_two_sided"></a>"operation … asks for tabs with a height, which a two-sided project cannot leave from both sides: place them as the shape's tabs …" | A Profile in a two-sided project holds a tab request, from an older file. Click **Place them** (or run `dreamcarve tabs place <dcv> <op>`): the tabs become the shapes', each as thick as the request's height ([Tabs: two sides](../reference/operations/tabs.md#two-sides)). Until then each side lays the request from its own bed. |
 
 `duplicate_tab_id` covers the tabs of both lists, `tabs` and
 `model_tabs`. Two more errors stop an operation when its toolpath is

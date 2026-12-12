@@ -350,19 +350,15 @@ fn an_operation_moved_to_the_other_side_keeps_its_settings() {
         Err(CommandError::UnknownOperation { .. })
     ));
 
-    // The Cut out Profile's four placed tabs go with it, and come back.
+    // The Cut out Profile's tabs are the shape's in a two-sided project
+    // (twins-and-through capability 235): placed, and the Profile moved
+    // to the other side, they stay where they are, the shape's.
     harness.app.place_tabs(&op("op4")).unwrap();
-    let tabs = |app: &App| -> Vec<Face> { app.project().tabs.iter().map(|t| t.face).collect() };
-    assert_eq!(tabs(&harness.app), vec![Face::Top; 4]);
+    let placed = harness.app.project().model_tabs.clone();
+    assert_eq!(placed.len(), 4);
+    assert!(harness.app.project().tabs.is_empty());
     harness.run(to_bottom("op4")).unwrap();
-    assert_eq!(tabs(&harness.app), vec![Face::Bottom; 4]);
-    harness.app.undo().unwrap();
-    assert_eq!(tabs(&harness.app), vec![Face::Top; 4]);
-    // A second Profile of the top side round the same shape keeps them
-    // where they are.
-    harness.run(Command::DuplicateOperation(op("op4"))).unwrap();
-    harness.run(to_bottom("op4")).unwrap();
-    assert_eq!(tabs(&harness.app), vec![Face::Top; 4]);
+    assert_eq!(harness.app.project().model_tabs, placed);
 }
 
 /// Capabilities 156 and 160: the side shown is session state, one for
@@ -687,8 +683,10 @@ fn the_bottom_sides_toolpaths_are_drawn_where_they_cut() {
     }
 }
 
-/// A Profile's placed tabs are a side's (capability 155): the Scene of a
-/// side holds that side's, each crossed by its side's Profile.
+/// A drawn shape's tabs in a two-sided project are the shape's
+/// (twins-and-through capability 235, amending 155): the Scene of either
+/// side holds them, crossed by the Profiles of both sides that cut the
+/// outline, where the project has them.
 #[test]
 fn a_sides_tabs_are_shown_on_their_side() {
     let mut harness = Harness::from_project(plaque());
@@ -697,22 +695,23 @@ fn a_sides_tabs_are_shown_on_their_side() {
     assert_eq!(harness.app.scene().tabs().len(), 4);
     assert!(harness.app.scene().tabs().iter().all(|t| !t.hollow()));
     harness.app.set_face(Face::Bottom);
-    assert!(harness.app.scene().tabs().is_empty());
+    assert_eq!(harness.app.scene().tabs().len(), 4);
     harness.run(to_bottom("op4")).unwrap();
-    let tabs = harness.app.scene().tabs();
-    assert_eq!(tabs.len(), 4);
-    for tab in tabs {
-        assert_eq!(tab.crossed_by, vec![op("op4")], "crossed on its own side");
+    for face in [Face::Bottom, Face::Top] {
+        harness.app.set_face(face);
+        let tabs = harness.app.scene().tabs();
+        assert_eq!(tabs.len(), 4);
+        for tab in tabs {
+            assert_eq!(tab.crossed_by, vec![op("op4")], "{face:?}");
+        }
+        // Where the project has them: tabs are in definition space.
+        let project = harness.app.project();
+        for (mark, tab) in tabs.iter().zip(&project.model_tabs) {
+            let instance = common::instance_of(project, tab.instance.as_str());
+            let want = instance.transform.apply(Point::new(tab.x_mm, tab.y_mm));
+            common::assert_near(mark.at_mm, want, 1e-9, "a tab's place");
+        }
     }
-    // Where the project has them: tabs are in definition space.
-    let project = harness.app.project();
-    for (mark, tab) in tabs.iter().zip(&project.tabs) {
-        let instance = common::instance_of(project, tab.instance.as_str());
-        let want = instance.transform.apply(Point::new(tab.x_mm, tab.y_mm));
-        common::assert_near(mark.at_mm, want, 1e-9, "a tab's place");
-    }
-    harness.app.set_face(Face::Top);
-    assert!(harness.app.scene().tabs().is_empty());
 }
 
 /// Acceptance 196 on the screen, for both flips and for work zero at
@@ -1562,7 +1561,8 @@ fn a_copy_carries_its_tabs_and_both_sides() {
 /// Twins-and-through capability 223, acceptance 248: a part of drawn
 /// shapes cut round from both faces with no tab is the loose part's
 /// error on the operation that frees it, and its *Place tabs* goes to
-/// the Profile that cuts round it, whose tabs hold it.
+/// the shape, whose own tabs hold it (capability 235, amended
+/// 2026-12-13).
 #[test]
 fn a_loose_drawn_part_places_its_profiles_tabs() {
     let mut project = dc_project::test_support::sample_project();
@@ -1581,10 +1581,9 @@ fn a_loose_drawn_part_places_its_profiles_tabs() {
     h.generate();
     let part = sides::loose_part(&h.app, &twin).expect("the bottom twin frees the rectangle");
     assert_eq!(part.instance.as_str(), "i1");
-    assert_eq!(
-        part.profile.as_ref().map(dc_project::OperationId::as_str),
-        Some(twin.as_str())
-    );
+    // Since twins-and-through capability 235 the shape's own tabs hold
+    // it: *Place tabs* goes to the shape, not to a Profile.
+    assert_eq!(part.profile, None);
     assert!(part.message.contains("add tabs to"), "{}", part.message);
     assert!(sides::loose_part(&h.app, &dc_project::OperationId::new("o1")).is_none());
 }

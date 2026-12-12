@@ -38,6 +38,7 @@ use crate::command::Command;
 use crate::error::CommandError;
 use crate::prefs::TabSize;
 use crate::scene::{Scene, TabMark};
+use crate::strings::{StrKey, Strings};
 use crate::viewport::camera::{Camera, Pos};
 
 /// A point of an instance's outline, as the Tab tool clicked it.
@@ -314,6 +315,21 @@ pub fn add_tab_on(
             shape: dc_project::TabShape::Rect,
         });
     }
+    // A drawn shape's tab in a two-sided project is the shape's, which
+    // both sides leave (twins-and-through capabilities 233 and 235): the
+    // last width and shape, the default thickness.
+    if on_a_drawn_shape(project, &at.instance) {
+        return Command::AddModelTab(ModelTab {
+            id: next_tab_id(project),
+            instance: at.instance.clone(),
+            profile: at.profile,
+            x_mm: at.at_mm.x,
+            y_mm: at.at_mm.y,
+            width_mm: size.width_mm,
+            thickness_mm: dc_project::shape_tab_thickness_mm(&project.stock),
+            shape: size.shape,
+        });
+    }
     let face = if project.stock.sides.is_two() {
         face
     } else {
@@ -333,6 +349,14 @@ pub fn add_tab_on(
     })
 }
 
+/// Whether the Tab tool places a drawn shape's two-sided tab on
+/// `instance` (twins-and-through capability 235): an instance of a drawn
+/// shape in a two-sided project.
+#[must_use]
+pub fn on_a_drawn_shape(project: &Project, instance: &InstanceId) -> bool {
+    project.stock.sides.is_two() && project.is_drawn_shape(instance)
+}
+
 /// Whether the Tab tool places a model's tab on `instance`: an instance
 /// of a model in a two-sided project.
 #[must_use]
@@ -344,6 +368,62 @@ pub fn on_a_model(project: &Project, instance: &InstanceId) -> bool {
             .find(|i| i.id == *instance)
             .and_then(|i| project.definitions.get(&i.definition))
             .is_some_and(|d| d.model.is_some())
+}
+
+/// What leaves model tab `tab` standing, in operation order: for a
+/// drawn shape's, the enabled Profiles of either side that cut its
+/// outline ([`dc_job::tabs::bridge`]); for a model's, the enabled
+/// surface operations of either side that cut round the model
+/// ([`cut_round`]). None draws the tab hollow.
+#[must_use]
+pub fn left_standing_by(project: &Project, tab: &ModelTab) -> Vec<OperationId> {
+    if project.is_drawn_shape(&tab.instance) {
+        return dc_job::tabs::bridge(project, &tab.id)
+            .map(|bridge| bridge.by.into_iter().map(|(op, _)| op).collect())
+            .unwrap_or_default();
+    }
+    cut_round(project, &tab.instance)
+}
+
+/// What the Properties panel says of drawn shape tab `id` of a two-sided
+/// project (twins-and-through capability 235): the bridge both sides
+/// leave and the Profiles that leave it, each with its side, or that
+/// none cuts round it yet. `None` for any other tab.
+#[must_use]
+pub fn bridge_line(project: &Project, strings: &Strings, id: &TabId) -> Option<String> {
+    let bridge = dc_job::tabs::bridge(project, id)?;
+    if bridge.by.is_empty() {
+        return Some(strings.get(StrKey::PlacementTabBridgeNone).to_owned());
+    }
+    let side = |face: dc_project::Face| {
+        strings.get(match face {
+            dc_project::Face::Top => StrKey::PlacementTabBridgeTop,
+            dc_project::Face::Bottom => StrKey::PlacementTabBridgeBottom,
+        })
+    };
+    let names: Vec<String> = bridge
+        .by
+        .iter()
+        .filter_map(|(op, face)| {
+            let name = project.operations.iter().find(|o| o.id() == op)?.name();
+            Some(format!("{name} ({})", side(*face)))
+        })
+        .collect();
+    let units = project.display_units;
+    let decimals = match units {
+        dc_project::Units::Mm => 2,
+        dc_project::Units::Inch => 3,
+    };
+    Some(strings.fmt(
+        StrKey::PlacementTabBridge,
+        &[
+            (
+                "thickness",
+                &crate::units::format(bridge.thickness_mm(), units, decimals),
+            ),
+            ("names", &names.join(", ")),
+        ],
+    ))
 }
 
 /// The enabled surface operations of either side that cut round the
@@ -530,10 +610,18 @@ pub fn values(project: &Project, ids: &[TabId]) -> Option<TabValues> {
                 .chain(models.iter().map(|t| t.width_mm)),
         ),
         height_mm: common(tabs.iter().map(|t| t.height_mm)),
-        shape: tabs
-            .first()
-            .map(|first| first.shape)
-            .filter(|shape| tabs.iter().all(|t| t.shape == *shape)),
+        shape: {
+            // A Profile's tabs, and a drawn shape's two-sided ones, have a
+            // shape; a model's has none.
+            let mut shapes = tabs.iter().map(|t| t.shape).chain(
+                models
+                    .iter()
+                    .filter(|t| project.is_drawn_shape(&t.instance))
+                    .map(|t| t.shape),
+            );
+            let first = shapes.next();
+            first.filter(|shape| shapes.all(|s| s == *shape))
+        },
         thickness_mm: common(models.iter().map(|t| t.thickness_mm)),
     })
 }
@@ -600,6 +688,10 @@ pub fn edit(project: &Project, ids: &[TabId], edit: TabEdit) -> Result<Command, 
             match edit {
                 TabEdit::Width(v) => next.width_mm = v,
                 TabEdit::Thickness(v) => next.thickness_mm = v,
+                // A drawn shape's two-sided tab has a shape; a model's not.
+                TabEdit::Shape(shape) if project.is_drawn_shape(&tab.instance) => {
+                    next.shape = shape;
+                }
                 TabEdit::Height(_) | TabEdit::Shape(_) => {}
             }
             next

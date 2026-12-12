@@ -22,34 +22,40 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{QueuedDialogs, go_to, harness, options, run_or_settle, scratch, settle};
+use common::{
+    QueuedDialogs, copy_fixture, go_to, harness, options, run_or_settle, scratch, settle,
+};
 use dc_app::Selection;
-use dc_project::test_support::sample_project;
 use dc_project::{Depth, Flip, InstanceId, Operation, OperationId, Sides};
 use dreamcarve_app::Shell;
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::Queryable as _;
 
 type H = Harness<'static, Shell>;
 
-/// The sample's rectangle in 12 mm stock cut from two sides, cut out by
-/// twin Profiles *To the middle* with no tab request, written in `dir`.
+/// The plaque in 12 mm stock cut from two sides, its outline `i1` cut
+/// out by twin Profiles *To the middle* (`op4` and its twin) with no tab
+/// request, written in `dir`.
 fn twins(dir: &Path) -> PathBuf {
-    let mut project = sample_project();
+    let path = copy_fixture("plaque.dcv", dir);
+    let mut project = dc_project::load(&std::fs::read(&path).unwrap())
+        .unwrap()
+        .project;
     project.stock.thickness_mm = Some(12.0);
     project.stock.sides = Sides::Two {
         flip: Flip::LeftToRight,
     };
-    if let Some(Operation::Profile(p)) = project.operations.first_mut() {
-        p.tabs = None;
-        p.depth = Some(Depth::Middle);
-        p.through_cut_allowance_mm = 0.15;
+    for op in &mut project.operations {
+        if let Operation::Profile(p) = op {
+            p.tabs = None;
+            p.depth = Some(Depth::Middle);
+            p.through_cut_allowance_mm = 0.15;
+        }
     }
-    let project = dc_job::twins::copy_to_other_side(&project, &OperationId::new("o1"), true)
+    let project = dc_job::twins::copy_to_other_side(&project, &OperationId::new("op4"), true)
         .unwrap()
         .0;
-    let path = dir.join("plate.dcv");
     std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
     path
 }
@@ -72,7 +78,7 @@ fn says(h: &H, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 
-/// The rectangle's Properties have **Tabs**; *Add evenly* adds four tabs
+/// The outline's Properties have **Tabs**; *Add evenly* adds four tabs
 /// of the shape, one undo step; one selected, its Properties show Width,
 /// Shape and Thickness, *Leaves a bridge of 3.00 mm* with the twins that
 /// leave it, and no Height.
@@ -123,9 +129,7 @@ fn a_drawn_shapes_tabs_in_the_window() {
 
     // The Profile's editor: no tab request, the line and Place tabs.
     go_to(&mut h, "Operations");
-    h.state_mut()
-        .app_mut()
-        .edit(Some(OperationId::new("o1")));
+    h.state_mut().app_mut().edit(Some(OperationId::new("op4")));
     settle(&mut h);
     assert!(says(&h, "In a two-sided project, tabs belong to the shape"));
     assert!(h.query_all_by_label("Tab request").next().is_none());

@@ -82,7 +82,8 @@ operation on the other side whose settings are kept equal to its own.
   **Unlink** ends a link and keeps both.
 
 Change either twin and the other follows, except its name, its on/off
-box, its place in the list and its tabs. A V-Carve, an Engrave or an
+box and its place in the list. Tabs belong to the shape, so both twins
+leave the same tabs. A V-Carve, an Engrave or an
 Inlay cannot have a twin: it would carve the mirror image.
 
 <!-- TODO(v0.7.1 pictures): the Operations step on the Top side with a twin's row (link glyph, "bottom" after its name) and its editor's strip with Go to twin and Unlink; and a row's menu with Link to… open, each item's line saying what it changes. -->
@@ -115,11 +116,22 @@ Beside an upright wall, finish with a **Waterline** or turn on **After
 roughing**: a **Parallel** finish leaves material at the foot of the
 wall.
 
-## Tabs on a model
+## Tabs on a drawn shape
 
 After both sides are cut, tabs or a skin must still hold the part. A
-model's tabs are bridges of stock across the cut, which both sides leave
-standing.
+drawn shape's tabs belong to the shape, not to a side. Each sits in the
+middle of the stock's thickness, and the Profiles of both sides leave
+it. Add them on the shape: [Tabs in a two-sided
+project](tabs.md#tabs-in-a-two-sided-project).
+
+With twin Profiles cut *To the middle*, the bridge each tab leaves is
+its **Thickness**. The tab's panel says how thick, and which Profiles
+leave it.
+
+## Tabs on a model
+
+A model's tabs are bridges of stock across the cut, which both sides
+leave standing.
 
 1. Select the model on the **Design** step.
 2. Under **Tabs** in its Properties, set **Count** (4 is usual) and
@@ -142,7 +154,8 @@ operation that would free it shows an error, *this cut would leave …
 loose*, with **Place tabs**, and nothing is exported. If one tab alone
 holds it, you get a warning: the part can swing. Once the project has
 operations on both sides, drawn parts that a Profile or a Pocket cuts
-round are checked too; for them **Place tabs** opens the Profile.
+round are checked too; for them **Place tabs** selects the shape and
+takes the Tab tool.
 
 ## Check, export and cut
 
@@ -178,7 +191,7 @@ Air-cut the first program of each side
 | A step along one side, or one that grows end to end | The stock moved. Use alignment holes with close-fitting dowels, and keep X and Y zero |
 | The bottom side cuts in the wrong place | Turn the stock the way the Stock step says, and never reset X and Y |
 | A fin round the edge | Sand it, or raise **Past the edge line** on both finishes |
-| A part refused as loose | Add tabs to the model, or a negative **Past the edge line** |
+| A part refused as loose | Add tabs to the model or the shape, or a negative **Past the edge line** |
 
 ## From the command line
 
@@ -191,7 +204,8 @@ Each control above has a command that makes the same change:
 | **Add alignment holes** | `dreamcarve sides holes <dcv> --diameter <MM>` |
 | **Copy to the other side** | `dreamcarve sides copy <dcv> <op>` |
 | **Link to…**, **Unlink** | `dreamcarve sides link <dcv> <op> <other>`, `dreamcarve sides unlink <dcv> <op>` |
-| **Place tabs** on a model | `dreamcarve tabs add <dcv> <shape> --at <X,Y>` |
+| **Place tabs** on a model or a shape | `dreamcarve tabs add <dcv> <shape> --at <X,Y>` |
+| **Add evenly** on a shape | `dreamcarve tabs place <dcv> <op> --count 4` |
 | Export one side | `dreamcarve export <dcv> --side top` |
 
 No command adds an operation: add it in the app or in the project file.

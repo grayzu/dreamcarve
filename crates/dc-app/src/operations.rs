@@ -458,6 +458,11 @@ fn with_tool(
         Kind::Profile => {
             init.id = id;
             init.name = name;
+            // A two-sided project's tabs are the shapes', placed once
+            // (twins-and-through capability 235): no request.
+            if project.stock.sides.is_two() {
+                init.tabs = None;
+            }
             Operation::Profile(init)
         }
         Kind::Pocket => Operation::Pocket(PocketOp {

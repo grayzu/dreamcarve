@@ -20,6 +20,8 @@ the rules DreamCarve applies, the commands and every message.
 | Model's **Tabs** group: **Count** and **Add evenly** | Model's Properties, with Two | 4 to start with; 1 or more | Replaces the model's `model_tabs` |
 | Model tab **Width** | Tab's panel | 10 mm (default); above 0 | `model_tabs[].width_mm` |
 | Model tab **Thickness** | Tab's panel | 6 mm (default); above 0, at most the stock's thickness. Half above the edge line, half below | `model_tabs[].thickness_mm` |
+| A drawn shape's **Tabs** group | Shape's Properties, with Two | As a model's | `model_tabs` on the shape's instance |
+| Drawn shape tab **Width**, **Shape**, **Thickness** | Tab's panel | The Tab tool's width and shape; 3 mm thick, or a third of thinner stock. Centered in the stock's thickness | `model_tabs[].width_mm`, `shape` (absent when `"rect"`), `thickness_mm` |
 
 A project with one side holds none of `face`, `twin`, `past_edge_mm`
 (other than 0) or `model_tabs`. A placed tab of a bottom-side Profile
@@ -37,10 +39,11 @@ has `face` too, after `holds_slug`.
 | Field | Meaning |
 | --- | --- |
 | `id` | Unique across `tabs` and `model_tabs` together |
-| `instance` | An instance of a model |
-| `profile` | Which outline of the model, counted from 0 |
+| `instance` | An instance of a model, or of a drawn shape |
+| `profile` | Which outline, counted from 0 (a hole's edge only on a drawn shape) |
 | `x_mm`, `y_mm` | A point in the model's own coordinates; the tab stands at the nearest point of the outline and moves with the instance |
 | `width_mm`, `thickness_mm` | As in the table above |
+| `shape` | A drawn shape's tab only: `"smooth"`, or absent for `"rect"` |
 
 ## Sides, work zero and the model
 
@@ -540,6 +543,17 @@ tab keeps its place round the outline, as a fraction of the way round
 model (Duplicate, an array, Paste) gets tabs of its own at the same
 places, in a two-sided project.
 
+## Tabs on a drawn shape
+
+A drawn shape's tab in a two-sided project is a model tab on the shape:
+it belongs to the shape, sits in the middle of the stock's thickness,
+and every Profile of either side that cuts the outline leaves it, each
+up to the tab's top face as seen from its own side. Its settings, what
+each pair of cuts leaves, and how older files and a turn to one side
+treat it are in [Tabs settings: two
+sides](operations/tabs.md#two-sides). It is shown on both views, as a
+model's tab is, and listed under the shape on the Design step.
+
 ## What holds the part
 
 After the bottom side's cuts, a model that both sides cut round must
@@ -733,8 +747,9 @@ entry in [Messages](../user-guide/warnings.md#two-sided-machining).
 | `model_outside_stock` | Error | A model reaches above the stock top or below its bottom (warnings with one side) |
 | `past_edge_needs_model_edge` | Error | *Past the edge line* set with another boundary |
 | `past_edge_out_of_range` | Error | *Past the edge line* outside its range |
-| `model_tab_not_on_model` | Error | A model tab names no model instance or outline |
-| `model_tab_size` | Error | A model tab's width or thickness out of range |
+| `model_tab_not_on_model` | Error | A two-sided tab names no instance or outline, a hole's edge in a model, or a heightmap |
+| `model_tab_size` | Error | A two-sided tab's width or thickness out of range |
+| `tab_request_two_sided` | Warning | A Profile holds a tab request: place it as the shapes' tabs |
 | `photo_on_bottom_side` | Error | A Photo V-Carve on the bottom side |
 | `twin_broken` | Error | A twin link that does not pair two operations of one kind on opposite sides |
 | `twin_kind_refused` | Error | A twin of a V-Carve, Engrave, Inlay or Photo V-Carve |

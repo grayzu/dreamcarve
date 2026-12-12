@@ -1423,8 +1423,32 @@ fn tab_request(
     problems: &Problems,
     out: &mut Vec<Action>,
 ) -> Option<egui::Response> {
-    let response = switch(ui, cx, &Slot::of(row), problems, out);
     let requested = matches!(cx.op, Operation::Profile(p) if p.tabs.is_some());
+    // A two-sided project's tabs are the shapes' (twins-and-through
+    // capability 235): no request, the line that says so, and *Place
+    // tabs* on the shape the Profile cuts.
+    if cx.project.stock.sides.is_two() && !requested {
+        let response = crate::widgets::row::inline_label(
+            ui,
+            cx.strings.get(StrKey::EditorTabsTwoSided),
+            cx.strings.get(StrKey::EditorTabsTwoSidedHelp),
+        );
+        crate::widgets::row::hint(ui, cx.strings.get(StrKey::EditorTabsTwoSidedLine));
+        let first = cx.op.targets().first().cloned();
+        let spec = ButtonSpec::new(
+            ButtonKind::Secondary,
+            cx.strings.get(StrKey::EditorPlaceTabs),
+        )
+        .tooltip(cx.strings.get(StrKey::EditorTabsTwoSidedPlaceHelp))
+        .enabled(first.is_some());
+        if button(ui, spec).clicked()
+            && let Some(first) = first
+        {
+            out.push(Action::PlaceModelTabs(first));
+        }
+        return Some(response);
+    }
+    let response = switch(ui, cx, &Slot::of(row), problems, out);
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let spec = ButtonSpec::new(
             ButtonKind::Secondary,

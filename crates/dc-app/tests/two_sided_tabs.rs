@@ -126,8 +126,7 @@ fn the_tab_tool_on_a_drawn_shape_places_one_tab_from_either_view() {
             panic!("{flip:?}: the Tab tool on the bottom makes another command");
         };
         assert!(
-            Point::new(bottom.x_mm, bottom.y_mm).distance_to(Point::new(top.x_mm, top.y_mm))
-                < 1e-6,
+            Point::new(bottom.x_mm, bottom.y_mm).distance_to(Point::new(top.x_mm, top.y_mm)) < 1e-6,
             "{flip:?}: bottom {bottom:?}, top {top:?}"
         );
         h.run(Command::AddModelTab(bottom.clone())).unwrap();
@@ -302,7 +301,8 @@ fn place_them_makes_a_requests_tabs_the_shapes() {
 /// to the shape, whose tabs both sides leave, not to a Profile.
 #[test]
 fn the_loose_shapes_place_tabs_goes_to_the_shape() {
-    let h = Harness::from_project(twins(Flip::LeftToRight));
+    let mut h = Harness::from_project(twins(Flip::LeftToRight));
+    h.generate();
     let twin = h.app.project().operations[1].id().clone();
     let loose = sides::loose_part(&h.app, &twin).expect("the part is loose");
     assert_eq!(loose.instance, InstanceId::new("i1"));

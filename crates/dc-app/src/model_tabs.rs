@@ -61,8 +61,12 @@ pub struct TabsGroup {
 }
 
 /// Whether instance `id` of `project` can carry model tabs: a mesh
-/// model's, in a project cut from two sides.
+/// model's, or a drawn shape's (twins-and-through capability 235), in a
+/// project cut from two sides.
 fn carries_tabs(project: &Project, id: &InstanceId) -> bool {
+    if project.stock.sides.is_two() && project.is_drawn_shape(id) {
+        return true;
+    }
     project.stock.sides.is_two()
         && project
             .instances
@@ -75,7 +79,7 @@ fn carries_tabs(project: &Project, id: &InstanceId) -> bool {
 }
 
 /// The Tabs group of instance `id`: `None` in a one-sided project, and
-/// for an instance that places no mesh.
+/// for an instance that places neither a mesh nor a drawn shape.
 #[must_use]
 pub fn group(app: &App, id: &InstanceId) -> Option<TabsGroup> {
     let project = app.project();
@@ -133,13 +137,17 @@ pub fn evenly(project: &Project, id: &InstanceId, count: &str) -> Result<Command
         .ok()
         .filter(|n| *n > 0)
         .ok_or(CommandError::ModelTab(ModelTabRefusal::Count))?;
-    let tabs = dc_job::sides::model_tabs_evenly(
-        project,
-        id,
-        count,
-        MODEL_TAB_WIDTH_MM,
-        MODEL_TAB_THICKNESS_MM,
-    )?;
+    // A drawn shape's tabs take a Profile tab's width and a thickness for
+    // the stock (twins-and-through capability 233).
+    let (width_mm, thickness_mm) = if project.is_drawn_shape(id) {
+        (
+            dc_project::SHAPE_TAB_WIDTH_MM,
+            dc_project::shape_tab_thickness_mm(&project.stock),
+        )
+    } else {
+        (MODEL_TAB_WIDTH_MM, MODEL_TAB_THICKNESS_MM)
+    };
+    let tabs = dc_job::sides::model_tabs_evenly(project, id, count, width_mm, thickness_mm)?;
     // The same tabs, but for their ids, are nothing to do.
     let mine: Vec<_> = project
         .model_tabs

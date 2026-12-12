@@ -598,22 +598,59 @@ among one operation's targets), so cut it `"inside"`.
 ### Two sides
 
 In a project cut from two sides ([Two-sided
-machining](../../user-guide/two-sided.md)), a tab placed for a Profile belongs to a
-side, the side of the Profiles it is for (`face` in the file), and is
-shown on that side. The Tab tool places a tab on the side shown, and a
-Profile moved to the other side takes its own tabs with it. A tab's
-height is above the bed with its own side's face up, so a bottom-side
-tab 3 mm high stands 3 mm up from the bottom face.
+machining](../../user-guide/two-sided.md)) a tab on a drawn shape is the
+shape's, as a model's tab is the model's (the maintainer's decision of
+2026-12-13). It has no side and no height:
 
-A **model tab** is another thing: a bridge of stock from a model to the
-stock round it, which the surface operations of both sides leave
-standing, with a width and a **thickness** about the model's edge line
-and no side. It holds a model that both sides cut round. [Tabs on a
-model](../../user-guide/two-sided.md#tabs-on-a-model) explains it. In a two-sided
-project the Tab tool on a model places a model tab, with **Width** and
-**Thickness** in its panel and no Height or Shape; on a drawn shape it
-places a Profile's tab, as above. In a project cut from one side the
-Tab tool places a Profile's tab on a model too, as it always has.
+| Setting | Default | Means |
+| --- | --- | --- |
+| **Width** | The Tab tool's last; 8 mm from *Add evenly* and `tabs` | Along the outline |
+| **Shape** | The Tab tool's last; Rect from *Add evenly* | Rect or Smooth, as a one-sided tab |
+| **Thickness** | 3 mm, or a third of thinner stock | Centered in the stock's thickness. Above 0, at most the stock's (`model_tab_size`) |
+
+**What each side leaves.** Every enabled Profile of either side whose
+path passes the tab rises over it, to the tab's top face as seen from
+its own side: half the stock's thickness and half the tab's above that
+side's bed. So each side keeps the tab's stretch from its own cut floor
+up to that face. The bridge left:
+
+| Top side | Bottom side | Bridge |
+| --- | --- | --- |
+| *To the middle* | *To the middle* | The Thickness, centered |
+| *To the middle* | Through | The Thickness, centered |
+| Through | none | From the bottom face up to the tab's top face |
+| Stops above the tab | any | That side's skin stays over it |
+
+The bridge is never thinner than the Thickness. A Smooth tab is that
+thick at its middle. The tab's panel and `tabs list` say the bridge,
+and the Profiles that leave it. The never-loose check counts the tab
+for both sides ([What holds the part](../two-sided.md#what-holds-the-part)).
+
+**Placing.** The Tab tool, *Add evenly* in the shape's Properties, and
+`tabs place` or `tabs add` all place these tabs. *Add evenly* lays them
+as the first enabled Profile that cuts the shape lays a count: along
+its path from its start, off corners, none on a hole; with no such
+Profile, equally round the outline. A tab may stand on a hole's edge,
+where it holds the slug. A Profile moved to the other side moves no
+tab.
+
+**No tab request.** A Profile in a two-sided project has none, and a
+new one gets none. A request a file still holds is the warning
+`tab_request_two_sided`, with **Place them**, which places it as the
+shapes' tabs, each as thick as the request's height. Until then each
+side lays it from its own bed, as before.
+
+**Older files, and turning over.** A two-sided file written before this
+change may hold a Profile tab on a drawn shape, with a height and a
+side. It is read as the shape's tab, as thick as its height was, and
+the load says so in a note. Turning a project to two sides does the
+same and keeps any request. Turning it back to one makes each a top
+Profile tab as high as it was thick. So two → one → two gives the same
+tabs, and one → two → one the same project.
+
+A Profile tab on a **model** in a two-sided project, and a model tab,
+are as before: see [Tabs on a
+model](../two-sided.md#tabs-on-a-model).
 
 ## Messages
 

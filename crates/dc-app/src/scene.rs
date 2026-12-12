@@ -826,7 +826,7 @@ fn tab_marks(project: &Project, view: &Project, face: Face) -> Vec<TabMark> {
                 instance: tab.instance.clone(),
                 width_mm: tab.width_mm,
                 tangent,
-                crossed_by: crate::viewport::tabs::cut_round(project, &tab.instance),
+                crossed_by: crate::viewport::tabs::left_standing_by(project, tab),
                 thickness_mm: Some(tab.thickness_mm),
                 outward,
             })

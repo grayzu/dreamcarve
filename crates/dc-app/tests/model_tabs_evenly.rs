@@ -360,7 +360,7 @@ fn a_models_tabs_are_in_the_tree_and_its_tabs_group() {
     let group = model_tabs::group(&h.app, &model()).expect("the Tabs group");
     assert_eq!(
         group.count,
-        "No tabs yet: nothing holds the model once both sides are cut, unless a skin does."
+        "No tabs yet: nothing holds the part once both sides are cut, unless a skin does."
     );
     assert_eq!(group.place.0, "Place tabs");
     assert_eq!(group.evenly.0, "Add evenly");

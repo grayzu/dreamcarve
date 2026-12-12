@@ -510,8 +510,7 @@ pub enum CamError {
     /// error on the operation that frees it, which stops every export.
     /// From [`crate::surface::holding`].
     #[error(
-        "operation `{op}`: this cut would leave `{instance_name}` loose: add tabs to {}, or leave a skin (nothing would join the shape of instance `{instance}` to the stock once both sides are cut)",
-        profile.as_ref().map_or_else(|| "the Profile round it".to_owned(), |p| format!("`{p}`"))
+        "operation `{op}`: this cut would leave `{instance_name}` loose: add tabs to it, which both sides leave, or leave a skin (nothing would join the shape of instance `{instance}` to the stock once both sides are cut)"
     )]
     ShapeLoose {
         /// The operation after which nothing holds the part.
@@ -520,7 +519,8 @@ pub enum CamError {
         instance: InstanceId,
         /// The instance's name.
         instance_name: String,
-        /// The Profile whose tabs would hold it.
+        /// The first Profile that cuts round it, whose tabs a one-sided
+        /// project would give it; the window goes to the shape itself.
         profile: Option<OperationId>,
     },
     /// A surface operation's *Past the edge line* is not a number, where

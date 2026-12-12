@@ -22,7 +22,8 @@ use crate::error::JobError;
 /// ([`place_requests`]), so the project holds placed tabs only, then a
 /// disabled `op`'s own. The warnings are placing's, then `tab_on_hole` for
 /// each new tab an enabled Profile cuts as a hole (#300, #302), as the CLI
-/// prints them.
+/// prints them. In a two-sided project the tabs are made the shapes'
+/// ([`Project::tabs_made_two_sided`]).
 ///
 /// # Errors
 ///
@@ -56,6 +57,11 @@ pub fn place_request(
         let placement = place(&placed, op, &spec)?;
         warnings.extend(placement.warnings);
         placed.tabs.extend(placement.tabs);
+    }
+    // A two-sided project's tabs are its shapes', each as thick as the
+    // request's height (twins-and-through capability 235).
+    if placed.stock.sides.is_two() {
+        return Ok((placed.tabs_made_two_sided().0, warnings));
     }
     let new: Vec<&PlacedTab> = placed
         .tabs

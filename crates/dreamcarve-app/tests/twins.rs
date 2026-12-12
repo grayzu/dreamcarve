@@ -142,7 +142,7 @@ fn copy_the_glyph_and_the_strip() {
     assert!(
         says(
             &h,
-            "Twin of “Panel” on the top side. Changes here change both, except the name, on/off, list place and tabs."
+            "Twin of “Panel” on the top side. Changes here change both, except the name, on/off and list place."
         ),
         "the editor's strip"
     );
