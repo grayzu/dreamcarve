@@ -2007,7 +2007,7 @@ fn path_start(path: &Polyline) -> Result<Point, CamError> {
     path.vertices()
         .first()
         .map(|v| v.point())
-        .ok_or_else(|| CamError::internal("a tool-centre path has no vertex to start at"))
+        .ok_or_else(|| CamError::internal("a tool-center path has no vertex to start at"))
 }
 
 /// What every pass block of an operation shares, for [`pass_block`].

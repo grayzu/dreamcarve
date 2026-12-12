@@ -852,14 +852,14 @@ fn nearest_end(remaining: &[Vec<Point3>], p: Point3) -> Option<(usize, bool)> {
 pub(crate) fn extract_chains(graph: &MedialGraph) -> Result<Vec<Vec<usize>>, CamError> {
     if graph.adjacency.len() != graph.nodes.len() {
         return Err(CamError::internal(
-            "a medial graph's nodes and their neighbour lists differ in number",
+            "a medial graph's nodes and their neighbor lists differ in number",
         ));
     }
     let neighbours = |n: usize| {
         at(
             &graph.adjacency,
             n,
-            "a medial graph's node has a neighbour the graph lacks",
+            "a medial graph's node has a neighbor the graph lacks",
         )
         .map(Vec::as_slice)
     };

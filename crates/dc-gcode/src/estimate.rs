@@ -236,7 +236,7 @@ fn arc_length(m: &MachineMove) -> Result<f64, ExportError> {
         let (i, j) = (m.arc.i.unwrap_or(0.0), m.arc.j.unwrap_or(0.0));
         let radius = i.hypot(j);
         if radius <= 0.0 {
-            return Err(unparseable("an arc with no centre"));
+            return Err(unparseable("an arc with no center"));
         }
         let (cx, cy) = (x0 + i, y0 + j);
         let start = (y0 - cy).atan2(x0 - cx);

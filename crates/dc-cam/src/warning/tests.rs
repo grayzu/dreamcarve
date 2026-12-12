@@ -556,7 +556,7 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
                 op: op(),
                 shape: shape(),
             },
-            "`Shape` (instance `i1`, profile 2) is not a circle; Drill plunges only at the centre of circles, so it is not drilled",
+            "`Shape` (instance `i1`, profile 2) is not a circle; Drill plunges only at the center of circles, so it is not drilled",
         ),
         (
             Warning::DrillHoleTooSmall {

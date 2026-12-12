@@ -690,7 +690,7 @@ pub enum ExportError {
     /// when the line is at the right depth but off a centre, slanted, an
     /// arc or a cycle.
     #[error(
-        "emitted line {line} breaks operation `{op}`'s countersink: every cut must be a straight plunge at a hole's centre, from no higher than the retract plane to Z {expected_mm:.3}, written as plain moves, and every rapid must stay at or above the retract plane; this line ends at Z {found_mm:.3} (project space)"
+        "emitted line {line} breaks operation `{op}`'s countersink: every cut must be a straight plunge at a hole's center, from no higher than the retract plane to Z {expected_mm:.3}, written as plain moves, and every rapid must stay at or above the retract plane; this line ends at Z {found_mm:.3} (project space)"
     )]
     CountersinkDepth {
         /// The operation.

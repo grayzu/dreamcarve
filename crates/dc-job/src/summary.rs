@@ -325,7 +325,7 @@ pub(crate) fn describe_export_warning(warning: &ExportWarning) -> String {
         }
         ExportWarning::UnitsSetByController { post, units } => {
             let units = match units {
-                Units::Mm => "millimetres",
+                Units::Mm => "millimeters",
                 Units::Inch => "inches",
             };
             format!(
@@ -621,7 +621,7 @@ impl Fact {
             } => (
                 "; ",
                 format!(
-                    "the cut-out frees the plug along the floor's outer edge, its centre {inset} inside the band's edge and at least {outside} out from the design, through the board to {through} below it"
+                    "the cut-out frees the plug along the floor's outer edge, its center {inset} inside the band's edge and at least {outside} out from the design, through the board to {through} below it"
                 ),
             ),
             Self::Picture { name, id } => ("", format!("picture `{name}` ({id})")),
@@ -1518,7 +1518,7 @@ pub fn describe_extents(project: &Project, program: &Program, radius_mm: f64) ->
         Units::Inch => "in",
     };
     let mut lines = vec![format!(
-        "Extents (machine coordinates, {unit}, tool centre): {}",
+        "Extents (machine coordinates, {unit}, tool center): {}",
         centre.join(", ")
     )];
     let edge = ranges(

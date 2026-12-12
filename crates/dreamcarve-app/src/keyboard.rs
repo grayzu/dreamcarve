@@ -490,7 +490,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
         &[Key::R],
         Menu::Arrange,
         StrKey::ArrangeMenuRotateAnticlockwise,
-        "Rotate the selection 90° anticlockwise",
+        "Rotate the selection 90° counterclockwise",
         Scope::OutsideFields,
     ),
     menu_row(

@@ -82,7 +82,7 @@ fn a_path_with_no_vertex_has_no_start() {
     assert_eq!(path_start(&square()), Ok(Point::new(0.0, 0.0)));
     let err = path_start(&Polyline::new(Vec::new(), true)).unwrap_err();
     assert!(
-        is_internal(&err, "a tool-centre path has no vertex to start at"),
+        is_internal(&err, "a tool-center path has no vertex to start at"),
         "{err:?}"
     );
 }

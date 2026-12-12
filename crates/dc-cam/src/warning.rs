@@ -2206,7 +2206,7 @@ impl fmt::Display for Warning {
             }
             Self::DrillTargetNotCircle { shape, .. } => write!(
                 f,
-                "{shape} is not a circle; Drill plunges only at the centre of circles, so it is not drilled"
+                "{shape} is not a circle; Drill plunges only at the center of circles, so it is not drilled"
             ),
             Self::DrillHoleTooSmall {
                 shape,
