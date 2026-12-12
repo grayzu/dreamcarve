@@ -125,7 +125,7 @@ again on the face that is up after turning. With XY zero at the
 **Center** the turn leaves it where it was. With a corner, the corner
 is the machine's, the same corner of the table on both sides, so the
 stock must go back exactly where it was ([Two-sided
-machining](two-sided.md#work-zero-across-the-turn)).
+machining](../reference/two-sided.md#work-zero-across-the-turn)).
 
 ## The heights
 

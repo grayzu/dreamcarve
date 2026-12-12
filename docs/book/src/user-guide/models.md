@@ -128,7 +128,7 @@ model must lie inside the stock. Its Properties then add, under the
 bottom's depth, **Center in thickness**, which moves the model up or
 down so that as much stock is left above it as below it, and a line that
 reads back the stock above the model and below it
-([Placing a model in the thickness](two-sided.md#placing-a-model-in-the-thickness)).
+([Placing a model in the thickness](../reference/two-sided.md#placing-a-model-in-the-thickness)).
 A heightmap is its own flat base when seen from the bottom side.
 
 When you change the stock's thickness on the Stock step, each model
