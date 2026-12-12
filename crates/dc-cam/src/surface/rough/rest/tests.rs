@@ -691,3 +691,58 @@ fn a_link_across_a_notch_in_what_was_cleared_is_refused() {
         tolerance_mm
     ));
 }
+
+/// The same, for a line between two points of a cleared area's edge
+/// that runs outside it all the way, touching it only at its ends: the
+/// chord across a small bay of its outline, shorter than the step it
+/// is read at. On a layered map's 1/16 in rest of a rest, the link from
+/// a level's end to the next level's entry was such a chord across a
+/// crescent of rest centers, and the safety pass refused it
+/// (`InsideModel`, 2026-12-13).
+#[test]
+fn a_link_across_a_bay_of_what_was_cleared_is_refused() {
+    use dc_geometry::{Contour, Vertex, nest};
+    // A 10 mm square whose top dips 0.1 mm between x = 4.8 and 5.2.
+    let bay = nest(vec![
+        Contour::new(Polyline::new(
+            [
+                (0.0, 0.0),
+                (10.0, 0.0),
+                (10.0, 10.0),
+                (5.2, 10.0),
+                (5.0, 9.9),
+                (4.8, 10.0),
+                (0.0, 10.0),
+            ]
+            .iter()
+            .map(|&(x, y)| Vertex::line(x, y))
+            .collect(),
+            true,
+        ))
+        .unwrap(),
+    ])
+    .unwrap()
+    .0;
+    let tolerance_mm = 0.01;
+    assert!(
+        !line_within(
+            &bay,
+            Point::new(4.8, 10.0),
+            Point::new(5.2, 10.0),
+            tolerance_mm
+        ),
+        "across the bay"
+    );
+    assert!(line_within(
+        &bay,
+        Point::new(0.0, 10.0),
+        Point::new(4.8, 10.0),
+        tolerance_mm
+    ));
+    assert!(line_within(
+        &bay,
+        Point::new(4.8, 10.0),
+        Point::new(5.0, 5.0),
+        tolerance_mm
+    ));
+}
