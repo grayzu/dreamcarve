@@ -959,6 +959,13 @@ fn written(generated: &[EmitOp]) -> Vec<&EmitOp> {
         .collect()
 }
 
+/// What each enabled rest rough of `project` assumes (rest-rough spec,
+/// capability 228): not said yet.
+#[must_use]
+pub fn rest_assumptions(_project: &Project) -> Vec<String> {
+    Vec::new()
+}
+
 /// The operations of `project` that are left out of every program
 /// because they cut nothing, each as the line the export's summary has
 /// for it: what *Program Details* lists under the programs.

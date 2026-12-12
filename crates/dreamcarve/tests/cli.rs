@@ -14112,3 +14112,49 @@ fn init_says_through() {
         stdout(&out)
     );
 }
+
+/// Rest roughing (`docs/specs/phase-7/rest-rough.md`, capability 229):
+/// `check` names a rest rough whose `rest_of` is not an earlier Surface
+/// Rough as an error, at its place in the file, and exits with failure.
+#[test]
+fn check_names_a_rest_rough_that_rests_on_no_earlier_rough() {
+    let dir = work_dir("check_names_a_rest_rough_that_rests_on_no_earlier_rough");
+    let mut project = dc_project::test_support::relief_project();
+    let Some(Operation::SurfaceRough(rough)) = project
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "o2")
+        .cloned()
+    else {
+        panic!("the relief has its rough o2");
+    };
+    // Before the rough it names, not after it.
+    project.operations.insert(
+        0,
+        Operation::SurfaceRough(dc_project::SurfaceRoughOp {
+            id: OperationId::new("o9"),
+            name: "Rough rest".into(),
+            rest_of: Some(rough.id.clone()),
+            ..rough
+        }),
+    );
+    std::fs::write(
+        dir.join("relief.dcv"),
+        save(&project).expect("project saves"),
+    )
+    .expect("dcv written");
+    let out = run(&dir, &["check", "relief.dcv"]);
+    let report = format!("{}{}", stdout(&out), stderr(&out));
+    assert_ne!(out.status.code(), Some(0), "{report}");
+    assert!(report.contains("1 error(s)"), "{report}");
+    assert!(
+        report.contains("error: operation `Rough rest` (`o9`) rests on `o2`"),
+        "{report}"
+    );
+    assert!(
+        report.contains(
+            "not an earlier enabled Surface Rough with the same targets on the same side"
+        ),
+        "{report}"
+    );
+}

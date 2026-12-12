@@ -32,8 +32,8 @@ use dc_job::simulate::plan;
 use dc_job::{EmitOp, EstimateConfig, ProgramSplit, Toolpath};
 use dc_project::test_support::{sample_project, sample_surface_rough};
 use dc_project::{
-    Board, Boundary, ClearanceStrategy, Operation, OperationId, Project, SurfaceOrder,
-    SurfaceRoughOp, Tool, ToolId,
+    Board, Boundary, ClearanceStrategy, Operation, OperationId, PostProcessorRef, Project,
+    SurfaceOrder, SurfaceRoughOp, Tool, ToolId,
 };
 use std::fmt::Write as _;
 use std::sync::OnceLock;
@@ -503,5 +503,73 @@ fn the_rest_is_a_small_part_of_a_second_full_rough() {
     assert!(
         rest_s <= 0.15 * full_s,
         "the rest takes {rest_s:.0} s, a full rough {full_s:.0} s"
+    );
+}
+
+/// Acceptance 253: the rough and its rest pass the export safety pass
+/// (S23 to S27 and S37) on GRBL, LinuxCNC and Mach3, by area and by
+/// level, with offset rings and raster lines.
+#[test]
+fn the_rough_and_its_rest_export_on_three_posts_every_way() {
+    for clearance in [
+        ClearanceStrategy::Offset,
+        ClearanceStrategy::Raster { angle_deg: 0.0 },
+    ] {
+        for order in [SurfaceOrder::ByArea, SurfaceOrder::ByLevel] {
+            let project = map_project(true, order, clearance.clone());
+            for post in ["grbl", "linuxcnc", "mach3"] {
+                let mut on = project.clone();
+                on.post_processor = PostProcessorRef::latest(post).unwrap();
+                let built = dc_job::build(&on, ProgramSplit::ProjectDefault, DATE);
+                assert!(
+                    built.findings.errors.is_empty(),
+                    "{post}, {order:?}, {clearance:?}: {:?}",
+                    built.findings.errors
+                );
+            }
+        }
+    }
+}
+
+/// Capability 228 (S37): every program that holds the rest says, after
+/// its header, which rough must be cut first, and the export's notes
+/// (printed by `export`, repeated by the setup sheet) say it too; a
+/// program without the rest does not.
+#[test]
+fn the_program_and_the_notes_name_the_rough_to_cut_first() {
+    let (project, _) = shared();
+    let built = dc_job::build(project, ProgramSplit::ProjectDefault, DATE);
+    let line = "o2 Rough rest assumes o1 Rough was cut first";
+    let mut with_rest = 0;
+    for program in &built.programs {
+        let holds_rest = program.text.contains("Rough rest");
+        let says = program.text.lines().filter(|l| l.contains(line)).count();
+        if holds_rest {
+            with_rest += 1;
+            assert_eq!(says, 1, "{}", program.text);
+        } else {
+            assert_eq!(says, 0, "{}", program.text);
+        }
+    }
+    assert!(with_rest > 0);
+    let notes = dc_job::report::notes(project, &[], ProgramSplit::ProjectDefault);
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("o2 `Rough rest` assumes o1 `Rough` was cut first")),
+        "{notes:?}"
+    );
+    assert_eq!(
+        dc_job::summary::rest_assumptions(project),
+        ["o2 `Rough rest` assumes o1 `Rough` was cut first"]
+    );
+}
+
+/// Capability 227: `rest_rough_slots` is a hint, not a warning.
+#[test]
+fn rest_rough_slots_is_a_hint() {
+    assert_eq!(
+        dc_job::Tier::of_warning_code("rest_rough_slots"),
+        dc_job::Tier::Hint
     );
 }

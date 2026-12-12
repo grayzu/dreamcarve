@@ -268,3 +268,49 @@ fn a_contour_heightmap_cut_round_from_both_faces_is_never_loose() {
     let (held, _) = copy_to_other_side(&held, &OperationId::new("o9"), true).unwrap();
     assert_eq!(build_errors(&held), Vec::<String>::new());
 }
+
+/// Rest roughing (`docs/specs/phase-7/rest-rough.md`, capability 230,
+/// acceptance 255): a rest rough's twin rests on its rough's twin. With
+/// no twin of the rough the rest is not copied across; with one, the
+/// copy names it, is on the bottom after it, and the pair builds.
+#[test]
+fn a_rest_roughs_twin_rests_on_the_roughs_twin() {
+    let mut project = two_sided_pond_alone();
+    let small = dc_project::Tool {
+        id: ToolId::new("t9"),
+        name: "1/8 in end mill".into(),
+        diameter_mm: 3.175,
+        ..project.tools[0].clone()
+    };
+    project.tools.push(small);
+    let Operation::SurfaceRough(top) = rough(&project, Boundary::ToModelEdge) else {
+        panic!("a Surface Rough");
+    };
+    let rest = SurfaceRoughOp {
+        id: OperationId::new("o2"),
+        name: "Rough rest".into(),
+        tool: ToolId::new("t9"),
+        rest_of: Some(OperationId::new("o1")),
+        ..top.clone()
+    };
+    let base = with(
+        project,
+        vec![Operation::SurfaceRough(top), Operation::SurfaceRough(rest)],
+    );
+    assert!(
+        copy_to_other_side(&base, &OperationId::new("o2"), true).is_err(),
+        "the rough has no twin yet"
+    );
+    let (pair, rough_twin) = copy_to_other_side(&base, &OperationId::new("o1"), true).unwrap();
+    let (pair, rest_twin) = copy_to_other_side(&pair, &OperationId::new("o2"), true).unwrap();
+    let position = |id: &OperationId| pair.operations.iter().position(|o| o.id() == id);
+    assert!(position(&rough_twin) < position(&rest_twin));
+    let Some(Operation::SurfaceRough(bottom)) =
+        pair.operations.iter().find(|o| o.id() == &rest_twin)
+    else {
+        panic!("the twin is a Surface Rough");
+    };
+    assert_eq!(bottom.face, Face::Bottom);
+    assert_eq!(bottom.rest_of, Some(rough_twin));
+    assert_eq!(build_errors(&on(&pair, "grbl")), Vec::<String>::new());
+}

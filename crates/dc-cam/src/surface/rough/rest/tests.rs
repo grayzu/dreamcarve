@@ -574,3 +574,56 @@ fn s37_finds_a_link_through_uncut_stock() {
     let lower = Point3::new(35.25, 25.0, level - 1.0);
     assert!(sabotaged(vec![Move::linear(lower, 500.0)]).is_some());
 }
+
+/// Acceptance 257 (capability 232): a Waterline with *After roughing ▸
+/// Walls* after the rough and its rest cleans the walls of the slot the
+/// rest opened, and only within what the rest reached there; with the
+/// rest switched off it cleans nothing in the slot, which no rough
+/// entered.
+#[test]
+fn the_cleanup_after_a_rest_follows_the_walls_it_opened() {
+    use crate::surface::tests::finish_of;
+    use dc_project::{Cleanup, FinishStrategy, SurfaceFinishOp};
+    let finish = SurfaceFinishOp {
+        id: OperationId::new("o9"),
+        strategy: FinishStrategy::Waterline,
+        leave_mm: 0.0,
+        step_down_mm: Some(2.0),
+        cleanup: Some(Cleanup {
+            walls: true,
+            floors: false,
+        }),
+        ..finish_of(&["s"], "t5")
+    };
+    let cleaned = |rest_on: bool| {
+        let mut project = two_roughs();
+        for slot in &mut project.operations {
+            if let Operation::SurfaceRough(r) = slot
+                && r.id.as_str() == "o2"
+            {
+                r.enabled = rest_on;
+            }
+        }
+        project
+            .operations
+            .push(Operation::SurfaceFinish(finish.clone()));
+        let cell_mm = crate::surface::surface_finish_cell_mm(&project, &finish).unwrap();
+        let (toolpath, _) = crate::surface::cleanup::generate(&project, &finish, cell_mm).unwrap();
+        cut_points(&toolpath)
+            .into_iter()
+            .filter(|p| (20.0..=24.0).contains(&p.x) && (11.0..=39.0).contains(&p.y))
+            .collect::<Vec<_>>()
+    };
+    let with_rest = cleaned(true);
+    assert!(!with_rest.is_empty(), "the slot's walls are not cleaned");
+    // Its center 1.65 mm off a wall: within the rest's reach (its
+    // centers, 21.8875 to 22.1125, grown by the difference of the two
+    // clearances, and the slack).
+    for p in &with_rest {
+        assert!(
+            (p.x - 22.0).abs() <= 0.36,
+            "a cleanup pass at {p:?} is past what the rest reached"
+        );
+    }
+    assert_eq!(cleaned(false), [], "no rough entered the slot");
+}
