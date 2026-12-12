@@ -648,3 +648,293 @@ fn every_rough_of_channels_an_eighth_inch_wide_is_safe_and_flat() {
     );
     assert!(failed.is_empty(), "{failed:#?}");
 }
+
+// A Waterline round a dense shore.
+
+/// The radius of the 1/8 in cutters the Waterlines below use, mm.
+const FINISH_RADIUS_MM: f64 = 3.175 / 2.0;
+
+/// How far a Waterline's ring stands off the wall beyond the cutter's
+/// radius on its finest cells, mm: a 0.04 mm cell's diagonal, the
+/// thinning, the flattening and the margin (`waterline::stand_off_mm`).
+const STAND_OFF_MM: f64 = 0.056_568_542_494_923_8 + 0.005 + 0.003 + 0.003;
+
+/// How far past the cutter's radius and the stand-off a level's ring
+/// may be from its wall, mm: the thinning of a dense level, 0.005 mm,
+/// and the ring's flattening and chords, with room.
+const RING_SLACK_MM: f64 = 0.03;
+
+/// Within what fraction of the exact outline's length a level's ring
+/// beside the wall must be.
+const RING_LENGTH_FRACTION: f64 = 0.01;
+
+/// The longest one build of the dense shore may take, in a test build.
+const BUILD_BOUND_S: f64 = 30.0;
+
+/// The 120 × 90 mm page going down to one traced shore of 2,000 points,
+/// seed 93: each level's outline has over 16,000 sides, most of them
+/// chords of the fitted curves a few hundredths of a millimetre long,
+/// more than a Waterline took before 2026-12-11 (12,000), as the
+/// maintainer's layered map had at Z 9 (18,248).
+fn dense_shore() -> (String, (f64, f64)) {
+    let size = (120.0, 90.0);
+    let d = curve_path(&shore(2000, (60.0, 45.0), 38.0, 93, 1.2), size.1);
+    (page_svg(size, &[(d, "nonzero")]), size)
+}
+
+/// The map of `svg` going down, finished with a Waterline stepping down
+/// 1.5 mm with a 1/8 in end mill or ball nose, *To the model's edge*,
+/// on post-processor `post`: the maintainer's walls finish.
+fn waterlined(svg: &str, size: (f64, f64), ball: bool, post: &str) -> Project {
+    let mut project = roughed(svg, size, &[(0.0, 0.0)], &Rough::reported());
+    project.operations.clear();
+    project.post_processor = dc_project::PostProcessorRef::latest(post).unwrap();
+    project.tools[0].diameter_mm = 2.0 * FINISH_RADIUS_MM;
+    project
+        .tools
+        .push(dc_project::test_support::tool_ball_3_175());
+    let targets = project.instances.iter().map(|i| i.id.clone()).collect();
+    project
+        .operations
+        .push(Operation::SurfaceFinish(dc_project::SurfaceFinishOp {
+            targets,
+            tool: ToolId::new(if ball { "t2" } else { "t1" }),
+            strategy: dc_project::FinishStrategy::Waterline,
+            step_down_mm: Some(1.5),
+            adaptive: true,
+            boundary: Boundary::ToModelEdge,
+            ..dc_project::test_support::sample_surface_finish()
+        }));
+    project
+}
+
+/// The sides of every outline of `regions`.
+fn sides_of(regions: &[dc_geometry::Region]) -> Vec<(dc_geometry::Point, dc_geometry::Point)> {
+    regions
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+        .flat_map(|c| {
+            let points: Vec<_> = c
+                .polyline()
+                .with_arcs_flattened(1e-4)
+                .vertices()
+                .iter()
+                .map(|v| v.point())
+                .collect();
+            let n = points.len();
+            (0..n)
+                .map(|k| (points[k], points[(k + 1) % n]))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The distance from `p` to the segment from `a` to `b`, mm.
+fn to_side_mm(p: dc_geometry::Point, (a, b): (dc_geometry::Point, dc_geometry::Point)) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let length_sq = dx * dx + dy * dy;
+    let t = if length_sq < 1e-18 {
+        0.0
+    } else {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / length_sq).clamp(0.0, 1.0)
+    };
+    (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
+}
+
+/// A wall's sides filed in 1 mm squares, for the distance to it.
+struct Wall {
+    sides: Vec<(dc_geometry::Point, dc_geometry::Point)>,
+    cells: std::collections::HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl Wall {
+    fn of(sides: Vec<(dc_geometry::Point, dc_geometry::Point)>) -> Self {
+        let mut cells: std::collections::HashMap<(i64, i64), Vec<usize>> =
+            std::collections::HashMap::new();
+        for (k, (a, b)) in sides.iter().enumerate() {
+            let (i0, i1) = (a.x.min(b.x).floor() as i64, a.x.max(b.x).floor() as i64);
+            let (j0, j1) = (a.y.min(b.y).floor() as i64, a.y.max(b.y).floor() as i64);
+            for i in i0..=i1 {
+                for j in j0..=j1 {
+                    cells.entry((i, j)).or_default().push(k);
+                }
+            }
+        }
+        Self { sides, cells }
+    }
+
+    /// The distance from `p` to the wall, mm, or `None` when it is
+    /// farther than `within_mm`.
+    fn distance_mm(&self, p: dc_geometry::Point, within_mm: f64) -> Option<f64> {
+        let reach = within_mm.ceil() as i64;
+        let (pi, pj) = (p.x.floor() as i64, p.y.floor() as i64);
+        let mut best = f64::INFINITY;
+        for i in pi - reach..=pi + reach {
+            for j in pj - reach..=pj + reach {
+                for &k in self.cells.get(&(i, j)).into_iter().flatten() {
+                    best = best.min(to_side_mm(p, self.sides[k]));
+                }
+            }
+        }
+        (best <= within_mm).then_some(best)
+    }
+}
+
+/// The surface's highest point over the disc of `radius_mm` round `p`,
+/// for a cutter whose tip is at `p` and height `z`, measured against
+/// its shape: how far the surface comes above the cutter there, mm
+/// (positive is a gouge).
+fn gouge_mm(models: &[Placed], p: dc_geometry::Point, z: f64, radius_mm: f64, ball: bool) -> f64 {
+    let mut worst = surface_mm(models, p) - z;
+    for ring in [0.5, 0.85, 1.0] {
+        let r = radius_mm * ring;
+        let n = (TAU * r / 0.1).ceil() as usize;
+        // A ball's tip is under its centre; its edge is higher there.
+        let lift = if ball {
+            radius_mm - (radius_mm * radius_mm - r * r).max(0.0).sqrt()
+        } else {
+            0.0
+        };
+        for k in 0..n {
+            let a = TAU * k as f64 / n as f64;
+            let q = dc_geometry::Point::new(p.x + r * a.cos(), p.y + r * a.sin());
+            worst = worst.max(surface_mm(models, q) - (z + lift));
+        }
+    }
+    worst
+}
+
+/// The length of the ring at height `ring_z_mm` beside `wall`, a
+/// level's section's outline: the cutting moves whose ends are both at
+/// that height and within the cutter's radius and the
+/// stand-off of the wall, give or take [`RING_SLACK_MM`]. Panics on a
+/// cutting move at that height nearer the wall than the radius.
+fn ring_beside_wall_mm(moves: &[dc_cam::Move], wall: &Wall, ring_z_mm: f64) -> f64 {
+    let at_height = |z: f64| (z - ring_z_mm).abs() <= 2e-3;
+    let near = FINISH_RADIUS_MM + STAND_OFF_MM + RING_SLACK_MM;
+    let beside = |m: &dc_cam::Move| -> bool {
+        if !at_height(m.to.z) {
+            return false;
+        }
+        let p = dc_geometry::Point::new(m.to.x, m.to.y);
+        match wall.distance_mm(p, near) {
+            Some(d) => {
+                assert!(
+                    d >= FINISH_RADIUS_MM - 1e-6,
+                    "a ring at Z {} is {d} mm from the wall at {p:?}",
+                    m.to.z
+                );
+                d >= FINISH_RADIUS_MM + STAND_OFF_MM - RING_SLACK_MM
+            }
+            None => false,
+        }
+    };
+    moves
+        .windows(2)
+        .filter(|w| matches!(w[1].kind, dc_cam::MoveKind::Linear) && beside(&w[0]) && beside(&w[1]))
+        .map(|w| (w[1].to.x - w[0].to.x).hypot(w[1].to.y - w[0].to.y))
+        .sum()
+}
+
+/// The length of the exact ring round `section`, a level's section:
+/// the outlines of the map's pit there, its holes, offset inwards by the
+/// cutter's radius and the stand-off, with nothing thinned.
+fn exact_ring_mm(section: &[dc_geometry::Region]) -> f64 {
+    let by_mm = FINISH_RADIUS_MM + STAND_OFF_MM;
+    section
+        .iter()
+        .flat_map(|r| r.holes())
+        .map(|hole| {
+            // The hole as an area of its own, shrunk: whichever way the
+            // offset's sign runs, the smaller result is the inset.
+            let pit = hole.reversed();
+            let a = dc_geometry::offset(&pit, -by_mm);
+            let b = dc_geometry::offset(&pit, by_mm);
+            let area = |cs: &[dc_geometry::Contour]| -> f64 {
+                cs.iter().map(|c| c.signed_area_mm2().abs()).sum()
+            };
+            let inset = if area(&a) < area(&b) { a } else { b };
+            inset.iter().map(|c| c.polyline().length_mm()).sum::<f64>()
+        })
+        .sum()
+}
+
+/// The reported fault (2026-12-11): a Waterline round a layered map's
+/// dense shore was refused, its level's outline over 12,000 corners.
+/// On a generated dense shore going down, with a 1/8 in end mill and
+/// ball nose, on three post-processors, a Waterline generates and passes
+/// the export safety pass; no cutting move has the surface above its
+/// cutter; and every level has a ring beside the wall, its radius and
+/// stand-off from it within [`RING_SLACK_MM`], as long as the exact
+/// offset of the unthinned section within [`RING_LENGTH_FRACTION`].
+/// Each build takes under [`BUILD_BOUND_S`].
+#[test]
+fn a_waterline_rings_every_level_of_a_dense_shore() {
+    let (svg, size) = dense_shore();
+    for ball in [false, true] {
+        for post in ["grbl", "linuxcnc", "mach3"] {
+            let project = waterlined(&svg, size, ball, post);
+            let started = std::time::Instant::now();
+            let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+            let took_s = started.elapsed().as_secs_f64();
+            assert!(
+                built.findings.errors.is_empty(),
+                "ball {ball}, {post}: {:?}",
+                built.findings.errors
+            );
+            assert!(!built.programs.is_empty());
+            assert!(took_s < BUILD_BOUND_S, "ball {ball}, {post}: {took_s} s");
+            if post != "grbl" {
+                continue;
+            }
+            let models = placed(&project, size);
+            let generated = built.generated.unwrap();
+            let moves = &generated[0].toolpath.moves;
+            // No cutter below the surface, the leave being 0.
+            let mut cutting = 0;
+            for m in moves
+                .iter()
+                .filter(|m| !matches!(m.kind, dc_cam::MoveKind::Rapid))
+            {
+                if m.to.z > THICKNESS_MM - 1e-6 {
+                    continue;
+                }
+                cutting += 1;
+                let p = dc_geometry::Point::new(m.to.x, m.to.y);
+                let over = gouge_mm(&models, p, m.to.z, FINISH_RADIUS_MM, ball);
+                assert!(
+                    over <= 1e-6,
+                    "ball {ball}: the surface is {over} mm into the cutter at {:?}",
+                    m.to
+                );
+            }
+            assert!(cutting > 1000, "{cutting} cutting moves");
+            // Every level's ring beside the wall.
+            let terraces = &models[0].terraces;
+            let area = dc_geometry::Rect {
+                min: dc_geometry::Point::new(0.0, 0.0),
+                max: dc_geometry::Point::new(project.stock.width_mm, project.stock.height_mm),
+            };
+            let floor_mm = THICKNESS_MM - DEPTH_MM;
+            let mut level_mm = THICKNESS_MM - 1.5;
+            while level_mm > floor_mm - 1e-9 {
+                // A ball falls by up to its radius, to the floor.
+                let ring_z_mm = if ball {
+                    (level_mm - FINISH_RADIUS_MM).max(floor_mm)
+                } else {
+                    level_mm
+                };
+                let section = terraces.section_above(level_mm + 1e-6, area);
+                let exact_mm = exact_ring_mm(&section);
+                let wall = Wall::of(sides_of(&section));
+                let ring_mm = ring_beside_wall_mm(moves, &wall, ring_z_mm);
+                assert!(exact_mm > 100.0, "{exact_mm}");
+                assert!(
+                    (ring_mm - exact_mm).abs() <= RING_LENGTH_FRACTION * exact_mm,
+                    "ball {ball}, level {level_mm}: the ring beside the wall is {ring_mm} mm, the exact ring {exact_mm} mm"
+                );
+                level_mm -= 1.5;
+            }
+        }
+    }
+}

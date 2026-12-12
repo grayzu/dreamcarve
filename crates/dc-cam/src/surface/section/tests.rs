@@ -346,10 +346,21 @@ fn a_heightmap_over_budget_coarsens_and_a_mesh_is_refused() {
     assert!(reaching > 1000, "{reaching}");
     assert!(perimeter_mm(&coarse.regions) > 0.0);
 
+    // A picture has no mesh: what to do is said of the picture.
     let refused = sections.at(4.5, 0.0, 2).unwrap_err();
-    assert!(
-        matches!(refused, CamError::SurfaceTooDense { budget: 2, .. }),
-        "{refused:?}"
+    let CamError::SurfaceTooDense {
+        vertices,
+        budget: 2,
+        ..
+    } = refused
+    else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "operation `o3` cannot cut at Z 4.500 mm: its model's outline there has {vertices} corners, over the limit of 2; smooth the picture or use one with fewer pixels, or cut a smaller part of it"
+        )
     );
 }
 
@@ -505,4 +516,167 @@ proptest! {
         let changed = (before - after).abs() / 2.0;
         prop_assert!(changed <= length_mm * deviation_mm + PI * deviation_mm * deviation_mm + 1e-9);
     }
+}
+
+// A contour heightmap's dense levels (2026-12-11).
+
+/// A wandering outline of `count` points round (50, 50), as a traced
+/// map's fitted curves are flattened: every side a few thousandths of a
+/// millimetre long and turning a little at every corner.
+fn wandering(count: u32) -> Vec<Point> {
+    (0..count)
+        .map(|k| {
+            let at_rad = TAU * f64::from(k) / f64::from(count);
+            let r = 30.0 + 1.5 * (7.0 * at_rad).sin() + 0.3 * (61.0 * at_rad).sin();
+            Point::new(50.0 + r * at_rad.cos(), 50.0 + r * at_rad.sin())
+        })
+        .collect()
+}
+
+/// A contour heightmap's target, placed: the area inside `outline` 10
+/// mm high over a 100 mm square at 0, and the rest of it at 0.
+fn contour_target(outline: &[Point]) -> Target {
+    let island = filled(&[outline.to_vec()]);
+    let terraces =
+        dc_geometry::terrace::Terraces::new(&[(island.clone(), 10.0)], &island, 0.0).unwrap();
+    Target {
+        instance: "i1".into(),
+        outline: island,
+        z_bottom_mm: 0.0,
+        z_top_mm: 10.0,
+        placed: Placed::Contour(terraces),
+    }
+}
+
+/// The sections of `targets` for operation `op`, over the 100 mm square.
+fn contour_sections<'s>(op: &'s OperationId, targets: &'s [Target]) -> Sections<'s> {
+    Sections {
+        op,
+        targets,
+        grid: None,
+        rim: false,
+        asked_cell_mm: 0.1,
+        area: Rect {
+            min: Point::new(0.0, 0.0),
+            max: Point::new(100.0, 100.0),
+        },
+    }
+}
+
+/// The exact section of a contour target at `z_mm`: its regions above
+/// the hair the section is taken at, as `Terraces` gives them.
+fn exact_section(target: &Target, z_mm: f64) -> Vec<Region> {
+    let Placed::Contour(terraces) = &target.placed else {
+        panic!("a contour target");
+    };
+    terraces.section_above(
+        z_mm + hair_mm(target.z_bottom_mm, target.z_top_mm),
+        Rect {
+            min: Point::new(0.0, 0.0),
+            max: Point::new(100.0, 100.0),
+        },
+    )
+}
+
+/// The maintainer's report (2026-12-11): a Waterline was refused on a
+/// layered map, a level's outline 18,248 corners against a limit of
+/// 12,000, most of them chords of the drawing's fitted curves. Over
+/// that many corners a contour heightmap's section is thinned within
+/// the Waterline's 0.005 mm, which its rings' stand-off already allows
+/// for: the section comes back far within the limit, no farther than
+/// the deviation it reports from the exact one either way, and a ring
+/// grown from it by a 1/8 in cutter's radius and stand-off is as long
+/// as the exact one's within 0.5 %.
+#[test]
+fn a_dense_contour_level_is_thinned_within_the_waterlines_tolerance() {
+    let op: OperationId = "o3".into();
+    let targets = [contour_target(&wandering(24_000))];
+    let sections = contour_sections(&op, &targets);
+    let exact = exact_section(&targets[0], 5.0);
+    assert!(corners(&exact) > 12_000, "{}", corners(&exact));
+
+    let section = sections.at(5.0, 0.005, WATERLINE_SECTION_BUDGET).unwrap();
+    assert!(
+        corners(&section.regions) < 3_000,
+        "{} corners",
+        corners(&section.regions)
+    );
+    assert!(
+        section.deviation_mm > 0.0 && section.deviation_mm <= 0.005,
+        "{}",
+        section.deviation_mm
+    );
+    let near_mm = section.deviation_mm + 1e-4;
+    let outside_exact = difference(
+        &section.regions,
+        &crate::surface::boundary::grown(&exact, near_mm),
+        1e-6,
+    );
+    let outside_thinned = difference(
+        &exact,
+        &crate::surface::boundary::grown(&section.regions, near_mm),
+        1e-6,
+    );
+    assert!(
+        area_mm2(&outside_exact) < 1e-6,
+        "{}",
+        area_mm2(&outside_exact)
+    );
+    assert!(
+        area_mm2(&outside_thinned) < 1e-6,
+        "{}",
+        area_mm2(&outside_thinned)
+    );
+    let ring_mm = 3.175 / 2.0 + 0.0676;
+    let thinned_ring = perimeter_mm(&crate::surface::boundary::grown(&section.regions, ring_mm));
+    let exact_ring = perimeter_mm(&crate::surface::boundary::grown(&exact, ring_mm));
+    assert!(
+        (thinned_ring - exact_ring).abs() <= 0.005 * exact_ring,
+        "{thinned_ring} against {exact_ring}"
+    );
+}
+
+/// Within the limit a contour heightmap's section is exactly its
+/// regions, as before: Waterlines of models under 12,000 corners a
+/// level do not move.
+#[test]
+fn a_contour_level_within_the_limit_is_exact() {
+    let op: OperationId = "o3".into();
+    let targets = [contour_target(&wandering(6_000))];
+    let sections = contour_sections(&op, &targets);
+    let exact = exact_section(&targets[0], 5.0);
+    assert!(corners(&exact) > 5_000 && corners(&exact) < 12_000);
+    let section = sections.at(5.0, 0.005, WATERLINE_SECTION_BUDGET).unwrap();
+    assert_eq!(section.regions, exact);
+    assert_approx_eq!(section.deviation_mm, 0.0, 1e-15);
+}
+
+/// A contour heightmap's level that thinning cannot bring within the
+/// limit, its corners each 0.05 mm off the line, is refused with what
+/// to do about a drawing: there is no mesh to reduce.
+#[test]
+fn a_contour_level_too_dense_to_thin_names_the_drawing() {
+    let op: OperationId = "o3".into();
+    let jagged: Vec<Point> = rippled_circle(60_000, 40.0, 0.05)
+        .into_iter()
+        .map(|p| Point::new(p.x + 50.0, p.y + 50.0))
+        .collect();
+    let targets = [contour_target(&jagged)];
+    let sections = contour_sections(&op, &targets);
+    let refused = sections
+        .at(5.0, 0.005, WATERLINE_SECTION_BUDGET)
+        .unwrap_err();
+    let CamError::SurfaceTooDense {
+        vertices, budget, ..
+    } = refused
+    else {
+        panic!("{refused:?}");
+    };
+    assert!(vertices > budget, "{vertices}");
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "operation `o3` cannot cut at Z 5.000 mm: its model's outline there has {vertices} corners, over the limit of {budget}; simplify the drawing's curves in the program that drew it, or carve a smaller part of it with the boundary Inside shapes"
+        )
+    );
 }
